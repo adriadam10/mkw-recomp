@@ -62,6 +62,9 @@ void opt_indent(bool on);
 void opt_group(UiTextId title);
 void opt_text(UiTextId text, bool warn = false);
 void opt_text(const char *text, bool warn = false);   // already formatted (a menu_text with its values put in)
+// A QR code (core/base/qr.h: size modules a side, row by row, 1 dark) on a white square, with lines of text beside
+// it: the first as a label, the second as a value, the rest dimmer. Takes no cursor.
+void opt_qr(const unsigned char *modules, int size, const char *const *lines, int n);
 
 // The return value of every row: true when it changed the setting this frame.
 // inverted: the row shows "on" while the key is 0 (a setting whose key names the opposite).
