@@ -311,6 +311,7 @@ static const CfgRow rows[] = {
     K("PROFILE_MAIN"),
     K("PROFILE_RENDER"),
     K("PUSH_STAGE"),
+    K("QUEUE_HOLD_MS"),
     K("QUEUE_WAITS"),
     K("RDOC"),
     K("RDOC_DIR"),
