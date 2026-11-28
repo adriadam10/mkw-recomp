@@ -439,6 +439,18 @@ VkDeviceSize vk_astc_bc_readback_take(void) {
     return n;
 }
 
+// What those blocks depend on besides the texture's own bytes, as one number: the decoder's and both encoders' programs
+// and the decoder's tables. The write-back puts it in its files' names, so a change of any of them leaves the files of
+// before unused. The SPIR-V is the committed one (runtime/gfx/vk/spv, tools/shaders/embed_spv.py): every build of one
+// commit gives the same number.
+uint32_t vk_astc_encoder_id(void) {
+    uint64_t h[] = {vk_texpre_hash(astc_decode_spv, sizeof astc_decode_spv), vk_texpre_hash(bc7_encode_spv, sizeof bc7_encode_spv),
+                    vk_texpre_hash(bc1_encode_spv, sizeof bc1_encode_spv), vk_texpre_hash(wunq_data, sizeof wunq_data),
+                    vk_texpre_hash(wunq_off, sizeof wunq_off),             vk_texpre_hash(cunq_data, sizeof cunq_data),
+                    vk_texpre_hash(cunq_off, sizeof cunq_off)};
+    return (uint32_t)vk_texpre_hash(h, sizeof h);
+}
+
 // Scratch per vk_astc_record: texels of at most this many bytes at a time (or one region, when larger), so a large
 // texture array (169 M texels, 677 MB as RGBA8, on monsters2) does not need its whole RGBA8 copy as scratch.
 #define CHUNK_OUT (32ull << 20)

@@ -355,6 +355,7 @@ static const CfgRow rows[] = {
     K("TEMPORAL_KART_DEPTH"),
     K("TEMPORAL_NGX"),
     K("TEXPRE_ASYNC"),
+    K("TEXPRE_MAX_MIB"),
     K("TEXPRE_WRITEBACK"),
     K("TEX_OVERWRITTEN"),
     K("TEX_PRESSURE"),
