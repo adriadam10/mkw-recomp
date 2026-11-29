@@ -1,13 +1,13 @@
-# runtime/ui/kit/test
+# tests/ui/harness
 
-Golden-image test harness for Dear ImGui drawings, with no window, GPU or back end: a draw function runs in a headless context, its `ImDrawData` is rasterised on the CPU into an RGBA8 image and compared with a PNG in `tests/runtime/golden/ui_kit/`. Test-only code; nothing here is linked into `mkw`.
+Golden-image test harness for Dear ImGui drawings, with no window, GPU or back end: a draw function runs in a headless context, its `ImDrawData` is rasterised on the CPU into an RGBA8 image and compared with a PNG in `tests/ui/golden/`. Test-only code; nothing here is linked into `mkw`.
 
 | File | What it is |
 |---|---|
 | `raster.h`, `raster.cpp` | `uitest::raster_draw_data`: triangles with per-vertex colour, bilinear samples of the font atlas, per-command clip rects (as the Vulkan back end sets its scissor), top-left fill rule and the back ends' "source alpha, one minus source alpha" blend, rounded to 8 bits per draw. Single thread, plain float math (build with `-ffp-contract=off`), no SIMD: the same bytes on every compiler. `uitest::render_frame` makes a context with no back end, builds the default font atlas, runs the draw function for two frames (the first lets windows size themselves) and returns the second one's image |
 | `golden.h`, `golden.cpp` | `uitest::golden_check(golden_dir, out_dir, name, image, options)`: PNG writer (stored deflate, no library) and reader (`runtime/third_party/stb/stb_image.h`), a per-channel tolerance (default 2) and a ratio of differing pixels (default 0). On failure it writes `<name>.actual.png` and `<name>.diff.png` (differing pixels in red) to `out_dir`. With `UPDATE_GOLDEN=1` in the environment it rewrites the golden and passes |
 
-The rasteriser's own test is `tests/runtime/t_ui_raster.cpp`, run by `tests/runtime/test_ui_raster.py` (compiler from `$CXX`, else `clang++`, `g++`, `zig c++`). Regenerate goldens with `UPDATE_GOLDEN=1 uv run pytest tests/runtime/test_ui_raster.py` and look at the PNGs before committing them.
+The rasteriser's own test is `tests/ui/raster/t_ui_raster.cpp`, run by `tests/ui/raster/test_ui_raster.py` (compiler from `$CXX`, else `clang++`, `g++`, `zig c++`). Regenerate goldens with `UPDATE_GOLDEN=1 uv run pytest tests/ui/raster/test_ui_raster.py` and look at the PNGs before committing them.
 
 ## A test for the kit's gallery
 

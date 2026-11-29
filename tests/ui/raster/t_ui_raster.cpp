@@ -1,4 +1,4 @@
-// Self-test of the headless ImGui rasteriser (runtime/ui/kit/test/): a headless context draws shapes, text and a
+// Self-test of the headless ImGui rasteriser (tests/ui/harness/): a headless context draws shapes, text and a
 // clipped rectangle with ImDrawList; each image is compared with a golden PNG.
 // Usage: t_ui_raster GOLDEN_DIR OUT_DIR     (UPDATE_GOLDEN=1 rewrites the goldens)
 #include <cstdio>
