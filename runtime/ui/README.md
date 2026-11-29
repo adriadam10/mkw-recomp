@@ -9,4 +9,6 @@ by name.
 | [menu/](menu/README.md) | Menu core, look, settings tabs and rows, control remapping |
 | [launcher/](launcher/README.md) | Start screen and setup of the game files |
 | [glyphs/](glyphs/README.md) | Button icons matching the controller, in the game and in the menu |
-| `fonts/` | Roboto (Apache-2.0), Noto Sans Arabic cut to its joined letters (SIL OFL 1.1, `tools/i18n/arabic_font.py`) and the Hindi syllables drawn from Noto Sans Devanagari (SIL OFL 1.1, `tools/i18n/devanagari_font.py`), licenses next to them |
+| [kit/](kit/README.md) | The native UI's widget kit (MKWMP's look on ImGui draw lists: theme, fonts, icons, widgets, focus and navigation), for its start screen and overlay |
+| [shell/](shell/README.md) | The native UI's shell: the registry of pages, tabs, home items and toasts (the runtime's and the mods' plugins') and the build pass that turns a page into descriptors for the kit |
+| `fonts/` | Nunito in four weights (SIL OFL 1.1, the kit's), Roboto (Apache-2.0), Noto Sans Arabic cut to its joined letters (SIL OFL 1.1, `tools/i18n/arabic_font.py`) and the Hindi syllables drawn from Noto Sans Devanagari (SIL OFL 1.1, `tools/i18n/devanagari_font.py`), licenses next to them |

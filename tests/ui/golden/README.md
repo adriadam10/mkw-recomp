@@ -6,3 +6,4 @@ committed. No game picture is ever stored here.
 | File | Drawn by |
 |---|---|
 | `raster_shapes.png`, `raster_text.png`, `raster_clip.png`, `raster_fill_rule.png` | `../raster/t_ui_raster.cpp` |
+| `kit_*.png` | `../kit/t_ui_kit.cpp`: a page of the UI kit's gallery each (`runtime/ui/kit/kit_gallery.cpp`) at 960 x 540; `_dark` in the dark theme, `_higher` at the highest contrast |
