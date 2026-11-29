@@ -103,13 +103,14 @@ static struct {
     uint16_t sent_period[FX_COUNT];
     uint64_t sent_at[FX_COUNT];
     uint64_t run_at[FX_COUNT];   // the last start of an effect that ends by itself (FX_LIFE_MS)
-    // the constant force's sign, tested once per wheel (dir_test): +1 a positive level turns the wheel right, -1 left.
-    // SDL takes a direction as where a force comes from, and drivers read it either way: a wrong sign makes the soft
-    // lock push past the lock and the slide pull into the turn (a T248 held a drift at full lock, 29/11/2026)
-    int sign, test_tries;
+    // the constant force's sign: +1 a positive level turns the wheel right, -1 left, 0 not known yet (no constant force
+    // then). SDL takes a direction as where a force comes from, and drivers read it either way: a wrong sign makes the
+    // soft lock push past the lock and the slide pull into the turn (a T248 held a drift at full lock). The wheels
+    // measured start with theirs (known_sign); dir_test confirms or finds it.
+    int sign, known, test_tries;
     uint64_t test_at, test_next;
     float test_from;
-} D = {.failed_joy = -1, .sign = 1};
+} D = {.failed_joy = -1};
 
 static void close_device(void) {
     if (!D.h) return;
@@ -217,6 +218,14 @@ static SDL_Haptic *haptic_for(SDL_Joystick *j) {
     return h;
 }
 
+// The constant force's sign of the wheels measured with dir_test, so a failed test (the window not in front, a hand
+// on the wheel) never falls back to a guess: a T248 took +1 after three failed tests online and held every drift at
+// full lock (29/11/2026). 0: not measured yet.
+static int known_sign(uint16_t vendor, uint16_t product) {
+    if (vendor == 0x044f && product == 0xb696) return -1;   // Thrustmaster T248 (advanced mode), Thrustmaster's driver
+    return 0;
+}
+
 static void open_device(SDL_Gamepad *g, int player) {
     SDL_Joystick *j = SDL_GetGamepadJoystick(g);
     SDL_JoystickID jid = SDL_GetJoystickID(j);
@@ -230,7 +239,11 @@ static void open_device(SDL_Gamepad *g, int player) {
         return;
     }
     D.joy = jid, D.player = player, ffb_player = player;
-    D.sign = 1, D.test_tries = 0, D.test_at = 0, D.test_next = kern_now_ns() + 1500000000ull;   // after the wheel settles
+    D.known = D.sign = known_sign(SDL_GetJoystickVendor(j), SDL_GetJoystickProduct(j));
+    D.test_tries = 0, D.test_at = 0, D.test_next = kern_now_ns() + 1500000000ull;   // after the wheel settles
+    if (!D.sign)
+        rt_log("input: wheel force direction not known for %04x:%04x: no steering forces (soft lock, slide) until the "
+               "test in the menus finds it", SDL_GetJoystickVendor(j), SDL_GetJoystickProduct(j));
     uint32_t feat = SDL_GetHapticFeatures(D.h);
     // the driver's own centring spring (on by default in the Thrustmaster and Logitech panels) would fight ours
     if (feat & SDL_HAPTIC_AUTOCENTER) SDL_SetHapticAutocenter(D.h, 0);
@@ -275,12 +288,13 @@ static void send(int k, float v, uint16_t period, uint64_t now) {
 
 // The constant force's direction, found by the wheel itself: away from a race, with the wheel near the centre and still,
 // a light push (0.3) for 250 ms with every other force off, and the way the wheel turned gives the sign. A turn under
-// 3 degrees (hands holding it) says nothing: tried again 5 s later, three times, then the sign stays +1. Returns 1 while
-// the test owns the forces.
+// 3 degrees (hands holding it, the window not in front so the angle is not read) says nothing: tried again 5 s later.
+// A wheel whose sign is known (known_sign) keeps it after three such tries; one whose sign is not keeps trying in the
+// menus, without steering forces meanwhile. Returns 1 while the test owns the forces.
 #define DIR_PUSH 0.3f
 #define DIR_PUSH_NS 250000000ull
 static int dir_test(const WheelState *w, int racing, uint64_t now) {
-    if (D.test_tries < 0 || D.test_tries >= 3) return 0;
+    if (D.test_tries < 0 || (D.known && D.test_tries >= 3)) return 0;
     if (D.test_at) {   // running
         if (now - D.test_at < DIR_PUSH_NS) {
             send(FX_CONSTANT, DIR_PUSH, 0, now);
@@ -290,12 +304,14 @@ static int dir_test(const WheelState *w, int racing, uint64_t now) {
         D.test_at = 0, D.test_tries++;
         send(FX_CONSTANT, 0, 0, now);
         if (fabsf(moved) >= 3) {
+            int was = D.known;
             D.sign = moved > 0 ? 1 : -1, D.test_tries = -1;
-            rt_log("input: wheel force direction: a positive push turned it %.0f degrees %s, sign %+d", fabsf(moved),
-                   moved > 0 ? "right" : "left", D.sign);
+            rt_log("input: wheel force direction: a positive push turned it %.0f degrees %s, sign %+d%s", fabsf(moved),
+                   moved > 0 ? "right" : "left", D.sign, was && was != D.sign ? " (not the measured one: a driver setting?)" : "");
         } else {
-            rt_log("input: wheel force direction: the push turned it %.1f degrees (held?), %s", moved,
-                   D.test_tries < 3 ? "trying again in 5 s" : "keeping sign +1");
+            rt_log("input: wheel force direction: the push turned it %.1f degrees (held, or the window not in front?), %s",
+                   moved, !D.known ? "no steering forces yet, trying again in 5 s"
+                   : D.test_tries < 3 ? "trying again in 5 s" : "keeping the measured sign");
             D.test_next = now + 5000000000ull;
         }
         return 0;
@@ -362,7 +378,7 @@ static void drive(int player) {
     WheelForces fo = wheel_road_forces(&r, w.steer, S.spring, S.damper, S.road, S.bumps, S.air);
     float constant = fo.constant + wheel_soft_lock(w.angle, (float)wheel_lock_degrees()) * S.softlock;
     constant = wheel_min_force(wheel_clamp(constant, -1, 1) * S.master, S.min);
-    constant *= (float)D.sign;
+    constant *= (float)D.sign;   // 0 while the direction is not known: no push that could go the wrong way
     if (S.invert) constant = -constant;   // the menu's override, over the tested sign
 
     send(FX_SPRING, fo.spring * S.master, 0, now);
