@@ -12,7 +12,9 @@ bool png_read(const std::string& path, Image& img);        // through stb_image
 
 struct GoldenOptions {
     int tolerance = 2;          // a pixel differs when any channel is off by more than this (0..255)
-    double max_ratio = 0.0;     // fraction of pixels allowed to differ
+    double max_ratio = 0.004;   // fraction of pixels allowed to differ: ImGui's arcs use sinf/cosf, whose last bits differ
+                                // between C libraries, moving a few anti-aliased edge pixels (g++/glibc against zig on Windows:
+                                // 66 of 46 592 in raster_shapes, 29/11/2026)
 };
 
 // Compares `actual` with <golden_dir>/<name>.png.

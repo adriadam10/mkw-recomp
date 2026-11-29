@@ -108,6 +108,7 @@ struct Bench {
         spec.scale = 0.5f; // small bakes: the checks do not look at pixels
         fonts = BuildFonts(spec);
         ctx = ImGui::CreateContext(fonts ? fonts->atlas : nullptr);
+        ImGui::SetCurrentContext(ctx); // CreateContext keeps another current context current
         ImGuiIO &io = ImGui::GetIO();
         io.IniFilename = nullptr;
         io.LogFilename = nullptr;
@@ -427,7 +428,7 @@ int main(int argc, char **argv) {
     // differently, so a few edge pixels may differ a little between systems.
     uitest::GoldenOptions opt;
     opt.tolerance = 8;
-    opt.max_ratio = 0.002;
+    opt.max_ratio = 0.004; // anti-aliased edges move a pixel between compilers' libm (sinf/cosf in ImGui's arcs)
     for (int page = 0; page < kit_gallery_pages(); ++page) {
         const std::string name = std::string("kit_") + kit_gallery_page_name(page);
         const uitest::Image img = shoot(page, Scheme::Light, Contrast::Normal, 960, 540);
