@@ -480,6 +480,9 @@ int plat_stderr_path(char *out, size_t cap);
 // ---- desktop: the in-game menu's "Copy system info" and "Open log folder"
 int plat_clipboard_set(const char *utf8);                 // replaces the clipboard's text; 1 on success
 int plat_open_folder(const char *path);                   // shows the folder in the file manager; 1 on success
+// Hands an address (http:, https:, steam:; the caller checked what it is made of) to the system's handler for it, the
+// browser as a rule, without waiting for it. 1 when the system took it; whether a window then opened is not known.
+int plat_open_url(const char *url);
 // A desktop shortcut named name that starts exe with dir as its working directory, each system in its own way: a .lnk
 // made by the shell's IShellLink on Windows; a .desktop entry on the XDG desktop folder on Linux, executable and marked
 // trusted so KDE and GNOME start it without asking, with a copy in ~/.local/share/applications for the menu. Writes the

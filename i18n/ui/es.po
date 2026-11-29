@@ -3984,3 +3984,13 @@ msgstr "Se pierde el progreso desde el último guardado."
 msgctxt "UI_OVERLAY_MODS_NOTE"
 msgid "Mods are turned on and off on the start screen."
 msgstr ""
+
+#. A card over the page when a mod's link could not be opened in the browser: its title, over the address
+msgctxt "UI_SHELL_URL_TITLE"
+msgid "Open this address in a browser"
+msgstr ""
+
+#. The same card: the button that copies the address
+msgctxt "UI_SHELL_URL_COPY"
+msgid "Copy the address"
+msgstr ""

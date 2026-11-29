@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <vector>
 
@@ -21,6 +22,7 @@ namespace {
 const char *const kStop = "mp:";         // before a descriptor's id: the kit's stop
 const char *const kSide = "mp.side";     // the sidebar list
 const char *const kActions = "mp.actions"; // the modal of a list item's actions
+const char *const kAsk = "mp.ask";         // the modal of a build's question
 
 uint32_t ToneColour(const kit::Palette &p, uint32_t tone) {
     switch (tone) {
@@ -31,6 +33,27 @@ uint32_t ToneColour(const kit::Palette &p, uint32_t tone) {
     case MKW_UI_TONE_ERROR: return p.bad;
     default: return p.text;
     }
+}
+
+// A line of a document without the marks that are not shown: "**" dropped, "[text](address)" as "text (address)".
+std::string Unmarked(const std::string &in) {
+    std::string out;
+    for (size_t i = 0; i < in.size();) {
+        if (in.compare(i, 2, "**") == 0) {
+            i += 2;
+            continue;
+        }
+        if (in[i] == '[') {
+            const size_t close = in.find("](", i + 1), end = close == std::string::npos ? close : in.find(')', close + 2);
+            if (end != std::string::npos && in.find('[', i + 1) > close) {
+                out += in.substr(i + 1, close - i - 1) + " (" + in.substr(close + 2, end - close - 2) + ")";
+                i = end + 1;
+                continue;
+            }
+        }
+        out += in[i++];
+    }
+    return out;
 }
 
 std::vector<kit::Caption> Captions(const char *desc) {
@@ -75,6 +98,14 @@ std::string NamedIcon(uint32_t icon_kind, const char *icon) {
     return icon_kind == MKW_UI_ICON_NAMED && icon && *icon && kit::HasIcon(icon) ? std::string(icon) : std::string();
 }
 
+kit::Art IconArt(uint32_t icon_kind, const char *name, uint32_t texture_handle, TextureFn texture) {
+    kit::Art art;
+    if (icon_kind != MKW_UI_ICON_TEXTURE && icon_kind != MKW_UI_ICON_AVATAR) return art;
+    art.image = texture && texture_handle ? texture(texture_handle) : 0;
+    if (icon_kind == MKW_UI_ICON_AVATAR) art.avatar = art.round = true, art.name = name ? name : "";
+    return art;
+}
+
 ModPage::ModPage() : page_pass_(ui_pass_new()), entry_pass_(ui_pass_new()) {}
 
 ModPage::~ModPage() {
@@ -89,6 +120,8 @@ void ModPage::Leave() {
     page_serial_ = entry_serial_ = 0;
     held_.clear();
     action_serial_ = 0;
+    ask_key_.clear(), ask_done_.clear(); // (the modal itself goes at the next frame of a page: Draw)
+    ask_item_ = nullptr;
 }
 
 void ModPage::Send(uint32_t serial, const UiItem &it, uint32_t type, int32_t ivalue, double num, const char *text) {
@@ -137,6 +170,7 @@ bool ModPage::Draw(kit::Ui &ui, const UiReg &reg, PageRect r, bool entered, Text
             e.key = navs[i].id;
             e.title = navs[i].title;
             e.icon = NamedIcon(navs[i].icon_kind, navs[i].icon);
+            e.art = IconArt(navs[i].icon_kind, navs[i].icon, navs[i].icon_texture, texture);
             e.locked = (navs[i].flags & MKW_UI_DISABLED) != 0;
             entries.push_back(e);
             if (selected_ == navs[i].id) shown = n_navs;
@@ -176,6 +210,8 @@ bool ModPage::Draw(kit::Ui &ui, const UiReg &reg, PageRect r, bool entered, Text
     const float off = ui.BeginScroll("mp.scroll:" + std::string(reg.id) + "/" + now_selected, kit::Rect{x0 - 40, top, x1 + 40, bottom});
     float y = top + 8 - off;
     bool alive = true;
+    view_y0_ = top, view_y1_ = bottom;
+    ask_item_ = nullptr;
     if (page_built == UI_BUILD_OK) alive = Items(ui, page_pass_, page_serial_, x0, x1, &y, texture);
     if (alive && entry_built == UI_BUILD_OK) alive = Items(ui, entry_pass_, entry_serial_, x0, x1, &y, texture);
     ui.EndScroll(y + off - top + 40);
@@ -186,6 +222,7 @@ bool ModPage::Draw(kit::Ui &ui, const UiReg &reg, PageRect r, bool entered, Text
     if (res.state == kit::ModalResult::Choice && action_serial_ && res.index >= 0)
         ui_reg_event(action_serial_, action_item_.c_str(), UI_EV_ACTIVATE, 1 + res.index, 0, nullptr);
     if (res.state != kit::ModalResult::None && res.state != kit::ModalResult::Open) action_serial_ = 0;
+    if (alive) Ask(ui);
     return alive;
 }
 
@@ -264,8 +301,13 @@ bool ModPage::Items(kit::Ui &ui, UiPass *pass, uint32_t serial, float x0, float 
         case UI_ITEM_TEXT_FIELD: {
             kit::TextSpec field;
             field.id = id, field.label = it.label, field.placeholder = it.desc, field.enabled = enabled;
-            field.max_length = std::clamp(it.ivalue - 1, 1, UI_TEXT_MAX - 1);
+            // as many characters as the buffer has bytes for at most (registry.c cuts what does not fit), fewer by its rule
+            field.max_length = std::clamp(it.hi > 0 ? static_cast<int>(it.hi) : it.ivalue, 1, UI_TEXT_MAX - 1);
+            field.min_length = std::clamp(static_cast<int>(it.lo), 0, field.max_length);
+            field.rule = it.fmt;
             if (it.style & MKW_INPUT_DIGITS) field.charset = kit::Charset::Digits;
+            else if (it.style & MKW_INPUT_CODE) field.charset = kit::Charset::Code;
+            else if (it.style & MKW_INPUT_NAME) field.charset = kit::Charset::Gamertag;
             std::string text = held ? held->text : it.value;
             if (!(it.style & MKW_INPUT_PASSWORD)) {
                 const kit::Reply reply = ui.TextRow(field, &text, x0, y, x1);
@@ -282,6 +324,7 @@ bool ModPage::Items(kit::Ui &ui, UiPass *pass, uint32_t serial, float x0, float 
             if (reply.activated && enabled) {
                 kit::KeyboardSpec k;
                 k.owner = id, k.title = it.label, k.text = text, k.charset = field.charset, k.max_length = field.max_length;
+                k.min_length = field.min_length, k.rule = field.rule;
                 ui.OpenKeyboard(k);
             }
             const kit::KeyboardResult res = ui.PollKeyboard(id);
@@ -310,7 +353,8 @@ bool ModPage::Items(kit::Ui &ui, UiPass *pass, uint32_t serial, float x0, float 
         case UI_ITEM_CARD: {
             // a card: the icon, the title, the text under it, the whole a stop
             const std::string icon = NamedIcon(it.icon_kind, it.icon);
-            const float pad = 32, ix = x0 + pad, tx = icon.empty() ? ix : ix + 56 + 24, tw = x1 - pad - tx;
+            const kit::Art art = IconArt(it.icon_kind, it.icon, it.texture, texture);
+            const float pad = 32, ix = x0 + pad, tx = icon.empty() && !art.Set() ? ix : ix + 56 + 24, tw = x1 - pad - tx;
             const auto lines = ui.Lines(kit::Weight::Regular, type.caption, it.value, tw);
             const float text_h = *it.value ? static_cast<float>(lines.size()) * type.caption_line : 0;
             const float h = 26 + type.body_line + text_h + 26, top = y + 10;
@@ -318,7 +362,8 @@ bool ModPage::Items(kit::Ui &ui, UiPass *pass, uint32_t serial, float x0, float 
             if (enabled && ui.Focused(id)) ui.FocusRing(x0 - 4, top - 4, x1 + 4, top + h + 4, ui.theme.m.radius_card + 4, p.focus_fill, ui.theme.m.ring);
             const float keep = ui.SetAlpha(ui.Alpha() * (enabled ? 1.0f : 0.45f));
             const uint32_t tone = it.style == MKW_UI_TONE_NORMAL ? p.accent : ToneColour(p, it.style);
-            if (!icon.empty()) ui.Icon(icon, ix, top + (h - 56) / 2, 56, tone, 1.8f);
+            if (art.Set()) ui.DrawArt(art, ix, top + (h - 56) / 2, 56);
+            else if (!icon.empty()) ui.Icon(icon, ix, top + (h - 56) / 2, 56, tone, 1.8f);
             ui.TextFit(kit::Weight::SemiBold, type.body, tx, top + 26 + (type.body_line - type.body * kit::kLine) / 2, p.text, it.label, tw);
             if (text_h > 0) ui.TextWrap(kit::Weight::Regular, type.caption, tx, top + 26 + type.body_line, p.text_muted, it.value, tw, type.caption_line);
             ui.SetAlpha(keep);
@@ -334,6 +379,11 @@ bool ModPage::Items(kit::Ui &ui, UiPass *pass, uint32_t serial, float x0, float 
             kit::RowSpec row;
             row.id = id, row.label = it.label, row.enabled = enabled;
             row.icon = NamedIcon(it.icon_kind, it.icon);
+            row.art = IconArt(it.icon_kind, it.icon, it.texture, texture);
+            row.busy = (it.flags & UI_ITEMF_BUSY) != 0;
+            row.subtitle = it.desc;
+            if (it.style == MKW_UI_TONE_DIM) row.value_colour = p.text_muted;
+            else if (it.style != MKW_UI_TONE_NORMAL) row.state = row.value_colour = ToneColour(p, it.style);
             row.value = it.value;
             if (it.ivalue > 0) row.value += (row.value.empty() ? "" : "  \xC2\xB7  ") + std::to_string(it.ivalue);
             row.kind = it.n_names > 0 ? kit::RowKind::Chevron : row.value.empty() ? kit::RowKind::Plain : kit::RowKind::Value;
@@ -358,6 +408,31 @@ bool ModPage::Items(kit::Ui &ui, UiPass *pass, uint32_t serial, float x0, float 
             break;
         }
         case UI_ITEM_LIST_END: y += 8; break;
+        case UI_ITEM_PROGRESS: {
+            // a bar: the label, the track (420, as a range's) filled to its fraction, the text at the right
+            const kit::Metrics &m = ui.theme.m;
+            const float h = 84, cy = y + h / 2, body = type.body;
+            const float tw = std::min(300.0f, ui.TextWidth(kit::Weight::Regular, body, it.value));
+            const float vx1 = x1 - m.row_pad, bx1 = vx1 - (tw > 0 ? tw + 24 : 0), bx0 = bx1 - 420;
+            const uint32_t colour = it.style == MKW_UI_TONE_NORMAL ? p.accent : ToneColour(p, it.style);
+            if (it.num < 0) {
+                ui.Spinner(bx1 - 22, cy, 44);
+            } else {
+                const float fill = (bx1 - bx0) * static_cast<float>(std::clamp(it.num, 0.0, 1.0));
+                ui.RectFill(bx0, cy - 6, bx1, cy + 6, p.track, 6);
+                if (fill >= 12) ui.RectFill(bx0, cy - 6, bx0 + fill, cy + 6, colour, 6);
+            }
+            if (tw > 0) ui.TextFit(kit::Weight::Regular, body, vx1 - tw, cy - body * kit::kLine / 2, p.text_muted, it.value, tw);
+            ui.TextFit(kit::Weight::Regular, type.row, x0 + m.row_pad, cy - type.row * kit::kLine / 2, p.text, it.label,
+                       std::max(10.0f, (it.num < 0 ? bx1 - 44 : bx0) - 32 - x0 - m.row_pad));
+            ui.RectFill(x0, y + h - m.rule, x1, y + h, p.rule);
+            y += h;
+            break;
+        }
+        case UI_ITEM_ASK:
+            if (!ask_item_) ask_item_ = &it, ask_item_serial_ = serial; // asked once the page is drawn (Ask)
+            break;
+        case UI_ITEM_DOCUMENT: Document(ui, ui_pass_owner(pass), it, x0, x1, &y); break;
         case UI_ITEM_CANVAS:
             if (!Canvas(ui, pass, i, it, x0, x1, &y, texture)) {
                 *py = y;
@@ -369,6 +444,118 @@ bool ModPage::Items(kit::Ui &ui, UiPass *pass, uint32_t serial, float x0, float 
     }
     *py = y;
     return true;
+}
+
+// A build's question (MkwUiBuilder.ask) as the kit's modal: opened when a build first lists it, closed when a build
+// no longer does, and its answer sent back as the item's event, which the next build reports and then leaves the
+// question out.
+void ModPage::Ask(kit::Ui &ui) {
+    const std::string key = ask_item_ && asking_ ? std::to_string(ask_item_serial_) + "/" + ask_item_->id : std::string();
+    const kit::ModalResult res = ui.PollModal(kAsk);
+    if (ask_key_.empty()) {
+        if (res.state == kit::ModalResult::Open) ui.CloseModal(kAsk); // another page's, left open when that page went
+    } else if (res.state == kit::ModalResult::Action || res.state == kit::ModalResult::Dismissed) {
+        ui_reg_event(ask_serial_, ask_id_.c_str(), UI_EV_ACTIVATE, res.state == kit::ModalResult::Action ? res.index : -1, 0, nullptr);
+        ask_done_ = ask_key_;
+        ask_key_.clear();
+    } else if (res.state == kit::ModalResult::None) { // closed by its host (the overlay went): asked again when shown
+        ask_key_.clear();
+    } else if (key != ask_key_) { // the build dropped it, or asks another
+        ui.CloseModal(kAsk);
+        ask_key_.clear();
+    }
+    if (key.empty()) {
+        ask_done_.clear();
+        return;
+    }
+    if (key == ask_key_ || key == ask_done_) return;
+    kit::ModalSpec modal;
+    modal.id = kAsk;
+    modal.title = ask_item_->label;
+    modal.body = ask_item_->value;
+    for (int k = 0; k < ask_item_->n_names; ++k) {
+        const kit::ButtonKind kind = k > 0 || ask_item_->style == MKW_UI_BUTTON_NORMAL ? kit::ButtonKind::Outline
+                                     : ask_item_->style == MKW_UI_BUTTON_DANGER ? kit::ButtonKind::Danger : kit::ButtonKind::Primary;
+        modal.actions.push_back({ask_item_->names[k], kind, true, ""});
+    }
+    modal.bottom = ui.strings.cancel;
+    ui.OpenModal(modal);
+    ask_key_ = key, ask_serial_ = ask_item_serial_, ask_id_ = ask_item_->id;
+}
+
+// A document (MkwUiApi.document_set) in the page's column: headings, paragraphs and list items one under another,
+// wrapped once for the column's width. Each block is a stop that does nothing, so a controller's directions move down
+// the text and the page scrolls with them; the block with the focus has the accent's bar at its left.
+void ModPage::Document(kit::Ui &ui, uint32_t owner, const UiItem &it, float x0, float x1, float *py) {
+    const kit::Palette &p = ui.theme.pal;
+    const kit::TypeScale &type = ui.theme.type;
+    const uint32_t rev = ui_reg_doc_rev(owner, it.id);
+    const std::string key = std::to_string(owner) + ":" + it.id;
+    if (!rev) {
+        docs_.erase(key);
+        return;
+    }
+    Doc &doc = docs_[key];
+    const float pad = ui.theme.m.row_pad, width = x1 - x0 - 2 * pad;
+    if (doc.rev != rev) { // its text changed: the blocks again
+        char *text = ui_reg_doc_copy(owner, it.id, &doc.rev);
+        doc.blocks.clear();
+        doc.width = 0;
+        DocBlock para;
+        const auto flush = [&] {
+            if (!para.text.empty()) doc.blocks.push_back(para);
+            para = DocBlock();
+        };
+        for (const char *line = text ? text : ""; *line;) {
+            const char *end = strchr(line, '\n');
+            std::string s(line, end ? static_cast<size_t>(end - line) : strlen(line));
+            line = end ? end + 1 : line + s.size();
+            const size_t first = s.find_first_not_of(" \t"), last = s.find_last_not_of(" \t\r");
+            s = first == std::string::npos ? std::string() : s.substr(first, last - first + 1);
+            size_t hashes = 0;
+            while (hashes < s.size() && s[hashes] == '#') ++hashes;
+            if (s.empty()) {
+                flush();
+            } else if (hashes > 0 && hashes < s.size() && s[hashes] == ' ') {
+                flush();
+                para.kind = hashes == 1 ? 1 : 2, para.text = Unmarked(s.substr(hashes + 1));
+                flush();
+            } else if (s.size() > 2 && (s[0] == '-' || s[0] == '*') && s[1] == ' ') {
+                flush();
+                para.kind = 3, para.text = Unmarked(s.substr(2));
+            } else {
+                para.text += (para.text.empty() ? "" : " ") + Unmarked(s); // a paragraph's (or a list item's) next line
+            }
+        }
+        flush();
+        free(text);
+    }
+    if (doc.width != width || doc.scale != ui.Scale() || doc.fonts != ui.Fonts()) { // wrapped for this column
+        doc.width = width, doc.scale = ui.Scale(), doc.fonts = ui.Fonts();
+        for (DocBlock &b : doc.blocks) {
+            const bool head = b.kind == 1 || b.kind == 2;
+            b.lines = ui.Lines(head ? kit::Weight::SemiBold : kit::Weight::Regular, b.kind == 1 ? type.heading : type.body, b.text, width - (b.kind == 3 ? 40 : 0));
+        }
+    }
+    float y = *py + 8;
+    for (size_t i = 0; i < doc.blocks.size(); ++i) {
+        const DocBlock &b = doc.blocks[i];
+        const bool head = b.kind == 1 || b.kind == 2;
+        const float em = b.kind == 1 ? type.heading : type.body, line_h = b.kind == 1 ? 50.0f : type.body_line;
+        const float above = b.kind == 1 ? 28.0f : b.kind == 2 ? 20.0f : b.kind == 3 ? 4.0f : 12.0f, below = b.kind == 3 ? 4.0f : 10.0f;
+        const float top = y + above, h = static_cast<float>(b.lines.size()) * line_h;
+        const std::string stop = std::string(kStop) + "doc:" + it.id + ":" + std::to_string(i);
+        if (top + h >= view_y0_ - 60 && top <= view_y1_ + 60) { // what is on screen, or about to be
+            const float tx = x0 + pad + (b.kind == 3 ? 40 : 0);
+            if (b.kind == 3) ui.Disc(x0 + pad + 16, top + line_h / 2, 5, p.text_muted);
+            for (size_t k = 0; k < b.lines.size(); ++k)
+                ui.Text(head ? kit::Weight::SemiBold : kit::Weight::Regular, em, tx, top + static_cast<float>(k) * line_h + (line_h - em * kit::kLine) / 2, p.text, b.lines[k]);
+            if (ui.Focused(stop)) ui.RectFill(x0, top + 4, x0 + 5, top + h - 4, p.accent, 2.5f);
+        }
+        ui.Stop(stop, kit::Rect{x0, top, x1, top + h}, kit::kStopInert);
+        y = top + h + below;
+    }
+    *py = y + 8;
 }
 
 // A canvas: the mod's triangles into the page's draw list at the box's place, cut to the box (the registry checked

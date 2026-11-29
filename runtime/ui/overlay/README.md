@@ -16,7 +16,9 @@ screen's page, [ui/pages](../pages/README.md) `pages::settings`, with "after res
 start, and the mods' own tabs of upstream's menu), **Mods** (what is installed, read only; a mod's Options page opens
 over the list). A mod's tab and pages are drawn by the start screen's renderer of descriptors
 ([ui/shell](../shell/README.md) `shell_modpage`). The mods' toasts are drawn at the top right whether the overlay is
-open or not.
+open or not; one that can be pressed (`mkw_ui.h` `MkwUiToast`) is pressed while the overlay is open (a click on its
+card, or the button it names), since the input is the game's while it is closed. A mod's question (`MkwUiApi.ask`)
+shows over the overlay while it is open and waits while it is closed.
 
 The picture behind: opening, the game's picture shrinks into the Game tab's tile in 480 ms and the page comes in under
 it; closing, it grows back in 350 ms (MKWMP's launcher's recipe). It is the picture the present path already copies
@@ -26,12 +28,12 @@ HDR10 swapchain there is no such copy: the overlay fades in over the game, dimme
 | File | What it is |
 |---|---|
 | `overlay.h` | The calls of `ui/menu/menu.cpp`, `ui/menu/menu_sdl.cpp` and `plugin/plugin_overlay.cpp` into the overlay, and the two it makes back into the plugins' overlay (the picture's and a mod's texture as Dear ImGui's ids) |
-| `overlay_host.cpp` | The host: the kit's fonts for the menu language added to the menu's atlas (baked at 1080 lines at most), the theme from the settings, the input of a frame (keyboard, mouse and a finger from the window's events through the start screen's `InputMap`; the controller from the game's own input by its layout), the view driven on the context's background list, the toasts' own `kit::Ui`, and what the view asks (close, quit, the list of mods, the picture) |
+| `overlay_host.cpp` | The host: the kit's fonts for the menu language added to the menu's atlas (baked at 1080 lines at most), the theme from the settings, the input of a frame (keyboard, mouse and a finger from the window's events through the start screen's `InputMap`; the controller from the game's own input by its layout), the view driven on the context's background list, the toasts' own `kit::Ui` (which gets the press on a card and the card's button while the overlay is open), the registry's questions, and what the view asks (close, quit, the list of mods, the picture) |
 | `overlay_view.h`, `overlay_view.cpp` | A frame between the kit's `BeginFrame` and `EndFrame`, without SDL or Vulkan: the tab bar, the tab shown and its transition, the hint bar, Back (a page may take it, a capture of the settings holds it), the pages a tab or a mod asks to open over a tab, and the picture on its way. A test drives it on a headless context |
 | `overlay_anim.h` | The opening and the closing as pure functions of one number: where the picture is and how round, how opaque the ground, the tab bar, the content and the hint bar are |
 
 Tests: `tests/ui/overlay/` (the animation's numbers, the view with a fake mod's tab in the real registry, golden
 images). The host needs the running game.
 
-Not here yet: a way back to the start screen without closing the game (the menu has none either), a toast's own
-action, the mods turned on and off in the game.
+Not here yet: a way back to the start screen without closing the game (the menu has none either), the mods
+turned on and off in the game.

@@ -92,6 +92,7 @@ class View {
     struct Tab {
         enum Kind : uint8_t { Game, Settings, Mods, Mod } kind = Game;
         std::string key, title, icon;
+        kit::Art art;   // Mod: its icon when that is a picture
         UiReg reg = {}; // Mod: the tab's registration
         bool off = false, busy = false;
     };

@@ -123,6 +123,7 @@ static overlay::Services Stubs() {
 enum { kMod = 3 };
 static struct Mod {
     int ready = 0, builds = 0, opened = 0, toggled = 0, joined = 0, lobby_builds = 0, options_builds = 0;
+    int confirm = 0, asked = 0;
     uint32_t host = 0;
     std::string profile;
 } M;
@@ -154,6 +155,35 @@ static void BuildGeneral(const MkwUiBuilder *b, void *user) {
     b->section(b, "General");
     b->row_toggle(b, "ready", "Ready to race", nullptr, &M.ready);
     b->row_action(b, "account", "Account", "Signed in", nullptr);
+}
+
+// A tab whose content asks before it acts (MkwUiBuilder.ask).
+static void BuildRoom(const MkwUiBuilder *b, void *user) {
+    (void)user;
+    b->section(b, "Room");
+    if (b->button(b, "leave", "Leave the room", MKW_UI_BUTTON_DANGER)) M.confirm = 1;
+    if (M.confirm) {
+        static const char *const kYes[] = {"Leave"};
+        const int r = b->ask(b, "leave.ask", "Leave this room?", "The race goes on without you.", kYes, 1, MKW_UI_BUTTON_DANGER);
+        if (r) M.confirm = 0, M.asked = r;
+    }
+}
+// A tab of people: avatars, a state and a second line each, and a bar.
+static void BuildPeople(const MkwUiBuilder *b, void *user) {
+    (void)user;
+    b->section(b, "In this room");
+    b->list_begin(b, "people", "Nobody is here");
+    MkwUiListItem li = {};
+    li.size = sizeof li;
+    li.id = "ana", li.title = "Ana", li.detail = "Racing", li.subtitle = "Lap 2 of 3";
+    li.icon.kind = MKW_UI_ICON_AVATAR, li.icon.name = "Ana";
+    li.tone = MKW_UI_TONE_OK;
+    b->list_item2(b, &li);
+    li.id = "ben", li.title = "Ben", li.detail = "Away", li.subtitle = nullptr;
+    li.icon.name = "Ben", li.tone = MKW_UI_TONE_WARN;
+    b->list_item2(b, &li);
+    b->list_end(b);
+    b->progress(b, "Your microphone", 0.35f, nullptr, MKW_UI_TONE_OK);
 }
 
 static uint32_t Reg(uint32_t kind, uint32_t variant, const char *id, const char *title, const char *icon = "", const char *page = "", int32_t badge = 0,
@@ -540,6 +570,44 @@ static void test_mod() {
     ModOff();
 }
 
+static void test_extras() {
+    Bench b;
+    ModOn();
+    Reg(MKW_UI_TAB, MKW_UI_TAB_OVERLAY, "room", "Room", "", "", 0, BuildRoom, "", 1);
+    b.Open();
+    // a page of the runtime's own asked by the mod: the game has Settings and Mods as tabs, and nothing else
+    CHECK(ui_reg_nav_request(kMod, "core:settings/hacks"));
+    b.Frames(3);
+    CHECK(b.view->Shown() == "settings" && b.view->Depth() == 0);
+    CHECK(ui_reg_nav_request(kMod, "core:setup"));
+    b.Frames(3);
+    CHECK(b.view->Shown() == "settings");
+
+    // a question of a build: over the tab; it goes with the overlay and is asked again at the next opening, since
+    // the build still asks
+    b.view->Select("tab:3:room");
+    b.Frames(2);
+    b.ui.SetFocus("mp:leave");
+    b.Frame();
+    b.Press(Pad::Accept);
+    CHECK(M.confirm == 1 && b.ui.ModalOpen("mp.ask"));
+    b.open = false;
+    b.Frame();
+    CHECK(!b.ui.AnyModal());
+    b.Frames(8);
+    CHECK(!b.shown && M.confirm == 1 && M.asked == 0);
+    b.Open();
+    b.view->Select("tab:3:room");
+    b.Frames(3);
+    CHECK(b.ui.ModalOpen("mp.ask"));
+    b.Press(Pad::Up); // the focus starts on Cancel
+    b.Press(Pad::Accept);
+    CHECK(M.asked == 1 && !M.confirm && !b.ui.AnyModal() && W.closes == 0);
+    b.Frames(2);
+    CHECK(!b.ui.AnyModal());
+    ModOff();
+}
+
 // ---------------------------------------------------------------- the pictures
 struct Shot {
     Ui ui;
@@ -621,6 +689,7 @@ int main(int argc, char **argv) {
     test_open_close();
     test_tabs();
     test_mod();
+    test_extras();
     std::printf(g_fails ? "FAILED %d checks\n" : "ok checks\n", g_fails);
 
     // Text is rasterised by stb_truetype and the ring's colours go through sin and cos: a C library may round those
@@ -648,6 +717,22 @@ int main(int argc, char **argv) {
             g_fails++;
         }
         if (!uitest::golden_check(gold, out, shot.name, img, opt)) g_fails++;
+    }
+    { // a tab with a person as its icon, people with their state, and a bar
+        UiReg tab = {};
+        tab.owner = kMod, tab.kind = MKW_UI_TAB, tab.variant = MKW_UI_TAB_OVERLAY, tab.order = 1;
+        tab.icon_kind = MKW_UI_ICON_AVATAR;
+        snprintf(tab.icon, sizeof tab.icon, "Ana");
+        snprintf(tab.id, sizeof tab.id, "people");
+        snprintf(tab.title, sizeof tab.title, "People");
+        tab.build = BuildPeople;
+        CHECK(ui_reg_set(&tab, nullptr) != 0);
+        const uitest::Image img = shoot("tab:3:people", "mp:ana", Scheme::Light, false);
+        if (shoot("tab:3:people", "mp:ana", Scheme::Light, false).rgba != img.rgba) {
+            std::printf("FAIL overlay_mod_people: two renders differ\n");
+            g_fails++;
+        }
+        if (!uitest::golden_check(gold, out, "overlay_mod_people", img, opt)) g_fails++;
     }
     ModOff();
     std::printf(g_fails ? "FAILED %d\n" : "ok\n", g_fails);

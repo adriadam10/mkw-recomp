@@ -374,6 +374,10 @@ void Ui::HandleButton(Pad b, bool held) {
     const Layer top = stack_.back();
     const std::string focus = Focus();
     const StopBox *cur = FindStop(prev_stops_, focus, top.uid);
+    if (b == Pad::Select && !toast_boxes_.empty()) { // the newest toast that can be pressed, over whatever is up
+        PressToast(toast_boxes_.back().first);
+        return;
+    }
     switch (b) {
     case Pad::Accept:
         if (cur && !(cur->flags & kStopInert)) Emit(Event::Activate, cur->id);
@@ -461,11 +465,12 @@ void Ui::HandlePointer(const Input &in) {
         pressed_ = true;
         dragged_ = false;
         press_x_ = mx_, press_y_ = my_, drag_y_ = my_;
-        const StopBox *st = StopAt(mx_, my_);
+        press_toast_ = ToastBoxAt(mx_, my_); // a card is over everything: the press is its own
+        const StopBox *st = press_toast_.empty() ? StopAt(mx_, my_) : nullptr;
         press_id_ = st ? st->id : std::string();
         press_tap_ = st && (st->flags & kStopTap);
-        press_scrim_ = !st && top.scrim && !top.body.Has(mx_, my_);
-        press_hint_ = st ? -1 : HintAt(mx_, my_);
+        press_scrim_ = !st && press_toast_.empty() && top.scrim && !top.body.Has(mx_, my_);
+        press_hint_ = st || !press_toast_.empty() ? -1 : HintAt(mx_, my_);
         if (press_tap_) MoveFocus(top.uid, st->id, st->group);
     }
     if (pressed_ && press_tap_) {
@@ -491,7 +496,10 @@ void Ui::HandlePointer(const Input &in) {
     }
     if (up_edge && pressed_) {
         pressed_ = false;
-        if (!press_tap_ && !dragged_) {
+        if (!press_toast_.empty()) {
+            if (!dragged_ && ToastBoxAt(mx_, my_) == press_toast_) PressToast(press_toast_);
+            press_toast_.clear();
+        } else if (!press_tap_ && !dragged_) {
             const StopBox *st = StopAt(mx_, my_);
             if (st && st->id == press_id_) { // a tap on a stop: it takes the focus and does what A does
                 MoveFocus(top.uid, st->id, st->group);
@@ -613,6 +621,38 @@ void Ui::Icon(const std::string &name, float x, float y, float size, uint32_t co
 
 void Ui::IconFill(const std::string &name, float x, float y, float size, uint32_t col, uint32_t hole, float a) {
     FillIcon(dl_, name.c_str(), P(x, y), size * stage_.scale, C(col, a), C(hole, a));
+}
+
+void Ui::DrawArt(const Art &art, float x, float y, float size, float a) {
+    if (!art.Set() || !dl_) return;
+    const float r = size / 2;
+    if (art.avatar) {
+        Disc(x + r, y + r, r, art.name.empty() ? theme.pal.track : DiscColour(art.name.c_str()), a);
+        if (!art.image && !art.name.empty()) { // its first letter (a whole character), a capital when it is a-z
+            size_t n = 1;
+            while (n < art.name.size() && (static_cast<unsigned char>(art.name[n]) & 0xC0) == 0x80) ++n;
+            std::string letter = art.name.substr(0, n);
+            if (n == 1 && letter[0] >= 'a' && letter[0] <= 'z') letter[0] = static_cast<char>(letter[0] - 'a' + 'A');
+            const float em = size * 0.46f, tw = TextWidth(Weight::Bold, em, letter);
+            Text(Weight::Bold, em, x + r - tw / 2, y + r - em * kLine / 2, 0xFFFFFFFF, letter, a);
+        }
+    }
+    if (art.image) {
+        const float round = art.avatar || art.round ? r : size * 0.18f;
+        dl_->AddImageRounded(art.image, P(x, y), P(x + size, y + size), ImVec2(0, 0), ImVec2(1, 1), C(0xFFFFFFFF, a), round * stage_.scale);
+    }
+}
+
+const std::string &Ui::ToastBoxAt(float x, float y) const {
+    for (auto it = toast_boxes_.rbegin(); it != toast_boxes_.rend(); ++it)
+        if (it->second.Has(x, y)) return it->first;
+    return none_;
+}
+
+void Ui::PressToast(const std::string &id) {
+    toast_pressed_ = id;
+    toasts.Dismiss(id);
+    animating_ = true;
 }
 
 int Ui::Mark() const { return dl_ ? dl_->VtxBuffer.Size : 0; }

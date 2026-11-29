@@ -129,8 +129,8 @@ static int id_copy(char dst[UI_ID_MAX], const char *src) {
 
 static void icon_copy(UiReg *r, const MkwUiIcon *ic) {
     r->icon_kind = ic->kind;
-    r->icon_texture = ic->kind == MKW_UI_ICON_TEXTURE ? ic->texture : 0;
-    if (ic->kind == MKW_UI_ICON_NAMED) ui_str_copy(r->icon, sizeof r->icon, ic->name);
+    r->icon_texture = ic->kind == MKW_UI_ICON_TEXTURE || ic->kind == MKW_UI_ICON_AVATAR ? ic->texture : 0;
+    if (ic->kind == MKW_UI_ICON_NAMED || ic->kind == MKW_UI_ICON_AVATAR) ui_str_copy(r->icon, sizeof r->icon, ic->name);
 }
 
 static int reg(Owner *o, const UiReg *r, const char *what) {
@@ -226,7 +226,7 @@ static void api_invalidate(void *ctx) {
 static int api_open(void *ctx, const char *page_id) {
     Owner *o = owner_of(ctx);
     char id[UI_ID_MAX];
-    if (!o || !id_copy(id, page_id)) return 0;
+    if (!o || !id_copy(id, page_id)) return 0;   // (a page of the runtime's own is "core:<page>": the registry's rule)
     return ui_reg_nav_request(o->id, id);
 }
 
@@ -287,6 +287,123 @@ static void api_on_close(void *ctx, void (*cb)(void *user), void *user) {
     plat_mutex_unlock(&X.lock);
 }
 
+// ---- added within version 1
+// The mod's folder name as a part of a path: mod_settings.c's rule.
+static int mod_name_ok(const char *mod) { return *mod && !strchr(mod, '/') && !strchr(mod, '\\') && !strstr(mod, ".."); }
+
+static int api_data_dir(void *ctx, char *out, size_t cap) {
+    Owner *o = owner_of(ctx);
+    char dir[PLAT_PATH_MAX * 2], path[PLAT_PATH_MAX * 2 + 96];
+    if (!out || !cap) return 0;
+    out[0] = 0;
+    if (!o || !mod_name_ok(o->mod)) return 0;
+    player_dir_now(dir, sizeof dir);
+    if (!dir[0]) return 0;
+    int n = snprintf(path, sizeof path, "%s/mod-data/%s", dir, o->mod);
+    if (n < 0 || (size_t)n >= sizeof path || (size_t)n >= cap) return 0;
+    for (char *c = path; *c; c++)
+        if (*c == '\\') *c = '/';
+    plat_file_mkdir_p(path);
+    if (!plat_dir_exists(path)) return 0;
+    memcpy(out, path, (size_t)n + 1);
+    return 1;
+}
+
+// An address a browser may be given: http or https, printable ASCII without what a shell or a URL parser reads as
+// more than an address. n: its length.
+static int url_ok(const char *url, size_t n) {
+    if (n < 8 || n > 2000 || (strncmp(url, "https://", 8) && strncmp(url, "http://", 7))) return 0;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)url[i];
+        if (c <= 0x20 || c >= 0x7f || strchr("\"'<>\\^`{|}", c)) return 0;
+    }
+    return 1;
+}
+
+static int api_open_url(void *ctx, const char *url) {
+    Owner *o = owner_of(ctx);
+    char copy[2048], steam[2048 + 32];
+    size_t n = 0;
+    if (!o || !url) return 0;
+    while (n < sizeof copy - 1 && url[n]) n++;
+    memcpy(copy, url, n), copy[n] = 0;
+    if (url[n] || !url_ok(copy, n)) return refused(o, "address", "", "not an http or https address a browser can be given");
+    // from Big Picture or Gaming Mode the desktop's browser would open behind Steam, or nowhere: Steam's own
+    const char *given = copy;
+    if (cfg_steam_console()) snprintf(steam, sizeof steam, "steam://openurl/%s", copy), given = steam;
+    if (plat_open_url(given)) return 1;
+    rt_log("mod %s: ui: the address could not be opened in a browser: shown to the player", o->mod);
+    UiAsk a = {.owner = o->id, .kind = UI_ASK_URL};
+    snprintf(a.id, sizeof a.id, "mkw.url");
+    ui_str_copy(a.text, sizeof a.text, copy);
+    ui_reg_ask(&a, NULL);
+    return 0;
+}
+
+static int api_clipboard_set(void *ctx, const char *utf8) {
+    char copy[4096];
+    if (!owner_of(ctx) || !utf8) return 0;
+    size_t n = 0;
+    while (n < sizeof copy && utf8[n]) n++;
+    if (n == sizeof copy) return 0;
+    memcpy(copy, utf8, n + 1);
+    return plat_clipboard_set(copy) != 0;
+}
+
+static int api_ask(void *ctx, const MkwUiAsk *src) {
+    Owner *o = owner_of(ctx);
+    MkwUiAsk q;
+    if (!o) return 0;
+    if (!take(&q, sizeof q, src, sizeof q)) return refused(o, "question", "", TOO_OLD);
+    UiAsk a = {.owner = o->id, .kind = UI_ASK_QUESTION, .style = q.style, .answer = q.answer, .user = q.user};
+    if (!id_copy(a.id, q.id)) return refused(o, "question", "", TOO_LONG);
+    if (!q.answers || q.n_answers < 1 || q.n_answers > UI_ANSWERS) return refused(o, "question", a.id, "a question has 1 to 4 answers");
+    a.n_answers = (int32_t)q.n_answers;
+    ui_str_copy(a.title, sizeof a.title, q.title);
+    ui_str_copy(a.text, sizeof a.text, q.text);
+    for (int i = 0; i < a.n_answers; i++) ui_str_copy(a.answers[i], sizeof a.answers[i], q.answers[i]);
+    const char *why = NULL;
+    return ui_reg_ask(&a, &why) ? 1 : refused(o, "question", a.id, why ? why : "?");
+}
+
+static int api_welcome(void *ctx, const MkwUiWelcome *src) {
+    Owner *o = owner_of(ctx);
+    MkwUiWelcome w;
+    if (!o) return 0;
+    if (!take(&w, sizeof w, src, offsetof(MkwUiWelcome, page) + sizeof w.page)) return refused(o, "welcome step", "", TOO_OLD);
+    UiReg r = {.owner = o->id, .kind = MKW_UI_WELCOME, .variant = w.flags, .order = w.order};
+    if (!id_copy(r.id, w.id) || !id_copy(r.page, w.page)) return refused(o, "welcome step", "", TOO_LONG);
+    return reg(o, &r, "welcome step");
+}
+
+static int api_document_set(void *ctx, const char *id, const char *utf8, size_t len) {
+    Owner *o = owner_of(ctx);
+    char copy[UI_ID_MAX];
+    const char *why = NULL;
+    if (!o) return 0;
+    if (!id_copy(copy, id)) return refused(o, "document", "", TOO_LONG);
+    return ui_reg_doc_set(o->id, copy, utf8, len, &why) ? 1 : refused(o, "document", copy, why ? why : "?");
+}
+
+// The key of a welcome step's "shown once" in the mod's settings: "mkw.welcome.<id>", the id's ':' and '/' as '_'.
+static void welcome_key(const char *id, char key[MOD_SETTING_KEY_MAX + 1]) {
+    int n = snprintf(key, MOD_SETTING_KEY_MAX + 1, "mkw.welcome.%s", id);
+    if (n > MOD_SETTING_KEY_MAX) n = MOD_SETTING_KEY_MAX;
+    for (int i = 0; i < n; i++)
+        if (key[i] == ':' || key[i] == '/') key[i] = '_';
+}
+
+int ui_ext_welcome_seen(uint32_t owner, const char *id, int set) {
+    char dir[PLAT_PATH_MAX * 2], key[MOD_SETTING_KEY_MAX + 1], v[8];
+    if (!owner || owner > MAX_OWNERS || !X.owners[owner - 1].used || !id) return 0;
+    Owner *o = &X.owners[owner - 1];
+    player_dir_now(dir, sizeof dir);
+    if (!dir[0]) return 0;
+    welcome_key(id, key);
+    if (set) return mod_settings_set(dir, o->mod, key, "1");
+    return mod_settings_get(dir, o->mod, key, v, sizeof v) && v[0] == '1';
+}
+
 // ---- the plugins' records
 static Owner *owner_get(const char *mod, const char *mod_dir, const char *file, int make) {
     Owner *o = NULL;
@@ -309,7 +426,9 @@ static Owner *owner_get(const char *mod, const char *mod_dir, const char *file, 
             .tab = api_tab, .home_item = api_home_item, .toast = api_toast, .remove = api_remove,
             .invalidate = api_invalidate, .open = api_open, .texture_create = api_texture_create,
             .texture_update = api_texture_update, .texture_destroy = api_texture_destroy, .on_fault = api_on_fault,
-            .on_close = api_on_close};
+            .on_close = api_on_close, .data_dir = api_data_dir, .open_url = api_open_url,
+            .clipboard_set = api_clipboard_set, .ask = api_ask, .welcome = api_welcome,
+            .document_set = api_document_set};
         o->used = 1;
     }
     plat_mutex_unlock(&X.lock);

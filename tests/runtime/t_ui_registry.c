@@ -68,6 +68,13 @@ uint32_t plugin_texture_create(int w, int h, const uint8_t *rgba, int row_bytes,
 }
 int plugin_texture_update(uint32_t handle, const uint8_t *rgba, int row_bytes) { (void)handle, (void)rgba, (void)row_bytes; return 1; }
 void plugin_texture_destroy(uint32_t handle) { (void)handle; }
+// what the entries added within version 1 reach of the system
+static char made_dir[512], opened_url[2200], clip[4200];
+static int steam_console, url_opens = 1;
+void plat_file_mkdir_p(const char *path) { snprintf(made_dir, sizeof made_dir, "%s", path); }
+int cfg_steam_console(void) { return steam_console; }
+int plat_open_url(const char *url) { snprintf(opened_url, sizeof opened_url, "%s", url); return url_opens; }
+int plat_clipboard_set(const char *utf8) { snprintf(clip, sizeof clip, "%s", utf8); return 1; }
 
 // The start screen's mods: alpha (enabled, a.lib exports mkw_ui_init), beta (enabled, b.lib has no UI), gamma (not
 // enabled until later; its file names the export), crash (its mkw_ui_init faults), liar (its file names the export without exporting it).
@@ -94,7 +101,7 @@ static int declining_ui_init(const MkwUiApi *ui, uint32_t version, const char **
     return 3;
 }
 static int has(const char *s, const char *part) { return strstr(s, part) != NULL; }
-int plat_dir_exists(const char *path) { return has(path, "/mods/") && has(path, "/plugin"); }
+int plat_dir_exists(const char *path) { return (has(path, "/mods/") && has(path, "/plugin")) || !strcmp(path, made_dir); }
 int plat_file_list(const char *dir, const char *ext, int (*cb)(const char *name, void *ctx), void *ctx) {
     (void)ext;
     const char *name = has(dir, "/alpha/") ? "a.lib" : has(dir, "/beta/") ? "b.lib" : has(dir, "/gamma/") ? "g.lib"
@@ -180,6 +187,28 @@ static int test_registrations(void) {
     UiReg toast = {.owner = 1, .kind = MKW_UI_TOAST, .seconds = -1};
     strcpy(toast.id, "t"), strcpy(toast.title, "T");
     CHECK(!ui_reg_set(&toast, &why) && why);
+    bad = r, strcpy(bad.id, "core:settings");   // a page of the runtime's own is named so
+    CHECK(!ui_reg_set(&bad, &why) && has(why, "core:"));
+    bad = r, bad.icon_kind = MKW_UI_ICON_AVATAR + 1;
+    CHECK(!ui_reg_set(&bad, &why) && why);
+    // a welcome step: a page of the plugin's, known flags, two per plugin; set again with DONE it is the same one
+    UiReg wel = {.owner = 1, .kind = MKW_UI_WELCOME, .variant = MKW_UI_WELCOME_REQUIRED};
+    strcpy(wel.id, "consent");
+    CHECK(!ui_reg_set(&wel, &why) && has(why, "page"));
+    strcpy(wel.page, "core:settings");
+    CHECK(!ui_reg_set(&wel, &why) && why);
+    strcpy(wel.page, "welcome"), wel.variant = 8;
+    CHECK(!ui_reg_set(&wel, &why) && has(why, "flags"));
+    wel.variant = MKW_UI_WELCOME_REQUIRED;
+    uint32_t sw = ui_reg_set(&wel, &why);
+    wel.variant |= MKW_UI_WELCOME_DONE;
+    CHECK(sw && ui_reg_set(&wel, &why) == sw && ui_reg_get(sw, &got) && got.variant == 3 && got.rev == 2);
+    strcpy(wel.id, "signin");
+    CHECK(ui_reg_set(&wel, &why));
+    strcpy(wel.id, "third");
+    CHECK(!ui_reg_set(&wel, &why) && has(why, "too many"));
+    CHECK(ui_reg_list(MKW_UI_WELCOME, 1, NULL, out, UI_REGS) == 2 && ui_reg_remove(1, MKW_UI_WELCOME, "signin") == 1 &&
+          ui_reg_remove(1, MKW_UI_ANY, "consent") == 1);
     CHECK(ui_reg_list(MKW_UI_PAGE, UI_OWNER_ANY, NULL, out, UI_REGS) == 1);
 
     // an update keeps the serial and counts; an unterminated title is cut, never read past
@@ -427,6 +456,157 @@ static int test_build(void) {
     return 0;
 }
 
+// ---- the descriptors added within version 1
+static struct {
+    int item, name_changed, code_changed, asked, ask_calls, ask_on;
+    char name[17], code[9];
+} E;
+
+static void extra_build(const MkwUiBuilder *b, void *user) {
+    static const char *const acts[] = {"Invite"}, *const yes[] = {"Delete", "Keep"};
+    (void)user;
+    b->list_begin(b, "people", NULL);
+    MkwUiListItem li = {.size = sizeof li, .flags = MKW_UI_BUSY, .id = "ana", .title = "Ana", .detail = "Online",
+                        .subtitle = "In a race", .icon = {MKW_UI_ICON_AVATAR, 9, "Ana"}, .badge = 1,
+                        .tone = MKW_UI_TONE_OK, .actions = acts, .n_actions = 1};
+    E.item = b->list_item2(b, &li);
+    li.size = 8;   // a struct that ends before the title
+    b->list_item2(b, &li);
+    b->list_item2(b, NULL);
+    b->list_end(b);
+    MkwUiTextRule rule = {.size = sizeof rule, .flags = MKW_INPUT_NAME, .min_chars = 3, .max_chars = 16, .rule = "3 to 16"};
+    E.name_changed = b->row_text2(b, "name", "Name", NULL, E.name, sizeof E.name, &rule);
+    E.code_changed = b->row_text(b, "code", "Code", NULL, E.code, sizeof E.code, MKW_INPUT_CODE);
+    b->progress(b, "Mic", 0.25f, "25 %", MKW_UI_TONE_OK);
+    b->progress(b, "Download", -1, NULL, 99);
+    b->progress(b, "Over", 7, NULL, 0);
+    if (E.ask_on) E.asked = b->ask(b, "del", "Delete this profile?", "It cannot be undone.", yes, 2, MKW_UI_BUTTON_DANGER), E.ask_calls++;
+    b->ask(b, "bad", "No answers", NULL, yes, 0, 0);
+    b->document(b, "privacy");
+    b->document(b, "has space");
+}
+
+static int answers, answered = 99;
+static char answered_id[UI_ID_MAX];
+static void on_answer(void *user, const char *id, int32_t answer) {
+    if (locks) abort();
+    *(int *)user += 1;
+    answered = answer;
+    snprintf(answered_id, sizeof answered_id, "%s", id);
+}
+
+static int test_extras(void) {
+    const char *why = NULL;
+    int n = 0;
+    CHECK(MKW_INPUT_NAME == 4 && MKW_INPUT_CODE == 8 && !(MKW_INPUT_NAME & (MKW_INPUT_PASSWORD | MKW_INPUT_DIGITS)));
+    CHECK(ui_reg_owner_open(3, "extras") && ui_reg_owner_open(4, "other"));
+    UiReg r = {.owner = 3, .kind = MKW_UI_PAGE, .variant = MKW_UI_LAYOUT_CONTENT, .build = extra_build};
+    strcpy(r.id, "extras");
+    uint32_t s = ui_reg_set(&r, &why);
+    UiPass *p = ui_pass_new();
+    CHECK(s && p);
+    strcpy(E.name, "Ana"), E.ask_on = 1;
+    CHECK(ui_reg_build(p, s, NULL) == UI_BUILD_OK && ui_pass_owner(p) == 3);
+    const UiItem *it = ui_pass_items(p, &n);
+    CHECK(n == 10 && ui_pass_dropped(p) == 4);   // two items without a title, a question without answers, a bad document id
+    CHECK(it[1].kind == UI_ITEM_LIST_ITEM && it[1].icon_kind == MKW_UI_ICON_AVATAR && it[1].texture == 9 &&
+          !strcmp(it[1].icon, "Ana") && !strcmp(it[1].desc, "In a race") && !strcmp(it[1].value, "Online") &&
+          it[1].style == MKW_UI_TONE_OK && (it[1].flags & UI_ITEMF_BUSY) && !(it[1].flags & UI_ITEMF_DISABLED) &&
+          it[1].n_names == 1 && it[0].ivalue == 1);
+    CHECK(it[3].kind == UI_ITEM_TEXT_FIELD && it[3].style == MKW_INPUT_NAME && it[3].lo == 3 && it[3].hi == 16 &&
+          !strcmp(it[3].fmt, "3 to 16") && it[3].ivalue == 16);
+    CHECK(it[4].kind == UI_ITEM_TEXT_FIELD && it[4].style == MKW_INPUT_CODE && it[4].lo == 0 && it[4].hi == 8 && !it[4].fmt[0]);
+    CHECK(it[5].kind == UI_ITEM_PROGRESS && it[5].num == 0.25 && it[5].style == MKW_UI_TONE_OK && !strcmp(it[5].value, "25 %"));
+    CHECK(it[6].kind == UI_ITEM_PROGRESS && it[6].num == -1 && it[6].style == MKW_UI_TONE_NORMAL && it[7].num == 1);
+    CHECK(it[8].kind == UI_ITEM_ASK && !strcmp(it[8].id, "del") && it[8].n_names == 2 && !strcmp(it[8].names[1], "Keep") &&
+          it[8].style == MKW_UI_BUTTON_DANGER && !strcmp(it[8].value, "It cannot be undone.") && !E.asked);
+    CHECK(it[9].kind == UI_ITEM_DOCUMENT && !strcmp(it[9].id, "privacy"));
+
+    // a name takes only its characters and no more than its rule says; a code's letters become capitals
+    ui_reg_event(s, "name", UI_EV_VALUE, 0, 0, "Mar\xc3\xad" "a Jos\xc3\xa9" "_-99!0123456789abcdef");
+    ui_reg_event(s, "code", UI_EV_VALUE, 0, 0, "ab-12 cd.9zzzz");
+    ui_reg_event(s, "ana", UI_EV_ACTIVATE, 1, 0, NULL);
+    CHECK(ui_reg_build(p, s, NULL) == UI_BUILD_OK && E.name_changed && E.code_changed && E.item == 2);
+    CHECK(!strcmp(E.name, "MaraJos_-9901234") && strlen(E.name) == 16 && !strcmp(E.code, "AB12CD9Z"));
+
+    // a question: answered once (the build after it no longer lists it), dismissed as -1, an answer it has not as -1
+    ui_reg_event(s, "del", UI_EV_ACTIVATE, 0, 0, NULL);
+    CHECK(ui_reg_build(p, s, NULL) == UI_BUILD_OK && E.asked == 1);
+    it = ui_pass_items(p, &n);
+    CHECK(n == 9 && it[8].kind == UI_ITEM_DOCUMENT);
+    CHECK(ui_reg_build(p, s, NULL) == UI_BUILD_OK && E.asked == 0);
+    ui_pass_items(p, &n);
+    CHECK(n == 10);
+    ui_reg_event(s, "del", UI_EV_ACTIVATE, -1, 0, NULL);
+    CHECK(ui_reg_build(p, s, NULL) == UI_BUILD_OK && E.asked == -1);
+    ui_reg_event(s, "del", UI_EV_ACTIVATE, 5, 0, NULL);
+    CHECK(ui_reg_build(p, s, NULL) == UI_BUILD_OK && E.asked == -1);
+    ui_pass_free(p);
+
+    // documents: kept by owner and id, cut at 256 KiB and at a character, each set a new revision
+    static char big[UI_DOC_MAX + 100];
+    char *copy;
+    uint32_t rev = 0, rev2 = 0;
+    CHECK(!ui_reg_doc_rev(3, "privacy") && !ui_reg_doc_copy(3, "privacy", &rev));
+    CHECK(ui_reg_doc_set(3, "privacy", "# Privacy\n\nWe keep\x01nothing.XXXX", 27, &why));   // len, not the NUL, ends it
+    rev = ui_reg_doc_rev(3, "privacy");
+    copy = ui_reg_doc_copy(3, "privacy", &rev2);
+    CHECK(rev && rev2 == rev && copy && !strcmp(copy, "# Privacy\n\nWe keep nothing.") && !ui_reg_doc_rev(4, "privacy"));
+    free(copy);
+    memset(big, 'a', sizeof big - 1);
+    memcpy(big + UI_DOC_MAX - 1, "\xc3\xa9", 2);   // a character across the limit goes whole
+    CHECK(ui_reg_doc_set(3, "privacy", big, sizeof big - 1, &why) && ui_reg_doc_rev(3, "privacy") != rev);
+    copy = ui_reg_doc_copy(3, "privacy", NULL);
+    CHECK(copy && strlen(copy) == UI_DOC_MAX - 1);
+    free(copy);
+    CHECK(!ui_reg_doc_set(3, "bad id", "x", 1, &why) && why && !ui_reg_doc_set(9, "x", "x", 1, &why) && has(why, "closed"));
+    for (int i = 0; i < UI_OWNER_DOCS; i++) {
+        char id[8];
+        snprintf(id, sizeof id, "d%d", i);
+        CHECK((ui_reg_doc_set(3, id, "x", 1, &why) != 0) == (i < UI_OWNER_DOCS - 1));
+    }
+    CHECK(has(why, "too many") && ui_reg_doc_set(4, "d0", "other", 5, &why));   // one plugin's limit is not another's
+    CHECK(ui_reg_doc_set(3, "d0", NULL, 0, &why) && !ui_reg_doc_rev(3, "d0") && ui_reg_doc_set(3, "d0", NULL, 0, &why));
+    CHECK(ui_reg_remove(3, MKW_UI_DOCUMENT, "d1") == 1 && ui_reg_remove(3, MKW_UI_ANY, "privacy") == 1 && !ui_reg_doc_rev(3, "privacy"));
+
+    // questions: a queue, the oldest first; the same owner and id replaces in place under a new token
+    UiAsk a = {.owner = 3, .n_answers = 2, .style = MKW_UI_BUTTON_DANGER, .answer = on_answer, .user = &answers}, got;
+    strcpy(a.id, "join"), strcpy(a.title, "Join Ana?"), strcpy(a.answers[0], "Join"), strcpy(a.answers[1], "Later");
+    CHECK(!ui_reg_ask_peek(&got));
+    uint32_t t1 = ui_reg_ask(&a, &why);
+    CHECK(t1 && ui_reg_ask_peek(&got) && got.token == t1 && !strcmp(got.answers[1], "Later") && got.n_answers == 2);
+    strcpy(a.title, "Join Bo?");
+    uint32_t t2 = ui_reg_ask(&a, &why);
+    CHECK(t2 && t2 != t1 && ui_reg_ask_peek(&got) && got.token == t2 && !strcmp(got.title, "Join Bo?"));
+    UiAsk bad = a;
+    bad.n_answers = 0;
+    CHECK(!ui_reg_ask(&bad, &why) && why);
+    bad = a, bad.n_answers = 5;
+    CHECK(!ui_reg_ask(&bad, &why) && why);
+    bad = a, bad.title[0] = 0;
+    CHECK(!ui_reg_ask(&bad, &why) && why);
+    bad = a, bad.owner = 9;
+    CHECK(!ui_reg_ask(&bad, &why) && has(why, "closed"));
+    strcpy(a.id, "second");
+    CHECK(ui_reg_ask(&a, &why));
+    strcpy(a.id, "third");
+    CHECK(!ui_reg_ask(&a, &why) && has(why, "too many"));
+    a.owner = 4;
+    uint32_t t4 = ui_reg_ask(&a, &why);
+    CHECK(t4 && ui_reg_ask_peek(&got) && got.token == t2);
+    CHECK(ui_reg_ask_answer(t1, 0) == 0 && answers == 0);   // replaced: its token names nothing
+    CHECK(ui_reg_ask_answer(t2, 1) == 1 && answers == 1 && answered == 1 && !strcmp(answered_id, "join") && !locks);
+    CHECK(ui_reg_ask_answer(t2, 1) == 0 && ui_reg_ask_peek(&got) && !strcmp(got.id, "second"));
+    CHECK(ui_reg_remove(3, MKW_UI_ASK, "second") == 1 && ui_reg_ask_peek(&got) && got.token == t4);
+    CHECK(ui_reg_ask_answer(t4, 7) == 1 && answered == -1 && answers == 2);   // an answer it has not: dismissed
+    // a closed owner's questions and documents go, unanswered
+    a.owner = 3, strcpy(a.id, "late");
+    CHECK(ui_reg_ask(&a, &why));
+    ui_reg_owner_close(3), ui_reg_owner_close(4);
+    CHECK(!ui_reg_ask_peek(&got) && !ui_reg_doc_rev(3, "d2") && !ui_reg_doc_rev(4, "d0") && answers == 2 && !locks);
+    return 0;
+}
+
 // ---- a canvas
 static void canvas_draw(const MkwUiCanvas *c, void *user) {
     static const MkwDrawVert v[4] = {{0, 0, 0, 0, ~0u}, {50, 0, 1, 0, ~0u}, {50, 50, 1, 1, ~0u}, {0, 50, 0, 1, ~0u}};
@@ -625,6 +805,59 @@ static int test_game(void) {
     home.kind = 9, home.id = "bad";
     CHECK(!ui->home_item(ui->ctx, &home));
 
+    // what was added within version 1: there by the table's size
+    CHECK(MKW_UI_HAS(ui, MkwUiApi, document_set) && MKW_UI_HAS(ui, MkwUiApi, data_dir));
+    MkwUiApi first = *ui;   // the first runtime's table ended with on_close
+    first.size = offsetof(MkwUiApi, on_close) + sizeof ui->on_close;
+    CHECK(!MKW_UI_HAS(&first, MkwUiApi, data_dir));
+    char dir[256], tiny[8];
+    CHECK(ui->data_dir(ui->ctx, dir, sizeof dir) && !strcmp(dir, "players/1/mod-data/alpha") && !strcmp(made_dir, dir));
+    CHECK(!ui->data_dir(ui->ctx, tiny, sizeof tiny) && !tiny[0] && !ui->data_dir(ui->ctx, NULL, 0) && !ui->data_dir(NULL, dir, sizeof dir));
+    CHECK(ui->open_url(ui->ctx, "https://example.org/a?b=1&c=%20") == 1 && !strcmp(opened_url, "https://example.org/a?b=1&c=%20"));
+    opened_url[0] = 0;
+    CHECK(!ui->open_url(ui->ctx, "file:///etc/passwd") && !ui->open_url(ui->ctx, "https://a b") && !ui->open_url(ui->ctx, "https://a\"b") &&
+          !ui->open_url(ui->ctx, "steam://run/1") && !ui->open_url(ui->ctx, NULL) && !opened_url[0]);
+    steam_console = 1;   // from Big Picture: through Steam's own browser
+    CHECK(ui->open_url(ui->ctx, "http://example.org") == 1 && !strcmp(opened_url, "steam://openurl/http://example.org"));
+    steam_console = 0, url_opens = 0;   // the system has no handler: the address is the player's to read
+    UiAsk shown;
+    CHECK(!ui_reg_ask_peek(&shown) && ui->open_url(ui->ctx, "https://example.org/x") == 0);
+    CHECK(ui_reg_ask_peek(&shown) && shown.kind == UI_ASK_URL && !strcmp(shown.text, "https://example.org/x") && !shown.answer);
+    CHECK(ui_reg_ask_answer(shown.token, 0) == 0 && !ui_reg_ask_peek(&shown));
+    url_opens = 1;
+    CHECK(ui->clipboard_set(ui->ctx, "SW-1234") == 1 && !strcmp(clip, "SW-1234") && !ui->clipboard_set(ui->ctx, NULL));
+    static char long_text[5000];
+    memset(long_text, 'x', sizeof long_text - 1);
+    CHECK(!ui->clipboard_set(ui->ctx, long_text) && !strcmp(clip, "SW-1234"));
+    static const char *const ask_answers[] = {"Join", "Later"};
+    int asked_n = 0;
+    MkwUiAsk ask = {.size = sizeof ask, .style = MKW_UI_BUTTON_PRIMARY, .id = "invite", .title = "Ana invites you",
+                    .text = "Join her room?", .answers = ask_answers, .n_answers = 2, .answer = on_answer, .user = &asked_n};
+    CHECK(ui->ask(ui->ctx, &ask) == 1 && ui_reg_ask_peek(&shown) && !strcmp(shown.id, "invite") && shown.n_answers == 2 &&
+          !strcmp(shown.answers[0], "Join") && shown.style == MKW_UI_BUTTON_PRIMARY);
+    CHECK(ui_reg_ask_answer(shown.token, 0) == 1 && asked_n == 1 && answered == 0 && !strcmp(answered_id, "invite"));
+    ask.n_answers = 0;
+    CHECK(!ui->ask(ui->ctx, &ask));
+    ask.n_answers = 2, ask.size = 16;
+    CHECK(!ui->ask(ui->ctx, &ask));
+    ask.size = sizeof ask;
+    CHECK(ui->ask(ui->ctx, &ask) && ui->remove(ui->ctx, MKW_UI_ASK, "invite") == 1 && !ui_reg_ask_peek(&shown));
+    MkwUiWelcome wel = {.size = sizeof wel, .flags = MKW_UI_WELCOME_REQUIRED, .id = "consent", .page = "options", .order = 2};
+    CHECK(ui->welcome(ui->ctx, &wel) && ui_reg_list(MKW_UI_WELCOME, UI_OWNER_ANY, NULL, out, 8) == 1 &&
+          out[0].variant == MKW_UI_WELCOME_REQUIRED && !strcmp(out[0].page, "options") && out[0].order == 2);
+    wel.flags |= MKW_UI_WELCOME_DONE;
+    CHECK(ui->welcome(ui->ctx, &wel) && ui_reg_list(MKW_UI_WELCOME, UI_OWNER_ANY, NULL, out, 8) == 1 && out[0].variant == 3);
+    wel.page = NULL;
+    CHECK(!ui->welcome(ui->ctx, &wel));
+    // "shown once" of a step that is not required: the player's, in the mod's settings under the runtime's own key
+    CHECK(!ui_ext_welcome_seen(out[0].owner, "hello:1/x", 0) && ui_ext_welcome_seen(out[0].owner, "hello:1/x", 1) &&
+          !strcmp(set_key, "mkw.welcome.hello_1_x") && !strcmp(set_dir, "players/1") && ui_ext_welcome_seen(out[0].owner, "hello:1/x", 0));
+    CHECK(!ui_ext_welcome_seen(0, "x", 0) && !ui_ext_welcome_seen(99, "x", 0));
+    CHECK(ui->remove(ui->ctx, MKW_UI_WELCOME, "consent") == 1);
+    CHECK(ui->document_set(ui->ctx, "privacy", "# Policy", 8) && ui_reg_doc_rev(out[0].owner, "privacy") &&
+          !ui->document_set(ui->ctx, "bad id", "x", 1) && ui->document_set(ui->ctx, "privacy", NULL, 0) &&
+          !ui_reg_doc_rev(out[0].owner, "privacy"));
+
     // the rest of the table
     uint32_t owner = 0;
     char id[UI_ID_MAX], v[16];
@@ -720,7 +953,7 @@ int main(int argc, char **argv) {
     // As the start screen's process: the crash handler installed (main.c run_launcher), mem_init never called.
     plat_crash_hook(crash_report);
 #endif
-    if (test_registrations() || test_build() || test_canvas()) return 1;
+    if (test_registrations() || test_build() || test_extras() || test_canvas()) return 1;
 #ifdef T_REAL_GUARD
     if (test_faults()) return 1;
 #endif

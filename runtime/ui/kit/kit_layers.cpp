@@ -519,19 +519,24 @@ void Ui::DrawKeyboard() {
 // 32 high, muted).
 void Ui::DrawToasts() {
     toasts.Tick(now_, theme.motion);
+    toast_boxes_.clear();
     if (toasts.Cards().empty() || !fonts_) return;
     animating_ = true;
     const Palette &p = theme.pal;
     const Metrics &m = theme.m;
     const float rule = m.rule, pad_x = 24, pad_y = 20, disc = 68, gap = 20;
     const float x0 = W() - m.toast_right - m.toast_width;
-    const float text_w = m.toast_width - 2 * rule - 2 * pad_x - disc - gap;
+    const float full_w = m.toast_width - 2 * rule - 2 * pad_x - disc - gap;
+    // a card that can be pressed names its button at the right (not for a finger: the card itself is the button)
+    const float glyph_k = 30.0f / 42, glyph_w = toast_hints && hands_ != Hands::Touch ? HintGlyphWidth(Pad::Select, glyph_k) : 0;
     const float title_em = theme.type.toast_title, body_em = theme.type.toast_body;
     const float title_line = title_em * kLine, body_line = std::max(theme.type.toast_body_line, body_em * kLine);
     float y = m.toast_top;
     for (const ToastCard &c : toasts.Cards()) {
         const ToastSpec &t = c.toast;
         const ToastAnim anim = ToastStack::Anim(c, now_, theme.motion);
+        const bool pressable = t.pressable && !t.id.empty() && !c.left;
+        const float text_w = full_w - (pressable && glyph_w > 0 ? glyph_w + 16 : 0);
         const auto title = Lines(Weight::Bold, title_em, t.title, text_w);
         const auto body = Lines(Weight::Regular, body_em, t.body, text_w);
         const float text_h = static_cast<float>(title.size()) * title_line + (body.empty() ? 0 : 2 + static_cast<float>(body.size()) * body_line);
@@ -546,8 +551,19 @@ void Ui::DrawToasts() {
             const bool update = t.kind == ToastKind::Update;
             const char *icon = t.kind == ToastKind::Success ? "check" : t.kind == ToastKind::Warning ? "warning" : t.kind == ToastKind::Error ? "error"
                                : update ? "download" : "info";
-            Disc(left + disc / 2, top + disc / 2, disc / 2, tint, update ? 1.0f : 0.13f);
-            Icon(t.icon.empty() ? std::string(icon) : t.icon, left + disc / 2 - 19, top + disc / 2 - 19, 38, update ? p.on_accent : tint);
+            Art art;
+            art.avatar = t.avatar, art.name = t.avatar_name, art.round = t.image_round;
+            art.image = t.image && toast_image ? toast_image(t.image) : 0;
+            if (art.Set()) {
+                DrawArt(art, left, top, disc);
+            } else {
+                Disc(left + disc / 2, top + disc / 2, disc / 2, tint, update ? 1.0f : 0.13f);
+                Icon(t.icon.empty() ? std::string(icon) : t.icon, left + disc / 2 - 19, top + disc / 2 - 19, 38, update ? p.on_accent : tint);
+            }
+            if (pressable) {
+                if (glyph_w > 0) HintGlyph(Pad::Select, x + m.toast_width - rule - pad_x - glyph_w, y + h / 2, glyph_k);
+                toast_boxes_.emplace_back(t.id, Rect{x, y, x + m.toast_width, y + h});
+            }
             float ty = top + (content - text_h) / 2;
             const float tx = left + disc + gap;
             for (const std::string &line : title) {

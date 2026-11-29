@@ -28,6 +28,15 @@ struct ToastSpec {
     std::string icon; // empty: the kind's
     ToastKind kind = ToastKind::Info;
     uint32_t stay_ms = 5000;
+    // In the disc's place, when set: a person (a disc in the name's colour with its first letter) and / or a picture,
+    // by the host's handle (Ui::toast_image resolves it every frame it is drawn), round or a rounded square.
+    bool avatar = false;
+    std::string avatar_name = {}; // (initialised: the struct is still filled in braces, field by field)
+    uint32_t image = 0;
+    bool image_round = false;
+    // The card can be pressed (a tap, a click, Pad::Select): Ui::TakeToastPress answers its id once, and it goes.
+    // Needs an id.
+    bool pressable = false;
 };
 
 struct ToastCard {

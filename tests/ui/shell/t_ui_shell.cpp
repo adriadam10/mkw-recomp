@@ -13,6 +13,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -138,7 +139,26 @@ static shell::Play PlayStub() {
 static void SyncStub() { W.syncs++; }
 static ImTextureID g_white_tex;
 static ImVec2 g_white_uv;
-static ImTextureID TextureStub(uint32_t handle) { return handle == 7 ? g_white_tex : 0; }
+// 7: the texture the fake mod's canvas samples; 8: a picture of its own (the rasteriser samples the font atlas
+// whatever the id, so a picture is the atlas)
+static ImTextureID TextureStub(uint32_t handle) { return handle == 7 ? g_white_tex : handle == 8 ? static_cast<ImTextureID>(1) : 0; }
+static std::set<std::string> g_seen; // the welcome steps "shown once", as the host keeps them per player
+static int SeenStub(uint32_t owner, const char *id, int set) {
+    const std::string key = std::to_string(owner) + ":" + id;
+    if (set) g_seen.insert(key);
+    return g_seen.count(key) ? 1 : 0;
+}
+static std::string g_copied;
+static int CopyStub(const char *utf8) {
+    g_copied = utf8;
+    return 1;
+}
+static Services Stubs() {
+    Services services;
+    services.play = PlayStub, services.mods_sync = SyncStub, services.texture = TextureStub;
+    services.welcome_seen = SeenStub, services.copy = CopyStub;
+    return services;
+}
 
 // ---------------------------------------------------------------- a mod in the registry
 enum { kMod = 3 };
@@ -325,9 +345,7 @@ struct Bench {
         g_white_tex = io.Fonts->TexID ? io.Fonts->TexID : static_cast<ImTextureID>(1);
         g_white_uv = io.Fonts->TexUvWhitePixel;
         ui.SetFonts(fonts);
-        Services services;
-        services.play = PlayStub, services.mods_sync = SyncStub, services.texture = TextureStub;
-        view = new View(services);
+        view = new View(Stubs());
         view->Start(nullptr, now);
         W = World();
     }
@@ -562,6 +580,277 @@ static void test_mod() {
     CHECK(b.ui.Focus() != "home.card:3:card"); // its home items went with it
 }
 
+// ---------------------------------------------------------------- what came into version 1 after its first pages
+static struct Extra {
+    int confirm = 0, asked = 0, deleted = 0, toast_pressed = 0, nick_changed = 0, accepted = 0, answer = 99;
+    char nick[17] = "";
+} X;
+
+static void BuildExtras(const MkwUiBuilder *b, void *user) {
+    (void)user;
+    b->section(b, "People");
+    b->list_begin(b, "people", "Nobody yet");
+    static const char *const kActions[] = {"Invite"};
+    MkwUiListItem li = {};
+    li.size = sizeof li;
+    li.id = "ana", li.title = "Ana", li.detail = "Online", li.subtitle = "In a race, lap 2";
+    li.icon.kind = MKW_UI_ICON_AVATAR, li.icon.name = "Ana";
+    li.tone = MKW_UI_TONE_OK, li.badge = 2;
+    li.actions = kActions, li.n_actions = 1;
+    b->list_item2(b, &li);
+    li = MkwUiListItem();
+    li.size = sizeof li;
+    li.id = "ben", li.title = "Ben", li.detail = "Offline";
+    li.icon.kind = MKW_UI_ICON_AVATAR, li.icon.name = "Ben", li.icon.texture = 8; // his picture, round
+    li.tone = MKW_UI_TONE_DIM;
+    b->list_item2(b, &li);
+    li.id = "cy", li.title = "Cy", li.detail = "Joining", li.flags = MKW_UI_BUSY, li.tone = MKW_UI_TONE_WARN;
+    b->list_item2(b, &li);
+    li.id = "dee", li.title = "Dee", li.detail = "", li.flags = MKW_UI_DISABLED, li.tone = MKW_UI_TONE_NORMAL;
+    li.icon.kind = MKW_UI_ICON_TEXTURE; // a picture that is not a person: square
+    b->list_item2(b, &li);
+    b->list_end(b);
+    MkwUiTextRule rule = {};
+    rule.size = sizeof rule, rule.flags = MKW_INPUT_NAME, rule.min_chars = 3, rule.max_chars = 16;
+    rule.rule = "3 to 16 letters, digits, _ and -";
+    if (b->row_text2(b, "nick", "Name", "Pick a name", X.nick, sizeof X.nick, &rule)) X.nick_changed++;
+    b->progress(b, "Microphone", 0.6f, "60 %", MKW_UI_TONE_OK);
+    b->progress(b, "Avatars", -1, "Waiting", MKW_UI_TONE_NORMAL);
+    if (b->button(b, "del", "Delete profile", MKW_UI_BUTTON_DANGER)) X.confirm = 1;
+    if (X.confirm) {
+        static const char *const kYes[] = {"Delete"};
+        const int r = b->ask(b, "del.ask", "Delete this profile?", "It cannot be undone.", kYes, 1, MKW_UI_BUTTON_DANGER);
+        if (r) X.confirm = 0, X.asked = r, X.deleted += r == 1;
+    }
+    b->document(b, "policy");
+}
+
+static void BuildWelcome(const MkwUiBuilder *b, void *user) {
+    (void)user;
+    b->section(b, "Before you play online");
+    b->text(b, MKW_UI_TONE_NORMAL, "Online play needs your consent to the privacy policy of the server you chose.");
+    b->document(b, "policy");
+    if (b->button(b, "accept", "I am 18 or older and accept", MKW_UI_BUTTON_PRIMARY)) X.accepted++;
+    b->button(b, "later", "Not now", MKW_UI_BUTTON_NORMAL);
+}
+
+static void ToastPressed(void *user) {
+    (void)user;
+    X.toast_pressed++;
+}
+static void Answered(void *user, const char *id, int32_t answer) {
+    (void)user, (void)id;
+    X.answer = answer;
+}
+
+static const char kPolicy[] =
+    "# Privacy policy\n"
+    "\n"
+    "This server keeps your **name** and the\ntime of your last race. Nothing else leaves this device.\n"
+    "\n"
+    "## What stays here\n"
+    "- Your last five races, for 48 hours\n"
+    "- The servers you hid\n"
+    "\n"
+    "Questions: see [the project page](https://example.org/privacy).\n";
+
+static uint32_t ToastReg(const char *page, bool avatar) {
+    UiReg t = {};
+    t.owner = kMod, t.kind = MKW_UI_TOAST, t.seconds = 20;
+    snprintf(t.id, sizeof t.id, "invite");
+    snprintf(t.title, sizeof t.title, "Ana invites you");
+    snprintf(t.text, sizeof t.text, "Press to see her room");
+    snprintf(t.page, sizeof t.page, "%s", page);
+    if (avatar) t.icon_kind = MKW_UI_ICON_AVATAR, snprintf(t.icon, sizeof t.icon, "Ana");
+    t.activate = ToastPressed;
+    return ui_reg_set(&t, nullptr);
+}
+
+static uint32_t WelcomeReg(const char *id, uint32_t flags) {
+    UiReg w = {};
+    w.owner = kMod, w.kind = MKW_UI_WELCOME, w.variant = flags;
+    snprintf(w.id, sizeof w.id, "%s", id);
+    snprintf(w.page, sizeof w.page, "welcome");
+    return ui_reg_set(&w, nullptr);
+}
+
+static void ExtrasOn() {
+    X = Extra();
+    Reg(MKW_UI_PAGE, MKW_UI_LAYOUT_CONTENT, "extras", "More of the Fake Mod", "", "", "", 0, BuildExtras);
+    Reg(MKW_UI_PAGE, MKW_UI_LAYOUT_CONTENT, "welcome", "Welcome", "", "", "", 0, BuildWelcome);
+    CHECK(ui_reg_doc_set(kMod, "policy", kPolicy, sizeof kPolicy - 1, nullptr));
+}
+
+static size_t Toasts() {
+    UiReg left[8];
+    return static_cast<size_t>(ui_reg_list(MKW_UI_TOAST, UI_OWNER_ANY, nullptr, left, 8));
+}
+
+static void test_extras() {
+    ModOn();
+    ExtrasOn();
+    Bench b;
+    b.Frames(2);
+
+    // a page of the runtime's own, asked by the mod (MkwUiApi.open "core:settings/hacks")
+    CHECK(ui_reg_nav_request(kMod, "core:settings/hacks"));
+    b.Frames(3);
+    CHECK(b.Top().kind == Route::Settings && W.arg == "hacks");
+    b.Press(Pad::Back);
+    CHECK(b.Top().kind == Route::Home);
+
+    // a toast that can be pressed stays registered while its card shows; the card's button opens its page and runs
+    // its callback, and it is gone
+    b.ui.toasts.Clear();
+    CHECK(ToastReg("extras", false));
+    b.Frames(2);
+    CHECK(b.ui.toasts.Cards().size() == 1 && b.ui.toasts.Cards()[0].toast.pressable && Toasts() == 1 && b.ui.PressableToast());
+    b.Press(Pad::Select);
+    CHECK(b.Top().kind == Route::Mod && b.Top().arg == "extras" && X.toast_pressed == 1 && Toasts() == 0);
+    b.Press(Pad::Back);
+    b.Frames(3);
+    CHECK(b.Top().kind == Route::Home && b.ui.toasts.Cards().empty());
+    // a click on the card does the same; what is under the card gets nothing of it
+    CHECK(ToastReg("", false));
+    b.Frames(2);
+    Input down;
+    down.pointer_valid = true, down.pointer_x = 1500, down.pointer_y = 90, down.pointer_pressed = down.pointer_down = true;
+    b.Frame(down);
+    Input up;
+    up.pointer_valid = true, up.pointer_x = 1500, up.pointer_y = 90, up.pointer_released = true;
+    b.Frame(up);
+    b.Frames(2);
+    CHECK(X.toast_pressed == 2 && Toasts() == 0 && b.Top().kind == Route::Home);
+    // taken away by the mod while it shows: the card goes, and nothing is pressed any more
+    b.Frames(4);
+    CHECK(ToastReg("extras", false));
+    b.Frames(2);
+    CHECK(b.ui.toasts.Cards().size() == 1);
+    CHECK(ui_reg_remove(kMod, MKW_UI_TOAST, "invite") == 1);
+    b.Frames(5);
+    CHECK(b.ui.toasts.Cards().empty() && !b.ui.PressableToast());
+    b.Press(Pad::Select);
+    CHECK(X.toast_pressed == 2 && b.Top().kind == Route::Home);
+    // one that timed out leaves the registry by itself
+    CHECK(ToastReg("extras", false));
+    b.Frames(2);
+    b.Frame(Input(), 25000);
+    b.Frames(5);
+    CHECK(Toasts() == 0 && b.ui.toasts.Cards().empty());
+
+    // a question of a build: a modal, the focus on Cancel; its answer comes back in one build and the question is gone
+    b.view->Open("mod:fake/extras");
+    b.Frames(3);
+    b.ui.SetFocus("mp:del");
+    b.Frame();
+    b.Press(Pad::Accept);
+    CHECK(X.confirm == 1 && b.ui.ModalOpen("mp.ask"));
+    b.Press(Pad::Up);
+    b.Press(Pad::Accept);
+    CHECK(X.deleted == 1 && X.asked == 1 && !X.confirm && !b.ui.AnyModal());
+    b.Frames(2);
+    CHECK(!b.ui.AnyModal()); // not asked again
+    b.Press(Pad::Accept); // the button again: asked again, and Back says no
+    CHECK(b.ui.ModalOpen("mp.ask"));
+    b.Press(Pad::Back);
+    CHECK(X.asked == -1 && X.deleted == 1 && !b.ui.AnyModal() && b.Top().kind == Route::Mod);
+
+    // a name: the keyboard takes only its characters, and OK waits for the three its rule asks
+    b.ui.SetFocus("mp:nick");
+    b.Frame();
+    b.Press(Pad::Accept);
+    CHECK(b.ui.KeyboardOpen());
+    Input keys;
+    keys.keys = {{4, false}, {44, false}, {5, false}, {40, false}}; // a, a space, b, Enter
+    b.Frame(keys);
+    b.Frames(2);
+    CHECK(b.ui.KeyboardOpen() && !X.nick_changed);
+    keys.keys = {{6, true}, {40, false}}; // C, Enter
+    b.Frame(keys);
+    b.Frames(3);
+    CHECK(!b.ui.KeyboardOpen() && X.nick_changed == 1 && !strcmp(X.nick, "abC"));
+
+    // a question asked from outside a page (MkwUiApi.ask), and the address that could not be opened
+    UiAsk ask = {};
+    ask.owner = kMod, ask.n_answers = 1, ask.answer = Answered;
+    snprintf(ask.id, sizeof ask.id, "join");
+    snprintf(ask.title, sizeof ask.title, "Join Ana?");
+    snprintf(ask.answers[0], sizeof ask.answers[0], "Join");
+    CHECK(ui_reg_ask(&ask, nullptr));
+    b.Frames(2);
+    CHECK(b.ui.ModalOpen("reg.ask"));
+    b.Press(Pad::Up);
+    b.Press(Pad::Accept);
+    CHECK(X.answer == 0 && !b.ui.AnyModal());
+    CHECK(ui_reg_ask(&ask, nullptr));
+    b.Frames(2);
+    b.Press(Pad::Back);
+    CHECK(X.answer == -1 && !b.ui.AnyModal() && b.Top().kind == Route::Mod); // the Back that answered left no page
+    UiAsk url = {};
+    url.owner = kMod, url.kind = UI_ASK_URL;
+    snprintf(url.id, sizeof url.id, "mkw.url");
+    snprintf(url.text, sizeof url.text, "https://example.org/sign-in");
+    CHECK(ui_reg_ask(&url, nullptr));
+    b.Frames(2);
+    CHECK(b.ui.ModalOpen("reg.ask"));
+    b.Press(Pad::Up);
+    b.Press(Pad::Accept);
+    CHECK(g_copied == "https://example.org/sign-in" && !b.ui.AnyModal());
+
+    // a welcome step Play waits for: opened over the home at the start, not again once the player left it, by Play
+    // instead of the game, and no more once the mod says it is done
+    CHECK(WelcomeReg("consent", MKW_UI_WELCOME_REQUIRED));
+    CHECK(RequiredWelcome(nullptr));
+    {
+        Bench w;
+        w.Frames(3);
+        CHECK(w.Top().kind == Route::Mod && w.Top().arg == "welcome" && w.view->Pages().Depth() == 2);
+        w.Press(Pad::Back);
+        w.Frames(3);
+        CHECK(w.Top().kind == Route::Home);
+        w.ui.SetFocus("home.play");
+        w.Frame();
+        w.Press(Pad::Accept);
+        CHECK(W.plays == 0 && w.Top().kind == Route::Mod && w.view->Ended() == End::None);
+        CHECK(WelcomeReg("consent", MKW_UI_WELCOME_REQUIRED | MKW_UI_WELCOME_DONE) && !RequiredWelcome(nullptr));
+        w.Press(Pad::Back);
+        w.ui.SetFocus("home.play");
+        w.Frame();
+        w.Press(Pad::Accept);
+        CHECK(W.plays == 1 && w.view->Ended() == End::Play);
+    }
+    // one that is not required: once per player, whatever the run; Play never waits for it
+    g_seen.clear();
+    CHECK(WelcomeReg("tips", 0) && !RequiredWelcome(nullptr));
+    {
+        Bench n;
+        n.Frames(3);
+        CHECK(n.Top().kind == Route::Mod && g_seen.size() == 1);
+        n.Press(Pad::Back);
+        n.ui.SetFocus("home.play");
+        n.Frame();
+        n.Press(Pad::Accept);
+        CHECK(W.plays == 1 && n.view->Ended() == End::Play);
+        Bench again;
+        again.Frames(3);
+        CHECK(again.Top().kind == Route::Home);
+    }
+    // without the game files the start screen's own setup comes first
+    g_seen.clear();
+    {
+        Bench s;
+        W.game_present = 0;
+        s.Frames(3);
+        CHECK(s.Top().kind == Route::Home && g_seen.empty());
+        W.game_present = 1;
+        s.Frames(3);
+        CHECK(s.Top().kind == Route::Mod);
+    }
+    ModOff();
+    UiAsk none;
+    CHECK(!ui_reg_ask_peek(&none) && !ui_reg_doc_rev(kMod, "policy"));
+}
+
 // ---------------------------------------------------------------- the pictures
 struct Shot {
     Ui ui;
@@ -601,9 +890,7 @@ static uitest::Image shoot(const char *page, const char *focus, Scheme scheme) {
     Shot s;
     s.page = page, s.focus = focus;
     s.ui.theme = Theme(scheme, Contrast::Normal);
-    Services services;
-    services.play = PlayStub, services.mods_sync = SyncStub, services.texture = TextureStub;
-    s.view = new View(services);
+    s.view = new View(Stubs());
     uitest::Image img = uitest::render_frame(s.w, s.h, IM_COL32(0, 0, 0, 255), shot_draw, &s, shot_setup);
     delete s.view;
     FreeFonts(s.fonts);
@@ -621,6 +908,7 @@ int main(int argc, char **argv) {
     test_stack();
     test_view();
     test_mod();
+    test_extras();
     std::printf(g_fails ? "FAILED %d checks\n" : "ok checks\n", g_fails);
 
     // Text is rasterised by stb_truetype and the ring's colours go through sin and cos: a C library may round those
@@ -649,6 +937,39 @@ int main(int argc, char **argv) {
         }
         if (!uitest::golden_check(gold, out, shot.name, img, opt)) g_fails++;
     }
+    // what came later: a page with people (avatars, a state, a second line), a name's field, bars and a document; the
+    // home with a count on a dock icon, pictures as icons and a toast that can be pressed; a mod's welcome step, which
+    // the start screen opens by itself
+    ExtrasOn();
+    const auto later = [&](const char *name, const char *page, const char *focus) {
+        const uitest::Image img = shoot(page, focus, Scheme::Light);
+        if (shoot(page, focus, Scheme::Light).rgba != img.rgba) {
+            std::printf("FAIL %s: two renders differ\n", name);
+            g_fails++;
+        }
+        if (!uitest::golden_check(gold, out, name, img, opt)) g_fails++;
+    };
+    later("shell_mod_extras", "mod:fake/extras", "mp:ana");
+    {
+        UiReg dock = {};
+        dock.owner = kMod, dock.kind = MKW_UI_HOME_ITEM, dock.variant = MKW_UI_HOME_DOCK, dock.badge = 5, dock.order = 1;
+        dock.icon_kind = MKW_UI_ICON_TEXTURE, dock.icon_texture = 8;
+        snprintf(dock.id, sizeof dock.id, "dock2");
+        snprintf(dock.title, sizeof dock.title, "Requests");
+        CHECK(ui_reg_set(&dock, nullptr) != 0);
+        UiReg side = {};
+        side.owner = kMod, side.kind = MKW_UI_HOME_ITEM, side.variant = MKW_UI_HOME_SIDEBAR, side.badge = MKW_UI_BADGE_DOT, side.order = 1;
+        side.icon_kind = MKW_UI_ICON_AVATAR;
+        snprintf(side.icon, sizeof side.icon, "Ana");
+        snprintf(side.id, sizeof side.id, "side2");
+        snprintf(side.title, sizeof side.title, "Ana");
+        CHECK(ui_reg_set(&side, nullptr) != 0);
+        CHECK(ToastReg("extras", true));
+    }
+    later("shell_home_badges", "", "home.dock:3:dock2");
+    ui_reg_remove(kMod, MKW_UI_TOAST, "invite");
+    CHECK(WelcomeReg("consent", MKW_UI_WELCOME_REQUIRED));
+    later("shell_welcome", "", "mp:accept");
     // the home without any mod, and with the game files missing: nothing of a mod is left on it
     ModOff();
     W.update = UpdateState();

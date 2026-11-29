@@ -70,11 +70,19 @@ struct State {
 void Activate(const UiReg &item, const ShellCtx &ctx) {
     if (item.flags & MKW_UI_DISABLED) return;
     const std::string mod = shell::OwnerName(item.owner);
-    if (item.page[0] && !mod.empty()) ctx.open(ctx.self, ("mod:" + mod + "/" + item.page).c_str());
+    const size_t core = sizeof UI_CORE_PREFIX - 1;
+    if (!strncmp(item.page, UI_CORE_PREFIX, core)) ctx.open(ctx.self, item.page + core); // a page of the runtime's own
+    else if (item.page[0] && !mod.empty()) ctx.open(ctx.self, ("mod:" + mod + "/" + item.page).c_str());
     if (item.activate) ui_reg_activate(item.serial);
 }
 
 std::string ItemId(const char *prefix, const UiReg &item) { return std::string(prefix) + std::to_string(item.owner) + ":" + item.id; }
+
+// An item's icon as a picture, when it is one (a texture of the mod's, a person's avatar).
+kit::Art ItemArt(const UiReg &item) {
+    const shell::View *view = shell::View::Active();
+    return shell::IconArt(item.icon_kind, item.icon, item.icon_texture, view ? view->Textures() : nullptr);
+}
 
 std::string BadgeText(int32_t badge) { return badge > 0 ? (badge > 99 ? std::string("99+") : std::to_string(badge)) : std::string(); }
 
@@ -95,15 +103,17 @@ void TopBar(kit::Ui &ui, const ShellCtx &ctx) {
     float x = ui.theme.m.margin;
     ui.BeginGroup("home.top");
     const auto chip = [&](const std::string &id, const std::string &icon, bool solid, uint32_t disc, const std::string &text, const std::string &badge,
-                          bool dot, bool enabled) -> bool {
+                          bool dot, bool enabled, const kit::Art &art) -> bool {
         const float em = ui.theme.type.body, tw = std::min(420.0f, ui.TextWidth(Weight::SemiBold, em, text));
         const float bw = badge.empty() ? (dot ? 30.0f : 0.0f) : ui.TextWidth(Weight::Bold, 22, badge) + 28 + 14;
         const float w = 12 + 64 + 18 + tw + bw + 28;
         const float keep = ui.SetAlpha(ui.Alpha() * (enabled ? 1.0f : 0.45f));
         if (enabled && ui.Focused(id)) ui.FocusRing(x, cy - h / 2, x + w, cy + h / 2, h / 2, p.focus_fill, ui.theme.m.ring);
         else ui.RectFill(x, cy - h / 2, x + w, cy + h / 2, p.surface_alt, h / 2);
-        ui.Disc(x + 12 + 32, cy, 32, disc);
-        if (solid) ui.IconFill(icon, x + 12 + 12, cy - 20, 40, 0xFFFFFFFF, disc);
+        if (art.Set()) ui.DrawArt(art, x + 12, cy - 32, 64);
+        else ui.Disc(x + 12 + 32, cy, 32, disc);
+        if (art.Set()) {
+        } else if (solid) ui.IconFill(icon, x + 12 + 12, cy - 20, 40, 0xFFFFFFFF, disc);
         else if (!icon.empty()) ui.Icon(icon, x + 12 + 12, cy - 20, 40, 0xFFFFFFFF, 2.0f);
         ui.TextFit(Weight::SemiBold, em, x + 12 + 64 + 18, cy - em * kit::kLine / 2, p.text, text, tw);
         float bx = x + 12 + 64 + 18 + tw + 14;
@@ -120,13 +130,13 @@ void TopBar(kit::Ui &ui, const ShellCtx &ctx) {
     };
     const char *name = launcher_player_name();
     const std::string player = name && *name ? name : menu_text(UI_LAUNCH_PLAYERS);
-    if (chip("home.profile", "fill.user", true, kit::DiscColour(player.c_str()), player, "", false, true)) ctx.open(ctx.self, "profiles");
+    if (chip("home.profile", "fill.user", true, kit::DiscColour(player.c_str()), player, "", false, true, kit::Art())) ctx.open(ctx.self, "profiles");
     for (const UiReg &item : HomeItems(MKW_UI_HOME_SIDEBAR)) {
         const std::string icon = shell::NamedIcon(item.icon_kind, item.icon);
         const bool on = !(item.flags & MKW_UI_DISABLED);
         if (x > ui.W() - 760) break; // the room left of the version: the entries past it are in the mod's own page
         if (chip(ItemId("home.side:", item), icon.empty() ? "star" : icon, false, kit::kTintOrange, item.title, BadgeText(item.badge),
-                 item.badge == MKW_UI_BADGE_DOT, on))
+                 item.badge == MKW_UI_BADGE_DOT, on, ItemArt(item)))
             Activate(item, ctx);
     }
     ui.EndGroup();
@@ -179,6 +189,7 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         HomeTile t;
         t.spec.id = ItemId("home.card:", c), t.spec.title = c.title, t.spec.subtitle = c.text;
         t.spec.icon = shell::NamedIcon(c.icon_kind, c.icon);
+        t.spec.icon_art = ItemArt(c);
         t.spec.seed = c.id;
         t.spec.badge = c.badge == MKW_UI_BADGE_DOT ? "\xE2\x80\xA2" : BadgeText(c.badge);
         t.spec.alert = c.tone == MKW_UI_TONE_WARN || c.tone == MKW_UI_TONE_ERROR;
@@ -318,7 +329,10 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         const std::string icon = shell::NamedIcon(item.icon_kind, item.icon);
         kit::DockSpec d;
         d.id = ItemId("home.dock:", item), d.icon = icon.empty() ? "star" : icon, d.label = item.title, d.tint = kit::kTintOrange;
-        d.dot = item.badge != MKW_UI_BADGE_NONE;
+        d.art = ItemArt(item);
+        d.dot = item.badge == MKW_UI_BADGE_DOT; // a count shows as the count
+        d.badge = BadgeText(item.badge);
+        d.badge_colour = item.tone == MKW_UI_TONE_WARN ? p.warn : item.tone == MKW_UI_TONE_ERROR ? p.bad : item.tone == MKW_UI_TONE_OK ? p.good : 0;
         d.enabled = !(item.flags & MKW_UI_DISABLED);
         dock.push_back(d);
         dock_page.push_back("");

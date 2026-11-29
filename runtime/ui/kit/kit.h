@@ -89,6 +89,16 @@ struct ButtonSpec {
 
 enum class RowKind : uint8_t { Plain, Value, Toggle, Chevron };
 
+// A picture in an icon's place: a person's disc (the colour picked from the name, its first letter on it), a texture
+// (round, or a square with rounded corners), or the texture over the disc. Not set: the widget draws its icon.
+struct Art {
+    ImTextureID image = 0;
+    bool round = false;
+    bool avatar = false;
+    std::string name = {}; // avatar: whose
+    bool Set() const { return image != 0 || avatar; }
+};
+
 struct Caption {
     std::string text;
     uint32_t colour = 0; // 0: the theme's muted text
@@ -105,6 +115,11 @@ struct RowSpec {
     bool is_default = false;
     float alpha = 1;     // what is at the right
     std::vector<Caption> captions; // under the row
+    Art art = {};             // in the icon's place (60 across)
+    bool busy = false;        // the spinner in the icon's place
+    uint32_t state = 0;       // a dot of this colour at the icon's corner (0: none)
+    uint32_t value_colour = 0; // the value at the right (0: the accent)
+    std::string subtitle = {}; // a second line under the label, muted
 };
 
 struct RangeSpec {
@@ -122,7 +137,7 @@ struct TextSpec {
     std::string id, label, placeholder;
     std::string title, rule; // the keyboard's lines (title empty: the label)
     Charset charset = Charset::Any;
-    int max_length = 32;
+    int max_length = 32, min_length = 0;
     bool enabled = true, dot = false;
     float field_width = 560;
     std::vector<Caption> captions;
@@ -153,6 +168,7 @@ struct TileSpec {
     float width = 372, height = 372;
     ImTextureID image = 0; // a picture instead of the generated art, cropped to fill
     float image_w = 0, image_h = 0;
+    Art icon_art = {};     // on the generated art, in the icon's place
 };
 
 struct DockSpec {
@@ -162,6 +178,9 @@ struct DockSpec {
     bool solid = false;          // a "fill.*" icon
     bool dot = false;            // the accent dot at the top right
     bool enabled = true, is_default = false;
+    std::string badge = {};      // a count in a pill at the top right, instead of the dot
+    uint32_t badge_colour = 0;   // the pill and the dot (0: the accent)
+    Art art = {};                // in the icon's place
 };
 
 struct SidebarItem {
@@ -169,6 +188,7 @@ struct SidebarItem {
     std::string heading;    // a group heading above it
     bool separator = false; // a rule above it
     bool locked = false;
+    Art art = {};           // in the icon's place
 };
 
 struct Hint {
@@ -315,6 +335,8 @@ class Ui {
     void Disc(float cx, float cy, float r, uint32_t col, float a = 1);
     void Icon(const std::string &name, float x, float y, float size, uint32_t col, float stroke = 2.0f, float a = 1);
     void IconFill(const std::string &name, float x, float y, float size, uint32_t col, uint32_t hole, float a = 1);
+    // A picture in an icon's place, size across with its top left at x, y. Nothing when it is not set.
+    void DrawArt(const Art &art, float x, float y, float size, float a = 1);
     // A controller's picture in a box of size at x, y (kit_pads.h DrawPadPicture; the fonts are the Ui's).
     void PadPicture(PadFamily family, float x, float y, float size, PadPictureOptions options = PadPictureOptions());
     // A button's glyph size high with its left at x, centred on cy, as amily labels it: its width.
@@ -376,6 +398,21 @@ class Ui {
     // ---- toasts (drawn in EndFrame at the top right; Add is safe from any thread)
     ToastStack toasts;
     void Toast(const ToastSpec &t) { toasts.Add(t); }
+    // The id of a pressable toast the player pressed since the last call ("" none): a tap or a click on its card, or
+    // Pad::Select for the newest one, whatever layer is on top. Its card goes.
+    std::string TakeToastPress() {
+        std::string id;
+        id.swap(toast_pressed_);
+        return id;
+    }
+    // A pressable toast's card is under this point (pixels of the target), as the last frame drew it: a host that
+    // feeds two Uis one pointer gives a press there to this one only.
+    bool OverToast(float pixel_x, float pixel_y) const { return !ToastBoxAt(pixel_x / stage_.scale, pixel_y / stage_.scale).empty(); }
+    bool PressableToast() const { return !toast_boxes_.empty(); } // one is on screen
+    // A pressable card names the button that presses it. false: it does not (the host has no input to give now).
+    bool toast_hints = true;
+    // A toast's picture by the host's handle, asked every frame the card is drawn; unset: no pictures.
+    ImTextureID (*toast_image)(uint32_t handle) = nullptr;
 
   private:
     struct StopBox {
@@ -478,6 +515,8 @@ class Ui {
     void FinishModal(const std::string &id, ModalResult::State state, int index);
     void DrawKeyboard();
     void DrawToasts();
+    const std::string &ToastBoxAt(float x, float y) const;
+    void PressToast(const std::string &id);
     bool KbAllowed(const std::string &c) const;
     bool KbCanAccept() const;
     void KbType(const std::string &typed);
@@ -534,6 +573,8 @@ class Ui {
     std::vector<Modal> modals_;
     std::vector<std::pair<std::string, ModalResult>> modal_results_;
     Keyboard kb_;
+    std::vector<std::pair<std::string, Rect>> toast_boxes_; // the pressable cards the last frame drew, the newest last
+    std::string toast_pressed_, press_toast_;               // pressed and not taken yet; the pointer went down on it
     std::string kb_result_owner_;
     KeyboardResult kb_result_;
 };

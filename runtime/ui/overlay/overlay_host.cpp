@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <cmath>
+#include <cstring>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -28,11 +29,13 @@
 #include "shell_feed.h"
 #include "shell_input.h"
 #include "shell_look.h"
+#include "shell_modpage.h"
 #include "ui/launcher/mods.h"
 #include "ui/menu/menu_look.h"
 
 extern "C" {
 #include "cfg.h"
+#include "platform/platform.h"
 #include "input.h"
 #include "input_map.h"
 #include "ui_ext.h"
@@ -65,7 +68,9 @@ struct Host {
     bool open_seen = false;               // the menu's state at the last frame
     bool showing = false;                 // the view drew something then
     size_t cards = 0;                     // toasts on screen then
-    uint32_t toasts_seen = 0;             // the registry's version when its toasts were last taken
+    shell::ToastFeed feed;                // the registry's toasts as the toasts' cards
+    shell::AskFeed questions;             // the registry's questions as the overlay's modal
+    bool toast_grab = false;              // the pointer went down on a toast's card: its press is the toasts'
     unsigned theme_seen = ~0u, toast_theme_seen = ~0u;
     const char *text_lang = nullptr;      // the menu language the words were taken in
     float scale = 1;                      // pixels per stage unit at the last frame
@@ -216,7 +221,7 @@ int overlay_wanted(void) {
     if (!Native()) return 0;
     if (!H.warm) return H.warm = true, 1; // once: the context, the back end and the fonts before a race needs them
     if (!H.fonts) return 0;
-    return H.open_seen || H.showing || H.cards || ui_reg_version() != H.toasts_seen;
+    return H.open_seen || H.showing || H.cards || H.feed.Showing() || ui_reg_version() != H.feed.Seen();
 }
 
 void overlay_fonts(float scale) {
@@ -262,6 +267,28 @@ int overlay_frame(const MenuTarget *t, int open_now) {
     ImDrawList *dl = ImGui::GetBackgroundDrawList();
     kit::Input in = TakeInput(open, opened);
     const uint64_t now = in.now_ms;
+    // The toasts are a kit::Ui of their own, over the overlay: while it is open a press on a card that can be pressed
+    // (mkw_ui.h MkwUiToast) and the button the card names are the toasts', not the page's under them. Closed, the
+    // input is the game's and a toast is only shown.
+    kit::Input toast_in;
+    toast_in.now_ms = now;
+    if (open) {
+        toast_in.pad_present = in.pad_present, toast_in.from_keyboard = in.from_keyboard;
+        toast_in.pointer_valid = in.pointer_valid, toast_in.pointer_x = in.pointer_x, toast_in.pointer_y = in.pointer_y;
+        toast_in.pointer_touch = in.pointer_touch;
+        if (in.pointer_pressed) H.toast_grab = H.toasts->OverToast(in.pointer_x, in.pointer_y);
+        if (H.toast_grab) {
+            toast_in.pointer_down = in.pointer_down, toast_in.pointer_pressed = in.pointer_pressed, toast_in.pointer_released = in.pointer_released;
+            if (in.pointer_released || !in.pointer_down) H.toast_grab = in.pointer_pressed && !in.pointer_released;
+            in.pointer_down = in.pointer_pressed = in.pointer_released = false;
+        }
+        if (H.toasts->PressableToast() && !H.ui->KeyboardOpen()) {
+            toast_in.pressed = in.pressed & Bit(Pad::Select);
+            in.pressed &= ~Bit(Pad::Select);
+        }
+    } else {
+        H.toast_grab = false;
+    }
 
     bool showing = false;
     if (open || H.showing) {
@@ -281,17 +308,31 @@ int overlay_frame(const MenuTarget *t, int open_now) {
         H.ui->BeginFrame(dl, w, h, in);
         const int colours = PushWidgetColours(H.ui->theme.pal);
         showing = H.view->Frame(*H.ui, pic, open);
+        if (open) H.questions.Frame(*H.ui, plat_clipboard_set); // a mod's question (MkwUiApi.ask), over the page
         ImGui::PopStyleColor(colours);
         H.ui->EndFrame();
+        if (!open) H.questions.Reset(); // (the view closed its card: asked again at the next opening)
         if (!showing) FreshUi(); // the way back is over: the next opening starts clean
     }
 
     // the mods' toasts, at the top right over the game or over the overlay
     shell::ReadTheme(*H.toasts, &H.toast_theme_seen);
-    kit::Input idle;
-    idle.now_ms = now;
-    H.toasts->BeginFrame(dl, w, h, idle);
-    shell::FeedToasts(*H.toasts, &H.toasts_seen, "overlay");
+    H.toasts->toast_hints = open;
+    H.toasts->toast_image = Texture;
+    if (open) H.toasts->SetPadFamily(H.ui->Family(), H.ui->Layout());
+    H.toasts->BeginFrame(dl, w, h, toast_in);
+    H.feed.Feed(*H.toasts, "overlay");
+    UiReg pressed;
+    if (H.feed.TakePress(*H.toasts, &pressed)) { // as in the start screen: its page over the tab shown, then its callback
+        if (open && pressed.page[0]) {
+            const std::string mod = shell::OwnerName(pressed.owner);
+            const size_t core = sizeof UI_CORE_PREFIX - 1;
+            if (!strncmp(pressed.page, UI_CORE_PREFIX, core)) H.view->Open(pressed.page + core);
+            else if (!mod.empty()) H.view->Open("mod:" + mod + "/" + pressed.page);
+        }
+        if (pressed.activate) ui_reg_activate(pressed.serial);
+        H.feed.Done(pressed);
+    }
     H.toasts->EndFrame();
     H.cards = H.toasts->toasts.Cards().size();
 

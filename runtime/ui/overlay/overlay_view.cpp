@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 #include "overlay_anim.h"
 #include "pages_layout.h"
@@ -79,6 +80,7 @@ shell::ModPage *View::PageFor(const std::string &key) {
         page.reset(new shell::ModPage());
         page->Host(MKW_UI_HOST_GAME, services_.profile ? services_.profile() : std::string());
     }
+    page->Asking(open_); // on the way back nothing is asked
     return page.get();
 }
 
@@ -121,6 +123,7 @@ std::vector<View::Tab> View::Tabs() {
         t.key = "tab:" + std::to_string(r.owner) + ":" + r.id;
         t.title = r.title[0] ? r.title : r.id;
         t.icon = shell::NamedIcon(r.icon_kind, r.icon);
+        t.art = shell::IconArt(r.icon_kind, r.icon, r.icon_texture, services_.texture);
         if (t.icon.empty()) t.icon = "package";
         t.off = (r.flags & MKW_UI_DISABLED) != 0, t.busy = (r.flags & MKW_UI_BUSY) != 0;
         t.reg = r;
@@ -183,6 +186,7 @@ void View::Asks(kit::Ui &ui) {
     while (ui_reg_nav_take(&owner, id)) { // MkwUiApi.open of a mod
         const std::string mod = shell::OwnerName(owner);
         if (!id[0]) pop();
+        else if (!strncmp(id, UI_CORE_PREFIX, sizeof UI_CORE_PREFIX - 1)) asks_.push_back(id + sizeof UI_CORE_PREFIX - 1); // a page of the runtime's: next frame
         else if (!mod.empty()) push("mod:" + mod + "/" + id, mod, id);
     }
     if (ask_quit_ && !ui.ModalOpen(kQuit)) {
@@ -239,6 +243,7 @@ int View::TabBar(kit::Ui &ui, const std::vector<Tab> &tabs, int at, bool inert) 
         else if (selected) ui.RectFill(x0, y0, x1, y1, p.accent_soft, m.radius_control);
         const uint32_t fg = selected ? p.accent : p.text;
         if (t.busy) ui.Spinner(x0 + kTabPad + kTabIcon / 2, cy, kTabIcon);
+        else if (t.art.Set()) ui.DrawArt(t.art, x0 + kTabPad, cy - kTabIcon / 2, kTabIcon);
         else ui.Icon(t.icon, x0 + kTabPad, cy - kTabIcon / 2, kTabIcon, fg, 1.9f);
         ui.TextFit(kit::Weight::SemiBold, kTabEm, x0 + kTabPad + kTabIcon + 12, cy - kTabEm * kit::kLine / 2, fg, t.title, tw + 1);
         if (badge > 0) { // a count, in the accent
@@ -366,7 +371,7 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
         for (auto &page : pages_) page.second->Leave();
         if (!open) { // nothing asks the player anything any more (a list of choices of the kit's own stays until the way back is over)
             ui.CloseKeyboard();
-            for (const char *modal : {kQuit, "settings.reset", "mp.actions"}) ui.CloseModal(modal);
+            for (const char *modal : {kQuit, "settings.reset", "mp.actions", "mp.ask", "reg.ask"}) ui.CloseModal(modal);
         }
         if (open) { // every opening starts on the Game tab, the focus on the way back
             pages_.clear();

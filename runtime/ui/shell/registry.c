@@ -45,6 +45,15 @@ static struct {
     int nnotices;
     struct { uint32_t owner; char id[UI_ID_MAX]; } navs[UI_NAVS];
     int nnavs;
+    UiAsk asks[UI_ASKS];   // oldest first
+    int nasks;
+    uint32_t next_token;
+    struct {
+        uint32_t owner, rev;   // rev 0: free
+        char id[UI_ID_MAX];
+        char *text;            // malloc, NUL-terminated
+    } docs[UI_DOCS];
+    uint32_t next_doc_rev;
     void (*log)(const char *text);
     void (*wake)(void);
     const char *(*i18n)(const char *key);
@@ -143,6 +152,17 @@ static int owner_clear_locked(uint32_t owner) {
     for (int i = 0; i < G.nnavs; i++)
         if (G.navs[i].owner != owner) G.navs[k++] = G.navs[i];
     G.nnavs = k;
+    k = 0;
+    for (int i = 0; i < G.nasks; i++)
+        if (G.asks[i].owner != owner) G.asks[k++] = G.asks[i];
+        else n++;
+    G.nasks = k;
+    for (int i = 0; i < UI_DOCS; i++)
+        if (G.docs[i].rev && G.docs[i].owner == owner) {
+            free(G.docs[i].text);
+            G.docs[i].text = NULL, G.docs[i].rev = 0;
+            n++;
+        }
     return n;
 }
 
@@ -261,7 +281,8 @@ static void owner_faulted(uint32_t owner, const char *what, const PlatCrash *why
 // ---- registrations
 static int kind_cap(uint32_t kind) {
     return kind == MKW_UI_PAGE ? UI_OWNER_PAGES : kind == MKW_UI_NAV_ITEM ? UI_OWNER_NAVS
-         : kind == MKW_UI_TAB ? UI_OWNER_TABS : kind == MKW_UI_HOME_ITEM ? UI_OWNER_HOME : UI_OWNER_TOASTS;
+         : kind == MKW_UI_TAB ? UI_OWNER_TABS : kind == MKW_UI_HOME_ITEM ? UI_OWNER_HOME
+         : kind == MKW_UI_WELCOME ? UI_OWNER_WELCOMES : UI_OWNER_TOASTS;
 }
 
 static Slot *find_locked(uint32_t owner, uint32_t kind, const char *id, const char *parent) {
@@ -283,16 +304,17 @@ static Slot *serial_locked(uint32_t serial) {
 // What cannot be registered, whatever is there already; r is the caller's own copy.
 static const char *reg_invalid(const UiReg *r) {
     if (r->owner >= UI_OWNERS) return "no such owner";
-    if (r->kind < MKW_UI_PAGE || r->kind > MKW_UI_TOAST) return "no such kind";
+    if (r->kind < MKW_UI_PAGE || r->kind > MKW_UI_WELCOME) return "no such kind";
     if (!ui_id_ok(r->id)) return "the id must be 1 to 63 of letters, digits and . _ - : /";
     if (r->page[0] && !ui_id_ok(r->page)) return "the page's id is not an id";
-    if (r->icon_kind > MKW_UI_ICON_TEXTURE) return "no such icon kind";
+    if (r->icon_kind > MKW_UI_ICON_AVATAR) return "no such icon kind";
     if (r->tone > MKW_UI_TONE_ERROR) return "no such tone";
     if (r->flags & ~(uint32_t)(MKW_UI_DISABLED | MKW_UI_BUSY | MKW_UI_HIDDEN)) return "unknown flags";
     switch (r->kind) {
     case MKW_UI_PAGE:
         if (r->variant != MKW_UI_LAYOUT_CONTENT && r->variant != MKW_UI_LAYOUT_SIDEBAR_CONTENT) return "no such layout";
         if (r->variant == MKW_UI_LAYOUT_CONTENT && !r->build) return "a content page needs build";
+        if (!strncmp(r->id, UI_CORE_PREFIX, sizeof UI_CORE_PREFIX - 1)) return "a page's id must not start with core:";
         break;
     case MKW_UI_NAV_ITEM:
         if (!ui_id_ok(r->parent)) return "a sidebar entry needs its page's id";
@@ -307,6 +329,11 @@ static const char *reg_invalid(const UiReg *r) {
     case MKW_UI_HOME_ITEM:
         if (r->variant < MKW_UI_HOME_DOCK || r->variant > MKW_UI_HOME_SIDEBAR) return "no such home item kind";
         if (!r->title[0] && r->icon_kind == MKW_UI_ICON_NONE) return "a home item needs a title or an icon";
+        break;
+    case MKW_UI_WELCOME:
+        if (r->variant & ~(uint32_t)(MKW_UI_WELCOME_REQUIRED | MKW_UI_WELCOME_DONE)) return "unknown welcome flags";
+        if (!r->page[0] || !strncmp(r->page, UI_CORE_PREFIX, sizeof UI_CORE_PREFIX - 1))
+            return "a welcome step needs a page of the plugin's";
         break;
     default:
         if (!r->title[0] && !r->text[0]) return "a toast needs a title or a text";
@@ -380,12 +407,26 @@ uint32_t ui_reg_set(const UiReg *in, const char **why) {
 }
 
 int ui_reg_remove(uint32_t owner, uint32_t kind, const char *id) {
-    if (!id || !*id || kind > MKW_UI_TOAST) return 0;
+    if (!id || !*id || kind > MKW_UI_DOCUMENT) return 0;
     size_t len = strlen(id);
     if (len >= 2 * UI_ID_MAX) return 0;
     int n = 0;
     plat_mutex_lock(&G.lock);
-    for (int i = 0; i < UI_REGS; i++) {
+    if (kind == MKW_UI_ANY || kind == MKW_UI_ASK) {
+        int k = 0;
+        for (int i = 0; i < G.nasks; i++)
+            if (G.asks[i].owner == owner && !strcmp(G.asks[i].id, id)) n++;
+            else G.asks[k++] = G.asks[i];
+        G.nasks = k;
+    }
+    if (kind == MKW_UI_ANY || kind == MKW_UI_DOCUMENT)
+        for (int i = 0; i < UI_DOCS; i++)
+            if (G.docs[i].rev && G.docs[i].owner == owner && !strcmp(G.docs[i].id, id)) {
+                free(G.docs[i].text);
+                G.docs[i].text = NULL, G.docs[i].rev = 0;
+                n++;
+            }
+    for (int i = 0; i < UI_REGS && kind <= MKW_UI_WELCOME; i++) {
         Slot *s = &G.regs[i];
         if (!s->used || s->r.owner != owner) continue;
         int hit = 0, any = kind == MKW_UI_ANY;
@@ -471,7 +512,8 @@ int ui_reg_nav_request(uint32_t owner, const char *page_id) {
         memcpy(id, page_id, strlen(page_id) + 1);
     }
     plat_mutex_lock(&G.lock);
-    int ok = owner_open_locked(owner) && G.nnavs < UI_NAVS && (!id[0] || find_locked(owner, MKW_UI_PAGE, id, NULL));
+    int core = !strncmp(id, UI_CORE_PREFIX, sizeof UI_CORE_PREFIX - 1) && id[sizeof UI_CORE_PREFIX - 1];
+    int ok = owner_open_locked(owner) && G.nnavs < UI_NAVS && (!id[0] || core || find_locked(owner, MKW_UI_PAGE, id, NULL));
     if (ok) {
         G.navs[G.nnavs].owner = owner;
         memcpy(G.navs[G.nnavs++].id, id, sizeof id);
@@ -606,6 +648,8 @@ static void item_icon(UiPass *p, UiItem *it, const MkwUiIcon *icon) {
     MkwUiIcon ic = *icon;
     if (ic.kind == MKW_UI_ICON_NAMED) it->icon_kind = ic.kind, it->icon = pstr(p, ic.name, UI_ID_MAX);
     else if (ic.kind == MKW_UI_ICON_TEXTURE) it->icon_kind = ic.kind, it->texture = ic.texture;
+    else if (ic.kind == MKW_UI_ICON_AVATAR)
+        it->icon_kind = ic.kind, it->texture = ic.texture, it->icon = pstr(p, ic.name, UI_ID_MAX);
 }
 
 static const Event *event_of(const UiPass *p, const char *id, uint32_t type) {
@@ -733,27 +777,80 @@ static int b_row_range(const MkwUiBuilder *b, const char *id, const char *label,
     return item_done(p, mark) && e;
 }
 
-static int b_row_text(const MkwUiBuilder *b, const char *id, const char *label, const char *hint, char *buf, int cap,
-                      uint32_t flags) {
+// 1 when a field with flags takes the byte c (a character set is ASCII; without one every character is taken).
+static int input_ok(uint32_t flags, unsigned char c) {
+    int digit = c >= '0' && c <= '9', letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    if (flags & MKW_INPUT_DIGITS) return digit;
+    if (flags & MKW_INPUT_CODE) return digit || letter;
+    if (flags & MKW_INPUT_NAME) return digit || letter || c == '_' || c == '-';
+    return 1;
+}
+
+// A text row. What the player typed goes through the field's rules once more here (the keyboard keeps them, an event
+// from anywhere else must too): characters outside the set are left out, a code's letters become capitals, and no
+// more than max_chars characters are taken.
+static int text_row(const MkwUiBuilder *b, const char *id, const char *label, const char *hint, char *buf, int cap,
+                    uint32_t flags, int min_chars, int max_chars, const char *rule) {
     UiPass *p = pass_of(b);
     if (!p || !buf || cap < 2) {
         if (p) p->dropped++;
         return 0;
     }
     if (cap > UI_TEXT_MAX) cap = UI_TEXT_MAX;
+    flags &= MKW_INPUT_PASSWORD | MKW_INPUT_DIGITS | MKW_INPUT_NAME | MKW_INPUT_CODE;
+    if (max_chars <= 0 || max_chars > cap - 1) max_chars = cap - 1;
+    if (min_chars < 0) min_chars = 0;
+    if (min_chars > max_chars) min_chars = max_chars;
     size_t mark = p->used;
     UiItem *it = row_new(p, UI_ITEM_TEXT_FIELD, id, label, hint);
     if (!it) return 0;
     const Event *e = event_of(p, id, UI_EV_VALUE);
-    if (e) ui_str_copy(buf, (size_t)cap, e->text);
+    if (e) {
+        char in[UI_TEXT_MAX], out[UI_TEXT_MAX];
+        ui_str_copy(in, sizeof in, e->text);
+        size_t n = 0;
+        int chars = 0;
+        for (const unsigned char *s = (const unsigned char *)in; *s && chars < max_chars;) {
+            size_t len = *s < 0x80 ? 1 : (*s & 0xe0) == 0xc0 ? 2 : (*s & 0xf0) == 0xe0 ? 3 : 4;   // ui_str_copy: whole
+            if (len == 1 && !input_ok(flags, *s)) {
+                s++;
+                continue;
+            }
+            if (len > 1 && (flags & (MKW_INPUT_DIGITS | MKW_INPUT_NAME | MKW_INPUT_CODE))) {
+                s += len;
+                continue;
+            }
+            memcpy(out + n, s, len);
+            if ((flags & MKW_INPUT_CODE) && !(flags & MKW_INPUT_DIGITS) && out[n] >= 'a' && out[n] <= 'z') out[n] -= 'a' - 'A';
+            n += len, s += len, chars++;
+        }
+        out[n] = 0;
+        ui_str_copy(buf, (size_t)cap, out);
+    }
     char cur[UI_TEXT_MAX];   // the plugin's buffer may lack its NUL: no read past cap
     size_t n = 0;
     while (n < (size_t)cap - 1 && buf[n]) n++;
     memcpy(cur, buf, n), cur[n] = 0;
     it->value = pstr(p, cur, UI_TEXT_MAX);
     it->ivalue = cap - 1;
-    it->style = flags & (MKW_INPUT_PASSWORD | MKW_INPUT_DIGITS);
+    it->style = flags;
+    it->lo = min_chars, it->hi = max_chars;
+    it->fmt = pstr(p, rule, UI_TEXT_MAX);
     return item_done(p, mark) && e;
+}
+
+static int b_row_text(const MkwUiBuilder *b, const char *id, const char *label, const char *hint, char *buf, int cap,
+                      uint32_t flags) {
+    return text_row(b, id, label, hint, buf, cap, flags, 0, 0, NULL);
+}
+
+static int b_row_text2(const MkwUiBuilder *b, const char *id, const char *label, const char *hint, char *buf, int cap,
+                       const MkwUiTextRule *rule) {
+    MkwUiTextRule r = {0};
+    uint32_t size = 0;
+    if (rule) memcpy(&size, rule, sizeof size);
+    if (rule && size >= offsetof(MkwUiTextRule, flags) + sizeof r.flags) memcpy(&r, rule, size < sizeof r ? size : sizeof r);
+    return text_row(b, id, label, hint, buf, cap, r.flags, r.min_chars, r.max_chars, r.rule);
 }
 
 static int b_row_action(const MkwUiBuilder *b, const char *id, const char *label, const char *value, const char *desc) {
@@ -815,27 +912,94 @@ static void b_list_begin(const MkwUiBuilder *b, const char *id, const char *empt
     if (item_done(p, mark)) p->list = p->n;
 }
 
-static int b_list_item(const MkwUiBuilder *b, const char *id, const char *title, const char *detail,
-                       const MkwUiIcon *icon, int32_t badge, const char *const *actions, int n_actions) {
-    UiPass *p = pass_of(b);
-    if (!p) return 0;
+static int list_item(UiPass *p, const MkwUiListItem *li) {
     if (!p->list) {   // outside a list
         p->dropped++;
         return 0;
     }
-    if (n_actions < 0 || !actions) n_actions = 0;
+    int n_actions = li->n_actions;
+    if (n_actions < 0 || !li->actions) n_actions = 0;
     if (n_actions > UI_ACTIONS) n_actions = UI_ACTIONS;
     size_t mark = p->used;
-    UiItem *it = row_new(p, UI_ITEM_LIST_ITEM, id, title, NULL);
+    UiItem *it = row_new(p, UI_ITEM_LIST_ITEM, li->id, li->title, li->subtitle);
     if (!it) return 0;
-    it->value = pstr(p, detail, UI_TEXT_MAX);
-    it->ivalue = badge;
-    item_icon(p, it, icon);
-    if (n_actions) it->names = pnames(p, actions, n_actions), it->n_names = n_actions;
+    it->value = pstr(p, li->detail, UI_TEXT_MAX);
+    it->ivalue = li->badge;
+    it->style = li->tone <= MKW_UI_TONE_ERROR ? li->tone : MKW_UI_TONE_NORMAL;
+    if (li->flags & MKW_UI_DISABLED) it->flags |= UI_ITEMF_DISABLED;
+    if (li->flags & MKW_UI_BUSY) it->flags |= UI_ITEMF_BUSY;
+    item_icon(p, it, &li->icon);
+    if (n_actions) it->names = pnames(p, li->actions, n_actions), it->n_names = n_actions;
     if (!item_done(p, mark)) return 0;
     p->items[p->list - 1].ivalue++;
-    const Event *e = event_of(p, id, UI_EV_ACTIVATE);
+    const Event *e = event_of(p, li->id, UI_EV_ACTIVATE);
     return e && e->ivalue >= 0 && e->ivalue <= n_actions ? 1 + e->ivalue : 0;
+}
+
+static int b_list_item(const MkwUiBuilder *b, const char *id, const char *title, const char *detail,
+                       const MkwUiIcon *icon, int32_t badge, const char *const *actions, int n_actions) {
+    UiPass *p = pass_of(b);
+    if (!p) return 0;
+    MkwUiListItem li = {.size = sizeof li, .id = id, .title = title, .detail = detail, .badge = badge,
+                        .actions = actions, .n_actions = n_actions};
+    if (icon) li.icon = *icon;
+    return list_item(p, &li);
+}
+
+static int b_list_item2(const MkwUiBuilder *b, const MkwUiListItem *item) {
+    UiPass *p = pass_of(b);
+    if (!p) return 0;
+    MkwUiListItem li = {0};
+    uint32_t size = 0;
+    if (item) memcpy(&size, item, sizeof size);
+    if (size < offsetof(MkwUiListItem, title) + sizeof li.title) {   // not even an id and a title
+        p->dropped++;
+        return 0;
+    }
+    memcpy(&li, item, size < sizeof li ? size : sizeof li);
+    return list_item(p, &li);
+}
+
+static void b_progress(const MkwUiBuilder *b, const char *label, float fraction, const char *text, uint32_t tone) {
+    UiPass *p = pass_of(b);
+    if (!p) return;
+    size_t mark = p->used;
+    UiItem *it = item_new(p, UI_ITEM_PROGRESS, NULL);
+    if (!it) return;
+    it->label = pstr(p, label, UI_TITLE_MAX);
+    it->value = pstr(p, text, UI_TEXT_MAX);
+    it->num = fraction >= 0 ? (fraction <= 1 ? fraction : 1) : -1;   // a NaN too: no end known
+    it->style = tone <= MKW_UI_TONE_ERROR ? tone : MKW_UI_TONE_NORMAL;
+    item_done(p, mark);
+}
+
+static int b_ask(const MkwUiBuilder *b, const char *id, const char *title, const char *text,
+                 const char *const *answers, int n, uint32_t style) {
+    UiPass *p = pass_of(b);
+    if (!p) return 0;
+    if (!answers || n < 1 || n > UI_ANSWERS || !ui_id_ok(id)) {
+        p->dropped++;
+        return 0;
+    }
+    const Event *e = event_of(p, id, UI_EV_ACTIVATE);
+    if (e) return e->ivalue >= 0 && e->ivalue < n ? 1 + e->ivalue : -1;   // answered: the question is gone
+    size_t mark = p->used;
+    UiItem *it = row_new(p, UI_ITEM_ASK, id, title, NULL);
+    if (!it) return 0;
+    it->flags = 0;   // a question is never greyed out, nor part of a list
+    it->value = pstr(p, text, UI_STRING_MAX);
+    it->names = pnames(p, answers, n), it->n_names = n;
+    it->style = style <= MKW_UI_BUTTON_DANGER ? style : MKW_UI_BUTTON_NORMAL;
+    item_done(p, mark);
+    return 0;
+}
+
+static void b_document(const MkwUiBuilder *b, const char *doc_id) {
+    UiPass *p = pass_of(b);
+    if (!p) return;
+    size_t mark = p->used;
+    UiItem *it = item_new(p, UI_ITEM_DOCUMENT, doc_id ? doc_id : "");
+    if (it) item_done(p, mark);
 }
 
 static void b_canvas(const MkwUiBuilder *b, const char *id, float width, float height, MkwUiDrawFn draw, void *user) {
@@ -872,6 +1036,7 @@ const UiItem *ui_pass_items(const UiPass *p, int *n) {
 
 int ui_pass_dropped(const UiPass *p) { return p->dropped; }
 uint64_t ui_pass_build_ns(const UiPass *p) { return p->ns; }
+uint32_t ui_pass_owner(const UiPass *p) { return p->owner; }
 
 static void pass_reset(UiPass *p) {
     p->n = p->dropped = p->disabled = p->list = p->nevents = p->ncanvases = p->oom = 0;
@@ -911,7 +1076,8 @@ int ui_reg_build(UiPass *p, uint32_t serial, const UiBuildInfo *info) {
         .disabled = b_disabled, .row_toggle = b_row_toggle, .row_choice = b_row_choice, .row_range = b_row_range,
         .row_text = b_row_text, .row_action = b_row_action, .button = b_button, .card = b_card,
         .list_begin = b_list_begin, .list_item = b_list_item, .list_end = b_list_end, .canvas = b_canvas,
-        .was_activated = b_was_activated};
+        .was_activated = b_was_activated, .list_item2 = b_list_item2, .row_text2 = b_row_text2,
+        .progress = b_progress, .ask = b_ask, .document = b_document};
     UiPass *outer = t_pass;   // (a build inside a build is the runtime's own doing: owner 0's pages)
     PlatCrash why = {0};
     uint64_t t0 = plat_now_ns();
@@ -1019,4 +1185,180 @@ int ui_reg_activate(uint32_t serial) {
         return -1;
     }
     return 1;
+}
+
+// ---- questions
+uint32_t ui_reg_ask(const UiAsk *in, const char **why) {
+    const char *no = NULL;
+    uint32_t token = 0;
+    if (!in) no = "no question";
+    else if (in->owner >= UI_OWNERS) no = "no such owner";
+    else if (!ui_id_ok(in->id)) no = "the id must be 1 to 63 of letters, digits and . _ - : /";
+    else if (in->kind > UI_ASK_URL) no = "no such kind of question";
+    else if (in->kind == UI_ASK_QUESTION && (in->n_answers < 1 || in->n_answers > UI_ANSWERS)) no = "a question has 1 to 4 answers";
+    if (!no) {
+        UiAsk a = {.owner = in->owner, .kind = in->kind, .n_answers = in->kind == UI_ASK_QUESTION ? in->n_answers : 0,
+                   .style = in->style <= MKW_UI_BUTTON_DANGER ? in->style : MKW_UI_BUTTON_NORMAL, .answer = in->answer,
+                   .user = in->user};
+        char tmp[UI_STRING_MAX];   // each string cut again here, so no caller can leave one unterminated
+        memcpy(a.id, in->id, sizeof a.id);
+        memcpy(tmp, in->title, sizeof in->title), tmp[sizeof in->title - 1] = 0;
+        ui_str_copy(a.title, sizeof a.title, tmp);
+        memcpy(tmp, in->text, sizeof in->text), tmp[sizeof in->text - 1] = 0;
+        ui_str_copy(a.text, sizeof a.text, tmp);
+        for (int i = 0; i < a.n_answers; i++) {
+            memcpy(tmp, in->answers[i], sizeof in->answers[i]), tmp[sizeof in->answers[i] - 1] = 0;
+            ui_str_copy(a.answers[i], sizeof a.answers[i], tmp);
+            if (!a.answers[i][0]) no = "an answer has no text";
+        }
+        if (!a.title[0] && !a.text[0]) no = "a question needs a title or a text";
+        if (!no) {
+            plat_mutex_lock(&G.lock);
+            int at = -1, have = 0;
+            for (int i = 0; i < G.nasks; i++)
+                if (G.asks[i].owner == a.owner) {
+                    have++;
+                    if (!strcmp(G.asks[i].id, a.id)) at = i;
+                }
+            if (!owner_open_locked(a.owner)) no = "its plugin's UI is closed (it faulted, declined or was disabled)";
+            else if (at < 0 && a.owner != UI_OWNER_CORE && have >= UI_OWNER_ASKS) no = "too many questions waiting for one plugin";
+            else if (at < 0 && G.nasks == UI_ASKS) no = "too many questions waiting";
+            else {
+                if (at < 0) at = G.nasks++;
+                if (!++G.next_token) ++G.next_token;
+                a.token = token = G.next_token;   // a new token: the host shows the new wording
+                G.asks[at] = a;
+            }
+            plat_mutex_unlock(&G.lock);
+        }
+    }
+    if (why) *why = no;
+    if (token) ui_reg_invalidate();
+    return token;
+}
+
+int ui_reg_ask_peek(UiAsk *out) {
+    plat_mutex_lock(&G.lock);
+    int got = G.nasks > 0;
+    if (got && out) *out = G.asks[0];
+    plat_mutex_unlock(&G.lock);
+    return got;
+}
+
+struct AnswerCall { void (*cb)(void *user, const char *id, int32_t answer); void *user; const char *id; int32_t answer; };
+static void call_answer(void *p) {
+    struct AnswerCall *c = p;
+    c->cb(c->user, c->id, c->answer);
+}
+
+int ui_reg_ask_answer(uint32_t token, int32_t answer) {
+    UiAsk a = {0};
+    int found = 0;
+    plat_mutex_lock(&G.lock);
+    for (int i = 0; i < G.nasks && !found; i++) {
+        if (G.asks[i].token != token) continue;
+        a = G.asks[i];
+        memmove(G.asks + i, G.asks + i + 1, sizeof G.asks[0] * (size_t)(--G.nasks - i));
+        found = 1;
+    }
+    plat_mutex_unlock(&G.lock);
+    if (!found) return 0;
+    ui_reg_invalidate();
+    if (!a.answer) return 0;
+    if (answer < 0 || answer >= a.n_answers) answer = -1;
+    struct AnswerCall c = {a.answer, a.user, a.id, answer};
+    PlatCrash why = {0};
+    if (a.owner == UI_OWNER_CORE) call_answer(&c);
+    else if (!guarded(call_answer, &c, &why)) {
+        owner_faulted(a.owner, "a question's answer", &why);
+        return -1;
+    }
+    return 1;
+}
+
+// ---- documents
+int ui_reg_doc_set(uint32_t owner, const char *id, const char *utf8, size_t len, const char **why) {
+    const char *no = NULL;
+    char *text = NULL;
+    if (owner >= UI_OWNERS) no = "no such owner";
+    else if (!ui_id_ok(id)) no = "the id must be 1 to 63 of letters, digits and . _ - : /";
+    else if (utf8) {
+        // the plugin's bytes are read here, before the lock: first as they are (they need no NUL), then sanitised
+        if (len > UI_DOC_MAX) {   // cut at a whole character
+            len = UI_DOC_MAX;
+            while (len && ((unsigned char)utf8[len] & 0xc0) == 0x80) len--;
+        }
+        char *raw = malloc(len + 1);
+        text = malloc(len + 1);
+        if (!raw || !text) no = "no memory for the document";
+        else {
+            memcpy(raw, utf8, len);
+            raw[len] = 0;
+            ui_str_copy(text, len + 1, raw);   // (a NUL inside ends it)
+        }
+        free(raw);
+    }
+    if (no) {
+        free(text);
+        if (why) *why = no;
+        return 0;
+    }
+    char *old = NULL;
+    plat_mutex_lock(&G.lock);
+    int at = -1, spare = -1, have = 0;
+    for (int i = 0; i < UI_DOCS; i++) {
+        if (!G.docs[i].rev) {
+            if (spare < 0) spare = i;
+        } else if (G.docs[i].owner == owner) {
+            have++;
+            if (!strcmp(G.docs[i].id, id)) at = i;
+        }
+    }
+    if (!owner_open_locked(owner)) no = "its plugin's UI is closed (it faulted, declined or was disabled)";
+    else if (!text) {
+        if (at >= 0) old = G.docs[at].text, G.docs[at].text = NULL, G.docs[at].rev = 0;
+    } else if (at < 0 && owner != UI_OWNER_CORE && have >= UI_OWNER_DOCS) no = "too many documents for one plugin";
+    else if (at < 0 && spare < 0) no = "too many documents";
+    else {
+        if (at < 0) at = spare;
+        old = G.docs[at].text;
+        G.docs[at].text = text, text = NULL;
+        G.docs[at].owner = owner;
+        memcpy(G.docs[at].id, id, strlen(id) + 1);
+        if (!++G.next_doc_rev) ++G.next_doc_rev;
+        G.docs[at].rev = G.next_doc_rev;
+    }
+    plat_mutex_unlock(&G.lock);
+    free(old);
+    free(text);
+    if (why) *why = no;
+    if (!no) ui_reg_invalidate();
+    return !no;
+}
+
+uint32_t ui_reg_doc_rev(uint32_t owner, const char *id) {
+    uint32_t rev = 0;
+    if (!id || !*id) return 0;
+    plat_mutex_lock(&G.lock);
+    for (int i = 0; i < UI_DOCS && !rev; i++)
+        if (G.docs[i].rev && G.docs[i].owner == owner && !strcmp(G.docs[i].id, id)) rev = G.docs[i].rev;
+    plat_mutex_unlock(&G.lock);
+    return rev;
+}
+
+char *ui_reg_doc_copy(uint32_t owner, const char *id, uint32_t *rev) {
+    char *copy = NULL;
+    if (rev) *rev = 0;
+    if (!id || !*id) return NULL;
+    plat_mutex_lock(&G.lock);
+    for (int i = 0; i < UI_DOCS && !copy; i++) {
+        if (!G.docs[i].rev || G.docs[i].owner != owner || strcmp(G.docs[i].id, id)) continue;
+        size_t n = strlen(G.docs[i].text);
+        copy = malloc(n + 1);
+        if (!copy) break;
+        memcpy(copy, G.docs[i].text, n + 1);
+        if (rev) *rev = G.docs[i].rev;
+    }
+    plat_mutex_unlock(&G.lock);
+    return copy;
 }

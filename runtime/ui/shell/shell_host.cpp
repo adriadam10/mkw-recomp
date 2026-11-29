@@ -296,7 +296,8 @@ int shell_gpu_bad(void) {
 int shell_run(void) {
     ParseShot();
     LaunchInit(H.shot_at != 0);
-    if (LaunchConsoleStart(!H.start_page.empty())) return LAUNCHER_PLAY;
+    // (a mod's welcome step that Play waits for, mkw_ui.h MkwUiWelcome, is a page to show too: no start is skipped)
+    if (LaunchConsoleStart(!H.start_page.empty() || RequiredWelcome(nullptr))) return LAUNCHER_PLAY;
     if (!OpenWindow()) {
         if (LaunchWithoutWindow()) return LAUNCHER_PLAY;
         // the game would close with an error about its files or the graphics card, neither the reason
@@ -322,6 +323,7 @@ int shell_run(void) {
     shell::InputMap input; // (input.h has an InputMap of its own)
     Services services;
     services.play = PlayNow, services.mods_sync = ModsSync, services.texture = Texture;
+    services.welcome_seen = ui_ext_welcome_seen, services.copy = plat_clipboard_set;
     View view(services);
     H.ui = &ui, H.view = &view;
 

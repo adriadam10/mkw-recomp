@@ -6,12 +6,15 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 #include "shell.h"
 #include "shell_feed.h"
+#include "ui/launcher/launcher_players.h"
 #include "ui/launcher/launcher_setup.h"
 
 extern "C" {
+#include "gamelib.h"
 #include "ui_text.h"
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 }
@@ -37,6 +40,21 @@ const char *PageIcon(Route::Kind kind) {
     case Route::Tools: return "program";
     default: return "package";
     }
+}
+
+const size_t kCore = sizeof UI_CORE_PREFIX - 1;
+
+// The welcome steps that are not done and can be shown (their page is registered), in their order.
+std::vector<UiReg> WelcomeSteps() {
+    UiReg all[UI_OWNERS * UI_OWNER_WELCOMES];
+    const int n = ui_reg_list(MKW_UI_WELCOME, UI_OWNER_ANY, nullptr, all, static_cast<int>(sizeof all / sizeof *all));
+    std::vector<UiReg> out;
+    for (int i = 0; i < n; ++i) {
+        UiReg page;
+        if ((all[i].variant & MKW_UI_WELCOME_DONE) || !ui_reg_find(all[i].owner, MKW_UI_PAGE, all[i].page, &page) || (page.flags & MKW_UI_HIDDEN)) continue;
+        out.push_back(all[i]);
+    }
+    return out;
 }
 
 void CtxOpen(void *self, const char *page_id) {
@@ -65,11 +83,22 @@ View::~View() {
 
 View *View::Active() { return g_active; }
 
+bool RequiredWelcome(UiReg *out) {
+    for (const UiReg &w : WelcomeSteps())
+        if (w.variant & MKW_UI_WELCOME_REQUIRED) {
+            if (out) *out = w;
+            return true;
+        }
+    return false;
+}
+
 void View::Start(const char *first_page, uint64_t now_ms) {
     stack_.Reset("home", now_ms);
     asks_.clear();
     mod_pages_.clear();
     end_ = End::None;
+    welcomed_.clear();
+    welcome_looked_ = false;
     // straight onto the stack: the first frame shows it, with no transition from a home nobody saw
     if (first_page && *first_page && ParseRoute(first_page).kind != Route::Home && stack_.Push(first_page, now_ms)) stack_.Settle();
 }
@@ -94,11 +123,55 @@ void View::FromRegistry(kit::Ui &ui) {
     uint32_t owner = 0;
     char id[UI_ID_MAX];
     while (ui_reg_nav_take(&owner, id)) {
-        const std::string mod = OwnerName(owner);
         if (!id[0]) Back();
-        else if (!mod.empty()) Open("mod:" + mod + "/" + id);
+        else OpenOf(owner, id);
     }
-    FeedToasts(ui, &toasts_seen_, "launcher"); // shell_feed.h: the in-game overlay shows them the same way
+    // shell_feed.h: the in-game overlay shows them the same way
+    ui.toast_image = services_.texture;
+    toasts_.Feed(ui, "launcher");
+    UiReg pressed;
+    if (toasts_.TakePress(ui, &pressed)) { // as a home item: its page, then its callback
+        if (pressed.page[0]) OpenOf(pressed.owner, pressed.page);
+        if (pressed.activate) ui_reg_activate(pressed.serial);
+        toasts_.Done(pressed);
+    }
+    questions_.Frame(ui, services_.copy);
+    Welcome();
+}
+
+void View::OpenOf(uint32_t owner, const char *page) {
+    if (!strncmp(page, UI_CORE_PREFIX, kCore)) {
+        Open(page + kCore);
+        return;
+    }
+    const std::string mod = OwnerName(owner);
+    if (!mod.empty()) Open("mod:" + mod + "/" + page);
+}
+
+// The mods' welcome steps (mkw_ui.h MkwUiWelcome), after the start screen's own: with the home on top and the game
+// files set up, the first step that is not done opens over the home by itself, a required one once per run (Play
+// brings it back), another once per player (the host remembers it). Looked at again only when the registry or the
+// player changed, so a step the player left is not opened in their face again.
+void View::Welcome() {
+    if (stack_.Depth() != 1 || !asks_.empty() || end_ != End::None || !rt_game_present() || setup_state().running) return;
+    const uint32_t version = ui_reg_version();
+    const char *name = launcher_player_name();
+    const std::string player = name ? name : "";
+    if (welcome_looked_ && version == welcome_version_ && player == welcome_player_) return;
+    welcome_looked_ = true, welcome_version_ = version, welcome_player_ = player;
+    for (const UiReg &w : WelcomeSteps()) {
+        const std::string key = std::to_string(w.owner) + ":" + w.id + "|" + player;
+        const bool required = (w.variant & MKW_UI_WELCOME_REQUIRED) != 0;
+        if (welcomed_.count(key)) {
+            if (required) return; // left open by the player: the steps after it wait for it
+            continue;
+        }
+        if (!required && services_.welcome_seen && services_.welcome_seen(w.owner, w.id, 0)) continue;
+        welcomed_.insert(key);
+        if (!required && services_.welcome_seen) services_.welcome_seen(w.owner, w.id, 1);
+        OpenOf(w.owner, w.page);
+        return;
+    }
 }
 
 void View::LeaveTop() {
@@ -145,6 +218,12 @@ void View::Navigate(kit::Ui &ui) {
         } else if (a.type == Ask::GoBack) {
             BackNow(ui);
         } else if (end_ == End::None) {
+            UiReg step;
+            if (RequiredWelcome(&step)) { // a mod's step Play waits for (a consent): its page instead of the game
+                const std::string mod = OwnerName(step.owner);
+                if (!mod.empty()) OpenNow(ui, "mod:" + mod + "/" + step.page);
+                continue;
+            }
             switch (services_.play ? services_.play() : shell::Play::NotReady) {
             case shell::Play::Start: end_ = End::Play; break;
             // the setup page shows the build of the game code Play waits for, or what is missing

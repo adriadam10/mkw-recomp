@@ -1,18 +1,20 @@
 // The native start screen between the kit's BeginFrame and EndFrame (shell_view.cpp): the page on top of the stack
 // with its transition, the header and the hint bar around it, Back, the pages' ShellCtx, the routing of page ids to
-// pages::* and to the mods' pages, and what the UI registry sends up (pages a mod asks to open, toasts, the notice
-// of a mod that faulted). No window, no SDL, no settings: the window host (shell_host.cpp) owns those and calls
+// pages::* and to the mods' pages, and what the UI registry sends up (pages a mod asks to open, toasts and the press
+// of one, questions, the mods' welcome steps, the notice of a mod that faulted). No window, no SDL, no settings: the window host (shell_host.cpp) owns those and calls
 // Frame; a test calls it on a headless context.
 #pragma once
 
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "kit.h"
 #include "pages.h"
+#include "shell_feed.h"
 #include "shell_launch.h"
 #include "shell_modpage.h"
 #include "shell_stack.h"
@@ -30,7 +32,14 @@ struct Services {
     Play (*play)() = nullptr;      // the Play sequence (shell_launch.h LaunchPlay)
     void (*mods_sync)() = nullptr; // the enabled mods changed (plugin/ui_ext.h ui_ext_launcher_sync)
     TextureFn texture = nullptr;   // a mod's texture as the draw list's
+    // A welcome step that is not required was opened once for the player (plugin/ui_ext.h ui_ext_welcome_seen)
+    int (*welcome_seen)(uint32_t owner, const char *id, int set) = nullptr;
+    int (*copy)(const char *utf8) = nullptr; // onto the clipboard (platform.h plat_clipboard_set)
 };
+
+// The first welcome step (mkw_ui.h MkwUiWelcome) that is required, not done and whose page is there: Play waits for
+// it. False when there is none.
+bool RequiredWelcome(UiReg *out);
 
 enum class End : uint8_t { None, Play, Quit };
 
@@ -61,6 +70,7 @@ class View {
     void BackUsed() { back_used_ = true; }
     void Hints(const std::vector<kit::Hint> &hints) { hints_ = hints; }
     static View *Active(); // the one made last and still there, or nullptr
+    TextureFn Textures() const { return services_.texture; } // for the home's pictures of the mods' items
 
   private:
     struct Ask {
@@ -69,6 +79,8 @@ class View {
     };
     void Strings(kit::Ui &ui);
     void FromRegistry(kit::Ui &ui);
+    void Welcome();
+    void OpenOf(uint32_t owner, const char *page); // a page a registration names: the owner's, or "core:<page>"
     void Navigate(kit::Ui &ui);
     void OpenNow(kit::Ui &ui, const std::string &id);
     void BackNow(kit::Ui &ui);
@@ -82,7 +94,12 @@ class View {
     std::vector<kit::Hint> hints_;
     End end_ = End::None;
     bool mods_changed_ = false, back_used_ = false;
-    uint32_t toasts_seen_ = 0; // the registry's version when its toasts were last taken
+    ToastFeed toasts_;
+    AskFeed questions_;
+    std::set<std::string> welcomed_; // the welcome steps opened by themselves in this run: "<owner>:<id>|<player>"
+    uint32_t welcome_version_ = 0;   // the registry's version and the player when they were last looked at
+    std::string welcome_player_;
+    bool welcome_looked_ = false;
     const char *strings_lang_ = nullptr;
 };
 

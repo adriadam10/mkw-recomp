@@ -118,8 +118,23 @@ Reply Ui::Row(const RowSpec &r, float x0, float y, float x1) {
     if (focused) FocusRing(x0 - grow, y - 3, x1 + grow, y + h0 + 3, theme.m.radius_control, p.focus_fill, theme.m.ring);
     if (r.dot) Disc(x0 + 2 + 5, y + 47 + 5, 5, p.accent);
     float x = x0 + pad;
-    if (!r.icon.empty()) {
+    if (r.busy) {
+        Spinner(x + 22, y + h0 / 2, 44);
+        x += 44 + 24;
+    } else if (r.art.Set()) { // a person or a picture, with its state's dot at the corner
+        const float size = 60, top = y + (h0 - size) / 2;
+        DrawArt(r.art, x, top, size, r.enabled ? 1.0f : 0.5f);
+        if (r.state) {
+            Disc(x + size - 8, top + size - 8, 11, p.background);
+            Disc(x + size - 8, top + size - 8, 8, r.state);
+        }
+        x += size + 24;
+    } else if (!r.icon.empty()) {
         Icon(r.icon, x, y + (h0 - 44) / 2, 44, fg);
+        if (r.state) {
+            Disc(x + 44 - 4, y + (h0 - 44) / 2 + 44 - 4, 10, p.background);
+            Disc(x + 44 - 4, y + (h0 - 44) / 2 + 44 - 4, 7, r.state);
+        }
         x += 44 + 24;
     }
     // the right part: the tick, the value, the switch, the chevron
@@ -135,7 +150,7 @@ Reply Ui::Row(const RowSpec &r, float x0, float y, float x1) {
     }
     if ((r.kind == RowKind::Chevron || r.kind == RowKind::Value) && !r.value.empty()) {
         const float vw = std::min(560.0f, TextWidth(Weight::Regular, em, r.value));
-        TextFit(Weight::Regular, em, right - vw, cy - em * kLine / 2, r.enabled ? p.accent : p.text_faint, r.value, 560, r.alpha);
+        TextFit(Weight::Regular, em, right - vw, cy - em * kLine / 2, !r.enabled ? p.text_faint : r.value_colour ? r.value_colour : p.accent, r.value, 560, r.alpha);
         right -= vw;
     }
     if (r.check) {
@@ -143,7 +158,13 @@ Reply Ui::Row(const RowSpec &r, float x0, float y, float x1) {
         right -= 40;
     }
     if (right < x1 - pad) right -= 32;
-    TextFit(Weight::Regular, em, x, cy - em * kLine / 2, fg, r.label, std::max(10.0f, right - x));
+    if (r.subtitle.empty()) {
+        TextFit(Weight::Regular, em, x, cy - em * kLine / 2, fg, r.label, std::max(10.0f, right - x));
+    } else { // two lines in the row's height
+        const float sub = theme.type.small + 2;
+        TextFit(Weight::Regular, em, x, y + 13, fg, r.label, std::max(10.0f, right - x));
+        TextFit(Weight::Regular, sub, x, y + 13 + em * kLine - 2, r.enabled ? p.text_muted : p.text_faint, r.subtitle, std::max(10.0f, right - x));
+    }
     const float h = Captions(r.captions, x0, y, x1);
     Reply reply;
     if (r.stop) reply = Stop(r.id, Rect{x0, y, x1, y + h0}, (r.enabled ? 0u : kStopInert) | (r.is_default ? kStopDefault : 0u));
@@ -268,6 +289,7 @@ Reply Ui::TextRow(const TextSpec &t, std::string *value, float x0, float y, floa
         k.text = text;
         k.charset = t.charset;
         k.max_length = t.max_length;
+        k.min_length = t.min_length;
         OpenKeyboard(k);
     }
     reply.w = x1 - x0, reply.h = Captions(t.captions, x0, y, x1);
@@ -401,7 +423,8 @@ Reply Ui::Tile(const TileSpec &t, float x, float y) {
             const std::vector<ImVec2> cut = ClipConvex(std::move(circle), card);
             if (cut.size() >= 3) dl_->AddConvexPolyFilled(cut.data(), static_cast<int>(cut.size()), C(d.colour));
         }
-        if (!t.icon.empty()) Icon(t.icon, x + 30, y + 34, 150, 0xFFFFFFFF, 1.6f);
+        if (t.icon_art.Set()) DrawArt(t.icon_art, x + 30, y + 34, 150);
+        else if (!t.icon.empty()) Icon(t.icon, x + 30, y + 34, 150, 0xFFFFFFFF, 1.6f);
     }
     // the texts: the subtitle has room for two lines whether it takes them or not, so every title sits at the same height
     const float tx = x + 32, tw = w - 32 - 28, sub_top = y + h - 26 - 68;
@@ -458,12 +481,19 @@ Reply Ui::DockButton(const DockSpec &d, float x, float y) {
     else if (d.enabled && Hovered(d.id)) Disc(cx, cy, size / 2, p.hover);
     if (d.fill) Disc(cx, cy, size / 2 - 9, d.fill);
     const uint32_t tint = d.tint ? d.tint : p.text;
-    if (d.solid) IconFill(d.icon, cx - 29, cy - 29, 58, tint, d.fill ? d.fill : p.surface_alt);
+    if (d.art.Set()) DrawArt(d.art, cx - 33, cy - 33, 66);
+    else if (d.solid) IconFill(d.icon, cx - 29, cy - 29, 58, tint, d.fill ? d.fill : p.surface_alt);
     else Icon(d.icon, cx - 29, cy - 29, 58, tint, 1.8f);
-    if (d.dot) {
+    const uint32_t mark = d.badge_colour ? d.badge_colour : p.accent;
+    if (!d.badge.empty()) { // the count, in a pill that keeps the button's corner
+        const float em = 20, bw = std::max(34.0f, TextWidth(Weight::Bold, em, d.badge) + 18), bx1 = x + size + 2, by = y - 2;
+        RectFill(bx1 - bw - 3, by - 3, bx1 + 3, by + 34 + 3, p.surface_alt, 20);
+        RectFill(bx1 - bw, by, bx1, by + 34, mark, 17);
+        Text(Weight::Bold, em, bx1 - bw + (bw - TextWidth(Weight::Bold, em, d.badge)) / 2, by + (34 - em * kLine) / 2, p.on_accent, d.badge);
+    } else if (d.dot) {
         const float dx = x + size - 2 - 10, dy = y + 2 + 10;
         Disc(dx, dy, 10, p.surface_alt);
-        Disc(dx, dy, 7, p.accent);
+        Disc(dx, dy, 7, mark);
     }
     if (focused && !d.label.empty()) {
         const float em = theme.type.dock_label, tw = TextWidth(Weight::SemiBold, em, d.label);
@@ -532,7 +562,10 @@ int Ui::Sidebar(const std::string &id, const std::vector<SidebarItem> &items, in
         if (is_selected) RectFill(x0 + 32, top + 19, x0 + 38, top + 91, p.accent, 1.5f);
         const uint32_t fg = is_selected ? p.accent : p.text;
         float tx = x0 + 68;
-        if (!e.icon.empty()) {
+        if (e.art.Set()) {
+            DrawArt(e.art, tx, top + (m.sidebar_item - 48) / 2, 48);
+            tx += 48 + 18;
+        } else if (!e.icon.empty()) {
             Icon(e.icon, tx, top + 35, 40, fg, 1.8f);
             tx += 40 + 18;
         }

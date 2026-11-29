@@ -32,6 +32,11 @@ void ui_ext_launcher_sync(void);
 // out, "" when no player folder is known. For the renderer of a mod's page in the game (MkwUiBuilder.profile_name).
 void ui_ext_profile_name(char *out, size_t cap);
 
+// ---- the start screen: whether the welcome step id of the plugin that is owner (the registry's) was opened once for
+// the player of the next start (mkw_ui.h MkwUiWelcome: a step that is not required shows once per player profile).
+// set != 0 records it. Kept in the mod's settings file under "mkw.welcome.<id>". 1 shown before (or recorded now).
+int ui_ext_welcome_seen(uint32_t owner, const char *id, int set);
+
 // ---- both: the host ends (the start screen at Play or Quit, the game at its normal end). Every plugin's on_close,
 // guarded; registrations go. Once.
 void ui_ext_host_end(void);
