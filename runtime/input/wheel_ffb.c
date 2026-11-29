@@ -11,8 +11,15 @@
 // A wheel without one of them plays the rest; one without force feedback (or MKW_WHEEL_FFB=0) plays none.
 //
 // Its own thread at 125 Hz (8 ms: DirectInput wheels take updates at 100-1000 Hz; SDL_UpdateHapticEffect costs a USB
-// report each, so only a value that changed by more than 1 % of its range is sent, plus a refresh every 250 ms). It
-// works under input.c's lock (input_wheel_locked), as SDL is called for the same joystick from the game's polls.
+// report each, so only a value that changed by more than 1 % of its range is sent, plus a refresh every 250 ms). Only
+// finding the wheel and opening or closing its haptic device take input.c's lock (input_wheel_locked: SDL opens a
+// haptic device from the joystick the game's polls read); the effects are sent outside it, under dlock, so a slow
+// driver's USB report never holds up the game's polls (review of #966). SDL takes no joystick lock to update an effect.
+//
+// A wheel must not stay under force when the game ends: plat_exit (the menu's Quit, the window's close, a crash: the
+// crash handler ends there too) calls wheel_ffb_shutdown, which stops every effect. A process killed or frozen runs
+// nothing, so the constant force and the rumble last 1 s from their last start (FX_LIFE_MS) and the thread starts
+// them again every half second: a wheel whose game stopped lets go within a second by itself.
 #include <math.h>
 #include <string.h>
 #include <SDL3/SDL.h>
@@ -28,12 +35,17 @@
 #define STALE_FEEL_NS 200000000ull   // no road feel for 200 ms: a menu or a pause (the camera stopped)
 #define STALE_VIB_NS 300000000ull
 #define REFRESH_NS 250000000ull
+#define FX_LIFE_MS 1000                // the constant force's and the rumble's length: they end by themselves
+#define FX_RESTART_NS 500000000ull     // ... unless started again, every half second while the thread runs
 
 enum { FX_SPRING, FX_DAMPER, FX_FRICTION, FX_CONSTANT, FX_HEAVY, FX_LIGHT, FX_COUNT };
 static const char *const fx_names[FX_COUNT] = {"spring", "damper", "friction", "constant", "heavy rumble", "light rumble"};
 
 // Fed from other threads (wheel_vibration, wheel_feel); flock guards them
 static PlatMutex flock = PLAT_MUTEX_INIT;
+// The haptic device (D): the thread's sends and wheel_ffb_shutdown, from whichever thread ends the process
+static PlatMutex dlock = PLAT_MUTEX_INIT;
+static volatile int32_t ended;   // wheel_ffb_shutdown ran: nothing is sent any more
 static struct { float heavy, light, heavy_hz, light_hz; uint64_t at; } vib[INPUT_MAX_PLAYERS];
 static struct { WheelFeel f; uint64_t at; } feel[INPUT_MAX_PLAYERS];
 static volatile int32_t ffb_player = -1;   // the player whose wheel has force feedback open, -1 none (wheel_owns_rumble)
@@ -90,6 +102,7 @@ static struct {
     float sent[FX_COUNT];   // the value last sent (coefficient, level or magnitude, 0..1 or -1..1), to skip repeats
     uint16_t sent_period[FX_COUNT];
     uint64_t sent_at[FX_COUNT];
+    uint64_t run_at[FX_COUNT];   // the last start of an effect that ends by itself (FX_LIFE_MS)
     // the constant force's sign, tested once per wheel (dir_test): +1 a positive level turns the wheel right, -1 left.
     // SDL takes a direction as where a force comes from, and drivers read it either way: a wrong sign makes the soft
     // lock push past the lock and the slide pull into the turn (a T248 held a drift at full lock, 29/11/2026)
@@ -106,6 +119,10 @@ static void close_device(void) {
     D.h = NULL, D.joy = 0, ffb_player = -1;
     wheel_set_ffb(0);
 }
+
+// The effects that push or shake (the constant force, the rumble) last FX_LIFE_MS and are started again; the
+// conditions (spring, damper, friction) only answer the wheel's own movement and stay
+static int ends_by_itself(int k) { return k == FX_CONSTANT || k == FX_HEAVY || k == FX_LIGHT; }
 
 static void condition(SDL_HapticEffect *e, SDL_HapticEffectType type) {
     memset(e, 0, sizeof *e);
@@ -125,7 +142,7 @@ static void make_effects(void) {
     memset(&e[FX_CONSTANT], 0, sizeof e[FX_CONSTANT]);
     e[FX_CONSTANT].type = SDL_HAPTIC_CONSTANT;
     e[FX_CONSTANT].constant.type = SDL_HAPTIC_CONSTANT;
-    e[FX_CONSTANT].constant.length = SDL_HAPTIC_INFINITY;
+    e[FX_CONSTANT].constant.length = FX_LIFE_MS;
     e[FX_CONSTANT].constant.direction.type = SDL_HAPTIC_CARTESIAN;
     e[FX_CONSTANT].constant.direction.dir[0] = 1;
     // the rumble as a square wave where the wheel has one: a geared or belted wheel smooths a sine of the game's small
@@ -136,22 +153,23 @@ static void make_effects(void) {
         memset(&e[k], 0, sizeof e[k]);
         e[k].type = wave;
         e[k].periodic.type = wave;
-        e[k].periodic.length = SDL_HAPTIC_INFINITY;
+        e[k].periodic.length = FX_LIFE_MS;
         e[k].periodic.direction.type = SDL_HAPTIC_CARTESIAN;
         e[k].periodic.direction.dir[0] = 1;
         e[k].periodic.period = k == FX_HEAVY ? 50 : 20;
     }
     char made[160] = "";
     for (int k = 0; k < FX_COUNT; k++) {
-        D.id[k] = -1, D.sent[k] = 0, D.sent_period[k] = 0, D.sent_at[k] = 0;
+        D.id[k] = -1, D.sent[k] = 0, D.sent_period[k] = 0, D.sent_at[k] = 0, D.run_at[k] = 0;
         if (!SDL_HapticEffectSupported(D.h, &e[k])) continue;
         D.id[k] = SDL_CreateHapticEffect(D.h, &e[k]);
         if (D.id[k] < 0) {
             rt_log("input: wheel %s effect not created (%s)", fx_names[k], SDL_GetError());
             continue;
         }
-        if (!SDL_RunHapticEffect(D.h, D.id[k], SDL_HAPTIC_INFINITY))
+        if (!SDL_RunHapticEffect(D.h, D.id[k], ends_by_itself(k) ? 1 : SDL_HAPTIC_INFINITY))
             rt_log("input: wheel %s effect does not run (%s)", fx_names[k], SDL_GetError());
+        D.run_at[k] = kern_now_ns();
         SDL_strlcat(made, made[0] ? ", " : "", sizeof made), SDL_strlcat(made, fx_names[k], sizeof made);
     }
     rt_log("input: wheel force feedback effects: %s", made[0] ? made : "none");
@@ -248,6 +266,11 @@ static void send(int k, float v, uint16_t period, uint64_t now) {
         if (!warned++) rt_log("input: wheel %s update failed (%s)", fx_names[k], SDL_GetError());
     }
     D.sent[k] = v, D.sent_period[k] = period, D.sent_at[k] = now;
+    // started again well before it ends (a start restarts the wave's phase: twice a second is not felt)
+    if (ends_by_itself(k) && now - D.run_at[k] >= FX_RESTART_NS) {
+        SDL_RunHapticEffect(D.h, D.id[k], 1);
+        D.run_at[k] = now;
+    }
 }
 
 // The constant force's direction, found by the wheel itself: away from a race, with the wheel near the centre and still,
@@ -285,12 +308,24 @@ static int dir_test(const WheelState *w, int racing, uint64_t now) {
     return 1;
 }
 
-static void tick(SDL_Gamepad *g, int player, void *ctx) {
-    (void)ctx;
+// Under input.c's lock, briefly: the wheel's haptic device opened (or kept: one comparison when it is the same wheel),
+// and the player it steers for in *ctx; -1 without force feedback
+static void find(SDL_Gamepad *g, int player, void *ctx) {
+    int *out = ctx;
+    *out = -1;
     settings();
-    if (!S.on || S.master <= 0) { close_device(); return; }
-    open_device(g, player);
-    if (!D.h) return;
+    plat_mutex_lock(&dlock);
+    if (!ended) {
+        if (!S.on || S.master <= 0) close_device();
+        else open_device(g, player);
+        if (D.h) *out = player;
+    }
+    plat_mutex_unlock(&dlock);
+}
+
+// Outside input.c's lock, under dlock: the forces from the road, the steering and the game's vibration
+static void drive(int player) {
+    if (ended || !D.h) return;
     uint64_t now = kern_now_ns();
     WheelState w;
     wheel_state(&w);
@@ -342,6 +377,21 @@ static void tick(SDL_Gamepad *g, int player, void *ctx) {
 
 static void no_op(SDL_Gamepad *g, int player, void *ctx) { (void)g, (void)player, (void)ctx; }
 
+void wheel_ffb_shutdown(void) {
+    // the crash handler may come here from the thread that holds dlock (a crash inside a send): never wait on it
+    // then, stop the effects anyway; a wheel left under force is worse than a call racing a dead thread
+    int locked = plat_mutex_trylock(&dlock);
+    if (!locked) {   // the thread is mid-send: give it 50 ms to finish, as long as a slow driver's report takes
+        for (int i = 0; i < 50 && !(locked = plat_mutex_trylock(&dlock)); i++) plat_wait_ns(1000000ull);
+    }
+    ended = 1;
+    if (D.h) {
+        SDL_StopHapticEffects(D.h);   // not closed: SDL may already be shutting down; the process ends next
+        rt_log("input: wheel force feedback stopped (the game ends)");
+    }
+    if (locked) plat_mutex_unlock(&dlock);
+}
+
 // Without a wheel (every player with a gamepad, MKW_WHEEL=0) the thread looks for one twice a second and SDL's haptic
 // subsystem is not started here: at 125 Hz it took the input lock the game's polls take 125 times a second for
 // nothing (review of #966). input.c starts haptic before the joystick scan when the settings ask for a wheel.
@@ -360,8 +410,13 @@ static void ffb_main(void *arg) {
             }
             haptic = 1;
         }
-        wheel = haptic && input_wheel_locked(tick, NULL);
-        if (!wheel && D.h) close_device();   // the wheel went away (unplugged, MKW_WHEEL=0)
+        int player = -1;
+        wheel = haptic && input_wheel_locked(find, &player);
+        plat_mutex_lock(&dlock);
+        if (player >= 0) drive(player);
+        else if (D.h) close_device();   // the wheel went away (unplugged, MKW_WHEEL=0)
+        plat_mutex_unlock(&dlock);
+        if (ended) return;
         uint64_t now = plat_now_ns();
         if (now > next + 100 * TICK_NS) next = now;   // a long stall (sleep, debugger): no catch-up burst
     }
