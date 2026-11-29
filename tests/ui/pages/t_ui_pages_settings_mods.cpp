@@ -384,6 +384,7 @@ struct Bench {
         spec.scale = 0.5f; // small bakes: the checks do not look at pixels
         fonts = BuildFonts(spec);
         ctx = ImGui::CreateContext(fonts ? fonts->atlas : nullptr);
+        ImGui::SetCurrentContext(ctx); // CreateContext keeps another current context current
         ImGuiIO &io = ImGui::GetIO();
         io.IniFilename = nullptr;
         io.LogFilename = nullptr;

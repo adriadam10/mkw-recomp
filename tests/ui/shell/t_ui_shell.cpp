@@ -122,6 +122,7 @@ static void StubPage(const char *name, Ui &ui, const ShellCtx &ctx, PageRect r) 
 namespace pages {
 void settings(Ui &ui, const ShellCtx &ctx, PageRect r) { StubPage("settings", ui, ctx, r); }
 void mods(Ui &ui, const ShellCtx &ctx, PageRect r) { StubPage("mods", ui, ctx, r); }
+void get_mods(Ui &ui, const ShellCtx &ctx, PageRect r) { StubPage("get_mods", ui, ctx, r); }
 void setup(Ui &ui, const ShellCtx &ctx, PageRect r) { StubPage("setup", ui, ctx, r); }
 void update(Ui &ui, const ShellCtx &ctx, PageRect r) { StubPage("update", ui, ctx, r); }
 void profiles(Ui &ui, const ShellCtx &ctx, PageRect r) { StubPage("profiles", ui, ctx, r); }
@@ -310,6 +311,7 @@ struct Bench {
         spec.scale = 0.5f; // small bakes: the checks do not look at pixels
         fonts = BuildFonts(spec);
         ctx = ImGui::CreateContext(fonts ? fonts->atlas : nullptr);
+        ImGui::SetCurrentContext(ctx); // CreateContext keeps another current context current
         ImGuiIO &io = ImGui::GetIO();
         io.IniFilename = nullptr;
         io.LogFilename = nullptr;
