@@ -340,17 +340,28 @@ static void tick(SDL_Gamepad *g, int player, void *ctx) {
     send(FX_LIGHT, wheel_rumble_level(light, S.rumble * S.master * 0.7f), wheel_rumble_period_ms(light_hz), now);
 }
 
+static void no_op(SDL_Gamepad *g, int player, void *ctx) { (void)g, (void)player, (void)ctx; }
+
+// Without a wheel (every player with a gamepad, MKW_WHEEL=0) the thread looks for one twice a second and SDL's haptic
+// subsystem is not started here: at 125 Hz it took the input lock the game's polls take 125 times a second for
+// nothing (review of #966). input.c starts haptic before the joystick scan when the settings ask for a wheel.
+#define IDLE_NS 500000000ull
 static void ffb_main(void *arg) {
     (void)arg;
-    if (!SDL_InitSubSystem(SDL_INIT_HAPTIC)) {
-        rt_log("input: no force feedback (SDL haptic init: %s)", SDL_GetError());
-        return;
-    }
+    int haptic = 0, wheel = 0;
     uint64_t next = plat_now_ns();
     for (;;) {
-        next += TICK_NS;
+        next += wheel ? TICK_NS : IDLE_NS;
         { uint64_t t = plat_now_ns(); if (next > t) plat_wait_ns(next - t); }
-        if (!input_wheel_locked(tick, NULL) && D.h) close_device();   // the wheel went away (unplugged, MKW_WHEEL=0)
+        if (!haptic && input_wheel_locked(no_op, NULL)) {
+            if (!SDL_InitSubSystem(SDL_INIT_HAPTIC)) {
+                rt_log("input: no force feedback (SDL haptic init: %s)", SDL_GetError());
+                return;
+            }
+            haptic = 1;
+        }
+        wheel = haptic && input_wheel_locked(tick, NULL);
+        if (!wheel && D.h) close_device();   // the wheel went away (unplugged, MKW_WHEEL=0)
         uint64_t now = plat_now_ns();
         if (now > next + 100 * TICK_NS) next = now;   // a long stall (sleep, debugger): no catch-up burst
     }

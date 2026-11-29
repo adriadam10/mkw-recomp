@@ -699,6 +699,9 @@ static void trace_hash(const char *what, uint64_t h, const VkExec *ex);
 int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     int jit = 0;
     if (vs && wheel_feel_wanted()) {   // a racing wheel's road feel (input/kart_feel.c): each scene camera's inverse view
+        // the submission's own copy from the next one on: guest memory may already hold the next frame's camera, and a
+        // matrix of two frames reads as a hit or a camera cut (review of #966)
+        vk_usnap_host_wanted = 1;
         const p_bind_buf *u = &ex->ubo[0][1];
         if (u->size == CAM_BYTES && u->addr && scene_pass(ex)) {
             const uint8_t *b = vk_usnap_host_wanted ? vk_usnap_peek(u->addr, CAM_ROWS * 16, 256) : NULL;

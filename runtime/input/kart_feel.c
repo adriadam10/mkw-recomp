@@ -96,6 +96,10 @@ int kart_feel_poll(int player, WheelFeel *out) {
     // only while the player drives (race_scene.c: from the countdown to the finish, free roam too): the title's
     // attract demo cuts between cameras, which read as jolts and turns, and rocked the wheel (a T248, 28/11/2026)
     if (!race_scene_on()) { h->have = 0; return 0; }
+    // a matrix with a NaN or an infinity (a camera the game has not filled) would keep the speed NaN, and the clamps take
+    // NaN as their top: full force (review of #966)
+    for (int i = 0; i < 12; i++)
+        if (!isfinite(m[i])) { h->have = 0; return 0; }
     if (seq != h->seq) {
         // the inverse view's rows: x, y, z of the camera's right, up and back axes, and its position, in column 3
         float pos[3] = {m[3], m[7], m[11]};
