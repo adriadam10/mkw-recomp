@@ -837,6 +837,8 @@ int main(int argc, char **argv) {
             if (++i == argc) return usage(argv[0]);
             *path = argv[i];
         } else if (!strcmp(argv[i], "--play") || !strcmp(argv[i], "--launcher")) {   // want_launcher's
+        } else if (!strcmp(argv[i], "--gb-install")) {   // the start screen's (1-Click); Play re-runs this command line
+            if (++i == argc) return usage(argv[0]);
         } else if (!strcmp(argv[i], "--seconds")) {
             char *end;
             if (++i == argc) return usage(argv[0]);
