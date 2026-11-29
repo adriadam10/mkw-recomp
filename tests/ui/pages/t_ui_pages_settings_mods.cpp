@@ -628,6 +628,8 @@ static void test_mods_page() {
     b.Focus("mods.opt:mkwmp");
     b.Press(Pad::Accept);
     CHECK(b.opened.size() == 1 && b.opened[0] == "mod:mkwmp/options");
+    src.At("old-plugin")->enabled = true; // Options only while a mod is on
+    b.Settle();
     b.Focus("mods.opt:old-plugin");
     b.Press(Pad::Accept);
     CHECK(st.legacy == "old-plugin" && src.legacy > 0 && src.legacy_opened == 1);
@@ -642,6 +644,13 @@ static void test_mods_page() {
     CHECK_FOCUS(b, "mods.d.on");
     b.Press(Pad::Accept);
     CHECK(!src.At("mkwmp")->enabled);
+    b.Settle();
+    b.Press(Pad::Down);
+    CHECK(b.ui.Focus() != "mods.d.options"); // off: no Options
+    b.Focus("mods.d.on");
+    b.Press(Pad::Accept);
+    CHECK(src.At("mkwmp")->enabled);
+    b.Settle();
     b.Press(Pad::Down);
     CHECK_FOCUS(b, "mods.d.options");
     b.Press(Pad::Accept);

@@ -205,7 +205,8 @@ struct View {
         ButtonSpec opt = SmallButton("mods.opt:" + m.name, text.options, ButtonKind::Secondary, 56, 22, 22);
         ButtonSpec upd = SmallButton("mods.upd:" + m.name, text.update, ButtonKind::Outline, 56, 22, 22);
         upd.icon = "download";
-        const bool has_options = !m.options_page.empty() || m.legacy_options;
+        // a mod's Options only while it is on: an off mod is not loaded, and its page is not there to open
+        const bool has_options = m.enabled && (!m.options_page.empty() || m.legacy_options);
         float opt_x = 0, upd_x = 0;
         if (has_options) opt_x = right - ui.ButtonWidth(opt), right = opt_x - 14;
         if (m.has_update) upd_x = right - ui.ButtonWidth(upd), right = upd_x - 14;
@@ -358,7 +359,7 @@ struct View {
             if (reply.activated) src.Update(m.name);
             y += reply.h;
         }
-        if (!m.options_page.empty() || m.legacy_options) {
+        if (m.enabled && (!m.options_page.empty() || m.legacy_options)) { // only while it is on (the line's rule)
             RowSpec row;
             row.id = "mods.d.options", row.label = text.options, row.icon = "settings", row.kind = RowKind::Chevron;
             const Reply reply = ui.ActionRow(row, x0, y, x1);
