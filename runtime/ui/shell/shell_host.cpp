@@ -17,8 +17,6 @@
 #include <vector>
 
 #include "backends/imgui_impl_sdl3.h"
-#include "backends/imgui_impl_sdl3.h"
-#include "backends/imgui_impl_sdl3.h"
 #include "backends/imgui_impl_sdlrenderer3.h"
 #include "imgui.h"
 #include "kit.h"
@@ -30,10 +28,6 @@
 #include "shell_textures.h"
 #include "shell_view.h"
 #include "ui/launcher/launcher.h"
-#include "ui/launcher/launcher_browse.h"
-#include "ui/launcher/launcher_look.h"
-#include "ui/launcher/launcher_browse.h"
-#include "ui/launcher/launcher_look.h"
 #include "ui/launcher/launcher_browse.h"
 #include "ui/launcher/launcher_look.h"
 #include "ui/launcher/launcher_update.h"
@@ -52,6 +46,9 @@ extern "C" {
 #include "vk_gpu_check.h"
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void app_icon_set(SDL_Window *w); // build/obj/rt/app_icon.c, drawn by tools/build/icon.py
+#ifdef _WIN32
+__declspec(dllimport) int __stdcall AllowSetForegroundWindow(unsigned long process_id); // user32
+#endif
 }
 
 namespace {
@@ -400,6 +397,11 @@ int shell_run(void) {
     }
     opt_save_tick(1);
     const End end = view.Ended();
+#ifdef _WIN32
+    // the game is the next process (plat_reexec): Windows lets a new process take the foreground only when the one
+    // in front allows it. Without this the game's window opens behind the desktop or minimised once ours is gone.
+    if (end == End::Play) AllowSetForegroundWindow(static_cast<unsigned long>(-1)); // ASFW_ANY
+#endif
     H.ui = nullptr, H.view = nullptr;
     kit::FreeFonts(H.fonts);
     H.fonts = nullptr;
