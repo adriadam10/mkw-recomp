@@ -4,6 +4,8 @@
 // launcher/src/Mkwmp.App/Themes/Icons.xaml, commit 77bbef6), released under MIT in this repo by its author.
 #pragma once
 
+#include <vector>
+
 #include "imgui.h"
 
 namespace kit {
@@ -18,5 +20,14 @@ bool HasIcon(const char *name);
 // The names, for a gallery: `index` from 0 to IconCount() - 1.
 int IconCount();
 const char *IconName(int index);
+
+// Path data as the icons are written (M L H V C A Z, absolute; arcs are circular) flattened to polylines, for drawings
+// kept outside the icon table (kit_pads.cpp). corner marks the vertices of line commands (they get a round join).
+struct IconFigure {
+    std::vector<ImVec2> points;
+    std::vector<bool> corner;
+    bool closed = false;
+};
+std::vector<IconFigure> ParseIconPath(const char *d);
 
 } // namespace kit

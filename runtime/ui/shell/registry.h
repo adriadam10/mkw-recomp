@@ -55,6 +55,9 @@ int ui_reg_owner_open(uint32_t owner, const char *name);
 // Its registrations, events and fault callback go and later ones are refused, until it is opened again.
 void ui_reg_owner_close(uint32_t owner);
 int ui_reg_owner_state(uint32_t owner);
+// The name an open owner was opened with (the mod's folder) into out: the shell finds "mod:<folder>/<page>" by it and
+// names a home item's page with it. 1 when owner is open and has one, else 0 and "".
+int ui_reg_owner_name(uint32_t owner, char *out, size_t cap);
 void ui_reg_owner_on_fault(uint32_t owner, void (*cb)(void *user), void *user);
 
 // ---- registrations. kind is mkw_ui.h's MKW_UI_PAGE .. MKW_UI_TOAST; one record serves all five.

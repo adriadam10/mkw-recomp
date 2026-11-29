@@ -275,7 +275,8 @@ Reply Ui::TextRow(const TextSpec &t, std::string *value, float x0, float y, floa
 }
 
 // A binding's row: the label, then its three cells (key 1, key 2, the controller), each a stop of its own drawn as a
-// text box; A on a cell answers activated, X cleared, with `cell`. The cell being captured is outlined in the accent.
+// text box (its text, or its button's glyph); A on a cell answers activated, X cleared, with `cell`. The cell being
+// captured is outlined in the accent.
 Reply Ui::BindRow(const BindSpec &b, float x0, float y, float x1) {
     const Palette &p = theme.pal;
     const float h0 = theme.m.row, pad = theme.m.row_pad, em = theme.type.row, cy = y + h0 / 2;
@@ -294,8 +295,16 @@ Reply Ui::BindRow(const BindSpec &b, float x0, float y, float x1) {
         if (on) HoverFill(cid, cx0, cy - ch / 2, cx1, cy + ch / 2, theme.m.radius_control);
         if (focused) FocusRing(cx0, cy - ch / 2, cx1, cy + ch / 2, theme.m.radius_control, p.focus_fill, theme.m.ring);
         const std::string &t = b.cells[i];
-        const float body = theme.type.body, tw = std::min(cw - 32, TextWidth(Weight::Regular, body, t));
-        TextFit(Weight::Regular, body, (cx0 + cx1) / 2 - tw / 2, cy - body * kLine / 2, capturing ? p.accent : on ? p.text : p.text_faint, t, cw - 32, a);
+        const bool mouse = b.glyphs[i] >= kit::Glyph::MouseLeft && b.glyphs[i] <= kit::Glyph::Mouse;
+        if (!capturing && b.glyphs[i] != kit::Glyph::None && (mouse || i == 2)) {
+            // the controller's cell: the button as the family in use draws it; a key's cell: a mouse button
+            const PadFamily family = pad_family_ == PadFamily::Keyboard ? PadFamily::Generic : pad_family_;
+            const float gw = ButtonGlyphWidth(family, b.glyphs[i], 42);
+            ButtonGlyph(family, b.glyphs[i], (cx0 + cx1) / 2 - gw / 2, cy, 42, a);
+        } else {
+            const float body = theme.type.body, tw = std::min(cw - 32, TextWidth(Weight::Regular, body, t));
+            TextFit(Weight::Regular, body, (cx0 + cx1) / 2 - tw / 2, cy - body * kLine / 2, capturing ? p.accent : on ? p.text : p.text_faint, t, cw - 32, a);
+        }
         const Reply cell = Stop(cid, Rect{cx0, cy - ch / 2, cx1, cy + ch / 2}, on ? kStopClear : kStopInert);
         reply.focused = reply.focused || cell.focused;
         reply.hovered = reply.hovered || cell.hovered;
@@ -546,56 +555,51 @@ int Ui::Sidebar(const std::string &id, const std::vector<SidebarItem> &items, in
     return picked;
 }
 
-// ================================================================ hint bar
-// A hint's glyph (42 high): a disc with the button's letter (LB / RB: a 68-wide pill; Start: three lines; a
-// direction: its arrow), or, after the keyboard or the mouse, a key cap with the key's name.
-float Ui::GlyphWidth(Pad b, float k) const {
-    if (hands_ == Hands::Keyboard || hands_ == Hands::Mouse) {
-        const std::string &key = strings.key_names[static_cast<int>(b) % static_cast<int>(Pad::Count)];
-        return std::max(42.0f, TextWidth(Weight::ExtraBold, 22, key) + 26) * k;
-    }
-    return (b == Pad::LB || b == Pad::RB ? 68.0f : 42.0f) * k;
+// ================================================================ controllers and glyphs
+void Ui::PadPicture(PadFamily family, float x, float y, float size, PadPictureOptions options) {
+    if (!options.fonts) options.fonts = fonts_;
+    options.unit = stage_.scale;
+    options.alpha *= alpha_;
+    DrawPadPicture(dl_, family, P(x + size / 2, y + size / 2), size * stage_.scale, theme, options);
 }
 
-float Ui::Glyph(Pad b, float x, float cy, float k) {
-    const Palette &p = theme.pal;
-    const float size = 42 * k, w = GlyphWidth(b, k), s = stage_.scale;
-    if (hands_ == Hands::Keyboard || hands_ == Hands::Mouse) {
-        const std::string &key = strings.key_names[static_cast<int>(b) % static_cast<int>(Pad::Count)];
-        RectLine(x, cy - size / 2, x + w, cy + size / 2, p.glyph, 9 * k, 2.5f * k);
-        const float em = 22 * k;
-        Text(Weight::ExtraBold, em, x + (w - TextWidth(Weight::ExtraBold, em, key)) / 2, cy - em * kLine / 2, p.glyph, key);
-        return w;
-    }
-    RectFill(x, cy - size / 2, x + w, cy + size / 2, p.glyph, size / 2);
-    const char *letter = nullptr, *arrow = nullptr;
-    switch (b) {
-    case Pad::Accept: letter = "A"; break;
-    case Pad::Back: letter = "B"; break;
-    case Pad::X: letter = "X"; break;
-    case Pad::Y: letter = "Y"; break;
-    case Pad::LB: letter = "LB"; break;
-    case Pad::RB: letter = "RB"; break;
-    case Pad::Up: arrow = "arrowUp"; break;
-    case Pad::Down: arrow = "chevronDown"; break;
-    case Pad::Left: arrow = "chevronLeft"; break;
-    case Pad::Right: arrow = "chevronRight"; break;
-    default: break;
-    }
-    if (letter) {
-        const std::string text = letter;
-        const float em = (text.size() > 1 ? 22 : 26) * k;
-        Text(Weight::ExtraBold, em, x + (w - TextWidth(Weight::ExtraBold, em, text)) / 2, cy - em * kLine / 2, p.on_glyph, text);
-    } else if (arrow) {
-        Icon(arrow, x + (w - 26 * k) / 2, cy - 13 * k, 26 * k, p.on_glyph, 2.6f);
-    } else { // Start: three lines (3.2 wide, 18 long, 7 apart); Select: two
-        const bool start = b == Pad::Start;
-        for (int i = start ? -1 : 0; i <= 1; ++i) {
-            const float ly = cy + (start ? static_cast<float>(i) * 7 : (static_cast<float>(i) - 0.5f) * 8) * k;
-            dl_->AddLine(P(x + w / 2 - 9 * k, ly), P(x + w / 2 + 9 * k, ly), C(p.on_glyph), 3.2f * k * s);
-        }
-    }
+GlyphStyle Ui::GlyphLook(float a, const char *key) const {
+    GlyphStyle st;
+    st.fonts = fonts_;
+    st.unit = stage_.scale;
+    st.fill = C(theme.pal.glyph, a);
+    st.ink = C(theme.pal.on_glyph, a);
+    st.colour = glyph_colours;
+    st.alpha = a * alpha_;
+    st.label = key;
+    return st;
+}
+
+float Ui::ButtonGlyphWidth(PadFamily family, kit::Glyph glyph, float size, const char *key) const {
+    return kit::ButtonGlyphWidth(family, glyph, size * stage_.scale, GlyphLook(1, key)) / stage_.scale;
+}
+
+float Ui::ButtonGlyph(PadFamily family, kit::Glyph glyph, float x, float cy, float size, float a, const char *key) {
+    const GlyphStyle st = GlyphLook(a, key);
+    const float w = kit::ButtonGlyphWidth(family, glyph, size * stage_.scale, st) / stage_.scale;
+    DrawButtonGlyph(dl_, family, glyph, P(x + w / 2, cy), size * stage_.scale, theme, st);
     return w;
+}
+
+// ================================================================ hint bar
+// A hint's glyph (42 high): the button that gives the role on the controller in use (SetPadFamily: a disc with its
+// letter or shape, a pill for LB / L1, three lines for Start, an arrow for a direction), or, after the keyboard or
+// the mouse, a key cap with the key's name.
+float Ui::HintGlyphWidth(Pad b, float k) const {
+    const PadFamily family = GlyphFamily();
+    const char *key = family == PadFamily::Keyboard ? strings.key_names[static_cast<int>(b) % static_cast<int>(Pad::Count)].c_str() : nullptr;
+    return ButtonGlyphWidth(family, GlyphFor(b, face_layout_), 42 * k, key);
+}
+
+float Ui::HintGlyph(Pad b, float x, float cy, float k) {
+    const PadFamily family = GlyphFamily();
+    const char *key = family == PadFamily::Keyboard ? strings.key_names[static_cast<int>(b) % static_cast<int>(Pad::Count)].c_str() : nullptr;
+    return ButtonGlyph(family, GlyphFor(b, face_layout_), x, cy, 42 * k, 1, key);
 }
 
 void Ui::HintBar(const std::vector<Hint> &hints, float top, bool picture, float k) {
@@ -604,10 +608,15 @@ void Ui::HintBar(const std::vector<Hint> &hints, float top, bool picture, float 
     if (top < 0) top = H() - theme.m.hint_bar;
     const float cy = top + theme.m.hint_bar / 2, x0 = m, x1 = W() - m, icon_x = m + 26;
     RectFill(x0, top, x1, top + theme.m.rule, p.rule);
-    // what is in the player's hands: the gamepad (with the "connected" dot), else the keyboard
+    // what is in the player's hands: the controller (with the "connected" dot), else the keyboard
     if (!picture) {
-    } else if (hands_ == Hands::Keyboard || hands_ == Hands::Mouse) {
+    } else if (GlyphFamily() == PadFamily::Keyboard) {
         Icon("keyboard", icon_x, cy - 31, 62, p.glyph, 1.8f);
+    } else if (pad_family_ != PadFamily::Generic) { // the controller in use, solid as the generic one below
+        PadPictureOptions picture;
+        picture.solid = true;
+        picture.connected = pad_present_;
+        PadPicture(pad_family_, icon_x, cy - 33, 66, picture);
     } else {
         IconFill("fill.gamepad", icon_x, cy - 33, 66, p.glyph, p.background);
         if (pad_present_) {
@@ -620,7 +629,7 @@ void Ui::HintBar(const std::vector<Hint> &hints, float top, bool picture, float 
     const bool on_top = layer == stack_.back().uid;
     float x = x1 - 16;
     for (auto it = hints.rbegin(); it != hints.rend(); ++it) {
-        const float lw = TextWidth(Weight::Regular, em, it->label), gw = GlyphWidth(it->button, k);
+        const float lw = TextWidth(Weight::Regular, em, it->label), gw = HintGlyphWidth(it->button, k);
         const float w = (14 + 14 + 14) * k + gw + lw;
         x -= w;
         // a hint is a button for the pointer, never a focus stop
@@ -634,7 +643,7 @@ void Ui::HintBar(const std::vector<Hint> &hints, float top, bool picture, float 
         box.button = it->button;
         box.layer = layer;
         hints_.push_back(box);
-        Glyph(it->button, x + 14 * k, cy, k);
+        HintGlyph(it->button, x + 14 * k, cy, k);
         Text(Weight::Regular, em, x + (14 + 14) * k + gw, cy - em * kLine / 2 - k, p.text, it->label);
         x -= 6 * k;
     }

@@ -6,4 +6,7 @@ committed. No game picture is ever stored here.
 | File | Drawn by |
 |---|---|
 | `raster_shapes.png`, `raster_text.png`, `raster_clip.png`, `raster_fill_rule.png` | `../raster/t_ui_raster.cpp` |
-| `kit_*.png` | `../kit/t_ui_kit.cpp`: a page of the UI kit's gallery each (`runtime/ui/kit/kit_gallery.cpp`) at 960 x 540; `_dark` in the dark theme, `_higher` at the highest contrast |
+| `kit_*.png` | `../kit/t_ui_kit.cpp`: a page of the UI kit's gallery each (`runtime/ui/kit/kit_gallery.cpp`) at 960 x 540; `_dark` in the dark theme, `_higher` at the highest contrast, `_bind_ps` and `_bind_switch` the binding rows as a PlayStation and a Switch controller draw them |
+| `pages_settings*.png`, `pages_mods*.png` | `../pages/t_ui_pages_settings_mods.cpp`: the Settings page over a fake recorder (the Graphics tab, `_dark` in the dark theme, `_controls` the binding rows with a cell being captured) and the Mods page over fake mods (the list, `_dark`, `_drawer` a mod's details), at 960 x 540 |
+| `shell_*.png` | `../shell/t_ui_shell.cpp`: the start screen's home with a fake mod's items (`shell_home`, `_dark` in the dark theme with the mod's dock icon focused), without a mod and without game files (`_plain`), the mod's `[sidebar \| content]` page (`shell_mod_page`) and a core page's header and hint bar around a stub (`shell_page`), at 960 x 540 |
+| `pages_misc_*.png` | `../pages/t_pages_misc.cpp`: a page of the smaller core pages each (setup, update, profiles, what's new, about, tools) with a fake state, at 960 x 540; `_dark` in the dark theme |

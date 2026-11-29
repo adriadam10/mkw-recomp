@@ -32,6 +32,7 @@
 
 #include "kit_anim.h"
 #include "kit_input.h"
+#include "kit_pads.h"
 #include "kit_text.h"
 #include "kit_theme.h"
 #include "kit_toast.h"
@@ -132,6 +133,9 @@ struct TextSpec {
 struct BindSpec {
     std::string id, label;
     std::string cells[3];
+    // A cell with a glyph shows it instead of its text: the controller's cell the button as the family in use draws
+    // it (SetPadFamily), a key's cell a mouse button (Glyph::MouseLeft ..; any other glyph there is ignored).
+    Glyph glyphs[3] = {Glyph::None, Glyph::None, Glyph::None};
     bool cell_enabled[3] = {true, true, true};
     int capturing = -1; // the cell waiting for a key: outlined in the accent
     bool enabled = true;
@@ -255,6 +259,18 @@ class Ui {
     float Dt() const { return dt_; }
     Hands hands() const { return hands_; }
     bool PadPresent() const { return pad_present_; }
+    // The controller the glyphs are drawn for (kit_pads.h), and which of its face buttons accepts: the host sets them
+    // from the device used last and the game's pad_layout and button_icons, as MKW_BUTTON_ICONS = auto does. With one
+    // argument the layout is the family's own (EastAccepts for the Switch ones). Keyboard shows key caps whatever is in
+    // the player's hands. The default is Generic with SouthAccepts: Xbox letters.
+    void SetPadFamily(PadFamily family) { SetPadFamily(family, DefaultFaceLayout(family)); }
+    void SetPadFamily(PadFamily family, FaceLayout layout) { pad_family_ = family, face_layout_ = layout; }
+    PadFamily Family() const { return pad_family_; }
+    FaceLayout Layout() const { return face_layout_; }
+    // What the glyphs are drawn as now: Keyboard after a key or the mouse, else the family set.
+    PadFamily GlyphFamily() const { return hands_ == Hands::Keyboard || hands_ == Hands::Mouse ? PadFamily::Keyboard : pad_family_; }
+    // Xbox letters and PlayStation shapes in their usual colours; off (one ink, as the launcher's bar) by default.
+    bool glyph_colours = false;
     // A button the kit had no use for this frame (Back with no modal or keyboard up, X off a clearable stop, a
     // direction with nothing that way, Y, LB, RB, Start, Select): the page's to act on.
     bool Pressed(Pad b) const { return (unhandled_ & Bit(b)) != 0; }
@@ -299,6 +315,11 @@ class Ui {
     void Disc(float cx, float cy, float r, uint32_t col, float a = 1);
     void Icon(const std::string &name, float x, float y, float size, uint32_t col, float stroke = 2.0f, float a = 1);
     void IconFill(const std::string &name, float x, float y, float size, uint32_t col, uint32_t hole, float a = 1);
+    // A controller's picture in a box of size at x, y (kit_pads.h DrawPadPicture; the fonts are the Ui's).
+    void PadPicture(PadFamily family, float x, float y, float size, PadPictureOptions options = PadPictureOptions());
+    // A button's glyph size high with its left at x, centred on cy, as amily labels it: its width.
+    float ButtonGlyphWidth(PadFamily family, Glyph glyph, float size = 42, const char *key = nullptr) const;
+    float ButtonGlyph(PadFamily family, Glyph glyph, float x, float cy, float size = 42, float a = 1, const char *key = nullptr);
     // What was drawn since a mark, moved afterwards (a slide, a pop, a fade).
     int Mark() const;
     void Shift(int from, float dx, float dy, float alpha = 1);
@@ -448,8 +469,9 @@ class Ui {
     void FadeEdges(int from, float top, float bottom, float fade, bool at_top, bool at_bottom);
     // kit_widgets.cpp
     float Captions(const std::vector<Caption> &captions, float x0, float y, float x1); // under a row at y: the whole height
-    float GlyphWidth(Pad b, float k) const;
-    float Glyph(Pad b, float x, float cy, float k);
+    GlyphStyle GlyphLook(float a, const char *key) const;
+    float HintGlyphWidth(Pad b, float k) const;
+    float HintGlyph(Pad b, float x, float cy, float k);
     // kit_layers.cpp
     void DrawModals();
     void DrawModal(const Modal &m);
@@ -494,6 +516,8 @@ class Ui {
     // input
     Hands hands_ = Hands::Gamepad;
     bool pad_present_ = false;
+    PadFamily pad_family_ = PadFamily::Generic;
+    FaceLayout face_layout_ = FaceLayout::SouthAccepts;
     uint32_t dirs_prev_ = 0;
     Pad rep_dir_ = Pad::Count;
     uint64_t rep_since_ = 0, rep_next_ = 0;

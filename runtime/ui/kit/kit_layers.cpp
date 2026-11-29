@@ -472,9 +472,9 @@ void Ui::DrawKeyboard() {
                 break;
             }
             if (shortcut >= 0 && !key_caps) { // the controller's button that does the same from anywhere, small at the top right
-                const float gs = 24.0f / 42, gw = GlyphWidth(static_cast<Pad>(shortcut), gs);
+                const float gs = 24.0f / 42, gw = HintGlyphWidth(static_cast<Pad>(shortcut), gs);
                 const float keep = SetAlpha(Alpha() * 0.75f * a);
-                Glyph(static_cast<Pad>(shortcut), kx + w - 8 - gw, ky + 7 + 12, gs);
+                HintGlyph(static_cast<Pad>(shortcut), kx + w - 8 - gw, ky + 7 + 12, gs);
                 SetAlpha(keep);
             }
             if (!open || !enabled) continue;

@@ -13,7 +13,7 @@ using namespace kit;
 
 namespace {
 
-const char *const kPages[] = {"controls", "rows", "home", "sidebar", "modal", "choice", "keyboard", "toasts", "icons"};
+const char *const kPages[] = {"controls", "rows", "home", "sidebar", "modal", "choice", "keyboard", "toasts", "icons", "pads", "glyphs"};
 
 void Hints(Ui &ui) { ui.HintBar({{Pad::Y, "Gallery"}, {Pad::Back, ui.strings.back}, {Pad::Accept, ui.strings.ok}}); }
 
@@ -197,6 +197,13 @@ void PageRows(Ui &ui, KitGallery &g) {
     capture.capturing = 0;
     capture.cell_enabled[1] = false;
     y += ui.BindRow(capture, x0, y, x1).h;
+    BindSpec glyphs; // a mouse button for a key, the controller's button as its family draws it
+    glyphs.id = "r.bind3";
+    glyphs.label = "Drift";
+    glyphs.cells[0] = "Shift";
+    glyphs.glyphs[1] = Glyph::MouseRight;
+    glyphs.glyphs[2] = Glyph::R2;
+    y += ui.BindRow(glyphs, x0, y, x1).h;
     y += 20 + ui.Note("A note: a paragraph in the caption style, wrapped to the pane.", x0, y + 20, x1);
     ui.EndScroll(y + off - top + 40);
     Hints(ui);
@@ -319,8 +326,95 @@ void PageIcons(Ui &ui) {
     Hints(ui);
 }
 
-} // namespace
+// Every controller's picture: the line drawing at 256, 96 and 48 units, the solid one of the hint bar with its dot;
+// in the last cell the marks (player, battery, connected) and the face buttons in their usual colours.
+void PagePads(Ui &ui) {
+    const Palette &p = ui.theme.pal;
+    ui.PageHeader("gamepad", "Controllers");
+    const int columns = 6, n = static_cast<int>(PadFamily::Count);
+    const float x0 = 90, pitch_x = (ui.W() - 2 * x0) / columns, pitch_y = 405, top = 136;
+    for (int i = 0; i < n; ++i) {
+        const PadFamily family = static_cast<PadFamily>(i);
+        const float cx = x0 + (static_cast<float>(i % columns) + 0.5f) * pitch_x, y = top + static_cast<float>(i / columns) * pitch_y;
+        ui.PadPicture(family, cx - 128, y, 256);
+        ui.PadPicture(family, cx - 121, y + 250, 96);
+        ui.PadPicture(family, cx - 9, y + 274, 48);
+        PadPictureOptions solid;
+        solid.solid = true;
+        solid.connected = true;
+        ui.PadPicture(family, cx + 55, y + 265, 66, solid);
+        const std::string name = PadFamilyName(family);
+        ui.Text(Weight::Regular, ui.theme.type.small, cx - ui.TextWidth(Weight::Regular, ui.theme.type.small, name) / 2, y + 356, p.text_muted, name);
+    }
+    // the marks
+    const float cx = x0 + (static_cast<float>(n % columns) + 0.5f) * pitch_x, y = top + static_cast<float>(n / columns) * pitch_y;
+    PadPictureOptions marks;
+    marks.connected = true;
+    marks.player = 2;
+    marks.battery = 0.8f;
+    ui.PadPicture(PadFamily::Xbox, cx - 132, y, 128, marks);
+    marks.player = 3;
+    marks.battery = 0.3f;
+    marks.charging = true;
+    ui.PadPicture(PadFamily::PS5, cx + 4, y, 128, marks);
+    marks.player = 1;
+    marks.battery = 0.1f;
+    marks.charging = false;
+    marks.solid = true;
+    ui.PadPicture(PadFamily::SwitchPro, cx - 116, y + 132, 96, marks);
+    marks.solid = false;
+    marks.player = 4;
+    marks.connected = false;
+    marks.battery = 1;
+    ui.PadPicture(PadFamily::JoyConPair, cx + 20, y + 132, 96, marks);
+    const bool keep = ui.glyph_colours;
+    ui.glyph_colours = true;
+    float gy = y + 262;
+    for (PadFamily family : {PadFamily::Xbox, PadFamily::PS5}) {
+        float gx = cx - 132;
+        for (Glyph g : {Glyph::South, Glyph::East, Glyph::West, Glyph::North}) gx += ui.ButtonGlyph(family, g, gx, gy, 42) + 8;
+        gy += 50;
+    }
+    ui.glyph_colours = keep;
+    Label(ui, cx - 132, y + 356, "Marks; usual colours");
+    // this page's bar as a Switch controller's: its picture, and A on the right-hand button
+    const PadFamily family = ui.Family();
+    const FaceLayout layout = ui.Layout();
+    ui.SetPadFamily(PadFamily::SwitchPro);
+    Hints(ui);
+    ui.SetPadFamily(family, layout);
+}
 
+// Every family's glyphs, a row each; then a hint bar as a PlayStation controller's.
+void PageGlyphs(Ui &ui) {
+    const Palette &p = ui.theme.pal;
+    ui.PageHeader("gamepad", "Button glyphs");
+    const float x0 = 88, gap = 7, pitch = 62;
+    float y = 172;
+    for (int i = 0; i < static_cast<int>(PadFamily::Count); ++i, y += pitch) {
+        const PadFamily family = static_cast<PadFamily>(i);
+        ui.Text(Weight::Regular, ui.theme.type.small, x0, y - ui.theme.type.small * kLine / 2, p.text_muted, PadFamilyName(family));
+        float x = x0 + 190;
+        if (family == PadFamily::Keyboard) { // the keys of the roles, by the names the host gave; the mouse; a few keys
+            for (int b = 0; b < static_cast<int>(Pad::Count); ++b)
+                x += ui.ButtonGlyph(family, GlyphFor(static_cast<Pad>(b), ui.Layout()), x, y, 42, 1, ui.strings.key_names[b].c_str()) + gap;
+            for (Glyph g : {Glyph::MouseLeft, Glyph::MouseRight, Glyph::MouseMiddle, Glyph::Mouse}) x += ui.ButtonGlyph(family, g, x, y, 42) + gap;
+            for (const char *key : {"Space", "Shift", "Tab", "W"}) x += ui.ButtonGlyph(family, Glyph::South, x, y, 42, 1, key) + gap;
+            for (Glyph g : {Glyph::Up, Glyph::Down, Glyph::Left, Glyph::Right}) x += ui.ButtonGlyph(family, g, x, y, 42) + gap;
+            continue;
+        }
+        for (int g = static_cast<int>(Glyph::South); g <= static_cast<int>(Glyph::SR); ++g) x += ui.ButtonGlyph(family, static_cast<Glyph>(g), x, y, 42) + gap;
+    }
+    const PadFamily family = ui.Family();
+    const FaceLayout layout = ui.Layout();
+    ui.SetPadFamily(PadFamily::PS5);
+    ui.HintBar({{Pad::LB, "Previous"}, {Pad::RB, "Next"}, {Pad::Select, "Sort"}, {Pad::Start, "Menu"}, {Pad::Y, "Search"}, {Pad::X, "Remove"}, {Pad::Back, ui.strings.back}, {Pad::Accept, ui.strings.ok}},
+               ui.H() - 2 * ui.theme.m.hint_bar - 4);
+    ui.SetPadFamily(family, layout);
+    Hints(ui);
+}
+
+} // namespace
 int kit_gallery_pages() { return static_cast<int>(std::size(kPages)); }
 
 const char *kit_gallery_page_name(int page) { return page >= 0 && page < kit_gallery_pages() ? kPages[page] : ""; }
@@ -354,6 +448,10 @@ void kit_gallery_draw(KitUi *ui_ptr, KitGallery *gallery) {
         focus = "s.toggle";
     } else if (name == "icons") {
         PageIcons(ui);
+    } else if (name == "pads") {
+        PagePads(ui);
+    } else if (name == "glyphs") {
+        PageGlyphs(ui);
     } else if (name == "modal") {
         Backdrop(ui, "Modal");
         if (opening) {

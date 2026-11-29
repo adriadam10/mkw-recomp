@@ -14,11 +14,7 @@ namespace kit {
 
 namespace {
 
-struct SubPath {
-    std::vector<ImVec2> points;
-    std::vector<bool> corner; // a vertex of a line command (gets a round join), not a point of a curve
-    bool closed = false;
-};
+using SubPath = IconFigure;
 
 std::vector<SubPath> ParsePath(const char *d) {
     std::vector<SubPath> paths;
@@ -225,6 +221,8 @@ const Icon *FindIcon(const char *name) {
 }
 
 } // namespace
+
+std::vector<IconFigure> ParseIconPath(const char *d) { return ParsePath(d ? d : ""); }
 
 bool HasIcon(const char *name) { return FindIcon(name) != nullptr; }
 int IconCount() { return static_cast<int>(Icons().size()); }

@@ -186,6 +186,11 @@ static const CfgRow rows[] = {
     S("GB_MATURE", "launcher", "obfuscate", "obfuscate|show", LIVE),   // the GameBanana tab's rated mods: blurred, or shown
                                                      // (a blurred page still names the content ratings)
     S("GAME_DIR", "launcher", "", NULL, RESTART),   // unset: beside the executable; the launcher remembers the selection there
+    // The start screen itself (ui/shell): ours (native) or upstream's (classic; MKW_UI in the environment says the
+    // same and wins), and the native one's look (ui/kit kit_theme.h)
+    S("SHELL", "ui", "native", "native|classic", RESTART),
+    S("UI_THEME", "ui", "light", "light|dark", LIVE),
+    S("UI_CONTRAST", "ui", "normal", "low|normal|high|higher", LIVE),
     // Advanced: scheduling
     S("ASYNC_PREEMPT", "performance", "1", "0|1|2", RESTART),
     S("REPLAY_ASYNC", "performance", "1", "0|1", RESTART),

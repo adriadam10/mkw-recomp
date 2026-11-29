@@ -25,7 +25,7 @@ struct KitGallery {
 };
 
 int kit_gallery_pages();
-const char *kit_gallery_page_name(int page); // "controls", "rows", "home", "sidebar", "modal", "choice", "keyboard", "toasts", "icons"
+const char *kit_gallery_page_name(int page); // "controls", "rows", "home", "sidebar", "modal", "choice", "keyboard", "toasts", "icons", "pads", "glyphs"
 
 // Draws the gallery's page; call between ui->BeginFrame and ui->EndFrame.
 void kit_gallery_draw(KitUi *ui, KitGallery *gallery);

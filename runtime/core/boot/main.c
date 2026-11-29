@@ -48,6 +48,7 @@
 #include "plugin/ui_ext.h"
 #include "sha256.h"
 #include "ui/launcher/launcher.h"
+#include "ui/shell/shell.h"
 
 #define MAX_MODULES 16
 
@@ -737,6 +738,7 @@ void launcher_refresh_romfs(void) {
         romfs = portable_path(cfg_game_dir(), "MKW_ROMFS", "romfs", NULL, pp_romfs, sizeof pp_romfs,
                               rt_default_romfs);
     launcher_set_romfs(romfs ? romfs : "");
+    shell_set_romfs(romfs ? romfs : "");   // the native start screen (ui/shell) checks the same path
 }
 
 static int run_launcher(int argc, char **argv) {
@@ -770,11 +772,15 @@ static int run_launcher(int argc, char **argv) {
     if (!exefs)
         exefs = portable_path(cfg_game_dir(), "MKW_EXEFS", "exefs", "main.npdm", pp_exefs, sizeof pp_exefs,
                               rt_default_exefs);
-    if (exefs) launcher_set_exefs(exefs);
+    if (exefs) launcher_set_exefs(exefs), shell_set_exefs(exefs);
+    // Which start screen: ours (ui/shell: MKW_UI=native, the default here) or upstream's (MKW_UI=classic, mkw.ini's
+    // [ui] shell), whose files stay as upstream wrote them.
+    int native = shell_native();
     for (int i = 1; i + 1 < argc; i++)
-        if (!strcmp(argv[i], "--gb-install")) launcher_gb_install(argv[i + 1]);
+        if (!strcmp(argv[i], "--gb-install")) launcher_gb_install(argv[i + 1]), shell_start_page("mods");
+    if (native) shell_hooks();   // before the mods start: their images and the runtime's words are the start screen's
     ui_ext_launcher_start(profile);   // the enabled mods' home items and pages (plugin/mkw_ui.h), guarded by the hook above
-    int r = launcher_run();
+    int r = native ? shell_run() : launcher_run();
     ui_ext_host_end();   // on Windows this process waits for the game's: the mods' threads stop here
     if (r != LAUNCHER_PLAY) return r == LAUNCHER_FAILED ? 70 : 0;   // 70 as rt_fatal's
     plat_setenv("MKW_LAUNCHED", "1");

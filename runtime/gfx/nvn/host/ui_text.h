@@ -332,7 +332,21 @@ typedef enum {
     // the start screen's own file browser (launcher_browse.cpp): pick the folder shown, a folder with nothing to show,
     // one that cannot be listed
     UI_BROWSE_USE, UI_BROWSE_EMPTY, UI_BROWSE_UNREADABLE,
-    UI_MENU_LAST_ID = UI_BROWSE_UNREADABLE,
+    // the native start screen's smaller pages (ui/pages: setup, update, profiles, whats_new, about, tools): their
+    // header titles, the welcome of a first run, Rename, and the About and What's new pages' own lines. WHATS_NEW_RUNNING
+    // "... %s ..." (the version in use); CREDIT_* name who made what
+    UI_PAGE_ABOUT, UI_PAGE_DONE, UI_SETUP_WELCOME, UI_PLAYER_RENAME,
+    UI_ABOUT_NOT_AFFILIATED, UI_ABOUT_LICENCES, UI_ABOUT_LICENCE_FILES, UI_ABOUT_CREDITS, UI_ABOUT_CREDIT_RECOMP,
+    UI_ABOUT_CREDIT_UI,
+    UI_WHATS_NEW_RUNNING, UI_WHATS_NEW_NOTES, UI_WHATS_NEW_ALL,
+    // the native start screen's home (ui/pages/home.cpp): the Get Mods tile, a tile's Ready and Needs attention marks,
+    // the update tile's New, the dock's Window (out of fullscreen); and the shell's toast when a mod's pages faulted
+    UI_HOME_GET_MODS, UI_HOME_READY, UI_HOME_ATTENTION, UI_HOME_NEW, UI_HOME_WINDOW, UI_SHELL_MOD_FAULT,
+    // the native Mods page (ui/pages/mods_view.cpp): its filters, a line's Update button and Code mark, its
+    // hints, and a mod's details
+    UI_MODS_FILTER_ALL, UI_MODS_FILTER_UPDATES, UI_MODS_FILTER_NONE, UI_MODS_RESTART, UI_MODS_UPDATE, UI_MODS_CODE,
+    UI_MODS_HINT_TOGGLE, UI_MODS_ALL_OFF, UI_MODS_ALL_ON, UI_MODS_ENABLED, UI_MODS_ABOUT, UI_MODS_CONTENTS,
+    UI_MENU_LAST_ID = UI_MODS_CONTENTS,
     UI_TEXT_COUNT
 } UiTextId;
 

@@ -1,9 +1,9 @@
 // Test of the UI kit (runtime/ui/kit) with no window, GPU or back end:
 //   1. checks of its logic on a headless ImGui context: the theme's contrast rule, the stage fit, wrap and trim, the
-//      toast timing, and the focus, navigation, pointer, modal and keyboard behaviour driven through kit::Input with
-//      an injected clock;
+//      toast timing, the focus, navigation, pointer, modal and keyboard behaviour driven through kit::Input with
+//      an injected clock, and the controllers' families, layouts and glyphs (kit_pads.h);
 //   2. every page of the kit's gallery (kit_gallery.h) rasterised on the CPU (tests/ui/harness) at 960 x 540 and
-//      compared with its golden PNG, two of them in the dark theme too.
+//      compared with its golden PNG, some of them in the dark theme too.
 // Usage: t_ui_kit GOLDEN_DIR OUT_DIR [--full]     (UPDATE_GOLDEN=1 rewrites the goldens; --full also writes each
 //        page at 1920 x 1080 to OUT_DIR as <name>.full.png, to look at, never compared)
 #include <cmath>
@@ -17,6 +17,7 @@
 #include "kit.h"
 #include "kit_gallery.h"
 #include "kit_icons.h"
+#include "kit_pads.h"
 
 using namespace kit;
 
@@ -367,6 +368,63 @@ static void test_modal() {
     CHECK(other.ui.Focus() == "t.play" && b.ui.Focus() == "under.row");
 }
 
+// ---------------------------------------------------------------- controllers and glyphs
+static void test_pads() {
+    // SDL3's SDL_GamepadType by number (SDL_gamepad.h)
+    CHECK(PadFamilyFromSdlType(0) == PadFamily::Generic && PadFamilyFromSdlType(1) == PadFamily::Generic);
+    CHECK(PadFamilyFromSdlType(2) == PadFamily::Xbox360 && PadFamilyFromSdlType(3) == PadFamily::Xbox);
+    CHECK(PadFamilyFromSdlType(4) == PadFamily::PS3 && PadFamilyFromSdlType(5) == PadFamily::PS4 && PadFamilyFromSdlType(6) == PadFamily::PS5);
+    CHECK(PadFamilyFromSdlType(7) == PadFamily::SwitchPro && PadFamilyFromSdlType(8) == PadFamily::JoyConLeft);
+    CHECK(PadFamilyFromSdlType(9) == PadFamily::JoyConRight && PadFamilyFromSdlType(10) == PadFamily::JoyConPair);
+    CHECK(PadFamilyFromSdlType(11) == PadFamily::Generic && PadFamilyFromSdlType(12) == PadFamily::Generic);
+    CHECK(PadFamilyFromSdlType(-1) == PadFamily::Generic && PadFamilyFromSdlType(99) == PadFamily::Generic);
+    for (int i = 0; i < static_cast<int>(PadFamily::Count); ++i) CHECK(PadFamilyName(static_cast<PadFamily>(i))[0] != 0);
+
+    // pad_layout: the right-hand button accepts on a Switch controller, the bottom one elsewhere
+    CHECK(DefaultFaceLayout(PadFamily::Xbox) == FaceLayout::SouthAccepts && DefaultFaceLayout(PadFamily::PS5) == FaceLayout::SouthAccepts);
+    CHECK(DefaultFaceLayout(PadFamily::SwitchPro) == FaceLayout::EastAccepts && DefaultFaceLayout(PadFamily::JoyConLeft) == FaceLayout::EastAccepts);
+    CHECK(DefaultFaceLayout(PadFamily::Keyboard) == FaceLayout::SouthAccepts);
+    CHECK(GlyphFor(Pad::Accept, FaceLayout::SouthAccepts) == Glyph::South && GlyphFor(Pad::Back, FaceLayout::SouthAccepts) == Glyph::East);
+    CHECK(GlyphFor(Pad::X, FaceLayout::SouthAccepts) == Glyph::West && GlyphFor(Pad::Y, FaceLayout::SouthAccepts) == Glyph::North);
+    CHECK(GlyphFor(Pad::Accept, FaceLayout::EastAccepts) == Glyph::East && GlyphFor(Pad::Back, FaceLayout::EastAccepts) == Glyph::South);
+    CHECK(GlyphFor(Pad::X, FaceLayout::EastAccepts) == Glyph::North && GlyphFor(Pad::Y, FaceLayout::EastAccepts) == Glyph::West);
+    CHECK(GlyphFor(Pad::LB, FaceLayout::EastAccepts) == Glyph::L1 && GlyphFor(Pad::Start, FaceLayout::SouthAccepts) == Glyph::Start);
+    CHECK(GlyphFor(Pad::Up, FaceLayout::SouthAccepts) == Glyph::Up && GlyphFor(Pad::Count, FaceLayout::SouthAccepts) == Glyph::None);
+
+    // widths: a disc, a pill for two letters, nothing for no glyph; one letter on a Switch shoulder is a disc
+    CHECK(ButtonGlyphWidth(PadFamily::Xbox, Glyph::South, 42) == 42 && ButtonGlyphWidth(PadFamily::Xbox, Glyph::L1, 42) == 68);
+    CHECK(ButtonGlyphWidth(PadFamily::PS4, Glyph::R2, 21) == 34 && ButtonGlyphWidth(PadFamily::SwitchPro, Glyph::L1, 42) == 42);
+    CHECK(ButtonGlyphWidth(PadFamily::SwitchPro, Glyph::L2, 42) == 68 && ButtonGlyphWidth(PadFamily::JoyConLeft, Glyph::L1, 42) == 68);
+    CHECK(ButtonGlyphWidth(PadFamily::PS5, Glyph::Touchpad, 42) == 68 && ButtonGlyphWidth(PadFamily::PS5, Glyph::L3, 42) == 42);
+    CHECK(ButtonGlyphWidth(PadFamily::Xbox, Glyph::None, 42) == 0 && ButtonGlyphWidth(PadFamily::Keyboard, Glyph::MouseLeft, 42) == 42);
+    CHECK(ButtonGlyphWidth(PadFamily::Keyboard, Glyph::Up, 42) == 42); // no name: a key cap is as wide as it is high
+
+    Bench b;
+    // the hint bar follows the family the host sets, and the keyboard once a key is used
+    CHECK(b.ui.Family() == PadFamily::Generic && b.ui.Layout() == FaceLayout::SouthAccepts);
+    b.ui.SetPadFamily(PadFamily::SwitchPro);
+    CHECK(b.ui.Layout() == FaceLayout::EastAccepts && b.ui.GlyphFamily() == PadFamily::SwitchPro);
+    b.ui.SetPadFamily(PadFamily::PS4, FaceLayout::EastAccepts); // pad_layout = nintendo on another controller
+    CHECK(b.ui.Family() == PadFamily::PS4 && b.ui.Layout() == FaceLayout::EastAccepts);
+    b.Open("rows");
+    CHECK(std::fabs(b.ui.ButtonGlyphWidth(PadFamily::PS4, Glyph::L1) - 68) < 0.01f && b.ui.ButtonGlyphWidth(PadFamily::Keyboard, Glyph::South, 42, "Enter") > 42);
+    Input in;
+    in.pressed = Bit(Pad::Down);
+    in.from_keyboard = true;
+    b.Frame(in);
+    CHECK(b.ui.hands() == Hands::Keyboard && b.ui.GlyphFamily() == PadFamily::Keyboard && b.ui.Family() == PadFamily::PS4);
+    b.Press(Pad::Down);
+    CHECK(b.ui.GlyphFamily() == PadFamily::PS4);
+    b.ui.SetPadFamily(PadFamily::Keyboard); // button_icons = keyboard: key caps whatever is held
+    CHECK(b.ui.GlyphFamily() == PadFamily::Keyboard);
+    b.ui.SetPadFamily(PadFamily::Generic);
+    // the two pages draw within what a 16-bit index reaches, without the host's leave to start a new vertex range
+    for (const char *page : {"pads", "glyphs"}) {
+        b.Open(page);
+        CHECK(ImGui::GetBackgroundDrawList()->VtxBuffer.Size > 1000 && ImGui::GetBackgroundDrawList()->VtxBuffer.Size < 60000);
+    }
+}
+
 // ---------------------------------------------------------------- the gallery's pictures
 struct Shot {
     Ui ui;
@@ -374,6 +432,7 @@ struct Shot {
     FontSet *fonts = nullptr;
     int w = 960, h = 540;
     uint64_t now = 0;
+    int warm = 0; // frames drawn before the two of the harness: a scroll viewer has reached the focus by then
 };
 
 static void shot_setup(void *user) {
@@ -389,18 +448,27 @@ static void shot_setup(void *user) {
 // arrived by the one that is rasterised.
 static void shot_draw(void *user) {
     Shot &s = *static_cast<Shot *>(user);
-    s.now += 1000;
     Input in;
-    in.now_ms = s.now;
     in.pad_present = true;
+    for (; s.warm > 0; --s.warm) { // drawn and thrown away
+        ImDrawList scratch(ImGui::GetDrawListSharedData());
+        scratch._ResetForNewFrame();
+        scratch.PushTextureID(ImGui::GetIO().Fonts->TexID);
+        scratch.PushClipRectFullScreen();
+        in.now_ms = s.now += 1000;
+        kit_gallery_frame(&s.ui, &s.g, &scratch, static_cast<float>(s.w), static_cast<float>(s.h), in);
+    }
+    in.now_ms = s.now += 1000;
     kit_gallery_frame(&s.ui, &s.g, ImGui::GetBackgroundDrawList(), static_cast<float>(s.w), static_cast<float>(s.h), in);
 }
 
-static uitest::Image shoot(int page, Scheme scheme, Contrast contrast, int w, int h) {
+static uitest::Image shoot(int page, Scheme scheme, Contrast contrast, int w, int h, const char *focus = nullptr, PadFamily family = PadFamily::Generic) {
     Shot s;
     s.w = w, s.h = h;
     s.g.page = page;
     s.ui.theme = Theme(scheme, contrast);
+    s.ui.SetPadFamily(family);
+    if (focus) s.g.focus = focus, s.warm = 12;
     uitest::Image img = uitest::render_frame(w, h, IM_COL32(0, 0, 0, 255), shot_draw, &s, shot_setup);
     FreeFonts(s.fonts);
     return img;
@@ -422,6 +490,7 @@ int main(int argc, char **argv) {
     test_pointer();
     test_groups();
     test_modal();
+    test_pads();
     std::printf(g_fails ? "FAILED %d checks\n" : "ok checks\n", g_fails);
 
     // Text is rasterised by stb_truetype and the ring's colours go through sin and cos: a C library may round those
@@ -438,11 +507,14 @@ int main(int argc, char **argv) {
         }
         if (!uitest::golden_check(gold, out, name, img, opt)) g_fails++;
         const std::string pname = kit_gallery_page_name(page);
-        if (pname == "rows" || pname == "home" || pname == "modal") {
+        if (pname == "rows" || pname == "home" || pname == "modal" || pname == "pads" || pname == "glyphs") {
             if (!uitest::golden_check(gold, out, name + "_dark", shoot(page, Scheme::Dark, Contrast::Normal, 960, 540), opt)) g_fails++;
         }
         if (pname == "rows") {
             if (!uitest::golden_check(gold, out, name + "_higher", shoot(page, Scheme::Light, Contrast::Higher, 960, 540), opt)) g_fails++;
+            // scrolled to the binding rows, a controller's cell focused, as two families draw its button and the bar
+            if (!uitest::golden_check(gold, out, name + "_bind_ps", shoot(page, Scheme::Light, Contrast::Normal, 960, 540, "r.bind3#2", PadFamily::PS5), opt)) g_fails++;
+            if (!uitest::golden_check(gold, out, name + "_bind_switch", shoot(page, Scheme::Dark, Contrast::Normal, 960, 540, "r.bind3#2", PadFamily::SwitchPro), opt)) g_fails++;
         }
         if (full) {
             uitest::png_write(out + "/" + name + ".full.png", shoot(page, Scheme::Light, Contrast::Normal, 1920, 1080));

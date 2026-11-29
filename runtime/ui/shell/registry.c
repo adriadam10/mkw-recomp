@@ -179,6 +179,17 @@ int ui_reg_owner_state(uint32_t owner) {
     return s;
 }
 
+int ui_reg_owner_name(uint32_t owner, char *out, size_t cap) {
+    if (!out || !cap) return 0;
+    out[0] = 0;
+    if (!owner || owner >= UI_OWNERS) return 0;
+    plat_mutex_lock(&G.lock);
+    int open = G.owners[owner].state == UI_OWNER_OPEN;
+    if (open) snprintf(out, cap, "%s", G.owners[owner].name);
+    plat_mutex_unlock(&G.lock);
+    return open && out[0];
+}
+
 void ui_reg_owner_on_fault(uint32_t owner, void (*cb)(void *user), void *user) {
     if (!owner || owner >= UI_OWNERS) return;
     plat_mutex_lock(&G.lock);

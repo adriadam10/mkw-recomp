@@ -10,5 +10,5 @@ by name.
 | [launcher/](launcher/README.md) | Start screen and setup of the game files |
 | [glyphs/](glyphs/README.md) | Button icons matching the controller, in the game and in the menu |
 | [kit/](kit/README.md) | The native UI's widget kit (MKWMP's look on ImGui draw lists: theme, fonts, icons, widgets, focus and navigation), for its start screen and overlay |
-| [shell/](shell/README.md) | The native UI's shell: the registry of pages, tabs, home items and toasts (the runtime's and the mods' plugins') and the build pass that turns a page into descriptors for the kit |
+| [shell/](shell/README.md) | The native UI's shell: the registry of pages, tabs, home items and toasts (the runtime's and the mods' plugins') with the build pass that turns a page into descriptors for the kit, and the native start screen (`MKW_UI=native`, the default here): its window, page stack, routing, the mods' pages drawn from their descriptors, and the Play sequence |
 | `fonts/` | Nunito in four weights (SIL OFL 1.1, the kit's), Roboto (Apache-2.0), Noto Sans Arabic cut to its joined letters (SIL OFL 1.1, `tools/i18n/arabic_font.py`) and the Hindi syllables drawn from Noto Sans Devanagari (SIL OFL 1.1, `tools/i18n/devanagari_font.py`), licenses next to them |

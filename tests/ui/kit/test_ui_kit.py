@@ -1,8 +1,9 @@
 """The UI kit (runtime/ui/kit) without a window, GPU or back end: t_ui_kit.cpp is built with the kit's sources, ImGui's
 four .cpp files and the rasteriser of tests/ui/harness, then checks the kit's logic (theme contrast, stage fit, wrap
-and trim, toast timing, focus and navigation, pointer taps and drags, the modal stack, the on-screen keyboard) and
-compares every page of the kit's gallery with a golden PNG in tests/ui/golden/ (kit_*.png). A failed comparison leaves
-<name>.actual.png and <name>.diff.png in the test's temporary folder (printed on failure).
+and trim, toast timing, focus and navigation, pointer taps and drags, the modal stack, the on-screen keyboard, the
+controllers' families and glyphs) and compares every page of the kit's gallery with a golden PNG in tests/ui/golden/
+(kit_*.png). A failed comparison leaves <name>.actual.png and <name>.diff.png in the test's temporary folder (printed
+on failure).
 
 Compiler: $CXX, else clang++, else g++, else `zig c++` (MKW_ZIG or zig on PATH). The kit's own files must build
 without a warning under -Wall -Wextra. Regenerate the goldens with UPDATE_GOLDEN=1 (rewritten in place, then
