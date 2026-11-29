@@ -1,7 +1,9 @@
 """The UI registry (runtime/ui/shell/registry.c) and the plugins' "ui" extension (runtime/plugin/ui_ext.c, mkw_ui.h),
 built alone with t_ui_registry.c, which stubs the rest of the runtime: limits and validation, registrations coming and
 going, the build pass and its events, a canvas's checked triangles, the extension's lookup from an old-size plugin API
-table, and the start screen's load point (enabled mods only, only libraries whose file names mkw_ui_init).
+table, the start screen's load point (enabled mods only, only libraries whose file names mkw_ui_init), and a mod's
+catalogs (runtime/plugin/mod_text.c: i18n/<lang>.json read from a temporary mod folder, the chain of languages, a change
+of language, broken files, the limits, MkwUiApi.text / format, the builder's tr / trf, registrations with a *_key).
 
 Why the platform's own guard is linked in: a plugin's callback that faults must cost only that plugin's pages, also in
 the start screen's process, which never calls mem_init. With the real plat_guard_run (win32_mem.c + win32_jmp.c on
@@ -25,7 +27,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 RT = ROOT / "runtime"
-SOURCES = [ROOT / "tests/runtime/t_ui_registry.c", RT / "ui/shell/registry.c", RT / "plugin/ui_ext.c"]
+SOURCES = [ROOT / "tests/runtime/t_ui_registry.c", RT / "ui/shell/registry.c", RT / "plugin/ui_ext.c",
+           RT / "plugin/mod_text.c"]  # fmt: skip
 INCLUDES = [RT, RT / "plugin", RT / "ui/shell", RT / "core/base", RT / "platform"]
 if os.name == "nt":
     GUARD, GUARD_LIBS = [RT / "platform/win32_mem.c", RT / "platform/win32_jmp.c"], ["-lpsapi", "-lbcrypt", "-lpdh"]
@@ -74,16 +77,20 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, bool]:
         exe, log = build(cc, work, False)
     assert exe, log
     # Our own files build warning-free (the platform file is the runtime build's to keep so).
-    mine = ("t_ui_registry.c", "registry.c", "ui_ext.c", "registry.h", "mkw_ui.h", "ui_ext.h")
+    mine = ("t_ui_registry.c", "registry.c", "ui_ext.c", "mod_text.c", "registry.h", "mkw_ui.h", "ui_ext.h", "mod_text.h")
     ours = [ln for ln in log.splitlines() if "warning:" in ln and any(m in ln for m in mine)]
     assert not ours, "\n".join(ours)
     return exe, real
 
 
 @pytest.mark.parametrize("host", ["game", "launcher"])
-def test_ui_registry(built: tuple[Path, bool], host: str) -> None:
+def test_ui_registry(built: tuple[Path, bool], host: str, tmp_path: Path) -> None:
     exe, _ = built
-    r = subprocess.run([str(exe), host], capture_output=True, text=True, timeout=60)
+    args = [str(exe), host]
+    if host == "game":  # a made-up mod's folder: the test writes its catalogs into i18n/ and reads them back
+        (tmp_path / "mod" / "i18n").mkdir(parents=True)
+        args.append((tmp_path / "mod").as_posix())
+    r = subprocess.run(args, capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and r.stdout.strip() == "ok", r.stdout + r.stderr
 
 

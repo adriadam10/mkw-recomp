@@ -25,8 +25,11 @@ Timer/
 ├── exefs/            optional: the original Switch patches, for Switch/emulator use
 │   ├── <build id>.ips
 │   └── <build id>.pchtxt
-└── plugin/           optional: native libraries (.so, .dll) the runtime loads with the mod on
-                      (runtime/plugin/mkw_plugin.h; mod.json "has_plugin", and the page warns)
+├── plugin/           optional: native libraries (.so, .dll) the runtime loads with the mod on
+│                     (runtime/plugin/mkw_plugin.h; mod.json "has_plugin", and the page warns)
+└── i18n/             optional: the texts of the plugin's pages, one <lang>.json per menu language (en.json,
+                      pt-BR.json...), a flat JSON object of key and text; the runtime reads them for the plugin
+                      (runtime/plugin/mkw_ui.h "Languages"). Lower case; import.py copies it with the mod
 ```
 
 ```json

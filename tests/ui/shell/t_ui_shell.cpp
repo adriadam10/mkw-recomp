@@ -13,6 +13,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <set>
 #include <string>
 #include <vector>
@@ -32,6 +33,7 @@
 #include "ui/launcher/launcher_update.h"
 
 extern "C" {
+#include "mod_text.h"
 #include "platform/platform.h"
 }
 
@@ -62,7 +64,9 @@ static struct World {
     int entered = 0, frames = 0;
     bool take_back = false, ask_back = false;
     std::string ask_open;
+    const char *lang = "en"; // the menu language
 } W;
+static const char kPtBr[] = "pt-BR";
 
 extern "C" {
 void plat_mutex_lock(PlatMutex *m) { (void)m; }
@@ -76,14 +80,28 @@ int plat_guard_run(void (*fn)(void *arg), void *arg, PlatCrash *why) {
     fn(arg);
     return 1;
 }
+// Only a mod's catalogs are files here (LangOn writes them under OUT_DIR).
+int64_t plat_file_size(const char *path) {
+    FILE *f = std::strstr(path, "/i18n/") ? std::fopen(path, "rb") : nullptr;
+    if (!f) return -1;
+    std::fseek(f, 0, SEEK_END);
+    const long n = std::ftell(f);
+    std::fclose(f);
+    return n;
+}
 uint8_t *plat_file_read(const char *path, uint64_t *size) {
-    (void)path, (void)size;
-    return nullptr;
+    const int64_t n = plat_file_size(path);
+    FILE *f = n > 0 ? std::fopen(path, "rb") : nullptr;
+    uint8_t *b = f ? static_cast<uint8_t *>(std::malloc(static_cast<size_t>(n) + 1)) : nullptr;
+    if (b && std::fread(b, 1, static_cast<size_t>(n), f) != static_cast<size_t>(n)) std::free(b), b = nullptr;
+    if (f) std::fclose(f);
+    if (b) b[n] = 0, *size = static_cast<uint64_t>(n);
+    return b;
 }
 void rt_log(const char *fmt, ...) { (void)fmt; }
 extern const char rt_port_version[];
 const char rt_port_version[] = "0.0.0-test";
-const char *menu_lang(void) { return "en"; }
+const char *menu_lang(void) { return W.lang; }
 const char *cfg_game_dir(void) { return "game"; }
 int rt_game_present(void) { return W.game_present; }
 const char *shell_files_gone(void) { return W.gone; }
@@ -851,6 +869,91 @@ static void test_extras() {
     CHECK(!ui_reg_ask_peek(&none) && !ui_reg_doc_rev(kMod, "policy"));
 }
 
+// ---------------------------------------------------------------- a mod with catalogs (mkw_ui.h "Languages")
+// The fake mod's folder is OUT_DIR/mod: i18n/en.json, pt-BR.json and pt.json, read by the runtime's own mod_text.c as
+// plugin/ui_ext.c wires it. Its page takes every text by key: the title through the registration's key, the rest
+// through the builder's tr and trf.
+static ModText g_text;
+static const char *ModTextOf(uint32_t owner, const char *key) { return owner == kMod ? mod_text_get(&g_text, menu_lang(), key) : nullptr; }
+
+static struct Lang {
+    int voice = 1, region = 1;
+} L;
+
+static void BuildLang(const MkwUiBuilder *b, void *user) {
+    (void)user;
+    b->section(b, b->tr(b, "sec.room", "Room"));
+    b->row_toggle(b, "voice", b->tr(b, "voice", "Voice chat"), b->tr(b, "voice.desc", nullptr), &L.voice);
+    const char *const regions[] = {b->tr(b, "region.auto", "Automatic"), b->tr(b, "region.sa", "South America"), b->tr(b, "region.eu", "Europe")};
+    b->row_choice(b, "region", b->tr(b, "region", "Region"), nullptr, regions, 3, &L.region);
+    static const char *const names[] = {"n"}, *const values[] = {"3"};
+    b->row_action(b, "friends", b->tr(b, "friends", "Friends"), b->trf(b, "friends.online", "{n} online", names, values, 1), nullptr);
+    const MkwUiIcon icon = {MKW_UI_ICON_NAMED, 0, "globe"};
+    b->card(b, "none", b->tr(b, "card.title", "No open room"), b->tr(b, "card.text", ""), &icon, MKW_UI_TONE_INFO);
+    b->text(b, MKW_UI_TONE_DIM, b->tr(b, "note.base", "note.base")); // only pt.json has it: the base language
+    b->text(b, MKW_UI_TONE_DIM, b->tr(b, "note.en", "note.en"));     // only en.json has it
+    b->text(b, MKW_UI_TONE_DIM, b->tr(b, "note.none", "No catalog has this text: the fallback the plugin passed."));
+    b->button(b, "create", b->tr(b, "create", "Create room"), MKW_UI_BUTTON_PRIMARY);
+}
+
+static void LangOn(const std::string &out) {
+    const std::string dir = out + "/mod";
+    std::error_code ec;
+    std::filesystem::create_directories(dir + "/i18n", ec);
+    const auto put = [&](const char *lang, const char *text) {
+        FILE *f = std::fopen((dir + "/i18n/" + lang + ".json").c_str(), "wb");
+        CHECK(f != nullptr);
+        if (f) std::fputs(text, f), std::fclose(f);
+    };
+    put("en", R"J({
+  "page.title": "Online play",
+  "sec.room": "Room",
+  "voice": "Voice chat",
+  "voice.desc": "Talk to the other drivers during a race.",
+  "region": "Region", "region.auto": "Automatic", "region.sa": "South America", "region.eu": "Europe",
+  "friends": "Friends", "friends.online": "{n} online",
+  "card.title": "No open room", "card.text": "Create a room and invite your friends.",
+  "note.en": "Only the English catalog has this text.",
+  "create": "Create room"
+})J");
+    put("pt-BR", R"J({
+  "page.title": "Jogo online",
+  "sec.room": "Sala",
+  "voice": "Bate-papo por voz",
+  "voice.desc": "Fale com os outros pilotos durante a corrida.",
+  "region": "Regi\u00e3o", "region.auto": "Automática", "region.sa": "América do Sul", "region.eu": "Europa",
+  "friends": "Amigos", "friends.online": "{n} on-line",
+  "card.title": "Nenhuma sala aberta", "card.text": "Crie uma sala e convide seus amigos.",
+  "create": "Criar sala"
+})J");
+    put("pt", R"J({ "page.title": "Jogo online (pt)", "note.base": "Só o catálogo base (pt.json) tem este texto." })J");
+    mod_text_open(&g_text, "fake", dir.c_str());
+    ui_reg_set_mod_text(ModTextOf, menu_lang);
+    L = Lang();
+    UiReg page = {};
+    page.owner = kMod, page.kind = MKW_UI_PAGE, page.variant = MKW_UI_LAYOUT_CONTENT, page.build = BuildLang;
+    snprintf(page.id, sizeof page.id, "lang");
+    snprintf(page.title, sizeof page.title, "Fallback title");
+    snprintf(page.title_key, sizeof page.title_key, "page.title");
+    CHECK(ui_reg_set(&page, nullptr) != 0);
+}
+
+// The title a registration with a key gives in each language, and the lists' version telling of the change.
+static void test_lang() {
+    UiReg reg;
+    W.lang = "en";
+    const uint32_t version = ui_reg_version();
+    CHECK(ui_reg_find(kMod, MKW_UI_PAGE, "lang", &reg) && !std::strcmp(reg.title, "Online play"));
+    CHECK(ui_reg_version() == version);
+    W.lang = kPtBr;
+    CHECK(ui_reg_version() != version);
+    CHECK(ui_reg_find(kMod, MKW_UI_PAGE, "lang", &reg) && !std::strcmp(reg.title, "Jogo online"));
+    CHECK(!std::strcmp(ModTextOf(kMod, "note.base"), "S\xc3\xb3 o cat\xc3\xa1logo base (pt.json) tem este texto.") && !ModTextOf(kMod, "note.none"));
+    W.lang = "ja"; // no catalog: English
+    CHECK(ui_reg_find(kMod, MKW_UI_PAGE, "lang", &reg) && !std::strcmp(reg.title, "Online play"));
+    W.lang = "en";
+}
+
 // ---------------------------------------------------------------- the pictures
 struct Shot {
     Ui ui;
@@ -970,6 +1073,15 @@ int main(int argc, char **argv) {
     ui_reg_remove(kMod, MKW_UI_TOAST, "invite");
     CHECK(WelcomeReg("consent", MKW_UI_WELCOME_REQUIRED));
     later("shell_welcome", "", "mp:accept");
+    // a mod's page whose every text comes from its catalogs, in Brazilian Portuguese (the frame around it is the
+    // runtime's own text, which this test has in English only)
+    ui_reg_remove(kMod, MKW_UI_WELCOME, "consent");
+    LangOn(out);
+    test_lang();
+    W.lang = kPtBr;
+    later("shell_mod_lang", "mod:fake/lang", "mp:voice");
+    W.lang = "en";
+    ui_reg_set_mod_text(nullptr, nullptr);
     // the home without any mod, and with the game files missing: nothing of a mod is left on it
     ModOff();
     W.update = UpdateState();

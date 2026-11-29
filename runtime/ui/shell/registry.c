@@ -57,6 +57,9 @@ static struct {
     void (*log)(const char *text);
     void (*wake)(void);
     const char *(*i18n)(const char *key);
+    const char *(*mod_text)(uint32_t owner, const char *key);
+    const char *(*language)(void);
+    const char *lang_seen;   // __atomic access: the menu language at the last ui_reg_version
     UiTextures tex;
     int unguarded;
 } G;
@@ -105,11 +108,58 @@ size_t ui_str_copy(char *dst, size_t cap, const char *src) {
     return n;
 }
 
+size_t ui_str_format(char *dst, size_t cap, const char *text, const char *const *names, const char *const *values, int n) {
+    size_t at = 0;
+    int cut = 0;
+    if (!cap) return 0;
+    if (n < 0 || !names || !values) n = 0;
+    if (n > UI_FORMAT_ARGS) n = UI_FORMAT_ARGS;
+    for (const char *s = text ? text : ""; *s && !cut;) {
+        const char *from = s, *close = s + 1;
+        size_t len = 1;   // of from: one byte of text, or the whole value of a name
+        int value = 0;
+        if (*s == '{') {
+            while (*close && *close != '}' && *close != '{' && close - s < UI_ID_MAX) close++;
+            size_t name_len = (size_t)(close - s - 1);
+            for (int i = 0; *close == '}' && name_len && i < n && !value; i++)
+                if (names[i] && !strncmp(names[i], s + 1, name_len) && !names[i][name_len])
+                    from = values[i] ? values[i] : "", value = 1;
+        }
+        if (value) {   // (the value is the caller's memory: read no further than what is written)
+            for (len = 0; from[len]; len++)
+                if (len == cap - 1 - at) {
+                    cut = 1;
+                    break;
+                }
+        } else if (at == cap - 1) {
+            cut = 1, len = 0;
+        }
+        memcpy(dst + at, from, len);
+        at += len;
+        s = value ? close + 1 : s + 1;
+    }
+    if (cut) {   // not inside a character: back to the start of one that did not fit whole
+        size_t k = at, tail = 0;
+        while (k > 0 && tail < 3 && ((unsigned char)dst[k - 1] & 0xc0) == 0x80) k--, tail++;
+        if (k > 0) {
+            unsigned char lead = (unsigned char)dst[k - 1];
+            size_t need = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : lead >= 0xc0 ? 2 : 1;
+            if (need > tail + 1) at = k - 1;
+        }
+    }
+    dst[at] = 0;
+    return at;
+}
+
 // ---- hooks
 void ui_reg_set_log(void (*line)(const char *text)) { G.log = line; }
 void ui_reg_set_wake(void (*wake)(void)) { G.wake = wake; }
 void ui_reg_set_i18n(const char *(*text)(const char *key)) { G.i18n = text; }
 const char *ui_reg_i18n(const char *key) { return G.i18n && key && *key ? G.i18n(key) : NULL; }
+void ui_reg_set_mod_text(const char *(*text)(uint32_t owner, const char *key), const char *(*language)(void)) {
+    G.mod_text = text, G.language = language;
+}
+const char *ui_reg_mod_text(uint32_t owner, const char *key) { return G.mod_text && key && *key ? G.mod_text(owner, key) : NULL; }
 void ui_reg_set_textures(const UiTextures *t) { G.tex = t ? *t : (UiTextures){0}; }
 const UiTextures *ui_reg_textures(void) { return &G.tex; }
 void ui_reg_set_guard(int on) { G.unguarded = !on; }
@@ -120,7 +170,14 @@ static int guarded(void (*fn)(void *), void *arg, PlatCrash *why) {
     return 1;
 }
 
-uint32_t ui_reg_version(void) { return __atomic_load_n(&G.version, __ATOMIC_ACQUIRE); }
+uint32_t ui_reg_version(void) {
+    const char *(*language)(void) = G.language;
+    if (language) {   // titles with a key read differently in another menu language: a change, as an update of each
+        const char *now = language(), *seen = __atomic_exchange_n(&G.lang_seen, now, __ATOMIC_ACQ_REL);
+        if (seen && seen != now) changed();
+    }
+    return __atomic_load_n(&G.version, __ATOMIC_ACQUIRE);
+}
 
 void ui_reg_invalidate(void) {
     changed();
@@ -310,6 +367,8 @@ static const char *reg_invalid(const UiReg *r) {
     if (r->icon_kind > MKW_UI_ICON_AVATAR) return "no such icon kind";
     if (r->tone > MKW_UI_TONE_ERROR) return "no such tone";
     if (r->flags & ~(uint32_t)(MKW_UI_DISABLED | MKW_UI_BUSY | MKW_UI_HIDDEN)) return "unknown flags";
+    if ((r->title_key[0] && !ui_id_ok(r->title_key)) || (r->text_key[0] && !ui_id_ok(r->text_key)))
+        return "a text key must be 1 to 63 of letters, digits and . _ - : /";
     switch (r->kind) {
     case MKW_UI_PAGE:
         if (r->variant != MKW_UI_LAYOUT_CONTENT && r->variant != MKW_UI_LAYOUT_SIDEBAR_CONTENT) return "no such layout";
@@ -324,11 +383,11 @@ static const char *reg_invalid(const UiReg *r) {
     case MKW_UI_TAB:
         if (r->variant != MKW_UI_TAB_OVERLAY) return "no such place for a tab";
         if (!r->page[0] && !r->build) return "a tab needs a page or build";
-        if (!r->title[0]) return "a tab needs a title";
+        if (!r->title[0] && !r->title_key[0]) return "a tab needs a title";
         break;
     case MKW_UI_HOME_ITEM:
         if (r->variant < MKW_UI_HOME_DOCK || r->variant > MKW_UI_HOME_SIDEBAR) return "no such home item kind";
-        if (!r->title[0] && r->icon_kind == MKW_UI_ICON_NONE) return "a home item needs a title or an icon";
+        if (!r->title[0] && !r->title_key[0] && r->icon_kind == MKW_UI_ICON_NONE) return "a home item needs a title or an icon";
         break;
     case MKW_UI_WELCOME:
         if (r->variant & ~(uint32_t)(MKW_UI_WELCOME_REQUIRED | MKW_UI_WELCOME_DONE)) return "unknown welcome flags";
@@ -391,6 +450,8 @@ uint32_t ui_reg_set(const UiReg *in, const char **why) {
             memcpy(s->r.id, in->id, sizeof s->r.id);       // ui_id_ok: terminated
             if (in->kind == MKW_UI_NAV_ITEM) memcpy(s->r.parent, in->parent, sizeof s->r.parent);   // ui_id_ok too
             memcpy(s->r.page, in->page, sizeof s->r.page); // "" or ui_id_ok
+            memcpy(s->r.title_key, in->title_key, sizeof s->r.title_key);   // "" or ui_id_ok
+            memcpy(s->r.text_key, in->text_key, sizeof s->r.text_key);
             char tmp[UI_TEXT_MAX];
             memcpy(tmp, in->icon, sizeof in->icon), tmp[sizeof in->icon - 1] = 0;
             ui_str_copy(s->r.icon, sizeof s->r.icon, tmp);
@@ -462,6 +523,14 @@ int ui_reg_remove_serial(uint32_t serial) {
     return s != NULL;
 }
 
+// r is a copy on its way out: its title and text in the menu language, where it has keys and its owner's catalogs
+// have them. Without the lock: a catalog may be read from the disk here.
+static void localise(UiReg *r) {
+    const char *t;
+    if (r->title_key[0] && (t = ui_reg_mod_text(r->owner, r->title_key)) && *t) ui_str_copy(r->title, sizeof r->title, t);
+    if (r->text_key[0] && (t = ui_reg_mod_text(r->owner, r->text_key)) && *t) ui_str_copy(r->text, sizeof r->text, t);
+}
+
 int ui_reg_list(uint32_t kind, uint32_t owner, const char *parent, UiReg *out, int max) {
     uint64_t seq[UI_REGS];
     int n = 0;
@@ -484,6 +553,7 @@ int ui_reg_list(uint32_t kind, uint32_t owner, const char *parent, UiReg *out, i
         out[at] = s->r, seq[at] = s->seq;
     }
     plat_mutex_unlock(&G.lock);
+    for (int i = 0; i < n; i++) localise(&out[i]);
     return n;
 }
 
@@ -492,6 +562,7 @@ int ui_reg_get(uint32_t serial, UiReg *out) {
     const Slot *s = serial_locked(serial);
     if (s && out) *out = s->r;
     plat_mutex_unlock(&G.lock);
+    if (s && out) localise(out);
     return s != NULL;
 }
 
@@ -501,6 +572,7 @@ int ui_reg_find(uint32_t owner, uint32_t kind, const char *id, UiReg *out) {
     const Slot *s = find_locked(owner, kind, id, NULL);
     if (s && out) *out = s->r;
     plat_mutex_unlock(&G.lock);
+    if (s && out) localise(out);
     return s != NULL;
 }
 
@@ -1021,6 +1093,30 @@ static int b_was_activated(const MkwUiBuilder *b, const char *id) {
     return p && event_of(p, id, UI_EV_ACTIVATE) != NULL;
 }
 
+// The text of key in the pass's owner's catalogs, in the menu language; fallback (as given) when there is none.
+static const char *b_tr(const MkwUiBuilder *b, const char *key, const char *fallback) {
+    UiPass *p = pass_of(b);
+    const char *t = p ? ui_reg_mod_text(p->owner, key) : NULL;
+    return t && *t ? t : fallback;
+}
+
+// The same with its {names} filled in, in the pass's arena: the build's to use until it returns.
+static const char *b_trf(const MkwUiBuilder *b, const char *key, const char *fallback, const char *const *names,
+                         const char *const *values, int n) {
+    UiPass *p = pass_of(b);
+    const char *t = b_tr(b, key, fallback);
+    if (!p || !t) return t;
+    char tmp[UI_STRING_MAX];
+    size_t len = ui_str_format(tmp, sizeof tmp, t, names, values, n);
+    char *d = arena(p, len + 1, 1);
+    if (!d) {   // no room left in this build: the text as it is in the catalog, and the build says it left something out
+        p->oom = 0, p->dropped++;
+        return t;
+    }
+    memcpy(d, tmp, len + 1);
+    return d;
+}
+
 UiPass *ui_pass_new(void) { return calloc(1, sizeof(UiPass)); }
 
 void ui_pass_free(UiPass *p) {
@@ -1077,7 +1173,7 @@ int ui_reg_build(UiPass *p, uint32_t serial, const UiBuildInfo *info) {
         .row_text = b_row_text, .row_action = b_row_action, .button = b_button, .card = b_card,
         .list_begin = b_list_begin, .list_item = b_list_item, .list_end = b_list_end, .canvas = b_canvas,
         .was_activated = b_was_activated, .list_item2 = b_list_item2, .row_text2 = b_row_text2,
-        .progress = b_progress, .ask = b_ask, .document = b_document};
+        .progress = b_progress, .ask = b_ask, .document = b_document, .tr = b_tr, .trf = b_trf};
     UiPass *outer = t_pass;   // (a build inside a build is the runtime's own doing: owner 0's pages)
     PlatCrash why = {0};
     uint64_t t0 = plat_now_ns();

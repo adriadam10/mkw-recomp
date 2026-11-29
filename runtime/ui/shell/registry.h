@@ -42,7 +42,7 @@ enum {
     UI_DOCS = 16, UI_OWNER_DOCS = 4, UI_DOC_MAX = 256 * 1024,   // documents, and one's bytes without the NUL
 
     UI_PASS_ITEMS = 512, UI_PASS_ARENA = 64 * 1024, UI_PASS_EVENTS = 32, UI_PASS_CANVASES = 8,
-    UI_CHOICES = 64, UI_ACTIONS = 4, UI_ANSWERS = 4,
+    UI_CHOICES = 64, UI_ACTIONS = 4, UI_ANSWERS = 4, UI_FORMAT_ARGS = 16,
     UI_CANVAS_VTX = 32768, UI_CANVAS_IDX = 98304, UI_CANVAS_CMD = 256,
     UI_EVENTS = 64, UI_NOTICES = 8, UI_NAVS = 8,
 };
@@ -52,6 +52,10 @@ int ui_id_ok(const char *id);
 // src into dst (cap bytes, NUL-terminated), cut at a whole UTF-8 character; control characters other than '\n' become
 // spaces and bytes that are not UTF-8 '?'. Reads src no further than it writes. Returns the length.
 size_t ui_str_copy(char *dst, size_t cap, const char *src);
+// text into dst (cap bytes, NUL-terminated, cut at a whole UTF-8 character) with every {name} that is one of the n
+// names (at most UI_FORMAT_ARGS are looked at) replaced by its value (NULL: nothing); a brace that opens no such name
+// stays as written. Bytes are copied as they are (ui_str_copy cleans what reaches a descriptor). Returns the length.
+size_t ui_str_format(char *dst, size_t cap, const char *text, const char *const *names, const char *const *values, int n);
 
 // ---- owners
 enum { UI_OWNER_CLOSED, UI_OWNER_OPEN, UI_OWNER_FAULTED };
@@ -84,7 +88,11 @@ typedef struct UiReg {
     char icon[UI_ID_MAX];     // icon_kind NAMED: the icon's name; AVATAR: the person's name (cut at 63 bytes)
     char title[UI_TITLE_MAX]; // NAV_ITEM: its label
     char text[UI_TEXT_MAX];   // HOME_ITEM: subtitle; TOAST: text
-    MkwUiBuildFn build;       // PAGE, NAV_ITEM, TAB (with page ""): ui_reg_build calls it; the renderer never does
+    // "" or a key of the owner's catalogs (mkw_ui.h MkwUiApi.text): what ui_reg_list, ui_reg_get and ui_reg_find give
+    // then has title (text) in the menu language of that moment, and the title (text) set here when no catalog has
+    // the key. So nothing that draws a registration knows of keys.
+    char title_key[UI_ID_MAX], text_key[UI_ID_MAX];
+    MkwUiBuildFn build;      // PAGE, NAV_ITEM, TAB (with page ""): ui_reg_build calls it; the renderer never does
     void (*activate)(void *user);   // HOME_ITEM, TOAST: ui_reg_activate calls it
     void *user;
 } UiReg;
@@ -98,7 +106,8 @@ uint32_t ui_reg_set(const UiReg *r, const char **why);
 // went.
 int ui_reg_remove(uint32_t owner, uint32_t kind, const char *id);
 int ui_reg_remove_serial(uint32_t serial);   // a toast that was shown; 1 when it was there
-// Bumped by every change of what the lists below return, and by ui_reg_invalidate.
+// Bumped by every change of what the lists below return (a menu language that changed is one: titles with a key read
+// differently; noticed here, so whoever keeps a list by this number makes it again), and by ui_reg_invalidate.
 uint32_t ui_reg_version(void);
 void ui_reg_invalidate(void);
 // Copies the registrations of kind (owner UI_OWNER_ANY: every owner's; parent NULL: any, else the sidebar entries of
@@ -243,6 +252,11 @@ void ui_reg_set_log(void (*line)(const char *text));
 void ui_reg_set_wake(void (*wake)(void));                       // ui_reg_invalidate: draw a frame soon
 void ui_reg_set_i18n(const char *(*text)(const char *key));     // the catalog of the runtime's own chrome
 const char *ui_reg_i18n(const char *key);
+// The mods' own catalogs (plugin/ui_ext.c over plugin/mod_text.c): text gives owner's text for key in the menu
+// language, NULL when it has none, a pointer that stays valid while the owner is open; language gives the menu
+// language, the same pointer for as long as it is the same language (menu_lang). Either may be NULL.
+void ui_reg_set_mod_text(const char *(*text)(uint32_t owner, const char *key), const char *(*language)(void));
+const char *ui_reg_mod_text(uint32_t owner, const char *key);   // NULL: none, or no catalogs were set
 typedef struct UiTextures {
     uint32_t (*create)(int width, int height, const uint8_t *rgba, int row_bytes, int flags);
     int (*update)(uint32_t texture, const uint8_t *rgba, int row_bytes);

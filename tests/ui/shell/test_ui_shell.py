@@ -4,7 +4,9 @@ registry (registry.c, compiled as C), the page titles, the UI kit, ImGui's four 
 tests/ui/harness; the other core pages and the runtime's state are stubs inside the test. It checks the routing of
 page ids, the page stack and its transition, the view (pages opened and left, the focus given back, Back, Play, Quit)
 and a fake mod in the registry (home items, its [sidebar | content] page, events answered by the next build, its
-toast, its pages closed under the player), then compares the home, the mod's page and a core page's frame with golden
+toast, its pages closed under the player; a mod whose texts are catalogs, plugin/mod_text.c reading i18n/<lang>.json
+from the test's folder: its page's title by key in English and in Brazilian Portuguese), then compares the home, the
+mod's page (also the one from catalogs, in pt-BR) and a core page's frame with golden
 PNGs in tests/ui/golden/ (shell_*.png). A failed comparison leaves <name>.actual.png and <name>.diff.png in the test's
 temporary folder (printed on failure).
 
@@ -118,6 +120,13 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
     assert r.returncode == 0, r.stdout + r.stderr
     log = r.stderr
+    # a mod's catalogs (plugin/mod_text.c), C too: the fake mod's page in another language reads real files
+    mod_text = work / "mod_text.o"
+    cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *incs, "-c", str(RT / "plugin/mod_text.c"),
+           "-o", str(mod_text)]  # fmt: skip
+    r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
+    assert r.returncode == 0, r.stdout + r.stderr
+    log += r.stderr
     stub = work / "stub_text.cpp"
     stub.write_text(stub_text(), encoding="utf-8")
     srcs = [IMGUI / f for f in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
@@ -125,12 +134,12 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     srcs += [ROOT / "tests/ui/shell/t_ui_shell.cpp"]
     # -ffp-contract=off: no fused multiply-add, so the same bytes on every compiler and CPU.
     cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-D_GNU_SOURCE", "-Wall", "-Wextra", *incs,
-           *map(str, srcs), str(registry), "-o", str(out)]  # fmt: skip
+           *map(str, srcs), str(registry), str(mod_text), "-o", str(out)]  # fmt: skip
     r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=1200)
     assert r.returncode == 0, r.stdout + r.stderr
     log += r.stderr
     # Our own files build warning-free (ImGui's and the kit's own warnings are not the shell's to chase).
-    mine = (str(SHELL), "home.cpp", "t_ui_shell.cpp")
+    mine = (str(SHELL), "home.cpp", "t_ui_shell.cpp", "mod_text.c")
     ours = [ln for ln in log.splitlines() if "warning:" in ln and any(m in ln for m in mine)]
     assert not ours, "\n".join(ours)
     return out

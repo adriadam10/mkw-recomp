@@ -15,6 +15,7 @@
 #include "cfg.h"
 #include "mkw_ui.h"
 #include "mod_settings.h"
+#include "mod_text.h"
 #include "players.h"
 #include "plugin.h"
 #include "registry.h"
@@ -48,6 +49,7 @@ typedef struct Owner {
     uint32_t toasts, refusals;
     char mod[64], file[256], mod_dir[PLAT_PATH_MAX * 2];
     char language[32], profile_name[PLAYER_NAME_BYTES];
+    ModText text;        // its catalogs (mod_dir/i18n), started over at each opening of its UI
 } Owner;
 
 static struct {
@@ -68,6 +70,14 @@ static int guarded(void (*fn)(void *), void *arg, PlatCrash *why) {
     return 1;
 }
 
+// The registry's way to a mod's catalogs, for the titles registered with a key and the builder's tr: owner's text
+// for key in the menu language, NULL when it has none.
+static const char *owner_text(uint32_t owner, const char *key) {
+    if (!owner || owner > MAX_OWNERS) return NULL;
+    Owner *o = &X.owners[owner - 1];
+    return o->used && o->live ? mod_text_get(&o->text, menu_lang(), key) : NULL;
+}
+
 static void host_start(uint32_t host, const char *players) {
     X.host = host;
     snprintf(X.players, sizeof X.players, "%s", players ? players : "");
@@ -75,6 +85,7 @@ static void host_start(uint32_t host, const char *players) {
     X.unguarded = g && !strcmp(g, "0");
     ui_reg_set_guard(!X.unguarded);
     ui_reg_set_log(reg_log);
+    ui_reg_set_mod_text(owner_text, menu_lang);
 }
 
 // The folder of the player whose settings a plugin reads and writes now.
@@ -138,7 +149,7 @@ static int reg(Owner *o, const UiReg *r, const char *what) {
     return ui_reg_set(r, &why) ? 1 : refused(o, what, r->id, why ? why : "?");
 }
 
-#define TOO_LONG "an id is longer than 63 bytes"
+#define TOO_LONG "an id or a text key is longer than 63 bytes"
 #define TOO_OLD "its struct's size ends before the fields this call needs"
 
 static int api_page(void *ctx, const MkwUiPage *src) {
@@ -147,7 +158,7 @@ static int api_page(void *ctx, const MkwUiPage *src) {
     if (!o) return 0;
     if (!take(&p, sizeof p, src, offsetof(MkwUiPage, user) + sizeof p.user)) return refused(o, "page", "", TOO_OLD);
     UiReg r = {.owner = o->id, .kind = MKW_UI_PAGE, .variant = p.layout, .flags = p.flags, .build = p.build, .user = p.user};
-    if (!id_copy(r.id, p.id)) return refused(o, "page", "", TOO_LONG);
+    if (!id_copy(r.id, p.id) || !id_copy(r.title_key, p.title_key)) return refused(o, "page", "", TOO_LONG);
     ui_str_copy(r.title, sizeof r.title, p.title);
     return reg(o, &r, "page");
 }
@@ -156,10 +167,11 @@ static int api_nav_item(void *ctx, const MkwUiNavItem *src) {
     Owner *o = owner_of(ctx);
     MkwUiNavItem n;
     if (!o) return 0;
-    if (!take(&n, sizeof n, src, sizeof n)) return refused(o, "sidebar entry", "", TOO_OLD);
+    if (!take(&n, sizeof n, src, offsetof(MkwUiNavItem, label_key))) return refused(o, "sidebar entry", "", TOO_OLD);
     UiReg r = {.owner = o->id, .kind = MKW_UI_NAV_ITEM, .flags = n.flags, .order = n.order, .badge = n.badge,
                .build = n.build, .user = n.user};
-    if (!id_copy(r.id, n.id) || !id_copy(r.parent, n.page)) return refused(o, "sidebar entry", "", TOO_LONG);
+    if (!id_copy(r.id, n.id) || !id_copy(r.parent, n.page) || !id_copy(r.title_key, n.label_key))
+        return refused(o, "sidebar entry", "", TOO_LONG);
     ui_str_copy(r.title, sizeof r.title, n.label);
     icon_copy(&r, &n.icon);
     return reg(o, &r, "sidebar entry");
@@ -169,10 +181,11 @@ static int api_tab(void *ctx, const MkwUiTab *src) {
     Owner *o = owner_of(ctx);
     MkwUiTab t;
     if (!o) return 0;
-    if (!take(&t, sizeof t, src, sizeof t)) return refused(o, "tab", "", TOO_OLD);
+    if (!take(&t, sizeof t, src, offsetof(MkwUiTab, title_key))) return refused(o, "tab", "", TOO_OLD);
     UiReg r = {.owner = o->id, .kind = MKW_UI_TAB, .variant = t.where ? t.where : MKW_UI_TAB_OVERLAY, .flags = t.flags,
                .order = t.order, .badge = t.badge, .build = t.build, .user = t.user};
-    if (!id_copy(r.id, t.id) || !id_copy(r.page, t.page)) return refused(o, "tab", "", TOO_LONG);
+    if (!id_copy(r.id, t.id) || !id_copy(r.page, t.page) || !id_copy(r.title_key, t.title_key))
+        return refused(o, "tab", "", TOO_LONG);
     ui_str_copy(r.title, sizeof r.title, t.title);
     icon_copy(&r, &t.icon);
     return reg(o, &r, "tab");
@@ -182,10 +195,12 @@ static int api_home_item(void *ctx, const MkwUiHomeItem *src) {
     Owner *o = owner_of(ctx);
     MkwUiHomeItem h;
     if (!o) return 0;
-    if (!take(&h, sizeof h, src, sizeof h)) return refused(o, "home item", "", TOO_OLD);
+    if (!take(&h, sizeof h, src, offsetof(MkwUiHomeItem, title_key))) return refused(o, "home item", "", TOO_OLD);
     UiReg r = {.owner = o->id, .kind = MKW_UI_HOME_ITEM, .variant = h.kind, .flags = h.flags, .tone = h.tone,
                .order = h.order, .badge = h.badge, .activate = h.activate, .user = h.user};
-    if (!id_copy(r.id, h.id) || !id_copy(r.page, h.page)) return refused(o, "home item", "", TOO_LONG);
+    if (!id_copy(r.id, h.id) || !id_copy(r.page, h.page) || !id_copy(r.title_key, h.title_key) ||
+        !id_copy(r.text_key, h.subtitle_key))
+        return refused(o, "home item", "", TOO_LONG);
     ui_str_copy(r.title, sizeof r.title, h.title);
     ui_str_copy(r.text, sizeof r.text, h.subtitle);
     icon_copy(&r, &h.icon);
@@ -385,6 +400,19 @@ static int api_document_set(void *ctx, const char *id, const char *utf8, size_t 
     return ui_reg_doc_set(o->id, copy, utf8, len, &why) ? 1 : refused(o, "document", copy, why ? why : "?");
 }
 
+// The mod's catalogs (mod_text.h). The key is the plugin's memory: mod_text_get reads no further than a key goes.
+static const char *api_text(void *ctx, const char *key, const char *fallback) {
+    Owner *o = owner_of(ctx);
+    const char *t = o && o->live ? mod_text_get(&o->text, menu_lang(), key) : NULL;
+    return t ? t : fallback;
+}
+
+static size_t api_format(void *ctx, const char *key, const char *fallback, const char *const *names,
+                         const char *const *values, int n, char *out, size_t cap) {
+    if (!out || !cap) return 0;
+    return ui_str_format(out, cap, api_text(ctx, key, fallback), names, values, n);
+}
+
 // The key of a welcome step's "shown once" in the mod's settings: "mkw.welcome.<id>", the id's ':' and '/' as '_'.
 static void welcome_key(const char *id, char key[MOD_SETTING_KEY_MAX + 1]) {
     int n = snprintf(key, MOD_SETTING_KEY_MAX + 1, "mkw.welcome.%s", id);
@@ -428,7 +456,7 @@ static Owner *owner_get(const char *mod, const char *mod_dir, const char *file, 
             .texture_update = api_texture_update, .texture_destroy = api_texture_destroy, .on_fault = api_on_fault,
             .on_close = api_on_close, .data_dir = api_data_dir, .open_url = api_open_url,
             .clipboard_set = api_clipboard_set, .ask = api_ask, .welcome = api_welcome,
-            .document_set = api_document_set};
+            .document_set = api_document_set, .text = api_text, .format = api_format};
         o->used = 1;
     }
     plat_mutex_unlock(&X.lock);
@@ -446,6 +474,9 @@ static void owner_refresh(Owner *o) {
 static int owner_open(Owner *o) {
     if (o->live) return 1;
     if (X.ended || o->off || !ui_reg_owner_open(o->id, o->mod)) return 0;   // (a fault closed it until the next start)
+    // Its catalogs start over here and not when its UI closed: a text it was given stays readable for a thread of its
+    // own that on_close did not stop in time, until the mod is turned on again.
+    mod_text_open(&o->text, o->mod, o->mod_dir);
     owner_refresh(o);
     o->live = 1;
     return 1;

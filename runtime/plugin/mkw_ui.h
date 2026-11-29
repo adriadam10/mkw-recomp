@@ -30,16 +30,52 @@
 // as for an overlay drawing (mkw_plugin.h overlay_on_fault): a stack overflow, a wait that never ends, a C++ exception
 // that leaves the callback, memory spoiled before the fault, and the plugin's own threads.
 //
-// Text is UTF-8, translated by the plugin (MkwUiApi.language); i18n(ctx, key) gives the runtime's own text for a key
-// of its catalog ("back", "ok"...) where a plugin wants the exact wording of the runtime. Sizes (spacer, image,
-// canvas) are in units of a picture 1080 lines high: the runtime scales them (MkwUiBuilder.scale).
+// Text is UTF-8. Sizes (spacer, image, canvas) are in units of a picture 1080 lines high: the runtime scales them
+// (MkwUiBuilder.scale).
+//
+// Languages: a mod ships its texts as catalogs and the runtime picks the text, so no table of translations is
+// compiled into a plugin and a translator edits a file. (Added within version 1: MKW_UI_HAS(ui, MkwUiApi, text).)
+//   - the files: <mod folder>/i18n/<lang>.json beside mod.json and plugin/, one per language, <lang> spelled exactly
+//     as the runtime's menu languages: en ja fr de it es nl pt pt-BR ru zh-Hans zh-Hant ko es-419 ca gl eu pl tr uk th
+//     vi id ar hi (pt is Portugal's Portuguese, es Spain's Spanish, es-419 Latin America's). A file of another name
+//     is never read;
+//   - a file: one flat JSON object of strings, UTF-8 (a byte order mark is accepted), the usual JSON escapes:
+//         { "friends.title": "Friends", "friends.online": "{n} online" }
+//     A key is 1 to 63 of letters, digits and . _ - : / (an id's rule). A text is up to 4095 bytes; "" means "not
+//     translated". A file is at most 1 MiB and 8192 entries, and the files of one mod the runtime holds at once (the
+//     languages the player went through since the plugin's UI opened) 4 MiB. gettext .po is not read: the runtime's
+//     own .po files are compiled into it by its build and it has no parser for them, and one bounded format means one
+//     set of rules; a .po turns into such a file with a few lines of script;
+//   - which text: the menu language of the moment a text is asked for (it follows the player changing it in the
+//     start screen or in the game, with nothing for the plugin to do), then that language's base when its code has
+//     a region or a script ("pt-BR" -> pt.json, "es-419" -> es.json, "zh-Hant" -> zh.json), then en.json, then the
+//     fallback the plugin passes: keep the English there, or in en.json and pass NULL or the key;
+//   - when: a file is read the first time a text is asked for in its language, once per opening of the plugin's UI
+//     (so a file edited on disk shows after the mod was turned off and on, or at the next start). A file that is not
+//     such an object (the log names the line), too large, or unreadable is ignored as a whole and logged once; an
+//     entry that breaks a rule above is left out, counted in one log line;
+//   - where a key goes: MkwUiApi.text and format from any thread, MkwUiBuilder.tr and trf in a build, and the
+//     *_key field of a page, a sidebar entry, a tab and a home item, whose title the runtime then reads again in
+//     every language it draws in. No function reads a key out of an ordinary text: there is no "@key" inside a
+//     string, so what a player typed is never looked up. A toast and a question are worded when they are sent:
+//     pass them text's or format's result;
+//   - {name} in a text is a place for a value (format, trf). Plurals are the mod's: two keys ("friends.one",
+//     "friends.other") and its own choice between them;
+//   - Arabic and Hindi: the runtime shapes no text while it draws. Its own ar and hi texts are prepared by its build
+//     (Arabic letters already joined, as Arabic Presentation Forms-B; each Devanagari syllable as one character of
+//     its font: tools/i18n/arabic.py, devanagari.py). An ar.json or hi.json written in plain Unicode is read and
+//     looked up like any other but drawn letter by letter, unjoined: prepare it the same way, or leave it out and
+//     those players read en.json.
+// i18n(ctx, key) is something else: the runtime's own text for a key of its catalog ("back", "ok"...), where a plugin
+// wants the exact wording of the runtime. MkwUiApi.language names the menu language for what a catalog cannot do.
 //
 // Limits (a call past one is refused and logged, never fatal): ids 1 to 63 of letters, digits and . _ - : /; a
 // title 127 bytes, a subtitle or toast text 255, a builder string 1023 (longer text is cut at a character). Per
 // plugin 32 pages, 48 sidebar entries, 4 tabs, 8 home items, 4 toasts shown at once (a fifth replaces the oldest),
 // 2 welcome steps, 2 questions waiting (MkwUiApi.ask) and 4 documents of 256 KiB each. Per build 512 descriptors and
 // 64 KiB of text, 64 choices in a row, 4 actions in a list item, 4 answers to a question, 8 canvases; a canvas 32768
-// vertices, 98304 indices and 256 commands per frame.
+// vertices, 98304 indices and 256 commands per frame. A catalog's limits are under "Languages" above; format and trf
+// look at 16 names and give at most 1023 bytes (trf) or what the plugin's buffer holds (format).
 //
 // Growing: the two tables and every struct carry their size and only grow at their end. Everything below the line
 // "added within version 1" of a table came after the first runtime with this header was built: test it with
@@ -116,6 +152,9 @@ typedef struct MkwUiPage {
     MkwUiBuildFn build;         // CONTENT: the page. SIDEBAR_CONTENT: optional, drawn above the selected entry's
     void *user;
     uint32_t flags, pad;        // MKW_UI_*
+    // ---- added within version 1 (read when size reaches it)
+    const char *title_key;      // NULL, or the key of the title in the mod's catalogs (see "Languages"): the runtime
+                                // shows that text in the menu language of each frame, and title when no catalog has it
 } MkwUiPage;
 
 // An entry of a SIDEBAR_CONTENT page's sidebar, with the content shown while it is selected. The page must be
@@ -130,6 +169,8 @@ typedef struct MkwUiNavItem {
     int32_t badge, order;       // order: ascending among the page's entries; equal ones in registration order
     MkwUiBuildFn build;
     void *user;
+    // ---- added within version 1
+    const char *label_key;      // as MkwUiPage.title_key, for label
 } MkwUiNavItem;
 
 enum { MKW_UI_TAB_OVERLAY = 1 };   // MkwUiTab.where: the in-game overlay's tab row (0 means the same)
@@ -145,6 +186,8 @@ typedef struct MkwUiTab {
     const char *page;
     MkwUiBuildFn build;
     void *user;
+    // ---- added within version 1
+    const char *title_key;      // as MkwUiPage.title_key; a tab needs title or title_key
 } MkwUiTab;
 
 enum { MKW_UI_HOME_DOCK = 1, MKW_UI_HOME_CARD = 2, MKW_UI_HOME_SIDEBAR = 3 };
@@ -160,6 +203,8 @@ typedef struct MkwUiHomeItem {
     const char *page;
     void (*activate)(void *user);
     void *user;
+    // ---- added within version 1
+    const char *title_key, *subtitle_key;   // as MkwUiPage.title_key, for title and for subtitle
 } MkwUiHomeItem;
 
 // A toast. One with the id of a toast still shown replaces it in place (a download's progress, an item that changed);
@@ -344,6 +389,16 @@ typedef struct MkwUiBuilder {
     // through it, a controller's directions move down it block by block. Nothing is shown while no such document is
     // set.
     void (*document)(const struct MkwUiBuilder *b, const char *doc_id);
+    // MkwUiApi.text for the plugin whose build this is: the text of key in the mod's catalogs in the menu language
+    // (see "Languages" at the top), or fallback as it was passed (NULL too) when no catalog has it. Pass the result
+    // where a descriptor takes a text: b->button(b, "join", b->tr(b, "room.join", "Join"), MKW_UI_BUTTON_PRIMARY).
+    const char *(*tr)(const struct MkwUiBuilder *b, const char *key, const char *fallback);
+    // tr with every {name} of the text that is one of the n names replaced by its value, as MkwUiApi.format: the
+    // result (at most 1023 bytes, cut at a character) is the build's, valid until build returns.
+    //     const char *names[] = {"n"}, *values[] = {count};
+    //     b->text(b, MKW_UI_TONE_DIM, b->trf(b, "friends.online", "{n} online", names, values, 1));
+    const char *(*trf)(const struct MkwUiBuilder *b, const char *key, const char *fallback, const char *const *names,
+                       const char *const *values, int n);
 } MkwUiBuilder;
 
 // ---- the table. Every entry takes ctx back: the plugin it is, so the runtime needs no table per plugin.
@@ -432,6 +487,23 @@ typedef struct MkwUiApi {
     // ends a paragraph, the lines of a paragraph are joined; "**" is dropped and "[text](address)" shows as
     // "text (address)". Everything else is shown as written. 1 done, 0 refused.
     int (*document_set)(void *ctx, const char *id, const char *utf8, size_t len);
+    // The mod's own text for key in the menu language of this moment, from its catalogs <mod folder>/i18n/<lang>.json
+    // ("Languages" at the top: the format, the limits, the chain menu language -> base language -> en.json). Returns
+    // fallback exactly as it was passed (NULL too) when no catalog of the chain has the key, when key is not a key
+    // (NULL, empty, over 63 bytes, another character) and when the plugin's UI is closed.
+    // A text of a catalog is the runtime's, read-only, and stays valid with the same bytes until this plugin's UI
+    // closes (on_close has run; the host ended, or the player turned the mod off): also after the menu language
+    // changed, when a new call gives the other language's text at another address. So a pointer may be kept through
+    // a build or handed to another thread, but a text shown again later is asked for again, to follow the language.
+    // Any thread; the first call in a language reads its files (some milliseconds), the later ones are a lookup.
+    const char *(*text)(void *ctx, const char *key, const char *fallback);
+    // text(ctx, key, fallback) into out (cap bytes with the NUL; cut at a whole character) with every {name} that is
+    // one of the n names replaced by its value: "{n} online" with names {"n"} and values {"3"} gives "3 online". A
+    // name is matched whole and as written; a brace that opens no name of the list stays in the text; a value NULL is
+    // nothing; at most 16 names are looked at. Values are text: a number is the plugin's to print, in the form it
+    // wants. Returns the bytes written without the NUL; 0 and "" when there is neither a text nor a fallback.
+    size_t (*format)(void *ctx, const char *key, const char *fallback, const char *const *names,
+                     const char *const *values, int n, char *out, size_t cap);
 } MkwUiApi;
 
 // The export, optional: MKW_PLUGIN_EXPORT int mkw_ui_init(const MkwUiApi *ui, uint32_t ui_version, const char **message).

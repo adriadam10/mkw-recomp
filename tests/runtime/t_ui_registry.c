@@ -5,13 +5,17 @@
 // start screen's load point (only enabled mods, only libraries whose file names the export) and, with the platform's
 // real plat_guard_run (-DT_REAL_GUARD: win32_mem.c + win32_jmp.c, or linux_mem.c + linux_share.c), faults in a build, a canvas's draw
 // and mkw_ui_init, in a process that never called mem_init: the start screen's situation.
-// Usage: t_ui_registry game|launcher   Prints "ok" and exits 0, else the failed check.
+// Usage: t_ui_registry game|launcher [MOD_DIR]   Prints "ok" and exits 0, else the failed check. MOD_DIR (game): a
+// folder with an empty i18n folder in it, where the catalogs of a made-up mod are written and read through
+// runtime/plugin/mod_text.c: the lookup, the chain of languages, a change of language, files and entries that break a
+// rule, the limits, MkwUiApi.text / format, the builder's tr / trf and registrations with a *_key.
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "mkw_ui.h"
+#include "mod_text.h"
 #include "registry.h"
 #include "ui_ext.h"
 #include "platform/platform.h"
@@ -42,7 +46,11 @@ void rt_log(const char *fmt, ...) {
     logged++;
 }
 const char rt_port_version[] = "0.0.0-test";
-const char *menu_lang(void) { return "en"; }
+// the menu languages, one pointer each as the runtime's own (ui_text.c's rows)
+static const char L_EN[] = "en", L_PT_BR[] = "pt-BR", L_PT[] = "pt", L_DE[] = "de", L_FR[] = "fr", L_IT[] = "it", L_JA[] = "ja",
+                  L_ES[] = "es", L_NL[] = "nl", L_ZH[] = "zh-Hant";
+static const char *lang_now = L_EN;
+const char *menu_lang(void) { return lang_now; }
 static const char *mods_list = "";
 const char *cfg_get(const char *name) { return !strcmp(name, "MKW_MODS") ? mods_list : NULL; }
 const char *cfg_game_dir(void) { return "game"; }
@@ -108,7 +116,27 @@ int plat_file_list(const char *dir, const char *ext, int (*cb)(const char *name,
                      : has(dir, "/crash/") ? "c.lib" : has(dir, "/liar/") ? "l.lib" : has(dir, "/no/") ? "n.lib" : NULL;
     return name ? cb(name, ctx), 1 : 0;
 }
+// A mod's catalogs are real files (test_text writes them); everything else is a made-up library.
+static int reads_i18n;
+int64_t plat_file_size(const char *path) {
+    FILE *f = has(path, "/i18n/") ? fopen(path, "rb") : NULL;
+    if (!f) return -1;
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fclose(f);
+    return n;
+}
 uint8_t *plat_file_read(const char *path, uint64_t *size) {
+    if (has(path, "/i18n/")) {
+        reads_i18n++;
+        int64_t n = plat_file_size(path);
+        FILE *f = n > 0 ? fopen(path, "rb") : NULL;
+        uint8_t *b = f ? malloc((size_t)n + 1) : NULL;
+        if (b && fread(b, 1, (size_t)n, f) != (size_t)n) free(b), b = NULL;
+        if (f) fclose(f);
+        if (b) b[n] = 0, *size = (uint64_t)n;
+        return b;
+    }
     static const char with[] = "MZ..\0other_export\0mkw_ui_init\0mkw_plugin_init", without[] = "MZ..\0mkw_ui_init_not\0xmkw_ui_ini";
     int yes = !has(path, "b.lib");
     uint8_t *b = malloc(sizeof with);
@@ -743,6 +771,215 @@ static int test_faults(void) {
 }
 #endif
 
+// ---- a mod's catalogs (mod_text.c, MkwUiApi.text / format, the builder's tr / trf, a registration's *_key)
+static int put(const char *dir, const char *lang, const char *text, size_t len) {
+    char path[1200];
+    snprintf(path, sizeof path, "%s/i18n/%s.json", dir, lang);
+    FILE *f = fopen(path, "wb");
+    if (!f) return 0;
+    size_t w = fwrite(text, 1, len, f);
+    return fclose(f) == 0 && w == len;
+}
+#define PUT(dir, lang, text) put(dir, lang, text, strlen(text))
+
+static void text_build(const MkwUiBuilder *b, void *user) {
+    (void)user;
+    static const char *const names[] = {"n"}, *const values[] = {"3"};
+    b->section(b, b->tr(b, "title", "Fallback"));
+    b->text(b, MKW_UI_TONE_NORMAL, b->trf(b, "online", "{n} here", names, values, 1));
+    b->text(b, MKW_UI_TONE_NORMAL, b->tr(b, "no.such.key", "Plain"));
+    b->text(b, MKW_UI_TONE_NORMAL, b->trf(b, "no.such.key", "{n} of {m}", names, values, 1));
+}
+
+// dir: a mod's folder with an empty i18n folder in it (test_ui_registry.py makes it). Called as the game, its
+// extension started.
+static int test_text(const char *dir) {
+    // the catalogs: English, Brazilian Portuguese over Portuguese, German with entries that break a rule, French that
+    // is no object of texts, Italian over the size limit, Dutch with more entries than a catalog holds; no Japanese
+    CHECK(PUT(dir, "en", "{\n  \"title\": \"Friends\",\n  \"online\": \"{n} online\",\n  \"only.en\": \"English only\",\n"
+                         "  \"hello\": \"Hello, {name}! {name} has {n} of {max} {unknown} {\",\n"
+                         "  \"esc\": \"A\\u00e9\\n\\\"q\\\" \\ud83d\\ude00 \\ud83d \\/\"\n}\n"));
+    CHECK(PUT(dir, "pt-BR", "\xef\xbb\xbf{\"title\":\"Amigos\",\"online\":\"{n} on-line\"}"));
+    CHECK(PUT(dir, "pt", "{ \"title\": \"Amigos (PT)\", \"only.pt\": \"S\xc3\xb3 em pt\", \"online\": \"\" }"));
+    static char big[MOD_TEXT_FILE_MAX + 4096];
+    int at = snprintf(big, sizeof big, "{\"title\":\"Freunde\",\"bad key!\":\"x\",\"nul\":\"a\\u0000b\",\"latin1\":\"caf\xe9\",\"long\":\"");
+    memset(big + at, 'x', MOD_TEXT_VALUE_MAX), at += MOD_TEXT_VALUE_MAX;   // one byte more than a text may have
+    at += snprintf(big + at, sizeof big - (size_t)at, "\",\"fits\":\"");
+    memset(big + at, 'y', MOD_TEXT_VALUE_MAX - 1), at += MOD_TEXT_VALUE_MAX - 1;
+    at += snprintf(big + at, sizeof big - (size_t)at, "\",\"ok\":\"gut\",\"ok\":\"sehr gut\"}");
+    CHECK(put(dir, "de", big, (size_t)at));
+    CHECK(PUT(dir, "fr", "{\n\"title\": \"Amis\",\n\"count\": 5\n}"));
+    memset(big, ' ', sizeof big);
+    memcpy(big, "{\"title\":\"Amici\"", 16), big[MOD_TEXT_FILE_MAX] = '}';
+    CHECK(put(dir, "it", big, MOD_TEXT_FILE_MAX + 1));
+    at = snprintf(big, sizeof big, "{");
+    for (int i = 0; i < MOD_TEXT_KEYS + 8; i++) at += snprintf(big + at, sizeof big - (size_t)at, "%s\"k%d\":\"v%d\"", i ? "," : "", i, i);
+    at += snprintf(big + at, sizeof big - (size_t)at, "}");
+    CHECK(put(dir, "nl", big, (size_t)at));
+    CHECK(PUT(dir, "es", "{\"title\":\"Amigos\"} x") && PUT(dir, "zh", "{\"title\":\"\xe6\x9c\x8b\xe5\x8f\x8b\"}"));
+
+    const MkwUiApi *ui = ui_ext_api("gamma", dir, "t.lib", "ui", 1);
+    CHECK(ui && MKW_UI_HAS(ui, MkwUiApi, text) && MKW_UI_HAS(ui, MkwUiApi, format));
+    MkwUiApi older = *ui;   // a runtime before the catalogs: its table ends with document_set
+    older.size = offsetof(MkwUiApi, text);
+    CHECK(!MKW_UI_HAS(&older, MkwUiApi, text) && MKW_UI_HAS(&older, MkwUiApi, document_set));
+
+    // English: the text, and the fallback as it was passed for what is no key or has no text; read once, lazily
+    static const char fb[] = "fallback";
+    lang_now = L_EN;
+    CHECK(!reads_i18n);
+    const char *en_title = ui->text(ui->ctx, "title", fb);
+    CHECK(!strcmp(en_title, "Friends") && reads_i18n == 1 && has(last_log, "i18n/en.json: 5 texts"));
+    CHECK(ui->text(ui->ctx, "no.such.key", fb) == fb && ui->text(ui->ctx, "no.such.key", NULL) == NULL);
+    char long_key[80];
+    memset(long_key, 'k', sizeof long_key - 1), long_key[sizeof long_key - 1] = 0;
+    CHECK(ui->text(ui->ctx, NULL, fb) == fb && ui->text(ui->ctx, "", fb) == fb && ui->text(ui->ctx, "bad key!", fb) == fb &&
+          ui->text(ui->ctx, long_key, fb) == fb && ui->text(NULL, "title", fb) == fb && reads_i18n == 1);
+    CHECK(!strcmp(ui->text(ui->ctx, "esc", fb), "A\xc3\xa9\n\"q\" \xf0\x9f\x98\x80 \xef\xbf\xbd /"));   // the escapes; half a pair: U+FFFD
+
+    // the chain: the region's file, then the base language's, then English, then the fallback; "" is "not translated"
+    lang_now = L_PT_BR;
+    const char *br_title = ui->text(ui->ctx, "title", fb);
+    CHECK(!strcmp(br_title, "Amigos") && !strcmp(ui->text(ui->ctx, "only.pt", fb), "S\xc3\xb3 em pt") &&
+          !strcmp(ui->text(ui->ctx, "only.en", fb), "English only") && ui->text(ui->ctx, "no.such.key", fb) == fb && reads_i18n == 3);
+    lang_now = L_PT;
+    CHECK(!strcmp(ui->text(ui->ctx, "title", fb), "Amigos (PT)") && !strcmp(ui->text(ui->ctx, "online", fb), "{n} online") && reads_i18n == 3);
+    lang_now = L_ZH;   // a script's code has a base too: zh-Hant reads zh.json when there is no zh-Hant.json
+    CHECK(!strcmp(ui->text(ui->ctx, "title", fb), "\xe6\x9c\x8b\xe5\x8f\x8b") && !strcmp(ui->text(ui->ctx, "only.en", fb), "English only"));
+    lang_now = L_JA;   // no catalog at all: English
+    CHECK(ui->text(ui->ctx, "title", fb) == en_title);
+    // a text given before stays what it was after the language changed, and is the same one when asked for again
+    CHECK(!strcmp(en_title, "Friends") && !strcmp(br_title, "Amigos"));
+    lang_now = L_PT_BR;
+    CHECK(ui->text(ui->ctx, "title", fb) == br_title);
+
+    // entries that break a rule are left out, counted in one line; the rest of the file is used; a key twice: the last
+    lang_now = L_DE;
+    int before = logged, reads = reads_i18n;
+    CHECK(!strcmp(ui->text(ui->ctx, "title", fb), "Freunde") && logged == before + 1 && has(last_log, "i18n/de.json: 4 texts; 4 left out"));
+    CHECK(!strcmp(ui->text(ui->ctx, "ok", fb), "sehr gut") && strlen(ui->text(ui->ctx, "fits", fb)) == MOD_TEXT_VALUE_MAX - 1 &&
+          ui->text(ui->ctx, "long", fb) == fb && ui->text(ui->ctx, "nul", fb) == fb && ui->text(ui->ctx, "latin1", fb) == fb &&
+          logged == before + 1 && reads_i18n == reads + 1);
+    // a file that is no object of texts is ignored as a whole, said once with its line: the language shows English
+    lang_now = L_FR;
+    before = logged, reads = reads_i18n;
+    CHECK(ui->text(ui->ctx, "title", fb) == en_title && logged == before + 1 && has(last_log, "i18n/fr.json, line 3") && has(last_log, "ignored"));
+    CHECK(ui->text(ui->ctx, "title", fb) == en_title && ui->text(ui->ctx, "count", fb) == fb && logged == before + 1 && reads_i18n == reads + 1);
+    lang_now = L_ES;
+    before = logged;
+    CHECK(ui->text(ui->ctx, "title", fb) == en_title && logged == before + 1 && has(last_log, "follows the closing }"));
+    // a file over the size limit is not read at all
+    lang_now = L_IT;
+    before = logged, reads = reads_i18n;
+    CHECK(ui->text(ui->ctx, "title", fb) == en_title && logged == before + 1 && has(last_log, "larger than") && reads_i18n == reads);
+    // more entries than a catalog holds: the first 8192
+    lang_now = L_NL;
+    before = logged;
+    CHECK(!strcmp(ui->text(ui->ctx, "k0", fb), "v0") && !strcmp(ui->text(ui->ctx, "k8191", fb), "v8191") &&
+          ui->text(ui->ctx, "k8192", fb) == fb && logged == before + 2 && has(last_log, "8192 texts"));
+
+    // format: {name} by name, as often as it stands; what names nothing stays; cut at a character; nothing to format
+    static const char *const names[] = {"name", "n", "max", NULL}, *const values[] = {"Ana", "2", NULL, "x"};
+    char out[128], small[10];
+    lang_now = L_EN;
+    CHECK(ui->format(ui->ctx, "hello", fb, names, values, 4, out, sizeof out) == strlen(out) &&
+          !strcmp(out, "Hello, Ana! Ana has 2 of  {unknown} {"));
+    CHECK(ui->format(ui->ctx, "hello", fb, names, values, 0, out, sizeof out) && !strcmp(out, "Hello, {name}! {name} has {n} of {max} {unknown} {"));
+    CHECK(ui->format(ui->ctx, "hello", fb, NULL, NULL, 3, out, sizeof out) && has(out, "{name}"));
+    CHECK(ui->format(ui->ctx, "no.such.key", "{n}/{n}", names, values, 2, out, sizeof out) == 3 && !strcmp(out, "2/2"));
+    CHECK(ui->format(ui->ctx, "esc", fb, names, values, 2, small, 3) == 1 && !strcmp(small, "A"));   // not half of the e with its accent
+    static const char *const one[] = {"v"}, *const wide[] = {"\xe6\x9c\x8b\xe5\x8f\x8b\xe6\x9c\x8b\xe5\x8f\x8b"};
+    CHECK(ui->format(ui->ctx, "no.such.key", "ab{v}", one, wide, 1, small, sizeof small) == 8 && !strcmp(small, "ab\xe6\x9c\x8b\xe5\x8f\x8b"));
+    CHECK(ui->format(ui->ctx, "no.such.key", NULL, names, values, 2, out, sizeof out) == 0 && !out[0] &&
+          ui->format(ui->ctx, "hello", fb, names, values, 2, NULL, 0) == 0 && ui->format(ui->ctx, "hello", fb, names, values, 2, out, 0) == 0);
+    static const char *many_n[20], *many_v[20];
+    for (int i = 0; i < 20; i++) many_n[i] = i == 15 ? "p" : i == 16 ? "q" : "zz", many_v[i] = "!";
+    CHECK(ui->format(ui->ctx, "no.such.key", "{p}{q}", many_n, many_v, 20, out, sizeof out) == 4 && !strcmp(out, "!{q}"));   // 16 names
+
+    // registrations with a key: read in the language of the moment by whoever lists them; the title set beside the
+    // key shows when no catalog has it; the lists' version says the language changed
+    UiReg got, out8[8];
+    MkwUiPage page = {.size = sizeof page, .layout = MKW_UI_LAYOUT_SIDEBAR_CONTENT, .id = "options", .title = "Gamma", .title_key = "title"};
+    MkwUiNavItem nav = {.size = sizeof nav, .page = "options", .id = "people", .label = "People", .label_key = "no.such.key", .build = text_build};
+    MkwUiTab tab = {.size = sizeof tab, .id = "online", .page = "options", .title_key = "title"};   // a key alone will do
+    MkwUiHomeItem home = {.size = sizeof home, .kind = MKW_UI_HOME_CARD, .id = "card", .title = "T", .subtitle = "S",
+                          .title_key = "title", .subtitle_key = "only.en"};
+    CHECK(ui->page(ui->ctx, &page) && ui->nav_item(ui->ctx, &nav) && ui->tab(ui->ctx, &tab) && ui->home_item(ui->ctx, &home));
+    uint32_t owner = 0;
+    CHECK(ui_reg_list(MKW_UI_PAGE, UI_OWNER_ANY, NULL, out8, 8) == 2);   // (alpha's and this one)
+    for (int i = 0; i < 2; i++)
+        if (!strcmp(out8[i].title_key, "title")) owner = out8[i].owner;
+    CHECK(owner && ui_reg_find(owner, MKW_UI_PAGE, "options", &got) && !strcmp(got.title, "Friends") && !strcmp(got.title_key, "title"));
+    CHECK(ui_reg_list(MKW_UI_NAV_ITEM, owner, "options", out8, 8) == 1 && !strcmp(out8[0].title, "People"));
+    CHECK(ui_reg_list(MKW_UI_HOME_ITEM, owner, NULL, out8, 8) == 1 && !strcmp(out8[0].title, "Friends") && !strcmp(out8[0].text, "English only"));
+    uint32_t tab_serial = 0, version = ui_reg_version();
+    CHECK(ui_reg_list(MKW_UI_TAB, owner, NULL, out8, 8) == 1 && !strcmp(out8[0].title, "Friends") && (tab_serial = out8[0].serial));
+    CHECK(ui_reg_version() == version);
+    lang_now = L_PT_BR;
+    CHECK(ui_reg_version() != version && ui_reg_get(tab_serial, &got) && !strcmp(got.title, "Amigos"));
+    CHECK(ui_reg_find(owner, MKW_UI_PAGE, "options", &got) && !strcmp(got.title, "Amigos"));
+    CHECK(ui_reg_list(MKW_UI_HOME_ITEM, owner, NULL, out8, 8) == 1 && !strcmp(out8[0].title, "Amigos") && !strcmp(out8[0].text, "English only"));
+    // what is no key is refused; a struct of the size before the keys is taken as it always was
+    page.title_key = "bad key!", page.id = "p2";
+    CHECK(!ui->page(ui->ctx, &page) && has(last_log, "a text key"));
+    page.title_key = long_key;
+    CHECK(!ui->page(ui->ctx, &page));
+    char mem[sizeof(MkwUiHomeItem)];
+    memset(mem, 0x7f, sizeof mem);   // what lies after an older plugin's struct is not read
+    home.size = offsetof(MkwUiHomeItem, title_key), home.id = "old", home.title_key = home.subtitle_key = NULL;
+    memcpy(mem, &home, home.size);
+    CHECK(ui->home_item(ui->ctx, (const MkwUiHomeItem *)(void *)mem) && ui_reg_find(owner, MKW_UI_HOME_ITEM, "old", &got) &&
+          !strcmp(got.title, "T") && !got.title_key[0] && !got.text_key[0]);
+    nav.size = offsetof(MkwUiNavItem, label_key), nav.id = "old";
+    tab.size = offsetof(MkwUiTab, title_key), tab.id = "old", tab.title = "Old";
+    CHECK(ui->nav_item(ui->ctx, &nav) && ui->tab(ui->ctx, &tab));
+    tab.title = NULL, tab.id = "old2";   // and without the field there is no key: no title
+    CHECK(!ui->tab(ui->ctx, &tab));
+
+    // a build: tr and trf in the language of the build
+    UiPass *p = ui_pass_new();
+    UiBuildInfo info = {.host = MKW_UI_HOST_GAME, .scale = 1, .language = lang_now};
+    int n = 0;
+    CHECK(p && ui_reg_list(MKW_UI_NAV_ITEM, owner, "options", out8, 8) == 2);
+    CHECK(ui_reg_build(p, out8[0].serial, &info) == UI_BUILD_OK && MKW_UI_HAS((const MkwUiBuilder *)p, MkwUiBuilder, trf));
+    const UiItem *it = ui_pass_items(p, &n);
+    CHECK(n == 4 && !strcmp(it[0].label, "Amigos") && !strcmp(it[1].label, "3 on-line") && !strcmp(it[2].label, "Plain") &&
+          !strcmp(it[3].label, "3 of {m}") && !ui_pass_dropped(p));
+    lang_now = L_JA;
+    CHECK(ui_reg_build(p, out8[0].serial, &info) == UI_BUILD_OK && (it = ui_pass_items(p, &n)) && !strcmp(it[0].label, "Friends") &&
+          !strcmp(it[1].label, "3 online"));
+    ui_pass_free(p);
+
+    // the catalogs alone: started over, the files are read again; what a mod may keep at once is bounded
+    static ModText t;
+    mod_text_open(&t, "delta", dir);
+    CHECK(!strcmp(mod_text_get(&t, "pt-BR", "title"), "Amigos") && !mod_text_get(&t, "pt-BR", "new") &&
+          !strcmp(mod_text_get(&t, "../en", "title"), "Friends"));   // what is no language code reads as English, and names no file
+    CHECK(PUT(dir, "pt-BR", "{\"title\":\"Amigas\",\"new\":\"Novo\"}"));
+    CHECK(!strcmp(mod_text_get(&t, "pt-BR", "title"), "Amigos"));   // not while its UI is open
+    mod_text_open(&t, "delta", dir);
+    CHECK(!strcmp(mod_text_get(&t, "pt-BR", "title"), "Amigas") && !strcmp(mod_text_get(&t, "pt-BR", "new"), "Novo"));
+    memset(big, ' ', MOD_TEXT_FILE_MAX);
+    big[MOD_TEXT_FILE_MAX - 1] = '}';
+    static const char *const fat[] = {"ko", "ru", "tr", "uk", "vi"};
+    for (int i = 0; i < 5; i++) {
+        memcpy(big, "{\"fat\":\"x\"", 10);
+        CHECK(put(dir, fat[i], big, MOD_TEXT_FILE_MAX));
+    }
+    mod_text_open(&t, "delta", dir);   // (en.json and four files of 1 MiB do not fit 4 MiB)
+    before = logged;
+    CHECK(mod_text_get(&t, "ko", "fat") && mod_text_get(&t, "ru", "fat") && mod_text_get(&t, "tr", "fat") && logged == before + 4);
+    CHECK(!mod_text_get(&t, "uk", "fat") && has(last_log, "4 MiB") && !strcmp(mod_text_get(&t, "uk", "title"), "Friends") && logged == before + 5);
+    static ModText none;   // no folder: nothing is read, nothing is there
+    reads = reads_i18n;
+    CHECK(!mod_text_get(&none, "en", "title") && !mod_text_get(NULL, "en", "title") && reads_i18n == reads);
+    mod_text_open(&t, "delta", NULL);
+    CHECK(!mod_text_get(&t, "en", "title"));
+    lang_now = L_EN;
+    CHECK(!locks);
+    return 0;
+}
+
 // ---- the extension, in the game
 static void *old_table_called;
 static const void *never_extension(const char *name, uint32_t version) {
@@ -755,7 +992,7 @@ static const void *game_extension(const char *name, uint32_t version) {
 }
 static void closed_cb(void *user) { *(int *)user += 1; }
 
-static int test_game(void) {
+static int test_game(const char *text_dir) {
     UiReg out[8];
     // a table of a runtime before the extension: it ends where `extension` would be, and what follows is not read
     struct { MkwPluginApi api; } old = {0};
@@ -888,6 +1125,8 @@ static int test_game(void) {
     ui_ext_game_init("game/mods/beta/plugin/b.lib", "beta", "game/mods/beta", "b.lib");   // no export: nothing happens
     CHECK(!ui_reg_notice_take(&note));
 
+    if (text_dir && test_text(text_dir)) return 1;
+
     // the game ends: on_close, then nothing is left and nothing more is taken
     int closed = 0;
     ui->on_close(ui->ctx, closed_cb, &closed);
@@ -948,7 +1187,7 @@ static int test_launcher(void) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 2) return 2;
+    if (argc != 2 && argc != 3) return 2;
 #ifdef T_REAL_GUARD
     // As the start screen's process: the crash handler installed (main.c run_launcher), mem_init never called.
     plat_crash_hook(crash_report);
@@ -957,7 +1196,7 @@ int main(int argc, char **argv) {
 #ifdef T_REAL_GUARD
     if (test_faults()) return 1;
 #endif
-    if (!strcmp(argv[1], "game") ? test_game() : !strcmp(argv[1], "launcher") ? test_launcher() : 2) return 1;
+    if (!strcmp(argv[1], "game") ? test_game(argc == 3 ? argv[2] : NULL) : !strcmp(argv[1], "launcher") ? test_launcher() : 2) return 1;
     puts("ok");
     return 0;
 }
