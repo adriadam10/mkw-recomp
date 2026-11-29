@@ -58,6 +58,7 @@
 #include "vk_draw_internal.h"
 #include "vk_exec.h"
 #include "vk_rec.h"
+#include "wheel.h"
 #include "vk_temporal.h"
 #include "vk_seg.h"
 
@@ -697,6 +698,14 @@ static void trace_hash(const char *what, uint64_t h, const VkExec *ex);
 
 int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     int jit = 0;
+    if (vs && wheel_feel_wanted()) {   // a racing wheel's road feel (input/kart_feel.c): each scene camera's inverse view
+        const p_bind_buf *u = &ex->ubo[0][1];
+        if (u->size == CAM_BYTES && u->addr && scene_pass(ex)) {
+            const uint8_t *b = vk_usnap_host_wanted ? vk_usnap_peek(u->addr, CAM_ROWS * 16, 256) : NULL;
+            if (!b) b = (const uint8_t *)(uintptr_t)u->addr;   // guest memory: what the game wrote last
+            wheel_feel_camera((uintptr_t)u->addr, (const float *)(b + 11 * 16), ex->pass_w, ex->pass_h);
+        }
+    }
     if (T.engine != VK_TMP_OFF && vs) {
         const p_bind_buf *u = &ex->ubo[0][1];
         int cam = u->size == CAM_BYTES && u->addr;
@@ -1697,6 +1706,7 @@ static void release_images(void) {
 }
 
 void vk_tmp_present(uint64_t frame) {
+    if (wheel_feel_wanted()) wheel_feel_frame();   // the frame's scene cameras to the wheel's road feel
     read_cfg();
     if (T.engine != VK_TMP_OFF || T.done) {
         if (!T.done) T.reset = 1;   // a frame without the upscaler (a menu): the next one starts a new history

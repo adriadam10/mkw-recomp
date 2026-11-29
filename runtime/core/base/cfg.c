@@ -119,6 +119,57 @@ static const CfgRow rows[] = {
     S("KEYBOARD_MOUSE", "input", "1", "0|1", LIVE),   // the Controls row that turns the keyboard and mouse off for the game (#663)
     S("MOUSE_SENS", "input", "1", "0..10", LIVE),
     S("STICK_DEADZONE", "input", "8", "0..40", LIVE),
+    // Racing wheels (input/wheel.c, wheel_ffb.c). Steering: the range the wheel's driver reports lock to lock, the
+    // lock that gives the game full steering (180: a kart's quick steering, 90 degrees each way; 270 felt far too slow on a
+    // T248), dead zones (% of half the lock), the curve's exponent, the axis
+    S("WHEEL", "input", "1", "0|1", LIVE),
+    S("WHEEL_RANGE", "input", "900", "90..2520", LIVE),
+    S("WHEEL_LOCK", "input", "180", "40..1080", LIVE),
+    S("WHEEL_DZ_IN", "input", "0", "0..30", LIVE),
+    S("WHEEL_DZ_OUT", "input", "0", "0..30", LIVE),
+    S("WHEEL_LINEARITY", "input", "1", "0.3..3", LIVE),
+    S("WHEEL_STEER_AXIS", "input", "0", "0..7", LIVE),
+    S("WHEEL_INVERT", "input", "0", "0|1", LIVE),
+    // Pedals: the calibration's axis (-1 none) and raw values at rest and fully pressed (the menu's wizard writes them;
+    // a pedal whose two are equal drives nothing, so an uncalibrated wheel never holds the accelerator down, #488)
+    S("WHEEL_THROTTLE_AXIS", "input", "-1", "-1..7", LIVE),
+    S("WHEEL_THROTTLE_REST", "input", "0", "-32768..32767", LIVE),
+    S("WHEEL_THROTTLE_FULL", "input", "0", "-32768..32767", LIVE),
+    S("WHEEL_BRAKE_AXIS", "input", "-1", "-1..7", LIVE),
+    S("WHEEL_BRAKE_REST", "input", "0", "-32768..32767", LIVE),
+    S("WHEEL_BRAKE_FULL", "input", "0", "-32768..32767", LIVE),
+    S("WHEEL_CLUTCH_AXIS", "input", "-1", "-1..7", LIVE),
+    S("WHEEL_CLUTCH_REST", "input", "0", "-32768..32767", LIVE),
+    S("WHEEL_CLUTCH_FULL", "input", "0", "-32768..32767", LIVE),
+    S("WHEEL_PEDAL_DZ_IN", "input", "5", "0..30", LIVE),
+    S("WHEEL_PEDAL_DZ_OUT", "input", "5", "0..30", LIVE),
+    S("WHEEL_THROTTLE_ON", "input", "25", "5..95", LIVE),
+    S("WHEEL_THROTTLE_PULSE", "input", "0", "0|1", LIVE),
+    S("WHEEL_BRAKE_ON", "input", "40", "5..95", LIVE),
+    S("WHEEL_CLUTCH", "input", "none", "none|drift|item|brake|accelerate", LIVE),
+    // Paddles: the raw button each one is (-1 none; the wizard asks for them) and what it does
+    S("WHEEL_PADDLE_LEFT", "input", "-1", "-1..127", LIVE),
+    S("WHEEL_PADDLE_RIGHT", "input", "-1", "-1..127", LIVE),
+    S("WHEEL_PADDLE_LEFT_ACTION", "input", "item", "none|drift|item|brake|accelerate", LIVE),
+    S("WHEEL_PADDLE_RIGHT_ACTION", "input", "drift", "none|drift|item|brake|accelerate", LIVE),
+    // The wheel buttons for accept (A), back (B) and pause (+), from the calibration (-1: the controller mapping's)
+    S("WHEEL_BTN_A", "input", "-1", "-1..127", LIVE),
+    S("WHEEL_BTN_B", "input", "-1", "-1..127", LIVE),
+    S("WHEEL_BTN_PLUS", "input", "-1", "-1..127", LIVE),
+    // Force feedback: on, overall strength and each effect's (%), the minimum force a belt or gear wheel needs to move,
+    // how much of the centring stays in the air, and the direction for a wheel whose driver reverses it
+    S("WHEEL_FFB_ON", "input", "1", "0|1", LIVE),
+    S("WHEEL_FFB", "input", "100", "0..200", LIVE),
+    S("WHEEL_FFB_SPRING", "input", "100", "0..200", LIVE),
+    S("WHEEL_FFB_DAMPER", "input", "60", "0..200", LIVE),
+    S("WHEEL_FFB_FRICTION", "input", "30", "0..200", LIVE),
+    S("WHEEL_FFB_ROAD", "input", "100", "0..200", LIVE),
+    S("WHEEL_FFB_BUMPS", "input", "100", "0..200", LIVE),
+    S("WHEEL_FFB_RUMBLE", "input", "100", "0..200", LIVE),
+    S("WHEEL_FFB_SOFTLOCK", "input", "100", "0..200", LIVE),
+    S("WHEEL_FFB_MIN", "input", "0", "0..30", LIVE),
+    S("WHEEL_FFB_AIR", "input", "15", "0..100", LIVE),
+    S("WHEEL_FFB_INVERT", "input", "0", "0|1", LIVE),
     S("SWITCH2", "input", "0", "0|1|2", RESTART),
     // Cemuhook / DSU motion (input/dsu.c, #435): a server's gyro for a gamepad without one; off unless asked for. The
     // server's address (26760 is the port every DSU server uses) and its slot for player 1 have no menu row
@@ -382,6 +433,7 @@ static const CfgRow rows[] = {
     K("VSYNC_LOCK"),
     K("VS_OUTS"),
     K("WB_PAR"),
+    K("WHEEL_FEEL_LOG"),   // input/kart_feel.c: the road feel's raw values four times a second, for tuning
 };
 #define N_ROWS (sizeof rows / sizeof *rows)
 
