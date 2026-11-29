@@ -1,0 +1,8 @@
+# runtime/ui/shell
+
+The native UI's shell: what is on screen and who put it there. For now the registry only; the page stack, the window
+host (start screen) and the overlay host (in game) come next, and draw what it holds with [ui/kit](../kit/README.md).
+
+| File | What it is |
+|---|---|
+| `registry.c`, `registry.h` | The UI registry and its build pass, plain C without any UI library. Pages (`[content]` or `[sidebar \| content]`), sidebar entries, overlay tabs, home items (dock icon, card, side panel entry, with a badge and an icon) and toasts, each owned by the runtime (owner 0) or by one plugin, set and removed at any time from any thread; `ui_reg_list` gives the renderer a sorted copy and `ui_reg_version` says when to take a new one. A page's content is a build callback that appends descriptors through `mkw_ui.h`'s `MkwUiBuilder`; `ui_reg_build` runs it into a `UiPass` (512 descriptors and a 64 KiB arena, allocated once) and the renderer walks the flat `UiItem` array. What the player did goes back with `ui_reg_event` and is reported by the next build, by id. `ui_reg_canvas` runs a canvas's draw callback and returns its triangles checked (every index and command inside its list, clips cut to the box). Every limit and every string is checked where it enters. A plugin's callbacks run under `plat_guard_run`: a fault empties the pass, closes that owner (its registrations go, later ones are refused), queues a `UiNotice` and calls its fault callback; the lock is never held while a plugin's code runs or its memory is read. The plugins' way in is `plugin/ui_ext.c`. Test: `tests/runtime/test_ui_registry.py` |

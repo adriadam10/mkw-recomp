@@ -45,6 +45,7 @@
 #include "host.h"
 #include "players.h"
 #include "platform/platform.h"
+#include "plugin/ui_ext.h"
 #include "sha256.h"
 #include "ui/launcher/launcher.h"
 
@@ -772,7 +773,9 @@ static int run_launcher(int argc, char **argv) {
     if (exefs) launcher_set_exefs(exefs);
     for (int i = 1; i + 1 < argc; i++)
         if (!strcmp(argv[i], "--gb-install")) launcher_gb_install(argv[i + 1]);
+    ui_ext_launcher_start(profile);   // the enabled mods' home items and pages (plugin/mkw_ui.h), guarded by the hook above
     int r = launcher_run();
+    ui_ext_host_end();   // on Windows this process waits for the game's: the mods' threads stop here
     if (r != LAUNCHER_PLAY) return r == LAUNCHER_FAILED ? 70 : 0;   // 70 as rt_fatal's
     plat_setenv("MKW_LAUNCHED", "1");
     plat_reexec();
