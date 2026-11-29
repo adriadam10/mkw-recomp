@@ -4,6 +4,7 @@
 // (get_mods_gb.cpp) fills them from the child process; the tests (tests/ui/pages) fill them by hand.
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
