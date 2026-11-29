@@ -13,7 +13,9 @@ namespace shell {
 
 class InputMap {
   public:
-    InputMap();
+    // gamepads false: the keyboard, the mouse and a finger only, and no setting of SDL's touched. For the in-game
+    // overlay (ui/overlay), whose controller is the game's own (input.h): it adds that pad's buttons to what Take gives.
+    explicit InputMap(bool gamepads = true);
     ~InputMap();
     InputMap(const InputMap &) = delete;
     InputMap &operator=(const InputMap &) = delete;

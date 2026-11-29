@@ -44,6 +44,7 @@ class SettingsSource {
     virtual std::string Status() { return {}; } // why the settings could not be saved; empty: they were
     virtual bool InGame() { return false; }     // the game runs: a setting read at start says "after restart"
     virtual bool Capturing() { return false; }  // a binding waits for a key or a button: every press is the runtime's
+    virtual bool TabKeys() { return true; }     // LB / RB step through the tabs (false: the host has its own use for them)
     virtual void Embedded(const SettingsTab &, kit::Ui &, const kit::Rect &, bool /*entered*/) {}
     // The shell: this frame's Back was the page's own (from the rows to the list of tabs; a capture's Esc).
     virtual void BackUsed() {}

@@ -8,9 +8,9 @@
 // window of the host's context over the page's area, so it takes the pointer and the keys the host hands to Dear
 // ImGui, not the kit's focus.
 //
-// Not here: GameBanana's tab (ui/launcher/mods_browse.cpp draws with Dear ImGui and an SDL_Renderer of the old start
-// screen; it needs its logic split from its drawing first), installing from a link, and updates of a mod (the
-// runtime's logic knows none: ModItem.has_update stays false, the Updates filter and the Update button never show).
+// Not here: GameBanana's browser, which is the page "get_mods" (get_mods.cpp; the Get Mods button opens it), and
+// updates of a mod (the runtime's logic knows none: ModItem.has_update stays false, the Updates filter and the Update
+// button never show).
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -269,6 +269,7 @@ void pages::mods(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         text.on = menu_text(UI_MENU_ON);
         text.off = menu_text(UI_MENU_OFF);
         text.updates = menu_text(UI_MODS_FILTER_UPDATES);
+        text.get_mods = menu_text(UI_HOME_GET_MODS);
         text.update = menu_text(UI_MODS_UPDATE);
         text.options = menu_text(UI_MOD_OPTIONS);
         text.code = menu_text(UI_MODS_CODE);

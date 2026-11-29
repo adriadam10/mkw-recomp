@@ -22,9 +22,12 @@ int shell_run(void);
 // Play and the home's state check that they are still there.
 void shell_set_romfs(const char *romfs);
 void shell_set_exefs(const char *exefs);
-// Before shell_run: a page to open over the home at start (GameBanana's 1-Click: "mods"), when the game files are
+// Before shell_run: a page to open over the home at start (GameBanana's 1-Click: "get_mods"), when the game files are
 // there. NULL or "": none.
 void shell_start_page(const char *page_id);
+// A GameBanana 1-Click link (--gb-install URL; ui/pages/get_mods.cpp): the Get Mods page opens with that mod's page and
+// the question about that file. 1 when the link is one (the caller then starts "get_mods"), 0 when it is not.
+int shell_gb_install(const char *url);
 
 // ---- the pages (the UI thread, while shell_run runs)
 // The folder of the executable (setup_start, mods_refresh, update_* take it); "" before shell_run.
@@ -65,4 +68,15 @@ const char *shell_files_gone(void);
 // them: {kit::Pad::X, "Turn off"}, {kit::Pad::Y, "Sort"}). The buttons themselves are the page's to read
 // (ui.Pressed).
 void shell_hints(const std::vector<kit::Hint> &hints);
+
+// Another host of the pages than the start screen's view (the in-game overlay, ui/overlay): shell_back_used,
+// shell_hints and shell_mods_changed land in it while no view of the start screen is up. Each entry may stay unset;
+// NULL takes the sink away.
+struct ShellPageSink {
+    void (*back_used)(void *self) = nullptr;
+    void (*hints)(void *self, const std::vector<kit::Hint> &hints) = nullptr;
+    void (*mods_changed)(void *self) = nullptr;
+    void *self = nullptr;
+};
+void shell_page_sink(const ShellPageSink *sink);
 #endif

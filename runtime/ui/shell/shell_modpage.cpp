@@ -118,10 +118,10 @@ bool ModPage::Draw(kit::Ui &ui, const UiReg &reg, PageRect r, bool entered, Text
     for (auto it = held_.begin(); it != held_.end();) it = --it->second.frames <= 0 ? held_.erase(it) : std::next(it);
     const kit::Metrics &m = ui.theme.m;
     UiBuildInfo info;
-    info.host = MKW_UI_HOST_LAUNCHER;
+    info.host = host_;
     info.scale = ui.Scale();
     info.language = menu_lang();
-    info.profile_name = launcher_player_name();
+    info.profile_name = host_ == MKW_UI_HOST_GAME ? profile_.c_str() : launcher_player_name();
     sidebar_ = reg.variant == MKW_UI_LAYOUT_SIDEBAR_CONTENT;
 
     // the sidebar's entries, and the one shown

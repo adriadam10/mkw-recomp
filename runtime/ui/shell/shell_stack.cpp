@@ -15,6 +15,7 @@ const struct {
     {"home", Route::Home, false},         {"settings", Route::Settings, true}, {"mods", Route::Mods, true},
     {"setup", Route::Setup, false},       {"update", Route::Update, false},    {"profiles", Route::Profiles, false},
     {"whats_new", Route::WhatsNew, false}, {"about", Route::About, false},      {"tools", Route::Tools, false},
+    {"get_mods", Route::GetMods, true},
 };
 
 const float kSlideFrom = 56; // PageHost.cs: the page comes in from 56 units beside its place

@@ -346,7 +346,14 @@ typedef enum {
     // hints, and a mod's details
     UI_MODS_FILTER_ALL, UI_MODS_FILTER_UPDATES, UI_MODS_FILTER_NONE, UI_MODS_RESTART, UI_MODS_UPDATE, UI_MODS_CODE,
     UI_MODS_HINT_TOGGLE, UI_MODS_ALL_OFF, UI_MODS_ALL_ON, UI_MODS_ENABLED, UI_MODS_ABOUT, UI_MODS_CONTENTS,
-    UI_MENU_LAST_ID = UI_MODS_CONTENTS,
+    // the native Get Mods page (ui/pages/get_mods_view.cpp): a mod's sections, the pager's buttons, the blurred
+    // pictures' note, the order's label, and the install's card and result (the rest are the older tab's UI_GB_*)
+    UI_GB_FILES, UI_GB_DESCRIPTION, UI_GB_PREV, UI_GB_NEXT, UI_GB_BLURRED, UI_GB_SORT, UI_GB_DOWNLOADING,
+    UI_GB_INSTALLING, UI_GB_INSTALLED, UI_GB_FAILED,
+    // the native in-game overlay (ui/overlay/overlay_view.cpp): its Game tab, the tile that goes back to the game and
+    // the tile's mark, the line under the question before Quit game, and the note over the Mods tab's list
+    UI_OVERLAY_GAME, UI_OVERLAY_BACK_TO_GAME, UI_OVERLAY_IN_GAME, UI_OVERLAY_QUIT_BODY, UI_OVERLAY_MODS_NOTE,
+    UI_MENU_LAST_ID = UI_OVERLAY_MODS_NOTE,
     UI_TEXT_COUNT
 } UiTextId;
 

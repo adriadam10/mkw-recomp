@@ -3774,7 +3774,9 @@ msgctxt "UI_ABOUT_NOT_AFFILIATED"
 msgid ""
 "A fan project, not affiliated with or endorsed by the makers of the game. It contains none of the "
 "game's files."
-msgstr "Un progetto di fan, non affiliato ai creatori del gioco né da loro approvato. Non contiene alcun file del gioco."
+msgstr ""
+"Un progetto di fan, non affiliato ai creatori del gioco né da loro approvato. Non contiene alcun "
+"file del gioco."
 
 #. The About page: the heading over the list of the licences of what the program is made of
 msgctxt "UI_ABOUT_LICENCES"
@@ -3906,4 +3908,79 @@ msgstr "Finestra"
 #. A notice under a mod's name when its code crashed in the start screen
 msgctxt "UI_SHELL_MOD_FAULT"
 msgid "This mod stopped working, so its pages were closed."
+msgstr ""
+
+#. The Get Mods page's mod page: the heading over a mod's files
+msgctxt "UI_GB_FILES"
+msgid "Files"
+msgstr "File"
+
+#. The Get Mods page's mod page: the heading over a mod's description
+msgctxt "UI_GB_DESCRIPTION"
+msgid "Description"
+msgstr "Descrizione"
+
+#. The Get Mods page: the button to the previous page of mods, and the enlarged picture's
+msgctxt "UI_GB_PREV"
+msgid "Previous"
+msgstr "Precedente"
+
+#. The Get Mods page: the button to the next page of mods, and the enlarged picture's
+msgctxt "UI_GB_NEXT"
+msgid "Next"
+msgstr "Successiva"
+
+#. The Get Mods page: under a mature mod's pictures when they are blurred
+msgctxt "UI_GB_BLURRED"
+msgid "The pictures are blurred: GameBanana marks this mod as mature."
+msgstr "Le immagini sono sfocate: GameBanana segnala questa mod come contenuto per adulti."
+
+#. The Get Mods page: the label of the order the mods are listed in
+msgctxt "UI_GB_SORT"
+msgid "Sort By"
+msgstr "Ordina per"
+
+#. The Get Mods page: the title of the card shown while a mod's file downloads
+msgctxt "UI_GB_DOWNLOADING"
+msgid "Downloading"
+msgstr "Download"
+
+#. The Get Mods page: the title of the card shown while a downloaded mod is put in the game
+msgctxt "UI_GB_INSTALLING"
+msgid "Installing the Mod"
+msgstr "Installazione della mod"
+
+#. The Get Mods page: the notice when a mod was installed
+msgctxt "UI_GB_INSTALLED"
+msgid "Mod installed"
+msgstr "Mod installata"
+
+#. The Get Mods page: the notice when a mod was not installed
+msgctxt "UI_GB_FAILED"
+msgid "The mod was not installed"
+msgstr "La mod non è stata installata"
+
+#. The in-game overlay: the first tab, with the game's picture, Continue and Quit game
+msgctxt "UI_OVERLAY_GAME"
+msgid "Game"
+msgstr "Gioco"
+
+#. The in-game overlay's Game tab: the title on the tile that shows the game's picture; pressing it closes the overlay
+msgctxt "UI_OVERLAY_BACK_TO_GAME"
+msgid "Back to the Game"
+msgstr "Torna al gioco"
+
+#. The in-game overlay's Game tab: the small mark on the tile with the game's picture (the game is running)
+msgctxt "UI_OVERLAY_IN_GAME"
+msgid "In game"
+msgstr "In gioco"
+
+#. The in-game overlay: the line under the question "Quit game", before the game closes
+msgctxt "UI_OVERLAY_QUIT_BODY"
+msgid "Progress since the last save is lost."
+msgstr "I progressi fatti dopo l'ultimo salvataggio andranno persi."
+
+#. The in-game overlay's Mods tab: over the list of mods, which cannot be changed while the game runs
+msgctxt "UI_OVERLAY_MODS_NOTE"
+msgid "Mods are turned on and off on the start screen."
 msgstr ""

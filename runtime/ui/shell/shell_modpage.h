@@ -32,6 +32,10 @@ class ModPage {
     ModPage(const ModPage &) = delete;
     ModPage &operator=(const ModPage &) = delete;
 
+    // Who draws it, for the builds (MkwUiBuilder.host and profile_name): the start screen with the player of the
+    // next start unless the in-game overlay says MKW_UI_HOST_GAME and the player playing.
+    void Host(uint32_t host, const std::string &profile_name) { host_ = host, profile_ = profile_name; }
+
     // Draws the page `reg` into r. entered: its first frame on top (again). False when its build faulted or it has
     // nothing to show any more: the caller leaves the page.
     bool Draw(kit::Ui &ui, const UiReg &reg, PageRect r, bool entered, TextureFn texture);
@@ -59,6 +63,8 @@ class ModPage {
     std::map<std::string, Held> held_;
     uint32_t action_serial_ = 0; // the list item whose actions are asked in a modal
     std::string action_item_;
+    uint32_t host_ = MKW_UI_HOST_LAUNCHER;
+    std::string profile_; // with host_ MKW_UI_HOST_GAME
 };
 
 } // namespace shell

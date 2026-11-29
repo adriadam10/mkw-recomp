@@ -49,7 +49,8 @@ float Axis(SDL_Gamepad *g, SDL_GamepadAxis axis) {
 
 } // namespace
 
-InputMap::InputMap() {
+InputMap::InputMap(bool gamepads) {
+    if (!gamepads) return; // the in-game overlay: the game's own input has the controllers and SDL's settings
     // a finger is the pointer through its own events: SDL's copies of them as mouse events would press twice
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
     Pads();

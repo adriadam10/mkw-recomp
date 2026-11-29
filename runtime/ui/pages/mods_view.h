@@ -49,6 +49,7 @@ struct ModsConflict {
 // The words of the page (the page takes them from the runtime's catalog). %s: the mod's title.
 struct ModsText {
     std::string installed = "Installed", all = "All", on = "On", off = "Off", updates = "Updates";
+    std::string get_mods = "Get Mods"; // the button to GameBanana's page
     std::string update = "Update", options = "Options", code = "Code";
     std::string empty = "No mods yet: import a zip or a folder below", filter_none = "No mods here.";
     std::string restart = "Changes count the next time the game starts.";

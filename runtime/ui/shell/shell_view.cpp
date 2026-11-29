@@ -8,6 +8,7 @@
 #include <cstdio>
 
 #include "shell.h"
+#include "shell_feed.h"
 #include "ui/launcher/launcher_setup.h"
 
 extern "C" {
@@ -26,7 +27,8 @@ View *g_active;
 const char *PageIcon(Route::Kind kind) {
     switch (kind) {
     case Route::Settings: return "settings";
-    case Route::Mods: return "package";
+    case Route::Mods:
+    case Route::GetMods: return "package";
     case Route::Setup: return "folder";
     case Route::Update: return "download";
     case Route::Profiles: return "user";
@@ -48,15 +50,6 @@ void CtxPlay(void *self) {
 }
 void CtxQuit(void *self) {
     if (self) static_cast<View *>(self)->Quit();
-}
-
-kit::ToastKind ToastKindOf(uint32_t tone) {
-    switch (tone) {
-    case MKW_UI_TONE_OK: return kit::ToastKind::Success;
-    case MKW_UI_TONE_WARN: return kit::ToastKind::Warning;
-    case MKW_UI_TONE_ERROR: return kit::ToastKind::Error;
-    default: return kit::ToastKind::Info;
-    }
 }
 
 } // namespace
@@ -105,36 +98,7 @@ void View::FromRegistry(kit::Ui &ui) {
         if (!id[0]) Back();
         else if (!mod.empty()) Open("mod:" + mod + "/" + id);
     }
-    UiNotice notice;
-    while (ui_reg_notice_take(&notice)) {
-        rt_log("launcher: mod %s: %s", notice.mod, notice.detail);
-        if (notice.kind != UI_NOTICE_FAULT) continue; // a declined mkw_ui_init is the log's: the mod chose it
-        kit::ToastSpec t;
-        t.id = std::string("fault:") + notice.mod;
-        t.title = notice.mod;
-        t.body = menu_text(UI_SHELL_MOD_FAULT);
-        t.kind = kit::ToastKind::Error;
-        t.stay_ms = 9000;
-        ui.Toast(t);
-    }
-    const uint32_t version = ui_reg_version();
-    if (version == toasts_seen_) return;
-    UiReg toasts[UI_OWNER_TOASTS * 8];
-    const int n = ui_reg_list(MKW_UI_TOAST, UI_OWNER_ANY, nullptr, toasts, static_cast<int>(sizeof toasts / sizeof *toasts));
-    for (int i = 0; i < n; ++i) {
-        const UiReg &r = toasts[i];
-        kit::ToastSpec t;
-        // the same id of the same mod replaces the card still shown (a download's progress)
-        t.id = "mod:" + std::to_string(r.owner) + ":" + r.id;
-        t.title = r.title;
-        t.body = r.text;
-        t.icon = NamedIcon(r.icon_kind, r.icon);
-        t.kind = ToastKindOf(r.tone);
-        t.stay_ms = r.seconds > 0 ? static_cast<uint32_t>(std::clamp(r.seconds, 1.0f, 60.0f) * 1000) : 5000;
-        ui.Toast(t);
-        ui_reg_remove_serial(r.serial); // the kit's stack shows it from here on
-    }
-    toasts_seen_ = ui_reg_version();
+    FeedToasts(ui, &toasts_seen_, "launcher"); // shell_feed.h: the in-game overlay shows them the same way
 }
 
 void View::LeaveTop() {
@@ -228,6 +192,7 @@ void View::Frame(kit::Ui &ui) {
         switch (top.route.kind) {
         case Route::Settings: pages::settings(ui, ctx, r); break;
         case Route::Mods: pages::mods(ui, ctx, r); break;
+        case Route::GetMods: pages::get_mods(ui, ctx, r); break;
         case Route::Setup: pages::setup(ui, ctx, r); break;
         case Route::Update: pages::update(ui, ctx, r); break;
         case Route::Profiles: pages::profiles(ui, ctx, r); break;
@@ -264,13 +229,19 @@ void View::Frame(kit::Ui &ui) {
 
 } // namespace shell
 
-// ---- shell.h, for the pages
+// ---- shell.h, for the pages: the start screen's view while there is one, else whoever else draws them
+static ShellPageSink g_sink;
+
+void shell_page_sink(const ShellPageSink *sink) { g_sink = sink ? *sink : ShellPageSink(); }
 void shell_mods_changed(void) {
     if (shell::View *v = shell::View::Active()) v->ModsChanged();
+    else if (g_sink.mods_changed) g_sink.mods_changed(g_sink.self);
 }
 void shell_back_used(void) {
     if (shell::View *v = shell::View::Active()) v->BackUsed();
+    else if (g_sink.back_used) g_sink.back_used(g_sink.self);
 }
 void shell_hints(const std::vector<kit::Hint> &hints) {
     if (shell::View *v = shell::View::Active()) v->Hints(hints);
+    else if (g_sink.hints) g_sink.hints(g_sink.self, hints);
 }

@@ -83,6 +83,13 @@ static void player_dir_now(char *out, size_t cap) {
     else snprintf(out, cap, "%s", X.players);
 }
 
+void ui_ext_profile_name(char *out, size_t cap) {
+    char dir[PLAT_PATH_MAX * 2], name[PLAYER_NAME_BYTES] = "";
+    player_dir_now(dir, sizeof dir);
+    if (dir[0]) player_name(dir, name);
+    snprintf(out, cap, "%s", name);
+}
+
 // ---- the table's entries
 static Owner *owner_of(void *ctx) {
     uintptr_t at = (uintptr_t)ctx, base = (uintptr_t)X.owners;

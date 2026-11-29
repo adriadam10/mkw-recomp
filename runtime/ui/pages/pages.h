@@ -9,7 +9,8 @@
 #include "kit.h"
 
 struct ShellCtx {
-    // Push a page by id: "home", "settings", "settings/<tab>", "mods", "mods/<mod folder>", "mod:<mod folder>/<page>"
+    // Push a page by id: "home", "settings", "settings/<tab>", "mods", "mods/<mod folder>", "get_mods",
+    // "get_mods/<GameBanana mod id>", "mod:<mod folder>/<page>"
     // (a page a mod registered through mkw_ui.h, e.g. "mod:mkwmp/options"), "setup", "update", "profiles",
     // "whats_new", "about", "tools". An unknown id is logged and ignored.
     void (*open)(void *self, const char *page_id);
@@ -29,12 +30,17 @@ namespace pages {
 // Each returns nothing; a page keeps its own state in statics or in a struct of its file.
 void settings(kit::Ui &ui, const ShellCtx &ctx, PageRect r);    // "settings[/<tab>]", rows from the settings recorder
 void mods(kit::Ui &ui, const ShellCtx &ctx, PageRect r);        // "mods[/<mod>]": list, on/off, details, Options
+void get_mods(kit::Ui &ui, const ShellCtx &ctx, PageRect r);    // "get_mods[/<GameBanana mod id>]": GameBanana's mods, install
 void setup(kit::Ui &ui, const ShellCtx &ctx, PageRect r);       // "setup": first run and set up again
 void update(kit::Ui &ui, const ShellCtx &ctx, PageRect r);      // "update": the runtime's update check and install
 void profiles(kit::Ui &ui, const ShellCtx &ctx, PageRect r);    // "profiles": players
 void whats_new(kit::Ui &ui, const ShellCtx &ctx, PageRect r);   // "whats_new": release notes
 void about(kit::Ui &ui, const ShellCtx &ctx, PageRect r);       // "about": version, licences, credits
 void tools(kit::Ui &ui, const ShellCtx &ctx, PageRect r);       // "tools": the start screen's tools (report a bug...)
+
+// The Settings page is drawn in the running game (the in-game overlay, ui/overlay) and not on the start screen: a
+// setting the game reads at start is marked "after restart", and LB / RB are left to the host's own tabs.
+void settings_in_game(bool on);
 
 // The header title of a page id (already translated), for the shell.
 const char *title(const char *page_id);

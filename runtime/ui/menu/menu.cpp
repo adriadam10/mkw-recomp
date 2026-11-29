@@ -27,6 +27,7 @@
 #include "ui/menu/option_rows.h"
 #include "ui/menu/perf_lows.h"
 #include "ui/menu/text_entry.h"
+#include "ui/overlay/overlay.h"   // ui/overlay: the native overlay (MKW_UI=native) in the menu's place
 
 extern "C" {
 #include "cfg.h"
@@ -231,6 +232,7 @@ static int vk_up(const MenuTarget *t) {
 // Made again when the window height changes; the old texture goes after the queue is idle (CreateFontsTexture).
 static int fonts_up(float scale) {
     menu_look_fonts(scale);
+    overlay_fonts(scale);   // ui/overlay: the native overlay's fonts into the same atlas
     vk_queue_lock();   // the upload submits on the queue and waits for it
     int ok = ImGui_ImplVulkan_CreateFontsTexture();
     vk_queue_unlock();
@@ -731,7 +733,8 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
             settings_select(0);
             set_open(1);
             open = true;
-        } else if (!g_perf_mode && !menu_notice_shown() && !text_entry_up() && !plugins_overlay_wanted()) {
+        } else if (!g_perf_mode && !menu_notice_shown() && !text_entry_up() && !plugins_overlay_wanted() &&
+                   !overlay_wanted()) {   // ui/overlay: the native overlay's toasts and its closing
             return 0;
         }
     }
@@ -793,7 +796,7 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     float perf_box[4];
     perf_rect(t, scale, perf_box);
     plugins_overlay_draw((float)t->width, (float)t->height, scale, perf_box);
-    if (open) layout_menu(t->width, t->height, scale);
+    if (!overlay_frame(t, open) && open) layout_menu(t->width, t->height, scale);   // ui/overlay: 1: the native overlay drew
     perf_draw(t, scale);
     menu_notice_draw((float)t->width, scale);
     text_entry_draw((float)t->width, (float)t->height, scale);

@@ -181,7 +181,7 @@ void settings_view(Ui &ui, const ShellCtx &ctx, PageRect r, SettingsSource &src,
     bool jump = false; // the focus goes to the shown tab's entry
     if (ctx.entered && ctx.arg && *ctx.arg && find(ctx.arg) >= 0) st.selected = ctx.arg, jump = true;
     int at = std::max(0, find(st.selected));
-    if (!frozen && !ui.AnyModal() && !ui.KeyboardOpen()) { // LB / RB: the tab before, the tab after, around the ends
+    if (src.TabKeys() && !frozen && !ui.AnyModal() && !ui.KeyboardOpen()) { // LB / RB: the tab before, the tab after, around the ends
         const int step = (ui.Pressed(Pad::RB) ? 1 : 0) - (ui.Pressed(Pad::LB) ? 1 : 0);
         if (step) at = (at + step + n) % n, jump = true;
     }

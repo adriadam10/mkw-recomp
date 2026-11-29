@@ -35,6 +35,8 @@ namespace {
 
 using namespace pages;
 
+bool g_in_game; // pages::settings_in_game
+
 void OnRow(const MkwSettingRow *row, void *user) {
     auto *rows = static_cast<std::vector<SetRow> *>(user);
     if (rows->size() >= kMaxSetRows) return;
@@ -98,8 +100,10 @@ class RuntimeSettings final : public SettingsSource {
 
     std::string Status() override { return cfg_last_save_ok() ? std::string() : std::string(menu_text(UI_MENU_SAVE_FAILED)); }
 
-    // TODO(native-ui): phase 2 draws this page in the game's overlay too; the host then says so here.
-    bool InGame() override { return false; }
+    // The in-game overlay draws this page too (ui/overlay): a setting read at start says so, the start screen's note
+    // goes, and LB / RB are the overlay's own tabs.
+    bool InGame() override { return g_in_game; }
+    bool TabKeys() override { return !g_in_game; }
 
     bool Capturing() override { return binds_modal(); }
     void BackUsed() override { shell_back_used(); }
@@ -121,12 +125,15 @@ class RuntimeSettings final : public SettingsSource {
 
 } // namespace
 
+void pages::settings_in_game(bool on) { g_in_game = on; }
+
 void pages::settings(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     static RuntimeSettings source;
     static SettingsState state;
     static SettingsText text;
     static std::string text_lang = "?";
-    if (ctx.entered) opt_look(&launcher_look_rows); // the recorder's start-screen rules (opt_start_screen)
+    // the recorder's start-screen rules (opt_start_screen); in the game the menu's own stay
+    if (ctx.entered && !g_in_game) opt_look(&launcher_look_rows);
     if (text_lang != menu_lang()) { // the menu language is one of these settings: it follows a change at once
         text_lang = menu_lang();
         text.after_restart = menu_text(UI_MENU_AFTER_RESTART);

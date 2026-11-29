@@ -777,7 +777,7 @@ static int run_launcher(int argc, char **argv) {
     // [ui] shell), whose files stay as upstream wrote them.
     int native = shell_native();
     for (int i = 1; i + 1 < argc; i++)
-        if (!strcmp(argv[i], "--gb-install")) launcher_gb_install(argv[i + 1]), shell_start_page("mods");
+        if (!strcmp(argv[i], "--gb-install")) launcher_gb_install(argv[i + 1]), shell_start_page(shell_gb_install(argv[i + 1]) ? "get_mods" : "mods");
     if (native) shell_hooks();   // before the mods start: their images and the runtime's words are the start screen's
     ui_ext_launcher_start(profile);   // the enabled mods' home items and pages (plugin/mkw_ui.h), guarded by the hook above
     int r = native ? shell_run() : launcher_run();

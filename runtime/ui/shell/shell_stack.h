@@ -18,7 +18,7 @@ namespace shell {
 // A page id (pages.h ShellCtx.open): "home", "settings", "settings/graphics", "mods/<mod folder>",
 // "mod:<mod folder>/<page>" ...
 struct Route {
-    enum Kind : uint8_t { None, Home, Settings, Mods, Setup, Update, Profiles, WhatsNew, About, Tools, Mod };
+    enum Kind : uint8_t { None, Home, Settings, Mods, Setup, Update, Profiles, WhatsNew, About, Tools, GetMods, Mod };
     Kind kind = None;
     std::string id;   // as it was opened
     std::string base; // up to the first '/': "settings"; a mod's page: "mod:<mod folder>"

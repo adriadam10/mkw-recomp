@@ -1,0 +1,11 @@
+# tests/ui/overlay
+
+The native in-game overlay ([runtime/ui/overlay](../../../runtime/ui/overlay/README.md)) without the game.
+
+| File | What it is |
+|---|---|
+| `t_ui_overlay.cpp` | The driver: the picture's way into its tile and back (`overlay_anim.h`), the view on a headless context (opening with the picture and without, closing, the tabs with LB / RB and the focus, Continue, Back, Quit game and its question, the Settings page's `ShellCtx`, the Mods tab and a mod's Options page over it), a fake mod in the real registry (its overlay tab coming and going while the overlay is open, its build for the game's host, pages it asks to open, a tab that names a page, a hidden and a disabled one), and the golden pictures `tests/ui/golden/overlay_*.png` |
+| `test_ui_overlay.py` | Builds the driver with `overlay_view.cpp`, `shell_modpage.cpp`, `shell_stack.cpp`, `registry.c`, the kit, ImGui and [the harness](../harness/README.md), and runs it. `uv run pytest tests/ui/overlay/test_ui_overlay.py`; `UPDATE_GOLDEN=1` rewrites the goldens |
+
+Not covered: `overlay_host.cpp` (the menu's frame, Vulkan, the window's events, the game's pad), which needs the
+running game.

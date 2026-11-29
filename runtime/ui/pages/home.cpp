@@ -190,7 +190,7 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         HomeTile t;
         t.spec.id = "home.getmods", t.spec.title = menu_text(UI_HOME_GET_MODS), t.spec.subtitle = "GameBanana";
         t.spec.icon = "package", t.spec.seed = "#1";
-        t.page = "mods";
+        t.page = "get_mods";
         tiles.push_back(t);
     }
     {

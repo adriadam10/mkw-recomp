@@ -112,6 +112,9 @@ struct View {
             const auto zip = button("mods.get.zip", text.import_zip, ButtonKind::Primary, "file", x0);
             if (zip.first) src.Pick(true);
             if (button("mods.get.folder", text.import_folder, ButtonKind::Secondary, "folder", x0 + zip.second + 16).first) src.Pick(false);
+            ButtonSpec online = SmallButton("mods.get.online", text.get_mods, ButtonKind::Secondary, 76, 30, 26); // GameBanana's page
+            online.icon = "globe";
+            if (ui.Button(online, x1 - ui.ButtonWidth(online), y).activated && ctx.open) ctx.open(ctx.self, "get_mods");
             y += 76;
             break;
         }

@@ -38,8 +38,8 @@ KIT = RT / "ui/kit"
 SHELL = RT / "ui/shell"
 PAGES = RT / "ui/pages"
 POT = ROOT / "i18n/ui/mkw.pot"
-SOURCES = [SHELL / "shell_stack.cpp", SHELL / "shell_view.cpp", SHELL / "shell_modpage.cpp", PAGES / "home.cpp",
-           PAGES / "pages_titles.cpp"]  # fmt: skip
+SOURCES = [SHELL / "shell_stack.cpp", SHELL / "shell_view.cpp", SHELL / "shell_modpage.cpp", SHELL / "shell_feed.cpp",
+           PAGES / "home.cpp", PAGES / "pages_titles.cpp"]  # fmt: skip
 INCLUDES = [IMGUI, HARNESS, KIT, SHELL, PAGES, RT, RT / "third_party/stb", RT / "plugin", RT / "gfx/nvn/host",
             RT / "core/base", RT / "core/boot", RT / "cpu"]  # fmt: skip
 

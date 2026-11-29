@@ -2,6 +2,7 @@
 // registry (ui/shell/registry.h), and the two places a plugin's UI starts: the game (plugin.c) and the start screen
 // (core/boot/main.c), which is its own process.
 #pragma once
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -26,6 +27,10 @@ void ui_ext_launcher_start(const char *profile_base);
 // The Mods page changed what is enabled: a mod turned off gets its on_close and loses its registrations (its library
 // stays loaded: its threads may run), one turned on is started as above. For the start screen's UI thread.
 void ui_ext_launcher_sync(void);
+
+// ---- both: the name of the player a build is for now (the one playing; in the start screen, the next start's) into
+// out, "" when no player folder is known. For the renderer of a mod's page in the game (MkwUiBuilder.profile_name).
+void ui_ext_profile_name(char *out, size_t cap);
 
 // ---- both: the host ends (the start screen at Play or Quit, the game at its normal end). Every plugin's on_close,
 // guarded; registrations go. Once.

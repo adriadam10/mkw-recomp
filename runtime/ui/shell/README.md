@@ -3,8 +3,8 @@
 The native UI's shell: what is on screen and who put it there. The registry of what the runtime and the mods
 registered, and the native start screen that draws it with [ui/kit](../kit/README.md): the window, the page stack
 with the launcher's transitions, the header and the hint bar, the routing of page ids to the core pages
-([ui/pages](../pages/README.md)) and to the mods' pages, and the one Play sequence. The in-game overlay host comes
-next.
+([ui/pages](../pages/README.md)) and to the mods' pages, and the one Play sequence. The in-game overlay
+([ui/overlay](../overlay/README.md)) draws the same registry with the same renderer of a mod's page.
 
 Which start screen runs: `MKW_UI=native|classic` in the environment, else `shell` under `[ui]` in `mkw.ini`
 (`MKW_SHELL`), `native` by default in this fork. `classic` is upstream's (`ui/launcher/launcher.cpp`), whose files
@@ -26,11 +26,12 @@ opening `home` goes back to it.
 | `shell_modpage.h`, `shell_modpage.cpp` | A mod's page drawn from its descriptors with the kit's widgets: `[content]` in one scrolling column or `[sidebar \| content]` with the page's entries; rows (toggle, choice, range, text with a password shown as dots, action), buttons, cards, lists (an item's actions asked in a modal), text, images and a canvas (the mod's triangles added to the draw list, cut to its box); what the player did goes back as registry events, the new value shown until the next build answers. Finds a mod's page by the mod's folder (`FindModPage`) |
 | `shell_launch.h`, `shell_launch.cpp` | The start screen's decisions that are not drawing, each once: the Play sequence (a code mod changed: the setup builds the game code first, then the game; else the mods merged and the save copied when the mods changed), the start skipped from Steam's Big Picture or Gaming Mode, the start without a window, the first page, the work started after the window opens (the links' registration, the setup again after an update, the update check, the last run, the search for copies) and the game files that went missing. The checks are upstream's `launcher.cpp`'s, which has the Play sequence three times |
 | `shell_look.h`, `shell_look.cpp` | The look both hosts take from the settings: the theme (`ui_theme`, `ui_contrast`) and the kit's fonts for the menu language (Nunito, the Arabic and Devanagari glyphs, a CJK or Thai menu's glyphs from the system's font) |
+| `shell_feed.h`, `shell_feed.cpp` | What the registry sends up to whichever host draws: the mods' toasts as the kit's cards, one notice for a mod that faulted. The start screen's view and the in-game overlay both call it |
 | `shell_input.h`, `shell_input.cpp` | SDL's events and gamepads as one `kit::Input` a frame: every connected controller by the game's layout (`MKW_PAD_LAYOUT`: a pad that labels its east button A confirms with it), the keyboard (arrows, Enter or Space, Esc or Backspace, X, F, Q, E, F1, F2; typed keys for the on-screen keyboard while it is up), the mouse, and one finger as the pointer |
 | `shell_textures.h`, `shell_textures.cpp` | The mods' images in the start screen: RGBA8 handed over from any thread (`MkwUiApi.texture_create`), made SDL textures on the UI thread, resolved by handle for a descriptor or a canvas's command |
 
 Tests: `tests/ui/shell/` (the routes, the stack, the view and a fake mod on a headless context, golden images of the
 home and a mod's page), `tests/runtime/test_ui_registry.py` (the registry).
 
-Not here yet: the overlay host (in game), a toast's own action (the kit's toasts are not pressed), a first-run
+Not here yet: a toast's own action (the kit's toasts are not pressed), a first-run
 welcome of a mod's, the desktop shortcut's card of upstream's main page (the Tools page has the button).

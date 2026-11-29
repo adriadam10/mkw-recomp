@@ -683,6 +683,10 @@ static void test_mods_page() {
     b.Press(Pad::Right);
     b.Press(Pad::Accept);
     CHECK(src.Called("pick zip") && src.Called("pick folder"));
+    b.opened.clear();
+    b.Focus("mods.get.online"); // GameBanana's page is the shell's to open
+    b.Press(Pad::Accept);
+    CHECK(b.opened.size() == 1 && b.opened[0] == "get_mods");
     src.imp.state = ModsImport::Picked, src.imp.path = "C:/Downloads/a-mod.zip";
     b.Settle();
     b.Focus("mods.get.go"); // not before the risk is accepted: no stop

@@ -25,6 +25,7 @@ const char *title(const char *page_id) {
     if (is(page_id, "home")) return "Mario Kart World";   // the game's name, as the start screen's main page shows it
     if (is(page_id, "settings")) return menu_text(UI_LAUNCH_SETTINGS);
     if (is(page_id, "mods")) return menu_text(UI_LAUNCH_MODS);
+    if (is(page_id, "get_mods")) return menu_text(UI_HOME_GET_MODS);
     if (is(page_id, "setup")) return menu_text(UI_LAUNCH_FILES);
     if (is(page_id, "update")) return menu_text(UI_TOOLS_UPDATES);
     if (is(page_id, "profiles")) return menu_text(UI_LAUNCH_PLAYERS);
