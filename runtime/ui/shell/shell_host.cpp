@@ -26,6 +26,7 @@
 #include "shell.h"
 #include "shell_input.h"
 #include "shell_launch.h"
+#include "shell_look.h"
 #include "shell_textures.h"
 #include "shell_view.h"
 #include "ui/launcher/launcher.h"
@@ -53,31 +54,9 @@ void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void app_icon_set(SDL_Window *w); // build/obj/rt/app_icon.c, drawn by tools/build/icon.py
 }
 
-// Noto Sans Arabic Medium and the Devanagari syllables (SIL OFL 1.1, ui/fonts/LICENSE-NotoSansArabic.txt and
-// LICENSE-NotoSansDevanagari.txt), as ui/menu/menu_look.cpp merges them into the menu's font: the Arabic and Hindi
-// catalogs are written with these glyphs (tools/i18n/arabic.py, devanagari.py), and every language list names both in
-// their own script. The path is relative to this file: #embed does not search the -I directories.
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wc23-extensions" // #embed in C++
-static const unsigned char kArabicTtf[] = {
-#embed "../fonts/NotoSansArabic-Medium.ttf"
-};
-static const unsigned char kDevanagariTtf[] = {
-#embed "../fonts/NotoSansDevanagari-Syllables-Medium.ttf"
-};
-#pragma clang diagnostic pop
-static_assert(sizeof kArabicTtf > 10000, "NotoSansArabic-Medium.ttf not embedded");
-static_assert(sizeof kDevanagariTtf > 10000, "NotoSansDevanagari-Syllables-Medium.ttf not embedded");
-
 namespace {
 
 using namespace shell;
-
-// The kit's own ranges with Vietnamese (the horned O and U, Latin Extended Additional): a menu language Nunito has.
-const ImWchar kLatin[] = {0x0020, 0x017F, 0x01A0, 0x01B0, 0x0218, 0x021B, 0x0400, 0x045F, 0x0490, 0x0491, 0x1EA0, 0x1EF9, 0x2010, 0x2027,
-                          0x2030, 0x203A, 0x20AC, 0x20AC, 0x2122, 0x2122, 0x2190, 0x2193, 0};
-const ImWchar kArabic[] = {0x060C, 0x060C, 0x061B, 0x061B, 0x061F, 0x061F, 0x0640, 0x0640, 0x066A, 0x066A, 0xFE70, 0xFEFC, 0};
-const ImWchar kDevanagari[] = {0xF100, 0xF7FF, 0};
 
 struct {
     SDL_Window *win = nullptr;
@@ -89,8 +68,7 @@ struct {
     float want_scale = 0;             // the window's scale, and since when it has been that
     uint64_t want_since = 0;
     const char *font_lang = nullptr;  // the menu language the atlas was built for
-    std::vector<uint8_t> system_font; // a CJK or Thai menu language: the system's font, alive with the atlas
-    ImVector<ImWchar> system_ranges;
+    MenuFonts menu_fonts;             // what the bakes need alive with the atlas (shell_look.h)
     unsigned theme_seen = ~0u;        // cfg_version when the theme was read
     unsigned save_seen = 0;           // ... and when a save was last asked
     char no_window[512];              // why the window could not open, for the player
@@ -193,62 +171,15 @@ void ListGpus() {
 }
 
 // ---- the look
-void ReadTheme() {
-    const unsigned version = cfg_version();
-    if (version == H.theme_seen) return;
-    H.theme_seen = version;
-    const char *theme = cfg_value("MKW_UI_THEME"), *contrast = cfg_value("MKW_UI_CONTRAST");
-    const kit::Scheme scheme = !strcmp(theme, "dark") ? kit::Scheme::Dark : kit::Scheme::Light;
-    const kit::Contrast step = !strcmp(contrast, "low")      ? kit::Contrast::Low
-                               : !strcmp(contrast, "high")   ? kit::Contrast::High
-                               : !strcmp(contrast, "higher") ? kit::Contrast::Higher
-                                                             : kit::Contrast::Normal;
-    if (H.ui->theme.scheme != scheme || H.ui->theme.contrast != step) H.ui->theme = kit::Theme(scheme, step);
-}
-
-// The fonts at this scale for the menu language: Nunito, the Arabic and Devanagari glyphs the catalogs are written
-// with, and for a Japanese, Korean, Chinese or Thai menu the glyphs of that catalog from the system's font (Nunito
-// has none; without that font those menus show boxes, as upstream's). cjk false: without the system font.
+// The fonts at this scale for the menu language (shell_look.h AddMenuFonts) in the window's atlas. cjk false: without
+// the system font.
 bool BuildFonts(float scale, bool cjk) {
     ImGuiIO &io = ImGui::GetIO();
     io.Fonts->Clear();
     kit::FreeFonts(H.fonts);
-    H.fonts = nullptr;
-    H.font_lang = menu_lang();
-    kit::FontSpec spec;
-    spec.scale = scale;
-    spec.atlas = io.Fonts;
-    spec.ranges = kLatin;
-    kit::FontFallback arabic;
-    arabic.font = {kArabicTtf, sizeof kArabicTtf}, arabic.ranges = kArabic, arabic.size_scale = 1.3f, arabic.offset_y = 0.12f;
-    kit::FontFallback devanagari;
-    devanagari.font = {kDevanagariTtf, sizeof kDevanagariTtf}, devanagari.ranges = kDevanagari, devanagari.size_scale = 1.15f, devanagari.offset_y = 0.12f;
-    // only for their own menu language: 1800 syllables in each of the kit's 27 bakes made the atlas 4096 x 8192 for
-    // every player (29/11/2026); the price is that the language list names Arabic and Hindi in boxes elsewhere
-    if (!strcmp(H.font_lang, "ar")) spec.fallbacks.push_back(arabic);
-    if (!strcmp(H.font_lang, "hi")) spec.fallbacks.push_back(devanagari), spec.max_bake_scale = 1.0f;
-    H.system_font.clear();
-    static const char *const kSystem[] = {"ja", "ko", "zh-Hans", "zh-Hant", "th"};
-    bool merged = false;
-    for (const char *lang : kSystem) {
-        char path[512];
-        uint64_t size = 0;
-        if (!cjk || strcmp(lang, H.font_lang) || !plat_font_path(lang, path, sizeof path)) continue;
-        uint8_t *data = plat_file_read(path, &size);
-        if (!data) continue;
-        H.system_font.assign(data, data + size);
-        free(data);
-        ImFontGlyphRangesBuilder b;
-        for (int id = 0; id < UI_TEXT_COUNT; id++) b.AddText(ui_text_in(H.font_lang, static_cast<UiTextId>(id)));
-        H.system_ranges.clear();
-        b.BuildRanges(&H.system_ranges);
-        kit::FontFallback system;
-        system.font = {H.system_font.data(), H.system_font.size()}, system.ranges = H.system_ranges.Data;
-        spec.fallbacks.push_back(system);
-        spec.max_bake_scale = 1.0f; // a thousand glyphs in every bake: the atlas stays within a texture
-        merged = true;
-    }
-    H.fonts = kit::BuildFonts(spec);
+    H.fonts = AddMenuFonts(io.Fonts, scale, cjk, &H.menu_fonts);
+    H.font_lang = H.menu_fonts.lang;
+    const bool merged = H.menu_fonts.merged;
     if (!H.fonts || !io.Fonts->Build()) return false;
     const Sint64 limit = SDL_GetNumberProperty(SDL_GetRendererProperties(H.ren), SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 8192);
     if (io.Fonts->TexWidth > limit || io.Fonts->TexHeight > limit) return false;
@@ -432,7 +363,8 @@ int shell_run(void) {
         SDL_GetCurrentRenderOutputSize(H.ren, &pw, &ph);
         if (pw < 1 || ph < 1) pw = 1280, ph = 720; // minimised
         kit::Input in = input.Take(ui.KeyboardOpen());
-        ReadTheme();
+        ui.SetPadFamily(input.Family(), input.Layout()); // the hint bar's glyphs and pictures: the controller in use
+        ReadTheme(ui, &H.theme_seen);
         Fonts(kit::FitStage(static_cast<float>(pw), static_cast<float>(ph), ui.theme.m).scale, in.now_ms);
         TexturesFrame(H.ren);
         ImGui_ImplSDLRenderer3_NewFrame();

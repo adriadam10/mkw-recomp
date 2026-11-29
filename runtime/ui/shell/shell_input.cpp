@@ -153,6 +153,8 @@ kit::Input InputMap::Take(bool typing) {
         if (!g) continue;
         in.pad_present = true;
         const bool nintendo = input_pad_layout_pick(setting, east_a_[i]) == PAD_LAYOUT_NINTENDO;
+        nintendo_[i] = nintendo;
+        const uint32_t before = held;
         const auto on = [g](SDL_GamepadButton b) { return SDL_GetGamepadButton(g, b); };
         if (on(SDL_GAMEPAD_BUTTON_DPAD_UP)) held |= Bit(Pad::Up);
         if (on(SDL_GAMEPAD_BUTTON_DPAD_DOWN)) held |= Bit(Pad::Down);
@@ -166,6 +168,7 @@ kit::Input InputMap::Take(bool typing) {
         if (on(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) held |= Bit(Pad::RB);
         if (on(SDL_GAMEPAD_BUTTON_START)) held |= Bit(Pad::Start);
         if (on(SDL_GAMEPAD_BUTTON_BACK)) held |= Bit(Pad::Select);
+        if ((held & ~before) & ~pad_held_) last_pad_ = i; // a new press on this pad: the glyphs follow it
         const float lx = Axis(g, SDL_GAMEPAD_AXIS_LEFTX), ly = -Axis(g, SDL_GAMEPAD_AXIS_LEFTY), ry = -Axis(g, SDL_GAMEPAD_AXIS_RIGHTY);
         if (lx * lx + ly * ly > sx * sx + sy * sy) sx = lx, sy = ly;
         if (ry * ry > scroll * scroll) scroll = ry;
@@ -195,6 +198,20 @@ kit::Input InputMap::Take(bool typing) {
     if (typing != typing_) key_held_ = 0;                            // a key held across the change is not a button
     typing_ = typing;
     return in;
+}
+
+kit::PadFamily InputMap::Family() const {
+    int i = last_pad_ >= 0 && last_pad_ < kPads && pads_[last_pad_] ? last_pad_ : -1;
+    for (int k = 0; i < 0 && k < kPads; k++)
+        if (pads_[k]) i = k;
+    return i < 0 ? kit::PadFamily::Generic : kit::PadFamilyFromSdlType(static_cast<int>(SDL_GetGamepadType(pads_[i])));
+}
+
+kit::FaceLayout InputMap::Layout() const {
+    int i = last_pad_ >= 0 && last_pad_ < kPads && pads_[last_pad_] ? last_pad_ : -1;
+    for (int k = 0; i < 0 && k < kPads; k++)
+        if (pads_[k]) i = k;
+    return i >= 0 && nintendo_[i] ? kit::FaceLayout::EastAccepts : kit::FaceLayout::SouthAccepts;
 }
 
 } // namespace shell
