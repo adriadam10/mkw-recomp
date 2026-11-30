@@ -3785,20 +3785,39 @@ msgctxt "UI_ABOUT_CREDIT_UI"
 msgid "The look of this screen: UI ported from MKWMP (MIT)"
 msgstr ""
 
-#. The What's new page: the version in use, "%s" is its number
-msgctxt "UI_WHATS_NEW_RUNNING"
-msgid "You are running version %s."
-msgstr ""
-
-#. The What's new page: opens the notes of the version in use on the project's web page
-msgctxt "UI_WHATS_NEW_NOTES"
-msgid "Notes of this version"
-msgstr ""
-
 #. The What's new page: opens the list of every release on the project's web page
 msgctxt "UI_WHATS_NEW_ALL"
 msgid "All releases"
+msgstr "Todas as versões"
+
+#. The What's new page: the mark on the card of the version in use (a small pill, keep it short)
+msgctxt "UI_WHATS_NEW_THIS"
+msgid "This version"
+msgstr "Esta versão"
+
+#. The What's new page: in place of a release's date, for a version that was never published (a build in testing)
+msgctxt "UI_WHATS_NEW_UNRELEASED"
+msgid "Not released"
+msgstr "Não lançada"
+
+#. The What's new page: the mark on a release published as a test version (a small pill, keep it short)
+msgctxt "UI_WHATS_NEW_PRERELEASE"
+msgid "Pre-release"
+msgstr "Pré-lançamento"
+
+#. The What's new page: beside a spinner while the release notes are fetched for the first time
+msgctxt "UI_WHATS_NEW_LOADING"
+msgid "Getting the release notes…"
+msgstr "Buscando as notas de versão…"
+
+#. The What's new page: no release notes could be read (offline, and none were kept from an earlier visit)
+msgctxt "UI_WHATS_NEW_EMPTY"
+msgid ""
+"No release notes yet. They are fetched from the project's releases the next time this computer is "
+"online."
 msgstr ""
+"Ainda não há notas de versão. Elas serão buscadas nas versões do projeto na próxima vez que este "
+"computador estiver online."
 
 #. The native Mods page: the filter that shows every installed mod (a small button, keep it short)
 msgctxt "UI_MODS_FILTER_ALL"

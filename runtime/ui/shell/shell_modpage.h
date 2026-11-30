@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "kit.h"
+#include "kit_doc.h"
 #include "pages.h"
 #include "registry.h"
 
@@ -80,17 +81,10 @@ class ModPage {
     std::string ask_key_, ask_done_, ask_id_; // "<serial>/<id>" shown; answered and not yet gone from the build
     uint32_t ask_serial_ = 0;
     bool asking_ = true;
-    // a document's layout, by "<owner>:<id>": its blocks wrapped for one width, until its text or the width changes
-    struct DocBlock {
-        uint8_t kind = 0; // 0 a paragraph, 1 and 2 headings, 3 a list item
-        std::string text;
-        std::vector<std::string> lines;
-    };
+    // a document's text and layout (kit_doc.h), by "<owner>:<id>", with the registry's revision it was copied at
     struct Doc {
         uint32_t rev = 0;
-        float width = 0, scale = 0;
-        const void *fonts = nullptr;
-        std::vector<DocBlock> blocks;
+        kit::Doc doc;
     };
     std::map<std::string, Doc> docs_;
     float view_y0_ = 0, view_y1_ = 0; // what of the page is on screen, to draw only those lines

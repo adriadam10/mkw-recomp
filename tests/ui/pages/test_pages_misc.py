@@ -38,6 +38,7 @@ VIEWS = [
     "update_view.cpp",
     "profiles_view.cpp",
     "whats_new_view.cpp",
+    "whats_new_notes.cpp",
     "about_view.cpp",
     "tools_view.cpp",
     "pages_titles.cpp",

@@ -19,7 +19,9 @@
 #include "raster.h"
 #include "setup_view.h"
 #include "tools_view.h"
+#include "kit_doc.h"
 #include "update_view.h"
+#include "whats_new_notes.h"
 #include "whats_new_view.h"
 
 using namespace kit;
@@ -166,6 +168,67 @@ static UpdateView update_view_of(int phase) {
     return v;
 }
 
+// update.py releases's file for three releases, the newest a prerelease (the notes in CHANGELOG.md's shape, with the
+// sections release-template.md adds to every release)
+static const char kReleaseCache[] =
+    "# mkw-recomp release notes, written by tools/prepare/update.py releases\n"
+    "release\tv0.1.21-mkwmp\t2026-12-04\t1\n"
+    "|**Gamepad first.** The start screen is now made for the couch: every page works with a controller, and What's new\n"
+    "|shows the notes here instead of on the web.\n"
+    "|\n"
+    "|## Changes\n"
+    "|\n"
+    "|#### For players\n"
+    "|\n"
+    "|- **What's new reads the release notes**: every release with its date, the one you play marked.\n"
+    "|- **Folders open in the start screen's own browser**, with a controller or the mouse.\n"
+    "|- **Fewer stutters at the first race** on 1.8.0.\n"
+    "|\n"
+    "|## Tested before publishing\n"
+    "|\n"
+    "|- CI builds of this branch.\n"
+    "|\n"
+    "|## Install\n"
+    "|\n"
+    "|- Windows 10/11 x64: unpack the zip into a folder and run `mkw.exe`.\n"
+    "release\tv0.1.20-mkwmp\t2026-11-29\t0\n"
+    "|The MKWMP release line of mkw-recomp: upstream 0.1.20 as released, plus plugin API 5 and 6.\n"
+    "|\n"
+    "|## Changes\n"
+    "|\n"
+    "|#### For players\n"
+    "|\n"
+    "|- **Everything of upstream 0.1.20**: the memory leak at 1440 fixed, racing wheels, 2-player split screen at the\n"
+    "|  chosen resolution.\n"
+    "|- **The start screen's Report a bug buttons open MKWMP's bug form.** This fork takes no issues.\n"
+    "|- **The start screen's updater checks this fork's releases** (`MKW_UPDATE_REPO` still overrides it).\n"
+    "|\n"
+    "|#### For developers\n"
+    "|\n"
+    "|- `fill_crash` also fills the crash a `plat_guard_run` catches in a plugin.\n"
+    "|\n"
+    "|## Known issues\n"
+    "|\n"
+    "|- Plugin APIs 5 and 6 are this fork's, not upstream's.\n"
+    "|\n"
+    "|## Reporting a problem\n"
+    "|\n"
+    "|Open an issue with the bug form and attach the logs.\n"
+    "release\tv0.1.19-mkwmp\t2026-11-28\t0\n"
+    "|Plugin API 6: a mod's own pages in the start screen.\n";
+
+static WhatsNewView whats_new_of(int phase) {
+    WhatsNewView v;
+    v.version = "0.1.20-mkwmp";
+    v.u = update_view_of(phase).u;
+    if (phase == UPDATE_IDLE || phase == UPDATE_CURRENT) v.u.tag[0] = 0;
+    v.releases = MergeReleases(ParseReleaseCache(kReleaseCache), true, {}, v.version);
+    if (phase == UPDATE_IDLE || phase == UPDATE_CURRENT) v.releases.erase(v.releases.begin());   // nothing newer
+    v.running = RunningRelease(v.releases, v.version);
+    v.highlights = phase == UPDATE_IDLE || phase == UPDATE_CURRENT ? "" : ReleaseHighlights(v.releases[0].notes);
+    return v;
+}
+
 static ProfilesView profiles_of() {
     ProfilesView v;
     v.list = {{"", "Mario", true}, {"1", "Luigi", false}, {"2", "Peach", false}};
@@ -195,6 +258,71 @@ static void test_titles() {
     CHECK(!strcmp(pages::title("profiles"), "Profiles") && !strcmp(pages::title("whats_new"), "What's new"));
     CHECK(!strcmp(pages::title("about"), "About") && !strcmp(pages::title("tools"), "Tools") && pages::title("home") != nullptr);
     CHECK(pages::title("settingsx") == nullptr);   // not a page of that name
+}
+
+// The reading of the releases and of the changelog, and the kit's reading of their Markdown.
+static void test_whats_new_notes() {
+    const std::vector<ReleaseNote> rel = ParseReleaseCache(kReleaseCache);
+    CHECK(rel.size() == 3);
+    CHECK(rel[0].version == "0.1.21-mkwmp" && rel[0].date == "2026-12-04" && rel[0].prerelease && rel[0].published);
+    CHECK(rel[1].version == "0.1.20-mkwmp" && !rel[1].prerelease && rel[1].notes.find("## Changes\n\n#### For players") != std::string::npos);
+    CHECK(rel[2].notes == "Plugin API 6: a mod's own pages in the start screen.");
+    CHECK(ParseReleaseCache("|stray\nrelease\t\t\t0\n|no tag\nnoise\n").empty());
+    CHECK(ParseReleaseCache("release\tv1.0.0\r\n|a\r\n|\r\n|b\r\n")[0].notes == "a\n\nb");   // Windows line ends
+
+    // the sections every release repeats and what was tested go; the summary, the changes and the known issues stay
+    const std::string own = ReleaseOwnNotes(rel[1].notes);
+    CHECK(own.find("Reporting a problem") == std::string::npos && own.find("Open an issue") == std::string::npos);
+    CHECK(own.find("## Known issues\n\n- Plugin APIs 5 and 6") != std::string::npos && own.find("#### For developers") != std::string::npos);
+    const std::string own0 = ReleaseOwnNotes(rel[0].notes);
+    CHECK(own0.find("Tested") == std::string::npos && own0.find("Install") == std::string::npos && own0.find("CI builds") == std::string::npos);
+    CHECK(own0.size() > 9 && own0.compare(own0.size() - 9, 9, "on 1.8.0.") == 0);
+    CHECK(ReleaseOwnNotes("## Install\n\n```\n## Changes\n```\n## Changes\n\n- kept") == "## Changes\n\n- kept");   // a fence is not a heading
+
+    // highlights: the bold lead-ins, without their last stop; else the items; else the first paragraph
+    CHECK(ReleaseHighlights(rel[1].notes) ==
+          "- Everything of upstream 0.1.20\n- The start screen's Report a bug buttons open MKWMP's bug form\n"
+          "- The start screen's updater checks this fork's releases\n");
+    CHECK(ReleaseHighlights("Intro.\n\n- one\n- two\n- three", 2) == "- one\n- two\n");
+    CHECK(ReleaseHighlights("Just a **paragraph** here.\n\nAnd another.") == "Just a paragraph here.");
+    CHECK(ReleaseHighlights("") == "");
+
+    // the changelog: its introduction left out, a heading that is no version kept in its section, a date after one
+    const char *log = "# Changelog\n\nIntro text.\n\n## [1.3.0] - 2026-11-19\n\n- **New**: x\n\n## Notes\n\nkept\n\n"
+                      "```\n## 9.9.9 in a fence\n```\n\n## v1.2.0\n\nOlder.\n";
+    const std::vector<ReleaseNote> cl = ParseChangelog(log);
+    CHECK(cl.size() == 2 && cl[0].version == "1.3.0" && cl[0].date == "2026-11-19" && !cl[0].published);
+    CHECK(cl[0].notes.find("## Notes\n\nkept") != std::string::npos && cl[0].notes.find("## 9.9.9 in a fence") != std::string::npos);
+    CHECK(cl[1].version == "1.2.0" && cl[1].date.empty() && cl[1].notes == "Older.");
+
+    // the release in use: the same version, else the one git describe's version starts with (the longest)
+    std::vector<ReleaseNote> ladder(3);
+    ladder[0].version = "0.1.20", ladder[1].version = "0.1.20-mkwmp", ladder[2].version = "0.1.2";
+    CHECK(RunningRelease(ladder, "0.1.20") == 0 && RunningRelease(ladder, "v0.1.20-mkwmp") == 1);
+    CHECK(RunningRelease(ladder, "0.1.20-mkwmp-5-g1c15097") == 1 && RunningRelease(ladder, "0.1.20-3-gabc") == 0);
+    CHECK(RunningRelease(ladder, "0.1.21") == -1 && RunningRelease(ladder, "0.1.2x") == -1 && RunningRelease(ladder, "dev") == -1);
+
+    // the list: the releases, with a build that is none on top as not released; offline at first, the changelog
+    std::vector<ReleaseNote> merged = MergeReleases(rel, true, ParseChangelog("## 0.1.22-mkwmp\n\nNext.\n\n## 0.1.20-mkwmp\n\nOld text."), "0.1.22-mkwmp-2-gabc");
+    CHECK(merged.size() == 4 && merged[0].version == "0.1.22-mkwmp" && merged[0].unreleased && !merged[0].published);
+    CHECK(merged[1].notes.find("Install") == std::string::npos);
+    merged = MergeReleases(rel, true, cl, "0.1.20-mkwmp");
+    CHECK(merged.size() == 3 && !merged[0].unreleased);
+    merged = MergeReleases({}, false, cl, "1.3.0");
+    CHECK(merged.size() == 2 && !merged[0].unreleased && merged[0].date == "2026-11-19");
+    CHECK(MergeReleases({}, true, cl, "1.3.0").size() == 1);   // known, none published: only the build's own section
+
+    // the kit's Markdown: headings by their hashes, items with their level and number, bold spans, links and code
+    const std::vector<DocBlock> b = ParseDoc("## Changes\n\n#### For players\n\n- **Bold lead.** Then\n  more text\n"
+                                             "  - nested\n1. first\n\n---\nA [link](https://x.org) and `code`, \\*star\\*.\n");
+    CHECK(b.size() == 6);
+    CHECK(b[0].kind == DocBlock::Heading && b[1].kind == DocBlock::Subheading);
+    CHECK(b[2].kind == DocBlock::Item && b[2].depth == 0 && b[2].spans.size() == 2 && b[2].spans[0].bold && b[2].spans[0].text == "Bold lead.");
+    CHECK(b[2].spans[1].text == " Then more text" && b[3].depth == 1 && b[4].number == "1.");
+    CHECK(b[5].kind == DocBlock::Para && b[5].spans.size() == 1 && b[5].spans[0].text == "A link (https://x.org) and code, *star*.");
+    const std::vector<DocSpan> s = ParseSpans("**[bold link](u)** and __b__ `**not**`");
+    CHECK(s.size() == 4 && s[0].bold && s[0].text == "bold link" && !s[1].bold && s[1].text == " (u) and " && s[2].bold && s[2].text == "b");
+    CHECK(s[3].text == " **not**" && !s[3].bold);
 }
 
 static void test_setup() {
@@ -436,26 +564,57 @@ static void test_profiles() {
 }
 
 static void test_others() {
-    {   // what's new: an update on offer leads to its page; the notes are links
+    {   // what's new: Update on the release offered starts it; the notes read down, block by block
         Rig r(960, 540);
-        WhatsNewView v;
-        v.version = "0.1.20-mkwmp";
-        v.u = update_view_of(UPDATE_OFFER).u;
+        WhatsNewView v = whats_new_of(UPDATE_OFFER);
         WhatsNewOut got;
         auto body = [&](Ui &ui) {
             const WhatsNewOut o = whats_new_view(ui, v, r.rect);
-            got.update |= o.update, got.notes_running |= o.notes_running, got.notes_offered |= o.notes_offered, got.all |= o.all;
+            got.update_now |= o.update_now, got.update |= o.update, got.all |= o.all;
         };
         r.Settle(body, "whats_new");
         CHECK(r.ui.Focus() == "whats_new.update");
         r.Press(Pad::Accept, body, "whats_new");
-        CHECK(got.update);
-        r.Press(Pad::Right, body, "whats_new");
+        CHECK(got.update_now && !got.update);
+        r.Press(Pad::Down, body, "whats_new");
+        CHECK(r.ui.Focus() == "whats_new.r0");
+        r.Press(Pad::Down, body, "whats_new");
+        CHECK(r.ui.Focus() == "whats_new.r0.0");
+        for (int i = 0; i < 40 && r.ui.Focus() != "whats_new.all"; ++i) r.Press(Pad::Down, body, "whats_new");
+        CHECK(r.ui.Focus() == "whats_new.all");   // every block on the way, then the link at the end
         r.Press(Pad::Accept, body, "whats_new");
-        CHECK(got.notes_offered);
-        r.ui.SetFocus("whats_new.all");
+        CHECK(got.all);
+    }
+    {   // a download under way: the button goes to the update page; while a setup runs, Update cannot start
+        Rig r(960, 540);
+        WhatsNewView v = whats_new_of(UPDATE_FETCHING);
+        WhatsNewOut got;
+        auto body = [&](Ui &ui) {
+            const WhatsNewOut o = whats_new_view(ui, v, r.rect);
+            got.update_now |= o.update_now, got.update |= o.update;
+        };
+        r.Settle(body, "whats_new");
         r.Press(Pad::Accept, body, "whats_new");
-        CHECK(got.all && !got.notes_running);
+        CHECK(got.update && !got.update_now);
+        v = whats_new_of(UPDATE_OFFER);
+        v.setup_running = true;
+        got = WhatsNewOut();
+        r.ui.SetFocus("whats_new.update");
+        r.Press(Pad::Accept, body, "whats_new");
+        CHECK(!got.update_now && !got.update);
+    }
+    {   // nothing offered: the newest release has the focus; nothing known yet: the link
+        Rig r(960, 540);
+        WhatsNewView v = whats_new_of(UPDATE_IDLE);
+        auto body = [&](Ui &ui) { whats_new_view(ui, v, r.rect); };
+        r.Settle(body, "whats_new");
+        CHECK(r.ui.Focus() == "whats_new.r0");
+        Rig r2(960, 540);
+        WhatsNewView none;
+        none.version = "0.1.20-mkwmp";
+        none.loading = true;
+        r2.Settle([&](Ui &ui) { whats_new_view(ui, none, r2.rect); }, "whats_new");
+        CHECK(r2.ui.Focus() == "whats_new.all");
     }
     {   // about: the licence folder only when it is there
         Rig r(960, 540);
@@ -563,9 +722,22 @@ static void test_pictures() {
               r.Frame(body, "profiles");
           });
 
-    WhatsNewView news;
-    news.version = "0.1.20-mkwmp";
-    news.u = offer.u;
+    WhatsNewView news = whats_new_of(UPDATE_OFFER), news_dark = whats_new_of(UPDATE_OFFER);
+    WhatsNewView news_current = whats_new_of(UPDATE_IDLE), current_dark = whats_new_of(UPDATE_IDLE), loading;
+    loading.version = "0.1.20-mkwmp";
+    loading.loading = true;
+    shoot("whats_new", "whats_new", light, [&](Ui &ui, const PageRect &r) { whats_new_view(ui, news, r); });
+    shoot("whats_new_dark", "whats_new", dark, [&](Ui &ui, const PageRect &r) { whats_new_view(ui, news_dark, r); });
+    shoot("whats_new_current", "whats_new", light, [&](Ui &ui, const PageRect &r) { whats_new_view(ui, news_current, r); });
+    shoot("whats_new_current_dark", "whats_new", dark, [&](Ui &ui, const PageRect &r) { whats_new_view(ui, current_dark, r); });
+    shoot("whats_new_loading", "whats_new", light, [&](Ui &ui, const PageRect &r) { whats_new_view(ui, loading, r); });
+    // read down to the end of the first release's notes: the page scrolled with the focus, the bar beside the block it is on
+    shoot("whats_new_scrolled", "whats_new", light, [&](Ui &ui, const PageRect &r) { whats_new_view(ui, news_current, r); },
+          [&](Rig &r, const std::function<void(Ui &)> &body) {
+              r.ui.SetFocus("whats_new.r0.9");
+              r.Frame(body, "whats_new");
+              r.Settle(body, "whats_new");
+          });
     AboutView about;
     about.version = "0.1.20-mkwmp";
     about.game_version = "1.8.0";
@@ -573,7 +745,6 @@ static void test_pictures() {
     ToolsView tools = tools_of();
     tools.last.kind = LASTRUN_CRASH;
     tools.shortcut_note = "Shortcut made: C:\\Users\\Player\\Desktop\\Mario Kart World.lnk";
-    shoot("whats_new", "whats_new", light, [&](Ui &ui, const PageRect &r) { whats_new_view(ui, news, r); });
     shoot("about", "about", light, [&](Ui &ui, const PageRect &r) { about_view(ui, about, r); });
     shoot("about_dark", "about", dark, [&](Ui &ui, const PageRect &r) { about_view(ui, about, r); });
     shoot("tools", "tools", light, [&](Ui &ui, const PageRect &r) { tools_view(ui, tools, r); });
@@ -589,6 +760,7 @@ int main(int argc, char **argv) {
     g_opt.max_ratio = 0.004;   // anti-aliased edges move a pixel between compilers' libm (as the kit's test)
 
     test_titles();
+    test_whats_new_notes();
     test_setup();
     test_update();
     test_profiles();

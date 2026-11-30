@@ -333,12 +333,14 @@ typedef enum {
     // one that cannot be listed
     UI_BROWSE_USE, UI_BROWSE_EMPTY, UI_BROWSE_UNREADABLE,
     // the native start screen's smaller pages (ui/pages: setup, update, profiles, whats_new, about, tools): their
-    // header titles, the welcome of a first run, Rename, and the About and What's new pages' own lines. WHATS_NEW_RUNNING
-    // "... %s ..." (the version in use); CREDIT_* name who made what
+    // header titles, the welcome of a first run, Rename, and the About and What's new pages' own lines (What's new: the
+    // link to every release, a release card's marks, the line while the releases are asked for and when none is known);
+    // CREDIT_* name who made what
     UI_PAGE_ABOUT, UI_PAGE_DONE, UI_SETUP_WELCOME, UI_PLAYER_RENAME,
     UI_ABOUT_NOT_AFFILIATED, UI_ABOUT_LICENCES, UI_ABOUT_LICENCE_FILES, UI_ABOUT_CREDITS, UI_ABOUT_CREDIT_RECOMP,
     UI_ABOUT_CREDIT_UI,
-    UI_WHATS_NEW_RUNNING, UI_WHATS_NEW_NOTES, UI_WHATS_NEW_ALL,
+    UI_WHATS_NEW_ALL, UI_WHATS_NEW_THIS, UI_WHATS_NEW_UNRELEASED, UI_WHATS_NEW_PRERELEASE, UI_WHATS_NEW_LOADING,
+    UI_WHATS_NEW_EMPTY,
     // the native start screen's home (ui/pages/home.cpp): the Get Mods tile, a tile's Ready and Needs attention marks,
     // the update tile's New, the dock's Window (out of fullscreen); and the shell's toast when a mod's pages faulted
     UI_HOME_GET_MODS, UI_HOME_READY, UI_HOME_ATTENTION, UI_HOME_NEW, UI_HOME_WINDOW, UI_SHELL_MOD_FAULT,

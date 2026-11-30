@@ -35,7 +35,7 @@ const char *PageIcon(Route::Kind kind) {
     case Route::Setup: return "folder";
     case Route::Update: return "download";
     case Route::Profiles: return "user";
-    case Route::WhatsNew: return "bell";
+    case Route::WhatsNew: return "star"; // as MKWMP's What's New page; the home's dock and tile ring the bell
     case Route::About: return "info";
     case Route::Tools: return "program";
     default: return "package";

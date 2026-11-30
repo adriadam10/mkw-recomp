@@ -35,27 +35,6 @@ uint32_t ToneColour(const kit::Palette &p, uint32_t tone) {
     }
 }
 
-// A line of a document without the marks that are not shown: "**" dropped, "[text](address)" as "text (address)".
-std::string Unmarked(const std::string &in) {
-    std::string out;
-    for (size_t i = 0; i < in.size();) {
-        if (in.compare(i, 2, "**") == 0) {
-            i += 2;
-            continue;
-        }
-        if (in[i] == '[') {
-            const size_t close = in.find("](", i + 1), end = close == std::string::npos ? close : in.find(')', close + 2);
-            if (end != std::string::npos && in.find('[', i + 1) > close) {
-                out += in.substr(i + 1, close - i - 1) + " (" + in.substr(close + 2, end - close - 2) + ")";
-                i = end + 1;
-                continue;
-            }
-        }
-        out += in[i++];
-    }
-    return out;
-}
-
 std::vector<kit::Caption> Captions(const char *desc) {
     std::vector<kit::Caption> c;
     if (desc && *desc) c.push_back({desc, 0});
@@ -484,12 +463,12 @@ void ModPage::Ask(kit::Ui &ui) {
     ask_key_ = key, ask_serial_ = ask_item_serial_, ask_id_ = ask_item_->id;
 }
 
-// A document (MkwUiApi.document_set) in the page's column: headings, paragraphs and list items one under another,
-// wrapped once for the column's width. Each block is a stop that does nothing, so a controller's directions move down
-// the text and the page scrolls with them; the block with the focus has the accent's bar at its left.
+// A document (MkwUiApi.document_set) in the page's column: headings, paragraphs and list items one under another
+// (kit_doc.h), wrapped once for the column's width. Each block is a stop that does nothing, so a controller's
+// directions move down the text and the page scrolls with them; the block with the focus has the accent's bar at its
+// left.
 void ModPage::Document(kit::Ui &ui, uint32_t owner, const UiItem &it, float x0, float x1, float *py) {
     const kit::Palette &p = ui.theme.pal;
-    const kit::TypeScale &type = ui.theme.type;
     const uint32_t rev = ui_reg_doc_rev(owner, it.id);
     const std::string key = std::to_string(owner) + ":" + it.id;
     if (!rev) {
@@ -500,63 +479,22 @@ void ModPage::Document(kit::Ui &ui, uint32_t owner, const UiItem &it, float x0, 
     const float pad = ui.theme.m.row_pad, width = x1 - x0 - 2 * pad;
     if (doc.rev != rev) { // its text changed: the blocks again
         char *text = ui_reg_doc_copy(owner, it.id, &doc.rev);
-        doc.blocks.clear();
-        doc.width = 0;
-        DocBlock para;
-        const auto flush = [&] {
-            if (!para.text.empty()) doc.blocks.push_back(para);
-            para = DocBlock();
-        };
-        for (const char *line = text ? text : ""; *line;) {
-            const char *end = strchr(line, '\n');
-            std::string s(line, end ? static_cast<size_t>(end - line) : strlen(line));
-            line = end ? end + 1 : line + s.size();
-            const size_t first = s.find_first_not_of(" \t"), last = s.find_last_not_of(" \t\r");
-            s = first == std::string::npos ? std::string() : s.substr(first, last - first + 1);
-            size_t hashes = 0;
-            while (hashes < s.size() && s[hashes] == '#') ++hashes;
-            if (s.empty()) {
-                flush();
-            } else if (hashes > 0 && hashes < s.size() && s[hashes] == ' ') {
-                flush();
-                para.kind = hashes == 1 ? 1 : 2, para.text = Unmarked(s.substr(hashes + 1));
-                flush();
-            } else if (s.size() > 2 && (s[0] == '-' || s[0] == '*') && s[1] == ' ') {
-                flush();
-                para.kind = 3, para.text = Unmarked(s.substr(2));
-            } else {
-                para.text += (para.text.empty() ? "" : " ") + Unmarked(s); // a paragraph's (or a list item's) next line
-            }
-        }
-        flush();
+        doc.doc.Set(text ? text : "");
         free(text);
     }
-    if (doc.width != width || doc.scale != ui.Scale() || doc.fonts != ui.Fonts()) { // wrapped for this column
-        doc.width = width, doc.scale = ui.Scale(), doc.fonts = ui.Fonts();
-        for (DocBlock &b : doc.blocks) {
-            const bool head = b.kind == 1 || b.kind == 2;
-            b.lines = ui.Lines(head ? kit::Weight::SemiBold : kit::Weight::Regular, b.kind == 1 ? type.heading : type.body, b.text, width - (b.kind == 3 ? 40 : 0));
-        }
-    }
-    float y = *py + 8;
-    for (size_t i = 0; i < doc.blocks.size(); ++i) {
-        const DocBlock &b = doc.blocks[i];
-        const bool head = b.kind == 1 || b.kind == 2;
-        const float em = b.kind == 1 ? type.heading : type.body, line_h = b.kind == 1 ? 50.0f : type.body_line;
-        const float above = b.kind == 1 ? 28.0f : b.kind == 2 ? 20.0f : b.kind == 3 ? 4.0f : 12.0f, below = b.kind == 3 ? 4.0f : 10.0f;
-        const float top = y + above, h = static_cast<float>(b.lines.size()) * line_h;
+    const float y = *py + 8, h = doc.doc.Layout(ui, width);
+    const std::vector<kit::DocBlock> &blocks = doc.doc.Blocks();
+    for (size_t i = 0; i < blocks.size(); ++i) {
+        const kit::DocBlock &b = blocks[i];
+        const float top = y + b.top;
         const std::string stop = std::string(kStop) + "doc:" + it.id + ":" + std::to_string(i);
-        if (top + h >= view_y0_ - 60 && top <= view_y1_ + 60) { // what is on screen, or about to be
-            const float tx = x0 + pad + (b.kind == 3 ? 40 : 0);
-            if (b.kind == 3) ui.Disc(x0 + pad + 16, top + line_h / 2, 5, p.text_muted);
-            for (size_t k = 0; k < b.lines.size(); ++k)
-                ui.Text(head ? kit::Weight::SemiBold : kit::Weight::Regular, em, tx, top + static_cast<float>(k) * line_h + (line_h - em * kit::kLine) / 2, p.text, b.lines[k]);
-            if (ui.Focused(stop)) ui.RectFill(x0, top + 4, x0 + 5, top + h - 4, p.accent, 2.5f);
+        if (top + b.h >= view_y0_ - 60 && top <= view_y1_ + 60) { // what is on screen, or about to be
+            doc.doc.DrawBlock(ui, i, x0 + pad, y, p.text, p.text_muted);
+            if (ui.Focused(stop)) ui.RectFill(x0, top + 4, x0 + 5, top + b.h - 4, p.accent, 2.5f);
         }
-        ui.Stop(stop, kit::Rect{x0, top, x1, top + h}, kit::kStopInert);
-        y = top + h + below;
+        ui.Stop(stop, kit::Rect{x0, top, x1, top + b.h}, kit::kStopInert);
     }
-    *py = y + 8;
+    *py = y + h + 8;
 }
 
 // A canvas: the mod's triangles into the page's draw list at the box's place, cut to the box (the registry checked

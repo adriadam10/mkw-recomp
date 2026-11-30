@@ -102,6 +102,9 @@ const Want kWants[] = {
     {Weight::Bold, 19},      // a tile's footer pill
     {Weight::Bold, 22},      // a tile's badge
     {Weight::Bold, 28},      // a toast's title
+    {Weight::Bold, 30},      // a document's bold in Text.Body (kit_doc.h)
+    {Weight::Bold, 34},      // a document's bold in its headings
+    {Weight::Bold, 42},      // the What's new page's version numbers
     {Weight::ExtraBold, 22}, // a key cap of the hint bar
     {Weight::ExtraBold, 26}, // a pad button's letter of the hint bar
     {Weight::ExtraBold, 38}, // a tile's title
