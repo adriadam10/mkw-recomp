@@ -63,7 +63,7 @@ msgid ""
 msgstr ""
 
 msgctxt "UI_MENU_HACKS_LOCKED"
-msgid "Off while you play online (a mod locks it)."
+msgid "Off while a mod locks it."
 msgstr ""
 
 msgctxt "UI_MENU_TURBO"

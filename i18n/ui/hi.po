@@ -65,8 +65,8 @@ msgstr ""
 "को बदल सकते हैं।"
 
 msgctxt "UI_MENU_HACKS_LOCKED"
-msgid "Off while you play online (a mod locks it)."
-msgstr "ऑनलाइन खेलते समय बंद (एक मॉड इसे लॉक करता है)।"
+msgid "Off while a mod locks it."
+msgstr "जब तक कोई मॉड इसे लॉक रखे, बंद।"
 
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"

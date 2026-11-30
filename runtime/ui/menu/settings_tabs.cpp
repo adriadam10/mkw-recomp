@@ -172,8 +172,7 @@ static const char *present_note(void) {
 // ---- the tabs
 static void hdr_rows(void);   // after the HDR row, below
 
-// Turbo, its speed, Same randomness and Freeze greyed out while a plugin locks the hacks (core/hacks/lock.c: the
-// player is online)
+// Turbo, its speed, Same randomness and Freeze greyed out while a plugin locks the hacks (core/hacks/lock.c)
 static void locked_next(void) {
     if (hacks_locked()) opt_disable_next(UI_MENU_HACKS_LOCKED);
 }

@@ -65,8 +65,8 @@ msgstr ""
 "thay đổi cách game vận hành."
 
 msgctxt "UI_MENU_HACKS_LOCKED"
-msgid "Off while you play online (a mod locks it)."
-msgstr "Tắt khi bạn chơi trực tuyến (một mod khóa nó)."
+msgid "Off while a mod locks it."
+msgstr "Tắt khi một mod đang khóa."
 
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"

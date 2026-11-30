@@ -34,7 +34,7 @@ static void keys(void) {
 void freeze_present(void) {
     keys();
     if (!atomic_load(&frozen)) return;
-    if (hacks_locked()) {   // a plugin's lock (lock.c): no freezing online, and a frozen game goes on
+    if (hacks_locked()) {   // a plugin's lock (lock.c): no freezing while it holds, and a frozen game goes on
         freeze_set(0, 0);
         return;
     }

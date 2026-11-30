@@ -1,4 +1,4 @@
-// The hacks' lock (plugin API 6, MkwPluginApi.hacks_lock): while a plugin says the player is online, the hacks that
+// The hacks' lock (plugin API 6, MkwPluginApi.hacks_lock): while a plugin holds it, the hacks that
 // can be used to cheat are ignored whatever mkw.ini or the environment says, where each is read: turbo (turbo.c),
 // freeze (freeze.c) and the input script's playback (input/input_script.c); the menu's Hacks tab greys their rows out
 // with Same randomness (ui/menu/settings_tabs.cpp). The seed and the logic rate apply at start and cannot be taken back
@@ -20,7 +20,7 @@ int hacks_lock(int on) {
     int stuck = 0;
     if (on) {
         if (seed_used() || *cfg_value("MKW_SEED")) stuck |= MKW_HACK_SEED;   // the generators seeded at start
-        if (frame_logic_hz_set() != 60) stuck |= MKW_HACK_LOGIC_HZ;          // the game steps at N Hz online
+        if (frame_logic_hz_set() != 60) stuck |= MKW_HACK_LOGIC_HZ;          // the game steps at N Hz this run
     }
     static _Atomic int last_stuck = -1;   // a plugin may call this every second: a line only when something changed
     int stuck_changed = atomic_exchange(&last_stuck, on ? stuck : -1) != (on ? stuck : -1);

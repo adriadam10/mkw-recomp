@@ -735,15 +735,19 @@ static int set_now(int tab, const char *id, const char *value) {
 }
 
 static int set_queue(int tab, const char *id, const char *value) {
+    // The plugin's strings are copied before the lock: a bad pointer faults inside a guarded drawing (plat_guard_run)
+    // and must not leave g_set_lock held for the present thread's sets_drain
+    char *id_copy = strdup(id), *value_copy = strdup(value ? value : "");
     int ok = 0;
-    plat_mutex_lock(&g_set_lock);
-    if (g_sets_n < MAX_SETS) {
-        SetReq &r = g_sets[g_sets_n];
-        r.tab = tab, r.id = strdup(id), r.value = strdup(value ? value : "");
-        if (r.id && r.value) g_sets_n++, ok = 1;
-        else free(r.id), free(r.value);
+    if (id_copy && value_copy) {
+        plat_mutex_lock(&g_set_lock);
+        if (g_sets_n < MAX_SETS) {
+            g_sets[g_sets_n++] = SetReq{tab, id_copy, value_copy};
+            ok = 1;
+        }
+        plat_mutex_unlock(&g_set_lock);
     }
-    plat_mutex_unlock(&g_set_lock);
+    if (!ok) free(id_copy), free(value_copy);
     return ok ? 0 : -1;
 }
 

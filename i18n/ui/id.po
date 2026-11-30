@@ -65,8 +65,8 @@ msgstr ""
 "mengubah perilaku game."
 
 msgctxt "UI_MENU_HACKS_LOCKED"
-msgid "Off while you play online (a mod locks it)."
-msgstr "Mati saat Anda bermain online (sebuah mod menguncinya)."
+msgid "Off while a mod locks it."
+msgstr "Mati selama sebuah mod menguncinya."
 
 msgctxt "UI_MENU_TURBO"
 msgid "Turbo"

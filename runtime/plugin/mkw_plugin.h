@@ -390,14 +390,14 @@ typedef struct MkwPluginApi {
     // the window's keys (F11) stay the runtime's. open NULL gives the menu back. With several plugins, the first
     // holder in load order gets the call. Any thread.
     void (*menu_redirect)(int (*open)(void *user), void *user);
-    // locked 1 (the plugin's player is online): the runtime ignores the hacks that can be used to cheat, whatever
+    // locked 1 (e.g. a session the plugin wants fair): the runtime ignores the hacks that can be used to cheat, whatever
     // mkw.ini or the environment says: turbo runs at speed 1 (F2 inert, "on" and "until" too), freeze keys are inert
     // (F3 / F4; a frozen game goes on), and the input script plays nothing (MKW_INPUT_SCRIPT, and so MKW_QUICK_RACE's
     // presses and MKW_CTL's). Its menu greys out Turbo, Turbo speed, Same randomness and Freeze keys with a note
     // (settings_rows: DISABLED, set refused). The other hacks are left as they are. Returns the MKW_HACK_* that are
     // on and apply at start only, so no lock can undo them this run: MKW_HACK_SEED (MKW_SEED: the game's generators
-    // were seeded from it) and MKW_HACK_LOGIC_HZ (MKW_LOGIC_HZ other than 60: online races step at that rate); the
-    // plugin refuses to go online then. The other bits are never returned. locked 0: as the settings say again;
+    // were seeded from it) and MKW_HACK_LOGIC_HZ (MKW_LOGIC_HZ other than 60: the game steps at that rate); the
+    // plugin can refuse its session then. The other bits are never returned. locked 0: as the settings say again;
     // returns 0. Any thread, as often as wanted (idempotent; the log says only what changed).
     int (*hacks_lock)(int locked);
 } MkwPluginApi;

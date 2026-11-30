@@ -40,7 +40,7 @@ int unlock_save(uint8_t *save, uint64_t size);  // the changes made; 0 for a sav
 void classic_seen(void *p, size_t n);      // ov_zstd.c: n bytes the host zstd decoder wrote (the archive, when it is)
 void classic_poll(void);                   // menu.cpp, each frame: a setting changed, the game's copies follow
 
-// ---- the lock (lock.c, plugin API 6 hacks_lock): a plugin says the player is online; turbo, freeze and the input
+// ---- the lock (lock.c, plugin API 6 hacks_lock): a plugin holds it; turbo, freeze and the input
 // script's playback are ignored while it holds. hacks_lock returns the MKW_HACK_* on since the start that no lock
 // takes back (the seed, the logic rate).
 int hacks_locked(void);
