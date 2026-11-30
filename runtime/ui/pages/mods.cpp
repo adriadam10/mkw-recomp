@@ -1,6 +1,6 @@
 // The native Mods page (pages.h pages::mods): mods_view.cpp's page over the runtime's own mods logic
 // (ui/launcher/mods.h: the scan of <game>/mods, MODS in mkw.ini, import.py and merge.py, the conflicts), exactly the
-// calls upstream's Mods page makes (ui/launcher/launcher.cpp page_mods), which stays as it is.
+// calls the classic Mods page makes (ui/launcher/launcher.cpp page_mods), which stays as it is.
 //
 // Options: a mod that registered a page "options" through mkw_ui.h opens it as the shell's page
 // "mod:<folder>/options" (shell_modpage.h); any other mod with a plugin gets the older page (mkw_plugin.h MkwPage,

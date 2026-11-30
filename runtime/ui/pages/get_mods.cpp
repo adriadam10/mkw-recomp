@@ -1,11 +1,11 @@
 // The native Get Mods page (pages.h pages::get_mods): get_mods_view.cpp's page over the runtime's own GameBanana logic:
-// tools/mod/gamebanana.py through get_mods_gb.cpp (the same script and cache as upstream's tab, ui/launcher/
+// tools/mod/gamebanana.py through get_mods_gb.cpp (the same script and cache as the classic tab, ui/launcher/
 // mods_browse.cpp, which stays as it is), and an install is the Mods page's own import (ui/launcher/mods.h mods_pick,
 // mods_import_start) of the file downloaded into <game>/mods/.downloads, so a mod comes in exactly as one imported by
 // hand. The pictures are decoded in get_mods_gb.cpp and handed to the shell's texture service.
 //
 // GameBanana's 1-Click (--gb-install URL, core/boot/main.c): shell_gb_install keeps the link's mod and file, and the
-// page, started by the shell, opens that mod's page and asks about that file. NSFW mods: MKW_GB_MATURE, as upstream's
+// page, started by the shell, opens that mod's page and asks about that file. NSFW mods: MKW_GB_MATURE, as the classic
 // tab (obfuscate: a rated mod's pictures are blurred; show: nothing is).
 #include <cstdio>
 #include <cstring>

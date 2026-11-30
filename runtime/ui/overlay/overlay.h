@@ -1,10 +1,10 @@
-// The native in-game overlay (overlay_host.cpp): with MKW_UI=native (shell.h shell_native, the default in this fork)
-// F1, Esc and the controller's menu shortcut show this instead of upstream's menu (ui/menu/menu.cpp layout_menu), in
+// The native in-game overlay (overlay_host.cpp): with MKW_UI=native (shell.h shell_native; classic is the default)
+// F1, Esc and the controller's menu shortcut show this instead of the classic menu (ui/menu/menu.cpp layout_menu), in
 // the look of the start screen (ui/kit): tabs Game, the mods' own (mkw_ui.h MKW_UI_TAB_OVERLAY), Settings and Mods,
 // and the mods' toasts over the picture while it is closed. When the game itself asks for text (nn::swkbd) it shows
 // the kit's number pad or keyboard, open or not (overlay_entry.h). With MKW_UI=classic nothing here draws.
 //
-// It is not a second menu beside upstream's: the open state, the game's idle pad while it is open and until every
+// It is not a second menu beside the classic one: the open state, the game's idle pad while it is open and until every
 // button is up after it closes (input.h input_menu), the Dear ImGui context, its Vulkan back end, the HDR composition
 // and the present path's calls are the menu's own (menu.h). These are the few calls the menu and the plugins' overlay
 // make into it; all but overlay_sdl_event on the present thread, under the present lock.
@@ -29,7 +29,7 @@ int overlay_wanted(void);
 void overlay_fonts(float scale);
 // menu_overlay_frame, between ImGui::NewFrame and ImGui::Render, where the menu is laid out. open: menu_is_open.
 // 1: the overlay drew what there is, the game's text entry (ui/menu/text_entry.h) included (the menu's layout and its
-// keypad are not called); 0: MKW_UI=classic, or the fonts could not be made (upstream's menu and keypad then).
+// keypad are not called); 0: MKW_UI=classic, or the fonts could not be made (the classic menu and keypad then).
 int overlay_frame(const MenuTarget *t, int open);
 // ui/menu/menu_sdl.cpp, the window thread: every event of the game's window, density the pixels per window unit. It
 // only looks (the menu and Dear ImGui get the event as before) and only while the menu is open or the game's text

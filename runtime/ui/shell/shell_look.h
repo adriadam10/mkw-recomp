@@ -26,7 +26,7 @@ struct MenuFonts {
 // Adds the kit's bakes at `scale` for the menu language to `atlas` (the host builds it and makes its texture): Nunito,
 // the Arabic or Devanagari glyphs those catalogs are written with, and for a Japanese, Korean, Chinese or Thai menu
 // the glyphs of that catalog from the system's font (Nunito has none; without that font those menus show boxes, as
-// upstream's). cjk false: without the system font (an atlas that did not fit a texture with it). max_bake_scale: the
+// the classic one's). cjk false: without the system font (an atlas that did not fit a texture with it). max_bake_scale: the
 // largest scale the bakes are made at (a larger picture draws them scaled up), 0 the kit's own 1.5. NULL when the
 // fonts cannot be made; free the set with kit::FreeFonts.
 kit::FontSet *AddMenuFonts(ImFontAtlas *atlas, float scale, bool cjk, MenuFonts *keep, float max_bake_scale = 0);

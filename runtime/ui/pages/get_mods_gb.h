@@ -2,7 +2,7 @@
 // at a time (a list, a mod's page, a download), its tab-separated lines read by a thread of ours and applied by
 // get_mods_parse.cpp, and the preview pictures: a second child process fetches them into the player's cache, and they
 // are decoded here and handed to the shell's texture service (shell_textures.h). Nothing here draws or knows the page.
-// Same script, same cache (<game>/mods/.gamebanana) and the same download folder (<game>/mods/.downloads) as upstream's
+// Same script, same cache (<game>/mods/.gamebanana) and the same download folder (<game>/mods/.downloads) as the classic
 // Get Mods tab (ui/launcher/mods_browse.cpp), which keeps its own copy of this logic in one file with its drawing.
 // Threads: every call is the UI thread's; the readers' threads only fill their results under a lock.
 #pragma once

@@ -1,4 +1,4 @@
-// The start screen's decisions that are not drawing (shell_launch.h). Each check is upstream's, from
+// The start screen's decisions that are not drawing (shell_launch.h). Each check is the classic start screen's, from
 // ui/launcher/launcher.cpp at 0.1.20 (page_main's Play, console_start, no_window, launcher_run, files_gone,
 // setup_from_other_version, last_run_fatal, start_screen_asked, setup_paths_finished), in one place and without its
 // window: read that file's comments for the issues behind them.

@@ -1,12 +1,12 @@
 // The native start screen's window (shell.h): an SDL3 window with SDL's renderer and Dear ImGui as the drawing layer
 // only (its SDL_Renderer back end; no ImGui window, widget or input), driving the kit (ui/kit) and the view
 // (shell_view.h) every frame. The window's set-up, its size, the Steam and Wayland cases and the GPU check are
-// upstream's (ui/launcher/launcher.cpp open_window, steam_keyboard, list_gpus at 0.1.20), the start's decisions and
+// the classic start screen's (ui/launcher/launcher.cpp open_window, steam_keyboard, list_gpus at 0.1.20), the start's decisions and
 // Play are shell_launch.cpp's.
 //
 // Test hook: MKW_LAUNCHER_SHOT=<frame>[:<page id>] saves that frame as MKW_LAUNCHER_SHOT_OUT (default launcher.png)
 // and quits, the page opened over the home ("settings/graphics", "mod:<folder>/options"...); the player's input is
-// ignored while it runs. MKW_BACKGROUND_WINDOW=1 as upstream's.
+// ignored while it runs. MKW_BACKGROUND_WINDOW=1 as in the classic one.
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -78,7 +78,7 @@ struct {
     char gpu_key[96] = "\x01";        // the GPU settings the report was made with ("\x01": not made yet)
 } H;
 
-// ---- the window (upstream's open_window)
+// ---- the window (the classic open_window)
 void SteamKeyboard() {
     const char *deck = getenv("SteamDeck"), *gamepad_ui = getenv("SteamGamepadUI"), *gs = getenv("GAMESCOPE_WAYLAND_DISPLAY");
     const char *why = deck && !strcmp(deck, "1") ? "SteamDeck=1" : gamepad_ui && !strcmp(gamepad_ui, "1") ? "SteamGamepadUI=1" : gs && *gs ? "a gamescope session" : nullptr;
@@ -141,7 +141,7 @@ bool OpenWindow() {
     return true;
 }
 
-// ---- the GPU check (upstream's list_gpus and gpu_bad)
+// ---- the GPU check (the classic list_gpus and gpu_bad)
 void GpuKey(char *out, size_t cap) {
     const char *i = cfg_get("MKW_GPU_INDEX"), *n = cfg_get("MKW_GPU_NAME");
     snprintf(out, cap, "%s|%s", i ? i : "", n ? n : "");
@@ -186,7 +186,7 @@ bool BuildFonts(float scale, bool cjk) {
     ui_bidi_install(); // Arabic lines in visual order
     H.ui->SetFonts(H.fonts);
     H.font_scale = scale;
-    // upstream's file browser (launcher_browse.h) is ImGui's own widgets: the start screen's classic look, at this size
+    // the classic file browser (launcher_browse.h) is ImGui's own widgets: the start screen's classic look, at this size
     launcher_look_style(ImGui::GetStyle());
     ImGui::GetStyle().ScaleAllSizes(scale);
     rt_log("launcher: fonts at %.2f for menu language %s, atlas %d x %d%s", scale, H.font_lang, io.Fonts->TexWidth, io.Fonts->TexHeight,
@@ -254,9 +254,9 @@ int shell_native(void) {
         fprintf(stderr, "mkw-recomp: MKW_UI=%s is neither native nor classic: mkw.ini's [ui] shell decides\n", env);
     }
     const char *shell = cfg_value("MKW_SHELL");
-    if (!strcmp(shell, "classic")) return 0;
-    if (strcmp(shell, "native")) fprintf(stderr, "mkw-recomp: shell = %s in mkw.ini is neither native nor classic: native\n", shell);
-    return 1;
+    if (!strcmp(shell, "native")) return 1;
+    if (strcmp(shell, "classic")) fprintf(stderr, "mkw-recomp: shell = %s in mkw.ini is neither native nor classic: classic\n", shell);
+    return 0;
 }
 
 void shell_hooks(void) {
@@ -313,7 +313,7 @@ int shell_run(void) {
     ImGuiIO &io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
-    // ImGui's own input for what is still ImGui widgets: upstream's file browser, which stands in where the system's
+    // ImGui's own input for what is still ImGui widgets: the classic file browser, which stands in where the system's
     // dialogs cannot open (launcher_browse.h: Steam's Gaming Mode), and a mod's classic Options page; the kit takes
     // its input from SDL itself
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
@@ -330,7 +330,7 @@ int shell_run(void) {
     View view(services);
     H.ui = &ui, H.view = &view;
 
-    // the page shown first: upstream's order (the files missing or gone, a 1-Click link's page when the game is
+    // the page shown first: the classic start screen's order (the files missing or gone, a 1-Click link's page when the game is
     // there, the setup run again after an update last and above both)
     const bool resetup = LaunchStartWork();
     const char *first = LaunchFirstPage();
@@ -356,7 +356,7 @@ int shell_run(void) {
             // the pointer comes in window units, the stage is laid out in pixels: on a scaled display (Wayland
             // 1.85x) it would land at 1/1.85 of its place
             SDL_ConvertEventToRenderCoordinates(H.ren, &e);
-            // ImGui's own input too: a mod's classic Options page (plugin.h mod_page_draw) and upstream's file
+            // ImGui's own input too: a mod's classic Options page (plugin.h mod_page_draw) and the classic file
             // browser are ImGui widgets inside this frame
             ImGui_ImplSDL3_ProcessEvent(&e);
             if (!browsing) input.Event(e);

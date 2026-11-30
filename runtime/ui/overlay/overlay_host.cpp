@@ -1,5 +1,5 @@
 // The native in-game overlay's host (overlay.h): what the menu's frame (ui/menu/menu.cpp) calls where it would lay
-// out upstream's menu. It owns nothing of the frame: the Dear ImGui context, its Vulkan back end, the HDR composition
+// out the classic menu. It owns nothing of the frame: the Dear ImGui context, its Vulkan back end, the HDR composition
 // and the open state with the game's idle pad are the menu's. Here: the kit's fonts in the menu's atlas, the theme
 // from the settings, the input as one kit::Input a frame (the keyboard, the mouse and a finger from the window's
 // events through the start screen's InputMap; the controller from the game's own input, by its layout), the view
@@ -96,7 +96,7 @@ bool Native() {
 void Close() {
     if (menu_is_open()) menu_toggle(); // the menu's own close: the game's pad stays idle until every button is up
 }
-void Quit() { gfx_window_request_close(); } // as upstream's "Quit game"
+void Quit() { gfx_window_request_close(); } // as the classic "Quit game"
 void ToStart() { gfx_window_request_to_start(); } // Close game: the same end, then the start screen again
 
 std::vector<overlay::ModLine> Mods() {
@@ -173,7 +173,7 @@ void Glyphs(kit::Ui &ui) {
     ui.SetPadFamily(family, layout == PAD_LAYOUT_NINTENDO ? kit::FaceLayout::EastAccepts : kit::FaceLayout::SouthAccepts);
 }
 
-// A mod's tab of upstream's menu (MkwPluginApi.settings_tab, drawn with Dear ImGui's own widgets inside the Settings
+// A mod's tab of the classic menu (MkwPluginApi.settings_tab, drawn with Dear ImGui's own widgets inside the Settings
 // page: pages/settings.cpp Embedded) in the theme's colours instead of the menu's dark ones, which do not read on a
 // light page. Returns how many colours to pop.
 int PushWidgetColours(const kit::Palette &p) {
@@ -253,7 +253,7 @@ void overlay_fonts(float scale) {
         H.fonts = shell::AddMenuFonts(atlas, scale, false, &H.keep, kMaxBake);
         built = H.fonts && atlas->Build();
     }
-    if (!built) { // (not seen: the menu's own font builds alone) the atlas as the menu left it, and upstream's menu
+    if (!built) { // (not seen: the menu's own font builds alone) the atlas as the menu left it, and the classic menu
         kit::FreeFonts(H.fonts);
         H.fonts = nullptr;
         menu_look_fonts(scale);
@@ -263,7 +263,7 @@ void overlay_fonts(float scale) {
     if (H.entry_ui) H.entry_ui->SetFonts(H.fonts);
     text_entry_native(H.fonts != nullptr); // with them the game's request for text has a keyboard (sdk/swkbd/swkbd_sdl.c)
     if (H.fonts) rt_log("overlay: fonts at %.2f for menu language %s, the menu's atlas is %d x %d", H.fonts->bake_scale, H.keep.lang, atlas->TexWidth, atlas->TexHeight);
-    else rt_log("overlay: its fonts could not be made: upstream's menu instead");
+    else rt_log("overlay: its fonts could not be made: the classic menu instead");
 }
 
 int overlay_frame(const MenuTarget *t, int open_now) {

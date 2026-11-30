@@ -1,4 +1,4 @@
-// The Get Mods page's network side (get_mods_gb.h). The job runner follows upstream's Get Mods tab
+// The Get Mods page's network side (get_mods_gb.h). The job runner follows the classic Get Mods tab
 // (ui/launcher/mods_browse.cpp: one gamebanana.py child process at a time, a thread reads its stdout lines, a second
 // process fetches the preview pictures), made a queue so that a card pressed while a list loads is not lost, and with
 // its results kept apart from any drawing.

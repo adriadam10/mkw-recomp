@@ -566,7 +566,7 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
         } else if (!over_.empty()) {
             Back();
         } else if (services_.close) {
-            services_.close(); // as B and Esc close upstream's menu
+            services_.close(); // as B and Esc close the classic menu
         }
     }
     if (focus_tile_ && tile_shown_) ui.SetFocus(kTile), focus_tile_ = false;

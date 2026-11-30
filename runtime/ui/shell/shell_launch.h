@@ -1,7 +1,7 @@
 // The start screen's decisions that are not drawing (shell_launch.cpp): what Play does before the game starts, and
-// what the start does before and after the window opens. One copy of what upstream's ui/launcher/launcher.cpp has
+// what the start does before and after the window opens. One copy of what the classic ui/launcher/launcher.cpp has
 // three times inline (its main page's Play, console_start's skip and the main loop's play-after-setup) with the same
-// checks in the same order; that file stays as upstream wrote it.
+// checks in the same order; that file stays as it was.
 #pragma once
 
 namespace shell {
@@ -14,7 +14,7 @@ enum class Play : unsigned char {
 
 // Once, first: the executable's folder, whether the previous run installed an update (its files are removed in the
 // background) and whether the game files were set up by another version. shot: a screenshot run
-// (MKW_LAUNCHER_SHOT): no start skipped, no update check, no last run, as upstream's.
+// (MKW_LAUNCHER_SHOT): no start skipped, no update check, no last run, as in the classic one.
 void LaunchInit(bool shot);
 const char *LaunchExeDir();
 bool LaunchTools();              // the setup's tools are beside the executable

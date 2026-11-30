@@ -1,13 +1,13 @@
 # runtime/ui/overlay
 
-The native UI's in-game overlay: with `MKW_UI=native` (the default in this fork) F1, Esc and the controller's menu
-shortcut show this instead of upstream's menu, in the look of the start screen ([ui/kit](../kit/README.md)). With
-`MKW_UI=classic` nothing here draws and upstream's menu ([ui/menu](../menu/README.md)) is as it was.
+The native UI's in-game overlay: with `MKW_UI=native` (opt-in: `classic` is the default) F1, Esc and the controller's menu
+shortcut show this instead of the classic menu, in the look of the start screen ([ui/kit](../kit/README.md)). With
+`MKW_UI=classic` nothing here draws and the classic menu ([ui/menu](../menu/README.md)) is as it was.
 
 It is drawn inside the menu's own frame: the open state, the game's idle pad while it is open and until every button
 is up after it closes (`input_menu`), the Dear ImGui context, its Vulkan back end and the HDR composition are
 `ui/menu/menu.cpp`'s, which calls in at four places (the fonts, "is there something to draw", the layout, the
-window's events) and draws upstream's menu when this one cannot (its fonts could not be made).
+window's events) and draws the classic menu when this one cannot (its fonts could not be made).
 
 Tabs, left to right (LB / RB, or the focus along the bar): **Game** (the game's picture, live, in a tile that goes
 back to it; Continue; Quit game, after a question: when a start screen started the game it offers Close game, which
@@ -15,7 +15,7 @@ ends the game and brings the start screen back, and Quit application, which ends
 button does; else Quit game alone), every tab a mod registered for the overlay (`mkw_ui.h`
 `MKW_UI_TAB_OVERLAY`: there while its registration is, so it comes and goes with the mod), **Settings** (the start
 screen's page, [ui/pages](../pages/README.md) `pages::settings`, with "after restart" under a setting the game reads at
-start, and the mods' own tabs of upstream's menu), **Mods** (what is installed, read only; a mod's Options page opens
+start, and the mods' own tabs of the classic menu), **Mods** (what is installed, read only; a mod's Options page opens
 over the list). A mod's tab and pages are drawn by the start screen's renderer of descriptors
 ([ui/shell](../shell/README.md) `shell_modpage`); one that says `MKW_UI_PRESENT_DRAWER` opens as the start screen's
 drawer over the tab (or the page over it), which gets no button while it is up, and Back closes it. The mods' toasts

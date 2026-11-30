@@ -843,8 +843,8 @@ static int run_launcher(int argc, char **argv) {
         exefs = portable_path(cfg_game_dir(), "MKW_EXEFS", "exefs", "main.npdm", pp_exefs, sizeof pp_exefs,
                               rt_default_exefs);
     if (exefs) launcher_set_exefs(exefs), shell_set_exefs(exefs);
-    // Which start screen: ours (ui/shell: MKW_UI=native, the default here) or upstream's (MKW_UI=classic, mkw.ini's
-    // [ui] shell), whose files stay as upstream wrote them.
+    // Which start screen: the classic one (MKW_UI=classic, the default, or mkw.ini's [ui] shell;
+    // ui/launcher, as it was) or the native one (ui/shell: MKW_UI=native).
     int native = shell_native();
     // Close game brought the player here (above; "wait": the process that started this one runs the game on Play).
     // Out of the environment at once: it is not for what this start screen starts (the update's new program, its own

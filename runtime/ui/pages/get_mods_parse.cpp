@@ -1,4 +1,4 @@
-// The reading of gamebanana.py's event lines (get_mods_parse.h). The same fields, in the same order, as upstream's
+// The reading of gamebanana.py's event lines (get_mods_parse.h). The same fields, in the same order, as the classic
 // Get Mods tab reads them (ui/launcher/mods_browse.cpp on_line), which stays as it is.
 #include "get_mods_parse.h"
 

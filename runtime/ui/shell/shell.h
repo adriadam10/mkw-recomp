@@ -1,9 +1,9 @@
-// The native start screen's shell: what core/boot/main.c starts instead of upstream's launcher_run(), and what the
+// The native start screen's shell: what core/boot/main.c starts instead of the classic launcher_run(), and what the
 // pages (ui/pages) may ask of it beyond pages.h's ShellCtx. The window, the page stack and the Play sequence are
 // behind it (shell_host.cpp, shell_view.cpp, shell_launch.cpp).
 //
-// Which start screen runs: MKW_UI=native|classic in the environment, else mkw.ini's [ui] shell (MKW_SHELL), native
-// by default in this fork. classic is upstream's start screen (ui/launcher/launcher.cpp), untouched.
+// Which start screen runs: MKW_UI=native|classic in the environment, else mkw.ini's [ui] shell (MKW_SHELL), classic
+// by default: the start screen as it was (ui/launcher/launcher.cpp), untouched.
 #pragma once
 
 #ifdef __cplusplus
@@ -11,7 +11,7 @@ extern "C" {
 #endif
 
 // ---- core/boot/main.c
-// 1: the native start screen; 0: upstream's. After cfg_init. A value that is neither warns and gives the default.
+// 1: the native start screen; 0: the classic one. After cfg_init. A value that is neither warns and gives the default.
 int shell_native(void);
 // Before ui_ext_launcher_start: what the mods' start may already ask of the start screen (their images, the
 // runtime's own words by key).

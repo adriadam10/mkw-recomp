@@ -4,7 +4,7 @@
 // the menu language, lists built from the machine, rows greyed by its rules, in its order), and a change is injected
 // into the same replay, so it does what the menu's row does (cfg_set, the Quality cascade, a library's download, a
 // binding's capture) and reaches mkw.ini through the menu's own delayed save (opt_save_tick). Nothing here names a
-// setting: a row upstream adds shows up with no change. The mods' tabs of the in-game menu (MkwPluginApi.settings_tab,
+// setting: a row added to the menu shows up with no change. The mods' tabs of the in-game menu (MkwPluginApi.settings_tab,
 // drawn through MkwPage with Dear ImGui; they exist in the game's process only) come after General, as in the menu.
 //
 // What the host has to do around the page, as the old start screen did (ui/launcher/launcher.cpp): settings_hdr_window
