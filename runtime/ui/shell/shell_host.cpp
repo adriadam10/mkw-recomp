@@ -73,6 +73,7 @@ struct {
     long shot_at = 0;                 // MKW_LAUNCHER_SHOT
     std::string shot_page;
     bool restart = false, relaunch = false;
+    bool from_game = false;           // shell_from_game
     VkGpuReport gpu;
     char gpu_key[96] = "\x01";        // the GPU settings the report was made with ("\x01": not made yet)
 } H;
@@ -266,6 +267,7 @@ void shell_hooks(void) {
 void shell_set_romfs(const char *romfs) { LaunchSetRomfs(romfs); }
 void shell_set_exefs(const char *exefs) { LaunchSetExefs(exefs); }
 void shell_start_page(const char *page_id) { H.start_page = page_id ? page_id : ""; }
+void shell_from_game(void) { H.from_game = true; }
 const char *shell_exe_dir(void) { return LaunchExeDir(); }
 int shell_has_tools(void) { return LaunchTools() ? 1 : 0; }
 void *shell_window(void) { return H.win; }
@@ -297,7 +299,8 @@ int shell_run(void) {
     ParseShot();
     LaunchInit(H.shot_at != 0);
     // (a mod's welcome step that Play waits for, mkw_ui.h MkwUiWelcome, is a page to show too: no start is skipped)
-    if (LaunchConsoleStart(!H.start_page.empty() || RequiredWelcome(nullptr))) return LAUNCHER_PLAY;
+    // (the player who closed the game to come back here gets the start screen too)
+    if (LaunchConsoleStart(H.from_game || !H.start_page.empty() || RequiredWelcome(nullptr))) return LAUNCHER_PLAY;
     if (!OpenWindow()) {
         if (LaunchWithoutWindow()) return LAUNCHER_PLAY;
         // the game would close with an error about its files or the graphics card, neither the reason

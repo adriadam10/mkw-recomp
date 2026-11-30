@@ -796,10 +796,11 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     float perf_box[4];
     perf_rect(t, scale, perf_box);
     plugins_overlay_draw((float)t->width, (float)t->height, scale, perf_box);
-    if (!overlay_frame(t, open) && open) layout_menu(t->width, t->height, scale);   // ui/overlay: 1: the native overlay drew
+    int native = overlay_frame(t, open);   // ui/overlay: 1: the native overlay drew, the game's text entry included
+    if (!native && open) layout_menu(t->width, t->height, scale);
     perf_draw(t, scale);
     menu_notice_draw((float)t->width, scale);
-    text_entry_draw((float)t->width, (float)t->height, scale);
+    if (!native) text_entry_draw((float)t->width, (float)t->height, scale);   // the classic keypad
     ImGui::Render();
     plugins_overlay_submit();   // the plugins' drawings, under every list of ours
     if (open) g_save_pending = opt_save_tick(0);

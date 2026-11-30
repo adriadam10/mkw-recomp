@@ -353,6 +353,9 @@ typedef enum {
     // the native in-game overlay (ui/overlay/overlay_view.cpp): its Game tab, the tile that goes back to the game and
     // the tile's mark, the line under the question before Quit game, and the note over the Mods tab's list
     UI_OVERLAY_GAME, UI_OVERLAY_BACK_TO_GAME, UI_OVERLAY_IN_GAME, UI_OVERLAY_QUIT_BODY, UI_OVERLAY_MODS_NOTE,
+    // the two answers of that question when a start screen started the game: the game alone ends and the start
+    // screen comes back, or everything ends
+    UI_OVERLAY_CLOSE_GAME, UI_OVERLAY_QUIT_APP,
     // an address a mod asked to open in the browser and the system could not (ui/shell/shell_feed.cpp): the card's
     // title over the address, and its button that puts the address on the clipboard
     UI_SHELL_URL_TITLE, UI_SHELL_URL_COPY,

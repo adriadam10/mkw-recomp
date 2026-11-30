@@ -1,5 +1,5 @@
-// The UI kit's own layers (kit.h), drawn by EndFrame over the page: the modal stack, the on-screen keyboard and the
-// toasts.
+// The UI kit's own layers (kit.h), drawn by EndFrame over the page: the modal stack, the on-screen keyboard (the
+// number pad when only digits are asked for) and the toasts.
 // Ported from MKWMP (github.com/anarqz/mkwmp, native/probe/src/ingame/page.cpp: ShowModal, DrawModal, the Kb*
 // functions, DrawKeyboard; toasts_exact.cpp: ToastCard, DrawToastsExact; commit 77bbef6; after the launcher's
 // Controls/ModalHost.xaml, OnScreenKeyboard.xaml and ToastHost.xaml), released under MIT in this repo by its author.
@@ -49,6 +49,17 @@ const std::vector<std::vector<KbKeyDef>> &KbRows() {
                 {KbKeyDef::Space, "", "", 4}, {KbKeyDef::Accept, "", "", 2}};
         return r;
     }();
+    return rows;
+}
+
+// The number pad's four rows, three columns wide: what a request for digits alone gets (Charset::Digits).
+const std::vector<std::vector<KbKeyDef>> &KeypadRows() {
+    static const std::vector<std::vector<KbKeyDef>> rows = {
+        {{KbKeyDef::Char, "1", "1", 1}, {KbKeyDef::Char, "2", "2", 1}, {KbKeyDef::Char, "3", "3", 1}},
+        {{KbKeyDef::Char, "4", "4", 1}, {KbKeyDef::Char, "5", "5", 1}, {KbKeyDef::Char, "6", "6", 1}},
+        {{KbKeyDef::Char, "7", "7", 1}, {KbKeyDef::Char, "8", "8", 1}, {KbKeyDef::Char, "9", "9", 1}},
+        {{KbKeyDef::Backspace, "", "", 1}, {KbKeyDef::Char, "0", "0", 1}, {KbKeyDef::Accept, "", "", 1}},
+    };
     return rows;
 }
 
@@ -376,11 +387,16 @@ void Ui::KbKey(const KeyPress &key) {
 
 // The sheet at the bottom of the stage (its top corners 30), sliding in 240 ms and out in 180 ms over the dimmed page:
 // the title line with the rule and the count, the text in its box with the caret, five rows of keys, its own hint bar.
+// For digits alone it is the number pad: the same sheet with four rows of three wide keys, and the field as wide as
+// they are.
 void Ui::DrawKeyboard() {
     if (!kb_.at) return;
     const Palette &p = theme.pal;
     const Motion &mo = theme.motion;
-    const float sheet = 28 + 24 * kLine + 8 + 88 + 16 + 5 * 90 + 10 + theme.m.hint_bar;
+    const bool keypad = kb_.spec.charset == Charset::Digits;
+    const auto &rows = keypad ? KeypadRows() : KbRows();
+    const float col = keypad ? 232.0f : 132.0f; // a key one column wide
+    const float sheet = 28 + 24 * kLine + 8 + 88 + 16 + static_cast<float>(rows.size()) * 90 + 10 + theme.m.hint_bar;
     const float tm = now_ > kb_.at ? static_cast<float>(now_ - kb_.at) : 0.0f;
     if (!kb_.open && tm >= mo.panel_out) {
         kb_.at = 0;
@@ -397,7 +413,7 @@ void Ui::DrawKeyboard() {
     const int vtx = Mark();
     RectFill(0, top, W(), H(), p.background, theme.m.radius_sheet, 1, ImDrawFlags_RoundCornersTop);
     const KeyboardSpec &k = kb_.spec;
-    const float cw = 1392, cx0 = (W() - cw) / 2, cx1 = cx0 + cw;
+    const float cw = keypad ? 3 * (col + 8) - 8 : 1392.0f, cx0 = (W() - cw) / 2, cx1 = cx0 + cw;
     float y = top + 28;
     // what is typed: its title (24 SemiBold), the rule in the middle, the count at the right (in the warning colour when full)
     const int count = static_cast<int>(Utf8Length(kb_.text));
@@ -408,30 +424,36 @@ void Ui::DrawKeyboard() {
     if (k.title.empty()) {
         TextFit(Weight::Regular, 24, cx0 + 6, y, p.text_muted, k.rule, cx1 - cx0 - 12 - ctw - 12);
     } else {
-        TextFit(Weight::SemiBold, 24, cx0 + 6, y, p.text_muted, k.title, cw / 2 - 6);
+        // alone on its line the title has all of it; with a rule, its half
+        TextFit(Weight::SemiBold, 24, cx0 + 6, y, p.text_muted, k.title, k.rule.empty() ? cw - 12 - ctw - 12 : cw / 2 - 6);
         Text(Weight::Regular, 24, (cx0 + cx1 - TextWidth(Weight::Regular, 24, k.rule)) / 2, y, p.text_muted, k.rule);
     }
     y += 24 * kLine + 8;
     // the text: 38 in a box 88 high (the surface, the accent 2.5, radius 12), the caret (3 x 46) after it
     RectFill(cx0, y, cx1, y + 88, p.surface, theme.m.radius_control);
     RectLine(cx0, y, cx1, y + 88, p.accent, theme.m.radius_control, theme.m.outline);
-    const float tw = std::min(cw - 52 - 7, TextWidth(Weight::Regular, 38, kb_.text));
-    TextFit(Weight::Regular, 38, cx0 + 26, y + 44 - 38 * kLine / 2, p.text, kb_.text, cw - 52 - 7);
+    std::string shown = kb_.text;
+    if (k.password) { // a dot for each character
+        shown.clear();
+        for (int i = 0; i < count; ++i) shown += "\xE2\x80\xA2";
+    }
+    const float tw = std::min(cw - 52 - 7, TextWidth(Weight::Regular, 38, shown));
+    TextFit(Weight::Regular, 38, cx0 + 26, y + 44 - 38 * kLine / 2, p.text, shown, cw - 52 - 7);
     RectFill(cx0 + 26 + tw + 4, y + 44 - 23, cx0 + 26 + tw + 7, y + 44 + 23, p.accent, 1.5f);
     y += 88 + 16;
-    // the keys: ten columns (132 a column, 8 between; each key with a margin of 4), centred
+    // the keys: ten columns (132 a column, 8 between; each key with a margin of 4), centred; the number pad's three
+    // columns are 232 each
     const bool plain = k.charset == Charset::Digits || k.charset == Charset::Code; // no Shift
     const bool key_caps = hands_ == Hands::Keyboard || hands_ == Hands::Mouse;
     enum { kNone, kType, kSpace, kBack, kShiftKey, kOk } did = kNone;
     std::string typed;
-    const auto &rows = KbRows();
     for (size_t ri = 0; ri < rows.size(); ++ri) {
         float row_w = 0;
-        for (const KbKeyDef &key : rows[ri]) row_w += static_cast<float>(key.span) * 132 + static_cast<float>(key.span - 1) * 8 + 8;
+        for (const KbKeyDef &key : rows[ri]) row_w += static_cast<float>(key.span) * col + static_cast<float>(key.span - 1) * 8 + 8;
         float x = (W() - row_w) / 2;
         for (size_t ci = 0; ci < rows[ri].size(); ++ci) {
             const KbKeyDef &key = rows[ri][ci];
-            const float w = static_cast<float>(key.span) * 132 + static_cast<float>(key.span - 1) * 8;
+            const float w = static_cast<float>(key.span) * col + static_cast<float>(key.span - 1) * 8;
             const float kx = x + 4, ky = y + 4;
             x += w + 8;
             // a code's keys: its letters in capitals, its digits as they are (not Shift's symbols)
@@ -478,7 +500,7 @@ void Ui::DrawKeyboard() {
                 SetAlpha(keep);
             }
             if (!open || !enabled) continue;
-            const bool first = ri == (k.charset == Charset::Digits ? 0u : 1u) && ci == 0; // the focus starts on 1, or on q
+            const bool first = ri == (keypad ? 0u : 1u) && ci == 0; // the focus starts on q, or on the number pad's 1
             if (!Stop(id, Rect{kx, ky, kx + w, ky + 82}, first ? kStopDefault : 0u).activated) continue;
             switch (key.kind) {
             case KbKeyDef::Char: did = kType, typed = label; break;

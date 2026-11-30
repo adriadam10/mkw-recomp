@@ -291,6 +291,14 @@ extern _Thread_local uint64_t plat_fault_ret;   // the word at the stack top: a 
 // Starts this program again with the same arguments and ends this process with the new one's exit code (Windows), or
 // replaces this process with it (Linux). Environment changes made before the call are passed on.
 _Noreturn void plat_reexec(void);
+// The same, for a caller that goes on after the new process: on Windows it waits for it and returns its exit code; on
+// Linux this process becomes it, as with plat_reexec, and nothing returns.
+int plat_run_again(void);
+// Before plat_reexec in a process that had the game running (Linux): the files it has open besides stdin, stdout and
+// stderr close when the new program replaces it, and the calling thread is on the processors the process started
+// with again (plat_process_affinity), so the start screen inherits no window, lock, socket or processor choice of
+// the game's. Nothing on Windows, where the new program is a process the game's has no part in.
+void plat_exec_fresh(void);
 
 // A crash in this executable's own code (an access violation, an illegal instruction, a division by zero, a stack
 // overflow) goes to fn, which reports it and must end the process. Faults in other modules (drivers) are left to their
@@ -396,6 +404,7 @@ int plat_file_lock(const char *path);
 typedef struct PlatAppend PlatAppend;
 PlatAppend *plat_append_open(const char *path);           // creates or truncates path; NULL on failure
 int plat_append_write(PlatAppend *f, const void *data, size_t n);   // 1 when all n bytes landed
+void plat_append_close(PlatAppend *f);                    // another process may open the file for writing again
 // Calls cb(name, ctx) for each file in dir whose name ends in ext (".in"); name has no directory part. cb returns 0 to
 // stop. Returns 0 when dir cannot be listed.
 int plat_file_list(const char *dir, const char *ext, int (*cb)(const char *name, void *ctx), void *ctx);

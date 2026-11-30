@@ -3,8 +3,10 @@
 // and the open state with the game's idle pad are the menu's. Here: the kit's fonts in the menu's atlas, the theme
 // from the settings, the input as one kit::Input a frame (the keyboard, the mouse and a finger from the window's
 // events through the start screen's InputMap; the controller from the game's own input, by its layout), the view
-// (overlay_view.h) drawn on the context's background list, under the performance overlay, the notices and the number
-// pad, and the mods' toasts drawn whether the overlay is open or not.
+// (overlay_view.h) drawn on the context's background list, under the performance overlay and the notices, the mods'
+// toasts drawn whether the overlay is open or not, and the game's own text entry (overlay_entry.h): when the game asks
+// for text (nn::swkbd, waiting in ui/menu/text_entry.h) the kit's number pad or keyboard goes up over everything
+// here, the overlay open or not, with all of the input, and its answer wakes the game's thread.
 //
 // Threads: everything on the present thread under the present lock, but overlay_sdl_event (the window thread), which
 // only hands the event to the InputMap under a lock of its own.
@@ -21,6 +23,7 @@
 #include "imgui.h"
 #include "kit.h"
 #include "overlay.h"
+#include "overlay_entry.h"
 #include "overlay_view.h"
 #include "pages_env.h"
 #include "pages_layout.h"
@@ -32,6 +35,7 @@
 #include "shell_modpage.h"
 #include "ui/launcher/mods.h"
 #include "ui/menu/menu_look.h"
+#include "ui/menu/text_entry.h"
 
 extern "C" {
 #include "cfg.h"
@@ -43,6 +47,7 @@ extern "C" {
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 extern const char rt_port_version[];
 int rt_game_version(void);
+int rt_from_start_screen(void); // core/boot/main.c: a start screen started this game (Close game goes back to it)
 }
 
 namespace {
@@ -61,6 +66,11 @@ struct Host {
     kit::FontSet *fonts = nullptr;
     shell::MenuFonts keep;
     std::unique_ptr<kit::Ui> ui, toasts;  // the overlay's own, and the toasts' (it outlives every opening)
+    std::unique_ptr<kit::Ui> entry_ui;    // the game's text entry's: only the kit's keyboard is drawn with it
+    overlay::Entry entry;
+    bool entry_up = false;                // a request of the game was waiting at the last frame
+    unsigned entry_serial = 0;            // ... this one
+    bool entry_showing = false;           // its sheet was on screen then (it slides away after the answer)
     std::unique_ptr<overlay::View> view;
     std::mutex input_lock;
     std::unique_ptr<shell::InputMap> input; // under input_lock
@@ -71,7 +81,7 @@ struct Host {
     shell::ToastFeed feed;                // the registry's toasts as the toasts' cards
     shell::AskFeed questions;             // the registry's questions as the overlay's modal
     bool toast_grab = false;              // the pointer went down on a toast's card: its press is the toasts'
-    unsigned theme_seen = ~0u, toast_theme_seen = ~0u;
+    unsigned theme_seen = ~0u, toast_theme_seen = ~0u, entry_theme_seen = ~0u;
     const char *text_lang = nullptr;      // the menu language the words were taken in
     float scale = 1;                      // pixels per stage unit at the last frame
 } H;
@@ -87,6 +97,7 @@ void Close() {
     if (menu_is_open()) menu_toggle(); // the menu's own close: the game's pad stays idle until every button is up
 }
 void Quit() { gfx_window_request_close(); } // as upstream's "Quit game"
+void ToStart() { gfx_window_request_to_start(); } // Close game: the same end, then the start screen again
 
 std::vector<overlay::ModLine> Mods() {
     std::vector<overlay::ModLine> out;
@@ -130,6 +141,8 @@ void Words() {
     t.resume = menu_text(UI_MENU_CONTINUE);
     t.quit = menu_text(UI_MENU_QUIT);
     t.quit_body = menu_text(UI_OVERLAY_QUIT_BODY);
+    t.close_game = menu_text(UI_OVERLAY_CLOSE_GAME);
+    t.quit_app = menu_text(UI_OVERLAY_QUIT_APP);
     t.mods_note = menu_text(UI_OVERLAY_MODS_NOTE);
     t.mods_none = menu_text(UI_MODS_FILTER_NONE);
     t.on = menu_text(UI_MENU_ON);
@@ -148,7 +161,7 @@ void FreshUi() {
 
 // The controller the glyphs are drawn for: the game's own (input.c), by what its face buttons say and the layout in
 // effect (MKW_PAD_LAYOUT: with "nintendo" the east button is A and accepts).
-void Glyphs() {
+void Glyphs(kit::Ui &ui) {
     const int layout = input_pad_layout();
     kit::PadFamily family = kit::PadFamily::Generic;
     switch (input_pad_label(PAD_EAST)) {
@@ -157,7 +170,7 @@ void Glyphs() {
     case PAD_LABEL_B: family = kit::PadFamily::Xbox; break;
     default: break;
     }
-    H.ui->SetPadFamily(family, layout == PAD_LAYOUT_NINTENDO ? kit::FaceLayout::EastAccepts : kit::FaceLayout::SouthAccepts);
+    ui.SetPadFamily(family, layout == PAD_LAYOUT_NINTENDO ? kit::FaceLayout::EastAccepts : kit::FaceLayout::SouthAccepts);
 }
 
 // A mod's tab of upstream's menu (MkwPluginApi.settings_tab, drawn with Dear ImGui's own widgets inside the Settings
@@ -181,14 +194,16 @@ int PushWidgetColours(const kit::Palette &p) {
 }
 
 // ---- the input
-kit::Input TakeInput(bool open, bool opened) {
+// active: the overlay is open or the game's text entry is up (else nothing is pressed: the way back and the toasts);
+// opened: it became so with this frame; typing: a keyboard of the kit is up, so keys are typed and are not buttons.
+kit::Input TakeInput(bool active, bool opened, bool typing) {
     kit::Input in;
     in.now_ms = SDL_GetTicks();
-    if (!open) return in; // the way back and the toasts: nothing is pressed
+    if (!active) return in;
     {
         std::lock_guard<std::mutex> lock(H.input_lock);
         if (opened || !H.input) H.input.reset(new shell::InputMap(false)); // nothing of before the opening
-        in = H.input->Take(H.ui->KeyboardOpen());
+        in = H.input->Take(typing);
     }
     uint64_t b = 0;
     int32_t sticks[4] = {0, 0, 0, 0};
@@ -221,7 +236,7 @@ int overlay_wanted(void) {
     if (!Native()) return 0;
     if (!H.warm) return H.warm = true, 1; // once: the context, the back end and the fonts before a race needs them
     if (!H.fonts) return 0;
-    return H.open_seen || H.showing || H.cards || H.feed.Showing() || ui_reg_version() != H.feed.Seen();
+    return H.open_seen || H.showing || H.entry_showing || H.cards || H.feed.Showing() || ui_reg_version() != H.feed.Seen();
 }
 
 void overlay_fonts(float scale) {
@@ -245,6 +260,8 @@ void overlay_fonts(float scale) {
     }
     if (H.ui) H.ui->SetFonts(H.fonts);
     if (H.toasts) H.toasts->SetFonts(H.fonts);
+    if (H.entry_ui) H.entry_ui->SetFonts(H.fonts);
+    text_entry_native(H.fonts != nullptr); // with them the game's request for text has a keyboard (sdk/swkbd/swkbd_sdl.c)
     if (H.fonts) rt_log("overlay: fonts at %.2f for menu language %s, the menu's atlas is %d x %d", H.fonts->bake_scale, H.keep.lang, atlas->TexWidth, atlas->TexHeight);
     else rt_log("overlay: its fonts could not be made: upstream's menu instead");
 }
@@ -256,23 +273,38 @@ int overlay_frame(const MenuTarget *t, int open_now) {
         overlay::Services services;
         services.close = Close, services.quit = Quit, services.mods = Mods, services.status = Status, services.profile = Profile;
         services.texture = Texture;
+        if (rt_from_start_screen()) services.to_start = ToStart; // else there is no start screen to go back to
         H.view.reset(new overlay::View(services));
         pages::settings_in_game(true);
         FreshUi();
         H.toasts.reset(new kit::Ui);
         H.toasts->SetFonts(H.fonts);
+        H.entry_ui.reset(new kit::Ui);
+        H.entry_ui->SetFonts(H.fonts);
     }
+    // The game asks for text (ui/menu/text_entry.h; its thread waits there): the entry is modal, as the console's
+    // keyboard applet, so it gets all of this frame's input and the overlay under it and the toasts none.
+    static TextEntryAsk asked; // (the present thread's alone; too large for a frame of its stack to be worth it)
+    const bool entry = text_entry_pending(&asked) != 0;
+    const bool entry_new = entry && (!H.entry_up || asked.serial != H.entry_serial);
     const bool opened = open && !H.open_seen;
     const float w = static_cast<float>(t->width), h = static_cast<float>(t->height);
     ImDrawList *dl = ImGui::GetBackgroundDrawList();
-    kit::Input in = TakeInput(open, opened);
+    kit::Input in = TakeInput(open || entry, opened || entry_new, entry || H.ui->KeyboardOpen());
     const uint64_t now = in.now_ms;
+    kit::Input entry_in;
+    entry_in.now_ms = now;
+    if (entry) {
+        entry_in = in;
+        in = kit::Input();
+        in.now_ms = now, in.pad_present = entry_in.pad_present;
+    }
     // The toasts are a kit::Ui of their own, over the overlay: while it is open a press on a card that can be pressed
     // (mkw_ui.h MkwUiToast) and the button the card names are the toasts', not the page's under them. Closed, the
     // input is the game's and a toast is only shown.
     kit::Input toast_in;
     toast_in.now_ms = now;
-    if (open) {
+    if (open && !entry) {
         toast_in.pad_present = in.pad_present, toast_in.from_keyboard = in.from_keyboard;
         toast_in.pointer_valid = in.pointer_valid, toast_in.pointer_x = in.pointer_x, toast_in.pointer_y = in.pointer_y;
         toast_in.pointer_touch = in.pointer_touch;
@@ -294,7 +326,7 @@ int overlay_frame(const MenuTarget *t, int open_now) {
     if (open || H.showing) {
         shell::ReadTheme(*H.ui, &H.theme_seen);
         Words();
-        Glyphs();
+        Glyphs(*H.ui);
         H.scale = kit::FitStage(w, h, H.ui->theme.m).scale;
         overlay::Picture pic;
         uint32_t pw = 0, ph = 0;
@@ -314,6 +346,32 @@ int overlay_frame(const MenuTarget *t, int open_now) {
         if (!open) H.questions.Reset(); // (the view closed its card: asked again at the next opening)
         if (!showing) FreshUi(); // the way back is over: the next opening starts clean
     }
+
+    // the game's text entry: the kit's number pad or keyboard on a kit::Ui of its own, over the game or the overlay,
+    // and for the 180 ms its sheet takes to slide away after the answer
+    if (entry || H.entry_showing) {
+        kit::Ui &ui = *H.entry_ui;
+        shell::ReadTheme(ui, &H.entry_theme_seen);
+        ui.strings.ok = menu_text(UI_KEYPAD_OK);
+        ui.strings.cancel = menu_text(UI_LAUNCH_CANCEL);
+        ui.strings.back = menu_text(UI_LAUNCH_BACK);
+        ui.strings.backspace = menu_text(UI_KEYPAD_DELETE);
+        Glyphs(ui);
+        ui.BeginFrame(dl, w, h, entry_in);
+        overlay::EntryAsk ask;
+        if (entry) {
+            ask.serial = asked.serial;
+            ask.digits = asked.kind == TEXT_ENTRY_DIGITS;
+            ask.password = asked.password != 0;
+            ask.min_length = asked.min_len, ask.max_length = asked.max_len;
+            ask.title = asked.prompt, ask.text = asked.text;
+        }
+        const overlay::EntryAnswer answer = H.entry.Frame(ui, entry ? &ask : nullptr);
+        ui.EndFrame();
+        if (answer.done) text_entry_answer(answer.serial, answer.confirmed, answer.text.c_str());
+    }
+    H.entry_showing = H.entry_ui->KeyboardShown();
+    H.entry_up = entry, H.entry_serial = asked.serial;
 
     // the mods' toasts, at the top right over the game or over the overlay
     shell::ReadTheme(*H.toasts, &H.toast_theme_seen);
@@ -342,7 +400,7 @@ int overlay_frame(const MenuTarget *t, int open_now) {
 }
 
 void overlay_sdl_event(const union SDL_Event *given, float density) {
-    if (H.native.load(std::memory_order_relaxed) != 1 || !menu_is_open()) return;
+    if (H.native.load(std::memory_order_relaxed) != 1 || (!menu_is_open() && !text_entry_up())) return;
     SDL_Event e = *given;
     switch (e.type) {
     case SDL_EVENT_KEY_DOWN:

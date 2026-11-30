@@ -236,11 +236,14 @@ struct ModalResult {
     int index = -1;
 };
 
+// What the on-screen keyboard is asked for. Charset::Digits opens the number pad instead of the letters: three
+// columns, 1 to 9, then Backspace, 0 and OK, under the same title, field and hint bar.
 struct KeyboardSpec {
     std::string owner; // who asked: PollKeyboard(owner) gets the answer
     std::string title, rule, text;
     Charset charset = Charset::Any;
     int max_length = 32, min_length = 0;
+    bool password = false; // the field shows a dot per character
 };
 struct KeyboardResult {
     enum State : uint8_t { None, Open, Accepted, Cancelled } state = None;
@@ -389,10 +392,11 @@ class Ui {
     // Open while it is up; once, what closed it; then None.
     ModalResult PollModal(const std::string &id);
 
-    // ---- the on-screen keyboard (one at a time, above the modals)
+    // ---- the on-screen keyboard (one at a time, above the modals); the number pad for Charset::Digits
     void OpenKeyboard(const KeyboardSpec &k);
     void CloseKeyboard();
     bool KeyboardOpen() const { return kb_.open; }
+    bool KeyboardShown() const { return kb_.at != 0; } // open, or its sheet still sliding away
     KeyboardResult PollKeyboard(const std::string &owner);
 
     // ---- toasts (drawn in EndFrame at the top right; Add is safe from any thread)

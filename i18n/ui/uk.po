@@ -3955,6 +3955,16 @@ msgctxt "UI_OVERLAY_MODS_NOTE"
 msgid "Mods are turned on and off on the start screen."
 msgstr ""
 
+#. The in-game overlay's question "Quit game": the button that ends the game only, the start screen comes back
+msgctxt "UI_OVERLAY_CLOSE_GAME"
+msgid "Close game"
+msgstr "Закрити гру"
+
+#. The same question: the button that ends everything, the game and the start screen (the whole program)
+msgctxt "UI_OVERLAY_QUIT_APP"
+msgid "Quit application"
+msgstr "Вийти з програми"
+
 #. A card over the page when a mod's link could not be opened in the browser: its title, over the address
 msgctxt "UI_SHELL_URL_TITLE"
 msgid "Open this address in a browser"

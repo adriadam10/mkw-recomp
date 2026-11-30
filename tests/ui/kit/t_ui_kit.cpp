@@ -1,6 +1,6 @@
 // Test of the UI kit (runtime/ui/kit) with no window, GPU or back end:
 //   1. checks of its logic on a headless ImGui context: the theme's contrast rule, the stage fit, wrap and trim, the
-//      toast timing, the focus, navigation, pointer, modal and keyboard behaviour driven through kit::Input with
+//      toast timing, the focus, navigation, pointer, modal, keyboard and number pad behaviour driven through kit::Input with
 //      an injected clock, and the controllers' families, layouts and glyphs (kit_pads.h);
 //   2. every page of the kit's gallery (kit_gallery.h) rasterised on the CPU (tests/ui/harness) at 960 x 540 and
 //      compared with its golden PNG, some of them in the dark theme too.
@@ -272,6 +272,86 @@ static void test_keyboard() {
     CHECK(!b.ui.KeyboardOpen() && b.g.name == "Player OnA_q");
 }
 
+// Digits alone open the number pad: 1 to 9, then Backspace, 0 and OK, worked with a controller, the keys and the pointer.
+static void test_keypad() {
+    Bench b;
+    b.Open("keypad"); // "1234" of four to six digits
+    CHECK(b.ui.KeyboardOpen() && b.ui.KeyboardShown());
+    CHECK(b.ui.Focus() == "kb:0:0"); // on 1
+    b.Press(Pad::Accept);
+    CHECK(b.ui.PollKeyboard("gallery.keypad").text == "12341");
+    b.Press(Pad::Right);
+    CHECK(b.ui.Focus() == "kb:0:1");
+    for (int i = 0; i < 3; ++i) b.Press(Pad::Down);
+    CHECK(b.ui.Focus() == "kb:3:1"); // 0, under 8
+    b.Press(Pad::Left);
+    CHECK(b.ui.Focus() == "kb:3:0"); // Backspace
+    b.Press(Pad::Accept);
+    CHECK(b.ui.PollKeyboard("gallery.keypad").text == "1234");
+    b.Press(Pad::Down); // four rows and no more
+    CHECK(b.ui.Focus() == "kb:3:0");
+    // a physical keyboard: digits of the row and of its own number pad are typed, letters are not, and no more than six
+    Input in;
+    in.keys.push_back({36, false}); // 7
+    in.keys.push_back({4, false});  // a
+    in.keys.push_back({98, false}); // keypad 0
+    in.keys.push_back({38, false}); // 9: the seventh
+    b.Frame(in);
+    b.Frame();
+    CHECK(b.ui.PollKeyboard("gallery.keypad").text == "123470" && b.ui.hands() == Hands::Keyboard);
+    in = Input();
+    in.keys.push_back({42, false}); // Backspace
+    b.Frame(in);
+    b.Frame();
+    CHECK(b.ui.PollKeyboard("gallery.keypad").text == "12347");
+    // the pointer: the keys are 232 x 82 in columns of 240 and rows of 90, centred over the hint bar
+    const float keys_y = 1080 - b.ui.theme.m.hint_bar - 10 - 4 * 90, keys_x = (1920 - 3 * 240) / 2.0f;
+    const auto key_x = [&](int c) { return keys_x + static_cast<float>(c) * 240 + 120; };
+    const auto key_y = [&](int r) { return keys_y + static_cast<float>(r) * 90 + 45; };
+    b.Tap(key_x(1), key_y(1)); // 5
+    CHECK(b.ui.PollKeyboard("gallery.keypad").text == "123475" && b.ui.Focus() == "kb:1:1");
+    b.Tap(key_x(2), key_y(0)); // 3: full
+    CHECK(b.ui.PollKeyboard("gallery.keypad").text == "123475");
+    b.Tap(key_x(2), key_y(3)); // OK
+    CHECK(!b.ui.KeyboardOpen());
+    KeyboardResult r = b.ui.PollKeyboard("gallery.keypad");
+    CHECK(r.state == KeyboardResult::Accepted && r.text == "123475");
+    for (int i = 0; i < 4; ++i) b.Frame(); // the sheet slides away
+    CHECK(!b.ui.KeyboardShown());
+
+    // again, empty: X deletes nothing, Enter needs its digits, Esc cancels; a password shows no digit (same keys)
+    KeyboardSpec k;
+    k.owner = "pin";
+    k.charset = Charset::Digits;
+    k.max_length = 4, k.min_length = 1;
+    k.password = true;
+    b.ui.OpenKeyboard(k);
+    b.Frame();
+    b.Frame();
+    CHECK(b.ui.Focus() == "kb:0:0");
+    b.Press(Pad::X);
+    in = Input();
+    in.keys.push_back({40, false}); // Enter: nothing typed yet
+    b.Frame(in);
+    CHECK(b.ui.KeyboardOpen());
+    b.Press(Pad::Accept); // 1
+    in = Input();
+    in.keys.push_back({88, false}); // keypad Enter
+    b.Frame(in);
+    r = b.ui.PollKeyboard("pin");
+    CHECK(r.state == KeyboardResult::Accepted && r.text == "1");
+    b.ui.OpenKeyboard(k);
+    b.Frame();
+    in = Input();
+    in.keys.push_back({41, false}); // Esc
+    b.Frame(in);
+    CHECK(b.ui.PollKeyboard("pin").state == KeyboardResult::Cancelled && !b.ui.KeyboardOpen());
+    b.ui.OpenKeyboard(k);
+    b.Frame();
+    b.Press(Pad::Back); // B cancels too
+    CHECK(b.ui.PollKeyboard("pin").state == KeyboardResult::Cancelled);
+}
+
 static void test_pointer() {
     Bench b;
     b.Open("rows");
@@ -487,6 +567,7 @@ int main(int argc, char **argv) {
     test_text();
     test_rows();
     test_keyboard();
+    test_keypad();
     test_pointer();
     test_groups();
     test_modal();

@@ -8,8 +8,10 @@
 //      Back taken by it, the Mods tab and a mod's Options page over it, and a fake mod in the registry: its tab coming
 //      and going while the overlay is open, its build answered as in the start screen but for the game's host, a page
 //      it asks to open, a tab that names a page;
-//   3. golden pictures at 960 x 540: the Game tab (light and dark), the mod's tab, the Mods tab, and the picture half
-//      way into its tile.
+//   3. the game's own text entry (overlay_entry.h): a request for a code answered on the kit's number pad with the
+//      controller and the keys, one cancelled, one withdrawn, and a request for text on the kit's keyboard;
+//   4. golden pictures at 960 x 540: the Game tab (light and dark), the mod's tab, the Mods tab, the picture half
+//      way into its tile, and the text entry's number pad and keyboard over the game.
 // Usage: t_ui_overlay GOLDEN_DIR OUT_DIR     (UPDATE_GOLDEN=1 rewrites the goldens)
 #include <cmath>
 #include <cstdarg>
@@ -23,6 +25,7 @@
 
 #include "kit.h"
 #include "overlay_anim.h"
+#include "overlay_entry.h"
 #include "overlay_view.h"
 #include "pages.h"
 #include "registry.h"
@@ -49,7 +52,7 @@ static bool Near(const Rect &a, const Rect &b, float eps = 0.01f) { return Near(
 
 // ---------------------------------------------------------------- the runtime around the view
 static struct World {
-    int closes = 0, quits = 0, mods_asked = 0;
+    int closes = 0, quits = 0, to_starts = 0, mods_asked = 0;
     bool settings_held = false; // settings_modal()
     std::string status;
     // what the stub Settings page saw
@@ -103,6 +106,8 @@ void settings(Ui &ui, const ShellCtx &ctx, PageRect r) {
 
 static void CloseStub() { W.closes++; }
 static void QuitStub() { W.quits++; }
+static void ToStartStub() { W.to_starts++; }
+static bool g_from_start = false; // the next view's game was started by a start screen (Services.to_start)
 static std::vector<overlay::ModLine> ModsStub() {
     W.mods_asked++;
     return {{"fake", "Fake Mod", true}, {"quiet", "A Mod Without Options", true}, {"asleep", "", false}};
@@ -116,6 +121,7 @@ static ImTextureID TextureStub(uint32_t handle) {
 static overlay::Services Stubs() {
     overlay::Services s;
     s.close = CloseStub, s.quit = QuitStub, s.mods = ModsStub, s.status = StatusStub, s.profile = ProfileStub, s.texture = TextureStub;
+    if (g_from_start) s.to_start = ToStartStub;
     return s;
 }
 
@@ -411,6 +417,34 @@ static void test_open_close() {
     CHECK(r.view->Shown() == "game" && r.ui.Focus() == "ov.game.back");
 }
 
+// A game the start screen started: the question before Quit game has two answers, Close game (back to the start
+// screen) over Quit application (everything ends), and Cancel under them.
+static void test_close_game() {
+    g_from_start = true;
+    Bench b;
+    g_from_start = false;
+    b.Open();
+    const auto ask = [&] {
+        b.ui.SetFocus("ov.game.quit");
+        b.Frame();
+        b.Press(Pad::Accept);
+        CHECK(b.ui.ModalOpen("ov.quit"));
+    };
+    ask();
+    b.Press(Pad::Back); // Cancel: neither
+    CHECK(!b.ui.AnyModal() && W.quits == 0 && W.to_starts == 0);
+    ask();
+    b.Press(Pad::Up); // from Cancel: Quit application, the lower of the two
+    b.Press(Pad::Accept);
+    CHECK(W.quits == 1 && W.to_starts == 0 && !b.ui.AnyModal());
+    ask();
+    b.Press(Pad::Up);
+    b.Press(Pad::Up); // Close game, over it
+    b.Press(Pad::Accept);
+    CHECK(W.quits == 1 && W.to_starts == 1 && !b.ui.AnyModal());
+    CHECK(W.closes == 0); // neither answer is the menu's own close
+}
+
 static void test_tabs() {
     Bench b;
     b.Open();
@@ -609,7 +643,143 @@ static void test_extras() {
     ModOff();
 }
 
+// ---------------------------------------------------------------- the game's text entry
+static void test_entry() {
+    Bench b; // its context and fonts; the entry has a kit::Ui of its own, as in the host
+    Ui ui;
+    ui.SetFonts(b.fonts);
+    overlay::Entry entry;
+    uint64_t now = 5000;
+    const auto frame = [&](const overlay::EntryAsk *ask, Input in = Input()) {
+        ImGui::SetCurrentContext(b.ctx);
+        now += 100;
+        in.now_ms = now;
+        in.pad_present = true;
+        ImGui::NewFrame();
+        ui.BeginFrame(ImGui::GetBackgroundDrawList(), 1920, 1080, in);
+        const overlay::EntryAnswer a = entry.Frame(ui, ask);
+        ui.EndFrame();
+        ImGui::Render();
+        return a;
+    };
+    const auto press = [&](const overlay::EntryAsk *ask, Pad button) {
+        Input in;
+        in.pressed = Bit(button);
+        return frame(ask, in);
+    };
+    const auto key = [&](const overlay::EntryAsk *ask, uint32_t hid) {
+        Input in;
+        in.keys.push_back({hid, false});
+        return frame(ask, in);
+    };
+
+    // a room's code, six digits and no fewer: the number pad, the focus on 1
+    overlay::EntryAsk code;
+    code.serial = 1, code.digits = true, code.min_length = code.max_length = 6;
+    code.title = "Insira ID do grupo";
+    CHECK(!frame(nullptr).done && !ui.KeyboardShown()); // nothing asked: nothing drawn
+    CHECK(!frame(&code).done && entry.Up() && ui.KeyboardOpen());
+    frame(&code);
+    CHECK(ui.Focus() == "kb:0:0");
+    for (int i = 0; i < 3; ++i) CHECK(!press(&code, Pad::Accept).done); // 1 1 1
+    CHECK(!press(&code, Pad::Start).done && ui.KeyboardOpen());         // three of six: OK waits
+    CHECK(!key(&code, 4).done);                                         // a letter: not typed
+    for (uint32_t hid : {33u, 34u, 35u}) CHECK(!key(&code, hid).done);  // 4 5 6 on a physical keyboard
+    CHECK(!key(&code, 36).done);                                        // a seventh: not typed
+    overlay::EntryAnswer a = press(&code, Pad::Start);
+    CHECK(a.done && a.confirmed && a.serial == 1 && a.text == "111456");
+    CHECK(!entry.Up() && !ui.KeyboardOpen() && ui.KeyboardShown()); // answered: the sheet slides away
+    for (int i = 0; i < 4; ++i) CHECK(!frame(nullptr).done);
+    CHECK(!ui.KeyboardShown());
+
+    // cancelled with B, and with Esc
+    code.serial = 2;
+    frame(&code);
+    frame(&code);
+    press(&code, Pad::Accept);
+    a = press(&code, Pad::Back);
+    CHECK(a.done && !a.confirmed && a.serial == 2 && a.text.empty() && !ui.KeyboardOpen());
+    code.serial = 3;
+    frame(&code);
+    a = key(&code, 41);
+    CHECK(a.done && !a.confirmed && a.serial == 3);
+
+    // the request is withdrawn (the game's thread gave up): the pad goes, nothing is answered
+    code.serial = 4;
+    frame(&code);
+    CHECK(ui.KeyboardOpen());
+    a = frame(nullptr);
+    CHECK(!a.done && !ui.KeyboardOpen() && !entry.Up());
+
+    // any other text: the keyboard, from the starting text; a new request takes the place of one still up
+    code.serial = 5;
+    frame(&code);
+    overlay::EntryAsk name;
+    name.serial = 6, name.digits = false, name.max_length = 10;
+    name.title = "Name", name.text = "Mario";
+    CHECK(!frame(&name).done && ui.KeyboardOpen());
+    frame(&name);
+    CHECK(ui.Focus() == "kb:1:0"); // q
+    CHECK(!press(&name, Pad::Accept).done);
+    a = key(&name, 40); // Enter
+    CHECK(a.done && a.confirmed && a.serial == 6 && a.text == "Marioq");
+}
+
 // ---------------------------------------------------------------- the pictures
+// The text entry over the game: its sheet has arrived by the frame that is rasterised.
+struct EntryShot {
+    Ui ui;
+    overlay::Entry entry;
+    overlay::EntryAsk ask;
+    FontSet *fonts = nullptr;
+    int w = 960, h = 540;
+    uint64_t now = 1000;
+    bool started = false;
+};
+
+static void entry_setup(void *user) {
+    EntryShot &s = *static_cast<EntryShot *>(user);
+    FontSpec spec;
+    spec.scale = static_cast<float>(s.h) / 1080.0f;
+    spec.atlas = ImGui::GetIO().Fonts; // the harness builds it
+    s.fonts = BuildFonts(spec);
+    s.ui.SetFonts(s.fonts);
+}
+
+static void entry_frame(EntryShot &s, ImDrawList *dl) {
+    Input in;
+    in.now_ms = s.now;
+    in.pad_present = true;
+    s.ui.BeginFrame(dl, static_cast<float>(s.w), static_cast<float>(s.h), in);
+    s.entry.Frame(s.ui, &s.ask);
+    s.ui.EndFrame();
+}
+
+static void entry_draw(void *user) {
+    EntryShot &s = *static_cast<EntryShot *>(user);
+    if (!s.started) {
+        s.started = true;
+        ImDrawList scratch(ImGui::GetDrawListSharedData());
+        for (int i = 0; i < 4; ++i) {
+            scratch._ResetForNewFrame();
+            scratch.PushTextureID(ImGui::GetIO().Fonts->TexID);
+            scratch.PushClipRectFullScreen();
+            entry_frame(s, &scratch);
+            s.now += 500;
+        }
+    }
+    entry_frame(s, ImGui::GetBackgroundDrawList());
+}
+
+static uitest::Image shoot_entry(const overlay::EntryAsk &ask, Scheme scheme) {
+    EntryShot s;
+    s.ask = ask;
+    s.ui.theme = Theme(scheme, Contrast::Normal);
+    uitest::Image img = uitest::render_frame(s.w, s.h, IM_COL32(40, 70, 110, 255), entry_draw, &s, entry_setup);
+    FreeFonts(s.fonts);
+    return img;
+}
+
 struct Shot {
     Ui ui;
     View *view = nullptr;
@@ -688,9 +858,11 @@ int main(int argc, char **argv) {
 
     test_anim();
     test_open_close();
+    test_close_game();
     test_tabs();
     test_mod();
     test_extras();
+    test_entry();
     std::printf(g_fails ? "FAILED %d checks\n" : "ok checks\n", g_fails);
 
     // Text is rasterised by stb_truetype and the ring's colours go through sin and cos: a C library may round those
@@ -741,6 +913,27 @@ int main(int argc, char **argv) {
         if (!uitest::golden_check(gold, out, "overlay_mod_people", img, opt)) g_fails++;
     }
     ModOff();
+    { // the game asks for a room's code, and for a name: the kit's number pad and keyboard over the game's picture
+        overlay::EntryAsk code;
+        code.serial = 1, code.digits = true, code.min_length = code.max_length = 6;
+        code.title = "Insira ID do grupo", code.text = "482";
+        overlay::EntryAsk name;
+        name.serial = 1, name.digits = false, name.max_length = 10;
+        name.title = "Name", name.text = "Mario";
+        const struct {
+            const char *shot;
+            const overlay::EntryAsk *ask;
+            Scheme scheme;
+        } entries[] = {{"overlay_entry_keypad", &code, Scheme::Light}, {"overlay_entry_keypad_dark", &code, Scheme::Dark}, {"overlay_entry_keyboard", &name, Scheme::Light}};
+        for (const auto &e : entries) {
+            const uitest::Image img = shoot_entry(*e.ask, e.scheme);
+            if (shoot_entry(*e.ask, e.scheme).rgba != img.rgba) {
+                std::printf("FAIL %s: two renders differ\n", e.shot);
+                g_fails++;
+            }
+            if (!uitest::golden_check(gold, out, e.shot, img, opt)) g_fails++;
+        }
+    }
     std::printf(g_fails ? "FAILED %d\n" : "ok\n", g_fails);
     return g_fails ? 1 : 0;
 }

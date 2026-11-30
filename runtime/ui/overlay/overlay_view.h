@@ -37,7 +37,10 @@ struct Picture {
 // What the host does for the view; a test gives its own. Each may stay unset.
 struct Services {
     void (*close)() = nullptr;                // Continue, Back: the menu closes (the view sees it as open = false)
-    void (*quit)() = nullptr;                 // Quit game, once the player said yes
+    void (*quit)() = nullptr;                 // Quit game, once the player said yes (with to_start: Quit application)
+    // Close game: the game ends and the start screen comes back. Set: the question before Quit game offers both,
+    // Close game and Quit application. Unset (no start screen started this game): it asks about Quit game alone.
+    void (*to_start)() = nullptr;
     std::vector<ModLine> (*mods)() = nullptr; // what is installed, asked when the Mods tab comes on screen
     std::string (*status)() = nullptr;        // why the settings could not be saved; empty: they were
     std::string (*profile)() = nullptr;       // the player playing, for the mods' builds
@@ -49,6 +52,7 @@ struct Text {
     std::string game = "Game", settings = "Settings", mods = "Mods";
     std::string back_to_game = "Back to the Game", in_game = "In game";
     std::string resume = "Continue", quit = "Quit game", quit_body = "Progress since the last save is lost.";
+    std::string close_game = "Close game", quit_app = "Quit application"; // the question's two answers (Services.to_start)
     std::string mods_note = "Mods are turned on and off on the start screen.", mods_none = "No mods here.";
     std::string on = "On", off = "Off";
     std::string version; // under the picture: the port's version and the game's

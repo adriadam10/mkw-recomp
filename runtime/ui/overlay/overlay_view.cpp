@@ -194,7 +194,9 @@ void View::Asks(kit::Ui &ui) {
         m.id = kQuit;
         m.title = text.quit;
         m.body = text.quit_body;
-        m.actions.push_back({text.quit, kit::ButtonKind::Danger, true, ""});
+        // from the start screen: back to it (the game alone ends), or everything ends; else only the latter
+        if (services_.to_start) m.actions.push_back({text.close_game, kit::ButtonKind::Primary, true, ""});
+        m.actions.push_back({services_.to_start ? text.quit_app : text.quit, kit::ButtonKind::Danger, true, ""});
         m.bottom = ui.strings.cancel;
         ui.OpenModal(m);
     }
@@ -501,7 +503,11 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
     if (open_ && tile_shown_ && pic.tex) tile_h_ = tile_.H() * 1.05f; // (the tile pops 4.5 % under the focus)
 
     const kit::ModalResult asked = ui.PollModal(kQuit);
-    if (asked.state == kit::ModalResult::Action && asked.index == 0 && services_.quit) services_.quit();
+    if (asked.state == kit::ModalResult::Action) { // its buttons: [Close game,] Quit game / Quit application
+        const int quit_at = services_.to_start ? 1 : 0;
+        if (asked.index < quit_at) services_.to_start();
+        else if (asked.index == quit_at && services_.quit) services_.quit();
+    }
     if (!keep) {
         if (!over_.empty()) Back(); // a mod's page that is gone: what is under it
         else pages_.erase(tab.key), Show(ui, "game", 1, 0), ui.SetFocus(TabStop("game"));

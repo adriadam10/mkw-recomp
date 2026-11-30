@@ -13,7 +13,7 @@ using namespace kit;
 
 namespace {
 
-const char *const kPages[] = {"controls", "rows", "home", "sidebar", "modal", "choice", "keyboard", "toasts", "icons", "pads", "glyphs"};
+const char *const kPages[] = {"controls", "rows", "home", "sidebar", "modal", "choice", "keyboard", "keypad", "toasts", "icons", "pads", "glyphs"};
 
 void Hints(Ui &ui) { ui.HintBar({{Pad::Y, "Gallery"}, {Pad::Back, ui.strings.back}, {Pad::Accept, ui.strings.ok}}); }
 
@@ -486,6 +486,19 @@ void kit_gallery_draw(KitUi *ui_ptr, KitGallery *gallery) {
             k.text = "Player";
             k.charset = Charset::Gamertag;
             k.max_length = 16;
+            ui.OpenKeyboard(k);
+        }
+    } else if (name == "keypad") { // digits alone: the number pad
+        Backdrop(ui, "Keypad");
+        if (opening) {
+            KeyboardSpec k;
+            k.owner = "gallery.keypad";
+            k.title = "Room code";
+            k.rule = "4 to 6 digits";
+            k.text = "1234";
+            k.charset = Charset::Digits;
+            k.max_length = 6;
+            k.min_length = 4;
             ui.OpenKeyboard(k);
         }
     } else if (name == "toasts") {

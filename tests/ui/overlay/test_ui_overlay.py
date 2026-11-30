@@ -1,12 +1,13 @@
 """The native in-game overlay's view (runtime/ui/overlay) without a window, GPU, SDL or runtime: t_ui_overlay.cpp is
-built with the view (overlay_view.cpp, overlay_anim.h), the start screen's renderer of a mod's descriptors and its
+built with the view (overlay_view.cpp, overlay_anim.h), the game's text entry (overlay_entry.cpp), the start screen's renderer of a mod's descriptors and its
 routes (shell_modpage.cpp, shell_stack.cpp), the real UI registry (registry.c, compiled as C), the UI kit, ImGui's four
 .cpp files and the rasteriser of tests/ui/harness; the Settings page and the runtime's state are stubs inside the test.
 It checks the picture's way into its tile and back, the view (opening with the picture and without, closing, the tabs
 with LB / RB and the focus, Continue, Back, Quit game, the Mods tab) and a fake mod in the registry (its tab coming and
-going while the overlay is open, its build answered for the game's host, its pages over a tab), then compares the Game
-tab, the mod's tab, the Mods tab and the picture half way into its tile with golden PNGs in tests/ui/golden/
-(overlay_*.png). A failed comparison leaves <name>.actual.png and <name>.diff.png in the test's temporary folder
+going while the overlay is open, its build answered for the game's host, its pages over a tab) and the game's text
+entry (a code on the kit's number pad, a text on its keyboard, cancelled, withdrawn), then compares the Game tab, the
+mod's tab, the Mods tab, the picture half way into its tile and the text entry's number pad and keyboard with golden
+PNGs in tests/ui/golden/ (overlay_*.png). A failed comparison leaves <name>.actual.png and <name>.diff.png in the test's temporary folder
 (printed on failure).
 
 The host (overlay_host.cpp: the menu's frame, Vulkan, SDL's events, the game's pad) is not built here: it needs the
@@ -38,7 +39,7 @@ KIT = RT / "ui/kit"
 SHELL = RT / "ui/shell"
 PAGES = RT / "ui/pages"
 OVERLAY = RT / "ui/overlay"
-SOURCES = [OVERLAY / "overlay_view.cpp", SHELL / "shell_modpage.cpp", SHELL / "shell_stack.cpp"]
+SOURCES = [OVERLAY / "overlay_view.cpp", OVERLAY / "overlay_entry.cpp", SHELL / "shell_modpage.cpp", SHELL / "shell_stack.cpp"]
 INCLUDES = [IMGUI, HARNESS, KIT, SHELL, PAGES, OVERLAY, RT, RT / "third_party/stb", RT / "plugin", RT / "gfx/nvn/host",
             RT / "core/base", RT / "core/boot", RT / "cpu"]  # fmt: skip
 
