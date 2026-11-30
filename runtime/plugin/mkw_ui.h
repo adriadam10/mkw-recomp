@@ -225,8 +225,9 @@ enum { MKW_UI_BUTTON_NONE = 0, MKW_UI_BUTTON_Y = 1, MKW_UI_BUTTON_X = 2 };
 // when home_item returns 0 for it).
 // Activated, the runtime opens page (a page of the plugin's, shown as that page's MkwUiPage.present says: a DRAWER
 // page as the drawer over the home) when it is set, then calls activate when it is set.
-// The badge: a dock icon, a side entry and a shortcut show the count (99+ past 99) or the dot, a card the count in
-// its pill.
+// The badge: each shows the count (99+ past 99) or the dot.
+// A CARD shows as a chip of the top bar, before the SIDEBAR entries (its subtitle is not drawn there): the home's tiles
+// are always the runtime's three (Play, Get Mods, Game files).
 // A SHORTCUT is a hint of the home screen's hint bar at the bottom: button's glyph (as the controller in use draws it,
 // or the key on a keyboard), the title and the badge, at the left of the runtime's own hints (Back, OK), in order.
 // Pressing that button on the home screen while nothing is over it (no page, drawer, question or keyboard), or a

@@ -1,6 +1,5 @@
-// The native start screen's home ("home"): the player and the mods' side entries at the top, the tiles (Play, the
-// mods' cards, Get Mods, Game files, What's new, the update when one is offered) with the focused one's title above
-// them, the state line under them, the dock (Play, the mods' icons, Mods, Settings, What's new, Tools,
+// The native start screen's home ("home"): the player, the update on offer and the mods' cards and side entries at
+// the top, the three tiles (Play, Get Mods, Game files) with the focused one's title above them, the state line under them, the dock (Play, the mods' icons, Mods, Settings, What's new, Tools,
 // Fullscreen, Quit) and the mods' shortcuts in the hint bar (Y Friends). Everything a mod shows here comes from the UI registry (plugin/mkw_ui.h home items): nothing
 // about any mod or any online service is written in this file.
 // The layout follows MKWMP's launcher (github.com/anarqz/mkwmp, launcher/src/Mkwmp.App/Views/HomePage.xaml and
@@ -96,8 +95,8 @@ std::vector<UiReg> HomeItems(uint32_t kind) {
     return out;
 }
 
-// The top bar: the player (to Profiles), the update on offer (to its page) in the update tile's colours, then the mods'
-// side entries as chips, the version at the right.
+// The top bar: the player (to Profiles), the update on offer (to its page), then the mods' cards and side entries as
+// chips, the version at the right.
 void TopBar(kit::Ui &ui, const ShellCtx &ctx, const char *update_tag) {
     const kit::Palette &p = ui.theme.pal;
     const float cy = ui.theme.m.top_bar / 2, h = 88;
@@ -144,11 +143,13 @@ void TopBar(kit::Ui &ui, const ShellCtx &ctx, const char *update_tag) {
         if (ui.Stop("home.update_badge", kit::Rect{x, cy - h / 2, x + w, cy + h / 2}).activated) ctx.open(ctx.self, "update");
         x += w + 18;
     }
-    for (const UiReg &item : HomeItems(MKW_UI_HOME_SIDEBAR)) {
+    std::vector<UiReg> chips = HomeItems(MKW_UI_HOME_CARD); // a card is a chip too: the home's tiles are the runtime's three
+    for (const UiReg &item : HomeItems(MKW_UI_HOME_SIDEBAR)) chips.push_back(item);
+    for (const UiReg &item : chips) {
         const std::string icon = shell::NamedIcon(item.icon_kind, item.icon);
         const bool on = !(item.flags & MKW_UI_DISABLED);
         if (x > ui.W() - 760) break; // the room left of the version: the entries past it are in the mod's own page
-        if (chip(ItemId("home.side:", item), icon.empty() ? "star" : icon, false, kit::kTintOrange, item.title, BadgeText(item.badge),
+        if (chip(ItemId(item.variant == MKW_UI_HOME_CARD ? "home.card:" : "home.side:", item), icon.empty() ? "star" : icon, false, kit::kTintOrange, item.title, BadgeText(item.badge),
                  item.badge == MKW_UI_BADGE_DOT, on, ItemArt(item)))
             Activate(item, ctx);
     }
@@ -188,8 +189,6 @@ struct HomeTile {
     kit::TileSpec spec;
     const char *page = nullptr; // a core page to open
     bool play = false;
-    bool optional = false;      // left out first when the row is too wide (What's new: the dock has it too)
-    int item = -1;              // a mod's card: its index
 };
 
 } // namespace
@@ -211,8 +210,7 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     TopBar(ui, ctx, update_offered ? update.tag : nullptr);
     Shortcuts(ui, ctx);
 
-    // ---- the tiles
-    const std::vector<UiReg> cards = HomeItems(MKW_UI_HOME_CARD);
+    // ---- the tiles: always the same three (the update on offer is the top bar's, What's new the dock's)
     std::vector<HomeTile> tiles;
     {
         HomeTile t;
@@ -222,19 +220,6 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         if (ready) t.spec.badge = menu_text(UI_HOME_READY);
         t.spec.is_default = true;
         t.play = true;
-        tiles.push_back(t);
-    }
-    for (size_t i = 0; i < cards.size(); ++i) {
-        const UiReg &c = cards[i];
-        HomeTile t;
-        t.spec.id = ItemId("home.card:", c), t.spec.title = c.title, t.spec.subtitle = c.text;
-        t.spec.icon = shell::NamedIcon(c.icon_kind, c.icon);
-        t.spec.icon_art = ItemArt(c);
-        t.spec.seed = c.id;
-        t.spec.badge = c.badge == MKW_UI_BADGE_DOT ? "\xE2\x80\xA2" : BadgeText(c.badge);
-        t.spec.alert = c.tone == MKW_UI_TONE_WARN || c.tone == MKW_UI_TONE_ERROR;
-        t.spec.enabled = !(c.flags & MKW_UI_DISABLED);
-        t.item = static_cast<int>(i);
         tiles.push_back(t);
     }
     {
@@ -252,31 +237,9 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         t.page = "setup";
         tiles.push_back(t);
     }
-    {
-        HomeTile t;
-        t.spec.id = "home.news", t.spec.title = menu_text(UI_LAUNCH_WHATS_NEW), t.spec.subtitle = Fmt("MKW Recomp %s", rt_port_version);
-        t.spec.icon = "bell", t.spec.seed = "#5";
-        t.page = "whats_new";
-        t.optional = true;
-        tiles.push_back(t);
-    }
-    if (update_offered) {
-        HomeTile t;
-        t.spec.id = "home.update", t.spec.title = menu_text(UI_LAUNCH_UPDATE_NOW), t.spec.icon = "download", t.spec.seed = "#6";
-        t.spec.subtitle = update.phase == UPDATE_FETCHING   ? Fmt(menu_text(UI_LAUNCH_UPDATE_FETCHING), update.tag)
-                          : update.phase == UPDATE_PREPARED ? Fmt(menu_text(UI_LAUNCH_UPDATE_PREPARED), update.tag)
-                                                            : std::string(update.tag);
-        t.spec.badge = menu_text(UI_HOME_NEW), t.spec.alert = true;
-        if ((update.phase == UPDATE_FETCHING || update.phase == UPDATE_PREPARING) && update.total > 0)
-            t.spec.progress = static_cast<float>(update.done) / static_cast<float>(update.total);
-        t.page = "update";
-        tiles.push_back(t);
-    }
-    // the row fits the stage: What's new goes first, then the tiles narrow (to 300), then the last ones go
+    // the row fits the stage: the tiles narrow (to 300), then the last ones go
     const float room = ui.W() - 2 * 110, gap = m.tile_gap;
     const auto fits = [&](float w) { return static_cast<float>(tiles.size()) * (w + gap) <= room; };
-    if (!fits(m.tile))
-        tiles.erase(std::remove_if(tiles.begin(), tiles.end(), [](const HomeTile &t) { return t.optional; }), tiles.end());
     float tile_w = m.tile;
     if (!fits(tile_w)) tile_w = std::max(300.0f, room / static_cast<float>(tiles.size()) - gap);
     while (tiles.size() > 1 && !fits(tile_w)) tiles.pop_back();
@@ -300,7 +263,6 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         }
         if (!ui.Tile(t.spec, x, tiles_y).activated) continue;
         if (t.play) ctx.play(ctx.self);
-        else if (t.item >= 0) Activate(cards[static_cast<size_t>(t.item)], ctx);
         else if (t.page) ctx.open(ctx.self, t.page);
     }
     ui.EndGroup();
