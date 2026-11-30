@@ -31,6 +31,15 @@ from pathlib import Path
 
 import pytest
 
+# Windows runners pair LLVM's clang with MSVC's STL and CRT: the STL may demand a newer Clang than the image installs
+# (STL1000 on MSVC 14.52) and the CRT deprecates fopen, strcpy and getenv, warnings the build must not have (as
+# tests/translator/test_warp32.py and tests/runtime/test_nup.py).
+WINDOWS = (
+    ["-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", "-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_DEPRECATE"]
+    if os.name == "nt"
+    else []
+)
+
 ROOT = Path(__file__).resolve().parents[3]
 RT = ROOT / "runtime"
 GOLDEN = ROOT / "tests/ui/golden"
@@ -115,14 +124,14 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     incs = [f"-I{i}" for i in INCLUDES]
     # the registry is C (compound literals, designated initialisers): its own object, with the C compiler
     registry = work / "registry.o"
-    cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *incs, "-c", str(SHELL / "registry.c"),
+    cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *incs, "-c", str(SHELL / "registry.c"),
            "-o", str(registry)]  # fmt: skip
     r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
     assert r.returncode == 0, r.stdout + r.stderr
     log = r.stderr
     # a mod's catalogs (plugin/mod_text.c), C too: the fake mod's page in another language reads real files
     mod_text = work / "mod_text.o"
-    cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *incs, "-c", str(RT / "plugin/mod_text.c"),
+    cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *incs, "-c", str(RT / "plugin/mod_text.c"),
            "-o", str(mod_text)]  # fmt: skip
     r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -133,7 +142,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     srcs += [HARNESS / "raster.cpp", HARNESS / "golden.cpp", *sorted(KIT.glob("*.cpp")), *SOURCES, stub]
     srcs += [ROOT / "tests/ui/shell/t_ui_shell.cpp"]
     # -ffp-contract=off: no fused multiply-add, so the same bytes on every compiler and CPU.
-    cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-D_GNU_SOURCE", "-Wall", "-Wextra", *incs,
+    cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *incs,
            *map(str, srcs), str(registry), str(mod_text), "-o", str(out)]  # fmt: skip
     r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=1200)
     assert r.returncode == 0, r.stdout + r.stderr

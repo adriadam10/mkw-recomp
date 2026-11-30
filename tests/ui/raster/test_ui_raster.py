@@ -18,6 +18,15 @@ from pathlib import Path
 
 import pytest
 
+# Windows runners pair LLVM's clang with MSVC's STL and CRT: the STL may demand a newer Clang than the image installs
+# (STL1000 on MSVC 14.52) and the CRT deprecates fopen, strcpy and getenv, warnings the build must not have (as
+# tests/translator/test_warp32.py and tests/runtime/test_nup.py).
+WINDOWS = (
+    ["-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", "-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_DEPRECATE"]
+    if os.name == "nt"
+    else []
+)
+
 ROOT = Path(__file__).resolve().parents[3]
 GOLDEN = ROOT / "tests/ui/golden"
 KIT_TEST = ROOT / "tests/ui/harness"
@@ -49,7 +58,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         env.setdefault("ZIG_GLOBAL_CACHE_DIR", str(work / "zig-global"))
         env.setdefault("ZIG_LOCAL_CACHE_DIR", str(work / "zig-local"))
     # -ffp-contract=off: no fused multiply-add, so the same bytes on every compiler and CPU.
-    cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-Wall", "-Wextra", "-I", str(IMGUI),
+    cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-Wall", "-Wextra", *WINDOWS, "-I", str(IMGUI),
            "-I", str(KIT_TEST), "-I", str(ROOT / "runtime/third_party/stb"),
            *map(str, srcs), "-o", str(out)]  # fmt: skip
     r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)

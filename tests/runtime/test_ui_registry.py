@@ -25,6 +25,15 @@ from pathlib import Path
 
 import pytest
 
+# Windows runners pair LLVM's clang with MSVC's STL and CRT: the STL may demand a newer Clang than the image installs
+# (STL1000 on MSVC 14.52) and the CRT deprecates fopen, strcpy and getenv, warnings the build must not have (as
+# tests/translator/test_warp32.py and tests/runtime/test_nup.py).
+WINDOWS = (
+    ["-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH", "-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_DEPRECATE"]
+    if os.name == "nt"
+    else []
+)
+
 ROOT = Path(__file__).resolve().parents[2]
 RT = ROOT / "runtime"
 SOURCES = [ROOT / "tests/runtime/t_ui_registry.c", RT / "ui/shell/registry.c", RT / "plugin/ui_ext.c",
@@ -55,7 +64,7 @@ def build(cc: list[str], work: Path, real_guard: bool) -> tuple[Path | None, str
     if cc[0].lower().endswith(("zig", "zig.exe")):  # keep its cache out of the user's profile and the repo
         env.setdefault("ZIG_GLOBAL_CACHE_DIR", str(work / "zig-global"))
         env.setdefault("ZIG_LOCAL_CACHE_DIR", str(work / "zig-local"))
-    cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *(f"-I{d}" for d in INCLUDES)]
+    cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *(f"-I{d}" for d in INCLUDES)]
     cmd += [*map(str, SOURCES), "-o", str(exe)]
     if real_guard:
         cmd += ["-DT_REAL_GUARD", *map(str, GUARD), *GUARD_LIBS]
