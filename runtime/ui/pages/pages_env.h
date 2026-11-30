@@ -32,14 +32,13 @@ inline const std::string &exe_dir() {
     return dir;
 }
 
-// The GitHub repository the releases are in: MKW_UPDATE_REPO (tests, forks), else this fork's (as launcher.cpp repo()).
+// The GitHub repository the releases are in: MKW_UPDATE_REPO (tests, forks), else the project's (as launcher.cpp repo()).
 inline std::string repo() {
     const char *r = getenv("MKW_UPDATE_REPO");
-    return r && *r ? r : "anarqz/mkw-recomp";
+    return r && *r ? r : "adriadam10/mkw-recomp";
 }
-// Where a new bug report goes: this fork takes no issues, MKWMP's form does. A known problem's number is upstream's
-// issue bot's.
-inline const char *report_repo() { return "anarqz/mkwmp"; }
+// Where a new bug report goes, and whose issue bot numbers a known problem: the project's issues.
+inline const char *report_repo() { return "adriadam10/mkw-recomp"; }
 inline const char *known_repo() { return "adriadam10/mkw-recomp"; }
 
 inline void open_url(const std::string &url) { SDL_OpenURL(url.c_str()); }

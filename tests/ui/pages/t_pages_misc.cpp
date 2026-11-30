@@ -153,7 +153,7 @@ static SetupView setup_ready() {
     SetupView v = setup_fresh();
     v.ready = true;
     v.game_version = "1.8.0";
-    v.port = "0.1.21-mkwmp";
+    v.port = "0.1.21";
     v.setup_mode = "link";
     v.setup_source = "D:\\Dumps\\Mario Kart World.nup";
     return v;
@@ -161,9 +161,9 @@ static SetupView setup_ready() {
 
 static UpdateView update_view_of(int phase) {
     UpdateView v;
-    v.version = "0.1.20-mkwmp";
+    v.version = "0.1.20";
     v.u.phase = phase;
-    snprintf(v.u.tag, sizeof v.u.tag, "v0.1.21-mkwmp");
+    snprintf(v.u.tag, sizeof v.u.tag, "v0.1.21");
     v.u.bytes = 187ll << 20;
     return v;
 }
@@ -172,7 +172,7 @@ static UpdateView update_view_of(int phase) {
 // sections release-template.md adds to every release)
 static const char kReleaseCache[] =
     "# mkw-recomp release notes, written by tools/prepare/update.py releases\n"
-    "release\tv0.1.21-mkwmp\t2026-12-04\t1\n"
+    "release\tv0.1.21\t2026-12-04\t1\n"
     "|**Gamepad first.** The start screen is now made for the couch: every page works with a controller, and What's new\n"
     "|shows the notes here instead of on the web.\n"
     "|\n"
@@ -191,17 +191,17 @@ static const char kReleaseCache[] =
     "|## Install\n"
     "|\n"
     "|- Windows 10/11 x64: unpack the zip into a folder and run `mkw.exe`.\n"
-    "release\tv0.1.20-mkwmp\t2026-11-29\t0\n"
-    "|The MKWMP release line of mkw-recomp: upstream 0.1.20 as released, plus plugin API 5 and 6.\n"
+    "release\tv0.1.20\t2026-11-29\t0\n"
+    "|Racing wheels, 2-player split screen at the chosen resolution, and plugin API 5 and 6.\n"
     "|\n"
     "|## Changes\n"
     "|\n"
     "|#### For players\n"
     "|\n"
-    "|- **Everything of upstream 0.1.20**: the memory leak at 1440 fixed, racing wheels, 2-player split screen at the\n"
+    "|- **Racing wheels and 2-player split screen**: force feedback on known wheels, and split screen at the\n"
     "|  chosen resolution.\n"
-    "|- **The start screen's Report a bug buttons open MKWMP's bug form.** This fork takes no issues.\n"
-    "|- **The start screen's updater checks this fork's releases** (`MKW_UPDATE_REPO` still overrides it).\n"
+    "|- **The start screen's Report a bug button opens the issue form.** A known problem opens its issue.\n"
+    "|- **The memory leak at 1440p is fixed** (`MKW_UPDATE_REPO` still picks the releases asked).\n"
     "|\n"
     "|#### For developers\n"
     "|\n"
@@ -209,17 +209,17 @@ static const char kReleaseCache[] =
     "|\n"
     "|## Known issues\n"
     "|\n"
-    "|- Plugin APIs 5 and 6 are this fork's, not upstream's.\n"
+    "|- A wheel the game does not know may push the wrong way until it is set up.\n"
     "|\n"
     "|## Reporting a problem\n"
     "|\n"
     "|Open an issue with the bug form and attach the logs.\n"
-    "release\tv0.1.19-mkwmp\t2026-11-28\t0\n"
+    "release\tv0.1.19\t2026-11-28\t0\n"
     "|Plugin API 6: a mod's own pages in the start screen.\n";
 
 static WhatsNewView whats_new_of(int phase) {
     WhatsNewView v;
-    v.version = "0.1.20-mkwmp";
+    v.version = "0.1.20";
     v.u = update_view_of(phase).u;
     if (phase == UPDATE_IDLE || phase == UPDATE_CURRENT) v.u.tag[0] = 0;
     v.releases = MergeReleases(ParseReleaseCache(kReleaseCache), true, {}, v.version);
@@ -239,7 +239,7 @@ static ToolsView tools_of() {
     ToolsView v;
     v.player_name = "Mario";
     v.player_dir = true;
-    v.version = "0.1.20-mkwmp";
+    v.version = "0.1.20";
     v.job.job = 1;
     v.job.phase = TOOL_DONE;
     snprintf(v.job.line, sizeof v.job.line, "C:/Users/Player/Games/MKW/backups/Mario-2026-11-29.zip");
@@ -264,8 +264,8 @@ static void test_titles() {
 static void test_whats_new_notes() {
     const std::vector<ReleaseNote> rel = ParseReleaseCache(kReleaseCache);
     CHECK(rel.size() == 3);
-    CHECK(rel[0].version == "0.1.21-mkwmp" && rel[0].date == "2026-12-04" && rel[0].prerelease && rel[0].published);
-    CHECK(rel[1].version == "0.1.20-mkwmp" && !rel[1].prerelease && rel[1].notes.find("## Changes\n\n#### For players") != std::string::npos);
+    CHECK(rel[0].version == "0.1.21" && rel[0].date == "2026-12-04" && rel[0].prerelease && rel[0].published);
+    CHECK(rel[1].version == "0.1.20" && !rel[1].prerelease && rel[1].notes.find("## Changes\n\n#### For players") != std::string::npos);
     CHECK(rel[2].notes == "Plugin API 6: a mod's own pages in the start screen.");
     CHECK(ParseReleaseCache("|stray\nrelease\t\t\t0\n|no tag\nnoise\n").empty());
     CHECK(ParseReleaseCache("release\tv1.0.0\r\n|a\r\n|\r\n|b\r\n")[0].notes == "a\n\nb");   // Windows line ends
@@ -273,7 +273,7 @@ static void test_whats_new_notes() {
     // the sections every release repeats and what was tested go; the summary, the changes and the known issues stay
     const std::string own = ReleaseOwnNotes(rel[1].notes);
     CHECK(own.find("Reporting a problem") == std::string::npos && own.find("Open an issue") == std::string::npos);
-    CHECK(own.find("## Known issues\n\n- Plugin APIs 5 and 6") != std::string::npos && own.find("#### For developers") != std::string::npos);
+    CHECK(own.find("## Known issues\n\n- A wheel the game does not know") != std::string::npos && own.find("#### For developers") != std::string::npos);
     const std::string own0 = ReleaseOwnNotes(rel[0].notes);
     CHECK(own0.find("Tested") == std::string::npos && own0.find("Install") == std::string::npos && own0.find("CI builds") == std::string::npos);
     CHECK(own0.size() > 9 && own0.compare(own0.size() - 9, 9, "on 1.8.0.") == 0);
@@ -281,8 +281,8 @@ static void test_whats_new_notes() {
 
     // highlights: the bold lead-ins, without their last stop; else the items; else the first paragraph
     CHECK(ReleaseHighlights(rel[1].notes) ==
-          "- Everything of upstream 0.1.20\n- The start screen's Report a bug buttons open MKWMP's bug form\n"
-          "- The start screen's updater checks this fork's releases\n");
+          "- Racing wheels and 2-player split screen\n- The start screen's Report a bug button opens the issue form\n"
+          "- The memory leak at 1440p is fixed\n");
     CHECK(ReleaseHighlights("Intro.\n\n- one\n- two\n- three", 2) == "- one\n- two\n");
     CHECK(ReleaseHighlights("Just a **paragraph** here.\n\nAnd another.") == "Just a paragraph here.");
     CHECK(ReleaseHighlights("") == "");
@@ -303,10 +303,10 @@ static void test_whats_new_notes() {
     CHECK(RunningRelease(ladder, "0.1.21") == -1 && RunningRelease(ladder, "0.1.2x") == -1 && RunningRelease(ladder, "dev") == -1);
 
     // the list: the releases, with a build that is none on top as not released; offline at first, the changelog
-    std::vector<ReleaseNote> merged = MergeReleases(rel, true, ParseChangelog("## 0.1.22-mkwmp\n\nNext.\n\n## 0.1.20-mkwmp\n\nOld text."), "0.1.22-mkwmp-2-gabc");
-    CHECK(merged.size() == 4 && merged[0].version == "0.1.22-mkwmp" && merged[0].unreleased && !merged[0].published);
+    std::vector<ReleaseNote> merged = MergeReleases(rel, true, ParseChangelog("## 0.1.22\n\nNext.\n\n## 0.1.20\n\nOld text."), "0.1.22-2-gabc");
+    CHECK(merged.size() == 4 && merged[0].version == "0.1.22" && merged[0].unreleased && !merged[0].published);
     CHECK(merged[1].notes.find("Install") == std::string::npos);
-    merged = MergeReleases(rel, true, cl, "0.1.20-mkwmp");
+    merged = MergeReleases(rel, true, cl, "0.1.20");
     CHECK(merged.size() == 3 && !merged[0].unreleased);
     merged = MergeReleases({}, false, cl, "1.3.0");
     CHECK(merged.size() == 2 && !merged[0].unreleased && merged[0].date == "2026-11-19");
@@ -464,7 +464,7 @@ static void test_update() {
     {   // up to date: Check now, a page to What's new, and Undo behind a question
         Rig r(960, 540);
         UpdateView v = update_view_of(UPDATE_CURRENT);
-        v.previous = "v0.1.19-mkwmp";
+        v.previous = "v0.1.19";
         UpdateOut got;
         auto body = [&](Ui &ui) {
             const UpdateOut o = update_view(ui, v, r.rect);
@@ -611,7 +611,7 @@ static void test_others() {
         CHECK(r.ui.Focus() == "whats_new.r0");
         Rig r2(960, 540);
         WhatsNewView none;
-        none.version = "0.1.20-mkwmp";
+        none.version = "0.1.20";
         none.loading = true;
         r2.Settle([&](Ui &ui) { whats_new_view(ui, none, r2.rect); }, "whats_new");
         CHECK(r2.ui.Focus() == "whats_new.all");
@@ -619,7 +619,7 @@ static void test_others() {
     {   // about: the licence folder only when it is there
         Rig r(960, 540);
         AboutView v;
-        v.version = "0.1.20-mkwmp";
+        v.version = "0.1.20";
         AboutOut got;
         auto body = [&](Ui &ui) {
             const AboutOut o = about_view(ui, v, r.rect);
@@ -698,8 +698,8 @@ static void test_pictures() {
     fetching.u.done = 80ll << 20, fetching.u.total = 187ll << 20;
     preparing.u.step = 4, preparing.u.done = 1200, preparing.u.total = 3000;
     snprintf(failed.u.error, sizeof failed.u.error, "the download did not match its checksum");
-    current.previous = "v0.1.19-mkwmp";
-    current.just_updated = "v0.1.20-mkwmp";
+    current.previous = "v0.1.19";
+    current.just_updated = "v0.1.20";
     shoot("update_offer", "update", light, [&](Ui &ui, const PageRect &r) { update_view(ui, offer, r); });
     shoot("update_fetching", "update", light, [&](Ui &ui, const PageRect &r) { update_view(ui, fetching, r); });
     shoot("update_preparing", "update", light, [&](Ui &ui, const PageRect &r) { update_view(ui, preparing, r); });
@@ -724,7 +724,7 @@ static void test_pictures() {
 
     WhatsNewView news = whats_new_of(UPDATE_OFFER), news_dark = whats_new_of(UPDATE_OFFER);
     WhatsNewView news_current = whats_new_of(UPDATE_IDLE), current_dark = whats_new_of(UPDATE_IDLE), loading;
-    loading.version = "0.1.20-mkwmp";
+    loading.version = "0.1.20";
     loading.loading = true;
     shoot("whats_new", "whats_new", light, [&](Ui &ui, const PageRect &r) { whats_new_view(ui, news, r); });
     shoot("whats_new_dark", "whats_new", dark, [&](Ui &ui, const PageRect &r) { whats_new_view(ui, news_dark, r); });
@@ -739,7 +739,7 @@ static void test_pictures() {
               r.Settle(body, "whats_new");
           });
     AboutView about;
-    about.version = "0.1.20-mkwmp";
+    about.version = "0.1.20";
     about.game_version = "1.8.0";
     about.licence_files = true;
     ToolsView tools = tools_of();
