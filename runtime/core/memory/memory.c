@@ -181,7 +181,7 @@ void mem_freeze_stats(uint64_t *frozen, uint64_t *freezes, uint64_t *fault_thaws
 typedef struct { uint64_t lo, hi; const uint8_t *src; } TrapSrc;
 uint8_t *trapped;                     // one byte per guest page, mapped lazily; frz_lock for writes; 1 a read trap,
                                       // 2 MKW_EARLY_READ's watch (memory_early.c); NULL where traps cannot work
-                                      // (mem_trap_init: Windows)
+                                      // (mem_trap_init: host pages larger than 4 KiB)
 static TrapSrc *tsrc;                 // frz_lock: where trapped pages take their bytes from
 static int ntsrc, ctsrc;
 static int64_t ntrapped;              // frz_lock: pages trapped now
@@ -217,11 +217,10 @@ int mem_trap_init(void) {   // memory_int.h
     if (trap_ok < 0) {
         uint8_t probe;
         // The map only where traps work. It is one byte per page of the guest range (128 MiB): Linux maps it lazily,
-        // Windows commits it whole (plat_mem_alloc), and there plat_mem_poke cannot write through a protection, so it
-        // was 128 MiB of commit charge never set, only read as zeros by the thaw faults (census of a 1.8.0 Grand Prix
-        // on Windows, 22/11/2026: 128 MiB committed, under 1 MiB resident; the same title-screen boot with and without
-        // it, 23/11/2026: the allocation gone, private commit less the guest's 11061 -> 10933 MiB). Every reader checks
-        // trap_ok, a count of trapped pages or trapped itself.
+        // Windows commits it whole (plat_mem_alloc), 128 MiB of commit charge with a small resident set (a 1.8.0
+        // Grand Prix, 22/11/2026: under 1 MiB resident). Windows pokes through a protection by lifting and restoring
+        // it (win32_mem.c): not atomic as Linux's /proc/self/mem, a reader inside that window can see a page before
+        // it holds its bytes. Every reader checks trap_ok, a count of trapped pages or trapped itself.
         // A host page larger than the guest's holds guest pages that are not trapped: an access to one of them would not
         // fault where the trap needs it to, and one to the trapped page would only if the host page could be made
         // inaccessible as a whole. Off there, with what builds on the map (MKW_EARLY_READ, base traps, spilled pages):
@@ -461,7 +460,7 @@ static int lazy_fault(uint64_t a, int write) {
     uint64_t end, p = a & ~(PAGE - 1);
     // A committed page: another thread that touched the same 2 MiB may have committed it after this access faulted,
     // and the back end may have frozen it again since (a commit's thaw holds nothing). A read retries on a readable
-    // page, since no hook follows this one for reads (win32_mem.c fault_veh): it went to the crash handler. A write
+    // page; one on a no-access page goes on to thaw_fault (win32_mem.c fault_veh), which fills a trapped page. A write
     // goes on to thaw_fault, which retries a read-write page and thaws a frozen one; any other fault (a guard) goes on.
     int st = plat_mem_state(p, p + PAGE, &end);
     if (st != PLAT_MEM_RESERVED) return !write && st >= PLAT_PROT_READ;

@@ -7,7 +7,8 @@
 // zero, nothing written); the first access to one, a read or a write, by the game or a runtime thread, fills it
 // (plat_mem_poke writes through the protection, so no other thread sees it before it holds them) and the spilled pages
 // right after it, then they are read-write again. Every path that thaws fills the pages it covers first, as with the
-// read traps (memory.c). Under frz_lock. Linux only: it needs the trap map (mem_trap_init) and a scratch file. Off while
+// read traps (memory.c). Under frz_lock. It needs the trap map (mem_trap_init), dropping pages from RAM
+// (plat_mem_drop: Linux only, checked on a page of our own) and a scratch file. Off while
 // capturing (MKW_CAPTURE): the capture reads guest pages holding frz_lock (cap_mem.c mem_hold_layout), and a spilled
 // page's fault would wait on that same lock.
 // The write watch (plat_mem_written) must not see a spill or a fill: dropping a written page loses its written mark,
@@ -77,6 +78,11 @@ int mem_spill_on(void) {
     uint64_t probe;
     if (plat_mem_written(mem_layout()->heap.base, PAGE, &probe, 1, 0) == UINT64_MAX) {
         rt_log("mem: MKW_MEM_SPILL is off without a write watch (texture checks would read it all back)");
+        return 0;
+    }
+    uint8_t *drop = plat_mem_alloc(PAGE);   // spilling needs pages dropped from RAM, which Windows cannot (plat_mem_drop),
+    if (!drop || !plat_mem_drop((uint64_t)(uintptr_t)drop, PAGE)) {   // while its trap map exists: checked apart
+        rt_log("mem: MKW_MEM_SPILL unavailable here (pages cannot be dropped from RAM)");
         return 0;
     }
     if (!mem_trap_init() || !sep || !(slot = plat_mem_alloc(RT_ADDRESS_LIMIT / PAGE * sizeof *slot)) ||

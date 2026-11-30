@@ -86,7 +86,7 @@ LazyBase *lazy_take(PoolRec *r, uint64_t lo, uint64_t hi) {
     if (ok) reg[nreg++] = b;
     plat_mutex_unlock(&lazy_lock);
     int traps = ok && mem_base_trap(plo, phi, trapped);
-    if (ok && !traps) lazy_mode = 0;   // no trap map (Windows): every base is copied
+    if (ok && !traps) lazy_mode = 0;   // no trap map (host pages larger than 4 KiB): every base is copied
     if (!traps) {
         if (ok) lazy_free(b);
         else free(b->buf), free(b->inbuf), free(b);

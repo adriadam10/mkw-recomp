@@ -60,7 +60,7 @@ static uint32_t nring;
 static struct { uint64_t pc, n; } rt_pc[8];   // frz_lock: where the runtime's own touches come from (a fault each)
 
 // MKW_EARLY_READ: 3 by default on Linux, where with MKW_SHADOW_CPU_WINS it stands for MKW_SUBMIT_CATCHUP (mc1:
-// as few cacti and cheaper); off on Windows, which has no read traps (win32.c).
+// as few cacti and cheaper); off by default on Windows, whose read traps (win32_mem.c) came later: set it to try them.
 static int early_cfg(void) {
     const char *e = cfg_get("MKW_EARLY_READ");
 #ifndef _WIN32
