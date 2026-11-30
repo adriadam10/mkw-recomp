@@ -183,7 +183,7 @@ static Services Stubs() {
 // ---------------------------------------------------------------- a mod in the registry
 enum { kMod = 3 };
 static struct Mod {
-    int sound = 1, quality = 1, builds = 0, opened = 0, people_opened = 0, toggled = 0, pressed = 0, card = 0, list_action = -1;
+    int sound = 1, quality = 1, builds = 0, opened = 0, ghosts_opened = 0, toggled = 0, pressed = 0, card = 0, list_action = -1;
     double volume = 40;
     char name[32] = "Tester";
 } M;
@@ -214,26 +214,26 @@ static void BuildGeneral(const MkwUiBuilder *b, void *user) {
     b->row_choice(b, "quality", "Quality", nullptr, kQuality, 3, &M.quality);
     b->row_range(b, "volume", "Volume", nullptr, 0, 100, 5, "%.0f %%", &M.volume);
     b->row_text(b, "name", "Name", "Type a name", M.name, sizeof M.name, 0);
-    if (b->row_action(b, "signin", "Account", "Signed in", nullptr)) M.pressed++;
+    if (b->row_action(b, "folder", "Save folder", "Pictures", nullptr)) M.pressed++;
     b->text(b, MKW_UI_TONE_WARN, "A paragraph in the warning tone, wrapped to the pane.");
-    const MkwUiIcon icon = {MKW_UI_ICON_NAMED, 0, "globe"};
+    const MkwUiIcon icon = {MKW_UI_ICON_NAMED, 0, "camera"};
     if (b->card(b, "card", "A card", "With a line of text under its title.", &icon, MKW_UI_TONE_INFO)) M.card++;
     b->canvas(b, "cam", 0, 60, ModCanvas, nullptr);
     if (b->button(b, "apply", "Apply", MKW_UI_BUTTON_PRIMARY)) M.pressed++;
 }
 
-static void BuildPeople(const MkwUiBuilder *b, void *user) {
+static void BuildGhosts(const MkwUiBuilder *b, void *user) {
     (void)user;
-    M.people_opened += b->opened;
-    b->section(b, "People");
-    b->list_begin(b, "people", "Nobody yet");
-    static const char *const kActions[] = {"Invite", "Remove"};
+    M.ghosts_opened += b->opened;
+    b->section(b, "Ghosts");
+    b->list_begin(b, "ghosts", "No ghosts yet");
+    static const char *const kActions[] = {"Watch", "Delete"};
     const MkwUiIcon icon = {MKW_UI_ICON_NAMED, 0, "user"};
-    const int a = b->list_item(b, "ana", "Ana", "In a race", &icon, 2, kActions, 2);
+    const int a = b->list_item(b, "ana", "Ana", "Best lap 1:02.3", &icon, 2, kActions, 2);
     if (a >= 2) M.list_action = a - 2;
-    b->list_item(b, "ben", "Ben", "Away", &icon, 0, nullptr, 0);
+    b->list_item(b, "ben", "Ben", "Best lap 1:04.8", &icon, 0, nullptr, 0);
     b->list_end(b);
-    b->busy(b, "Looking for more");
+    b->busy(b, "Reading the replays folder");
 }
 
 static int g_card_pressed;
@@ -265,15 +265,15 @@ static void ModOn() {
     CHECK(ui_reg_owner_open(kMod, "fake"));
     Reg(MKW_UI_PAGE, MKW_UI_LAYOUT_SIDEBAR_CONTENT, "options", "Fake Mod");
     Reg(MKW_UI_NAV_ITEM, 0, "general", "General", "", "settings", "", 0, BuildGeneral, "options", 0);
-    Reg(MKW_UI_NAV_ITEM, 0, "people", "People", "", "friends", "", 0, BuildPeople, "options", 1);
-    Reg(MKW_UI_HOME_ITEM, MKW_UI_HOME_DOCK, "dock", "Fake Friends", "", "friends", "options", MKW_UI_BADGE_DOT);
-    Reg(MKW_UI_HOME_ITEM, MKW_UI_HOME_SIDEBAR, "side", "Friends", "", "friends", "options", 3);
+    Reg(MKW_UI_NAV_ITEM, 0, "ghosts", "Ghosts", "", "clock", "", 0, BuildGhosts, "options", 1);
+    Reg(MKW_UI_HOME_ITEM, MKW_UI_HOME_DOCK, "dock", "Fake Replays", "", "camera", "options", MKW_UI_BADGE_DOT);
+    Reg(MKW_UI_HOME_ITEM, MKW_UI_HOME_SIDEBAR, "side", "Replays", "", "flag", "options", 3);
     UiReg card = {};
     card.owner = kMod, card.kind = MKW_UI_HOME_ITEM, card.variant = MKW_UI_HOME_CARD, card.badge = 2;
     snprintf(card.id, sizeof card.id, "card");
-    snprintf(card.title, sizeof card.title, "Play Online");
-    snprintf(card.text, sizeof card.text, "2 friends racing");
-    card.icon_kind = MKW_UI_ICON_NAMED, snprintf(card.icon, sizeof card.icon, "globe");
+    snprintf(card.title, sizeof card.title, "Time Trials");
+    snprintf(card.text, sizeof card.text, "2 new ghosts");
+    card.icon_kind = MKW_UI_ICON_NAMED, snprintf(card.icon, sizeof card.icon, "trophy");
     card.activate = CardPressed;
     CHECK(ui_reg_set(&card, nullptr) != 0);
 }
@@ -285,15 +285,15 @@ static void test_routes() {
     CHECK(r.kind == Route::Home && r.base == "home" && r.arg.empty());
     r = ParseRoute("settings/graphics");
     CHECK(r.kind == Route::Settings && r.base == "settings" && r.arg == "graphics" && r.id == "settings/graphics");
-    CHECK(ParseRoute("mods/mkwmp").kind == Route::Mods && ParseRoute("mods/mkwmp").arg == "mkwmp");
+    CHECK(ParseRoute("mods/photo-mode").kind == Route::Mods && ParseRoute("mods/photo-mode").arg == "photo-mode");
     CHECK(ParseRoute("setup").kind == Route::Setup && ParseRoute("update").kind == Route::Update);
     CHECK(ParseRoute("profiles").kind == Route::Profiles && ParseRoute("whats_new").kind == Route::WhatsNew);
     CHECK(ParseRoute("about").kind == Route::About && ParseRoute("tools").kind == Route::Tools);
-    r = ParseRoute("mod:mkwmp/options");
-    CHECK(r.kind == Route::Mod && r.mod == "mkwmp" && r.arg == "options" && r.base == "mod:mkwmp");
-    CHECK(ParseRoute("mod:mkwmp/online/lobby").arg == "online/lobby"); // a page id may hold a '/'
+    r = ParseRoute("mod:photo-mode/options");
+    CHECK(r.kind == Route::Mod && r.mod == "photo-mode" && r.arg == "options" && r.base == "mod:photo-mode");
+    CHECK(ParseRoute("mod:photo-mode/ghosts/list").arg == "ghosts/list"); // a page id may hold a '/'
     // what names no page
-    for (const char *bad : {"", "nope", "settings/", "home/x", "tools/x", "mod:", "mod:mkwmp", "mod:/options", "mod:mkwmp/", "Settings"})
+    for (const char *bad : {"", "nope", "settings/", "home/x", "tools/x", "mod:", "mod:photo-mode", "mod:/options", "mod:photo-mode/", "Settings"})
         CHECK(ParseRoute(bad).kind == Route::None);
     CHECK(ParseRoute(std::string(200, 'a')).kind == Route::None);
 }
@@ -538,7 +538,7 @@ static void test_mod() {
     b.Press(Pad::Right);
     CHECK(M.volume == 45);
     // an action row, a card and a button answer was_activated
-    b.ui.SetFocus("mp:signin");
+    b.ui.SetFocus("mp:folder");
     b.Frame();
     b.Press(Pad::Accept);
     b.ui.SetFocus("mp:apply");
@@ -554,10 +554,10 @@ static void test_mod() {
     b.Press(Pad::Back);
     CHECK(b.view->Pages().Depth() == 2 && b.ui.Focus() == "mp.side:general");
     b.Press(Pad::Down);
-    CHECK(b.ui.Focus() == "mp.side:people");
+    CHECK(b.ui.Focus() == "mp.side:ghosts");
     b.Frames(2);
     // the entry the player moved to is told it opened, in its first build (and once)
-    CHECK(M.people_opened == 1);
+    CHECK(M.ghosts_opened == 1);
     // a list item's actions are asked in a modal: the second one
     b.ui.SetFocus("mp:ana");
     b.Frame();
@@ -581,9 +581,9 @@ static void test_mod() {
 
     // a toast of the mod's becomes a card of the kit's and leaves the registry
     b.ui.toasts.Clear();
-    Reg(MKW_UI_TOAST, 0, "hello", "Ana is online", "Press to join");
+    Reg(MKW_UI_TOAST, 0, "hello", "Ghost saved", "Press to watch it");
     b.Frames(2);
-    CHECK(b.ui.toasts.Cards().size() == 1 && b.ui.toasts.Cards()[0].toast.title == "Ana is online");
+    CHECK(b.ui.toasts.Cards().size() == 1 && b.ui.toasts.Cards()[0].toast.title == "Ghost saved");
     UiReg left[4];
     CHECK(ui_reg_list(MKW_UI_TOAST, UI_OWNER_ANY, nullptr, left, 4) == 0);
 
@@ -611,23 +611,23 @@ static struct Extra {
 
 static void BuildExtras(const MkwUiBuilder *b, void *user) {
     (void)user;
-    b->section(b, "People");
-    b->list_begin(b, "people", "Nobody yet");
-    static const char *const kActions[] = {"Invite"};
+    b->section(b, "Ghosts");
+    b->list_begin(b, "ghosts", "No ghosts yet");
+    static const char *const kActions[] = {"Watch"};
     MkwUiListItem li = {};
     li.size = sizeof li;
-    li.id = "ana", li.title = "Ana", li.detail = "Online", li.subtitle = "In a race, lap 2";
+    li.id = "ana", li.title = "Ana", li.detail = "1:02.3", li.subtitle = "Best lap, lap 2";
     li.icon.kind = MKW_UI_ICON_AVATAR, li.icon.name = "Ana";
     li.tone = MKW_UI_TONE_OK, li.badge = 2;
     li.actions = kActions, li.n_actions = 1;
     b->list_item2(b, &li);
     li = MkwUiListItem();
     li.size = sizeof li;
-    li.id = "ben", li.title = "Ben", li.detail = "Offline";
+    li.id = "ben", li.title = "Ben", li.detail = "1:04.8";
     li.icon.kind = MKW_UI_ICON_AVATAR, li.icon.name = "Ben", li.icon.texture = 8; // his picture, round
     li.tone = MKW_UI_TONE_DIM;
     b->list_item2(b, &li);
-    li.id = "cy", li.title = "Cy", li.detail = "Joining", li.flags = MKW_UI_BUSY, li.tone = MKW_UI_TONE_WARN;
+    li.id = "cy", li.title = "Cy", li.detail = "Saving", li.flags = MKW_UI_BUSY, li.tone = MKW_UI_TONE_WARN;
     b->list_item2(b, &li);
     li.id = "dee", li.title = "Dee", li.detail = "", li.flags = MKW_UI_DISABLED, li.tone = MKW_UI_TONE_NORMAL;
     li.icon.kind = MKW_UI_ICON_TEXTURE; // a picture that is not a person: square
@@ -637,23 +637,23 @@ static void BuildExtras(const MkwUiBuilder *b, void *user) {
     rule.size = sizeof rule, rule.flags = MKW_INPUT_NAME, rule.min_chars = 3, rule.max_chars = 16;
     rule.rule = "3 to 16 letters, digits, _ and -";
     if (b->row_text2(b, "nick", "Name", "Pick a name", X.nick, sizeof X.nick, &rule)) X.nick_changed++;
-    b->progress(b, "Microphone", 0.6f, "60 %", MKW_UI_TONE_OK);
-    b->progress(b, "Avatars", -1, "Waiting", MKW_UI_TONE_NORMAL);
+    b->progress(b, "Replay", 0.6f, "60 %", MKW_UI_TONE_OK);
+    b->progress(b, "Thumbnails", -1, "Waiting", MKW_UI_TONE_NORMAL);
     if (b->button(b, "del", "Delete profile", MKW_UI_BUTTON_DANGER)) X.confirm = 1;
     if (X.confirm) {
         static const char *const kYes[] = {"Delete"};
         const int r = b->ask(b, "del.ask", "Delete this profile?", "It cannot be undone.", kYes, 1, MKW_UI_BUTTON_DANGER);
         if (r) X.confirm = 0, X.asked = r, X.deleted += r == 1;
     }
-    b->document(b, "policy");
+    b->document(b, "guide");
 }
 
 static void BuildWelcome(const MkwUiBuilder *b, void *user) {
     (void)user;
-    b->section(b, "Before you play online");
-    b->text(b, MKW_UI_TONE_NORMAL, "Online play needs your consent to the privacy policy of the server you chose.");
-    b->document(b, "policy");
-    if (b->button(b, "accept", "I am 18 or older and accept", MKW_UI_BUTTON_PRIMARY)) X.accepted++;
+    b->section(b, "Before you start");
+    b->text(b, MKW_UI_TONE_NORMAL, "Photo mode keeps its ghosts and pictures in a folder on this device. How it works:");
+    b->document(b, "guide");
+    if (b->button(b, "accept", "Got it, start", MKW_UI_BUTTON_PRIMARY)) X.accepted++;
     b->button(b, "later", "Not now", MKW_UI_BUTTON_NORMAL);
 }
 
@@ -666,23 +666,23 @@ static void Answered(void *user, const char *id, int32_t answer) {
     X.answer = answer;
 }
 
-static const char kPolicy[] =
-    "# Privacy policy\n"
+static const char kGuide[] =
+    "# How photo mode works\n"
     "\n"
-    "This server keeps your **name** and the\ntime of your last race. Nothing else leaves this device.\n"
+    "Photo mode keeps your **ghosts** and the\npictures you take. Nothing else is written.\n"
     "\n"
     "## What stays here\n"
-    "- Your last five races, for 48 hours\n"
-    "- The servers you hid\n"
+    "- Your last five replays, for 48 hours\n"
+    "- The pictures you marked\n"
     "\n"
-    "Questions: see [the project page](https://example.org/privacy).\n";
+    "Questions: see [the project page](https://example.org/photo-mode).\n";
 
 static uint32_t ToastReg(const char *page, bool avatar) {
     UiReg t = {};
     t.owner = kMod, t.kind = MKW_UI_TOAST, t.seconds = 20;
-    snprintf(t.id, sizeof t.id, "invite");
-    snprintf(t.title, sizeof t.title, "Ana invites you");
-    snprintf(t.text, sizeof t.text, "Press to see her room");
+    snprintf(t.id, sizeof t.id, "ghost");
+    snprintf(t.title, sizeof t.title, "Ghost saved");
+    snprintf(t.text, sizeof t.text, "Press to watch Ana's lap");
     snprintf(t.page, sizeof t.page, "%s", page);
     if (avatar) t.icon_kind = MKW_UI_ICON_AVATAR, snprintf(t.icon, sizeof t.icon, "Ana");
     t.activate = ToastPressed;
@@ -701,7 +701,7 @@ static void ExtrasOn() {
     X = Extra();
     Reg(MKW_UI_PAGE, MKW_UI_LAYOUT_CONTENT, "extras", "More of the Fake Mod", "", "", "", 0, BuildExtras);
     Reg(MKW_UI_PAGE, MKW_UI_LAYOUT_CONTENT, "welcome", "Welcome", "", "", "", 0, BuildWelcome);
-    CHECK(ui_reg_doc_set(kMod, "policy", kPolicy, sizeof kPolicy - 1, nullptr));
+    CHECK(ui_reg_doc_set(kMod, "guide", kGuide, sizeof kGuide - 1, nullptr));
 }
 
 static size_t Toasts() {
@@ -749,7 +749,7 @@ static void test_extras() {
     CHECK(ToastReg("extras", false));
     b.Frames(2);
     CHECK(b.ui.toasts.Cards().size() == 1);
-    CHECK(ui_reg_remove(kMod, MKW_UI_TOAST, "invite") == 1);
+    CHECK(ui_reg_remove(kMod, MKW_UI_TOAST, "ghost") == 1);
     b.Frames(5);
     CHECK(b.ui.toasts.Cards().empty() && !b.ui.PressableToast());
     b.Press(Pad::Select);
@@ -796,9 +796,9 @@ static void test_extras() {
     // a question asked from outside a page (MkwUiApi.ask), and the address that could not be opened
     UiAsk ask = {};
     ask.owner = kMod, ask.n_answers = 1, ask.answer = Answered;
-    snprintf(ask.id, sizeof ask.id, "join");
-    snprintf(ask.title, sizeof ask.title, "Join Ana?");
-    snprintf(ask.answers[0], sizeof ask.answers[0], "Join");
+    snprintf(ask.id, sizeof ask.id, "watch");
+    snprintf(ask.title, sizeof ask.title, "Watch Ana's ghost?");
+    snprintf(ask.answers[0], sizeof ask.answers[0], "Watch");
     CHECK(ui_reg_ask(&ask, nullptr));
     b.Frames(2);
     CHECK(b.ui.ModalOpen("reg.ask"));
@@ -812,13 +812,13 @@ static void test_extras() {
     UiAsk url = {};
     url.owner = kMod, url.kind = UI_ASK_URL;
     snprintf(url.id, sizeof url.id, "mkw.url");
-    snprintf(url.text, sizeof url.text, "https://example.org/sign-in");
+    snprintf(url.text, sizeof url.text, "https://example.org/photo-mode");
     CHECK(ui_reg_ask(&url, nullptr));
     b.Frames(2);
     CHECK(b.ui.ModalOpen("reg.ask"));
     b.Press(Pad::Up);
     b.Press(Pad::Accept);
-    CHECK(g_copied == "https://example.org/sign-in" && !b.ui.AnyModal());
+    CHECK(g_copied == "https://example.org/photo-mode" && !b.ui.AnyModal());
 
     // a welcome step Play waits for: opened over the home at the start, not again once the player left it, by Play
     // instead of the game, and no more once the mod says it is done
@@ -871,44 +871,44 @@ static void test_extras() {
     }
     ModOff();
     UiAsk none;
-    CHECK(!ui_reg_ask_peek(&none) && !ui_reg_doc_rev(kMod, "policy"));
+    CHECK(!ui_reg_ask_peek(&none) && !ui_reg_doc_rev(kMod, "guide"));
 }
 
 // ---------------------------------------------------------------- a shortcut and a page that opens as a drawer
-static struct Friends {
+static struct Ghosts {
     int builds = 0, opened = 0, activated = 0, other = 0, added = 0;
 } F;
 
-static void BuildFriends(const MkwUiBuilder *b, void *user) {
+static void BuildGhostDrawer(const MkwUiBuilder *b, void *user) {
     (void)user;
     F.builds++;
     F.opened += b->opened;
-    b->text(b, MKW_UI_TONE_DIM, "Friends are kept by the server, and are your friends in the game too.");
-    if (b->button(b, "add", "Add a friend", MKW_UI_BUTTON_PRIMARY)) F.added++;
-    b->section(b, "Requests \xC2\xB7 2");
-    b->list_begin(b, "requests", "No requests");
-    static const char *const kAnswers[] = {"Accept", "Decline"};
+    b->text(b, MKW_UI_TONE_DIM, "Ghosts are kept in the mod's folder, one file per lap.");
+    if (b->button(b, "add", "Save a ghost", MKW_UI_BUTTON_PRIMARY)) F.added++;
+    b->section(b, "New \xC2\xB7 2");
+    b->list_begin(b, "new", "No new ghosts");
+    static const char *const kAnswers[] = {"Keep", "Delete"};
     MkwUiListItem li = {};
     li.size = sizeof li;
-    li.id = "nico", li.title = "Nico", li.subtitle = "wants to be your friend";
+    li.id = "nico", li.title = "Nico", li.subtitle = "a new best lap, 1:01.9";
     li.icon.kind = MKW_UI_ICON_AVATAR, li.icon.name = "Nico";
     li.actions = kAnswers, li.n_actions = 2;
     b->list_item2(b, &li);
     li.id = "yuki", li.title = "Yuki", li.icon.name = "Yuki";
     b->list_item2(b, &li);
     b->list_end(b);
-    b->section(b, "Friends \xC2\xB7 5 online");
-    b->list_begin(b, "friends", "No friends yet");
+    b->section(b, "Saved \xC2\xB7 5 tracks");
+    b->list_begin(b, "saved", "No ghosts yet");
     li = MkwUiListItem();
     li.size = sizeof li;
     li.icon.kind = MKW_UI_ICON_AVATAR;
     const struct {
-        const char *id, *name, *state;
+        const char *id, *name, *time;
         uint32_t tone;
-    } people[] = {{"kai", "Kai", "Racing", MKW_UI_TONE_INFO}, {"luna", "Luna", "Racing", MKW_UI_TONE_INFO}, {"mateus", "Mateus", "Online", MKW_UI_TONE_OK},
-                  {"sol", "Sol", "Offline", MKW_UI_TONE_DIM}};
-    for (const auto &p : people) {
-        li.id = p.id, li.title = p.name, li.detail = p.state, li.tone = p.tone, li.icon.name = p.name;
+    } laps[] = {{"kai", "Kai", "1:02.3", MKW_UI_TONE_INFO}, {"luna", "Luna", "1:02.9", MKW_UI_TONE_INFO}, {"mateus", "Mateus", "1:03.4", MKW_UI_TONE_OK},
+                  {"sol", "Sol", "1:05.0", MKW_UI_TONE_DIM}};
+    for (const auto &p : laps) {
+        li.id = p.id, li.title = p.name, li.detail = p.time, li.tone = p.tone, li.icon.name = p.name;
         b->list_item2(b, &li);
     }
     b->list_end(b);
@@ -923,52 +923,52 @@ static void OtherPressed(void *user) {
     F.other++;
 }
 
-// The page "friends" (a DRAWER, its icon and a subtitle) and the home's shortcut Y to it, with a count.
-static void FriendsPage(const char *subtitle) {
+// The page "ghosts" (a DRAWER, its icon and a subtitle) and the home's shortcut Y to it, with a count.
+static void GhostsPage(const char *subtitle) {
     UiReg page = {};
     page.owner = kMod, page.kind = MKW_UI_PAGE, page.variant = MKW_UI_LAYOUT_CONTENT, page.present = MKW_UI_PRESENT_DRAWER;
-    page.icon_kind = MKW_UI_ICON_NAMED, snprintf(page.icon, sizeof page.icon, "friends");
-    snprintf(page.id, sizeof page.id, "friends");
-    snprintf(page.title, sizeof page.title, "Friends");
+    page.icon_kind = MKW_UI_ICON_NAMED, snprintf(page.icon, sizeof page.icon, "clock");
+    snprintf(page.id, sizeof page.id, "ghosts");
+    snprintf(page.title, sizeof page.title, "Ghosts");
     snprintf(page.text, sizeof page.text, "%s", subtitle);
-    page.build = BuildFriends;
+    page.build = BuildGhostDrawer;
     CHECK(ui_reg_set(&page, nullptr) != 0);
 }
-static void FriendsOn() {
-    F = Friends();
-    FriendsPage("5 of 8 online");
+static void GhostsOn() {
+    F = Ghosts();
+    GhostsPage("5 of 8 saved");
     UiReg cut = {};
     cut.owner = kMod, cut.kind = MKW_UI_HOME_ITEM, cut.variant = MKW_UI_HOME_SHORTCUT, cut.button = MKW_UI_BUTTON_Y, cut.badge = 2;
     snprintf(cut.id, sizeof cut.id, "short");
-    snprintf(cut.title, sizeof cut.title, "Friends");
-    snprintf(cut.page, sizeof cut.page, "friends");
+    snprintf(cut.title, sizeof cut.title, "Ghosts");
+    snprintf(cut.page, sizeof cut.page, "ghosts");
     cut.activate = ShortcutPressed;
     CHECK(ui_reg_set(&cut, nullptr) != 0);
 }
 
 static void test_drawer() {
     ModOn();
-    FriendsOn();
+    GhostsOn();
     Bench b;
     b.Frames(2);
     CHECK(b.ui.Focus() == "home.play");
     // Y on the home: the shortcut's page opens as the drawer over the home, then its callback runs
     b.Press(Pad::Y);
-    CHECK(b.view->Drawer() == "mod:fake/friends" && b.view->Pages().Depth() == 1 && b.Top().kind == Route::Home);
+    CHECK(b.view->Drawer() == "mod:fake/ghosts" && b.view->Pages().Depth() == 1 && b.Top().kind == Route::Home);
     CHECK(F.activated == 1 && F.opened == 1 && F.builds >= 2);
     CHECK(b.ui.Focus() == "mp:add"); // the drawer has the focus, on its first stop
     // every button is the drawer's now: Y does not press the shortcut again, A presses the drawer's button
     b.Press(Pad::Y);
     CHECK(F.activated == 1);
     b.Press(Pad::Accept);
-    CHECK(F.added == 1 && b.view->Drawer() == "mod:fake/friends");
+    CHECK(F.added == 1 && b.view->Drawer() == "mod:fake/ghosts");
     b.Press(Pad::Down);
     CHECK(b.ui.Focus() == "mp:nico");
     // registered again: the header reads the new subtitle (drawn from the registry each frame)
-    FriendsPage("6 of 8 online");
+    GhostsPage("6 of 8 saved");
     b.Frames(2);
     UiReg reg;
-    CHECK(FindModPage("fake", "friends", &reg) && !std::strcmp(reg.text, "6 of 8 online") && b.view->Drawer() == "mod:fake/friends");
+    CHECK(FindModPage("fake", "ghosts", &reg) && !std::strcmp(reg.text, "6 of 8 saved") && b.view->Drawer() == "mod:fake/ghosts");
     // Back closes it: the home's focus is where it was
     b.Press(Pad::Back);
     CHECK(b.view->Drawer().empty() && b.view->Pages().Depth() == 1 && b.ui.Focus() == "home.play");
@@ -977,7 +977,7 @@ static void test_drawer() {
     f.pressed = Bit(Pad::Y), f.from_keyboard = true;
     b.Frame(f);
     b.Frames(2);
-    CHECK(b.view->Drawer() == "mod:fake/friends" && F.activated == 2);
+    CHECK(b.view->Drawer() == "mod:fake/ghosts" && F.activated == 2);
     // a click beside the drawer closes it; nothing under it is pressed
     Input down;
     down.pointer_valid = true, down.pointer_x = 300, down.pointer_y = 500, down.pointer_pressed = down.pointer_down = true;
@@ -992,7 +992,7 @@ static void test_drawer() {
     UiReg other = {};
     other.owner = kMod, other.kind = MKW_UI_HOME_ITEM, other.variant = MKW_UI_HOME_SHORTCUT, other.button = MKW_UI_BUTTON_Y, other.order = 1;
     snprintf(other.id, sizeof other.id, "other");
-    snprintf(other.title, sizeof other.title, "Rooms");
+    snprintf(other.title, sizeof other.title, "Replays");
     other.activate = OtherPressed;
     CHECK(ui_reg_set(&other, nullptr) != 0);
     b.Frames(2);
@@ -1008,19 +1008,19 @@ static void test_drawer() {
     // over a page: MkwUiApi.open of a DRAWER page; Back closes the drawer, the page stays
     b.view->Open("settings");
     b.Frames(3);
-    CHECK(ui_reg_nav_request(kMod, "friends"));
+    CHECK(ui_reg_nav_request(kMod, "ghosts"));
     b.Frames(3);
-    CHECK(b.view->Drawer() == "mod:fake/friends" && b.Top().kind == Route::Settings && b.view->Pages().Depth() == 2);
+    CHECK(b.view->Drawer() == "mod:fake/ghosts" && b.Top().kind == Route::Settings && b.view->Pages().Depth() == 2);
     b.Press(Pad::Back);
     CHECK(b.view->Drawer().empty() && b.Top().kind == Route::Settings);
     // MkwUiApi.open(NULL) closes it too
-    CHECK(ui_reg_nav_request(kMod, "friends"));
+    CHECK(ui_reg_nav_request(kMod, "ghosts"));
     b.Frames(3);
     CHECK(ui_reg_nav_request(kMod, ""));
     b.Frames(3);
     CHECK(b.view->Drawer().empty() && b.Top().kind == Route::Settings);
     // a page opened from the drawer: the drawer goes first, the page goes on the stack
-    CHECK(ui_reg_nav_request(kMod, "friends"));
+    CHECK(ui_reg_nav_request(kMod, "ghosts"));
     b.Frames(3);
     CHECK(ui_reg_nav_request(kMod, "options"));
     b.Frames(3);
@@ -1029,10 +1029,10 @@ static void test_drawer() {
     b.Frames(3);
     // a toast that names the page: pressed, the drawer
     b.ui.toasts.Clear();
-    CHECK(ToastReg("friends", true));
+    CHECK(ToastReg("ghosts", true));
     b.Frames(2);
     b.Press(Pad::Select);
-    CHECK(b.view->Drawer() == "mod:fake/friends" && b.view->Pages().Depth() == 1);
+    CHECK(b.view->Drawer() == "mod:fake/ghosts" && b.view->Pages().Depth() == 1);
     // its page goes while it is open (the mod turned off, a fault): it closes
     ModOff();
     b.Frames(3);
@@ -1047,23 +1047,23 @@ static ModText g_text;
 static const char *ModTextOf(uint32_t owner, const char *key) { return owner == kMod ? mod_text_get(&g_text, menu_lang(), key) : nullptr; }
 
 static struct Lang {
-    int voice = 1, region = 1;
+    int hud = 1, camera = 1;
 } L;
 
 static void BuildLang(const MkwUiBuilder *b, void *user) {
     (void)user;
-    b->section(b, b->tr(b, "sec.room", "Room"));
-    b->row_toggle(b, "voice", b->tr(b, "voice", "Voice chat"), b->tr(b, "voice.desc", nullptr), &L.voice);
-    const char *const regions[] = {b->tr(b, "region.auto", "Automatic"), b->tr(b, "region.sa", "South America"), b->tr(b, "region.eu", "Europe")};
-    b->row_choice(b, "region", b->tr(b, "region", "Region"), nullptr, regions, 3, &L.region);
+    b->section(b, b->tr(b, "sec.replay", "Replay"));
+    b->row_toggle(b, "hud", b->tr(b, "hud", "Show the HUD"), b->tr(b, "hud.desc", nullptr), &L.hud);
+    const char *const cameras[] = {b->tr(b, "camera.auto", "Automatic"), b->tr(b, "camera.behind", "Behind"), b->tr(b, "camera.above", "Above")};
+    b->row_choice(b, "camera", b->tr(b, "camera", "Camera"), nullptr, cameras, 3, &L.camera);
     static const char *const names[] = {"n"}, *const values[] = {"3"};
-    b->row_action(b, "friends", b->tr(b, "friends", "Friends"), b->trf(b, "friends.online", "{n} online", names, values, 1), nullptr);
-    const MkwUiIcon icon = {MKW_UI_ICON_NAMED, 0, "globe"};
-    b->card(b, "none", b->tr(b, "card.title", "No open room"), b->tr(b, "card.text", ""), &icon, MKW_UI_TONE_INFO);
+    b->row_action(b, "ghosts", b->tr(b, "ghosts", "Ghosts"), b->trf(b, "ghosts.count", "{n} saved", names, values, 1), nullptr);
+    const MkwUiIcon icon = {MKW_UI_ICON_NAMED, 0, "camera"};
+    b->card(b, "none", b->tr(b, "card.title", "No replay yet"), b->tr(b, "card.text", ""), &icon, MKW_UI_TONE_INFO);
     b->text(b, MKW_UI_TONE_DIM, b->tr(b, "note.base", "note.base")); // only pt.json has it: the base language
     b->text(b, MKW_UI_TONE_DIM, b->tr(b, "note.en", "note.en"));     // only en.json has it
     b->text(b, MKW_UI_TONE_DIM, b->tr(b, "note.none", "No catalog has this text: the fallback the plugin passed."));
-    b->button(b, "create", b->tr(b, "create", "Create room"), MKW_UI_BUTTON_PRIMARY);
+    b->button(b, "record", b->tr(b, "record", "Record a replay"), MKW_UI_BUTTON_PRIMARY);
 }
 
 static void LangOn(const std::string &out) {
@@ -1076,27 +1076,27 @@ static void LangOn(const std::string &out) {
         if (f) std::fputs(text, f), std::fclose(f);
     };
     put("en", R"J({
-  "page.title": "Online play",
-  "sec.room": "Room",
-  "voice": "Voice chat",
-  "voice.desc": "Talk to the other drivers during a race.",
-  "region": "Region", "region.auto": "Automatic", "region.sa": "South America", "region.eu": "Europe",
-  "friends": "Friends", "friends.online": "{n} online",
-  "card.title": "No open room", "card.text": "Create a room and invite your friends.",
+  "page.title": "Photo mode",
+  "sec.replay": "Replay",
+  "hud": "Show the HUD",
+  "hud.desc": "Keep the race's HUD in the replays and pictures.",
+  "camera": "Camera", "camera.auto": "Automatic", "camera.behind": "Behind", "camera.above": "Above",
+  "ghosts": "Ghosts", "ghosts.count": "{n} saved",
+  "card.title": "No replay yet", "card.text": "Finish a race to save its replay.",
   "note.en": "Only the English catalog has this text.",
-  "create": "Create room"
+  "record": "Record a replay"
 })J");
     put("pt-BR", R"J({
-  "page.title": "Jogo online",
-  "sec.room": "Sala",
-  "voice": "Bate-papo por voz",
-  "voice.desc": "Fale com os outros pilotos durante a corrida.",
-  "region": "Regi\u00e3o", "region.auto": "Automática", "region.sa": "América do Sul", "region.eu": "Europa",
-  "friends": "Amigos", "friends.online": "{n} on-line",
-  "card.title": "Nenhuma sala aberta", "card.text": "Crie uma sala e convide seus amigos.",
-  "create": "Criar sala"
+  "page.title": "Modo foto",
+  "sec.replay": "Replay",
+  "hud": "Mostrar o HUD",
+  "hud.desc": "Mant\u00e9m o HUD da corrida nos replays e nas fotos.",
+  "camera": "C\u00e2mera", "camera.auto": "Automática", "camera.behind": "Atrás", "camera.above": "Do alto",
+  "ghosts": "Fantasmas", "ghosts.count": "{n} salvos",
+  "card.title": "Nenhum replay ainda", "card.text": "Termine uma corrida para salvar o replay.",
+  "record": "Gravar um replay"
 })J");
-    put("pt", R"J({ "page.title": "Jogo online (pt)", "note.base": "Só o catálogo base (pt.json) tem este texto." })J");
+    put("pt", R"J({ "page.title": "Modo foto (pt)", "note.base": "Só o catálogo base (pt.json) tem este texto." })J");
     mod_text_open(&g_text, "fake", dir.c_str());
     ui_reg_set_mod_text(ModTextOf, menu_lang);
     L = Lang();
@@ -1113,14 +1113,14 @@ static void test_lang() {
     UiReg reg;
     W.lang = "en";
     const uint32_t version = ui_reg_version();
-    CHECK(ui_reg_find(kMod, MKW_UI_PAGE, "lang", &reg) && !std::strcmp(reg.title, "Online play"));
+    CHECK(ui_reg_find(kMod, MKW_UI_PAGE, "lang", &reg) && !std::strcmp(reg.title, "Photo mode"));
     CHECK(ui_reg_version() == version);
     W.lang = kPtBr;
     CHECK(ui_reg_version() != version);
-    CHECK(ui_reg_find(kMod, MKW_UI_PAGE, "lang", &reg) && !std::strcmp(reg.title, "Jogo online"));
+    CHECK(ui_reg_find(kMod, MKW_UI_PAGE, "lang", &reg) && !std::strcmp(reg.title, "Modo foto"));
     CHECK(!std::strcmp(ModTextOf(kMod, "note.base"), "S\xc3\xb3 o cat\xc3\xa1logo base (pt.json) tem este texto.") && !ModTextOf(kMod, "note.none"));
     W.lang = "ja"; // no catalog: English
-    CHECK(ui_reg_find(kMod, MKW_UI_PAGE, "lang", &reg) && !std::strcmp(reg.title, "Online play"));
+    CHECK(ui_reg_find(kMod, MKW_UI_PAGE, "lang", &reg) && !std::strcmp(reg.title, "Photo mode"));
     W.lang = "en";
 }
 
@@ -1211,7 +1211,7 @@ int main(int argc, char **argv) {
         }
         if (!uitest::golden_check(gold, out, shot.name, img, opt)) g_fails++;
     }
-    // what came later: a page with people (avatars, a state, a second line), a name's field, bars and a document; the
+    // what came later: a page of laps by people (avatars, a time, a second line), a name's field, bars and a document; the
     // home with a count on a dock icon, pictures as icons and a toast that can be pressed; a mod's welcome step, which
     // the start screen opens by itself
     ExtrasOn();
@@ -1229,7 +1229,7 @@ int main(int argc, char **argv) {
         dock.owner = kMod, dock.kind = MKW_UI_HOME_ITEM, dock.variant = MKW_UI_HOME_DOCK, dock.badge = 5, dock.order = 1;
         dock.icon_kind = MKW_UI_ICON_TEXTURE, dock.icon_texture = 8;
         snprintf(dock.id, sizeof dock.id, "dock2");
-        snprintf(dock.title, sizeof dock.title, "Requests");
+        snprintf(dock.title, sizeof dock.title, "Pictures");
         CHECK(ui_reg_set(&dock, nullptr) != 0);
         UiReg side = {};
         side.owner = kMod, side.kind = MKW_UI_HOME_ITEM, side.variant = MKW_UI_HOME_SIDEBAR, side.badge = MKW_UI_BADGE_DOT, side.order = 1;
@@ -1241,7 +1241,7 @@ int main(int argc, char **argv) {
         CHECK(ToastReg("extras", true));
     }
     later("shell_home_badges", "", "home.dock:3:dock2");
-    ui_reg_remove(kMod, MKW_UI_TOAST, "invite");
+    ui_reg_remove(kMod, MKW_UI_TOAST, "ghost");
     CHECK(WelcomeReg("consent", MKW_UI_WELCOME_REQUIRED));
     later("shell_welcome", "", "mp:accept");
     // a mod's page whose every text comes from its catalogs, in Brazilian Portuguese (the frame around it is the
@@ -1250,17 +1250,17 @@ int main(int argc, char **argv) {
     LangOn(out);
     test_lang();
     W.lang = kPtBr;
-    later("shell_mod_lang", "mod:fake/lang", "mp:voice");
+    later("shell_mod_lang", "mod:fake/lang", "mp:hud");
     W.lang = "en";
     ui_reg_set_mod_text(nullptr, nullptr);
     // a shortcut in the home's hint bar (Y, with a count), and its page as the drawer over the home
     ModOff();
     ModOn();
-    FriendsOn();
+    GhostsOn();
     later("shell_home_shortcut", "", "");
-    later("shell_drawer", "mod:fake/friends", "");
+    later("shell_drawer", "mod:fake/ghosts", "");
     {
-        const uitest::Image img = shoot("mod:fake/friends", "", Scheme::Dark);
+        const uitest::Image img = shoot("mod:fake/ghosts", "", Scheme::Dark);
         if (!uitest::golden_check(gold, out, "shell_drawer_dark", img, opt)) g_fails++;
     }
     // the home without any mod, and with the game files missing: nothing of a mod is left on it

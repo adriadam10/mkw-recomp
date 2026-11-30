@@ -268,7 +268,7 @@ struct FakeSettings final : SettingsSource {
         case 5: {
             r.push_back(Row(MKW_SET_TEXT, "", "For testing: these can break the game.", "", MKW_SETF_WARNING | MKW_SETF_DIM));
             SetRow turbo = Row(MKW_SET_TOGGLE, "TURBO", "Turbo", v["TURBO"].c_str(), MKW_SETF_DISABLED | MKW_SETF_DIM | MKW_SETF_DEFAULT);
-            turbo.note = "Off while a mod plays online";
+            turbo.note = "A mod keeps this off";
             r.push_back(turbo);
             SetRow reset = Row(MKW_SET_BUTTON, kSetResetId, "Reset all settings to defaults", "", MKW_SETF_DIM);
             reset.desc = "Every setting goes back to its default.";
@@ -309,7 +309,7 @@ struct FakeFiles final : FileSource {
             l.entries.push_back(e);
         };
         if (folder == "/home/deck/Downloads") add("a-mod.zip", false), add("photo.png", false);
-        else if (folder == "/game/mods/mkwmp") add("plugin", true), add("romfs", true), add("mod.json", false);
+        else if (folder == "/game/mods/photo-mode") add("plugin", true), add("romfs", true), add("mod.json", false);
         else if (folder != "/home/deck" && folder != "/home" && folder != "/") l.problem = FsListing::Missing;
         return l;
     }
@@ -339,9 +339,9 @@ struct FakeMods final : ModsSource {
                      "\"views\": 9100, \"installed\": 1795262400, \"thumb\": \"thumb.png\"}",
                      &a.gb);
         ModItem b;
-        b.name = "mkwmp", b.title = "MKWMP", b.detail = "3 game files  -  code: 2 switches", b.enabled = true, b.code = true;
-        b.options_page = "mod:mkwmp/options";
-        b.folder = "/game/mods/mkwmp", b.files = 6;
+        b.name = "photo-mode", b.title = "Photo Mode", b.detail = "3 game files  -  code: 2 switches", b.enabled = true, b.code = true;
+        b.options_page = "mod:photo-mode/options";
+        b.folder = "/game/mods/photo-mode", b.files = 6;
         b.warnings.push_back("Native plugin: runs its own program on your computer alongside the game. Enable it only if you trust where it comes from");
         ModItem c;
         c.name = "old-plugin", c.title = "An Older Plugin", c.detail = "code", c.code = true, c.legacy_options = true;
@@ -643,10 +643,10 @@ static void test_mods_page() {
     CHECK(src.At("better-tracks")->enabled);
     src.calls.clear();
     b.Press(Pad::Y);
-    CHECK(src.calls.size() == 2 && !src.At("better-tracks")->enabled && !src.At("mkwmp")->enabled);
+    CHECK(src.calls.size() == 2 && !src.At("better-tracks")->enabled && !src.At("photo-mode")->enabled);
     CHECK(st.turned_off.size() == 2 && src.hints.back().label == text.all_on);
     b.Press(Pad::Y);
-    CHECK(src.calls.size() == 4 && src.calls[2] == "toggle better-tracks 1" && src.calls[3] == "toggle mkwmp 1" && st.turned_off.empty());
+    CHECK(src.calls.size() == 4 && src.calls[2] == "toggle better-tracks 1" && src.calls[3] == "toggle photo-mode 1" && st.turned_off.empty());
 
     // the filters: a chip each; Updates is there while a mod has one
     b.Focus("mods.filter:" + std::to_string(static_cast<int>(ModsFilter::Off)));
@@ -662,9 +662,9 @@ static void test_mods_page() {
     CHECK(st.filter == ModsFilter::All);
 
     // Options: a mod's own page is the shell's to open; the older kind is drawn here, Back leaves it
-    b.Focus("mods.opt:mkwmp");
+    b.Focus("mods.opt:photo-mode");
     b.Press(Pad::Accept);
-    CHECK(b.opened.size() == 1 && b.opened[0] == "mod:mkwmp/options");
+    CHECK(b.opened.size() == 1 && b.opened[0] == "mod:photo-mode/options");
     src.At("old-plugin")->enabled = true; // Options only while a mod is on
     b.Settle();
     b.Focus("mods.opt:old-plugin");
@@ -674,19 +674,19 @@ static void test_mods_page() {
     CHECK(st.legacy.empty() && src.backs == 1);
 
     // A on a line: its details in a drawer, which has the input; Back closes it
-    b.Focus("mods.line:mkwmp");
+    b.Focus("mods.line:photo-mode");
     b.Press(Pad::Accept);
-    CHECK(st.drawer == "mkwmp");
+    CHECK(st.drawer == "photo-mode");
     b.Settle();
     CHECK_FOCUS(b, "mods.d.on");
     b.Press(Pad::Accept);
-    CHECK(!src.At("mkwmp")->enabled);
+    CHECK(!src.At("photo-mode")->enabled);
     b.Settle();
     b.Press(Pad::Down);
     CHECK(b.ui.Focus() != "mods.d.options"); // off: no Options
     b.Focus("mods.d.on");
     b.Press(Pad::Accept);
-    CHECK(src.At("mkwmp")->enabled);
+    CHECK(src.At("photo-mode")->enabled);
     b.Settle();
     b.Press(Pad::Down);
     CHECK_FOCUS(b, "mods.d.options");
@@ -697,15 +697,15 @@ static void test_mods_page() {
     b.Press(Pad::Accept);
     CHECK(st.explorer.open && st.explorer_for == 3);
     b.Settle();
-    CHECK(st.explorer.path == "/game/mods/mkwmp" && st.explorer.lines.size() == 3 && !src.hints.empty());
+    CHECK(st.explorer.path == "/game/mods/photo-mode" && st.explorer.lines.size() == 3 && !src.hints.empty());
     b.Press(Pad::Back);
-    CHECK(!st.explorer.open && st.drawer == "mkwmp" && src.backs == 2);
+    CHECK(!st.explorer.open && st.drawer == "photo-mode" && src.backs == 2);
     b.Settle();
     CHECK_FOCUS(b, "mods.d.contents"); // the drawer has its focus back
     b.Press(Pad::Back);
     CHECK(st.drawer.empty() && src.backs == 3);
     b.Settle();
-    CHECK_FOCUS(b, "mods.line:mkwmp"); // the list has its focus back
+    CHECK_FOCUS(b, "mods.line:photo-mode"); // the list has its focus back
 
     // a mod from GameBanana: its page there, from its details
     b.Focus("mods.line:better-tracks");
@@ -802,7 +802,7 @@ static void test_mods_page() {
 
     // a conflict: the question lists who can win
     ModsConflict c;
-    c.archive = "ui/menu.szs", c.inner = "layout/title.bflyt", c.choices = {"better-tracks", "mkwmp", "Original"}, c.winner = 1;
+    c.archive = "ui/menu.szs", c.inner = "layout/title.bflyt", c.choices = {"better-tracks", "photo-mode", "Original"}, c.winner = 1;
     src.conflicts = {c};
     b.Settle();
     b.Focus("mods.conflicts");
@@ -884,8 +884,8 @@ static uitest::Image shoot(const std::string &what, Scheme scheme, int w, int h)
         s.page = [&](Ui &ui, const ShellCtx &c, PageRect r) { settings_view(ui, c, r, settings, stext, sst); };
     } else {
         s.title = "Mods", s.icon = "package";
-        s.focus = "mods.line:mkwmp";
-        if (what == "mods_drawer") s.arg = "mkwmp", s.focus = "mods.d.on";
+        s.focus = "mods.line:photo-mode";
+        if (what == "mods_drawer") s.arg = "photo-mode", s.focus = "mods.d.on";
         else if (what == "mods_drawer_gb") s.arg = "better-tracks", s.focus = "mods.d.on";
         else if (what == "mods_drawer_gb_about") s.arg = "better-tracks", s.scroll["mods.drawer.body:better-tracks"] = 1000; // scrolled to its page and description
         else mods.merging = true;

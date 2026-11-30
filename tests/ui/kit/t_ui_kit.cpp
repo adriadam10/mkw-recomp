@@ -381,18 +381,18 @@ static void test_pointer() {
 // HintPressed by its id instead; a hint's badge or dot widens it.
 static void test_hints() {
     Bench b;
-    bool y_pressed = false, rooms = false;
+    bool y_pressed = false, replays = false;
     const auto frame = [&](Input in) {
         ImGui::SetCurrentContext(b.ctx);
         b.now += 100;
         in.now_ms = b.now;
         ImGui::NewFrame();
         b.ui.BeginFrame(ImGui::GetBackgroundDrawList(), 1920, 1080, in);
-        y_pressed = b.ui.Pressed(Pad::Y), rooms = b.ui.HintPressed("rooms");
-        Hint y{Pad::Y, "Friends"};
+        y_pressed = b.ui.Pressed(Pad::Y), replays = b.ui.HintPressed("replays");
+        Hint y{Pad::Y, "Ghosts"};
         y.badge = "2";
-        Hint r{Pad::Count, "Rooms"};
-        r.dot = true, r.id = "rooms";
+        Hint r{Pad::Count, "Replays"};
+        r.dot = true, r.id = "replays";
         b.ui.HintRow({y, r}, 1800, 1000);
         b.ui.EndFrame();
         ImGui::Render();
@@ -408,15 +408,15 @@ static void test_hints() {
     };
     frame(Input());
     frame(Input());
-    const float em = b.ui.theme.type.hint, rooms_w = 28 + b.ui.TextWidth(Weight::Regular, em, "Rooms") + 10 + 16;
+    const float em = b.ui.theme.type.hint, replays_w = 28 + b.ui.TextWidth(Weight::Regular, em, "Replays") + 10 + 16;
     tap(1800 - 6);
-    CHECK(rooms && !y_pressed);
+    CHECK(replays && !y_pressed);
     frame(Input());
-    CHECK(!rooms); // once
-    tap(1800 - rooms_w - 6 - 10); // the badge's end of Friends
-    CHECK(y_pressed && !rooms);
-    tap(1800 - rooms_w - 3); // between them: nothing
-    CHECK(!y_pressed && !rooms);
+    CHECK(!replays); // once
+    tap(1800 - replays_w - 6 - 10); // the badge's end of Ghosts
+    CHECK(y_pressed && !replays);
+    tap(1800 - replays_w - 3); // between them: nothing
+    CHECK(!y_pressed && !replays);
 }
 
 static void test_groups() {

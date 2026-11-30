@@ -249,11 +249,11 @@ static ToolsView tools_of() {
 
 // ---------------------------------------------------------------- logic
 static void test_titles() {
-    CHECK(pages::title("mod:mkwmp/options") == nullptr);
+    CHECK(pages::title("mod:photo-mode/options") == nullptr);
     CHECK(pages::title("nope") == nullptr);
     CHECK(pages::title(nullptr) == nullptr);
     CHECK(!strcmp(pages::title("settings"), "Settings") && !strcmp(pages::title("settings/graphics"), "Settings"));
-    CHECK(!strcmp(pages::title("mods"), "Mods") && !strcmp(pages::title("mods/mkwmp"), "Mods"));
+    CHECK(!strcmp(pages::title("mods"), "Mods") && !strcmp(pages::title("mods/photo-mode"), "Mods"));
     CHECK(!strcmp(pages::title("setup"), "Game files") && !strcmp(pages::title("update"), "Updates"));
     CHECK(!strcmp(pages::title("profiles"), "Profiles") && !strcmp(pages::title("whats_new"), "What's new"));
     CHECK(!strcmp(pages::title("about"), "About") && !strcmp(pages::title("tools"), "Tools") && pages::title("home") != nullptr);
@@ -297,9 +297,9 @@ static void test_whats_new_notes() {
 
     // the release in use: the same version, else the one git describe's version starts with (the longest)
     std::vector<ReleaseNote> ladder(3);
-    ladder[0].version = "0.1.20", ladder[1].version = "0.1.20-mkwmp", ladder[2].version = "0.1.2";
-    CHECK(RunningRelease(ladder, "0.1.20") == 0 && RunningRelease(ladder, "v0.1.20-mkwmp") == 1);
-    CHECK(RunningRelease(ladder, "0.1.20-mkwmp-5-g1c15097") == 1 && RunningRelease(ladder, "0.1.20-3-gabc") == 0);
+    ladder[0].version = "0.1.20", ladder[1].version = "0.1.20-fork", ladder[2].version = "0.1.2";
+    CHECK(RunningRelease(ladder, "0.1.20") == 0 && RunningRelease(ladder, "v0.1.20-fork") == 1);
+    CHECK(RunningRelease(ladder, "0.1.20-fork-5-g1c15097") == 1 && RunningRelease(ladder, "0.1.20-3-gabc") == 0);
     CHECK(RunningRelease(ladder, "0.1.21") == -1 && RunningRelease(ladder, "0.1.2x") == -1 && RunningRelease(ladder, "dev") == -1);
 
     // the list: the releases, with a build that is none on top as not released; offline at first, the changelog

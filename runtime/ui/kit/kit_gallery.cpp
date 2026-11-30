@@ -493,7 +493,7 @@ void kit_gallery_draw(KitUi *ui_ptr, KitGallery *gallery) {
         if (opening) {
             KeyboardSpec k;
             k.owner = "gallery.keypad";
-            k.title = "Room code";
+            k.title = "Enter a number";
             k.rule = "4 to 6 digits";
             k.text = "1234";
             k.charset = Charset::Digits;

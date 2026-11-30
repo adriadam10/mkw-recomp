@@ -91,9 +91,9 @@ struct FakeDisk final : FileSource {
         File("/home/deck/Downloads/Mario Kart World 1.8.0.nup", 8000000, kDay - 12 * 86400);
         File("/home/deck/Downloads/notes.txt", 1200);
         File("/home/deck/Downloads/.directory", 90);
-        Folder("/home/deck/Downloads/mkwmp");
+        Folder("/home/deck/Downloads/replays");
         Folder("/home/deck/Downloads/Screenshots 2026");
-        File("/home/deck/Downloads/mkwmp/readme.md", 3000);
+        File("/home/deck/Downloads/replays/readme.md", 3000);
         Folder("/home/deck/Desktop");
         Folder("/home/deck/Documents");
         Folder("/home/deck/.local/share/Steam/steamapps/common/Mario Kart World");
@@ -238,14 +238,14 @@ static void test_explorer() {
     b.Settle();
     // Downloads (no start, nothing remembered), folders first, the .nup, not the text file nor the hidden one
     CHECK(b.st.path == "/home/deck/Downloads");
-    CHECK(b.st.lines.size() == 3 && b.st.lines[0].name == "mkwmp" && b.st.lines[1].name == "Screenshots 2026");
+    CHECK(b.st.lines.size() == 3 && b.st.lines[0].name == "replays" && b.st.lines[1].name == "Screenshots 2026");
     CHECK(b.st.lines[2].match && !b.st.lines[2].dimmed && b.st.hidden == 2);
     CHECK_FOCUS(b, "ex.e:0");
     CHECK(b.out.hints.size() == 4 && b.out.hints[0].button == Pad::LB && b.out.hints[3].button == Pad::Start);
 
     // A into a folder, B back to where it came from with the focus on that folder, B again out
     b.Press(Pad::Accept);
-    CHECK(b.st.path == "/home/deck/Downloads/mkwmp" && b.st.back.size() == 1);
+    CHECK(b.st.path == "/home/deck/Downloads/replays" && b.st.back.size() == 1);
     CHECK(b.st.lines.empty() && b.st.hidden == 1); // readme.md is not a .nup
     b.Press(Pad::Back);
     CHECK(b.st.path == "/home/deck/Downloads" && b.st.back.empty() && b.backs == 1);
@@ -287,12 +287,12 @@ static void test_explorer() {
     // a crumb goes back up the path
     b.Focus("ex.place:1");
     b.Press(Pad::Accept);
-    b.Focus(b.LineId("/home/deck/Downloads/mkwmp"));
+    b.Focus(b.LineId("/home/deck/Downloads/replays"));
     b.Press(Pad::Accept);
-    b.Focus("ex.crumb:1"); // Home > Downloads > mkwmp
+    b.Focus("ex.crumb:1"); // Home > Downloads > replays
     b.Press(Pad::Accept);
     CHECK(b.st.path == "/home/deck/Downloads");
-    CHECK_FOCUS(b, b.LineId("/home/deck/Downloads/mkwmp"));
+    CHECK_FOCUS(b, b.LineId("/home/deck/Downloads/replays"));
 
     // the .nup: picked, and the explorer goes; the folder is remembered for the purpose
     b.Focus(b.LineId("/home/deck/Downloads/Mario Kart World 1.8.0.nup"));
@@ -303,21 +303,21 @@ static void test_explorer() {
     // a folder to pick: X takes the open one, a file says why it cannot be taken
     b.picked.clear();
     ExplorerRequest folder = Request(ExplorerMode::PickFolder);
-    folder.start = "/home/deck/Downloads/mkwmp";
+    folder.start = "/home/deck/Downloads/replays";
     ExplorerOpen(b.st, folder);
     b.Settle();
-    CHECK(b.st.path == "/home/deck/Downloads/mkwmp" && b.st.lines.empty() && b.st.last.size() == 1);
+    CHECK(b.st.path == "/home/deck/Downloads/replays" && b.st.lines.empty() && b.st.last.size() == 1);
     b.Press(Pad::Y);
-    b.Focus(b.LineId("/home/deck/Downloads/mkwmp/readme.md"));
+    b.Focus(b.LineId("/home/deck/Downloads/replays/readme.md"));
     b.Press(Pad::Accept);
     CHECK(b.st.open && b.st.note_tone == 2);
     b.Press(Pad::X);
-    CHECK(!b.st.open && b.picked == "/home/deck/Downloads/mkwmp");
+    CHECK(!b.st.open && b.picked == "/home/deck/Downloads/replays");
 
     // a remembered folder that is gone: the nearest one still there
-    b.disk.folders.erase("/home/deck/Downloads/mkwmp");
+    b.disk.folders.erase("/home/deck/Downloads/replays");
     ExplorerOpen(b.st, Request(ExplorerMode::PickFolder));
-    b.st.last = {{"game_copy", "/home/deck/Downloads/mkwmp"}};
+    b.st.last = {{"game_copy", "/home/deck/Downloads/replays"}};
     b.Settle();
     CHECK(b.st.path == "/home/deck/Downloads");
     // a folder the system refuses: said, and the list stays empty
@@ -349,7 +349,7 @@ static void test_explorer() {
     CHECK(b.st.path == "/home/deck/mkw/mods/Rainbow Road" && b.ui.Focus() != "ex.up");
     b.Focus(b.LineId("/home/deck/mkw/mods/Rainbow Road/readme.txt"));
     b.Press(Pad::Accept);
-    CHECK(b.st.open && b.picked == "/home/deck/Downloads/mkwmp"); // a file opens nothing here
+    CHECK(b.st.open && b.picked == "/home/deck/Downloads/replays"); // a file opens nothing here
     b.Focus("ex.close");
     b.Press(Pad::Accept);
     CHECK(!b.st.open);

@@ -8,7 +8,7 @@
 //      Back taken by it, the Mods tab and a mod's Options page over it, and a fake mod in the registry: its tab coming
 //      and going while the overlay is open, its build answered as in the start screen but for the game's host, a page
 //      it asks to open, a tab that names a page;
-//   3. the game's own text entry (overlay_entry.h): a request for a code answered on the kit's number pad with the
+//   3. the game's own text entry (overlay_entry.h): a request for a number answered on the kit's number pad with the
 //      controller and the keys, one cancelled, one withdrawn, and a request for text on the kit's keyboard;
 //   4. golden pictures at 960 x 540: the Game tab (light and dark), the mod's tab, the Mods tab, the picture half
 //      way into its tile, and the text entry's number pad and keyboard over the game.
@@ -128,68 +128,68 @@ static overlay::Services Stubs() {
 // ---------------------------------------------------------------- a mod in the registry
 enum { kMod = 3 };
 static struct Mod {
-    int ready = 0, builds = 0, opened = 0, toggled = 0, joined = 0, lobby_builds = 0, options_builds = 0;
+    int hud = 0, builds = 0, opened = 0, toggled = 0, watched = 0, list_builds = 0, options_builds = 0;
     int confirm = 0, asked = 0;
     uint32_t host = 0;
     std::string profile;
 } M;
 
-static void BuildOnline(const MkwUiBuilder *b, void *user) {
+static void BuildReplays(const MkwUiBuilder *b, void *user) {
     (void)user;
     M.builds++;
     M.opened += b->opened;
     M.host = b->host;
     M.profile = b->profile_name ? b->profile_name : "";
-    b->section(b, "Play online");
-    if (b->row_toggle(b, "ready", "Ready to race", "Friends see that you are waiting.", &M.ready)) M.toggled++;
+    b->section(b, "Photo mode");
+    if (b->row_toggle(b, "hud", "Hide the HUD", "Pictures and replays show only the race.", &M.hud)) M.toggled++;
     const MkwUiIcon icon = {MKW_UI_ICON_NAMED, 0, "user"};
-    b->list_begin(b, "friends", "Nobody is online");
-    b->list_item(b, "ana", "Ana", "In a race", &icon, 0, nullptr, 0);
-    b->list_item(b, "ben", "Ben", "In the lobby", &icon, 0, nullptr, 0);
+    b->list_begin(b, "replays", "No replays yet");
+    b->list_item(b, "ana", "Ana", "Best lap 1:02.3", &icon, 0, nullptr, 0);
+    b->list_item(b, "ben", "Ben", "Best lap 1:04.8", &icon, 0, nullptr, 0);
     b->list_end(b);
-    if (b->button(b, "join", "Join a room", MKW_UI_BUTTON_PRIMARY)) M.joined++;
+    if (b->button(b, "watch", "Watch a replay", MKW_UI_BUTTON_PRIMARY)) M.watched++;
 }
-static void BuildLobby(const MkwUiBuilder *b, void *user) {
+static void BuildGhostList(const MkwUiBuilder *b, void *user) {
     (void)user;
-    M.lobby_builds++;
-    b->section(b, "Lobby");
-    b->text(b, MKW_UI_TONE_NORMAL, "Four players are waiting.");
+    M.list_builds++;
+    b->section(b, "Ghost list");
+    b->text(b, MKW_UI_TONE_NORMAL, "Four ghosts are saved.");
 }
 static void BuildGeneral(const MkwUiBuilder *b, void *user) {
     (void)user;
     M.options_builds++;
     b->section(b, "General");
-    b->row_toggle(b, "ready", "Ready to race", nullptr, &M.ready);
-    b->row_action(b, "account", "Account", "Signed in", nullptr);
+    b->row_toggle(b, "hud", "Hide the HUD", nullptr, &M.hud);
+    b->row_action(b, "folder", "Save folder", "Pictures", nullptr);
 }
 
 // A tab whose content asks before it acts (MkwUiBuilder.ask).
-static void BuildRoom(const MkwUiBuilder *b, void *user) {
+static void BuildReplay(const MkwUiBuilder *b, void *user) {
     (void)user;
-    b->section(b, "Room");
-    if (b->button(b, "leave", "Leave the room", MKW_UI_BUTTON_DANGER)) M.confirm = 1;
+    b->section(b, "Replay");
+    if (b->button(b, "delete", "Delete this replay", MKW_UI_BUTTON_DANGER)) M.confirm = 1;
     if (M.confirm) {
-        static const char *const kYes[] = {"Leave"};
-        const int r = b->ask(b, "leave.ask", "Leave this room?", "The race goes on without you.", kYes, 1, MKW_UI_BUTTON_DANGER);
+        static const char *const kYes[] = {"Delete"};
+        const int r = b->ask(b, "delete.ask", "Delete this replay?", "It cannot be undone.", kYes, 1, MKW_UI_BUTTON_DANGER);
         if (r) M.confirm = 0, M.asked = r;
     }
 }
-// A tab of people: avatars, a state and a second line each, and a bar.
-static void BuildPeople(const MkwUiBuilder *b, void *user) {
+// A tab of laps by people: avatars, a time and a second line each, and a bar.
+static void BuildLaps(const MkwUiBuilder *b, void *user) {
     (void)user;
-    b->section(b, "In this room");
-    b->list_begin(b, "people", "Nobody is here");
+    b->section(b, "Ghosts on this track");
+    b->list_begin(b, "laps", "No laps here");
     MkwUiListItem li = {};
     li.size = sizeof li;
-    li.id = "ana", li.title = "Ana", li.detail = "Racing", li.subtitle = "Lap 2 of 3";
+    li.id = "ana", li.title = "Ana", li.detail = "1:02.3", li.subtitle = "Lap 2 of 3";
     li.icon.kind = MKW_UI_ICON_AVATAR, li.icon.name = "Ana";
     li.tone = MKW_UI_TONE_OK;
     b->list_item2(b, &li);
-    li.id = "ben", li.title = "Ben", li.detail = "Away", li.subtitle = nullptr;
+    li.id = "ben", li.title = "Ben", li.detail = "1:04.8", li.subtitle = nullptr;
     li.icon.name = "Ben", li.tone = MKW_UI_TONE_WARN;
     b->list_item2(b, &li);
     b->list_end(b);
-    b->progress(b, "Your microphone", 0.35f, nullptr, MKW_UI_TONE_OK);
+    b->progress(b, "Saving the replay", 0.35f, nullptr, MKW_UI_TONE_OK);
 }
 
 static uint32_t Reg(uint32_t kind, uint32_t variant, const char *id, const char *title, const char *icon = "", const char *page = "", int32_t badge = 0,
@@ -211,10 +211,10 @@ static uint32_t Reg(uint32_t kind, uint32_t variant, const char *id, const char 
 static void ModOn() {
     M = Mod();
     CHECK(ui_reg_owner_open(kMod, "fake"));
-    Reg(MKW_UI_TAB, MKW_UI_TAB_OVERLAY, "online", "Online", "globe", "", 2, BuildOnline);
+    Reg(MKW_UI_TAB, MKW_UI_TAB_OVERLAY, "replays", "Replays", "camera", "", 2, BuildReplays);
     Reg(MKW_UI_PAGE, MKW_UI_LAYOUT_SIDEBAR_CONTENT, "options", "Fake Mod");
     Reg(MKW_UI_NAV_ITEM, 0, "general", "General", "settings", "", 0, BuildGeneral, "options", 0);
-    Reg(MKW_UI_PAGE, MKW_UI_LAYOUT_CONTENT, "lobby", "Lobby", "", "", 0, BuildLobby);
+    Reg(MKW_UI_PAGE, MKW_UI_LAYOUT_CONTENT, "list", "Ghost list", "", "", 0, BuildGhostList);
 }
 static void ModOff() { ui_reg_owner_close(kMod); }
 
@@ -505,44 +505,44 @@ static void test_tabs() {
 static void test_mod() {
     Bench b;
     b.Open();
-    b.ui.SetFocus("ov.tabs:tab:3:online");
+    b.ui.SetFocus("ov.tabs:tab:3:replays");
     b.Frames(2);
-    CHECK(b.ui.Focus() != "ov.tabs:tab:3:online"); // no such tab without the mod
+    CHECK(b.ui.Focus() != "ov.tabs:tab:3:replays"); // no such tab without the mod
 
     // the mod comes while the overlay is open: its tab is there, after Game
     ModOn();
     b.Frames(2);
     b.Press(Pad::RB);
-    CHECK(b.view->Shown() == "tab:3:online" && b.ui.Focus() == "ov.tabs:tab:3:online");
+    CHECK(b.view->Shown() == "tab:3:replays" && b.ui.Focus() == "ov.tabs:tab:3:replays");
     CHECK(M.builds >= 2 && M.opened == 1);
     CHECK(M.host == MKW_UI_HOST_GAME && M.profile == "Tester"); // built for the game, for the player playing
     // a toggle: the press is an event, the next build answers it
-    b.ui.SetFocus("mp:ready");
+    b.ui.SetFocus("mp:hud");
     b.Frame();
-    CHECK(b.ui.Focus() == "mp:ready");
+    CHECK(b.ui.Focus() == "mp:hud");
     b.Press(Pad::Accept);
-    CHECK(M.ready == 1 && M.toggled == 1);
-    b.ui.SetFocus("mp:join");
+    CHECK(M.hud == 1 && M.toggled == 1);
+    b.ui.SetFocus("mp:watch");
     b.Frame();
     b.Press(Pad::Accept);
-    CHECK(M.joined == 1);
+    CHECK(M.watched == 1);
     b.Press(Pad::RB);
     CHECK(b.view->Shown() == "settings");
     b.Press(Pad::LB);
-    CHECK(b.view->Shown() == "tab:3:online" && M.opened == 2);
+    CHECK(b.view->Shown() == "tab:3:replays" && M.opened == 2);
 
     // the mod asks for a page of its own (MkwUiApi.open): over the tab, Back from it to the tab
-    CHECK(ui_reg_nav_request(kMod, "lobby"));
+    CHECK(ui_reg_nav_request(kMod, "list"));
     b.Frames(3);
-    CHECK(b.view->Depth() == 1 && M.lobby_builds >= 1 && b.view->Shown() == "tab:3:online");
+    CHECK(b.view->Depth() == 1 && M.list_builds >= 1 && b.view->Shown() == "tab:3:replays");
     const int builds = M.builds;
     b.Frames(2);
     CHECK(M.builds == builds); // the tab under the page is not built meanwhile
     b.Press(Pad::RB);
-    CHECK(b.view->Shown() == "tab:3:online" && b.view->Depth() == 1); // the tabs wait under a page
+    CHECK(b.view->Shown() == "tab:3:replays" && b.view->Depth() == 1); // the tabs wait under a page
     b.Press(Pad::Back);
     CHECK(b.view->Depth() == 0 && W.closes == 0 && M.opened == 3);
-    CHECK(ui_reg_nav_request(kMod, "lobby"));
+    CHECK(ui_reg_nav_request(kMod, "list"));
     b.Frames(3);
     CHECK(b.view->Depth() == 1);
     CHECK(ui_reg_nav_request(kMod, "")); // and for the one before
@@ -560,9 +560,9 @@ static void test_mod() {
     b.Frame();
     b.Press(Pad::Accept);
     CHECK(b.view->Depth() == 1 && M.options_builds >= 1 && b.view->Shown() == "mods");
-    b.ui.SetFocus("mp:account");
+    b.ui.SetFocus("mp:folder");
     b.Frame();
-    CHECK(b.ui.Focus() == "mp:account");
+    CHECK(b.ui.Focus() == "mp:folder");
     b.Press(Pad::Back); // from the content to the page's sidebar first
     CHECK(b.view->Depth() == 1 && b.ui.Focus() == "mp.side:general");
     b.Press(Pad::Back);
@@ -571,24 +571,24 @@ static void test_mod() {
     CHECK(b.ui.Focus() == "ov.mod:fake"); // the focus where it was in the list
 
     // a tab that names a page, set while the overlay is open; a hidden one is not shown, a disabled one not reached
-    Reg(MKW_UI_TAB, MKW_UI_TAB_OVERLAY, "rooms", "Rooms", "", "lobby", 0, nullptr, "", 1);
-    Reg(MKW_UI_TAB, MKW_UI_TAB_OVERLAY, "secret", "Secret", "", "lobby", 0, nullptr, "", 2, MKW_UI_HIDDEN);
-    Reg(MKW_UI_TAB, MKW_UI_TAB_OVERLAY, "later", "Later", "", "lobby", 0, nullptr, "", 3, MKW_UI_DISABLED);
+    Reg(MKW_UI_TAB, MKW_UI_TAB_OVERLAY, "list", "List", "", "list", 0, nullptr, "", 1);
+    Reg(MKW_UI_TAB, MKW_UI_TAB_OVERLAY, "secret", "Secret", "", "list", 0, nullptr, "", 2, MKW_UI_HIDDEN);
+    Reg(MKW_UI_TAB, MKW_UI_TAB_OVERLAY, "later", "Later", "", "list", 0, nullptr, "", 3, MKW_UI_DISABLED);
     b.view->Select("game");
     b.Frames(2);
     b.Press(Pad::RB);
     b.Press(Pad::RB);
-    CHECK(b.view->Shown() == "tab:3:rooms");
-    const int lobby = M.lobby_builds;
+    CHECK(b.view->Shown() == "tab:3:list");
+    const int list = M.list_builds;
     b.Frames(2);
-    CHECK(M.lobby_builds > lobby);
+    CHECK(M.list_builds > list);
     b.Press(Pad::RB);
     CHECK(b.view->Shown() == "settings"); // past the disabled one; the hidden one is not there at all
 
     // the mod goes while its tab is shown (turned off by itself, or a fault): the Game tab, and no tab of its is left
-    b.view->Select("tab:3:online");
+    b.view->Select("tab:3:replays");
     b.Frames(2);
-    CHECK(b.view->Shown() == "tab:3:online");
+    CHECK(b.view->Shown() == "tab:3:replays");
     ModOff();
     b.Frames(3);
     CHECK(b.view->Shown() == "game");
@@ -599,7 +599,7 @@ static void test_mod() {
     ModOn();
     b.open = false;
     b.Frames(8);
-    CHECK(ui_reg_nav_request(kMod, "lobby"));
+    CHECK(ui_reg_nav_request(kMod, "list"));
     b.Open();
     CHECK(b.view->Depth() == 0 && b.view->Shown() == "game");
     ModOff();
@@ -608,7 +608,7 @@ static void test_mod() {
 static void test_extras() {
     Bench b;
     ModOn();
-    Reg(MKW_UI_TAB, MKW_UI_TAB_OVERLAY, "room", "Room", "", "", 0, BuildRoom, "", 1);
+    Reg(MKW_UI_TAB, MKW_UI_TAB_OVERLAY, "replay", "Replay", "", "", 0, BuildReplay, "", 1);
     b.Open();
     // a page of the runtime's own asked by the mod: the game has Settings and Mods as tabs, and nothing else
     CHECK(ui_reg_nav_request(kMod, "core:settings/hacks"));
@@ -620,9 +620,9 @@ static void test_extras() {
 
     // a question of a build: over the tab; it goes with the overlay and is asked again at the next opening, since
     // the build still asks
-    b.view->Select("tab:3:room");
+    b.view->Select("tab:3:replay");
     b.Frames(2);
-    b.ui.SetFocus("mp:leave");
+    b.ui.SetFocus("mp:delete");
     b.Frame();
     b.Press(Pad::Accept);
     CHECK(M.confirm == 1 && b.ui.ModalOpen("mp.ask"));
@@ -632,7 +632,7 @@ static void test_extras() {
     b.Frames(8);
     CHECK(!b.shown && M.confirm == 1 && M.asked == 0);
     b.Open();
-    b.view->Select("tab:3:room");
+    b.view->Select("tab:3:replay");
     b.Frames(3);
     CHECK(b.ui.ModalOpen("mp.ask"));
     b.Press(Pad::Up); // the focus starts on Cancel
@@ -644,41 +644,41 @@ static void test_extras() {
 }
 
 // ---------------------------------------------------------------- a page that opens as a drawer (MKW_UI_PRESENT_DRAWER)
-static int g_friends_builds, g_friends_opened;
-static void BuildFriends(const MkwUiBuilder *b, void *user) {
+static int g_ghosts_builds, g_ghosts_opened;
+static void BuildGhosts(const MkwUiBuilder *b, void *user) {
     (void)user;
-    g_friends_builds++;
-    g_friends_opened += b->opened;
-    b->section(b, "Requests");
-    b->list_begin(b, "requests", "No requests");
+    g_ghosts_builds++;
+    g_ghosts_opened += b->opened;
+    b->section(b, "New");
+    b->list_begin(b, "new", "No new ghosts");
     MkwUiListItem li = {};
     li.size = sizeof li;
-    static const char *const kAnswers[] = {"Accept", "Decline"};
-    li.id = "nico", li.title = "Nico", li.subtitle = "wants to be your friend";
+    static const char *const kAnswers[] = {"Keep", "Delete"};
+    li.id = "nico", li.title = "Nico", li.subtitle = "a new best lap, 1:01.9";
     li.icon.kind = MKW_UI_ICON_AVATAR, li.icon.name = "Nico";
     li.actions = kAnswers, li.n_actions = 2;
     b->list_item2(b, &li);
     b->list_end(b);
-    b->section(b, "Friends");
-    b->list_begin(b, "friends", "No friends yet");
+    b->section(b, "Saved");
+    b->list_begin(b, "saved", "No ghosts yet");
     li = MkwUiListItem();
     li.size = sizeof li;
-    li.id = "kai", li.title = "Kai", li.detail = "Racing", li.tone = MKW_UI_TONE_INFO;
+    li.id = "kai", li.title = "Kai", li.detail = "1:02.3", li.tone = MKW_UI_TONE_INFO;
     li.icon.kind = MKW_UI_ICON_AVATAR, li.icon.name = "Kai";
     b->list_item2(b, &li);
-    li.id = "luna", li.title = "Luna", li.detail = "Online", li.tone = MKW_UI_TONE_OK, li.icon.name = "Luna";
+    li.id = "luna", li.title = "Luna", li.detail = "1:02.9", li.tone = MKW_UI_TONE_OK, li.icon.name = "Luna";
     b->list_item2(b, &li);
     b->list_end(b);
 }
 static void DrawerOn() {
-    g_friends_builds = g_friends_opened = 0;
+    g_ghosts_builds = g_ghosts_opened = 0;
     UiReg page = {};
     page.owner = kMod, page.kind = MKW_UI_PAGE, page.variant = MKW_UI_LAYOUT_CONTENT, page.present = MKW_UI_PRESENT_DRAWER;
-    page.icon_kind = MKW_UI_ICON_NAMED, snprintf(page.icon, sizeof page.icon, "friends");
-    snprintf(page.id, sizeof page.id, "friends");
-    snprintf(page.title, sizeof page.title, "Friends");
-    snprintf(page.text, sizeof page.text, "5 of 8 online");
-    page.build = BuildFriends;
+    page.icon_kind = MKW_UI_ICON_NAMED, snprintf(page.icon, sizeof page.icon, "clock");
+    snprintf(page.id, sizeof page.id, "ghosts");
+    snprintf(page.title, sizeof page.title, "Ghosts");
+    snprintf(page.text, sizeof page.text, "5 of 8 saved");
+    page.build = BuildGhosts;
     CHECK(ui_reg_set(&page, nullptr) != 0);
 }
 
@@ -687,44 +687,44 @@ static void test_drawer() {
     ModOn();
     DrawerOn();
     b.Open();
-    b.view->Select("tab:3:online");
+    b.view->Select("tab:3:replays");
     b.Frames(2);
     // MkwUiApi.open of a DRAWER page: over the tab, which stays shown and built, not a page over it
-    CHECK(ui_reg_nav_request(kMod, "friends"));
+    CHECK(ui_reg_nav_request(kMod, "ghosts"));
     b.Frames(3);
-    CHECK(b.view->Drawer() == "mod:fake/friends" && b.view->Depth() == 0 && b.view->Shown() == "tab:3:online");
-    CHECK(g_friends_opened == 1 && b.ui.Focus() == "mp:nico"); // the drawer has the focus, on its first stop
+    CHECK(b.view->Drawer() == "mod:fake/ghosts" && b.view->Depth() == 0 && b.view->Shown() == "tab:3:replays");
+    CHECK(g_ghosts_opened == 1 && b.ui.Focus() == "mp:nico"); // the drawer has the focus, on its first stop
     const int builds = M.builds;
     b.Frames(2);
     CHECK(M.builds > builds);
     // every button is the drawer's: the tabs do not move, Back closes the drawer and not the overlay
     b.Press(Pad::RB);
-    CHECK(b.view->Shown() == "tab:3:online" && b.view->Drawer() == "mod:fake/friends");
+    CHECK(b.view->Shown() == "tab:3:replays" && b.view->Drawer() == "mod:fake/ghosts");
     b.Press(Pad::Down);
     CHECK(b.ui.Focus() == "mp:kai");
     b.Press(Pad::Back);
-    CHECK(b.view->Drawer().empty() && W.closes == 0 && b.view->Shown() == "tab:3:online");
+    CHECK(b.view->Drawer().empty() && W.closes == 0 && b.view->Shown() == "tab:3:replays");
     // MkwUiApi.open(NULL) closes it too; a page opened from it closes it first
-    CHECK(ui_reg_nav_request(kMod, "friends"));
+    CHECK(ui_reg_nav_request(kMod, "ghosts"));
     b.Frames(3);
     CHECK(ui_reg_nav_request(kMod, ""));
     b.Frames(3);
     CHECK(b.view->Drawer().empty() && b.view->Depth() == 0);
-    CHECK(ui_reg_nav_request(kMod, "friends"));
+    CHECK(ui_reg_nav_request(kMod, "ghosts"));
     b.Frames(3);
-    CHECK(ui_reg_nav_request(kMod, "lobby"));
+    CHECK(ui_reg_nav_request(kMod, "list"));
     b.Frames(3);
     CHECK(b.view->Drawer().empty() && b.view->Depth() == 1);
     // over a page over the tab: Back closes the drawer, then the page
-    CHECK(ui_reg_nav_request(kMod, "friends"));
+    CHECK(ui_reg_nav_request(kMod, "ghosts"));
     b.Frames(3);
-    CHECK(b.view->Drawer() == "mod:fake/friends" && b.view->Depth() == 1);
+    CHECK(b.view->Drawer() == "mod:fake/ghosts" && b.view->Depth() == 1);
     b.Press(Pad::Back);
     CHECK(b.view->Drawer().empty() && b.view->Depth() == 1);
     b.Press(Pad::Back);
     CHECK(b.view->Depth() == 0 && W.closes == 0);
     // a click beside the drawer closes it, and nothing under it is pressed
-    CHECK(ui_reg_nav_request(kMod, "friends"));
+    CHECK(ui_reg_nav_request(kMod, "ghosts"));
     b.Frames(3);
     Input down;
     down.pointer_valid = true, down.pointer_x = 300, down.pointer_y = 500, down.pointer_pressed = down.pointer_down = true;
@@ -733,9 +733,9 @@ static void test_drawer() {
     up.pointer_valid = true, up.pointer_x = 300, up.pointer_y = 500, up.pointer_released = true;
     b.Frame(up);
     b.Frames(2);
-    CHECK(b.view->Drawer().empty() && M.joined == 0 && M.toggled == 0);
+    CHECK(b.view->Drawer().empty() && M.watched == 0 && M.toggled == 0);
     // the overlay's next opening starts without it
-    CHECK(ui_reg_nav_request(kMod, "friends"));
+    CHECK(ui_reg_nav_request(kMod, "ghosts"));
     b.Frames(3);
     CHECK(!b.view->Drawer().empty());
     b.open = false;
@@ -743,13 +743,13 @@ static void test_drawer() {
     b.Open();
     CHECK(b.view->Drawer().empty());
     // its page goes while it is open: it closes
-    b.view->Select("tab:3:online");
+    b.view->Select("tab:3:replays");
     b.Frames(2);
-    CHECK(ui_reg_nav_request(kMod, "friends"));
+    CHECK(ui_reg_nav_request(kMod, "ghosts"));
     b.Frames(3);
-    CHECK(ui_reg_remove(kMod, MKW_UI_PAGE, "friends") == 1);
+    CHECK(ui_reg_remove(kMod, MKW_UI_PAGE, "ghosts") == 1);
     b.Frames(2);
-    CHECK(b.view->Drawer().empty() && b.view->Shown() == "tab:3:online");
+    CHECK(b.view->Drawer().empty() && b.view->Shown() == "tab:3:replays");
     ModOff();
 }
 
@@ -783,10 +783,10 @@ static void test_entry() {
         return frame(ask, in);
     };
 
-    // a room's code, six digits and no fewer: the number pad, the focus on 1
+    // a number, six digits and no fewer: the number pad, the focus on 1
     overlay::EntryAsk code;
     code.serial = 1, code.digits = true, code.min_length = code.max_length = 6;
-    code.title = "Insira ID do grupo";
+    code.title = "Enter a number";
     CHECK(!frame(nullptr).done && !ui.KeyboardShown()); // nothing asked: nothing drawn
     CHECK(!frame(&code).done && entry.Up() && ui.KeyboardOpen());
     frame(&code);
@@ -992,7 +992,7 @@ int main(int argc, char **argv) {
     } shots[] = {
         {"overlay_game", "", "", Scheme::Light, false},
         {"overlay_game_dark", "", "ov.game.quit", Scheme::Dark, false},
-        {"overlay_mod_tab", "tab:3:online", "mp:ready", Scheme::Light, false},
+        {"overlay_mod_tab", "tab:3:replays", "mp:hud", Scheme::Light, false},
         {"overlay_mods", "mods", "ov.mod:fake", Scheme::Light, false},
         {"overlay_opening", "", "", Scheme::Light, true},
     };
@@ -1009,17 +1009,17 @@ int main(int argc, char **argv) {
         if (shot.opening) shot_opt.max_ratio = 0.05;
         if (!uitest::golden_check(gold, out, shot.name, img, shot_opt)) g_fails++;
     }
-    { // a tab with a person as its icon, people with their state, and a bar
+    { // a tab with a person as its icon, laps by people with their time, and a bar
         UiReg tab = {};
         tab.owner = kMod, tab.kind = MKW_UI_TAB, tab.variant = MKW_UI_TAB_OVERLAY, tab.order = 1;
         tab.icon_kind = MKW_UI_ICON_AVATAR;
         snprintf(tab.icon, sizeof tab.icon, "Ana");
-        snprintf(tab.id, sizeof tab.id, "people");
-        snprintf(tab.title, sizeof tab.title, "People");
-        tab.build = BuildPeople;
+        snprintf(tab.id, sizeof tab.id, "laps");
+        snprintf(tab.title, sizeof tab.title, "Laps");
+        tab.build = BuildLaps;
         CHECK(ui_reg_set(&tab, nullptr) != 0);
-        const uitest::Image img = shoot("tab:3:people", "mp:ana", Scheme::Light, false);
-        if (shoot("tab:3:people", "mp:ana", Scheme::Light, false).rgba != img.rgba) {
+        const uitest::Image img = shoot("tab:3:laps", "mp:ana", Scheme::Light, false);
+        if (shoot("tab:3:laps", "mp:ana", Scheme::Light, false).rgba != img.rgba) {
             std::printf("FAIL overlay_mod_people: two renders differ\n");
             g_fails++;
         }
@@ -1027,18 +1027,18 @@ int main(int argc, char **argv) {
     }
     { // a page that opens as a drawer (MkwUiApi.open of a DRAWER page), over the mod's tab
         DrawerOn();
-        const uitest::Image img = shoot("tab:3:online", "", Scheme::Light, false, "mod:fake/friends");
-        if (shoot("tab:3:online", "", Scheme::Light, false, "mod:fake/friends").rgba != img.rgba) {
+        const uitest::Image img = shoot("tab:3:replays", "", Scheme::Light, false, "mod:fake/ghosts");
+        if (shoot("tab:3:replays", "", Scheme::Light, false, "mod:fake/ghosts").rgba != img.rgba) {
             std::printf("FAIL overlay_drawer: two renders differ\n");
             g_fails++;
         }
         if (!uitest::golden_check(gold, out, "overlay_drawer", img, opt)) g_fails++;
     }
     ModOff();
-    { // the game asks for a room's code, and for a name: the kit's number pad and keyboard over the game's picture
+    { // the game asks for a number, and for a name: the kit's number pad and keyboard over the game's picture
         overlay::EntryAsk code;
         code.serial = 1, code.digits = true, code.min_length = code.max_length = 6;
-        code.title = "Insira ID do grupo", code.text = "482";
+        code.title = "Enter a number", code.text = "482";
         overlay::EntryAsk name;
         name.serial = 1, name.digits = false, name.max_length = 10;
         name.title = "Name", name.text = "Mario";
