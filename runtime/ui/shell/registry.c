@@ -374,6 +374,7 @@ static const char *reg_invalid(const UiReg *r) {
         if (r->variant != MKW_UI_LAYOUT_CONTENT && r->variant != MKW_UI_LAYOUT_SIDEBAR_CONTENT) return "no such layout";
         if (r->variant == MKW_UI_LAYOUT_CONTENT && !r->build) return "a content page needs build";
         if (!strncmp(r->id, UI_CORE_PREFIX, sizeof UI_CORE_PREFIX - 1)) return "a page's id must not start with core:";
+        if (r->present > MKW_UI_PRESENT_DRAWER) return "no such way to present a page";
         break;
     case MKW_UI_NAV_ITEM:
         if (!ui_id_ok(r->parent)) return "a sidebar entry needs its page's id";
@@ -386,8 +387,10 @@ static const char *reg_invalid(const UiReg *r) {
         if (!r->title[0] && !r->title_key[0]) return "a tab needs a title";
         break;
     case MKW_UI_HOME_ITEM:
-        if (r->variant < MKW_UI_HOME_DOCK || r->variant > MKW_UI_HOME_SIDEBAR) return "no such home item kind";
+        if (r->variant < MKW_UI_HOME_DOCK || r->variant > MKW_UI_HOME_SHORTCUT) return "no such home item kind";
         if (!r->title[0] && !r->title_key[0] && r->icon_kind == MKW_UI_ICON_NONE) return "a home item needs a title or an icon";
+        if (r->variant == MKW_UI_HOME_SHORTCUT && r->button > MKW_UI_BUTTON_X) return "no such button for a shortcut";
+        if (r->variant == MKW_UI_HOME_SHORTCUT && !r->title[0] && !r->title_key[0]) return "a shortcut needs a title";
         break;
     case MKW_UI_WELCOME:
         if (r->variant & ~(uint32_t)(MKW_UI_WELCOME_REQUIRED | MKW_UI_WELCOME_DONE)) return "unknown welcome flags";
@@ -446,6 +449,8 @@ uint32_t ui_reg_set(const UiReg *in, const char **why) {
             s->r = (UiReg){.serial = serial, .rev = rev, .owner = in->owner, .kind = in->kind, .variant = in->variant,
                            .flags = in->flags, .tone = in->tone, .order = in->order, .badge = in->badge,
                            .seconds = in->seconds, .icon_kind = in->icon_kind, .icon_texture = in->icon_texture,
+                           .present = in->kind == MKW_UI_PAGE ? in->present : 0,
+                           .button = in->kind == MKW_UI_HOME_ITEM && in->variant == MKW_UI_HOME_SHORTCUT ? in->button : 0,
                            .build = in->build, .activate = in->activate, .user = in->user};
             memcpy(s->r.id, in->id, sizeof s->r.id);       // ui_id_ok: terminated
             if (in->kind == MKW_UI_NAV_ITEM) memcpy(s->r.parent, in->parent, sizeof s->r.parent);   // ui_id_ok too

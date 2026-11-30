@@ -480,14 +480,10 @@ struct View {
     void Drawer(const ModItem &m) {
         const Palette &p = ui.theme.pal;
         const float bottom = r.y + r.h, header = ui.theme.m.header;
-        const Rect body{ui.W() - kDrawerWidth, 0, ui.W(), bottom};
-        ui.RectFill(0, 0, ui.W(), bottom, p.dim);
-        ui.BeginLayer(kDrawer, body, true);
-        ui.RectFill(body.x0, body.y0, body.x1, body.y1, p.background, ui.theme.m.radius_sheet, 1, ImDrawFlags_RoundCornersLeft);
-        ui.Icon(m.code ? "program" : "package", body.x0 + 52, (header - 48) / 2 + 5, 48, p.text, 1.8f);
-        ui.TextFit(Weight::Regular, ui.theme.type.title, body.x0 + 52 + 48 + 18, (header - ui.theme.type.title * kLine) / 2 + 5, p.text, Title(m),
-                   kDrawerWidth - 52 - 48 - 18 - 60);
-        ui.RectFill(body.x0 + 44, header - ui.theme.m.rule, body.x1 - 44, header, p.rule);
+        DrawerSpec spec;
+        spec.id = kDrawer, spec.icon = m.code ? "program" : "package", spec.title = Title(m);
+        spec.width = kDrawerWidth, spec.bottom = bottom;
+        const Rect body = ui.BeginDrawer(spec);
 
         const float x0 = body.x0 + 40, x1 = body.x1 - 48;
         ScrollSpec scroll;

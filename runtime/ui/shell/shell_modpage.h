@@ -31,6 +31,18 @@ std::string NamedIcon(uint32_t icon_kind, const char *icon);
 // and for a texture that cannot be resolved (then an avatar is its disc alone).
 kit::Art IconArt(uint32_t icon_kind, const char *name, uint32_t texture_handle, TextureFn texture);
 
+class ModPage;
+
+// A mod's page that opens as a drawer (mkw_ui.h MKW_UI_PRESENT_DRAWER): the width of its sheet in stage units.
+constexpr float kModDrawerWidth = 760;
+// Such a page over what is drawn already, on its own layer `layer` (a click beside it: ui.LayerDismissed(layer)): the
+// dim, the sheet, the header from the registration (its icon, else a package; title, else `fallback`; its subtitle
+// at the right), the page's descriptors in a column under the rule and the drawer's own hints at its bottom (Back,
+// OK), which a click or a tap presses. The whole stage high: the hint bar under it is dimmed with the rest. False as
+// ModPage::Draw: its build faulted or it has nothing to show.
+bool DrawModDrawer(kit::Ui &ui, ModPage &page, const UiReg &reg, const std::string &layer, const std::string &fallback, bool entered,
+                   TextureFn texture);
+
 class ModPage {
   public:
     ModPage();
@@ -44,6 +56,9 @@ class ModPage {
     // false: the page is drawn but takes no input (the overlay on its way back to the game): a question of its build
     // is not put before the player now.
     void Asking(bool on) { asking_ = on; }
+    // true: drawn in a drawer (mkw_ui.h MKW_UI_PRESENT_DRAWER): its column fills r less a narrow margin, and a
+    // [sidebar | content] page shows no sidebar, only its own build and its first entry.
+    void InDrawer(bool on) { drawer_ = on; }
 
     // Draws the page `reg` into r. entered: its first frame on top (again). False when its build faulted or it has
     // nothing to show any more: the caller leaves the page.
@@ -71,7 +86,7 @@ class ModPage {
     uint32_t page_serial_ = 0, entry_serial_ = 0; // what each pass was last built for
     std::string selected_;                        // the sidebar entry shown, by id
     std::string built_;                           // the entry the last frame built: another one is opened
-    bool sidebar_ = false;
+    bool sidebar_ = false, drawer_ = false;
     std::map<std::string, Held> held_;
     uint32_t action_serial_ = 0; // the list item whose actions are asked in a modal
     std::string action_item_;

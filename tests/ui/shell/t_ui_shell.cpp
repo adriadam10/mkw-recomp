@@ -6,8 +6,10 @@
 //   2. the view on a headless context: pages opened and left with their argument and "entered", the focus given
 //      back, Back taken by a page, Play (start, or the setup first) and Quit, and a fake mod in the registry: its
 //      home items activated, its [sidebar | content] page built, a toggle's event answered by the next build, Back
-//      from the content to the sidebar, its pages closed under the player, its toast and its fault notice;
-//   3. golden pictures at 960 x 540: the home with the mod's items (light and dark), the mod's page, a core page.
+//      from the content to the sidebar, its pages closed under the player, its toast and its fault notice; a home
+//      shortcut (Y) opening a page that is a drawer, over the home and over a core page, and closed;
+//   3. golden pictures at 960 x 540: the home with the mod's items (light and dark), the mod's page, a core page, the
+//      home with a shortcut and the drawer over it (light and dark).
 // Usage: t_ui_shell GOLDEN_DIR OUT_DIR     (UPDATE_GOLDEN=1 rewrites the goldens)
 #include <cmath>
 #include <cstdarg>
@@ -872,6 +874,171 @@ static void test_extras() {
     CHECK(!ui_reg_ask_peek(&none) && !ui_reg_doc_rev(kMod, "policy"));
 }
 
+// ---------------------------------------------------------------- a shortcut and a page that opens as a drawer
+static struct Friends {
+    int builds = 0, opened = 0, activated = 0, other = 0, added = 0;
+} F;
+
+static void BuildFriends(const MkwUiBuilder *b, void *user) {
+    (void)user;
+    F.builds++;
+    F.opened += b->opened;
+    b->text(b, MKW_UI_TONE_DIM, "Friends are kept by the server, and are your friends in the game too.");
+    if (b->button(b, "add", "Add a friend", MKW_UI_BUTTON_PRIMARY)) F.added++;
+    b->section(b, "Requests \xC2\xB7 2");
+    b->list_begin(b, "requests", "No requests");
+    static const char *const kAnswers[] = {"Accept", "Decline"};
+    MkwUiListItem li = {};
+    li.size = sizeof li;
+    li.id = "nico", li.title = "Nico", li.subtitle = "wants to be your friend";
+    li.icon.kind = MKW_UI_ICON_AVATAR, li.icon.name = "Nico";
+    li.actions = kAnswers, li.n_actions = 2;
+    b->list_item2(b, &li);
+    li.id = "yuki", li.title = "Yuki", li.icon.name = "Yuki";
+    b->list_item2(b, &li);
+    b->list_end(b);
+    b->section(b, "Friends \xC2\xB7 5 online");
+    b->list_begin(b, "friends", "No friends yet");
+    li = MkwUiListItem();
+    li.size = sizeof li;
+    li.icon.kind = MKW_UI_ICON_AVATAR;
+    const struct {
+        const char *id, *name, *state;
+        uint32_t tone;
+    } people[] = {{"kai", "Kai", "Racing", MKW_UI_TONE_INFO}, {"luna", "Luna", "Racing", MKW_UI_TONE_INFO}, {"mateus", "Mateus", "Online", MKW_UI_TONE_OK},
+                  {"sol", "Sol", "Offline", MKW_UI_TONE_DIM}};
+    for (const auto &p : people) {
+        li.id = p.id, li.title = p.name, li.detail = p.state, li.tone = p.tone, li.icon.name = p.name;
+        b->list_item2(b, &li);
+    }
+    b->list_end(b);
+}
+
+static void ShortcutPressed(void *user) {
+    (void)user;
+    F.activated++;
+}
+static void OtherPressed(void *user) {
+    (void)user;
+    F.other++;
+}
+
+// The page "friends" (a DRAWER, its icon and a subtitle) and the home's shortcut Y to it, with a count.
+static void FriendsPage(const char *subtitle) {
+    UiReg page = {};
+    page.owner = kMod, page.kind = MKW_UI_PAGE, page.variant = MKW_UI_LAYOUT_CONTENT, page.present = MKW_UI_PRESENT_DRAWER;
+    page.icon_kind = MKW_UI_ICON_NAMED, snprintf(page.icon, sizeof page.icon, "friends");
+    snprintf(page.id, sizeof page.id, "friends");
+    snprintf(page.title, sizeof page.title, "Friends");
+    snprintf(page.text, sizeof page.text, "%s", subtitle);
+    page.build = BuildFriends;
+    CHECK(ui_reg_set(&page, nullptr) != 0);
+}
+static void FriendsOn() {
+    F = Friends();
+    FriendsPage("5 of 8 online");
+    UiReg cut = {};
+    cut.owner = kMod, cut.kind = MKW_UI_HOME_ITEM, cut.variant = MKW_UI_HOME_SHORTCUT, cut.button = MKW_UI_BUTTON_Y, cut.badge = 2;
+    snprintf(cut.id, sizeof cut.id, "short");
+    snprintf(cut.title, sizeof cut.title, "Friends");
+    snprintf(cut.page, sizeof cut.page, "friends");
+    cut.activate = ShortcutPressed;
+    CHECK(ui_reg_set(&cut, nullptr) != 0);
+}
+
+static void test_drawer() {
+    ModOn();
+    FriendsOn();
+    Bench b;
+    b.Frames(2);
+    CHECK(b.ui.Focus() == "home.play");
+    // Y on the home: the shortcut's page opens as the drawer over the home, then its callback runs
+    b.Press(Pad::Y);
+    CHECK(b.view->Drawer() == "mod:fake/friends" && b.view->Pages().Depth() == 1 && b.Top().kind == Route::Home);
+    CHECK(F.activated == 1 && F.opened == 1 && F.builds >= 2);
+    CHECK(b.ui.Focus() == "mp:add"); // the drawer has the focus, on its first stop
+    // every button is the drawer's now: Y does not press the shortcut again, A presses the drawer's button
+    b.Press(Pad::Y);
+    CHECK(F.activated == 1);
+    b.Press(Pad::Accept);
+    CHECK(F.added == 1 && b.view->Drawer() == "mod:fake/friends");
+    b.Press(Pad::Down);
+    CHECK(b.ui.Focus() == "mp:nico");
+    // registered again: the header reads the new subtitle (drawn from the registry each frame)
+    FriendsPage("6 of 8 online");
+    b.Frames(2);
+    UiReg reg;
+    CHECK(FindModPage("fake", "friends", &reg) && !std::strcmp(reg.text, "6 of 8 online") && b.view->Drawer() == "mod:fake/friends");
+    // Back closes it: the home's focus is where it was
+    b.Press(Pad::Back);
+    CHECK(b.view->Drawer().empty() && b.view->Pages().Depth() == 1 && b.ui.Focus() == "home.play");
+    // the keyboard's key for Y is F: the same press
+    Input f;
+    f.pressed = Bit(Pad::Y), f.from_keyboard = true;
+    b.Frame(f);
+    b.Frames(2);
+    CHECK(b.view->Drawer() == "mod:fake/friends" && F.activated == 2);
+    // a click beside the drawer closes it; nothing under it is pressed
+    Input down;
+    down.pointer_valid = true, down.pointer_x = 300, down.pointer_y = 500, down.pointer_pressed = down.pointer_down = true;
+    b.Frame(down);
+    Input up;
+    up.pointer_valid = true, up.pointer_x = 300, up.pointer_y = 500, up.pointer_released = true;
+    b.Frame(up);
+    b.Frames(2);
+    CHECK(b.view->Drawer().empty() && b.view->Pages().Depth() == 1 && W.plays == 0);
+
+    // two shortcuts on Y: the first in order has the button; the other answers only a click on its hint
+    UiReg other = {};
+    other.owner = kMod, other.kind = MKW_UI_HOME_ITEM, other.variant = MKW_UI_HOME_SHORTCUT, other.button = MKW_UI_BUTTON_Y, other.order = 1;
+    snprintf(other.id, sizeof other.id, "other");
+    snprintf(other.title, sizeof other.title, "Rooms");
+    other.activate = OtherPressed;
+    CHECK(ui_reg_set(&other, nullptr) != 0);
+    b.Frames(2);
+    b.Press(Pad::Y);
+    CHECK(F.activated == 3 && F.other == 0);
+    b.Press(Pad::Back);
+    CHECK(b.view->Drawer().empty());
+    CHECK(ui_reg_remove(kMod, MKW_UI_HOME_ITEM, "other") == 1);
+    // X is no one's: nothing
+    b.Press(Pad::X);
+    CHECK(b.view->Drawer().empty() && F.activated == 3);
+
+    // over a page: MkwUiApi.open of a DRAWER page; Back closes the drawer, the page stays
+    b.view->Open("settings");
+    b.Frames(3);
+    CHECK(ui_reg_nav_request(kMod, "friends"));
+    b.Frames(3);
+    CHECK(b.view->Drawer() == "mod:fake/friends" && b.Top().kind == Route::Settings && b.view->Pages().Depth() == 2);
+    b.Press(Pad::Back);
+    CHECK(b.view->Drawer().empty() && b.Top().kind == Route::Settings);
+    // MkwUiApi.open(NULL) closes it too
+    CHECK(ui_reg_nav_request(kMod, "friends"));
+    b.Frames(3);
+    CHECK(ui_reg_nav_request(kMod, ""));
+    b.Frames(3);
+    CHECK(b.view->Drawer().empty() && b.Top().kind == Route::Settings);
+    // a page opened from the drawer: the drawer goes first, the page goes on the stack
+    CHECK(ui_reg_nav_request(kMod, "friends"));
+    b.Frames(3);
+    CHECK(ui_reg_nav_request(kMod, "options"));
+    b.Frames(3);
+    CHECK(b.view->Drawer().empty() && b.Top().kind == Route::Mod && b.Top().arg == "options" && b.view->Pages().Depth() == 3);
+    b.view->Open("home");
+    b.Frames(3);
+    // a toast that names the page: pressed, the drawer
+    b.ui.toasts.Clear();
+    CHECK(ToastReg("friends", true));
+    b.Frames(2);
+    b.Press(Pad::Select);
+    CHECK(b.view->Drawer() == "mod:fake/friends" && b.view->Pages().Depth() == 1);
+    // its page goes while it is open (the mod turned off, a fault): it closes
+    ModOff();
+    b.Frames(3);
+    CHECK(b.view->Drawer().empty() && b.Top().kind == Route::Home);
+}
+
 // ---------------------------------------------------------------- a mod with catalogs (mkw_ui.h "Languages")
 // The fake mod's folder is OUT_DIR/mod: i18n/en.json, pt-BR.json and pt.json, read by the runtime's own mod_text.c as
 // plugin/ui_ext.c wires it. Its page takes every text by key: the title through the registration's key, the rest
@@ -1015,6 +1182,7 @@ int main(int argc, char **argv) {
     test_view();
     test_mod();
     test_extras();
+    test_drawer();
     std::printf(g_fails ? "FAILED %d checks\n" : "ok checks\n", g_fails);
 
     // Text is rasterised by stb_truetype and the ring's colours go through sin and cos: a C library may round those
@@ -1085,6 +1253,16 @@ int main(int argc, char **argv) {
     later("shell_mod_lang", "mod:fake/lang", "mp:voice");
     W.lang = "en";
     ui_reg_set_mod_text(nullptr, nullptr);
+    // a shortcut in the home's hint bar (Y, with a count), and its page as the drawer over the home
+    ModOff();
+    ModOn();
+    FriendsOn();
+    later("shell_home_shortcut", "", "");
+    later("shell_drawer", "mod:fake/friends", "");
+    {
+        const uitest::Image img = shoot("mod:fake/friends", "", Scheme::Dark);
+        if (!uitest::golden_check(gold, out, "shell_drawer_dark", img, opt)) g_fails++;
+    }
     // the home without any mod, and with the game files missing: nothing of a mod is left on it
     ModOff();
     W.update = UpdateState();

@@ -1,7 +1,7 @@
 // The native start screen's home ("home"): the player and the mods' side entries at the top, the tiles (Play, the
 // mods' cards, Get Mods, Game files, What's new, the update when one is offered) with the focused one's title above
-// them, the state line under them, and the dock (Play, the mods' icons, Mods, Settings, What's new, Tools,
-// Fullscreen, Quit). Everything a mod shows here comes from the UI registry (plugin/mkw_ui.h home items): nothing
+// them, the state line under them, the dock (Play, the mods' icons, Mods, Settings, What's new, Tools,
+// Fullscreen, Quit) and the mods' shortcuts in the hint bar (Y Friends). Everything a mod shows here comes from the UI registry (plugin/mkw_ui.h home items): nothing
 // about any mod or any online service is written in this file.
 // The layout follows MKWMP's launcher (github.com/anarqz/mkwmp, launcher/src/Mkwmp.App/Views/HomePage.xaml and
 // ViewModels/HomeViewModel.cs, commit 77bbef6), released under MIT in this repo by its author.
@@ -158,6 +158,32 @@ void TopBar(kit::Ui &ui, const ShellCtx &ctx, const char *update_tag) {
     ui.Text(Weight::Regular, em, ui.W() - ui.theme.m.margin - vw, cy - em * kit::kLine / 2, p.text_muted, version);
 }
 
+// The mods' shortcuts: hints of the hint bar, left of the runtime's own, each with its button's glyph (the first of
+// two with the same button has it; the other, and one with none, is a hint for the pointer only), its title and its
+// badge. The button, a click or a tap on the hint activates it. Y and X are the mods' here: the home has no use of
+// its own for them. While anything is over the home (a modal, the keyboard, a drawer) the kit or the view keeps the
+// buttons from it, and its hints are on a layer the pointer does not reach.
+void Shortcuts(kit::Ui &ui, const ShellCtx &ctx) {
+    const std::vector<UiReg> items = HomeItems(MKW_UI_HOME_SHORTCUT);
+    std::vector<kit::Hint> hints;
+    std::vector<kit::Pad> bound;
+    for (const UiReg &item : items) {
+        kit::Pad pad = item.button == MKW_UI_BUTTON_Y ? kit::Pad::Y : item.button == MKW_UI_BUTTON_X ? kit::Pad::X : kit::Pad::Count;
+        if (std::find(bound.begin(), bound.end(), pad) != bound.end()) pad = kit::Pad::Count; // its button is taken
+        if (pad != kit::Pad::Count) bound.push_back(pad);
+        kit::Hint h{pad, item.title};
+        h.badge = BadgeText(item.badge), h.dot = item.badge == MKW_UI_BADGE_DOT;
+        h.id = ItemId("home.shortcut:", item);
+        hints.push_back(h);
+    }
+    if (hints.empty()) return;
+    shell_hints(hints);
+    for (size_t i = 0; i < items.size(); ++i) {
+        const kit::Hint &h = hints[i];
+        if ((h.button != kit::Pad::Count && ui.Pressed(h.button)) || ui.HintPressed(h.id)) Activate(items[i], ctx);
+    }
+}
+
 struct HomeTile {
     kit::TileSpec spec;
     const char *page = nullptr; // a core page to open
@@ -183,6 +209,7 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
                                 update.phase == UPDATE_PREPARING || update.phase == UPDATE_PREPARED;
 
     TopBar(ui, ctx, update_offered ? update.tag : nullptr);
+    Shortcuts(ui, ctx);
 
     // ---- the tiles
     const std::vector<UiReg> cards = HomeItems(MKW_UI_HOME_CARD);

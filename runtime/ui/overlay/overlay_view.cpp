@@ -139,12 +139,29 @@ std::vector<View::Tab> View::Tabs() {
 }
 
 // What the pages, the tabs and the mods asked since the last frame.
+void View::CloseDrawer() {
+    if (drawer_page_) drawer_page_->Leave();
+    drawer_page_.reset();
+    drawer_.clear();
+}
+
 void View::Asks(kit::Ui &ui) {
     const auto push = [&](const std::string &id, const std::string &mod, const std::string &page) {
-        if (!shell::FindModPage(mod, page, nullptr)) {
+        UiReg reg;
+        if (!shell::FindModPage(mod, page, &reg)) {
             rt_log("overlay: mod %s has no page \"%s\" (the mod is off, or registered none): not opened", mod.c_str(), page.c_str());
             return;
         }
+        if (reg.present == MKW_UI_PRESENT_DRAWER) { // over what is shown, not over the tab: one at a time
+            if (drawer_ == id) return;
+            CloseDrawer();
+            drawer_ = id;
+            drawer_page_.reset(new shell::ModPage());
+            drawer_page_->Host(MKW_UI_HOST_GAME, services_.profile ? services_.profile() : std::string());
+            drawer_entered_ = true;
+            return;
+        }
+        CloseDrawer(); // a page opened from a drawer: the drawer goes first
         if (over_.size() >= kMaxOver) return;
         for (const Over &o : over_)
             if (o.id == id) return; // open already
@@ -156,6 +173,10 @@ void View::Asks(kit::Ui &ui) {
         ui.Restore(kit::FocusMemo()); // the page starts on its own first stop
     };
     const auto pop = [&] {
+        if (!drawer_.empty()) { // the drawer goes; what is under it has its focus still
+            CloseDrawer();
+            return;
+        }
         if (over_.empty()) return;
         Leave(over_.back().id);
         pages_.erase(over_.back().id);
@@ -172,6 +193,7 @@ void View::Asks(kit::Ui &ui) {
         if (route.kind == shell::Route::Mod) {
             push(id, route.mod, route.arg);
         } else if (route.kind == shell::Route::Settings || route.kind == shell::Route::Mods) {
+            CloseDrawer();
             while (!over_.empty()) pop();
             const std::string key = route.kind == shell::Route::Settings ? "settings" : "mods";
             if (key != selected_) Show(ui, key, 0, 1);
@@ -371,6 +393,7 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
         open_ = open;
         pending_ = true, waited_ = false;
         for (auto &page : pages_) page.second->Leave();
+        if (drawer_page_) drawer_page_->Leave();
         if (!open) { // nothing asks the player anything any more (a list of choices of the kit's own stays until the way back is over)
             ui.CloseKeyboard();
             for (const char *modal : {kQuit, "settings.reset", "mp.actions", "mp.ask", "reg.ask"}) ui.CloseModal(modal);
@@ -378,6 +401,7 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
         if (open) { // every opening starts on the Game tab, the focus on the way back
             pages_.clear();
             over_.clear();
+            CloseDrawer();
             asks_.clear();
             ask_back_ = 0, ask_quit_ = false;
             selected_ = "game", entered_ = true, focus_tile_ = true, tab_at_ = 0;
@@ -415,6 +439,7 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
         if (tabs[static_cast<size_t>(i)].key == selected_) shown = i;
     if (shown < 0) { // its mod went (turned its tab off, faulted): the Game tab
         while (!over_.empty()) Leave(over_.back().id), pages_.erase(over_.back().id), over_.pop_back();
+        CloseDrawer();
         pages_.erase(selected_);
         Show(ui, "game", 1, 0);
         shown = 0;
@@ -423,6 +448,10 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
     hints_.clear();
     back_used_ = false;
     const bool layered = ui.AnyModal() || ui.KeyboardOpen();
+    // a drawer over the tab has every button: what is under it is drawn without them (and the pointer does not reach
+    // its layer)
+    const bool drawer = !drawer_.empty();
+    const uint32_t buttons = drawer ? ui.TakeUnhandled() : 0;
     // while the settings capture a key or ask a question of their own (settings_modal) every press is theirs
     const bool held = over_.empty() && tabs[static_cast<size_t>(shown)].kind == Tab::Settings && settings_modal();
     if (open_ && !layered && !held && over_.empty()) { // LB / RB: the tab before, the tab after, around the ends
@@ -491,6 +520,22 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
     ui.HintBar(hints);
     if (parts.hints < 1) ui.Shift(mark_hints, 0, 18 * (1 - parts.hints), parts.hints);
 
+    bool drawer_back = false;
+    if (drawer) {
+        ui.PutUnhandled(buttons);
+        const shell::Route route = shell::ParseRoute(drawer_);
+        UiReg reg;
+        const bool entered_drawer = drawer_entered_;
+        drawer_entered_ = false;
+        drawer_page_->Asking(open_);
+        const int mark_drawer = ui.Mark();
+        if (!shell::FindModPage(route.mod, route.arg, &reg) || (reg.flags & MKW_UI_HIDDEN) ||
+            !shell::DrawModDrawer(ui, *drawer_page_, reg, "ov.drawer:" + drawer_, route.mod, entered_drawer, services_.texture))
+            CloseDrawer(); // its page went (turned off, faulted, removed)
+        else drawer_back = open_ && (ui.Pressed(Pad::Back) || ui.LayerDismissed("ov.drawer:" + drawer_));
+        if (parts.content < 1) ui.Shift(mark_drawer, 0, 0, parts.content);
+    }
+
     // the picture on its way, over everything: into the tile, or back to where the game shows it
     if (with_picture_ && pic.tex && !pending_ && at < 1) {
         const kit::Rect target = tile_shown_ ? tile_ : CardRect(ui.W(), ui.H(), pic.on_stage);
@@ -509,8 +554,11 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
         else if (asked.index == quit_at && services_.quit) services_.quit();
     }
     if (!keep) {
+        CloseDrawer(); // (what it was over goes)
         if (!over_.empty()) Back(); // a mod's page that is gone: what is under it
         else pages_.erase(tab.key), Show(ui, "game", 1, 0), ui.SetFocus(TabStop("game"));
+    } else if (drawer) {
+        if (drawer_back) Back(); // the drawer goes
     } else if (open_ && ui.Pressed(Pad::Back) && !back_used_ && !held) {
         const auto it = pages_.find(!over_.empty() ? over_.back().id : tab.key);
         const bool mods_page = !over_.empty() || tab.kind == Tab::Mod;

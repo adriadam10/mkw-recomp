@@ -192,8 +192,23 @@ struct SidebarItem {
 };
 
 struct Hint {
-    Pad button;
+    Pad button;              // Pad::Count: no glyph; a click on it answers HintPressed(id) instead of pressing a button
     std::string label;
+    std::string badge = {};  // a count in a pill after the label (a mod's shortcut on the home)
+    bool dot = false;        // ... or the accent dot, when there is no count
+    std::string id = {};     // with Pad::Count: what HintPressed answers to
+};
+
+// A drawer: a sheet from the right over the dimmed page, its header (icon, title, a muted text at the right) over a
+// rule. BeginDrawer opens its layer (a click beside it answers LayerDismissed(id)); the caller draws the content
+// under the header, then EndDrawer.
+struct DrawerSpec {
+    std::string id;           // the layer's
+    std::string icon, title;
+    Art art = {};             // in the icon's place
+    std::string subtitle = {};
+    float width = 1020;
+    float bottom = -1;        // the sheet's bottom and the dim's (above the hint bar); below 0: the stage's
 };
 
 struct ScrollSpec {
@@ -297,6 +312,16 @@ class Ui {
     // A button the kit had no use for this frame (Back with no modal or keyboard up, X off a clearable stop, a
     // direction with nothing that way, Y, LB, RB, Start, Select): the page's to act on.
     bool Pressed(Pad b) const { return (unhandled_ & Bit(b)) != 0; }
+    // Those buttons taken away (Pressed answers false) and given back: what is drawn under a layer that has the
+    // input (a drawer over a page) must not act on them.
+    uint32_t TakeUnhandled() {
+        const uint32_t b = unhandled_;
+        unhandled_ = 0;
+        return b;
+    }
+    void PutUnhandled(uint32_t buttons) { unhandled_ = buttons; }
+    // A hint without a button (Hint.button Pad::Count) with this id was clicked or tapped since the frame began.
+    bool HintPressed(const std::string &id) const;
     // Something will move by itself next frame (an animation, a spring, a toast): a host that sleeps should not.
     bool Animating() const { return animating_; }
 
@@ -387,6 +412,10 @@ class Ui {
     void HintBar(const std::vector<Hint> &hints, float top = -1, bool picture = true, float k = 1);
     // The hints alone, right to left from x1, centred on cy (a card's own hints).
     void HintRow(const std::vector<Hint> &hints, float x1, float cy, float k = 1);
+    // A drawer (DrawerSpec): the dim, its layer, the sheet and its header. Its body; the content goes from the
+    // header's bottom (theme.m.header) down.
+    Rect BeginDrawer(const DrawerSpec &d);
+    void EndDrawer() { EndLayer(); }
 
     // ---- the modal stack (drawn in EndFrame, the last opened on top)
     void OpenModal(const ModalSpec &m);
@@ -434,6 +463,7 @@ class Ui {
         Rect r;
         Pad button = Pad::Accept;
         uint32_t layer = 0;
+        std::string id; // a hint without a button
     };
     struct RegionBox {
         std::string key;
@@ -494,7 +524,8 @@ class Ui {
     const StopBox *FindStop(const std::vector<StopBox> &stops, const std::string &id, uint32_t layer) const;
     const StopBox *DefaultStop(const std::vector<StopBox> &stops, uint32_t layer) const;
     const StopBox *StopAt(float x, float y) const;
-    int HintAt(float x, float y) const;
+    const HintBox *HintAt(float x, float y) const;
+    static std::string HintKey(const HintBox *h) { return h ? std::to_string(static_cast<int>(h->button)) + ":" + h->id : std::string(); }
     const RegionBox *RegionAt(float x, float y) const;
     const StopBox *Nearest(const StopBox &from, Pad dir) const;
     void MoveFocus(uint32_t layer, const std::string &id, const std::string &group);
@@ -571,7 +602,8 @@ class Ui {
     float mx_ = 0, my_ = 0, moved_x_ = 0, moved_y_ = 0, press_x_ = 0, press_y_ = 0, drag_y_ = 0;
     std::string press_id_, drag_region_, hover_;
     bool press_scrim_ = false, press_tap_ = false;
-    int press_hint_ = -1, hover_hint_ = -1;
+    std::string press_hint_, hover_hint_; // HintKey of the hint under the press, the pointer
+    std::vector<std::string> hints_pressed_; // the ids of hints without a button clicked this frame
     uint64_t scrolled_at_ = 0, stick_since_ = 0;
 
     // what lives between frames

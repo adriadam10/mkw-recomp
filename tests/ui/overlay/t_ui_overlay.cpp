@@ -643,6 +643,116 @@ static void test_extras() {
     ModOff();
 }
 
+// ---------------------------------------------------------------- a page that opens as a drawer (MKW_UI_PRESENT_DRAWER)
+static int g_friends_builds, g_friends_opened;
+static void BuildFriends(const MkwUiBuilder *b, void *user) {
+    (void)user;
+    g_friends_builds++;
+    g_friends_opened += b->opened;
+    b->section(b, "Requests");
+    b->list_begin(b, "requests", "No requests");
+    MkwUiListItem li = {};
+    li.size = sizeof li;
+    static const char *const kAnswers[] = {"Accept", "Decline"};
+    li.id = "nico", li.title = "Nico", li.subtitle = "wants to be your friend";
+    li.icon.kind = MKW_UI_ICON_AVATAR, li.icon.name = "Nico";
+    li.actions = kAnswers, li.n_actions = 2;
+    b->list_item2(b, &li);
+    b->list_end(b);
+    b->section(b, "Friends");
+    b->list_begin(b, "friends", "No friends yet");
+    li = MkwUiListItem();
+    li.size = sizeof li;
+    li.id = "kai", li.title = "Kai", li.detail = "Racing", li.tone = MKW_UI_TONE_INFO;
+    li.icon.kind = MKW_UI_ICON_AVATAR, li.icon.name = "Kai";
+    b->list_item2(b, &li);
+    li.id = "luna", li.title = "Luna", li.detail = "Online", li.tone = MKW_UI_TONE_OK, li.icon.name = "Luna";
+    b->list_item2(b, &li);
+    b->list_end(b);
+}
+static void DrawerOn() {
+    g_friends_builds = g_friends_opened = 0;
+    UiReg page = {};
+    page.owner = kMod, page.kind = MKW_UI_PAGE, page.variant = MKW_UI_LAYOUT_CONTENT, page.present = MKW_UI_PRESENT_DRAWER;
+    page.icon_kind = MKW_UI_ICON_NAMED, snprintf(page.icon, sizeof page.icon, "friends");
+    snprintf(page.id, sizeof page.id, "friends");
+    snprintf(page.title, sizeof page.title, "Friends");
+    snprintf(page.text, sizeof page.text, "5 of 8 online");
+    page.build = BuildFriends;
+    CHECK(ui_reg_set(&page, nullptr) != 0);
+}
+
+static void test_drawer() {
+    Bench b;
+    ModOn();
+    DrawerOn();
+    b.Open();
+    b.view->Select("tab:3:online");
+    b.Frames(2);
+    // MkwUiApi.open of a DRAWER page: over the tab, which stays shown and built, not a page over it
+    CHECK(ui_reg_nav_request(kMod, "friends"));
+    b.Frames(3);
+    CHECK(b.view->Drawer() == "mod:fake/friends" && b.view->Depth() == 0 && b.view->Shown() == "tab:3:online");
+    CHECK(g_friends_opened == 1 && b.ui.Focus() == "mp:nico"); // the drawer has the focus, on its first stop
+    const int builds = M.builds;
+    b.Frames(2);
+    CHECK(M.builds > builds);
+    // every button is the drawer's: the tabs do not move, Back closes the drawer and not the overlay
+    b.Press(Pad::RB);
+    CHECK(b.view->Shown() == "tab:3:online" && b.view->Drawer() == "mod:fake/friends");
+    b.Press(Pad::Down);
+    CHECK(b.ui.Focus() == "mp:kai");
+    b.Press(Pad::Back);
+    CHECK(b.view->Drawer().empty() && W.closes == 0 && b.view->Shown() == "tab:3:online");
+    // MkwUiApi.open(NULL) closes it too; a page opened from it closes it first
+    CHECK(ui_reg_nav_request(kMod, "friends"));
+    b.Frames(3);
+    CHECK(ui_reg_nav_request(kMod, ""));
+    b.Frames(3);
+    CHECK(b.view->Drawer().empty() && b.view->Depth() == 0);
+    CHECK(ui_reg_nav_request(kMod, "friends"));
+    b.Frames(3);
+    CHECK(ui_reg_nav_request(kMod, "lobby"));
+    b.Frames(3);
+    CHECK(b.view->Drawer().empty() && b.view->Depth() == 1);
+    // over a page over the tab: Back closes the drawer, then the page
+    CHECK(ui_reg_nav_request(kMod, "friends"));
+    b.Frames(3);
+    CHECK(b.view->Drawer() == "mod:fake/friends" && b.view->Depth() == 1);
+    b.Press(Pad::Back);
+    CHECK(b.view->Drawer().empty() && b.view->Depth() == 1);
+    b.Press(Pad::Back);
+    CHECK(b.view->Depth() == 0 && W.closes == 0);
+    // a click beside the drawer closes it, and nothing under it is pressed
+    CHECK(ui_reg_nav_request(kMod, "friends"));
+    b.Frames(3);
+    Input down;
+    down.pointer_valid = true, down.pointer_x = 300, down.pointer_y = 500, down.pointer_pressed = down.pointer_down = true;
+    b.Frame(down);
+    Input up;
+    up.pointer_valid = true, up.pointer_x = 300, up.pointer_y = 500, up.pointer_released = true;
+    b.Frame(up);
+    b.Frames(2);
+    CHECK(b.view->Drawer().empty() && M.joined == 0 && M.toggled == 0);
+    // the overlay's next opening starts without it
+    CHECK(ui_reg_nav_request(kMod, "friends"));
+    b.Frames(3);
+    CHECK(!b.view->Drawer().empty());
+    b.open = false;
+    b.Frames(8);
+    b.Open();
+    CHECK(b.view->Drawer().empty());
+    // its page goes while it is open: it closes
+    b.view->Select("tab:3:online");
+    b.Frames(2);
+    CHECK(ui_reg_nav_request(kMod, "friends"));
+    b.Frames(3);
+    CHECK(ui_reg_remove(kMod, MKW_UI_PAGE, "friends") == 1);
+    b.Frames(2);
+    CHECK(b.view->Drawer().empty() && b.view->Shown() == "tab:3:online");
+    ModOff();
+}
+
 // ---------------------------------------------------------------- the game's text entry
 static void test_entry() {
     Bench b; // its context and fonts; the entry has a kit::Ui of its own, as in the host
@@ -790,6 +900,7 @@ struct Shot {
     int before = 12;        // frames before the one that is rasterised, `step` ms apart
     uint64_t step = 100;
     std::string tab, focus;
+    std::string page; // opened (View.Open) after the tab was selected
 };
 
 static void shot_setup(void *user) {
@@ -831,14 +942,15 @@ static void shot_draw(void *user) {
             shot_frame(s, &scratch);
             s.now += s.step;
             if (i == 1 && !s.tab.empty()) s.view->Select(s.tab);
+            if (i == 2 && !s.page.empty()) s.view->Open(s.page);
         }
     }
     shot_frame(s, ImGui::GetBackgroundDrawList());
 }
 
-static uitest::Image shoot(const char *tab, const char *focus, Scheme scheme, bool opening) {
+static uitest::Image shoot(const char *tab, const char *focus, Scheme scheme, bool opening, const char *page = "") {
     Shot s;
-    s.tab = tab, s.focus = focus;
+    s.tab = tab, s.focus = focus, s.page = page;
     s.ui.theme = Theme(scheme, Contrast::Normal);
     if (opening) s.picture = true, s.before = 1, s.step = 240; // the picture half way into its tile
     s.view = new View(Stubs());
@@ -862,6 +974,7 @@ int main(int argc, char **argv) {
     test_tabs();
     test_mod();
     test_extras();
+    test_drawer();
     test_entry();
     std::printf(g_fails ? "FAILED %d checks\n" : "ok checks\n", g_fails);
 
@@ -911,6 +1024,15 @@ int main(int argc, char **argv) {
             g_fails++;
         }
         if (!uitest::golden_check(gold, out, "overlay_mod_people", img, opt)) g_fails++;
+    }
+    { // a page that opens as a drawer (MkwUiApi.open of a DRAWER page), over the mod's tab
+        DrawerOn();
+        const uitest::Image img = shoot("tab:3:online", "", Scheme::Light, false, "mod:fake/friends");
+        if (shoot("tab:3:online", "", Scheme::Light, false, "mod:fake/friends").rgba != img.rgba) {
+            std::printf("FAIL overlay_drawer: two renders differ\n");
+            g_fails++;
+        }
+        if (!uitest::golden_check(gold, out, "overlay_drawer", img, opt)) g_fails++;
     }
     ModOff();
     { // the game asks for a room's code, and for a name: the kit's number pad and keyboard over the game's picture

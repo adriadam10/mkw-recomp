@@ -96,11 +96,16 @@ void View::Start(const char *first_page, uint64_t now_ms) {
     stack_.Reset("home", now_ms);
     asks_.clear();
     mod_pages_.clear();
+    CloseDrawer();
     end_ = End::None;
     welcomed_.clear();
     welcome_looked_ = false;
-    // straight onto the stack: the first frame shows it, with no transition from a home nobody saw
-    if (first_page && *first_page && ParseRoute(first_page).kind != Route::Home && stack_.Push(first_page, now_ms)) stack_.Settle();
+    // straight onto the stack: the first frame shows it, with no transition from a home nobody saw (a drawer: over the
+    // home)
+    const Route route = first_page && *first_page ? ParseRoute(first_page) : Route();
+    UiReg reg;
+    if (route.kind == Route::Mod && FindModPage(route.mod, route.arg, &reg) && reg.present == MKW_UI_PRESENT_DRAWER) OpenDrawer(route.id);
+    else if (route.kind != Route::None && route.kind != Route::Home && stack_.Push(first_page, now_ms)) stack_.Settle();
 }
 
 void View::Open(const std::string &page_id) { asks_.push_back({Ask::OpenPage, page_id}); }
@@ -153,7 +158,7 @@ void View::OpenOf(uint32_t owner, const char *page) {
 // brings it back), another once per player (the host remembers it). Looked at again only when the registry or the
 // player changed, so a step the player left is not opened in their face again.
 void View::Welcome() {
-    if (stack_.Depth() != 1 || !asks_.empty() || end_ != End::None || !rt_game_present() || setup_state().running) return;
+    if (stack_.Depth() != 1 || !drawer_.empty() || !asks_.empty() || end_ != End::None || !rt_game_present() || setup_state().running) return;
     const uint32_t version = ui_reg_version();
     const char *name = launcher_player_name();
     const std::string player = name ? name : "";
@@ -185,10 +190,16 @@ void View::OpenNow(kit::Ui &ui, const std::string &id) {
         rt_log("launcher: no page \"%.100s\": not opened", id.c_str());
         return;
     }
-    if (route.kind == Route::Mod && !FindModPage(route.mod, route.arg, nullptr)) {
+    UiReg reg;
+    if (route.kind == Route::Mod && !FindModPage(route.mod, route.arg, &reg)) {
         rt_log("launcher: mod %s has no page \"%s\" (the mod is off, or registered none): not opened", route.mod.c_str(), route.arg.c_str());
         return;
     }
+    if (route.kind == Route::Mod && reg.present == MKW_UI_PRESENT_DRAWER) { // over whatever is on top, not on the stack
+        OpenDrawer(route.id);
+        return;
+    }
+    CloseDrawer(); // a page opened from a drawer: the drawer goes first
     if (route.kind == Route::Home) { // back to the bottom, whatever is open
         while (stack_.Depth() > 1) BackNow(ui);
         return;
@@ -202,7 +213,35 @@ void View::OpenNow(kit::Ui &ui, const std::string &id) {
     ui.Restore(kit::FocusMemo()); // the new page starts on its default stop
 }
 
+void View::OpenDrawer(const std::string &id) {
+    if (drawer_ == id) return;
+    CloseDrawer(); // one at a time: the new one takes its place
+    drawer_ = id;
+    drawer_page_.reset(new ModPage());
+    drawer_entered_ = true; // (its layer is new: the kit starts its focus on its first stop, and keeps the page's under it)
+}
+
+void View::CloseDrawer() {
+    if (drawer_page_) drawer_page_->Leave();
+    drawer_page_.reset();
+    drawer_.clear();
+}
+
+// The drawer over the page on top, the whole stage high. False: its page is gone, faulted or has nothing to show.
+bool View::DrawDrawer(kit::Ui &ui) {
+    const Route route = ParseRoute(drawer_);
+    UiReg reg;
+    if (!drawer_page_ || !FindModPage(route.mod, route.arg, &reg) || (reg.flags & MKW_UI_HIDDEN)) return false;
+    const bool entered = drawer_entered_;
+    drawer_entered_ = false;
+    return DrawModDrawer(ui, *drawer_page_, reg, DrawerLayer(), route.mod, entered, services_.texture);
+}
+
 void View::BackNow(kit::Ui &ui) {
+    if (!drawer_.empty()) { // the drawer goes; the page under it has its focus still
+        CloseDrawer();
+        return;
+    }
     if (stack_.Depth() <= 1) return;
     LeaveTop();
     mod_pages_.erase(stack_.Top().route.id);
@@ -262,6 +301,10 @@ void View::Frame(kit::Ui &ui) {
     const PageRect r{0, head, ui.W(), ui.H() - m.hint_bar - head};
     const int mark = ui.Mark();
     bool keep = true;
+    // a drawer over the page has every button: the page is drawn under it without them (its stops and hints are on a
+    // layer that is not on top, so the pointer does not reach them either)
+    const bool drawer = !drawer_.empty();
+    const uint32_t buttons = drawer ? ui.TakeUnhandled() : 0;
     if (home) {
         pages::home(ui, ctx, r);
     } else if (top.route.kind == Route::Mod) {
@@ -294,8 +337,15 @@ void View::Frame(kit::Ui &ui) {
     hints.push_back({kit::Pad::Accept, ui.strings.ok});
     ui.HintBar(hints);
 
+    if (drawer) {
+        ui.PutUnhandled(buttons);
+        if (!keep) CloseDrawer(); // the page under it went: the Back below takes it away, the drawer with it
+        else if (!DrawDrawer(ui)) CloseDrawer(); // its page went (turned off, faulted, removed)
+        else if (ui.Pressed(kit::Pad::Back) || ui.LayerDismissed(DrawerLayer())) Back();
+    }
     if (!keep) {
         Back(); // a mod's page that is gone: the page under it
+    } else if (drawer) {
     } else if (ui.Pressed(kit::Pad::Back) && !back_used_ && !held) {
         const auto it = top.route.kind == Route::Mod ? mod_pages_.find(top.route.id) : mod_pages_.end();
         if (it == mod_pages_.end() || !it->second->Back(ui)) Back();

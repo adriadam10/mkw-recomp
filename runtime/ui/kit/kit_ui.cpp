@@ -53,6 +53,7 @@ void Ui::BeginFrame(ImDrawList *dl, float pixel_w, float pixel_h, const Input &i
     unhandled_ = 0;
     dismissed_layer_.clear();
     events_.clear();
+    hints_pressed_.clear();
     pad_present_ = input.pad_present;
 
     // the input acts on what the last frame drew
@@ -423,12 +424,14 @@ const Ui::StopBox *Ui::StopAt(float x, float y) const {
     return hit;
 }
 
-int Ui::HintAt(float x, float y) const {
+const Ui::HintBox *Ui::HintAt(float x, float y) const {
     const uint32_t top = stack_.back().uid;
     for (const HintBox &h : prev_hints_)
-        if (h.layer == top && h.r.Has(x, y)) return static_cast<int>(h.button);
-    return -1;
+        if (h.layer == top && h.r.Has(x, y)) return &h;
+    return nullptr;
 }
+
+bool Ui::HintPressed(const std::string &id) const { return !id.empty() && std::find(hints_pressed_.begin(), hints_pressed_.end(), id) != hints_pressed_.end(); }
 
 const Ui::RegionBox *Ui::RegionAt(float x, float y) const {
     const uint32_t top = stack_.back().uid;
@@ -457,7 +460,7 @@ void Ui::HandlePointer(const Input &in) {
         mx_ = x, my_ = y;
     }
     hover_.clear();
-    hover_hint_ = -1;
+    hover_hint_.clear();
     if (!mouse_known_) return;
     const Layer top = stack_.back();
     if (down_edge && !pressed_) {
@@ -470,7 +473,7 @@ void Ui::HandlePointer(const Input &in) {
         press_id_ = st ? st->id : std::string();
         press_tap_ = st && (st->flags & kStopTap);
         press_scrim_ = !st && press_toast_.empty() && top.scrim && !top.body.Has(mx_, my_);
-        press_hint_ = st || !press_toast_.empty() ? -1 : HintAt(mx_, my_);
+        press_hint_ = st || !press_toast_.empty() ? std::string() : HintKey(HintAt(mx_, my_));
         if (press_tap_) MoveFocus(top.uid, st->id, st->group);
     }
     if (pressed_ && press_tap_) {
@@ -504,8 +507,10 @@ void Ui::HandlePointer(const Input &in) {
             if (st && st->id == press_id_) { // a tap on a stop: it takes the focus and does what A does
                 MoveFocus(top.uid, st->id, st->group);
                 if (!(st->flags & kStopInert)) Emit(Event::Activate, st->id);
-            } else if (!st && press_hint_ >= 0 && HintAt(mx_, my_) == press_hint_) { // a hint: that button pressed
-                HandleButton(static_cast<Pad>(press_hint_), false);
+            } else if (!st && !press_hint_.empty() && HintKey(HintAt(mx_, my_)) == press_hint_) { // a hint: that button pressed
+                const HintBox *h = HintAt(mx_, my_);
+                if (h->button == Pad::Count) hints_pressed_.push_back(h->id); // one without a button: by its id
+                else HandleButton(h->button, false);
             } else if (press_scrim_ && !top.body.Has(mx_, my_)) { // beside the layer on top: it is dismissed
                 if (top.kind == 0) dismissed_layer_ = top.id;
                 else BackOnTop();
@@ -527,7 +532,7 @@ void Ui::HandlePointer(const Input &in) {
     }
     if (hands_ == Hands::Mouse && in.pointer_valid) {
         if (const StopBox *st = StopAt(mx_, my_)) hover_ = st->id;
-        else hover_hint_ = HintAt(mx_, my_);
+        else hover_hint_ = HintKey(HintAt(mx_, my_));
     }
 }
 

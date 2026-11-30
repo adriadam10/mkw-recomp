@@ -144,6 +144,25 @@ enum {
     MKW_UI_LAYOUT_SIDEBAR_CONTENT = 2,   // [sidebar | content]: the page's nav items on the left, the selected one's
                                          // descriptors on the right; build may be NULL
 };
+// How a page comes on screen when the runtime opens it (MkwUiApi.open, a home item, a shortcut, a toast, a welcome
+// step, Mods > the mod > Options), set by the page itself and not by whoever opens it. Added within version 1: a
+// runtime from before it opens every page as PAGE, so a DRAWER page must also read well full width.
+//   PAGE    over the page shown, full width, under the runtime's header with the title, Back to the page under it
+//           (in the game: over the overlay's tab, its title where the tab's content starts);
+//   DRAWER  a panel from the right over whatever is on screen (the home, a page; in the game the overlay's tab or the
+//           page over it), which stays drawn, dimmed, beside it: a header (icon, title, and subtitle muted at its
+//           right: "5 of 8 online"), a rule, the content scrolling under it and the panel's own hints at its bottom
+//           (Back, OK). While it is open it has the focus and every button and the pointer: what is under it takes no
+//           input. Back (B, Esc, a click beside the panel) closes it and gives the focus back to what is under it,
+//           where it was; so does MkwUiApi.open(ctx, NULL). One drawer at a time: a DRAWER page opened while one is up
+//           takes its place, and a PAGE opened from a drawer (a button of it naming "core:settings") closes the
+//           drawer first. The content is drawn by the same widgets as a full page, in a narrower column (a panel
+//           760 units wide, its column about 650, of a picture 1080 lines high): a CONTENT page's build in one
+//           scrolling column; a SIDEBAR_CONTENT page shows no sidebar there, only its own build and then its first
+//           entry that is not HIDDEN. The page is read again from the registry each frame, so registering it again
+//           changes its header at once (a subtitle's count).
+enum { MKW_UI_PRESENT_PAGE = 0, MKW_UI_PRESENT_DRAWER = 1 };
+
 // A page: the mod's Options page (the runtime opens the plugin's page with the id "options" from Mods > the mod >
 // Options), a tab's content, or a page another one opens (MkwUiApi.open). An id must not start with "core:".
 typedef struct MkwUiPage {
@@ -155,6 +174,13 @@ typedef struct MkwUiPage {
     // ---- added within version 1 (read when size reaches it)
     const char *title_key;      // NULL, or the key of the title in the mod's catalogs (see "Languages"): the runtime
                                 // shows that text in the menu language of each frame, and title when no catalog has it
+    // ---- added within version 1, later (read when size reaches present; a smaller struct is a PAGE)
+    uint32_t present;           // MKW_UI_PRESENT_*: how MkwUiApi.open, a home item, a shortcut or a toast shows it.
+                                // Another value is refused. A tab's page is drawn in its tab whatever this says
+    uint32_t pad2;
+    MkwUiIcon icon;             // DRAWER: the icon before the title in its header (NONE: the runtime's own)
+    const char *subtitle, *subtitle_key;   // DRAWER: the muted text at the header's right ("5 of 8 online"), at most
+                                           // 255 bytes; subtitle_key as title_key, for subtitle. NULL: none
 } MkwUiPage;
 
 // An entry of a SIDEBAR_CONTENT page's sidebar, with the content shown while it is selected. The page must be
@@ -190,10 +216,25 @@ typedef struct MkwUiTab {
     const char *title_key;      // as MkwUiPage.title_key; a tab needs title or title_key
 } MkwUiTab;
 
-enum { MKW_UI_HOME_DOCK = 1, MKW_UI_HOME_CARD = 2, MKW_UI_HOME_SIDEBAR = 3 };
-// Something on the home screen: an icon in the dock, a card, or an entry of the side panel ("Friends" with a count).
-// Activated, the runtime opens page (a page of the plugin's) when it is set, then calls activate when it is set.
-// The badge: a dock icon and a side entry show the count (99+ past 99) or the dot, a card the count in its pill.
+enum { MKW_UI_HOME_DOCK = 1, MKW_UI_HOME_CARD = 2, MKW_UI_HOME_SIDEBAR = 3, MKW_UI_HOME_SHORTCUT = 4 };
+// A controller button a SHORTCUT home item answers to. Not the style of a button (MKW_UI_BUTTON_NORMAL ...), whose
+// enum shares the prefix. On a keyboard: Y is F and X is X, the keys the runtime's own hints name for those buttons.
+enum { MKW_UI_BUTTON_NONE = 0, MKW_UI_BUTTON_Y = 1, MKW_UI_BUTTON_X = 2 };
+// Something on the home screen: an icon in the dock, a card, an entry of the side panel ("Friends" with a count), or
+// a shortcut (added within version 1: a runtime from before it refuses that kind, so register a DOCK item instead
+// when home_item returns 0 for it).
+// Activated, the runtime opens page (a page of the plugin's, shown as that page's MkwUiPage.present says: a DRAWER
+// page as the drawer over the home) when it is set, then calls activate when it is set.
+// The badge: a dock icon, a side entry and a shortcut show the count (99+ past 99) or the dot, a card the count in
+// its pill.
+// A SHORTCUT is a hint of the home screen's hint bar at the bottom: button's glyph (as the controller in use draws it,
+// or the key on a keyboard), the title and the badge, at the left of the runtime's own hints (Back, OK), in order.
+// Pressing that button on the home screen while nothing is over it (no page, drawer, question or keyboard), or a
+// click or a tap on the hint, activates it as any home item. The runtime uses neither Y nor X on its home screen.
+// Of two shortcuts with the same button the first in order has it; the other is shown without a glyph and is
+// activated only by a click or a tap. button NONE: the same, a hint for the pointer only. DISABLED: shown, not
+// activated. A shortcut needs a title (or title_key); its icon, subtitle and tone are not shown. The in-game overlay
+// has no home screen: it shows no home item.
 typedef struct MkwUiHomeItem {
     uint32_t size, kind;        // MKW_UI_HOME_*
     const char *id, *title, *subtitle;
@@ -205,6 +246,8 @@ typedef struct MkwUiHomeItem {
     void *user;
     // ---- added within version 1
     const char *title_key, *subtitle_key;   // as MkwUiPage.title_key, for title and for subtitle
+    // ---- added within version 1, later (read when size reaches it; a smaller struct has none)
+    uint32_t button;            // SHORTCUT: MKW_UI_BUTTON_*; another value is refused. The other kinds: not read
 } MkwUiHomeItem;
 
 // A toast. One with the id of a toast still shown replaces it in place (a download's progress, an item that changed);
@@ -435,8 +478,9 @@ typedef struct MkwUiApi {
     // A thread of the plugin's changed what a build would say: build again soon (the runtime builds a shown page
     // every frame it draws; this wakes one that waits for input).
     void (*invalidate)(void *ctx);
-    // Shows a page over the current one (page_id NULL: back to the one before). 1 asked. page_id is a page of the
-    // plugin's, or "core:" and a page id of the runtime's own for the player to go on there: "core:settings",
+    // Shows a page over the current one (page_id NULL: back to the one before, or the drawer open closes). 1 asked.
+    // page_id is a page of the plugin's, which comes as its MkwUiPage.present says (a DRAWER page as the drawer over
+    // what is on screen), or "core:" and a page id of the runtime's own for the player to go on there: "core:settings",
     // "core:settings/<tab>" ("core:settings/hacks"), "core:mods", and in the start screen also "core:profiles",
     // "core:setup", "core:update", "core:tools", "core:about", "core:whats_new", "core:get_mods". One the host does
     // not have is logged and ignored.

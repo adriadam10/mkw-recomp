@@ -80,14 +80,16 @@ typedef struct UiReg {
     uint32_t flags, tone;  // MKW_UI_* flags, MKW_UI_TONE_*
     int32_t order, badge;
     float seconds;         // TOAST: how long, 0 the renderer's default
-    uint32_t icon_kind, icon_texture;
+    uint32_t present;      // PAGE: MKW_UI_PRESENT_* (how it is opened: in the page's place, or as a drawer)
+    uint32_t button;       // HOME_ITEM SHORTCUT: MKW_UI_BUTTON_* (NONE .. X); 0 for every other registration
+    uint32_t icon_kind, icon_texture;   // PAGE: the icon of a drawer's header
     char id[UI_ID_MAX];
     char parent[UI_ID_MAX];   // NAV_ITEM: its page's id
     char page[UI_ID_MAX];     // TAB, HOME_ITEM, TOAST, WELCOME: the page of the same owner to open; "" none (a home
                               // item's and a toast's may be "core:<a page of the runtime's>")
     char icon[UI_ID_MAX];     // icon_kind NAMED: the icon's name; AVATAR: the person's name (cut at 63 bytes)
     char title[UI_TITLE_MAX]; // NAV_ITEM: its label
-    char text[UI_TEXT_MAX];   // HOME_ITEM: subtitle; TOAST: text
+    char text[UI_TEXT_MAX];   // HOME_ITEM: subtitle; TOAST: text; PAGE: a drawer's subtitle (the header's right)
     // "" or a key of the owner's catalogs (mkw_ui.h MkwUiApi.text): what ui_reg_list, ui_reg_get and ui_reg_find give
     // then has title (text) in the menu language of that moment, and the title (text) set here when no catalog has
     // the key. So nothing that draws a registration knows of keys.

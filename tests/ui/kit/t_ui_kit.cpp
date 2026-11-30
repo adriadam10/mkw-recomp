@@ -377,6 +377,48 @@ static void test_pointer() {
     b.Frame();
 }
 
+// A hint is a button for the pointer: a tap on it presses its button; one without a button (Pad::Count) answers
+// HintPressed by its id instead; a hint's badge or dot widens it.
+static void test_hints() {
+    Bench b;
+    bool y_pressed = false, rooms = false;
+    const auto frame = [&](Input in) {
+        ImGui::SetCurrentContext(b.ctx);
+        b.now += 100;
+        in.now_ms = b.now;
+        ImGui::NewFrame();
+        b.ui.BeginFrame(ImGui::GetBackgroundDrawList(), 1920, 1080, in);
+        y_pressed = b.ui.Pressed(Pad::Y), rooms = b.ui.HintPressed("rooms");
+        Hint y{Pad::Y, "Friends"};
+        y.badge = "2";
+        Hint r{Pad::Count, "Rooms"};
+        r.dot = true, r.id = "rooms";
+        b.ui.HintRow({y, r}, 1800, 1000);
+        b.ui.EndFrame();
+        ImGui::Render();
+    };
+    const auto tap = [&](float x) {
+        Input in;
+        in.pointer_valid = true;
+        in.pointer_x = x, in.pointer_y = 1000;
+        in.pointer_down = true;
+        frame(in);
+        in.pointer_down = false;
+        frame(in); // the release acts as this frame begins
+    };
+    frame(Input());
+    frame(Input());
+    const float em = b.ui.theme.type.hint, rooms_w = 28 + b.ui.TextWidth(Weight::Regular, em, "Rooms") + 10 + 16;
+    tap(1800 - 6);
+    CHECK(rooms && !y_pressed);
+    frame(Input());
+    CHECK(!rooms); // once
+    tap(1800 - rooms_w - 6 - 10); // the badge's end of Friends
+    CHECK(y_pressed && !rooms);
+    tap(1800 - rooms_w - 3); // between them: nothing
+    CHECK(!y_pressed && !rooms);
+}
+
 static void test_groups() {
     Bench b;
     b.Open("sidebar");
@@ -571,6 +613,7 @@ int main(int argc, char **argv) {
     test_keyboard();
     test_keypad();
     test_pointer();
+    test_hints();
     test_groups();
     test_modal();
     test_pads();

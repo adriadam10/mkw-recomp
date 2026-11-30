@@ -15,7 +15,7 @@ Ported from [MKWMP](https://github.com/anarqz/mkwmp) (`native/probe/src/ingame`,
 |---|---|
 | `kit.h` | The public interface: `kit::Ui` (frame, focus, layers and groups, painting, scroll viewer, widgets, modal stack, keyboard, toasts) and the specs and replies of its widgets |
 | `kit_ui.cpp` | The core: frame begin / end, input (buttons with repeat, pointer tap-on-release and drag, sticks), stops, layers, groups, spatial navigation, painting in stage units, focus ring, scroll viewer with its spring |
-| `kit_widgets.cpp` | Button, rows (plain, value, toggle, choice, range, text, binding), section and page header, tile, dock, sidebar list, hint bar; a controller's picture and a button's glyph in stage units |
+| `kit_widgets.cpp` | Button, rows (plain, value, toggle, choice, range, text, binding), section and page header, tile, dock, sidebar list, hint bar (a hint may carry a count or a dot, and one without a button answers `HintPressed` by its id), a drawer from the right (`BeginDrawer`: the dim, its layer, the sheet and its header with an icon, a title and a muted text at the right); a controller's picture and a button's glyph in stage units |
 | `kit_layers.cpp` | What `EndFrame` draws over the page: the modal stack, the on-screen keyboard (for `Charset::Digits` the number pad: 1 to 9, then Backspace, 0 and OK, under the same title, field and hint bar; `KeyboardSpec.password` shows dots), the toasts (one that can be pressed names its button and answers through `TakeToastPress`: a click on its card, or Select) |
 | `kit_theme.h`, `kit_theme.cpp` | `kit::Theme`: palettes (light, dark), contrast steps 0.6 / 1.0 / 1.5 / 2.0 with text held at 4.5:1, metrics, type scale, motion; `FitStage` (scale = height / 1080); tile gradients |
 | `kit_text.h`, `kit_text.cpp` | Fonts (`BuildFonts`: Nunito in four weights baked per size, into an atlas of its own or the host's; `FontSpec.fallbacks` merges other fonts) and measure / wrap / trim |
@@ -37,4 +37,4 @@ Tests: `tests/ui/kit/` (logic checks and the gallery against golden images, no w
 
 Not here yet (later phases): layout containers, page stack and transitions, a text field with caret / IME / clipboard,
 CJK and Arabic fallback fonts (the hook is `FontSpec.fallbacks`), images and thumbnails beyond a tile's picture,
-virtualised lists, drawers, drop-downs, tooltips, flick scrolling.
+virtualised lists, drop-downs, tooltips, flick scrolling.

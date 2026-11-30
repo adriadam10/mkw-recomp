@@ -660,32 +660,65 @@ void Ui::HintBar(const std::vector<Hint> &hints, float top, bool picture, float 
     HintRow(hints, x1 - 16, cy, k);
 }
 
-// right to left from x1: each hint is padding 14, the glyph, 14, the label (34), padding 14; 6 between
+// right to left from x1: each hint is padding 14, the glyph, 14, the label (34), [10, the badge,] padding 14; 6
+// between. A hint without a button has no glyph and no gap for it.
 void Ui::HintRow(const std::vector<Hint> &hints, float x1, float cy, float k) {
     const Palette &p = theme.pal;
-    const float em = theme.type.hint * k;
+    const float em = theme.type.hint * k, bem = 21 * k;
     const uint32_t layer = CurrentLayer();
     const bool on_top = layer == stack_.back().uid;
     float x = x1;
     for (auto it = hints.rbegin(); it != hints.rend(); ++it) {
-        const float lw = TextWidth(Weight::Regular, em, it->label), gw = HintGlyphWidth(it->button, k);
-        const float w = (14 + 14 + 14) * k + gw + lw;
+        const bool glyph = it->button != Pad::Count;
+        const float lw = TextWidth(Weight::Regular, em, it->label), gw = glyph ? HintGlyphWidth(it->button, k) + 14 * k : 0;
+        const float bw = !it->badge.empty() ? std::max(36 * k, TextWidth(Weight::Bold, bem, it->badge) + 20 * k) : it->dot ? 16 * k : 0;
+        const float w = (14 + 14) * k + gw + lw + (bw > 0 ? 10 * k + bw : 0);
         x -= w;
         // a hint is a button for the pointer, never a focus stop
         const float hy0 = cy - (21 + 10) * k, hy1 = cy + (21 + 10) * k;
-        if (on_top && hover_hint_ == static_cast<int>(it->button)) {
+        HintBox box;
+        box.r = Rect{x, hy0, x + w, hy1};
+        box.button = glyph ? it->button : Pad::Count;
+        box.layer = layer;
+        box.id = glyph ? std::string() : it->id;
+        if (on_top && !hover_hint_.empty() && hover_hint_ == HintKey(&box)) {
             const bool down = pressed_ && !dragged_ && press_hint_ == hover_hint_;
             RectFill(x, hy0, x + w, hy1, down ? p.pressed : p.hover, 12 * k);
         }
-        HintBox box;
-        box.r = Rect{x, hy0, x + w, hy1};
-        box.button = it->button;
-        box.layer = layer;
         hints_.push_back(box);
-        HintGlyph(it->button, x + 14 * k, cy, k);
-        Text(Weight::Regular, em, x + (14 + 14) * k + gw, cy - em * kLine / 2 - k, p.text, it->label);
+        if (glyph) HintGlyph(it->button, x + 14 * k, cy, k);
+        const float lx = x + 14 * k + gw;
+        Text(Weight::Regular, em, lx, cy - em * kLine / 2 - k, p.text, it->label);
+        if (!it->badge.empty()) { // a count, in the accent
+            const float bx = lx + lw + 10 * k;
+            RectFill(bx, cy - 18 * k, bx + bw, cy + 18 * k, p.accent, 18 * k);
+            Text(Weight::Bold, bem, bx + (bw - TextWidth(Weight::Bold, bem, it->badge)) / 2, cy - bem * kLine / 2, p.on_accent, it->badge);
+        } else if (it->dot) {
+            Disc(lx + lw + 10 * k + 8 * k, cy, 8 * k, p.accent);
+        }
         x -= 6 * k;
     }
+}
+
+Rect Ui::BeginDrawer(const DrawerSpec &d) {
+    const Palette &p = theme.pal;
+    const float bottom = d.bottom < 0 ? H() : d.bottom, header = theme.m.header, w = std::min(d.width, W());
+    const Rect body{W() - w, 0, W(), bottom};
+    RectFill(0, 0, W(), bottom, p.dim);
+    BeginLayer(d.id, body, true);
+    RectFill(body.x0, body.y0, body.x1, body.y1, p.background, theme.m.radius_sheet, 1, ImDrawFlags_RoundCornersLeft);
+    const float icon_x = body.x0 + 52, title_x = icon_x + 48 + 18;
+    if (d.art.Set()) DrawArt(d.art, icon_x, (header - 48) / 2 + 5, 48);
+    else Icon(d.icon, icon_x, (header - 48) / 2 + 5, 48, p.text, 1.8f);
+    float title_w = w - 52 - 48 - 18 - 60;
+    if (!d.subtitle.empty()) { // muted, at the right; the title gives way to it, down to half the room
+        const float em = theme.type.body, sw = std::min(TextWidth(Weight::Regular, em, d.subtitle), title_w / 2);
+        TextFit(Weight::Regular, em, body.x1 - 60 - sw, (header - em * kLine) / 2 + 5, p.text_muted, d.subtitle, sw);
+        title_w -= sw + 24;
+    }
+    TextFit(Weight::Regular, theme.type.title, title_x, (header - theme.type.title * kLine) / 2 + 5, p.text, d.title, title_w);
+    RectFill(body.x0 + 44, header - theme.m.rule, body.x1 - 44, header, p.rule);
+    return body;
 }
 
 } // namespace kit

@@ -936,6 +936,54 @@ static int test_text(const char *dir) {
     tab.title = NULL, tab.id = "old2";   // and without the field there is no key: no title
     CHECK(!ui->tab(ui->ctx, &tab));
 
+    // a page that opens as a drawer: its icon, its subtitle (by key too) kept; a struct that ends before present is a
+    // PAGE whatever lies after it; a way of presenting that is none is refused
+    MkwUiPage drawer = {.size = sizeof drawer, .layout = MKW_UI_LAYOUT_CONTENT, .id = "friends", .title = "Friends", .build = text_build,
+                        .present = MKW_UI_PRESENT_DRAWER, .icon = {MKW_UI_ICON_NAMED, 0, "people"}, .subtitle = "5 of 8 online"};
+    CHECK(ui->page(ui->ctx, &drawer) && ui_reg_find(owner, MKW_UI_PAGE, "friends", &got) && got.present == MKW_UI_PRESENT_DRAWER &&
+          got.icon_kind == MKW_UI_ICON_NAMED && !strcmp(got.icon, "people") && !strcmp(got.text, "5 of 8 online") && !got.text_key[0]);
+    drawer.subtitle = "6 of 8 online";   // registered again: the header's text changes
+    CHECK(ui->page(ui->ctx, &drawer) && ui_reg_find(owner, MKW_UI_PAGE, "friends", &got) && !strcmp(got.text, "6 of 8 online"));
+    drawer.subtitle_key = "only.en";
+    CHECK(ui->page(ui->ctx, &drawer) && ui_reg_find(owner, MKW_UI_PAGE, "friends", &got) && !strcmp(got.text_key, "only.en") &&
+          !strcmp(got.text, "English only"));
+    drawer.subtitle_key = "bad key!";
+    CHECK(!ui->page(ui->ctx, &drawer));
+    drawer.subtitle_key = NULL, drawer.present = 2;
+    CHECK(!ui->page(ui->ctx, &drawer) && has(last_log, "present"));
+    char pmem[sizeof(MkwUiPage)];
+    memset(pmem, 0x7f, sizeof pmem);
+    drawer.size = offsetof(MkwUiPage, present), drawer.id = "older";
+    memcpy(pmem, &drawer, drawer.size);
+    CHECK(ui->page(ui->ctx, (const MkwUiPage *)(void *)pmem) && ui_reg_find(owner, MKW_UI_PAGE, "older", &got) &&
+          got.present == MKW_UI_PRESENT_PAGE && got.icon_kind == MKW_UI_ICON_NONE && !got.text[0]);
+    CHECK(ui->remove(ui->ctx, MKW_UI_PAGE, "older") == 1);
+
+    // a shortcut on the home's hint bar: its button kept; another button, or none of a title, is refused; the
+    // button of any other kind of item is not kept; a struct that ends before button has none
+    MkwUiHomeItem cut = {.size = sizeof cut, .kind = MKW_UI_HOME_SHORTCUT, .id = "short", .title = "Friends", .badge = 2,
+                         .page = "friends", .button = MKW_UI_BUTTON_Y};
+    CHECK(ui->home_item(ui->ctx, &cut) && ui_reg_find(owner, MKW_UI_HOME_ITEM, "short", &got) && got.variant == MKW_UI_HOME_SHORTCUT &&
+          got.button == MKW_UI_BUTTON_Y && got.badge == 2 && !strcmp(got.page, "friends"));
+    cut.button = MKW_UI_BUTTON_X;
+    CHECK(ui->home_item(ui->ctx, &cut) && ui_reg_find(owner, MKW_UI_HOME_ITEM, "short", &got) && got.button == MKW_UI_BUTTON_X);
+    cut.button = 3;
+    CHECK(!ui->home_item(ui->ctx, &cut) && has(last_log, "button"));
+    cut.button = MKW_UI_BUTTON_NONE, cut.title = NULL, cut.icon = (MkwUiIcon){MKW_UI_ICON_NAMED, 0, "people"};
+    CHECK(!ui->home_item(ui->ctx, &cut) && has(last_log, "title"));
+    cut.title = "Dock", cut.kind = MKW_UI_HOME_DOCK, cut.button = MKW_UI_BUTTON_Y, cut.id = "dock";
+    CHECK(ui->home_item(ui->ctx, &cut) && ui_reg_find(owner, MKW_UI_HOME_ITEM, "dock", &got) && got.button == 0);
+    cut.kind = 5;
+    CHECK(!ui->home_item(ui->ctx, &cut));
+    char hmem[sizeof(MkwUiHomeItem)];
+    memset(hmem, 0x7f, sizeof hmem);
+    cut.kind = MKW_UI_HOME_SHORTCUT, cut.id = "older", cut.size = offsetof(MkwUiHomeItem, button);
+    memcpy(hmem, &cut, cut.size);
+    CHECK(ui->home_item(ui->ctx, (const MkwUiHomeItem *)(void *)hmem) && ui_reg_find(owner, MKW_UI_HOME_ITEM, "older", &got) &&
+          got.button == MKW_UI_BUTTON_NONE);
+    CHECK(ui->remove(ui->ctx, MKW_UI_HOME_ITEM, "older") == 1 && ui->remove(ui->ctx, MKW_UI_HOME_ITEM, "dock") == 1 &&
+          ui->remove(ui->ctx, MKW_UI_HOME_ITEM, "short") == 1 && ui->remove(ui->ctx, MKW_UI_PAGE, "friends") == 1);
+
     // a build: tr and trf in the language of the build
     UiPass *p = ui_pass_new();
     UiBuildInfo info = {.host = MKW_UI_HOST_GAME, .scale = 1, .language = lang_now};

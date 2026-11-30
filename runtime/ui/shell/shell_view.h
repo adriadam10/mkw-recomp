@@ -1,6 +1,6 @@
 // The native start screen between the kit's BeginFrame and EndFrame (shell_view.cpp): the page on top of the stack
 // with its transition, the header and the hint bar around it, Back, the pages' ShellCtx, the routing of page ids to
-// pages::* and to the mods' pages, and what the UI registry sends up (pages a mod asks to open, toasts and the press
+// pages::* and to the mods' pages (a mod's page that is a drawer over the page on top), and what the UI registry sends up (pages a mod asks to open, toasts and the press
 // of one, questions, the mods' welcome steps, the notice of a mod that faulted). No window, no SDL, no settings: the window host (shell_host.cpp) owns those and calls
 // Frame; a test calls it on a headless context.
 #pragma once
@@ -64,6 +64,10 @@ class View {
     End Ended() const { return end_; }
     void EndWith(End end) { end_ = end; } // the host: the setup Play waited for is done, the window was closed
     const Stack &Pages() const { return stack_; }
+    // The mod's page open as a drawer over the page on top ("mod:<mod folder>/<page>"), "" none. A page whose
+    // registration says MKW_UI_PRESENT_DRAWER opens so: over the stack, not on it. Back closes it; a page opened
+    // while it is up closes it first; one drawer at a time.
+    const std::string &Drawer() const { return drawer_; }
 
     // shell.h's calls of the pages land here.
     void ModsChanged() { mods_changed_ = true; }
@@ -86,11 +90,18 @@ class View {
     void BackNow(kit::Ui &ui);
     void LeaveTop();
     bool DrawMod(kit::Ui &ui, const Entry &top, PageRect r);
+    void OpenDrawer(const std::string &id);
+    void CloseDrawer();
+    bool DrawDrawer(kit::Ui &ui);
+    std::string DrawerLayer() const { return "shell.drawer:" + drawer_; }
 
     Services services_;
     Stack stack_;
     std::vector<Ask> asks_;
     std::map<std::string, std::unique_ptr<ModPage>> mod_pages_; // by the id of the stack entry showing it
+    std::string drawer_;                     // the page open as a drawer, "" none
+    std::unique_ptr<ModPage> drawer_page_;
+    bool drawer_entered_ = false;            // not drawn yet since it opened
     std::vector<kit::Hint> hints_;
     End end_ = End::None;
     bool mods_changed_ = false, back_used_ = false;

@@ -85,6 +85,25 @@ kit::Art IconArt(uint32_t icon_kind, const char *name, uint32_t texture_handle, 
     return art;
 }
 
+bool DrawModDrawer(kit::Ui &ui, ModPage &page, const UiReg &reg, const std::string &layer, const std::string &fallback, bool entered,
+                   TextureFn texture) {
+    const kit::Metrics &m = ui.theme.m;
+    kit::DrawerSpec spec;
+    spec.id = layer;
+    spec.icon = NamedIcon(reg.icon_kind, reg.icon);
+    if (spec.icon.empty()) spec.icon = "package";
+    spec.art = IconArt(reg.icon_kind, reg.icon, reg.icon_texture, texture);
+    spec.title = reg.title[0] ? reg.title : fallback;
+    spec.subtitle = reg.text;
+    spec.width = kModDrawerWidth;
+    const kit::Rect body = ui.BeginDrawer(spec);
+    page.InDrawer(true);
+    const bool keep = page.Draw(ui, reg, PageRect{body.x0, m.header, body.W(), body.y1 - m.header - m.hint_bar}, entered, texture);
+    ui.HintRow({{kit::Pad::Back, ui.strings.back}, {kit::Pad::Accept, ui.strings.ok}}, body.x1 - m.margin - 16, body.y1 - m.hint_bar / 2);
+    ui.EndDrawer();
+    return keep;
+}
+
 ModPage::ModPage() : page_pass_(ui_pass_new()), entry_pass_(ui_pass_new()) {}
 
 ModPage::~ModPage() {
@@ -134,13 +153,14 @@ bool ModPage::Draw(kit::Ui &ui, const UiReg &reg, PageRect r, bool entered, Text
     info.scale = ui.Scale();
     info.language = menu_lang();
     info.profile_name = host_ == MKW_UI_HOST_GAME ? profile_.c_str() : launcher_player_name();
-    sidebar_ = reg.variant == MKW_UI_LAYOUT_SIDEBAR_CONTENT;
+    sidebar_ = reg.variant == MKW_UI_LAYOUT_SIDEBAR_CONTENT && !drawer_;
+    const bool entries_shown = reg.variant == MKW_UI_LAYOUT_SIDEBAR_CONTENT; // in a drawer: the first, without a sidebar
 
     // the sidebar's entries, and the one shown
     UiReg navs[UI_OWNER_NAVS];
     int n_navs = 0, shown = -1;
     std::vector<kit::SidebarItem> entries;
-    if (sidebar_) {
+    if (entries_shown) {
         const int all = ui_reg_list(MKW_UI_NAV_ITEM, reg.owner, reg.id, navs, UI_OWNER_NAVS);
         for (int i = 0; i < all; ++i) {
             if (navs[i].flags & MKW_UI_HIDDEN) continue;
@@ -175,9 +195,10 @@ bool ModPage::Draw(kit::Ui &ui, const UiReg &reg, PageRect r, bool entered, Text
     if (page_built == UI_BUILD_FAULT) return false;
     const int entry_built = build(entry_pass_, &entry_serial_, shown >= 0 ? &navs[shown] : nullptr, entry_opened);
     if (entry_built == UI_BUILD_FAULT) return false;
-    if (!sidebar_ && page_built != UI_BUILD_OK) return false; // a [content] page without content
+    if (!entries_shown && page_built != UI_BUILD_OK) return false; // a [content] page without content
 
-    float x0 = 160, x1 = ui.W() - 160;
+    const float pad = drawer_ ? 52 : 160;
+    float x0 = r.x + pad, x1 = r.x + r.w - (drawer_ ? 56 : pad);
     const float top = r.y, bottom = r.y + r.h;
     if (sidebar_) {
         const kit::Rect area{m.margin, top, m.margin + m.sidebar, bottom};

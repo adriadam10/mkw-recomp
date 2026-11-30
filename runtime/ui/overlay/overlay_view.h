@@ -6,7 +6,8 @@
 // The tabs, left to right: Game (the picture, Continue, Quit game), every tab a mod registered for the overlay
 // (mkw_ui.h MKW_UI_TAB_OVERLAY, in the registry's order; there while the registration is, so one comes and goes with
 // its mod), Settings (pages::settings, the start screen's page), Mods (what is installed, and a mod's Options page).
-// A mod's tab and page are drawn by the start screen's renderer of descriptors (shell_modpage.h).
+// A mod's tab and page are drawn by the start screen's renderer of descriptors (shell_modpage.h); a page that says
+// MKW_UI_PRESENT_DRAWER opens as the start screen's drawer over whatever is shown (shell_modpage.h DrawModDrawer).
 #pragma once
 
 #include <cstdint>
@@ -87,6 +88,9 @@ class View {
     void Back();     // the page over the tab goes; none: nothing
     void AskQuit();  // the question before Quit game
     size_t Depth() const { return over_.size(); } // pages over the tab
+    // The mod's page open as a drawer (mkw_ui.h MKW_UI_PRESENT_DRAWER) over the tab or the page over it:
+    // "mod:<mod folder>/<page>", "" none. Back closes it; a page or tab asked while it is up closes it first.
+    const std::string &Drawer() const { return drawer_; }
 
     // shell.h's calls of the pages land here (shell_page_sink).
     void BackUsed() { back_used_ = true; }
@@ -115,6 +119,7 @@ class View {
     shell::ModPage *PageFor(const std::string &key);
     void Leave(const std::string &key);
     void Show(kit::Ui &ui, const std::string &key, int from, int to);
+    void CloseDrawer();
 
     Services services_;
     bool open_ = false, showing_ = false, moving_ = false;
@@ -133,6 +138,9 @@ class View {
     uint64_t tab_at_ = 0;        // when the tab shown came, and from which side
     int tab_dir_ = 0;
     std::vector<Over> over_;
+    std::string drawer_;                    // the page open as a drawer, "" none
+    std::unique_ptr<shell::ModPage> drawer_page_;
+    bool drawer_entered_ = false;
     std::vector<std::string> asks_;
     int ask_back_ = 0;
     bool ask_quit_ = false;

@@ -17,7 +17,9 @@ button does; else Quit game alone), every tab a mod registered for the overlay (
 screen's page, [ui/pages](../pages/README.md) `pages::settings`, with "after restart" under a setting the game reads at
 start, and the mods' own tabs of upstream's menu), **Mods** (what is installed, read only; a mod's Options page opens
 over the list). A mod's tab and pages are drawn by the start screen's renderer of descriptors
-([ui/shell](../shell/README.md) `shell_modpage`). The mods' toasts are drawn at the top right whether the overlay is
+([ui/shell](../shell/README.md) `shell_modpage`); one that says `MKW_UI_PRESENT_DRAWER` opens as the start screen's
+drawer over the tab (or the page over it), which gets no button while it is up, and Back closes it. The mods' toasts
+are drawn at the top right whether the overlay is
 open or not; one that can be pressed (`mkw_ui.h` `MkwUiToast`) is pressed while the overlay is open (a click on its
 card, or the button it names), since the input is the game's while it is closed. A mod's question (`MkwUiApi.ask`)
 shows over the overlay while it is open and waits while it is closed.

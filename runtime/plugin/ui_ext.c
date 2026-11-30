@@ -157,9 +157,13 @@ static int api_page(void *ctx, const MkwUiPage *src) {
     MkwUiPage p;
     if (!o) return 0;
     if (!take(&p, sizeof p, src, offsetof(MkwUiPage, user) + sizeof p.user)) return refused(o, "page", "", TOO_OLD);
-    UiReg r = {.owner = o->id, .kind = MKW_UI_PAGE, .variant = p.layout, .flags = p.flags, .build = p.build, .user = p.user};
-    if (!id_copy(r.id, p.id) || !id_copy(r.title_key, p.title_key)) return refused(o, "page", "", TOO_LONG);
+    UiReg r = {.owner = o->id, .kind = MKW_UI_PAGE, .variant = p.layout, .flags = p.flags, .build = p.build, .user = p.user,
+               .present = p.present};   // (0, a PAGE, from a struct that ends before it: take zeroes the rest)
+    if (!id_copy(r.id, p.id) || !id_copy(r.title_key, p.title_key) || !id_copy(r.text_key, p.subtitle_key))
+        return refused(o, "page", "", TOO_LONG);
     ui_str_copy(r.title, sizeof r.title, p.title);
+    ui_str_copy(r.text, sizeof r.text, p.subtitle);
+    icon_copy(&r, &p.icon);
     return reg(o, &r, "page");
 }
 
@@ -197,7 +201,7 @@ static int api_home_item(void *ctx, const MkwUiHomeItem *src) {
     if (!o) return 0;
     if (!take(&h, sizeof h, src, offsetof(MkwUiHomeItem, title_key))) return refused(o, "home item", "", TOO_OLD);
     UiReg r = {.owner = o->id, .kind = MKW_UI_HOME_ITEM, .variant = h.kind, .flags = h.flags, .tone = h.tone,
-               .order = h.order, .badge = h.badge, .activate = h.activate, .user = h.user};
+               .order = h.order, .badge = h.badge, .activate = h.activate, .user = h.user, .button = h.button};
     if (!id_copy(r.id, h.id) || !id_copy(r.page, h.page) || !id_copy(r.title_key, h.title_key) ||
         !id_copy(r.text_key, h.subtitle_key))
         return refused(o, "home item", "", TOO_LONG);
