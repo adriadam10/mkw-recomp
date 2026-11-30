@@ -537,6 +537,19 @@ static void reexec_or_fail(const char *what) {
     plat_reexec();
 }
 
+// A replay whose layout differs from its capture's (cap_replay.c): the process starts over asking for the capture's
+// bases (MKW_MEM_AT, mem_init above). The offsets stay here: the caller knows heap and alias bases only. 0: the
+// re-exec budget is spent (or the bases make no sense) and the caller reports the mismatch as before.
+int mem_relayout_reexec(uint64_t heap_base, uint64_t alias_base) {
+    const char *e = cfg_get("MKW_REEXEC");
+    if ((e ? atoi(e) : 0) >= REEXEC_LIMIT || heap_base < HEAP_OFF || !alias_base) return 0;
+    char buf[48];
+    snprintf(buf, sizeof buf, "%llx,%llx", (unsigned long long)(heap_base - HEAP_OFF), (unsigned long long)alias_base);
+    plat_setenv("MKW_MEM_AT", buf);
+    reexec_or_fail("the capture's guest layout");
+    return 1;   // not reached: reexec_or_fail re-executes or fails
+}
+
 void mem_init(void) {
     if (L.pool) return;
     // Fixed window: modules, kernel region, host-function addresses.
@@ -550,7 +563,21 @@ void mem_init(void) {
     if (!reserve_at(RT_HOSTFN_BASE, RT_HOSTFN_SIZE, 0)) reexec_or_fail("the host-function window");
 
     // Stack and heap block, then the alias region above it, both searched below the module window.
+    // MKW_MEM_AT=<low>,<alias> (hex; mem_relayout_reexec, cap_replay.c): the bases the capture's run found, tried
+    // first so a replay's layout matches the capture's; a taken or malformed value warns and the search goes on as
+    // before (storm2, 30/11/2026: on Windows a game run and a replay run land the low block apart every time).
     uint64_t low = 0, alias = 0;
+    const char *at_env = cfg_get("MKW_MEM_AT");   // before cfg_init: the environment only, as MKW_REEXEC above
+    if (at_env && *at_env) {
+        unsigned long long l = 0, a = 0;
+        if (sscanf(at_env, "%llx,%llx", &l, &a) == 2 && l && a) {
+            if (reserve_at(l, LOW_SIZE, 1)) low = l;
+            if (low && reserve_at(a, ALIAS_SIZE, 1)) alias = a;
+            if (!low || !alias) rt_log("mem: MKW_MEM_AT %s is taken here: the usual search", at_env);
+        } else {
+            rt_log("mem: MKW_MEM_AT '%s' is not <low>,<alias> in hex: ignored", at_env);
+        }
+    }
     for (uint64_t at = LOW_SEARCH_FROM; at + LOW_SIZE <= mods_lo && !low; at += GiB)
         if (reserve_at(at, LOW_SIZE, 1)) low = at;
     if (!low) reexec_or_fail("a 6 GiB stack and heap block below 2^39");
