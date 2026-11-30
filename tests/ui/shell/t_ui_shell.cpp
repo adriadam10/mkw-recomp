@@ -1193,13 +1193,20 @@ int main(int argc, char **argv) {
     W = World();
     W.update.phase = UPDATE_OFFER;
     snprintf(W.update.tag, sizeof W.update.tag, "v9.9.9");
+    // the home as the runtime has it, no mod on: the player, the update on offer, the three tiles, the dock
+    for (const auto &shot : {std::make_pair("shell_home", Scheme::Light), std::make_pair("shell_home_dark", Scheme::Dark)}) {
+        const uitest::Image img = shoot("", shot.second == Scheme::Dark ? "home.dock.settings" : "", shot.second);
+        if (shoot("", shot.second == Scheme::Dark ? "home.dock.settings" : "", shot.second).rgba != img.rgba) {
+            std::printf("FAIL %s: two renders differ\n", shot.first);
+            g_fails++;
+        }
+        if (!uitest::golden_check(gold, out, shot.first, img, opt)) g_fails++;
+    }
     ModOn();
     const struct {
         const char *name, *page, *focus;
         Scheme scheme;
     } shots[] = {
-        {"shell_home", "", "", Scheme::Light},
-        {"shell_home_dark", "", "home.dock:3:dock", Scheme::Dark},
         {"shell_mod_page", "mod:fake/options", "mp:sound", Scheme::Light},
         {"shell_page", "settings/graphics", "", Scheme::Light},
     };

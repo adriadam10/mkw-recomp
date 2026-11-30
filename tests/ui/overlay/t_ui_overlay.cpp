@@ -984,14 +984,22 @@ int main(int argc, char **argv) {
     opt.tolerance = 8;
     opt.max_ratio = 0.004;
     W = World();
+    // the overlay as the runtime has it, no mod on: Game, Settings and Mods
+    for (const auto &shot : {std::make_pair("overlay_game", Scheme::Light), std::make_pair("overlay_game_dark", Scheme::Dark)}) {
+        const char *focus = shot.second == Scheme::Dark ? "ov.game.quit" : "";
+        const uitest::Image img = shoot("", focus, shot.second, false);
+        if (shoot("", focus, shot.second, false).rgba != img.rgba) {
+            std::printf("FAIL %s: two renders differ\n", shot.first);
+            g_fails++;
+        }
+        if (!uitest::golden_check(gold, out, shot.first, img, opt)) g_fails++;
+    }
     ModOn();
     const struct {
         const char *name, *tab, *focus;
         Scheme scheme;
         bool opening;
     } shots[] = {
-        {"overlay_game", "", "", Scheme::Light, false},
-        {"overlay_game_dark", "", "ov.game.quit", Scheme::Dark, false},
         {"overlay_mod_tab", "tab:3:replays", "mp:hud", Scheme::Light, false},
         {"overlay_mods", "mods", "ov.mod:fake", Scheme::Light, false},
         {"overlay_opening", "", "", Scheme::Light, true},

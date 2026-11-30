@@ -880,6 +880,7 @@ static uitest::Image shoot(const std::string &what, Scheme scheme, int w, int h)
         s.arg = what == "settings" ? "graphics" : "controls";
         s.focus = what == "settings" ? "set:graphics:QUALITY" : "set:controls:BIND_A#0";
         if (what == "settings") settings.v["QUALITY"] = "custom";
+        if (what == "settings" && scheme == Scheme::Light) settings.mod_tab = false; // the page as the runtime has it; the dark one shows a mod's tab
         else settings.capturing = true, settings.capture_cell = 1;
         s.page = [&](Ui &ui, const ShellCtx &c, PageRect r) { settings_view(ui, c, r, settings, stext, sst); };
     } else {
