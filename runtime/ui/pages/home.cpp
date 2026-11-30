@@ -1,6 +1,6 @@
 // The native start screen's home ("home"): the player, the update on offer and the mods' cards and side entries at
 // the top, the three tiles (Play, Get Mods, Game files) with the focused one's title above them, the state line under them, the dock (Play, the mods' icons, Mods, Settings, What's new, Tools,
-// Fullscreen, Quit) and the mods' shortcuts in the hint bar (Y Friends). Everything a mod shows here comes from the UI registry (plugin/mkw_ui.h home items): nothing
+// Fullscreen, Quit) and the mods' shortcuts in the hint bar (a mod's Y or X). Everything a mod shows here comes from the UI registry (plugin/mkw_ui.h home items): nothing
 // about any mod or any online service is written in this file.
 // The layout follows MKWMP's launcher (github.com/anarqz/mkwmp, launcher/src/Mkwmp.App/Views/HomePage.xaml and
 // ViewModels/HomeViewModel.cs, commit 77bbef6), released under MIT in this repo by its author.

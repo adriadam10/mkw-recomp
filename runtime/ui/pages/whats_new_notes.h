@@ -12,7 +12,7 @@
 namespace pages {
 
 struct ReleaseNote {
-    std::string version;       // the tag without its v: "0.1.20-mkwmp"
+    std::string version;       // the tag without its v: "0.1.20-fork"
     std::string date;          // the day it was published, "2026-11-29"; "" unknown
     bool prerelease = false;   // GitHub's prerelease mark
     bool published = false;    // a release of the repository (else a section of the changelog built in)
@@ -33,7 +33,7 @@ std::string ReleaseOwnNotes(const std::string &notes);
 // `most`), else those items whole, else its first paragraph.
 std::string ReleaseHighlights(const std::string &notes, size_t most = 5);
 // The release `running` (rt_port_version) is: the same version, else the longest one it starts with before a "-"
-// (git describe's "0.1.20-mkwmp-5-g1c15097" is 0.1.20-mkwmp's build). -1 none.
+// (git describe's "0.1.20-fork-5-g1c15097" is 0.1.20-fork's build). -1 none.
 int RunningRelease(const std::vector<ReleaseNote> &list, const std::string &running);
 // What the page shows, newest first: the releases when they were read (known), with the changelog's section of the
 // running version on top when none of them is it (a build not released: "Not released"); else, offline before the

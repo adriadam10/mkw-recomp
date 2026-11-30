@@ -40,7 +40,7 @@
 //     vi id ar hi (pt is Portugal's Portuguese, es Spain's Spanish, es-419 Latin America's). A file of another name
 //     is never read;
 //   - a file: one flat JSON object of strings, UTF-8 (a byte order mark is accepted), the usual JSON escapes:
-//         { "friends.title": "Friends", "friends.online": "{n} online" }
+//         { "ghosts.title": "Ghosts", "ghosts.saved": "{n} saved" }
 //     A key is 1 to 63 of letters, digits and . _ - : / (an id's rule). A text is up to 4095 bytes; "" means "not
 //     translated". A file is at most 1 MiB and 8192 entries, and the files of one mod the runtime holds at once (the
 //     languages the player went through since the plugin's UI opened) 4 MiB. gettext .po is not read: the runtime's
@@ -59,8 +59,8 @@
 //     every language it draws in. No function reads a key out of an ordinary text: there is no "@key" inside a
 //     string, so what a player typed is never looked up. A toast and a question are worded when they are sent:
 //     pass them text's or format's result;
-//   - {name} in a text is a place for a value (format, trf). Plurals are the mod's: two keys ("friends.one",
-//     "friends.other") and its own choice between them;
+//   - {name} in a text is a place for a value (format, trf). Plurals are the mod's: two keys ("ghosts.one",
+//     "ghosts.other") and its own choice between them;
 //   - Arabic and Hindi: the runtime shapes no text while it draws. Its own ar and hi texts are prepared by its build
 //     (Arabic letters already joined, as Arabic Presentation Forms-B; each Devanagari syllable as one character of
 //     its font: tools/i18n/arabic.py, devanagari.py). An ar.json or hi.json written in plain Unicode is read and
@@ -151,7 +151,7 @@ enum {
 //           (in the game: over the overlay's tab, its title where the tab's content starts);
 //   DRAWER  a panel from the right over whatever is on screen (the home, a page; in the game the overlay's tab or the
 //           page over it), which stays drawn, dimmed, beside it: a header (icon, title, and subtitle muted at its
-//           right: "5 of 8 online"), a rule, the content scrolling under it and the panel's own hints at its bottom
+//           right: "5 of 8 saved"), a rule, the content scrolling under it and the panel's own hints at its bottom
 //           (Back, OK). While it is open it has the focus and every button and the pointer: what is under it takes no
 //           input. Back (B, Esc, a click beside the panel) closes it and gives the focus back to what is under it,
 //           where it was; so does MkwUiApi.open(ctx, NULL). One drawer at a time: a DRAWER page opened while one is up
@@ -179,7 +179,7 @@ typedef struct MkwUiPage {
                                 // Another value is refused. A tab's page is drawn in its tab whatever this says
     uint32_t pad2;
     MkwUiIcon icon;             // DRAWER: the icon before the title in its header (NONE: the runtime's own)
-    const char *subtitle, *subtitle_key;   // DRAWER: the muted text at the header's right ("5 of 8 online"), at most
+    const char *subtitle, *subtitle_key;   // DRAWER: the muted text at the header's right ("5 of 8 saved"), at most
                                            // 255 bytes; subtitle_key as title_key, for subtitle. NULL: none
 } MkwUiPage;
 
@@ -200,7 +200,7 @@ typedef struct MkwUiNavItem {
 } MkwUiNavItem;
 
 enum { MKW_UI_TAB_OVERLAY = 1 };   // MkwUiTab.where: the in-game overlay's tab row (0 means the same)
-// A tab ("Online"). Its content is a page of the plugin's (page) or, with page NULL, build's descriptors in a
+// A tab ("Replays"). Its content is a page of the plugin's (page) or, with page NULL, build's descriptors in a
 // CONTENT layout. The page may be of either layout (a SIDEBAR_CONTENT page shows its sidebar inside the tab) and may
 // be registered after the tab: until it is there the tab shows nothing.
 typedef struct MkwUiTab {
@@ -220,7 +220,7 @@ enum { MKW_UI_HOME_DOCK = 1, MKW_UI_HOME_CARD = 2, MKW_UI_HOME_SIDEBAR = 3, MKW_
 // A controller button a SHORTCUT home item answers to. Not the style of a button (MKW_UI_BUTTON_NORMAL ...), whose
 // enum shares the prefix. On a keyboard: Y is F and X is X, the keys the runtime's own hints name for those buttons.
 enum { MKW_UI_BUTTON_NONE = 0, MKW_UI_BUTTON_Y = 1, MKW_UI_BUTTON_X = 2 };
-// Something on the home screen: an icon in the dock, a card, an entry of the side panel ("Friends" with a count), or
+// Something on the home screen: an icon in the dock, a card, an entry of the side panel ("Replays" with a count), or
 // a shortcut (added within version 1: a runtime from before it refuses that kind, so register a DOCK item instead
 // when home_item returns 0 for it).
 // Activated, the runtime opens page (a page of the plugin's, shown as that page's MkwUiPage.present says: a DRAWER
@@ -344,7 +344,7 @@ typedef struct MkwUiTextRule {
 typedef struct MkwUiListItem {
     uint32_t size, flags;       // MKW_UI_DISABLED, MKW_UI_BUSY (the runtime's spinner in the icon's place)
     const char *id, *title;
-    const char *detail;         // at the right ("Online", "23 ms")
+    const char *detail;         // at the right ("Saved", "1:02.3")
     const char *subtitle;       // a second line under the title, muted; NULL: none
     MkwUiIcon icon;             // AVATAR for a person
     int32_t badge;
@@ -398,7 +398,7 @@ typedef struct MkwUiBuilder {
     // A card: title, text, an icon (may be NULL), coloured by tone. 1: pressed.
     int (*card)(const struct MkwUiBuilder *b, const char *id, const char *title, const char *text,
                 const MkwUiIcon *icon, uint32_t tone);
-    // A list (friends, servers, races): list_item calls between the two. empty_text shows when there is none.
+    // A list (ghosts, replays, saves): list_item calls between the two. empty_text shows when there is none.
     // list_item returns 0, 1 when the item itself was pressed, 2 + i when its action i (0 to 3) was. Not nested.
     void (*list_begin)(const struct MkwUiBuilder *b, const char *id, const char *empty_text);
     int (*list_item)(const struct MkwUiBuilder *b, const char *id, const char *title, const char *detail,
@@ -435,12 +435,12 @@ typedef struct MkwUiBuilder {
     void (*document)(const struct MkwUiBuilder *b, const char *doc_id);
     // MkwUiApi.text for the plugin whose build this is: the text of key in the mod's catalogs in the menu language
     // (see "Languages" at the top), or fallback as it was passed (NULL too) when no catalog has it. Pass the result
-    // where a descriptor takes a text: b->button(b, "join", b->tr(b, "room.join", "Join"), MKW_UI_BUTTON_PRIMARY).
+    // where a descriptor takes a text: b->button(b, "watch", b->tr(b, "replay.watch", "Watch"), MKW_UI_BUTTON_PRIMARY).
     const char *(*tr)(const struct MkwUiBuilder *b, const char *key, const char *fallback);
     // tr with every {name} of the text that is one of the n names replaced by its value, as MkwUiApi.format: the
     // result (at most 1023 bytes, cut at a character) is the build's, valid until build returns.
     //     const char *names[] = {"n"}, *values[] = {count};
-    //     b->text(b, MKW_UI_TONE_DIM, b->trf(b, "friends.online", "{n} online", names, values, 1));
+    //     b->text(b, MKW_UI_TONE_DIM, b->trf(b, "ghosts.saved", "{n} saved", names, values, 1));
     const char *(*trf)(const struct MkwUiBuilder *b, const char *key, const char *fallback, const char *const *names,
                        const char *const *values, int n);
 } MkwUiBuilder;
@@ -543,7 +543,7 @@ typedef struct MkwUiApi {
     // Any thread; the first call in a language reads its files (some milliseconds), the later ones are a lookup.
     const char *(*text)(void *ctx, const char *key, const char *fallback);
     // text(ctx, key, fallback) into out (cap bytes with the NUL; cut at a whole character) with every {name} that is
-    // one of the n names replaced by its value: "{n} online" with names {"n"} and values {"3"} gives "3 online". A
+    // one of the n names replaced by its value: "{n} saved" with names {"n"} and values {"3"} gives "3 saved". A
     // name is matched whole and as written; a brace that opens no name of the list stays in the text; a value NULL is
     // nothing; at most 16 names are looked at. Values are text: a number is the plugin's to print, in the form it
     // wants. Returns the bytes written without the NUL; 0 and "" when there is neither a text nor a fallback.

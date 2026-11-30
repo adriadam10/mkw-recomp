@@ -3,7 +3,7 @@
 // "pt", "es-419" -> "es", "zh-Hant" -> "zh"), then English ("en"). The store behind MkwUiApi.text / format, the
 // builder's tr / trf and the *_key fields of a registration (mkw_ui.h says what a mod author needs to know).
 //
-// A catalog is one flat JSON object of strings, UTF-8: { "friends.title": "Friends", "friends.count": "{n} online" }.
+// A catalog is one flat JSON object of strings, UTF-8: { "ghosts.title": "Ghosts", "ghosts.count": "{n} saved" }.
 // Bounded where it enters: a file over MOD_TEXT_FILE_MAX, one that is not such an object (the line is logged) or one
 // that would take a mod's catalogs past MOD_TEXT_TOTAL_MAX is ignored as a whole, logged once; an entry whose key is
 // not an id (1 to 63 of letters, digits and . _ - : /), whose text is empty, longer than MOD_TEXT_VALUE_MAX - 1 bytes
