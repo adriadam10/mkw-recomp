@@ -221,15 +221,21 @@ const Ui::StopBox *Ui::DefaultStop(const std::vector<StopBox> &stops, uint32_t l
     return best;
 }
 
-// The nearest stop of the layer that way from `from`: wholly that way first; sideways, the same line first.
+// The nearest stop of the layer that way from `from`: wholly that way first; sideways, the same line first. Up and down
+// stay in from's group while it has a stop wholly that way: a list's next row can be farther than a stop of the column
+// beside it (a row's description, shown under it while it has the focus, pushes the rows below down past the sidebar's
+// entries), and the move would leave the list in the middle.
 const Ui::StopBox *Ui::Nearest(const StopBox &from, Pad dir) const {
     const StopBox *best = nullptr;
     float best_score = FLT_MAX;
     const Rect &f = from.r;
     const float fcx = (f.x0 + f.x1) / 2, fcy = (f.y0 + f.y1) / 2;
-    for (int pass = 0; pass < 2 && !best; ++pass) {
+    const bool vertical = dir == Pad::Up || dir == Pad::Down;
+    // pass 0: wholly that way, in from's group (up and down only); 1: wholly that way; 2: the centre that way
+    for (int pass = vertical && !from.group.empty() ? 0 : 1; pass < 3 && !best; ++pass) {
         for (const StopBox &s : prev_stops_) {
             if (s.layer != from.layer || s.id == from.id) continue;
+            if (pass == 0 && s.group != from.group) continue;
             const Rect &r = s.r;
             const float cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
             const float hgap = std::max(0.0f, std::max(r.x0 - f.x1, f.x0 - r.x1));
@@ -237,10 +243,10 @@ const Ui::StopBox *Ui::Nearest(const StopBox &from, Pad dir) const {
             float primary = 0, secondary = 0;
             bool ok = false;
             switch (dir) {
-            case Pad::Down: ok = pass == 0 ? r.y0 >= f.y1 - 1 : cy > fcy + 1; primary = r.y0 - f.y1; secondary = hgap * 2 + std::fabs(cx - fcx) * 0.05f; break;
-            case Pad::Up: ok = pass == 0 ? r.y1 <= f.y0 + 1 : cy < fcy - 1; primary = f.y0 - r.y1; secondary = hgap * 2 + std::fabs(cx - fcx) * 0.05f; break;
-            case Pad::Right: ok = pass == 0 ? r.x0 >= f.x1 - 1 : cx > fcx + 1; primary = r.x0 - f.x1; secondary = vgap * 4 + std::fabs(cy - fcy) * 0.5f; break;
-            case Pad::Left: ok = pass == 0 ? r.x1 <= f.x0 + 1 : cx < fcx - 1; primary = f.x0 - r.x1; secondary = vgap * 4 + std::fabs(cy - fcy) * 0.5f; break;
+            case Pad::Down: ok = pass < 2 ? r.y0 >= f.y1 - 1 : cy > fcy + 1; primary = r.y0 - f.y1; secondary = hgap * 2 + std::fabs(cx - fcx) * 0.05f; break;
+            case Pad::Up: ok = pass < 2 ? r.y1 <= f.y0 + 1 : cy < fcy - 1; primary = f.y0 - r.y1; secondary = hgap * 2 + std::fabs(cx - fcx) * 0.05f; break;
+            case Pad::Right: ok = pass < 2 ? r.x0 >= f.x1 - 1 : cx > fcx + 1; primary = r.x0 - f.x1; secondary = vgap * 4 + std::fabs(cy - fcy) * 0.5f; break;
+            case Pad::Left: ok = pass < 2 ? r.x1 <= f.x0 + 1 : cx < fcx - 1; primary = f.x0 - r.x1; secondary = vgap * 4 + std::fabs(cy - fcy) * 0.5f; break;
             default: break;
             }
             if (!ok) continue;

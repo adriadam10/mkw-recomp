@@ -457,6 +457,49 @@ static void test_groups() {
     CHECK(b.ui.Focus() == "s.choice");
 }
 
+// Up and down stay in a list while it has a stop that way, however far (a row's description pushes the next row down
+// past the entries of the column beside it), and leave it only at its end.
+static void test_list_ends() {
+    Bench b;
+    auto frame = [&](Pad press) {
+        Input in;
+        if (press != Pad::Count) in.pressed = Bit(press), in.pad_present = true;
+        ImGui::SetCurrentContext(b.ctx);
+        b.now += 100;
+        in.now_ms = b.now;
+        ImGui::NewFrame();
+        b.ui.BeginFrame(ImGui::GetBackgroundDrawList(), 1920, 1080, in);
+        b.ui.BeginGroup("side");
+        for (int i = 0; i < 9; ++i) b.ui.Stop("side:" + std::to_string(i), Rect{60, 120.0f + 110 * i, 400, 220.0f + 110 * i});
+        b.ui.EndGroup();
+        b.ui.BeginGroup("list");
+        b.ui.Stop("row:0", Rect{480, 100, 1800, 204});   // a description of 500 under it
+        b.ui.Stop("row:1", Rect{480, 720, 1800, 824});
+        b.ui.Stop("row:2", Rect{480, 840, 1800, 944});
+        b.ui.EndGroup();
+        b.ui.EndFrame();
+        ImGui::Render();
+    };
+    frame(Pad::Count);
+    b.ui.SetFocus("row:0");
+    frame(Pad::Count);
+    frame(Pad::Down);
+    CHECK(b.ui.Focus() == "row:1"); // not side:1 to side:4, nearer
+    frame(Pad::Down);
+    CHECK(b.ui.Focus() == "row:2");
+    frame(Pad::Up);
+    frame(Pad::Up);
+    CHECK(b.ui.Focus() == "row:0");
+    frame(Pad::Up); // the list's top: nothing above in it, nor in the column beside it
+    CHECK(b.ui.Focus() == "row:0");
+    b.ui.SetFocus("row:2");
+    frame(Pad::Count);
+    frame(Pad::Down); // the list's end: the column beside it has a stop lower down
+    CHECK(b.ui.Focus() == "side:8");
+    frame(Pad::Up); // in the column, as before
+    CHECK(b.ui.Focus() == "side:7");
+}
+
 static void test_modal() {
     Bench b;
     b.Open("modal");
@@ -615,6 +658,7 @@ int main(int argc, char **argv) {
     test_pointer();
     test_hints();
     test_groups();
+    test_list_ends();
     test_modal();
     test_pads();
     std::printf(g_fails ? "FAILED %d checks\n" : "ok checks\n", g_fails);
