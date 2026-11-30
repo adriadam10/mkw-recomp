@@ -1,6 +1,6 @@
 // The native start screen's home ("home"): the player and the mods' side entries at the top, the tiles (Play, the
 // mods' cards, Get Mods, Game files, What's new, the update when one is offered) with the focused one's title above
-// them, the state line under them, and the dock (Play, the mods' icons, Mods, Settings, Profiles, What's new, Tools,
+// them, the state line under them, and the dock (Play, the mods' icons, Mods, Settings, What's new, Tools,
 // Fullscreen, Quit). Everything a mod shows here comes from the UI registry (plugin/mkw_ui.h home items): nothing
 // about any mod or any online service is written in this file.
 // The layout follows MKWMP's launcher (github.com/anarqz/mkwmp, launcher/src/Mkwmp.App/Views/HomePage.xaml and
@@ -96,8 +96,9 @@ std::vector<UiReg> HomeItems(uint32_t kind) {
     return out;
 }
 
-// The top bar: the player (to Profiles), then the mods' side entries as chips, the version at the right.
-void TopBar(kit::Ui &ui, const ShellCtx &ctx) {
+// The top bar: the player (to Profiles), the update on offer (to its page) in the update tile's colours, then the mods'
+// side entries as chips, the version at the right.
+void TopBar(kit::Ui &ui, const ShellCtx &ctx, const char *update_tag) {
     const kit::Palette &p = ui.theme.pal;
     const float cy = ui.theme.m.top_bar / 2, h = 88;
     float x = ui.theme.m.margin;
@@ -131,6 +132,18 @@ void TopBar(kit::Ui &ui, const ShellCtx &ctx) {
     const char *name = launcher_player_name();
     const std::string player = name && *name ? name : menu_text(UI_LAUNCH_PLAYERS);
     if (chip("home.profile", "fill.user", true, kit::DiscColour(player.c_str()), player, "", false, true, kit::Art())) ctx.open(ctx.self, "profiles");
+    if (update_tag && *update_tag) {
+        const std::string text = Fmt(menu_text(UI_LAUNCH_UPDATE_TITLE), update_tag);
+        const float em = ui.theme.type.body, tw = std::min(520.0f, ui.TextWidth(Weight::SemiBold, em, text));
+        const float w = 24 + 40 + 14 + tw + 28;
+        const kit::Gradient g = kit::TileGradient("#6");
+        ui.RectGradient(x, cy - h / 2, x + w, cy + h / 2, g.from, g.to, h / 2);
+        if (ui.Focused("home.update_badge")) ui.FocusRing(x, cy - h / 2, x + w, cy + h / 2, h / 2, 0, ui.theme.m.ring);
+        ui.Icon("download", x + 24, cy - 20, 40, 0xFFFFFFFF, 2.4f);
+        ui.TextFit(Weight::SemiBold, em, x + 24 + 40 + 14, cy - em * kit::kLine / 2, 0xFFFFFFFF, text, tw);
+        if (ui.Stop("home.update_badge", kit::Rect{x, cy - h / 2, x + w, cy + h / 2}).activated) ctx.open(ctx.self, "update");
+        x += w + 18;
+    }
     for (const UiReg &item : HomeItems(MKW_UI_HOME_SIDEBAR)) {
         const std::string icon = shell::NamedIcon(item.icon_kind, item.icon);
         const bool on = !(item.flags & MKW_UI_DISABLED);
@@ -169,7 +182,7 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     const bool update_offered = update.phase == UPDATE_OFFER || update.phase == UPDATE_FETCHING || update.phase == UPDATE_READY ||
                                 update.phase == UPDATE_PREPARING || update.phase == UPDATE_PREPARED;
 
-    TopBar(ui, ctx);
+    TopBar(ui, ctx, update_offered ? update.tag : nullptr);
 
     // ---- the tiles
     const std::vector<UiReg> cards = HomeItems(MKW_UI_HOME_CARD);
@@ -340,7 +353,6 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     const size_t after_icons = dock.size();
     add("home.dock.mods", "package", menu_text(UI_LAUNCH_MODS), kit::kTintMods, "mods");
     add("home.dock.settings", "settings", menu_text(UI_LAUNCH_SETTINGS), 0, "settings");
-    add("home.dock.profiles", "user", menu_text(UI_LAUNCH_PLAYERS), 0, "profiles");
     add("home.dock.news", "bell", menu_text(UI_LAUNCH_WHATS_NEW), 0, "whats_new").dot = update_offered;
     add("home.dock.tools", "program", menu_text(UI_LAUNCH_TOOLS), 0, "tools");
     const size_t fullscreen_at = dock.size();

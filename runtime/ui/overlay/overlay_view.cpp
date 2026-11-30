@@ -103,7 +103,7 @@ void View::Show(kit::Ui &ui, const std::string &key, int from, int to) {
 std::vector<View::Tab> View::Tabs() {
     std::vector<Tab> out;
     Tab game;
-    game.kind = Tab::Game, game.key = "game", game.title = text.game, game.icon = "kart";
+    game.kind = Tab::Game, game.key = "game", game.title = text.game, game.icon = "play";
     out.push_back(std::move(game));
     // the mods' own, in the registry's order (their `order`, then the owner, then the age)
     const uint32_t version = ui_reg_version();
@@ -280,7 +280,7 @@ kit::Rect View::GameTab(kit::Ui &ui, PageRect r, const Picture &pic) {
     t.id = kTile;
     t.title = text.back_to_game;
     t.badge = text.in_game;
-    t.icon = "kart", t.seed = "#2"; // without a picture: the generated art
+    t.icon = "play", t.seed = "#2"; // without a picture: the generated art
     t.width = w, t.height = h;
     if (pic.tex && pic.w > 0 && pic.h > 0) t.image = pic.tex, t.image_w = pic.w, t.image_h = pic.h;
     if (ui.Tile(t, x, y).activated && services_.close) services_.close();
