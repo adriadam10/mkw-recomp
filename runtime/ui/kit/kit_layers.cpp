@@ -387,8 +387,8 @@ void Ui::KbKey(const KeyPress &key) {
 
 // The sheet at the bottom of the stage (its top corners 30), sliding in 240 ms and out in 180 ms over the dimmed page:
 // the title line with the rule and the count, the text in its box with the caret, five rows of keys, its own hint bar.
-// For digits alone it is the number pad: the same sheet with four rows of three wide keys, and the field as wide as
-// they are.
+// For digits alone it is the number pad: four rows of three wide keys and the field as wide as they are, in a card in
+// the middle of the stage (radius 30, coming in as a modal does) with its hints in its own footer.
 void Ui::DrawKeyboard() {
     if (!kb_.at) return;
     const Palette &p = theme.pal;
@@ -396,25 +396,43 @@ void Ui::DrawKeyboard() {
     const bool keypad = kb_.spec.charset == Charset::Digits;
     const auto &rows = keypad ? KeypadRows() : KbRows();
     const float col = keypad ? 232.0f : 132.0f; // a key one column wide
-    const float sheet = 28 + 24 * kLine + 8 + 88 + 16 + static_cast<float>(rows.size()) * 90 + 10 + theme.m.hint_bar;
+    const float keys_h = static_cast<float>(rows.size()) * 90;
+    const float sheet = 28 + 24 * kLine + 8 + 88 + 16 + keys_h + 10 + theme.m.hint_bar;
+    // the number pad's card: 48 around its content, its hints in a footer 96 high under a rule
+    const float card_pad = 48, card_foot = 96;
+    const float card_h = 40 + 24 * kLine + 8 + 88 + 16 + keys_h + 16 + card_foot;
     const float tm = now_ > kb_.at ? static_cast<float>(now_ - kb_.at) : 0.0f;
     if (!kb_.open && tm >= mo.panel_out) {
         kb_.at = 0;
         return;
     }
-    const float shift = kb_.open ? sheet * (1 - EaseOutCubic(tm / mo.panel_in)) : sheet * EaseInCubic(tm / mo.panel_out);
-    if (shift > 0) animating_ = true;
-    const float top = H() - sheet;
     const bool open = kb_.open;
-    if (open) {
-        PushLayer("", Rect{0, top, W(), H()}, true, 2);
-        RectFill(0, 0, W(), H(), p.dim, 0, Clamp01(tm / mo.modal_backdrop));
-    }
-    const int vtx = Mark();
-    RectFill(0, top, W(), H(), p.background, theme.m.radius_sheet, 1, ImDrawFlags_RoundCornersTop);
     const KeyboardSpec &k = kb_.spec;
     const float cw = keypad ? 3 * (col + 8) - 8 : 1392.0f, cx0 = (W() - cw) / 2, cx1 = cx0 + cw;
-    float y = top + 28;
+    float shift = 0, card_a = 1, scale = 1;
+    float top, x0 = 0, x1 = W(), bottom = H();
+    if (keypad) { // a modal card in the middle, fading and growing in as a modal does, fading out
+        card_a = open ? Progress(now_, kb_.at, mo.modal_fade) : 1 - Clamp01(tm / mo.panel_out);
+        scale = open ? 0.96f + 0.04f * EaseOutCubic(Progress(now_, kb_.at, mo.modal_scale)) : 1;
+        if (card_a < 1 || scale < 1) animating_ = true;
+        x0 = cx0 - card_pad, x1 = cx1 + card_pad;
+        top = std::round((H() - card_h) / 2), bottom = top + card_h;
+    } else { // the sheet at the bottom
+        shift = open ? sheet * (1 - EaseOutCubic(tm / mo.panel_in)) : sheet * EaseInCubic(tm / mo.panel_out);
+        if (shift > 0) animating_ = true;
+        top = H() - sheet;
+    }
+    if (open) {
+        PushLayer("", Rect{x0, top, x1, bottom}, true, 2);
+        RectFill(0, 0, W(), H(), p.dim, 0, Clamp01(tm / mo.modal_backdrop));
+    } else if (keypad) {
+        RectFill(0, 0, W(), H(), p.dim, 0, card_a);
+    }
+    const int vtx = Mark();
+    const float page_alpha = SetAlpha(Alpha() * card_a);
+    if (keypad) RectFill(x0, top, x1, bottom, p.background, theme.m.radius_sheet);
+    else RectFill(0, top, W(), H(), p.background, theme.m.radius_sheet, 1, ImDrawFlags_RoundCornersTop);
+    float y = top + (keypad ? 40 : 28);
     // what is typed: its title (24 SemiBold), the rule in the middle, the count at the right (in the warning colour when full)
     const int count = static_cast<int>(Utf8Length(kb_.text));
     const bool full = k.max_length > 0 && count >= k.max_length;
@@ -522,8 +540,15 @@ void Ui::DrawKeyboard() {
         hints.push_back({Pad::Back, strings.cancel});
         hints.push_back({Pad::Start, strings.ok});
     }
-    HintBar(hints, H() - theme.m.hint_bar);
-    Shift(vtx, 0, shift);
+    if (keypad) { // in its footer, under a rule
+        RectFill(x0 + card_pad / 2, bottom - card_foot, x1 - card_pad / 2, bottom - card_foot + theme.m.rule, p.rule);
+        HintRow(hints, x1 - card_pad / 2, bottom - card_foot / 2);
+    } else {
+        HintBar(hints, H() - theme.m.hint_bar);
+    }
+    SetAlpha(page_alpha);
+    if (keypad) ScaleAbout(vtx, W() / 2, (top + bottom) / 2, scale);
+    else Shift(vtx, 0, shift);
     if (open) PopLayer();
     switch (did) {
     case kType: KbType(typed); break;

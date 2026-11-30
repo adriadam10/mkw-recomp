@@ -304,8 +304,10 @@ static void test_keypad() {
     b.Frame(in);
     b.Frame();
     CHECK(b.ui.PollKeyboard("gallery.keypad").text == "12347");
-    // the pointer: the keys are 232 x 82 in columns of 240 and rows of 90, centred over the hint bar
-    const float keys_y = 1080 - b.ui.theme.m.hint_bar - 10 - 4 * 90, keys_x = (1920 - 3 * 240) / 2.0f;
+    // the pointer: the keys are 232 x 82 in columns of 240 and rows of 90, in the card centred on the stage (its title
+    // line, the field and the keys over its footer of 96)
+    const float card_h = 40 + 24 * 1.364f + 8 + 88 + 16 + 4 * 90 + 16 + 96;
+    const float keys_y = std::round((1080 - card_h) / 2) + 40 + 24 * 1.364f + 8 + 88 + 16, keys_x = (1920 - 3 * 240) / 2.0f;
     const auto key_x = [&](int c) { return keys_x + static_cast<float>(c) * 240 + 120; };
     const auto key_y = [&](int r) { return keys_y + static_cast<float>(r) * 90 + 45; };
     b.Tap(key_x(1), key_y(1)); // 5

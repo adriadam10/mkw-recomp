@@ -383,6 +383,8 @@ class Ui {
     // The hint bar at the bottom of the stage (or with its top at `top`): what is in the player's hands at the left,
     // the hints at the right. A hint is a button for the pointer.
     void HintBar(const std::vector<Hint> &hints, float top = -1, bool picture = true, float k = 1);
+    // The hints alone, right to left from x1, centred on cy (a card's own hints).
+    void HintRow(const std::vector<Hint> &hints, float x1, float cy, float k = 1);
 
     // ---- the modal stack (drawn in EndFrame, the last opened on top)
     void OpenModal(const ModalSpec &m);

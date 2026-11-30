@@ -637,7 +637,7 @@ float Ui::HintGlyph(Pad b, float x, float cy, float k) {
 
 void Ui::HintBar(const std::vector<Hint> &hints, float top, bool picture, float k) {
     const Palette &p = theme.pal;
-    const float m = theme.m.margin, em = theme.type.hint * k;
+    const float m = theme.m.margin;
     if (top < 0) top = H() - theme.m.hint_bar;
     const float cy = top + theme.m.hint_bar / 2, x0 = m, x1 = W() - m, icon_x = m + 26;
     RectFill(x0, top, x1, top + theme.m.rule, p.rule);
@@ -657,10 +657,16 @@ void Ui::HintBar(const std::vector<Hint> &hints, float top, bool picture, float 
             Disc(icon_x + 66 + 6 - 11, cy + 33 - 4 - 11, 7, p.good);
         }
     }
-    // right to left: each hint is padding 14, the glyph, 14, the label (34), padding 14; 6 between
+    HintRow(hints, x1 - 16, cy, k);
+}
+
+// right to left from x1: each hint is padding 14, the glyph, 14, the label (34), padding 14; 6 between
+void Ui::HintRow(const std::vector<Hint> &hints, float x1, float cy, float k) {
+    const Palette &p = theme.pal;
+    const float em = theme.type.hint * k;
     const uint32_t layer = CurrentLayer();
     const bool on_top = layer == stack_.back().uid;
-    float x = x1 - 16;
+    float x = x1;
     for (auto it = hints.rbegin(); it != hints.rend(); ++it) {
         const float lw = TextWidth(Weight::Regular, em, it->label), gw = HintGlyphWidth(it->button, k);
         const float w = (14 + 14 + 14) * k + gw + lw;
