@@ -228,16 +228,34 @@ int plat_process_affinity(uint64_t mask) {
     return ok;
 }
 
-// What a program this thread becomes (plat_reexec) would inherit from the game. Every descriptor above stderr is
-// marked close-on-exec: the window's and the GPU's, the save folder's lock, a mod's sockets (another thread may open
-// more meanwhile; the runtime's own opens are O_CLOEXEC). And this thread goes back to the processors the process
-// started with: a new program's threads all inherit the mask of the thread that became it.
+// The descriptors this process was started with (beyond stdin, stdout and stderr), noted before main: what the program
+// that started it handed down, such as the AppImage runtime's pipe that keeps its mount alive. They stay inherited.
+enum { BORN_FDS = 1024 };
+static unsigned char born_fd[BORN_FDS / 8];
+
+__attribute__((constructor)) static void note_born_fds(void) {
+    DIR *d = opendir("/proc/self/fd");
+    if (!d) return;
+    for (struct dirent *e; (e = readdir(d));) {
+        int fd = atoi(e->d_name);
+        if (fd > 2 && fd < BORN_FDS && fd != dirfd(d)) born_fd[fd / 8] |= (unsigned char)(1u << (fd % 8));
+    }
+    closedir(d);
+}
+
+// What a program this thread becomes (plat_reexec) would inherit from the game. Every descriptor above stderr that
+// the game opened is marked close-on-exec: the window's and the GPU's, the save folder's lock, a mod's sockets
+// (another thread may open more meanwhile; the runtime's own opens are O_CLOEXEC). Those the process was started with
+// stay (from the AppImage: closing its runtime's pipe ends the mount, and the start screen's own libraries with it).
+// And this thread goes back to the processors the process started with: a new program's threads all inherit the mask
+// of the thread that became it.
 void plat_exec_fresh(void) {
     DIR *d = opendir("/proc/self/fd");
     if (d) {
         for (struct dirent *e; (e = readdir(d));) {
             int fd = atoi(e->d_name);
-            if (fd > 2 && fd != dirfd(d)) fcntl(fd, F_SETFD, FD_CLOEXEC);
+            const int born = fd > 2 && fd < BORN_FDS && (born_fd[fd / 8] >> (fd % 8) & 1);
+            if (fd > 2 && fd != dirfd(d) && !born) fcntl(fd, F_SETFD, FD_CLOEXEC);
         }
         closedir(d);
     }
