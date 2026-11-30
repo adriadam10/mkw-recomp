@@ -179,8 +179,9 @@ bool ModPage::Draw(kit::Ui &ui, const UiReg &reg, PageRect r, bool entered, Text
         if (shown < 0 && n_navs > 0) shown = 0;
     }
     const std::string now_selected = shown >= 0 ? navs[shown].id : "";
-    const bool entry_opened = entered || now_selected != selected_;
-    selected_ = now_selected;
+    // an entry the player picked last frame (selected_ already names it) is opened in its first build too
+    const bool entry_opened = entered || now_selected != built_;
+    selected_ = built_ = now_selected;
 
     // the builds: the page's own, then the shown entry's
     const auto build = [&](UiPass *pass, uint32_t *last, const UiReg *what, bool opened) -> int {

@@ -181,7 +181,7 @@ static Services Stubs() {
 // ---------------------------------------------------------------- a mod in the registry
 enum { kMod = 3 };
 static struct Mod {
-    int sound = 1, quality = 1, builds = 0, opened = 0, toggled = 0, pressed = 0, card = 0, list_action = -1;
+    int sound = 1, quality = 1, builds = 0, opened = 0, people_opened = 0, toggled = 0, pressed = 0, card = 0, list_action = -1;
     double volume = 40;
     char name[32] = "Tester";
 } M;
@@ -222,6 +222,7 @@ static void BuildGeneral(const MkwUiBuilder *b, void *user) {
 
 static void BuildPeople(const MkwUiBuilder *b, void *user) {
     (void)user;
+    M.people_opened += b->opened;
     b->section(b, "People");
     b->list_begin(b, "people", "Nobody yet");
     static const char *const kActions[] = {"Invite", "Remove"};
@@ -553,6 +554,8 @@ static void test_mod() {
     b.Press(Pad::Down);
     CHECK(b.ui.Focus() == "mp.side:people");
     b.Frames(2);
+    // the entry the player moved to is told it opened, in its first build (and once)
+    CHECK(M.people_opened == 1);
     // a list item's actions are asked in a modal: the second one
     b.ui.SetFocus("mp:ana");
     b.Frame();

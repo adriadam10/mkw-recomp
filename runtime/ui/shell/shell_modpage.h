@@ -69,6 +69,7 @@ class ModPage {
     UiPass *page_pass_ = nullptr, *entry_pass_ = nullptr;
     uint32_t page_serial_ = 0, entry_serial_ = 0; // what each pass was last built for
     std::string selected_;                        // the sidebar entry shown, by id
+    std::string built_;                           // the entry the last frame built: another one is opened
     bool sidebar_ = false;
     std::map<std::string, Held> held_;
     uint32_t action_serial_ = 0; // the list item whose actions are asked in a modal
