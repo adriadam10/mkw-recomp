@@ -404,6 +404,23 @@ ImTextureID Picture(const std::string &url, bool blur, float *w, float *h) {
     return tex;
 }
 
+ImTextureID LocalPicture(const std::string &path, float *w, float *h) {
+    if (path.empty()) return 0;
+    const std::string key = "file:" + path; // never a URL: never fetched, only decoded
+    {
+        Guard g;
+        bool known = false;
+        for (Pic &q : P.pics) known = known || q.url == key;
+        if (!known) {
+            if (P.pics.size() >= 400) return 0;
+            Pic p;
+            p.url = key, p.path = path, p.state = 2;
+            P.pics.push_back(std::move(p));
+        }
+    }
+    return Picture(key, false, w, h);
+}
+
 void PicturesTick(const char *exe_dir) {
     Pump();
     P.frame++;

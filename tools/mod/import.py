@@ -14,6 +14,8 @@ Usage: import.py --game EXEDIR --romfs ROMFS [--exefs DIR] [--build-id HEX] (--z
   --zip: a mod archive, .zip, .rar or .7z (rar and 7z through tar, which is bsdtar on Windows 10 and later)
   --folder: an extracted mod folder
   --variant: when the archive holds several mods (options), the one to take, as "error variants" listed it
+  An archive downloaded by the Get Mods page has <archive>.gamebanana.json beside it (gamebanana.py): its details and
+  picture go into the mod's .gamebanana/ folder (keep_gamebanana), which only the Mods page reads.
   Prints "done <name>" with the mod's file counts, or "error <code> <detail>"; exit 0 done, 1 failed,
   2 bad command line. Codes: layout (no romfs/, exefs/ or plugin/ inside), variants (several; the detail lists them,
   tab-separated), name (nothing usable), io (a copy or hash failed), big (over the unpacking limits),
@@ -29,6 +31,7 @@ import shutil
 import sys
 import subprocess
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -138,6 +141,43 @@ def original_sha(romfs, rel):
         return "-"
 
 
+# what of gamebanana.py's <archive>.gamebanana.json goes into the mod (mods_meta.h reads it): flat, short values only
+META_TEXT = {"source", "name", "author", "version", "category", "license", "url", "text", "file_name"}
+META_NUMBER = {"id", "file_id", "file_size", "likes", "downloads", "views", "date_added", "date_updated", "downloaded"}
+META_PICTURES = (".jpg", ".jpeg", ".png")
+
+
+def keep_gamebanana(archive, dest):
+    """A mod downloaded from GameBanana (the Get Mods page): what gamebanana.py wrote beside the archive, its details
+    and first picture, into dest/.gamebanana/ (info.json, thumb.<ext>), with the date it was installed. A dot folder:
+    the mods' scan, merge.py and the game read none of it. Nothing beside the archive: nothing is written."""
+    side = archive + ".gamebanana.json"
+    try:
+        if os.path.getsize(side) > 1 << 20:
+            return
+        with open(side, encoding="utf-8") as f:
+            given = json.load(f)
+    except (OSError, ValueError):
+        return
+    if not isinstance(given, dict) or given.get("source") != "gamebanana":
+        return
+    meta = {k: v[:8000] for k, v in given.items() if k in META_TEXT and isinstance(v, str)}
+    meta |= {k: v for k, v in given.items() if k in META_NUMBER and isinstance(v, int) and not isinstance(v, bool)}
+    meta["installed"] = int(time.time())
+    out = os.path.join(dest, ".gamebanana")
+    os.makedirs(out, exist_ok=True)
+    thumb = given.get("thumb")
+    if isinstance(thumb, str) and os.path.basename(thumb) == thumb and thumb.startswith(os.path.basename(archive)):
+        ext = os.path.splitext(thumb)[1].lower()
+        pic = os.path.join(os.path.dirname(archive), thumb)
+        if ext in META_PICTURES and os.path.isfile(pic) and os.path.getsize(pic) <= 4 << 20:
+            shutil.copyfile(pic, os.path.join(out, "thumb" + ext))
+            meta["thumb"] = "thumb" + ext
+    with open(os.path.join(out, "info.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+
+
 def clean_name(name):
     keep = "".join(c if c.isalnum() or c in ("-", "_", " ") else "_" for c in name).strip()
     return keep.strip("._")[:64]
@@ -235,6 +275,11 @@ def main():
         if os.path.lexists(dest):
             return fail("name", f"{name} already imported")
         shutil.copytree(src, dest, symlinks=False)
+        if args.zip_path:
+            try:
+                keep_gamebanana(args.zip_path, dest)
+            except OSError:
+                pass   # the mod is imported; its details are not
 
         builds, matching = [], False
         if has_exefs:

@@ -455,6 +455,29 @@ PlatFile *plat_fs_create(const char *path, int *err);     // a new file for writ
 int64_t plat_file_pwrite(PlatFile *f, const void *buf, uint32_t n, uint64_t off);   // bytes written, -1 on error
 int plat_file_set_size(PlatFile *f, uint64_t size);       // PLAT_FS_*
 int plat_file_fsync(PlatFile *f);                         // the file's data to the disk; 1 on success
+// ---- the native UI's file explorer (ui/pages/explorer_fs.cpp): a folder's entries with what a list shows, and the
+// drives, cards and mounts of the machine.
+typedef struct {
+    const char *name;   // no directory part; valid during the call
+    int dir;            // a folder, or a link to one (it opens)
+    int link;           // a symbolic link, a junction or another reparse point
+    int hidden;         // Windows' hidden or system attribute, or a name that starts with a dot
+    uint64_t size;      // a file's bytes
+    int64_t mtime;      // the last write, seconds since 1970 UTC; 0 when unknown
+} PlatDirEntry;
+enum { PLAT_DIR_OK, PLAT_DIR_MISSING, PLAT_DIR_DENIED, PLAT_DIR_ERROR };
+// cb(entry, ctx) for each entry of dir but "." and ".."; cb returns 0 to stop. PLAT_DIR_*: why dir cannot be listed.
+int plat_dir_list(const char *dir, int (*cb)(const PlatDirEntry *e, void *ctx), void *ctx);
+enum { PLAT_VOL_FIXED, PLAT_VOL_REMOVABLE, PLAT_VOL_NETWORK, PLAT_VOL_MOUNT, PLAT_VOL_ROOT };
+typedef struct {
+    char root[1024];            // "D:\", "/run/media/deck/SD512", "/" (PLAT_PATH_MAX)
+    char label[128];            // the volume's or the card's name; "" when it has none
+    int kind;                   // PLAT_VOL_*
+    int64_t free_bytes;         // -1 when not asked (a network drive) or unknown
+} PlatVolume;
+// The drives (Windows: each letter but an empty card reader or disc drive) or the cards, USB drives and mounts
+// (Linux: /run/media/<user>/*, /run/media/*, /media/<user>/*, /media/*, /mnt/*, then /), at most cap. Their count.
+int plat_volumes(PlatVolume *out, int cap);
 int plat_temp_dir(char *out, size_t cap);                 // the user's temporary directory, no trailing separator
 int plat_exe_path(char *out, size_t cap);                 // path of the running executable; 0 on failure
 uintptr_t plat_exe_base(void);                            // where the executable is loaded
@@ -488,7 +511,9 @@ int plat_stderr_path(char *out, size_t cap);
 
 // ---- desktop: the in-game menu's "Copy system info" and "Open log folder"
 int plat_clipboard_set(const char *utf8);                 // replaces the clipboard's text; 1 on success
-int plat_open_folder(const char *path);                   // shows the folder in the file manager; 1 on success
+// Shows the folder in the system's file manager (Explorer; on Linux the desktop's, through xdg-open, started with an
+// environment without the AppImage's own: its libraries would break the desktop's programs). 1 on success.
+int plat_open_folder(const char *path);
 // Hands an address (http:, https:, steam:; the caller checked what it is made of) to the system's handler for it, the
 // browser as a rule, without waiting for it. 1 when the system took it; whether a window then opened is not known.
 int plat_open_url(const char *url);

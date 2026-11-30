@@ -1,6 +1,7 @@
 // pages::setup: the start screen's game files setup, as launcher.cpp page_files runs it. This file only gathers the
 // snapshot setup_view.cpp draws and carries out what the player asked for, with the same calls: setup_start /
-// setup_cancel (launcher_setup.h), the found copies (launcher_finddumps.h) and the file dialogs (launcher_browse.h).
+// setup_cancel (launcher_setup.h) and the found copies (launcher_finddumps.h). The copy is picked in the native file
+// explorer (explorer.h), never the system's dialog: it works with a controller in Steam's Gaming Mode as anywhere else.
 // Not carried over: choosing another game folder (it restarts the start screen), see README.md.
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -9,9 +10,10 @@
 #include <mutex>
 #include <string>
 
+#include "explorer_fs.h"
 #include "pages_env.h"
 #include "setup_view.h"
-#include "ui/launcher/launcher_browse.h"
+#include "shell.h"
 
 extern "C" {
 #include "cfg.h"
@@ -28,10 +30,7 @@ namespace {
 SetupView g_view;
 bool g_first_run;          // the page was entered with the game not set up: Done goes home
 bool g_inited;
-std::mutex g_pick_lock;    // a dialog answers on its own thread, or from the browser on this one
-std::string g_pick;        // its answer, until the next frame takes it
-bool g_picked;
-bool g_picking;
+ExplorerState g_explorer;  // the copy's pick
 
 // The last setup's record (tools/prepare/prepare.py), as launcher.cpp reads it for its game files page.
 bool read_record(std::string *text) {
@@ -76,19 +75,18 @@ void read_info(SetupView &v) {
     }
 }
 
-void SDLCALL picked(void *, const char *const *files, int) {
-    std::lock_guard<std::mutex> lock(g_pick_lock);
-    if (files && files[0]) g_pick = files[0], g_picked = true;
-    g_picking = false;
-}
-
-void pick(int mode, const char *title, const char *filter_name, const char *exts) {
-    {
-        std::lock_guard<std::mutex> lock(g_pick_lock);
-        g_picking = true;
-    }
-    // no window of ours to attach the system's dialog to: the dialog opens beside the start screen's
-    browse_dialog(nullptr, mode, title, nullptr, filter_name, exts, picked, nullptr);
+// The file explorer for the player's copy: a .nup or .nx file, or the folder with exefs and romfs; it opens where the
+// copy chosen now is.
+void pick(bool folder, const std::string &current) {
+    ExplorerRequest q;
+    q.mode = folder ? ExplorerMode::PickFolder : ExplorerMode::PickFile;
+    q.purpose = "game_copy";
+    q.title = menu_text(folder ? UI_LAUNCH_PICK : UI_LAUNCH_PICK_NUP);
+    q.icon = "package";
+    q.caption = menu_text(UI_EXPL_NOTE_GAME);
+    if (!folder) q.exts = {"nup", "nx"};
+    q.start = current;
+    ExplorerOpen(g_explorer, q);
 }
 
 // Game files the setup left (a linked RomFS package or folder) that are not there now: where they were, else "". The
@@ -122,11 +120,7 @@ void setup(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     v.game_dir_invalid = cfg_game_dir_invalid() != 0;
     v.save_failed = !cfg_last_save_ok();
     v.gone = gone_path(v);
-    {
-        std::lock_guard<std::mutex> lock(g_pick_lock);
-        v.picking = g_picking;
-        if (g_picked) v.source = g_pick, g_picked = false;
-    }
+    v.picking = g_explorer.open;
     FoundDump found[FOUND_MAX];
     int running = 0;
     const int n = finddumps_list(found, FOUND_MAX, &running);
@@ -134,10 +128,16 @@ void setup(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     v.searching = running != 0;
 
     const SetupOut out = setup_view(ui, v, r);
+    if (g_explorer.open) { // over the page, with every button while it is up
+        const ExplorerOut ex = explorer_view(ui, g_explorer, machine_files(), explorer_text(), r.y + r.h);
+        if (ex.back_used) shell_back_used();
+        if (g_explorer.open) shell_hints(ex.hints);
+        if (ex.picked) v.source = ex.path;
+    }
 
     const std::string &exe = env::exe_dir();
-    if (out.pick_folder) pick(BROWSE_FOLDER, menu_text(UI_LAUNCH_PICK), nullptr, nullptr);
-    if (out.pick_file) pick(BROWSE_FILE, menu_text(UI_LAUNCH_PICK_NUP), "Switch 2 package (.nup, .nx)", "nup;nx");
+    if (out.pick_folder) pick(true, v.source);
+    if (out.pick_file) pick(false, v.source);
     if (out.start) setup_start(exe.c_str(), cfg_game_dir(), v.source.empty() ? nullptr : v.source.c_str(), v.link_romfs);
     if (out.cancel) setup_cancel();
     if (out.open_folder) plat_open_folder(cfg_game_dir());

@@ -351,6 +351,8 @@ class Ui {
     void ScaleAbout(int from, float cx, float cy, float k);
     // The focus card over a stop: the faint halo, the fill (0: none), the turning gradient ring.
     void FocusRing(float x0, float y0, float x1, float y1, float radius, uint32_t fill, float thickness = 5);
+    // The pointer's wash over a stop drawn by the caller (darker while pressed there), never on the focused one.
+    void HoverFill(const std::string &id, float x0, float y0, float x1, float y1, float r, ImDrawFlags flags = 0);
     void Spinner(float cx, float cy, float size = 44);
     void Switch(const std::string &id, float x, float cy, bool on, float a = 1); // 76 x 42
 
@@ -504,7 +506,6 @@ class Ui {
     void BackOnTop();
     void Emit(int type, const std::string &id, int dir = 0, bool held = false, float x = 0, float y = 0);
     bool Take(int type, const std::string &id, Event *out = nullptr);
-    void HoverFill(const std::string &id, float x0, float y0, float x1, float y1, float r, ImDrawFlags flags = 0);
     bool Hovered(const std::string &id) const;
     float TweenTo(const std::string &key, float to, float duration_ms);
     ImU32 RingColour(float u, float v, float alpha) const;

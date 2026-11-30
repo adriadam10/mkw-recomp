@@ -32,7 +32,7 @@ HARNESS = ROOT / "tests/ui/harness"
 IMGUI = ROOT / "runtime/third_party/imgui"
 KIT = ROOT / "runtime/ui/kit"
 PAGES = ROOT / "runtime/ui/pages"
-VIEWS = ["settings_rows.cpp", "settings_view.cpp", "mods_view.cpp"]
+VIEWS = ["settings_rows.cpp", "settings_view.cpp", "mods_view.cpp", "mods_meta.cpp", "explorer.cpp"]
 GOLDENS = ("pages_settings*.png", "pages_mods*.png")
 
 
@@ -91,7 +91,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=1200)
     assert r.returncode == 0, r.stdout + r.stderr
     # Our own files build warning-free (ImGui's and the kit's own warnings are not these pages' to chase).
-    mine = (*(str(PAGES / v) for v in VIEWS), "settings_rows.h", "settings_view.h", "mods_view.h", "t_ui_pages_settings_mods.cpp")
+    mine = (*(str(PAGES / v) for v in VIEWS), "settings_rows.h", "settings_view.h", "mods_view.h", "mods_meta.h", "t_ui_pages_settings_mods.cpp")
     ours = [ln for ln in r.stderr.splitlines() if "warning:" in ln and any(m in ln for m in mine)]
     assert not ours, "\n".join(ours)
     return out

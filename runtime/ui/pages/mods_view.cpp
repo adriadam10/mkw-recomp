@@ -2,7 +2,10 @@
 // folder; the import's steps take the line's place while one runs), "Installed" with its filter chips (All, On, Off,
 // Updates), then one line a mod: A opens its details in a drawer at the right, its Update and Options buttons and its
 // switch are stops of their own, X turns the focused mod on or off and Y all of them off and back on. The drawer has
-// the mod's switch, what to know about it, Options, what it ships and Delete.
+// the mod's switch, what to know about it, Options, Contents (its files in the file explorer, explorer.h) and Delete;
+// a mod installed from GameBanana also its picture, author, version and category, the file installed and when, its
+// counts there, a link to its page and its description (mods_meta.h). The import's zip or folder is picked in the
+// same file explorer.
 //
 // After MKWMP's launcher (github.com/anarqz/mkwmp, launcher/src/Mkwmp.App/Views/Mods/ModsPage.xaml and
 // ModDetailPage.xaml, ViewModels/ModsViewModel.cs, commit 77bbef6), released under MIT in this repo by its author.
@@ -21,8 +24,8 @@ const char *const kConflictModal = "mods.conflict";
 constexpr float kPageWidth = 1300, kDrawerWidth = 1020;
 
 // fmt with its first "%s" replaced by arg (a translation without one keeps its text and gets ": arg").
-std::string Format(const std::string &fmt, const std::string &arg) {
-    const size_t at = fmt.find("%s");
+std::string Format(const std::string &fmt, const std::string &arg, const char *token = "%s") {
+    const size_t at = fmt.find(token);
     if (at == std::string::npos) return fmt.empty() ? arg : fmt + ": " + arg;
     return fmt.substr(0, at) + arg + fmt.substr(at + 2);
 }
@@ -48,6 +51,63 @@ float Chip(Ui &ui, const std::string &label, float x1, float cy, bool draw) {
         ui.Text(Weight::SemiBold, em, x1 - w + 14, cy - em * kLine / 2, ui.theme.pal.text_muted, label);
     }
     return w;
+}
+
+// A button's label as a title: without its "..." ("Import zip..." -> "Import zip").
+std::string NoDots(std::string s) {
+    while (!s.empty() && (s.back() == '.' || s.back() == ' ')) s.pop_back();
+    if (s.size() >= 3 && s.compare(s.size() - 3, 3, "\xE2\x80\xA6") == 0) s.resize(s.size() - 3);
+    return s;
+}
+
+std::string Title(const ModItem &m) {
+    if (m.gb.present && !m.gb.name.empty()) return m.gb.name;
+    return m.title.empty() ? m.name : m.title;
+}
+
+// A picture cropped to fill a box, or a plain card with the mod's icon until it is on the screen's side.
+void Picture(Ui &ui, const Rect &box, ImTextureID tex, float pw, float ph, float radius) {
+    const Palette &p = ui.theme.pal;
+    if (!tex || pw <= 0 || ph <= 0) {
+        ui.RectFill(box.x0, box.y0, box.x1, box.y1, p.track, radius);
+        ui.Icon("package", (box.x0 + box.x1) / 2 - 32, (box.y0 + box.y1) / 2 - 32, 64, p.text_muted, 1.8f);
+        return;
+    }
+    const float want = box.W() / box.H(), have = pw / ph;
+    ImVec2 uv0(0, 0), uv1(1, 1);
+    if (have > want) uv0.x = (1 - want / have) / 2, uv1.x = 1 - uv0.x;
+    else if (have < want) uv0.y = (1 - have / want) / 2, uv1.y = 1 - uv0.y;
+    ui.DrawList()->AddImageRounded(tex, ui.P(box.x0, box.y0), ui.P(box.x1, box.y1), uv0, uv1, ui.C(0xFFFFFFFF), radius * ui.Scale());
+}
+
+// A description in a card, as paragraphs: a line is a paragraph, a "• " line an item of a list (its lines under its
+// text, not under the dot). Its height; drawn only with draw.
+float Description(Ui &ui, const std::string &text, float x0, float y, float x1, bool draw) {
+    const Palette &p = ui.theme.pal;
+    const float em = ui.theme.type.caption, line = ui.theme.type.caption_line, pad = 26, gap = 12;
+    const std::string dot = "\xE2\x80\xA2 ";
+    float h = pad;
+    size_t at = 0;
+    bool first = true;
+    while (at <= text.size()) {
+        size_t end = text.find('\n', at);
+        if (end == std::string::npos) end = text.size();
+        std::string para = text.substr(at, end - at);
+        at = end + 1;
+        while (!para.empty() && para.back() == ' ') para.pop_back();
+        if (para.empty()) continue;
+        const bool item = para.compare(0, dot.size(), dot) == 0;
+        if (!first) h += item ? 4 : gap;
+        first = false;
+        const float tx = x0 + pad + (item ? 30 : 0), tw = x1 - pad - tx;
+        const std::string body = item ? para.substr(dot.size()) : para;
+        if (draw) {
+            if (item) ui.Disc(x0 + pad + 9, y + h + line / 2, 4.5f, p.text_muted);
+            ui.TextWrap(Weight::Regular, em, tx, y + h, p.text, body, tw, line);
+        }
+        h += static_cast<float>(ui.Lines(Weight::Regular, em, body, tw).size()) * line;
+    }
+    return h + pad;
 }
 
 // A card with an icon and a paragraph (what to know about a mod); its height.
@@ -83,6 +143,44 @@ struct View {
         }
     }
 
+    // ---- the file explorer: a zip or a folder to import, a mod's own files
+    void PickImport(bool zip) {
+        if (!src.Files()) return src.Pick(zip); // no explorer here: the system's dialog
+        ExplorerRequest q;
+        q.mode = zip ? ExplorerMode::PickFile : ExplorerMode::PickFolder;
+        q.purpose = zip ? "mod_zip" : "mod_folder";
+        q.title = NoDots(zip ? text.import_zip : text.import_folder);
+        q.icon = zip ? "package" : "folder";
+        q.caption = zip ? text.note_zip : text.note_folder;
+        if (zip) q.exts = {"zip", "rar", "7z"};
+        ExplorerOpen(st.explorer, q);
+        st.explorer_for = zip ? 1 : 2;
+    }
+
+    void ShowFiles(const ModItem &m) {
+        if (!src.Files() || m.folder.empty()) return;
+        ExplorerRequest q;
+        q.mode = ExplorerMode::Browse;
+        q.title = Title(m);
+        q.icon = m.code ? "program" : "package";
+        q.caption = text.note_content;
+        q.root = m.folder;
+        ExplorerOpen(st.explorer, q);
+        st.explorer_for = 3;
+    }
+
+    void Explorer() {
+        FileSource *files = src.Files();
+        if (!files) {
+            st.explorer.open = false;
+            return;
+        }
+        const ExplorerOut out = explorer_view(ui, st.explorer, *files, text.explorer, r.y + r.h);
+        if (out.back_used) src.BackUsed();
+        if (st.explorer.open) src.Hints(out.hints);
+        if (out.picked && (st.explorer_for == 1 || st.explorer_for == 2)) src.Picked(out.path, st.explorer_for == 1);
+    }
+
     void AskRemove(const ModItem &m) {
         ModalSpec q;
         q.id = kRemoveModal;
@@ -110,8 +208,8 @@ struct View {
         switch (imp.state) {
         case ModsImport::Idle: {
             const auto zip = button("mods.get.zip", text.import_zip, ButtonKind::Primary, "file", x0);
-            if (zip.first) src.Pick(true);
-            if (button("mods.get.folder", text.import_folder, ButtonKind::Secondary, "folder", x0 + zip.second + 16).first) src.Pick(false);
+            if (zip.first) PickImport(true);
+            if (button("mods.get.folder", text.import_folder, ButtonKind::Secondary, "folder", x0 + zip.second + 16).first) PickImport(false);
             ButtonSpec online = SmallButton("mods.get.online", text.get_mods, ButtonKind::Secondary, 76, 30, 26); // GameBanana's page
             online.icon = "globe";
             if (ui.Button(online, x1 - ui.ButtonWidth(online), y).activated && ctx.open) ctx.open(ctx.self, "get_mods");
@@ -212,7 +310,7 @@ struct View {
         if (m.has_update) upd_x = right - ui.ButtonWidth(upd), right = upd_x - 14;
 
         RowSpec row;
-        row.id = line_id, row.label = m.title.empty() ? m.name : m.title, row.icon = m.code ? "program" : "package";
+        row.id = line_id, row.label = Title(m), row.icon = m.code ? "program" : "package";
         const Reply line = ui.Row(row, x0, y, right);
         ui.RectFill(right, y + h - ui.theme.m.rule, x1, y + h, p.rule);
         if (line.activated) st.drawer = m.name;
@@ -325,6 +423,59 @@ struct View {
         st.conflict_archive.clear(), st.conflict_inner.clear();
     }
 
+    // ---- what GameBanana said of a mod installed from there: its picture, who made it, its version and category;
+    // the hero's height
+    float Hero(const ModItem &m, float x0, float y, float x1) {
+        const Palette &p = ui.theme.pal;
+        const float pw = 384, ph = 216;
+        float tw = 0, th = 0;
+        const ImTextureID tex = src.Picture(m, &tw, &th);
+        Picture(ui, Rect{x0 + 10, y, x0 + 10 + pw, y + ph}, tex, tw, th, 14);
+        const float tx = x0 + 10 + pw + 28, w = x1 - 10 - tx;
+        float ty = y + 4;
+        if (!m.gb.author.empty()) ty += ui.TextWrap(Weight::SemiBold, 30, tx, ty, p.text, Format(text.by, m.gb.author), w, 42) + 6;
+        const float em = ui.theme.type.caption, line = ui.theme.type.caption_line;
+        if (!m.gb.version.empty()) ty += ui.TextWrap(Weight::Regular, em, tx, ty, p.text_muted, text.version + ": " + m.gb.version, w, line);
+        if (!m.gb.category.empty()) ty += ui.TextWrap(Weight::Regular, em, tx, ty, p.text_muted, text.category + ": " + m.gb.category, w, line);
+        if (!m.gb.license.empty() && m.gb.license != "-") ty += ui.TextWrap(Weight::Regular, em, tx, ty, p.text_muted, Format(text.license, m.gb.license), w, line);
+        return std::max(ph, ty - y);
+    }
+
+    // The rest of it under "About This Mod": the file installed and when, its counts on GameBanana, its page there,
+    // its description. Its height.
+    float About(const ModItem &m, float x0, float y, float x1) {
+        const float y0 = y;
+        y += ui.Section(text.about, x0, y, x1, 40) + 8;
+        auto info = [&](const char *id, const std::string &label, const std::string &value) {
+            if (value.empty()) return;
+            RowSpec row;
+            row.id = std::string("mods.d.") + id, row.label = label, row.value = value, row.kind = RowKind::Value, row.stop = false;
+            row.value_colour = ui.theme.pal.text_muted;
+            y += ui.Row(row, x0, y, x1).h;
+        };
+        const ModMeta &g = m.gb;
+        info("file", text.installed_file, g.file_name + (g.file_size > 0 ? "  \xC2\xB7  " + FsSizeText(g.file_size) : ""));
+        info("date", text.installed_on, FsDateText(g.installed));
+        info("likes", text.likes, g.likes >= 0 ? std::to_string(g.likes) : "");
+        info("downloads", text.downloads, g.downloads >= 0 ? std::to_string(g.downloads) : "");
+        info("views", text.views, g.views >= 0 ? std::to_string(g.views) : "");
+        if (!g.url.empty()) {
+            RowSpec open;
+            open.id = "mods.d.page", open.label = text.open_page, open.icon = "globe", open.kind = RowKind::Chevron;
+            const Reply reply = ui.ActionRow(open, x0, y, x1);
+            if (reply.activated) src.OpenUrl(g.url);
+            y += reply.h;
+        }
+        if (!g.text.empty()) {
+            y += ui.Section(text.description, x0, y, x1, 40) + 16;
+            const float h = Description(ui, g.text, x0, y, x1, false);
+            ui.RectFill(x0, y, x1, y + h, ui.theme.pal.surface, ui.theme.m.radius_card);
+            Description(ui, g.text, x0, y, x1, true);
+            y += h + 24;
+        }
+        return y - y0;
+    }
+
     // ---- the drawer: one mod's details over the list
     void Drawer(const ModItem &m) {
         const Palette &p = ui.theme.pal;
@@ -334,15 +485,16 @@ struct View {
         ui.BeginLayer(kDrawer, body, true);
         ui.RectFill(body.x0, body.y0, body.x1, body.y1, p.background, ui.theme.m.radius_sheet, 1, ImDrawFlags_RoundCornersLeft);
         ui.Icon(m.code ? "program" : "package", body.x0 + 52, (header - 48) / 2 + 5, 48, p.text, 1.8f);
-        ui.TextFit(Weight::Regular, ui.theme.type.title, body.x0 + 52 + 48 + 18, (header - ui.theme.type.title * kLine) / 2 + 5, p.text, m.title.empty() ? m.name : m.title,
+        ui.TextFit(Weight::Regular, ui.theme.type.title, body.x0 + 52 + 48 + 18, (header - ui.theme.type.title * kLine) / 2 + 5, p.text, Title(m),
                    kDrawerWidth - 52 - 48 - 18 - 60);
         ui.RectFill(body.x0 + 44, header - ui.theme.m.rule, body.x1 - 44, header, p.rule);
 
         const float x0 = body.x0 + 40, x1 = body.x1 - 48;
         ScrollSpec scroll;
         scroll.edge = 110;
-        const float off = ui.BeginScroll("mods.drawer.body", Rect{x0 - 30, header, x1 + 30, bottom}, scroll);
+        const float off = ui.BeginScroll("mods.drawer.body:" + m.name, Rect{x0 - 30, header, x1 + 30, bottom}, scroll);
         float y = header + 26 - off;
+        if (m.gb.present) y += Hero(m, x0, y, x1) + 18;
         RowSpec on;
         on.id = "mods.d.on", on.label = text.enabled, on.enabled = m.can_toggle, on.is_default = true;
         on.captions.push_back({text.restart, 0});
@@ -366,15 +518,15 @@ struct View {
             if (reply.activated) Options(m);
             y += reply.h;
         }
-        y += ui.Section(text.about, x0, y, x1, 40) + 8;
-        if (!m.detail.empty()) {
-            RowSpec row;
-            row.id = "mods.d.contents", row.label = text.contents, row.value = m.detail, row.kind = RowKind::Value, row.stop = false;
-            y += ui.Row(row, x0, y, x1).h;
-        }
-        RowSpec folder;
-        folder.id = "mods.d.folder", folder.icon = "folder", folder.label = m.name, folder.stop = false;
-        y += ui.Row(folder, x0, y, x1).h;
+        // its files, in the file explorer
+        RowSpec files;
+        files.id = "mods.d.contents", files.label = text.contents, files.icon = "folder", files.kind = RowKind::Chevron;
+        if (m.files >= 0) files.value = m.files == 1 ? text.files_1 : Format(text.files, std::to_string(m.files), "%d");
+        files.enabled = src.Files() != nullptr && !m.folder.empty();
+        const Reply content = ui.ActionRow(files, x0, y, x1);
+        if (content.activated) ShowFiles(m);
+        y += content.h;
+        if (m.gb.present) y += About(m, x0, y, x1);
         RowSpec del;
         del.id = "mods.d.remove", del.label = text.remove, del.icon = "trash", del.destructive = true;
         const Reply remove = ui.ActionRow(del, x0, y, x1);
@@ -445,6 +597,14 @@ void mods_view(Ui &ui, const ShellCtx &ctx, PageRect r, ModsSource &src, const M
         v.mods = src.Mods();
     }
     if (asked.state != ModalResult::Open && asked.state != ModalResult::None) st.removing.clear();
+
+    // the file explorer over the page (and the drawer it was opened from) has every button while it is up
+    if (st.explorer.open) {
+        v.List();
+        if (const ModItem *d = Find(v.mods, st.drawer)) v.Drawer(*d);
+        v.Explorer();
+        return;
+    }
 
     const bool back = ui.Pressed(Pad::Back);
     if (!st.legacy.empty()) {

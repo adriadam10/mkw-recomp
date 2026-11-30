@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 
+#include "explorer.h"
+#include "mods_meta.h"
 #include "pages.h"
 
 namespace pages {
@@ -21,6 +23,9 @@ struct ModItem {
     bool has_update = false; // a newer file is known: the Update button and the Updates filter
     std::string options_page; // the page id its Options button opens ("mod:<folder>/options"); "": see legacy_options
     bool legacy_options = false; // an options page of the older kind (MkwPage): drawn by the source, inside this page
+    std::string folder;          // where it is on the disk: its Contents button shows it in the file explorer
+    int files = -1;              // how many files it has there (below 0: not counted)
+    ModMeta gb;                  // what GameBanana said of it when it was installed from there
 };
 
 struct ModsImport {
@@ -62,6 +67,14 @@ struct ModsText {
     std::string remove = "Delete", remove_ask = "Delete %s?";
     std::string hint_toggle = "On / Off", all_off = "Turn All Off", all_on = "Turn All Back On";
     std::string no_options = "This mod has no options";
+    std::string files = "%d files", files_1 = "1 file";
+    std::string by = "by %s", license = "License: %s", open_page = "Open its GameBanana page", description = "Description";
+    std::string version = "Version", category = "Category", installed_file = "Installed file", installed_on = "Installed on";
+    std::string likes = "Likes", downloads = "Downloads", views = "Views";
+    std::string note_zip = "A mod archive: a .zip, .rar or .7z file.";
+    std::string note_folder = "A mod's folder: the one with romfs, exefs or plugin inside.";
+    std::string note_content = "This mod's files, as they are on your disk.";
+    ExplorerText explorer;
 };
 
 class ModsSource {
@@ -75,7 +88,13 @@ class ModsSource {
     virtual void Update(const std::string & /*name*/) {}
 
     virtual ModsImport Import() { return {}; }
-    virtual void Pick(bool /*zip*/) {} // asks for a zip or a folder
+    virtual void Pick(bool /*zip*/) {} // asks for a zip or a folder (the system's dialog; without Files())
+    // The disk the page's file explorer shows (the import's pick, a mod's Contents); NULL: none, the page calls Pick.
+    virtual FileSource *Files() { return nullptr; }
+    virtual void Picked(const std::string & /*path*/, bool /*zip*/) {} // what the explorer picked to import
+    // A mod's picture from GameBanana (ModMeta.thumb): its texture, 0 until it is on the screen's side.
+    virtual ImTextureID Picture(const ModItem &, float * /*w*/, float * /*h*/) { return 0; }
+    virtual void OpenUrl(const std::string &) {}
     virtual void SetImportName(const std::string &) {}
     virtual void AckRisk() {}
     virtual void StartImport() {}
@@ -106,6 +125,8 @@ struct ModsPageState {
     std::string import_name;
     std::vector<std::string> turned_off; // what "Turn All Off" turned off, in order: "Turn All Back On" brings them back
     std::string conflict_archive, conflict_inner; // the conflict being asked
+    ExplorerState explorer;    // the file explorer (an import's pick, a mod's files)
+    int explorer_for = 0;      // what it was opened for: 1 a zip, 2 a folder, 3 a mod's files
 };
 
 // The mods a filter shows, as indexes into `mods`. Updates never lists a mod without one.

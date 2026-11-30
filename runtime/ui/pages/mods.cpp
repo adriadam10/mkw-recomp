@@ -8,6 +8,11 @@
 // window of the host's context over the page's area, so it takes the pointer and the keys the host hands to Dear
 // ImGui, not the kit's focus.
 //
+// The file explorer (explorer.h over explorer_fs.h's disk) picks the zip or the folder to import, always, so a
+// controller can do it in Steam's Gaming Mode as anywhere else, and shows a mod's files from its Contents button. A
+// mod installed from GameBanana has <mod>/.gamebanana/info.json and its picture (mods_meta.h): the drawer shows them,
+// the picture decoded by get_mods_gb.cpp's texture service.
+//
 // Not here: GameBanana's browser, which is the page "get_mods" (get_mods.cpp; the Get Mods button opens it), and
 // updates of a mod (the runtime's logic knows none: ModItem.has_update stays false, the Updates filter and the Update
 // button never show).
@@ -19,6 +24,10 @@
 
 #include "imgui.h"
 
+#include <map>
+
+#include "explorer_fs.h"
+#include "get_mods_gb.h"
 #include "launcher_browse.h"
 #include "mod_page.h"
 #include "mods.h"
@@ -29,6 +38,7 @@
 
 extern "C" {
 #include "cfg.h"
+#include "platform/platform.h"
 #include "ui_text.h"
 int rt_game_present(void); // core/boot/gamelib.h
 }
@@ -92,17 +102,54 @@ std::string ImportError(const ::ModsState &st) {
     return st.error;
 }
 
+// The files under a mod's folder, but those of its dot folders (.gamebanana, ours); at most 100000.
+int CountFiles(const std::string &dir, int depth = 0) {
+    struct Ctx {
+        const std::string *dir;
+        int n, depth;
+    } c{&dir, 0, depth};
+    plat_dir_list(
+        dir.c_str(),
+        [](const PlatDirEntry *e, void *p) {
+            Ctx &x = *static_cast<Ctx *>(p);
+            if (e->dir && !e->link) {
+                if (e->name[0] != '.' && x.depth < 32) x.n += CountFiles(*x.dir + "/" + e->name, x.depth + 1);
+            } else if (!e->dir) {
+                x.n++;
+            }
+            return x.n < 100000 ? 1 : 0;
+        },
+        &c);
+    return c.n;
+}
+
+// What a mod's .gamebanana/info.json says (mods_meta.h); not present without one.
+ModMeta ReadMeta(const std::string &folder) {
+    ModMeta meta;
+    const std::string path = folder + "/.gamebanana/info.json";
+    uint64_t size = 0;
+    uint8_t *data = plat_file_read(path.c_str(), &size);
+    if (data && size < (1u << 20)) ModMetaParse(std::string(reinterpret_cast<const char *>(data), static_cast<size_t>(size)), &meta);
+    free(data);
+    return meta;
+}
+
 class RuntimeMods final : public ModsSource {
   public:
     void Enter() override {
+        info_.clear(); // counted and read again: the folders may have changed while the page was away
         mods_refresh(shell_exe_dir());
         if (!getenv("MKW_LAUNCHER_NO_MERGE")) mods_merge_start(shell_exe_dir()); // (tests: a tree merged beforehand)
     }
 
     void Poll() override {
         mods_poll();
+        gb::PicturesTick(shell_exe_dir()); // the mods' pictures from GameBanana
         const int finished = mods_state().finished;
-        if (finished > 0 && last_finished_ <= 0) shell_mods_changed(); // an import turns its mod on
+        if (finished > 0 && last_finished_ <= 0) {
+            shell_mods_changed(); // an import turns its mod on
+            info_.clear();
+        }
         last_finished_ = finished;
     }
 
@@ -125,6 +172,11 @@ class RuntimeMods final : public ModsSource {
                 if (shell::FindModPage(item.name, "options", nullptr)) item.options_page = "mod:" + item.name + "/options";
                 else item.legacy_options = true;
             }
+            item.folder = std::string(cfg_game_dir()) + "/mods/" + item.name;
+            auto it = info_.find(item.name);
+            if (it == info_.end()) it = info_.emplace(item.name, Info{CountFiles(item.folder), ReadMeta(item.folder)}).first;
+            item.files = it->second.files;
+            item.gb = it->second.meta;
             out.push_back(std::move(item));
         }
         return out;
@@ -171,9 +223,20 @@ class RuntimeMods final : public ModsSource {
         return imp;
     }
 
-    // The system's dialog, or the old start screen's own browser where that cannot open (Steam's Gaming Mode).
-    // TODO(native-ui): that browser draws with Dear ImGui (launcher_browse.h browse_active / browse_draw): the shell
-    // has to show it, or the kit gets a picker of its own.
+    FileSource *Files() override { return &machine_files(); }
+    void Picked(const std::string &path, bool zip) override { mods_pick(path.c_str(), zip ? 1 : 0); }
+
+    ImTextureID Picture(const ModItem &m, float *w, float *h) override {
+        if (!m.gb.present || m.gb.thumb.empty()) return 0;
+        return gb::LocalPicture(m.folder + "/.gamebanana/" + m.gb.thumb, w, h);
+    }
+
+    void OpenUrl(const std::string &url) override {
+        if (url.rfind("https://gamebanana.com/", 0) == 0) plat_open_url(url.c_str()); // only the site the mod is from
+    }
+
+    // The system's dialog, or the old start screen's own browser: only where the page has no file explorer (Files()
+    // is NULL), which the start screen's never is.
     void Pick(bool zip) override {
         SDL_Window *win = static_cast<SDL_Window *>(shell_window());
         if (zip) browse_dialog(win, BROWSE_FILE, menu_text(UI_MOD_IMPORT_ZIP), nullptr, "Mod (.zip, .rar, .7z)", "zip;rar;7z", PickedZip, nullptr);
@@ -251,8 +314,13 @@ class RuntimeMods final : public ModsSource {
     void Hints(const std::vector<kit::Hint> &hints) override { shell_hints(hints); }
 
   private:
+    struct Info {
+        int files;
+        ModMeta meta;
+    };
     int last_finished_ = 0;
     std::string legacy_;
+    std::map<std::string, Info> info_; // by mod folder: counted and read once until the page is entered again
 };
 
 } // namespace
@@ -298,6 +366,23 @@ void pages::mods(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         text.all_off = menu_text(UI_MODS_ALL_OFF);
         text.all_on = menu_text(UI_MODS_ALL_ON);
         text.no_options = menu_text(UI_MOD_NO_OPTIONS);
+        text.files = menu_text(UI_MOD_ROMFS);
+        text.files_1 = menu_text(UI_MOD_ROMFS_1);
+        text.by = menu_text(UI_GB_BY);
+        text.license = menu_text(UI_GB_LICENSE);
+        text.open_page = menu_text(UI_GB_OPEN);
+        text.description = menu_text(UI_GB_DESCRIPTION);
+        text.version = menu_text(UI_MODS_VERSION);
+        text.category = menu_text(UI_MODS_CATEGORY);
+        text.installed_file = menu_text(UI_MODS_INSTALLED_FILE);
+        text.installed_on = menu_text(UI_MODS_INSTALLED_ON);
+        text.likes = menu_text(UI_MODS_LIKES);
+        text.downloads = menu_text(UI_MODS_DOWNLOADS);
+        text.views = menu_text(UI_MODS_VIEWS);
+        text.note_zip = menu_text(UI_EXPL_NOTE_ZIP);
+        text.note_folder = menu_text(UI_EXPL_NOTE_FOLDER);
+        text.note_content = menu_text(UI_EXPL_NOTE_CONTENT);
+        text.explorer = explorer_text();
     }
     mods_view(ui, ctx, r, source, text, state);
 }

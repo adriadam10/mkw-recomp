@@ -293,6 +293,29 @@ struct FakeSettings final : SettingsSource {
     void BackUsed() override { backs++; }
 };
 
+// ---------------------------------------------------------------- the fake disk the Mods page's explorer shows
+struct FakeFiles final : FileSource {
+    std::vector<FsPlace> Places() override {
+        FsPlace d;
+        d.kind = PlaceKind::Downloads, d.path = "/home/deck/Downloads";
+        return {d};
+    }
+    FsListing List(const std::string &folder) override {
+        FsListing l;
+        l.path = folder;
+        auto add = [&](const char *name, bool dir) {
+            FsEntry e;
+            e.name = name, e.path = folder + "/" + name, e.folder = dir, e.size = dir ? -1 : 2048, e.mtime = 1795262400;
+            l.entries.push_back(e);
+        };
+        if (folder == "/home/deck/Downloads") add("a-mod.zip", false), add("photo.png", false);
+        else if (folder == "/game/mods/mkwmp") add("plugin", true), add("romfs", true), add("mod.json", false);
+        else if (folder != "/home/deck" && folder != "/home" && folder != "/") l.problem = FsListing::Missing;
+        return l;
+    }
+    int Kind(const std::string &path) override { return path.find('.') != std::string::npos ? 0 : 1; }
+};
+
 // ---------------------------------------------------------------- the fake mods
 struct FakeMods final : ModsSource {
     std::vector<ModItem> mods;
@@ -306,9 +329,19 @@ struct FakeMods final : ModsSource {
     FakeMods() {
         ModItem a;
         a.name = "better-tracks", a.title = "Better Tracks", a.detail = "128 game files", a.enabled = true, a.has_update = true;
+        a.folder = "/game/mods/better-tracks", a.files = 131;
+        // installed from GameBanana: what it said of the mod
+        ModMetaParse("{\"source\": \"gamebanana\", \"id\": 600123, \"name\": \"Better Tracks Remix\", \"author\": \"mkfan\", "
+                     "\"version\": \"1.2\", \"category\": \"Tracks\", \"license\": \"CC BY 4.0\", \"url\": \"https://gamebanana.com/mods/600123\", "
+                     "\"text\": \"Every cup's tracks with brighter skies and new shortcuts.\\nWhat it changes:\\n\\u2022 Rainbow Road at night, "
+                     "with the old lights back on the rails\\n\\u2022 Shorter cuts on two desert tracks\\nTell me what you think!\", "
+                     "\"file_name\": \"BetterTracks_v1.2.zip\", \"file_size\": 12300000, \"likes\": 128, \"downloads\": 3400, "
+                     "\"views\": 9100, \"installed\": 1795262400, \"thumb\": \"thumb.png\"}",
+                     &a.gb);
         ModItem b;
         b.name = "mkwmp", b.title = "MKWMP", b.detail = "3 game files  -  code: 2 switches", b.enabled = true, b.code = true;
         b.options_page = "mod:mkwmp/options";
+        b.folder = "/game/mods/mkwmp", b.files = 6;
         b.warnings.push_back("Native plugin: runs its own program on your computer alongside the game. Enable it only if you trust where it comes from");
         ModItem c;
         c.name = "old-plugin", c.title = "An Older Plugin", c.detail = "code", c.code = true, c.legacy_options = true;
@@ -338,6 +371,11 @@ struct FakeMods final : ModsSource {
     void Update(const std::string &name) override { calls.push_back("update " + name); }
     ModsImport Import() override { return imp; }
     void Pick(bool zip) override { calls.push_back(zip ? "pick zip" : "pick folder"); }
+    FakeFiles disk;
+    bool explorer = true; // the page has a file explorer (false: the system's dialog through Pick)
+    FileSource *Files() override { return explorer ? &disk : nullptr; }
+    void Picked(const std::string &path, bool zip) override { calls.push_back(std::string(zip ? "picked zip " : "picked folder ") + path); }
+    void OpenUrl(const std::string &url) override { calls.push_back("url " + url); }
     void SetImportName(const std::string &name) override { calls.push_back("name " + name); }
     void AckRisk() override {
         calls.push_back("ack");
@@ -615,8 +653,7 @@ static void test_mods_page() {
     b.Press(Pad::Accept);
     CHECK(st.filter == ModsFilter::Off);
     b.Focus("mods.line:better-tracks"); // not in this list: the focus cannot go there
-    b.Press(Pad::Accept);
-    CHECK(st.drawer.empty());
+    CHECK(b.ui.Focus() != "mods.line:better-tracks" && st.drawer.empty());
     b.Focus("mods.filter:" + std::to_string(static_cast<int>(ModsFilter::Updates)));
     b.Press(Pad::Accept);
     CHECK(st.filter == ModsFilter::Updates);
@@ -655,10 +692,30 @@ static void test_mods_page() {
     CHECK_FOCUS(b, "mods.d.options");
     b.Press(Pad::Accept);
     CHECK(b.opened.size() == 2);
+    // Contents: the mod's files in the explorer, nothing above its folder; Back closes it, the drawer stays
+    b.Focus("mods.d.contents");
+    b.Press(Pad::Accept);
+    CHECK(st.explorer.open && st.explorer_for == 3);
+    b.Settle();
+    CHECK(st.explorer.path == "/game/mods/mkwmp" && st.explorer.lines.size() == 3 && !src.hints.empty());
     b.Press(Pad::Back);
-    CHECK(st.drawer.empty() && src.backs == 2);
+    CHECK(!st.explorer.open && st.drawer == "mkwmp" && src.backs == 2);
+    b.Settle();
+    CHECK_FOCUS(b, "mods.d.contents"); // the drawer has its focus back
+    b.Press(Pad::Back);
+    CHECK(st.drawer.empty() && src.backs == 3);
     b.Settle();
     CHECK_FOCUS(b, "mods.line:mkwmp"); // the list has its focus back
+
+    // a mod from GameBanana: its page there, from its details
+    b.Focus("mods.line:better-tracks");
+    b.Press(Pad::Accept);
+    b.Settle();
+    b.Focus("mods.d.page");
+    b.Press(Pad::Accept);
+    CHECK(src.Called("url https://gamebanana.com/mods/600123"));
+    b.Press(Pad::Back);
+    CHECK(st.drawer.empty());
 
     // Delete asks first
     b.Focus("mods.line:music-pack");
@@ -686,12 +743,27 @@ static void test_mods_page() {
     CHECK(st.drawer.empty());
     b.arg.clear();
 
-    // the import: the buttons, then the pick with the risk to accept, then its result
+    // the import: the buttons open the file explorer (a zip, then a folder), then the pick with the risk to accept,
+    // then its result
+    b.Focus("mods.get.zip");
+    b.Press(Pad::Accept);
+    CHECK(st.explorer.open && st.explorer_for == 1);
+    b.Settle();
+    CHECK(st.explorer.path == "/home/deck/Downloads" && st.explorer.lines.size() == 1); // the zip, not the picture
+    b.Press(Pad::Accept);
+    CHECK(!st.explorer.open && src.Called("picked zip /home/deck/Downloads/a-mod.zip"));
+    b.Focus("mods.get.folder");
+    b.Press(Pad::Accept);
+    b.Settle();
+    b.Press(Pad::X);
+    CHECK(!st.explorer.open && src.Called("picked folder /home/deck/Downloads"));
+    src.explorer = false; // no explorer: the system's dialog
     b.Focus("mods.get.zip");
     b.Press(Pad::Accept);
     b.Press(Pad::Right);
     b.Press(Pad::Accept);
-    CHECK(src.Called("pick zip") && src.Called("pick folder"));
+    CHECK(src.Called("pick zip") && src.Called("pick folder") && !st.explorer.open);
+    src.explorer = true;
     b.opened.clear();
     b.Focus("mods.get.online"); // GameBanana's page is the shell's to open
     b.Press(Pad::Accept);
@@ -752,6 +824,7 @@ struct Shot {
     uint64_t now = 0;
     int frame = 0;
     std::string title, icon, focus, arg;
+    std::map<std::string, float> scroll; // scroll viewers moved before the second frame
     std::function<void(Ui &, const ShellCtx &, PageRect)> page;
 };
 
@@ -777,6 +850,11 @@ static void shot_draw(void *user) {
     ui.RectFill(0, 0, ui.W(), ui.H(), ui.theme.pal.background);
     ui.PageHeader(s.icon, s.title);
     if (s.frame == 1 && !s.focus.empty()) ui.SetFocus(s.focus);
+    if (s.frame == 1 && !s.scroll.empty()) {
+        FocusMemo memo = ui.Remember();
+        memo.scroll = s.scroll;
+        ui.Restore(memo);
+    }
     ShellCtx c = {};
     c.arg = s.arg.empty() ? nullptr : s.arg.c_str();
     c.entered = s.frame == 0;
@@ -808,6 +886,8 @@ static uitest::Image shoot(const std::string &what, Scheme scheme, int w, int h)
         s.title = "Mods", s.icon = "package";
         s.focus = "mods.line:mkwmp";
         if (what == "mods_drawer") s.arg = "mkwmp", s.focus = "mods.d.on";
+        else if (what == "mods_drawer_gb") s.arg = "better-tracks", s.focus = "mods.d.on";
+        else if (what == "mods_drawer_gb_about") s.arg = "better-tracks", s.scroll["mods.drawer.body:better-tracks"] = 1000; // scrolled to its page and description
         else mods.merging = true;
         s.page = [&](Ui &ui, const ShellCtx &c, PageRect r) { mods_view(ui, c, r, mods, mtext, mst); };
     }
@@ -843,7 +923,9 @@ int main(int argc, char **argv) {
                  {"settings_controls", Scheme::Light, "pages_settings_controls"},
                  {"mods", Scheme::Light, "pages_mods"},
                  {"mods", Scheme::Dark, "pages_mods_dark"},
-                 {"mods_drawer", Scheme::Light, "pages_mods_drawer"}};
+                 {"mods_drawer", Scheme::Light, "pages_mods_drawer"},
+                 {"mods_drawer_gb", Scheme::Light, "pages_mods_drawer_gb"},
+                 {"mods_drawer_gb_about", Scheme::Dark, "pages_mods_drawer_gb_dark"}};
     for (const auto &shot : shots) {
         const uitest::Image img = shoot(shot.what, shot.scheme, 960, 540);
         if (shoot(shot.what, shot.scheme, 960, 540).rgba != img.rgba) {

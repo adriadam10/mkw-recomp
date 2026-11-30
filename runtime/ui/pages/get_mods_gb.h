@@ -40,6 +40,8 @@ void ClearDownload();
 // A preview picture's texture: 0 until decoded and uploaded; w, h its size. blur: decoded as a dozen pixels, drawn
 // large, so the sharp picture is never in memory. Asked for on the first call.
 ImTextureID Picture(const std::string &url, bool blur, float *w, float *h);
+// A picture already on the disk (a mod's own, from its .gamebanana folder), by the same service: 0 until decoded.
+ImTextureID LocalPicture(const std::string &path, float *w, float *h);
 // Every frame of the page: decodes what came, starts the fetch of what is wanted, lets go of what is not shown.
 void PicturesTick(const char *exe_dir);
 // The page left: the textures go, the files stay in the cache.
