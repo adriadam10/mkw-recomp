@@ -18,10 +18,10 @@ extern "C" {
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wc23-extensions" // #embed in C++
 static const unsigned char kArabicTtf[] = {
-#embed "../fonts/NotoSansArabic-Medium.ttf"
+#embed "../../fonts/NotoSansArabic-Medium.ttf"
 };
 static const unsigned char kDevanagariTtf[] = {
-#embed "../fonts/NotoSansDevanagari-Syllables-Medium.ttf"
+#embed "../../fonts/NotoSansDevanagari-Syllables-Medium.ttf"
 };
 #pragma clang diagnostic pop
 static_assert(sizeof kArabicTtf > 10000, "NotoSansArabic-Medium.ttf not embedded");

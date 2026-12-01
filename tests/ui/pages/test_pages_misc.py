@@ -22,10 +22,14 @@ import shlex
 import shutil
 import struct
 import subprocess
+import sys
 import zlib
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
+from ui_sources import src, tree  # noqa: E402
 
 # Windows runners pair LLVM's clang with MSVC's STL and CRT: the STL may demand a newer Clang than the image installs
 # (STL1000 on MSVC 14.52) and the CRT deprecates fopen, strcpy and getenv, warnings the build must not have (as
@@ -37,7 +41,7 @@ WINDOWS = (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-GOLDEN = ROOT / "tests/ui/golden"
+GOLDEN = ROOT / "tests/ui/golden/pages"
 HARNESS = ROOT / "tests/ui/harness"
 IMGUI = ROOT / "runtime/third_party/imgui"
 KIT = ROOT / "runtime/ui/kit"
@@ -111,8 +115,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     stub = work / "stub_text.cpp"
     stub.write_text(stub_text(), encoding="utf-8")
     srcs = [IMGUI / f for f in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
-    srcs += [HARNESS / "raster.cpp", HARNESS / "golden.cpp", *sorted(KIT.glob("*.cpp"))]
-    srcs += [PAGES / v for v in VIEWS] + [stub, ROOT / "tests/ui/pages/t_pages_misc.cpp"]
+    srcs += [HARNESS / "raster.cpp", HARNESS / "golden.cpp", *sorted(KIT.rglob("*.cpp"))]
+    srcs += [src(PAGES, v) for v in VIEWS] + [stub, ROOT / "tests/ui/pages/t_pages_misc.cpp"]
     env = dict(os.environ)
     if cxx[-1] == "c++":  # zig: keep its cache out of the user's profile and the repo
         env.setdefault("ZIG_GLOBAL_CACHE_DIR", str(work / "zig-global"))
@@ -120,8 +124,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     incs = [
         IMGUI,
         HARNESS,
-        KIT,
-        PAGES,
+        *tree(KIT),
+        *tree(PAGES),
         ROOT / "runtime",
         ROOT / "runtime/third_party/stb",
         ROOT / "runtime/gfx/nvn/host",

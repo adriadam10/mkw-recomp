@@ -1,4 +1,4 @@
-// Test of the native start screen's shell (runtime/ui/shell) and its home (runtime/ui/pages/home.cpp) with no window,
+// Test of the native start screen's shell (runtime/ui/shell) and its home (runtime/ui/pages/home/home.cpp) with no window,
 // GPU, SDL or runtime: shell_stack.cpp, shell_view.cpp, shell_modpage.cpp, home.cpp and the real UI registry
 // (registry.c) are built with the kit, and the rest of the runtime is the stubs below (the other core pages, the
 // state the home reads, the platform's lock and guard).

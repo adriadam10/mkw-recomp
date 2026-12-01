@@ -1,6 +1,6 @@
 """A mod installed from GameBanana keeps what GameBanana said of it: gamebanana.py's download writes it beside the
 archive (<archive>.gamebanana.json and its first picture), import.py copies it into the mod's .gamebanana/ folder, and
-the Mods page shows it (runtime/ui/pages/mods_meta.h reads it).
+the Mods page shows it (runtime/ui/pages/mods/mods_meta.h reads it).
 
 Why: the mod's details drawer had nothing to say about a mod but its folder; the player could not tell what exactly was
 installed. The folder is a dot folder so that the mods' scan, merge.py and the game's RomFS overlay never take it for

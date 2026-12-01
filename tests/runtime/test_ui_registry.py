@@ -1,4 +1,4 @@
-"""The UI registry (runtime/ui/shell/registry.c) and the plugins' "ui" extension (runtime/plugin/ui_ext.c, mkw_ui.h),
+"""The UI registry (runtime/ui/shell/registry/registry.c) and the plugins' "ui" extension (runtime/plugin/ui_ext.c, mkw_ui.h),
 built alone with t_ui_registry.c, which stubs the rest of the runtime: limits and validation, registrations coming and
 going, the build pass and its events, a canvas's checked triangles, the extension's lookup from an old-size plugin API
 table, the start screen's load point (enabled mods only, only libraries whose file names mkw_ui_init), and a mod's
@@ -36,9 +36,9 @@ WINDOWS = (
 
 ROOT = Path(__file__).resolve().parents[2]
 RT = ROOT / "runtime"
-SOURCES = [ROOT / "tests/runtime/t_ui_registry.c", RT / "ui/shell/registry.c", RT / "ui/shell/registry_tex.c",
+SOURCES = [ROOT / "tests/runtime/t_ui_registry.c", RT / "ui/shell/registry/registry.c", RT / "ui/shell/registry/registry_tex.c",
            RT / "plugin/ui_ext.c", RT / "plugin/mod_text.c"]  # fmt: skip
-INCLUDES = [RT, RT / "plugin", RT / "ui/shell", RT / "core/base", RT / "platform"]
+INCLUDES = [RT, RT / "plugin", RT / "ui/shell/registry", RT / "core/base", RT / "platform"]
 if os.name == "nt":
     GUARD, GUARD_LIBS = [RT / "platform/win32_mem.c", RT / "platform/win32_jmp.c"], ["-lpsapi", "-lbcrypt", "-lpdh"]
 elif sys.platform.startswith("linux"):

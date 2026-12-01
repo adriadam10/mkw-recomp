@@ -18,10 +18,14 @@ import shlex
 import shutil
 import struct
 import subprocess
+import sys
 import zlib
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
+from ui_sources import tree  # noqa: E402
 
 # Windows runners pair LLVM's clang with MSVC's STL and CRT: the STL may demand a newer Clang than the image installs
 # (STL1000 on MSVC 14.52) and the CRT deprecates fopen, strcpy and getenv, warnings the build must not have (as
@@ -33,7 +37,7 @@ WINDOWS = (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-GOLDEN = ROOT / "tests/ui/golden"
+GOLDEN = ROOT / "tests/ui/golden/kit"
 HARNESS = ROOT / "tests/ui/harness"
 IMGUI = ROOT / "runtime/third_party/imgui"
 KIT = ROOT / "runtime/ui/kit"
@@ -84,7 +88,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     srcs += [
         HARNESS / "raster.cpp",
         HARNESS / "golden.cpp",
-        *sorted(KIT.glob("*.cpp")),
+        *sorted(KIT.rglob("*.cpp")),
         ROOT / "tests/ui/kit/t_ui_kit.cpp",
     ]
     env = dict(os.environ)
@@ -93,7 +97,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         env.setdefault("ZIG_LOCAL_CACHE_DIR", str(work / "zig-local"))
     # -ffp-contract=off: no fused multiply-add, so the same bytes on every compiler and CPU.
     cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-Wall", "-Wextra", *WINDOWS, "-I", str(IMGUI), "-I", str(HARNESS),
-           "-I", str(KIT), "-I", str(ROOT / "runtime/third_party/stb"), *map(str, srcs), "-o", str(out)]  # fmt: skip
+           *(f"-I{d}" for d in tree(KIT)), "-I", str(ROOT / "runtime/third_party/stb"), *map(str, srcs), "-o", str(out)]  # fmt: skip
     r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=900)
     assert r.returncode == 0, r.stdout + r.stderr
     # Our own files build warning-free (ImGui's own warnings are not ours to chase).

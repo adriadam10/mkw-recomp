@@ -1,4 +1,4 @@
-"""The native UI's file explorer (runtime/ui/pages/explorer.cpp) without a window, GPU, runtime or disk:
+"""The native UI's file explorer (runtime/ui/pages/explorer/explorer.cpp) without a window, GPU, runtime or disk:
 t_pages_explorer.cpp is built with explorer.cpp (not explorer_fs.cpp, which binds it to the machine), the UI kit's
 sources, ImGui's four .cpp files and the rasteriser of tests/ui/harness. It checks the path rules, drives the explorer
 over a fake disk through the kit's input (where it opens, A into a folder, B back and out, a file and a folder picked,
@@ -19,10 +19,14 @@ import shlex
 import shutil
 import struct
 import subprocess
+import sys
 import zlib
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
+from ui_sources import src, tree  # noqa: E402
 
 # Windows runners pair LLVM's clang with MSVC's STL and CRT: the STL may demand a newer Clang than the image installs
 # (STL1000 on MSVC 14.52) and the CRT deprecates fopen, strcpy and getenv, warnings the build must not have (as
@@ -34,7 +38,7 @@ WINDOWS = (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-GOLDEN = ROOT / "tests/ui/golden"
+GOLDEN = ROOT / "tests/ui/golden/pages"
 HARNESS = ROOT / "tests/ui/harness"
 IMGUI = ROOT / "runtime/third_party/imgui"
 KIT = ROOT / "runtime/ui/kit"
@@ -85,20 +89,20 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     work = tmp_path_factory.mktemp("pages_explorer")
     out = work / ("t_pages_explorer.exe" if os.name == "nt" else "t_pages_explorer")
     srcs = [IMGUI / f for f in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
-    srcs += [HARNESS / "raster.cpp", HARNESS / "golden.cpp", *sorted(KIT.glob("*.cpp"))]
-    srcs += [PAGES / v for v in VIEWS] + [ROOT / "tests/ui/pages/t_pages_explorer.cpp"]
+    srcs += [HARNESS / "raster.cpp", HARNESS / "golden.cpp", *sorted(KIT.rglob("*.cpp"))]
+    srcs += [src(PAGES, v) for v in VIEWS] + [ROOT / "tests/ui/pages/t_pages_explorer.cpp"]
     env = dict(os.environ)
     if cxx[-1] == "c++":  # zig: keep its cache out of the user's profile and the repo
         env.setdefault("ZIG_GLOBAL_CACHE_DIR", str(work / "zig-global"))
         env.setdefault("ZIG_LOCAL_CACHE_DIR", str(work / "zig-local"))
     # runtime/plugin: mkw_plugin.h, the recorder's row (plain C, nothing of the runtime behind it)
-    incs = [IMGUI, HARNESS, KIT, PAGES, ROOT / "runtime/plugin", ROOT / "runtime/third_party/stb"]
+    incs = [IMGUI, HARNESS, *tree(KIT), *tree(PAGES), ROOT / "runtime/plugin", ROOT / "runtime/third_party/stb"]
     # -ffp-contract=off: no fused multiply-add, so the same bytes on every compiler and CPU.
     cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-Wall", "-Wextra", *WINDOWS, *[f"-I{i}" for i in incs], *map(str, srcs), "-o", str(out)]  # fmt: skip
     r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=1200)
     assert r.returncode == 0, r.stdout + r.stderr
     # Our own files build warning-free (ImGui's and the kit's own warnings are not these pages' to chase).
-    mine = (*(str(PAGES / v) for v in VIEWS), "explorer.h", "t_pages_explorer.cpp")
+    mine = (*(str(src(PAGES, v)) for v in VIEWS), "explorer.h", "t_pages_explorer.cpp")
     ours = [ln for ln in r.stderr.splitlines() if "warning:" in ln and any(m in ln for m in mine)]
     assert not ours, "\n".join(ours)
     return out

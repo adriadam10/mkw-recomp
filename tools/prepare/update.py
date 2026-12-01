@@ -50,7 +50,7 @@ ASSET_SUFFIX = {  # tools/build/release.py's names
 }
 NOAVX2_SUFFIX = {"windows": "-windows-x64-noavx2.zip"}  # the package for CPUs without AVX2 (release.py --cpu noavx2)
 CLEAN_WAIT = 20  # s
-RELEASES_KEPT = 20  # the newest releases the What's new page shows (runtime/ui/pages/whats_new.cpp)
+RELEASES_KEPT = 20  # the newest releases the What's new page shows (runtime/ui/pages/whats_new/whats_new.cpp)
 OLD_SUFFIX = ".old"  # what the launcher renames the replaced files to (Windows: a running exe cannot be removed)
 PREVIOUS = "update-previous"  # the version an update replaced, kept for the Tools page's Undo (launcher_update.h)
 
@@ -216,7 +216,7 @@ def clean(args: argparse.Namespace) -> None:
 
 
 def releases_text(releases: list[dict]) -> str:
-    """The What's new page's cache (runtime/ui/pages/whats_new_notes.cpp ParseReleaseCache reads it): per published
+    """The What's new page's cache (runtime/ui/pages/whats_new/whats_new_notes.cpp ParseReleaseCache reads it): per published
     release, newest first as GitHub lists them, a line "release<TAB>tag<TAB>YYYY-MM-DD<TAB>0|1" (1: a prerelease), then
     its notes, each line after a "|". Drafts are left out. Why not GitHub's JSON: the runtime has no JSON reader, and
     this is read with a dozen lines of C++."""

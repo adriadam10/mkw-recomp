@@ -1,4 +1,4 @@
-"""The native start screen's shell (runtime/ui/shell) and its home (runtime/ui/pages/home.cpp) without a window, GPU,
+"""The native start screen's shell (runtime/ui/shell) and its home (runtime/ui/pages/home/home.cpp) without a window, GPU,
 SDL or runtime: t_ui_shell.cpp is built with the shell's stack, view and mod-page renderer, the home, the real UI
 registry (registry.c, compiled as C), the page titles, the UI kit, ImGui's four .cpp files and the rasteriser of
 tests/ui/harness; the other core pages and the runtime's state are stubs inside the test. It checks the routing of
@@ -26,10 +26,14 @@ import shlex
 import shutil
 import struct
 import subprocess
+import sys
 import zlib
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
+from ui_sources import src, tree  # noqa: E402
 
 # Windows runners pair LLVM's clang with MSVC's STL and CRT: the STL may demand a newer Clang than the image installs
 # (STL1000 on MSVC 14.52) and the CRT deprecates fopen, strcpy and getenv, warnings the build must not have (as
@@ -42,16 +46,16 @@ WINDOWS = (
 
 ROOT = Path(__file__).resolve().parents[3]
 RT = ROOT / "runtime"
-GOLDEN = ROOT / "tests/ui/golden"
+GOLDEN = ROOT / "tests/ui/golden/shell"
 HARNESS = ROOT / "tests/ui/harness"
 IMGUI = RT / "third_party/imgui"
 KIT = RT / "ui/kit"
 SHELL = RT / "ui/shell"
 PAGES = RT / "ui/pages"
 POT = ROOT / "i18n/ui/mkw.pot"
-SOURCES = [SHELL / "shell_stack.cpp", SHELL / "shell_view.cpp", SHELL / "shell_modpage.cpp", SHELL / "shell_feed.cpp",
-           PAGES / "home.cpp", PAGES / "pages_titles.cpp"]  # fmt: skip
-INCLUDES = [IMGUI, HARNESS, KIT, SHELL, PAGES, RT, RT / "third_party/stb", RT / "plugin", RT / "gfx/nvn/host",
+SOURCES = [src(SHELL, "shell_stack.cpp"), src(SHELL, "shell_view.cpp"), src(SHELL, "shell_modpage.cpp"), src(SHELL, "shell_feed.cpp"),
+           src(PAGES, "home.cpp"), src(PAGES, "pages_titles.cpp")]  # fmt: skip
+INCLUDES = [IMGUI, HARNESS, *tree(KIT), *tree(SHELL), *tree(PAGES), RT, RT / "third_party/stb", RT / "plugin", RT / "gfx/nvn/host",
             RT / "core/base", RT / "core/boot", RT / "cpu"]  # fmt: skip
 
 
@@ -124,10 +128,10 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     incs = [f"-I{i}" for i in INCLUDES]
     # the registry is C (compound literals, designated initialisers): its own object, with the C compiler
     registry, log = [], ""
-    for name in ("registry", "registry_tex"):   # with whose each mod's texture is
+    for name in ("registry", "registry_tex"):  # with whose each mod's texture is
         registry.append(work / f"{name}.o")
         cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *incs, "-c",
-               str(SHELL / f"{name}.c"), "-o", str(registry[-1])]  # fmt: skip
+               str(src(SHELL, f"{name}.c")), "-o", str(registry[-1])]  # fmt: skip
         r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
         assert r.returncode == 0, r.stdout + r.stderr
         log += r.stderr
@@ -141,7 +145,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     stub = work / "stub_text.cpp"
     stub.write_text(stub_text(), encoding="utf-8")
     srcs = [IMGUI / f for f in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
-    srcs += [HARNESS / "raster.cpp", HARNESS / "golden.cpp", *sorted(KIT.glob("*.cpp")), *SOURCES, stub]
+    srcs += [HARNESS / "raster.cpp", HARNESS / "golden.cpp", *sorted(KIT.rglob("*.cpp")), *SOURCES, stub]
     srcs += [ROOT / "tests/ui/shell/t_ui_shell.cpp"]
     # -ffp-contract=off: no fused multiply-add, so the same bytes on every compiler and CPU.
     cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *incs,

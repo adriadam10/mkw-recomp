@@ -28,7 +28,7 @@ void shell_start_page(const char *page_id);
 // Before shell_run: the player closed the game to come back here (the in-game overlay's Close game, main.c): the
 // start screen shows whatever Start screen in the General tab says (skip, or Automatic from Steam's Big Picture).
 void shell_from_game(void);
-// A GameBanana 1-Click link (--gb-install URL; ui/pages/get_mods.cpp): the Get Mods page opens with that mod's page and
+// A GameBanana 1-Click link (--gb-install URL; ui/pages/get_mods/get_mods.cpp): the Get Mods page opens with that mod's page and
 // the question about that file. 1 when the link is one (the caller then starts "get_mods"), 0 when it is not.
 int shell_gb_install(const char *url);
 

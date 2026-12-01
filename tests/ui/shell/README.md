@@ -1,6 +1,6 @@
 # tests/ui/shell
 
-The native start screen's shell (`runtime/ui/shell`) and its home (`runtime/ui/pages/home.cpp`) on a headless ImGui
+The native start screen's shell (`runtime/ui/shell`) and its home (`runtime/ui/pages/home/home.cpp`) on a headless ImGui
 context, with the real UI registry and a fake mod in it; no window, SDL or runtime.
 
 | File | What it checks |

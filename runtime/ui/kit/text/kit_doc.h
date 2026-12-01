@@ -6,7 +6,7 @@
 //   ---, ***, ___       a rule: it only ends the block before it
 //   blank line          the end of a paragraph; other lines join the paragraph or item above
 //   **x** / __x__       bold; `x` shown without its quotes; [text](address) as "text (address)"; \* a plain *
-// Moved here from the shell's mod page (ui/shell/shell_modpage.cpp), which drew "**" away and the text in one weight.
+// Moved here from the shell's mod page (ui/shell/view/shell_modpage.cpp), which drew "**" away and the text in one weight.
 #pragma once
 
 #include <cstdint>

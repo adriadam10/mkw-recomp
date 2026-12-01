@@ -8,16 +8,16 @@
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wc23-extensions" // #embed in C++
 static const unsigned char nunito_regular[] = {
-#embed "../fonts/Nunito-Regular.ttf"
+#embed "../../fonts/Nunito-Regular.ttf"
 };
 static const unsigned char nunito_semibold[] = {
-#embed "../fonts/Nunito-SemiBold.ttf"
+#embed "../../fonts/Nunito-SemiBold.ttf"
 };
 static const unsigned char nunito_bold[] = {
-#embed "../fonts/Nunito-Bold.ttf"
+#embed "../../fonts/Nunito-Bold.ttf"
 };
 static const unsigned char nunito_extrabold[] = {
-#embed "../fonts/Nunito-ExtraBold.ttf"
+#embed "../../fonts/Nunito-ExtraBold.ttf"
 };
 #pragma clang diagnostic pop
 static_assert(sizeof nunito_regular > 100000, "Nunito-Regular.ttf not embedded");

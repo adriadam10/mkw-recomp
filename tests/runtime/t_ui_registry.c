@@ -1,4 +1,4 @@
-// The UI registry (runtime/ui/shell/registry.c) and the plugins' "ui" extension (runtime/plugin/ui_ext.c, the ABI of
+// The UI registry (runtime/ui/shell/registry/registry.c) and the plugins' "ui" extension (runtime/plugin/ui_ext.c, the ABI of
 // runtime/plugin/mkw_ui.h), built alone by test_ui_registry.py with the rest of the runtime stubbed below: the limits
 // and the validation of what a plugin passes, registrations coming and going, the build pass and its events, a
 // canvas's checked triangles, the extension's lookup (also from a plugin API table that ends before `extension`), the

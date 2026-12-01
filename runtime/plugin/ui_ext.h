@@ -1,5 +1,5 @@
 // The plugins' "ui" extension (ui_ext.c; the ABI: mkw_ui.h): each plugin's MkwUiApi, whose calls land in the UI
-// registry (ui/shell/registry.h), and the two places a plugin's UI starts: the game (plugin.c) and the start screen
+// registry (ui/shell/registry/registry.h), and the two places a plugin's UI starts: the game (plugin.c) and the start screen
 // (core/boot/main.c), which is its own process.
 #pragma once
 #include <stddef.h>

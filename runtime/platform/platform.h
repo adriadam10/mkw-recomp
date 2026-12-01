@@ -455,7 +455,7 @@ PlatFile *plat_fs_create(const char *path, int *err);     // a new file for writ
 int64_t plat_file_pwrite(PlatFile *f, const void *buf, uint32_t n, uint64_t off);   // bytes written, -1 on error
 int plat_file_set_size(PlatFile *f, uint64_t size);       // PLAT_FS_*
 int plat_file_fsync(PlatFile *f);                         // the file's data to the disk; 1 on success
-// ---- the native UI's file explorer (ui/pages/explorer_fs.cpp): a folder's entries with what a list shows, and the
+// ---- the native UI's file explorer (ui/pages/explorer/explorer_fs.cpp): a folder's entries with what a list shows, and the
 // drives, cards and mounts of the machine.
 typedef struct {
     const char *name;   // no directory part; valid during the call

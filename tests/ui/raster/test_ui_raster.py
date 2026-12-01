@@ -18,6 +18,7 @@ from pathlib import Path
 
 import pytest
 
+
 # Windows runners pair LLVM's clang with MSVC's STL and CRT: the STL may demand a newer Clang than the image installs
 # (STL1000 on MSVC 14.52) and the CRT deprecates fopen, strcpy and getenv, warnings the build must not have (as
 # tests/translator/test_warp32.py and tests/runtime/test_nup.py).
@@ -28,7 +29,7 @@ WINDOWS = (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-GOLDEN = ROOT / "tests/ui/golden"
+GOLDEN = ROOT / "tests/ui/golden/raster"
 KIT_TEST = ROOT / "tests/ui/harness"
 IMGUI = ROOT / "runtime/third_party/imgui"
 

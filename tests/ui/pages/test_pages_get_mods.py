@@ -21,10 +21,14 @@ import shlex
 import shutil
 import struct
 import subprocess
+import sys
 import zlib
 from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "harness"))
+from ui_sources import src, tree  # noqa: E402
 
 # Windows runners pair LLVM's clang with MSVC's STL and CRT: the STL may demand a newer Clang than the image installs
 # (STL1000 on MSVC 14.52) and the CRT deprecates fopen, strcpy and getenv, warnings the build must not have (as
@@ -36,7 +40,7 @@ WINDOWS = (
 )
 
 ROOT = Path(__file__).resolve().parents[3]
-GOLDEN = ROOT / "tests/ui/golden"
+GOLDEN = ROOT / "tests/ui/golden/pages"
 HARNESS = ROOT / "tests/ui/harness"
 IMGUI = ROOT / "runtime/third_party/imgui"
 KIT = ROOT / "runtime/ui/kit"
@@ -87,20 +91,20 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     work = tmp_path_factory.mktemp("pages_get_mods")
     out = work / ("t_pages_get_mods.exe" if os.name == "nt" else "t_pages_get_mods")
     srcs = [IMGUI / f for f in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
-    srcs += [HARNESS / "raster.cpp", HARNESS / "golden.cpp", *sorted(KIT.glob("*.cpp"))]
-    srcs += [PAGES / v for v in VIEWS] + [ROOT / "tests/ui/pages/t_pages_get_mods.cpp"]
+    srcs += [HARNESS / "raster.cpp", HARNESS / "golden.cpp", *sorted(KIT.rglob("*.cpp"))]
+    srcs += [src(PAGES, v) for v in VIEWS] + [ROOT / "tests/ui/pages/t_pages_get_mods.cpp"]
     env = dict(os.environ)
     if cxx[-1] == "c++":  # zig: keep its cache out of the user's profile and the repo
         env.setdefault("ZIG_GLOBAL_CACHE_DIR", str(work / "zig-global"))
         env.setdefault("ZIG_LOCAL_CACHE_DIR", str(work / "zig-local"))
     # runtime/plugin: mkw_plugin.h, the recorder's row (plain C, nothing of the runtime behind it)
-    incs = [IMGUI, HARNESS, KIT, PAGES, ROOT / "runtime/plugin", ROOT / "runtime/third_party/stb"]
+    incs = [IMGUI, HARNESS, *tree(KIT), *tree(PAGES), ROOT / "runtime/plugin", ROOT / "runtime/third_party/stb"]
     # -ffp-contract=off: no fused multiply-add, so the same bytes on every compiler and CPU.
     cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-Wall", "-Wextra", *WINDOWS, *[f"-I{i}" for i in incs], *map(str, srcs), "-o", str(out)]  # fmt: skip
     r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=1200)
     assert r.returncode == 0, r.stdout + r.stderr
     # Our own files build warning-free (ImGui's and the kit's own warnings are not these pages' to chase).
-    mine = (*(str(PAGES / v) for v in VIEWS), "get_mods_view.h", "get_mods_parse.h", "t_pages_get_mods.cpp")
+    mine = (*(str(src(PAGES, v)) for v in VIEWS), "get_mods_view.h", "get_mods_parse.h", "t_pages_get_mods.cpp")
     ours = [ln for ln in r.stderr.splitlines() if "warning:" in ln and any(m in ln for m in mine)]
     assert not ours, "\n".join(ours)
     return out

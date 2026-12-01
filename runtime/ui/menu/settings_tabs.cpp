@@ -628,7 +628,7 @@ static void tab_general(float scale) {
     static const UiTextId start[] = {UI_MENU_AUTO, UI_MENU_START_ALWAYS, UI_MENU_START_SKIP};
     opt_choice("MKW_START_SCREEN", UI_MENU_START_SCREEN, start, 3, UI_MENU_START_SCREEN_DESC);   // launcher.cpp console_start
     // the start screen and menu (cfg.c [ui] shell: classic|native; main.c reads it at start), and the new one's look
-    // (ui/shell/shell_look.cpp, live), shown while the new one is chosen
+    // (ui/shell/host/shell_look.cpp, live), shown while the new one is chosen
     static const UiTextId shell[] = {UI_MENU_SHELL_CLASSIC, UI_MENU_SHELL_NATIVE};
     opt_choice("MKW_SHELL", UI_MENU_SHELL, shell, 2, UI_MENU_SHELL_DESC);
     if (!strcmp(cfg_value("MKW_SHELL"), "native")) {

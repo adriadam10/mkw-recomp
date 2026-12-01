@@ -1,6 +1,6 @@
 // The plugins' "ui" extension (ui_ext.h, mkw_ui.h): one MkwUiApi per plugin library, whose ctx is its record here,
 // and the two load points. What a plugin passes is checked and copied here, before the registry's lock is taken
-// (ui/shell/registry.c says why): a struct by its size field, an id by its length, every string cut by the registry.
+// (ui/shell/registry/registry.c says why): a struct by its size field, an id by its length, every string cut by the registry.
 //
 // The start screen: until now a mod's library was loaded there only when the player pressed Options on the Mods page
 // (ui/launcher/mod_page.cpp). Home items need it at start, so ui_ext_launcher_start loads, for the mods the player
@@ -278,7 +278,7 @@ static int api_setting_set(void *ctx, const char *key, const char *value) {
 
 static const char *api_i18n(void *ctx, const char *key) { return owner_of(ctx) ? ui_reg_i18n(key) : NULL; }
 
-// The textures are the owner's alone (ui/shell/registry_tex.h): another mod's handle is refused, and they go with its UI.
+// The textures are the owner's alone (ui/shell/registry/registry_tex.h): another mod's handle is refused, and they go with its UI.
 static uint32_t api_texture_create(void *ctx, int w, int h, const uint8_t *rgba, int row_bytes, int flags) {
     Owner *o = owner_of(ctx);
     return o && o->live ? ui_tex_create(o->id, w, h, rgba, row_bytes, flags) : 0;

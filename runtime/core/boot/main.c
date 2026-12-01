@@ -48,7 +48,7 @@
 #include "plugin/ui_ext.h"
 #include "sha256.h"
 #include "ui/launcher/launcher.h"
-#include "ui/shell/shell.h"
+#include "ui/shell/host/shell.h"
 
 #define MAX_MODULES 16
 

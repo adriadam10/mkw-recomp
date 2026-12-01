@@ -1,4 +1,4 @@
-// Test of the native UI's file explorer (runtime/ui/pages/explorer.cpp) with no window, GPU, runtime or disk:
+// Test of the native UI's file explorer (runtime/ui/pages/explorer/explorer.cpp) with no window, GPU, runtime or disk:
 //   1. the path rules (parent, join, name, under, the natural order, sizes);
 //   2. the explorer over a fake disk, driven through kit::Input: where it opens, A into a folder, B back the way the
 //      player came and then out, a file picked, X for the open folder, Y for every file, LB / RB, Start for the
