@@ -4148,7 +4148,9 @@ msgctxt "UI_EXPL_NOTE_GAME"
 msgid ""
 "A .nup or .nx file, or the folder that holds exefs and romfs. It is read where it is and sent "
 "nowhere."
-msgstr ".nup या .nx फ़ाइल, या वह फ़ोल्डर जिसमें exefs और romfs हों। इसे वहीं से पढ़ा जाता है और कहीं भेजा नहीं जाता।"
+msgstr ""
+".nup या .nx फ़ाइल, या वह फ़ोल्डर जिसमें exefs और romfs हों। इसे वहीं से पढ़ा जाता है और कहीं भेजा "
+"नहीं जाता।"
 
 #. The file explorer's footer when a mod's files are shown
 msgctxt "UI_EXPL_NOTE_CONTENT"
