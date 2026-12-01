@@ -60,7 +60,7 @@ static uint32_t nring;
 static struct { uint64_t pc, n; } rt_pc[8];   // frz_lock: where the runtime's own touches come from (a fault each)
 
 // MKW_EARLY_READ: 3 by default on Linux, where with MKW_SHADOW_CPU_WINS it stands for MKW_SUBMIT_CATCHUP (mc1:
-// as few cacti and cheaper); off on Windows, which has no read traps (win32.c).
+// as few cacti and cheaper); off by default on Windows, whose read traps (win32_mem.c) came later: set it to try them.
 static int early_cfg(void) {
     const char *e = cfg_get("MKW_EARLY_READ");
 #ifndef _WIN32
@@ -90,7 +90,11 @@ int mem_early_on(void) {
 
 // The runtime's reads of guest memory that may hold watched pages (the shadow sync, the uniform snapshot): a watched page
 // is read through its protection, so the watch stays for the game (ews4: 96 641 faults by shadow_copy in 600 frames,
-// each lifting a watch the game's early read would then pass).
+// each lifting a watch the game's early read would then pass). The peek holds frz_lock: Windows peeks by lifting and
+// restoring the protection (win32_mem.c), and a release between the two (the game's write fault) would get a stale
+// no-access protection put back on a page no longer watched — the next read then has nothing to handle it (a race's
+// crash, 01/12/2026: "fault at 0x2a957cf80: page state 0, not trapped"). Every protection change on a watched page is
+// under frz_lock, so the hold closes the window; Linux reads through the protection without touching it.
 void mem_copy_out(void *dst, uint64_t a, uint64_t n) {
     if (mem_early_on() <= 0 || !watched(a, n)) {
         memcpy(dst, (const void *)(uintptr_t)a, n);
@@ -102,7 +106,12 @@ void mem_copy_out(void *dst, uint64_t a, uint64_t n) {
         if (y > a + n) y = a + n;
         uint8_t *d = (uint8_t *)dst + (x - a);
         if (!w) memcpy(d, (const void *)(uintptr_t)x, y - x);
-        else if (!plat_mem_peek(d, x, y - x)) memcpy(d, (const void *)(uintptr_t)x, y - x);   // falls back to the fault
+        else {
+            plat_mutex_lock(&frz_lock);
+            int ok = plat_mem_peek(d, x, y - x);
+            plat_mutex_unlock(&frz_lock);
+            if (!ok) memcpy(d, (const void *)(uintptr_t)x, y - x);   // falls back to the fault, outside the lock
+        }
     }
 }
 
@@ -116,7 +125,11 @@ void mem_early_wait(uint64_t fence) {
     static uint8_t before[PAGE], after[PAGE];   // MKW_EARLY_READ_DRY=3: the page without and with the wait
     static PlatMutex diff_lock = PLAT_MUTEX_INIT;
     int diff = wq.diff && plat_mutex_trylock(&diff_lock);
-    if (diff) plat_mem_peek(before, wq.page, PAGE);
+    if (diff) {   // under frz_lock, as mem_copy_out's peek: the protection toggle must not race a release (Windows)
+        plat_mutex_lock(&frz_lock);
+        plat_mem_peek(before, wq.page, PAGE);
+        plat_mutex_unlock(&frz_lock);
+    }
     uint64_t t0 = plat_now_ns();
     if (fence_wait) fence_wait(fence, 500000000ull);
     uint64_t ns = plat_now_ns() - t0;

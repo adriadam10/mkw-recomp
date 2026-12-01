@@ -4,8 +4,8 @@
 // holds the same bytes there, so the whole pages of such a range are made read-only instead (trapped == 3) and stand
 // for the base: before anything writes one (a write fault, a thaw for a file read or a write-back, a read trap over
 // it, an early-read watch), the hook copies the page into the base's buffer (vk_mem_lazy.c), then it is writable.
-// Under frz_lock, like the read traps; the hook takes only its own leaf lock. Linux only: it needs the trap map
-// (mem_trap_init), which Windows does not have.
+// Under frz_lock, like the read traps; the hook takes only its own leaf lock. It needs the trap map (mem_trap_init):
+// off with host pages larger than 4 KiB.
 #include "host.h"
 #include "memory_int.h"
 

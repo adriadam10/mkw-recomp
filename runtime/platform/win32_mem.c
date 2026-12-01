@@ -50,12 +50,59 @@ uint64_t plat_page_size(void) { return 4096; }   // every Windows the runtime bu
 uint64_t plat_mem_loose_pages(uint64_t addr, uint64_t n) { return (void)addr, (void)n, 0; }
 
 int plat_mem_drop(uint64_t addr, uint64_t n) { return (void)addr, (void)n, 0; }   // memory_spill.c: Linux only for now
-int plat_mem_poke(uint64_t addr, const void *src, size_t n) { return (void)addr, (void)src, (void)n, 0; }
+
+// Writes through the page protection, as Linux's /proc/self/mem does: regions the memcpy cannot reach get
+// PAGE_READWRITE around it and their protection back after, one VirtualProtect pair per VirtualQuery region (a run of
+// pages with one protection), not per page. Windows has no kernel write that leaves the protection in place, so the
+// bytes are not in place atomically: for the window of the copy (~µs) another thread touches the region without
+// faulting and can see it before it holds the bytes, where Linux makes it wait (memory.c fill_locked's callers all
+// hold frz_lock, so fills at least never race each other). Accepted for the read traps: the game synchronizes on the
+// fence before it reads what the GPU wrote, so two threads must race into the same untouched page within the window.
+int plat_mem_poke(uint64_t addr, const void *src, size_t n) {
+    const uint8_t *s = src;
+    for (uint64_t x = addr, end = addr + n; x < end;) {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (!VirtualQuery((void *)(uintptr_t)x, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT) return 0;
+        uint64_t y = (uint64_t)(uintptr_t)mbi.BaseAddress + mbi.RegionSize;
+        if (y > end) y = end;
+        DWORD old, p = mbi.Protect & 0xff;
+        int writable = p == PAGE_READWRITE || p == PAGE_EXECUTE_READWRITE;
+        if (!writable && !VirtualProtect((void *)(uintptr_t)x, y - x, PAGE_READWRITE, &old)) return 0;
+        memcpy((void *)(uintptr_t)x, s + (x - addr), y - x);
+        if (!writable && !VirtualProtect((void *)(uintptr_t)x, y - x, mbi.Protect, &old)) return 0;
+        x = y;
+    }
+    return 1;
+}
+
 int plat_shared_open(uint64_t size, PlatShared *s, const char **why) { return (void)size, (void)s, *why = "not on Windows", 0; }
 void plat_shared_close(PlatShared *s) { (void)s; }
 int plat_mem_share(uint64_t addr, uint64_t n, const PlatShared *s, uint64_t off) { return (void)addr, (void)n, (void)s, (void)off, 0; }
 uint8_t *plat_mem_shared_at(uint64_t addr) { return (void)addr, NULL; }
-int plat_mem_peek(void *dst, uint64_t addr, size_t n) { return memcpy(dst, (const void *)(uintptr_t)addr, n), 1; }   // no read traps here
+
+// Reads through the page protection, as plat_mem_poke writes: the runtime copying a page MKW_EARLY_READ watches. The
+// same window as the poke's, here read-only: a guest access inside it misses its fault (a watch is not released, a
+// trap not filled); the callers (memory_early.c) tolerate both, and the fallback — a plain read whose fault releases
+// the watch — loses the watch for the rest of the frame instead. The caller holds frz_lock when the pages' protection
+// can change under it (a watch's release at the game's write fault): the restore below would put back a protection
+// from before the change — a no-access page nothing handles any more (the race crash of 01/12/2026, fixed in
+// memory_early.c mem_copy_out).
+int plat_mem_peek(void *dst, uint64_t addr, size_t n) {
+    uint8_t *d = dst;
+    for (uint64_t x = addr, end = addr + n; x < end;) {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (!VirtualQuery((void *)(uintptr_t)x, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT) return 0;
+        uint64_t y = (uint64_t)(uintptr_t)mbi.BaseAddress + mbi.RegionSize;
+        if (y > end) y = end;
+        DWORD old, p = mbi.Protect & 0xff;
+        int readable = p && p != PAGE_NOACCESS && !(mbi.Protect & PAGE_GUARD);
+        if (!readable && !VirtualProtect((void *)(uintptr_t)x, y - x, PAGE_READONLY, &old)) return 0;
+        memcpy(d + (x - addr), (const void *)(uintptr_t)x, y - x);
+        if (!readable && !VirtualProtect((void *)(uintptr_t)x, y - x, mbi.Protect, &old)) return 0;
+        x = y;
+    }
+    return 1;
+}
 
 int plat_mem_state(uint64_t addr, uint64_t limit, uint64_t *end) {
     MEMORY_BASIC_INFORMATION mbi;
@@ -109,16 +156,21 @@ static int (*fault_hook)(uint64_t addr);
 static int (*lazy_hook)(uint64_t addr, int write);   // plat_mem_lazy_hook: reads too
 static int (*watch_fn)(uint64_t addr, uint64_t rip);   // plat_mem_watch_hook: write watches set for diagnostics
 
-// A write access violation (ExceptionInformation[0] == 1) goes to the watch hook, then to the fault hook; registered
-// first, before the crash handler. Reads are not trapped here (plat_mem_poke cannot, so memory.c sets no read traps).
+// A read or write access violation goes to the lazy hook (a commit on first touch), a write then to the watch hook,
+// and both to the fault hook (memory.c thaws a frozen region on a write, fills a read-trapped page on any access);
+// registered first, before the crash handler. As on Linux (linux_mem.c fault_handler), with the fault's kind and code
+// in plat_fault_* for the hook.
 static LONG CALLBACK fault_veh(EXCEPTION_POINTERS *ep) {
     const EXCEPTION_RECORD *er = ep->ExceptionRecord;
     if (er->ExceptionCode != EXCEPTION_ACCESS_VIOLATION || er->NumberParameters < 2) return EXCEPTION_CONTINUE_SEARCH;
     uint64_t addr = (uint64_t)er->ExceptionInformation[1];
     ULONG_PTR kind = er->ExceptionInformation[0];   // 0 read, 1 write, 8 execute
-    if (kind <= 1 && lazy_hook && lazy_hook(addr, kind == 1)) return EXCEPTION_CONTINUE_EXECUTION;
-    if (kind != 1) return EXCEPTION_CONTINUE_SEARCH;
-    if (watch_fn && watch_fn(addr, (uint64_t)ep->ContextRecord->Rip)) return EXCEPTION_CONTINUE_EXECUTION;
+    if (kind > 1) return EXCEPTION_CONTINUE_SEARCH;
+    if (lazy_hook && lazy_hook(addr, kind == 1)) return EXCEPTION_CONTINUE_EXECUTION;
+    if (kind == 1 && watch_fn && watch_fn(addr, (uint64_t)ep->ContextRecord->Rip)) return EXCEPTION_CONTINUE_EXECUTION;
+    plat_fault_write = kind == 1, plat_fault_pc = (uint64_t)ep->ContextRecord->Rip;   // for the hook
+    uint64_t sp = (uint64_t)ep->ContextRecord->Rsp;   // a leaf (memcpy): its caller; guarded, a wild RSP must not re-fault here
+    plat_fault_ret = sp && !(sp & 7) && plat_mem_readable(sp, 8) ? *(const uint64_t *)(uintptr_t)sp : 0;
     return fault_hook && fault_hook(addr) ? EXCEPTION_CONTINUE_EXECUTION : EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -127,7 +179,7 @@ static void fault_install(void) {
     if (!InterlockedExchange(&done, 1)) AddVectoredExceptionHandler(1, fault_veh);
 }
 
-_Thread_local int plat_fault_write;   // platform.h: not set here (no read traps on Windows)
+_Thread_local int plat_fault_write;   // platform.h: set by fault_veh before the fault hook
 _Thread_local uint64_t plat_fault_pc, plat_fault_ret;
 
 void plat_mem_lazy_hook(int (*fn)(uint64_t addr, int write)) {

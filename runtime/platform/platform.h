@@ -245,9 +245,11 @@ void plat_mem_name(const void *p, size_t n, const char *name);
 // Bytes of the page-aligned range [p, p+n) in RAM now (mincore, Linux); -1 where it cannot be told. For diagnostics.
 int64_t plat_mem_resident(const void *p, size_t n);
 // Writes n bytes at addr through the page protection (committed pages of a reservation, even inaccessible ones), as the
-// kernel would; no fault reaches the hooks. 1 on success; 0 where the platform cannot (Windows).
+// kernel would; no fault reaches the hooks. 1 on success. Linux writes atomically (/proc/self/mem); Windows lifts and
+// restores the protection around a copy, so the caller serializes against concurrent protection changes on the range
+// (the trap machinery: under frz_lock), or the restore puts a stale protection back.
 int plat_mem_poke(uint64_t addr, const void *src, size_t n);
-int plat_mem_peek(void *dst, uint64_t addr, size_t n);      // reads through the protection (Linux; Windows: memcpy)
+int plat_mem_peek(void *dst, uint64_t addr, size_t n);      // reads through the protection; serialized as the poke
 // Memory the GPU can import as a dma-buf and that can stand in for pages of a reservation (Linux: a memfd and its
 // udmabuf; vk_mem_zc.c). dmabuf goes to the importer, which owns it; map is a read-write view kept until the close.
 typedef struct PlatShared { int memfd, dmabuf; uint8_t *map; uint64_t size; } PlatShared;
