@@ -129,6 +129,13 @@ Reply Ui::Row(const RowSpec &r, float x0, float y, float x1) {
             Disc(x + size - 8, top + size - 8, 8, r.state);
         }
         x += size + 24;
+    } else if (r.swatch[0]) { // a theme's colours: its background, the surface on the right, the accent between
+        const float s = 44, top = y + (h0 - s) / 2, rad = 10;
+        RectFill(x, top, x + s, top + s, r.swatch[0], rad);
+        RectFill(x + s / 2, top, x + s, top + s, r.swatch[1], rad, 1, ImDrawFlags_RoundCornersRight);
+        Disc(x + s / 2, top + s / 2, 10, r.swatch[2]);
+        RectLine(x, top, x + s, top + s, p.outline, rad, 1.5f);
+        x += s + 24;
     } else if (!r.icon.empty()) {
         Icon(r.icon, x, y + (h0 - 44) / 2, 44, fg);
         if (r.state) {

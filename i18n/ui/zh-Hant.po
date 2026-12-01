@@ -3611,6 +3611,16 @@ msgctxt "UI_MODS_RESTART"
 msgid "Changes count the next time the game starts."
 msgstr "變更會在下次啟動遊戲時生效。"
 
+#. The native Mods page: the mark of a mod that is a theme of the new interface (beside "Code")
+msgctxt "UI_MODS_THEME"
+msgid "Theme"
+msgstr "主題"
+
+#. The native Mods page: under a theme mod's switch (on: it is the theme in use, applied at once)
+msgctxt "UI_MODS_THEME_NOW"
+msgid "Turned on, it is the interface's theme, at once."
+msgstr "開啟後立即成為介面的主題。"
+
 #. The native Mods page: the button on a mod's line that installs its newer file
 msgctxt "UI_MODS_UPDATE"
 msgid "Update"

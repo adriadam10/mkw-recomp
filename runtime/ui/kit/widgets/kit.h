@@ -116,6 +116,7 @@ struct RowSpec {
     float alpha = 1;     // what is at the right
     std::vector<Caption> captions; // under the row
     Art art = {};             // in the icon's place (60 across)
+    uint32_t swatch[3] = {};  // a theme's background, surface and accent in the icon's place (swatch[0] 0: none)
     bool busy = false;        // the spinner in the icon's place
     uint32_t state = 0;       // a dot of this colour at the icon's corner (0: none)
     uint32_t value_colour = 0; // the value at the right (0: the accent)

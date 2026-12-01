@@ -2,8 +2,9 @@
 
 Themes for the new interface (Settings > General > Interface: New): how to make one, and an example. A theme is a mod
 like any other: a folder in the game folder's `mods/` with a `theme.ini` (ours) or a `theme.yaml` (a Base16 scheme).
-It is picked in Settings > General > Theme, where it shows by its name beside Light and Dark; it changes the start
-screen and the in-game menu at once. A zip with that folder installs from the Mods page or GameBanana as any mod does.
+It is picked in Settings > General > Theme, where it shows by its name beside Light and Dark, or by turning it on in
+the Mods page (shown with its colours and a Theme mark; off goes back to Light or Dark); it changes the start screen
+and the in-game menu at once. A zip with that folder installs from the Mods page or GameBanana as any mod does.
 
 | Folder | What it holds |
 |---|---|

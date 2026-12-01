@@ -16,6 +16,7 @@
 // Not here: GameBanana's browser, which is the page "get_mods" (get_mods.cpp; the Get Mods button opens it), and
 // updates of a mod (the runtime's logic knows none: ModItem.has_update stays false, the Updates filter and the Update
 // button never show).
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -35,6 +36,7 @@
 #include "pages.h"
 #include "shell.h"
 #include "shell_modpage.h"
+#include "shell_themes.h"
 
 extern "C" {
 #include "cfg.h"
@@ -174,15 +176,25 @@ class RuntimeMods final : public ModsSource {
             }
             item.folder = std::string(cfg_game_dir()) + "/mods/" + item.name;
             auto it = info_.find(item.name);
-            if (it == info_.end()) it = info_.emplace(item.name, Info{CountFiles(item.folder), ReadMeta(item.folder)}).first;
+            if (it == info_.end()) it = info_.emplace(item.name, ReadInfo(item.name, item.folder)).first;
             item.files = it->second.files;
             item.gb = it->second.meta;
+            if (it->second.theme) { // on: the theme in use (mkw.ini [ui] theme), not a mod the game loads
+                item.theme = true, item.theme_dark = it->second.dark;
+                std::copy(it->second.swatch, it->second.swatch + 3, item.swatch);
+                item.enabled = cfg_value("MKW_UI_THEME") == "mod:" + item.name;
+            }
             out.push_back(std::move(item));
         }
         return out;
     }
 
     void Toggle(const std::string &name, bool on) override {
+        const auto it = info_.find(name);
+        if (it != info_.end() && it->second.theme) { // the look changes at once; off: its own base, light or dark
+            cfg_set("MKW_UI_THEME", on ? ("mod:" + name).c_str() : it->second.dark ? "dark" : "light");
+            return;
+        }
         mods_toggle(name.c_str(), on ? 1 : 0);
         shell_mods_changed();
     }
@@ -317,7 +329,18 @@ class RuntimeMods final : public ModsSource {
     struct Info {
         int files;
         ModMeta meta;
+        bool theme = false, dark = false; // a theme of the native UI (shell_themes.h), and its base
+        uint32_t swatch[3] = {};          // its background, surface and accent
     };
+    static Info ReadInfo(const std::string &name, const std::string &folder) {
+        Info info{CountFiles(folder), ReadMeta(folder)};
+        kit::ThemeFile f;
+        if (shell::LoadModTheme("mod:" + name, &f)) {
+            info.theme = true, info.dark = f.base == kit::Scheme::Dark;
+            info.swatch[0] = f.pal.background, info.swatch[1] = f.pal.surface, info.swatch[2] = f.pal.accent;
+        }
+        return info;
+    }
     int last_finished_ = 0;
     std::string legacy_;
     std::map<std::string, Info> info_; // by mod folder: counted and read once until the page is entered again
@@ -344,6 +367,8 @@ void pages::mods(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         text.empty = menu_text(UI_LAUNCH_MODS_EMPTY);
         text.filter_none = menu_text(UI_MODS_FILTER_NONE);
         text.restart = menu_text(UI_MODS_RESTART);
+        text.theme = menu_text(UI_MODS_THEME);
+        text.theme_now = menu_text(UI_MODS_THEME_NOW);
         text.import_zip = menu_text(UI_MOD_IMPORT_ZIP);
         text.import_folder = menu_text(UI_MOD_IMPORT_FOLDER);
         text.import_go = menu_text(UI_MOD_IMPORT);

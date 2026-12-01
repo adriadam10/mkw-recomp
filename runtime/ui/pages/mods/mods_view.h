@@ -26,6 +26,10 @@ struct ModItem {
     std::string folder;          // where it is on the disk: its Contents button shows it in the file explorer
     int files = -1;              // how many files it has there (below 0: not counted)
     ModMeta gb;                  // what GameBanana said of it when it was installed from there
+    // a theme of the native UI (theme.ini or theme.yaml, shell_themes.h): on means it is the theme in use, at once,
+    // and nothing waits for the game; its colours in the icon's place
+    bool theme = false, theme_dark = false;
+    uint32_t swatch[3] = {};
 };
 
 struct ModsImport {
@@ -58,6 +62,7 @@ struct ModsText {
     std::string update = "Update", options = "Options", code = "Code";
     std::string empty = "No mods yet: import a zip or a folder below", filter_none = "No mods here.";
     std::string restart = "Changes count the next time the game starts.";
+    std::string theme = "Theme", theme_now = "Turned on, it is the interface's theme, at once.";
     std::string import_zip = "Import zip...", import_folder = "Import folder...", import_go = "Import", name = "Name";
     std::string cancel = "Cancel", back = "Back", ok = "OK";
     std::string risk, risk_ack = "I understand";

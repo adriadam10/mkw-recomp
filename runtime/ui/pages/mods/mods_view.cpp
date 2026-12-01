@@ -311,6 +311,7 @@ struct View {
 
         RowSpec row;
         row.id = line_id, row.label = Title(m), row.icon = m.code ? "program" : "package";
+        if (m.theme) std::copy(m.swatch, m.swatch + 3, row.swatch);
         const Reply line = ui.Row(row, x0, y, right);
         ui.RectFill(right, y + h - ui.theme.m.rule, x1, y + h, p.rule);
         if (line.activated) st.drawer = m.name;
@@ -318,6 +319,7 @@ struct View {
         const float em = ui.theme.type.row, label_x = x0 + ui.theme.m.row_pad + 44 + 24;
         float text_x1 = right - ui.theme.m.row_pad;
         if (m.code) text_x1 -= Chip(ui, text.code, text_x1, cy, true) + 14;
+        if (m.theme) text_x1 -= Chip(ui, text.theme, text_x1, cy, true) + 14;
         const float detail_x = label_x + ui.TextWidth(Weight::Regular, em, row.label) + 22;
         if (!m.detail.empty() && text_x1 - detail_x > 120)
             ui.TextFit(Weight::Regular, ui.theme.type.small, detail_x, cy - ui.theme.type.small * kLine / 2 + 4, p.text_muted, m.detail, text_x1 - detail_x);
@@ -385,7 +387,9 @@ struct View {
         ui.EndGroup();
         if (mods.empty()) y += 18 + ui.Note(text.empty, x0, y + 18, x1);
         else if (shown.empty()) y += 24 + ui.Note(text.filter_none, x0, y + 24, x1);
-        y += 18 + ui.Note(text.restart, x0, y + 18, x1);
+        // what waits for the game: only a mod of the game's (a theme is in use at once)
+        if (std::any_of(mods.begin(), mods.end(), [](const ModItem &m) { return !m.theme; }))
+            y += 18 + ui.Note(text.restart, x0, y + 18, x1);
         if (src.Merging()) {
             ui.Spinner(x0 + ui.theme.m.row_pad + 16, y + 40, 32);
             ui.Text(Weight::Regular, ui.theme.type.caption, x0 + ui.theme.m.row_pad + 44, y + 40 - ui.theme.type.caption * kLine / 2, p.text_muted, text.merging);
@@ -481,7 +485,8 @@ struct View {
         const Palette &p = ui.theme.pal;
         const float bottom = r.y + r.h, header = ui.theme.m.header;
         DrawerSpec spec;
-        spec.id = kDrawer, spec.icon = m.code ? "program" : "package", spec.title = Title(m);
+        spec.id = kDrawer, spec.icon = m.theme ? (m.theme_dark ? "moon" : "sun") : m.code ? "program" : "package";
+        spec.title = Title(m);
         spec.width = kDrawerWidth, spec.bottom = bottom;
         const Rect body = ui.BeginDrawer(spec);
 
@@ -493,7 +498,7 @@ struct View {
         if (m.gb.present) y += Hero(m, x0, y, x1) + 18;
         RowSpec on;
         on.id = "mods.d.on", on.label = text.enabled, on.enabled = m.can_toggle, on.is_default = true;
-        on.captions.push_back({text.restart, 0});
+        on.captions.push_back({m.theme ? text.theme_now : text.restart, 0});
         bool enabled = m.enabled;
         const Reply toggle = ui.ToggleRow(on, &enabled, x0, y, x1);
         if (toggle.changed) Toggle(m);

@@ -347,6 +347,7 @@ typedef enum {
     // the native Mods page (ui/pages/mods/mods_view.cpp): its filters, a line's Update button and Code mark, its
     // hints, and a mod's details
     UI_MODS_FILTER_ALL, UI_MODS_FILTER_UPDATES, UI_MODS_FILTER_NONE, UI_MODS_RESTART, UI_MODS_UPDATE, UI_MODS_CODE,
+    UI_MODS_THEME, UI_MODS_THEME_NOW,
     UI_MODS_HINT_TOGGLE, UI_MODS_ALL_OFF, UI_MODS_ALL_ON, UI_MODS_ENABLED, UI_MODS_ABOUT, UI_MODS_CONTENTS,
     // the native Get Mods page (ui/pages/get_mods/get_mods_view.cpp): a mod's sections, the pager's buttons, the blurred
     // pictures' note, the order's label, and the install's card and result (the rest are the older tab's UI_GB_*)
