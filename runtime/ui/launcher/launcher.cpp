@@ -794,6 +794,10 @@ static void newui_card(float w) {
     ImGui::TextUnformatted(menu_text(UI_LAUNCH_NEWUI_TITLE));
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + w - 2 * card_pad());
     ImGui::TextColored(col4(LOOK_HEADING), "%s", menu_text(UI_LAUNCH_NEWUI_BODY));
+    char where[256];   // where to go back, in the menu's own words
+    snprintf(where, sizeof where, "%s > %s > %s", menu_text(UI_LAUNCH_SETTINGS), menu_text(UI_MENU_TAB_GENERAL),
+             menu_text(UI_MENU_SHELL));
+    ImGui::TextColored(col4(LOOK_DIM), "%s", where);
     ImGui::PopTextWrapPos();
     bool try_it = ImGui::Button(menu_text(UI_LAUNCH_NEWUI_TRY));
     same_line_if_fits(menu_text(UI_LAUNCH_NOT_NOW), right);
@@ -1029,8 +1033,6 @@ static void page_main(float w, float h) {
     // already, and a desktop shortcut means nothing in Gaming Mode
     if (files && ((!shortcut_asked() && !cfg_steam_started()) || steam_card)) {
         shortcut_card(cw);
-    } else if (files && !newui_asked() && !L.shortcut_note[0]) {
-        newui_card(cw);
     } else if (L.shortcut_note[0]) {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cw);
         ImGui::TextColored(col4(LOOK_DIM), "%s", L.shortcut_note);
@@ -1043,6 +1045,12 @@ static void page_main(float w, float h) {
     if (uw >= 360 * s) {
         ImGui::SetCursorScreenPos(ImVec2(w - edge - uw, 40 * s));
         update_card(uw);
+        // the new interface's offer under it (or in its place), apart from the column's own cards
+        if (files && !newui_asked()) {
+            float y = ImGui::GetCursorScreenPos().y;
+            ImGui::SetCursorScreenPos(ImVec2(w - edge - uw, y > 40 * s + 1 ? y + 12 * s : y));
+            newui_card(uw);
+        }
     }
     ImGui::SetCursorScreenPos(ImVec2(left, h - 48 * s - lh));
     char state[160];
