@@ -41,7 +41,8 @@ inline std::string repo() {
 inline const char *report_repo() { return "adriadam10/mkw-recomp"; }
 inline const char *known_repo() { return "adriadam10/mkw-recomp"; }
 
-inline void open_url(const std::string &url) { SDL_OpenURL(url.c_str()); }
+// plat_open_url, not SDL_OpenURL: from the AppImage the browser starts without the AppImage's libraries
+inline void open_url(const std::string &url) { plat_open_url(url.c_str()); }
 
 }  // namespace env
 }  // namespace pages

@@ -19,6 +19,7 @@
 
 extern "C" {
 #include "cfg.h"
+#include "platform/platform.h"
 #include "ui_text.h"
 int rt_game_present(void); // core/boot/gamelib.h
 }
@@ -115,7 +116,7 @@ class RuntimeGetMods final : public GetModsSource {
     }
 
     void OpenUrl(const std::string &url) override {
-        if (url.rfind("https://gamebanana.com/", 0) == 0) SDL_OpenURL(url.c_str()); // only the site the mod is from
+        if (url.rfind("https://gamebanana.com/", 0) == 0) plat_open_url(url.c_str()); // only the site the mod is from
     }
 
     void BackUsed() override { shell_back_used(); }
