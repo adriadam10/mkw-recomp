@@ -259,7 +259,7 @@ void mem_early_watch(uint64_t a, uint64_t n, uint64_t fence, int kind) {
         trapped[p / PAGE] = 2;
         // EW_FROZEN for read-write or read-only by a freeze of its write-watch region: the release goes by the region's
         // state then (mem_early_release_locked)
-        uint64_t sc = st == PLAT_PROT_RW || mem_frozen_locked(p) ? EW_FROZEN : (uint64_t)st;
+        uint64_t sc = st == PLAT_PROT_RW || mem_frozen(p) ? EW_FROZEN : (uint64_t)st;
         meta[p / PAGE] = fence << 8 | (uint64_t)kind << 4 | sc;
         if (!plat_mem_protect(p, PAGE, PLAT_PROT_NONE)) {
             trapped[p / PAGE] = 0;
@@ -280,7 +280,7 @@ uint64_t mem_early_release_locked(uint64_t a, int access) {
     // faulted with nothing to undo it ("fault at ...: page state 1, not trapped", seen with the game running ahead
     // of the GPU); a freeze meanwhile left it writable in a frozen region, a write the watch missed.
     // Any other read-only page (not by a freeze) gets its own protection back.
-    int prot = (m & 0xf) != EW_FROZEN ? (int)(m & 0xf) : mem_frozen_locked(p) ? PLAT_PROT_READ : PLAT_PROT_RW;
+    int prot = (m & 0xf) != EW_FROZEN ? (int)(m & 0xf) : mem_frozen(p) ? PLAT_PROT_READ : PLAT_PROT_RW;
     if (!plat_mem_protect(p, PAGE, prot)) rt_fatal("memory: early-read watch: page %#llx kept no access", (unsigned long long)p);
     trapped[p / PAGE] = 0;
     mem_early_pages--;
@@ -324,7 +324,7 @@ uint64_t mem_early_release_locked(uint64_t a, int access) {
             const char *e = cfg_get("MKW_EARLY_READ_DRY");
             dry = e && !strcmp(e, "diff") ? 3 : rt_knob("EARLY_READ_DRY", "0");
         }
-        if (w && dry != 3 && RT_KNOB_ON(dry)) {   // 3: "diff"; 4 and up: by the players (rt_knob)
+        if (w && dry < 3 && RT_KNOB_ON(dry)) {
             mem_early_ev_note(0, a, w, done, at);
             return 0;
         }
