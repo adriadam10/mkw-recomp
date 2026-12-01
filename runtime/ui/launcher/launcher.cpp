@@ -64,6 +64,7 @@
 #include "ui/menu/menu_look.h"
 #include "ui/menu/option_rows.h"
 #include "ui/menu/settings_tabs.h"
+#include "ui/shell/host/shell.h"
 
 extern "C" {
 #include "cfg.h"
@@ -782,7 +783,8 @@ static void shortcut_card(float w) {
 }
 
 // The new start screen and menu (ui/shell, mkw.ini [ui] shell = native) offered on the main page until it is tried or
-// put off; Settings, General, Interface switches between the two at any time. Try it starts this program again on it.
+// put off; Settings, General, Interface switches between the two at any time (this program starts again on the one
+// chosen at once: shell_switch_wanted). Try it starts this program again on it.
 static bool newui_asked(void) {
     const char *v = cfg_get("MKW_NEWUI_ASKED");
     return (v && *v && strcmp(v, "0")) || !strcmp(cfg_value("MKW_SHELL"), "native");
@@ -2423,6 +2425,10 @@ extern "C" int launcher_run(void) {
             L.page_t0 = 0;
         ImGui::Render();
         L.save_pending = opt_save_tick(0);
+        if (shell_switch_wanted(0)) {   // the new one chosen in Settings, General, Interface: it starts here at once
+            if (!cfg_save()) rt_log("launcher: the new interface was chosen but mkw.ini could not be written");
+            L.directory_restart = 1, L.result = LAUNCHER_QUIT;
+        }
         SDL_SetRenderDrawColor(L.ren, 0, 0, 0, 255);
         SDL_RenderClear(L.ren);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), L.ren);

@@ -259,6 +259,21 @@ int shell_native(void) {
     return 0;
 }
 
+int shell_switch_wanted(int running) {
+    static std::string seen; // MKW_SHELL at the last call (cfg_value: its default while unset)
+    static bool noted = false;
+    const char *now = cfg_value("MKW_SHELL");
+    if (noted && seen == now) return 0;
+    const bool first = !noted;
+    noted = true, seen = now;
+    if (first) return 0;
+    plat_setenv("MKW_UI", nullptr);
+    const int wanted = !strcmp(now, "native") ? 1 : 0;
+    if (wanted == (running != 0)) return 0;
+    rt_log("ui: the %s interface chosen in Settings", wanted ? "new" : "classic");
+    return 1;
+}
+
 void shell_hooks(void) {
     TexturesInstall();
     ui_reg_set_i18n(RegistryText);
@@ -386,6 +401,10 @@ int shell_run(void) {
         // whatever a page changed in the settings is written 400 ms after the last change, as the menu's rows do
         if (cfg_version() != H.save_seen) H.save_seen = cfg_version(), opt_save_soon();
         opt_save_tick(0);
+        if (shell_switch_wanted(1)) { // the classic one chosen in Settings: it starts in this one's place, at once
+            if (!cfg_save()) rt_log("launcher: the classic interface was chosen but mkw.ini could not be written");
+            shell_restart();
+        }
         const ImU32 back = kit::Col(ui.theme.pal.background);
         SDL_SetRenderDrawColor(H.ren, static_cast<Uint8>(back >> IM_COL32_R_SHIFT), static_cast<Uint8>(back >> IM_COL32_G_SHIFT), static_cast<Uint8>(back >> IM_COL32_B_SHIFT), 255);
         SDL_RenderClear(H.ren);

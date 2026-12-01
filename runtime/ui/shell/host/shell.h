@@ -13,6 +13,11 @@ extern "C" {
 // ---- core/boot/main.c
 // 1: the native start screen; 0: the classic one. After cfg_init. A value that is neither warns and gives the default.
 int shell_native(void);
+// Every frame of a start screen or of the in-game menu (one thread): 1 once the player changed which interface mkw.ini
+// asks for (Settings, General, Interface) and it is no longer the one running (running: 1 the new one, 0 the classic).
+// The change is the player's word: an MKW_UI in the environment no longer overrides it, for this process and the next.
+// The first call only takes note of the value.
+int shell_switch_wanted(int running);
 // Before ui_ext_launcher_start: what the mods' start may already ask of the start screen (their images, the
 // runtime's own words by key).
 void shell_hooks(void);

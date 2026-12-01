@@ -239,6 +239,24 @@ int overlay_wanted(void) {
     return H.open_seen || H.showing || H.entry_showing || H.cards || H.feed.Showing() || ui_reg_version() != H.feed.Seen();
 }
 
+int overlay_switch(void) {
+    if (text_entry_up() || H.entry_showing) return 0; // its keyboard is the native one's or the classic keypad
+    const int running = Native() ? 1 : 0;
+    if (!shell_switch_wanted(running)) return 0;
+    H.native.store(!running);
+    if (running) { // to the classic menu: the kit's fonts leave the atlas when the fonts are made again
+        if (H.ui) H.ui->SetFonts(nullptr);
+        if (H.toasts) H.toasts->SetFonts(nullptr);
+        if (H.entry_ui) H.entry_ui->SetFonts(nullptr);
+        kit::FreeFonts(H.fonts);
+        H.fonts = nullptr;
+        text_entry_native(0);
+    }
+    H.open_seen = H.showing = false; // the native one, when it comes, opens on its first page
+    rt_log("overlay: the %s menu from now on", running ? "classic" : "native");
+    return 1;
+}
+
 void overlay_fonts(float scale) {
     if (!Native()) return;
     ImFontAtlas *atlas = ImGui::GetIO().Fonts; // menu_look_fonts just cleared it and added the menu's font
