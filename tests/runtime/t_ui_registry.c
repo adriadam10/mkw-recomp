@@ -17,6 +17,7 @@
 #include "mkw_ui.h"
 #include "mod_text.h"
 #include "registry.h"
+#include "registry_tex.h"
 #include "ui_ext.h"
 #include "platform/platform.h"
 
@@ -523,11 +524,48 @@ static void on_answer(void *user, const char *id, int32_t answer) {
     snprintf(answered_id, sizeof answered_id, "%s", id);
 }
 
+// The host's textures for the registrations made here: create hands out fake_next, so hold() makes owner the holder of
+// a given handle (a descriptor or a canvas names only its own owner's textures).
+static uint32_t fake_next, fake_destroyed;
+static uint32_t fake_create(int w, int h, const uint8_t *rgba, int row_bytes, int flags) {
+    (void)w, (void)h, (void)rgba, (void)row_bytes, (void)flags;
+    return fake_next;
+}
+static int fake_update(uint32_t t, const uint8_t *rgba, int row_bytes) { (void)t, (void)rgba, (void)row_bytes; return 1; }
+static void fake_destroy(uint32_t t) { fake_destroyed = t; }
+static const UiTextures fake_textures = {fake_create, fake_update, fake_destroy};
+static uint32_t hold(uint32_t owner, uint32_t handle) {
+    ui_reg_set_textures(&fake_textures);
+    fake_next = handle;
+    return ui_tex_create(owner, 1, 1, NULL, 4, 0);
+}
+
+static int test_textures(void) {
+    CHECK(ui_reg_owner_open(5, "a") && ui_reg_owner_open(6, "b"));
+    CHECK(hold(5, 50) == 50 && hold(6, 60) == 60 && ui_tex_count(5) == 1);
+    CHECK(ui_tex_own(5, 50) == 50 && ui_tex_own(6, 50) == 0 && ui_tex_own(UI_OWNER_CORE, 50) == 50);
+    CHECK(!ui_tex_update(6, 50, NULL, 4) && ui_tex_update(5, 50, NULL, 4));   // only its holder updates it
+    fake_destroyed = 0;
+    ui_tex_destroy(6, 50);
+    CHECK(fake_destroyed == 0 && ui_tex_own(5, 50) == 50);                       // nor destroys it
+    CHECK(!ui_tex_create(5, 8192, 8192, NULL, 8192 * 4, 0));                    // past one mod's bytes
+    CHECK(!ui_tex_create(5, 0, 4, NULL, 0, 0) && !ui_tex_create(0, 4, 4, NULL, 16, 0));
+    for (uint32_t i = 1; i < UI_TEX_PER_OWNER; i++) CHECK(hold(5, 100 + i) == 100 + i);
+    CHECK(ui_tex_count(5) == UI_TEX_PER_OWNER && hold(5, 999) == 0);            // past one mod's count
+    fake_next = 0;
+    CHECK(!ui_tex_create(6, 4, 4, NULL, 16, 0) && ui_tex_count(6) == 1);       // the host refused: no slot kept
+    ui_reg_owner_close(5);                                                       // its textures go with its UI
+    CHECK(ui_tex_count(5) == 0 && fake_destroyed && ui_tex_own(5, 50) == 0 && ui_tex_count(6) == 1);
+    ui_reg_owner_close(6);
+    CHECK(ui_tex_count(6) == 0);
+    return 0;
+}
+
 static int test_extras(void) {
     const char *why = NULL;
     int n = 0;
     CHECK(MKW_INPUT_NAME == 4 && MKW_INPUT_CODE == 8 && !(MKW_INPUT_NAME & (MKW_INPUT_PASSWORD | MKW_INPUT_DIGITS)));
-    CHECK(ui_reg_owner_open(3, "extras") && ui_reg_owner_open(4, "other"));
+    CHECK(ui_reg_owner_open(3, "extras") && ui_reg_owner_open(4, "other") && hold(3, 9) == 9);
     UiReg r = {.owner = 3, .kind = MKW_UI_PAGE, .variant = MKW_UI_LAYOUT_CONTENT, .build = extra_build};
     strcpy(r.id, "extras");
     uint32_t s = ui_reg_set(&r, &why);
@@ -668,7 +706,7 @@ static int test_canvas(void) {
     int n = 0, draws = 0;
     UiReg r = {.owner = 4, .kind = MKW_UI_PAGE, .variant = MKW_UI_LAYOUT_CONTENT, .build = canvas_build, .user = &draws};
     strcpy(r.id, "cam");
-    CHECK(ui_reg_owner_open(4, "canvas"));
+    CHECK(ui_reg_owner_open(4, "canvas") && hold(4, 7) == 7 && hold(4, 8) == 8);
     uint32_t s = ui_reg_set(&r, &why);
     UiPass *p = ui_pass_new();
     CHECK(s && p && ui_reg_build(p, s, NULL) == UI_BUILD_OK);
@@ -687,6 +725,7 @@ static int test_canvas(void) {
     CHECK(ui_reg_canvas(p, 1, 0, 100, 1, 0.016f, &d) == 0 && draws == 1);   // no box: not drawn
     ui_pass_free(p);
     ui_reg_owner_close(4);
+    ui_reg_set_textures(NULL);   // the host sets its own after (ui_ext): none until then
     return 0;
 }
 
@@ -1079,12 +1118,13 @@ static int test_game(const char *text_dir) {
     MkwUiHomeItem home = {.size = sizeof home, .kind = MKW_UI_HOME_DOCK, .id = "ghosts", .title = "Ghosts", .badge = 2,
                           .icon = {MKW_UI_ICON_TEXTURE, 77, NULL}, .page = "options"};
     MkwUiToast toast = {.size = sizeof toast, .tone = MKW_UI_TONE_OK, .title = "Ghost saved"};
-    CHECK(ui->nav_item(ui->ctx, &nav) && ui->tab(ui->ctx, &tab) && ui->home_item(ui->ctx, &home));
+    home.icon.texture = ui->texture_create(ui->ctx, 7, 7, NULL, 28, 0);   // its own: 7007 from the stub
+    CHECK(home.icon.texture == 7007 && ui->nav_item(ui->ctx, &nav) && ui->tab(ui->ctx, &tab) && ui->home_item(ui->ctx, &home));
     CHECK(ui->toast(ui->ctx, &toast) && ui->toast(ui->ctx, &toast));   // without an id: two toasts
     CHECK(ui_reg_list(MKW_UI_TOAST, UI_OWNER_ANY, NULL, out, 8) == 2 && strcmp(out[0].id, out[1].id));
     CHECK(ui_reg_list(MKW_UI_TAB, UI_OWNER_ANY, NULL, out, 8) == 1 && out[0].variant == MKW_UI_TAB_OVERLAY && !strcmp(out[0].page, "options"));
     CHECK(ui_reg_list(MKW_UI_NAV_ITEM, UI_OWNER_ANY, "options", out, 8) == 1 && !strcmp(out[0].icon, "camera") && out[0].badge == -1);
-    CHECK(ui_reg_list(MKW_UI_HOME_ITEM, UI_OWNER_ANY, NULL, out, 8) == 1 && out[0].icon_texture == 77 && out[0].badge == 2);
+    CHECK(ui_reg_list(MKW_UI_HOME_ITEM, UI_OWNER_ANY, NULL, out, 8) == 1 && out[0].icon_texture == 7007 && out[0].badge == 2);
     home.badge = 5;   // set again: updated in place
     CHECK(ui->home_item(ui->ctx, &home) && ui_reg_list(MKW_UI_HOME_ITEM, UI_OWNER_ANY, NULL, out, 8) == 1 && out[0].badge == 5 && out[0].rev == 2);
     home.kind = 9, home.id = "bad";
@@ -1240,7 +1280,7 @@ int main(int argc, char **argv) {
     // As the start screen's process: the crash handler installed (main.c run_launcher), mem_init never called.
     plat_crash_hook(crash_report);
 #endif
-    if (test_registrations() || test_build() || test_extras() || test_canvas()) return 1;
+    if (test_registrations() || test_build() || test_textures() || test_extras() || test_canvas()) return 1;
 #ifdef T_REAL_GUARD
     if (test_faults()) return 1;
 #endif

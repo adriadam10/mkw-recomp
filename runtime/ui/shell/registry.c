@@ -12,6 +12,7 @@
 
 #include "platform/platform.h"
 #include "registry.h"
+#include "registry_tex.h"
 
 typedef struct {
     UiReg r;
@@ -244,6 +245,7 @@ void ui_reg_owner_close(uint32_t owner) {
     G.owners[owner].fault = NULL;
     int n = owner_clear_locked(owner);
     plat_mutex_unlock(&G.lock);
+    ui_tex_drop(owner);
     if (n) changed();
 }
 
@@ -327,6 +329,7 @@ static void owner_faulted(uint32_t owner, const char *what, const PlatCrash *why
     memcpy(name, G.owners[owner].name, sizeof name);
     if (first) notice_locked(owner, UI_NOTICE_FAULT, detail);
     plat_mutex_unlock(&G.lock);
+    ui_tex_drop(owner);
     ui_reg_invalidate();
     say("ui: the mod %s faulted in %s: its pages, tabs and items are off until the next start", name, detail);
     PlatCrash again = {0};
@@ -448,7 +451,8 @@ uint32_t ui_reg_set(const UiReg *in, const char **why) {
             // field by field: the strings are cut again here, so no caller can leave one unterminated
             s->r = (UiReg){.serial = serial, .rev = rev, .owner = in->owner, .kind = in->kind, .variant = in->variant,
                            .flags = in->flags, .tone = in->tone, .order = in->order, .badge = in->badge,
-                           .seconds = in->seconds, .icon_kind = in->icon_kind, .icon_texture = in->icon_texture,
+                           .seconds = in->seconds, .icon_kind = in->icon_kind,
+                           .icon_texture = ui_tex_own(in->owner, in->icon_texture),
                            .present = in->kind == MKW_UI_PAGE ? in->present : 0,
                            .button = in->kind == MKW_UI_HOME_ITEM && in->variant == MKW_UI_HOME_SHORTCUT ? in->button : 0,
                            .build = in->build, .activate = in->activate, .user = in->user};
@@ -724,9 +728,9 @@ static void item_icon(UiPass *p, UiItem *it, const MkwUiIcon *icon) {
     if (!icon) return;
     MkwUiIcon ic = *icon;
     if (ic.kind == MKW_UI_ICON_NAMED) it->icon_kind = ic.kind, it->icon = pstr(p, ic.name, UI_ID_MAX);
-    else if (ic.kind == MKW_UI_ICON_TEXTURE) it->icon_kind = ic.kind, it->texture = ic.texture;
+    else if (ic.kind == MKW_UI_ICON_TEXTURE) it->icon_kind = ic.kind, it->texture = ui_tex_own(p->owner, ic.texture);
     else if (ic.kind == MKW_UI_ICON_AVATAR)
-        it->icon_kind = ic.kind, it->texture = ic.texture, it->icon = pstr(p, ic.name, UI_ID_MAX);
+        it->icon_kind = ic.kind, it->texture = ui_tex_own(p->owner, ic.texture), it->icon = pstr(p, ic.name, UI_ID_MAX);
 }
 
 static const Event *event_of(const UiPass *p, const char *id, uint32_t type) {
@@ -763,7 +767,7 @@ static void b_spacer(const MkwUiBuilder *b, float height) {
 static void b_image(const MkwUiBuilder *b, uint32_t texture, float width, float height) {
     UiPass *p = pass_of(b);
     UiItem *it = p ? item_new(p, UI_ITEM_IMAGE, NULL) : NULL;
-    if (it) it->texture = texture, it->w = size_ok(width), it->h = size_ok(height), p->n++;
+    if (it) it->texture = ui_tex_own(p->owner, texture), it->w = size_ok(width), it->h = size_ok(height), p->n++;
 }
 
 static void b_disabled(const MkwUiBuilder *b, int on) {
@@ -1214,6 +1218,7 @@ static void canvas_triangles(const MkwUiCanvas *c, const MkwDrawList *lists, int
             if (!m.idx_count || m.idx_count % 3 || m.idx_offset > l.n_idx || m.idx_count > l.n_idx - m.idx_offset ||
                 m.vtx_offset >= l.n_vtx)
                 continue;
+            if (m.texture && !ui_tex_own(p->owner, m.texture)) continue;   // another mod's texture, or none
             if (!(m.clip[0] > 0)) m.clip[0] = 0;   // NaN too
             if (!(m.clip[1] > 0)) m.clip[1] = 0;
             if (!(m.clip[2] < p->cw)) m.clip[2] = p->cw;

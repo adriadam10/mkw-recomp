@@ -123,12 +123,14 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         env.setdefault("ZIG_LOCAL_CACHE_DIR", str(work / "zig-local"))
     incs = [f"-I{i}" for i in INCLUDES]
     # the registry is C (compound literals, designated initialisers): its own object, with the C compiler
-    registry = work / "registry.o"
-    cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *incs, "-c", str(SHELL / "registry.c"),
-           "-o", str(registry)]  # fmt: skip
-    r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
-    assert r.returncode == 0, r.stdout + r.stderr
-    log = r.stderr
+    registry, log = [], ""
+    for name in ("registry", "registry_tex"):   # with whose each mod's texture is
+        registry.append(work / f"{name}.o")
+        cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *incs, "-c",
+               str(SHELL / f"{name}.c"), "-o", str(registry[-1])]  # fmt: skip
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
+        assert r.returncode == 0, r.stdout + r.stderr
+        log += r.stderr
     # a mod's catalogs (plugin/mod_text.c), C too: the fake mod's page in another language reads real files
     mod_text = work / "mod_text.o"
     cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *incs, "-c", str(RT / "plugin/mod_text.c"),
@@ -143,7 +145,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     srcs += [ROOT / "tests/ui/shell/t_ui_shell.cpp"]
     # -ffp-contract=off: no fused multiply-add, so the same bytes on every compiler and CPU.
     cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *incs,
-           *map(str, srcs), str(registry), str(mod_text), "-o", str(out)]  # fmt: skip
+           *map(str, srcs), *map(str, registry), str(mod_text), "-o", str(out)]  # fmt: skip
     r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=1200)
     assert r.returncode == 0, r.stdout + r.stderr
     log += r.stderr

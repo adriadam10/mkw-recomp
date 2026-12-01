@@ -106,18 +106,20 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         env.setdefault("ZIG_LOCAL_CACHE_DIR", str(work / "zig-local"))
     incs = [f"-I{i}" for i in INCLUDES]
     # the registry is C (compound literals, designated initialisers): its own object, with the C compiler
-    registry = work / "registry.o"
-    cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *incs, "-c", str(SHELL / "registry.c"),
-           "-o", str(registry)]  # fmt: skip
-    r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
-    assert r.returncode == 0, r.stdout + r.stderr
-    log = r.stderr
+    registry, log = [], ""
+    for name in ("registry", "registry_tex"):   # with whose each mod's texture is
+        registry.append(work / f"{name}.o")
+        cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *incs, "-c",
+               str(SHELL / f"{name}.c"), "-o", str(registry[-1])]  # fmt: skip
+        r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
+        assert r.returncode == 0, r.stdout + r.stderr
+        log += r.stderr
     srcs = [IMGUI / f for f in ("imgui.cpp", "imgui_draw.cpp", "imgui_tables.cpp", "imgui_widgets.cpp")]
     srcs += [HARNESS / "raster.cpp", HARNESS / "golden.cpp", *sorted(KIT.glob("*.cpp")), *SOURCES]
     srcs += [ROOT / "tests/ui/overlay/t_ui_overlay.cpp"]
     # -ffp-contract=off: no fused multiply-add, so the same bytes on every compiler and CPU.
     cmd = [*cxx, "-std=c++17", "-O1", "-ffp-contract=off", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *incs,
-           *map(str, srcs), str(registry), "-o", str(out)]  # fmt: skip
+           *map(str, srcs), *map(str, registry), "-o", str(out)]  # fmt: skip
     r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=1200)
     assert r.returncode == 0, r.stdout + r.stderr
     log += r.stderr

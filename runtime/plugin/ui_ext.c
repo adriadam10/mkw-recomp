@@ -19,6 +19,7 @@
 #include "players.h"
 #include "plugin.h"
 #include "registry.h"
+#include "registry_tex.h"
 #include "ui_ext.h"
 #include "platform/platform.h"
 
@@ -277,20 +278,20 @@ static int api_setting_set(void *ctx, const char *key, const char *value) {
 
 static const char *api_i18n(void *ctx, const char *key) { return owner_of(ctx) ? ui_reg_i18n(key) : NULL; }
 
+// The textures are the owner's alone (ui/shell/registry_tex.h): another mod's handle is refused, and they go with its UI.
 static uint32_t api_texture_create(void *ctx, int w, int h, const uint8_t *rgba, int row_bytes, int flags) {
-    const UiTextures *t = ui_reg_textures();
     Owner *o = owner_of(ctx);
-    return o && o->live && t->create ? t->create(w, h, rgba, row_bytes, flags) : 0;
+    return o && o->live ? ui_tex_create(o->id, w, h, rgba, row_bytes, flags) : 0;
 }
 
 static int api_texture_update(void *ctx, uint32_t texture, const uint8_t *rgba, int row_bytes) {
-    const UiTextures *t = ui_reg_textures();
-    return owner_of(ctx) && t->update ? t->update(texture, rgba, row_bytes) : 0;
+    Owner *o = owner_of(ctx);
+    return o ? ui_tex_update(o->id, texture, rgba, row_bytes) : 0;
 }
 
 static void api_texture_destroy(void *ctx, uint32_t texture) {
-    const UiTextures *t = ui_reg_textures();
-    if (owner_of(ctx) && t->destroy) t->destroy(texture);
+    Owner *o = owner_of(ctx);
+    if (o) ui_tex_destroy(o->id, texture);
 }
 
 static void api_on_fault(void *ctx, void (*cb)(void *user), void *user) {

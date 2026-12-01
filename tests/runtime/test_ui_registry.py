@@ -36,8 +36,8 @@ WINDOWS = (
 
 ROOT = Path(__file__).resolve().parents[2]
 RT = ROOT / "runtime"
-SOURCES = [ROOT / "tests/runtime/t_ui_registry.c", RT / "ui/shell/registry.c", RT / "plugin/ui_ext.c",
-           RT / "plugin/mod_text.c"]  # fmt: skip
+SOURCES = [ROOT / "tests/runtime/t_ui_registry.c", RT / "ui/shell/registry.c", RT / "ui/shell/registry_tex.c",
+           RT / "plugin/ui_ext.c", RT / "plugin/mod_text.c"]  # fmt: skip
 INCLUDES = [RT, RT / "plugin", RT / "ui/shell", RT / "core/base", RT / "platform"]
 if os.name == "nt":
     GUARD, GUARD_LIBS = [RT / "platform/win32_mem.c", RT / "platform/win32_jmp.c"], ["-lpsapi", "-lbcrypt", "-lpdh"]
@@ -86,7 +86,8 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, bool]:
         exe, log = build(cc, work, False)
     assert exe, log
     # Our own files build warning-free (the platform file is the runtime build's to keep so).
-    mine = ("t_ui_registry.c", "registry.c", "ui_ext.c", "mod_text.c", "registry.h", "mkw_ui.h", "ui_ext.h", "mod_text.h")
+    mine = ("t_ui_registry.c", "registry.c", "registry_tex.c", "ui_ext.c", "mod_text.c", "registry.h", "registry_tex.h",
+            "mkw_ui.h", "ui_ext.h", "mod_text.h")
     ours = [ln for ln in log.splitlines() if "warning:" in ln and any(m in ln for m in mine)]
     assert not ours, "\n".join(ours)
     return exe, real
