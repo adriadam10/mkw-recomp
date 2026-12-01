@@ -49,6 +49,45 @@ static volatile int32_t last_device;           // INPUT_DEVICE_* the player used
 static SDL_JoystickID sensor_pad[8]; // by player: the gamepad whose sensors the motion thread set up, 0 none
 static int sensor_ok[8];             // ... and it has both sensors, enabled
 static int motion_thread;            // 0 not started, 1 running, -1 off (MKW_MOTION=0, no SDL)
+static volatile int32_t started;     // start() ran, whatever state it left: what a poll checks without `lock`
+static volatile int32_t pad_layout_reset;   // player 1 has another gamepad: pad_layout_get picks again (any thread)
+
+// Game-side state (the binding tables, the layout in effect, the hacks' latches, each poll's own memory) has a lock of
+// its own, taken after `lock` where a caller holds both. The game's polls take this one and the snapshot's, not `lock`:
+// that one is held across SDL's calls (the pads' thread below, the motion and battery threads), and SDL's joystick
+// lock is held for hundreds of ms while a gamepad arrives or leaves.
+static PlatMutex glock = PLAT_MUTEX_INIT;
+
+// What the pads' thread publishes of each player's gamepad (snap_lock): all a poll reads of it.
+typedef struct {
+    uint8_t on;               // a connected gamepad plays this slot
+    uint8_t wheel;            // ... a racing wheel: polled on the caller's thread as before (wheel.c counts the game's polls)
+    uint8_t rumble, east_a;   // it has motors; its east face button is labelled A
+    uint8_t guide, touch;     // its Guide and touchpad buttons
+    uint8_t pd[PAD_COUNT];    // gamepad_physical
+    int16_t ax[4];            // SDL's left x, y and right x, y
+    float dz[2];              // dead_zone_for: left, right
+} PadSnap;
+static volatile int32_t pads_thread;   // 1 once the pads' thread runs
+static void snap_publish_locked(uint64_t want);
+static void pads_main(void *arg);
+
+// MKW_INPUT_THREAD (default 1; 0 as before; "ab"): the gamepads are read by a thread of their own and the game's polls
+// take its last sample, asking for a fresh one and waiting for it SNAP_WAIT_MS at most. Why: the poll ran SDL on the
+// game's thread, and when a gamepad connects or goes to sleep SDL's joystick lock is held for the whole enumeration
+// (SDL_UpdateJoysticks runs every driver's Detect under it: DirectInput and XInput listed again at once and 300 ms and
+// 2 s after each WM_DEVICECHANGE, SDL 3.4.18). Measured with MKW_INPUT_STALL_LOG, 4 XInput pads going to sleep one
+// by one (w4p, 01/12/2026): the game's poll waited 198, 284 and 334 ms for this file's lock (the motion thread held it
+// inside SDL_UpdateGamepads, 250 times a second) and once 320 ms in its own SDL_UpdateGamepads; frames of 226 to 740 ms,
+// three or four per gamepad. With the thread a stalled SDL costs the game one wait of SNAP_WAIT_MS and the sample it
+// already had until SDL answers. A racing wheel's slot is still read on the caller's thread.
+static int thread_mode(void) {
+    static int mode = -1;
+    if (mode < 0) mode = rt_knob("INPUT_THREAD", "1");
+    return mode;
+}
+
+static int thread_on(void) { return pads_thread && RT_KNOB_ON(thread_mode()); }
 
 // SDL buttons of the gamepad inputs (input_map.h PAD_*), by position; PAD_ZL and PAD_ZR are the triggers (axes).
 static const SDL_GamepadButton pad_sdl[PAD_COUNT] = {
@@ -339,7 +378,7 @@ static void pad_adopt(void) {
                                             : lb == SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE ? PAD_LABEL_TRIANGLE
                                                                                       : PAD_LABEL_NONE);
     }
-    pad_layout = -1;
+    plat_xchg32(&pad_layout_reset, 1);   // the layout is the game side's (glock): its next poll picks again
     uint16_t rv, rp;
     raw_ids(SDL_GetGamepadID(pad), &rv, &rp);
     rt_log("input: gamepad \"%s\" %04x:%04x%s (%s, %s, east button %s)", SDL_GetGamepadName(pad), rv, rp,
@@ -391,7 +430,10 @@ int input_pad_swap(int a, int b) {
     if (a == b || a < 0 || b < 0 || a >= INPUT_MAX_PLAYERS || b >= INPUT_MAX_PLAYERS) return 0;
     plat_mutex_lock(&lock);
     int ok = state == 1 && a >= pad_first() && b >= pad_first() && (*pad_slot(a) || *pad_slot(b));
-    if (ok) pads_trade(a, b);
+    if (ok) {
+        pads_trade(a, b);
+        if (pads_thread) snap_publish_locked(0);   // the next poll reads the players as they are now, not a sample from before
+    }
     plat_mutex_unlock(&lock);
     return ok;
 }
@@ -415,14 +457,18 @@ static void pad_p2_follow(void) {
     }
 }
 
-// Under lock: the layout of the open gamepad, picked again when a setting or the gamepad changed; logs each change.
-static int pad_layout_get(void) {
+// glock held: the layout of player 1's gamepad (east_a: its east button is labelled A), picked again when a setting
+// or the gamepad changed; logs each change. east_a is compared too: the sample a poll holds can still be the gamepad
+// before when it finds the reset.
+static int pad_layout_get(int east_a) {
+    static int east_seen = -1;
     unsigned ver = cfg_version();
-    if (pad_layout >= 0 && ver == pad_layout_seen) return pad_layout;
-    pad_layout_seen = ver;
+    if (plat_xchg32(&pad_layout_reset, 0)) pad_layout = -1;
+    if (pad_layout >= 0 && ver == pad_layout_seen && east_a == east_seen) return pad_layout;
+    pad_layout_seen = ver, east_seen = east_a;
     int was = pad_layout;
     const char *set = cfg_value("MKW_PAD_LAYOUT");
-    pad_layout = input_pad_layout_pick(set, pad_east_a);
+    pad_layout = input_pad_layout_pick(set, east_a);
     if (pad_layout != was)
         rt_log("input: gamepad layout %s (pad_layout = %s)", pad_layout == PAD_LAYOUT_XBOX ? "xbox" : "nintendo", set);
     plat_xchg32(&pad_layout_shown, pad_layout);
@@ -471,7 +517,9 @@ static void attach_virtual_pads(void) {
 }
 
 static void start(void) {
+    plat_mutex_lock(&glock);
     binds_refresh();
+    plat_mutex_unlock(&glock);
     const char *e = cfg_get("MKW_INPUT");
     if (e && !strcmp(e, "none")) { state = -1; rt_log("input: disabled (MKW_INPUT=none)"); return; }
     input_wheel_hint();
@@ -488,6 +536,11 @@ static void start(void) {
         switch2_start();   // Switch 2 controllers over Bluetooth, as virtual gamepads (MKW_SWITCH2)
         renhdrum_start();  // HD Rumble and DualSense haptics for player 1's gamepad (MKW_RENHDRUM), before it is opened
         scan_pads();
+        if (thread_mode()) {   // MKW_INPUT_THREAD: the first sample here, before any poll asks for one
+            if (!plat_thread_spawn(pads_main, NULL, "pads", 0)) rt_fatal("input: cannot start the pads' thread");
+            plat_xchg32(&pads_thread, 1);
+            snap_publish_locked(0);
+        }
         input_power_start();   // its own thread: the low battery notice
         wheel_ffb_start();     // its own thread: a racing wheel's force feedback, idle without one
         if (!pad) rt_log("input: no gamepad (keyboard only until one is connected)");
@@ -507,13 +560,11 @@ static void pick(int32_t *x, int32_t *y, int32_t kx, int32_t ky) {
     if (b > a) { *x = kx; *y = ky; }
 }
 
-// MKW_INPUT_STALL_LOG=1 (diagnosis): a line for every step of the game's input poll that took over 3 ms, up to 400 of
-// them: the wait for this file's lock, the once-a-second scan (SDL_GetGamepads, opens and closes) and
-// SDL_UpdateGamepads. Why: the whole game hitches when a gamepad connects or goes to sleep (4 XInput pads, Windows,
-// 01/12/2026). The poll runs on the game's thread, and SDL_UpdateGamepads is SDL_UpdateJoysticks: under SDL's joystick
-// lock it runs every driver's Detect, which after a WM_DEVICECHANGE enumerates DirectInput and XInput again, at once
-// and 300 ms and 2 s later (SDL 3.4.18 SDL_windowsjoystick.c); the window thread's event pump does the same under the
-// same lock. This says which step the time is in before anything is moved off the thread.
+// MKW_INPUT_STALL_LOG=1 (diagnosis): a line for every step of reading the gamepads that took over 3 ms, up to 400 of
+// them: a poll's wait for one of this file's locks, the once-a-second scan (SDL_GetGamepads, opens and closes) and
+// SDL_UpdateGamepads, on whichever thread runs them (the pads' thread, or the poll's own with MKW_INPUT_THREAD=0 and
+// for a racing wheel). It found what MKW_INPUT_THREAD is for; with the thread on, the lines that are left say how
+// long SDL kept the pads' thread, not the game.
 static int stall_log(void) {
     static int on = -1;
     if (on < 0) on = rt_knob("INPUT_STALL_LOG", "0") > 0;
@@ -521,10 +572,10 @@ static int stall_log(void) {
 }
 
 static void stall_note(const char *what, uint64_t t0) {
-    static int32_t n;
+    static volatile int32_t n;
     uint64_t ns = plat_now_ns() - t0;
     if (ns < 3000000ull || n >= 400) return;
-    n++;
+    plat_inc32(&n);
     rt_log("input: stall: %s took %.1f ms (at %llu ms)", what, ns / 1e6, (unsigned long long)(t0 / 1000000u));
 }
 
@@ -542,11 +593,20 @@ static void pads_update(void) {
     if (diag) stall_note("SDL_UpdateGamepads (SDL's joystick lock, its drivers' Detect)", t1);
 }
 
-// The game's poll takes this file's lock: with the diagnosis on, how long it waited for it.
-static void poll_lock(void) {
+// A poll takes one of this file's locks: with the diagnosis on, how long it waited for it.
+static void lock_timed(PlatMutex *m, const char *what) {
     uint64_t t0 = stall_log() ? plat_now_ns() : 0;
+    plat_mutex_lock(m);
+    if (t0) stall_note(what, t0);
+}
+
+// The gamepads start at the first call that needs them. Without `lock` once they have: a poll does not wait for it.
+static void ensure_started(void) {
+    if (__atomic_load_n(&started, __ATOMIC_ACQUIRE)) return;
     plat_mutex_lock(&lock);
-    if (t0) stall_note("the wait for input.c's lock", t0);
+    if (!state) start();
+    __atomic_store_n(&started, 1, __ATOMIC_RELEASE);
+    plat_mutex_unlock(&lock);
 }
 
 // A gamepad arrived or left: open the new ones, close the gone, as the periodic rescan does. The start screen calls
@@ -554,7 +614,10 @@ static void poll_lock(void) {
 // the gamepads are running, so hotplug alone never starts the input, its power thread and the Switch 2 handling.
 void input_hotplug(void) {
     plat_mutex_lock(&lock);
-    if (state == 1) scan_pads();
+    if (state == 1) {
+        scan_pads();
+        if (pads_thread) snap_publish_locked(0);
+    }
     plat_mutex_unlock(&lock);
 }
 
@@ -592,6 +655,127 @@ int input_wheel_locked(void (*fn)(SDL_Gamepad *g, int player, void *ctx), void *
     return done;
 }
 
+// ---- the pads' thread (MKW_INPUT_THREAD, above)
+// It does what a poll did on the game's thread: the scan once a second, SDL_UpdateGamepads and the read of every open
+// gamepad, under `lock`, and publishes the result. A poll asks for a sample and waits for it, so it still gets the
+// state as of its own call; polls within SNAP_REUSE_NS of a sample share it (the game reads its players one after the
+// other). When the thread does not answer in SNAP_WAIT_MS, SDL is listing devices: the poll takes the last sample, and
+// nobody waits again until the thread publishes, so the game runs on with the buttons as they were held for as long as
+// SDL takes. Rumble goes the other way: the newest request per player, sent by the thread (SDL_RumbleGamepad is an
+// XInputSetState on the caller's thread).
+enum { SNAP_WAIT_MS = 4 };
+#define SNAP_REUSE_NS 500000ull
+typedef struct { uint16_t low, high; uint32_t ms; uint8_t pending; } RumbleReq;   // pending: 1, or 2 with the triggers
+static PlatMutex snap_lock = PLAT_MUTEX_INIT;   // a leaf: nothing is called under it but the clock
+static PlatCond snap_req = PLAT_COND_INIT, snap_done = PLAT_COND_INIT;
+static PadSnap snap[INPUT_MAX_PLAYERS];
+static RumbleReq rumble_q[INPUT_MAX_PLAYERS];
+static int rumble_waiting;
+static uint64_t snap_want, snap_have;   // samples asked for and published
+static uint64_t snap_at;                // when the last one was published (ns)
+static uint64_t snap_late_at;           // since when the thread has not answered in time (ns); 0: it answers
+
+// Under lock, state 1: every open gamepad as a poll reads it.
+static void snap_collect(PadSnap out[INPUT_MAX_PLAYERS]) {
+    memset(out, 0, sizeof(PadSnap) * INPUT_MAX_PLAYERS);
+    for (int p = 0; p < INPUT_MAX_PLAYERS; p++) {
+        SDL_Gamepad *g = p ? extra[p] : pad;
+        if (!g || !SDL_GamepadConnected(g)) continue;
+        PadSnap *s = &out[p];
+        s->on = 1;
+        s->wheel = (uint8_t)(wheel_is(g) != 0);
+        s->rumble = (uint8_t)((p ? extra_rumble[p] : pad_rumble) != 0);
+        s->east_a = (uint8_t)((p ? extra_east_a[p] : pad_east_a) != 0);
+        gamepad_physical(g, s->pd);
+        s->guide = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_GUIDE);
+        s->touch = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_TOUCHPAD);
+        s->ax[0] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), s->ax[1] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY);
+        s->ax[2] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTX), s->ax[3] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHTY);
+        s->dz[0] = dead_zone_for(g, 0), s->dz[1] = dead_zone_for(g, 1);
+    }
+}
+
+// Under lock, state 1: the sample published (it answers the polls that asked up to `want`), then the rumble they queued.
+static void snap_publish_locked(uint64_t want) {
+    static PadSnap out[INPUT_MAX_PLAYERS];   // `lock`
+    static volatile int32_t n_late;
+    RumbleReq rq[INPUT_MAX_PLAYERS];
+    snap_collect(out);
+    plat_mutex_lock(&snap_lock);
+    memcpy(rq, rumble_q, sizeof rq);
+    memset(rumble_q, 0, sizeof rumble_q);
+    rumble_waiting = 0;
+    memcpy(snap, out, sizeof snap);
+    if (want > snap_have) snap_have = want;
+    uint64_t now = plat_now_ns(), late = snap_late_at;
+    snap_at = now, snap_late_at = 0;
+    plat_cond_broadcast(&snap_done);
+    plat_mutex_unlock(&snap_lock);
+    if (late && plat_inc32(&n_late) <= 64)
+        rt_log("input: the gamepads were not read for %.0f ms (SDL was listing devices, or the pads' thread did not run): "
+               "the game went on with the sample it had", (now - late) / 1e6);
+    for (int p = 0; p < INPUT_MAX_PLAYERS; p++) {
+        SDL_Gamepad *g = p ? extra[p] : pad;
+        if (!rq[p].pending || !g || !out[p].on || !out[p].rumble) continue;
+        SDL_RumbleGamepad(g, rq[p].low, rq[p].high, rq[p].ms);
+        if (rq[p].pending == 2) SDL_RumbleGamepadTriggers(g, rq[p].high, rq[p].high, rq[p].ms);   // unsupported pads return false: ignored
+    }
+}
+
+static void pads_main(void *arg) {
+    (void)arg;
+    plat_thread_priority(PLAT_PRIO_HIGHEST);   // microseconds of work per frame, and the game's thread waits for them
+    for (;;) {
+        plat_mutex_lock(&snap_lock);
+        while (snap_have >= snap_want && !rumble_waiting) plat_cond_wait_ms(&snap_req, &snap_lock, 1000);
+        uint64_t want = snap_want;
+        plat_mutex_unlock(&snap_lock);
+        plat_mutex_lock(&lock);
+        pads_update();   // where a gamepad arriving or leaving is paid for
+        snap_publish_locked(want);
+        plat_mutex_unlock(&lock);
+    }
+}
+
+// snap_lock held: the sample is the thread's last when that is under SNAP_REUSE_NS old, else a new one, waited for
+// SNAP_WAIT_MS at most and not at all while the thread is known to be held.
+static void snap_fresh_locked(void) {
+    uint64_t t0 = plat_now_ns();
+    if (t0 - snap_at < SNAP_REUSE_NS) return;
+    uint64_t want = ++snap_want;
+    plat_cond_signal(&snap_req);
+    while (!snap_late_at && snap_have < want) {
+        plat_cond_wait_ms(&snap_done, &snap_lock, SNAP_WAIT_MS);
+        if (snap_have < want && !snap_late_at && plat_now_ns() - t0 >= SNAP_WAIT_MS * 1000000ull) {
+            snap_late_at = t0;
+            plat_cond_broadcast(&snap_done);   // the other polls waiting go on too
+        }
+    }
+}
+
+// The start of a poll of player p's gamepad (state 1). 0: *s is its sample, no lock held. 1: the caller reads the
+// gamepad from SDL itself, as before, and holds `lock` until it is done: MKW_INPUT_THREAD=0, or a racing wheel's slot
+// (wheel.c keeps the memory of the game's own polls: the pulsed accelerator counts them).
+static int slot_begin(int p, PadSnap *s) {
+    memset(s, 0, sizeof *s);
+    if (thread_on()) {
+        plat_mutex_lock(&snap_lock);
+        snap_fresh_locked();
+        *s = snap[p];
+        plat_mutex_unlock(&snap_lock);
+        if (!s->on || !s->wheel) return 0;
+    }
+    lock_timed(&lock, "a poll's wait for input.c's lock");
+    return 1;
+}
+
+// glock held: a sampled gamepad's buttons (Switch bits after the layout and the MKW_BIND_* lines) and sticks.
+static void snap_read(const PadSnap *s, int layout, uint64_t *b, int32_t sl[2], int32_t sr[2]) {
+    *b |= input_map_pad_buttons(s->pd, layout);
+    stick(s->ax[0], s->ax[1], s->dz[0], sl);
+    stick(s->ax[2], s->ax[3], s->dz[1], sr);
+}
+
 // Under lock, state 1: player 1's gamepad inputs by position; 0 without a connected gamepad.
 static int pad_physical(uint8_t pd[PAD_COUNT]) {
     pads_update();
@@ -600,11 +784,29 @@ static int pad_physical(uint8_t pd[PAD_COUNT]) {
     return 1;
 }
 
-// Under lock, state 1: player 1's gamepad buttons and sticks; 0 without a connected gamepad.
+// Under lock and glock, state 1: player 1's gamepad buttons and sticks; 0 without a connected gamepad.
 static int pad_read(uint64_t *b, int32_t sl[2], int32_t sr[2]) {
     pads_update();
     if (!pad || !SDL_GamepadConnected(pad)) return 0;
-    gamepad_read(pad, 0, pad_layout_get(), b, sl, sr);
+    gamepad_read(pad, 0, pad_layout_get(pad_east_a), b, sl, sr);
+    return 1;
+}
+
+// glock held, state 1, after slot_begin(0, s) gave `direct`: player 1's gamepad buttons and sticks and its Guide and
+// touchpad buttons (NULL: not asked); 0 without a connected gamepad.
+static int pad0_read(int direct, const PadSnap *s, uint64_t *b, int32_t sl[2], int32_t sr[2], int *guide, int *touch) {
+    if (guide) *guide = 0;
+    if (touch) *touch = 0;
+    if (direct) {
+        if (!pad_read(b, sl, sr)) return 0;
+        if (guide) *guide = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_GUIDE);
+        if (touch) *touch = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_TOUCHPAD);
+        return 1;
+    }
+    if (!s->on) return 0;
+    snap_read(s, pad_layout_get(s->east_a), b, sl, sr);
+    if (guide) *guide = s->guide;
+    if (touch) *touch = s->touch;
     return 1;
 }
 
@@ -634,16 +836,24 @@ static void hack_gate(uint64_t *b) {
 // read here, so its pair can start the game again. The pad alone then: the keyboard has its F keys.
 int input_pad_hack(int which) {
     if ((unsigned)which >= 3) return 0;
-    plat_mutex_lock(&lock);
-    if (state == 1 && plat_now_ns() - hack_seen_ns > 100000000ull) {
-        uint64_t b = 0;
-        int32_t sl[2], sr[2];
-        if (pad_read(&b, sl, sr)) hack_gate(&b);
-        else plat_xchg32(&hack_keys, 0), hack_seen_ns = plat_now_ns();
+    int run = __atomic_load_n(&started, __ATOMIC_ACQUIRE) && state == 1;
+    plat_mutex_lock(&glock);
+    int stale = run && plat_now_ns() - hack_seen_ns > 100000000ull;
+    plat_mutex_unlock(&glock);
+    if (stale) {   // the sample (or `lock`) first, then glock: a poll's order
+        PadSnap s;
+        int direct = slot_begin(0, &s);
+        plat_mutex_lock(&glock);
+        if (plat_now_ns() - hack_seen_ns > 100000000ull) {
+            uint64_t b = 0;
+            int32_t sl[2], sr[2];
+            if (pad0_read(direct, &s, &b, sl, sr, NULL, NULL)) hack_gate(&b);
+            else plat_xchg32(&hack_keys, 0), hack_seen_ns = plat_now_ns();
+        }
+        plat_mutex_unlock(&glock);
+        if (direct) plat_mutex_unlock(&lock);
     }
-    int down = (hack_keys >> which) & 1;
-    plat_mutex_unlock(&lock);
-    return down;
+    return (hack_keys >> which) & 1;
 }
 
 static volatile int32_t g_plugin;   // a plugin's overlay has the input (input_plugin below): 0, 1 on, 2 waiting for the release
@@ -651,14 +861,16 @@ static volatile int32_t g_plugin;   // a plugin's overlay has the input (input_p
 static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry) {
     uint64_t b = 0;
     int32_t sl[2] = {0, 0}, sr[2] = {0, 0};
-    poll_lock();
-    if (!state) start();
+    ensure_started();
+    PadSnap s0;
+    int direct = state == 1 ? slot_begin(0, &s0) : 0, guide = 0, touch = 0;
+    lock_timed(&glock, "a poll's wait for the game-side lock");
     if (state > 0) {
         binds_refresh();
         uint64_t pb = 0;
         int32_t pl[2] = {0, 0}, pr[2] = {0, 0};
         if (state == 1) {
-            pad_read(&pb, pl, pr);
+            pad0_read(direct, &s0, &pb, pl, pr, &guide, &touch);
             uint64_t pg = pb;   // the pad's buttons less a hack pair (input_hack_gate); pb stays whole for the icons below
             hack_gate(&pg);
             b = pg,sl[0] = pl[0], sl[1] = pl[1], sr[0] = pr[0], sr[1] = pr[1];
@@ -703,15 +915,13 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
     // The menu shortcut (gamepad or keys) opens or closes the menu and never reaches the game
     static int combo_held;
     int32_t st[4] = {sl[0], sl[1], sr[0], sr[1]};
-    int guide = state == 1 && pad && SDL_GamepadConnected(pad) && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_GUIDE);
     // A plugin's filter first (MkwPluginApi.input_filter): what it takes reaches neither the shortcut below nor the game
     plugins_input_filter(0, &b, st, &guide);
     int toggle = input_menu_gate(&combo_held, menu_is_open(), &b, st, guide);
     // A press of the touchpad (DualShock 4, DualSense) opens or closes the menu too, whatever MKW_MENU_SHORTCUT says:
     // the game has no touchpad (MKW-THWOMP caa4e748, MIT). MKW_MENU_TOUCHPAD=0 turns it off (discussion #1039)
     static int touch_held;
-    int touch = state == 1 && cfg_bool("MKW_MENU_TOUCHPAD") && pad && SDL_GamepadConnected(pad) &&
-                SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_TOUCHPAD);
+    if (!cfg_bool("MKW_MENU_TOUCHPAD")) touch = 0;
     if (touch && !touch_held) toggle = 1;
     touch_held = touch;
     static int overlay_held;   // L3+R3 step the performance overlay (F10)
@@ -720,7 +930,8 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
     // after it closes toggles nothing); F1 on the keyboard still opens the menu
     if (g_plugin == 1) toggle = overlay = 0;
     sl[0] = st[0], sl[1] = st[1], sr[0] = st[2], sr[1] = st[3];
-    plat_mutex_unlock(&lock);
+    plat_mutex_unlock(&glock);
+    if (direct) plat_mutex_unlock(&lock);
     if (toggle) menu_toggle();
     if (overlay) menu_perf_cycle();
     stick_bits(&b, sl[0], sl[1], B_SL_LEFT);
@@ -805,21 +1016,39 @@ void input_poll(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_
 void input_poll_ui(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry) {
     poll_merged(buttons, lx, ly, rx, ry);
     const char *p2_cfg = cfg_get("MKW_PAD_P2");
-    if (p2_cfg && atoi(p2_cfg) > 0 && extra[1] && SDL_GamepadConnected(extra[1])) {
-        uint64_t b2 = 0;
-        int32_t sl2[2] = {0, 0}, sr2[2] = {0, 0};
-        gamepad_read(extra[1], -1, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), extra_east_a[1]), &b2, sl2, sr2);
-        *buttons |= b2;
-        pick(lx, ly, sl2[0], sl2[1]);
-        pick(rx, ry, sr2[0], sr2[1]);
+    if (!p2_cfg || atoi(p2_cfg) <= 0 || state != 1) return;
+    uint64_t b2 = 0;
+    int32_t sl2[2] = {0, 0}, sr2[2] = {0, 0};
+    PadSnap s;
+    int direct = slot_begin(1, &s);
+    plat_mutex_lock(&glock);
+    if (direct) {
+        if (extra[1] && SDL_GamepadConnected(extra[1]))
+            gamepad_read(extra[1], -1, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), extra_east_a[1]), &b2, sl2, sr2);
+    } else if (s.on) {
+        snap_read(&s, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), s.east_a), &b2, sl2, sr2);
     }
+    plat_mutex_unlock(&glock);
+    if (direct) plat_mutex_unlock(&lock);
+    *buttons |= b2;
+    pick(lx, ly, sl2[0], sl2[1]);
+    pick(rx, ry, sr2[0], sr2[1]);
 }
 
 uint32_t input_player_mask(void) {
     uint32_t m = 1;
+    ensure_started();
+    if (state != 1) return m;
+    if (thread_on()) {
+        plat_mutex_lock(&snap_lock);
+        snap_fresh_locked();
+        for (int p = 1; p < INPUT_MAX_PLAYERS; p++)
+            if (snap[p].on) m |= 1u << p;
+        plat_mutex_unlock(&snap_lock);
+        return m;
+    }
     plat_mutex_lock(&lock);
-    if (!state) start();
-    for (int p = 1; state == 1 && p < INPUT_MAX_PLAYERS; p++)
+    for (int p = 1; p < INPUT_MAX_PLAYERS; p++)
         if (extra[p] && SDL_GamepadConnected(extra[p])) m |= 1u << p;
     plat_mutex_unlock(&lock);
     return m;
@@ -831,16 +1060,23 @@ void input_poll_player(int player, uint64_t *buttons, int32_t *lx, int32_t *ly, 
     if (player <= 0) { input_poll(buttons, lx, ly, rx, ry); return; }
     uint64_t b = 0;
     int32_t sl[2] = {0, 0}, sr[2] = {0, 0};
-    poll_lock();
-    if (!state) start();
+    ensure_started();
     if (state == 1 && player < INPUT_MAX_PLAYERS) {
+        PadSnap s;
+        int direct = slot_begin(player, &s);
+        lock_timed(&glock, "a poll's wait for the game-side lock");
         binds_refresh();
-        pads_update();
-        SDL_Gamepad *g = extra[player];
-        if (g && SDL_GamepadConnected(g))
-            gamepad_read(g, player, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), extra_east_a[player]), &b, sl, sr);
+        if (direct) {
+            pads_update();
+            SDL_Gamepad *g = extra[player];
+            if (g && SDL_GamepadConnected(g))
+                gamepad_read(g, player, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), extra_east_a[player]), &b, sl, sr);
+        } else if (s.on) {
+            snap_read(&s, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), s.east_a), &b, sl, sr);
+        }
+        plat_mutex_unlock(&glock);
+        if (direct) plat_mutex_unlock(&lock);
     }
-    plat_mutex_unlock(&lock);
     script_apply(&b, sl, sr, player);
     int32_t st[4] = {sl[0], sl[1], sr[0], sr[1]};
     plugins_input_filter(player, &b, st, NULL);
@@ -854,11 +1090,14 @@ void input_poll_player(int player, uint64_t *buttons, int32_t *lx, int32_t *ly, 
 int input_pad_read(uint64_t *buttons, int32_t *lx, int32_t *ly) {
     uint64_t b = 0;
     int32_t sl[2] = {0, 0}, sr[2] = {0, 0};
-    plat_mutex_lock(&lock);
-    if (!state) start();
+    ensure_started();
+    PadSnap s;
+    int direct = state == 1 ? slot_begin(0, &s) : 0;
+    plat_mutex_lock(&glock);
     if (state > 0) binds_refresh();
-    int ok = state == 1 && pad_read(&b, sl, sr);
-    plat_mutex_unlock(&lock);
+    int ok = state == 1 && pad0_read(direct, &s, &b, sl, sr, NULL, NULL);
+    plat_mutex_unlock(&glock);
+    if (direct) plat_mutex_unlock(&lock);
     *buttons = b;
     *lx = sl[0];
     *ly = sl[1];
@@ -870,12 +1109,15 @@ int input_pad_read(uint64_t *buttons, int32_t *lx, int32_t *ly) {
 int input_pad_state(uint64_t *buttons, int32_t sticks[4], int *guide) {
     uint64_t b = 0;
     int32_t sl[2] = {0, 0}, sr[2] = {0, 0};
-    plat_mutex_lock(&lock);
-    if (!state) start();
+    ensure_started();
+    PadSnap s;
+    int direct = state == 1 ? slot_begin(0, &s) : 0;
+    plat_mutex_lock(&glock);
     if (state > 0) binds_refresh();
-    int ok = state == 1 && pad_read(&b, sl, sr);
-    *guide = ok && pad && SDL_GamepadConnected(pad) && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_GUIDE);
-    plat_mutex_unlock(&lock);
+    *guide = 0;
+    int ok = state == 1 && pad0_read(direct, &s, &b, sl, sr, guide, NULL);
+    plat_mutex_unlock(&glock);
+    if (direct) plat_mutex_unlock(&lock);
     *buttons = b;
     sticks[0] = sl[0], sticks[1] = sl[1], sticks[2] = sr[0], sticks[3] = sr[1];
     return ok;
@@ -908,11 +1150,11 @@ int input_pad_label(int pad_id) {
 }
 
 void input_map_snapshot(InputMap *m) {
-    plat_mutex_lock(&lock);
-    if (!state) start();
+    ensure_started();
+    plat_mutex_lock(&glock);
     if (state > 0) binds_refresh();
     *m = input_map;
-    plat_mutex_unlock(&lock);
+    plat_mutex_unlock(&glock);
 }
 
 int input_capture(int reset, int *id) {
@@ -922,10 +1164,16 @@ int input_capture(int reset, int *id) {
     int fg = ikb_foreground();
     for (int i = 1; i < KEY_COUNT; i++) k[i] = fg && ikb_down(i);
     int esc = fg && ikb_escape();
-    plat_mutex_lock(&lock);
-    if (!state) start();
-    if (state == 1) pad_physical(p);
-    plat_mutex_unlock(&lock);
+    ensure_started();
+    if (state == 1) {
+        PadSnap s;
+        if (slot_begin(0, &s)) {
+            pad_physical(p);
+            plat_mutex_unlock(&lock);
+        } else if (s.on) {
+            memcpy(p, s.pd, sizeof p);
+        }
+    }
     int got = INPUT_CAPTURE_NONE;
     if (!reset) {
         if (esc && !prev_esc) got = INPUT_CAPTURE_CANCEL;
@@ -941,6 +1189,7 @@ int input_capture(int reset, int *id) {
 }
 
 int input_gamepads_running(void) {
+    if (__atomic_load_n(&started, __ATOMIC_ACQUIRE)) return state == 1;   // the menu's page asks every frame it is open
     plat_mutex_lock(&lock);
     int on = state == 1;
     plat_mutex_unlock(&lock);
@@ -986,6 +1235,19 @@ int input_rumble(int player, uint16_t low, uint16_t high, uint32_t ms) {
     static int triggers = -1;
     static unsigned seen;
     if (triggers < 0 || seen != cfg_version()) seen = cfg_version(), triggers = input_rumble_triggers_enabled();
+    if (thread_on()) {   // the pads' thread sends it: SDL is not called here (the game's thread asks, every 50 ms a player)
+        int p = player <= 0 ? 0 : player;
+        if (p >= INPUT_MAX_PLAYERS || wheel_owns_rumble(p)) return 0;   // the wheel's force feedback plays it (wheel_vibration)
+        plat_mutex_lock(&snap_lock);
+        ok = snap[p].on && snap[p].rumble;
+        if (ok) {
+            rumble_q[p] = (RumbleReq){low, high, ms, (uint8_t)(triggers ? 2 : 1)};
+            rumble_waiting = 1;
+            plat_cond_signal(&snap_req);
+        }
+        plat_mutex_unlock(&snap_lock);
+        return ok;
+    }
     plat_mutex_lock(&lock);
     SDL_Gamepad *g = player <= 0 ? pad : player < INPUT_MAX_PLAYERS ? extra[player] : NULL;
     int rumble = player <= 0 ? pad_rumble : player < INPUT_MAX_PLAYERS && extra_rumble[player];

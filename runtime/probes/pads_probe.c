@@ -32,6 +32,13 @@ enum { PADS = 4 };
 
 static SDL_Joystick *vj[PADS];
 
+// A state set on a virtual gamepad, before the poll that checks it: polls within half a millisecond of a sample share
+// it (input.c SNAP_REUSE_NS: the game reads its players one after the other), so the one that follows asks for a new one.
+static void settle(void) {
+    SDL_UpdateJoysticks();
+    plat_wait_ns(1000000);
+}
+
 static uint64_t held(int player) {
     uint64_t b = 0;
     int32_t x[4];
@@ -42,12 +49,12 @@ static uint64_t held(int player) {
 // The player (from base, else -1 none, -2 several) that gets the button of virtual gamepad i held.
 static int who(int i, int base) {
     SDL_SetJoystickVirtualButton(vj[i], SDL_GAMEPAD_BUTTON_SOUTH, true);
-    SDL_UpdateJoysticks();
+    settle();
     int found = -1;
     for (int p = base; p < INPUT_MAX_PLAYERS; p++)
         if (held(p)) found = found == -1 ? p : -2;
     SDL_SetJoystickVirtualButton(vj[i], SDL_GAMEPAD_BUTTON_SOUTH, false);
-    SDL_UpdateJoysticks();
+    settle();
     return found;
 }
 
@@ -75,11 +82,11 @@ static void steam_hidden_check(int base) {
     plat_wait_ns(1100000000ull);   // past RESCAN_MS: the next poll looks for new gamepads
     input_poll(&b, &x[0], &x[1], &x[2], &x[3]);
     SDL_SetJoystickVirtualButton(j, SDL_GAMEPAD_BUTTON_SOUTH, true);
-    SDL_UpdateJoysticks();
+    settle();
     int any = 0;
     for (int p = 0; p < INPUT_MAX_PLAYERS; p++) any |= held(p) != 0;
     SDL_SetJoystickVirtualButton(j, SDL_GAMEPAD_BUTTON_SOUTH, false);
-    SDL_UpdateJoysticks();
+    settle();
     CHECK(!any, "Steam Input: it is no player's (Steam's virtual gamepad plays for it)");
     if (!base) {
         input_motion_start();
@@ -139,7 +146,7 @@ int probe_pads(void) {
         uint64_t b = 0;
         int32_t x[4];
         SDL_SetJoystickVirtualButton(vj[0], SDL_GAMEPAD_BUTTON_SOUTH, true);
-        SDL_UpdateJoysticks();
+        settle();
         input_poll(&b, &x[0], &x[1], &x[2], &x[3]);
         CHECK(b != 0, "a held button reaches the game");
         input_menu(1);
@@ -149,19 +156,19 @@ int probe_pads(void) {
         input_poll(&b, &x[0], &x[1], &x[2], &x[3]);
         CHECK(b == 0, "the button held at the close stays ignored");
         SDL_SetJoystickVirtualButton(vj[0], SDL_GAMEPAD_BUTTON_EAST, true);
-        SDL_UpdateJoysticks();
+        settle();
         input_poll(&b, &x[0], &x[1], &x[2], &x[3]);
         CHECK(__builtin_popcountll(b) == 1, "another button reaches the game while the first is still held");
         SDL_SetJoystickVirtualButton(vj[0], SDL_GAMEPAD_BUTTON_SOUTH, false);
         SDL_SetJoystickVirtualButton(vj[0], SDL_GAMEPAD_BUTTON_EAST, false);
-        SDL_UpdateJoysticks();
+        settle();
         input_poll(&b, &x[0], &x[1], &x[2], &x[3]);
         SDL_SetJoystickVirtualButton(vj[0], SDL_GAMEPAD_BUTTON_SOUTH, true);
-        SDL_UpdateJoysticks();
+        settle();
         input_poll(&b, &x[0], &x[1], &x[2], &x[3]);
         CHECK(b != 0, "after the release the same button works again");
         SDL_SetJoystickVirtualButton(vj[0], SDL_GAMEPAD_BUTTON_SOUTH, false);
-        SDL_UpdateJoysticks();
+        settle();
         input_poll(&b, &x[0], &x[1], &x[2], &x[3]);
         // The touchpad (DualShock 4, DualSense) opens and closes the menu unless MKW_MENU_TOUCHPAD=0 (discussion #1039)
         const char *mode[] = {"0", "1", "1"};
@@ -169,10 +176,10 @@ int probe_pads(void) {
         for (int t = 0; t < 3; t++) {
             plat_setenv("MKW_MENU_TOUCHPAD", mode[t]);
             SDL_SetJoystickVirtualButton(vj[0], SDL_GAMEPAD_BUTTON_TOUCHPAD, true);
-            SDL_UpdateJoysticks();
+            settle();
             input_poll(&b, &x[0], &x[1], &x[2], &x[3]);
             SDL_SetJoystickVirtualButton(vj[0], SDL_GAMEPAD_BUTTON_TOUCHPAD, false);
-            SDL_UpdateJoysticks();
+            settle();
             input_poll(&b, &x[0], &x[1], &x[2], &x[3]);
             CHECK(menu_is_open() == want[t], "MKW_MENU_TOUCHPAD=%s: a touchpad press leaves the menu %s", mode[t],
                   want[t] ? "open" : "closed");
