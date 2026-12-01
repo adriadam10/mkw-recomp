@@ -859,8 +859,9 @@ static int run_launcher(int argc, char **argv) {
     // (a 1-Click link this session started with was installed or asked about before the game: not again)
     for (int i = 1; i + 1 < argc && !back; i++)
         if (!strcmp(argv[i], "--gb-install")) launcher_gb_install(argv[i + 1]), shell_start_page(shell_gb_install(argv[i + 1]) ? "get_mods" : "mods");
-    if (native) shell_hooks();   // before the mods start: their images and the runtime's words are the start screen's
-    ui_ext_launcher_start(profile);   // the enabled mods' home items and pages (plugin/mkw_ui.h), guarded by the hook above
+    // the enabled mods' home items and pages (plugin/mkw_ui.h): only the native start screen draws them, so the classic
+    // one loads no mod's UI library, as before it existed
+    if (native) shell_hooks(), ui_ext_launcher_start(profile);
     int r = native ? shell_run() : launcher_run();
     ui_ext_host_end();   // on Windows this process waits for the game's: the mods' threads stop here
     if (r != LAUNCHER_PLAY) return r == LAUNCHER_FAILED ? 70 : 0;   // 70 as rt_fatal's

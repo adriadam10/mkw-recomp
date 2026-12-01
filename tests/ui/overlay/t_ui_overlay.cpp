@@ -693,7 +693,7 @@ static void test_drawer() {
     CHECK(ui_reg_nav_request(kMod, "ghosts"));
     b.Frames(3);
     CHECK(b.view->Drawer() == "mod:fake/ghosts" && b.view->Depth() == 0 && b.view->Shown() == "tab:3:replays");
-    CHECK(g_ghosts_opened == 1 && b.ui.Focus() == "mp:nico"); // the drawer has the focus, on its first stop
+    CHECK(g_ghosts_builds > 0 && g_ghosts_opened == 1 && b.ui.Focus() == "mp:nico"); // the drawer has the focus, on its first stop
     const int builds = M.builds;
     b.Frames(2);
     CHECK(M.builds > builds);
