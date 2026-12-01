@@ -4055,8 +4055,10 @@ msgid "Theme"
 msgstr "テーマ"
 
 msgctxt "UI_MENU_UI_THEME_DESC"
-msgid "The colours of the new interface."
-msgstr "新しいインターフェースの配色。"
+msgid ""
+"The colours and shapes of the new interface. A mod can bring its own theme (theme.ini, or a "
+"Base16 theme.yaml)."
+msgstr "新しいインターフェースの色と形。MODで独自のテーマを追加できます（theme.ini、またはBase16のtheme.yaml）。"
 
 msgctxt "UI_MENU_THEME_LIGHT"
 msgid "Light"

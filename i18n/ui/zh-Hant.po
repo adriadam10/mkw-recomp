@@ -4018,8 +4018,10 @@ msgid "Theme"
 msgstr "主題"
 
 msgctxt "UI_MENU_UI_THEME_DESC"
-msgid "The colours of the new interface."
-msgstr "新版介面的配色。"
+msgid ""
+"The colours and shapes of the new interface. A mod can bring its own theme (theme.ini, or a "
+"Base16 theme.yaml)."
+msgstr "新版介面的顏色和形狀。模組可以帶有自己的主題（theme.ini，或 Base16 的 theme.yaml）。"
 
 msgctxt "UI_MENU_THEME_LIGHT"
 msgid "Light"

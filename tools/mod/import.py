@@ -17,7 +17,7 @@ Usage: import.py --game EXEDIR --romfs ROMFS [--exefs DIR] [--build-id HEX] (--z
   An archive downloaded by the Get Mods page has <archive>.gamebanana.json beside it (gamebanana.py): its details and
   picture go into the mod's .gamebanana/ folder (keep_gamebanana), which only the Mods page reads.
   Prints "done <name>" with the mod's file counts, or "error <code> <detail>"; exit 0 done, 1 failed,
-  2 bad command line. Codes: layout (no romfs/, exefs/ or plugin/ inside), variants (several; the detail lists them,
+  2 bad command line. Codes: layout (no romfs/, exefs/, plugin/ or theme inside), variants (several; the detail lists them,
   tab-separated), name (nothing usable), io (a copy or hash failed), big (over the unpacking limits),
   unpack (a rar or 7z with no tar that reads it). An exefs .ips that names another build id is kept and
   listed as incompatible.
@@ -109,12 +109,13 @@ def unpack(archive, dst):
 
 
 def mod_roots(top):
-    """The folders under top that hold romfs/, exefs/ or plugin/ (any letter case), shallowest first; macOS' __MACOSX
-    and dot folders skipped. One per mod: an archive with options (several romfs/) gives several."""
+    """The folders under top that hold romfs/, exefs/ or plugin/ (any letter case) or a theme (THEMES), shallowest
+    first; macOS' __MACOSX and dot folders skipped. One per mod: an archive with options (several romfs/) gives
+    several."""
     roots = []
-    for here, dirs, _ in os.walk(top):
+    for here, dirs, files in os.walk(top):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d != "__MACOSX")
-        if {d.lower() for d in dirs} & set(PARTS):
+        if {d.lower() for d in dirs} & set(PARTS) or {f.lower() for f in files} & set(THEMES):
             roots.append(here)
             dirs[:] = []   # a mod's own romfs/ may hold folders named like these: do not look inside
     return roots
@@ -123,6 +124,8 @@ def mod_roots(top):
 # a mod's parts: romfs/ overlays the game's files, exefs/ patches its code, plugin/ holds native libraries the runtime
 # loads with the mod on (runtime/plugin/mkw_plugin.h)
 PARTS = ("romfs", "exefs", "plugin")
+# a theme of the new interface (runtime/ui/shell/host/shell_themes.h): ours, or a Base16 scheme; a mod may be only that
+THEMES = ("theme.ini", "theme.yaml")
 
 
 def part_dir(root, part):
@@ -231,7 +234,7 @@ def main():
         if args.variant:
             roots = [r for r in roots if os.path.relpath(r, top).replace(os.sep, "/") == args.variant]
         if not roots:
-            return fail("layout", "no romfs/, exefs/ or plugin/ inside")
+            return fail("layout", "no romfs/, exefs/, plugin/ or theme inside")
         if len(roots) > 1:
             return fail("variants", "\t".join(os.path.relpath(r, top).replace(os.sep, "/") for r in roots))
         src = roots[0]
@@ -275,6 +278,9 @@ def main():
         if os.path.lexists(dest):
             return fail("name", f"{name} already imported")
         shutil.copytree(src, dest, symlinks=False)
+        for fn in os.listdir(dest):   # Theme.INI and the like: under the name the runtime reads
+            if fn.lower() in THEMES and fn != fn.lower():
+                os.rename(os.path.join(dest, fn), os.path.join(dest, fn.lower()))
         if args.zip_path:
             try:
                 keep_gamebanana(args.zip_path, dest)

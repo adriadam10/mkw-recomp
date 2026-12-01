@@ -18,6 +18,7 @@
 #include "kit_gallery.h"
 #include "kit_icons.h"
 #include "kit_pads.h"
+#include "kit_theme_file.h"
 
 using namespace kit;
 
@@ -61,6 +62,38 @@ static void test_theme() {
     CHECK(TileGradient("#3").from == 0xFF10B981);
     CHECK(TileGradient("Play").from == TileGradient("Play").from);
     CHECK(HasIcon("settings") && HasIcon("fill.gamepad") && !HasIcon("nope") && IconCount() >= 38);
+}
+
+// A community theme (kit_theme_file.h): ours over the dark base, a Base16 scheme, and what a broken file keeps.
+static void test_theme_file() {
+    ThemeFile f;
+    CHECK(ParseThemeIni("[colors]\naccent = #FF5A5A ; red\n[theme]\nname = \"Midnight\"\nbase = dark\n"
+                        "[shape]\nradius_card = 6\nring = 99\n[colors]\ntext = #12\nnope = #000000\n", &f));
+    CHECK(f.name == "Midnight" && f.base == Scheme::Dark);
+    CHECK(f.pal.accent == 0xFFFF5A5A && f.pal.background == BasePalette(Scheme::Dark).background); // base read first
+    CHECK(f.shape.radius_card == 6 && f.shape.ring == Metrics().ring && f.shape.row == Metrics().row);
+    CHECK(f.warnings.size() == 3); // ring out of range, text not a colour, nope unknown
+    const Theme t = MakeTheme(f, Contrast::Higher);
+    CHECK(t.pal.accent == 0xFFFF5A5A && t.m.radius_card == 6 && ContrastRatio(t.pal.text, t.pal.background) >= 4.5);
+    CHECK(!ParseThemeIni("[theme]\nname = empty\n", &f));
+    CHECK(ColorKeys().size() == 25 && ShapeKeys().size() == 11);
+
+    // Base16, the newer layout (palette:, variant:) and the older one (scheme:, base00: "...")
+    const char *gruvbox = "system: \"base16\"\nname: \"Gruvbox dark\"\nauthor: \"Dawid Kurek\"\nvariant: \"dark\"\npalette:\n"
+                          "  base00: \"#282828\"\n  base01: \"#3c3836\"\n  base02: \"#504945\"\n  base03: \"#665c54\"\n"
+                          "  base04: \"#bdae93\"\n  base05: \"#d5c4a1\"\n  base06: \"#ebdbb2\"\n  base07: \"#fbf1c7\"\n"
+                          "  base08: \"#fb4934\"\n  base09: \"#fe8019\"\n  base0A: \"#fabd2f\"\n  base0B: \"#b8bb26\"\n"
+                          "  base0C: \"#8ec07c\"\n  base0D: \"#83a598\"\n  base0E: \"#d3869b\"\n  base0F: \"#d65d0e\"\n";
+    CHECK(ParseBase16(gruvbox, &f) && f.name == "Gruvbox dark" && f.base == Scheme::Dark);
+    CHECK(f.pal.background == 0xFF282828 && f.pal.accent == 0xFF83A598 && f.pal.bad == 0xFFFB4934 && f.pal.text == 0xFFD5C4A1);
+    const char *old = "scheme: \"Solarized Light\"\nbase00: \"fdf6e3\"\nbase01: \"eee8d5\"\nbase02: \"93a1a1\"\n"
+                      "base03: \"839496\"\nbase04: \"657b83\"\nbase05: \"586e75\"\nbase06: \"073642\"\nbase07: \"002b36\"\n"
+                      "base08: \"dc322f\"\nbase09: \"cb4b16\"\nbase0A: \"b58900\"\nbase0B: \"859900\"\nbase0C: \"2aa198\"\n"
+                      "base0D: \"268bd2\"\nbase0E: \"6c71c4\"\nbase0F: \"d33682\"\n";
+    CHECK(ParseBase16(old, &f) && f.base == Scheme::Light && f.pal.background == 0xFFFDF6E3);
+    const Palette p = MakeTheme(f, Contrast::Normal).pal;
+    for (uint32_t ground : {p.background, p.surface, p.modal, p.focus_fill, p.toast}) CHECK(ContrastRatio(p.text, ground) >= 4.5);
+    CHECK(!ParseBase16("scheme: \"half\"\nbase00: \"000000\"\n", &f) && !f.warnings.empty());
 }
 
 static void test_motion() {
@@ -650,6 +683,7 @@ int main(int argc, char **argv) {
     const bool full = argc > 3 && !strcmp(argv[3], "--full");
 
     test_theme();
+    test_theme_file();
     test_motion();
     test_text();
     test_rows();

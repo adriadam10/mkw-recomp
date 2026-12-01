@@ -4223,8 +4223,11 @@ msgid "Theme"
 msgstr "थीम"
 
 msgctxt "UI_MENU_UI_THEME_DESC"
-msgid "The colours of the new interface."
-msgstr "नए इंटरफ़ेस के रंग।"
+msgid ""
+"The colours and shapes of the new interface. A mod can bring its own theme (theme.ini, or a "
+"Base16 theme.yaml)."
+msgstr ""
+"नए इंटरफ़ेस के रंग और आकार। कोई मॉड अपनी थीम ला सकता है (theme.ini, या Base16 का theme.yaml)।"
 
 msgctxt "UI_MENU_THEME_LIGHT"
 msgid "Light"

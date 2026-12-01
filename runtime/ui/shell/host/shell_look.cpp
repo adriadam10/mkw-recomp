@@ -1,6 +1,10 @@
 // The native UI's theme and fonts from the settings (shell_look.h), for the start screen and the in-game overlay.
 #include "shell_look.h"
 
+#include <string>
+
+#include "shell_themes.h"
+
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -44,12 +48,19 @@ void ReadTheme(kit::Ui &ui, unsigned *seen) {
     if (version == *seen) return;
     *seen = version;
     const char *theme = cfg_value("MKW_UI_THEME"), *contrast = cfg_value("MKW_UI_CONTRAST");
-    const kit::Scheme scheme = !strcmp(theme, "dark") ? kit::Scheme::Dark : kit::Scheme::Light;
     const kit::Contrast step = !strcmp(contrast, "low")      ? kit::Contrast::Low
                                : !strcmp(contrast, "high")   ? kit::Contrast::High
                                : !strcmp(contrast, "higher") ? kit::Contrast::Higher
                                                              : kit::Contrast::Normal;
-    if (ui.theme.scheme != scheme || ui.theme.contrast != step) ui.theme = kit::Theme(scheme, step);
+    // a mod's theme ("mod:<folder>", shell_themes.h) over the built-in one it names as its base; read again on every
+    // settings change, so a theme edited while the screen is open shows at the next change
+    kit::ThemeFile file;
+    if (!strncmp(theme, "mod:", 4) && LoadModTheme(theme, &file)) {
+        ui.theme = kit::MakeTheme(file, step);
+        return;
+    }
+    const kit::Scheme scheme = !strcmp(theme, "dark") ? kit::Scheme::Dark : kit::Scheme::Light;
+    ui.theme = kit::Theme(scheme, step);
 }
 
 kit::FontSet *AddMenuFonts(ImFontAtlas *atlas, float scale, bool cjk, MenuFonts *keep, float max_bake_scale) {

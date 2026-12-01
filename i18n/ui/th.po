@@ -4178,8 +4178,11 @@ msgid "Theme"
 msgstr "ธีม"
 
 msgctxt "UI_MENU_UI_THEME_DESC"
-msgid "The colours of the new interface."
-msgstr "สีของอินเทอร์เฟซใหม่"
+msgid ""
+"The colours and shapes of the new interface. A mod can bring its own theme (theme.ini, or a "
+"Base16 theme.yaml)."
+msgstr ""
+"สีและรูปทรงของอินเทอร์เฟซใหม่ ม็อดสามารถมีธีมของตัวเองได้ (theme.ini หรือ theme.yaml แบบ Base16)"
 
 msgctxt "UI_MENU_THEME_LIGHT"
 msgid "Light"

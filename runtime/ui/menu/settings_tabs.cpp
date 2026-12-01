@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include <SDL3/SDL.h>
 
 #include "imgui.h"
@@ -14,6 +16,7 @@
 #include "ui/glyphs/glyphs.h"
 #include "ui/menu/settings_tabs.h"
 #include "ui/menu/wheel_page.h"
+#include "ui/shell/host/shell_themes.h"
 #include "ui/launcher/libs_fetch.h"
 #include "plugin/plugin.h"
 
@@ -632,10 +635,14 @@ static void tab_general(float scale) {
     static const UiTextId shell[] = {UI_MENU_SHELL_CLASSIC, UI_MENU_SHELL_NATIVE};
     opt_choice("MKW_SHELL", UI_MENU_SHELL, shell, 2, UI_MENU_SHELL_DESC);
     if (!strcmp(cfg_value("MKW_SHELL"), "native")) {
-        static const UiTextId theme[] = {UI_MENU_THEME_LIGHT, UI_MENU_THEME_DARK};
+        // the built-in two, then every mod with a theme of its own (mods/<folder>/theme.ini or theme.yaml)
+        const std::vector<shell::ThemeChoice> &mods = shell::ModThemes();
+        const int n = static_cast<int>(std::min<size_t>(mods.size(), 62)) + 2;
+        const char *vals[64] = {"light", "dark"}, *names[64] = {menu_text(UI_MENU_THEME_LIGHT), menu_text(UI_MENU_THEME_DARK)};
+        for (int i = 2; i < n; i++) vals[i] = mods[i - 2].value.c_str(), names[i] = mods[i - 2].name.c_str();
+        opt_choice_list("MKW_UI_THEME", UI_MENU_UI_THEME, vals, names, n, UI_MENU_UI_THEME_DESC, -1);
         static const UiTextId contrast[] = {UI_MENU_CONTRAST_LOW, UI_MENU_CONTRAST_NORMAL, UI_MENU_CONTRAST_HIGH,
                                             UI_MENU_CONTRAST_HIGHER};
-        opt_choice("MKW_UI_THEME", UI_MENU_UI_THEME, theme, 2, UI_MENU_UI_THEME_DESC);
         opt_choice("MKW_UI_CONTRAST", UI_MENU_UI_CONTRAST, contrast, 4, UI_MENU_UI_CONTRAST_DESC);
     }
     opt_toggle("MKW_DISCORD", UI_MENU_DISCORD, UI_MENU_DISCORD_DESC);   // core/presence/presence.c
