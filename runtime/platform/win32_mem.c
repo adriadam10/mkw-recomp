@@ -83,7 +83,10 @@ uint8_t *plat_mem_shared_at(uint64_t addr) { return (void)addr, NULL; }
 // Reads through the page protection, as plat_mem_poke writes: the runtime copying a page MKW_EARLY_READ watches. The
 // same window as the poke's, here read-only: a guest access inside it misses its fault (a watch is not released, a
 // trap not filled); the callers (memory_early.c) tolerate both, and the fallback — a plain read whose fault releases
-// the watch — loses the watch for the rest of the frame instead.
+// the watch — loses the watch for the rest of the frame instead. The caller holds frz_lock when the pages' protection
+// can change under it (a watch's release at the game's write fault): the restore below would put back a protection
+// from before the change — a no-access page nothing handles any more (the race crash of 01/12/2026, fixed in
+// memory_early.c mem_copy_out).
 int plat_mem_peek(void *dst, uint64_t addr, size_t n) {
     uint8_t *d = dst;
     for (uint64_t x = addr, end = addr + n; x < end;) {
