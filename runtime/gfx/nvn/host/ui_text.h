@@ -372,7 +372,13 @@ typedef enum {
     // a mod's details (ui/pages/mods_view.cpp) from what GameBanana said of it when it was installed
     UI_MODS_VERSION, UI_MODS_CATEGORY, UI_MODS_INSTALLED_FILE, UI_MODS_INSTALLED_ON, UI_MODS_LIKES, UI_MODS_DOWNLOADS,
     UI_MODS_VIEWS,
-    UI_MENU_LAST_ID = UI_MODS_VIEWS,
+    // which start screen and menu (settings_tabs.cpp tab_general, mkw.ini [ui] shell: the classic one or the new one),
+    // the new one's theme and contrast, and the classic start screen's card that offers the new one (launcher.cpp)
+    UI_MENU_SHELL, UI_MENU_SHELL_DESC, UI_MENU_SHELL_CLASSIC, UI_MENU_SHELL_NATIVE, UI_MENU_UI_THEME,
+    UI_MENU_UI_THEME_DESC, UI_MENU_THEME_LIGHT, UI_MENU_THEME_DARK, UI_MENU_UI_CONTRAST, UI_MENU_UI_CONTRAST_DESC,
+    UI_MENU_CONTRAST_LOW, UI_MENU_CONTRAST_NORMAL, UI_MENU_CONTRAST_HIGH, UI_MENU_CONTRAST_HIGHER,
+    UI_LAUNCH_NEWUI_TITLE, UI_LAUNCH_NEWUI_BODY, UI_LAUNCH_NEWUI_TRY,
+    UI_MENU_LAST_ID = UI_LAUNCH_NEWUI_TRY,
     UI_TEXT_COUNT
 } UiTextId;
 

@@ -3559,7 +3559,7 @@ msgstr "ようこそ"
 #. The Profiles page: the button that changes a profile's name (it opens the on-screen keyboard)
 msgctxt "UI_PLAYER_RENAME"
 msgid "Rename"
-msgstr ""
+msgstr "名前を変更"
 
 #. The About page: this is a fan project and has none of the game's files
 msgctxt "UI_ABOUT_NOT_AFFILIATED"
@@ -3571,29 +3571,29 @@ msgstr "ファンによるプロジェクトであり、ゲームの制作者と
 #. The About page: the heading over the list of the licences of what the program is made of
 msgctxt "UI_ABOUT_LICENCES"
 msgid "Licences"
-msgstr ""
+msgstr "ライセンス"
 
 #. The About page: the button that opens the folder with the licence texts that come with the program
 msgctxt "UI_ABOUT_LICENCE_FILES"
 msgid "Open the licence texts"
-msgstr ""
+msgstr "ライセンス文書を開く"
 
 #. The About page: the heading over who made what
 msgctxt "UI_ABOUT_CREDITS"
 msgid "Credits"
-msgstr ""
+msgstr "クレジット"
 
 #. The About page: who made the recompilation this program is built on (the repository's own name stays as it is)
 msgctxt "UI_ABOUT_CREDIT_RECOMP"
 msgid ""
 "Built on mkw-recomp, the static recompilation of Mario Kart World by Adria and its contributors "
 "(MIT)"
-msgstr ""
+msgstr "Adria と協力者による Mario Kart World の静的リコンパイル mkw-recomp をベースにしています (MIT)"
 
 #. The About page: where the look of this start screen comes from
 msgctxt "UI_ABOUT_CREDIT_UI"
 msgid "The look of this screen: UI ported from MKWMP (MIT)"
-msgstr ""
+msgstr "この画面の見た目: MKWMP から移植した UI (MIT)"
 
 #. The What's new page: opens the list of every release on the project's web page
 msgctxt "UI_WHATS_NEW_ALL"
@@ -3715,7 +3715,7 @@ msgstr "ウィンドウ"
 #. A notice under a mod's name when its code crashed in the start screen
 msgctxt "UI_SHELL_MOD_FAULT"
 msgid "This mod stopped working, so its pages were closed."
-msgstr ""
+msgstr "このモッドが動作しなくなったため、そのページを閉じました。"
 
 #. The Get Mods page's mod page: the heading over a mod's files
 msgctxt "UI_GB_FILES"
@@ -3790,7 +3790,7 @@ msgstr "最後にセーブしてからの進行は失われます。"
 #. The in-game overlay's Mods tab: over the list of mods, which cannot be changed while the game runs
 msgctxt "UI_OVERLAY_MODS_NOTE"
 msgid "Mods are turned on and off on the start screen."
-msgstr ""
+msgstr "モッドはスタート画面でオン・オフを切り替えます。"
 
 #. The in-game overlay's question "Quit game": the button that ends the game only, the start screen comes back
 msgctxt "UI_OVERLAY_CLOSE_GAME"
@@ -3805,12 +3805,12 @@ msgstr "アプリを終了"
 #. A card over the page when a mod's link could not be opened in the browser: its title, over the address
 msgctxt "UI_SHELL_URL_TITLE"
 msgid "Open this address in a browser"
-msgstr ""
+msgstr "このアドレスをブラウザで開いてください"
 
 #. The same card: the button that copies the address
 msgctxt "UI_SHELL_URL_COPY"
 msgid "Copy the address"
-msgstr ""
+msgstr "アドレスをコピー"
 
 #. The file explorer: the button that opens the folder above
 msgctxt "UI_EXPL_UP"
@@ -4028,3 +4028,80 @@ msgstr "ダウンロード数"
 msgctxt "UI_MODS_VIEWS"
 msgid "Views"
 msgstr "閲覧数"
+
+#. Settings, General: which start screen and in-game menu are used
+msgctxt "UI_MENU_SHELL"
+msgid "Interface"
+msgstr "インターフェース"
+
+msgctxt "UI_MENU_SHELL_DESC"
+msgid ""
+"Classic is the start screen and menu you know. New is a controller-first design, still a preview: "
+"try it and tell us what you think. Applies the next time the game starts."
+msgstr ""
+"クラシックはおなじみのスタート画面とメニューです。新しいものはコントローラー向けのデザインで、まだプレビュー版です。ぜひ試して感想を聞かせてください。次回ゲーム起動時から適用されます。"
+
+msgctxt "UI_MENU_SHELL_CLASSIC"
+msgid "Classic"
+msgstr "クラシック"
+
+msgctxt "UI_MENU_SHELL_NATIVE"
+msgid "New (preview)"
+msgstr "新しい（プレビュー）"
+
+#. Settings, General: the new interface's colours
+msgctxt "UI_MENU_UI_THEME"
+msgid "Theme"
+msgstr "テーマ"
+
+msgctxt "UI_MENU_UI_THEME_DESC"
+msgid "The colours of the new interface."
+msgstr "新しいインターフェースの配色。"
+
+msgctxt "UI_MENU_THEME_LIGHT"
+msgid "Light"
+msgstr "ライト"
+
+msgctxt "UI_MENU_THEME_DARK"
+msgid "Dark"
+msgstr "ダーク"
+
+#. Settings, General: how strongly the new interface sets text apart from its background
+msgctxt "UI_MENU_UI_CONTRAST"
+msgid "Contrast"
+msgstr "コントラスト"
+
+msgctxt "UI_MENU_UI_CONTRAST_DESC"
+msgid "How strongly the new interface sets text and edges apart from the background."
+msgstr "新しいインターフェースで文字や縁を背景からどれだけ際立たせるか。"
+
+msgctxt "UI_MENU_CONTRAST_LOW"
+msgid "Low"
+msgstr "低"
+
+msgctxt "UI_MENU_CONTRAST_NORMAL"
+msgid "Normal"
+msgstr "標準"
+
+msgctxt "UI_MENU_CONTRAST_HIGH"
+msgid "High"
+msgstr "高"
+
+msgctxt "UI_MENU_CONTRAST_HIGHER"
+msgid "Higher"
+msgstr "より高い"
+
+#. The classic start screen's card that offers the new interface
+msgctxt "UI_LAUNCH_NEWUI_TITLE"
+msgid "Try the new interface"
+msgstr "新しいインターフェースを試す"
+
+msgctxt "UI_LAUNCH_NEWUI_BODY"
+msgid ""
+"A new start screen and in-game menu, made for controllers. It is a preview: you can go back to "
+"this one at any time in Settings, General, Interface."
+msgstr "コントローラー向けの新しいスタート画面とゲーム内メニューです。プレビュー版なので、設定 > 一般 > インターフェースからいつでもこちらに戻せます。"
+
+msgctxt "UI_LAUNCH_NEWUI_TRY"
+msgid "Try it"
+msgstr "試す"

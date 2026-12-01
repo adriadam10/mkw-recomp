@@ -271,6 +271,7 @@ static const CfgRow rows[] = {
     KS("LAN_PEERS", "language"),
     KS("PLAYER", "launcher"),
     KS("SHORTCUT_ASKED", "launcher"),
+    KS("NEWUI_ASKED", "launcher"),   // the classic start screen's card that offers the new one, answered (launcher.cpp)
     K("AB"),
     K("APP_POOL"),
     K("ASSUME_FOCUS"),

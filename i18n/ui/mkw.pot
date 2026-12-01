@@ -3865,3 +3865,79 @@ msgstr ""
 msgctxt "UI_MODS_VIEWS"
 msgid "Views"
 msgstr ""
+
+#. Settings, General: which start screen and in-game menu are used
+msgctxt "UI_MENU_SHELL"
+msgid "Interface"
+msgstr ""
+
+msgctxt "UI_MENU_SHELL_DESC"
+msgid ""
+"Classic is the start screen and menu you know. New is a controller-first design, still a preview: try it and "
+"tell us what you think. Applies the next time the game starts."
+msgstr ""
+
+msgctxt "UI_MENU_SHELL_CLASSIC"
+msgid "Classic"
+msgstr ""
+
+msgctxt "UI_MENU_SHELL_NATIVE"
+msgid "New (preview)"
+msgstr ""
+
+#. Settings, General: the new interface's colours
+msgctxt "UI_MENU_UI_THEME"
+msgid "Theme"
+msgstr ""
+
+msgctxt "UI_MENU_UI_THEME_DESC"
+msgid "The colours of the new interface."
+msgstr ""
+
+msgctxt "UI_MENU_THEME_LIGHT"
+msgid "Light"
+msgstr ""
+
+msgctxt "UI_MENU_THEME_DARK"
+msgid "Dark"
+msgstr ""
+
+#. Settings, General: how strongly the new interface sets text apart from its background
+msgctxt "UI_MENU_UI_CONTRAST"
+msgid "Contrast"
+msgstr ""
+
+msgctxt "UI_MENU_UI_CONTRAST_DESC"
+msgid "How strongly the new interface sets text and edges apart from the background."
+msgstr ""
+
+msgctxt "UI_MENU_CONTRAST_LOW"
+msgid "Low"
+msgstr ""
+
+msgctxt "UI_MENU_CONTRAST_NORMAL"
+msgid "Normal"
+msgstr ""
+
+msgctxt "UI_MENU_CONTRAST_HIGH"
+msgid "High"
+msgstr ""
+
+msgctxt "UI_MENU_CONTRAST_HIGHER"
+msgid "Higher"
+msgstr ""
+
+#. The classic start screen's card that offers the new interface
+msgctxt "UI_LAUNCH_NEWUI_TITLE"
+msgid "Try the new interface"
+msgstr ""
+
+msgctxt "UI_LAUNCH_NEWUI_BODY"
+msgid ""
+"A new start screen and in-game menu, made for controllers. It is a preview: you can go back to this one at any "
+"time in Settings, General, Interface."
+msgstr ""
+
+msgctxt "UI_LAUNCH_NEWUI_TRY"
+msgid "Try it"
+msgstr ""

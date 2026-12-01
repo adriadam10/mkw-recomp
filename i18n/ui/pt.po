@@ -3752,7 +3752,7 @@ msgstr "Boas-vindas"
 #. The Profiles page: the button that changes a profile's name (it opens the on-screen keyboard)
 msgctxt "UI_PLAYER_RENAME"
 msgid "Rename"
-msgstr ""
+msgstr "Mudar o nome"
 
 #. The About page: this is a fan project and has none of the game's files
 msgctxt "UI_ABOUT_NOT_AFFILIATED"
@@ -3766,17 +3766,17 @@ msgstr ""
 #. The About page: the heading over the list of the licences of what the program is made of
 msgctxt "UI_ABOUT_LICENCES"
 msgid "Licences"
-msgstr ""
+msgstr "Licenças"
 
 #. The About page: the button that opens the folder with the licence texts that come with the program
 msgctxt "UI_ABOUT_LICENCE_FILES"
 msgid "Open the licence texts"
-msgstr ""
+msgstr "Abrir os textos das licenças"
 
 #. The About page: the heading over who made what
 msgctxt "UI_ABOUT_CREDITS"
 msgid "Credits"
-msgstr ""
+msgstr "Créditos"
 
 #. The About page: who made the recompilation this program is built on (the repository's own name stays as it is)
 msgctxt "UI_ABOUT_CREDIT_RECOMP"
@@ -3784,11 +3784,13 @@ msgid ""
 "Built on mkw-recomp, the static recompilation of Mario Kart World by Adria and its contributors "
 "(MIT)"
 msgstr ""
+"Baseado no mkw-recomp, a recompilação estática de Mario Kart World por Adria e os seus "
+"colaboradores (MIT)"
 
 #. The About page: where the look of this start screen comes from
 msgctxt "UI_ABOUT_CREDIT_UI"
 msgid "The look of this screen: UI ported from MKWMP (MIT)"
-msgstr ""
+msgstr "O aspeto deste ecrã: interface portada do MKWMP (MIT)"
 
 #. The What's new page: opens the list of every release on the project's web page
 msgctxt "UI_WHATS_NEW_ALL"
@@ -3912,7 +3914,7 @@ msgstr "Janela"
 #. A notice under a mod's name when its code crashed in the start screen
 msgctxt "UI_SHELL_MOD_FAULT"
 msgid "This mod stopped working, so its pages were closed."
-msgstr ""
+msgstr "Este mod deixou de funcionar, por isso as suas páginas foram fechadas."
 
 #. The Get Mods page's mod page: the heading over a mod's files
 msgctxt "UI_GB_FILES"
@@ -3987,7 +3989,7 @@ msgstr "O progresso desde a última gravação perde-se."
 #. The in-game overlay's Mods tab: over the list of mods, which cannot be changed while the game runs
 msgctxt "UI_OVERLAY_MODS_NOTE"
 msgid "Mods are turned on and off on the start screen."
-msgstr ""
+msgstr "Os mods ativam-se e desativam-se no ecrã inicial."
 
 #. The in-game overlay's question "Quit game": the button that ends the game only, the start screen comes back
 msgctxt "UI_OVERLAY_CLOSE_GAME"
@@ -4002,12 +4004,12 @@ msgstr "Sair da aplicação"
 #. A card over the page when a mod's link could not be opened in the browser: its title, over the address
 msgctxt "UI_SHELL_URL_TITLE"
 msgid "Open this address in a browser"
-msgstr ""
+msgstr "Abra este endereço num navegador"
 
 #. The same card: the button that copies the address
 msgctxt "UI_SHELL_URL_COPY"
 msgid "Copy the address"
-msgstr ""
+msgstr "Copiar o endereço"
 
 #. The file explorer: the button that opens the folder above
 msgctxt "UI_EXPL_UP"
@@ -4227,3 +4229,83 @@ msgstr "Transferências"
 msgctxt "UI_MODS_VIEWS"
 msgid "Views"
 msgstr "Visualizações"
+
+#. Settings, General: which start screen and in-game menu are used
+msgctxt "UI_MENU_SHELL"
+msgid "Interface"
+msgstr "Interface"
+
+msgctxt "UI_MENU_SHELL_DESC"
+msgid ""
+"Classic is the start screen and menu you know. New is a controller-first design, still a preview: "
+"try it and tell us what you think. Applies the next time the game starts."
+msgstr ""
+"Clássica é o ecrã inicial e o menu de sempre. Nova é um design pensado para comando, ainda em "
+"pré-visualização: experimente e diga-nos o que acha. Aplica-se na próxima vez que o jogo iniciar."
+
+msgctxt "UI_MENU_SHELL_CLASSIC"
+msgid "Classic"
+msgstr "Clássica"
+
+msgctxt "UI_MENU_SHELL_NATIVE"
+msgid "New (preview)"
+msgstr "Nova (pré-visualização)"
+
+#. Settings, General: the new interface's colours
+msgctxt "UI_MENU_UI_THEME"
+msgid "Theme"
+msgstr "Tema"
+
+msgctxt "UI_MENU_UI_THEME_DESC"
+msgid "The colours of the new interface."
+msgstr "As cores da nova interface."
+
+msgctxt "UI_MENU_THEME_LIGHT"
+msgid "Light"
+msgstr "Claro"
+
+msgctxt "UI_MENU_THEME_DARK"
+msgid "Dark"
+msgstr "Escuro"
+
+#. Settings, General: how strongly the new interface sets text apart from its background
+msgctxt "UI_MENU_UI_CONTRAST"
+msgid "Contrast"
+msgstr "Contraste"
+
+msgctxt "UI_MENU_UI_CONTRAST_DESC"
+msgid "How strongly the new interface sets text and edges apart from the background."
+msgstr "Quanto a nova interface destaca o texto e as margens do fundo."
+
+msgctxt "UI_MENU_CONTRAST_LOW"
+msgid "Low"
+msgstr "Baixo"
+
+msgctxt "UI_MENU_CONTRAST_NORMAL"
+msgid "Normal"
+msgstr "Normal"
+
+msgctxt "UI_MENU_CONTRAST_HIGH"
+msgid "High"
+msgstr "Alto"
+
+msgctxt "UI_MENU_CONTRAST_HIGHER"
+msgid "Higher"
+msgstr "Mais alto"
+
+#. The classic start screen's card that offers the new interface
+msgctxt "UI_LAUNCH_NEWUI_TITLE"
+msgid "Try the new interface"
+msgstr "Experimente a nova interface"
+
+msgctxt "UI_LAUNCH_NEWUI_BODY"
+msgid ""
+"A new start screen and in-game menu, made for controllers. It is a preview: you can go back to "
+"this one at any time in Settings, General, Interface."
+msgstr ""
+"Um novo ecrã inicial e menu do jogo, pensados para comando. É uma pré-visualização: pode voltar a "
+"este quando quiser em Definições, Geral, Interface."
+
+msgctxt "UI_LAUNCH_NEWUI_TRY"
+msgid "Try it"
+msgstr "Experimentar"

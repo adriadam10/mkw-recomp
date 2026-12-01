@@ -3582,7 +3582,7 @@ msgstr "환영합니다"
 #. The Profiles page: the button that changes a profile's name (it opens the on-screen keyboard)
 msgctxt "UI_PLAYER_RENAME"
 msgid "Rename"
-msgstr ""
+msgstr "이름 바꾸기"
 
 #. The About page: this is a fan project and has none of the game's files
 msgctxt "UI_ABOUT_NOT_AFFILIATED"
@@ -3594,29 +3594,29 @@ msgstr "팬 프로젝트이며, 게임 제작사와 제휴 관계가 없고 승�
 #. The About page: the heading over the list of the licences of what the program is made of
 msgctxt "UI_ABOUT_LICENCES"
 msgid "Licences"
-msgstr ""
+msgstr "라이선스"
 
 #. The About page: the button that opens the folder with the licence texts that come with the program
 msgctxt "UI_ABOUT_LICENCE_FILES"
 msgid "Open the licence texts"
-msgstr ""
+msgstr "라이선스 문서 열기"
 
 #. The About page: the heading over who made what
 msgctxt "UI_ABOUT_CREDITS"
 msgid "Credits"
-msgstr ""
+msgstr "크레딧"
 
 #. The About page: who made the recompilation this program is built on (the repository's own name stays as it is)
 msgctxt "UI_ABOUT_CREDIT_RECOMP"
 msgid ""
 "Built on mkw-recomp, the static recompilation of Mario Kart World by Adria and its contributors "
 "(MIT)"
-msgstr ""
+msgstr "Adria와 기여자들이 만든 Mario Kart World 정적 리컴파일 프로젝트 mkw-recomp를 기반으로 합니다 (MIT)"
 
 #. The About page: where the look of this start screen comes from
 msgctxt "UI_ABOUT_CREDIT_UI"
 msgid "The look of this screen: UI ported from MKWMP (MIT)"
-msgstr ""
+msgstr "이 화면의 모습: MKWMP에서 가져온 UI (MIT)"
 
 #. The What's new page: opens the list of every release on the project's web page
 msgctxt "UI_WHATS_NEW_ALL"
@@ -3738,7 +3738,7 @@ msgstr "창 모드"
 #. A notice under a mod's name when its code crashed in the start screen
 msgctxt "UI_SHELL_MOD_FAULT"
 msgid "This mod stopped working, so its pages were closed."
-msgstr ""
+msgstr "이 모드가 작동을 멈춰 해당 페이지를 닫았습니다."
 
 #. The Get Mods page's mod page: the heading over a mod's files
 msgctxt "UI_GB_FILES"
@@ -3813,7 +3813,7 @@ msgstr "마지막 저장 이후의 진행 상황은 사라집니다."
 #. The in-game overlay's Mods tab: over the list of mods, which cannot be changed while the game runs
 msgctxt "UI_OVERLAY_MODS_NOTE"
 msgid "Mods are turned on and off on the start screen."
-msgstr ""
+msgstr "모드는 시작 화면에서 켜고 끕니다."
 
 #. The in-game overlay's question "Quit game": the button that ends the game only, the start screen comes back
 msgctxt "UI_OVERLAY_CLOSE_GAME"
@@ -3828,12 +3828,12 @@ msgstr "애플리케이션 종료"
 #. A card over the page when a mod's link could not be opened in the browser: its title, over the address
 msgctxt "UI_SHELL_URL_TITLE"
 msgid "Open this address in a browser"
-msgstr ""
+msgstr "브라우저에서 이 주소를 여세요"
 
 #. The same card: the button that copies the address
 msgctxt "UI_SHELL_URL_COPY"
 msgid "Copy the address"
-msgstr ""
+msgstr "주소 복사"
 
 #. The file explorer: the button that opens the folder above
 msgctxt "UI_EXPL_UP"
@@ -4051,3 +4051,81 @@ msgstr "다운로드 수"
 msgctxt "UI_MODS_VIEWS"
 msgid "Views"
 msgstr "조회수"
+
+#. Settings, General: which start screen and in-game menu are used
+msgctxt "UI_MENU_SHELL"
+msgid "Interface"
+msgstr "인터페이스"
+
+msgctxt "UI_MENU_SHELL_DESC"
+msgid ""
+"Classic is the start screen and menu you know. New is a controller-first design, still a preview: "
+"try it and tell us what you think. Applies the next time the game starts."
+msgstr ""
+"클래식은 익숙한 시작 화면과 메뉴입니다. 새 인터페이스는 컨트롤러에 맞춘 디자인으로 아직 미리 보기입니다. 사용해 보고 의견을 알려 주세요. 다음에 게임을 시작할 때 "
+"적용됩니다."
+
+msgctxt "UI_MENU_SHELL_CLASSIC"
+msgid "Classic"
+msgstr "클래식"
+
+msgctxt "UI_MENU_SHELL_NATIVE"
+msgid "New (preview)"
+msgstr "새 인터페이스(미리 보기)"
+
+#. Settings, General: the new interface's colours
+msgctxt "UI_MENU_UI_THEME"
+msgid "Theme"
+msgstr "테마"
+
+msgctxt "UI_MENU_UI_THEME_DESC"
+msgid "The colours of the new interface."
+msgstr "새 인터페이스의 색상입니다."
+
+msgctxt "UI_MENU_THEME_LIGHT"
+msgid "Light"
+msgstr "라이트"
+
+msgctxt "UI_MENU_THEME_DARK"
+msgid "Dark"
+msgstr "다크"
+
+#. Settings, General: how strongly the new interface sets text apart from its background
+msgctxt "UI_MENU_UI_CONTRAST"
+msgid "Contrast"
+msgstr "대비"
+
+msgctxt "UI_MENU_UI_CONTRAST_DESC"
+msgid "How strongly the new interface sets text and edges apart from the background."
+msgstr "새 인터페이스에서 텍스트와 테두리를 배경과 얼마나 구분할지 정합니다."
+
+msgctxt "UI_MENU_CONTRAST_LOW"
+msgid "Low"
+msgstr "낮음"
+
+msgctxt "UI_MENU_CONTRAST_NORMAL"
+msgid "Normal"
+msgstr "보통"
+
+msgctxt "UI_MENU_CONTRAST_HIGH"
+msgid "High"
+msgstr "높음"
+
+msgctxt "UI_MENU_CONTRAST_HIGHER"
+msgid "Higher"
+msgstr "더 높음"
+
+#. The classic start screen's card that offers the new interface
+msgctxt "UI_LAUNCH_NEWUI_TITLE"
+msgid "Try the new interface"
+msgstr "새 인터페이스 사용해 보기"
+
+msgctxt "UI_LAUNCH_NEWUI_BODY"
+msgid ""
+"A new start screen and in-game menu, made for controllers. It is a preview: you can go back to "
+"this one at any time in Settings, General, Interface."
+msgstr "컨트롤러에 맞춘 새 시작 화면과 게임 내 메뉴입니다. 미리 보기이므로 설정, 일반, 인터페이스에서 언제든 이 화면으로 돌아올 수 있습니다."
+
+msgctxt "UI_LAUNCH_NEWUI_TRY"
+msgid "Try it"
+msgstr "사용해 보기"

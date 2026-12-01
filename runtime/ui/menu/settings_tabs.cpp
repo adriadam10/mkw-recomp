@@ -627,6 +627,17 @@ static void tab_general(float scale) {
     opt_toggle("MKW_UPDATE_CHECK", UI_MENU_UPDATE_CHECK, UI_MENU_UPDATE_CHECK_DESC);   // ui/launcher/launcher_update.cpp
     static const UiTextId start[] = {UI_MENU_AUTO, UI_MENU_START_ALWAYS, UI_MENU_START_SKIP};
     opt_choice("MKW_START_SCREEN", UI_MENU_START_SCREEN, start, 3, UI_MENU_START_SCREEN_DESC);   // launcher.cpp console_start
+    // the start screen and menu (cfg.c [ui] shell: classic|native; main.c reads it at start), and the new one's look
+    // (ui/shell/shell_look.cpp, live), shown while the new one is chosen
+    static const UiTextId shell[] = {UI_MENU_SHELL_CLASSIC, UI_MENU_SHELL_NATIVE};
+    opt_choice("MKW_SHELL", UI_MENU_SHELL, shell, 2, UI_MENU_SHELL_DESC);
+    if (!strcmp(cfg_value("MKW_SHELL"), "native")) {
+        static const UiTextId theme[] = {UI_MENU_THEME_LIGHT, UI_MENU_THEME_DARK};
+        static const UiTextId contrast[] = {UI_MENU_CONTRAST_LOW, UI_MENU_CONTRAST_NORMAL, UI_MENU_CONTRAST_HIGH,
+                                            UI_MENU_CONTRAST_HIGHER};
+        opt_choice("MKW_UI_THEME", UI_MENU_UI_THEME, theme, 2, UI_MENU_UI_THEME_DESC);
+        opt_choice("MKW_UI_CONTRAST", UI_MENU_UI_CONTRAST, contrast, 4, UI_MENU_UI_CONTRAST_DESC);
+    }
     opt_toggle("MKW_DISCORD", UI_MENU_DISCORD, UI_MENU_DISCORD_DESC);   // core/presence/presence.c
     opt_end();
 }

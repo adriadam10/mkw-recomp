@@ -3732,22 +3732,22 @@ msgstr "Folder ini tidak bisa dibaca"
 #. The native start screen: the About page's title, in the header and where a page links to it
 msgctxt "UI_PAGE_ABOUT"
 msgid "About"
-msgstr ""
+msgstr "Tentang"
 
 #. A button that ends a page's work and goes back (the game files setup, once it has finished)
 msgctxt "UI_PAGE_DONE"
 msgid "Done"
-msgstr ""
+msgstr "Selesai"
 
 #. The first start's heading on the game files page, over the words that say what the setup needs
 msgctxt "UI_SETUP_WELCOME"
 msgid "Welcome"
-msgstr ""
+msgstr "Selamat datang"
 
 #. The Profiles page: the button that changes a profile's name (it opens the on-screen keyboard)
 msgctxt "UI_PLAYER_RENAME"
 msgid "Rename"
-msgstr ""
+msgstr "Ganti nama"
 
 #. The About page: this is a fan project and has none of the game's files
 msgctxt "UI_ABOUT_NOT_AFFILIATED"
@@ -3755,21 +3755,23 @@ msgid ""
 "A fan project, not affiliated with or endorsed by the makers of the game. It contains none of the "
 "game's files."
 msgstr ""
+"Proyek penggemar, tidak berafiliasi atau didukung oleh pembuat gamenya. Tidak berisi file game "
+"apa pun."
 
 #. The About page: the heading over the list of the licences of what the program is made of
 msgctxt "UI_ABOUT_LICENCES"
 msgid "Licences"
-msgstr ""
+msgstr "Lisensi"
 
 #. The About page: the button that opens the folder with the licence texts that come with the program
 msgctxt "UI_ABOUT_LICENCE_FILES"
 msgid "Open the licence texts"
-msgstr ""
+msgstr "Buka teks lisensi"
 
 #. The About page: the heading over who made what
 msgctxt "UI_ABOUT_CREDITS"
 msgid "Credits"
-msgstr ""
+msgstr "Kredit"
 
 #. The About page: who made the recompilation this program is built on (the repository's own name stays as it is)
 msgctxt "UI_ABOUT_CREDIT_RECOMP"
@@ -3777,11 +3779,13 @@ msgid ""
 "Built on mkw-recomp, the static recompilation of Mario Kart World by Adria and its contributors "
 "(MIT)"
 msgstr ""
+"Dibangun di atas mkw-recomp, rekompilasi statis Mario Kart World oleh Adria dan para "
+"kontributornya (MIT)"
 
 #. The About page: where the look of this start screen comes from
 msgctxt "UI_ABOUT_CREDIT_UI"
 msgid "The look of this screen: UI ported from MKWMP (MIT)"
-msgstr ""
+msgstr "Tampilan layar ini: antarmuka yang dipindahkan dari MKWMP (MIT)"
 
 #. The What's new page: opens the list of every release on the project's web page
 msgctxt "UI_WHATS_NEW_ALL"
@@ -3820,167 +3824,167 @@ msgstr ""
 #. The native Mods page: the filter that shows every installed mod (a small button, keep it short)
 msgctxt "UI_MODS_FILTER_ALL"
 msgid "All"
-msgstr ""
+msgstr "Semua"
 
 #. The native Mods page: the filter that shows the mods with a newer file (a small button)
 msgctxt "UI_MODS_FILTER_UPDATES"
 msgid "Updates"
-msgstr ""
+msgstr "Pembaruan"
 
 #. The native Mods page: the list when the chosen filter shows no mod
 msgctxt "UI_MODS_FILTER_NONE"
 msgid "No mods here."
-msgstr ""
+msgstr "Tidak ada mod di sini."
 
 #. The native Mods page: under the list and under a mod's switch
 msgctxt "UI_MODS_RESTART"
 msgid "Changes count the next time the game starts."
-msgstr ""
+msgstr "Perubahan berlaku saat game dimulai berikutnya."
 
 #. The native Mods page: the button on a mod's line that installs its newer file
 msgctxt "UI_MODS_UPDATE"
 msgid "Update"
-msgstr ""
+msgstr "Perbarui"
 
 #. The native Mods page: the mark of a mod that runs code or changes the game's code (a small pill)
 msgctxt "UI_MODS_CODE"
 msgid "Code"
-msgstr ""
+msgstr "Kode"
 
 #. The native Mods page: the hint of the button that turns the focused mod on or off
 msgctxt "UI_MODS_HINT_TOGGLE"
 msgid "On / Off"
-msgstr ""
+msgstr "Hidup / Mati"
 
 #. The native Mods page: the hint of the button that turns every mod off
 msgctxt "UI_MODS_ALL_OFF"
 msgid "Turn All Off"
-msgstr ""
+msgstr "Matikan Semua"
 
 #. The native Mods page: the hint of the button that turns back on the mods Turn All Off turned off
 msgctxt "UI_MODS_ALL_ON"
 msgid "Turn All Back On"
-msgstr ""
+msgstr "Hidupkan Semua Kembali"
 
 #. A mod's details: the label of its switch
 msgctxt "UI_MODS_ENABLED"
 msgid "Turned On"
-msgstr ""
+msgstr "Aktif"
 
 #. A mod's details: the heading over what it ships
 msgctxt "UI_MODS_ABOUT"
 msgid "About This Mod"
-msgstr ""
+msgstr "Tentang Mod Ini"
 
 #. A mod's details: the row that says what the mod ships (game files, code)
 msgctxt "UI_MODS_CONTENTS"
 msgid "Contents"
-msgstr ""
+msgstr "Isi"
 
 #. The home's tile that opens the Mods page to find and install mods
 msgctxt "UI_HOME_GET_MODS"
 msgid "Get Mods"
-msgstr ""
+msgstr "Dapatkan Mod"
 
 #. The home: a mark on the Play and Game files tiles when the game can start (keep it short)
 msgctxt "UI_HOME_READY"
 msgid "Ready"
-msgstr ""
+msgstr "Siap"
 
 #. The home: the Game files tile's mark when the files are missing or gone (keep it short)
 msgctxt "UI_HOME_ATTENTION"
 msgid "Needs attention"
-msgstr ""
+msgstr "Perlu perhatian"
 
 #. The home: the mark on the update's tile (keep it short)
 msgctxt "UI_HOME_NEW"
 msgid "New"
-msgstr ""
+msgstr "Baru"
 
 #. The home's dock: leaves fullscreen (the other state of Fullscreen)
 msgctxt "UI_HOME_WINDOW"
 msgid "Window"
-msgstr ""
+msgstr "Jendela"
 
 #. A notice under a mod's name when its code crashed in the start screen
 msgctxt "UI_SHELL_MOD_FAULT"
 msgid "This mod stopped working, so its pages were closed."
-msgstr ""
+msgstr "Mod ini berhenti bekerja, jadi halamannya ditutup."
 
 #. The Get Mods page's mod page: the heading over a mod's files
 msgctxt "UI_GB_FILES"
 msgid "Files"
-msgstr ""
+msgstr "File"
 
 #. The Get Mods page's mod page: the heading over a mod's description
 msgctxt "UI_GB_DESCRIPTION"
 msgid "Description"
-msgstr ""
+msgstr "Deskripsi"
 
 #. The Get Mods page: the button to the previous page of mods, and the enlarged picture's
 msgctxt "UI_GB_PREV"
 msgid "Previous"
-msgstr ""
+msgstr "Sebelumnya"
 
 #. The Get Mods page: the button to the next page of mods, and the enlarged picture's
 msgctxt "UI_GB_NEXT"
 msgid "Next"
-msgstr ""
+msgstr "Berikutnya"
 
 #. The Get Mods page: under a mature mod's pictures when they are blurred
 msgctxt "UI_GB_BLURRED"
 msgid "The pictures are blurred: GameBanana marks this mod as mature."
-msgstr ""
+msgstr "Gambar diburamkan: GameBanana menandai mod ini sebagai konten dewasa."
 
 #. The Get Mods page: the label of the order the mods are listed in
 msgctxt "UI_GB_SORT"
 msgid "Sort By"
-msgstr ""
+msgstr "Urutkan Berdasarkan"
 
 #. The Get Mods page: the title of the card shown while a mod's file downloads
 msgctxt "UI_GB_DOWNLOADING"
 msgid "Downloading"
-msgstr ""
+msgstr "Mengunduh"
 
 #. The Get Mods page: the title of the card shown while a downloaded mod is put in the game
 msgctxt "UI_GB_INSTALLING"
 msgid "Installing the Mod"
-msgstr ""
+msgstr "Memasang Mod"
 
 #. The Get Mods page: the notice when a mod was installed
 msgctxt "UI_GB_INSTALLED"
 msgid "Mod installed"
-msgstr ""
+msgstr "Mod terpasang"
 
 #. The Get Mods page: the notice when a mod was not installed
 msgctxt "UI_GB_FAILED"
 msgid "The mod was not installed"
-msgstr ""
+msgstr "Mod tidak terpasang"
 
 #. The in-game overlay: the first tab, with the game's picture, Continue and Quit game
 msgctxt "UI_OVERLAY_GAME"
 msgid "Game"
-msgstr ""
+msgstr "Game"
 
 #. The in-game overlay's Game tab: the title on the tile that shows the game's picture; pressing it closes the overlay
 msgctxt "UI_OVERLAY_BACK_TO_GAME"
 msgid "Back to the Game"
-msgstr ""
+msgstr "Kembali ke Game"
 
 #. The in-game overlay's Game tab: the small mark on the tile with the game's picture (the game is running)
 msgctxt "UI_OVERLAY_IN_GAME"
 msgid "In game"
-msgstr ""
+msgstr "Dalam game"
 
 #. The in-game overlay: the line under the question "Quit game", before the game closes
 msgctxt "UI_OVERLAY_QUIT_BODY"
 msgid "Progress since the last save is lost."
-msgstr ""
+msgstr "Progres sejak penyimpanan terakhir akan hilang."
 
 #. The in-game overlay's Mods tab: over the list of mods, which cannot be changed while the game runs
 msgctxt "UI_OVERLAY_MODS_NOTE"
 msgid "Mods are turned on and off on the start screen."
-msgstr ""
+msgstr "Mod diaktifkan dan dinonaktifkan di layar awal."
 
 #. The in-game overlay's question "Quit game": the button that ends the game only, the start screen comes back
 msgctxt "UI_OVERLAY_CLOSE_GAME"
@@ -3995,12 +3999,12 @@ msgstr "Keluar dari aplikasi"
 #. A card over the page when a mod's link could not be opened in the browser: its title, over the address
 msgctxt "UI_SHELL_URL_TITLE"
 msgid "Open this address in a browser"
-msgstr ""
+msgstr "Buka alamat ini di browser"
 
 #. The same card: the button that copies the address
 msgctxt "UI_SHELL_URL_COPY"
 msgid "Copy the address"
-msgstr ""
+msgstr "Salin alamat"
 
 #. The file explorer: the button that opens the folder above
 msgctxt "UI_EXPL_UP"
@@ -4220,3 +4224,83 @@ msgstr "Unduhan"
 msgctxt "UI_MODS_VIEWS"
 msgid "Views"
 msgstr "Dilihat"
+
+#. Settings, General: which start screen and in-game menu are used
+msgctxt "UI_MENU_SHELL"
+msgid "Interface"
+msgstr "Antarmuka"
+
+msgctxt "UI_MENU_SHELL_DESC"
+msgid ""
+"Classic is the start screen and menu you know. New is a controller-first design, still a preview: "
+"try it and tell us what you think. Applies the next time the game starts."
+msgstr ""
+"Klasik adalah layar awal dan menu yang biasa. Baru adalah desain untuk kontroler, masih "
+"pratinjau: cobalah dan beri tahu kami pendapatmu. Berlaku saat game dimulai berikutnya."
+
+msgctxt "UI_MENU_SHELL_CLASSIC"
+msgid "Classic"
+msgstr "Klasik"
+
+msgctxt "UI_MENU_SHELL_NATIVE"
+msgid "New (preview)"
+msgstr "Baru (pratinjau)"
+
+#. Settings, General: the new interface's colours
+msgctxt "UI_MENU_UI_THEME"
+msgid "Theme"
+msgstr "Tema"
+
+msgctxt "UI_MENU_UI_THEME_DESC"
+msgid "The colours of the new interface."
+msgstr "Warna antarmuka baru."
+
+msgctxt "UI_MENU_THEME_LIGHT"
+msgid "Light"
+msgstr "Terang"
+
+msgctxt "UI_MENU_THEME_DARK"
+msgid "Dark"
+msgstr "Gelap"
+
+#. Settings, General: how strongly the new interface sets text apart from its background
+msgctxt "UI_MENU_UI_CONTRAST"
+msgid "Contrast"
+msgstr "Kontras"
+
+msgctxt "UI_MENU_UI_CONTRAST_DESC"
+msgid "How strongly the new interface sets text and edges apart from the background."
+msgstr "Seberapa kuat antarmuka baru memisahkan teks dan tepi dari latar."
+
+msgctxt "UI_MENU_CONTRAST_LOW"
+msgid "Low"
+msgstr "Rendah"
+
+msgctxt "UI_MENU_CONTRAST_NORMAL"
+msgid "Normal"
+msgstr "Normal"
+
+msgctxt "UI_MENU_CONTRAST_HIGH"
+msgid "High"
+msgstr "Tinggi"
+
+msgctxt "UI_MENU_CONTRAST_HIGHER"
+msgid "Higher"
+msgstr "Lebih tinggi"
+
+#. The classic start screen's card that offers the new interface
+msgctxt "UI_LAUNCH_NEWUI_TITLE"
+msgid "Try the new interface"
+msgstr "Coba antarmuka baru"
+
+msgctxt "UI_LAUNCH_NEWUI_BODY"
+msgid ""
+"A new start screen and in-game menu, made for controllers. It is a preview: you can go back to "
+"this one at any time in Settings, General, Interface."
+msgstr ""
+"Layar awal dan menu dalam game yang baru, dibuat untuk kontroler. Ini pratinjau: kamu bisa "
+"kembali ke yang ini kapan saja di Pengaturan, Umum, Antarmuka."
+
+msgctxt "UI_LAUNCH_NEWUI_TRY"
+msgid "Try it"
+msgstr "Coba"
