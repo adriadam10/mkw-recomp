@@ -507,11 +507,46 @@ static void pick(int32_t *x, int32_t *y, int32_t kx, int32_t ky) {
     if (b > a) { *x = kx; *y = ky; }
 }
 
+// MKW_INPUT_STALL_LOG=1 (diagnosis): a line for every step of the game's input poll that took over 3 ms, up to 400 of
+// them: the wait for this file's lock, the once-a-second scan (SDL_GetGamepads, opens and closes) and
+// SDL_UpdateGamepads. Why: the whole game hitches when a gamepad connects or goes to sleep (4 XInput pads, Windows,
+// 01/12/2026). The poll runs on the game's thread, and SDL_UpdateGamepads is SDL_UpdateJoysticks: under SDL's joystick
+// lock it runs every driver's Detect, which after a WM_DEVICECHANGE enumerates DirectInput and XInput again, at once
+// and 300 ms and 2 s later (SDL 3.4.18 SDL_windowsjoystick.c); the window thread's event pump does the same under the
+// same lock. This says which step the time is in before anything is moved off the thread.
+static int stall_log(void) {
+    static int on = -1;
+    if (on < 0) on = rt_knob("INPUT_STALL_LOG", "0") > 0;
+    return on;
+}
+
+static void stall_note(const char *what, uint64_t t0) {
+    static int32_t n;
+    uint64_t ns = plat_now_ns() - t0;
+    if (ns < 3000000ull || n >= 400) return;
+    n++;
+    rt_log("input: stall: %s took %.1f ms (at %llu ms)", what, ns / 1e6, (unsigned long long)(t0 / 1000000u));
+}
+
 // Under lock, state 1: look for new or lost gamepads once a second, then read every open one.
 static void pads_update(void) {
-    uint64_t now_ms = plat_now_ns() / 1000000u;
-    if (now_ms >= next_scan) { next_scan = now_ms + RESCAN_MS; scan_pads(); }
+    int diag = stall_log();
+    uint64_t t0 = plat_now_ns(), now_ms = t0 / 1000000u;
+    if (now_ms >= next_scan) {
+        next_scan = now_ms + RESCAN_MS;
+        scan_pads();
+        if (diag) stall_note("the gamepad scan (SDL_GetGamepads, opens, closes)", t0);
+    }
+    uint64_t t1 = diag ? plat_now_ns() : 0;
     SDL_UpdateGamepads();
+    if (diag) stall_note("SDL_UpdateGamepads (SDL's joystick lock, its drivers' Detect)", t1);
+}
+
+// The game's poll takes this file's lock: with the diagnosis on, how long it waited for it.
+static void poll_lock(void) {
+    uint64_t t0 = stall_log() ? plat_now_ns() : 0;
+    plat_mutex_lock(&lock);
+    if (t0) stall_note("the wait for input.c's lock", t0);
 }
 
 // A gamepad arrived or left: open the new ones, close the gone, as the periodic rescan does. The start screen calls
@@ -616,7 +651,7 @@ static volatile int32_t g_plugin;   // a plugin's overlay has the input (input_p
 static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry) {
     uint64_t b = 0;
     int32_t sl[2] = {0, 0}, sr[2] = {0, 0};
-    plat_mutex_lock(&lock);
+    poll_lock();
     if (!state) start();
     if (state > 0) {
         binds_refresh();
@@ -796,7 +831,7 @@ void input_poll_player(int player, uint64_t *buttons, int32_t *lx, int32_t *ly, 
     if (player <= 0) { input_poll(buttons, lx, ly, rx, ry); return; }
     uint64_t b = 0;
     int32_t sl[2] = {0, 0}, sr[2] = {0, 0};
-    plat_mutex_lock(&lock);
+    poll_lock();
     if (!state) start();
     if (state == 1 && player < INPUT_MAX_PLAYERS) {
         binds_refresh();
