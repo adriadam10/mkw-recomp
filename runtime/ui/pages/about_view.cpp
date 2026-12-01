@@ -81,11 +81,9 @@ AboutOut about_view(Ui &ui, AboutView &v, const PageRect &r) {
     mkwmp.id = "about.mkwmp";
     mkwmp.icon = "globe";
     mkwmp.label = "MKWMP";
-    mkwmp.kind = RowKind::Chevron;
+    mkwmp.kind = RowKind::Plain;   // the credit the licence asks for; no link to the project itself
     mkwmp.captions.push_back({T(UI_ABOUT_CREDIT_UI), 0});
-    const Reply b = ui.ActionRow(mkwmp, c.x0, y, c.x1);
-    if (b.activated) out.open_mkwmp = true;
-    y += b.h;
+    y += ui.ActionRow(mkwmp, c.x0, y, c.x1).h;
     lay::end_scroll(ui, y, off, r);
     return out;
 }

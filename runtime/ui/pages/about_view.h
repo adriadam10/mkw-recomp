@@ -18,7 +18,6 @@ struct AboutView {
 struct AboutOut {
     bool open_licences = false;   // open the folder with the licence texts
     bool open_recomp = false;     // the mkw-recomp repository
-    bool open_mkwmp = false;      // the MKWMP repository
 };
 
 AboutOut about_view(kit::Ui &ui, AboutView &v, const PageRect &r);

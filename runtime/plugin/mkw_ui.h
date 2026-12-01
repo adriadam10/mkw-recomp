@@ -33,6 +33,11 @@
 // Text is UTF-8. Sizes (spacer, image, canvas) are in units of a picture 1080 lines high: the runtime scales them
 // (MkwUiBuilder.scale).
 //
+// The look is the runtime's and will change: what a descriptor names is what it means (a heading, a toggle, a dock
+// entry, a drawer, a tone), not how it is drawn. Widths, the home's tiles, the dock, the hint bar's buttons and the
+// sizes quoted below describe today's look; a later one may place and size them otherwise and keeps every entry of
+// version 1 working. A plugin that needs exact pixels draws them in a canvas.
+//
 // Languages: a mod ships its texts as catalogs and the runtime picks the text, so no table of translations is
 // compiled into a plugin and a translator edits a file. (Added within version 1: MKW_UI_HAS(ui, MkwUiApi, text).)
 //   - the files: <mod folder>/i18n/<lang>.json beside mod.json and plugin/, one per language, <lang> spelled exactly

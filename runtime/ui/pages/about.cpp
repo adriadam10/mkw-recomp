@@ -49,7 +49,6 @@ void about(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     const AboutOut out = about_view(ui, g_view, r);
     if (out.open_licences) plat_open_folder(g_licences.c_str());
     if (out.open_recomp) env::open_url(std::string("https://github.com/") + env::known_repo());
-    if (out.open_mkwmp) env::open_url("https://github.com/anarqz/mkwmp");
 }
 
 }  // namespace pages
