@@ -41,7 +41,7 @@ void classic_seen(void *p, size_t n);      // ov_zstd.c: n bytes the host zstd d
 void classic_poll(void);                   // menu.cpp, each frame: a setting changed, the game's copies follow
 
 // ---- the lock (lock.c, plugin API 6 hacks_lock): a plugin holds it; turbo, freeze and the input
-// script's playback are ignored while it holds. hacks_lock returns the MKW_HACK_* on since the start that no lock
+// script's playback are ignored while it holds, and the frame rate is automatic (API 7, game.c fps_setting). hacks_lock returns the MKW_HACK_* on since the start that no lock
 // takes back (the seed, the logic rate, mods' code changes built into the game's code).
 int hacks_locked(void);
 int hacks_lock(int on);

@@ -394,8 +394,10 @@ typedef struct MkwPluginApi {
     // locked 1 (e.g. a session the plugin wants fair): the runtime ignores the hacks that can be used to cheat, whatever
     // mkw.ini or the environment says: turbo runs at speed 1 (F2 inert, "on" and "until" too), freeze keys are inert
     // (F3 / F4; a frozen game goes on), and the input script plays nothing (MKW_INPUT_SCRIPT, and so MKW_QUICK_RACE's
-    // presses and MKW_CTL's). Its menu greys out Turbo, Turbo speed, Same randomness and Freeze keys with a note
-    // (settings_rows: DISABLED, set refused). The other hacks are left as they are. Returns the MKW_HACK_* that are
+    // presses and MKW_CTL's). From version 7 the frame rate is also Automatic (MKW_FPS auto, the default), whatever
+    // the menu, mkw.ini or the environment set: a fixed rate the PC does not hold runs the race slower than real time,
+    // and auto keeps it at real time down to 15 fps. Its menu greys out Turbo, Turbo speed, Same randomness, Freeze
+    // keys and Frame rate with a note (settings_rows: DISABLED, set refused). The other hacks are left as they are. Returns the MKW_HACK_* that are
     // on and apply at start only, so no lock can undo them this run: MKW_HACK_SEED (MKW_SEED: the game's generators
     // were seeded from it) and MKW_HACK_LOGIC_HZ (MKW_LOGIC_HZ other than 60: the game steps at that rate), and from
     // version 7 MKW_HACK_CODE_MODS (a mod's exefs/ .ips or .pchtxt was built into the game's code: it may change how
