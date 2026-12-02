@@ -461,11 +461,21 @@ void vk_tex_pool_stop(void) {
 // this code (discussion #944: large buffers from pieces of one reserved range). A target larger than a block, or with
 // the reserve full, takes the default path. MKW_VK_RT_RESERVE=<MiB> (0: off); the default is vk_default_rt_reserve_mib
 // of the heap's budget.
+// A discrete GPU's reserve has no cap unless MKW_VK_RT_RESERVE sets one (vk_rt_reserve_max_blocks), and a target larger
+// than a block takes memory of its own: every target stays out of VMA's shared blocks, where on a full card it went to
+// system memory with the cold textures beside it. On this PC as a 3.5 GB card at 1080p (MKW_VRAM_SIM=3584, 01/12/2026)
+// the default 160 MiB held 61-63 targets of 249-251 MiB: qr-base1080-c raced at a median 50.3 ms, its 1920x1080 passes
+// 50-52 ms; with 512 MiB qr-rt512-1080-a and -b held 30 fps (33.4 ms) in both races. On a 12 GB card the default (at
+// most 512) already held 1440p's 391-403 MiB; the cap mattered past that.
 #define RT_BLOCK (32ull << 20)
 static VmaPool rt_pools[VK_MAX_MEMORY_TYPES];
 static int rt_blocks = -1;                  // rt_lock
+static size_t rt_max_blocks;                // rt_lock: VMA's maxBlockCount of a discrete GPU's reserve (0: no cap)
 static PlatMutex rt_lock = PLAT_MUTEX_INIT;
 static _Thread_local int tl_rt;             // create_tex_: the image being made is a GPU-only pool's render target
+static _Thread_local int tl_place;          // vma_image: TEX_PLACE_* of the image it just made
+
+static VkDeviceSize image_bytes(VkCtx *c, const VkImageCreateInfo *ci);   // below vma_image
 
 static VmaPool rt_pool(VkCtx *c, uint32_t type) {
     plat_mutex_lock(&rt_lock);
@@ -476,9 +486,11 @@ static VmaPool rt_pool(VkCtx *c, uint32_t type) {
         const char *e = cfg_get("MKW_VK_RT_RESERVE");
         uint64_t mib = e && *e ? strtoull(e, NULL, 10) : vk_default_rt_reserve_mib(heap_mib);
         rt_blocks = (int)((mib + (RT_BLOCK >> 20) - 1) / (RT_BLOCK >> 20));
+        int discrete = c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+        rt_max_blocks = vk_rt_reserve_max_blocks(discrete, e && *e, rt_blocks);
         rt_log("vk: render target reserve: %d blocks of %llu MiB, %s (heap budget %llu MiB; MKW_VK_RT_RESERVE)",
                rt_blocks, (unsigned long long)(RT_BLOCK >> 20),
-               c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? "made as targets ask" : "made at start",
+               !discrete ? "made at start" : rt_max_blocks ? "made as targets ask" : "made as targets ask, no cap",
                (unsigned long long)heap_mib);
     }
     VmaPool p = rt_pools[type];
@@ -491,7 +503,7 @@ static VmaPool rt_pool(VkCtx *c, uint32_t type) {
         int discrete = c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
         VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = RT_BLOCK,
                                 .minBlockCount = discrete ? 0 : (size_t)rt_blocks,
-                                .maxBlockCount = discrete ? (size_t)rt_blocks : 0};
+                                .maxBlockCount = discrete ? rt_max_blocks : 0};
         if (vmaCreatePool(c->vma, &pi, &p) != VK_SUCCESS) {
             rt_log("vk: render target reserve: no pool in memory type %u", type);
             p = NULL, rt_blocks = 0;
@@ -515,18 +527,28 @@ VkResult vma_image(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCre
                    VmaAllocation *alloc) {
     VmaPool pool = __atomic_load_n(&tex_pool, __ATOMIC_ACQUIRE);
     uint32_t type;
+    tl_place = TEX_PLACE_RT;
     if (tl_rt && !ai->pool && vmaFindMemoryTypeIndexForImageInfo(c->vma, ci, ai, &type) == VK_SUCCESS) {
         VmaPool rp = rt_pool(c, type);
         VmaAllocationCreateInfo pa = *ai;
         pa.pool = rp;
         if (rp && vmaCreateImage(c->vma, ci, &pa, img, alloc, NULL) == VK_SUCCESS) return VK_SUCCESS;
+        // Larger than a block of the reserve (the title's 3072x3072 shadow depth, 36 MiB): memory of its own, not a
+        // piece of a shared block. If that fails it takes the default path, as before.
+        if (rp && image_bytes(c, ci) > RT_BLOCK) {
+            VmaAllocationCreateInfo pd = *ai;
+            pd.flags |= VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+            if (vmaCreateImage(c->vma, ci, &pd, img, alloc, NULL) == VK_SUCCESS) return VK_SUCCESS;
+        }
     }
+    tl_place = TEX_PLACE_POOL;
     if (pool && !ai->pool && vmaFindMemoryTypeIndexForImageInfo(c->vma, ci, ai, &type) == VK_SUCCESS &&
         type == __atomic_load_n(&tex_pool_type, __ATOMIC_RELAXED)) {
         VmaAllocationCreateInfo pa = *ai;
         pa.pool = pool;
         if (vmaCreateImage(c->vma, ci, &pa, img, alloc, NULL) == VK_SUCCESS) return VK_SUCCESS;
     }
+    tl_place = TEX_PLACE_DEFAULT;
     return vmaCreateImage(c->vma, ci, ai, img, alloc, NULL);
 }
 
@@ -800,6 +822,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
         }
     }
     tl_rt = 0;
+    e->place = e->alloc ? (uint8_t)tl_place : TEX_PLACE_DEFAULT;   // the last vma_image of this thread made e->alloc
     tt_end(TT_IMAGE, ti);
     if (e->alloc) {
         VmaAllocationInfo vi;
