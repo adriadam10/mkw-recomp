@@ -69,6 +69,10 @@ typedef struct {
     float dz[2];              // dead_zone_for: left, right
 } PadSnap;
 static volatile int32_t pads_thread;   // 1 once the pads' thread runs
+static volatile int32_t pads_stop;     // input_pads_stop: the pads' thread returns at its next wake
+static volatile int32_t pads_again;    // stopped by input_pads_stop: the next poll starts it again
+static PlatThread *pads_handle;
+static void pads_spawn(void);
 static void snap_publish_locked(uint64_t want);
 static void pads_main(void *arg);
 
@@ -537,8 +541,7 @@ static void start(void) {
         renhdrum_start();  // HD Rumble and DualSense haptics for player 1's gamepad (MKW_RENHDRUM), before it is opened
         scan_pads();
         if (thread_mode()) {   // MKW_INPUT_THREAD: the first sample here, before any poll asks for one
-            if (!plat_thread_spawn(pads_main, NULL, "pads", 0)) rt_fatal("input: cannot start the pads' thread");
-            plat_xchg32(&pads_thread, 1);
+            pads_spawn();
             snap_publish_locked(0);
         }
         input_power_start();   // its own thread: the low battery notice
@@ -727,14 +730,44 @@ static void pads_main(void *arg) {
     plat_thread_priority(PLAT_PRIO_HIGHEST);   // microseconds of work per frame, and the game's thread waits for them
     for (;;) {
         plat_mutex_lock(&snap_lock);
-        while (snap_have >= snap_want && !rumble_waiting) plat_cond_wait_ms(&snap_req, &snap_lock, 1000);
+        while (snap_have >= snap_want && !rumble_waiting && !pads_stop) plat_cond_wait_ms(&snap_req, &snap_lock, 1000);
         uint64_t want = snap_want;
+        int stop = pads_stop;
         plat_mutex_unlock(&snap_lock);
+        if (stop) return;
         plat_mutex_lock(&lock);
         pads_update();   // where a gamepad arriving or leaving is paid for
         snap_publish_locked(want);
         plat_mutex_unlock(&lock);
     }
+}
+
+// In start or under lock: the pads' thread, joinable so input_pads_stop can wait for it.
+static void pads_spawn(void) {
+    pads_stop = 0;
+    pads_handle = plat_thread_new(pads_main, NULL, "pads");
+    if (!pads_handle) rt_fatal("input: cannot start the pads' thread");
+    plat_xchg32(&pads_thread, 1);
+}
+
+// The start screen's SDL_Quit frees the gamepads this thread reads (launcher.cpp; wheel_ffb_shutdown stops its thread
+// there for the same reason, #1004): the thread is stopped and joined first, and the game's next poll starts it again.
+void input_pads_stop(void) {
+    if (!__atomic_load_n(&pads_thread, __ATOMIC_ACQUIRE)) return;
+    plat_mutex_lock(&lock);            // no poll or swap publishes meanwhile
+    plat_xchg32(&pads_thread, 0);      // polls read SDL themselves until it runs again (slot_begin)
+    plat_mutex_lock(&snap_lock);
+    pads_stop = 1;
+    plat_cond_signal(&snap_req);
+    plat_cond_broadcast(&snap_done);   // a poll waiting for a sample goes on with the one it has
+    plat_mutex_unlock(&snap_lock);
+    plat_mutex_unlock(&lock);          // the thread takes lock after its wait: released before the join
+    if (!plat_thread_join_ns(pads_handle, 3000000000ull)) {   // SDL listing devices took up to ~0.9 s (w4p, 01/12/2026)
+        rt_log("input: the pads' thread did not stop in 3 s; left running");
+        plat_thread_detach(pads_handle);
+    }
+    pads_handle = NULL;
+    plat_xchg32(&pads_again, 1);
 }
 
 // snap_lock held: the sample is the thread's last when that is under SNAP_REUSE_NS old, else a new one, waited for
@@ -758,6 +791,14 @@ static void snap_fresh_locked(void) {
 // (wheel.c keeps the memory of the game's own polls: the pulsed accelerator counts them).
 static int slot_begin(int p, PadSnap *s) {
     memset(s, 0, sizeof *s);
+    if (__atomic_load_n(&pads_again, __ATOMIC_ACQUIRE) && thread_mode()) {   // stopped for the start screen's SDL_Quit
+        plat_mutex_lock(&lock);
+        if (plat_xchg32(&pads_again, 0) && state == 1) {
+            pads_spawn();
+            snap_publish_locked(0);
+        }
+        plat_mutex_unlock(&lock);
+    }
     if (thread_on()) {
         plat_mutex_lock(&snap_lock);
         snap_fresh_locked();
