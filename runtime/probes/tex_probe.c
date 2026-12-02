@@ -358,6 +358,25 @@ static int test_formats(void) {
     return 0;
 }
 
+// The memory priority rules (vk_mem_prio.c): the switch's modes, each kind of block's priority, the render target
+// reserve's cap. Pure functions, so no GPU.
+#define CHECK(cond)                                                                                                    \
+    do {                                                                                                               \
+        if (!(cond)) { printf("probe-vkmem: FAIL %s (line %d)\n", #cond, __LINE__); return 1; }                       \
+    } while (0)
+static int test_mem_prio_rules(void) {
+    CHECK(vk_mem_prio_parse("0", 1, 1) == VK_MEM_PRIO_OFF && vk_mem_prio_parse("1", 1, 1) == VK_MEM_PRIO_ON);
+    CHECK(vk_mem_prio_parse("ab", 1, 1) == VK_MEM_PRIO_AB && vk_mem_prio_parse("ab", 1, 0) == VK_MEM_PRIO_ON);
+    CHECK(vk_mem_prio_parse("1", 0, 0) == VK_MEM_PRIO_OFF && vk_mem_prio_parse("x", 1, 1) == vk_mem_prio_parse(NULL, 1, 1));
+    CHECK(vk_mem_prio_block(TEX_PLACE_RT, 1, 1) == 0.9f && vk_mem_prio_block(TEX_PLACE_RT, 1, 0) == 0.5f);
+    CHECK(vk_mem_prio_block(TEX_PLACE_POOL, 0, 1) == 0.2f && vk_mem_prio_block(TEX_PLACE_POOL, 1, 1) == 0.5f);
+    CHECK(vk_mem_prio_block(TEX_PLACE_POOL, 0, 0) == 0.5f && vk_mem_prio_block(TEX_PLACE_DEFAULT, 0, 1) == 0.5f);
+    CHECK(vk_rt_reserve_max_blocks(1, 0, 5) == 0 && vk_rt_reserve_max_blocks(1, 1, 5) == 5 &&
+          vk_rt_reserve_max_blocks(0, 0, 5) == 0);
+    return 0;
+}
+#undef CHECK
+
 // ---- GPU part ----
 #define GCHECK(cond, ...)                                                                                              \
     do {                                                                                                               \
@@ -1008,7 +1027,7 @@ static int test_gpu(void) {
 }
 
 int probe_vkmem(void) {
-    if (test_deswizzle() || test_box() || test_astc() || test_formats()) return 1;
+    if (test_deswizzle() || test_box() || test_astc() || test_formats() || test_mem_prio_rules()) return 1;
     printf("probe-vkmem: cpu part passed (%u deswizzle cases, %u astc blocks, formats: %u mapped, %u supported by the GPU, "
            "%u unsupported by the GPU, %u unmapped, %u with a fallback)\n",
            g_cases, g_astc_blocks, n_mapped, n_supported, n_unsupported, n_unmapped, n_fallback);
