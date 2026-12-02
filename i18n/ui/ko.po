@@ -498,6 +498,10 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr "자동"
 
+msgctxt "UI_MENU_FPS_LOCKED"
+msgid "Automatic while a mod locks it."
+msgstr ""
+
 msgctxt "UI_MENU_LOGIC_HZ"
 msgid "Logic rate"
 msgstr "로직 갱신 빈도"
