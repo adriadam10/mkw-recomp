@@ -8,7 +8,6 @@
 #include <stdatomic.h>
 
 #include "cfg.h"
-#include "gamelib.h"
 #include "hacks.h"
 #include "host.h"
 #include "mkw_plugin.h"

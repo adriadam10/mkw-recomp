@@ -60,7 +60,6 @@ const RtGame *rt_game(void);           // the tables in use; fatal when there ar
 const RtGame *rt_game_builtin(void);   // the linked ones (modules.c), NULL in the player's build (gamelib.c loads them)
 int rt_game_present(void);             // linked tables, or a library beside the executable built for this runtime
 void rt_fnprof_set(int on);            // the function-entry hook of the generated code on or off
-int rt_game_code_mods(void);           // the mods' code changes built in (image_patches); 0 without tables, not fatal
 
 #if defined(_WIN32)
 #define RT_GAME_LIB "mkwgame.dll"
