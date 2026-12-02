@@ -1,6 +1,7 @@
-// mkw-recomp native plugin API, version 6 (version 1; a mod's settings and its options page in 2; images in 3; the pad
+// mkw-recomp native plugin API, version 7 (version 1; a mod's settings and its options page in 2; images in 3; the pad
 // filter, the menu and the shown picture in 4; an overlay's triangles, textures and input in 5; the in-game menu's
-// settings for a plugin's own page in 6). The one header a plugin includes; it links against nothing of mkw-recomp.
+// settings for a plugin's own page in 6; the game clock and hacks_lock's MKW_HACK_CODE_MODS in 7). The one header a
+// plugin includes; it links against nothing of mkw-recomp.
 //
 // A plugin is a shared library (.so on Linux, .dll on Windows) in mods/<mod>/plugin/ of the game folder. The runtime
 // loads it at start when the player has the mod enabled (the Mods page, or `--mod <name>` / MKW_MODS), before the game
@@ -25,7 +26,7 @@
 extern "C" {
 #endif
 
-#define MKW_PLUGIN_API_VERSION 6
+#define MKW_PLUGIN_API_VERSION 7
 
 // The start of the runtime's guest CPU state; ABI-stable for every API version (the runtime checks it at build time).
 // Arguments in x[0..7], the result in x[0], the return address in x[30].
@@ -396,9 +397,11 @@ typedef struct MkwPluginApi {
     // presses and MKW_CTL's). Its menu greys out Turbo, Turbo speed, Same randomness and Freeze keys with a note
     // (settings_rows: DISABLED, set refused). The other hacks are left as they are. Returns the MKW_HACK_* that are
     // on and apply at start only, so no lock can undo them this run: MKW_HACK_SEED (MKW_SEED: the game's generators
-    // were seeded from it) and MKW_HACK_LOGIC_HZ (MKW_LOGIC_HZ other than 60: the game steps at that rate); the
-    // plugin can refuse its session then. The other bits are never returned. locked 0: as the settings say again;
-    // returns 0. Any thread, as often as wanted (idempotent; the log says only what changed).
+    // were seeded from it) and MKW_HACK_LOGIC_HZ (MKW_LOGIC_HZ other than 60: the game steps at that rate), and from
+    // version 7 MKW_HACK_CODE_MODS (a mod's exefs/ .ips or .pchtxt was built into the game's code: it may change how
+    // the game paces itself, as a 30 FPS patch does); the plugin can refuse its session then. The other bits are never
+    // returned. locked 0: as the settings say again; returns 0. Any thread, as often as wanted (idempotent; the log
+    // says only what changed).
     int (*hacks_lock)(int locked);
 
     // ---- named extensions (no version of their own in MKW_PLUGIN_API_VERSION: there when size reaches it)
@@ -406,11 +409,23 @@ typedef struct MkwPluginApi {
     // runtime has none: "ui" is mkw_ui.h's MkwUiApi (pages, tabs, home items and toasts drawn by the runtime). The
     // table is this plugin's and stays valid until the process ends. Any thread, from mkw_plugin_init on.
     const void *(*extension)(const char *name, uint32_t version);
+
+    // ---- version 7 (check size before use: a version 6 runtime ends at extension)
+    // The game's clock and the host's: *game_ticks the game time since the first present in 60 Hz ticks (each present
+    // adds its interval: 1 at 60 fps, 2 at 30, 4 at 15; a turbo or a logic rate other than 60 makes it outrun real
+    // time), *mono_ns the runtime's monotonic clock in ns (not the guest's: the turbo does not speed it up). The game
+    // time moves only at presents, so between two reads it is late by up to one frame: compare windows of seconds,
+    // not single reads. Game seconds per real second = (ticks1 - ticks0) / 60 / ((ns1 - ns0) / 1e9): 1.00 when the
+    // game keeps real time, below 1 when its frames miss their interval (slow motion), above 1 when something speeds
+    // it up. Either pointer may be NULL. Any thread; it does not wait.
+    void (*game_clock)(uint64_t *game_ticks, uint64_t *mono_ns);
 } MkwPluginApi;
 
-enum {   // hacks_lock's result bits (it returns SEED and LOGIC_HZ only; the others name the hacks for completeness)
+enum {   // hacks_lock's result bits (it returns SEED, LOGIC_HZ and CODE_MODS only; the others name the hacks for
+         // completeness)
     MKW_HACK_TURBO = 1, MKW_HACK_FREEZE = 2, MKW_HACK_INPUT_SCRIPT = 4, MKW_HACK_SEED = 8, MKW_HACK_CLASSIC = 16,
     MKW_HACK_LOGIC_HZ = 32, MKW_HACK_UNLOCK_ALL = 64, MKW_HACK_QUICK_RACE = 128, MKW_HACK_SKIP_MOVIES = 256,
+    MKW_HACK_CODE_MODS = 512,
 };
 
 // Exported by the plugin. api_version is the runtime's (api->version); size tells which fields exist. Return 0 to stay

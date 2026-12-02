@@ -42,7 +42,7 @@ void classic_poll(void);                   // menu.cpp, each frame: a setting ch
 
 // ---- the lock (lock.c, plugin API 6 hacks_lock): a plugin holds it; turbo, freeze and the input
 // script's playback are ignored while it holds. hacks_lock returns the MKW_HACK_* on since the start that no lock
-// takes back (the seed, the logic rate).
+// takes back (the seed, the logic rate, mods' code changes built into the game's code).
 int hacks_locked(void);
 int hacks_lock(int on);
 int seed_used(void);        // seed.c: a seed came from MKW_SEED this run
