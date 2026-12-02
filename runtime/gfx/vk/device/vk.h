@@ -396,6 +396,18 @@ enum { TEX_PLACE_DEFAULT = 0, TEX_PLACE_POOL = 1, TEX_PLACE_RT = 2 };
 // The switch's mode for a value (NULL or "": the default) and the device's extensions; a bad value warns.
 int vk_mem_prio_parse(const char *v, int has_priority, int has_pageable);
 int vk_mem_prio_mode(void);   // this session's mode, from MKW_VK_MEM_PRIORITY and the device (OFF before it)
+// The blocks of the textures' own memory outside VMA's shared blocks: the reserve's or a target's own (TEX_PLACE_RT),
+// the texture pool's (TEX_PLACE_POOL). hot: one of its textures, not released, was looked up in the last cold_submits
+// submissions. fn runs with tex_lock held, so every mem stays allocated while it runs (vk_texture.c).
+typedef struct { VkDeviceMemory mem; uint64_t bytes; uint8_t place; uint8_t hot; } VkMemBlock;
+typedef void (*VkMemBlockFn)(VkMemBlock *b, uint32_t n, void *arg);
+void vk_texture_mem_blocks(VkMemBlockFn fn, void *arg, uint32_t cold_submits);
+// The thread that sets each block's priority as its textures are used (pageable memory, not with MKW_VK_MEM_PRIORITY=0):
+// start every 5 s or every ms, stop joins it; counts: its rounds and the priorities it set since start.
+void vk_mem_prio_start(void);
+void vk_mem_prio_start_ms(uint32_t ms);
+void vk_mem_prio_stop(void);
+void vk_mem_prio_counts(uint64_t *rounds, uint64_t *calls);
 float vk_mem_prio_block(int place, int hot, int on);   // a block's priority: what it holds, used lately, the switch on
 // The render target reserve's most blocks for VMA (0: no cap): MKW_VK_RT_RESERVE set by the user or not.
 size_t vk_rt_reserve_max_blocks(int discrete, int set_by_user, int blocks);

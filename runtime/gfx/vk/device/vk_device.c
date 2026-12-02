@@ -816,7 +816,7 @@ int vk_init(void) {
     if (!g_ready) {
         memset(&g_vk, 0, sizeof g_vk);
         if (create_instance() && pick_device() && create_device())
-            g_ready = 1, vk_crumbs_init(), vk_headroom_start(), vk_tex_pool_start(), vk_tmp_device_init(),
+            g_ready = 1, vk_crumbs_init(), vk_headroom_start(), vk_tex_pool_start(), vk_mem_prio_start(), vk_tmp_device_init(),
             vk_rfx_init(g_vk.low_latency2_spec), vk_pstate_init(g_vk.phys);
         else destroy_all();
     }

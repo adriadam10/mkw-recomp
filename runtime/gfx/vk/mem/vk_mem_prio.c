@@ -19,6 +19,7 @@
 #include "cfg.h"
 #include "host.h"
 #include "vk.h"
+#include "platform/platform.h"
 
 // The default when MKW_VK_MEM_PRIORITY is unset or not understood.
 #define PRIO_DEFAULT VK_MEM_PRIO_ON
@@ -57,6 +58,133 @@ float vk_mem_prio_block(int place, int hot, int on) {
     if (place == TEX_PLACE_RT) return on ? 0.9f : 0.5f;
     if (place == TEX_PLACE_POOL && !hot) return on ? 0.2f : 0.5f;
     return 0.5f;
+}
+
+// ---- the thread (pageable memory only): every 5 s, each block of the reserve and of the texture pool gets the priority
+// of what it holds now, through vkSetDeviceMemoryPriorityEXT, called only when that changed.
+// - cold: no texture of the block, released ones aside, was looked up in the last 4096 submissions. vc-1080-3 made 4
+//   a frame (submit_epoch 12095 at frame 3000, 38495 at frame 9600), so 17-34 s at 60-30 fps.
+// - MKW_VK_MEM_PRIORITY=ab: side B of rt_ab() is on (as vk_pstate.c and vk_framegen.c); side A puts every block at 0.5.
+// - MKW_VK_MEM_PRIORITY_DRY=1: the same rounds and log, without the calls (how many texture pool blocks go cold).
+// The work is the block walk under tex_lock (vk_texture_mem_blocks), on a thread of its own, off the game and replay
+// threads. A block freed and another made with the same handle between two rounds may keep its creation priority until
+// its class changes: the table is rebuilt from each round's walk, so a stale entry lives one round at most.
+#define COLD_SUBMITS 4096
+typedef struct { VkDeviceMemory mem; float prio; } Applied;
+static struct {
+    PlatMutex lock;
+    PlatCond cv;
+    PlatThread *thr;
+    int stop, dry;                     // lock
+    uint32_t period_ms;                // lock
+    uint64_t rounds, calls;            // atomics: since start
+    Applied *tab, *tab2;               // the thread's own: what each block was set to, last round and this one
+    uint32_t n_tab;                    // slots of both, a power of two
+} P = {.lock = PLAT_MUTEX_INIT, .cv = PLAT_COND_INIT};
+
+typedef struct {
+    int on, dry;
+    uint32_t n[3], calls;              // blocks: of the reserve, of the pool used, of the pool cold
+    uint64_t bytes[3];
+} Round;
+
+static uint32_t slot_of(const Applied *t, uint32_t n, VkDeviceMemory mem) {
+    uint32_t h = (uint32_t)(((uint64_t)(uintptr_t)mem * 0x9e3779b97f4a7c15ull) >> 32) & (n - 1);
+    while (t[h].mem && t[h].mem != mem) h = (h + 1) & (n - 1);
+    return h;
+}
+
+// Under tex_lock (vk_texture_mem_blocks): every b[i].mem is allocated while this runs.
+static void apply(VkMemBlock *b, uint32_t n, void *arg) {
+    Round *r = arg;
+    VkCtx *c = vk_ctx();
+    if (2 * n > P.n_tab) {   // both tables at most half full; the old one's entries are found again by the lookup
+        uint32_t n2 = P.n_tab ? P.n_tab : 256;
+        while (2 * n > n2) n2 *= 2;
+        Applied *t1 = calloc(n2, sizeof *t1), *t2 = calloc(n2, sizeof *t2);
+        if (!t1 || !t2) rt_fatal("vk: out of memory for the memory priority table");
+        for (uint32_t j = 0; j < P.n_tab; j++)
+            if (P.tab[j].mem) t1[slot_of(t1, n2, P.tab[j].mem)] = P.tab[j];
+        free(P.tab), free(P.tab2);
+        P.tab = t1, P.tab2 = t2, P.n_tab = n2;
+    }
+    if (!P.n_tab) return;
+    memset(P.tab2, 0, sizeof *P.tab2 * P.n_tab);
+    for (uint32_t i = 0; i < n; i++) {
+        int cls = b[i].place == TEX_PLACE_RT ? 0 : b[i].hot ? 1 : 2;
+        r->n[cls]++, r->bytes[cls] += b[i].bytes;
+        float want = vk_mem_prio_block(b[i].place, b[i].hot, r->on);
+        const Applied *had = &P.tab[slot_of(P.tab, P.n_tab, b[i].mem)];
+        if (!had->mem || had->prio != want) {
+            if (!r->dry) c->set_memory_priority(c->device, b[i].mem, want);
+            r->calls++;
+        }
+        P.tab2[slot_of(P.tab2, P.n_tab, b[i].mem)] = (Applied){b[i].mem, want};
+    }
+    Applied *t = P.tab;   // this round's table is the next round's past; blocks not walked are gone from it
+    P.tab = P.tab2, P.tab2 = t;
+}
+
+static void prio_main(void *arg) {
+    (void)arg;
+    plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
+    uint64_t last_log = plat_now_ns();
+    plat_mutex_lock(&P.lock);
+    while (!P.stop) {
+        plat_cond_wait_ms(&P.cv, &P.lock, P.period_ms);
+        if (P.stop) break;
+        Round r = {.dry = P.dry};
+        plat_mutex_unlock(&P.lock);
+        int mode = vk_mem_prio_mode(), ab = mode == VK_MEM_PRIO_AB;
+        r.on = mode == VK_MEM_PRIO_ON || (ab && rt_ab());
+        uint64_t t0 = plat_now_ns();
+        vk_texture_mem_blocks(apply, &r, COLD_SUBMITS);
+        uint64_t t1 = plat_now_ns();
+        __atomic_add_fetch(&P.rounds, 1, __ATOMIC_RELAXED);
+        __atomic_add_fetch(&P.calls, r.calls, __ATOMIC_RELAXED);
+        if (r.calls || t1 - last_log >= 60000000000ull) {
+            rt_log("mem: prio: reserve %u blocks %.0f MiB, texture pool used %u %.0f MiB, cold %u %.0f MiB; %u %s; walk "
+                   "%.2f ms (tex_lock wait included)%s",
+                   r.n[0], r.bytes[0] / 1048576.0, r.n[1], r.bytes[1] / 1048576.0, r.n[2], r.bytes[2] / 1048576.0,
+                   r.calls, r.dry ? "would change (MKW_VK_MEM_PRIORITY_DRY)" : "changed", (t1 - t0) / 1e6,
+                   ab ? (r.on ? ", A/B side B (on)" : ", A/B side A (all 0.5)") : "");
+            last_log = t1;
+        }
+        plat_mutex_lock(&P.lock);
+    }
+    plat_mutex_unlock(&P.lock);
+}
+
+void vk_mem_prio_start_ms(uint32_t ms) {
+    VkCtx *c = vk_ctx();
+    if (!c || !c->set_memory_priority || vk_mem_prio_mode() == VK_MEM_PRIO_OFF) return;
+    plat_mutex_lock(&P.lock);
+    if (!P.thr) {
+        const char *d = cfg_get("MKW_VK_MEM_PRIORITY_DRY");
+        P.stop = 0, P.dry = d && *d && strcmp(d, "0"), P.period_ms = ms ? ms : 5000;
+        if ((P.thr = plat_thread_new(prio_main, NULL, "vk mem prio")))
+            rt_log("vk: memory priorities: a thread every %u ms sets them as textures are used%s", P.period_ms,
+                   P.dry ? " (MKW_VK_MEM_PRIORITY_DRY: counted, not set)" : "");
+        else rt_log("vk: memory priorities: no thread, they stay as allocated");
+    }
+    plat_mutex_unlock(&P.lock);
+}
+
+void vk_mem_prio_start(void) { vk_mem_prio_start_ms(5000); }
+
+// Before the textures go (vk_mem_shutdown): the walk must not outlive them.
+void vk_mem_prio_stop(void) {
+    plat_mutex_lock(&P.lock);
+    PlatThread *t = P.thr;
+    P.thr = NULL, P.stop = 1;
+    plat_cond_broadcast(&P.cv);
+    plat_mutex_unlock(&P.lock);
+    if (t) plat_thread_join(t);
+}
+
+void vk_mem_prio_counts(uint64_t *rounds, uint64_t *calls) {
+    *rounds = __atomic_load_n(&P.rounds, __ATOMIC_RELAXED);
+    *calls = __atomic_load_n(&P.calls, __ATOMIC_RELAXED);
 }
 
 // A discrete GPU's reserve has no cap unless MKW_VK_RT_RESERVE sets one: every render target of a GPU-only pool then
