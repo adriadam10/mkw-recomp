@@ -29,7 +29,8 @@ void plat_thread_join(PlatThread *t);     // waits for fn to return, then frees 
 int plat_thread_join_ns(PlatThread *t, uint64_t ns);
 void plat_thread_detach(PlatThread *t);   // frees t; the thread runs on
 // Restricts t (NULL: the calling thread) to the logical processors in mask (bit n = processor n of the first group).
-// Returns the previous mask, 0 on failure.
+// Returns the previous mask, 0 on failure. The mask may name processors plat_process_affinity keeps the rest of the
+// process off: the calling thread right after it on Linux, at any time on Windows (CPU sets, win32.c).
 uint64_t plat_thread_affinity(PlatThread *t, uint64_t mask);
 uint32_t plat_cpu_count(void);            // logical processors
 uint64_t plat_thread_cpu_ns(uint32_t tid);  // CPU time of the thread with id tid (plat_thread_id) so far; 0 unknown
@@ -47,7 +48,7 @@ int plat_process_affinity(uint64_t mask);   // every thread of the process to th
 // Called by a thread doing background work (pipeline builds, prewarming, video decoding): plat_process_affinity leaves
 // it, and the threads it starts with plat_thread_new, on every processor the process had at start, so a hybrid CPU's
 // efficiency cores keep that work while the frame's threads stay on the fast ones (vk_backend.c replay_core). Linux
-// only; on Windows the process mask bounds every thread, so it does nothing there.
+// only; on Windows it does nothing, and those threads stay where plat_process_affinity puts the process.
 void plat_thread_background(void);
 
 // Interrupting a thread (kernel.c's asynchronous preemption). A thread makes its own handle; another thread stops it
