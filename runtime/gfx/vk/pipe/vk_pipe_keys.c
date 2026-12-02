@@ -733,7 +733,7 @@ static void prewarm_run(void) {
     size_t u = 0;
     for (size_t i = 0; i < m; i++)
         if (!u || memcmp(ids[u - 1], ids[i], 32)) memcpy(ids[u++], ids[i], 32);
-    int cpus = (int)plat_cpu_count();
+    int cpus = vk_prewarm_threads();
     gfx_shader_prewarm((const uint8_t(*)[32])ids, u, sh);
     double t1 = now_ms();
 

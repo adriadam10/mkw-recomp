@@ -264,3 +264,4 @@ void prebuild_start(void);
 void pairs_prewarm(void);
 int vk_pipeline_compute_warm(const GfxShader *cs, uint32_t first);   // caller holds P.lock (released while it builds)
 void pairs_release(void);   // after vk_pipeline_prewarm: the SPIR-V only the prewarms read (not the records' after a stall)
+int vk_prewarm_threads(void);   // vk_pipe_pairs.c: threads for a prewarm (MKW_PAIRS_THREADS, AMD Windows' cap)

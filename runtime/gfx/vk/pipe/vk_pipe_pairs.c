@@ -55,22 +55,50 @@ static int pairs_low_ram(void) {
     return 1;
 }
 
+// AMD's Windows driver on a machine of 18 GiB of RAM or less: the low-RAM stop covers the compute pipelines too, the
+// prewarm takes 4 threads (vk_prewarm_threads) and mkw --prewarm gives up after 60 s without a library finished. With
+// the default 16 threads on a 16 GB laptop (RX 6600M, Adrenalin 26.11.2, 27/11/2026) the prewarm took ~355 s and
+// several GB, and the compute jobs went on building after the libraries had stopped for low RAM.
+static int amd_win_small(void) {
+#ifdef _WIN32
+    if (vk_caps.driver_id != VK_DRIVER_ID_AMD_PROPRIETARY) return 0;
+    float used, total, proc;
+    plat_mem_info(&used, &total, &proc);
+    return total > 0 && total <= 18432.0f;
+#else
+    return 0;
+#endif
+}
+
+// The prewarm's threads (this file's and vk_pipe_keys.c's): one per CPU, MKW_PAIRS_THREADS when set, 4 at most on
+// AMD's Windows driver with little RAM (amd_win_small).
+int vk_prewarm_threads(void) {
+    int cpus = (int)plat_cpu_count();
+    const char *pt = cfg_get("MKW_PAIRS_THREADS");   // diagnosis: 1 makes the last MKW_PIPE_TRACE line a crash's library
+    if (pt && atoi(pt) > 0) return atoi(pt);
+    return amd_win_small() && cpus > 4 ? 4 : cpus;
+}
+
 static void pairs_worker(void *arg) {
     plat_thread_background();   // off the frame's fast cores (MKW_FAST_CORES)
     (void)arg;
     gfx_shader_spirv_quiet(1);   // not a draw's use: the SPIR-V may be released after the prewarm
+    const int low_cs = amd_win_small();   // the low-RAM stop skips compute jobs too (only there)
     plat_mutex_lock(&P.lock);
     for (int64_t i; (i = plat_inc64(&PJ.next) - 1) < (int64_t)PJ.n;) {
         PairJob *j = &PJ.j[i];
-        if (j->kind == JOB_CS) {
-            if (!vk_pipeline_compute_warm(j->cs, j->first)) plat_inc64(&PJ.cs_failed);   // releases P.lock
-        } else if (j->b->building && !j->b->job) {
+        int lib = j->kind != JOB_CS && j->b->building && !j->b->job;
+        if (lib || low_cs) {
             if (!PJ.low && (i & 31) == 0 && pairs_low_ram()) PJ.low = 1;   // the rest is built as the game draws
             if (PJ.low) {
-                lib_drop(j->b);
+                if (lib) lib_drop(j->b);
                 plat_inc64(&PJ.done);
                 continue;
             }
+        }
+        if (j->kind == JOB_CS) {
+            if (!vk_pipeline_compute_warm(j->cs, j->first)) plat_inc64(&PJ.cs_failed);   // releases P.lock
+        } else if (lib) {
             lib_build(j->b, j->kind, &j->s, &j->k, j->l);   // releases P.lock
         }
         plat_inc64(&PJ.done);
@@ -306,14 +334,14 @@ void pairs_prewarm(void) {
 
     PJ.j = jobs, PJ.n = nj, PJ.next = PJ.done = PJ.cs_failed = 0;
     PlatThread *t[64];
-    int nt = 0, cpus = (int)plat_cpu_count();
-    const char *pt = cfg_get("MKW_PAIRS_THREADS");   // diagnosis: 1 makes the last MKW_PIPE_TRACE line a crash's library
-    if (pt && atoi(pt) > 0) cpus = atoi(pt);
+    int nt = 0, cpus = vk_prewarm_threads();
     for (int i = 0; i < cpus && i < 64 && nj; i++)
         if ((t[nt] = plat_thread_new(pairs_worker, NULL, "pairs prewarm"))) nt++;
     if (!nt) pairs_worker(NULL);
     // A driver that takes minutes for one library (issue #36, AMD on Windows) must not hold the start: after
-    // PAIRS_STALL_MS without one finished the rest is left to these threads and the game goes on.
+    // PAIRS_STALL_MS without one finished the rest is left to these threads and the game goes on. mkw --prewarm
+    // (no_stall) waits on, except on AMD's Windows driver with little RAM: 60 s (amd_win_small).
+    const uint32_t stall_ms = !PJ.no_stall ? PAIRS_STALL_MS : amd_win_small() ? 60000u : 0u;
     int64_t last = 0;
     double last_t = (double)plat_now_ns() / 1e6;
     int stalled = 0, i = 0;
@@ -322,14 +350,14 @@ void pairs_prewarm(void) {
             double now = (double)plat_now_ns() / 1e6;
             if (PJ.done != last) last = PJ.done, last_t = now;
             rt_log("vk_pipeline: pairs prewarm: %lld of %zu shader libraries, %.0f ms", (long long)PJ.done, nj, now - t1);
-            if ((stalled = !PJ.no_stall && now - last_t >= PAIRS_STALL_MS)) break;
+            if ((stalled = stall_ms && now - last_t >= stall_ms)) break;
         }
     gfx_shader_spirv_quiet(0);
     PJ.finished = !stalled;
     if (stalled) {
         for (i--; i < nt; i++) plat_thread_detach(t[i]);
         rt_log("vk_pipeline: pairs prewarm: no library finished in %u ms; the game starts, %lld of %zu still building",
-               PAIRS_STALL_MS, (long long)(nj - (size_t)PJ.done), nj);
+               stall_ms, (long long)(nj - (size_t)PJ.done), nj);
     } else {
         free(jobs);
     }

@@ -240,6 +240,11 @@ static void flips_wait_room(int n) {
 
 static void present_main(void *arg) {
     (void)arg;
+#ifdef _WIN32
+    // As vsync_main and audren.c: it works ~0.22 ms a frame, timing the flip, and a late wake-up behind the guest
+    // threads is a late present (RX 6600M laptop, 24-kart Grand Prix, 27/11/2026).
+    plat_thread_priority(PLAT_PRIO_HIGHEST);
+#endif
     uint64_t last = 0, last_queued = 0;
     plat_mutex_lock(&pl);
     for (;;) {
