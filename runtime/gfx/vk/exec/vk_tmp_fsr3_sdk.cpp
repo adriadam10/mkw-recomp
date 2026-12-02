@@ -14,6 +14,9 @@
 // A few contexts at once, as vk_tmp_ffx.cpp keeps on Windows: the game's upscale writes its output at another size
 // in some frames. One leaves once the GPU is done with the submission being recorded (vk_tmp_defer).
 #if defined(__linux__)
+#pragma clang diagnostic push   // AMD's headers: MSVC pragmas, unbraced initializers (no new warnings, as the build asks)
+#pragma clang diagnostic ignored "-Wunknown-pragmas"
+#pragma clang diagnostic ignored "-Wmissing-braces"
 #include "../../../../third_party/FidelityFX/ffx_compat.h"
 
 #include <FidelityFX/host/backends/vk/ffx_vk.h>
@@ -25,6 +28,7 @@
 
 #include "ffx_shader_blobs.h"
 #include "ffx_fsr3upscaler_vk.h"
+#pragma clang diagnostic pop
 
 extern "C" {
 #include "cfg.h"

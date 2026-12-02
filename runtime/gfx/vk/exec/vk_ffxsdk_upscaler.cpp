@@ -3,6 +3,10 @@
 // loads AMD's DLLs (vk_tmp_ffx.cpp) and compiles nothing here.
 #if defined(__linux__)
 #pragma clang diagnostic ignored "-Weverything"
+#pragma clang diagnostic push   // AMD's headers: MSVC pragmas, unbraced initializers (no new warnings, as the build asks)
+#pragma clang diagnostic ignored "-Wunknown-pragmas"
+#pragma clang diagnostic ignored "-Wmissing-braces"
 #include "../../../../third_party/FidelityFX/ffx_compat.h"
 #include "../../../../third_party/FidelityFX/sdk/src/components/fsr3upscaler/ffx_fsr3upscaler.cpp"
+#pragma clang diagnostic pop
 #endif
