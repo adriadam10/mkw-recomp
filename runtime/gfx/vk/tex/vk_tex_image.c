@@ -402,7 +402,8 @@ static void tex_pool_main(void *arg) {
     VmaPool pool = NULL;
     uint64_t t0 = plat_now_ns();
     if (vmaFindMemoryTypeIndexForImageInfo(c->vma, &ci, &ai, &type) == VK_SUCCESS) {
-        VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = TEX_POOL_BLOCK, .minBlockCount = (size_t)blocks};
+        VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = TEX_POOL_BLOCK, .minBlockCount = (size_t)blocks,
+                                .priority = 0.5f};   // vk_mem_prio.c: 0.2 once none of a block's textures is used
         if (vmaCreatePool(c->vma, &pi, &pool) != VK_SUCCESS) pool = NULL;
     }
     rt_log("vk: texture pool: %s (%d blocks of %llu MiB, memory type %u, %.0f ms; MKW_VK_TEX_POOL_MIN)",
@@ -477,6 +478,10 @@ static _Thread_local int tl_place;          // vma_image: TEX_PLACE_* of the ima
 
 static VkDeviceSize image_bytes(VkCtx *c, const VkImageCreateInfo *ci);   // below vma_image
 
+// The memory priority of the reserve's blocks and of a target's own memory (vk_mem_prio.c): 0.9 with
+// MKW_VK_MEM_PRIORITY on or ab (with ab, vk_mem_prio.c's thread takes them to 0.5 on side A).
+static float rt_priority(void) { return vk_mem_prio_mode() != VK_MEM_PRIO_OFF ? 0.9f : 0.5f; }
+
 static VmaPool rt_pool(VkCtx *c, uint32_t type) {
     plat_mutex_lock(&rt_lock);
     if (rt_blocks < 0) {
@@ -503,7 +508,7 @@ static VmaPool rt_pool(VkCtx *c, uint32_t type) {
         int discrete = c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
         VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = RT_BLOCK,
                                 .minBlockCount = discrete ? 0 : (size_t)rt_blocks,
-                                .maxBlockCount = discrete ? rt_max_blocks : 0};
+                                .maxBlockCount = discrete ? rt_max_blocks : 0, .priority = rt_priority()};
         if (vmaCreatePool(c->vma, &pi, &p) != VK_SUCCESS) {
             rt_log("vk: render target reserve: no pool in memory type %u", type);
             p = NULL, rt_blocks = 0;
@@ -538,6 +543,7 @@ VkResult vma_image(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCre
         if (rp && image_bytes(c, ci) > RT_BLOCK) {
             VmaAllocationCreateInfo pd = *ai;
             pd.flags |= VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+            pd.priority = rt_priority();
             if (vmaCreateImage(c->vma, ci, &pd, img, alloc, NULL) == VK_SUCCESS) return VK_SUCCESS;
         }
     }

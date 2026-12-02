@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cfg.h"
 #include "host.h"
 #include "vk.h"
 
@@ -36,6 +37,19 @@ int vk_mem_prio_parse(const char *v, int has_priority, int has_pageable) {
         rt_log("vk: MKW_VK_MEM_PRIORITY=ab needs VK_EXT_pageable_device_local_memory: on instead");
         m = VK_MEM_PRIO_ON;
     }
+    return m;
+}
+
+// Read once the device exists (its extensions decide what the switch can do); OFF before, without caching that.
+int vk_mem_prio_mode(void) {
+    static int mode = -1;
+    int m = __atomic_load_n(&mode, __ATOMIC_ACQUIRE);
+    if (m >= 0) return m;
+    VkCtx *c = vk_ctx();
+    if (!c || !c->device) return VK_MEM_PRIO_OFF;
+    m = vk_mem_prio_parse(cfg_get("MKW_VK_MEM_PRIORITY"), c->has_memory_priority, c->has_pageable);
+    int expect = -1;
+    if (!__atomic_compare_exchange_n(&mode, &expect, m, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) m = expect;
     return m;
 }
 

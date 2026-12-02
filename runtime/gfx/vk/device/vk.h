@@ -93,6 +93,9 @@ typedef struct VkCtx {
     int has_occupancy;
     int has_present_wait;                   // VK_KHR_present_wait (gfx_present.c: the display's vblank phase)                      // VK_NV_compute_occupancy_priority (frame generation's compute)
     int has_present_id;                     // VK_KHR_present_id with presentId: Reflex's markers name the presents
+    int has_memory_priority;                // VK_EXT_memory_priority on: blocks get a priority (vk_mem_prio.c)
+    int has_pageable;                       // VK_EXT_pageable_device_local_memory on: it can change later
+    PFN_vkSetDeviceMemoryPriorityEXT set_memory_priority;   // NULL without pageable memory
     uint32_t low_latency2_spec;             // VK_NV_low_latency2's revision when enabled (Reflex, vk_reflex_frame.c), else 0
     int low_latency2_have;                  // the device has VK_NV_low_latency2 (enabled only with MKW_REFLEX at start)
     int device_index;                       // index in vkEnumeratePhysicalDevices
@@ -392,6 +395,7 @@ enum { VK_MEM_PRIO_OFF = 0, VK_MEM_PRIO_ON = 1, VK_MEM_PRIO_AB = 2 };
 enum { TEX_PLACE_DEFAULT = 0, TEX_PLACE_POOL = 1, TEX_PLACE_RT = 2 };
 // The switch's mode for a value (NULL or "": the default) and the device's extensions; a bad value warns.
 int vk_mem_prio_parse(const char *v, int has_priority, int has_pageable);
+int vk_mem_prio_mode(void);   // this session's mode, from MKW_VK_MEM_PRIORITY and the device (OFF before it)
 float vk_mem_prio_block(int place, int hot, int on);   // a block's priority: what it holds, used lately, the switch on
 // The render target reserve's most blocks for VMA (0: no cap): MKW_VK_RT_RESERVE set by the user or not.
 size_t vk_rt_reserve_max_blocks(int discrete, int set_by_user, int blocks);

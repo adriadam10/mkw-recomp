@@ -995,7 +995,56 @@ static int test_freeze_import(uint8_t *h) {
     return 0;
 }
 
+// Memory priorities (vk_mem_prio.c): a device that offers VK_EXT_memory_priority has it on unless
+// MKW_VK_MEM_PRIORITY=0; a VMA pool asks for its priority, and with pageable memory a block's priority changes.
+static int test_priority(void) {
+    VkCtx *c = vk_ctx();
+    uint32_t n = 0;
+    vkEnumerateDeviceExtensionProperties(c->phys, NULL, &n, NULL);
+    VkExtensionProperties *ep = calloc(n ? n : 1, sizeof *ep);
+    GCHECK(ep, "out of memory");
+    vkEnumerateDeviceExtensionProperties(c->phys, NULL, &n, ep);
+    int offered = 0;
+    for (uint32_t i = 0; i < n; i++) offered |= !strcmp(ep[i].extensionName, VK_EXT_MEMORY_PRIORITY_EXTENSION_NAME);
+    free(ep);
+    const char *e = cfg_get("MKW_VK_MEM_PRIORITY");
+    int off = e && !strcmp(e, "0");
+    GCHECK(c->has_memory_priority == (offered && !off), "VK_EXT_memory_priority offered %d, MKW_VK_MEM_PRIORITY %s, on %d",
+           offered, e ? e : "(unset)", c->has_memory_priority);
+    GCHECK(off ? vk_mem_prio_mode() == VK_MEM_PRIO_OFF : vk_mem_prio_mode() != VK_MEM_PRIO_OFF || !offered,
+           "mode %d with MKW_VK_MEM_PRIORITY %s", vk_mem_prio_mode(), e ? e : "(unset)");
+    g_gpu_checks += 2;
+    if (!c->has_memory_priority) {
+        printf("probe-vkmem: memory priority off (%s)\n", offered ? "MKW_VK_MEM_PRIORITY=0" : "not offered");
+        return 0;
+    }
+    VmaAllocationCreateInfo fa = {.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT};
+    uint32_t type;
+    GCHECK(vmaFindMemoryTypeIndex(c->vma, UINT32_MAX, &fa, &type) == VK_SUCCESS, "no device-local memory type");
+    VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = 4u << 20, .maxBlockCount = 1, .priority = 0.9f};
+    VmaPool pool;
+    GCHECK(vmaCreatePool(c->vma, &pi, &pool) == VK_SUCCESS, "a pool at priority 0.9");
+    VkMemoryRequirements req = {.size = 64u << 10, .alignment = 64u << 10, .memoryTypeBits = 1u << type};
+    VmaAllocationCreateInfo ai = {.pool = pool};
+    VmaAllocation a = NULL;
+    VmaAllocationInfo info = {0};
+    VkResult r = vmaAllocateMemory(c->vma, &req, &ai, &a, &info);
+    int ok = r == VK_SUCCESS && info.deviceMemory != VK_NULL_HANDLE;
+    if (ok && c->set_memory_priority) {   // pageable memory: down and back up, as the priority thread does
+        c->set_memory_priority(c->device, info.deviceMemory, 0.2f);
+        c->set_memory_priority(c->device, info.deviceMemory, 0.9f);
+    }
+    if (a) vmaFreeMemory(c->vma, a);
+    vmaDestroyPool(c->vma, pool);
+    GCHECK(ok, "an allocation in the 0.9 pool (%d)", (int)r);
+    printf("probe-vkmem: memory priority on, pageable %s: a 0.9 pool's block%s\n", c->set_memory_priority ? "on" : "off",
+           c->set_memory_priority ? " set to 0.2 and back" : "");
+    g_gpu_checks++;
+    return 0;
+}
+
 static int test_gpu(void) {
+    if (test_priority()) return 1;
     uint64_t heap = 0;
     GCHECK(mem_set_heap_size(64ull << 20, &heap) == 0 && heap, "SetHeapSize 64 MiB");
     uint8_t *h = (uint8_t *)(uintptr_t)heap;
