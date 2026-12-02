@@ -59,7 +59,7 @@ FfxErrorCode ffxSetFrameGenerationConfigToSwapchainVK(FfxFrameGenerationConfig c
 
 namespace {
 
-// Per split-screen view (perf fork): a view's history is its own, so the views of one size do not share a context. The
+// Per split-screen view: a view's history is its own, so the views of one size do not share a context. The
 // full screen and four views, plus one to spare for a size change.
 #define NCTX 6
 

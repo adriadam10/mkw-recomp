@@ -8,7 +8,7 @@ inverted, the reference Lanczos, 32-bit and 16-bit floats, and the accumulate pa
 (FFX_FSR3UPSCALER_PASS_ACCUMULATE / _SHARPEN). glslangValidator compiles; a small SPIR-V reader below collects the
 descriptor bindings the entry point uses, in the layout of the SDK's FfxShaderBlob.
 
-    python3 tools/ffx/fsr3_upscaler_shaders.py [--sdk DIR] [--out HEADER] [--glslang PATH] [--check]
+    python3 tools/ffx/upscaler/fsr3_upscaler_shaders.py [--sdk DIR] [--out HEADER] [--glslang PATH] [--check]
 
 Defaults: --sdk third_party/FidelityFX/sdk, --out third_party/FidelityFX/spirv/ffx_fsr3upscaler_vk.h,
 --glslang glslangValidator. --check writes nothing and fails when the output differs from the committed header.
@@ -21,8 +21,8 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-SCRIPT = 'tools/ffx/fsr3_upscaler_shaders.py'
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+SCRIPT = 'tools/ffx/upscaler/fsr3_upscaler_shaders.py'
 
 # FfxFsr3UpscalerPass order: (shader file stem, FFX_FSR3UPSCALER_OPTION_APPLY_SHARPENING); None for the pass that has
 # no shader in 3.1 (the deprecated TCR pass), an empty blob.

@@ -711,7 +711,7 @@ static void trace_hash(const char *what, uint64_t h, const VkExec *ex);
 static unsigned split_views;   // position in the game's sequence of per-view upscales, reset at present
 static int split_target(const Img *in, Img *out);
 unsigned vk_tmp_ffx_view;
-// FSR 3.1 in split screen (perf fork): the built-in FidelityFX SDK keeps a context per view (vk_tmp_fsr3_sdk.cpp); AMD's
+// FSR 3.1 in split screen: the built-in FidelityFX SDK keeps a context per view (vk_tmp_fsr3_sdk.cpp); AMD's
 // Windows DLL path keeps them by size only, which would mix the views' histories, so it stays full-screen only there.
 #ifdef _WIN32
 #define FSR_SPLIT 0
@@ -766,7 +766,7 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     // the screen target, and the upscaler takes its place; else the upscale dispatch comes after it.
     Img pre;
     if (!img_of(ex, ex->tex[1][0], &pre)) return 1;
-    {   // MKW_TEMPORAL_SIZES=1 (diagnosis, perf fork): each new SMAA blend shape, once
+    {   // MKW_TEMPORAL_SIZES=1 (diagnosis): each new SMAA blend shape, once
         static int on = -1, n;
         static uint32_t seen[16][4];
         if (on < 0) on = cfg_get("MKW_TEMPORAL_SIZES") && atoi(cfg_get("MKW_TEMPORAL_SIZES")) > 0;
@@ -845,7 +845,7 @@ int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
     if (!img_of(ex, ex->tex[NVN_STAGE_CS][0], &in) || in.image != T.smaa_out) return 0;
     T.smaa_out = VK_NULL_HANDLE;
     if (!img_of(ex, ex->img[NVN_STAGE_CS][1], &out) || out.w <= in.w || out.h <= in.h) return 0;
-    {   // MKW_TEMPORAL_SIZES=1 (diagnosis, perf fork): each new pair of the game's upscale sizes, once
+    {   // MKW_TEMPORAL_SIZES=1 (diagnosis): each new pair of the game's upscale sizes, once
         static int on = -1, n;
         static uint32_t seen[16][4];
         if (on < 0) on = cfg_get("MKW_TEMPORAL_SIZES") && atoi(cfg_get("MKW_TEMPORAL_SIZES")) > 0;
@@ -1325,7 +1325,7 @@ static int split_target(const Img *in, Img *out) {
     unsigned pm = (unsigned)romfs_resolution_scene_permille();
     if (!pm || pm >= 1000) return 0;
     uint32_t w = out->w / 2, h = out->h / 2;
-    if (in->w >= w || in->h >= h) return 0;   // (two players: the game draws their race with neither SMAA nor an upscale, s192)
+    if (in->w >= w || in->h >= h) return 0;   // (two players: the game draws their race with neither SMAA nor an upscale)
     int dw = (int)in->w - (int)((w * pm + 500) / 1000);
     int dh = (int)in->h - (int)((h * pm + 500) / 1000);
     if (abs(dw) > 8 || abs(dh) > 8) return 0;
