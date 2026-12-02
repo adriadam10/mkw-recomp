@@ -55,7 +55,12 @@ FfxErrorCode ffxSetFrameGenerationConfigToSwapchainVK(FfxFrameGenerationConfig c
 
 namespace {
 
+// Per split-screen view (perf fork): a view's history is its own, so the views of one size do not share a context. The
+// full screen and four views, plus one to spare for a size change.
+#define NCTX 6
+
 struct Ctx {
+    unsigned view;   // vk_tmp_ffx_view at its creation: 0 the full screen, 1-4 a split-screen view
     FfxFsr3UpscalerContext ctx;
     FfxInterface iface;
     FfxUInt32 shared_ctx;
@@ -65,7 +70,7 @@ struct Ctx {
     uint64_t used;
 };
 struct {
-    Ctx *c[3];
+    Ctx *c[NCTX];
     int cur;
     int failed;
     uint64_t tick;
@@ -159,11 +164,11 @@ Ctx *ctx_make(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh) {
     return x;
 }
 
-Ctx *context_for(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh, int *changed) {
+Ctx *context_for(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh, unsigned view, int *changed) {
     U.tick++;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < NCTX; i++) {
         Ctx *x = U.c[i];
-        if (x && x->rw == rw && x->rh == rh && x->ow == ow && x->oh == oh) {
+        if (x && x->rw == rw && x->rh == rh && x->ow == ow && x->oh == oh && x->view == view) {
             *changed = i != U.cur;
             U.cur = i, x->used = U.tick;
             return x;
@@ -171,7 +176,7 @@ Ctx *context_for(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh, int *change
     }
     if (U.failed >= 4) return nullptr;   // not every frame again
     int pick = 0;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < NCTX; i++) {
         if (!U.c[i]) { pick = i; break; }
         if (U.c[i]->used < U.c[pick]->used) pick = i;
     }
@@ -181,6 +186,7 @@ Ctx *context_for(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh, int *change
     }
     Ctx *x = ctx_make(rw, rh, ow, oh);
     if (!x) { U.failed++; return nullptr; }
+    x->view = view;
     U.c[pick] = x, U.cur = pick, x->used = U.tick, *changed = 1;
     return x;
 }
@@ -213,7 +219,7 @@ extern "C" int vk_tmp_fsr3_sdk_upscale(VkCommandBuffer cb, const VkTmpRes *color
         return 0;
     }
     int changed = 0;
-    Ctx *x = context_for(color->w, color->h, out->w, out->h, &changed);
+    Ctx *x = context_for(color->w, color->h, out->w, out->h, vk_tmp_ffx_view, &changed);
     if (!x) return 0;
     if (changed) reset = 1;
     FfxFsr3UpscalerDispatchDescription d = {};
@@ -251,10 +257,10 @@ extern "C" int vk_tmp_fsr3_sdk_upscale(VkCommandBuffer cb, const VkTmpRes *color
 
 extern "C" void vk_tmp_fsr3_sdk_shutdown(void) {
     int any = 0;
-    for (int i = 0; i < 3; i++) any |= U.c[i] != nullptr;
+    for (int i = 0; i < NCTX; i++) any |= U.c[i] != nullptr;
     if (!any) return;
     vkDeviceWaitIdle(vk_ctx()->device);
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < NCTX; i++)
         if (U.c[i]) ctx_free(U.c[i]), U.c[i] = nullptr;
 }
 #endif

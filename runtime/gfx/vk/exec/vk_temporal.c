@@ -710,6 +710,14 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
 static void trace_hash(const char *what, uint64_t h, const VkExec *ex);
 static unsigned split_views;   // position in the game's sequence of per-view upscales, reset at present
 static int split_target(const Img *in, Img *out);
+unsigned vk_tmp_ffx_view;
+// FSR 3.1 in split screen (perf fork): the built-in FidelityFX SDK keeps a context per view (vk_tmp_fsr3_sdk.cpp); AMD's
+// Windows DLL path keeps them by size only, which would mix the views' histories, so it stays full-screen only there.
+#ifdef _WIN32
+#define FSR_SPLIT 0
+#else
+#define FSR_SPLIT 1
+#endif
 
 int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     int jit = 0;
@@ -823,7 +831,7 @@ int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
     T.smaa_out = VK_NULL_HANDLE;
     if (!img_of(ex, ex->img[NVN_STAGE_CS][1], &out) || out.w <= in.w || out.h <= in.h) return 0;
     T.upscale_frame = T.frame, T.up_w = out.w, T.up_h = out.h;
-    int split = T.engine == VK_TMP_DLSS && split_views < 4 && split_target(&in, &out);
+    int split = (T.engine == VK_TMP_DLSS || (FSR_SPLIT && T.engine == VK_TMP_FSR3)) && split_views < 4 && split_target(&in, &out);
     if (T.done && !split) return plain_scale(ex, &in, &out);   // the blend took it before the dispatch was known
     if (T.engine == VK_TMP_OFF) return plain_scale(ex, &in, &out);
     uint64_t hh = spv_hash(cs);
@@ -1657,6 +1665,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
     } else if (T.engine == VK_TMP_FSR3) {
         VkTmpRes rc = {color->image, color->format, w, h}, rz = {Z->img, VK_FORMAT_R32_SFLOAT, w, h},
                  rm = {MV->img, VK_FORMAT_R16G16_SFLOAT, w, h}, ro = {R.outimg.img, of, uw, uh};
+        vk_tmp_ffx_view = view;
         ok = vk_tmp_ffx_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.reset, frame_ms, znear, zfar, fov, hdr, T.sharp);
         if (!ok && T.fails++ < 4) rt_log("temporal: FSR 3.1 upscale failed");
     }
