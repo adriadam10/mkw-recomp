@@ -437,6 +437,14 @@ void vk_tex_pool_stats(uint64_t *block_bytes, uint64_t *alloc_bytes) {
     *block_bytes = s.blockBytes, *alloc_bytes = s.allocationBytes;
 }
 
+// The texture pool, NULL until its blocks exist, and its memory type: a mirror takes free space in its blocks
+// (vk_mem_mirror.c mirror_in_free_space, MKW_MIRROR_FREE).
+VmaPool vk_tex_pool_handle(uint32_t *type) {
+    VmaPool pool = __atomic_load_n(&tex_pool, __ATOMIC_ACQUIRE);
+    *type = __atomic_load_n(&tex_pool_type, __ATOMIC_RELAXED);   // stored before the pool
+    return pool;
+}
+
 void vk_tex_pool_start(void) {
     VkCtx *c = vk_ctx();
     const char *e = cfg_get("MKW_VK_TEX_POOL_MIN");

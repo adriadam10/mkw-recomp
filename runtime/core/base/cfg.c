@@ -355,6 +355,7 @@ static const CfgRow rows[] = {
     K("MENU_TEST_SET"),
     K("MESH_COMPUTE"),
     K("MINIMAL_LAYOUT"),
+    K("MIRROR_FREE"),
     K("MIRROR_GAP"),
     K("NGX_LOG"),
     K("ONE_PER_CORE"),
