@@ -60,3 +60,24 @@ uint64_t vk_default_rt_reserve_mib(uint64_t heap_mib) {
     uint64_t mib = (heap_mib / 16 + 31) / 32 * 32;
     return mib > 512 ? 512 : mib;
 }
+
+// A discrete GPU's reserve is taken at the first render target, already the size of the targets a race at that
+// resolution holds; past it, it grows as targets ask. A reserve that only grows as targets ask finds a small card
+// full: the texture pool's blocks are there from the start, so the race's targets went to system memory (a 3.5 GB card
+// at 1080 lines, MKW_VRAM_SIM=3584, 02/12/2026: 0.65x game speed, 53.5 ms median; 512 MiB taken at the first target
+// raced at 0.99x, 33.4 ms). GPU-pool targets in own memory in a race on an RTX 3080 Ti, 16:9: 136-140 MiB at 720
+// lines, 249-270 at 1080, 391-403 at 1440, about 52 + 166.5 MiB per million lines squared; the 660M's race at 720
+// held 166-168 (AMD's images are larger), so 25 % over. An aspect wider than 16:9 adds width to each line (Hor+), a
+// narrower window adds lines (Vert+, patches.c aspect_tall_target): either way the pixels grow by the ratio. Rounded
+// up to the reserve's 32 MiB blocks, and at most a quarter of the heap: on a 4 GB card at 2160 lines the rest grows
+// as asked.
+uint64_t vk_default_rt_early_mib(uint32_t lines, uint32_t aspect_w, uint32_t aspect_h, uint64_t heap_mib) {
+    if (!lines) return 0;
+    double wide = aspect_w && aspect_h ? (double)aspect_w / aspect_h * 9 / 16 : 1, l = lines / 1000.0;
+    if (wide < 1) wide = 1 / wide;
+    double want = (52 + 166.5 * l * l * wide) * 1.25;
+    uint64_t mib = (uint64_t)want, cap = heap_mib / 4 / 32 * 32;
+    if ((double)mib < want) mib++;
+    mib = (mib + 31) / 32 * 32;
+    return mib < cap ? mib : cap;
+}

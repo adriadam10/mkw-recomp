@@ -468,10 +468,25 @@ void vk_tex_pool_stop(void) {
 // the default 160 MiB held 61-63 targets of 249-251 MiB: qr-base1080-c raced at a median 50.3 ms, its 1920x1080 passes
 // 50-52 ms; with 512 MiB qr-rt512-1080-a and -b held 30 fps (33.4 ms) in both races. On a 12 GB card the default (at
 // most 512) already held 1440p's 391-403 MiB; the cap mattered past that.
+// A discrete GPU takes the part its resolution's targets need at the first target (vk_default_rt_early_mib), before
+// the textures fill the card; a reserve made only as targets ask found a 3.5 GB card full at 1080 lines (0.65x).
 #define RT_BLOCK (32ull << 20)
 static VmaPool rt_pools[VK_MAX_MEMORY_TYPES];
 static int rt_blocks = -1;                  // rt_lock
 static size_t rt_max_blocks;                // rt_lock: VMA's maxBlockCount of a discrete GPU's reserve (0: no cap)
+static size_t rt_min_blocks;                // rt_lock: VMA's minBlockCount, taken at the first target
+
+// The targets' lines and aspect for the part taken at the first target: MKW_RESOLUTION's lines, original the
+// console's 1440 (1.8.0 draws its last passes at the 2560x1440 screen size, patches.c output_size; 346-350 MiB of
+// targets at the title on this PC's 1440-line window, big-base 01/12/2026), and MKW_ASPECT's a:b, or with window the
+// window's shape (16:9 while it is unknown). A replay sizes it from these settings too: set them to the capture's.
+static uint32_t rt_lines(uint32_t *aw, uint32_t *ah) {
+    const char *res = cfg_value("MKW_RESOLUTION");
+    int w = 0, h = 0;
+    if (sscanf(cfg_value("MKW_ASPECT"), "%u:%u", aw, ah) != 2) *aw = *ah = 0;
+    if (!*ah && gfx_window_shape(&w, &h) && w > 0) *aw = (uint32_t)w, *ah = (uint32_t)h;
+    return strcmp(res, "original") ? (uint32_t)cfg_int_in("MKW_RESOLUTION", 0, 4320) : 1440;
+}
 static PlatMutex rt_lock = PLAT_MUTEX_INIT;
 static _Thread_local int tl_rt;             // create_tex_: the image being made is a GPU-only pool's render target
 static _Thread_local int tl_place;          // vma_image: TEX_PLACE_* of the image it just made
@@ -492,24 +507,35 @@ static VmaPool rt_pool(VkCtx *c, uint32_t type) {
         uint64_t mib = e && *e ? strtoull(e, NULL, 10) : vk_default_rt_reserve_mib(heap_mib);
         rt_blocks = (int)((mib + (RT_BLOCK >> 20) - 1) / (RT_BLOCK >> 20));
         int discrete = c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
+        uint32_t aw = 0, ah = 0, lines = rt_lines(&aw, &ah);
+        uint64_t early = discrete ? vk_default_rt_early_mib(lines, aw, ah, heap_mib) : 0;
         rt_max_blocks = vk_rt_reserve_max_blocks(discrete, e && *e, rt_blocks);
-        rt_log("vk: render target reserve: %d blocks of %llu MiB, %s (heap budget %llu MiB; MKW_VK_RT_RESERVE)",
-               rt_blocks, (unsigned long long)(RT_BLOCK >> 20),
-               !discrete ? "made at start" : rt_max_blocks ? "made as targets ask" : "made as targets ask, no cap",
-               (unsigned long long)heap_mib);
+        rt_min_blocks = vk_rt_reserve_min_blocks(discrete, e && *e, rt_blocks, (int)(early / (RT_BLOCK >> 20)));
+        rt_log("vk: render target reserve: %zu blocks of %llu MiB at the first target (%u lines %u:%u), %s (heap "
+               "budget %llu MiB; MKW_VK_RT_RESERVE, default %d blocks)",
+               rt_min_blocks, (unsigned long long)(RT_BLOCK >> 20), lines, aw, ah,
+               !discrete ? "no more" : rt_max_blocks ? "more as targets ask, to the cap" : "more as targets ask, no cap",
+               (unsigned long long)heap_mib, rt_blocks);
     }
     VmaPool p = rt_pools[type];
     if (!p && rt_blocks > 0) {
-        // A discrete GPU's VRAM is not cut up under MKW_GPU_MEM_LIMIT the way an integrated GPU's capped heap is: its
-        // reserve grows block by block as targets ask, up to the same size, instead of being taken at start. Taken
-        // whole, a GTX 1050 Ti's 224 MiB sat mostly idle and its tile slots stopped at 9193 instead of 12265 when the
-        // 4 GB filled: the ground of a race replay black (build/cap/race 0.308 against the game's image; 0.094 with
-        // MKW_VK_RT_RESERVE=0, fs986 and rt0, 02/12/2026).
+        // A discrete GPU's VRAM is not cut up under MKW_GPU_MEM_LIMIT the way an integrated GPU's capped heap is:
+        // past the part its resolution's targets need, its reserve grows block by block as targets ask instead of
+        // being taken at start. Taken whole, a GTX 1050 Ti's 224 MiB sat mostly idle and its tile slots stopped at
+        // 9193 instead of 12265 when the 4 GB filled: the ground of a race replay black (build/cap/race 0.308 against
+        // the game's image; 0.094 with MKW_VK_RT_RESERVE=0, fs986 and rt0, 02/12/2026).
         int discrete = c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
-        VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = RT_BLOCK,
-                                .minBlockCount = discrete ? 0 : (size_t)rt_blocks,
+        VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = RT_BLOCK, .minBlockCount = rt_min_blocks,
                                 .maxBlockCount = discrete ? rt_max_blocks : 0, .priority = rt_priority()};
-        if (vmaCreatePool(c->vma, &pi, &p) != VK_SUCCESS) {
+        VkResult r = vmaCreatePool(c->vma, &pi, &p);
+        if (r != VK_SUCCESS && discrete && pi.minBlockCount) {
+            // no room for the first part already: the reserve is still made, its blocks as targets ask
+            rt_log("vk: render target reserve: no room for %zu blocks at the first target: made as targets ask",
+                   pi.minBlockCount);
+            pi.minBlockCount = 0;
+            r = vmaCreatePool(c->vma, &pi, &p);
+        }
+        if (r != VK_SUCCESS) {
             rt_log("vk: render target reserve: no pool in memory type %u", type);
             p = NULL, rt_blocks = 0;
         }

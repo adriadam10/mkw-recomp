@@ -188,9 +188,18 @@ void vk_mem_prio_counts(uint64_t *rounds, uint64_t *calls) {
 }
 
 // A discrete GPU's reserve has no cap unless MKW_VK_RT_RESERVE sets one: every render target of a GPU-only pool then
-// gets a block of the reserve, and none spills into the shared blocks. Its blocks are made as targets ask
-// (vk_tex_image.c rt_pool), so the reserve holds what the targets need and nothing more. An integrated GPU makes its
+// gets a block of the reserve, and none spills into the shared blocks. Past the part taken at the first target
+// (vk_rt_reserve_min_blocks) its blocks are made as targets ask (vk_tex_image.c rt_pool). An integrated GPU makes its
 // reserve at start and has no cap past it (VMA's maxBlockCount 0), as before.
 size_t vk_rt_reserve_max_blocks(int discrete, int set_by_user, int blocks) {
     return discrete && set_by_user && blocks > 0 ? (size_t)blocks : 0;
+}
+
+// The blocks taken at the first render target, before the textures fill the card. A discrete GPU takes the part its
+// resolution's targets need (early_blocks, vk_default_rt_early_mib; 0: none, all made as targets ask), or the whole
+// size MKW_VK_RT_RESERVE sets, as players with 4 GB were told in #481 (512 at 1080 lines held 30 fps). An integrated
+// GPU takes its whole reserve, as before.
+size_t vk_rt_reserve_min_blocks(int discrete, int set_by_user, int blocks, int early_blocks) {
+    if (!discrete || set_by_user) return blocks > 0 ? (size_t)blocks : 0;
+    return early_blocks > 0 ? (size_t)early_blocks : 0;
 }

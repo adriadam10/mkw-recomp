@@ -373,6 +373,10 @@ static int test_mem_prio_rules(void) {
     CHECK(vk_mem_prio_block(TEX_PLACE_POOL, 0, 0) == 0.5f && vk_mem_prio_block(TEX_PLACE_DEFAULT, 0, 1) == 0.5f);
     CHECK(vk_rt_reserve_max_blocks(1, 0, 5) == 0 && vk_rt_reserve_max_blocks(1, 1, 5) == 5 &&
           vk_rt_reserve_max_blocks(0, 0, 5) == 0);
+    // Taken at the first target: a discrete GPU's resolution-sized part, or the size the user set; an integrated
+    // GPU's whole reserve (vk_tex_image.c rt_pool).
+    CHECK(vk_rt_reserve_min_blocks(1, 0, 5, 10) == 10 && vk_rt_reserve_min_blocks(1, 1, 5, 10) == 5 &&
+          vk_rt_reserve_min_blocks(0, 0, 5, 10) == 5 && vk_rt_reserve_min_blocks(1, 0, 5, 0) == 0);
     return 0;
 }
 #undef CHECK
