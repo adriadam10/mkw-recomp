@@ -9,7 +9,9 @@
 #   to main+0xd030, which stays the guest's.
 # - seed: the GetSystemTick + 0x6c078965 rule gives 22 sites. The twin of 1.0.0's main+0x2cc030 (1.8.0's 1d6850, two
 #   calls) makes three calls again here, as in 1.0.0 (1e049c, 1e0534, 1e05b0); main+0x92d130 (1.8.0's 915cbc) is left
-#   alone as there; main+0x81ad40 and main+0x8a0364 are new in 1.9.0, with no twin in 1.8.0, and are left alone.
+#   alone as there. Two are new in 1.9.0, with no twin in 1.8.0: main+0x81ad40 seeds a sead::Random's four words
+#   from the tick (eor/madd with 0x6c078965, as the constructors do), so it is a site; main+0x8a0364 and its second
+#   call 8a03a0 drop the tick (x0 unused, the words come from w21) and are left alone (03/12/2026).
 #
 # Spin waits (tools/cpu/spin_waits.py --modules main,subsdk0,subsdk1,sdk --patches, 02/12/2026).
 # 80 in main: 1.8.0's main+0xe9a08 (a cbz to itself) has no twin, its function changed.
@@ -228,6 +230,7 @@ site seed main c1106c 947f3c95 94b03fd1   # same; 1.0.0's ab7900; 1.8.0's ba83fc
 site seed main cf4b04 947badef 94acb12b   # same; sead::Random constructor, 1.0.0's 922084; 1.8.0's be9b74
 site seed main d83320 947973e8 94aa7724   # same; 1.0.0's c006e0; 1.8.0's e4c8e0
 site seed main 16e23ec 9453f7b5 9484faf1   # same; the other sead::Random constructor, 1.0.0's 15585a4; 1.8.0's 16a0eec
+site seed main 81ad40 948f1560 94c0189c   # same; new in 1.9.0, a sead::Random seeded inline in main+0x81a690
 
 # Game logic at any rate (MKW_LOGIC_HZ), as 1.0.0's logichz set (patches-mkw.txt): the step record writers are
 # main+0x8d3f0 (1.0.0: main+0x45e7ec) and the event virtual main+0x8de90 (1.0.0: main+0x159fe4), the interval's
@@ -243,3 +246,10 @@ site logichz main 802fc b9000109 94de82b9   # str w9, [x8] (1/60) -> bl host_log
 site logichz main 80308 b9000509 d503201f   # str w9, [x8, #4] (1.0) -> nop; 1.8.0's 8e0a8
 site logichz main 8043c b9000109 94de8269   # str w9, [x8] (1/60) -> bl host_logic_step (patch page + 0xde0); 1.8.0's 8e1dc
 site logichz main 80448 b9000509 d503201f   # str w9, [x8, #4] (1.0) -> nop; 1.8.0's 8e1e8
+
+# The pose bake budgets 48 KiB of workgroup memory (#1059, 1.8.0's sites 7c2a04, 162e7c, 162f20): the same three
+# `fmov s1, w8/w9` of 49152.0 after `ldrh [x19, #0x18]`, the only ones in this main (03/12/2026).
+set motionbatch MKW_MOTION_BATCH_PATCH 0
+site motionbatch main 275314 1e270101 94d6ae7f   # fmov s1,w8 -> bl host_motion_budget (patch page + 0xd10); 1.8.0's 7c2a04
+site motionbatch main 14377c 1e270101 94db7565   # batch count; 1.8.0's 162e7c
+site motionbatch main 143820 1e270121 94db753c   # poses per dispatch; 1.8.0's 162f20
