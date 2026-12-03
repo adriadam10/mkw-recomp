@@ -42,6 +42,8 @@ int main(int argc, char **argv) {
         uint32_t lines = (uint32_t)atoi(argv[2]), aw = (uint32_t)atoi(argv[3]), ah = (uint32_t)atoi(argv[4]);
         return printf("%llu\n", (unsigned long long)vk_default_rt_early_mib(lines, aw, ah, strtoull(argv[5], 0, 10))) < 0;
     }
+    if (argc == 3 && !strcmp(argv[1], "block"))
+        return printf("%llu\n", (unsigned long long)vk_default_rt_block_mib(atoi(argv[2]))) < 0;
     if (argc == 2) return printf("%llu\n", (unsigned long long)vk_default_rt_reserve_mib(strtoull(argv[1], 0, 10))) < 0;
     int amd = argc > 5 ? atoi(argv[5]) : 1;
     uint64_t cap = argc > 6 ? strtoull(argv[6], 0, 10) : 0;
@@ -142,22 +144,37 @@ def rt_early(exe: Path, lines: int, aspect: tuple[int, int], heap: int) -> int:
     return int(subprocess.run(args, capture_output=True, text=True, check=True).stdout)
 
 
-def test_a_discrete_gpu_s_reserve_at_the_first_target_follows_the_resolution(defaults: Path) -> None:
-    # GPU-pool targets in own memory in a race on our RTX 3080 Ti (02/12/2026): 136-140 MiB at 720 lines, 249-270 at
-    # 1080, 391-403 at 1440; the 660M's race at 720 held 166-168 (AMD's images are larger). 25 % over NVIDIA's.
+def rt_block(exe: Path, discrete: int) -> int:
+    return int(subprocess.run([str(exe), "block", str(discrete)], capture_output=True, text=True, check=True).stdout)
+
+
+def test_a_discrete_gpu_s_reserve_blocks_hold_the_race_s_shadow_map(defaults: Path) -> None:
+    # the race's shadow map, 3 cascades of 3072x3072 D16, is 54 MiB: in 32 MiB blocks it took memory of its own, made at
+    # the race's load with the card full, and went to system memory (p-sim-prio-a, 03/12/2026: 0.78x, its passes 6-12 ms)
+    assert rt_block(defaults, 1) == 64
+    # an integrated GPU keeps 32: its reserve is a sixteenth of the heap, and rounded up to 64 the 660M's 1536 cap would
+    # take 128 MiB, which pushed textures into heap0 and left a staging buffer no room (r1536, 29/11/2026)
+    assert rt_block(defaults, 0) == 32
+
+
+def test_a_discrete_gpu_s_reserve_at_start_follows_the_resolution(defaults: Path) -> None:
+    # The reserve's peak in a race on our RTX 3080 Ti in 64 MiB blocks, the shadow map in them (c-12g-*, 03/12/2026):
+    # 195 MiB in 4 blocks at 720 lines, 303 in 6 at 1080, 507 in 9 at 1440 (500 at original), i.e. 82 + 202 MiB per
+    # million lines squared; 25 % over it for the blocks' gaps (14-31 % measured) and AMD's larger images.
     four_gb = 3328  # a real 4 GB card's heap budget
-    assert rt_early(defaults, 720, (16, 9), four_gb) == 192
-    assert rt_early(defaults, 1080, (16, 9), four_gb) == 320
-    assert rt_early(defaults, 1440, (16, 9), four_gb) == 512
-    assert rt_early(defaults, 540, (16, 9), four_gb) == 128
-    assert rt_early(defaults, 1080, (21, 9), four_gb) == 384  # wider: more pixels a line
-    assert rt_early(defaults, 1080, (0, 0), four_gb) == 320  # no aspect: 16:9
-    assert rt_early(defaults, 1080, (16, 10), four_gb) == 352  # a narrower window adds lines (Vert+, patches.c)
+    assert rt_early(defaults, 720, (16, 9), four_gb) == 256
+    assert rt_early(defaults, 1080, (16, 9), four_gb) == 448
+    assert rt_early(defaults, 1440, (16, 9), four_gb) == 640
+    assert rt_early(defaults, 540, (16, 9), four_gb) == 192
+    assert rt_early(defaults, 1080, (21, 9), four_gb) == 512  # wider: more pixels a line
+    assert rt_early(defaults, 1080, (0, 0), four_gb) == 448  # no aspect: 16:9
+    assert rt_early(defaults, 1080, (4, 3), four_gb) == 512  # a narrower window adds lines (Vert+, patches.c)
 
 
 def test_the_early_reserve_keeps_to_a_quarter_of_the_heap(defaults: Path) -> None:
-    assert rt_early(defaults, 2160, (16, 9), 3328) == 832  # 1 056 wanted
-    assert rt_early(defaults, 1080, (16, 9), 1000) == 224
+    assert rt_early(defaults, 2160, (16, 9), 3328) == 832  # 1 281 wanted
+    assert rt_early(defaults, 1440, (16, 9), 2516) == 576  # this PC as a 3.5 GB card: the 9 blocks measured
+    assert rt_early(defaults, 1080, (16, 9), 1000) == 192
     assert rt_early(defaults, 0, (16, 9), 3328) == 0  # no lines: the reserve grows as targets ask
 
 

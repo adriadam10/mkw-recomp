@@ -411,7 +411,7 @@ void vk_mem_prio_counts(uint64_t *rounds, uint64_t *calls);
 float vk_mem_prio_block(int place, int hot, int on);   // a block's priority: what it holds, used lately, the switch on
 // The render target reserve's most blocks for VMA (0: no cap): MKW_VK_RT_RESERVE set by the user or not.
 size_t vk_rt_reserve_max_blocks(int discrete, int set_by_user, int blocks);
-// ... and its blocks taken at the first target: early_blocks from the resolution (vk_default_rt_early_mib).
+// ... and its blocks taken first (a discrete GPU at start): early_blocks from the resolution (vk_default_rt_early_mib).
 size_t vk_rt_reserve_min_blocks(int discrete, int set_by_user, int blocks, int early_blocks);
 void vk_headroom_stop(void);   // before vmaDestroyAllocator
 void vk_headroom_drop(void);   // the spare blocks held ahead go (MKW_TEX_RACE_PURGE)
