@@ -51,6 +51,11 @@ enum { MR_BUDGET, MR_UNTRACKED, MR_OVERLAP, MR_ALLOC, MR_N };
 // 1.3-1.6. The textures they displace go to system memory, where all of a race's cost 2.5 ms a frame (p2-12g-tex). On
 // the 12 GB card every mirror found room in VMA's own blocks (m-12g-fit3, GPU unchanged). A refused pool stays refused,
 // as before: trying them again every 120 frames mirrored 93 MiB more and saved no GPU time (f-sim-1080-fit7).
+// The cost: the mirrors' tracking on the replay thread (pre-snap and syncs) is then what a large card pays, 1.6 ms a
+// frame median on the 3.5 GB card against 0.03 with every pool imported, 1.7-1.9 on the 12 GB card (g-sim-1080-a/b,
+// f-sim-1080-a/b, g-12g-1080, p2-12g-base), before the pre-snap by each pool's period (MKW_PRESNAP_PERIOD), which
+// took the 12 GB card's to 0.63 (rb-12g-1080, 03/12/2026). MKW_MIRROR_FREE=0 gives it back where the CPU, not the
+// GPU, is the limit.
 enum { MF_NEW, MF_VMA, MF_TEXPOOL, MF_N };   // where a mirror was made: a new allocation, VMA's free space, the pool's
 static int mfree = -1;                       // use_lock: MKW_MIRROR_FREE, read at the first mirror
 static int mfree_texpool = -1;               // use_lock: the texture pool's memory type takes a mirror's buffer
