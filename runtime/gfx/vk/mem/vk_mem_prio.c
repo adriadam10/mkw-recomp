@@ -9,10 +9,14 @@
 //   Vulkan default 0.5: lowering one for its cold textures would push the hot mirrors and tiles beside them out too
 //   (vc-1080-3, 02/12/2026: the 4 terrain arrays held 1 678 MiB of tile slots in those blocks).
 // Never 0.0, which VMA gives a dedicated allocation or a pool that asks for none (vk_device.c turns it into 0.5).
-// Why the targets first: on this PC as a 3.5 GB card (MKW_VRAM_SIM=3584) at 1080p, a race whose targets spilled out of
-// the reserve into the shared blocks ran its 1920x1080 passes in 50-52 ms instead of 5-7. A larger reserve held 30 fps
-// in 2 races of 2 (MKW_VK_RT_RESERVE=512, median 33.4 ms); the reserve's priority at 0.9 alone, in 1 of 2 (01/12/2026,
-// qr-rt512-1080-a/b, qr-prio-1080-a/b).
+// Why on by default: without them NVIDIA's driver on Windows moves into VRAM, as soon as it can, what VMA put in a
+// system-memory type (texture blocks, tile slots), so a full card is over-committed and Windows demotes blocks of its
+// own choosing; when it takes the render targets' the race falls. On this PC as a 3.5 GB card (MKW_VRAM_SIM=3584) at
+// 1080p the process held 1.5-2.6 GB of VRAM past VMA's blocks, and two races with the same placement in VMA ran at
+// 0.93x and 0.47x (d-def-a/b, 03/12/2026). With them on it holds VMA's blocks and ~0.5 GB, and the placement is VMA's:
+// the slowdowns left were render targets in system memory (vk_tex_image.c's reserve takes them first). An earlier note
+// here credited MKW_VK_RT_RESERVE=512 with 2 races of 2 at 30 fps (qr-rt512-1080-a/b, 01/12/2026): neither run had a
+// reserve ("no pool in memory type 1"), so they were the lucky side of that choice.
 #include <stdlib.h>
 #include <string.h>
 

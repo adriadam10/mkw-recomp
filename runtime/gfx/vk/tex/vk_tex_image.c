@@ -467,10 +467,11 @@ void vk_tex_pool_stop(void) {
 // of the heap's budget.
 // A discrete GPU's reserve has no cap unless MKW_VK_RT_RESERVE sets one (vk_rt_reserve_max_blocks), and a target larger
 // than a block takes memory of its own: every target stays out of VMA's shared blocks, where on a full card it went to
-// system memory with the cold textures beside it. On this PC as a 3.5 GB card at 1080p (MKW_VRAM_SIM=3584, 01/12/2026)
-// the default 160 MiB held 61-63 targets of 249-251 MiB: qr-base1080-c raced at a median 50.3 ms, its 1920x1080 passes
-// 50-52 ms; with 512 MiB qr-rt512-1080-a and -b held 30 fps (33.4 ms) in both races. On a 12 GB card the default (at
-// most 512) already held 1440p's 391-403 MiB; the cap mattered past that.
+// system memory with the cold textures beside it. Render targets are what a small card cannot leave in system memory:
+// on this PC's 12 GB card with memory priorities on (the driver then keeps each allocation where VMA put it), 185 MiB
+// of a race's targets put out of VRAM took its 1920x1080 passes from 1.5 to 41 ms and the race to 0.47x, while all its
+// textures out of VRAM cost 2.5 ms a frame and all its terrain tile slots 1 ms (p2-12g-rt, -tex, -sparse,
+// 03/12/2026). On a 12 GB card the default (at most 512) already held 1440p's 391-403 MiB; the cap mattered past that.
 // A discrete GPU takes the part its resolution's targets need at start (vk_default_rt_early_mib), on the texture
 // pool's thread before the pool's blocks: a reserve made only as targets ask found a 3.5 GB card full at 1080 lines
 // (0.65x), and one taken at the first target found no room left for 448 MiB (h-sim-allrt-a, 03/12/2026). Its blocks
