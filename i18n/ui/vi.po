@@ -524,7 +524,7 @@ msgstr "Tự động"
 
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
-msgstr ""
+msgstr "Tự động khi một mod đang khóa."
 
 msgctxt "UI_MENU_LOGIC_HZ"
 msgid "Logic rate"

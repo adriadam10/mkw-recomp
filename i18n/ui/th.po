@@ -515,7 +515,7 @@ msgstr "อัตโนมัติ"
 
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
-msgstr ""
+msgstr "อัตโนมัติขณะที่ม็อดล็อกไว้"
 
 msgctxt "UI_MENU_LOGIC_HZ"
 msgid "Logic rate"

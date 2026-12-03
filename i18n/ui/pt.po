@@ -525,7 +525,7 @@ msgstr "Automático"
 
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
-msgstr ""
+msgstr "Automático enquanto um mod o bloquear."
 
 msgctxt "UI_MENU_LOGIC_HZ"
 msgid "Logic rate"

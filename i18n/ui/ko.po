@@ -500,7 +500,7 @@ msgstr "자동"
 
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
-msgstr ""
+msgstr "모드가 잠그는 동안 자동."
 
 msgctxt "UI_MENU_LOGIC_HZ"
 msgid "Logic rate"
