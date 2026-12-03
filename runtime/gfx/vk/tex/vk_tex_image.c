@@ -404,13 +404,24 @@ static void tex_pool_main(void *arg) {
     uint32_t type;
     VmaPool pool = NULL;
     uint64_t t0 = plat_now_ns();
+    int made = 0;
     if (vmaFindMemoryTypeIndexForImageInfo(c->vma, &ci, &ai, &type) == VK_SUCCESS) {
-        VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = TEX_POOL_BLOCK, .minBlockCount = (size_t)blocks,
+        // As many as the heap's budget still holds (vk_tex_pool_fit_blocks), one fewer each time another thread's
+        // allocation took the room meanwhile.
+        VmaBudget vb[VK_MAX_MEMORY_HEAPS];
+        vmaGetHeapBudgets(c->vma, vb);
+        const VmaBudget *hb = &vb[c->mem_props.memoryTypes[type].heapIndex];
+        VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = TEX_POOL_BLOCK,
                                 .priority = 0.5f};   // vk_mem_prio.c: 0.2 once none of a block's textures is used
-        if (vmaCreatePool(c->vma, &pi, &pool) != VK_SUCCESS) pool = NULL;
+        for (made = (int)vk_tex_pool_fit_blocks((uint32_t)blocks, hb->budget >> 20, hb->usage >> 20); made > 0; made--) {
+            pi.minBlockCount = (size_t)made;
+            if (vmaCreatePool(c->vma, &pi, &pool) == VK_SUCCESS) break;
+            pool = NULL;
+        }
     }
-    rt_log("vk: texture pool: %s (%d blocks of %llu MiB, memory type %u, %.0f ms; MKW_VK_TEX_POOL_MIN)",
-           pool ? "made" : "failed", blocks, (unsigned long long)(TEX_POOL_BLOCK >> 20), type, (plat_now_ns() - t0) / 1e6);
+    rt_log("vk: texture pool: %s (%d of %d blocks of %llu MiB, memory type %u, %.0f ms; MKW_VK_TEX_POOL_MIN)",
+           pool ? "made" : "no room", made, blocks, (unsigned long long)(TEX_POOL_BLOCK >> 20), type,
+           (plat_now_ns() - t0) / 1e6);
     if (!pool) return;
     __atomic_store_n(&tex_pool_type, type, __ATOMIC_RELAXED);
     __atomic_store_n(&tex_pool, pool, __ATOMIC_RELEASE);

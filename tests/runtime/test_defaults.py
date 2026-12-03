@@ -44,6 +44,9 @@ int main(int argc, char **argv) {
     }
     if (argc == 3 && !strcmp(argv[1], "block"))
         return printf("%llu\n", (unsigned long long)vk_default_rt_block_mib(atoi(argv[2]))) < 0;
+    if (argc == 5 && !strcmp(argv[1], "poolfit"))
+        return printf("%u\n", vk_tex_pool_fit_blocks((uint32_t)atoi(argv[2]), strtoull(argv[3], 0, 10),
+                                                     strtoull(argv[4], 0, 10))) < 0;
     if (argc == 2) return printf("%llu\n", (unsigned long long)vk_default_rt_reserve_mib(strtoull(argv[1], 0, 10))) < 0;
     int amd = argc > 5 ? atoi(argv[5]) : 1;
     uint64_t cap = argc > 6 ? strtoull(argv[6], 0, 10) : 0;
@@ -176,6 +179,21 @@ def test_the_early_reserve_keeps_to_a_quarter_of_the_heap(defaults: Path) -> Non
     assert rt_early(defaults, 1440, (16, 9), 2516) == 576  # this PC as a 3.5 GB card: the 9 blocks measured
     assert rt_early(defaults, 1080, (16, 9), 1000) == 192
     assert rt_early(defaults, 0, (16, 9), 3328) == 0  # no lines: the reserve grows as targets ask
+
+
+def pool_fit(exe: Path, want: int, budget: int, usage: int) -> int:
+    args = [str(exe), "poolfit", str(want), str(budget), str(usage)]
+    return int(subprocess.run(args, capture_output=True, text=True, check=True).stdout)
+
+
+def test_the_texture_pool_takes_the_blocks_the_budget_still_holds(defaults: Path) -> None:
+    # the render target reserve goes first: at 1440 lines on a 3.5 GB card (budget 2516 MiB) the default 7 blocks did
+    # not fit beside its 576 MiB and the pool failed whole (g-sim-1440, 03/12/2026)
+    assert pool_fit(defaults, 7, 2516, 900) == 6
+    assert pool_fit(defaults, 7, 2516, 600) == 7  # 1080 lines: the default still fits
+    assert pool_fit(defaults, 8, 11016, 900) == 8  # a 12 GB card: never more than asked
+    assert pool_fit(defaults, 7, 2516, 2400) == 0 and pool_fit(defaults, 7, 2516, 2600) == 0  # no room: no pool
+    assert pool_fit(defaults, 0, 2516, 0) == 0
 
 
 def test_a_16_gb_card_reserves_2_gib_not_half(defaults: Path) -> None:

@@ -48,6 +48,15 @@ uint32_t vk_default_tex_pool_blocks(int discrete, uint64_t vram_mib) {
     return (uint32_t)(blocks > 8 ? 8 : blocks);
 }
 
+// The blocks the texture pool makes at start: those asked, at most what the heap's budget still holds of 256 MiB
+// blocks. A discrete GPU's render target reserve is taken before them, and at 1440 lines on a 3.5 GB card (budget 2516
+// MiB) the default 7 did not fit beside its 576 MiB: VMA made blocks for 289 ms, failed, and there was no pool at all,
+// the textures on VMA's default path (g-sim-1440, 03/12/2026).
+uint32_t vk_tex_pool_fit_blocks(uint32_t want, uint64_t budget_mib, uint64_t usage_mib) {
+    uint64_t room = budget_mib > usage_mib ? (budget_mib - usage_mib) / 256 : 0;
+    return want < room ? want : (uint32_t)room;
+}
+
 // The render target reserve (vk_tex_image.c, MKW_VK_RT_RESERVE), from the device-local heap the runtime may use (its
 // budget under MKW_GPU_MEM_LIMIT): a sixteenth, rounded up to the reserve's 32 MiB blocks, up to 512. The 660M's 2 730
 // MiB give 192, over the 166-168 MiB of GPU-pool targets its race holds in own memory (replay of build/cap/race at
