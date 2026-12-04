@@ -2,6 +2,13 @@
 
 Boot: the program entry point, the game code tables, module loading, patches and the game clock.
 
+On 1.8.0, regenerated game tables with `uiproj` fit each DrawInfo at its projection writer using its rendering
+viewport (#197). Two-player halves at 32:9 are already 16:9; shared UI and four-player quarters use their own
+aspects. All projection readers see the same fit. Older tables keep the existing draw-time hooks.
+The pannable `Map_00` layers keep that fitted projection even when larger than the canvas: expanding them as
+backdrops makes the terrain slide faster than the location illustrations. Two-player character-selection footer
+bands fill their player halves, with Sort prompts at the outer edges. The character-list mask blending remains separate work.
+
 | File | What it is |
 |---|---|
 | `main.c`, `boot.c` | Program entry (`MKW_ALLOW_PTRACE=1` lets gdb attach; before it, the first constructor tells a CPU without AVX2 so in a box) and boot sequence; `--boot` stops at MKW's first NVN call (1.0.0 `main+0xcf3a5c`, 1.8.0 `main+0xdd07c8`). `main.c` also runs the start screen and then the game in a new process, and takes the player back from the game to the start screen (the native overlay's Close game): on Windows the start screen's process waits, and runs the start screen again when the game ends with the exit code that asks for it; on Linux the game replaces itself with the start screen. A crash or the window's close button ends everything |

@@ -17,6 +17,7 @@ def gate(tmp_path_factory):
 #include "core/boot/gamelib.h"
 static int width, height;
 static float aspect_out, aspect_scale;
+static int ui_projection_early;
 static struct { int number; const char *display; uint64_t aspect_first_lr; } version = {100, "1.0.0", 0x460d44};
 #define rt_version() (&version)
 static const char *cfg_value(const char *key) { (void)key; return "window"; }

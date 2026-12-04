@@ -66,6 +66,10 @@ def masks(tmp_path_factory):
 #include <string.h>
 #include "cpu/cpu.h"
 static float aspect_scale, aspect_out;
+static int ui_projection_early;
+static int ui_viewport_rect(uint64_t info, float rect[4]) { (void)info; rect[0]=rect[1]=0; rect[2]=1280; rect[3]=720; return 0; }
+static int ui_projection_early;
+static float ui_viewport_scale(uint64_t info) { (void)info; return aspect_scale; }
 static uint64_t split_at, tick = 100;
 static int movie;
 static struct { uint64_t ui_text_lr, pane_matrix_fn; } version = {0, 0x17f89f0};

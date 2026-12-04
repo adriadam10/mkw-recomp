@@ -40,6 +40,7 @@
 #define FX_VIEW_HOST 0xf20       // patch page offset of host_fx_view (set aspect)
 #define DISPLAY_SIZE_HOST 0xf10  // patch page offset of host_display_size (set display, 1.8.0)
 #define DISPLAY_SET_HOST 0xf00   // patch page offset of host_display_set (set display, 1.8.0)
+#define UI_SET_HOST 0xd00        // DrawInfo writer; 0xd10 is the motion-budget hook
 #define LOGIC_HZ_HOST 0xde0      // patch page offset of host_logic_step (set logichz)
 #define LOGIC_IV_HOST 0xdd0      // patch page offset of host_logic_copy (set logichz)
 #define MOTION_BUDGET_HOST 0xd10 // below graphchk_edge.c's last host, at 0xd20 (1.8.0 motion bake)
@@ -252,6 +253,7 @@ static void shadow_set(const RtGame *g) {
 // follows the output (host_aspect/output_size); the 2D layouts fit without stretching (host_ui_proj).
 static float aspect_out;     // the output's width / height; 0: 16:9, the set off
 static float aspect_scale;   // aspect_out / (16 / 9)
+static int ui_projection_early;   // regenerated 1.8.0 DrawInfo writers (set uiproj)
 
 static float aspect_of(void) {
     const char *a = cfg_value("MKW_ASPECT");
@@ -488,6 +490,47 @@ static void aspect_ui_fit(float *m, float scale) {
     else m[0] /= scale, m[3] /= scale;
 }
 
+// 1.8.0's UI renderer embeds DrawInfo at +0x20; its +0x410 points to the current rendering layer,
+// whose +0x18 is the render-info object. Its viewport at +0x30 is a min/max rectangle in the console's
+// 1280x720 coordinate space (#197, two-player 32:9 measurement): 0,0,640,720 and 640,0,1280,720 for two players,
+// 0,0,1280,720 for the shared minimap. The output widens each viewport by aspect_scale. At 32:9 the
+// two-player halves are already 16:9, so fitting them by the full screen's factor narrows them twice.
+// Only the verified renderer subclass has these trailing fields; ordinary SDK DrawInfos use the full canvas.
+static int ui_viewport_rect(uint64_t info, float rect[4]) {
+    rect[0] = rect[1] = 0, rect[2] = 1280, rect[3] = 720;
+    uint64_t vtable = rt_version()->ui_renderer_vtable;
+    if (!vtable || *(const uint64_t *)(uintptr_t)info != rt_main_addr(vtable) ||
+        !pane_readable(info + 0x3f0, 8)) return 0;
+    uint64_t layer = *(const uint64_t *)(uintptr_t)(info + 0x3f0);
+    if (!layer || !pane_readable(layer + 0x18, 8)) return 0;
+    uint64_t render = *(const uint64_t *)(uintptr_t)(layer + 0x18);
+    if (!render || !pane_readable(render + 0x30, 16)) return 0;
+    const float *r = (const float *)(uintptr_t)(render + 0x30);
+    float w = r[2] - r[0], h = r[3] - r[1];
+    if (!(w > 0 && h > 0) || !isfinite(w) || !isfinite(h) || !isfinite(r[0]) || !isfinite(r[1])) return 0;
+    memcpy(rect, r, 16);
+    return 1;
+}
+
+static float ui_viewport_scale(uint64_t info) {
+    float rect[4];
+    ui_viewport_rect(info, rect);
+    float w = rect[2] - rect[0], h = rect[3] - rect[1];
+    return aspect_scale * (w / h) / (16.0f / 9);
+}
+
+// All callers of 1.8.0's DrawInfo projection copy (main+0x2f47f0), before the minimap outline,
+// CPU-projected icons, text and material setups read it. Keep the source intact: the renderer uses it again.
+static void host_ui_set(Cpu *c) {
+    float m[16];
+    memcpy(m, (const void *)(uintptr_t)c->x[1], sizeof m);
+    if (is_16x9(m)) {
+        float scale = ui_viewport_scale(c->x[0]);
+        if (scale > 0) aspect_ui_fit(m, scale);
+    }
+    memcpy((void *)(uintptr_t)(c->x[0] + 0x10), m, sizeof m);
+}
+
 // CharaSelect_00 and MachineSelect_00 use 100-unit screen-capture masks at the list's
 // left/right edges (1.0.0 pane traces: height 1080 / 954.8). Their texture contains the
 // already fitted screen, including the footer. Fitting that capture again creates
@@ -547,6 +590,16 @@ static int ui_mask_mark(uint64_t pane, int add) {
     strncpy(set[at].name, name, 24);
     return 1;
 }
+
+// The pane calculation context points to DrawInfo's view matrix at +8.
+static void ui_context_rect(uint64_t context, float rect[4]) {
+    rect[0] = rect[1] = 0, rect[2] = 1280, rect[3] = 720;
+    if (ui_projection_early && context && pane_readable(context + 8, 8)) {
+        uint64_t view = *(const uint64_t *)(uintptr_t)(context + 8);
+        if (view >= 0x50 && pane_readable(view - 0x50, 8)) ui_viewport_rect(view - 0x50, rect);
+    }
+}
+
 
 // A mask's global x row and translation (3x4 row-major g, width w) for a wider output s: the outer side to the screen
 // edge while it rests there, then divided by s
@@ -1061,6 +1114,26 @@ static void hud_dock(uint64_t pane, float *g, int layout, int depth) {
     g[3] += dx, g[7] += dy;
 }
 
+// The two-player footer bands belong to the shared background; widen each about the shared origin so it
+// fills its player half. Sort prompts belong to the player layout and need only the added margin of its viewport.
+static void ui_split_menu_place(uint64_t pane, float *g, int layout, int depth, uint64_t context) {
+    if (layout < 0) return;
+    const char *name = pane_name(pane), *screen = hud_layouts[layout].name;
+    if (!strcmp(screen, "CharacterSelectBG_00") &&
+        (!strcmp(name, "P_Base_2P1_00") || !strcmp(name, "P_Base_2P2_00")) &&
+        pane_parent(pane) && !strcmp(pane_name(pane_parent(pane)), "N_Screen_00")) {
+        for (int i = 0; i < 4; i++) g[i] *= aspect_scale;
+    } else if ((!strcmp(screen, "CharaSelect_00") || !strcmp(screen, "MachineSelect_00")) &&
+               !strcmp(name, "A_alignment_00") && hud_anchor_of(pane, layout, depth)) {
+        float rect[4];
+        ui_context_rect(context, rect);
+        float fw = (rect[2] - rect[0]) / 1280, fh = (rect[3] - rect[1]) / 720;
+        float scale = aspect_scale * fw / fh;
+        g[3] += 960 * (fmaxf(scale, 1) - fw);
+        g[7] -= 540 * (fmaxf(1 / scale, 1) - fh);
+    }
+}
+
 // In place of the calls of nn::ui2d's pane global-matrix builder (pane, draw info; version.c pane_matrix_fn):
 // the builder itself, then a list mask, a prompt or (MKW_HUD_POSITION=edges) a race HUD piece placed for an output
 // that is not 16:9. Children built after it multiply by its matrix.
@@ -1074,23 +1147,41 @@ static void host_pane_matrix(Cpu *c) {
     int depth = 0, layout = hud_edges() || hud_probe_mode() ? hud_layout_of(pane, &depth) : -1;
     hud_probe(pane, g);
     uint64_t at = split_at;
-    if (at && frame_step_ticks() + 1 - at < 30) return;   // a split screen keeps its place
+    int split = at && frame_step_ticks() + 1 - at < 30;
     int side = aspect_scale > 1 ? ui_list_mask(pane) : 0, ax;
-    if (side) {
+    if (side && !split) {
         ui_mask_place(side, g, ((const float *)(uintptr_t)(pane + 0x50))[0], aspect_scale);
         ui_mask_mark(pane, 1);
-    } else if (ui_prompt(pane, &ax)) {
+        return;
+    }
+    if (split) {
+        if (ui_projection_early) {
+            if (layout < 0 && (!strncmp(pane_name(pane), "P_Base_2P", 9) ||
+                               !strcmp(pane_name(pane), "A_alignment_00")))
+                layout = hud_layout_of(pane, &depth);
+            ui_split_menu_place(pane, g, layout, depth, info);
+        }
+        return;   // race HUD and prompts keep their per-player place
+    }
+    if (ui_prompt(pane, &ax)) {
         ui_prompt_place(g, ax, aspect_scale);
     } else if (hud_edges()) {
         hud_dock(pane, g, layout, depth);
     }
 }
 
+static int ui_map_content(const Cpu *c) {
+    uint64_t pane = c->x[23] - 0x70;
+    if (c->x[23] < 0x70 || c->x[22] != c->x[23] - 0x20 || !pane_readable(pane, 0xe0)) return 0;
+    int depth, layout = hud_layout_of(pane, &depth);
+    return layout >= 0 && !strcmp(hud_layouts[layout].name, "Map_00");
+}
+
 static void host_ui_proj(Cpu *c) {
     float *s = (float *)(uintptr_t)(c->x[0] + 0x10);
     float *m = (float *)(uintptr_t)c->x[1];
     memcpy(m, s, 16 * sizeof *m);
-    int on = is_16x9(m);
+    int on = !ui_projection_early && is_16x9(m);
     // Narrowed in DrawInfo too, so its other readers see it: the labels drawn through a texture (the main menu's, the
     // cup select's) had their place stretched with their shape right (uw8-menu). Narrowed, it no longer passes
     // is_16x9: a second call leaves it.
@@ -1099,19 +1190,25 @@ static void host_ui_proj(Cpu *c) {
     // sides of a fade) is drawn wide again, to the edges of the picture; a movie's stays 16:9 (bars at the present)
     float tx;
     int full = aspect_out ? ui_full_screen(c, &tx) : -1;
+    // World-map layers are pannable content, not full-screen effects. Expanding just the large sea/ground
+    // panes makes them move twice as far as their location illustrations at 32:9 (#197).
+    if (full == 1 && ui_map_content(c)) full = 0;
     if ((full == 1 || ui_tall_backdrop(c)) && !ov_movie_playing()) {
-        if (aspect_scale < 1) m[5] /= aspect_scale, m[7] /= aspect_scale;
-        else m[0] *= aspect_scale, m[3] *= aspect_scale;
+        float scale = ui_projection_early ? ui_viewport_scale(c->x[0]) : aspect_scale;
+        if (scale < 1) m[5] /= scale, m[7] /= scale;
+        else m[0] *= scale, m[3] *= scale;
     } else if (full == 0 && aspect_scale > 1 && c->x[22] == c->x[23] - 0x20 && pane_readable(c->x[23] - 0x70, 0xe0) &&
                ui_mask_mark(c->x[23] - 0x70, 0)) {
-        m[0] *= aspect_scale, m[3] *= aspect_scale;   // a list mask placed by host_pane_matrix: drawn wide, where it was
+        m[0] *= aspect_scale, m[3] *= aspect_scale;   // existing single-player mask compensation
     }
+    // Legacy tables only: the early writer fits each viewport once and needs no per-pane shift.
     // A split screen (uw14-split): each player's HUD is on its half of the canvas (its quarter with three or four,
     // left or right all the same), now in the middle of the picture; moved to the middle of its half of the picture,
     // with its shape. In NDC, x' = x + d with d = +-0.5 *
     // (1 - 1 / aspect_scale), added as d times the w row
     uint64_t at = split_at;
-    int moved = aspect_scale > 1 && full == 0 && at && frame_step_ticks() + 1 - at < 30 && (tx > 1 || tx < -1);
+    int moved = !ui_projection_early && aspect_scale > 1 && full == 0 && at &&
+                frame_step_ticks() + 1 - at < 30 && (tx > 1 || tx < -1);
     if (moved) {
         float d = (tx > 0 ? 0.5f : -0.5f) * (1 - 1 / aspect_scale);
         for (int i = 0; i < 4; i++) m[i] += d * m[12 + i];
@@ -1128,7 +1225,7 @@ static void host_ui_proj(Cpu *c) {
 static void host_ui_rows(Cpu *c) {
     float m[16];
     memcpy(m, (const void *)(uintptr_t)(c->x[20] + 0x10), sizeof m);
-    int on = is_16x9(m);
+    int on = !ui_projection_early && is_16x9(m);
     if (on) aspect_ui_fit(m, aspect_scale);
     memcpy(&c->v[2], m, 16), memcpy(&c->v[3], m + 4, 16);
 }
@@ -1138,7 +1235,7 @@ static void host_ui_rows(Cpu *c) {
 static void host_ui_rows2(Cpu *c) {
     float m[16];
     memcpy(m, (const void *)(uintptr_t)(c->x[21] + 0x10), sizeof m);
-    if (is_16x9(m)) aspect_ui_fit(m, aspect_scale);
+    if (!ui_projection_early && is_16x9(m)) aspect_ui_fit(m, aspect_scale);
     memcpy(&c->v[0], m, 16), memcpy(&c->v[4], m + 4, 16);
 }
 
@@ -1209,11 +1306,13 @@ static void aspect_set(const RtGame *g) {
         rt_log("patches: MKW_ASPECT %s has no effect on game version %s (no aspect set)", cfg_value("MKW_ASPECT"),
                rt_version()->display);
     aspect_scale = aspect_out / (16.0f / 9);
+    ui_projection_early = aspect_out != 0 && has_set(g, "uiproj");
     gfx_aspect_set(aspect_out);
     for (int i = 0; i < g->npatch_sets; i++) {
         if (!strcmp(g->patch_sets[i].name, "aspect")) g->patch_on[i] = aspect_out != 0;
         if (!strcmp(g->patch_sets[i].name, "vertplus"))
             g->patch_on[i] = aspect_out > 0 && aspect_scale < 1;
+        if (!strcmp(g->patch_sets[i].name, "uiproj")) g->patch_on[i] = ui_projection_early;
         if (!strcmp(g->patch_sets[i].name, "display")) g->patch_on[i] = aspect_out != 0;   // 1.8.0's table only
     }
     if (aspect_out) rt_log("patches: camera aspect %.3f, x%.3f over 16:9 (MKW_ASPECT %s)", aspect_out, aspect_scale,
@@ -1364,6 +1463,7 @@ void rt_patch_hosts(void) {
     if (g->npatch_sets) rt_register_host(g->patch_page + ASPECT_HOST, host_aspect);
     if (g->npatch_sets) rt_register_host(g->patch_page + CAMERA_FOV_HOST, host_camera_fov);
     if (g->npatch_sets) rt_register_host(g->patch_page + UI_PROJ_HOST, host_ui_proj);
+    if (g->npatch_sets) rt_register_host(g->patch_page + UI_SET_HOST, host_ui_set);
     if (g->npatch_sets) rt_register_host(g->patch_page + UI_ROWS_HOST, host_ui_rows);
     if (g->npatch_sets) rt_register_host(g->patch_page + UI_ROWS2_HOST, host_ui_rows2);
     if (g->npatch_sets) rt_register_host(g->patch_page + FX_VIEW_HOST, host_fx_view);

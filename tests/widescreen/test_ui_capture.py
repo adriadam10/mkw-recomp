@@ -96,6 +96,9 @@ def projection_hook(tmp_path_factory):
 #include <string.h>
 #include "cpu/cpu.h"
 static float aspect_scale, aspect_out;
+static int ui_projection_early;
+static int ui_map_content(const Cpu *c) { (void)c; return 0; }
+static float ui_viewport_scale(uint64_t info) { (void)info; return aspect_scale; }
 static uint64_t split_at;
 static int movie;
 static struct { uint64_t ui_text_lr; } version;
