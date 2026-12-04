@@ -123,8 +123,10 @@ Beyond the console, all optional and off (or at the console's value) by default:
 - **Sound**: 5.1 surround.
 - **Controls**: every key and button rebindable, mouse camera, Nintendo, Xbox or PlayStation icons, motion steering,
   vibration, local multiplayer with one controller each. Switch 2 controllers work over Bluetooth and, on Linux, USB
-  (Windows USB: see below). Gyro from a Cemuhook / DSU server (DS4Windows, BetterJoy) is supported. Racing wheels
-  work as a controller (steering and first buttons); for pedals, put a `gamecontrollerdb.txt` in the game folder.
+  (Windows USB: see below). Gyro from a Cemuhook / DSU server (DS4Windows, BetterJoy) is supported. With a racing
+  wheel connected, open **Settings → Controls** in the classic interface. Under **Racing wheel**, choose
+  **Calibrate pedals, paddles and buttons**. A `gamecontrollerdb.txt` in the game folder is optional for custom SDL
+  mappings.
 - **Pause**: F5 pauses and resumes the game at any moment, as the console's HOME button does (picture and music stop
   where they are). While the game uses the network, as in a LAN race, it runs on out of focus and silent instead, as on
   the console.
