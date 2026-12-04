@@ -24,6 +24,10 @@
 
 ## Updating
 
+If your start screen has a **Tools** page, check the active profile and use **Back up saves** before updating.
+**Open backups** opens the selected game folder's `backups/` directory, where the ZIP is saved. If you're replacing
+that game folder, copy the ZIP somewhere outside it first.
+
 From 0.1.5 on, the start screen offers a newer release (**Update to vX**) and installs it: it downloads it, checks it,
 replaces the program and sets up again only what changed. From an older version, once by hand: Linux, run the new
 AppImage; Windows, unpack the new zip over the same folder; then press **Set up** again (the steps already done are
