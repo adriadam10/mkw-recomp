@@ -1,6 +1,7 @@
 # Two players to a split-screen race (MKW_VIRTUAL_PADS=2, MKW_SEQ_WATCH=1): the presses of mp1 (10/11/2026), by phase,
 # with mp1's gaps. Title menu: Multiplayer, 2 players (the controller applet answers 2); Grand Prix; both pick
-# character and kart; player 1 picks the cup; both hold A (accelerate) from there into the race.
+# character and kart; player 1 picks the cup; both hold A (accelerate) from there into the race, released every 90
+# ticks as MKW_QUICK_RACE=gp does (input_script.c): a hold of 6000 ticks ended ~96 s into the race.
 TitleWait+40 A 6
 TitleMenuMain+200 RIGHT 6
 TitleMenuMain+340 DOWN 6
@@ -19,5 +20,5 @@ PartsSelectEx+700 A 6
 PartsSelectEx+800 A 6
 PartsSelectEx+900 A 6
 PartsSelectEx+1000 A 6
-PartsSelectEx+1300 A 6000
-p2 PartsSelectEx+1300 A 6000
+PartsSelectEx+1300 A 4320000 90
+p2 PartsSelectEx+1300 A 4320000 90
