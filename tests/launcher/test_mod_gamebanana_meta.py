@@ -90,7 +90,7 @@ import io, json, sys
 tools, cache, dest = sys.argv[1:4]
 sys.path.insert(0, tools)
 import gamebanana
-gamebanana.info = lambda cache, mod_id: {
+gamebanana.info = lambda cache, mod_id, kind="mod": {
     "id": mod_id, "name": "Rainbow Road Remix", "author": "mkfan", "license": "CC BY 4.0", "version": "1.2",
     "url": "https://gamebanana.com/mods/7", "vis": "show", "ratings": "", "text": "short", "text_long": "A long text",
     "category": "Tracks", "likes": 12, "downloads": None, "views": 9000, "date_added": 1700000000,

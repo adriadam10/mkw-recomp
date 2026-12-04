@@ -1,8 +1,9 @@
-// The Get Mods page's drawing (get_mods_view.cpp): GameBanana's Mario Kart World mods as a grid of cards over a source
-// of mods. The page (get_mods.cpp) gives it the runtime's GameBanana job (get_mods_gb.cpp); the tests (tests/ui/pages)
+// The Get Mods page's drawing (get_mods_view.cpp): GameBanana's Mario Kart World mods, or its sounds, as a grid of cards
+// over a source of mods. The page (get_mods.cpp) gives it the runtime's GameBanana job (get_mods_gb.cpp); the tests (tests/ui/pages)
 // give it a fake one, so nothing here knows cfg, a process, the mods' import, a window or a texture upload.
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,9 @@ struct GetModsText {
     std::string risk, risk_ack = "I understand", cancel = "Cancel", back = "Back", close = "Close", ok = "OK";
     std::string hint_page_prev = "Previous", hint_page_next = "Next", variants = "This archive holds several mods: pick the one to import";
     std::string blocked_title = "Get Mods";
+    std::string kind_sounds = "Sounds"; // the category that lists GameBanana's sounds alone
+    std::string preview = "Preview", preview_play = "Play", preview_pause = "Pause", preview_playing = "Playing";
+    std::string preview_paused = "Paused", preview_loading = "Loading...", preview_failed = "The preview could not be played";
 };
 
 class GetModsSource {
@@ -53,12 +57,13 @@ class GetModsSource {
     // Why nothing can be installed (no game files); "": it can.
     virtual std::string InstallBlocked() { return ""; }
 
-    // The list: asked for again whenever the query, the order or the page differ from the last ask.
-    virtual void Browse(const std::string &query, GbSort sort, int page) = 0;
+    // The list: asked for again whenever the section, the query, the order or the page differ from the last ask.
+    // Mods and sounds as one list; sounds: GameBanana's sounds alone (the Sounds category).
+    virtual void Browse(const std::string &query, GbSort sort, int page, bool sounds) = 0;
     virtual GbListing Listing() = 0;
-    // A mod's page: asked for, then read each frame (a page seen before comes at once).
-    virtual void Open(int mod) = 0;
-    virtual GbDetail Detail(int mod) = 0;
+    // A mod's or a sound's page: asked for, then read each frame (a page seen before comes at once).
+    virtual void Open(GbKind kind, int mod) = 0;
+    virtual GbDetail Detail(GbKind kind, int mod) = 0;
     // A preview picture: its texture (0 until it is on the screen's side), asked for; blur: never sharp.
     virtual ImTextureID Picture(const std::string &url, bool blur, float *w, float *h) {
         (void)url, (void)blur, (void)w, (void)h;
@@ -71,7 +76,7 @@ class GetModsSource {
     virtual bool RiskAcked() { return true; }
     virtual void AckRisk() {}
 
-    virtual void Install(int /*mod*/, const GbFile & /*file*/) {}
+    virtual void Install(GbKind /*kind*/, int /*mod*/, const GbFile & /*file*/) {}
     virtual GbInstall InstallState() { return {}; }
     virtual void CancelInstall() {}
     virtual void ClearInstall() {} // the result is read: back to idle
@@ -82,28 +87,50 @@ class GetModsSource {
         return false;
     }
     virtual void OpenUrl(const std::string &) {}
+    // A sound's audio preview (one at a time): from the start, or on from its pause; paused; stopped; what it does.
+    virtual void PreviewPlay(const std::string &) {}
+    virtual void PreviewPause(bool) {}
+    virtual void PreviewStop() {}
+    virtual GbPreview PreviewOf(const std::string &) { return GbPreview::Idle; }
+    // Milliseconds, for the wait before a sound's card plays (the tests set it).
+    virtual uint64_t Now() { return 0; }
     // The shell: this frame's Back was the page's own; the page's hints.
     virtual void BackUsed() {}
     virtual void Hints(const std::vector<kit::Hint> &) {}
 };
 
+// How long a sound's card keeps the focus (or the pointer) before its preview plays: long enough that going across the
+// grid does not start each card's on the way, short enough to feel at once.
+constexpr uint64_t kGbPreviewDelayMs = 400;
+
 struct GetModsState {
     std::string query;        // what the search asks (the field's text)
     GbSort sort = GbSort::Downloads;
     int page = 1;
-    std::string category;     // "": every category of this page
+    std::string category;     // "": every category of this page; kGbSounds: the sounds' own list
+    std::vector<std::string> pool_categories; // the last page of mods and sounds' categories: still offered under Sounds
+    int pool_page = 1;        // the page of mods and sounds that Sounds left, back when another category is picked
     bool asked = false;       // the list for (asked_*) was asked of the source
     std::string asked_query;
     GbSort asked_sort = GbSort::Downloads;
     int asked_page = 0;
-    int drawer = 0;           // the mod whose page is open
-    int opened = 0;           // the mod whose page was asked of the source
+    bool asked_sounds = false;
+    int drawer = 0;           // the mod (or sound) whose page is open
+    GbKind drawer_kind = GbKind::Mod;
+    int opened = 0;           // the page asked of the source: its card's Key()
     bool focus_first = false; // a new page of cards: the focus goes to the first
     int viewer = -1;          // the screenshot enlarged
     int link_file = 0;        // a 1-Click link's file, asked once its page is there
     int confirm_mod = 0, confirm_file = 0; // the install question
     bool installing = false;  // the download and the import, behind the progress card
     std::string last_toast;
+    // a sound's preview: the card with the focus (else the pointer), since when, its audio, and the card whose preview
+    // was started for this stay (it plays once per stay: X plays it again)
+    int preview_card = 0;  // the card's Key()
+    uint64_t preview_since = 0;
+    std::string preview_audio;
+    int preview_done = 0;
+    int preview_hold = 0; // a card whose page just closed: back on it, its preview waits for X
 };
 
 // The cards a category shows (all of them for ""), as indexes into `cards`.

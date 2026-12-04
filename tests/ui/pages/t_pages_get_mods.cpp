@@ -6,6 +6,9 @@
 //      LB / RB), the categories, the NSFW choice (what the pictures are asked as), a mod's drawer, its screenshots
 //      enlarged, an install behind its question (and the risk), its progress and its end, the 1-Click link, a failed
 //      list and the retry, the page's hints and Back;
+//   2b. GameBanana's Sounds, listed with the mods: the Sounds category (a list of its own, kept across pages), a sound's
+//      preview heard after the card keeps the focus (in All too), stopped when it leaves, X to pause and play it (only there: not for a mod, not in the search
+//      field, not in the drawer), the sound's page without pictures, Back ending the preview, the install of a sound;
 //   3. the pictures against golden PNGs (pages_get_mods*).
 //   t_pages_get_mods GOLDEN_DIR OUT_DIR [--full]    (--full writes each picture at 1920 x 1080 to OUT_DIR, to look at)
 #include <cstdio>
@@ -71,6 +74,21 @@ static void test_parse() {
     CHECK(GbApplyLine(d, "error\tunsafe\tGameBanana's scan says nothing") && d.error == "unsafe: GameBanana's scan says nothing");
     CHECK(!GbApplyLine(d, "") && !GbApplyLine(d, "nonsense\t1") && !GbApplyLine(d, "mod\t1\tshort"));
 
+    // a sound: its own row, ending with its audio preview, its page says it in an audio line; a mod's row has none
+    GbResult snd;
+    CHECK(GbApplyLine(snd, "mod\t11\tRainbow Road\tmkfan\t1\t90\tOther/Misc\thttps://gamebanana.com/mods/11\t\tshow\t0"));
+    CHECK(GbApplyLine(snd, "sound\t96442\tSicko Road\tRainBW\t0\t39\tAudio Addition\thttps://gamebanana.com/sounds/96442\t\tshow\t0\thttps://files.gamebanana.com/preview/sounds/mix.mp3"));
+    CHECK(GbApplyLine(snd, "sound\t11\tSame Id\tx\t0\t1\tOther/Misc\thttps://gamebanana.com/sounds/11"));
+    const GbCard &sm = snd.listing.cards[0], &ss = snd.listing.cards[1], &si = snd.listing.cards[2];
+    CHECK(sm.kind == GbKind::Mod && ss.kind == GbKind::Sound && si.kind == GbKind::Sound && si.audio.empty());
+    CHECK(ss.audio == "https://files.gamebanana.com/preview/sounds/mix.mp3" && ss.thumb.empty() && r.listing.cards[0].audio.empty());
+    CHECK(sm.Key() == 11 && si.Key() == -11); // a mod and a sound may share an id
+    // the sounds are one category, last, apart from the mods' (an Other/Misc sound is not in the mods' Other/Misc)
+    CHECK(GbCategories(snd.listing.cards) == std::vector<std::string>({"Other/Misc", kGbSounds}));
+    CHECK(GbFiltered(snd.listing.cards, "Other/Misc") == std::vector<int>({0}) && GbFiltered(snd.listing.cards, kGbSounds) == std::vector<int>({1, 2}));
+    CHECK(GbFiltered(snd.listing.cards, "").size() == 3 && GbCategories(r.listing.cards) == std::vector<std::string>({"Tracks", "Skins"}));
+    CHECK(GbApplyLine(snd, "audio\thttps://files.gamebanana.com/preview/sounds/mix.ogg") && snd.detail.audio == "https://files.gamebanana.com/preview/sounds/mix.ogg");
+
     CHECK(GbSizeText(12900000) == "12.3 MB" && GbSizeText(340 * 1024) == "340 KB" && GbSizeText(1) == "1 KB");
     int mod = 0, file = 0;
     CHECK(GbParseLink("mkw-recomp:https://gamebanana.com/mmdl/111,Mod,11", &mod, &file) && mod == 11 && file == 111);
@@ -82,6 +100,15 @@ static void test_parse() {
 }
 
 // ---------------------------------------------------------------- the fake source
+static std::string Audio(int id) { return "https://files.gamebanana.com/preview/sounds/s" + std::to_string(id) + ".mp3"; }
+
+static GbCard SoundCard(int id, const char *name, const char *author, const char *category, int likes, bool audio = true) {
+    GbCard c;
+    c.kind = GbKind::Sound, c.id = id, c.name = name, c.author = author, c.category = category, c.likes = likes, c.vis = "show";
+    c.url = "https://gamebanana.com/sounds/" + std::to_string(id);
+    if (audio) c.audio = Audio(id);
+    return c;
+}
 static GbCard Card(int id, const char *name, const char *author, const char *category, int likes, bool rated = false) {
     GbCard c;
     c.id = id, c.name = name, c.author = author, c.category = category, c.likes = likes, c.rated = rated;
@@ -92,7 +119,7 @@ static GbCard Card(int id, const char *name, const char *author, const char *cat
 }
 
 struct FakeSource final : GetModsSource {
-    std::vector<std::string> calls; // "browse mario|0|1", "open 11", "install 11 111", "mature 1", "url ..." ...
+    std::vector<std::string> calls; // "browse mario|0|1", "open 11", "open sound 301", "install 11 111", "mature 1" ...
     GbListing list;
     std::map<int, GbDetail> details;
     GbInstall inst;
@@ -101,6 +128,9 @@ struct FakeSource final : GetModsSource {
     int link_mod = 0, link_file = 0, backs = 0, enters = 0;
     std::vector<Hint> hints;
     std::vector<std::pair<std::string, bool>> pictures; // what was asked: url, blur
+    std::map<int, GbDetail> sounds;                     // the sounds' pages (their ids are their own)
+    std::map<std::string, GbPreview> previews;          // what each audio preview does
+    uint64_t clock = 0;                                 // Now(): set by the test
 
     FakeSource() {
         GbDetail a;
@@ -117,12 +147,18 @@ struct FakeSource final : GetModsSource {
         b.id = 14, b.name = "Spicy Peach Skin", b.author = "someone", b.ratings = "Crude humor", b.files = {{141, 2000000, true, "Peach.zip", ""}};
         b.shots.resize(2), b.full.resize(2);
         details[14] = b;
+        GbDetail c;
+        c.state = GbDetail::Ready, c.id = 301, c.name = "Sicko Mode on Rainbow Road", c.author = "RainBW", c.license = "CC BY-NC-ND 4.0";
+        c.url = "https://gamebanana.com/sounds/301", c.audio = Audio(301);
+        c.text = "Rainbow Road's music, each area looped, with the intermission parts.";
+        c.files = {{3011, 27688149, true, "sicko_road.zip", ""}};
+        sounds[301] = c;
     }
     void Enter() override { enters++; }
     std::string Blocked() override { return blocked; }
     std::string InstallBlocked() override { return install_blocked; }
-    void Browse(const std::string &query, GbSort sort, int page) override {
-        calls.push_back("browse " + query + "|" + std::to_string(static_cast<int>(sort)) + "|" + std::to_string(page));
+    void Browse(const std::string &query, GbSort sort, int page, bool sounds) override {
+        calls.push_back(std::string("browse ") + (sounds ? "sound:" : "") + query + "|" + std::to_string(static_cast<int>(sort)) + "|" + std::to_string(page));
         list = GbListing();
         list.page = page, list.total = 45;
         if (fail) {
@@ -130,23 +166,38 @@ struct FakeSource final : GetModsSource {
             return;
         }
         list.state = GbListing::Ready;
+        if (sounds) { // the Sounds category: GameBanana's sounds alone, two pages of them
+            list.total = 25;
+            list.cards = {SoundCard(301, "Sicko Mode on Rainbow Road", "RainBW", "Audio Addition", 0),
+                          SoundCard(302, "Re-Adding Mega Music", "Cheesebaby12", "Audio Addition", 0),
+                          SoundCard(303, "Title Theme Remix", "amxr", "Other", 4),
+                          SoundCard(11, "A Sound Without A Preview", "quiet", "Other/Misc", 0, false)};
+            if (page > 1) list.cards = {SoundCard(305, "Page Two Sound", "second", "Other/Misc", 0)};
+            return;
+        }
+        // the sounds come with the mods, one list in the order (gamebanana.py --kind all); one shares a mod's id
         if (page == 1)
             list.cards = {Card(11, "Rainbow Road Remix", "mkfan", "Tracks", 128),
                           Card(12, "Retro Karts", "olddriver", "Karts", 76),
+                          SoundCard(301, "Sicko Mode on Rainbow Road", "RainBW", "Audio Addition", 0),
                           Card(13, "Better Menu", "uifan", "Other", 0),
                           Card(14, "Spicy Peach Skin", "someone", "Skins", 9, true),
                           Card(15, "Neon Highway", "glow", "Tracks", 4),
+                          SoundCard(302, "Re-Adding Mega Music", "Cheesebaby12", "Audio Addition", 0),
                           Card(16, "Shell Sound Pack", "audio", "Music", 31),
                           Card(17, "A Mod With A Very Long Name That Needs Two Lines", "writer", "Tracks", 2),
-                          Card(18, "Tiny Fix", "small", "Other", 1)};
+                          SoundCard(303, "Title Theme Remix", "amxr", "Other", 4),
+                          Card(18, "Tiny Fix", "small", "Other", 1),
+                          SoundCard(11, "A Sound Without A Preview", "quiet", "Other/Misc", 0, false)};
         else
             list.cards = {Card(21, "Page Two Mod", "second", "Tracks", 5)};
         if (query == "none") list.cards.clear();
     }
     GbListing Listing() override { return list; }
-    void Open(int mod) override { calls.push_back("open " + std::to_string(mod)); }
-    GbDetail Detail(int mod) override {
-        GbDetail d = details.count(mod) ? details[mod] : GbDetail();
+    void Open(GbKind kind, int mod) override { calls.push_back(std::string("open ") + (kind == GbKind::Sound ? "sound " : "") + std::to_string(mod)); }
+    GbDetail Detail(GbKind kind, int mod) override {
+        std::map<int, GbDetail> &from = kind == GbKind::Sound ? sounds : details;
+        GbDetail d = from.count(mod) ? from[mod] : GbDetail();
         if (slow) d.state = GbDetail::Loading;
         return d;
     }
@@ -166,7 +217,9 @@ struct FakeSource final : GetModsSource {
         calls.push_back("ack");
         acked = true;
     }
-    void Install(int mod, const GbFile &f) override { calls.push_back("install " + std::to_string(mod) + " " + std::to_string(f.id)); }
+    void Install(GbKind kind, int mod, const GbFile &f) override {
+        calls.push_back(std::string("install ") + (kind == GbKind::Sound ? "sound " : "") + std::to_string(mod) + " " + std::to_string(f.id));
+    }
     GbInstall InstallState() override { return inst; }
     void CancelInstall() override { calls.push_back("cancel"); }
     void ClearInstall() override {
@@ -180,8 +233,34 @@ struct FakeSource final : GetModsSource {
         return true;
     }
     void OpenUrl(const std::string &u) override { calls.push_back("url " + u); }
+    void PreviewPlay(const std::string &url) override {
+        calls.push_back("play " + url);
+        for (auto &p : previews) p.second = GbPreview::Idle; // one at a time
+        previews[url] = GbPreview::Playing;
+    }
+    void PreviewPause(bool pause) override {
+        calls.push_back(std::string("pause ") + (pause ? "1" : "0"));
+        for (auto &p : previews)
+            if (p.second == (pause ? GbPreview::Playing : GbPreview::Paused)) p.second = pause ? GbPreview::Paused : GbPreview::Playing;
+    }
+    void PreviewStop() override {
+        calls.push_back("stop");
+        previews.clear();
+    }
+    GbPreview PreviewOf(const std::string &url) override { return previews.count(url) ? previews[url] : GbPreview::Idle; }
+    uint64_t Now() override { return clock; }
     void BackUsed() override { backs++; }
     void Hints(const std::vector<Hint> &h) override { hints = h; }
+    int Starting(const std::string &what) const {
+        int n = 0;
+        for (const std::string &c : calls) n += c.rfind(what, 0) == 0 ? 1 : 0;
+        return n;
+    }
+    const Hint *HintOf(Pad b) const {
+        for (const Hint &h : hints)
+            if (h.button == b) return &h;
+        return nullptr;
+    }
     int Count(const std::string &what) const {
         int n = 0;
         for (const std::string &c : calls) n += c == what ? 1 : 0;
@@ -313,7 +392,7 @@ static void test_page() {
 
     // the categories of the page: a chip each; one filters the cards, All brings them back
     b.Settle();
-    CHECK(GbCategories(src.list.cards).size() == 5);
+    CHECK(GbCategories(src.list.cards).size() == 6); // the mods' five, then the sounds
     b.Focus("gm.cat:3"); // All, Tracks, Karts, Other, Skins ...
     b.Press(Pad::Accept);
     CHECK(st.category == "Other" && GbFiltered(src.list.cards, st.category).size() == 2);
@@ -510,6 +589,163 @@ static void test_page() {
     CHECK(none.calls.empty());
 }
 
+// ---------------------------------------------------------------- 2b. GameBanana's Sounds
+static void test_sounds() {
+    Bench b;
+    FakeSource src;
+    GetModsText text;
+    GetModsState st;
+    b.page = [&](Ui &ui, const ShellCtx &c, PageRect r) { get_mods_view(ui, c, r, src, text, st); };
+    b.Settle();
+    CHECK(src.Count("browse |0|1") == 1 && src.Starting("browse") == 1); // one list: mods and sounds together
+    // a mod's card is never heard, and X does nothing on it
+    CHECK_FOCUS(b, "gm.card:11");
+    src.clock = 5000;
+    b.Settle();
+    CHECK(src.Starting("play") == 0 && src.HintOf(Pad::X) == nullptr);
+    b.Press(Pad::X);
+    CHECK(src.Starting("play") == 0 && src.Starting("pause") == 0);
+
+    // in All, a sound's card is heard where it is: after the wait, once
+    b.Focus("gm.card:-301");
+    const uint64_t t0 = src.clock;
+    b.Frame();
+    CHECK(src.Starting("play") == 0);
+    src.clock = t0 + kGbPreviewDelayMs - 1;
+    b.Frame();
+    CHECK(src.Starting("play") == 0);
+    src.clock = t0 + kGbPreviewDelayMs;
+    b.Frame();
+    CHECK(src.Count("play " + Audio(301)) == 1);
+    src.clock += 5000;
+    b.Settle();
+    CHECK(src.Count("play " + Audio(301)) == 1);
+    // the mod beside it: the preview stops at once, nothing plays
+    const int stops0 = src.Count("stop");
+    b.Press(Pad::Left);
+    CHECK_FOCUS(b, "gm.card:12");
+    src.clock += 5000;
+    b.Settle();
+    CHECK(src.Count("stop") == stops0 + 1 && src.Count("play " + Audio(301)) == 1 && src.HintOf(Pad::X) == nullptr);
+
+    // the Sounds category, the last: GameBanana's sounds alone, a list of its own from its first page
+    b.Focus("gm.cat:6"); // All, Tracks, Karts, Other, Skins, Music, Sounds
+    b.Press(Pad::Accept);
+    CHECK(st.category == kGbSounds && st.page == 1 && src.Count("browse sound:|0|1") == 1);
+    b.Settle();
+    CHECK(GbFiltered(src.list.cards, st.category).size() == 4);
+    CHECK_FOCUS(b, "gm.card:-301");
+    // every category is still offered (the sounds' list has none of the mods')
+    b.Focus("gm.cat:5");
+    CHECK_FOCUS(b, "gm.cat:5");
+    b.Focus("gm.card:-301");
+    // its pages keep it, and back to its first
+    b.Press(Pad::RB);
+    CHECK(st.category == kGbSounds && st.page == 2 && src.Count("browse sound:|0|2") == 1);
+    b.Settle();
+    CHECK_FOCUS(b, "gm.card:-305");
+    b.Press(Pad::LB);
+    CHECK(st.category == kGbSounds && st.page == 1 && src.Count("browse sound:|0|1") == 2);
+    b.Settle();
+    b.Focus("gm.card:-301");
+    src.clock += kGbPreviewDelayMs;
+    b.Frame();
+    CHECK(src.Count("play " + Audio(301)) == 2);
+    b.Frame(); // the hints are the frame's before the preview starts
+    // X pauses it and plays it on, its hint says which
+    CHECK(src.HintOf(Pad::X) && src.HintOf(Pad::X)->label == "Pause" && src.HintOf(Pad::Y));
+    b.Press(Pad::X);
+    CHECK(src.Count("pause 1") == 1 && src.PreviewOf(Audio(301)) == GbPreview::Paused);
+    CHECK(src.HintOf(Pad::X) && src.HintOf(Pad::X)->label == "Play");
+    b.Press(Pad::X);
+    CHECK(src.Count("pause 0") == 1 && src.PreviewOf(Audio(301)) == GbPreview::Playing);
+    // played to its end: X plays it again from the start
+    src.previews[Audio(301)] = GbPreview::Ended;
+    b.Frame();
+    b.Press(Pad::X);
+    CHECK(src.Count("play " + Audio(301)) == 3);
+
+    // another card: the last preview stops at once, the new one plays after the wait
+    const int stops = src.Count("stop");
+    b.Press(Pad::Right);
+    CHECK_FOCUS(b, "gm.card:-302");
+    CHECK(src.Count("stop") == stops + 1 && src.Count("play " + Audio(302)) == 0);
+    src.clock += kGbPreviewDelayMs;
+    b.Frame();
+    CHECK(src.Count("play " + Audio(302)) == 1);
+    // a sound without a preview (its id a mod's too): nothing to hear, no X
+    b.Focus("gm.card:-11");
+    src.clock += 5000;
+    b.Settle();
+    CHECK(src.Starting("play " + Audio(11)) == 0 && src.HintOf(Pad::X) == nullptr);
+    // the search field keeps its X (it clears the text): no preview there
+    b.Focus("gm.search");
+    const int plays = src.Starting("play"), pauses = src.Starting("pause");
+    b.Press(Pad::X);
+    CHECK(src.Starting("play") == plays && src.Starting("pause") == pauses && src.HintOf(Pad::X) == nullptr);
+
+    // A on a sound's card: its page (as a sound's), the preview goes on under it; X is not the drawer's
+    b.Focus("gm.card:-301");
+    src.clock += kGbPreviewDelayMs;
+    b.Frame();
+    CHECK(src.PreviewOf(Audio(301)) == GbPreview::Playing);
+    const int stops2 = src.Count("stop");
+    b.Press(Pad::Accept);
+    CHECK(st.drawer == 301 && st.drawer_kind == GbKind::Sound && src.Count("open sound 301") == 1);
+    b.Settle();
+    CHECK_FOCUS(b, "gm.file:3011");
+    CHECK(src.Count("stop") == stops2 && src.PreviewOf(Audio(301)) == GbPreview::Playing);
+    b.Press(Pad::X);
+    CHECK(src.Starting("pause") == pauses);
+    // its install is a sound's
+    src.acked = true;
+    b.Press(Pad::Accept);
+    CHECK(b.ui.ModalOpen("gm.confirm"));
+    b.Press(Pad::Up);
+    b.Press(Pad::Accept);
+    CHECK(src.Count("install sound 301 3011") == 1);
+    // Back: the page closes, the preview with it, and the card does not start it again by itself
+    b.Press(Pad::Back);
+    CHECK(st.drawer == 0 && src.Count("stop") == stops2 + 1);
+    src.clock += 5000;
+    b.Settle();
+    CHECK_FOCUS(b, "gm.card:-301");
+    CHECK(src.Count("play " + Audio(301)) == 4 && src.HintOf(Pad::X) && src.HintOf(Pad::X)->label == "Play");
+    b.Press(Pad::X);
+    CHECK(src.PreviewOf(Audio(301)) == GbPreview::Playing);
+
+    // another category: back to the page of mods and sounds Sounds left, filtered; the preview stopped with the cards
+    b.Focus("gm.cat:1"); // Tracks
+    b.Press(Pad::Accept);
+    CHECK(st.category == "Tracks" && st.page == 1 && src.previews.empty() && src.Count("browse |0|1") == 2);
+    b.Settle();
+    CHECK(st.category == "Tracks" && GbFiltered(src.list.cards, st.category).size() == 3);
+    b.Focus("gm.cat:0");
+    b.Press(Pad::Accept);
+    CHECK(st.category.empty() && src.Starting("browse") == 5);
+    // from page 2, Sounds and back: page 2 again
+    b.Press(Pad::RB);
+    b.Settle();
+    b.Focus("gm.cat:2"); // All, Tracks, Sounds: page 2's
+    b.Press(Pad::Accept);
+    CHECK(st.category == kGbSounds && st.page == 1);
+    b.Settle();
+    b.Focus("gm.cat:0");
+    b.Press(Pad::Accept);
+    CHECK(st.category.empty() && st.page == 2 && src.Count("browse |0|2") == 2);
+    b.Settle();
+    b.Press(Pad::LB);
+    b.Settle();
+    // a mod's page after a sound's: a mod's, though a sound has its id too
+    b.Focus("gm.card:11");
+    b.Press(Pad::Accept);
+    CHECK(st.drawer == 11 && st.drawer_kind == GbKind::Mod && src.Count("open 11") == 1);
+    b.Press(Pad::Back);
+    src.clock += 5000;
+    b.Settle();
+    CHECK(src.HintOf(Pad::X) == nullptr && src.Starting("play " + Audio(11)) == 0);
+}
+
 // ---------------------------------------------------------------- 3. the pictures
 struct Shot {
     Ui ui;
@@ -567,6 +803,11 @@ static uitest::Image shoot(const std::string &what, Scheme scheme, int w, int h)
         src.inst.state = GbInstall::Downloading, src.inst.file = "RainbowRoad_v1.2.zip", src.inst.done = 5 << 20, src.inst.size = 12 << 20;
     }
     if (what == "failed") src.fail = true;
+    if (what == "sounds") { // from page 1 of mods and sounds: its categories stay offered
+        st.category = kGbSounds, st.pool_categories = {"Tracks", "Karts", "Other", "Skins", "Music", kGbSounds};
+        s.focus = "gm.card:-301", src.previews[Audio(301)] = GbPreview::Playing;
+    }
+    if (what == "sounds_drawer") st.drawer = 301, st.drawer_kind = GbKind::Sound, s.focus = "gm.file:3011", src.previews[Audio(301)] = GbPreview::Playing;
     s.page = [&](Ui &ui, const ShellCtx &c, PageRect r) { get_mods_view(ui, c, r, src, text, st); };
     uitest::Image img = uitest::render_frame(w, h, IM_COL32(0, 0, 0, 255), shot_draw, &s, shot_setup);
     FreeFonts(s.fonts);
@@ -583,6 +824,7 @@ int main(int argc, char **argv) {
 
     test_parse();
     test_page();
+    test_sounds();
     std::printf(g_fails ? "FAILED %d checks\n" : "ok checks\n", g_fails);
 
     // Text is rasterised by stb_truetype and the ring's colours go through sin and cos: a C library may round those
@@ -600,7 +842,10 @@ int main(int argc, char **argv) {
                  {"confirm", Scheme::Light, "pages_get_mods_confirm"},
                  {"risk", Scheme::Light, "pages_get_mods_risk"},
                  {"progress", Scheme::Light, "pages_get_mods_progress"},
-                 {"failed", Scheme::Light, "pages_get_mods_failed"}};
+                 {"failed", Scheme::Light, "pages_get_mods_failed"},
+                 {"sounds", Scheme::Light, "pages_get_mods_sounds"},
+                 {"sounds", Scheme::Dark, "pages_get_mods_sounds_dark"},
+                 {"sounds_drawer", Scheme::Light, "pages_get_mods_sounds_drawer"}};
     for (const auto &shot : shots) {
         const uitest::Image img = shoot(shot.what, shot.scheme, 960, 540);
         if (shoot(shot.what, shot.scheme, 960, 540).rgba != img.rgba) {

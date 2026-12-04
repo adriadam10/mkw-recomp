@@ -39,6 +39,7 @@ struct Job {
     Kind kind = kList;
     std::vector<std::string> args; // after --cache DIR
     int id = 0;                    // an info's mod
+    GbKind section = GbKind::Mod;  // an info's section (its ids are its own)
     int seq = 0;                   // a list's ask
 };
 
@@ -52,7 +53,7 @@ struct State {
     std::string exe_dir;
     int list_seq = 0;
     GbListing listing;
-    std::map<int, GbDetail> details;
+    std::map<int, GbDetail> details; // by Key(): a mod and a sound may share an id
     std::vector<int> detail_order;
     Download dl;
 };
@@ -69,6 +70,15 @@ struct Guard {
 };
 
 std::string CacheDir() { return std::string(cfg_game_dir()) + "/mods/.gamebanana"; }
+
+// A page's place in the details: the sounds' ids negative, so that a mod and a sound with one id stay apart.
+int Key(GbKind kind, int id) { return kind == GbKind::Sound ? -id : id; }
+
+// The script's arguments for a section, then rest (a mod's: none, as the classic tab's).
+std::vector<std::string> Args(GbKind kind, std::vector<std::string> rest) {
+    if (kind == GbKind::Sound) rest.insert(rest.begin(), {"--kind", "sound"});
+    return rest;
+}
 
 // The script's command line after its own arguments, or false without the setup's tools.
 bool Command(const char *exe_dir, const std::vector<std::string> &rest, std::vector<std::string> *argv) {
@@ -154,8 +164,8 @@ int SDLCALL JobReader(void *arg) {
         d.id = job.id;
         d.state = ok && res.detail.id == job.id ? GbDetail::Ready : GbDetail::Failed;
         d.error = error.empty() ? "no answer" : error;
-        G.details[job.id] = d;
-        KeepDetail(job.id);
+        G.details[Key(job.section, job.id)] = d;
+        KeepDetail(Key(job.section, job.id));
     } else if (G.cancelled) {
         G.dl = Download();
     } else if (ok && !res.dl_path.empty()) {
@@ -185,7 +195,7 @@ void Pump() {
     if (!proc) {
         const std::string why = ok ? SDL_GetError() : "no setup tools";
         if (job.kind == kList && job.seq == G.list_seq) G.listing.state = GbListing::Failed, G.listing.error = why;
-        else if (job.kind == kInfo) G.details[job.id].state = GbDetail::Failed, G.details[job.id].error = why;
+        else if (job.kind == kInfo) G.details[Key(job.section, job.id)].state = GbDetail::Failed, G.details[Key(job.section, job.id)].error = why;
         else if (job.kind == kDownload) G.dl.state = Download::Failed, G.dl.error = why;
         return;
     }
@@ -200,7 +210,7 @@ void Enqueue(const char *exe_dir, Job job) {
         G.exe_dir = exe_dir;
         if (job.kind != kDownload) {
             for (auto it = G.queue.begin(); it != G.queue.end();) {
-                if (it->kind == job.kind && (job.kind == kList || it->id == job.id)) it = G.queue.erase(it);
+                if (it->kind == job.kind && (job.kind == kList || (it->id == job.id && it->section == job.section))) it = G.queue.erase(it);
                 else ++it;
             }
         }
@@ -301,13 +311,14 @@ bool Available(const char *exe_dir) {
     return setup_tool(exe_dir, "mod/gamebanana.py", python, script, sizeof python) != 0;
 }
 
-void Browse(const char *exe_dir, const std::string &query, GbSort sort, int page) {
+void Browse(const char *exe_dir, const std::string &query, GbSort sort, int page, bool sounds) {
     static const char *const kSort[] = {"downloads", "new", "likes"};
     Job job;
     job.kind = kList;
     const std::string p = std::to_string(page);
-    if (!query.empty()) job.args = {"search", query, "--page", p};
-    else job.args = {"browse", "--page", p, "--sort", kSort[static_cast<int>(sort)]};
+    const char *kind = sounds ? "sound" : "all";
+    if (!query.empty()) job.args = {"--kind", kind, "search", query, "--page", p};
+    else job.args = {"--kind", kind, "browse", "--page", p, "--sort", kSort[static_cast<int>(sort)]};
     {
         Guard g;
         job.seq = ++G.list_seq;
@@ -322,28 +333,28 @@ GbListing Listing() {
     return G.listing;
 }
 
-void Open(const char *exe_dir, int mod) {
+void Open(const char *exe_dir, GbKind kind, int mod) {
     {
         Guard g;
-        const auto it = G.details.find(mod);
+        const auto it = G.details.find(Key(kind, mod));
         if (it != G.details.end() && it->second.state == GbDetail::Ready) return; // seen before: at once
         GbDetail d;
         d.id = mod, d.state = GbDetail::Loading;
-        G.details[mod] = d;
-        KeepDetail(mod);
+        G.details[Key(kind, mod)] = d;
+        KeepDetail(Key(kind, mod));
     }
     Job job;
-    job.kind = kInfo, job.id = mod, job.args = {"info", std::to_string(mod)};
+    job.kind = kInfo, job.id = mod, job.section = kind, job.args = Args(kind, {"info", std::to_string(mod)});
     Enqueue(exe_dir, job);
 }
 
-GbDetail Detail(int mod) {
+GbDetail Detail(GbKind kind, int mod) {
     Guard g;
-    const auto it = G.details.find(mod);
+    const auto it = G.details.find(Key(kind, mod));
     return it == G.details.end() ? GbDetail() : it->second;
 }
 
-void StartDownload(const char *exe_dir, int mod, int file, const std::string &file_name) {
+void StartDownload(const char *exe_dir, GbKind kind, int mod, int file, const std::string &file_name) {
     {
         Guard g;
         if (G.dl.state != Download::Idle) return;
@@ -352,7 +363,7 @@ void StartDownload(const char *exe_dir, int mod, int file, const std::string &fi
     }
     Job job;
     job.kind = kDownload;
-    job.args = {"download", std::to_string(mod), std::to_string(file), std::string(cfg_game_dir()) + "/mods/.downloads"};
+    job.args = Args(kind, {"download", std::to_string(mod), std::to_string(file), std::string(cfg_game_dir()) + "/mods/.downloads"});
     Enqueue(exe_dir, job);
 }
 
@@ -378,6 +389,15 @@ void CancelDownload() {
 void ClearDownload() {
     Guard g;
     if (G.dl.state == Download::Finished || G.dl.state == Download::Failed) G.dl = Download();
+}
+
+int RunScript(const char *exe_dir, const std::vector<std::string> &args, const std::function<void(const std::string &)> &on_line) {
+    std::vector<std::string> argv;
+    SDL_Process *proc = Command(exe_dir, args, &argv) ? Spawn(argv) : nullptr;
+    if (!proc) return -1;
+    const int code = ReadLines(proc, on_line);
+    SDL_DestroyProcess(proc);
+    return code;
 }
 
 ImTextureID Picture(const std::string &url, bool blur, float *w, float *h) {

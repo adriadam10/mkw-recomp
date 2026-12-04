@@ -43,13 +43,15 @@ bool GbApplyLine(GbResult &out, const std::string &line) {
     const std::vector<std::string> f = Fields(line, 12);
     const size_t n = f.size();
     const std::string &kind = f[0];
-    if (kind == "mod" && n >= 8) {
+    if ((kind == "mod" || kind == "sound") && n >= 8) {
         GbCard c;
+        c.kind = kind == "sound" ? GbKind::Sound : GbKind::Mod;
         c.id = Int(f[1]), c.name = f[2], c.author = f[3], c.likes = Int(f[4]), c.views = Int(f[5]);
         c.category = f[6], c.url = f[7];
         c.thumb = n >= 9 ? f[8] : "";
         c.vis = n >= 10 ? f[9] : "show";
         c.rated = n >= 11 && Int(f[10]) != 0;
+        c.audio = n >= 12 ? f[11] : "";
         out.listing.cards.push_back(std::move(c));
     } else if (kind == "page" && n >= 3) {
         out.listing.page = Int(f[1]), out.listing.total = Int(f[2]);
@@ -66,6 +68,8 @@ bool GbApplyLine(GbResult &out, const std::string &line) {
         out.detail.files.push_back(std::move(x));
     } else if (kind == "image" && n >= 3 && out.detail.shots.size() < 6) {
         out.detail.shots.push_back(f[1]), out.detail.full.push_back(f[2]);
+    } else if (kind == "audio" && n >= 2) {
+        out.detail.audio = f[1];
     } else if (kind == "progress" && n >= 3) {
         out.dl_done = atoll(f[1].c_str()), out.dl_size = atoll(f[2].c_str());
     } else if (kind == "done" && n >= 2) {
@@ -80,8 +84,11 @@ bool GbApplyLine(GbResult &out, const std::string &line) {
 
 std::vector<std::string> GbCategories(const std::vector<GbCard> &cards) {
     std::vector<std::string> out;
+    bool sounds = false;
     for (const GbCard &c : cards)
-        if (!c.category.empty() && std::find(out.begin(), out.end(), c.category) == out.end()) out.push_back(c.category);
+        if (c.kind == GbKind::Sound) sounds = true;
+        else if (!c.category.empty() && std::find(out.begin(), out.end(), c.category) == out.end()) out.push_back(c.category);
+    if (sounds) out.push_back(kGbSounds);
     return out;
 }
 

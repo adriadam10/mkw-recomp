@@ -7,7 +7,9 @@
 // Threads: every call is the UI thread's; the readers' threads only fill their results under a lock.
 #pragma once
 
+#include <functional>
 #include <string>
+#include <vector>
 
 #include "get_mods_parse.h"
 #include "imgui.h"
@@ -18,13 +20,14 @@ namespace gb {
 // The setup's tools are there (the script runs in their Python).
 bool Available(const char *exe_dir);
 
-// The list (a query: a search; else the whole list in an order), at once Loading; a later call replaces it.
-void Browse(const char *exe_dir, const std::string &query, GbSort sort, int page);
+// The list of mods and sounds as one (sounds: the sounds alone; a query: a search; else the whole list in an order), at
+// once Loading; a later call replaces it.
+void Browse(const char *exe_dir, const std::string &query, GbSort sort, int page, bool sounds);
 GbListing Listing();
 
-// A mod's page: asked for (at once Loading); kept for the next ones.
-void Open(const char *exe_dir, int mod);
-GbDetail Detail(int mod);
+// A mod's or a sound's page: asked for (at once Loading); kept for the next ones, apart for each section.
+void Open(const char *exe_dir, GbKind kind, int mod);
+GbDetail Detail(GbKind kind, int mod);
 
 // A download into <game>/mods/.downloads, one at a time.
 struct Download {
@@ -32,10 +35,14 @@ struct Download {
     long long done = 0, size = 0;
     std::string path, error, file;
 };
-void StartDownload(const char *exe_dir, int mod, int file, const std::string &file_name);
+void StartDownload(const char *exe_dir, GbKind kind, int mod, int file, const std::string &file_name);
 Download CurrentDownload();
 void CancelDownload();
 void ClearDownload();
+
+// gamebanana.py once with these arguments (after its --cache), each line of its stdout to on_line, then its exit code;
+// -1 when it cannot start. It blocks: for a thread of the caller's (the audio preview's, get_mods_audio.cpp).
+int RunScript(const char *exe_dir, const std::vector<std::string> &args, const std::function<void(const std::string &)> &on_line);
 
 // A preview picture's texture: 0 until decoded and uploaded; w, h its size. blur: decoded as a dozen pixels, drawn
 // large, so the sharp picture is never in memory. Asked for on the first call.

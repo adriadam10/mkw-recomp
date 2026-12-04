@@ -6,11 +6,14 @@
 //
 // GameBanana's 1-Click (--gb-install URL, core/boot/main.c): shell_gb_install keeps the link's mod and file, and the
 // page, started by the shell, opens that mod's page and asks about that file. NSFW mods: MKW_GB_MATURE, as the classic
-// tab (obfuscate: a rated mod's pictures are blurred; show: nothing is).
+// tab (obfuscate: a rated mod's pictures are blurred; show: nothing is). GameBanana's Sounds are the same flow with
+// --kind sound, and their audio preview is get_mods_audio.cpp's.
+#include <SDL3/SDL.h>
 #include <cstdio>
 #include <cstring>
 #include <string>
 
+#include "get_mods_audio.h"
 #include "get_mods_gb.h"
 #include "get_mods_view.h"
 #include "mods.h"
@@ -46,6 +49,7 @@ class RuntimeGetMods final : public GetModsSource {
 
     void Poll() override {
         gb::PicturesTick(shell_exe_dir());
+        gb::PreviewTick();
         PollInstall();
     }
 
@@ -57,10 +61,10 @@ class RuntimeGetMods final : public GetModsSource {
         return "";
     }
 
-    void Browse(const std::string &query, GbSort sort, int page) override { gb::Browse(shell_exe_dir(), query, sort, page); }
+    void Browse(const std::string &query, GbSort sort, int page, bool sounds) override { gb::Browse(shell_exe_dir(), query, sort, page, sounds); }
     GbListing Listing() override { return gb::Listing(); }
-    void Open(int mod) override { gb::Open(shell_exe_dir(), mod); }
-    GbDetail Detail(int mod) override { return gb::Detail(mod); }
+    void Open(GbKind kind, int mod) override { gb::Open(shell_exe_dir(), kind, mod); }
+    GbDetail Detail(GbKind kind, int mod) override { return gb::Detail(kind, mod); }
 
     ImTextureID Picture(const std::string &url, bool blur, float *w, float *h) override { return gb::Picture(url, blur, w, h); }
 
@@ -78,7 +82,7 @@ class RuntimeGetMods final : public GetModsSource {
         cfg_save();
     }
 
-    void Install(int mod, const GbFile &file) override {
+    void Install(GbKind kind, int mod, const GbFile &file) override {
         if (stage_ == GbInstall::Downloading || stage_ == GbInstall::Importing) return;
         const std::string why = InstallBlocked();
         if (!why.empty()) {
@@ -86,7 +90,7 @@ class RuntimeGetMods final : public GetModsSource {
             return;
         }
         stage_ = GbInstall::Downloading, file_ = file.name, message_.clear();
-        gb::StartDownload(shell_exe_dir(), mod, file.id, file.name);
+        gb::StartDownload(shell_exe_dir(), kind, mod, file.id, file.name);
     }
 
     GbInstall InstallState() override {
@@ -118,6 +122,12 @@ class RuntimeGetMods final : public GetModsSource {
     void OpenUrl(const std::string &url) override {
         if (url.rfind("https://gamebanana.com/", 0) == 0) plat_open_url(url.c_str()); // only the site the mod is from
     }
+
+    void PreviewPlay(const std::string &url) override { gb::PreviewPlay(shell_exe_dir(), url); }
+    void PreviewPause(bool pause) override { gb::PreviewPause(pause); }
+    void PreviewStop() override { gb::PreviewStop(); }
+    GbPreview PreviewOf(const std::string &url) override { return gb::PreviewOf(url); }
+    uint64_t Now() override { return SDL_GetTicks(); }
 
     void BackUsed() override { shell_back_used(); }
     void Hints(const std::vector<kit::Hint> &hints) override { shell_hints(hints); }
@@ -214,6 +224,14 @@ void pages::get_mods(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         text.hint_page_prev = menu_text(UI_GB_PREV);
         text.hint_page_next = menu_text(UI_GB_NEXT);
         text.variants = menu_text(UI_MOD_VARIANTS);
+        text.kind_sounds = menu_text(UI_GB_KIND_SOUNDS);
+        text.preview = menu_text(UI_GB_PREVIEW);
+        text.preview_play = menu_text(UI_GB_PREVIEW_PLAY);
+        text.preview_pause = menu_text(UI_GB_PREVIEW_PAUSE);
+        text.preview_playing = menu_text(UI_GB_PREVIEW_PLAYING);
+        text.preview_paused = menu_text(UI_GB_PREVIEW_PAUSED);
+        text.preview_loading = menu_text(UI_GB_PREVIEW_LOADING);
+        text.preview_failed = menu_text(UI_GB_PREVIEW_FAILED);
     }
     get_mods_view(ui, ctx, r, source, text, state);
 }

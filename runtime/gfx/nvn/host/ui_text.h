@@ -357,6 +357,10 @@ typedef enum {
     // pictures' note, the order's label, and the install's card and result (the rest are the older tab's UI_GB_*)
     UI_GB_FILES, UI_GB_DESCRIPTION, UI_GB_PREV, UI_GB_NEXT, UI_GB_BLURRED, UI_GB_SORT, UI_GB_DOWNLOADING,
     UI_GB_INSTALLING, UI_GB_INSTALLED, UI_GB_FAILED,
+    // the category of GameBanana's sounds (listed with its mods) and a sound's audio preview: the X hint, a card's pill
+    // and the line of its page
+    UI_GB_KIND_SOUNDS, UI_GB_PREVIEW, UI_GB_PREVIEW_PLAY, UI_GB_PREVIEW_PAUSE, UI_GB_PREVIEW_PLAYING,
+    UI_GB_PREVIEW_PAUSED, UI_GB_PREVIEW_LOADING, UI_GB_PREVIEW_FAILED,
     // the native in-game overlay (ui/overlay/overlay_view.cpp): its Game tab, the tile that goes back to the game and
     // the tile's mark, the line under the question before Quit game, and the note over the Mods tab's list
     UI_OVERLAY_GAME, UI_OVERLAY_BACK_TO_GAME, UI_OVERLAY_IN_GAME, UI_OVERLAY_QUIT_BODY, UI_OVERLAY_MODS_NOTE,

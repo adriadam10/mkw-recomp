@@ -12,12 +12,35 @@ namespace pages {
 
 constexpr int kGbPerPage = 20; // gamebanana.py's PER_PAGE
 
+// GameBanana's section a card comes from: its Mods, or its Sounds (music and voices, whose preview is an audio file
+// instead of pictures). The page lists both (gamebanana.py --kind all). The ids of each are their own: a mod and a sound
+// can share one.
+enum class GbKind : uint8_t { Mod, Sound };
+
+// The category that shows every sound of the page (a sound's own categories, Audio Addition and Other/Misc, would
+// mix with the mods' own Other/Misc): not a name GameBanana can give.
+inline const std::string kGbSounds = "sounds";
+
+// What a sound's audio preview does (get_mods_audio.cpp plays it; the page only asks).
+enum class GbPreview : uint8_t {
+    Idle,    // nothing asked, or another sound's
+    Loading, // fetched and decoded
+    Playing,
+    Paused,
+    Ended,   // played to its end: a Play hears it again from the start
+    Failed,  // not fetched, or not MP3 nor Ogg Vorbis
+};
+
 struct GbCard {
+    GbKind kind = GbKind::Mod;
     int id = 0, likes = 0, views = 0;
     bool rated = false; // GameBanana marks the mod (content ratings)
     std::string name, author, category, url, thumb, vis; // vis: show, warn or hide
+    std::string audio;                                    // a sound's audio preview (MP3 or Ogg); "" for a mod
     // A mod whose pictures stay blurred unless the player chose to see them.
     bool Mature() const { return rated || vis == "hide"; }
+    // One number for the card among both sections' (a sound's negative).
+    int Key() const { return kind == GbKind::Sound ? -id : id; }
 };
 
 struct GbFile {
@@ -33,6 +56,7 @@ struct GbDetail {
     std::string name, author, license, url, version, text, vis, ratings, error;
     std::vector<GbFile> files;
     std::vector<std::string> shots, full; // 530 pixels wide, and the original for the enlarged view
+    std::string audio;                    // a sound's audio preview; "" for a mod
     bool Mature() const { return !ratings.empty() || vis == "hide"; }
 };
 
@@ -57,7 +81,7 @@ struct GbResult {
 // One event line (no line break). Unknown or short lines are ignored. Returns false for those.
 bool GbApplyLine(GbResult &out, const std::string &line);
 
-// The distinct categories of the cards, in the order first seen.
+// The distinct categories of the mods' cards, in the order first seen, then kGbSounds when the page has a sound.
 std::vector<std::string> GbCategories(const std::vector<GbCard> &cards);
 
 // "12.3 MB" or "340 KB".

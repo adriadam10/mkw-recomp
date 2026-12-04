@@ -18,7 +18,7 @@ sys.stdout.reconfigure(encoding="cp1252")  # a legacy Windows pipe, as -I leaves
 tools, name, cache = sys.argv[1:4]
 sys.path.insert(0, tools)
 import gamebanana
-gamebanana.info = lambda cache, mod_id: {
+gamebanana.info = lambda cache, mod_id, kind="mod": {
     "id": mod_id, "name": name, "author": name, "license": "", "url": "u", "version": "1",
     "vis": "show", "ratings": "", "text": name, "files": [], "images": [],
 }

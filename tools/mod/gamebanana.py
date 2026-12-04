@@ -1,26 +1,38 @@
-"""GameBanana's Mario Kart World mods for the start screen's Mods page: list, search, a mod's page and its download.
+"""GameBanana's Mario Kart World mods and sounds for the start screen's Mods page: list, search, a submission's page
+and its download.
 
 Why: players find MKW mods on GameBanana (game 22152); the launcher lists and installs them from there at the player's
 request, so this project hosts no mod and no game file (the mods are their authors', under their own licenses).
+GameBanana keeps sound replacements (music, voices) apart from mods, as its "Sounds" section, with an audio preview
+instead of pictures; they ship in the same romfs/ layout, so import.py installs them as it does a mod.
 It uses GameBanana's public apiv11 (no key), with a User-Agent of ours, answers cached for 10 minutes and at most 60
-requests a minute. A download comes only from gamebanana.com, only a file of that mod that GameBanana's scan calls
-clean, and its MD5 is checked.
+requests a minute. A download comes only from gamebanana.com, only a file of that submission that GameBanana's scan
+calls clean, and its MD5 is checked.
 
-Usage: gamebanana.py --cache DIR browse [--page N] [--sort downloads|new|likes]
-       gamebanana.py --cache DIR search QUERY [--page N]
-       gamebanana.py --cache DIR info MOD_ID
-       gamebanana.py --cache DIR download MOD_ID FILE_ID DEST_DIR
+Usage: gamebanana.py --cache DIR [--kind mod|sound|all] browse [--page N] [--sort downloads|new|likes]
+       gamebanana.py --cache DIR [--kind mod|sound|all] search QUERY [--page N]
+       gamebanana.py --cache DIR [--kind mod|sound] info MOD_ID
+       gamebanana.py --cache DIR [--kind mod|sound] download MOD_ID FILE_ID DEST_DIR
        gamebanana.py --cache DIR images URL...      preview pictures into DIR/img (only images.gamebanana.com)
+       gamebanana.py --cache DIR audio URL          a sound's audio preview into DIR/audio (only
+                                                    files.gamebanana.com/preview/sounds/)
+  --kind: GameBanana's section, mod (the default: its Mods) or sound (its Sounds); MOD_ID is that section's id.
+         all (lists only): both as one pool, in the order asked and paged as one list (GameBanana's lists carry no
+         download count: views stand in for it, and a search's relevance; each section keeps its own order).
   Lines on stdout, one event each, tab-separated (fields hold no tab; a text's line breaks are written \\n):
-    mod ID NAME AUTHOR LIKES VIEWS CATEGORY URL THUMB VIS RATED   a list or search row (VIS: show, warn or
-                           hide, the content rating's visibility; RATED: 1 when GameBanana marks the mod)
-    page N TOTAL           after the rows: this page and how many mods the query has
+    mod ID NAME AUTHOR LIKES VIEWS CATEGORY URL THUMB VIS RATED   a list or search row (VIS: show, warn or hide,
+                           the content rating's visibility; RATED: 1 when GameBanana marks the mod)
+    sound ID NAME AUTHOR LIKES VIEWS CATEGORY URL THUMB VIS RATED AUDIO   a sound's row, the same fields and its audio
+                           preview (AUDIO, left out when there is none)
+    page N TOTAL           after the rows: this page and how many mods the query has (with all: mods and sounds)
     info ID NAME AUTHOR LICENSE URL VERSION VIS RATINGS   a mod's page, then its
     text TEXT              description (plain text) and one line per file:
     file ID NAME SIZE SCAN NOTE
     image URL FULL         its preview pictures (the authors' own screenshots, shown from GameBanana): 530 pixels
                            wide, and the original size for the enlarged view
+    audio URL              a sound's audio preview (MP3 or Ogg Vorbis, all GameBanana takes; sounds have no pictures)
     image URL PATH         from images: a picture now in the local cache
+    audio URL PATH         from audio: the preview now in the local cache
     progress <done> <size> while downloading
     done <path>            the downloaded file; beside it <file>.gamebanana.json, what GameBanana says of the mod,
                            and <file>.gamebanana.<ext>, its first picture (keep_meta: import.py takes them)
@@ -30,7 +42,9 @@ Usage: gamebanana.py --cache DIR browse [--page N] [--sort downloads|new|likes]
 
 import argparse
 import hashlib
+import heapq
 import html
+import itertools
 import http.client
 import json
 import os
@@ -50,6 +64,14 @@ API = "https://gamebanana.com/apiv11"
 USER_AGENT = "mkw-recomp (+https://github.com/adriadam10/mkw-recomp)"
 TTL, PER_MINUTE, PER_PAGE = 600, 60, 20
 SORTS = {"downloads": "Generic_MostDownloaded", "new": "Generic_Newest", "likes": "Generic_MostLiked"}
+# The field two sections' lists are merged by, for each order (--kind all): Index records have no download count
+MERGE_BY = {"downloads": "_nViewCount", "new": "_tsDateAdded", "likes": "_nLikeCount"}
+POOL_FETCH = 50  # GameBanana's largest page: what --kind all asks each section for, as few requests as it can
+# GameBanana's sections: the apiv11 model and the site's folder of a submission's page
+MODEL = {"mod": "Mod", "sound": "Sound"}
+SECTION = {"mod": "mods", "sound": "sounds"}
+# A sound's preview: GameBanana takes only MP3 and Ogg Vorbis for it; the ones seen are 0.3-3 MB
+AUDIO_HOST, AUDIO_PATH, AUDIO_EXT, AUDIO_MAX = "files.gamebanana.com", "/preview/sounds/", (".mp3", ".ogg"), 8 << 20
 
 
 def _race_create_connection(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source_address=None):
@@ -188,30 +210,76 @@ def license_text(raw: str | None) -> str:
     return f"CC {m.group(1).upper()} {m.group(2)}" if m else plain(raw, 300) or "-"
 
 
-def row(r: dict) -> dict:
+def audio_url(r: dict) -> str:
+    """A sound's audio preview (_aPreviewMedia._aMetadata._sAudioUrl), only from GameBanana's preview folder; ""."""
+    url = ((r.get("_aPreviewMedia") or {}).get("_aMetadata") or {}).get("_sAudioUrl") or ""
+    return url if audio_allowed(url) else ""
+
+
+def audio_allowed(url: str) -> bool:
+    u = urllib.parse.urlparse(url)
+    return (u.scheme == "https" and u.hostname == AUDIO_HOST and u.path.startswith(AUDIO_PATH)
+            and u.path.lower().endswith(AUDIO_EXT))
+
+
+def row(r: dict, kind: str = "mod") -> dict:
     img = (r.get("_aPreviewMedia") or {}).get("_aImages") or []
     thumb = f"{img[0]['_sBaseUrl']}/{img[0].get('_sFile220') or img[0]['_sFile']}" if img else ""
     return {"id": r["_idRow"], "name": r.get("_sName", ""), "author": (r.get("_aSubmitter") or {}).get("_sName", ""),
             "likes": r.get("_nLikeCount", 0), "views": r.get("_nViewCount", 0), "date": r.get("_tsDateAdded", 0),
             "category": (r.get("_aRootCategory") or {}).get("_sName", ""), "thumb": thumb,
             "vis": r.get("_sInitialVisibility", "show") or "show", "rated": 1 if r.get("_bHasContentRatings") else 0,
-            "url": r.get("_sProfileUrl", f"https://gamebanana.com/mods/{r['_idRow']}")}
+            "audio": audio_url(r),
+            "url": r.get("_sProfileUrl", f"https://gamebanana.com/{SECTION[kind]}/{r['_idRow']}")}
 
 
-def listing(cache: Path, data: dict, page: int) -> int:
-    for r in data.get("_aRecords", []):
-        if r.get("_sModelName", "Mod") == "Mod":
-            m = row(r)
-            say("mod", m["id"], m["name"], m["author"], m["likes"], m["views"], m["category"], m["url"], m["thumb"],
-            m["vis"], m["rated"])
+def records(data: dict, kind: str) -> list[dict]:
+    return [r for r in data.get("_aRecords", []) if r.get("_sModelName", MODEL[kind]) == MODEL[kind]]
+
+
+def emit(kind: str, r: dict) -> None:
+    m = row(r, kind)
+    say(kind, m["id"], m["name"], m["author"], m["likes"], m["views"], m["category"], m["url"], m["thumb"],
+        m["vis"], m["rated"], *([m["audio"]] if m["audio"] else []))
+
+
+def listing(data: dict, page: int, kind: str) -> int:
+    for r in records(data, kind):
+        emit(kind, r)
     say("page", page, (data.get("_aMetadata") or {}).get("_nRecordCount", 0))
     return 0
 
 
-def info(cache: Path, mod_id: int) -> dict:
-    p = get_json(cache, f"Mod/{mod_id}/ProfilePage")
+def section(fetch, kind: str, totals: dict[str, int]):
+    """A section's records in GameBanana's order, POOL_FETCH at a time, each page asked only when the merge reaches
+    it (fetch(kind, n): its n-th page); its total into totals."""
+    n = 1
+    while True:
+        data = fetch(kind, n)
+        totals[kind] = (data.get("_aMetadata") or {}).get("_nRecordCount", 0)
+        yield from ((kind, r) for r in records(data, kind))
+        if len(data.get("_aRecords", [])) < POOL_FETCH or n * POOL_FETCH >= totals[kind]:
+            return
+        n += 1
+
+
+def pool(fetch, page: int, sort: str) -> int:
+    """Page `page` of mods and sounds as one list: both sections merged by sort's field (heapq.merge only
+    interleaves: each keeps GameBanana's own order), paged as one. Page n asks each section for its first n * 20 at
+    most, cached as any answer."""
+    totals: dict[str, int] = {}
+    merged = heapq.merge(*(section(fetch, k, totals) for k in sorted(MODEL)),
+                         key=lambda kr: kr[1].get(MERGE_BY[sort]) or 0, reverse=True)
+    for kind, r in itertools.islice(merged, (page - 1) * PER_PAGE, page * PER_PAGE):
+        emit(kind, r)
+    say("page", page, sum(totals.values()))
+    return 0
+
+
+def info(cache: Path, mod_id: int, kind: str = "mod") -> dict:
+    p = get_json(cache, f"{MODEL[kind]}/{mod_id}/ProfilePage")
     if (p.get("_aGame") or {}).get("_idRow") != GAME:
-        raise LookupError(f"mod {mod_id} is not a Mario Kart World mod")
+        raise LookupError(f"{kind} {mod_id} is not a Mario Kart World {kind}")
     files = [{"id": f["_idRow"], "name": f.get("_sFile", ""), "size": f.get("_nFilesize", 0),
               "md5": f.get("_sMd5Checksum", ""), "scan": f.get("_sAvResult", ""),
               "note": plain(f.get("_sDescription"), 200), "url": f.get("_sDownloadUrl", "")}
@@ -222,9 +290,9 @@ def info(cache: Path, mod_id: int) -> dict:
     category = (p.get("_aCategory") or p.get("_aRootCategory") or {}).get("_sName", "")
     return {"id": mod_id, "name": p.get("_sName", ""), "images": shots, "author": (p.get("_aSubmitter") or {}).get("_sName", ""),
             "text": plain(p.get("_sText"), 1500), "text_long": plain(p.get("_sText"), 4000), "license": license_text(p.get("_sLicense")),
-            "url": p.get("_sProfileUrl", f"https://gamebanana.com/mods/{mod_id}"), "version": p.get("_sVersion", ""),
+            "url": p.get("_sProfileUrl", f"https://gamebanana.com/{SECTION[kind]}/{mod_id}"), "version": p.get("_sVersion", ""),
             "vis": p.get("_sInitialVisibility", "show") or "show", "ratings": ratings, "files": files,
-            "category": category, "likes": p.get("_nLikeCount"), "downloads": p.get("_nDownloadCount"),
+            "category": category, "audio": audio_url(p), "likes": p.get("_nLikeCount"), "downloads": p.get("_nDownloadCount"),
             "views": p.get("_nViewCount"), "date_added": p.get("_tsDateAdded"), "date_updated": p.get("_tsDateUpdated")}
 
 
@@ -252,11 +320,11 @@ def glob_escape(name: str) -> str:
     return re.sub(r"([\[\]*?])", r"[\1]", name)
 
 
-def download(cache: Path, mod_id: int, file_id: int, dest: Path) -> int:
-    m = info(cache, mod_id)
+def download(cache: Path, mod_id: int, file_id: int, dest: Path, kind: str = "mod") -> int:
+    m = info(cache, mod_id, kind)
     f = next((f for f in m["files"] if f["id"] == file_id), None)
     if not f:
-        say("error", "notfound", f"file {file_id} is not one of mod {mod_id}'s")
+        say("error", "notfound", f"file {file_id} is not one of {kind} {mod_id}'s")
         return 1
     if f["scan"] != "clean":
         say("error", "unsafe", f"GameBanana's scan says {f['scan'] or 'nothing'}")
@@ -328,10 +396,46 @@ def images(cache: Path, urls: list[str]) -> int:
     return 0
 
 
+def fetch_audio(cache: Path, url: str) -> Path | None:
+    """A sound's audio preview into cache/audio once (named by its URL's hash), only from GameBanana's preview folder
+    and at most AUDIO_MAX bytes; None when it does not come (the card just stays silent)."""
+    if not audio_allowed(url):
+        return None
+    out = cache / "audio"
+    out.mkdir(exist_ok=True)
+    path = out / (hashlib.sha256(url.encode()).hexdigest()[:24] + os.path.splitext(urllib.parse.urlparse(url).path)[1].lower())
+    if not path.is_file():
+        throttle(cache)
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                if urllib.parse.urlparse(r.geturl()).hostname != AUDIO_HOST:
+                    return None
+                data = r.read(AUDIO_MAX + 1)
+            if len(data) > AUDIO_MAX:
+                return None
+            with tempfile.NamedTemporaryFile(dir=out, delete_on_close=False) as tmp:
+                tmp.close()
+                Path(tmp.name).write_bytes(data)
+                Path(tmp.name).replace(path)
+        except OSError:
+            return None
+    return path
+
+
+def audio(cache: Path, url: str) -> int:
+    if path := fetch_audio(cache, url):
+        say("audio", url, path)
+        return 0
+    say("error", "unsafe" if not audio_allowed(url) else "net", url)
+    return 1
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")  # mods_browse.cpp reads this pipe as UTF-8
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--cache", type=Path, required=True)
+    ap.add_argument("--kind", choices=[*sorted(MODEL), "all"], default="mod")
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("browse")
     b.add_argument("--page", type=int, default=1)
@@ -347,29 +451,44 @@ def main() -> int:
     d.add_argument("dest", type=Path)
     im = sub.add_parser("images")
     im.add_argument("urls", nargs="+")
+    au = sub.add_parser("audio")
+    au.add_argument("url")
     args = ap.parse_args()
+    if args.kind == "all" and args.cmd in ("info", "download"):
+        ap.error("--kind all is for browse and search: a page or a download is a mod's or a sound's")
     args.cache.mkdir(parents=True, exist_ok=True)
     try:
         if args.cmd == "browse":
-            q = {"_aFilters[Generic_Game]": GAME, "_nPage": args.page, "_nPerpage": PER_PAGE,
-                 "_sSort": SORTS[args.sort]}
-            return listing(args.cache, get_json(args.cache, "Mod/Index", q), args.page)
+            q = {"_aFilters[Generic_Game]": GAME, "_sSort": SORTS[args.sort]}
+            if args.kind == "all":
+                fetch = lambda k, n: get_json(args.cache, f"{MODEL[k]}/Index", {**q, "_nPage": n, "_nPerpage": POOL_FETCH})  # noqa: E731
+                return pool(fetch, args.page, args.sort)
+            q |= {"_nPage": args.page, "_nPerpage": PER_PAGE}
+            return listing(get_json(args.cache, f"{MODEL[args.kind]}/Index", q), args.page, args.kind)
         if args.cmd == "search":
-            q = {"_sSearchString": args.query, "_idGameRow": GAME, "_sModelName": "Mod", "_nPage": args.page,
-                 "_nPerpage": PER_PAGE}
-            return listing(args.cache, get_json(args.cache, "Util/Search/Results", q), args.page)
+            q = {"_sSearchString": args.query, "_idGameRow": GAME}
+            if args.kind == "all":
+                fetch = lambda k, n: get_json(args.cache, "Util/Search/Results",  # noqa: E731
+                                              {**q, "_sModelName": MODEL[k], "_nPage": n, "_nPerpage": POOL_FETCH})
+                return pool(fetch, args.page, "downloads")
+            q |= {"_sModelName": MODEL[args.kind], "_nPage": args.page, "_nPerpage": PER_PAGE}
+            return listing(get_json(args.cache, "Util/Search/Results", q), args.page, args.kind)
         if args.cmd == "info":
-            m = info(args.cache, args.mod_id)
+            m = info(args.cache, args.mod_id, args.kind)
             say("info", m["id"], m["name"], m["author"], m["license"], m["url"], m["version"], m["vis"], m["ratings"])
             say("text", m["text"])
             for f in m["files"]:
                 say("file", f["id"], f["name"], f["size"], f["scan"], f["note"])
             for small, full in m["images"]:
                 say("image", small, full)
+            if m.get("audio"):
+                say("audio", m["audio"])
             return 0
         if args.cmd == "images":
             return images(args.cache, args.urls)
-        return download(args.cache, args.mod_id, args.file_id, args.dest)
+        if args.cmd == "audio":
+            return audio(args.cache, args.url)
+        return download(args.cache, args.mod_id, args.file_id, args.dest, args.kind)
     except LookupError as e:
         say("error", "notfound", e)
     except (OSError, ValueError) as e:   # urllib's errors are OSErrors; a bad answer, ValueError
