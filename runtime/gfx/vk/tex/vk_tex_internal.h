@@ -44,6 +44,8 @@ typedef struct Tex {
     uint32_t wt_n;                // WriteTexels into the storage since the last upload
     struct Tex *rel_prev, *rel_next;   // while released: the list of released entries, oldest first
     uint64_t rel_bytes;           // while released: its own memory, counted in released_bytes
+    uint64_t shape[2];            // the VkImageCreateInfo packed (vk_tex_image.c shape_of): two images with the same
+                                  // shape could share a recycled VkImage; the census under MKW_TEX_TIMING counts that
     uint64_t shash;               // XXH3 of the storage at the last upload (same_storage: no write watch)
     uint32_t shash_epoch;         // submit_epoch of the last hash check
     uint8_t sparse;               // a Vulkan sparse image whose tiles follow the game's MapVirtual (vk_sparse.c)
@@ -155,6 +157,7 @@ VkResult vma_image(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCre
 // vk_tex_evict.c: released entries, eviction and the owned list
 void destroy_tex(Tex *e);
 void destroy_idle(Tex *e);   // one the submission being recorded does not use (released or idle): freed sooner
+int rel_recycle_take(const uint64_t shape[2], VkImage *img, VmaAllocation *alloc);   // MKW_TEX_RECYCLE (vk_tex_evict.c)
 VkResult evict_idle(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *ai, VkImage *img,
                     VmaAllocation *alloc);
 void own_add(Tex *e);

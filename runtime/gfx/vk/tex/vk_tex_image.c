@@ -19,6 +19,7 @@
 #include "platform/platform.h"
 
 // ---------------------------------------------------------------- images
+static uint64_t n_recycled;   // creates served by a released entry's image (MKW_TEX_RECYCLE, vk_tex_evict.c)
 // MKW_TEX_MAX=<texels> (default 1024 on Adreno, 0 = off elsewhere): 2D images of 8192 texels or more lose their top
 // levels until they fit. Turnip has no sparseResidencyImage2D, so the game's sparse terrain arrays (8192x8192x68) and
 // their 8192x8192 ASTC sources get all their memory: 5.5 GiB of textures at the first race (Odin 2, 10/11/2026) against
@@ -821,8 +822,33 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
         ci.usage = usage &= ~optional[i];
         if (optional[i] == VK_IMAGE_USAGE_ATTACHMENT_FEEDBACK_LOOP_BIT_EXT) fb_usage = 0;
     }
+    // The create info packed as a shape: two images of the same shape could share a recycled VkImage and its memory.
+    // The census (MKW_TEX_TIMING, tex_lock held: the released list is its): how many creates matched a released
+    // entry's shape, so a recycler would have skipped vkCreateImage and the allocation. Why: a storm track streams
+    // waves of new textures while old ones release, and the burst frame's cost is creation, not copying (storm3,
+    // 01/12/2026, RTX 3060: create 962 ms of which vkCreateImage and binds 943, uploads 130; ~2 ms per image).
+    uint64_t s0 = ((uint64_t)ci.format << 40) | ((uint64_t)(ci.usage & 0xFFFFFu) << 20) |
+                  ((uint64_t)(ci.flags & 0xFFFFu) << 4) | (uint64_t)(ci.imageType & 0xFu);
+    uint64_t s1 = ((uint64_t)(w & 0xFFFFu) << 48) | ((uint64_t)(h & 0xFFFFu) << 32) |
+                  ((uint64_t)(ci.extent.depth & 0xFFFu) << 20) | ((uint64_t)(ci.arrayLayers & 0xFFFu) << 8) |
+                  ((uint64_t)(ci.mipLevels & 0x1Fu) << 3) | (uint64_t)(ci.samples & 0x7u);
+    if (tex_tt_on) {
+        static uint64_t sc_creates, sc_hits, sc_hit_bytes;
+        sc_creates++;
+        for (Tex *r = rel_head; r; r = r->rel_next)
+            if (r->alloc && r->shape[0] == s0 && r->shape[1] == s1) {
+                sc_hits++, sc_hit_bytes += r->rel_bytes;
+                break;
+            }
+        if (sc_creates >= 64 && !(sc_creates & (sc_creates - 1)))
+            rt_log("vk: tex shape census: %llu creates, %llu matched a released entry's shape (%.1f MiB of their "
+                   "memory; %d released now, %llu recycled) (MKW_TEX_TIMING)",
+                   (unsigned long long)sc_creates, (unsigned long long)sc_hits, sc_hit_bytes / 1048576.0, nreleased,
+                   (unsigned long long)n_recycled);
+    }
     Tex *e = calloc(1, sizeof *e);
     if (!e) rt_fatal("vk: out of memory for a texture");
+    e->shape[0] = s0, e->shape[1] = s1;
     e->key = *k;
     e->checked = e->seen = submit_epoch;   // new: not idle (evict_idle)
     e->t = *t;
@@ -849,6 +875,9 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
         free(e);
         return NULL;
     }
+    // A released entry of the same shape instead of a new image (MKW_TEX_RECYCLE, vk_tex_evict.c): no vkCreateImage,
+    // no allocation; the common tail below fills pub from the new descriptor and views are made fresh per entry.
+    if (!img && rel_recycle_take((const uint64_t[2]){s0, s1}, &img, &e->alloc)) n_recycled++;
     if (!img) {
         VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
         tl_rt = nvn_gpu_only(k->addr) &&
