@@ -28,7 +28,7 @@ PartsSelectEx+700 A 6
 PartsSelectEx+800 A 6
 PartsSelectEx+900 A 6
 PartsSelectEx+1000 A 6
-PartsSelectEx+1300 A 6000
-p2 PartsSelectEx+1300 A 6000
-p3 PartsSelectEx+1300 A 6000
-p4 PartsSelectEx+1300 A 6000
+PartsSelectEx+1300 A 4320000 90
+p2 PartsSelectEx+1300 A 4320000 90
+p3 PartsSelectEx+1300 A 4320000 90
+p4 PartsSelectEx+1300 A 4320000 90
