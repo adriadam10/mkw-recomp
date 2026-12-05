@@ -168,6 +168,18 @@ site aspect main 2f65c4 9454090b 94d3ea0b      # bl main+0x17f89f0 -> bl host_pa
 site aspect main 17ec8e8 94003042 94801142     # same
 site aspect main 17f9724 97fffcb3 947fddb3     # same
 
+# DrawInfo's projection copy, before any layout or minimap reader (main+0x2f47f0): all nine BL callers.
+set uiproj MKW_UI_PROJ_PATCH 0
+site uiproj main 9c3e0 94096104 94dd5248
+site uiproj main 2f446c 940000e1 94d3f225
+site uiproj main 2f4dc8 97fffe8a 94d3efce
+site uiproj main 2f5014 97fffdf7 94d3ef3b
+site uiproj main 2f8510 97fff0b8 94d3e1fc
+site uiproj main 17ec9cc 97ac1f89 948010cd
+site uiproj main 17eca48 97ac1f6a 948010ae
+site uiproj main 267ab88 9771e71a 9445d85e
+site uiproj main 2683eb8 9771c24e 9445b392
+
 # Race FOV for tall Window (host_camera_fov, patches.c): main+0x88f30 is 1.0.0's main+0x45f524 (the only caller of
 # main+0x8a5b0, 1.0.0's 460c10); the same block stores the FOV at [entry+0xa0] and its sinf/cosf/tanf at +0xa4..0xac,
 # with the entry in x20 and the half factor in s14 (version.c fov_entry_x, fov_half_v). Separate set, as in 1.0.0.

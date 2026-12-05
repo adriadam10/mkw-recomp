@@ -99,6 +99,7 @@ static const RtVersion versions[] = {
         .random_ctor_lr = 0xbe9b78,
         .random_ctor2_lr = 0x16a0ef0,
         .ui_text_lr = 0x1805f20,
+        .ui_renderer_vtable = 0x36b1340,
         .fx_group_lr = 0x137f4c,    // main+0x137b40's (1.0.0's 14df10) bl to main+0x139570, which copies the view in
                                     // main+0x139aa0; its twin main+0x136f30 (return 13734c) draws the world's group 12
         .fx_group_frame = 1,        // the group as a mask (w4 = 1 << w3) in w22 of main+0x139570, saved by

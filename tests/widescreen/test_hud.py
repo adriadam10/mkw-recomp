@@ -21,6 +21,22 @@ HARNESS = r"""
 #include <stdarg.h>
 #include "cpu/cpu.h"
 static float aspect_scale;
+static int ui_projection_early;
+static unsigned char panes[12][0x100], context[16], view[0x60];
+static int ui_viewport_rect(uint64_t info, float rect[4]) {
+    (void)info; rect[0] = rect[1] = 0; rect[2] = 1280; rect[3] = 720;
+    const char *r = getenv("VIEW_RECT");
+    return r && sscanf(r, "%f,%f,%f,%f", rect, rect + 1, rect + 2, rect + 3) == 4;
+}
+static int pane_readable(uint64_t p, uint64_t n) {
+    unsigned char *bases[] = {(unsigned char *)panes, context, view};
+    size_t sizes[] = {sizeof panes, sizeof context, sizeof view};
+    for (int i = 0; i < 3; i++) {
+        uint64_t base = (uint64_t)(uintptr_t)bases[i];
+        if (p >= base && p - base <= sizes[i] && n <= sizes[i] - (p - base)) return 1;
+    }
+    return 0;
+}
 static volatile uint64_t split_at;
 static int in_race = 1;
 static int race_scene_on(void) { return in_race && !(getenv("HUD_NOT_IN_RACE") && *getenv("HUD_NOT_IN_RACE")); }
@@ -53,7 +69,6 @@ static uint64_t rt_call(Cpu *c, uint64_t fn, int n, ...) {
     c->x[0] = 0; return 0;
 }
 // Panes with nn::ui2d's links: parent at +0x18, child list head at +0x20 (first, last), own node at +0x08
-static unsigned char panes[12][0x100];
 static uint64_t P(int i) { return (uint64_t)(uintptr_t)panes[i]; }
 static void make(int i, const char *name, int parent, float tx, float ty, float w, float h) {
     memset(panes[i], 0, sizeof panes[i]);
@@ -80,7 +95,7 @@ def hud(tmp_path_factory):
     section = source[source.index("#define UI_MASK_REST") : source.index("static void host_ui_proj(Cpu *c)")]
     code = HARNESS + section
     code += r"""
-static void build(int i) { Cpu c = {0}; c.x[0] = P(i); host_pane_matrix(&c); }
+static void build(int i) { Cpu c = {0}; c.x[0] = P(i); if (getenv("VIEW_RECT")) c.x[1] = (uint64_t)(uintptr_t)context; host_pane_matrix(&c); }
 static float *G(int i) { return (float *)(panes[i] + 0x70); }
 int main(int argc, char **argv) {
     if (!strcmp(argv[1], "sig")) {   // sig: the fixture "root > a > b > c" and "root > a > d" (twice)
@@ -93,6 +108,8 @@ int main(int argc, char **argv) {
     // LAYOUT CLASS SIG SCALE SPLIT then a tree spec: pane parent-index tx ty w h ...
     hud_layouts[0].name = argv[1]; hud_layouts[0].cls = atoi(argv[2]); hud_layouts[0].sig = strtoull(argv[3], 0, 16);
     hud_layouts[1].name = "Other"; hud_layouts[1].cls = HUD_CLASS_HUD; hud_layouts[1].sig = 1;
+    *(uint64_t *)(context + 8) = (uint64_t)(uintptr_t)(view + 0x50);
+    ui_projection_early = getenv("EARLY_UI") != NULL;
     aspect_scale = strtof(argv[4], 0);
     if (atoi(argv[5])) split_at = 95;
     int n = 0;
@@ -100,6 +117,11 @@ int main(int argc, char **argv) {
         make(n, argv[a], atoi(argv[a + 1]), strtof(argv[a + 2], 0), strtof(argv[a + 3], 0), strtof(argv[a + 4], 0),
              strtof(argv[a + 5], 0));
     for (int k = 0; k < 2; k++) for (int i = 0; i < n; i++) build(i);   // twice: no double move
+    if (getenv("MAP_QUERY")) {
+        Cpu c = {0}; c.x[23] = P(n - 2) + 0x70; c.x[22] = P(n - 2) + 0x50;
+        if (getenv("BAD_PANE")) c.x[22]++;
+        printf("%d\n", ui_map_content(&c)); return 0;
+    }
     for (int i = 0; i < n; i++) printf("%.3f %.3f %.4f\n", G(i)[3], G(i)[7], G(i)[0]);
 }
 """
@@ -442,3 +464,33 @@ def test_the_default_position_moves_nothing(hud, monkeypatch, position):
     monkeypatch.setenv("HUD_POSITION", position)
     tree = simple("L_ItemSlot_00", "N_Root", -753, 400, layout="RaceInfo_1")
     assert run(hud, "RaceInfo_1", tree, W21, "hud")[-2][:2] == pytest.approx((-753, 400))
+
+
+@pytest.mark.parametrize("pane,x", [("P_Base_2P1_00", -480), ("P_Base_2P2_00", 480)])
+def test_split_character_footer_spans_its_player_half(hud, monkeypatch, pane, x):
+    monkeypatch.setenv("EARLY_UI", "1")
+    tree = simple(pane, "N_Screen_00", x, -537, 960, 120)
+    rows = run(hud, "CharacterSelectBG_00", tree, 2, cls="menu", split=1)
+    assert rows[-2] == pytest.approx((x * 2, -537, 2))
+
+
+@pytest.mark.parametrize("layout,parent", [("CharaSelect_00", "N_Ready_01"), ("MachineSelect_00", "N_Ready_00")])
+def test_split_sort_prompt_uses_the_player_viewport(hud, monkeypatch, layout, parent):
+    monkeypatch.setenv("EARLY_UI", "1")
+    monkeypatch.setenv("VIEW_RECT", "0,0,640,720")
+    tree = simple("A_alignment_00", parent, 438, -519, layout=layout)
+    rows = run(hud, layout, tree, 2, cls="menu", split=1)
+    assert rows[-2] == pytest.approx((918, -519, 1))
+
+
+@pytest.mark.parametrize("layout,registered,bad,expected", [
+    ("Map_00", True, False, 1), ("MapStageIllust_00", True, False, 0),
+    ("Map_00", False, False, 0), ("Map_00", True, True, 0),
+])
+def test_map_backdrop_exception_is_scoped_to_the_verified_layout(hud, monkeypatch, layout, registered, bad, expected):
+    monkeypatch.setenv("MAP_QUERY", "1")
+    if bad:
+        monkeypatch.setenv("BAD_PANE", "1")
+    tree = simple("P_Ground_00", "N_All_00", 350, 520, 1470, 1318)
+    rows = run(hud, layout, tree, 2, cls="content", register=registered)
+    assert rows == [(expected,)]

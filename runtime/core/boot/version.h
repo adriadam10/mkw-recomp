@@ -40,6 +40,7 @@ typedef struct {
     uint64_t random_ctor_lr;   // sead::Random::Random, after its GetSystemTick call (set seed)
     uint64_t random_ctor2_lr;  // another Random constructor, the same
     uint64_t ui_text_lr;       // return address of the 2D text setup's projection getter call (set aspect)
+    uint64_t ui_renderer_vtable; // DrawInfo embedded in the UI renderer; its rendering layer supplies the viewport
     uint64_t fx_group_lr;      // the effect group draw's return from its call to the view copy's caller (set aspect,
                                // issue #425); 0: the screen effects keep the widened view
     uint8_t fx_group_frame;    // the frame record holding the draw group: 1 the view copy's, 2 its caller's
