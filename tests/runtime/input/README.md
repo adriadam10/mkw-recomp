@@ -7,6 +7,7 @@ Tests of [`runtime/input/`](../../../runtime/input/), mirrored from the source t
 | File | What it checks |
 |---|---|
 | `test_input.py` | The gamepad reading of runtime/input/input.c that decides without SDL devices, cut from the real source: |
+| `test_input_script.py` | runtime/input/input_script.c's built-in phase scripts (MKW_QUICK_RACE), read from the source: |
 | `test_linux_power.c` | The program `test_linux_power.py` builds |
 | `test_linux_power.py` | Xbox pads on Linux's xone driver (runtime/input/linux_power.c), built with the C compiler at hand: the driver exposes each pad's battery as a power_supply device with a level band but no percentage (UPower marks its synthesized percentage "should be ignored"), which SDL leaves UNKNOWN. |
 | `test_renhdrum_host_win.c` | The program `test_renhdrum_host_win.py` builds |

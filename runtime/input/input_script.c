@@ -111,10 +111,14 @@ static void script_add(const ScriptEv *e) {
 // for it). tt: a time trial, Mario, standard kart, the course the map offers (the title's; fixed with MKW_SEED, tt6a/b),
 // alone (tt2: race 29,6 s after boot); gp: a Grand Prix, the first entry everywhere (the character, kart and cup the
 // menus offer: the save's last ones), against 23 rivals; free: free roam, the main menu's Plus (Tab on the keyboard).
+// tt, MenuTimeAttackPre: 1.9.0 gives some courses a second layout (Mario Bros. Circuit 2...), and the course select
+// then waits on MenuTimeAttackPre for the layout, the first one highlighted; without that A the run stayed there
+// (1.9.0, tt190: no ReadyRace in 240 s). Where there is no layout to pick (1.8.0), MenuTimeAttackMain starts 2 frames
+// after it, so this A and Main's overlap into one press: tt180-std and tt180-pre took the same menus to ReadyRace.
 static const char *const quick_tt[] = {
     "TitleWait+40 A 6",       "TitleMenuMain+40 A 6",     "TitleMenuMain+160 DOWN 6", "TitleMenuMain+190 DOWN 6",
     "TitleMenuMain+230 A 6",  "PartsSelectEx+60 A 6",     "PartsSelectEx+180 A 6",    "VSStageSelect+60 A 6",
-    "MenuTimeAttackMain+60 A 6", "SimpleConfirm+40 A 6",
+    "MenuTimeAttackPre+60 A 6", "MenuTimeAttackMain+60 A 6", "SimpleConfirm+40 A 6",
 };
 // gp: GrandprixListup takes the cup and then its start; a third A there lands on SimpleConfirm or later when the second
 // already went on. IntoRace2 starts the course's flyover, which A skips (a press, not a hold: four of them, 3 s apart). The race
