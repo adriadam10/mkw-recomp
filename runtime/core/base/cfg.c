@@ -436,6 +436,7 @@ static const CfgRow rows[] = {
     K("TEXPRE_WRITEBACK"),
     K("TEX_DROP"),
     K("TEX_OVERWRITTEN"),
+    K("ASTC_STORE"),
     K("TEX_PRESSURE"),
     K("TEX_RACE_PURGE"),
     K("TEX_RELEASED_MIB"),
