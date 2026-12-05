@@ -1,13 +1,12 @@
 // The native UI's theme and fonts from the settings (shell_look.h), for the start screen and the in-game overlay.
 #include "shell_look.h"
 
-#include <string>
-
 #include "shell_themes.h"
 
 #include <algorithm>
-#include <cstdlib>
 #include <cstring>
+#include <iterator>
+#include <limits>
 
 extern "C" {
 #include "cfg.h"
@@ -41,6 +40,51 @@ const ImWchar kLatin[] = {0x0020, 0x017F, 0x01A0, 0x01B0, 0x0218, 0x021B, 0x0400
 const ImWchar kArabic[] = {0x060C, 0x060C, 0x061B, 0x061B, 0x061F, 0x061F, 0x0640, 0x0640, 0x066A, 0x066A, 0xFE70, 0xFEFC, 0};
 const ImWchar kDevanagari[] = {0xF100, 0xF7FF, 0};
 
+struct LanguageFont {
+    const char *lang;
+    UiTextId name;
+};
+constexpr LanguageFont kSystem[] = {
+    {"ja", UI_MENU_LANGNAME_JA}, {"ko", UI_MENU_LANGNAME_KO}, {"zh-Hans", UI_MENU_LANGNAME_ZH_HANS},
+    {"zh-Hant", UI_MENU_LANGNAME_ZH_HANT}, {"th", UI_MENU_LANGNAME_TH},
+};
+
+const ImWchar *NameRanges(ImVector<ImWchar> &ranges, UiTextId name) {
+    ImFontGlyphRangesBuilder builder;
+    builder.AddText(menu_text(name));
+    ranges.clear();
+    builder.BuildRanges(&ranges);
+    return ranges.Data;
+}
+
+void AddSystemRanges(MenuFonts &keep, const LanguageFont &language, bool active) {
+    char path[512];
+    if (!plat_font_path(language.lang, path, sizeof path)) return;
+    auto font = std::find_if(keep.system_fonts.begin(), keep.system_fonts.end(),
+                             [&](const MenuFonts::SystemFont &f) { return f.path == path; });
+    // Distros commonly supply the four CJK scripts in a single file. Load it once and collect their ranges together.
+    if (font == keep.system_fonts.end()) {
+        uint64_t size = 0;
+        auto *data = plat_file_read(path, &size);
+        if (!data || size < 1024 || size > std::numeric_limits<int>::max()) {
+            std::free(data);
+            return;
+        }
+        auto &added = keep.system_fonts.emplace_back();
+        added.path = path;
+        added.data.reset(data);
+        added.size = static_cast<size_t>(size);
+        font = keep.system_fonts.end() - 1;
+    }
+    ImFontGlyphRangesBuilder builder;
+    if (!font->ranges.empty()) builder.AddRanges(font->ranges.Data);
+    builder.AddText(menu_text(language.name));
+    if (active)
+        for (int id = 0; id < UI_TEXT_COUNT; id++) builder.AddText(ui_text_in(keep.lang, static_cast<UiTextId>(id)));
+    font->ranges.clear();
+    builder.BuildRanges(&font->ranges);
+}
+
 } // namespace
 
 void ReadTheme(kit::Ui &ui, unsigned *seen) {
@@ -71,33 +115,29 @@ kit::FontSet *AddMenuFonts(ImFontAtlas *atlas, float scale, bool cjk, MenuFonts 
     spec.atlas = atlas;
     spec.ranges = kLatin;
     if (max_bake_scale > 0) spec.max_bake_scale = max_bake_scale;
-    kit::FontFallback arabic;
-    arabic.font = {kArabicTtf, sizeof kArabicTtf}, arabic.ranges = kArabic, arabic.size_scale = 1.3f, arabic.offset_y = 0.12f;
-    kit::FontFallback devanagari;
-    devanagari.font = {kDevanagariTtf, sizeof kDevanagariTtf}, devanagari.ranges = kDevanagari, devanagari.size_scale = 1.15f, devanagari.offset_y = 0.12f;
-    // only for their own menu language: 1800 syllables in each of the kit's 27 bakes made the atlas 4096 x 8192 for
-    // every player (29/11/2026); the price is that the language list names Arabic and Hindi in boxes elsewhere
-    if (!strcmp(keep->lang, "ar")) spec.fallbacks.push_back(arabic);
-    if (!strcmp(keep->lang, "hi")) spec.fallbacks.push_back(devanagari), spec.max_bake_scale = std::min(spec.max_bake_scale, 1.0f);
-    keep->system_font.clear();
-    static const char *const kSystem[] = {"ja", "ko", "zh-Hans", "zh-Hant", "th"};
-    for (const char *lang : kSystem) {
-        char path[512];
-        uint64_t size = 0;
-        if (!cjk || strcmp(lang, keep->lang) || !plat_font_path(lang, path, sizeof path)) continue;
-        uint8_t *data = plat_file_read(path, &size);
-        if (!data) continue;
-        keep->system_font.assign(data, data + size);
-        free(data);
-        ImFontGlyphRangesBuilder b;
-        for (int id = 0; id < UI_TEXT_COUNT; id++) b.AddText(ui_text_in(keep->lang, static_cast<UiTextId>(id)));
-        keep->system_ranges.clear();
-        b.BuildRanges(&keep->system_ranges);
-        kit::FontFallback system;
-        system.font = {keep->system_font.data(), keep->system_font.size()}, system.ranges = keep->system_ranges.Data;
-        spec.fallbacks.push_back(system);
-        spec.max_bake_scale = std::min(spec.max_bake_scale, 1.0f); // a thousand glyphs in every bake: the atlas stays within a texture
-        keep->merged = true;
+    const bool arabic = !strcmp(keep->lang, "ar"), hindi = !strcmp(keep->lang, "hi");
+    // A full script is only needed for its own catalog. Baking every Hindi syllable in every kit font cost a
+    // 4096 x 8192 atlas even in English. Keep just the name's glyphs for the language picker on other menus.
+    const ImWchar *ar_ranges = arabic ? kArabic : NameRanges(keep->arabic_name, UI_MENU_LANGNAME_AR);
+    const ImWchar *hi_ranges = hindi ? kDevanagari : NameRanges(keep->devanagari_name, UI_MENU_LANGNAME_HI);
+    spec.fallbacks.push_back({{kArabicTtf, sizeof kArabicTtf}, ar_ranges, 1.3f, 0.12f});
+    spec.fallbacks.push_back({{kDevanagariTtf, sizeof kDevanagariTtf}, hi_ranges, 1.15f, 0.12f});
+    if (hindi) spec.max_bake_scale = std::min(spec.max_bake_scale, 1.0f);
+
+    keep->system_fonts.clear();
+    if (cjk) {
+        const LanguageFont *active = std::find_if(std::begin(kSystem), std::end(kSystem),
+                                                  [&](const LanguageFont &language) { return !strcmp(language.lang, keep->lang); });
+        if (active != std::end(kSystem)) {
+            // Merge the active catalog first so the other names' fonts cannot replace its glyphs.
+            AddSystemRanges(*keep, *active, true);
+            spec.max_bake_scale = std::min(spec.max_bake_scale, 1.0f);
+        }
+        for (const LanguageFont &language : kSystem)
+            if (&language != active) AddSystemRanges(*keep, language, false);
+        for (const auto &font : keep->system_fonts)
+            spec.fallbacks.push_back({{font.data.get(), font.size}, font.ranges.Data});
+        keep->merged = !keep->system_fonts.empty();
     }
     return kit::BuildFonts(spec);
 }

@@ -172,18 +172,18 @@ void ListGpus() {
 // ---- the look
 // The fonts at this scale for the menu language (shell_look.h AddMenuFonts) in the window's atlas. cjk false: without
 // the system font.
-bool BuildFonts(float scale, bool cjk) {
+bool BuildFonts(float scale, bool cjk, float max_bake_scale = 0) {
     ImGuiIO &io = ImGui::GetIO();
     io.Fonts->Clear();
     kit::FreeFonts(H.fonts);
-    H.fonts = AddMenuFonts(io.Fonts, scale, cjk, &H.menu_fonts);
+    H.fonts = AddMenuFonts(io.Fonts, scale, cjk, &H.menu_fonts, max_bake_scale);
     H.font_lang = H.menu_fonts.lang;
     const bool merged = H.menu_fonts.merged;
     if (!H.fonts || !io.Fonts->Build()) return false;
     const Sint64 limit = SDL_GetNumberProperty(SDL_GetRendererProperties(H.ren), SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 8192);
     if (io.Fonts->TexWidth > limit || io.Fonts->TexHeight > limit) return false;
     ImGui_ImplSDLRenderer3_DestroyFontsTexture();
-    ImGui_ImplSDLRenderer3_CreateFontsTexture();
+    if (!ImGui_ImplSDLRenderer3_CreateFontsTexture()) return false;
     ui_bidi_install(); // Arabic lines in visual order
     H.ui->SetFonts(H.fonts);
     H.font_scale = scale;
@@ -196,7 +196,7 @@ bool BuildFonts(float scale, bool cjk) {
     style.ScaleAllSizes(scale);
     ImGui::GetStyle() = style;
     rt_log("launcher: fonts at %.2f for menu language %s, atlas %d x %d%s", scale, H.font_lang, io.Fonts->TexWidth, io.Fonts->TexHeight,
-           merged ? ", with the system's font for its script" : "");
+           merged ? ", with system glyphs" : "");
     return true;
 }
 
@@ -208,8 +208,14 @@ void Fonts(float scale, uint64_t now) {
     const bool resized = SDL_fabsf(scale - H.font_scale) > 0.005f * H.font_scale && now - H.want_since >= 200;
     if (!first && !stale && !resized) return;
     if (BuildFonts(scale, true)) return;
-    rt_log("launcher: the font atlas with the system's font does not fit a texture: without it");
-    if (!BuildFonts(scale, false)) rt_log("launcher: the font atlas could not be built");
+    rt_log("launcher: trying smaller font bakes to fit the atlas");
+    if (BuildFonts(scale, true, kCompactBakeScale)) return;
+    if (H.menu_fonts.merged) {
+        rt_log("launcher: could not use the system's font in the atlas");
+        if (BuildFonts(scale, false, kCompactBakeScale)) return;
+    }
+    H.ui->SetFonts(nullptr);
+    rt_log("launcher: the font atlas could not be built");
 }
 
 void SaveShot() {
