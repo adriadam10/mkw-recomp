@@ -30,6 +30,7 @@
 #include "ui/launcher/launcher.h"
 #include "ui/launcher/launcher_browse.h"
 #include "ui/launcher/launcher_look.h"
+#include "ui/launcher/launcher_renderer.h"
 #include "ui/launcher/launcher_update.h"
 #include "ui/menu/option_rows.h"
 #include "ui/menu/settings_tabs.h"
@@ -129,13 +130,14 @@ bool OpenWindow() {
     H.win = SDL_CreateWindow("Mario Kart World", w, h, flags);
     if (H.win) app_icon_set(H.win);
     settings_hdr_window(H.win); // the Screen tab's HDR rows ask this window's display
-    H.ren = H.win ? SDL_CreateRenderer(H.win, nullptr) : nullptr;
+    H.ren = H.win ? launcher_create_renderer(H.win) : nullptr;
     if (!H.ren) {
         snprintf(H.no_window, sizeof H.no_window, "The start screen's window cannot open (%.200s), and the game files are "
                  "not set up or not where the setup left them", SDL_GetError());
         rt_log("launcher: no window: %s", SDL_GetError());
         return false;
     }
+    rt_log("launcher: SDL video %s, renderer %s", SDL_GetCurrentVideoDriver(), SDL_GetRendererName(H.ren));
     SDL_SetRenderVSync(H.ren, 1);
     // under 960 x 540 the tiles and the dock no longer fit (never above the size it opened with)
     SDL_SetWindowMinimumSize(H.win, SDL_min(static_cast<int>(960 * ds), w), SDL_min(static_cast<int>(540 * ds), h));
