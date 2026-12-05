@@ -2,6 +2,8 @@
 
 The start screen's process side: its entry (`shell.h`), the SDL window and input, Play, textures and its look.
 
+The font atlas includes the language picker's names from the available fonts, even before the menu language changes.
+
 | File | What it is |
 |---|---|
 | `shell.h` | The shell's interface: for `main.c` (`shell_native`, `shell_hooks`, `shell_run`, the game's paths, a page to start on) and for the pages beyond `pages.h` (`shell_exe_dir`, `shell_has_tools`, `shell_mods_changed`, `shell_back_used`, `shell_hints`, `shell_window`, `shell_fullscreen`, `shell_restart`, `shell_relaunch_update`, `shell_gpu_bad`, `shell_files_gone`) |

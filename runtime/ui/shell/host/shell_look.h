@@ -3,7 +3,10 @@
 // overlay (ui/overlay) in the menu's, beside the menu's own font.
 #pragma once
 
+#include <cstdlib>
 #include <cstdint>
+#include <memory>
+#include <string>
 #include <vector>
 
 #include "imgui.h"
@@ -17,16 +20,25 @@ void ReadTheme(kit::Ui &ui, unsigned *seen);
 
 // What a font set built for a menu language needs alive for as long as its atlas.
 struct MenuFonts {
+    struct SystemFont {
+        std::string path;
+        std::unique_ptr<uint8_t, decltype(&std::free)> data{nullptr, std::free};
+        size_t size = 0;
+        ImVector<ImWchar> ranges;
+    };
     const char *lang = nullptr;       // the menu language the bakes were made for (menu_lang()'s pointer)
-    std::vector<uint8_t> system_font; // a Japanese, Korean, Chinese or Thai menu: the system's font
-    ImVector<ImWchar> system_ranges;
-    bool merged = false;              // the system's font is in the bakes
+    ImVector<ImWchar> arabic_name, devanagari_name;
+    std::vector<SystemFont> system_fonts;
+    bool merged = false;              // system glyphs are in the bakes
 };
+
+// Retry an oversized font atlas with bakes for a 540-line stage.
+constexpr float kCompactBakeScale = 0.5f;
 
 // Adds the kit's bakes at `scale` for the menu language to `atlas` (the host builds it and makes its texture): Nunito,
 // the Arabic or Devanagari glyphs those catalogs are written with, and for a Japanese, Korean, Chinese or Thai menu
-// the glyphs of that catalog from the system's font (Nunito has none; without that font those menus show boxes, as
-// the classic one's). cjk false: without the system font (an atlas that did not fit a texture with it). max_bake_scale: the
+// the glyphs of that catalog from the system's font. The language picker includes these languages' names in every
+// atlas when their fonts are available. cjk false leaves out the system fonts. max_bake_scale: the
 // largest scale the bakes are made at (a larger picture draws them scaled up), 0 the kit's own 1.5. NULL when the
 // fonts cannot be made; free the set with kit::FreeFonts.
 kit::FontSet *AddMenuFonts(ImFontAtlas *atlas, float scale, bool cjk, MenuFonts *keep, float max_bake_scale = 0);
