@@ -1158,7 +1158,7 @@ static void host_ui_rows2(Cpu *c) {
 // addresses and GPU buffer.
 static int fx_wide_all = -1;
 
-static void host_fx_view(Cpu *c) {
+static void fx_view(Cpu *c) {
     float *vp = (float *)(uintptr_t)c->x[0];
     memcpy(vp, (const void *)(uintptr_t)c->x[1], c->x[2]);
     if (aspect_scale <= 1) return;
@@ -1189,6 +1189,14 @@ static void host_fx_view(Cpu *c) {
         vp[16 + i] *= aspect_scale, vp[32 + i] *= aspect_scale;          // rows 4 and 8
         vp[64 + 4 * i] /= aspect_scale, vp[80 + 4 * i] /= aspect_scale;  // column 0 of rows 16-19 and 20-23
     }
+}
+
+// The copy lands in a GPU buffer: its pages are marked after every write to them (mem_mark, MKW_PAGE_MARKS), as the
+// game's own memcpy would have marked them; without it the marks never sent the effects' view to the GPU.
+static void host_fx_view(Cpu *c) {
+    uint64_t dst = c->x[0], n = c->x[2];
+    fx_view(c);
+    mem_mark(dst, n);
 }
 
 static int has_set(const RtGame *g, const char *name) {

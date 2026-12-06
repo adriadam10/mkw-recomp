@@ -228,6 +228,7 @@ static void decode(Cpu *c, uint64_t dict, uint64_t dict_size, uint64_t ddict, ui
         rt_call(c, guest, n, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]);
         return;
     }
+    mem_mark(dst, r);   // the host decoder wrote the game's buffer (see wr32)
     c->x[0] = r;
     count(size, r, kern_now_ns() - t0);
     classic_seen(gp(dst), r);
@@ -260,9 +261,13 @@ static struct {
 
 static uint8_t *gb(uint64_t a) { return (uint8_t *)(uintptr_t)a; }
 static int32_t rd32(uint64_t a) { int32_t v; memcpy(&v, gb(a), 4); return v; }
-static void wr32(uint64_t a, int32_t v) { memcpy(gb(a), &v, 4); }
+// Every write into the game's memory marks its pages (mem_mark, memory_marks.c), as the lifted code's stores do: the
+// stream objects, the staging buffer and the output (MKW_PAGE_MARKS=check found the host decoder's output unmarked:
+// 2 425 pages of shader pools in a load, marks-chk6 06/12/2026)
+static void wr32(uint64_t a, int32_t v) { memcpy(gb(a), &v, 4); mem_mark(a, 4); }
+static void wr8(uint64_t a, uint8_t v) { gb(a)[0] = v; mem_mark(a, 1); }
 static uint64_t rd64(uint64_t a) { uint64_t v; memcpy(&v, gb(a), 8); return v; }
-static void wr64(uint64_t a, uint64_t v) { memcpy(gb(a), &v, 8); }
+static void wr64(uint64_t a, uint64_t v) { memcpy(gb(a), &v, 8); mem_mark(a, 8); }
 
 // The host context of a stream; create: a new one (or the old one reset) for a new frame. NULL: not a host stream.
 static ZSTD_DCtx *stream_ctx(uint64_t obj, int create) {
@@ -301,7 +306,7 @@ static void stream_output_get(uint64_t obj, uint64_t *start, uint64_t *size) {
 }
 
 static int32_t stream_fail(uint64_t obj, int32_t r) {
-    gb(obj)[0] = 3;
+    wr8(obj, 3);
     stream_drop(obj);
     return r;
 }
@@ -325,6 +330,7 @@ static int stream_block(Cpu *c, uint64_t obj, ZSTD_DCtx *d, const void *src, siz
         *err = ZSTD_getErrorCode(r) == ZSTD_error_dstSize_tooSmall ? -2 : -1;
         return 0;
     }
+    mem_mark(dst, r);
     wr64(obj + 8, dst + (uint64_t)(int64_t)(int32_t)r);
     wr32(obj + 0x10, rd32(obj + 0x10) - (int32_t)r);
     wr32(obj + 0x14, rd32(obj + 0x14) - (int32_t)r);
@@ -352,7 +358,7 @@ static int32_t stream_chunk(Cpu *c, uint64_t obj, const uint8_t *src, int32_t si
         if (ZSTD_isError(dd ? ZSTD_decompressBegin_usingDDict(d, dd) : ZSTD_decompressBegin(d))) return stream_fail(obj, -1);
         uint64_t mem = rd64(obj + 0x18);
         wr64(obj + 0x30, mem & 7 ? 0 : mem);
-        gb(obj)[0] = 2;
+        wr8(obj, 2);
         __atomic_add_fetch(&SS.frames, 1, __ATOMIC_RELAXED);
     } else if (state == 3) {
         return -1;
@@ -373,6 +379,7 @@ static int32_t stream_chunk(Cpu *c, uint64_t obj, const uint8_t *src, int32_t si
             if (size < exp) {   // a block split across chunks: wait for the rest in the staging buffer
                 if (rd32(obj + 0x28) < exp) return stream_fail(obj, -1);
                 memcpy(gb(stage), src, (size_t)size);
+                mem_mark(stage, (uint64_t)size);
                 wr32(obj + 0x2c, size);
                 break;
             }
@@ -381,10 +388,14 @@ static int32_t stream_chunk(Cpu *c, uint64_t obj, const uint8_t *src, int32_t si
             continue;
         }
         int32_t n = exp - staged < size ? exp - staged : size;
-        if (n > 0) memcpy(gb(stage) + staged, src, (size_t)n), src += n, size -= n, staged += n, wr32(obj + 0x2c, staged);
+        if (n > 0) {
+            memcpy(gb(stage) + staged, src, (size_t)n), mem_mark(stage + (uint64_t)staged, (uint64_t)n);
+            src += n, size -= n, staged += n, wr32(obj + 0x2c, staged);
+        }
         if (staged < exp) continue;
         if (!stream_block(c, obj, d, gb(stage), (size_t)exp, &err)) return stream_fail(obj, err);
-        if (staged != exp) memmove(gb(stage), gb(stage) + exp, (size_t)(staged - exp));
+        if (staged != exp)
+            memmove(gb(stage), gb(stage) + exp, (size_t)(staged - exp)), mem_mark(stage, (uint64_t)(staged - exp));
         wr32(obj + 0x2c, staged - exp);
     }
     size_t left = ZSTD_nextSrcSizeToDecompress(d);
@@ -392,7 +403,7 @@ static int32_t stream_chunk(Cpu *c, uint64_t obj, const uint8_t *src, int32_t si
     if (!left) {
         uint64_t start = 0, n = 0;
         stream_output_get(obj, &start, &n);
-        gb(obj)[0] = 4, stream_drop(obj);
+        wr8(obj, 4), stream_drop(obj);
         if (start && n) classic_seen(gp(start), (size_t)n);
     }
     return rd32(obj + 0x14);

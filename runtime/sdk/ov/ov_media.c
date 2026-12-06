@@ -163,6 +163,9 @@ static void ov_decode(Cpu *c) {
         rt_log("nn::codec: Opus final range %#x != stream %#x (logged once)", (unsigned)final, (unsigned)range);
     *consumed = 8 + n;
     *samples = got;
+    // the game's memory written on the host (MKW_PAGE_MARKS): the samples and both counts
+    mem_mark((uint64_t)(uintptr_t)out, (uint64_t)got * d->channels * sizeof(int16_t));
+    mem_mark((uint64_t)(uintptr_t)consumed, sizeof *consumed), mem_mark((uint64_t)(uintptr_t)samples, sizeof *samples);
     ret_x(c, 0);
 }
 

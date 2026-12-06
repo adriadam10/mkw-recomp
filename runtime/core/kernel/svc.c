@@ -201,7 +201,7 @@ static void svc_body(Cpu *c, uint32_t imm, uint64_t pc) {
         RtMemoryInfo mi;
         uint32_t r = mem_query(x[2], &mi);
         main_stack_query(x[2], &mi);
-        if (!r && x[0]) memcpy((void *)(uintptr_t)x[0], &mi, sizeof mi);
+        if (!r && x[0]) memcpy((void *)(uintptr_t)x[0], &mi, sizeof mi), mem_mark(x[0], sizeof mi);
         x[0] = r;
         x[1] = 0;
         return;

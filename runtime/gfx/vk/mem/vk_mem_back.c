@@ -86,10 +86,17 @@ static int placed_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
             VkMemoryMapPlacedInfoEXT pl = {.sType = VK_STRUCTURE_TYPE_MEMORY_MAP_PLACED_INFO_EXT,
                                            .pPlacedAddress = (void *)(uintptr_t)lo};
             mi.pNext = &pl, mi.flags = VK_MEMORY_MAP_PLACED_BIT_EXT, p = NULL;
-            if (p_map2(c->device, &mi, &p) != VK_SUCCESS || p != (void *)(uintptr_t)lo) {
-                // The guest range may be gone: put fresh pages back with the copy that was taken
-                if (!plat_mem_replace_anon(lo, n)) rt_fatal("vk: pool %#llx: placed map failed and the range is lost",
-                                                            (unsigned long long)lo);
+            VkResult pr = p_map2(c->device, &mi, &p);
+            if (pr != VK_SUCCESS || p != (void *)(uintptr_t)lo) {
+                // The guest range may be gone: fresh pages get back the copy taken into mem above (they were left at
+                // zero until 06/12/2026: the host-writer census found the copy never returned), marked as written
+                if (pr == VK_SUCCESS) p_unmap2(c->device, &ui);
+                mi.pNext = NULL, mi.flags = 0, p = NULL;
+                if (!plat_mem_replace_anon(lo, n) || p_map2(c->device, &mi, &p) != VK_SUCCESS)
+                    rt_fatal("vk: pool %#llx: placed map failed and the range is lost", (unsigned long long)lo);
+                memcpy((void *)(uintptr_t)lo, p, n);
+                p_unmap2(c->device, &ui);
+                mem_mark(lo, n);
                 why = "placed map failed";
             }
         }
@@ -103,6 +110,10 @@ static int placed_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
         return 0;
     }
     r->buf = buf, r->mem = mem, r->placed = 1, r->import_lo = lo, r->import_hi = hi;
+    // The driver's pages now under the guest range hold its bytes unchanged and are the GPU's own memory: nothing to
+    // send. The OS counts the new mapping as written (marks-chk6: the lazy pools backed in a load, 600 pages), so
+    // check mode is told they need no mark (mem_marks_covered: a no-op in the other modes)
+    mem_marks_covered(lo, n);
     __atomic_add_fetch(&placed_n, 1, __ATOMIC_RELAXED), __atomic_add_fetch(&placed_bytes, (int64_t)n, __ATOMIC_RELAXED);
     plat_inc32(&n_imports);
     return 1;

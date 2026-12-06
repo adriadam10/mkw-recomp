@@ -29,7 +29,9 @@
 #define MAX_FRAME 1024
 #define RING_FRAMES 16384            // output frames (2 or 6 channels each), about 340 ms at 48 kHz
 #define SPLITTER_UNUSED 0xffffffffu
-#define dm_guest_write_prepare(p, n) ((void)(p), (void)(n))   // guest memory is plain host memory on Windows
+// Before each write of the game's memory: marks its pages (mem_mark, MKW_PAGE_MARKS). Before and not after the write,
+// so a reader could take a page between the mark and the write: audio memory, which the GPU never reads.
+#define dm_guest_write_prepare(p, n) mem_mark((uint64_t)(uintptr_t)(p), (uint64_t)(n))
 
 typedef struct { float vol[24]; int32_t dest; uint8_t used; AudrenBiquadFloat biquads[2]; float state[2][2]; } SplitDest;
 typedef struct { int32_t ndest; int32_t *ids; } SplitInfo;
@@ -690,6 +692,7 @@ static void mix_aux(AudioRenderer *r, int mix, const AudrenEffectIn *e) {
     uint8_t *send=audren_guest(p.send_info,128+(uint64_t)p.capacity*4), *ret=audren_guest(p.return_info,128+(uint64_t)p.capacity*4);
     uint32_t *sh=(uint32_t *)(send+64),*rh=(uint32_t *)(ret+64); int32_t *sd=(int32_t *)(send+128),*rd=(int32_t *)(ret+128);
     uint32_t wr=sh[1],read=rh[0],total=p.channels*(uint32_t)m->frame;
+    dm_guest_write_prepare(send+64,64+(uint64_t)p.capacity*4);dm_guest_write_prepare(ret+64,64);
     for(unsigned c=0;c<p.channels;c++) {
         if(p.input[c]>=r->mixes[mix].buffer_count || p.output[c]>=r->mixes[mix].buffer_count)rt_fatal("auxiliary effect mix buffer");
         float *input=mixbuf(m,m->offset[mix]+p.input[c]),*output=mixbuf(m,m->offset[mix]+p.output[c]);

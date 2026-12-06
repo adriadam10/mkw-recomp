@@ -1183,6 +1183,7 @@ static uint32_t read_directory(int64_t *count, DirectoryEntry *out, uint64_t h, 
         out[n].size = is_dir ? 0 : (int64_t)e->size;
         n++;
     }
+    mem_mark((uint64_t)(uintptr_t)out, (uint64_t)n * sizeof *out);   // the game's memory written on the host
     *count = n;
     return 0;
 }

@@ -361,6 +361,9 @@ void vk_read_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r, uin
     }
     unlock();
     if (!ok) zero_rows(&g, dst);
+    // dst is the game's memory written on the host: its pages are marked (mem_mark, MKW_PAGE_MARKS), the last row's
+    // last byte included
+    if (g.nz && g.hb) mem_mark((uint64_t)(uintptr_t)dst, (uint64_t)(g.nz - 1) * g.img + (g.hb - 1) * g.row + g.wb);
 }
 
 // WriteTexels: a mirrored texture gets the texels in its pool bytes (and in its image once the GPU owns it); every

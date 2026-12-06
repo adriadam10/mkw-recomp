@@ -383,8 +383,9 @@ static void live_scan(void *arg) {
         if (!live_still_matches(&hit[h], sl)) continue;
         for (int k = 0; k < hit[h].count; k++) {
             const ClassicSlot *s = &sl[hit[h].first + k];
-            __atomic_store_n((uint32_t *)(uintptr_t)(hit[h].at + (uint64_t)k * (uint64_t)hit[h].stride),
-                             want[kind] ? s->classic : s->orig, __ATOMIC_RELAXED);
+            uint64_t a = hit[h].at + (uint64_t)k * (uint64_t)hit[h].stride;
+            __atomic_store_n((uint32_t *)(uintptr_t)a, want[kind] ? s->classic : s->orig, __ATOMIC_RELAXED);
+            mem_mark(a, 4);   // the game's memory written on the host (MKW_PAGE_MARKS)
         }
         applied[kind]++;
     }

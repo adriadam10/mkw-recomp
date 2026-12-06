@@ -83,9 +83,11 @@ def replayed_since(root: Path, t: float) -> bool:
 
 
 def citing_tests(root: Path, files: list[str]) -> list[str]:
-    """Tests under tests/ that name one of the files by its path (how a cut-out test points at its source)."""
+    """Tracked tests under tests/ that name one of the files by its path (how a cut-out test points at its source);
+    an untracked copy left beside them would clash with its namesake in pytest (06/12/2026: tests/test_adpcm.py)."""
     out = []
-    for t in sorted((root / "tests").rglob("test_*.py")):
+    for t in sorted(root / f for f in git("ls-files", "tests", root=root) if Path(f).name.startswith("test_")
+                    and f.endswith(".py")):
         try:
             text = t.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):

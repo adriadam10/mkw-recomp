@@ -125,10 +125,16 @@ enum { CRIT_STATE, CRIT_WAKE, CRIT_FRAME };   // a: thread; b: its waker (STATE)
 enum { AP_NONE, AP_RETRY, AP_SENT };
 enum { DG_GAME, DG_HOST, DG_EQ, DG_NOCORE, DG_N };
 
-// Small helpers, inline in every kernel file.
-static inline void st32(uint64_t a, uint32_t v) { __atomic_store_n((uint32_t *)(uintptr_t)a, v, __ATOMIC_SEQ_CST); }
+// Small helpers, inline in every kernel file. The stores into the game's mutex, condition and address words mark their
+// page after the store, as the lifted code's (RT_MARK, cpu.h; MKW_PAGE_MARKS)
+static inline void st32(uint64_t a, uint32_t v) {
+    __atomic_store_n((uint32_t *)(uintptr_t)a, v, __ATOMIC_SEQ_CST);
+    RT_MARK(a);
+}
 static inline int cas32(uint64_t a, uint32_t *exp, uint32_t v) {
-    return __atomic_compare_exchange_n((uint32_t *)(uintptr_t)a, exp, v, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    int ok = __atomic_compare_exchange_n((uint32_t *)(uintptr_t)a, exp, v, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    if (ok) RT_MARK(a);
+    return ok;
 }
 static inline RtThread *cur(uint32_t svc) {
     if (!tcur) rt_fatal("kernel: svc %#x on a host thread (no guest thread)", svc);

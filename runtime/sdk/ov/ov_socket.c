@@ -485,6 +485,7 @@ static void ov_recvfrom(Cpu *c) {
     ssize_t n = recvfrom(sl.s, arg_p(c, 1), (size_t)arg_x(c, 2), hf | MSG_DONTWAIT, (struct sockaddr *)&a, &alen);
 #endif
     mem_io_end(arg_x(c, 1), arg_x(c, 2));
+    if (n > 0) mem_mark(arg_x(c, 1), (uint64_t)n);   // the game's memory written on the host (MKW_PAGE_MARKS)
     if (n < 0) fail(host_errno());
     else addr_out(&a, arg_p(c, 4), arg_p(c, 5));
     ret_x(c, (uint64_t)(int64_t)n);

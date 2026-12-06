@@ -318,6 +318,7 @@ static void request_update(AudioRenderer *r, const uint8_t *input, uint64_t in_s
     w += 0x10;                    // performance: nothing written
     w += AUDREN_BEHAVIOR_OUT;     // behavior: no errors
     memcpy(w, &r->elapsed_frames, 8);
+    mem_mark((uint64_t)(uintptr_t)output, out_size);   // the game's memory written on the host (MKW_PAGE_MARKS)
     plat_mutex_unlock(&r->lock);
 }
 

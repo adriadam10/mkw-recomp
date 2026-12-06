@@ -838,6 +838,7 @@ NVN_API(nvnEventSignal) {
     uint32_t v = (uint32_t)arg_x(c, 2);
     if ((uint32_t)arg_x(c, 1) == NVN_EVENT_SIGNAL_MODE_ADD) *e->val += v;
     else *e->val = v;
+    mem_mark((uint64_t)(uintptr_t)e->val, 4);   // the game's memory written on the host (MKW_PAGE_MARKS)
     nvn_event_cpu_signal(e->val);
 }
 
