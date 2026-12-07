@@ -114,15 +114,22 @@ bool DrawModPopup(kit::Ui &ui, ModPage &page, const UiReg &reg, const std::strin
     spec.art = IconArt(reg.icon_kind, reg.icon, reg.icon_texture, texture);
     spec.title = reg.title[0] ? reg.title : fallback;
     spec.subtitle = reg.text;
-    spec.width = kModPopupWidth;
+    // wider for a page with columns (as its last build had them), within the stage's margins
+    spec.width = page.HasColumns() ? std::min(kModPopupWide, ui.W() - 2 * m.margin) : kModPopupWidth;
     // as tall as the content was at the last frame (the first: as tall as it may be), up to kModPopupMax of the stage
     const float most = ui.H() * kModPopupMax, content = page.ContentHeight();
     spec.height = content > 0 ? std::min(most, m.header + content + m.hint_bar) : most;
+    // the content not measured yet at this width (the first frame, or columns found by it): this frame is drawn
+    // invisible, else the card would show at one size and jump to another
+    const bool settled = content > 0 && page.PopupWidth() == spec.width;
+    page.PopupWidth(spec.width);
+    const int mark = ui.Mark();
     const kit::Rect body = ui.BeginDrawer(spec);
     page.InDrawer(true);
     const bool keep = page.Draw(ui, reg, PageRect{body.x0, body.y0 + m.header, body.W(), body.H() - m.header - m.hint_bar}, entered, texture);
     ui.HintRow({{kit::Pad::Back, ui.strings.back}, {kit::Pad::Accept, ui.strings.ok}}, body.x1 - m.margin - 16, body.y1 - m.hint_bar / 2);
     ui.EndDrawer();
+    if (!settled) ui.Shift(mark, 0, 0, 0);
     return keep;
 }
 
@@ -238,8 +245,10 @@ bool ModPage::Draw(kit::Ui &ui, const UiReg &reg, PageRect r, bool entered, Text
     bool alive = true;
     view_y0_ = top, view_y1_ = bottom;
     ask_item_ = nullptr;
+    columns_now_ = false;
     if (page_built == UI_BUILD_OK) alive = Items(ui, page_pass_, page_serial_, x0, x1, &y, texture);
     if (alive && entry_built == UI_BUILD_OK) alive = Items(ui, entry_pass_, entry_serial_, x0, x1, &y, texture);
+    columns_ = columns_now_;
     content_h_ = y + off - top + 40;
     ui.EndScroll(content_h_);
     ui.EndGroup();
@@ -254,22 +263,115 @@ bool ModPage::Draw(kit::Ui &ui, const UiReg &reg, PageRect r, bool entered, Text
 }
 
 bool ModPage::Items(kit::Ui &ui, UiPass *pass, uint32_t serial, float x0, float x1, float *py, TextureFn texture) {
+    int n = 0;
+    const UiItem *items = ui_pass_items(pass, &n);
+    for (int i = 0; i < n;) {
+        int at = i; // the next column, or the end
+        while (at < n && items[at].kind != UI_ITEM_COLUMN) ++at;
+        if (!Run(ui, pass, serial, i, at, x0, x1, py, texture, MKW_UI_ALIGN_START)) return false;
+        if (at == n) break;
+        int end = at; // its set's end (the registry always closes a set)
+        while (end < n && items[end].kind != UI_ITEM_COLUMNS_END) ++end;
+        if (!Columns(ui, pass, serial, at, end, x0, x1, py, texture)) return false;
+        i = end + 1;
+    }
+    return true;
+}
+
+// Lines of text, each at x0 or centred between x0 and x1; their height.
+static float AlignedLines(kit::Ui &ui, kit::Weight w, float em, float line_h, float x0, float x1, float y, uint32_t colour,
+                          const char *text, bool centre) {
+    if (!centre) return ui.TextWrap(w, em, x0, y, colour, text, x1 - x0, line_h);
+    const std::vector<std::string> lines = ui.Lines(w, em, text, x1 - x0);
+    for (size_t k = 0; k < lines.size(); ++k)
+        ui.Text(w, em, (x0 + x1 - ui.TextWidth(w, em, lines[k])) / 2, y + static_cast<float>(k) * line_h, colour, lines[k]);
+    return static_cast<float>(lines.size()) * line_h;
+}
+
+// Columns side by side (one under another where the content is narrower than kStackBelow): each column's
+// descriptors in its box less its inset, lined up as it says, in the dark theme's colours when it says DARK; its
+// background (a canvas of the mod's) under them, over the whole box, as tall as the tallest column. The backgrounds
+// go into a draw list channel under the descriptors': their height is known only once the columns are drawn.
+bool ModPage::Columns(kit::Ui &ui, UiPass *pass, uint32_t serial, int from, int to, float x0, float x1, float *py, TextureFn texture) {
+    constexpr float kStackBelow = 900, kGap = 40;
+    int n = 0;
+    const UiItem *items = ui_pass_items(pass, &n);
+    std::vector<int> starts;
+    float weights = 0;
+    for (int k = from; k < to; ++k)
+        if (items[k].kind == UI_ITEM_COLUMN) starts.push_back(k), weights += items[k].w;
+    columns_now_ = true;
+    const bool stacked = x1 - x0 < kStackBelow;
+    const size_t count = starts.size();
+    const float room = x1 - x0 - (stacked ? 0 : kGap * static_cast<float>(count - 1));
+    struct Box { float x0, x1, y0, y1; };
+    std::vector<Box> boxes(count);
+    ImDrawList *dl = ui.DrawList();
+    ImDrawListSplitter split;
+    split.Split(dl, 2);
+    split.SetCurrentChannel(dl, 1);
+    const kit::Palette keep = ui.theme.pal;
+    const float top = *py;
+    float y = top, left = x0, bottom = top;
+    bool alive = true;
+    for (size_t c = 0; c < count && alive; ++c) {
+        const UiItem col = items[starts[c]]; // (a copy: a faulted canvas empties the pass)
+        const int end = c + 1 < count ? starts[c + 1] : to;
+        Box &b = boxes[c];
+        b.x0 = stacked ? x0 : left, b.x1 = stacked ? x1 : left + room * col.w / weights;
+        b.y0 = stacked ? y : top;
+        left = b.x1 + kGap;
+        if (col.ivalue & MKW_UI_COLUMN_DARK) { // the dark theme's colours, the accent as it is
+            kit::Palette dark = kit::DerivePalette(kit::BasePalette(kit::Scheme::Dark), kit::ContrastFactor(ui.theme.contrast));
+            dark.accent = keep.accent, dark.accent_soft = keep.accent_soft, dark.on_accent = keep.on_accent;
+            ui.theme.pal = dark;
+        }
+        float cy = b.y0 + col.h;
+        alive = Run(ui, pass, serial, starts[c] + 1, end, b.x0 + col.h, b.x1 - col.h, &cy, texture, col.style);
+        ui.theme.pal = keep;
+        b.y1 = cy + col.h;
+        bottom = std::max(bottom, b.y1);
+        if (stacked) y = b.y1;
+    }
+    // the backgrounds, under what was drawn
+    split.SetCurrentChannel(dl, 0);
+    for (size_t c = 0; c < count && alive; ++c) {
+        if (ui_pass_items(pass, &n)[starts[c]].num <= 0) continue;
+        const Box &b = boxes[c];
+        const float y1 = stacked ? b.y1 : bottom;
+        alive = CanvasBox(ui, pass, starts[c], b.x0, b.y0, b.x1 - b.x0, y1 - b.y0, texture);
+    }
+    split.Merge(dl);
+    *py = bottom;
+    return alive;
+}
+
+bool ModPage::Run(kit::Ui &ui, UiPass *pass, uint32_t serial, int from, int to, float x0, float x1, float *py, TextureFn texture,
+                  uint32_t align) {
     const kit::Palette &p = ui.theme.pal;
     const kit::TypeScale &type = ui.theme.type;
+    const bool centre = align == MKW_UI_ALIGN_CENTER;
     int n = 0;
     const UiItem *items = ui_pass_items(pass, &n);
     float y = *py;
-    for (int i = 0; i < n; ++i) {
+    for (int i = from; i < to && i < n; ++i) {
         const UiItem &it = items[i];
         const bool enabled = !(it.flags & UI_ITEMF_DISABLED);
         const std::string id = std::string(kStop) + it.id;
         const Held *held = *it.id ? HeldFor(serial, it.id) : nullptr;
         switch (it.kind) {
         case UI_ITEM_SECTION: y += ui.Section(it.label, x0, y, x1) + 8; break;
-        case UI_ITEM_TEXT:
-            y += 12 + ui.TextWrap(kit::Weight::Regular, type.body, x0 + ui.theme.m.row_pad, y + 12, ToneColour(p, it.style), it.label,
-                                  x1 - x0 - 2 * ui.theme.m.row_pad, type.body_line) + 12;
+        case UI_ITEM_TEXT: {
+            const float pad = ui.theme.m.row_pad;
+            y += 12 + AlignedLines(ui, kit::Weight::Regular, type.body, type.body_line, x0 + pad, x1 - pad, y + 12, ToneColour(p, it.style), it.label, centre) +
+                 12;
             break;
+        }
+        case UI_ITEM_HEADING: {
+            const float pad = ui.theme.m.row_pad, line = std::ceil(type.title * kit::kLine);
+            y += 8 + AlignedLines(ui, kit::Weight::SemiBold, type.title, line, x0 + pad, x1 - pad, y + 8, p.text, it.label, centre) + 8;
+            break;
+        }
         case UI_ITEM_BUSY:
             ui.Spinner(x0 + ui.theme.m.row_pad + 22, y + 44);
             ui.TextFit(kit::Weight::Regular, type.body, x0 + ui.theme.m.row_pad + 62, y + 44 - type.body * kit::kLine / 2, p.text_muted, it.label,
@@ -278,9 +380,9 @@ bool ModPage::Items(kit::Ui &ui, UiPass *pass, uint32_t serial, float x0, float 
             break;
         case UI_ITEM_SPACER: y += std::clamp(it.h, 0.0f, 2000.0f); break;
         case UI_ITEM_IMAGE: {
-            const float w = std::clamp(it.w, 0.0f, x1 - x0), h = std::clamp(it.h, 0.0f, 4000.0f);
+            const float w = std::clamp(it.w, 0.0f, x1 - x0), h = std::clamp(it.h, 0.0f, 4000.0f), ix = centre ? (x0 + x1 - w) / 2 : x0;
             const ImTextureID tex = texture ? texture(it.texture) : 0;
-            if (tex && w > 0 && h > 0) ui.DrawList()->AddImage(tex, ui.P(x0, y), ui.P(x0 + w, y + h), ImVec2(0, 0), ImVec2(1, 1), ui.C(0xFFFFFFFF));
+            if (tex && w > 0 && h > 0) ui.DrawList()->AddImage(tex, ui.P(ix, y), ui.P(ix + w, y + h), ImVec2(0, 0), ImVec2(1, 1), ui.C(0xFFFFFFFF));
             y += h;
             break;
         }
@@ -372,7 +474,8 @@ bool ModPage::Items(kit::Ui &ui, UiPass *pass, uint32_t serial, float x0, float 
             kit::ButtonSpec b;
             b.id = id, b.label = it.label, b.enabled = enabled;
             b.kind = it.style == MKW_UI_BUTTON_PRIMARY ? kit::ButtonKind::Primary : it.style == MKW_UI_BUTTON_DANGER ? kit::ButtonKind::Danger : kit::ButtonKind::Outline;
-            const kit::Reply reply = ui.Button(b, x0 + ui.theme.m.row_pad, y + 14);
+            const float bx = centre ? (x0 + x1 - ui.ButtonWidth(b)) / 2 : x0 + ui.theme.m.row_pad;
+            const kit::Reply reply = ui.Button(b, bx, y + 14);
             if (reply.activated && enabled) Send(serial, it, UI_EV_ACTIVATE, 0, 0, nullptr);
             y += 14 + ui.theme.m.button_height + 14;
             break;
@@ -460,13 +563,15 @@ bool ModPage::Items(kit::Ui &ui, UiPass *pass, uint32_t serial, float x0, float 
             if (!ask_item_) ask_item_ = &it, ask_item_serial_ = serial; // asked once the page is drawn (Ask)
             break;
         case UI_ITEM_DOCUMENT: Document(ui, ui_pass_owner(pass), it, x0, x1, &y); break;
-        case UI_ITEM_CANVAS:
-            if (!Canvas(ui, pass, i, it, x0, x1, &y, texture)) {
+        case UI_ITEM_CANVAS: {
+            const float w = it.w > 0 ? std::min(it.w, x1 - x0) : x1 - x0, cx = centre ? (x0 + x1 - w) / 2 : x0;
+            if (!Canvas(ui, pass, i, it, cx, cx + w, &y, texture)) {
                 *py = y;
                 return false; // its draw faulted: the pass is empty now, `items` with it
             }
             break;
-        default: break;
+        }
+        default: break; // (a column's items are Columns'; a COLUMNS_END alone does nothing)
         }
     }
     *py = y;
@@ -547,10 +652,14 @@ void ModPage::Document(kit::Ui &ui, uint32_t owner, const UiItem &it, float x0, 
 // A canvas: the mod's triangles into the page's draw list at the box's place, cut to the box (the registry checked
 // every index and command and cut each clip to the box already; here the box is cut to what the scroll viewer shows).
 bool ModPage::Canvas(kit::Ui &ui, UiPass *pass, int index, const UiItem &it, float x0, float x1, float *py, TextureFn texture) {
-    const float s = ui.Scale();
     const float w = it.w > 0 ? std::min(it.w, x1 - x0) : x1 - x0, h = std::clamp(it.h, 0.0f, 4000.0f);
     const float y = *py;
     *py = y + h;
+    return CanvasBox(ui, pass, index, x0, y, w, h, texture);
+}
+
+bool ModPage::CanvasBox(kit::Ui &ui, UiPass *pass, int index, float x0, float y, float w, float h, TextureFn texture) {
+    const float s = ui.Scale();
     if (w <= 0 || h <= 0) return true;
     UiCanvasDraw out;
     const int drawn = ui_reg_canvas(pass, index, w * s, h * s, s, ui.Dt(), &out);

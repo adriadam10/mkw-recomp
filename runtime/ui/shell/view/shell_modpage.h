@@ -45,9 +45,11 @@ bool DrawModDrawer(kit::Ui &ui, ModPage &page, const UiReg &reg, const std::stri
 // A mod's page shown as a popup (mkw_ui.h MKW_UI_PRESENT_POPUP, MkwUiApi.popup): its card's width in stage units, and
 // the most of the stage's height it takes.
 constexpr float kModPopupWidth = 820;   // its column about 720 (ModPage's margins in a drawer)
+constexpr float kModPopupWide = 1280;   // a page with columns (MkwUiBuilder.column): two side by side
 constexpr float kModPopupMax = 0.85f;
 // As DrawModDrawer, in a card centred on the stage, as tall as the page's content (at the last frame) up to
-// kModPopupMax of the stage; a click outside the card: ui.LayerDismissed(layer).
+// kModPopupMax of the stage; a click outside the card: ui.LayerDismissed(layer). A frame whose card would not have
+// its size yet (the first, or the first at another width) is drawn invisible, so the card never jumps.
 bool DrawModPopup(kit::Ui &ui, ModPage &page, const UiReg &reg, const std::string &layer, const std::string &fallback, bool entered,
                   TextureFn texture);
 
@@ -69,6 +71,11 @@ class ModPage {
     void InDrawer(bool on) { drawer_ = on; }
     // How tall the content was at the last frame, in stage units (0 before the first): a popup's card fits it.
     float ContentHeight() const { return content_h_; }
+    // The last frame's builds had columns (MkwUiBuilder.column): a popup's card is wider for them.
+    bool HasColumns() const { return columns_; }
+    // The width a popup's card had at the last frame (0 before the first); DrawModPopup's to keep.
+    float PopupWidth() const { return popup_w_; }
+    void PopupWidth(float w) { popup_w_ = w; }
 
     // Draws the page `reg` into r. entered: its first frame on top (again). False when its build faulted or it has
     // nothing to show any more: the caller leaves the page.
@@ -86,7 +93,14 @@ class ModPage {
     };
     // The descriptors of `pass` from y down between x0 and x1; the y under the last. False: stop, the owner is gone.
     bool Items(kit::Ui &ui, UiPass *pass, uint32_t serial, float x0, float x1, float *y, TextureFn texture);
+    // Its items from..to (to excluded, none a column), lined up by align (MKW_UI_ALIGN_*).
+    bool Run(kit::Ui &ui, UiPass *pass, uint32_t serial, int from, int to, float x0, float x1, float *y, TextureFn texture,
+             uint32_t align);
+    // The columns from the UI_ITEM_COLUMN at `from` to the UI_ITEM_COLUMNS_END at `to`.
+    bool Columns(kit::Ui &ui, UiPass *pass, uint32_t serial, int from, int to, float x0, float x1, float *y, TextureFn texture);
     bool Canvas(kit::Ui &ui, UiPass *pass, int index, const UiItem &it, float x0, float x1, float *y, TextureFn texture);
+    // The mod's triangles of the canvas or column background at item `index`, in the box x, y, w x h.
+    bool CanvasBox(kit::Ui &ui, UiPass *pass, int index, float x, float y, float w, float h, TextureFn texture);
     void Document(kit::Ui &ui, uint32_t owner, const UiItem &it, float x0, float x1, float *y);
     void Ask(kit::Ui &ui);
     void Send(uint32_t serial, const UiItem &it, uint32_t type, int32_t ivalue, double num, const char *text);
@@ -114,6 +128,8 @@ class ModPage {
     std::map<std::string, Doc> docs_;
     float view_y0_ = 0, view_y1_ = 0; // what of the page is on screen, to draw only those lines
     float content_h_ = 0;             // the content's height at the last frame (ContentHeight)
+    bool columns_ = false, columns_now_ = false; // HasColumns, and this frame's so far
+    float popup_w_ = 0;
     uint32_t host_ = MKW_UI_HOST_LAUNCHER;
     std::string profile_; // with host_ MKW_UI_HOST_GAME
 };

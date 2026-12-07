@@ -5,7 +5,8 @@ table, the start screen's load point (enabled mods only, only libraries whose fi
 catalogs (runtime/plugin/mod_text.c: i18n/<lang>.json read from a temporary mod folder, the chain of languages, a change
 of language, broken files, the limits, MkwUiApi.text / format, the builder's tr / trf, registrations with a *_key), and
 MkwUiApi.popup's state (refused without a host that shows it, replaced by a newer request, closed by NULL or the host)
-with a page's start entry.
+with a page's start entry, and a build's columns (MkwUiBuilder.column: their items, closed at the build's end, the
+fifth left out, a background drawn as a canvas, an older plugin's smaller MkwUiColumn).
 
 Why the platform's own guard is linked in: a plugin's callback that faults must cost only that plugin's pages, also in
 the start screen's process, which never calls mem_init. With the real plat_guard_run (win32_mem.c + win32_jmp.c on

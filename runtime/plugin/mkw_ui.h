@@ -374,6 +374,21 @@ typedef struct MkwUiListItem {
     uint32_t pad;
 } MkwUiListItem;
 
+// A column of MkwUiBuilder.column: its share of the width, how its descriptors line up, and what is drawn under it.
+enum { MKW_UI_ALIGN_START = 0, MKW_UI_ALIGN_CENTER = 1 };   // MkwUiColumn.align
+// MkwUiColumn.flags. DARK: its background is dark, so its descriptors take the dark theme's colours (texts,
+// headings, rows, outlines), whatever the player's theme; the accent and the primary buttons stay as they are.
+enum { MKW_UI_COLUMN_DARK = 1 };
+typedef struct MkwUiColumn {
+    uint32_t size;              // sizeof(MkwUiColumn) of the plugin
+    float weight;               // its share of the width, against the other columns' (0: 1)
+    uint32_t align;             // MKW_UI_ALIGN_*: of its texts, headings, buttons, images and canvases
+    float inset;                // room between the column's box and its descriptors, in units (0 to 120)
+    MkwUiDrawFn background;     // may be NULL: a canvas under the column, over its whole box (as tall as the tallest
+    void *user;                 // column), drawn with user; a background counts as one of the build's canvases
+    uint32_t flags;             // MKW_UI_COLUMN_*
+} MkwUiColumn;
+
 // ---- the builder: what build gets. Valid during that call only, on its thread; every entry takes b back. The calls
 // are the page top to bottom. An id names a descriptor for the player's input: unique within one build (list items
 // too), stable between builds. A row function returns 1 in the build after the player changed its row and has then
@@ -462,6 +477,18 @@ typedef struct MkwUiBuilder {
     //     b->text(b, MKW_UI_TONE_DIM, b->trf(b, "ghosts.saved", "{n} saved", names, values, 1));
     const char *(*trf)(const struct MkwUiBuilder *b, const char *key, const char *fallback, const char *const *names,
                        const char *const *values, int n);
+
+    // ---- added within version 1, later (MKW_UI_HAS(b, MkwUiBuilder, column); columns_end and heading with it)
+    // Columns side by side: each column call starts the next one (c NULL: MkwUiColumn's defaults), the descriptors
+    // after it go into it, until the next column, columns_end or the build's end. At most 4: a fifth is left out and
+    // what follows it stays in the fourth. A column inside a list ends the list. Where the page's content is
+    // narrower than 900 units (a drawer, a narrow window) the columns are one under another, each the whole width.
+    // A popup (MkwUiApi.popup) whose page has columns is wider: 1280 units, as the stage allows.
+    void (*column)(const struct MkwUiBuilder *b, const MkwUiColumn *c);
+    void (*columns_end)(const struct MkwUiBuilder *b);   // the whole width again; nothing without columns
+    // A heading line, larger than section's (a title's size, no rule under it), wrapped; centred in a column whose
+    // align is MKW_UI_ALIGN_CENTER.
+    void (*heading)(const struct MkwUiBuilder *b, const char *text);
 } MkwUiBuilder;
 
 // ---- the table. Every entry takes ctx back: the plugin it is, so the runtime needs no table per plugin.

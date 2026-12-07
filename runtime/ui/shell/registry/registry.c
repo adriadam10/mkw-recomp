@@ -702,6 +702,7 @@ struct UiPass {
     uint32_t serial, owner;
     UiItem items[UI_PASS_ITEMS];
     int n, dropped, disabled, list;   // list: the open list's LIST_BEGIN item + 1, 0 none
+    int columns;                      // the columns open (UI_ITEM_COLUMN items since the last end), 0 none
     uint64_t ns;
     Event events[UI_PASS_EVENTS];
     int nevents;
@@ -756,7 +757,8 @@ static const char *const *pnames(UiPass *p, const char *const *names, int n) {
 // A new descriptor, or NULL when the pass is full. id NULL: it takes no input.
 static UiItem *item_new(UiPass *p, uint16_t kind, const char *id) {
     // (inside a list the last place stays free for its end, so the renderer never sees a list left open)
-    if (p->n >= UI_PASS_ITEMS - (p->list ? 1 : 0) || (id && !ui_id_ok(id))) {
+    // (inside columns too: the last place stays free for their end)
+    if (p->n >= UI_PASS_ITEMS - (p->list ? 1 : 0) - (p->columns ? 1 : 0) || (id && !ui_id_ok(id))) {
         p->dropped++;
         return NULL;
     }
@@ -1035,7 +1037,7 @@ static void b_list_begin(const MkwUiBuilder *b, const char *id, const char *empt
     UiPass *p = pass_of(b);
     if (!p) return;
     if (p->list) b_list_end(b);   // no nesting: the open one ends here
-    if (p->n >= UI_PASS_ITEMS - 1) {   // room for its end too, so a list is never left open
+    if (p->n >= UI_PASS_ITEMS - 1 - (p->columns ? 1 : 0)) {   // room for its end too, so a list is never left open
         p->dropped++;
         return;
     }
@@ -1150,6 +1152,46 @@ static void b_canvas(const MkwUiBuilder *b, const char *id, float width, float h
     if (item_done(p, mark)) p->canvases[p->ncanvases++] = (Canvas){p->n - 1, draw, user};
 }
 
+static void b_columns_end(const MkwUiBuilder *b) {
+    UiPass *p = pass_of(b);
+    if (!p || !p->columns) return;   // without columns: nothing
+    if (p->list) b_list_end(b);      // a list opened in the last column ends with it
+    p->columns = 0;
+    if (p->n < UI_PASS_ITEMS) {   // (the first column kept this place free)
+        p->items[p->n] = (UiItem){.kind = UI_ITEM_COLUMNS_END, .id = "", .label = "", .desc = "", .value = "", .fmt = "",
+                                  .icon = ""};
+        p->n++;
+    }
+}
+
+static void b_column(const MkwUiBuilder *b, const MkwUiColumn *c) {
+    UiPass *p = pass_of(b);
+    if (!p) return;
+    MkwUiColumn col = {0};
+    uint32_t size = 0;
+    if (c) memcpy(&size, c, sizeof size);
+    if (c && size >= sizeof size) memcpy(&col, c, size < sizeof col ? size : sizeof col);   // an older plugin's: zeros past it
+    if (p->list) b_list_end(b);   // no list across columns
+    // a fifth column is left out: what follows it stays in the fourth; the first needs room for the end too
+    if (p->columns >= UI_PASS_COLUMNS || p->n >= UI_PASS_ITEMS - 1 ||
+        (col.background && p->ncanvases == UI_PASS_CANVASES)) {
+        p->dropped++;
+        return;
+    }
+    UiItem *it = item_new(p, UI_ITEM_COLUMN, NULL);
+    if (!it) return;
+    it->w = col.weight > 0 && col.weight <= 100 ? col.weight : 1;   // NaN too: 1
+    it->h = col.inset >= 0 && col.inset <= 120 ? col.inset : col.inset > 120 ? 120 : 0;
+    it->style = col.align == MKW_UI_ALIGN_CENTER ? MKW_UI_ALIGN_CENTER : MKW_UI_ALIGN_START;
+    it->ivalue = (int32_t)(col.flags & MKW_UI_COLUMN_DARK);
+    it->num = col.background ? 1 : 0;
+    p->n++;
+    if (col.background) p->canvases[p->ncanvases++] = (Canvas){p->n - 1, col.background, col.user};
+    p->columns++;
+}
+
+static void b_heading(const MkwUiBuilder *b, const char *text) { b_plain(b, UI_ITEM_HEADING, 0, text); }
+
 static int b_was_activated(const MkwUiBuilder *b, const char *id) {
     UiPass *p = pass_of(b);
     return p && event_of(p, id, UI_EV_ACTIVATE) != NULL;
@@ -1197,7 +1239,7 @@ uint64_t ui_pass_build_ns(const UiPass *p) { return p->ns; }
 uint32_t ui_pass_owner(const UiPass *p) { return p->owner; }
 
 static void pass_reset(UiPass *p) {
-    p->n = p->dropped = p->disabled = p->list = p->nevents = p->ncanvases = p->oom = 0;
+    p->n = p->dropped = p->disabled = p->list = p->columns = p->nevents = p->ncanvases = p->oom = 0;
     p->used = 0, p->ns = 0, p->n_vtx = p->n_idx = p->n_cmd = 0;
     p->serial = 0;
 }
@@ -1235,13 +1277,15 @@ int ui_reg_build(UiPass *p, uint32_t serial, const UiBuildInfo *info) {
         .row_text = b_row_text, .row_action = b_row_action, .button = b_button, .card = b_card,
         .list_begin = b_list_begin, .list_item = b_list_item, .list_end = b_list_end, .canvas = b_canvas,
         .was_activated = b_was_activated, .list_item2 = b_list_item2, .row_text2 = b_row_text2,
-        .progress = b_progress, .ask = b_ask, .document = b_document, .tr = b_tr, .trf = b_trf};
+        .progress = b_progress, .ask = b_ask, .document = b_document, .tr = b_tr, .trf = b_trf, .column = b_column,
+        .columns_end = b_columns_end, .heading = b_heading};
     UiPass *outer = t_pass;   // (a build inside a build is the runtime's own doing: owner 0's pages)
     PlatCrash why = {0};
     uint64_t t0 = plat_now_ns();
     t_pass = p;
     int ok = p->owner == UI_OWNER_CORE ? (call_build(&c), 1) : guarded(call_build, &c, &why);
     if (ok && p->list) b_list_end(&p->b);   // what the callback left open closes here
+    if (ok && p->columns) b_columns_end(&p->b);
     t_pass = outer;
     p->ns = plat_now_ns() - t0;
     if (!ok) {

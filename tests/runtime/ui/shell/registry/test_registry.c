@@ -729,6 +729,52 @@ static int test_canvas(void) {
     return 0;
 }
 
+// ---- columns: the set's items, its end where the build forgets it, a fifth column left out, a list ended by a
+// column, a background as a canvas of the column's item, an older plugin's smaller MkwUiColumn
+static void columns_build(const MkwUiBuilder *b, void *user) {
+    if (!MKW_UI_HAS(b, MkwUiBuilder, heading)) abort();
+    b->columns_end(b);   // without columns: nothing
+    MkwUiColumn left = {.size = sizeof left, .weight = 1.5f, .align = MKW_UI_ALIGN_CENTER, .inset = 500,
+                        .background = canvas_draw, .user = user, .flags = MKW_UI_COLUMN_DARK};
+    b->column(b, &left);
+    b->heading(b, "Infinity");
+    b->list_begin(b, "l", NULL);
+    b->list_item(b, "a", "A", NULL, NULL, 0, NULL, 0);
+    MkwUiColumn old = {.size = offsetof(MkwUiColumn, align), .weight = -2, .align = MKW_UI_ALIGN_CENTER};   // align not read
+    b->column(b, &old);   // the list ends first
+    b->text(b, 0, "right");
+    b->column(b, NULL), b->column(b, NULL);
+    b->column(b, NULL);   // the fifth: left out
+    b->text(b, 0, "in the fourth");
+    // no columns_end: the build's end closes the set
+}
+
+static int test_columns(void) {
+    const char *why = NULL;
+    int n = 0, draws = 0;
+    UiReg r = {.owner = 9, .kind = MKW_UI_PAGE, .variant = MKW_UI_LAYOUT_CONTENT, .build = columns_build, .user = &draws};
+    strcpy(r.id, "cols");
+    CHECK(ui_reg_owner_open(9, "columns"));
+    uint32_t s = ui_reg_set(&r, &why);
+    UiPass *p = ui_pass_new();
+    CHECK(s && p && ui_reg_build(p, s, NULL) == UI_BUILD_OK);
+    const UiItem *it = ui_pass_items(p, &n);
+    static const uint16_t want[] = {UI_ITEM_COLUMN, UI_ITEM_HEADING, UI_ITEM_LIST_BEGIN, UI_ITEM_LIST_ITEM, UI_ITEM_LIST_END,
+                                    UI_ITEM_COLUMN, UI_ITEM_TEXT, UI_ITEM_COLUMN, UI_ITEM_COLUMN, UI_ITEM_TEXT,
+                                    UI_ITEM_COLUMNS_END};
+    CHECK(n == (int)(sizeof want / sizeof want[0]) && ui_pass_dropped(p) == 1);
+    for (int i = 0; i < n; i++) CHECK(it[i].kind == want[i]);
+    CHECK(it[0].w == 1.5f && it[0].h == 120 && it[0].style == MKW_UI_ALIGN_CENTER && it[0].ivalue == MKW_UI_COLUMN_DARK &&
+          it[0].num == 1 && !strcmp(it[1].label, "Infinity"));
+    CHECK(it[5].w == 1 && it[5].h == 0 && it[5].style == MKW_UI_ALIGN_START && it[5].ivalue == 0 && it[5].num == 0);
+    UiCanvasDraw d;
+    CHECK(ui_reg_canvas(p, 0, 200, 100, 1, 0.016f, &d) == 1 && draws == 1);   // the first column's background
+    CHECK(ui_reg_canvas(p, 5, 200, 100, 1, 0.016f, &d) == 0);                  // the second has none
+    ui_pass_free(p);
+    ui_reg_owner_close(9);
+    return 0;
+}
+
 // ---- faults (the platform's real guard)
 #ifdef T_REAL_GUARD
 static int crashes, told;
@@ -1310,7 +1356,7 @@ int main(int argc, char **argv) {
     // As the start screen's process: the crash handler installed (main.c run_launcher), mem_init never called.
     plat_crash_hook(crash_report);
 #endif
-    if (test_registrations() || test_build() || test_textures() || test_extras() || test_canvas()) return 1;
+    if (test_registrations() || test_build() || test_textures() || test_extras() || test_canvas() || test_columns()) return 1;
 #ifdef T_REAL_GUARD
     if (test_faults()) return 1;
 #endif
