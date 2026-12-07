@@ -9,10 +9,10 @@
 #include "vk_rec.h"
 #include "platform/platform.h"
 
-// MKW_REPLAY_CORE (default 1 with 6 physical cores or more and SMT, else 0; "ab" switches it with the A/B blocks): the
-// replay thread alone on the last physical core (one of its logical processors, the sibling left idle) and every other
-// thread off that core. Hookshot measured the replay ~1.7x slower sharing a core with the game's threads; the
-// replay's recording is on the race frame's critical path (frame-carrera). rc-ab1..4
+// MKW_REPLAY_CORE (default 1 with 6 physical cores or more and SMT, else 0, and 0 on Windows with a hybrid CPU; "ab"
+// switches it with the A/B blocks): the replay thread alone on the last physical core (one of its logical processors,
+// the sibling left idle) and every other thread off that core. Hookshot measured the replay ~1.7x slower sharing a
+// core with the game's threads; the replay's recording is on the race frame's critical path (frame-carrera). rc-ab1..4
 // (6 cores with SMT, Radeon 660M, 08/11/2026): race frame -1.17 ms (means), -1.03 (medians) with the scene balanced.
 // wrc1/wrc1i (i5-8400, 6 cores without SMT, GTX 1050 Ti): +4.8 ms, a whole core taken from the game's threads. Fewer
 // cores were not measured. The core is the last of the fastest ones (plat_cpu_fast): the last core alone was an
@@ -31,7 +31,13 @@
 // plat_cpu_cores counted a core less from then on: with 6 cores and SMT, MKW_WB_PAR's default went off (n1-6off, the
 // process held to 12 processors). With the core the replay thread's: +0.01 ms with four players, the replay's own
 // time -0.29 (n1-f1, f1i, f2, f2i), and +0.11 with one (n1-g1, g1i, g2, g2i): on that CPU the placement is worth
-// nothing either way, and no longer costs.
+// nothing either way, and no longer costs. On Windows with a hybrid CPU it is off by default (#1125, a player's runs:
+// i5-13600K, 6 P-cores with SMT and 8 E-cores, Windows 11, RTX 3080, 05-06/12/2026): the replay thread alone on the
+// last P-core gave 13.7 frames over 100 ms a minute, against 0.14-1.24 in four sessions of 0.1.20, whose placement
+// failed and left it free, and 0.16 with MKW_REPLAY_CORE=0 (a 20-minute automatic Grand Prix); with two P-cores taken
+// off the process by an affinity limit, FAST_CORES_MIN sent it to an E-core: 88-93. The long frames bunched at
+// 100-120 and 200-220 ms, one or two stalls of about a foreground thread's quantum on Windows (6 ticks, 94 ms). No
+// other hybrid CPU was measured on Windows.
 // MKW_FAST_CORES (default 1 on Linux with a hybrid CPU and FAST_CORES_MIN fast processors to spare, else 0; "ab"): the
 // frame's threads (the game's, the recording chunks, the recorder, the completion and shadow threads, the render
 // thread) on the fastest cores only (plat_cpu_fast), the replay core aside; background work (pipeline builds,
@@ -108,8 +114,15 @@ void vk_replay_place(void) {
     static uint64_t all, own, fast, first, l3, crest;
     if (mode < 0) {
         int cores = plat_cpu_cores(&all, &first);
-        mode = rt_knob("REPLAY_CORE", cores >= 6 && __builtin_popcountll(all) > cores ? "1" : "0");
         fast = plat_cpu_fast() & all;
+        int smt = cores >= 6 && __builtin_popcountll(all) > cores, win_hybrid = 0;
+#if defined(_WIN32)
+        win_hybrid = smt && fast && fast != all;   // off there by default (#1125, above)
+#endif
+        mode = rt_knob("REPLAY_CORE", smt && !win_hybrid ? "1" : "0");
+        if (win_hybrid && !mode)
+            rt_log("vk: the replay thread on every processor: MKW_REPLAY_CORE is off by default on Windows with a "
+                   "hybrid CPU (#1125; MKW_REPLAY_CORE=1 pins it)");
         if (mode && cores >= 2) {
             uint64_t ff = fast & first, pick = first;
             if (ff && ff != first) {   // a hybrid CPU: its fast cores, if enough are left for the frame's threads

@@ -4,7 +4,8 @@ on model CPUs (cores, L3 groups, fast and slow processors) that print each affin
 - MKW_REPLAY_CORE, on by default with 6 cores or more and SMT: the replay thread alone on one processor of the last
   fastest core and the process off that whole core, its sibling found by core and not by number (AMD numbers siblings
   0 and 16 on Linux). On a hybrid CPU a fast core only with 8 fast processors left besides it, else the last physical
-  core (16/11/2026: the last core alone was an E-core, +4.0 ms a frame; #497).
+  core (16/11/2026: the last core alone was an E-core, +4.0 ms a frame; #497). Off by default on Windows with a hybrid
+  CPU, where alone on a core it stalled the frame (#1125).
 - MKW_FAST_CORES (Linux, a hybrid CPU with 8 fast processors to spare): the frame's threads on the fast cores.
 - MKW_SUBMIT_APART: "vk submit" and "vk present" with the frame's threads, not on the replay's processor (aff2).
 - MKW_REPLAY_L3 (an L3 of 4 cores or more and 4 or more outside it): one recording chunk thread on each core of the
@@ -188,15 +189,26 @@ def test_replay_core_off_by_knob(exe: Path) -> None:
 
 
 def test_hybrid_with_many_fast_cores(exe: Path) -> None:
-    first = run(exe, I7, fast=bits(range(16)))[0]
+    first = run(exe, I7, fast=bits(range(16)), REPLAY_CORE="1")[0]  # the default on Linux, asked for on Windows
     # MKW_FAST_CORES: the rest on the P-cores; off on Windows until measured there
     rest = bits(range(14)) if os.name != "nt" else bits(range(14), range(16, 28))
     assert first == [f"process {rest}", f"replay {bits(14)}"]
 
 
 def test_hybrid_with_few_fast_cores_keeps_them_for_the_game(exe: Path) -> None:
-    first = run(exe, I5, fast=bits(range(4)))[0]  # #497: 2 fast processors would be left, 8 needed
+    first = run(exe, I5, fast=bits(range(4)), REPLAY_CORE="1")[0]  # #497: 2 fast processors would be left, 8 needed
     assert first == [f"process {bits(range(11))}", f"replay {bits(11)}"]
+
+
+def test_hybrid_on_windows_leaves_the_replay_thread_free_by_default(exe: Path) -> None:
+    # #1125: alone on a core of a hybrid CPU under Windows the replay thread stalled the frame; Linux keeps the default
+    placed = run(exe, I7, fast=bits(range(16)))
+    if os.name == "nt":
+        assert placed == [[], [], []]  # nothing placed, as with MKW_REPLAY_CORE=0: the system's choice
+    else:
+        assert placed[0] == [f"process {bits(range(14))}", f"replay {bits(14)}"]
+    few = run(exe, I5, fast=bits(range(4)))[0]  # and not the last E-core either, where #497's rule sends it
+    assert few == ([] if os.name == "nt" else [f"process {bits(range(11))}", f"replay {bits(11)}"])
 
 
 def test_recording_chunks_on_the_replay_l3(exe: Path) -> None:
