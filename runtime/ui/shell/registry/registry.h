@@ -41,7 +41,7 @@ enum {
     UI_ASKS = 8, UI_OWNER_ASKS = 2,                             // questions waiting or shown (MkwUiApi.ask)
     UI_DOCS = 16, UI_OWNER_DOCS = 4, UI_DOC_MAX = 256 * 1024,   // documents, and one's bytes without the NUL
 
-    UI_PASS_ITEMS = 512, UI_PASS_ARENA = 64 * 1024, UI_PASS_EVENTS = 32, UI_PASS_CANVASES = 8,
+    UI_PASS_ITEMS = 512, UI_PASS_ARENA = 64 * 1024, UI_PASS_EVENTS = 32, UI_PASS_CANVASES = 8, UI_PASS_COLUMNS = 4,
     UI_CHOICES = 64, UI_ACTIONS = 4, UI_ANSWERS = 4, UI_FORMAT_ARGS = 16,
     UI_CANVAS_VTX = 32768, UI_CANVAS_IDX = 98304, UI_CANVAS_CMD = 256,
     UI_EVENTS = 64, UI_NOTICES = 8, UI_NAVS = 8,
@@ -80,13 +80,14 @@ typedef struct UiReg {
     uint32_t flags, tone;  // MKW_UI_* flags, MKW_UI_TONE_*
     int32_t order, badge;
     float seconds;         // TOAST: how long, 0 the renderer's default
-    uint32_t present;      // PAGE: MKW_UI_PRESENT_* (how it is opened: in the page's place, or as a drawer)
+    uint32_t present;      // PAGE: MKW_UI_PRESENT_* (how it is opened: in the page's place, as a drawer or a popup)
     uint32_t button;       // HOME_ITEM SHORTCUT: MKW_UI_BUTTON_* (NONE .. X); 0 for every other registration
     uint32_t icon_kind, icon_texture;   // PAGE: the icon of a drawer's header
     char id[UI_ID_MAX];
     char parent[UI_ID_MAX];   // NAV_ITEM: its page's id
     char page[UI_ID_MAX];     // TAB, HOME_ITEM, TOAST, WELCOME: the page of the same owner to open; "" none (a home
-                              // item's and a toast's may be "core:<a page of the runtime's>")
+                              // item's and a toast's may be "core:<a page of the runtime's>"). PAGE: its start entry
+                              // (MkwUiPage.start_entry), the sidebar entry selected when it comes on screen; "" none
     char icon[UI_ID_MAX];     // icon_kind NAMED: the icon's name; AVATAR: the person's name (cut at 63 bytes)
     char title[UI_TITLE_MAX]; // NAV_ITEM: its label
     char text[UI_TEXT_MAX];   // HOME_ITEM: subtitle; TOAST: text; PAGE: a drawer's subtitle (the header's right)
@@ -142,6 +143,10 @@ enum {   // UiItem.kind
     UI_ITEM_ASK,           // id, label (title), value (text), names[n_names] the answers, style: MKW_UI_BUTTON_* of the
                            // first; the answer is an UI_EV_ACTIVATE with ivalue the answer's index, -1 dismissed
     UI_ITEM_DOCUMENT,      // id: the document's (ui_reg_doc_rev / ui_reg_doc_copy with the pass's owner)
+    UI_ITEM_COLUMN,        // the next column: w its weight (> 0), h its inset, style: MKW_UI_ALIGN_*, ivalue:
+                           // MKW_UI_COLUMN_*, num 1 with a background (ui_reg_canvas with this item's index draws it)
+    UI_ITEM_COLUMNS_END,   // the whole width again (a build that ends with columns open has one as its last item)
+    UI_ITEM_HEADING,       // label
 };
 enum { UI_ITEMF_DISABLED = 1, UI_ITEMF_IN_LIST = 2, UI_ITEMF_BUSY = 4 };
 
@@ -185,7 +190,8 @@ enum {
 void ui_reg_event(uint32_t serial, const char *item_id, uint32_t type, int32_t ivalue, double num, const char *text);
 void ui_reg_events_drop(uint32_t serial);   // the content left the screen: what was not built for is forgotten
 
-// A canvas's frame: runs the draw callback of p's item (a UI_ITEM_CANVAS of the last build of p) for a box of
+// A canvas's frame: runs the draw callback of p's item (a UI_ITEM_CANVAS of the last build of p, or the background of
+// a UI_ITEM_COLUMN) for a box of
 // width x height pixels and gives what it drew, checked: every index inside its list's vertices, every command inside
 // its list, clips cut to the box. Coordinates are the box's (the renderer adds its place and scissors to it); texture
 // handles are the plugin's and still the renderer's to resolve. out is p's until its next canvas or build.
@@ -240,6 +246,18 @@ char *ui_reg_doc_copy(uint32_t owner, const char *id, uint32_t *rev);
 // host routes or ignores). 1 when one was waiting.
 int ui_reg_nav_request(uint32_t owner, const char *page_id);
 int ui_reg_nav_take(uint32_t *owner, char id[UI_ID_MAX]);
+// The popup (MkwUiApi.popup): one at a time of any owner, kept as a state until a host closes it, so a host that
+// does not draw now (the in-game overlay while closed, opening or closing) shows it when it does.
+// A host that shows popups says so (the start screen at its start, the in-game overlay while it is the native one);
+// until then, and with 0, a request is refused.
+void ui_reg_popup_host(int on);
+// page_id: owner's page to show, which takes the place of any popup wanted before (serial new); NULL: owner's popup
+// goes (no other owner's). 1 done, 0 with *why (may be NULL) an English reason for the log.
+int ui_reg_popup_request(uint32_t owner, const char *page_id, const char **why);
+// The popup wanted now; serial differs for each request, so a host tells a new one from the one it shows. 1 when one is.
+int ui_reg_popup_get(uint32_t *owner, char id[UI_ID_MAX], uint32_t *serial);
+// The host closed the popup of serial (Back, its page went): it is no longer wanted. Nothing when a newer one is.
+void ui_reg_popup_done(uint32_t serial);
 enum { UI_NOTICE_FAULT = 1, UI_NOTICE_DECLINED };
 typedef struct UiNotice {
     uint32_t owner, kind;      // FAULT: a callback faulted; DECLINED: mkw_ui_init said no or faulted

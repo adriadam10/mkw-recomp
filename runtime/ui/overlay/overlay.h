@@ -24,6 +24,10 @@ union SDL_Event;
 // going back to its place after a close, the text entry's sheet sliding away, and once at the start so that its fonts
 // are made before a race).
 int overlay_wanted(void);
+// menu_overlay_frame, with the menu closed: 1 when a mod's popup (mkw_ui.h MkwUiApi.popup) is wanted and the native
+// overlay can show it now; the caller opens the menu for it (past a plugin that holds the menu: the popup is the
+// runtime's), and the overlay goes again when the popup closes. Not while the game's text entry is up.
+int overlay_popup_opens(void);
 // menu_overlay_frame, every frame before the fonts: 1 when the player chose the other interface in Settings
 // (shell.h shell_switch_wanted) and the menu changes to it now; the caller makes the fonts again (the native one's
 // are in the same atlas) and opens the menu afresh. Not while the game's text entry is up.

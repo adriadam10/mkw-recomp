@@ -710,21 +710,26 @@ void Ui::HintRow(const std::vector<Hint> &hints, float x1, float cy, float k) {
 Rect Ui::BeginDrawer(const DrawerSpec &d) {
     const Palette &p = theme.pal;
     const float bottom = d.bottom < 0 ? H() : d.bottom, header = theme.m.header, w = std::min(d.width, W());
-    const Rect body{W() - w, 0, W(), bottom};
+    const bool popup = d.height > 0;
+    Rect body{W() - w, 0, W(), bottom};
+    if (popup) { // centred, with the stage's margin kept around it
+        const float h = std::min(d.height, bottom - 2 * theme.m.margin);
+        body = Rect{(W() - w) / 2, (bottom - h) / 2, (W() + w) / 2, (bottom + h) / 2};
+    }
     RectFill(0, 0, W(), bottom, p.dim);
     BeginLayer(d.id, body, true);
-    RectFill(body.x0, body.y0, body.x1, body.y1, p.background, theme.m.radius_sheet, 1, ImDrawFlags_RoundCornersLeft);
-    const float icon_x = body.x0 + 52, title_x = icon_x + 48 + 18;
-    if (d.art.Set()) DrawArt(d.art, icon_x, (header - 48) / 2 + 5, 48);
-    else Icon(d.icon, icon_x, (header - 48) / 2 + 5, 48, p.text, 1.8f);
+    RectFill(body.x0, body.y0, body.x1, body.y1, p.background, theme.m.radius_sheet, 1, popup ? ImDrawFlags_RoundCornersAll : ImDrawFlags_RoundCornersLeft);
+    const float top = body.y0, icon_x = body.x0 + 52, title_x = icon_x + 48 + 18;
+    if (d.art.Set()) DrawArt(d.art, icon_x, top + (header - 48) / 2 + 5, 48);
+    else Icon(d.icon, icon_x, top + (header - 48) / 2 + 5, 48, p.text, 1.8f);
     float title_w = w - 52 - 48 - 18 - 60;
     if (!d.subtitle.empty()) { // muted, at the right; the title gives way to it, down to half the room
         const float em = theme.type.body, sw = std::min(TextWidth(Weight::Regular, em, d.subtitle), title_w / 2);
-        TextFit(Weight::Regular, em, body.x1 - 60 - sw, (header - em * kLine) / 2 + 5, p.text_muted, d.subtitle, sw);
+        TextFit(Weight::Regular, em, body.x1 - 60 - sw, top + (header - em * kLine) / 2 + 5, p.text_muted, d.subtitle, sw);
         title_w -= sw + 24;
     }
-    TextFit(Weight::Regular, theme.type.title, title_x, (header - theme.type.title * kLine) / 2 + 5, p.text, d.title, title_w);
-    RectFill(body.x0 + 44, header - theme.m.rule, body.x1 - 44, header, p.rule);
+    TextFit(Weight::Regular, theme.type.title, title_x, top + (header - theme.type.title * kLine) / 2 + 5, p.text, d.title, title_w);
+    RectFill(body.x0 + 44, top + header - theme.m.rule, body.x1 - 44, top + header, p.rule);
     return body;
 }
 

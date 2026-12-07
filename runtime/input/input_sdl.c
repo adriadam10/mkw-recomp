@@ -139,6 +139,17 @@ static void cursor_apply(void) {
     plat_xchg32(&mouse_dy, 0);
     rem_x = rem_y = 0;
     plat_xchg32(&captured, want);
+    // A release with the mouse untouched (the menu opened from the pad, or by a mod) left the overlay off the screen of
+    // a borderless fullscreen window: the monitor kept the game's last frame while every present had the overlay in
+    // it, until the mouse moved or the window was activated again (Windows 11, SDL 3.4, 06/12/2026; no focus change
+    // and no swapchain event in the log). Windows applies the cursor SDL now shows at the next mouse message only;
+    // moving the mouse by nothing here is that message. With it the overlay showed at once. Only in a window with the
+    // focus: a release because another window took it must not bring the pointer back here.
+    if (!want && focused) {
+        float x = 0, y = 0;
+        SDL_GetMouseState(&x, &y);
+        SDL_WarpMouseInWindow(win, x, y);
+    }
 }
 
 // Any thread: the window thread applies the change at its next event.

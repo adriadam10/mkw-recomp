@@ -200,8 +200,8 @@ struct Hint {
     std::string id = {};     // with Pad::Count: what HintPressed answers to
 };
 
-// A drawer: a sheet from the right over the dimmed page, its header (icon, title, a muted text at the right) over a
-// rule. BeginDrawer opens its layer (a click beside it answers LayerDismissed(id)); the caller draws the content
+// A drawer: a sheet from the right over the dimmed page (or, with height, a popup: a card centred on it), its header
+// (icon, title, a muted text at the right) over a rule. BeginDrawer opens its layer (a click beside it answers LayerDismissed(id)); the caller draws the content
 // under the header, then EndDrawer.
 struct DrawerSpec {
     std::string id;           // the layer's
@@ -210,6 +210,9 @@ struct DrawerSpec {
     std::string subtitle = {};
     float width = 1020;
     float bottom = -1;        // the sheet's bottom and the dim's (above the hint bar); below 0: the stage's
+    // above 0: a popup instead of a drawer, a card this high (at most the stage's less a margin) centred on the stage
+    // with every corner rounded; the header and the rest as a drawer's
+    float height = 0;
 };
 
 struct ScrollSpec {

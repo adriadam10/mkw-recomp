@@ -104,7 +104,8 @@ void View::Start(const char *first_page, uint64_t now_ms) {
     // home)
     const Route route = first_page && *first_page ? ParseRoute(first_page) : Route();
     UiReg reg;
-    if (route.kind == Route::Mod && FindModPage(route.mod, route.arg, &reg) && reg.present == MKW_UI_PRESENT_DRAWER) OpenDrawer(route.id);
+    if (route.kind == Route::Mod && FindModPage(route.mod, route.arg, &reg) && reg.present != MKW_UI_PRESENT_PAGE)
+        OpenDrawer(route.id, reg.present == MKW_UI_PRESENT_POPUP);
     else if (route.kind != Route::None && route.kind != Route::Home && stack_.Push(first_page, now_ms)) stack_.Settle();
 }
 
@@ -131,6 +132,7 @@ void View::FromRegistry(kit::Ui &ui) {
         if (!id[0]) Back();
         else OpenOf(owner, id);
     }
+    PopupFromRegistry();
     // shell_feed.h: the in-game overlay shows them the same way
     ui.toast_image = services_.texture;
     toasts_.Feed(ui, "launcher");
@@ -195,11 +197,11 @@ void View::OpenNow(kit::Ui &ui, const std::string &id) {
         rt_log("launcher: mod %s has no page \"%s\" (the mod is off, or registered none): not opened", route.mod.c_str(), route.arg.c_str());
         return;
     }
-    if (route.kind == Route::Mod && reg.present == MKW_UI_PRESENT_DRAWER) { // over whatever is on top, not on the stack
-        OpenDrawer(route.id);
+    if (route.kind == Route::Mod && reg.present != MKW_UI_PRESENT_PAGE) { // over whatever is on top, not on the stack
+        OpenDrawer(route.id, reg.present == MKW_UI_PRESENT_POPUP);
         return;
     }
-    CloseDrawer(); // a page opened from a drawer: the drawer goes first
+    CloseDrawer(); // a page opened from a drawer or a popup: that goes first
     if (route.kind == Route::Home) { // back to the bottom, whatever is open
         while (stack_.Depth() > 1) BackNow(ui);
         return;
@@ -213,10 +215,14 @@ void View::OpenNow(kit::Ui &ui, const std::string &id) {
     ui.Restore(kit::FocusMemo()); // the new page starts on its default stop
 }
 
-void View::OpenDrawer(const std::string &id) {
-    if (drawer_ == id) return;
+void View::OpenDrawer(const std::string &id, bool popup, uint32_t popup_serial) {
+    if (drawer_ == id && popup_ == popup) { // shown already: now for this request too
+        if (popup_serial) popup_serial_ = popup_serial;
+        return;
+    }
     CloseDrawer(); // one at a time: the new one takes its place
     drawer_ = id;
+    popup_ = popup, popup_serial_ = popup_serial;
     drawer_page_.reset(new ModPage());
     drawer_entered_ = true; // (its layer is new: the kit starts its focus on its first stop, and keeps the page's under it)
 }
@@ -225,15 +231,34 @@ void View::CloseDrawer() {
     if (drawer_page_) drawer_page_->Leave();
     drawer_page_.reset();
     drawer_.clear();
+    if (popup_serial_) ui_reg_popup_done(popup_serial_); // closed here (Back, its page went): no longer wanted
+    popup_ = false, popup_serial_ = 0;
 }
 
-// The drawer over the page on top, the whole stage high. False: its page is gone, faulted or has nothing to show.
+void View::PopupFromRegistry() {
+    uint32_t owner = 0, serial = 0;
+    char id[UI_ID_MAX];
+    if (!ui_reg_popup_get(&owner, id, &serial)) {
+        if (popup_serial_) popup_serial_ = 0, CloseDrawer(); // popup(ctx, NULL), or its mod closed
+        return;
+    }
+    if (serial == popup_serial_) return;
+    const std::string mod = OwnerName(owner);
+    if (mod.empty()) {
+        ui_reg_popup_done(serial);
+        return;
+    }
+    OpenDrawer("mod:" + mod + "/" + id, true, serial);
+}
+
+// The drawer or the popup over the page on top. False: its page is gone, faulted or has nothing to show.
 bool View::DrawDrawer(kit::Ui &ui) {
     const Route route = ParseRoute(drawer_);
     UiReg reg;
     if (!drawer_page_ || !FindModPage(route.mod, route.arg, &reg) || (reg.flags & MKW_UI_HIDDEN)) return false;
     const bool entered = drawer_entered_;
     drawer_entered_ = false;
+    if (popup_) return DrawModPopup(ui, *drawer_page_, reg, DrawerLayer(), route.mod, entered, services_.texture);
     return DrawModDrawer(ui, *drawer_page_, reg, DrawerLayer(), route.mod, entered, services_.texture);
 }
 

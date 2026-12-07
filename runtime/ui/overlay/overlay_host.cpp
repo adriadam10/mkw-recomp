@@ -76,6 +76,7 @@ struct Host {
     std::unique_ptr<shell::InputMap> input; // under input_lock
     uint32_t pad_held = 0;                // the controller's buttons at the last frame
     bool open_seen = false;               // the menu's state at the last frame
+    bool popup_opens = false;             // overlay_popup_opens opened the menu: its next Frame is for the popup
     bool showing = false;                 // the view drew something then
     size_t cards = 0;                     // toasts on screen then
     shell::ToastFeed feed;                // the registry's toasts as the toasts' cards
@@ -88,7 +89,10 @@ struct Host {
 
 bool Native() {
     int n = H.native.load(std::memory_order_relaxed);
-    if (n < 0) H.native.store(n = shell_native() ? 1 : 0);
+    if (n < 0) {
+        H.native.store(n = shell_native() ? 1 : 0);
+        ui_reg_popup_host(n); // the classic menu shows no mod's page: MkwUiApi.popup is refused with it
+    }
     return n == 1;
 }
 
@@ -247,6 +251,7 @@ int overlay_switch(void) {
     const int running = Native() ? 1 : 0;
     if (!shell_switch_wanted(running)) return 0;
     H.native.store(!running);
+    ui_reg_popup_host(!running);
     if (running) { // to the classic menu: the kit's fonts leave the atlas when the fonts are made again
         if (H.ui) H.ui->SetFonts(nullptr);
         if (H.toasts) H.toasts->SetFonts(nullptr);
@@ -296,6 +301,18 @@ void overlay_fonts(float scale) {
 }
 
 void overlay_fonts_uploaded(void) { shell::ReleaseFontFiles(&H.keep); }
+
+int overlay_popup_opens(void) {
+    if (!Native() || !H.fonts || text_entry_up() || H.entry_showing) return 0; // (the game's keyboard is modal)
+    // the menu was closed since the view's last frame (F1 over a popup): the view sees that first and lets the popup
+    // go, else it would come straight back
+    if (H.open_seen) return 0;
+    uint32_t owner = 0, serial = 0;
+    char id[UI_ID_MAX];
+    if (!ui_reg_popup_get(&owner, id, &serial)) return 0;
+    H.popup_opens = true;
+    return 1;
+}
 
 int overlay_frame(const MenuTarget *t, int open_now) {
     if (!Native() || !H.fonts) return 0;
@@ -370,6 +387,8 @@ int overlay_frame(const MenuTarget *t, int open_now) {
                                      static_cast<float>(t->picture[1] + t->picture[3]) / s};
         else pic.on_stage = kit::Rect{0, 0, w / s, h / s};
         H.ui->BeginFrame(dl, w, h, in);
+        if (opened && H.popup_opens) H.view->OpenedForPopup();
+        if (opened) H.popup_opens = false;
         const int colours = PushWidgetColours(H.ui->theme.pal);
         showing = H.view->Frame(*H.ui, pic, open);
         if (open) H.questions.Frame(*H.ui, plat_clipboard_set); // a mod's question (MkwUiApi.ask), over the page

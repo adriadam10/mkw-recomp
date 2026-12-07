@@ -16,7 +16,9 @@ Page ids (`pages/common/pages.h` `ShellCtx.open`): `home`, `settings[/<tab>]`, `
 `plugin/mkw_ui.h` (Mods > a mod > Options opens `mod:<folder>/options`). The home is always the bottom of the stack:
 opening `home` goes back to it. A mod's page that says `MKW_UI_PRESENT_DRAWER` (`mkw_ui.h`) is not put on the stack:
 it opens as the drawer from the right over the page on top, which stays drawn, dimmed and without input, until Back
-(or a click beside it, or `MkwUiApi.open(NULL)`) closes it; a page opened while it is up closes it first.
+(or a click beside it, or `MkwUiApi.open(NULL)`) closes it; a page opened while it is up closes it first. A page that
+says `MKW_UI_PRESENT_POPUP`, or that a mod shows with `MkwUiApi.popup`, takes the same place as a card centred on the
+stage.
 
 | Folder | What it holds |
 |---|---|

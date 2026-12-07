@@ -166,7 +166,16 @@ enum {
 //           scrolling column; a SIDEBAR_CONTENT page shows no sidebar there, only its own build and then its first
 //           entry that is not HIDDEN. The page is read again from the registry each frame, so registering it again
 //           changes its header at once (a subtitle's count).
-enum { MKW_UI_PRESENT_PAGE = 0, MKW_UI_PRESENT_DRAWER = 1 };
+//   POPUP   (added within version 1, later: only with MKW_UI_HAS(ui, MkwUiApi, popup); a runtime from before it
+//           refuses the page) a card centred over whatever is on screen (the home, a page, a drawer; in the game the
+//           overlay or the game itself), dimmed behind it: a header as DRAWER's (icon, title, subtitle), the content
+//           scrolling under it in a column about 720 units wide, as tall as the content up to 85 % of the picture,
+//           and the card's own hints (Back, OK). It has the focus and every input while open. Back (B, Esc, a click
+//           outside the card) or MkwUiApi.popup(ctx, NULL) closes it and gives the focus back where it was. One popup
+//           at a time (of any mod): a second takes its place. A PAGE opened from it ("core:settings") closes it
+//           first; a DRAWER opened from it closes it too. A SIDEBAR_CONTENT page shows no sidebar there, as in a
+//           drawer: its own build, then its start_entry (or its first entry that is not HIDDEN).
+enum { MKW_UI_PRESENT_PAGE = 0, MKW_UI_PRESENT_DRAWER = 1, MKW_UI_PRESENT_POPUP = 2 };
 
 // A page: the mod's Options page (the runtime opens the plugin's page with the id "options" from Mods > the mod >
 // Options), a tab's content, or a page another one opens (MkwUiApi.open). An id must not start with "core:".
@@ -186,6 +195,11 @@ typedef struct MkwUiPage {
     MkwUiIcon icon;             // DRAWER: the icon before the title in its header (NONE: the runtime's own)
     const char *subtitle, *subtitle_key;   // DRAWER: the muted text at the header's right ("5 of 8 saved"), at most
                                            // 255 bytes; subtitle_key as title_key, for subtitle. NULL: none
+    // ---- added within version 1, later (read when size reaches it; a smaller struct starts on the first entry).
+    // Came with MkwUiApi.popup: a runtime with that entry reads this field, one without it ignores the field and
+    // still takes the page.
+    const char *start_entry;    // SIDEBAR_CONTENT: the id of the entry selected when the page comes on screen
+                                // (also in a drawer or a popup); NULL, unknown or HIDDEN: the first not HIDDEN
 } MkwUiPage;
 
 // An entry of a SIDEBAR_CONTENT page's sidebar, with the content shown while it is selected. The page must be
@@ -360,6 +374,21 @@ typedef struct MkwUiListItem {
     uint32_t pad;
 } MkwUiListItem;
 
+// A column of MkwUiBuilder.column: its share of the width, how its descriptors line up, and what is drawn under it.
+enum { MKW_UI_ALIGN_START = 0, MKW_UI_ALIGN_CENTER = 1 };   // MkwUiColumn.align
+// MkwUiColumn.flags. DARK: its background is dark, so its descriptors take the dark theme's colours (texts,
+// headings, rows, outlines), whatever the player's theme; the accent and the primary buttons stay as they are.
+enum { MKW_UI_COLUMN_DARK = 1 };
+typedef struct MkwUiColumn {
+    uint32_t size;              // sizeof(MkwUiColumn) of the plugin
+    float weight;               // its share of the width, against the other columns' (0: 1)
+    uint32_t align;             // MKW_UI_ALIGN_*: of its texts, headings, buttons, images and canvases
+    float inset;                // room between the column's box and its descriptors, in units (0 to 120)
+    MkwUiDrawFn background;     // may be NULL: a canvas under the column, over its whole box (as tall as the tallest
+    void *user;                 // column), drawn with user; a background counts as one of the build's canvases
+    uint32_t flags;             // MKW_UI_COLUMN_*
+} MkwUiColumn;
+
 // ---- the builder: what build gets. Valid during that call only, on its thread; every entry takes b back. The calls
 // are the page top to bottom. An id names a descriptor for the player's input: unique within one build (list items
 // too), stable between builds. A row function returns 1 in the build after the player changed its row and has then
@@ -448,6 +477,18 @@ typedef struct MkwUiBuilder {
     //     b->text(b, MKW_UI_TONE_DIM, b->trf(b, "ghosts.saved", "{n} saved", names, values, 1));
     const char *(*trf)(const struct MkwUiBuilder *b, const char *key, const char *fallback, const char *const *names,
                        const char *const *values, int n);
+
+    // ---- added within version 1, later (MKW_UI_HAS(b, MkwUiBuilder, column); columns_end and heading with it)
+    // Columns side by side: each column call starts the next one (c NULL: MkwUiColumn's defaults), the descriptors
+    // after it go into it, until the next column, columns_end or the build's end. At most 4: a fifth is left out and
+    // what follows it stays in the fourth. A column inside a list ends the list. Where the page's content is
+    // narrower than 900 units (a drawer, a narrow window) the columns are one under another, each the whole width.
+    // A popup (MkwUiApi.popup) whose page has columns is wider: 1280 units, as the stage allows.
+    void (*column)(const struct MkwUiBuilder *b, const MkwUiColumn *c);
+    void (*columns_end)(const struct MkwUiBuilder *b);   // the whole width again; nothing without columns
+    // A heading line, larger than section's (a title's size, no rule under it), wrapped; centred in a column whose
+    // align is MKW_UI_ALIGN_CENTER.
+    void (*heading)(const struct MkwUiBuilder *b, const char *text);
 } MkwUiBuilder;
 
 // ---- the table. Every entry takes ctx back: the plugin it is, so the runtime needs no table per plugin.
@@ -554,6 +595,20 @@ typedef struct MkwUiApi {
     // wants. Returns the bytes written without the NUL; 0 and "" when there is neither a text nor a fallback.
     size_t (*format)(void *ctx, const char *key, const char *fallback, const char *const *names,
                      const char *const *values, int n, char *out, size_t cap);
+
+    // ---- added within version 1, later (MKW_UI_HAS(ui, MkwUiApi, popup); MkwUiPage.start_entry came with it)
+    // Shows page_id, a page of the plugin's whatever its present says, as a popup (MKW_UI_PRESENT_POPUP's look) over
+    // whatever is on screen. In the start screen: over the home or the page shown. In the game: while the overlay
+    // is open, over it; while the game has the screen, the runtime brings its overlay up for the popup alone (the
+    // game waits as with the menu, also while another plugin holds the menu with menu_redirect) and takes it down
+    // when the popup closes, so the player is back in the game. A call made while the overlay is opening or closing
+    // is kept, not dropped. page_id NULL: closes this plugin's popup (nothing when none is shown). Any thread.
+    // It returns at once and the popup shows at a later frame: never wait for the player's answer in a hook of the
+    // game's (the overlay is drawn and reads its input on the game's own present, which would never come); return,
+    // and act on the answer in the entries' activate.
+    // 1: shown or closed; 0: refused (no such page of the plugin's, its UI is closed or faulted, or in the game the
+    // runtime's classic menu is in use, which shows no mod's page), logged.
+    int (*popup)(void *ctx, const char *page_id);
 } MkwUiApi;
 
 // The export, optional: MKW_PLUGIN_EXPORT int mkw_ui_init(const MkwUiApi *ui, uint32_t ui_version, const char **message).

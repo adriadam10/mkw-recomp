@@ -20,7 +20,10 @@ screen's page, [ui/pages](../pages/README.md) `pages::settings`, with "after res
 start, and the mods' own tabs of the classic menu), **Mods** (what is installed, read only; a mod's Options page opens
 over the list). A mod's tab and pages are drawn by the start screen's renderer of descriptors
 ([ui/shell](../shell/README.md) `shell_modpage`); one that says `MKW_UI_PRESENT_DRAWER` opens as the start screen's
-drawer over the tab (or the page over it), which gets no button while it is up, and Back closes it. The mods' toasts
+drawer over the tab (or the page over it), which gets no button while it is up, and Back closes it; one that says
+`MKW_UI_PRESENT_POPUP`, or that a mod shows with `MkwUiApi.popup`, opens the same way as a card centred on the stage.
+A popup asked while the game has the screen brings the overlay up for it alone (`overlay_popup_opens`, past a plugin
+that holds the menu), and closing that popup takes the overlay down again. The mods' toasts
 are drawn at the top right whether the overlay is
 open or not; one that can be pressed (`mkw_ui.h` `MkwUiToast`) is pressed while the overlay is open (a click on its
 card, or the button it names), since the input is the game's while it is closed. A mod's question (`MkwUiApi.ask`)
