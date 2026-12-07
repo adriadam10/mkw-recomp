@@ -68,7 +68,7 @@ int main(int argc, char **argv) {
         }
         for (size_t i = 0; i < count; i++) {
             uint8_t *data = nup_read(n, &e[i]);
-            if (!data) { printf("cannot read %s\n", e[i].name); return 1; }
+            if (!data) { printf("cannot read %s: %s\n", e[i].name, nup_error()); return 1; }
             printf("%s\t%s\t%.*s\n", part == NUP_EXEFS ? "exefs" : "romfs", e[i].name, (int)e[i].size, (char *)data);
             free(data);
         }

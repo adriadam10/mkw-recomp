@@ -46,6 +46,8 @@ size_t pack_entries(Pack *p, int part, const PackEntry **out) {
 
 PlatFile *pack_file(Pack *p) { return p->nup ? nup_file(p->nup) : NULL; }
 
+const char *pack_read_error(Pack *p) { return p->nup ? nup_error() : "read error"; }
+
 uint8_t *pack_read_whole(Pack *p, const PackEntry *e) {
     if (e->kind == PACK_WHOLE) return nup_read(p->nup, e);
     uint8_t *dst = malloc(e->size ? e->size : 1);

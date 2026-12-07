@@ -34,6 +34,9 @@ size_t pack_entries(Pack *p, int part, const PackEntry **out);
 PlatFile *pack_file(Pack *p);       // the package, shared, for PACK_RAW rows; positional reads only
 // A whole file, decompressed when stored compressed; malloc'd (free() it), NULL on a read or format error.
 uint8_t *pack_read_whole(Pack *p, const PackEntry *e);
+// Why this thread's last pack_read_whole returned NULL: PACK_NO_MEMORY, "read error" or "damaged data".
+const char *pack_read_error(Pack *p);
+#define PACK_NO_MEMORY "out of memory"
 // len bytes at off of a PACK_RAW or PACK_READ file into buf; 0 on a read or format error. Thread-safe.
 int pack_read_at(Pack *p, const PackEntry *e, uint64_t off, void *buf, uint64_t len);
 

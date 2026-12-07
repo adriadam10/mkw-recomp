@@ -23,19 +23,28 @@ from nupkit import layered_nup  # noqa: E402
 
 MKW = 0x0400C3F00006E000
 STUB_HOST = "#pragma once\nvoid rt_log(const char *fmt, ...);\n"
-# nup.c's decompression path, never reached here (no zstd frames): enough to compile it
+# nup.c's decompression path never decompresses here: a zstd file fails as a context zstd could not allocate (no
+# STUB_DCTX in the environment) or as a frame zstd refuses with STUB_ZSTD_ERR's code (64: memory_allocation)
 STUB_ZSTD = """#pragma once
 #include <stddef.h>
+#include <stdlib.h>
 typedef struct ZSTD_DCtx_s ZSTD_DCtx;
 typedef struct { const void *src; size_t size, pos; } ZSTD_inBuffer;
 typedef struct { void *dst; size_t size, pos; } ZSTD_outBuffer;
 enum { ZSTD_d_windowLogMax = 100 };
-static inline ZSTD_DCtx *ZSTD_createDCtx(void) { return NULL; }
-static inline size_t ZSTD_freeDCtx(ZSTD_DCtx *z) { (void)z; return 0; }
+static inline ZSTD_DCtx *ZSTD_createDCtx(void) { return getenv("STUB_DCTX") ? (ZSTD_DCtx *)malloc(1) : NULL; }
+static inline size_t ZSTD_freeDCtx(ZSTD_DCtx *z) { free(z); return 0; }
 static inline size_t ZSTD_DCtx_setParameter(ZSTD_DCtx *z, int p, int v) { (void)z; (void)p; (void)v; return 0; }
-static inline unsigned ZSTD_isError(size_t r) { (void)r; return 1; }
+static inline unsigned ZSTD_isError(size_t r) { return r == (size_t)-1; }
 static inline size_t ZSTD_decompressStream(ZSTD_DCtx *z, ZSTD_outBuffer *o, ZSTD_inBuffer *i) {
     (void)z; (void)o; (void)i; return (size_t)-1;
+}
+"""
+STUB_ZSTD_ERRORS = """#pragma once
+#include <stdlib.h>
+typedef enum { ZSTD_error_no_error = 0, ZSTD_error_corruption_detected = 20, ZSTD_error_memory_allocation = 64 } ZSTD_ErrorCode;
+static inline ZSTD_ErrorCode ZSTD_getErrorCode(size_t r) {
+    (void)r; return getenv("STUB_ZSTD_ERR") ? (ZSTD_ErrorCode)atoi(getenv("STUB_ZSTD_ERR")) : ZSTD_error_corruption_detected;
 }
 """
 
@@ -51,6 +60,7 @@ def t_nup(tmp_path_factory: pytest.TempPathFactory) -> Path:
     out = tmp_path_factory.mktemp("t_nup")
     (out / "host.h").write_text(STUB_HOST)
     (out / "zstd.h").write_text(STUB_ZSTD)
+    (out / "zstd_errors.h").write_text(STUB_ZSTD_ERRORS)
     exe = out / ("t_nup.exe" if os.name == "nt" else "t_nup")
     # clang on Windows targets MSVC by default, whose CRT marks fopen and strdup deprecated; the runtime builds with
     # llvm-mingw, where they are not, so -Werror would fail on the CRT's notice, not on the code
@@ -95,3 +105,20 @@ def test_runtime_layers_titles_as_the_setup(t_nup: Path, tmp_path: Path, titles:
     assert got == expected(pkg)
     if len(titles) > 1:
         assert "romfs\ta.bin\ta180" in got and "romfs\tSub/b\tb100" in got and "romfs\tgone\tonly in 1.0.0" in got
+
+
+@pytest.mark.parametrize(
+    ("env", "why"),
+    [
+        ({}, "out of memory"),  # no decompression context: the system's memory, not the copy
+        ({"STUB_DCTX": "1", "STUB_ZSTD_ERR": "64"}, "out of memory"),  # zstd's own window allocation (#965)
+        ({"STUB_DCTX": "1"}, "damaged data"),  # a frame zstd refuses
+    ],
+    ids=["no-context", "zstd-allocation", "corrupt"],
+)
+def test_a_file_that_does_not_read_says_why(t_nup: Path, tmp_path: Path, env: dict, why: str) -> None:
+    pkg = tmp_path / "g.nup"
+    layered_nup(pkg, [(MKW, 0, {"exefs/main": b"NSO0", "romfs/Sound/z:a.bwav": b"sound"})])
+    p = subprocess.run([str(t_nup), str(pkg)], capture_output=True, text=True, env={**os.environ, **env})
+    assert p.returncode == 1
+    assert p.stdout.splitlines()[-1] == f"cannot read Sound/a.bwav: {why}"

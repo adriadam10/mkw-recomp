@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include <zstd.h>
+#include <zstd_errors.h>
 
 #include "host.h"
 #include "nup.h"
@@ -261,11 +262,18 @@ size_t nup_entries(Nup *n, int part, const PackEntry **out) {
 
 PlatFile *nup_file(Nup *n) { return n->f; }
 
+// #965: a package read with the system's memory full (commit 31466 of 31605 MiB) said "does not decompress", which
+// reads as a damaged copy (the bot sent the player to dump it again): zstd could not allocate its window.
+static _Thread_local const char *read_why;
+const char *nup_error(void) { return read_why ? read_why : "damaged data"; }
+
 uint8_t *nup_read(Nup *n, const PackEntry *e) {
     uint8_t *dst = malloc(e->size ? e->size : 1);
+    read_why = "out of memory";
     if (!dst) return NULL;
     if (e->kind == PACK_RAW) {
         if (read_all(n->f, dst, e->size, e->offset)) return dst;
+        read_why = "read error";
         free(dst);
         return NULL;
     }
@@ -274,21 +282,24 @@ uint8_t *nup_read(Nup *n, const PackEntry *e) {
     ZSTD_DCtx *z = ZSTD_createDCtx();
     uint8_t *src = malloc(CHUNK);
     int ok = z && src && !ZSTD_isError(ZSTD_DCtx_setParameter(z, ZSTD_d_windowLogMax, 31));
+    read_why = ok ? "damaged data" : "out of memory";
     ZSTD_outBuffer o = {dst, e->size, 0};
     size_t r = 1;
     for (uint64_t done = 0; ok && done < e->stored;) {
         uint32_t want = e->stored - done > CHUNK ? CHUNK : (uint32_t)(e->stored - done);
         ok = read_all(n->f, src, want, e->offset + done);
+        if (!ok) read_why = "read error";
         ZSTD_inBuffer in = {src, want, 0};
         while (ok && r && in.pos < in.size) {
             r = ZSTD_decompressStream(z, &o, &in);
             ok = !ZSTD_isError(r) && (o.pos < o.size || r == 0 || in.pos == in.size);
+            if (ZSTD_isError(r) && ZSTD_getErrorCode(r) == ZSTD_error_memory_allocation) read_why = "out of memory";
         }
         done += want;
         if (ok && r == 0 && (in.pos < in.size || done < e->stored)) ok = 0;   // bytes after the frame
     }
     ok = ok && r == 0 && o.pos == e->size;
-    if (!ok) rt_log("NUP %s: cannot decompress %s", n->path, e->name);
+    if (!ok) rt_log("NUP %s: cannot decompress %s (%s)", n->path, e->name, read_why);
     ZSTD_freeDCtx(z);
     free(src);
     if (ok) return dst;

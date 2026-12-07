@@ -557,7 +557,10 @@ static PlatFile *row_open(uint64_t i, uint64_t *base, uint8_t **mem) {
         if (e->kind == PACK_READ) return NULL;
         double t0 = now_s();
         *mem = pack_read_whole(package, e);
-        if (!*mem) rt_fatal("RomFS: %s in %s does not decompress", e->name, loose_root);
+        if (!*mem && !strcmp(pack_read_error(package), PACK_NO_MEMORY))   // the system's memory, not the copy (#965)
+            rt_fatal("RomFS: %s in %s cannot be read: out of memory (close other programs, or see the log's memory "
+                     "lines)", e->name, loose_root);
+        if (!*mem) rt_fatal("RomFS: %s in %s does not decompress (%s)", e->name, loose_root, pack_read_error(package));
         double ms = (now_s() - t0) * 1e3;
         if (ms >= 20)   // the game's open waits for it (on the thread that opens; #167 review)
             rt_log("RomFS: %s (%.1f MB) decompressed in %.0f ms", e->name, e->size / 1e6, ms);

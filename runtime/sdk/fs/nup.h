@@ -23,3 +23,5 @@ size_t nup_entries(Nup *n, int part, const PackEntry **out);
 PlatFile *nup_file(Nup *n);                               // the package, shared; positional reads only
 // A whole file of the package, decompressed when stored compressed; malloc'd (free() it), NULL on a read or format error.
 uint8_t *nup_read(Nup *n, const PackEntry *e);
+// Why this thread's last nup_read returned NULL: "out of memory" (pack.h PACK_NO_MEMORY), "read error" or "damaged data".
+const char *nup_error(void);
