@@ -146,6 +146,10 @@ extern "C" void menu_sdl_event(const SDL_Event *e) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP: {
         if (!takes_input()) return;
+        if (e->button.button == SDL_BUTTON_X1) {   // a mouse's back button goes back, as Esc (the shell's own does too)
+            menu_event_key(ImGuiKey_Escape, e->type == SDL_EVENT_MOUSE_BUTTON_DOWN);
+            return;
+        }
         int b = e->button.button == SDL_BUTTON_LEFT ? 0 : e->button.button == SDL_BUTTON_RIGHT ? 1
               : e->button.button == SDL_BUTTON_MIDDLE ? 2 : -1;
         if (b < 0) return;
