@@ -37,12 +37,25 @@
 #define PRESSURE_SETTLE 64   // after one that did: the images go once the parts sent are done, and VMA counts them
                              // until then (a pass 8 submits later would evict again for the same bytes)
 
-static uint32_t idle_line(int *mode) {
+// 6-8 GB discrete GPUs hold the working set until decoded ASTC and mirrors push driver usage past the live budget
+// (#747; RTX 5050 8 GB, 6881/6842 MiB -> 6 passes, 947 textures / 345 MiB out, 0 MiB outside VRAM); <= 4 GB spills
+// regardless (prsC) and >= 12 GB has headroom.
+static int default_tex_pressure(const VkCtx *c) {
+    if (!c || c->props.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) return 0;
+    uint64_t largest = 0;
+    for (uint32_t h = 0; h < c->mem_props.memoryHeapCount && h < VK_MAX_MEMORY_HEAPS; h++)
+        if ((c->mem_props.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) &&
+            c->mem_props.memoryHeaps[h].size > largest)
+            largest = c->mem_props.memoryHeaps[h].size;
+    return largest > (4ull << 30) && largest <= (8ull << 30);
+}
+
+static uint32_t idle_line(const VkCtx *c, int *mode) {
     static int m = -1;
     static uint32_t line;
     if (m < 0) {
         const char *e = cfg_get("MKW_TEX_PRESSURE");
-        m = rt_knob("TEX_PRESSURE", "0");   // off by default: no gain measured yet (header)
+        m = rt_knob("TEX_PRESSURE", default_tex_pressure(c) ? "1" : "0");
         long v = e && *e && m == 1 ? strtol(e, NULL, 10) : 0;
         line = v > 1 ? (uint32_t)v : 1800;
         rt_log("vk: VRAM pressure eviction %s (MKW_TEX_PRESSURE: idle %u submits, past %d%% of the budget down to %d%%)",
@@ -166,10 +179,10 @@ void tex_pressure(void) {
     static uint64_t passes, n_out, bytes_out;
     int mode;
     tex_race_purge();
-    uint32_t line = idle_line(&mode);
-    if (!RT_KNOB_ON(mode) || submit_epoch % PRESSURE_EVERY || (int32_t)(submit_epoch - next_at) < 0) return;
     VkCtx *c = vk_ctx();
     if (!c || !c->vma) return;
+    uint32_t line = idle_line(c, &mode);
+    if (!RT_KNOB_ON(mode) || submit_epoch % PRESSURE_EVERY || (int32_t)(submit_epoch - next_at) < 0) return;
     Heaps s = device_local(c);
     uint64_t low = s.budget / 100 * PRESSURE_LOW;
     int packed = s.blocks > s.budget / 100 * PRESSURE_HIGH && s.allocs > low, spilled = s.usage > s.budget;

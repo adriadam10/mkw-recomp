@@ -13,6 +13,7 @@ Tests of [`runtime/gfx/vk/tex/`](../../../../../runtime/gfx/vk/tex/), mirrored f
 | `test_vk_tex_gfx9_block_ca.py` | The GFX9 RADV guard on block-view COLOR_ATTACHMENT (runtime/gfx/vk/tex/vk_tex_gfx9.c), built alone with the C compiler at hand. |
 | `test_vk_tex_image.py` | The pieces of the texture image maker (runtime/gfx/vk/tex/vk_tex_image.c) that decide without a GPU, cut from the real source and built against a stand-in Vulkan (the names the cuts use, no headers, so the CI runs it too): |
 | `test_vk_tex_prefetch.py` | The prefetch thread of runtime/gfx/vk/tex/vk_tex_prefetch.c (pf_main, MKW_TEX_PREFETCH), cut from the real source and run over a fake clock, a scripted race and a queue of registrations: |
+| `test_vk_tex_pressure.py` | Default VRAM-pressure eviction policy in runtime/gfx/vk/tex/vk_tex_pressure.c, cut from the real source: |
 | `test_vk_tex_slots.py` | The NVN sampler to Vulkan sampler translation of runtime/gfx/vk/tex/vk_tex_slots.c (make_sampler, compare_op), cut from the real source with NVN's enums from runtime/gfx/nvn/procs/nvn.h and Vulkan's types stubbed: |
 | `test_vk_tex_texel.py` | ReadTexels, WriteTexels and the decoded ASTC images of runtime/gfx/vk/tex/vk_tex_texel.c, cut from the real source with the texture table, the storage's texel walk and the upload batch scripted (each copy printed): |
 | `test_vk_tex_twin.py` | The depth twin's texels (runtime/gfx/vk/tex/vk_tex_twin.c tex_twin_copy), cut from the source with the upload batch stood in: |
