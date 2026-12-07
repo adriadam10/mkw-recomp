@@ -86,7 +86,8 @@ def compile_game(
     dest = dest or game
     gen, obj = work / "generated", work / "obj"
     windows = target == "windows"
-    flags = [*build.GEN_FLAGS, *([] if windows else ["-fPIC"])]
+    # -O1 without its module passes (build.LIGHT_PASSES: 27 % less compile CPU); in each object's key with the flags
+    flags = [*build.GEN_FLAGS, *build.light_flags(cc), *([] if windows else ["-fPIC"])]
     v2 = cpu_level() == "v2"
     if v2:
         flags = [f.replace("-march=x86-64-v3", "-march=x86-64-v2") for f in flags]

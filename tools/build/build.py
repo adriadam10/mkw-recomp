@@ -29,14 +29,17 @@ Heavy (all cores, several GB): our runs go through tools/run/job.sh. --gen defau
 """
 
 import argparse
+import functools
 import hashlib
 import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -204,6 +207,38 @@ def game_id() -> str:
     return h.hexdigest()[:16]
 
 
+# -O1 without its module passes for the game code (Longshot's LIGHT_PASSES, GPL-3.0: the idea only, nx2/build.py before
+# its 3072dda4): the inliner, interprocedural constant propagation, globalopt and the function attributes, which LLVM
+# marks optional. 24 chunks (07/12/2026, clang 23, -j12): 27 % less compile CPU (323 → 234 s), 5 % less memory, 0.7 %
+# fewer instructions; the largest functions (1.6 MB of C) 8-30 % faster too. runtime/cpu/cpu.h's helpers are
+# always_inline, so they stay expanded without the inliner. MKW_LIGHT_PASSES=0 keeps every pass; only at -O1 (not with
+# a profile or --gen-opt). Out of game_id(): the code means the same, and the id must not change with the setting.
+LIGHT_PASSES = (
+    "ipsccp", "called-value-propagation", "globalopt", "openmp-opt", "deadargelim", "globaldce", "elim-avail-extern",
+    "rpo-function-attrs", "function-attrs", "constmerge", "cg-profile", "rel-lookup-table-converter", "inline",
+    "inliner-ml-advisor-release",
+)  # fmt: skip
+LIGHT_FLAGS = ["-mllvm", "-opt-disable=" + ",".join(LIGHT_PASSES), "-mllvm", "-opt-bisect-verbose=false"]
+
+
+def light_flags(cc: list[str]) -> list[str]:
+    """LIGHT_FLAGS when they apply (the game code at -O1, MKW_LIGHT_PASSES not 0) and cc takes them: -opt-disable is
+    LLVM 22's, and a from-source build with an older clang would fail every chunk with it."""
+    if GEN_FLAGS[0] != "-O1" or os.environ.get("MKW_LIGHT_PASSES", "1") == "0":
+        return []
+    return list(LIGHT_FLAGS) if _takes_light(tuple(cc)) else []
+
+
+@functools.cache
+def _takes_light(cc: tuple[str, ...]) -> bool:
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "light.c"
+        src.write_text("int light(int x) { return x + 1; }\n")
+        r = subprocess.run([*cc, "-O1", *LIGHT_FLAGS, "-c", str(src), "-o", str(Path(tmp) / "light.o")],
+                           capture_output=True, check=False)  # fmt: skip
+        return r.returncode == 0
+
+
 def profile_runtime(target: "Target") -> Path:
     """clang's profile runtime: MKW_PROFILE_RT, else for Windows llvm-mingw's libclang_rt.profile-x86_64.a (build/win,
     windeps.py), else clang's resource directory, else build/toolchain/compiler-rt/lib (extracted from the
@@ -356,11 +391,12 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     # and a comment in runtime/cpu recompiles all the game code; ninja rebuilds both, ccache hands back the objects
     # (07/11/2026: ~12 min per step of a bisection). Not for C++: menu_look.cpp #embeds a file ccache may not track.
     cc = f"ccache {target.cc}" if os.environ.get("MKW_CCACHE", "1") != "0" and shutil.which("ccache") else target.cc
+    light = light_flags(shlex.split(target.cc))
     lines = [
         f"builddir = {out}",
-        f"genflags = {' '.join(GEN_FLAGS + pic + (sys_flags or []))} -I{RUNTIME / 'cpu'}",
+        f"genflags = {' '.join(GEN_FLAGS + light + pic + (sys_flags or []))} -I{RUNTIME / 'cpu'}",
         f"rtflags = {' '.join(RT_FLAGS + target.rt_flags + rt_extra)} {gid} {inc} {gen_inc} -I{out / 'rt'} -isystem {target.vma}",
-        f"tabflags = {' '.join(GEN_FLAGS + pic + (sys_flags or []))} {gid} {inc} {gen_inc}",
+        f"tabflags = {' '.join(GEN_FLAGS + light + pic + (sys_flags or []))} {gid} {inc} {gen_inc}",
         f"ldflags = {' '.join(link_flags)}",
         (
             f"rule cc\n  command = {cc} $genflags -MD -MF $out.d -c $in -o $out\n  depfile = $out.d\n  deps = gcc"
