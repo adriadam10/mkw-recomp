@@ -31,7 +31,11 @@
 // plat_cpu_cores counted a core less from then on: with 6 cores and SMT, MKW_WB_PAR's default went off (n1-6off, the
 // process held to 12 processors). With the core the replay thread's: +0.01 ms with four players, the replay's own
 // time -0.29 (n1-f1, f1i, f2, f2i), and +0.11 with one (n1-g1, g1i, g2, g2i): on that CPU the placement is worth
-// nothing either way, and no longer costs.
+// nothing either way, and no longer costs. Off by default on Windows with a hybrid CPU (#1125, i5-13600K, 6 P-cores and
+// 8 E-cores, RTX 3080, a player racing, 05-06/12/2026): frames over 100 ms per minute 13.7 with the replay thread on
+// P-core 10 (0.1.23), 88 when the fallback below put it on an E-core, 3.4-6.5 with MKW_REPLAY_CORE=0 (the process
+// held off two P-cores in both), 0.21 on 0.1.20, which had no placement on Windows. Windows' scheduler places a hybrid
+// CPU's threads by their activity (the reason MKW_FAST_CORES is off there); a thread held to one core takes that away.
 // MKW_FAST_CORES (default 1 on Linux with a hybrid CPU and FAST_CORES_MIN fast processors to spare, else 0; "ab"): the
 // frame's threads (the game's, the recording chunks, the recorder, the completion and shadow threads, the render
 // thread) on the fastest cores only (plat_cpu_fast), the replay core aside; background work (pipeline builds,
@@ -108,8 +112,12 @@ void vk_replay_place(void) {
     static uint64_t all, own, fast, first, l3, crest;
     if (mode < 0) {
         int cores = plat_cpu_cores(&all, &first);
-        mode = rt_knob("REPLAY_CORE", cores >= 6 && __builtin_popcountll(all) > cores ? "1" : "0");
         fast = plat_cpu_fast() & all;
+        int def = cores >= 6 && __builtin_popcountll(all) > cores;
+#if defined(_WIN32)
+        if (fast && fast != all) def = 0;   // a hybrid CPU (#1125)
+#endif
+        mode = rt_knob("REPLAY_CORE", def ? "1" : "0");
         if (mode && cores >= 2) {
             uint64_t ff = fast & first, pick = first;
             if (ff && ff != first) {   // a hybrid CPU: its fast cores, if enough are left for the frame's threads
