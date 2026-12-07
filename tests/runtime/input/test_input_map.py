@@ -12,6 +12,7 @@ Usage: uv run pytest tests/runtime/input/test_input_map.py
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import srccut
@@ -65,3 +66,13 @@ def test_host_actions_take_gamepad_buttons(tmp_path: Path) -> None:
     r = srccut.run(srccut.build(tmp_path, HARNESS, cuts))
     assert r.returncode == 0, r.stdout + r.stderr
     assert r.stdout.rstrip().endswith("ok")
+
+
+def test_every_action_has_its_bind_row_in_cfg() -> None:
+    """Each action's bind_ line is a setting of cfg.c: without its row mkw.ini logs it as an unknown key (bind_mute and
+    bind_fpcam had none)."""
+    names = re.search(r"action_names\[ACTION_COUNT\] = \{(.*?)\};", SOURCE.read_text(encoding="utf-8"), re.S)
+    assert names
+    cfg = (ROOT / "runtime/core/base/cfg.c").read_text(encoding="utf-8")
+    missing = [n for n in re.findall(r'"([A-Z_]+)"', names.group(1)) if f'KS("BIND_{n}", "input")' not in cfg]
+    assert not missing, missing
