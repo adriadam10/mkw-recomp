@@ -98,6 +98,14 @@ def between(source: Path, begin: str, end: str) -> str:
     return text[start : text.index(end, start)]
 
 
+# POSIX names a cut may call and the UCRT spells its own way (build passes them as -D on Windows)
+WINDOWS_POSIX = {"strtok_r": "strtok_s", "strcasecmp": "_stricmp", "strncasecmp": "_strnicmp"}
+
+
+def posix_defines(windows: bool) -> list[str]:
+    return [f"-D{a}={b}" for a, b in WINDOWS_POSIX.items()] if windows else []
+
+
 def build(
     tmp: Path,
     harness: str,
@@ -120,6 +128,9 @@ def build(
     if os.environ.get("SRCCUT_CC"):  # another compiler's run checks behaviour; its own warnings are not the test's
         flags = tuple(f for f in flags if f != "-Werror")
     cmd = [cc or compiler(), *flags, "-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_DEPRECATE", str(tmp / "main.c")]
+    # ...and has no POSIX strtok_r / strcasecmp / strncasecmp, which a whole runtime file cut here may call (07/12/2026:
+    # test_input_map.py's input_map.c turned setup-windows red); the game's build gets them from its toolchain
+    cmd += posix_defines(os.name == "nt")
     cmd += ["-I", str(tmp), "-o", str(exe)]
     cmd += [] if os.name == "nt" else ["-lm"]
     cmd += ["-lstdc++"] if stl else []

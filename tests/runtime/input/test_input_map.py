@@ -24,10 +24,7 @@ HEADERS = ("runtime/input/input_map.h", "runtime/input/input.h")
 STUBS = {
     "cfg.h": "static const char *cfg_get(const char *k) { (void)k; return 0; }\n"
     'static const char *cfg_value(const char *k) { (void)k; return ""; }\n',
-    # the UCRT of the Windows CI's cut build has no POSIX names (the game's own build gets them from its toolchain)
-    "host.h": "#include <stdio.h>\n#include <string.h>\n"
-    "#ifdef _WIN32\n#define strtok_r strtok_s\n#define strcasecmp _stricmp\n#define strncasecmp _strnicmp\n#endif\n"
-    "#define rt_log(...) (printf(__VA_ARGS__), putchar('\\n'))\n",
+    "host.h": "#include <stdio.h>\n#include <string.h>\n#define rt_log(...) (printf(__VA_ARGS__), putchar('\\n'))\n",
 }
 
 HARNESS = r"""

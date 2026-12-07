@@ -37,3 +37,15 @@ def test_a_cxx_cut_with_the_stl_links_its_library(tmp_path: Path) -> None:
     harness = '#include <string>\n#include <stdio.h>\nint main() { std::string s = "ok"; puts(s.c_str()); return 0; }\n'
     exe = srccut.build(tmp_path, harness, {}, flags=("-x", "c++", "-std=c++17"))
     assert srccut.run(exe).stdout == "ok\n"
+
+
+def test_windows_gets_the_posix_names_as_defines(tmp_path: Path) -> None:
+    """A cut calling strtok_r / strcasecmp builds against the UCRT through these -D (07/12/2026: input_map.c, red CI)."""
+    assert srccut.posix_defines(False) == []
+    defs = srccut.posix_defines(True)
+    assert "-Dstrcasecmp=_stricmp" in defs and "-Dstrtok_r=strtok_s" in defs and "-Dstrncasecmp=_strnicmp" in defs
+    # the same calls build where they are POSIX's own
+    harness = '#include <string.h>\n#include <strings.h>\nint main(void) { char b[] = "a,b"; char *s; ' \
+        'return strtok_r(b, ",", &s) && !strcasecmp("A", "a") && !strncasecmp("Ab", "aB", 2) ? 0 : 1; }\n'
+    if srccut.os.name != "nt":
+        assert srccut.run(srccut.build(tmp_path, harness, {})).returncode == 0
