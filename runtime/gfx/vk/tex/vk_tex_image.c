@@ -848,7 +848,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     // layers made 4-10 ms of the race frames they streamed into (s284, 05/12/2026).
     int astc_store = 0;
     static int store_maxw = -1;   // MKW_ASTC_STORE_MAXW: only images up to this width (diagnosis)
-    if (store_maxw < 0) { const char *mw = getenv("MKW_ASTC_STORE_MAXW"); store_maxw = mw && *mw ? atoi(mw) : 1 << 30; }
+    if (store_maxw < 0) { const char *mw = cfg_get("MKW_ASTC_STORE_MAXW"); store_maxw = mw && *mw ? atoi(mw) : 1 << 30; }
     // Not sparse (vk_sparse.c): RADV has no standard sparse blocks for a BC7 image with STORAGE (the terrain arrays
     // went black, astore1).
     if (!block_views && !ds && samples == 1 && f.astc_bc7 && type == VK_IMAGE_TYPE_2D && (int)w <= store_maxw &&

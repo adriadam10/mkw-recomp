@@ -102,7 +102,7 @@ PlatThread *plat_thread_new_ex(PlatThreadFn fn, void *arg, const char *name, siz
 
 // The physical core of each logical processor is in /sys/devices/system/cpu/cpu<n>/topology/core_id together with its
 // package; the lowest-numbered processor of each (package, core) pair is the core's first.
-// The count of the first call, kept : sched_getaffinity(0) is the calling thread's mask, and once
+// The count of the first call, kept (perf fork): sched_getaffinity(0) is the calling thread's mask, and once
 // MKW_REPLAY_CORE has moved every other thread off the replay thread's core, a later caller saw 5 of 6 cores: MKW_WB_PAR,
 // which asks after the first present, went off on the Steam Machine (no "fence write-backs on 4 threads" line; the
 // Windows side of it is upstream #1035). The first call comes at start, before any placement.
