@@ -18,6 +18,7 @@ goes in <key>.done, so the shortcut holds where the GLSL was deleted after the p
 import argparse
 import csv
 import hashlib
+import itertools
 import json
 import os
 import shutil
@@ -92,11 +93,21 @@ def translator_hash(spec: Path = SPEC) -> str:
     return h.hexdigest()
 
 
+_TMP_SEQ = itertools.count()
+
+
+def own_tmp(path: Path) -> Path:
+    """<name>.<pid>.<n>.tmp beside path: no other worker, and no other call of this one, writes the same."""
+    return path.with_name(f"{path.name}.{os.getpid()}.{next(_TMP_SEQ)}.tmp")
+
+
 def put(path: Path, data: str | bytes) -> None:
     """The file written beside and renamed over: a setup stopped halfway leaves no half-written output, and an output
     folder seeded with hard links to an older one (an update prepared beside the version still played) never writes
-    through to the older file."""
-    tmp = path.with_name(path.name + ".tmp")
+    through to the older file. The temporary name is this call's own: two programs can share a key (the same control
+    section and code under two sha1s), and two workers writing one <key>.glsl.tmp had the second rename find it gone
+    (#1108, a setup on a Steam Deck)."""
+    tmp = own_tmp(path)
     tmp.write_bytes(data) if isinstance(data, bytes) else tmp.write_text(data)
     os.replace(tmp, path)
 
@@ -186,7 +197,7 @@ def compile_check(gl: Path, spv: Path, stage: str) -> str:
         if code:
             put(spv, code)
     else:
-        tmp = spv.with_name(spv.name + ".tmp")
+        tmp = own_tmp(spv)
         r = subprocess.run([GLSLC, "--target-env=vulkan1.3", f"-fshader-stage={GLSLC_STAGE[stage]}", f"-O{GLSLC_O}", str(gl),
                             "-o", str(tmp)], capture_output=True, text=True, check=False)  # fmt: skip
         err = r.stderr if r.returncode else ""
