@@ -43,4 +43,9 @@ constexpr float kCompactBakeScale = 0.5f;
 // fonts cannot be made; free the set with kit::FreeFonts.
 kit::FontSet *AddMenuFonts(ImFontAtlas *atlas, float scale, bool cjk, MenuFonts *keep, float max_bake_scale = 0);
 
+// Lets the system fonts' files go once the atlas no longer reads them (after its ClearInputData, or with the atlas
+// gone): the language names put every CJK font of the system in them, 19 MB on Linux (NotoSansCJK-Regular.ttc) and
+// the five files of Windows' fonts, that were otherwise held for the whole game.
+void ReleaseFontFiles(MenuFonts *keep);
+
 } // namespace shell

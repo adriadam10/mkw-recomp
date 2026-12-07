@@ -31,6 +31,9 @@ int overlay_switch(void);
 // menu.cpp fonts_up, after menu_look_fonts and before the atlas becomes a texture: the kit's fonts for the menu
 // language into the same atlas, at the menu's scale. Nothing with MKW_UI=classic.
 void overlay_fonts(float scale);
+// menu.cpp fonts_up, after the atlas's ClearInputData: the system fonts' files overlay_fonts read go (shell_look.h
+// ReleaseFontFiles), as the atlas no longer points at them.
+void overlay_fonts_uploaded(void);
 // menu_overlay_frame, between ImGui::NewFrame and ImGui::Render, where the menu is laid out. open: menu_is_open.
 // 1: the overlay drew what there is, the game's text entry (ui/menu/text_entry.h) included (the menu's layout and its
 // keypad are not called); 0: MKW_UI=classic, or the fonts could not be made (the classic menu and keypad then).

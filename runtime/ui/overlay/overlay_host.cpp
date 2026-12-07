@@ -295,6 +295,8 @@ void overlay_fonts(float scale) {
     else rt_log("overlay: its fonts could not be made: the classic menu instead");
 }
 
+void overlay_fonts_uploaded(void) { shell::ReleaseFontFiles(&H.keep); }
+
 int overlay_frame(const MenuTarget *t, int open_now) {
     if (!Native() || !H.fonts) return 0;
     const bool open = open_now != 0;

@@ -442,6 +442,7 @@ int shell_run(void) {
     H.ui = nullptr, H.view = nullptr;
     kit::FreeFonts(H.fonts);
     H.fonts = nullptr;
+    ReleaseFontFiles(&H.menu_fonts); // on Linux Play goes on in this process: the game does not keep them
     TexturesFree();
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();

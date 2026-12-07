@@ -250,6 +250,7 @@ static int fonts_up(float scale) {
     ImFontAtlas *fa = ImGui::GetIO().Fonts;
     fa->ClearInputData();   // the glyphs are in the texture: the font files and the pixels are not needed again
     fa->ClearTexData();
+    overlay_fonts_uploaded();
     g_font_scale = ok ? scale : 0;
     return ok;
 }

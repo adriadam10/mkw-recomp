@@ -142,4 +142,9 @@ kit::FontSet *AddMenuFonts(ImFontAtlas *atlas, float scale, bool cjk, MenuFonts 
     return kit::BuildFonts(spec);
 }
 
+void ReleaseFontFiles(MenuFonts *keep) {
+    keep->system_fonts.clear();
+    keep->system_fonts.shrink_to_fit();
+}
+
 } // namespace shell
