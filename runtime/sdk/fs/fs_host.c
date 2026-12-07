@@ -111,9 +111,15 @@ int fs_save_busy(void) {
 }
 
 // ---- host directories
+// A link or junction to a directory: a save folder a player moved elsewhere (#1154).
+static int link_to_dir(const char *p) {
+    char real[1100];
+    return plat_fs_kind(p) == PLAT_FS_LINK && plat_fs_real_path(p, real, sizeof real) && plat_fs_kind(real) == PLAT_FS_DIR;
+}
+
 static int make_dir(const char *p) {
     int e = plat_fs_mkdir(p);
-    return !e || (e == PLAT_FS_EXISTS && plat_fs_kind(p) == PLAT_FS_DIR);
+    return !e || (e == PLAT_FS_EXISTS && (plat_fs_kind(p) == PLAT_FS_DIR || link_to_dir(p)));
 }
 
 // p and every missing parent.
@@ -394,8 +400,13 @@ static void rotate_backup(void) {
         while (strcmp(name, newest) <= 0 && k < 100000);
     }
     char *dst = join(backup_root, name);
-    if (move_dir(old_root, dst, MOVE_TRIES)) {
-        rt_log("fs: cannot move the replaced save to save-backup; deleted");
+    if (move_dir(old_root, dst, MOVE_TRIES)) {   // a save folder on another drive (save_follow_link) is copied
+        int n = 0, linked = 0;
+        uint64_t bytes = 0;
+        if (copy_tree(old_root, dst, NULL, 1, &n, &linked, &bytes)) {
+            rt_log("fs: cannot move the replaced save to save-backup; deleted");
+            remove_tree(dst);
+        }
         remove_tree(old_root);
     }
     free(dst);
@@ -643,6 +654,33 @@ void fs_host_migrate_profile(const char *from, const char *to) {
            from, to, n, bytes / 1048576.0, kept, e ? "; account.uid not moved, the next start tries again" : "");
 }
 
+// save/<uid>, or save itself, a link or junction to a folder elsewhere (#1154: a Syncthing folder on a Steam Deck). A
+// commit swaps whole directories by renaming them (see "save transactions"), and a rename moves the link, not the
+// folder it points to, and cannot cross drives: the first commit would leave a plain folder where the link was and the
+// synced folder would get no more saves. Then the committed save is the target itself, and the staging (new, ready-<n>,
+// old) goes beside it, in a hidden .mkw-save-tx-<uid> on the same drive. The working copy and save-backup stay in the
+// profile: they are only copied to and from. 1 when the save folder is elsewhere.
+static int save_follow_link(const char *save_dir, const char *uid) {
+    char real[1100];
+    if (plat_fs_kind(save_root) == PLAT_FS_LINK) {
+        if (!plat_fs_real_path(save_root, real, sizeof real) || plat_fs_kind(real) != PLAT_FS_DIR)
+            rt_fatal("fs: the save folder %s is a link to a folder that cannot be reached", save_root);
+    } else if (plat_fs_kind(save_dir) == PLAT_FS_LINK) {
+        char dir[1100];
+        if (!plat_fs_real_path(save_dir, dir, sizeof dir) || plat_fs_kind(dir) != PLAT_FS_DIR)
+            rt_fatal("fs: the save folder %s is a link to a folder that cannot be reached", save_dir);
+        need(snprintf(real, sizeof real, "%s/%s", dir, uid) < (int)sizeof real, "save path");
+    } else
+        return 0;
+    const char *slash = strrchr(real, '/'), *back = strrchr(real, '\\');
+    if (back > slash) slash = back;
+    need(slash != NULL && snprintf(tx_root, sizeof tx_root, "%.*s/.mkw-save-tx-%s", (int)(slash - real), real, uid) <
+                              (int)sizeof tx_root, "save path");
+    rt_log("fs: the save folder %s is a link to %s; commits are staged in %s", save_root, real, tx_root);
+    snprintf(save_root, sizeof save_root, "%s", real);
+    return 1;
+}
+
 // ---- storage roots
 static void storage_init(void *param) {
     (void)param;
@@ -654,12 +692,14 @@ static void storage_init(void *param) {
     account_uid(uid);
     snprintf(p, sizeof p, "%s/save", profile);
     make_dirs(p);
-    need(snprintf(save_root, sizeof save_root, "%s/save/%016llx%016llx", profile, (unsigned long long)uid[1],
-                  (unsigned long long)uid[0]) < (int)sizeof save_root, "save path");
+    char uid_name[40];
+    snprintf(uid_name, sizeof uid_name, "%016llx%016llx", (unsigned long long)uid[1], (unsigned long long)uid[0]);
+    need(snprintf(save_root, sizeof save_root, "%s/%s", p, uid_name) < (int)sizeof save_root, "save path");
     need(snprintf(tx_root, sizeof tx_root, "%s/save-tx", profile) < (int)sizeof tx_root, "save path");
     snprintf(work_root, sizeof work_root, "%s/work", tx_root);
     snprintf(backup_root, sizeof backup_root, "%s/save-backup", profile);
     make_dirs(tx_root);
+    if (save_follow_link(p, uid_name)) make_dirs(tx_root);
     make_dirs(backup_root);
     snprintf(new_root, sizeof new_root, "%s/new", tx_root);
     snprintf(old_root, sizeof old_root, "%s/old", tx_root);

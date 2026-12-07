@@ -289,6 +289,12 @@ int plat_fs_kind(const char *path) {
     return S_ISLNK(st.st_mode) ? PLAT_FS_LINK : S_ISDIR(st.st_mode) ? PLAT_FS_DIR : PLAT_FS_FILE;
 }
 
+int plat_fs_real_path(const char *path, char *out, size_t cap) {
+    char buf[PATH_MAX];
+    if (!realpath(path, buf)) return 0;
+    return snprintf(out, cap, "%s", buf) < (int)cap;
+}
+
 int plat_fs_mkdir(const char *path) { return mkdir(path, 0755) ? fs_err(errno) : PLAT_FS_OK; }
 
 // Deleting needs write access to the directory, not to the entry. A read-only directory (a save folder copied from

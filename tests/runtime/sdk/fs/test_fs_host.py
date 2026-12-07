@@ -11,6 +11,8 @@ memory (files, directories, hard links, links to files and to directories, and p
 - a commit: the changed files copied and the unchanged ones hard-linked to the committed save, the replaced save to a
   backup; a commit that changes nothing makes no backup; one whose swap is refused (a file held in the committed
   save) waits as ready-<n> and the next start finishes it.
+- a save folder that is a link to another drive (#1154, save/<uid> or save itself): accepted, the commit lands in the
+  link's target with its staging beside it, the link stays, and the replaced save is copied to save-backup.
 
 Usage: uv run pytest tests/runtime/sdk/fs/test_fs_host.py
 """
@@ -45,7 +47,9 @@ typedef struct { uint64_t volume, file_id, size, write_time, create_time; } Plat
 
 // the logs a test reads: recovery results and refusals; the rest carries timings
 static void rt_log(const char *f, ...) {
-    if (strncmp(f, "host save recovery", 18) && strncmp(f, "fs: save commit:", 16) && strncmp(f, "fs: cannot", 10)) return;
+    if (strncmp(f, "host save recovery", 18) && strncmp(f, "fs: save commit:", 16) && strncmp(f, "fs: cannot", 10) &&
+        strncmp(f, "fs: the save folder", 19))
+        return;
     va_list ap;
     va_start(ap, f);
     printf("log: ");
@@ -84,7 +88,7 @@ static int plat_gmtime(int64_t s, struct tm *t) {
 
 // the file system: nodes by path; files share a content (hard links); busy > 0 refuses that many changes, < 0 all
 typedef struct { char data[64]; int len, refs; } Content;
-typedef struct { char path[200]; int kind, content, busy, to_dir, used; } Node;
+typedef struct { char path[200], target[200]; int kind, content, busy, to_dir, used; } Node;
 static Node nodes[256];
 static Content contents[256];
 static int ncontents;
@@ -122,6 +126,30 @@ static int under(const char *p, const char *dir) {
     return !strncmp(p, dir, k) && (p[k] == '/' || !p[k]);
 }
 static int plat_fs_kind(const char *p) { int i = find(p); return i < 0 ? PLAT_FS_MISSING : nodes[i].kind; }
+// links with a target are followed wherever they are on the path; a link without one leads nowhere
+static int plat_fs_real_path(const char *p, char *out, size_t cap) {
+    char cur[200];
+    snprintf(cur, sizeof cur, "%s", p);
+    for (int hops = 0, again = 1; again && hops < 8; hops++) {
+        again = 0;
+        for (int i = 0; i < 256; i++)
+            if (nodes[i].used && nodes[i].kind == PLAT_FS_LINK && under(cur, nodes[i].path)) {
+                if (!nodes[i].target[0]) return 0;
+                char rest[200];
+                snprintf(rest, sizeof rest, "%s", cur + strlen(nodes[i].path));
+                snprintf(cur, sizeof cur, "%s%s", nodes[i].target, rest);
+                again = 1;
+                break;
+            }
+    }
+    if (find(cur) < 0) return 0;
+    return snprintf(out, cap, "%s", cur) < (int)cap;
+}
+// the first path component is the drive: a rename never crosses one
+static int same_drive(const char *a, const char *b) {
+    size_t n = strcspn(a + 1, "/");
+    return n == strcspn(b + 1, "/") && !strncmp(a, b, n + 1);
+}
 static int plat_file_exists(const char *p) { return plat_fs_kind(p) == PLAT_FS_FILE; }
 static int plat_fs_os_error(void) { return 5; }
 static int plat_fs_mkdir(const char *p) {
@@ -156,6 +184,7 @@ static int plat_fs_rename(const char *from, const char *to, int durable) {
     (void)durable;
     if (find(from) < 0) return PLAT_FS_NOT_FOUND;
     if (find(to) >= 0) return PLAT_FS_EXISTS;
+    if (!same_drive(from, to)) return PLAT_FS_ERROR;
     if (!parent_ok(to)) return PLAT_FS_NOT_FOUND;
     for (int k = 0; k < 256; k++)
         if (nodes[k].used && under(nodes[k].path, from) && refused(&nodes[k])) return PLAT_FS_BUSY;
@@ -234,6 +263,11 @@ static void mkfile(const char *p, const char *text) {
     plat_file_close(f);
 }
 static void mklink(const char *p, int to_dir) { nodes[add(p, PLAT_FS_LINK)].to_dir = to_dir; }
+static void mklink_to(const char *p, const char *target) {
+    int i = add(p, PLAT_FS_LINK);
+    nodes[i].to_dir = 1;
+    snprintf(nodes[i].target, sizeof nodes[i].target, "%s", target);
+}
 static int cmp_nodes(const void *a, const void *b) { return strcmp(((const Node *)a)->path, ((const Node *)b)->path); }
 // every path under prefix: a file with its text, and its link count past 1
 static void dump(const char *prefix) {
@@ -326,6 +360,25 @@ int main(int argc, char **argv) {
             save_recover();
         }
         dump("/p");
+    }
+    if (!strcmp(s, "linked")) {   // a commit with the save on drive /sync; argv[2]: uid (save/u a link), dir (save one)
+        roots();
+        const char *w = argv[2];
+        int dir = !strcmp(w, "dir");
+        mkfile(dir ? "/sync/saves/u/a" : "/sync/u/a", "1"), mkfile(dir ? "/sync/saves/u/b" : "/sync/u/b", "2");
+        mkfile("/p/save-tx/work/a", "1"), mkfile("/p/save-tx/work/b", "3");
+        plat_fs_mkdir("/p/save-backup");
+        if (dir) mklink_to("/p/save", "/sync/saves");
+        else plat_fs_mkdir("/p/save"), mklink_to("/p/save/u", "/sync/u");
+        printf("save dir accepted %d\n", make_dir("/p/save"));
+        printf("followed %d\n", save_follow_link("/p/save", "u"));
+        make_dirs(tx_root);   // then storage_init's staging names, from the tx_root it chose
+        snprintf(new_root, sizeof new_root, "%s/new", tx_root), snprintf(old_root, sizeof old_root, "%s/old", tx_root);
+        save_dirty = 1;
+        uint32_t r = save_commit_locked();
+        printf("result %u newest %s\n", r, newest_save());
+        dump("/p");
+        dump("/sync");
     }
     return 0;
 }
@@ -499,3 +552,26 @@ def test_a_held_save_keeps_the_commit_waiting_until_the_next_start(exe: Path) ->
     assert lines[2] == "log: host save recovery: completed a finished commit"
     assert "/p/save/u/b 3" in lines
     assert [ln.split("/", 4)[-1] for ln in lines if ln.startswith("/p/save-backup/2")] == ["", "a 1 x2", "b 2"]
+
+
+@pytest.mark.parametrize(
+    ("case", "save", "stage"),
+    [("uid", "/sync/u", "/sync/.mkw-save-tx-u/"), ("dir", "/sync/saves/u", "/sync/saves/.mkw-save-tx-u/")],
+)
+def test_a_save_folder_linked_to_another_drive_takes_the_commit_and_stays_a_link(
+    exe: Path, case: str, save: str, stage: str
+) -> None:
+    lines = out(exe, "linked", case)
+    assert lines[:3] == [
+        "save dir accepted 1",
+        f"log: fs: the save folder /p/save/u is a link to {save}; commits are staged in {stage[:-1]}",
+        "followed 1",
+    ]
+    assert lines[3] == f"result 0 newest {save}"
+    # the link is where the player put it, and the save it points to has the commit
+    assert ("/p/save/u (link)" if case == "uid" else "/p/save (link)") in lines
+    assert f"{save}/a 1" in lines  # unchanged: hard-linked to the replaced save, which then went to another drive
+    assert f"{save}/b 3" in lines
+    # staging left empty beside the save; the replaced save copied (not renamed) into the profile's save-backup
+    assert stage in lines and not [ln for ln in lines if ln.startswith(stage) and ln != stage]
+    assert [ln.split("/", 4)[-1] for ln in lines if ln.startswith("/p/save-backup/2")] == ["", "a 1", "b 2"]

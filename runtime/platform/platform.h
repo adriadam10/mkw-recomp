@@ -454,6 +454,9 @@ enum { PLAT_FS_OK, PLAT_FS_NOT_FOUND, PLAT_FS_EXISTS, PLAT_FS_NOT_EMPTY, PLAT_FS
 enum { PLAT_FS_MISSING = -1, PLAT_FS_FILE, PLAT_FS_DIR, PLAT_FS_LINK };   // plat_fs_kind; LINK: a symbolic link or
                                                                          // reparse point, never followed
 int plat_fs_kind(const char *path);
+// The absolute path path names once every link and junction on the way is followed, into out; 0 when it cannot be
+// reached (a link to nothing) or does not fit.
+int plat_fs_real_path(const char *path, char *out, size_t cap);
 int plat_fs_mkdir(const char *path);                      // PLAT_FS_EXISTS when something is there
 int plat_fs_os_error(void);   // the OS error code (GetLastError, errno) of this thread's last failed plat_fs_* call
 int plat_fs_rmdir(const char *path);                      // an empty directory (a read-only one too), or a link to one
