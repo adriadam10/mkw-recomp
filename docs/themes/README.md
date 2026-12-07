@@ -31,7 +31,8 @@ dock), `modal`, `text`, `text_muted`, `text_faint`, `accent`, `accent_soft`, `on
 `knob`, `hover`, `pressed`, `glyph`, `on_glyph` (the controller's button discs), `toast`, `outline`.
 `[shape]` (allowed range): `radius_control` (0-44), `radius_card` (0-44), `radius_tile` (0-80), `radius_toast`
 (0-44), `radius_sheet` (0-60), `radius_ring_tile` (0-88), `radius_dock` (0-70), `ring` (2-12), `ring_tile` (2-14),
-`outline` (1-6), `rule` (1-4). The layout (rows, tiles, margins, text sizes) is not a theme's: it stays the same.
+`outline` (1-6), `rule` (1-4), `ring_gradient` (0-1: 0 draws the focus ring in the `accent` colour, still, instead
+of the turning gradient). The layout (rows, tiles, margins, text sizes) is not a theme's: it stays the same.
 
 The player's Contrast setting still applies over a theme, and text is always pushed to at least 4.5:1 against what
 it sits on, so a theme cannot make the menus unreadable. A key the runtime does not know, a colour that is not one

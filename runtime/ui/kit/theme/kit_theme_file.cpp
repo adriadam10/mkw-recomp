@@ -39,7 +39,7 @@ const ShapeKey kShapes[] = {
     {"radius_sheet", &Metrics::radius_sheet, 0, 60},     {"radius_ring_tile", &Metrics::radius_ring_tile, 0, 88},
     {"radius_dock", &Metrics::radius_dock, 0, 70},       {"ring", &Metrics::ring, 2, 12},
     {"ring_tile", &Metrics::ring_tile, 2, 14},           {"outline", &Metrics::outline, 1, 6},
-    {"rule", &Metrics::rule, 1, 4},
+    {"rule", &Metrics::rule, 1, 4},                      {"ring_gradient", &Metrics::ring_gradient, 0, 1},
 };
 
 std::string_view Trim(std::string_view s) {

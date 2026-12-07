@@ -741,10 +741,23 @@ void Ui::GradientStroke(float x0, float y0, float x1, float y1, float r, float w
 }
 
 // A faint halo (two wider strokes at 13 % and 22 %), the fill, the turning ring, fading in over 140 ms.
+// A theme with ring_gradient 0 (#1147): the same halo and ring in the accent colour, still once faded in.
 void Ui::FocusRing(float x0, float y0, float x1, float y1, float radius, uint32_t fill, float thickness) {
     const float a = 0.2f + 0.8f * Progress(now_, focus_at_, theme.motion.ring_in);
     const float r = std::min(radius, std::min(x1 - x0, y1 - y0) / 2);
     const float th = thickness;
+    if (theme.m.ring_gradient < 0.5f) {
+        const float s = stage_.scale;
+        const auto stroke = [&](float bx0, float by0, float bx1, float by1, float br, float w, float k) {
+            dl_->AddRect(P(bx0, by0), P(bx1, by1), C(theme.pal.accent, k), std::max(0.0f, br) * s, 0, w * s);
+        };
+        stroke(x0, y0, x1, y1, r, th + 14, 0.13f * a);
+        stroke(x0, y0, x1, y1, r, th + 6, 0.22f * a);
+        if (fill) RectFill(x0, y0, x1, y1, fill, r, a);
+        stroke(x0 + th / 2, y0 + th / 2, x1 - th / 2, y1 - th / 2, r - th / 2, th, a);
+        if (a < 1) animating_ = true; // the fade in
+        return;
+    }
     GradientStroke(x0, y0, x1, y1, r, th + 14, 0.13f * a, x0, y0, x1, y1);
     GradientStroke(x0, y0, x1, y1, r, th + 6, 0.22f * a, x0, y0, x1, y1);
     if (fill) RectFill(x0, y0, x1, y1, fill, r, a);

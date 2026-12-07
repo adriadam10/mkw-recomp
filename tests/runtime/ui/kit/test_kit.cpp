@@ -76,7 +76,12 @@ static void test_theme_file() {
     const Theme t = MakeTheme(f, Contrast::Higher);
     CHECK(t.pal.accent == 0xFFFF5A5A && t.m.radius_card == 6 && ContrastRatio(t.pal.text, t.pal.background) >= 4.5);
     CHECK(!ParseThemeIni("[theme]\nname = empty\n", &f));
-    CHECK(ColorKeys().size() == 25 && ShapeKeys().size() == 11);
+    CHECK(ColorKeys().size() == 25 && ShapeKeys().size() == 12);
+    // #1147: a still ring in the accent colour instead of the turning gradient; 0 or 1 only
+    ThemeFile still;
+    CHECK(ParseThemeIni("[shape]\nring_gradient = 0\n", &still) && still.shape.ring_gradient == 0 && still.warnings.empty());
+    CHECK(MakeTheme(still, Contrast::Normal).m.ring_gradient == 0);
+    CHECK(!ParseThemeIni("[shape]\nring_gradient = 2\n", &still) && still.shape.ring_gradient == 1);
 
     // Base16, the newer layout (palette:, variant:) and the older one (scheme:, base00: "...")
     const char *gruvbox = "system: \"base16\"\nname: \"Gruvbox dark\"\nauthor: \"Dawid Kurek\"\nvariant: \"dark\"\npalette:\n"

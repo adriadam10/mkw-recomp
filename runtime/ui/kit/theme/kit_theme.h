@@ -48,6 +48,7 @@ struct Metrics {
     float radius_control = 12, radius_card = 14, radius_tile = 20, radius_toast = 18, radius_sheet = 30;
     float radius_ring_tile = 28, radius_dock = 70;
     float ring = 5, ring_tile = 6;
+    float ring_gradient = 1; // 1: the turning gradient ring; 0: a still ring in the accent colour (#1147)
     float tap_slop = 10; // a press that stays within it is a tap and acts on release; past it, a drag
 };
 
