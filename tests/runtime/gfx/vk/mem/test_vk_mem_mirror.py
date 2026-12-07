@@ -7,6 +7,9 @@ buffer scripted (each vkCmdCopyBuffer printed):
 - a shadowed pool's mirror never claims writes its shadow does not hold yet: its generation is capped at the
   shadow's before the copies, so those pages go again at the next sync (#61, 6671d96d: the menu labels drew another
   frame's glyphs).
+- verify mode (MKW_MEMORY=verify) compares only pools still mirrored when its copy completes, under pool_lock tried
+  and not waited for: a pool the game finalized meanwhile has its storage unmapped, and comparing it faulted in memcmp
+  (#1068, `page state -1, not trapped` in a 3-player survival race).
 
 Usage: uv run pytest tests/runtime/gfx/vk/mem/test_vk_mem_mirror.py
 """
@@ -133,3 +136,85 @@ def test_one_copy_per_pool_merged_and_clamped(exe: Path, direction: tuple[str, .
 def test_a_shadowed_pools_mirror_claims_no_more_than_its_shadow(exe: Path) -> None:
     # #61: 9 capped at the shadow's 7; 5 kept; a pool without a shadow kept
     assert out(exe, "cap") == ["7 5 9"]
+
+
+VERIFY_HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+
+#define GEN_PAGE_SHIFT 12
+#define VERIFY_SAMPLES 64
+#define VERIFY_LOG 16
+typedef void *VkBuffer, *VmaAllocation, *VmaAllocator;
+typedef struct { VmaAllocator vma; } VkCtx;
+typedef struct PoolRec { uint64_t lo, size, import_lo, import_hi; uint32_t flags, wb_sub; } PoolRec;
+typedef int PlatMutex;
+static PlatMutex pool_lock;
+static PoolRec **mlist;
+static int nm, lock_free = 1, held;
+static int64_t v_pages, v_skipped, v_mismatch;
+static VkCtx ctx;
+static VkCtx *vk_ctx(void) { return &ctx; }
+static int plat_mutex_trylock_shared(PlatMutex *m) { (void)m; return lock_free && (held = 1); }
+static void plat_mutex_unlock_shared(PlatMutex *m) { (void)m; held = 0; }
+static void plat_add64(int64_t *v, int64_t d) { *v += d; }
+static int32_t plat_inc32(volatile int32_t *v) { return ++*v; }
+static void vmaDestroyBuffer(VmaAllocator a, VkBuffer b, VmaAllocation al) { (void)a, (void)b, (void)al; }
+static void rt_log(const char *fmt, ...) { (void)fmt; }
+static void flag_names(uint32_t f, char *out, size_t n) { (void)f; snprintf(out, n, "-"); }
+static int page_dirty(uint64_t a, uint32_t mgen) { (void)a, (void)mgen; return 0; }
+
+#include "verify.inc"
+
+int main(int argc, char **argv) {
+    (void)argc;
+    // two pools of one page each; the job's copy of the mirror equals the guest bytes
+    uint8_t *g = mmap(NULL, 2 * 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    memset(g, 0x5a, 2 * 4096);
+    static uint8_t copy[2 * 4096];
+    memset(copy, 0x5a, sizeof copy);
+    PoolRec a = {(uintptr_t)g, 4096, (uintptr_t)g, (uintptr_t)g + 4096, 0, 0};
+    PoolRec b = {(uintptr_t)g + 4096, 4096, (uintptr_t)g + 4096, (uintptr_t)g + 8192, 0, 0};
+    PoolRec *list[2] = {&a, &b};
+    mlist = list, nm = 2;
+    VJob *j = calloc(1, sizeof *j);
+    j->map = copy, j->n = 2;
+    j->s[0] = (VSample){&a, a.import_lo, 0, 4096, 0, 0};
+    j->s[1] = (VSample){&b, b.import_lo, 0, 4096, 4096, 0};
+    if (!strcmp(argv[1], "gone")) {   // pool b finalized after the copy: forgotten, its storage unmapped
+        mlist[1] = NULL, nm = 1;
+        munmap(g + 4096, 4096);
+    }
+    if (!strcmp(argv[1], "busy")) lock_free = 0;
+    verify_cb(j);
+    printf("%lld %lld %lld %d\n", (long long)v_pages, (long long)v_skipped, (long long)v_mismatch, held);
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def verify_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    head = srccut.between(SOURCE, "typedef struct { PoolRec *r; uint64_t lo,", "static int ver_i;")
+    cuts = {
+        "verify.inc": head
+        + srccut.function(SOURCE, "static int still_mirrored(")
+        + srccut.function(SOURCE, "static void verify_cb(")
+    }
+    flags = ("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function")
+    return srccut.build(tmp_path_factory.mktemp("vk_mem_verify"), VERIFY_HARNESS, cuts, flags=flags)
+
+
+@pytest.mark.parametrize(
+    ("case", "want"),
+    [
+        ("live", ["2 0 0 0"]),  # both pages compared, the lock let go
+        ("gone", ["1 1 0 0"]),  # #1068: the finalized pool skipped, not read
+        ("busy", ["0 2 0 0"]),  # pool_lock busy: the job skipped, never waited for
+    ],
+)
+def test_verify_compares_only_pools_still_mirrored(verify_exe: Path, case: str, want: list[str]) -> None:
+    assert out(verify_exe, case) == want

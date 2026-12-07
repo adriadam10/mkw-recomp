@@ -575,7 +575,7 @@ void vk_mem_mirror_prologue(VkCommandBuffer cb) {
 }
 
 // ---- verify mode
-typedef struct { PoolRec *r; uint64_t off, len, dst; uint32_t mgen; } VSample;
+typedef struct { PoolRec *r; uint64_t lo, off, len, dst; uint32_t mgen; } VSample;   // lo: r->import_lo then
 typedef struct { uint32_t sub; int n; VkBuffer buf; VmaAllocation alloc; const uint8_t *map; VSample s[VERIFY_SAMPLES]; } VJob;
 static int ver_i;
 static uint64_t ver_off;
@@ -588,13 +588,30 @@ static int page_dirty(uint64_t a, uint32_t mgen) {
     return mem_written_peek(a, 1ull << GEN_PAGE_SHIFT, p, 1) != 0;   // UINT64_MAX (not watched) counts as written
 }
 
+// pool_lock: r is still a mirrored pool. A pointer compare only, so a record already freed is never read.
+static int still_mirrored(const PoolRec *r) {
+    for (int i = 0; i < nm; i++)
+        if (mlist[i] == r) return 1;
+    return 0;
+}
+
+// The game may finalize a sampled pool after the copy was recorded and give its storage back unmapped: comparing it
+// then faulted in memcmp (#1068, 3-player survival with MKW_MEMORY=verify: `page state -1, not trapped`, read in libc
+// called from here). Only pools still mirrored are compared, under pool_lock, which vk_pool_fini takes to forget a
+// pool before it returns and the game unmaps; tried, not waited for, so a thread holding it while it waits for a fence
+// never waits on this thread: a busy lock skips the job (counted as skipped).
 static void verify_cb(void *arg) {   // completion thread
     VJob *j = arg;
     static volatile int32_t logged;
     uint64_t pages = 0, skipped = 0, bad = 0;
+    int locked = plat_mutex_trylock_shared(&pool_lock);
     for (int i = 0; i < j->n; i++) {
         const VSample *s = &j->s[i];
         PoolRec *r = s->r;
+        if (!locked || !still_mirrored(r) || r->import_lo != s->lo) {   // finalized since (or another pool there now)
+            skipped += s->len >> GEN_PAGE_SHIFT;
+            continue;
+        }
         uint32_t wb = __atomic_load_n(&r->wb_sub, __ATOMIC_RELAXED);
         if (wb != j->sub && wb - j->sub < 0x80000000u) {   // a later submission wrote back into it
             skipped += s->len >> GEN_PAGE_SHIFT;
@@ -619,6 +636,7 @@ static void verify_cb(void *arg) {   // completion thread
             }
         }
     }
+    if (locked) plat_mutex_unlock_shared(&pool_lock);
     plat_add64(&v_pages, (int64_t)pages);
     plat_add64(&v_skipped, (int64_t)skipped);
     plat_add64(&v_mismatch, (int64_t)bad);
@@ -637,7 +655,7 @@ static int verify_record(VkCommandBuffer cb, uint64_t fence) {
         uint64_t size = r->import_hi - r->import_lo;
         if (ver_off >= size) { ver_i++, ver_off = 0; continue; }
         uint64_t len = size - ver_off < left ? size - ver_off : left;
-        j->s[j->n++] = (VSample){r, ver_off, len, dst, r->mgen};
+        j->s[j->n++] = (VSample){r, r->import_lo, ver_off, len, dst, r->mgen};
         dst += len, left -= len, ver_off += len;
         if (ver_off >= size) ver_i++, ver_off = 0;
     }
