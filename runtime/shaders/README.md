@@ -1,7 +1,7 @@
 # runtime/shaders
 
 The runtime's own shaders, by what they serve. Compiled into `gfx/vk/spv/*_spv.h`; a new or changed one is regenerated
-with `uv run tools/shaders/embed_spv.py runtime/shaders/<folder>/<name>.comp`.
+with `uv run tools/shaders/embed_spv.py runtime/shaders/<folder>/<name>.comp` (a variant of its `#ifdef` blocks: `--define NAME --suffix S`).
 
 | Folder | What it holds |
 |---|---|
