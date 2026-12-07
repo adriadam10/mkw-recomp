@@ -576,6 +576,9 @@ typedef struct MkwUiApi {
     // game waits as with the menu, also while another plugin holds the menu with menu_redirect) and takes it down
     // when the popup closes, so the player is back in the game. A call made while the overlay is opening or closing
     // is kept, not dropped. page_id NULL: closes this plugin's popup (nothing when none is shown). Any thread.
+    // It returns at once and the popup shows at a later frame: never wait for the player's answer in a hook of the
+    // game's (the overlay is drawn and reads its input on the game's own present, which would never come); return,
+    // and act on the answer in the entries' activate.
     // 1: shown or closed; 0: refused (no such page of the plugin's, its UI is closed or faulted, or in the game the
     // runtime's classic menu is in use, which shows no mod's page), logged.
     int (*popup)(void *ctx, const char *page_id);

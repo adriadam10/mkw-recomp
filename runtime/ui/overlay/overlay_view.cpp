@@ -143,6 +143,8 @@ std::vector<View::Tab> View::Tabs() {
 // What the pages, the tabs and the mods asked since the last frame.
 void View::CloseDrawer(bool to_game) {
     const bool was_popup = popup_ && !drawer_.empty();
+    if (was_popup) // (one line per popup: a closing nothing else logs, the overlay going with it or not)
+        rt_log("overlay: popup %.100s closed%s", drawer_.c_str(), to_game && alone_ && open_ ? ", the overlay with it" : "");
     if (drawer_page_) drawer_page_->Leave();
     drawer_page_.reset();
     drawer_.clear();
@@ -160,6 +162,7 @@ void View::OpenAside(const std::string &id, bool popup, uint32_t popup_serial) {
     }
     if (!popup) alone_ = false; // a drawer from a popup: the overlay stays when it closes
     CloseDrawer(false); // one at a time: the new one takes its place
+    if (popup) rt_log("overlay: popup %.100s shown%s", id.c_str(), alone_ ? ", the overlay up for it alone" : "");
     drawer_ = id;
     popup_ = popup, popup_serial_ = popup_serial;
     drawer_page_.reset(new shell::ModPage());
@@ -618,7 +621,10 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
         if (!over_.empty()) Back(); // a mod's page that is gone: what is under it
         else pages_.erase(tab.key), Show(ui, "game", 1, 0), ui.SetFocus(TabStop("game"));
     } else if (drawer) {
-        if (drawer_back) Back(); // the drawer goes
+        if (drawer_back) { // the drawer goes
+            if (popup_) rt_log("overlay: Back or a click beside the popup: it closes");
+            Back();
+        }
     } else if (open_ && ui.Pressed(Pad::Back) && !back_used_ && !held) {
         const auto it = pages_.find(!over_.empty() ? over_.back().id : tab.key);
         const bool mods_page = !over_.empty() || tab.kind == Tab::Mod;
