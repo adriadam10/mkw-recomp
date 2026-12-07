@@ -77,6 +77,8 @@ static const CfgRow rows[] = {
     S("RESOLUTION", "display", "original", "original|540|720|900|1080|1440|2160|2880", RESTART),
     S("ASPECT", "display", "16:9", "16:9|window|21:9|32:9|48:9", RESTART),
     S("HUD_POSITION", "display", "16:9", "16:9|edges", RESTART),   // the race HUD in the middle 16:9 or at the screen edges
+    S("FPCAM", "display", "0", "0|1", LIVE),   // the race camera from the driver's seat (core/boot/fpcam.c, #1133)
+    S("FPCAM_SHAKE", "display", "0", "0|1", LIVE),   // the game's camera shakes in first person (fpcam.c)
     // temporal upscaling in the place of the game's own (vk_temporal.c): the engine is live, the quality sets the
     // game's 3D resolution (romfs_res.c) and applies at the next start
     S("TEMPORAL", "display", "off", "off|dlss|fsr3", LIVE),

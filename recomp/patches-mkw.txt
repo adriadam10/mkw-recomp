@@ -223,6 +223,18 @@ site seed main 15585a4 944b4b73 947ae283   # same
 set vertplus MKW_VERTPLUS_PATCH 0
 site vertplus main 45fba4 1e2d0808 94bec4e3   # fmul s8, s0, s13 -> bl host_camera_fov (page + 0xf30)
 
+# First-person race camera (MKW_FPCAM, core/boot/fpcam.c, #1133): the chase camera main+0x2dfb04 ends with two calls to
+# the camera manager's view setter main+0x2e1c60 (x0 manager, w1 player, x2 &mode, x3 {eye, at, up}), mode 0 and 1;
+# host_fpcam_view rewrites the packet from the kart's frame when the setting is on, then calls the setter. On by
+# default: with MKW_FPCAM off it only calls the setter.
+set fpcam MKW_FPCAM_PATCH 1
+site fpcam main 2e0a78 9400047a 94c4c09e   # bl main+0x2e1c60 (mode 0) -> bl host_fpcam_view (patch page + 0xcf0)
+site fpcam main 2e0a98 94000472 94c4c096   # same (mode 1)
+# The camera shakes: the blender main+0x495f00 adds them to the final view with main+0x497414 (x0, x1), or clears them
+# with main+0x7b2ff4 (same arguments) when its bit 4 says so; host_fpcam_shake clears them in first person unless
+# MKW_FPCAM_SHAKE is on.
+site fpcam main 496c20 940001fd 94bde830   # bl main+0x497414 -> bl host_fpcam_shake (patch page + 0xce0)
+
 # Game logic at any rate (MKW_LOGIC_HZ, core/boot/game.c): the ModuleSystem (main+0x80c14c builds it; its 27 modules,
 # Actor to XLink, are named by Gyml/ModuleCalcDependencyGParam) writes its step record {1/60 s, 1.0, interval} at
 # [sys+0x500] and hands it to every module (+0x58): each frame in main+0x45e7ec, and before the one-off calcs of its

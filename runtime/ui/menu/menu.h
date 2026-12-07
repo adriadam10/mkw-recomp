@@ -31,6 +31,7 @@ void menu_toggle(void);                   // F1 / Esc on the keyboard, Minus+Plu
 void menu_test_now(void);                 // ctl "menu": MKW_MENU_TEST's walk over the tabs from the next frame
 void menu_perf_cycle(void);               // F10: the performance overlay off, fps, full
 void menu_mute_key(int key);              // a key down outside the menu: the Mute Toggle row's keys flip MKW_MUTE
+void menu_fpcam_key(int key);             // the same for the First-Person Camera row's keys and MKW_FPCAM
 void menu_notice(const char *text, int seconds);   // a line at the top of the picture for that long, menu closed or not
 
 // ---- events from the window adapter, used only while the menu is open. key: an ImGuiKey; coordinates in pixels of the

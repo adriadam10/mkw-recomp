@@ -191,6 +191,13 @@ site aspect main 183ac24 97fffcb3 947f9873   # same; 1.8.0's 17f9724
 set vertplus MKW_VERTPLUS_PATCH 0
 site vertplus main 7b6f4 1e2e0808 94de960f   # fmul s8, s0, s14 -> bl host_camera_fov (patch page + 0xf30); 1.0.0's 45fba4; 1.8.0's 894a4
 
+# First-person race camera (MKW_FPCAM, core/boot/fpcam.c, #1133): the chase camera main+0x31ed70's two calls to the
+# view setter main+0x321090; see patches-mkw.txt
+set fpcam MKW_FPCAM_PATCH 1
+site fpcam main 31fbbc 94000535 94d4044d   # bl main+0x321090 (mode 0) -> bl host_fpcam_view (patch page + 0xcf0); 1.0.0's 2e0a78; 1.8.0's 2efc38
+site fpcam main 31fbd8 9400052e 94d40446   # same (mode 1); 1.0.0's 2e0a98; 1.8.0's 2efc54
+site fpcam main 4cef30 949267e8 94cd476c   # bl main+0x2968ed0 (shakes) -> bl host_fpcam_shake (patch page + 0xce0); 1.0.0's 496c20; 1.8.0's 4ec4d0
+
 # The picture's size: 1.8.0 sizes its render targets and the window crop from the display object's requested size at
 # +0x10 (version.c display_store), not from the output set's, so a taller or wider output alone keeps a 16:9 picture
 # that the present stretches. Its only writers take the output's shape (patches.c host_display_size/host_display_set):

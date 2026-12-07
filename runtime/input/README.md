@@ -38,3 +38,5 @@ Default keyboard (`input_map.c`, changeable in the `.ini`):
 | 1-4 | D-pad | |
 | Tab | + | pause |
 | M | − | |
+| \ | (none: the port's Mute Toggle) | sound on and off |
+| P | (none: the port's First-Person Camera) | race camera from the driver's seat (`core/boot/fpcam.c`) |

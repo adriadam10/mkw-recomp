@@ -186,6 +186,13 @@ site uiproj main 2683eb8 9771c24e 9445b392
 set vertplus MKW_VERTPLUS_PATCH 0
 site vertplus main 894a4 1e2e0808 94dd9ea3   # fmul s8, s0, s14 -> bl host_camera_fov (patch page + 0xf30); 1.0.0's 45fba4
 
+# First-person race camera (MKW_FPCAM, core/boot/fpcam.c, #1133): the chase camera main+0x2eedf0's two calls to the
+# view setter main+0x2f11b0; see patches-mkw.txt
+set fpcam MKW_FPCAM_PATCH 1
+site fpcam main 2efc38 9400055e 94d4042e   # bl main+0x2f11b0 (mode 0) -> bl host_fpcam_view (patch page + 0xcf0); 1.0.0's 2e0a78
+site fpcam main 2efc54 94000557 94d40427   # same (mode 1); 1.0.0's 2e0a98
+site fpcam main 4ec4d0 94912c30 94cc1204   # bl main+0x2937590 (shakes) -> bl host_fpcam_shake (patch page + 0xce0); 1.0.0's 496c20
+
 # The picture's size: 1.8.0 sizes its render targets and the window crop from the display object's requested size at
 # +0x10 (version.c display_store), not from the output set's, so a taller or wider output alone keeps a 16:9 picture
 # that the present stretches. Its only writers take the output's shape (patches.c host_display_size/host_display_set):

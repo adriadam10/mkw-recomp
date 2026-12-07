@@ -59,6 +59,13 @@ typedef struct {
     uint8_t display_value_reg, display_base_reg;
     uint64_t pane_matrix_fn;   // nn::ui2d's pane global-matrix builder (pane, draw info) (set aspect, host_pane_matrix);
                                // 0: its callers are not in the version's table
+    // set fpcam (core/boot/fpcam.c, MKW_FPCAM): the camera manager's view setter (manager, player, &mode, {eye, at,
+    // up}) the chase camera calls, and the kart's position in the kart object (its rotation is at +8 in all three);
+    // 0: no first-person camera
+    uint64_t fpcam_set_view;
+    uint16_t fpcam_kart_pos;
+    // the camera blender's shakes (x0, x1): the function that adds them and the one that clears them
+    uint64_t fpcam_shake_fn, fpcam_shake_clear;
     RtRaceEvent race_events[RT_RACE_EVENTS];   // race_scene.c; none: 20 and 15 fps apply everywhere
     // sdk offsets: the NVN2 driver's proc table (tools/gpu/nvn2_procs.py TABLES, the same rows)
     uint64_t sdk_name_pool, sdk_name_offsets, sdk_pointers;
