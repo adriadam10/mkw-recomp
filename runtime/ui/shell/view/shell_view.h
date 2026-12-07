@@ -66,8 +66,10 @@ class View {
     const Stack &Pages() const { return stack_; }
     // The mod's page open as a drawer over the page on top ("mod:<mod folder>/<page>"), "" none. A page whose
     // registration says MKW_UI_PRESENT_DRAWER opens so: over the stack, not on it. Back closes it; a page opened
-    // while it is up closes it first; one drawer at a time.
+    // while it is up closes it first; one drawer at a time. A popup (MKW_UI_PRESENT_POPUP, MkwUiApi.popup) takes the
+    // same place, in a card centred over the stage instead: Popup() says which.
     const std::string &Drawer() const { return drawer_; }
+    bool Popup() const { return popup_; }
 
     // shell.h's calls of the pages land here.
     void ModsChanged() { mods_changed_ = true; }
@@ -90,8 +92,11 @@ class View {
     void BackNow(kit::Ui &ui);
     void LeaveTop();
     bool DrawMod(kit::Ui &ui, const Entry &top, PageRect r);
-    void OpenDrawer(const std::string &id);
+    // popup: in a card (MKW_UI_PRESENT_POPUP); popup_serial: the registry's request it shows (ui_reg_popup_get), 0 one
+    // that MkwUiApi.open or a home item opened
+    void OpenDrawer(const std::string &id, bool popup = false, uint32_t popup_serial = 0);
     void CloseDrawer();
+    void PopupFromRegistry(); // MkwUiApi.popup: the one wanted now opens, one no longer wanted closes
     bool DrawDrawer(kit::Ui &ui);
     std::string DrawerLayer() const { return "shell.drawer:" + drawer_; }
 
@@ -102,6 +107,8 @@ class View {
     std::string drawer_;                     // the page open as a drawer, "" none
     std::unique_ptr<ModPage> drawer_page_;
     bool drawer_entered_ = false;            // not drawn yet since it opened
+    bool popup_ = false;                     // drawer_ is shown as a popup
+    uint32_t popup_serial_ = 0;              // ... for this request of ui_reg_popup_get (0: not one)
     std::vector<kit::Hint> hints_;
     End end_ = End::None;
     bool mods_changed_ = false, back_used_ = false;

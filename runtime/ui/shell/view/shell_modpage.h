@@ -42,6 +42,14 @@ constexpr float kModDrawerWidth = 760;
 // ModPage::Draw: its build faulted or it has nothing to show.
 bool DrawModDrawer(kit::Ui &ui, ModPage &page, const UiReg &reg, const std::string &layer, const std::string &fallback, bool entered,
                    TextureFn texture);
+// A mod's page shown as a popup (mkw_ui.h MKW_UI_PRESENT_POPUP, MkwUiApi.popup): its card's width in stage units, and
+// the most of the stage's height it takes.
+constexpr float kModPopupWidth = 820;   // its column about 720 (ModPage's margins in a drawer)
+constexpr float kModPopupMax = 0.85f;
+// As DrawModDrawer, in a card centred on the stage, as tall as the page's content (at the last frame) up to
+// kModPopupMax of the stage; a click outside the card: ui.LayerDismissed(layer).
+bool DrawModPopup(kit::Ui &ui, ModPage &page, const UiReg &reg, const std::string &layer, const std::string &fallback, bool entered,
+                  TextureFn texture);
 
 class ModPage {
   public:
@@ -56,9 +64,11 @@ class ModPage {
     // false: the page is drawn but takes no input (the overlay on its way back to the game): a question of its build
     // is not put before the player now.
     void Asking(bool on) { asking_ = on; }
-    // true: drawn in a drawer (mkw_ui.h MKW_UI_PRESENT_DRAWER): its column fills r less a narrow margin, and a
-    // [sidebar | content] page shows no sidebar, only its own build and its first entry.
+    // true: drawn in a drawer or a popup (mkw_ui.h MKW_UI_PRESENT_DRAWER, POPUP): its column fills r less a narrow
+    // margin, and a [sidebar | content] page shows no sidebar, only its own build and its start (or first) entry.
     void InDrawer(bool on) { drawer_ = on; }
+    // How tall the content was at the last frame, in stage units (0 before the first): a popup's card fits it.
+    float ContentHeight() const { return content_h_; }
 
     // Draws the page `reg` into r. entered: its first frame on top (again). False when its build faulted or it has
     // nothing to show any more: the caller leaves the page.
@@ -103,6 +113,7 @@ class ModPage {
     };
     std::map<std::string, Doc> docs_;
     float view_y0_ = 0, view_y1_ = 0; // what of the page is on screen, to draw only those lines
+    float content_h_ = 0;             // the content's height at the last frame (ContentHeight)
     uint32_t host_ = MKW_UI_HOST_LAUNCHER;
     std::string profile_; // with host_ MKW_UI_HOST_GAME
 };

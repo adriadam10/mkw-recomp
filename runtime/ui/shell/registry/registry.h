@@ -80,13 +80,14 @@ typedef struct UiReg {
     uint32_t flags, tone;  // MKW_UI_* flags, MKW_UI_TONE_*
     int32_t order, badge;
     float seconds;         // TOAST: how long, 0 the renderer's default
-    uint32_t present;      // PAGE: MKW_UI_PRESENT_* (how it is opened: in the page's place, or as a drawer)
+    uint32_t present;      // PAGE: MKW_UI_PRESENT_* (how it is opened: in the page's place, as a drawer or a popup)
     uint32_t button;       // HOME_ITEM SHORTCUT: MKW_UI_BUTTON_* (NONE .. X); 0 for every other registration
     uint32_t icon_kind, icon_texture;   // PAGE: the icon of a drawer's header
     char id[UI_ID_MAX];
     char parent[UI_ID_MAX];   // NAV_ITEM: its page's id
     char page[UI_ID_MAX];     // TAB, HOME_ITEM, TOAST, WELCOME: the page of the same owner to open; "" none (a home
-                              // item's and a toast's may be "core:<a page of the runtime's>")
+                              // item's and a toast's may be "core:<a page of the runtime's>"). PAGE: its start entry
+                              // (MkwUiPage.start_entry), the sidebar entry selected when it comes on screen; "" none
     char icon[UI_ID_MAX];     // icon_kind NAMED: the icon's name; AVATAR: the person's name (cut at 63 bytes)
     char title[UI_TITLE_MAX]; // NAV_ITEM: its label
     char text[UI_TEXT_MAX];   // HOME_ITEM: subtitle; TOAST: text; PAGE: a drawer's subtitle (the header's right)
@@ -240,6 +241,18 @@ char *ui_reg_doc_copy(uint32_t owner, const char *id, uint32_t *rev);
 // host routes or ignores). 1 when one was waiting.
 int ui_reg_nav_request(uint32_t owner, const char *page_id);
 int ui_reg_nav_take(uint32_t *owner, char id[UI_ID_MAX]);
+// The popup (MkwUiApi.popup): one at a time of any owner, kept as a state until a host closes it, so a host that
+// does not draw now (the in-game overlay while closed, opening or closing) shows it when it does.
+// A host that shows popups says so (the start screen at its start, the in-game overlay while it is the native one);
+// until then, and with 0, a request is refused.
+void ui_reg_popup_host(int on);
+// page_id: owner's page to show, which takes the place of any popup wanted before (serial new); NULL: owner's popup
+// goes (no other owner's). 1 done, 0 with *why (may be NULL) an English reason for the log.
+int ui_reg_popup_request(uint32_t owner, const char *page_id, const char **why);
+// The popup wanted now; serial differs for each request, so a host tells a new one from the one it shows. 1 when one is.
+int ui_reg_popup_get(uint32_t *owner, char id[UI_ID_MAX], uint32_t *serial);
+// The host closed the popup of serial (Back, its page went): it is no longer wanted. Nothing when a newer one is.
+void ui_reg_popup_done(uint32_t serial);
 enum { UI_NOTICE_FAULT = 1, UI_NOTICE_DECLINED };
 typedef struct UiNotice {
     uint32_t owner, kind;      // FAULT: a callback faulted; DECLINED: mkw_ui_init said no or faulted

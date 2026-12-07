@@ -160,7 +160,8 @@ static int api_page(void *ctx, const MkwUiPage *src) {
     if (!take(&p, sizeof p, src, offsetof(MkwUiPage, user) + sizeof p.user)) return refused(o, "page", "", TOO_OLD);
     UiReg r = {.owner = o->id, .kind = MKW_UI_PAGE, .variant = p.layout, .flags = p.flags, .build = p.build, .user = p.user,
                .present = p.present};   // (0, a PAGE, from a struct that ends before it: take zeroes the rest)
-    if (!id_copy(r.id, p.id) || !id_copy(r.title_key, p.title_key) || !id_copy(r.text_key, p.subtitle_key))
+    if (!id_copy(r.id, p.id) || !id_copy(r.title_key, p.title_key) || !id_copy(r.text_key, p.subtitle_key) ||
+        !id_copy(r.page, p.start_entry))   // (the registry's PAGE keeps its start entry in page)
         return refused(o, "page", "", TOO_LONG);
     ui_str_copy(r.title, sizeof r.title, p.title);
     ui_str_copy(r.text, sizeof r.text, p.subtitle);
@@ -418,6 +419,17 @@ static size_t api_format(void *ctx, const char *key, const char *fallback, const
     return ui_str_format(out, cap, api_text(ctx, key, fallback), names, values, n);
 }
 
+// ---- added within version 1, later
+static int api_popup(void *ctx, const char *page_id) {
+    Owner *o = owner_of(ctx);
+    char id[UI_ID_MAX];
+    const char *why = NULL;
+    if (!o) return 0;
+    if (!id_copy(id, page_id)) return refused(o, "popup", "", TOO_LONG);
+    if (ui_reg_popup_request(o->id, page_id ? id : NULL, &why)) return 1;
+    return refused(o, "popup", id, why ? why : "?");
+}
+
 // The key of a welcome step's "shown once" in the mod's settings: "mkw.welcome.<id>", the id's ':' and '/' as '_'.
 static void welcome_key(const char *id, char key[MOD_SETTING_KEY_MAX + 1]) {
     int n = snprintf(key, MOD_SETTING_KEY_MAX + 1, "mkw.welcome.%s", id);
@@ -461,7 +473,7 @@ static Owner *owner_get(const char *mod, const char *mod_dir, const char *file, 
             .texture_update = api_texture_update, .texture_destroy = api_texture_destroy, .on_fault = api_on_fault,
             .on_close = api_on_close, .data_dir = api_data_dir, .open_url = api_open_url,
             .clipboard_set = api_clipboard_set, .ask = api_ask, .welcome = api_welcome,
-            .document_set = api_document_set, .text = api_text, .format = api_format};
+            .document_set = api_document_set, .text = api_text, .format = api_format, .popup = api_popup};
         o->used = 1;
     }
     plat_mutex_unlock(&X.lock);
@@ -662,6 +674,7 @@ void ui_ext_launcher_sync(void) {
 void ui_ext_launcher_start(const char *profile_base) {
     if (X.host) return;
     host_start(MKW_UI_HOST_LAUNCHER, profile_base);
+    ui_reg_popup_host(1);   // (called only for the native start screen, which shows the mods' pages)
     ui_ext_launcher_sync();
 }
 

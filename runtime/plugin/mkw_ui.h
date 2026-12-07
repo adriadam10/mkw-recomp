@@ -166,7 +166,16 @@ enum {
 //           scrolling column; a SIDEBAR_CONTENT page shows no sidebar there, only its own build and then its first
 //           entry that is not HIDDEN. The page is read again from the registry each frame, so registering it again
 //           changes its header at once (a subtitle's count).
-enum { MKW_UI_PRESENT_PAGE = 0, MKW_UI_PRESENT_DRAWER = 1 };
+//   POPUP   (added within version 1, later: only with MKW_UI_HAS(ui, MkwUiApi, popup); a runtime from before it
+//           refuses the page) a card centred over whatever is on screen (the home, a page, a drawer; in the game the
+//           overlay or the game itself), dimmed behind it: a header as DRAWER's (icon, title, subtitle), the content
+//           scrolling under it in a column about 720 units wide, as tall as the content up to 85 % of the picture,
+//           and the card's own hints (Back, OK). It has the focus and every input while open. Back (B, Esc, a click
+//           outside the card) or MkwUiApi.popup(ctx, NULL) closes it and gives the focus back where it was. One popup
+//           at a time (of any mod): a second takes its place. A PAGE opened from it ("core:settings") closes it
+//           first; a DRAWER opened from it closes it too. A SIDEBAR_CONTENT page shows no sidebar there, as in a
+//           drawer: its own build, then its start_entry (or its first entry that is not HIDDEN).
+enum { MKW_UI_PRESENT_PAGE = 0, MKW_UI_PRESENT_DRAWER = 1, MKW_UI_PRESENT_POPUP = 2 };
 
 // A page: the mod's Options page (the runtime opens the plugin's page with the id "options" from Mods > the mod >
 // Options), a tab's content, or a page another one opens (MkwUiApi.open). An id must not start with "core:".
@@ -186,6 +195,11 @@ typedef struct MkwUiPage {
     MkwUiIcon icon;             // DRAWER: the icon before the title in its header (NONE: the runtime's own)
     const char *subtitle, *subtitle_key;   // DRAWER: the muted text at the header's right ("5 of 8 saved"), at most
                                            // 255 bytes; subtitle_key as title_key, for subtitle. NULL: none
+    // ---- added within version 1, later (read when size reaches it; a smaller struct starts on the first entry).
+    // Came with MkwUiApi.popup: a runtime with that entry reads this field, one without it ignores the field and
+    // still takes the page.
+    const char *start_entry;    // SIDEBAR_CONTENT: the id of the entry selected when the page comes on screen
+                                // (also in a drawer or a popup); NULL, unknown or HIDDEN: the first not HIDDEN
 } MkwUiPage;
 
 // An entry of a SIDEBAR_CONTENT page's sidebar, with the content shown while it is selected. The page must be
@@ -554,6 +568,17 @@ typedef struct MkwUiApi {
     // wants. Returns the bytes written without the NUL; 0 and "" when there is neither a text nor a fallback.
     size_t (*format)(void *ctx, const char *key, const char *fallback, const char *const *names,
                      const char *const *values, int n, char *out, size_t cap);
+
+    // ---- added within version 1, later (MKW_UI_HAS(ui, MkwUiApi, popup); MkwUiPage.start_entry came with it)
+    // Shows page_id, a page of the plugin's whatever its present says, as a popup (MKW_UI_PRESENT_POPUP's look) over
+    // whatever is on screen. In the start screen: over the home or the page shown. In the game: while the overlay
+    // is open, over it; while the game has the screen, the runtime brings its overlay up for the popup alone (the
+    // game waits as with the menu, also while another plugin holds the menu with menu_redirect) and takes it down
+    // when the popup closes, so the player is back in the game. A call made while the overlay is opening or closing
+    // is kept, not dropped. page_id NULL: closes this plugin's popup (nothing when none is shown). Any thread.
+    // 1: shown or closed; 0: refused (no such page of the plugin's, its UI is closed or faulted, or in the game the
+    // runtime's classic menu is in use, which shows no mod's page), logged.
+    int (*popup)(void *ctx, const char *page_id);
 } MkwUiApi;
 
 // The export, optional: MKW_PLUGIN_EXPORT int mkw_ui_init(const MkwUiApi *ui, uint32_t ui_version, const char **message).

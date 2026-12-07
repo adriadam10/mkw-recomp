@@ -104,6 +104,28 @@ bool DrawModDrawer(kit::Ui &ui, ModPage &page, const UiReg &reg, const std::stri
     return keep;
 }
 
+bool DrawModPopup(kit::Ui &ui, ModPage &page, const UiReg &reg, const std::string &layer, const std::string &fallback, bool entered,
+                  TextureFn texture) {
+    const kit::Metrics &m = ui.theme.m;
+    kit::DrawerSpec spec;
+    spec.id = layer;
+    spec.icon = NamedIcon(reg.icon_kind, reg.icon);
+    if (spec.icon.empty()) spec.icon = "package";
+    spec.art = IconArt(reg.icon_kind, reg.icon, reg.icon_texture, texture);
+    spec.title = reg.title[0] ? reg.title : fallback;
+    spec.subtitle = reg.text;
+    spec.width = kModPopupWidth;
+    // as tall as the content was at the last frame (the first: as tall as it may be), up to kModPopupMax of the stage
+    const float most = ui.H() * kModPopupMax, content = page.ContentHeight();
+    spec.height = content > 0 ? std::min(most, m.header + content + m.hint_bar) : most;
+    const kit::Rect body = ui.BeginDrawer(spec);
+    page.InDrawer(true);
+    const bool keep = page.Draw(ui, reg, PageRect{body.x0, body.y0 + m.header, body.W(), body.H() - m.header - m.hint_bar}, entered, texture);
+    ui.HintRow({{kit::Pad::Back, ui.strings.back}, {kit::Pad::Accept, ui.strings.ok}}, body.x1 - m.margin - 16, body.y1 - m.hint_bar / 2);
+    ui.EndDrawer();
+    return keep;
+}
+
 ModPage::ModPage() : page_pass_(ui_pass_new()), entry_pass_(ui_pass_new()) {}
 
 ModPage::~ModPage() {
@@ -160,6 +182,9 @@ bool ModPage::Draw(kit::Ui &ui, const UiReg &reg, PageRect r, bool entered, Text
     UiReg navs[UI_OWNER_NAVS];
     int n_navs = 0, shown = -1;
     std::vector<kit::SidebarItem> entries;
+    // the page's start entry (MkwUiPage.start_entry) when it comes on screen; one that is not there or HIDDEN is not
+    // found below, so the first shown is
+    if (entered && reg.page[0]) selected_ = reg.page;
     if (entries_shown) {
         const int all = ui_reg_list(MKW_UI_NAV_ITEM, reg.owner, reg.id, navs, UI_OWNER_NAVS);
         for (int i = 0; i < all; ++i) {
@@ -215,7 +240,8 @@ bool ModPage::Draw(kit::Ui &ui, const UiReg &reg, PageRect r, bool entered, Text
     ask_item_ = nullptr;
     if (page_built == UI_BUILD_OK) alive = Items(ui, page_pass_, page_serial_, x0, x1, &y, texture);
     if (alive && entry_built == UI_BUILD_OK) alive = Items(ui, entry_pass_, entry_serial_, x0, x1, &y, texture);
-    ui.EndScroll(y + off - top + 40);
+    content_h_ = y + off - top + 40;
+    ui.EndScroll(content_h_);
     ui.EndGroup();
 
     // the actions of a list item, asked in a modal: the answer is the item's event

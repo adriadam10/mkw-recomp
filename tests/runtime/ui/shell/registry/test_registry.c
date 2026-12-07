@@ -988,8 +988,16 @@ static int test_text(const char *dir) {
           !strcmp(got.text, "English only"));
     drawer.subtitle_key = "bad key!";
     CHECK(!ui->page(ui->ctx, &drawer));
-    drawer.subtitle_key = NULL, drawer.present = 2;
+    drawer.subtitle_key = NULL, drawer.present = MKW_UI_PRESENT_POPUP + 1;
     CHECK(!ui->page(ui->ctx, &drawer) && has(last_log, "present"));
+    // a popup page, and a page's start entry: kept; one with a '/' (no sidebar entry's id) is refused
+    drawer.present = MKW_UI_PRESENT_POPUP, drawer.start_entry = "profile";
+    CHECK(ui->page(ui->ctx, &drawer) && ui_reg_find(owner, MKW_UI_PAGE, "ghosts", &got) && got.present == MKW_UI_PRESENT_POPUP &&
+          !strcmp(got.page, "profile"));
+    drawer.start_entry = "a/b";
+    CHECK(!ui->page(ui->ctx, &drawer) && has(last_log, "start entry"));
+    drawer.start_entry = NULL, drawer.present = MKW_UI_PRESENT_DRAWER;
+    CHECK(ui->page(ui->ctx, &drawer) && ui_reg_find(owner, MKW_UI_PAGE, "ghosts", &got) && !got.page[0]);
     char pmem[sizeof(MkwUiPage)];
     memset(pmem, 0x7f, sizeof pmem);
     drawer.size = offsetof(MkwUiPage, present), drawer.id = "older";
@@ -1188,6 +1196,28 @@ static int test_game(const char *text_dir) {
     char id[UI_ID_MAX], v[16];
     CHECK(ui->open(ui->ctx, "options") && !ui->open(ui->ctx, "nopage") && ui->open(ui->ctx, NULL));
     CHECK(ui_reg_nav_take(&owner, id) && !strcmp(id, "options") && ui_reg_nav_take(&owner, id) && !id[0] && !ui_reg_nav_take(&owner, id));
+    // the popup: refused while no host shows one (the classic menu), then a state a host reads until it closes it;
+    // a new request replaces the old with a new serial; NULL closes only this plugin's; a page that is none is refused
+    // (the reasons from the registry: this plugin's refusals are no longer logged by now)
+    uint32_t pserial = 0, pserial2 = 0, alpha = owner;
+    const char *why = NULL;
+    CHECK(MKW_UI_HAS(ui, MkwUiApi, popup));
+    ui_reg_popup_host(0);
+    CHECK(!ui->popup(ui->ctx, "options") && !ui_reg_popup_request(alpha, "options", &why) && has(why, "classic") &&
+          !ui_reg_popup_get(&owner, id, &pserial));
+    ui_reg_popup_host(1);
+    CHECK(!ui_reg_popup_request(alpha, "nopage", &why) && has(why, "no such page") &&
+          !ui_reg_popup_request(alpha, "core:settings", &why) && has(why, "core:"));
+    CHECK(ui->popup(ui->ctx, "options") && ui_reg_popup_get(&owner, id, &pserial) && !strcmp(id, "options") && pserial);
+    CHECK(!ui->popup(ui->ctx, "nopage") && !ui->popup(ui->ctx, "core:settings") && !ui->popup(ui->ctx, "bad id"));
+    CHECK(ui_reg_popup_get(&owner, id, &pserial2) && pserial2 == pserial);   // a refusal leaves the one wanted
+    CHECK(ui->popup(ui->ctx, "options") && ui_reg_popup_get(&owner, id, &pserial2) && pserial2 != pserial);
+    ui_reg_popup_done(pserial);   // an older one's close: the newer stays
+    CHECK(ui_reg_popup_get(&owner, id, &pserial));
+    CHECK(ui->popup(ui->ctx, NULL) && !ui_reg_popup_get(&owner, id, &pserial) && ui->popup(ui->ctx, NULL));
+    CHECK(ui->popup(ui->ctx, "options") && ui_reg_popup_get(&owner, id, &pserial));
+    ui_reg_popup_done(pserial);   // the host closed it (Back)
+    CHECK(!ui_reg_popup_get(&owner, id, &pserial));
     CHECK(ui->setting_set(ui->ctx, "camera", "behind") && !strcmp(set_dir, "players/1") &&
           ui->setting_get(ui->ctx, "camera", v, sizeof v) && !strcmp(v, "behind"));
     CHECK(ui->texture_create(ui->ctx, 2, 3, NULL, 8, 0) == 2003 && ui->i18n(ui->ctx, "back") == NULL);

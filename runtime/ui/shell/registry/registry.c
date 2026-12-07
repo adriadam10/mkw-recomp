@@ -46,6 +46,9 @@ static struct {
     int nnotices;
     struct { uint32_t owner; char id[UI_ID_MAX]; } navs[UI_NAVS];
     int nnavs;
+    struct { uint32_t owner, serial; char id[UI_ID_MAX]; } popup;   // MkwUiApi.popup: the one wanted; owner 0 none
+    uint32_t next_popup;
+    int popup_host;     // __atomic access: a host that shows popups is up (ui_reg_popup_host)
     UiAsk asks[UI_ASKS];   // oldest first
     int nasks;
     uint32_t next_token;
@@ -210,6 +213,7 @@ static int owner_clear_locked(uint32_t owner) {
     for (int i = 0; i < G.nnavs; i++)
         if (G.navs[i].owner != owner) G.navs[k++] = G.navs[i];
     G.nnavs = k;
+    if (G.popup.owner == owner) G.popup.owner = 0, n++;
     k = 0;
     for (int i = 0; i < G.nasks; i++)
         if (G.asks[i].owner != owner) G.asks[k++] = G.asks[i];
@@ -377,7 +381,8 @@ static const char *reg_invalid(const UiReg *r) {
         if (r->variant != MKW_UI_LAYOUT_CONTENT && r->variant != MKW_UI_LAYOUT_SIDEBAR_CONTENT) return "no such layout";
         if (r->variant == MKW_UI_LAYOUT_CONTENT && !r->build) return "a content page needs build";
         if (!strncmp(r->id, UI_CORE_PREFIX, sizeof UI_CORE_PREFIX - 1)) return "a page's id must not start with core:";
-        if (r->present > MKW_UI_PRESENT_DRAWER) return "no such way to present a page";
+        if (r->present > MKW_UI_PRESENT_POPUP) return "no such way to present a page";
+        if (r->page[0] && strchr(r->page, '/')) return "a page's start entry is a sidebar entry's id, which has no '/'";
         break;
     case MKW_UI_NAV_ITEM:
         if (!ui_id_ok(r->parent)) return "a sidebar entry needs its page's id";
@@ -614,6 +619,54 @@ int ui_reg_nav_take(uint32_t *owner, char id[UI_ID_MAX]) {
     }
     plat_mutex_unlock(&G.lock);
     return got;
+}
+
+// ---- the popup (MkwUiApi.popup): a state, not a queue, so a host that is not drawing now (the in-game overlay while
+// it opens or closes, or closed) finds it when it draws and nothing asked in between is lost.
+void ui_reg_popup_host(int on) { __atomic_store_n(&G.popup_host, on != 0, __ATOMIC_RELEASE); }
+
+int ui_reg_popup_request(uint32_t owner, const char *page_id, const char **why) {
+    const char *no = NULL;
+    if (page_id && !ui_id_ok(page_id)) no = "the page's id is not an id";
+    else if (page_id && !strncmp(page_id, UI_CORE_PREFIX, sizeof UI_CORE_PREFIX - 1)) no = "a popup shows a page of the plugin's, not core:";
+    if (no) {
+        if (why) *why = no;
+        return 0;
+    }
+    plat_mutex_lock(&G.lock);
+    if (!owner_open_locked(owner)) no = "its plugin's UI is closed (it faulted, declined or was disabled)";
+    else if (!page_id) {
+        if (G.popup.owner == owner) G.popup.owner = 0;   // (none shown: nothing to do, and that is not a refusal)
+    } else if (!find_locked(owner, MKW_UI_PAGE, page_id, NULL)) no = "no such page of the plugin's";
+    else if (!__atomic_load_n(&G.popup_host, __ATOMIC_ACQUIRE)) no = "this host shows no mod's page (the classic menu)";
+    else {
+        if (!++G.next_popup) ++G.next_popup;
+        G.popup.owner = owner, G.popup.serial = G.next_popup;
+        memcpy(G.popup.id, page_id, strlen(page_id) + 1);
+    }
+    plat_mutex_unlock(&G.lock);
+    if (no) {
+        if (why) *why = no;
+        return 0;
+    }
+    ui_reg_invalidate();
+    return 1;
+}
+
+int ui_reg_popup_get(uint32_t *owner, char id[UI_ID_MAX], uint32_t *serial) {
+    plat_mutex_lock(&G.lock);
+    int got = G.popup.owner != 0;
+    if (got) *owner = G.popup.owner, *serial = G.popup.serial, memcpy(id, G.popup.id, UI_ID_MAX);
+    plat_mutex_unlock(&G.lock);
+    return got;
+}
+
+void ui_reg_popup_done(uint32_t serial) {
+    plat_mutex_lock(&G.lock);
+    int was = G.popup.owner && G.popup.serial == serial;
+    if (was) G.popup.owner = 0;
+    plat_mutex_unlock(&G.lock);
+    if (was) changed();
 }
 
 // ---- events

@@ -141,10 +141,30 @@ std::vector<View::Tab> View::Tabs() {
 }
 
 // What the pages, the tabs and the mods asked since the last frame.
-void View::CloseDrawer() {
+void View::CloseDrawer(bool to_game) {
+    const bool was_popup = popup_ && !drawer_.empty();
     if (drawer_page_) drawer_page_->Leave();
     drawer_page_.reset();
     drawer_.clear();
+    if (popup_serial_) ui_reg_popup_done(popup_serial_); // closed here (Back, its page went): no longer wanted
+    popup_ = false, popup_serial_ = 0;
+    // the overlay came up for the popup alone (MkwUiApi.popup while the game had the screen): it goes with it
+    if (was_popup && to_game && alone_ && open_ && services_.close) services_.close();
+    if (to_game) alone_ = false;
+}
+
+void View::OpenAside(const std::string &id, bool popup, uint32_t popup_serial) {
+    if (drawer_ == id && popup_ == popup) { // shown already: now for this request too
+        if (popup_serial) popup_serial_ = popup_serial;
+        return;
+    }
+    if (!popup) alone_ = false; // a drawer from a popup: the overlay stays when it closes
+    CloseDrawer(false); // one at a time: the new one takes its place
+    drawer_ = id;
+    popup_ = popup, popup_serial_ = popup_serial;
+    drawer_page_.reset(new shell::ModPage());
+    drawer_page_->Host(MKW_UI_HOST_GAME, services_.profile ? services_.profile() : std::string());
+    drawer_entered_ = true;
 }
 
 void View::Asks(kit::Ui &ui) {
@@ -154,16 +174,12 @@ void View::Asks(kit::Ui &ui) {
             rt_log("overlay: mod %s has no page \"%s\" (the mod is off, or registered none): not opened", mod.c_str(), page.c_str());
             return;
         }
-        if (reg.present == MKW_UI_PRESENT_DRAWER) { // over what is shown, not over the tab: one at a time
-            if (drawer_ == id) return;
-            CloseDrawer();
-            drawer_ = id;
-            drawer_page_.reset(new shell::ModPage());
-            drawer_page_->Host(MKW_UI_HOST_GAME, services_.profile ? services_.profile() : std::string());
-            drawer_entered_ = true;
+        if (reg.present != MKW_UI_PRESENT_PAGE) { // over what is shown, not over the tab: one at a time
+            OpenAside(id, reg.present == MKW_UI_PRESENT_POPUP, 0);
             return;
         }
-        CloseDrawer(); // a page opened from a drawer: the drawer goes first
+        alone_ = false;      // a page opened from a popup: the overlay stays for it
+        CloseDrawer(false);  // a page opened from a drawer or a popup: that goes first
         if (over_.size() >= kMaxOver) return;
         for (const Over &o : over_)
             if (o.id == id) return; // open already
@@ -195,7 +211,8 @@ void View::Asks(kit::Ui &ui) {
         if (route.kind == shell::Route::Mod) {
             push(id, route.mod, route.arg);
         } else if (route.kind == shell::Route::Settings || route.kind == shell::Route::Mods) {
-            CloseDrawer();
+            alone_ = false;
+            CloseDrawer(false);
             while (!over_.empty()) pop();
             const std::string key = route.kind == shell::Route::Settings ? "settings" : "mods";
             if (key != selected_) Show(ui, key, 0, 1);
@@ -212,6 +229,21 @@ void View::Asks(kit::Ui &ui) {
         if (!id[0]) pop();
         else if (!strncmp(id, UI_CORE_PREFIX, sizeof UI_CORE_PREFIX - 1)) asks_.push_back(id + sizeof UI_CORE_PREFIX - 1); // a page of the runtime's: next frame
         else if (!mod.empty()) push("mod:" + mod + "/" + id, mod, id);
+    }
+    // MkwUiApi.popup: a state of the registry's, so what a mod asked while the overlay was closed, opening or closing
+    // is here now; one no longer wanted (popup(ctx, NULL), its mod closed) goes
+    uint32_t popup_serial = 0;
+    if (!ui_reg_popup_get(&owner, id, &popup_serial)) {
+        if (popup_serial_) popup_serial_ = 0, CloseDrawer();
+    } else if (popup_serial != popup_serial_) {
+        const std::string mod = shell::OwnerName(owner);
+        UiReg reg;
+        if (mod.empty() || !shell::FindModPage(mod, id, &reg)) {
+            rt_log("overlay: mod %s has no page \"%s\" for its popup: not shown", mod.c_str(), id);
+            ui_reg_popup_done(popup_serial);
+        } else {
+            OpenAside("mod:" + mod + "/" + id, true, popup_serial);
+        }
     }
     if (ask_quit_ && !ui.ModalOpen(kQuit)) {
         kit::ModalSpec m;
@@ -417,11 +449,17 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
         if (!open) { // nothing asks the player anything any more (a list of choices of the kit's own stays until the way back is over)
             ui.CloseKeyboard();
             for (const char *modal : {kQuit, kRestart, "settings.reset", "mp.actions", "mp.ask", "reg.ask"}) ui.CloseModal(modal);
+            // a popup the player closed with the overlay (F1, the menu's shortcut) is no longer wanted: else it would
+            // bring the overlay up again. It is still drawn on the way back.
+            if (popup_serial_) ui_reg_popup_done(popup_serial_), popup_serial_ = 0;
+            alone_ = false;
         }
         if (open) { // every opening starts on the Game tab, the focus on the way back
             pages_.clear();
             over_.clear();
-            CloseDrawer();
+            CloseDrawer(false);
+            alone_ = alone_next_; // (the host opened it for a mod's popup, which Asks shows below)
+            alone_next_ = false;
             asks_.clear();
             ask_back_ = 0, ask_quit_ = false;
             selected_ = "game", entered_ = true, focus_tile_ = true, tab_at_ = 0;
@@ -549,8 +587,9 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
         drawer_entered_ = false;
         drawer_page_->Asking(open_);
         const int mark_drawer = ui.Mark();
+        const auto draw = popup_ ? shell::DrawModPopup : shell::DrawModDrawer;
         if (!shell::FindModPage(route.mod, route.arg, &reg) || (reg.flags & MKW_UI_HIDDEN) ||
-            !shell::DrawModDrawer(ui, *drawer_page_, reg, "ov.drawer:" + drawer_, route.mod, entered_drawer, services_.texture))
+            !draw(ui, *drawer_page_, reg, "ov.drawer:" + drawer_, route.mod, entered_drawer, services_.texture))
             CloseDrawer(); // its page went (turned off, faulted, removed)
         else drawer_back = open_ && (ui.Pressed(Pad::Back) || ui.LayerDismissed("ov.drawer:" + drawer_));
         if (parts.content < 1) ui.Shift(mark_drawer, 0, 0, parts.content);
