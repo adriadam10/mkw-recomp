@@ -737,7 +737,7 @@ static void columns_build(const MkwUiBuilder *b, void *user) {
     MkwUiColumn left = {.size = sizeof left, .weight = 1.5f, .align = MKW_UI_ALIGN_CENTER, .inset = 500,
                         .background = canvas_draw, .user = user, .flags = MKW_UI_COLUMN_DARK};
     b->column(b, &left);
-    b->heading(b, "Infinity");
+    b->heading(b, "What's new");
     b->list_begin(b, "l", NULL);
     b->list_item(b, "a", "A", NULL, NULL, 0, NULL, 0);
     MkwUiColumn old = {.size = offsetof(MkwUiColumn, align), .weight = -2, .align = MKW_UI_ALIGN_CENTER};   // align not read
@@ -765,7 +765,7 @@ static int test_columns(void) {
     CHECK(n == (int)(sizeof want / sizeof want[0]) && ui_pass_dropped(p) == 1);
     for (int i = 0; i < n; i++) CHECK(it[i].kind == want[i]);
     CHECK(it[0].w == 1.5f && it[0].h == 120 && it[0].style == MKW_UI_ALIGN_CENTER && it[0].ivalue == MKW_UI_COLUMN_DARK &&
-          it[0].num == 1 && !strcmp(it[1].label, "Infinity"));
+          it[0].num == 1 && !strcmp(it[1].label, "What's new"));
     CHECK(it[5].w == 1 && it[5].h == 0 && it[5].style == MKW_UI_ALIGN_START && it[5].ivalue == 0 && it[5].num == 0);
     UiCanvasDraw d;
     CHECK(ui_reg_canvas(p, 0, 200, 100, 1, 0.016f, &d) == 1 && draws == 1);   // the first column's background
