@@ -143,7 +143,17 @@ VERIFY_HARNESS = r"""
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+static uint8_t *pages_map(size_t n) { return VirtualAlloc(NULL, n, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); }
+static void page_unmap(uint8_t *p) { VirtualFree(p, 4096, MEM_DECOMMIT); }
+#else
 #include <sys/mman.h>
+static uint8_t *pages_map(size_t n) {
+    return mmap(NULL, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+}
+static void page_unmap(uint8_t *p) { munmap(p, 4096); }
+#endif
 
 #define GEN_PAGE_SHIFT 12
 #define VERIFY_SAMPLES 64
@@ -172,7 +182,7 @@ static int page_dirty(uint64_t a, uint32_t mgen) { (void)a, (void)mgen; return 0
 int main(int argc, char **argv) {
     (void)argc;
     // two pools of one page each; the job's copy of the mirror equals the guest bytes
-    uint8_t *g = mmap(NULL, 2 * 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    uint8_t *g = pages_map(2 * 4096);
     memset(g, 0x5a, 2 * 4096);
     static uint8_t copy[2 * 4096];
     memset(copy, 0x5a, sizeof copy);
@@ -186,7 +196,7 @@ int main(int argc, char **argv) {
     j->s[1] = (VSample){&b, b.import_lo, 0, 4096, 4096, 0};
     if (!strcmp(argv[1], "gone")) {   // pool b finalized after the copy: forgotten, its storage unmapped
         mlist[1] = NULL, nm = 1;
-        munmap(g + 4096, 4096);
+        page_unmap(g + 4096);
     }
     if (!strcmp(argv[1], "busy")) lock_free = 0;
     verify_cb(j);
