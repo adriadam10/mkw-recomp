@@ -65,7 +65,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # every commit of a pull request, for the No-test check
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
       - name: Lint
@@ -101,7 +101,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
       - name: Tests without the game or a GPU
