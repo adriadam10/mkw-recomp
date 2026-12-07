@@ -245,6 +245,19 @@ static uint64_t budget(void) {
 
 // Said once when off: an RX 550 log (#815, 0.1.17-0.1.23) had no sparse line at all and the terrain arrays asked for
 // 21 GiB each, and nothing said why.
+// The sparse address space ran out (a full chain cut to its base level, or a create that failed). On Linux with RADV,
+// an older AMD GPU's address space is sized by the amdgpu kernel module from the RAM: 64 GB on a 16 GB machine, and
+// each 8192x8192x68 terrain array reserves ~23 GB, so the later ones failed and the ground drew black; its module
+// option vm_size=1024 (the GFX8 maximum) fixed it (#314, a player's RX 580). Said once.
+static void va_hint(void) {
+#ifndef _WIN32
+    static volatile int32_t said;
+    if (vk_caps.driver_id == VK_DRIVER_ID_MESA_RADV && plat_inc32(&said) == 1)
+        rt_log("vk: sparse: the GPU's address space is full; on an older AMD GPU the amdgpu kernel module sizes it "
+               "from the RAM: `options amdgpu vm_size=1024` in /etc/modprobe.d/ (and a reboot) raises it");
+#endif
+}
+
 static int on(void) {
     static int v = -1;
     if (v < 0) {
@@ -805,6 +818,7 @@ int vk_sparse_create(const VkImageCreateInfo *ci0, const nvn_texdesc *d, uint64_
         cr = vkCreateImage(c->device, &image_ci, NULL, &s->img);
         if (cr == VK_SUCCESS) reduced = 1;
     }
+    if (cr != VK_SUCCESS || reduced) va_hint();
     if (cr != VK_SUCCESS) {
         // A failed create must not be re-queried: vkGetDeviceImageMemoryRequirements creates a temporary image from the
         // same info, and RADV's implementation (radv_GetDeviceImageMemoryRequirements) only asserts that it succeeded
