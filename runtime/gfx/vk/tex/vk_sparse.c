@@ -243,9 +243,14 @@ static uint64_t budget(void) {
     return v;
 }
 
+// Said once when off: an RX 550 log (#815, 0.1.17-0.1.23) had no sparse line at all and the terrain arrays asked for
+// 21 GiB each, and nothing said why.
 static int on(void) {
     static int v = -1;
-    if (v < 0) v = !(cfg_get("MKW_SPARSE_IMAGES") && !atoi(cfg_get("MKW_SPARSE_IMAGES")));   // default on
+    if (v < 0) {
+        v = !(cfg_get("MKW_SPARSE_IMAGES") && !atoi(cfg_get("MKW_SPARSE_IMAGES")));   // default on
+        if (!v) rt_log("vk: sparse images off (MKW_SPARSE_IMAGES=0): sparse textures get all their memory");
+    }
     return v;
 }
 
