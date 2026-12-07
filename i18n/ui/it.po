@@ -459,6 +459,38 @@ msgstr ""
 "Mantiene le scosse della telecamera del gioco (urti, atterraggi, esplosioni) nella visuale in "
 "prima persona. Disattivato di default: dal sedile del pilota scuotono tutta l'immagine."
 
+msgctxt "UI_MENU_FPCAM_HEIGHT"
+msgid "First-Person Camera Height"
+msgstr "Altezza della visuale in prima persona"
+
+msgctxt "UI_MENU_FPCAM_HEIGHT_DESC"
+msgid "How high above the kart the first-person camera sits. Changes at once, in a race too."
+msgstr "A che altezza sopra il kart sta la visuale in prima persona. Cambia subito, anche in gara."
+
+msgctxt "UI_MENU_FPCAM_AHEAD"
+msgid "First-Person Camera Forward"
+msgstr "Avanzamento della visuale in prima persona"
+
+msgctxt "UI_MENU_FPCAM_AHEAD_DESC"
+msgid ""
+"How far forward the first-person camera sits: further forward leaves the driver's head behind it, "
+"further back shows more of the kart. Changes at once, in a race too."
+msgstr ""
+"Quanto in avanti sta la visuale in prima persona: più avanti lascia la testa del pilota dietro, "
+"più indietro mostra più kart. Cambia subito, anche in gara."
+
+msgctxt "UI_MENU_FPCAM_PITCH"
+msgid "First-Person Camera Tilt"
+msgstr "Inclinazione della visuale in prima persona"
+
+msgctxt "UI_MENU_FPCAM_PITCH_DESC"
+msgid ""
+"How much the first-person camera looks down (negative) or up: looking down a little shows the "
+"steering wheel and the front of the kart. Changes at once, in a race too."
+msgstr ""
+"Quanto la visuale in prima persona guarda in basso (negativo) o in alto: guardare un po' in basso "
+"mostra il volante e il muso del kart. Cambia subito, anche in gara."
+
 msgctxt "UI_MENU_PRESENT"
 msgid "Presentation"
 msgstr "Presentazione"

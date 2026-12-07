@@ -13,6 +13,8 @@
 // it is kept per player from the first. The kart's rotation, 3x3 column-major at +8 (columns: right, up, forward; the
 // camera parameters, romfs VehicleCameraUnitGParam, place the chase eye at (0, 0.8, -4.15) and the look-back eye at
 // Z +4.1), its position at fpcam_kart_pos.
+#include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "cfg.h"
@@ -23,32 +25,39 @@
 #define FPCAM_HOST 0xcf0         // patch page offset of host_fpcam_view (set fpcam)
 #define FPCAM_SHAKE_HOST 0xce0   // patch page offset of host_fpcam_shake (set fpcam)
 
-// The eye in the kart's frame, metres above and ahead of its position, and how far ahead the look-at point goes
-#define HEAD_UP 1.25f
-#define HEAD_AHEAD 0.0f
+// How far ahead of the eye the look-at point goes
 #define LOOK_AHEAD 8.0f
 
-void fpcam_packet(const float rot[9], const float pos[3], float pk[9]) {
+void fpcam_packet(const float rot[9], const float pos[3], const FpcamSeat *seat, float pk[9]) {
     const float *up = rot + 3, *fwd = rot + 6;
     // The game's look-back view puts its eye ahead of the kart: look backwards from the same seat
     float d = (pk[0] - pos[0]) * fwd[0] + (pk[1] - pos[1]) * fwd[1] + (pk[2] - pos[2]) * fwd[2];
-    float dir = d > 0 ? -1.0f : 1.0f;
+    float back = d > 0 ? -1.0f : 1.0f, p = seat->pitch * 3.14159265f / 180.0f, cp = cosf(p), sp = sinf(p);
     for (int i = 0; i < 3; i++) {
-        pk[i] = pos[i] + up[i] * HEAD_UP + fwd[i] * HEAD_AHEAD;
-        pk[3 + i] = pk[i] + dir * fwd[i] * LOOK_AHEAD;
-        pk[6 + i] = up[i];   // the setter normalises it
+        pk[i] = pos[i] + up[i] * seat->up + fwd[i] * seat->ahead;
+        float look = back * fwd[i] * cp + up[i] * sp;
+        pk[3 + i] = pk[i] + look * LOOK_AHEAD;
+        pk[6 + i] = up[i] * cp - back * fwd[i] * sp;   // the view's up, tilted with it (the setter normalises it)
     }
 }
 
 static unsigned seen_version = ~0u;
 static int on;
+static FpcamSeat seat = {1.25f, 0.0f, 0.0f};
+
+// MKW_FPCAM and the seat (MKW_FPCAM_HEIGHT and MKW_FPCAM_AHEAD in cm, MKW_FPCAM_PITCH in degrees), read again when a
+// setting changes (live sliders in the Screen tab)
+static void settings(void) {
+    unsigned v = cfg_version();
+    if (v == __atomic_load_n(&seen_version, __ATOMIC_RELAXED)) return;
+    seat = (FpcamSeat){(float)atof(cfg_value("MKW_FPCAM_HEIGHT")) / 100, (float)atof(cfg_value("MKW_FPCAM_AHEAD")) / 100,
+                       (float)atof(cfg_value("MKW_FPCAM_PITCH"))};
+    __atomic_store_n(&on, cfg_int("MKW_FPCAM") != 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&seen_version, v, __ATOMIC_RELAXED);
+}
 
 int fpcam_on(void) {
-    unsigned v = cfg_version();
-    if (v != __atomic_load_n(&seen_version, __ATOMIC_RELAXED)) {
-        __atomic_store_n(&on, cfg_int("MKW_FPCAM") != 0, __ATOMIC_RELAXED);
-        __atomic_store_n(&seen_version, v, __ATOMIC_RELAXED);
-    }
+    settings();
     return __atomic_load_n(&on, __ATOMIC_RELAXED);
 }
 
@@ -80,7 +89,8 @@ static void host_fpcam_view(Cpu *c) {
         memcpy(pos, (const void *)(uintptr_t)(kart + ver->fpcam_kart_pos), sizeof pos);
         memcpy(p, (const void *)(uintptr_t)pk, sizeof p);
         float game_eye[3] = {p[0], p[1], p[2]};
-        fpcam_packet(rot, pos, p);
+        FpcamSeat s = seat;
+        fpcam_packet(rot, pos, &s, p);
         // What it evaluated: the first calls and one in 1200 (about every 10 s at 60 fps with the two calls)
         static uint32_t calls;
         uint32_t n = __atomic_fetch_add(&calls, 1, __ATOMIC_RELAXED);

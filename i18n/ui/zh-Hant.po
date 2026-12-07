@@ -413,6 +413,34 @@ msgid ""
 "default: from the driver's seat they shake the whole view."
 msgstr "在第一人稱視角中保留遊戲的鏡頭晃動（碰撞、落地、爆炸）。預設關閉：從駕駛座看整個畫面都會晃動。"
 
+msgctxt "UI_MENU_FPCAM_HEIGHT"
+msgid "First-Person Camera Height"
+msgstr "第一人稱視角高度"
+
+msgctxt "UI_MENU_FPCAM_HEIGHT_DESC"
+msgid "How high above the kart the first-person camera sits. Changes at once, in a race too."
+msgstr "第一人稱視角在賽車上方的高度。立即生效，比賽中也可以。"
+
+msgctxt "UI_MENU_FPCAM_AHEAD"
+msgid "First-Person Camera Forward"
+msgstr "第一人稱視角前後位置"
+
+msgctxt "UI_MENU_FPCAM_AHEAD_DESC"
+msgid ""
+"How far forward the first-person camera sits: further forward leaves the driver's head behind it, "
+"further back shows more of the kart. Changes at once, in a race too."
+msgstr "第一人稱視角向前的距離：越靠前，車手的頭越在鏡頭後方；越靠後，看到的賽車越多。立即生效，比賽中也可以。"
+
+msgctxt "UI_MENU_FPCAM_PITCH"
+msgid "First-Person Camera Tilt"
+msgstr "第一人稱視角傾斜"
+
+msgctxt "UI_MENU_FPCAM_PITCH_DESC"
+msgid ""
+"How much the first-person camera looks down (negative) or up: looking down a little shows the "
+"steering wheel and the front of the kart. Changes at once, in a race too."
+msgstr "第一人稱視角向下（負值）或向上看的程度：稍微向下可以看到方向盤和賽車前部。立即生效，比賽中也可以。"
+
 msgctxt "UI_MENU_PRESENT"
 msgid "Presentation"
 msgstr "呈現方式"

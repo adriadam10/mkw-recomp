@@ -460,6 +460,38 @@ msgstr ""
 "Behält das Kamerawackeln des Spiels (Stöße, Landungen, Explosionen) in der Ego-Perspektive. "
 "Standardmäßig aus: vom Fahrersitz aus wackelt das ganze Bild."
 
+msgctxt "UI_MENU_FPCAM_HEIGHT"
+msgid "First-Person Camera Height"
+msgstr "Höhe der Ego-Perspektive"
+
+msgctxt "UI_MENU_FPCAM_HEIGHT_DESC"
+msgid "How high above the kart the first-person camera sits. Changes at once, in a race too."
+msgstr "Wie hoch über dem Kart die Ego-Perspektive sitzt. Ändert sich sofort, auch im Rennen."
+
+msgctxt "UI_MENU_FPCAM_AHEAD"
+msgid "First-Person Camera Forward"
+msgstr "Ego-Perspektive vor/zurück"
+
+msgctxt "UI_MENU_FPCAM_AHEAD_DESC"
+msgid ""
+"How far forward the first-person camera sits: further forward leaves the driver's head behind it, "
+"further back shows more of the kart. Changes at once, in a race too."
+msgstr ""
+"Wie weit vorn die Ego-Perspektive sitzt: weiter vorn bleibt der Kopf des Fahrers dahinter, weiter "
+"hinten zeigt sie mehr vom Kart. Ändert sich sofort, auch im Rennen."
+
+msgctxt "UI_MENU_FPCAM_PITCH"
+msgid "First-Person Camera Tilt"
+msgstr "Neigung der Ego-Perspektive"
+
+msgctxt "UI_MENU_FPCAM_PITCH_DESC"
+msgid ""
+"How much the first-person camera looks down (negative) or up: looking down a little shows the "
+"steering wheel and the front of the kart. Changes at once, in a race too."
+msgstr ""
+"Wie stark die Ego-Perspektive nach unten (negativ) oder oben schaut: etwas nach unten zeigt "
+"Lenkrad und Kartfront. Ändert sich sofort, auch im Rennen."
+
 msgctxt "UI_MENU_PRESENT"
 msgid "Presentation"
 msgstr "Anzeige"

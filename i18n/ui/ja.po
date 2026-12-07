@@ -422,6 +422,34 @@ msgid ""
 "default: from the driver's seat they shake the whole view."
 msgstr "ゲームのカメラの揺れ（衝突、着地、爆発）を一人称カメラでも残します。初期設定はオフ：ドライバーの座席からだと画面全体が揺れます。"
 
+msgctxt "UI_MENU_FPCAM_HEIGHT"
+msgid "First-Person Camera Height"
+msgstr "一人称カメラの高さ"
+
+msgctxt "UI_MENU_FPCAM_HEIGHT_DESC"
+msgid "How high above the kart the first-person camera sits. Changes at once, in a race too."
+msgstr "一人称カメラをカートからどれだけ高く置くか。レース中でもすぐに変わります。"
+
+msgctxt "UI_MENU_FPCAM_AHEAD"
+msgid "First-Person Camera Forward"
+msgstr "一人称カメラの前後位置"
+
+msgctxt "UI_MENU_FPCAM_AHEAD_DESC"
+msgid ""
+"How far forward the first-person camera sits: further forward leaves the driver's head behind it, "
+"further back shows more of the kart. Changes at once, in a race too."
+msgstr "一人称カメラをどれだけ前に置くか。前にするとドライバーの頭が後ろになり、後ろにするとカートがより多く見えます。レース中でもすぐに変わります。"
+
+msgctxt "UI_MENU_FPCAM_PITCH"
+msgid "First-Person Camera Tilt"
+msgstr "一人称カメラの傾き"
+
+msgctxt "UI_MENU_FPCAM_PITCH_DESC"
+msgid ""
+"How much the first-person camera looks down (negative) or up: looking down a little shows the "
+"steering wheel and the front of the kart. Changes at once, in a race too."
+msgstr "一人称カメラが下（マイナス）または上をどれだけ向くか。少し下を向くとハンドルとカートの前部が見えます。レース中でもすぐに変わります。"
+
 msgctxt "UI_MENU_PRESENT"
 msgid "Presentation"
 msgstr "表示方式"

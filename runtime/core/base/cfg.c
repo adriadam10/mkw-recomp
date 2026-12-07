@@ -79,6 +79,11 @@ static const CfgRow rows[] = {
     S("HUD_POSITION", "display", "16:9", "16:9|edges", RESTART),   // the race HUD in the middle 16:9 or at the screen edges
     S("FPCAM", "display", "0", "0|1", LIVE),   // the race camera from the driver's seat (core/boot/fpcam.c, #1133)
     S("FPCAM_SHAKE", "display", "0", "0|1", LIVE),   // the game's camera shakes in first person (fpcam.c)
+    // the first-person eye in the kart's frame: cm above and ahead of the kart's position, the look's pitch in degrees
+    // (negative: down); a seat whose view shows the wheel and the kart's front, not the driver's head (Adrià 07/12/2026)
+    S("FPCAM_HEIGHT", "display", "115", "0..250", LIVE),
+    S("FPCAM_AHEAD", "display", "30", "-150..150", LIVE),
+    S("FPCAM_PITCH", "display", "-12", "-45..20", LIVE),
     // temporal upscaling in the place of the game's own (vk_temporal.c): the engine is live, the quality sets the
     // game's 3D resolution (romfs_res.c) and applies at the next start
     S("TEMPORAL", "display", "off", "off|dlss|fsr3", LIVE),

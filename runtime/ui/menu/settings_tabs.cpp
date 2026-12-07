@@ -204,6 +204,9 @@ static void tab_screen(float scale) {
     }
     opt_toggle("MKW_FPCAM", UI_MENU_FPCAM, UI_MENU_FPCAM_DESC);   // core/boot/fpcam.c, live; also its key (menu_fpcam_key)
     opt_toggle("MKW_FPCAM_SHAKE", UI_MENU_FPCAM_SHAKE, UI_MENU_FPCAM_SHAKE_DESC);   // fpcam.c, live
+    opt_slider("MKW_FPCAM_HEIGHT", UI_MENU_FPCAM_HEIGHT, 0, 250, UI_MENU_FPCAM_HEIGHT_DESC, 5, "%.0f cm");
+    opt_slider("MKW_FPCAM_AHEAD", UI_MENU_FPCAM_AHEAD, -150, 150, UI_MENU_FPCAM_AHEAD_DESC, 5, "%.0f cm");
+    opt_slider("MKW_FPCAM_PITCH", UI_MENU_FPCAM_PITCH, -45, 20, UI_MENU_FPCAM_PITCH_DESC, 1, "%.0f°");
     {   // the game's own HDR picture on an HDR display (gfx/nvn/host/gfx_hdr.c), live
         static const char *const vals[] = {"auto", "off"};
         const char *names[2] = {menu_text(UI_MENU_FPS_AUTO), menu_text(UI_MENU_PERF_OFF)};

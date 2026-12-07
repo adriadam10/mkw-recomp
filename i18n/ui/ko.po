@@ -432,6 +432,34 @@ msgid ""
 "default: from the driver's seat they shake the whole view."
 msgstr "게임의 카메라 흔들림(충돌, 착지, 폭발)을 1인칭 카메라에서도 유지합니다. 기본값은 끔: 운전석에서는 화면 전체가 흔들립니다."
 
+msgctxt "UI_MENU_FPCAM_HEIGHT"
+msgid "First-Person Camera Height"
+msgstr "1인칭 카메라 높이"
+
+msgctxt "UI_MENU_FPCAM_HEIGHT_DESC"
+msgid "How high above the kart the first-person camera sits. Changes at once, in a race too."
+msgstr "1인칭 카메라가 카트 위로 얼마나 높이 있는지입니다. 레이스 중에도 바로 바뀝니다."
+
+msgctxt "UI_MENU_FPCAM_AHEAD"
+msgid "First-Person Camera Forward"
+msgstr "1인칭 카메라 앞뒤 위치"
+
+msgctxt "UI_MENU_FPCAM_AHEAD_DESC"
+msgid ""
+"How far forward the first-person camera sits: further forward leaves the driver's head behind it, "
+"further back shows more of the kart. Changes at once, in a race too."
+msgstr "1인칭 카메라가 얼마나 앞에 있는지입니다. 앞으로 하면 운전자의 머리가 뒤에 남고, 뒤로 하면 카트가 더 많이 보입니다. 레이스 중에도 바로 바뀝니다."
+
+msgctxt "UI_MENU_FPCAM_PITCH"
+msgid "First-Person Camera Tilt"
+msgstr "1인칭 카메라 기울기"
+
+msgctxt "UI_MENU_FPCAM_PITCH_DESC"
+msgid ""
+"How much the first-person camera looks down (negative) or up: looking down a little shows the "
+"steering wheel and the front of the kart. Changes at once, in a race too."
+msgstr "1인칭 카메라가 아래(음수) 또는 위를 얼마나 보는지입니다. 조금 아래를 보면 핸들과 카트 앞부분이 보입니다. 레이스 중에도 바로 바뀝니다."
+
 msgctxt "UI_MENU_PRESENT"
 msgid "Presentation"
 msgstr "화면 출력"

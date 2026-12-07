@@ -456,6 +456,38 @@ msgstr ""
 "Oyunun kamera sarsıntılarını (çarpmalar, inişler, patlamalar) birinci şahıs kamerada tutar. "
 "Varsayılan olarak kapalı: sürücü koltuğundan tüm görüntüyü sarsar."
 
+msgctxt "UI_MENU_FPCAM_HEIGHT"
+msgid "First-Person Camera Height"
+msgstr "Birinci şahıs kamera yüksekliği"
+
+msgctxt "UI_MENU_FPCAM_HEIGHT_DESC"
+msgid "How high above the kart the first-person camera sits. Changes at once, in a race too."
+msgstr "Birinci şahıs kameranın kartın ne kadar üstünde durduğu. Hemen değişir, yarışta da."
+
+msgctxt "UI_MENU_FPCAM_AHEAD"
+msgid "First-Person Camera Forward"
+msgstr "Birinci şahıs kamera ileri"
+
+msgctxt "UI_MENU_FPCAM_AHEAD_DESC"
+msgid ""
+"How far forward the first-person camera sits: further forward leaves the driver's head behind it, "
+"further back shows more of the kart. Changes at once, in a race too."
+msgstr ""
+"Birinci şahıs kameranın ne kadar önde durduğu: daha önde sürücünün başı arkada kalır, daha geride "
+"kartın daha fazlası görünür. Hemen değişir, yarışta da."
+
+msgctxt "UI_MENU_FPCAM_PITCH"
+msgid "First-Person Camera Tilt"
+msgstr "Birinci şahıs kamera eğimi"
+
+msgctxt "UI_MENU_FPCAM_PITCH_DESC"
+msgid ""
+"How much the first-person camera looks down (negative) or up: looking down a little shows the "
+"steering wheel and the front of the kart. Changes at once, in a race too."
+msgstr ""
+"Birinci şahıs kameranın ne kadar aşağı (negatif) ya da yukarı baktığı: biraz aşağı bakmak "
+"direksiyonu ve kartın önünü gösterir. Hemen değişir, yarışta da."
+
 msgctxt "UI_MENU_PRESENT"
 msgid "Presentation"
 msgstr "Sunum"

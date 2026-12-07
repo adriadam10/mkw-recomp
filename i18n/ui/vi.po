@@ -457,6 +457,38 @@ msgstr ""
 "Giữ rung camera của trò chơi (va chạm, tiếp đất, nổ) ở camera góc nhìn thứ nhất. Mặc định tắt: từ "
 "ghế lái cả hình ảnh bị rung."
 
+msgctxt "UI_MENU_FPCAM_HEIGHT"
+msgid "First-Person Camera Height"
+msgstr "Độ cao camera góc nhìn thứ nhất"
+
+msgctxt "UI_MENU_FPCAM_HEIGHT_DESC"
+msgid "How high above the kart the first-person camera sits. Changes at once, in a race too."
+msgstr "Camera góc nhìn thứ nhất cao bao nhiêu so với xe kart. Đổi ngay, cả khi đang đua."
+
+msgctxt "UI_MENU_FPCAM_AHEAD"
+msgid "First-Person Camera Forward"
+msgstr "Vị trí trước sau của camera góc nhìn thứ nhất"
+
+msgctxt "UI_MENU_FPCAM_AHEAD_DESC"
+msgid ""
+"How far forward the first-person camera sits: further forward leaves the driver's head behind it, "
+"further back shows more of the kart. Changes at once, in a race too."
+msgstr ""
+"Camera góc nhìn thứ nhất ở phía trước bao xa: càng ra trước thì đầu người lái ở phía sau, càng "
+"lùi lại càng thấy nhiều xe kart. Đổi ngay, cả khi đang đua."
+
+msgctxt "UI_MENU_FPCAM_PITCH"
+msgid "First-Person Camera Tilt"
+msgstr "Độ nghiêng camera góc nhìn thứ nhất"
+
+msgctxt "UI_MENU_FPCAM_PITCH_DESC"
+msgid ""
+"How much the first-person camera looks down (negative) or up: looking down a little shows the "
+"steering wheel and the front of the kart. Changes at once, in a race too."
+msgstr ""
+"Camera góc nhìn thứ nhất nhìn xuống (âm) hoặc lên bao nhiêu: nhìn xuống một chút sẽ thấy vô lăng "
+"và đầu xe kart. Đổi ngay, cả khi đang đua."
+
 msgctxt "UI_MENU_PRESENT"
 msgid "Presentation"
 msgstr "Cách trình bày"

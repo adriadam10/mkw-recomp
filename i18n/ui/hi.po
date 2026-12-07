@@ -452,6 +452,38 @@ msgstr ""
 "गेम के कैमरा झटके (टक्कर, उतरना, विस्फोट) प्रथम-व्यक्ति कैमरा में रखें। डिफ़ॉल्ट रूप से बंद: "
 "ड्राइवर की सीट से पूरी तस्वीर हिलती है।"
 
+msgctxt "UI_MENU_FPCAM_HEIGHT"
+msgid "First-Person Camera Height"
+msgstr "प्रथम-व्यक्ति कैमरा की ऊँचाई"
+
+msgctxt "UI_MENU_FPCAM_HEIGHT_DESC"
+msgid "How high above the kart the first-person camera sits. Changes at once, in a race too."
+msgstr "प्रथम-व्यक्ति कैमरा कार्ट से कितना ऊपर है। तुरंत बदलता है, रेस में भी।"
+
+msgctxt "UI_MENU_FPCAM_AHEAD"
+msgid "First-Person Camera Forward"
+msgstr "प्रथम-व्यक्ति कैमरा आगे"
+
+msgctxt "UI_MENU_FPCAM_AHEAD_DESC"
+msgid ""
+"How far forward the first-person camera sits: further forward leaves the driver's head behind it, "
+"further back shows more of the kart. Changes at once, in a race too."
+msgstr ""
+"प्रथम-व्यक्ति कैमरा कितना आगे है: ज़्यादा आगे ड्राइवर का सिर पीछे छूट जाता है, ज़्यादा पीछे कार्ट "
+"ज़्यादा दिखता है। तुरंत बदलता है, रेस में भी।"
+
+msgctxt "UI_MENU_FPCAM_PITCH"
+msgid "First-Person Camera Tilt"
+msgstr "प्रथम-व्यक्ति कैमरा का झुकाव"
+
+msgctxt "UI_MENU_FPCAM_PITCH_DESC"
+msgid ""
+"How much the first-person camera looks down (negative) or up: looking down a little shows the "
+"steering wheel and the front of the kart. Changes at once, in a race too."
+msgstr ""
+"प्रथम-व्यक्ति कैमरा कितना नीचे (ऋणात्मक) या ऊपर देखता है: थोड़ा नीचे देखने से स्टीयरिंग व्हील और "
+"कार्ट का अगला हिस्सा दिखता है। तुरंत बदलता है, रेस में भी।"
+
 msgctxt "UI_MENU_PRESENT"
 msgid "Presentation"
 msgstr "प्रस्तुति"

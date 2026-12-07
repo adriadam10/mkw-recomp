@@ -15,12 +15,15 @@ HARNESS = r"""
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 /*CONSTANTS*/
+typedef struct { float up, ahead, pitch; } FpcamSeat;
 #include "packet.inc"
 int main(int argc, char **argv) {
-    float v[21];   /* rot 9, pos 3, packet 9 */
-    for (int i = 0; i < 21 && i + 1 < argc; i++) v[i] = strtof(argv[i + 1], 0);
-    fpcam_packet(v, v + 9, v + 12);
+    float v[24];   /* rot 9, pos 3, packet 9, seat 3 */
+    for (int i = 0; i < 24 && i + 1 < argc; i++) v[i] = strtof(argv[i + 1], 0);
+    FpcamSeat seat = {v[21], v[22], v[23]};
+    fpcam_packet(v, v + 9, &seat, v + 12);
     for (int i = 12; i < 21; i++) printf("%.6f ", v[i]);
     printf("\n");
 }
@@ -28,7 +31,7 @@ int main(int argc, char **argv) {
 
 
 def constants(text: str) -> str:
-    return "".join(f"#define {m[0]} {m[1]}\n" for m in re.findall(r"#define (HEAD_UP|HEAD_AHEAD|LOOK_AHEAD) (\S+)", text))
+    return "".join(f"#define {m[0]} {m[1]}\n" for m in re.findall(r"#define (LOOK_AHEAD) (\S+)", text))
 
 
 @pytest.fixture(scope="module")
@@ -38,8 +41,8 @@ def packet(tmp_path_factory):
     harness = HARNESS.replace("/*CONSTANTS*/\n", constants(SOURCE.read_text()))
     exe = srccut.build(tmp, harness, {"packet.inc": cut}, flags=("-std=gnu11", "-Wall", "-Wextra", "-Werror"))
 
-    def run(rot, pos, pk):
-        out = srccut.run(exe, *(str(x) for x in [*rot, *pos, *pk])).stdout.split()
+    def run(rot, pos, pk, seat=(1.15, 0.3, 0.0)):
+        out = srccut.run(exe, *(str(x) for x in [*rot, *pos, *pk, *seat])).stdout.split()
         return [float(x) for x in out]
 
     return run
@@ -137,3 +140,18 @@ def test_owner_from_x8_then_kept_per_player(tmp_path):
     cut = srccut.between(SOURCE, "#define PLAYERS", "static void host_fpcam_view")
     exe = srccut.build(tmp_path, OWNER_HARNESS, {"owner.inc": cut}, flags=("-std=gnu11", "-Wall", "-Wextra", "-Werror"))
     assert srccut.run(exe).stdout.split() == ["1", "1", "1"]
+
+
+def test_seat_ahead_and_tilted_down(packet):
+    """Adrià 07/12/2026: the head in view; the seat goes ahead of it and looks down at the wheel."""
+    rot, pos = yaw(0), [0.0, 0.0, 0.0]
+    fwd, up = rot[6:9], rot[3:6]
+    chase = [up[i] * 0.8 - fwd[i] * 4.15 for i in range(3)]
+    out = packet(rot, pos, [*chase, *pos, *up], seat=(1.15, 0.3, -12.0))
+    eye, at, upv = out[0:3], out[3:6], out[6:9]
+    assert sum(eye[i] * up[i] for i in range(3)) == pytest.approx(1.15, abs=1e-5)
+    assert sum(eye[i] * fwd[i] for i in range(3)) == pytest.approx(0.3, abs=1e-5)
+    look = [at[i] - eye[i] for i in range(3)]
+    pitch = math.degrees(math.asin(sum(look[i] * up[i] for i in range(3)) / math.hypot(*look)))
+    assert pitch == pytest.approx(-12, abs=0.01)
+    assert sum(look[i] * upv[i] for i in range(3)) == pytest.approx(0, abs=1e-4), "up stays square to the look"

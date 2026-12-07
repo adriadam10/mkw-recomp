@@ -447,6 +447,38 @@ msgstr ""
 "คงการสั่นของกล้องในเกม (ชน ลงพื้น ระเบิด) ไว้ในกล้องมุมมองบุคคลที่หนึ่ง ค่าเริ่มต้นปิด: "
 "จากที่นั่งคนขับภาพทั้งหมดจะสั่น"
 
+msgctxt "UI_MENU_FPCAM_HEIGHT"
+msgid "First-Person Camera Height"
+msgstr "ความสูงของกล้องมุมมองบุคคลที่หนึ่ง"
+
+msgctxt "UI_MENU_FPCAM_HEIGHT_DESC"
+msgid "How high above the kart the first-person camera sits. Changes at once, in a race too."
+msgstr "กล้องมุมมองบุคคลที่หนึ่งอยู่สูงจากรถคาร์ตเท่าไร เปลี่ยนทันที ระหว่างแข่งก็ได้"
+
+msgctxt "UI_MENU_FPCAM_AHEAD"
+msgid "First-Person Camera Forward"
+msgstr "ระยะหน้าหลังของกล้องมุมมองบุคคลที่หนึ่ง"
+
+msgctxt "UI_MENU_FPCAM_AHEAD_DESC"
+msgid ""
+"How far forward the first-person camera sits: further forward leaves the driver's head behind it, "
+"further back shows more of the kart. Changes at once, in a race too."
+msgstr ""
+"กล้องมุมมองบุคคลที่หนึ่งอยู่ด้านหน้าเท่าไร ยิ่งไปข้างหน้าหัวคนขับจะอยู่ด้านหลัง "
+"ยิ่งถอยหลังจะเห็นรถคาร์ตมากขึ้น เปลี่ยนทันที ระหว่างแข่งก็ได้"
+
+msgctxt "UI_MENU_FPCAM_PITCH"
+msgid "First-Person Camera Tilt"
+msgstr "ความเอียงของกล้องมุมมองบุคคลที่หนึ่ง"
+
+msgctxt "UI_MENU_FPCAM_PITCH_DESC"
+msgid ""
+"How much the first-person camera looks down (negative) or up: looking down a little shows the "
+"steering wheel and the front of the kart. Changes at once, in a race too."
+msgstr ""
+"กล้องมุมมองบุคคลที่หนึ่งมองลง (ค่าลบ) หรือขึ้นเท่าไร "
+"มองลงเล็กน้อยจะเห็นพวงมาลัยและด้านหน้ารถคาร์ต เปลี่ยนทันที ระหว่างแข่งก็ได้"
+
 msgctxt "UI_MENU_PRESENT"
 msgid "Presentation"
 msgstr "การแสดงผล"
