@@ -43,7 +43,7 @@ void fpcam_packet(const float rot[9], const float pos[3], const FpcamSeat *seat,
 
 static unsigned seen_version = ~0u;
 static int on;
-static FpcamSeat seat = {1.25f, 0.0f, 0.0f};
+static FpcamSeat seat = {1.25f, -0.05f, -18.0f};   // cfg.c's defaults; settings() reads the live values
 
 // MKW_FPCAM and the seat (MKW_FPCAM_HEIGHT and MKW_FPCAM_AHEAD in cm, MKW_FPCAM_PITCH in degrees), read again when a
 // setting changes (live sliders in the Screen tab)
