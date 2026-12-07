@@ -905,6 +905,7 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
     ensure_started();
     PadSnap s0;
     int direct = state == 1 ? slot_begin(0, &s0) : 0, guide = 0, touch = 0;
+    uint64_t host_press = 0;   // the host's actions a gamepad button began to press (INPUT_HOST_BITS)
     lock_timed(&glock, "a poll's wait for the game-side lock");
     if (state > 0) {
         binds_refresh();
@@ -912,6 +913,10 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
         int32_t pl[2] = {0, 0}, pr[2] = {0, 0};
         if (state == 1) {
             pad0_read(direct, &s0, &pb, pl, pr, &guide, &touch);
+            static uint64_t host_held;   // under glock
+            host_press = pb & INPUT_HOST_BITS & ~host_held;
+            host_held = pb & INPUT_HOST_BITS;
+            pb &= ~INPUT_HOST_BITS;
             uint64_t pg = pb;   // the pad's buttons less a hack pair (input_hack_gate); pb stays whole for the icons below
             hack_gate(&pg);
             b = pg,sl[0] = pl[0], sl[1] = pl[1], sr[0] = pr[0], sr[1] = pr[1];
@@ -975,6 +980,7 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
     if (direct) plat_mutex_unlock(&lock);
     if (toggle) menu_toggle();
     if (overlay) menu_perf_cycle();
+    if (host_press && !menu_is_open()) menu_host_press(host_press);   // as their keys do with the menu shut
     stick_bits(&b, sl[0], sl[1], B_SL_LEFT);
     stick_bits(&b, sr[0], sr[1], B_SR_LEFT);
     *buttons = b; *lx = sl[0]; *ly = sl[1]; *rx = sr[0]; *ry = sr[1];
@@ -1071,7 +1077,7 @@ void input_poll_ui(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int
     }
     plat_mutex_unlock(&glock);
     if (direct) plat_mutex_unlock(&lock);
-    *buttons |= b2;
+    *buttons |= b2 & ~INPUT_HOST_BITS;   // the host's buttons are player 1's
     pick(lx, ly, sl2[0], sl2[1]);
     pick(rx, ry, sr2[0], sr2[1]);
 }
@@ -1118,6 +1124,7 @@ void input_poll_player(int player, uint64_t *buttons, int32_t *lx, int32_t *ly, 
         plat_mutex_unlock(&glock);
         if (direct) plat_mutex_unlock(&lock);
     }
+    b &= ~INPUT_HOST_BITS;   // the host's buttons are player 1's
     script_apply(&b, sl, sr, player);
     int32_t st[4] = {sl[0], sl[1], sr[0], sr[1]};
     plugins_input_filter(player, &b, st, NULL);

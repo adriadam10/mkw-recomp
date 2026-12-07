@@ -6,13 +6,17 @@
 #include <stdint.h>
 
 // Actions are the bit numbers of libnx HidNpadButton (input.h); 16..23 are the stick directions, which keys drive as
-// stick deflection; 24 is the host's mute toggle and 25 its first-person camera toggle (keys only, never a button of
-// the game: menu_mute_key, menu_fpcam_key).
+// stick deflection; 24 is the host's mute toggle and 25 its first-person camera toggle (keys and gamepad buttons, never
+// a button of the game: menu_mute_key, menu_fpcam_key, menu_host_press).
 enum {
     B_A = 0, B_B, B_X, B_Y, B_STICK_L, B_STICK_R, B_L, B_R, B_ZL, B_ZR, B_PLUS, B_MINUS, B_LEFT, B_UP, B_RIGHT, B_DOWN,
     B_SL_LEFT = 16, B_SL_UP, B_SL_RIGHT, B_SL_DOWN, B_SR_LEFT, B_SR_UP, B_SR_RIGHT, B_SR_DOWN, B_MUTE, B_FPCAM,
     ACTION_COUNT = 26
 };
+// The host's actions: a gamepad button bound to one does it and is taken from the game (input.c poll_merged)
+#define INPUT_HOST_BITS (1ull << B_MUTE | 1ull << B_FPCAM)
+// Actions a gamepad button can be bound to: the game's buttons and the host's; the stick directions stay sticks
+static inline int input_pad_bindable(int action) { return action < B_SL_LEFT || action >= B_MUTE; }
 
 // Keys and mouse buttons. F1, F10, F11 and Esc belong to the menu and the window, F8 to the flight recorder: no ids.
 enum {
@@ -79,7 +83,8 @@ void input_map_configure(void);
 // The layout for a MKW_PAD_LAYOUT value: "nintendo" or "xbox" (any case); anything else ("auto", NULL) picks Nintendo
 // when the pad's east button is labelled A (a Switch Pro Controller, a GuliKit) and Xbox otherwise.
 int input_pad_layout_pick(const char *setting, int east_labelled_a);
-// down[pad] != 0 for the gamepad inputs held. Returns the Switch button bits (0..15) the layout's pad table presses.
+// down[pad] != 0 for the gamepad inputs held. Returns the Switch button bits (0..15) the layout's pad table presses,
+// and the host's (INPUT_HOST_BITS), which the caller takes out before the game sees them.
 uint64_t input_map_pad_buttons(const uint8_t down[PAD_COUNT], int layout);
 
 // down[key] != 0 for the keys held. Returns the Switch button bits (0..15) the table presses.

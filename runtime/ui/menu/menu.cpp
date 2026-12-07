@@ -418,24 +418,31 @@ extern "C" void menu_perf_cycle(void) {
     g_perf_save.store(1);
 }
 
-extern "C" void menu_mute_key(int key) {
+// A host action's setting flipped (MKW_MUTE, MKW_FPCAM: core/boot/fpcam.c, live), with the same deferred write as F10's
+static void host_flip(const char *var) {
+    cfg_set(var, cfg_int(var) ? "0" : "1");
+    g_perf_save.store(1);
+}
+
+static bool key_bound(int action, int key) {
     InputMap m;
     uint8_t k[INPUT_BINDING_MAX];
     input_map_snapshot(&m);
-    int n = input_map_keys_of(&m, B_MUTE, k, INPUT_BINDING_MAX);
-    if (!key || !memchr(k, key, (size_t)n)) return;
-    cfg_set("MKW_MUTE", cfg_int("MKW_MUTE") ? "0" : "1");
-    g_perf_save.store(1);   // (the same deferred write as F10's)
+    int n = input_map_keys_of(&m, action, k, INPUT_BINDING_MAX);
+    return key && memchr(k, key, (size_t)n);
+}
+
+extern "C" void menu_mute_key(int key) {
+    if (key_bound(B_MUTE, key)) host_flip("MKW_MUTE");
 }
 
 extern "C" void menu_fpcam_key(int key) {
-    InputMap m;
-    uint8_t k[INPUT_BINDING_MAX];
-    input_map_snapshot(&m);
-    int n = input_map_keys_of(&m, B_FPCAM, k, INPUT_BINDING_MAX);
-    if (!key || !memchr(k, key, (size_t)n)) return;
-    cfg_set("MKW_FPCAM", cfg_int("MKW_FPCAM") ? "0" : "1");   // core/boot/fpcam.c, live
-    g_perf_save.store(1);
+    if (key_bound(B_FPCAM, key)) host_flip("MKW_FPCAM");
+}
+
+extern "C" void menu_host_press(uint64_t actions) {
+    if (actions & 1ull << B_MUTE) host_flip("MKW_MUTE");
+    if (actions & 1ull << B_FPCAM) host_flip("MKW_FPCAM");
 }
 
 // The device the game renders on, for perfmon's GPU counters (by LUID), NVML (by name) and ADL (by PCI bus, else

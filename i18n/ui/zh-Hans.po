@@ -1826,15 +1826,16 @@ msgstr "与右摇杆一样转动镜头。鼠标和手柄的右摇杆也始终可
 
 msgctxt "UI_BIND_DESC_MUTE"
 msgid ""
-"Turns the sound on and off at any time, as the Sound tab's Mute. Keys only: the mouse buttons and "
-"F2 to F5 cannot be used."
-msgstr "随时开关声音，与“声音”标签页的静音相同。仅限按键：不能使用鼠标按键和 F2 至 F5。"
+"Turns the sound on and off at any time, as the Sound tab's Mute. A key or a controller button, "
+"which then no longer reaches the game; the mouse buttons and F2 to F5 cannot be used."
+msgstr "随时开关声音，与“声音”标签页的静音相同。可用按键或手柄按键，设为此项后该按键不再传给游戏；不能使用鼠标按键和 F2 至 F5。"
 
 msgctxt "UI_BIND_DESC_FPCAM"
 msgid ""
 "Switches the race camera between behind the kart and the driver's seat, as the Screen tab's "
-"First-Person Camera. Keys only: the mouse buttons and F2 to F5 cannot be used."
-msgstr "在赛车后方和驾驶座之间切换比赛镜头，与屏幕标签页的第一人称视角相同。仅限按键：不能使用鼠标按钮和 F2 到 F5。"
+"First-Person Camera. A key or a controller or wheel button, which then no longer reaches the "
+"game; the mouse buttons and F2 to F5 cannot be used."
+msgstr "在赛车后方和驾驶座之间切换比赛镜头，与屏幕标签页的第一人称视角相同。可用按键、手柄按键或赛车方向盘按键，设为此项后该按键不再传给游戏；不能使用鼠标按钮和 F2 到 F5。"
 
 msgctxt "UI_KEY_SPACE"
 msgid "Space"

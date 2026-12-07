@@ -126,7 +126,7 @@ int main(int argc, char **argv) {
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {
         "menu.inc": srccut.function(SOURCE, "static void vk_check(")
-        + srccut.between(SOURCE, "static unsigned g_perf_ver", 'extern "C" void menu_mute_key(')
+        + srccut.between(SOURCE, "static unsigned g_perf_ver", "// A host action's setting flipped")
         + srccut.function(SOURCE, "static void perf_tick(")
     }
     flags = ("-x", "c++", "-std=c++17", "-Wall", "-Werror", "-Wno-unused-function", "-Wno-format-security")

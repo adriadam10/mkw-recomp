@@ -131,7 +131,7 @@ int input_map_bind(const char *button, const char *list) {
         tok = trim(tok);
         if (!strcasecmp(tok, "none")) { none = 1; continue; }
         int ok = 0;
-        if (!strncasecmp(tok, "pad:", 4) && action < B_SL_LEFT) {
+        if (!strncasecmp(tok, "pad:", 4) && input_pad_bindable(action)) {
             const char *name = trim(tok + 4);
             int p = pad_id(name);
             if (!strcasecmp(name, "default")) pad_def = ok = 1;
@@ -204,9 +204,9 @@ int input_map_set_key(InputMap *m, int action, int slot, int key) {
 
 static int same_set(const uint8_t *a, int na, const uint8_t *b, int nb);
 
-// Every action has its default gamepad buttons in layout.
+// Every action has its default gamepad buttons in layout (the host's have none).
 static int pads_at_defaults(const InputMap *m, int layout) {
-    for (int a = 0; a < B_SL_LEFT; a++) {
+    for (int a = 0; a < ACTION_COUNT; a++) {
         uint8_t p[INPUT_PAD_BINDING_MAX], dp[INPUT_PAD_BINDING_MAX];
         int np = input_map_pads_of(m, a, layout, p, INPUT_PAD_BINDING_MAX);
         if (!same_set(p, np, dp, input_map_pads_of(&defaults, a, layout, dp, INPUT_PAD_BINDING_MAX))) return 0;

@@ -1885,15 +1885,16 @@ msgstr "오른쪽 스틱처럼 카메라를 돌립니다. 마우스와 컨트롤
 
 msgctxt "UI_BIND_DESC_MUTE"
 msgid ""
-"Turns the sound on and off at any time, as the Sound tab's Mute. Keys only: the mouse buttons and "
-"F2 to F5 cannot be used."
-msgstr "사운드 탭의 음소거처럼 언제든지 소리를 켜고 끕니다. 키만 가능: 마우스 버튼과 F2~F5는 사용할 수 없습니다."
+"Turns the sound on and off at any time, as the Sound tab's Mute. A key or a controller button, "
+"which then no longer reaches the game; the mouse buttons and F2 to F5 cannot be used."
+msgstr "사운드 탭의 음소거처럼 언제든지 소리를 켜고 끕니다. 키 또는 컨트롤러 버튼을 쓸 수 있으며, 지정한 버튼은 게임에 전달되지 않습니다. 마우스 버튼과 F2~F5는 사용할 수 없습니다."
 
 msgctxt "UI_BIND_DESC_FPCAM"
 msgid ""
 "Switches the race camera between behind the kart and the driver's seat, as the Screen tab's "
-"First-Person Camera. Keys only: the mouse buttons and F2 to F5 cannot be used."
-msgstr "레이스 카메라를 카트 뒤와 운전석 사이에서 전환합니다. 화면 탭의 1인칭 카메라와 같습니다. 키만 가능: 마우스 버튼과 F2~F5는 사용할 수 없습니다."
+"First-Person Camera. A key or a controller or wheel button, which then no longer reaches the "
+"game; the mouse buttons and F2 to F5 cannot be used."
+msgstr "레이스 카메라를 카트 뒤와 운전석 사이에서 전환합니다. 화면 탭의 1인칭 카메라와 같습니다. 키, 컨트롤러 또는 레이싱 휠 버튼을 쓸 수 있으며, 지정한 버튼은 게임에 전달되지 않습니다. 마우스 버튼과 F2~F5는 사용할 수 없습니다."
 
 msgctxt "UI_KEY_SPACE"
 msgid "Space"

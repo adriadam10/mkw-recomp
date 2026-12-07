@@ -1861,15 +1861,16 @@ msgstr "右スティックと同じようにカメラを回します。マウス
 
 msgctxt "UI_BIND_DESC_MUTE"
 msgid ""
-"Turns the sound on and off at any time, as the Sound tab's Mute. Keys only: the mouse buttons and "
-"F2 to F5 cannot be used."
-msgstr "サウンドタブの消音と同じく、いつでも音のオン/オフを切り替えます。キーのみ：マウスボタンとF2～F5は使えません。"
+"Turns the sound on and off at any time, as the Sound tab's Mute. A key or a controller button, "
+"which then no longer reaches the game; the mouse buttons and F2 to F5 cannot be used."
+msgstr "サウンドタブの消音と同じく、いつでも音のオン/オフを切り替えます。キーまたはコントローラーのボタンを使え、割り当てたボタンはゲームに届かなくなります。マウスボタンとF2～F5は使えません。"
 
 msgctxt "UI_BIND_DESC_FPCAM"
 msgid ""
 "Switches the race camera between behind the kart and the driver's seat, as the Screen tab's "
-"First-Person Camera. Keys only: the mouse buttons and F2 to F5 cannot be used."
-msgstr "レースのカメラをカートの後ろとドライバーの座席で切り替えます（画面タブの一人称カメラと同じ）。キーのみ：マウスボタンと F2〜F5 は使えません。"
+"First-Person Camera. A key or a controller or wheel button, which then no longer reaches the "
+"game; the mouse buttons and F2 to F5 cannot be used."
+msgstr "レースのカメラをカートの後ろとドライバーの座席で切り替えます（画面タブの一人称カメラと同じ）。キー、コントローラーまたはレーシングホイールのボタンを使え、割り当てたボタンはゲームに届かなくなります。マウスボタンと F2〜F5 は使えません。"
 
 msgctxt "UI_KEY_SPACE"
 msgid "Space"
