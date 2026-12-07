@@ -5,7 +5,10 @@
 // the last value reached and when it released its waiters (side effects such as the shadow write-back run between),
 // and the blocking waits on those values (the game's nvnSyncWait among them: it waits each frame for the last frame
 // presented, 14-29 ms a frame in ht0, 07/11/2026). What limits the frame shows as the longest step, instead of
-// guessing it from per-thread totals.
+// guessing it from per-thread totals. A third line samples the last frame's big submission (the value with the most
+// parts) in ms from its own submit: each part's vkQueueSubmit and its GPU begin and end, which says whether the GPU
+// starves between parts or its work comes in the last ones.
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -17,6 +20,7 @@
 
 #define TL_RING 8192   // values; a frame takes ~5 (submits and its present)
 #define TL_LAG 8       // a frame is read this many presents later, when its values are done
+#define TL_PARTS 24    // parts of one value kept for the sample line
 
 enum { T_SUB, T_RS, T_RE, T_VK, T_REACH, T_DONE, T_G0, T_G1, T_W0, T_W1, T_N };
 
@@ -27,6 +31,9 @@ typedef struct {
     int64_t cpu0, cpu;   // the replay thread's CPU time when its recording began, and spent recording it
     uint32_t waits;
     uint8_t present;
+    // each part in order: its vkQueueSubmit and its GPU begin and end (the sample line of the frame's largest value)
+    int64_t q[TL_PARTS], g0[TL_PARTS], g1[TL_PARTS];
+    uint8_t nq, ng;
 } TlRec;
 
 static TlRec ring[TL_RING];
@@ -41,6 +48,7 @@ static double cal_period;            // ns per GPU tick
 static int64_t cal_off;              // CLOCK_MONOTONIC ns = ticks * cal_period + cal_off
 static uint64_t cal_at;              // frame of the last calibration
 typedef struct { double v[T_N], busy, sub_last, interval, waits, cpu, rt[VK_TL_KINDS]; uint64_t n, g_n, w_n; } TlAcc;
+static char sample[1600];   // the last frame's big submission, part by part (frame_add writes it under the lock)
 static TlAcc accs[2];   // with MKW_AB: the A and the B frames apart (rt_ab when the frame is read, TL_LAG presents late)
 static int64_t prev_s0;
 
@@ -118,7 +126,17 @@ void vk_tl_replay(uint64_t f, int end) {
     }
     plat_mutex_unlock(&lock);
 }
-void vk_tl_queue_submit(uint64_t f) { vk_tl_mark(f, T_VK, (int64_t)plat_now_ns()); }
+void vk_tl_queue_submit(uint64_t f) {
+    if (vk_tl_on() <= 0 || !f) return;
+    int64_t now = (int64_t)plat_now_ns();
+    plat_mutex_lock(&lock);
+    TlRec *r = rec(f);
+    if (r) {
+        set(r, T_VK, now);
+        if (r->nq < TL_PARTS) r->q[r->nq++] = now;
+    }
+    plat_mutex_unlock(&lock);
+}
 
 // The completion thread: values (from, to] were reached (done: released to their waiters).
 void vk_tl_reached(uint64_t from, uint64_t to, int done) {
@@ -136,6 +154,10 @@ void vk_tl_gpu(uint64_t f, uint64_t s, uint64_t e) {
         set(r, T_G0, (int64_t)((double)s * cal_period) + cal_off);
         set(r, T_G1, (int64_t)((double)e * cal_period) + cal_off);
         r->gpu_busy += (int64_t)((double)(e - s) * cal_period);
+        if (r->ng < TL_PARTS) {
+            r->g0[r->ng] = (int64_t)((double)s * cal_period) + cal_off;
+            r->g1[r->ng++] = (int64_t)((double)e * cal_period) + cal_off;
+        }
     }
     plat_mutex_unlock(&lock);
 }
@@ -166,6 +188,25 @@ static void frame_add(uint64_t lo, uint64_t hi) {
         busy += r->gpu_busy, waits += r->waits, cpu += r->cpu;
     }
     if (!s0 || !v[T_DONE]) return;
+    // The sample: the frame's value with the most parts (the big submission), in ms from its own submit.
+    const TlRec *big = NULL;
+    for (uint64_t f = lo + 1; f < hi; f++) {
+        const TlRec *r = rec(f);
+        if (r && r->t[T_SUB] && (!big || r->nq > big->nq)) big = r;
+    }
+    if (big && big->nq > 1) {
+        int64_t b = big->t[T_SUB];
+        int n = snprintf(sample, sizeof sample, "submitted %.1f ms after the frame's first; replay %.1f-%.1f; reached %.1f, "
+                         "released %.1f; waited for from %.1f; parts (sent: GPU begin-end):", (double)(b - s0) / 1e6,
+                         (double)(big->t[T_RS] - b) / 1e6, (double)(big->t[T_RE] - b) / 1e6, (double)(big->t[T_REACH] - b) / 1e6,
+                         (double)(big->t[T_DONE] - b) / 1e6, big->t[T_W0] ? (double)(big->t[T_W0] - b) / 1e6 : -1.0);
+        for (int i = 0; i < big->nq && n < (int)sizeof sample - 40; i++) {
+            n += snprintf(sample + n, sizeof sample - (size_t)n, " %.1f:", (double)(big->q[i] - b) / 1e6);
+            if (i < big->ng)
+                n += snprintf(sample + n, sizeof sample - (size_t)n, "%.1f-%.1f", (double)(big->g0[i] - b) / 1e6,
+                              (double)(big->g1[i] - b) / 1e6);
+        }
+    }
     TlAcc *a = &accs[rt_ab() ? 1 : 0];
     a->n++;
     a->sub_last += (double)(sub_last - s0);
@@ -189,7 +230,9 @@ void vk_tl_replay_time(int kind, int64_t ns) {
 // The replay thread, at each present of value f.
 void vk_tl_present(uint64_t f, uint64_t frame) {
     if (vk_tl_on() <= 0) return;
-    if (!cal_at || frame >= cal_at + 600) cal_at = frame, calibrate();
+    // every 16 frames: on RADV (Radeon 660M) the device clock drifted ~14 ms from the host's in 200 frames (pt9), which
+    // put a part's GPU begin before its vkQueueSubmit
+    if (!cal_at || frame >= cal_at + 16) cal_at = frame, calibrate();
     plat_mutex_lock(&lock);
     memmove(pres + 1, pres, sizeof pres - sizeof pres[0]);
     pres[0] = f;
@@ -214,6 +257,8 @@ void vk_tl_present(uint64_t f, uint64_t frame) {
                MS(a->rt[VK_TL_RELEASE] / n), MS(a->rt[VK_TL_REG] / n));
 #undef MS
     }
+    if (sample[0]) rt_log("vk: timeline at frame %llu: the last frame's big submission, ms from its submit: %s",
+                          (unsigned long long)frame, sample);
     memset(accs, 0, sizeof accs);
     prev_s0 = 0;
 }
