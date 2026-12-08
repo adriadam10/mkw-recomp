@@ -1,6 +1,7 @@
-"""The FSR glue of runtime/gfx/vk/exec/vk_tmp_ffx.cpp (context_for, versions_of, ffx_pick_version, vram_of, message,
-surface), cut from the real source and built as C++ over stand-ins for the FidelityFX API and Vulkan types, with a fake
-provider that counts the contexts it makes and lists the versions it is given:
+"""The FSR glue of runtime/gfx/vk/exec/vk_tmp_ffx.cpp (context_for, versions_of, ffx_pick_version, upscale_pinned, the
+fsr3 and fsr4 entry points, vram_of, message, surface), cut from the real source and built as C++ over stand-ins for
+the FidelityFX API and Vulkan types, with a fake provider that counts the contexts it makes and lists the versions it
+is given:
 
 - up to three upscaling contexts are kept, one per output size, HDR state and provider version: a frame reuses one
   whose output matches and whose maximum render size holds its own (the game's dynamic resolution renders smaller), says
@@ -10,6 +11,9 @@ provider that counts the contexts it makes and lists the versions it is given:
 - the version pick, one test per row of the spec's table: the greatest (minor, patch) of the wanted major, as numbers,
   the first of equals; a name without N.N.N at its start is never picked. The library is asked for its list once per
   major (count, then ids and names); a refused or empty list, or the older single library, pins nothing.
+- the entry points on the API path (vk_tmp_fsr4_upscale, vk_tmp_ffx_upscale): with a library listing 4.x and 3.x,
+  fsr4 and fsr3 each make their own context pinned to their own version; with no 4.x, fsr4 makes none and says why
+  once.
 - a context the provider refuses is no context (no dispatch on it), logged 4 times at most; the older single library
   (amd_fidelityfx_vk.dll) gets the deprecated backend descriptor, the loader the current one.
 - the VRAM a context takes is logged in MiB, rounded (#880); the provider's messages become ASCII, 40 at most.
@@ -116,6 +120,20 @@ enum { FFX_API_RESOURCE_TYPE_TEXTURE2D, FFX_API_RESOURCE_FLAGS_NONE, FFX_API_RES
 static FfxApiResource ffxApiGetResourceVK(void *image, FfxApiResourceDescription d, uint32_t state) {
     return {image, d, state};
 }
+struct FfxApiFloatCoords2D { float x, y; };
+enum { FFX_API_DISPATCH_DESC_TYPE_UPSCALE = 20, FFX_UPSCALE_FLAG_NON_LINEAR_COLOR_SRGB = 1 << 1 };
+struct ffxDispatchDescUpscale {
+    ffxApiHeader header;
+    void *commandList;
+    FfxApiResource color, depth, motionVectors, exposure, output;
+    FfxApiFloatCoords2D jitterOffset, motionVectorScale;
+    FfxApiDimensions2D renderSize, upscaleSize;
+    bool enableSharpening;
+    float sharpness, frameTimeDelta, preExposure;
+    bool reset;
+    float cameraNear, cameraFar, cameraFovAngleVertical, viewSpaceToMetersFactor;
+    uint32_t flags;
+};
 
 // ---- the runtime around it
 static char logbuf[256];
@@ -192,6 +210,31 @@ static void frame(uint32_t mw, uint32_t mh, uint32_t ow, uint32_t oh, int hdr) {
            changed, U.cur, (unsigned long long)(intptr_t)U.ctx, created);
 }
 
+#ifdef WITH_API
+// The entry points vk_temporal.c calls, on the API path Windows takes (Linux's fsr3 returns into the compiled-in SDK
+// first, which is not cut here; Linux's fsr4 library is the same API).
+extern "C" int vk_tmp_ffx_load(void) { return A.ok; }
+#undef __linux__
+#include "api.inc"
+static ffxContext dispatched;
+static ffxReturnCode_t fake_dispatch(ffxContext *c, const ffxApiHeader *h) {
+    (void)h;
+    dispatched = *c;
+    return FFX_API_RETURN_OK;
+}
+static void upscale(int fsr4) {
+    VkTmpRes color = {(VkImage)1, VK_FORMAT_R16G16B16A16_SFLOAT, 1280, 720},
+             depth = {(VkImage)2, VK_FORMAT_R32_SFLOAT, 1280, 720},
+             mv = {(VkImage)3, VK_FORMAT_R16G16_SFLOAT, 1280, 720},
+             out = {(VkImage)4, VK_FORMAT_R16G16B16A16_SFLOAT, 2560, 1440};
+    dispatched = nullptr;
+    auto *up = fsr4 ? vk_tmp_fsr4_upscale : vk_tmp_ffx_upscale;   // the same signature
+    int ok = up(nullptr, &color, &depth, &mv, &out, .25f, -.25f, 0, 16.7f, .1f, 1000.f, 1.f, 0, .2f);
+    printf("%s ok %d ctx %llx version %llu made %d\n", fsr4 ? "fsr4" : "fsr3", ok,
+           (unsigned long long)(intptr_t)dispatched, ok ? (unsigned long long)U.c[U.cur].version : 0ull, created);
+}
+#endif
+
 int main(int argc, char **argv) {
     (void)argc;
     A.create = fake_create, A.destroy = fake_destroy, A.query = fake_query;
@@ -253,6 +296,14 @@ int main(int argc, char **argv) {
         uint64_t again = versions_of(A, major);   // the answer is kept: one list per major
         printf("id %llu %llu queries %d device %d\n", (unsigned long long)first, (unsigned long long)again,
                list_queries, list_device == the_ctx.device);
+#ifdef WITH_API
+    } else if (!strcmp(argv[1], "pins")) {   // pins NAME...: the versions the library lists; fsr4, fsr3, fsr4 again
+        A.ok = 1, A.dispatch = fake_dispatch;
+        for (int i = 2; i < argc && nlisted < 8; i++) listed[nlisted++] = argv[i];
+        upscale(1);
+        upscale(0);
+        upscale(1);
+#endif
     } else if (!strcmp(argv[1], "surface")) {
         const VkFormat f[] = {VK_FORMAT_B10G11R11_UFLOAT_PACK32, VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16_SFLOAT,
                               VK_FORMAT_R32_SFLOAT, VK_FORMAT_D32_SFLOAT, VK_FORMAT_D32_SFLOAT_S8_UINT,
@@ -266,12 +317,26 @@ int main(int argc, char **argv) {
 """
 
 
+FLAGS = ("-x", "c++", "-std=c++17", "-Wall", "-Werror", "-Wno-unused-function", "-Wno-unused-variable")
+
+
+def glue() -> str:
+    # from the provider's table to the end of the upscale's glue: the Windows-only shader substitution starts after it
+    return srccut.between(SOURCE, "struct FfxApi {", "#ifdef _WIN32\n// Diagnostic source-shader")
+
+
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    # from the provider's table to the end of context_for: the Windows-only shader substitution starts after it
-    cut = srccut.between(SOURCE, "struct FfxApi {", "#ifdef _WIN32\n// Diagnostic source-shader")
-    flags = ("-x", "c++", "-std=c++17", "-Wall", "-Werror", "-Wno-unused-function", "-Wno-unused-variable")
-    return srccut.build(tmp_path_factory.mktemp("ffx"), HARNESS, {"ffx.inc": cut}, flags=flags)
+    return srccut.build(tmp_path_factory.mktemp("ffx"), HARNESS, {"ffx.inc": glue()}, flags=FLAGS)
+
+
+@pytest.fixture(scope="module")
+def api_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    # the same, with vk_temporal.c's entry points for FSR 4 and FSR 3.1 after it
+    names = ("vk_tmp_fsr4_load", "vk_tmp_ffx_upscale", "vk_tmp_fsr4_upscale")
+    api = "".join(srccut.function(SOURCE, f'extern "C" int {name}(') for name in names)
+    cuts = {"ffx.inc": glue(), "api.inc": api}
+    return srccut.build(tmp_path_factory.mktemp("ffx_api"), HARNESS, cuts, flags=(*FLAGS, "-DWITH_API"))
 
 
 def run(exe: Path, *args: str) -> list[str]:
@@ -405,3 +470,32 @@ def test_messages_ascii_and_capped(exe: Path) -> None:
 def test_surface_formats(exe: Path) -> None:
     # R11G11B10F, RGBA16F, RG16F, R32F three times (the depth as R32F, D32, D32S8), RGBA8, sRGB, RGB10A2, unknown
     assert run(exe, "surface") == ["1 2 3 4 4 4 5 6 7 0 "]
+
+
+@pytest.mark.parametrize(
+    ("names", "lines"),
+    [
+        # a library with both: fsr4 on the 4.x, fsr3 on the 3.x, two contexts of the same sizes, each kept
+        (
+            ("4.1.2", "3.1.6"),
+            [
+                "fsr4 ok 1 ctx 100 version 1000 made 1",
+                "fsr3 ok 1 ctx 101 version 1001 made 2",
+                "fsr4 ok 1 ctx 100 version 1000 made 2",
+            ],
+        ),
+        # no 4.x for this GPU: fsr4 makes no context and says why once (vk_temporal.c puts FSR 3.1 in its place)
+        (
+            ("3.1.6",),
+            [
+                "log ffx[fsr4]: AMD's library offers no FSR 4 for this GPU",
+                "fsr4 ok 0 ctx 0 version 0 made 0",
+                "fsr3 ok 1 ctx 100 version 1000 made 1",
+                "fsr4 ok 0 ctx 0 version 0 made 1",
+            ],
+        ),
+    ],
+)
+def test_fsr4_and_fsr3_each_pin_their_version(api_exe: Path, names: tuple[str, ...], lines: list[str]) -> None:
+    listed = ("log ffx[sr]: the library offers", "log ffx[fsr4]: the library offers")  # versions_of's own lines
+    assert [x for x in run(api_exe, "pins", *names) if not x.startswith(listed)] == lines

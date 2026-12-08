@@ -1,5 +1,5 @@
-// Temporal upscaling (vk_temporal.c): NVIDIA DLSS Super Resolution and AMD FSR 3.1 in the place of MKW's own upscale
-// pass, with jitter, camera motion vectors and the game's depth. MKW_TEMPORAL=off|dlss|fsr3 (live),
+// Temporal upscaling (vk_temporal.c): NVIDIA DLSS Super Resolution, AMD FSR 3.1 and AMD FSR 4 in the place of MKW's own
+// upscale pass, with jitter, camera motion vectors and the game's depth. MKW_TEMPORAL=off|dlss|fsr3|fsr4 (live),
 // MKW_TEMPORAL_QUALITY=native|quality|balanced|performance|ultra (the 3D resolution: applies at the next start).
 #pragma once
 #include <stdint.h>
@@ -8,7 +8,7 @@
 #include "vk.h"
 #include "vk_exec.h"
 
-enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3 };
+enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3, VK_TMP_FSR4 };   // FSR4 appended: the others keep their numbers
 
 int vk_tmp_engine(void);   // the engine the setting asks for now (VK_TMP_*)
 // The share of the screen's lines the 3D scene renders at for MKW_TEMPORAL_QUALITY, in thousandths; 1000 for native,
@@ -97,6 +97,13 @@ extern unsigned vk_tmp_ffx_view;   // the split-screen view of the next vk_tmp_f
 int vk_tmp_ffx_upscale(VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRes *depth, const VkTmpRes *mv,
                        const VkTmpRes *out, float jx, float jy, int reset, float frame_ms, float znear, float zfar,
                        float fov_y, int hdr, float sharpness);
+// FSR 4 through the same API (vk_tmp_ffx.cpp): vk_tmp_fsr4_load, whether it can run here (needs the device; logs why
+// not once; *why, may be NULL: a short reason for the menu); vk_tmp_fsr4_upscale as vk_tmp_ffx_upscale, pinned to the
+// newest 4.x, 0 when it did not run (the caller puts FSR 3.1 in its place).
+int vk_tmp_fsr4_load(const char **why);
+int vk_tmp_fsr4_upscale(VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRes *depth, const VkTmpRes *mv,
+                        const VkTmpRes *out, float jx, float jy, int reset, float frame_ms, float znear, float zfar,
+                        float fov_y, int hdr, float sharpness);
 void vk_tmp_ffx_shutdown(void);
 // fn(arg) once the GPU is done with the submission being recorded (at once outside a recording)
 void vk_tmp_defer(void (*fn)(void *), void *arg);

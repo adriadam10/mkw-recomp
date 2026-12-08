@@ -86,7 +86,7 @@ static const CfgRow rows[] = {
     S("FPCAM_PITCH", "display", "-18", "-45..20", LIVE),
     // temporal upscaling in the place of the game's own (vk_temporal.c): the engine is live, the quality sets the
     // game's 3D resolution (romfs_res.c) and applies at the next start
-    S("TEMPORAL", "display", "off", "off|dlss|fsr3", LIVE),
+    S("TEMPORAL", "display", "off", "off|dlss|fsr3|fsr4", LIVE),
     S("TEMPORAL_QUALITY", "display", "quality", "native|quality|balanced|performance|ultra", RESTART),
     S("TEMPORAL_SHARPNESS", "display", "20", "0..100", LIVE),
     S("CAS", "display", "off", "off|on", LIVE),

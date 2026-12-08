@@ -286,6 +286,45 @@ int context_for(uint32_t mw, uint32_t mh, uint32_t ow, uint32_t oh, int hdr, uin
     return 1;
 }
 
+// One upscale through AMD's library, pinned to version (versions_of; 0: the library's choice): the context for these
+// sizes, then the dispatch into out. fsr3 and fsr4 hand it the same inputs, jitter and sharpness. 0 when the context
+// is refused or the dispatch fails.
+int upscale_pinned(uint64_t version, VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRes *depth,
+                   const VkTmpRes *mv, const VkTmpRes *out, float jx, float jy, int reset, float frame_ms, float znear,
+                   float zfar, float fov_y, int hdr, float sharpness) {
+    int changed = 0;
+    if (!context_for(color->w, color->h, out->w, out->h, hdr, version, &changed)) return 0;
+    if (changed) reset = 1;
+    ffxDispatchDescUpscale d = {};
+    d.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
+    d.commandList = (void *)cb;
+    d.color = res(color, 0);
+    d.depth = res(depth, 0);
+    d.motionVectors = res(mv, 0);
+    d.output = res(out, 1);
+    d.jitterOffset = {jx, jy};
+    d.motionVectorScale = {1.0f, 1.0f};
+    d.renderSize = {color->w, color->h};
+    d.upscaleSize = {out->w, out->h};
+    d.enableSharpening = sharpness > 0;
+    d.sharpness = sharpness > 1 ? 1.f : sharpness;
+    d.frameTimeDelta = frame_ms;
+    d.preExposure = 1.0f;
+    d.reset = reset != 0;
+    d.cameraNear = znear;
+    d.cameraFar = zfar;
+    d.cameraFovAngleVertical = fov_y;
+    // Same metre-scale camera/depth units as frame generation below (Mario's body spans about 1.74 units).
+    d.viewSpaceToMetersFactor = 1.0f;
+    d.flags = hdr ? 0 : FFX_UPSCALE_FLAG_NON_LINEAR_COLOR_SRGB;
+    ffxReturnCode_t r = A.dispatch(&U.c[U.cur].ctx, &d.header);
+    if (r != FFX_API_RETURN_OK) {
+        if (U.failed++ < 4) rt_log("ffx: upscale dispatch failed (%u)", r);
+        return 0;
+    }
+    return 1;
+}
+
 #ifdef _WIN32
 // Diagnostic source-shader substitution on the standard provider. Exact byte matching keeps another SDK
 // version or permutation from receiving a shader with incompatible descriptors or constant-buffer layout.
@@ -502,39 +541,51 @@ extern "C" int vk_tmp_ffx_upscale(VkCommandBuffer cb, const VkTmpRes *color, con
     return vk_tmp_fsr3_sdk_upscale(cb, color, depth, mv, out, jx, jy, reset, frame_ms, znear, zfar, fov_y, hdr,
                                    sharpness);
 #endif
-    int changed = 0;
     // fsr3 runs the newest 3.x the library offers: left to itself, the library might pick its 4.x (owner's call:
     // each menu entry runs what its label says). No 3.x listed: the library's own choice, as before.
-    if (!context_for(color->w, color->h, out->w, out->h, hdr, versions_of(A, 3), &changed)) return 0;
-    if (changed) reset = 1;
-    ffxDispatchDescUpscale d = {};
-    d.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
-    d.commandList = (void *)cb;
-    d.color = res(color, 0);
-    d.depth = res(depth, 0);
-    d.motionVectors = res(mv, 0);
-    d.output = res(out, 1);
-    d.jitterOffset = {jx, jy};
-    d.motionVectorScale = {1.0f, 1.0f};
-    d.renderSize = {color->w, color->h};
-    d.upscaleSize = {out->w, out->h};
-    d.enableSharpening = sharpness > 0;
-    d.sharpness = sharpness > 1 ? 1.f : sharpness;
-    d.frameTimeDelta = frame_ms;
-    d.preExposure = 1.0f;
-    d.reset = reset != 0;
-    d.cameraNear = znear;
-    d.cameraFar = zfar;
-    d.cameraFovAngleVertical = fov_y;
-    // Same metre-scale camera/depth units as frame generation below (Mario's body spans about 1.74 units).
-    d.viewSpaceToMetersFactor = 1.0f;
-    d.flags = hdr ? 0 : FFX_UPSCALE_FLAG_NON_LINEAR_COLOR_SRGB;
-    ffxReturnCode_t r = A.dispatch(&U.c[U.cur].ctx, &d.header);
-    if (r != FFX_API_RETURN_OK) {
-        if (U.failed++ < 4) rt_log("ffx: upscale dispatch failed (%u)", r);
-        return 0;
+    return upscale_pinned(versions_of(A, 3), cb, color, depth, mv, out, jx, jy, reset, frame_ms, znear, zfar, fov_y,
+                          hdr, sharpness);
+}
+
+// FSR 4 through the same API. Windows: the library of fsr3 (AMD's FidelityFX SDK 2.4.0 carries FSR Upscaling 4.1.2 for
+// Vulkan, its release notes say), pinned to the newest 4.x it offers for this GPU. Its list needs the device: asked
+// before it, 0 and nothing kept. Why not is logged once, as one ffx[fsr4] line; *why (may be null) gets its short form
+// for the menu.
+extern "C" int vk_tmp_fsr4_load(const char **why) {
+    static int known, ok;
+    static const char *no;
+    if (!known) {
+        if (!vk_ctx()) {
+            if (why) *why = "no device yet";
+            return 0;
+        }
+        known = 1;
+#if defined(__linux__)
+        no = "not on Linux yet";
+        rt_log("ffx[fsr4]: FSR 4 runs on Windows only in this build");
+#else
+        if (!vk_tmp_ffx_load()) {
+            no = "no AMD library";
+            rt_log("ffx[fsr4]: AMD's FidelityFX library did not load (above)");
+        } else if (!versions_of(A, 4)) {
+            no = "no FSR 4 for this GPU";
+            rt_log("ffx[fsr4]: AMD's library offers no FSR 4 for this GPU");
+        }
+#endif
+        ok = !no;
     }
-    return 1;
+    if (why) *why = no;
+    return ok;
+}
+
+// As vk_tmp_ffx_upscale, pinned to the 4.x vk_tmp_fsr4_load found. 0 when it did not run: vk_temporal.c then puts
+// FSR 3.1 in its place.
+extern "C" int vk_tmp_fsr4_upscale(VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRes *depth, const VkTmpRes *mv,
+                                   const VkTmpRes *out, float jx, float jy, int reset, float frame_ms, float znear,
+                                   float zfar, float fov_y, int hdr, float sharpness) {
+    if (!vk_tmp_fsr4_load(nullptr)) return 0;
+    return upscale_pinned(versions_of(A, 4), cb, color, depth, mv, out, jx, jy, reset, frame_ms, znear, zfar, fov_y,
+                          hdr, sharpness);
 }
 
 // ---- frame generation: FSR 3.1's interpolation without its swapchain (FFX_FRAMEGENERATION_FLAG_NO_SWAPCHAIN_CONTEXT_NOTIFY):

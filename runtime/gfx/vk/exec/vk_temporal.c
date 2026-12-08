@@ -1,5 +1,5 @@
-// Temporal upscaling: NVIDIA DLSS Super Resolution (MKW_TEMPORAL=dlss) and AMD FSR 3.1 (=fsr3) in the place of the
-// game's own upscale pass.
+// Temporal upscaling: NVIDIA DLSS Super Resolution (MKW_TEMPORAL=dlss), AMD FSR 3.1 (=fsr3) and AMD FSR 4 (=fsr4,
+// vk_tmp_ffx.cpp; FSR 3.1 in its place where it cannot run) in the place of the game's own upscale pass.
 //
 // Where it runs (measured with MKW_DUMP in races, 15/11/2026). MKW renders its 3D scene and its screen (HUD, menus) at
 // two resolutions of its own, from GamePerformanceGraphicsConfigGParam (romfs_res.c): with the 3D lines below the
@@ -72,7 +72,10 @@ int romfs_resolution_scene_permille(void);   // sdk/fs/romfs_res.c
 
 int vk_tmp_engine(void) {
     const char *v = cfg_value("MKW_TEMPORAL");
-    return !strcmp(v, "dlss") ? VK_TMP_DLSS : !strcmp(v, "fsr3") ? VK_TMP_FSR3 : VK_TMP_OFF;
+    return !strcmp(v, "dlss")   ? VK_TMP_DLSS
+           : !strcmp(v, "fsr3") ? VK_TMP_FSR3
+           : !strcmp(v, "fsr4") ? VK_TMP_FSR4
+                                : VK_TMP_OFF;
 }
 
 // The last upscaled frame's sizes, for the performance overlay: w | h << 16 | ow << 32 | oh << 48, its engine and when.
@@ -299,10 +302,12 @@ static int core_load(void) {
 // asks for can come up on this PC. Without one the scene keeps the game's own resolution: scaled down for an engine
 // that is not there, the game's bilinear upscale stretched it with nothing said (PR 462 review: all of Linux, AMD
 // and Intel with dlss, no DLL next to mkw.exe). DLSS: the NGX core and nvngx_dlss.dll next to mkw.exe; FSR 3.1: AMD's
-// DLL loads. A DLSS that still fails on the device is logged by read_cfg.
+// DLL loads. A DLSS that still fails on the device is logged by read_cfg. FSR 4: as FSR 3.1, which takes its place
+// where FSR 4 cannot run (read_cfg): the scene is made smaller for an upscaler either way, and whether FSR 4 itself
+// runs is known only once the device exists (its library lists the versions this GPU can run).
 int vk_tmp_engine_usable(void) {
     int e = vk_tmp_engine();
-    if (e == VK_TMP_FSR3) return vk_tmp_ffx_load();
+    if (e == VK_TMP_FSR3 || e == VK_TMP_FSR4) return vk_tmp_ffx_load();
     if (e != VK_TMP_DLSS || !core_load()) return 0;
 #ifdef _WIN32
     char path[MAX_PATH];
@@ -341,6 +346,15 @@ int vk_tmp_menu_state(const char *key) {
     const char *v = cfg_value(key);
     int fg = !strcmp(key, "MKW_FG_ENGINE");
     if (!strcmp(v, "fsr3")) return vk_tmp_ffx_load() ? 0 : 2;
+    if (!strcmp(v, "fsr4")) {
+        // the version list needs the device: before it (the start screen), whether AMD's library loads (Windows)
+#ifdef _WIN32
+        if (!vk_ctx()) return vk_tmp_ffx_load() ? 0 : 2;
+#else
+        if (!vk_ctx()) return 2;
+#endif
+        return vk_tmp_fsr4_load(NULL) ? 0 : 2;
+    }
     if (strcmp(v, "dlss")) return 0;
     const VkCtx *c = vk_ctx();
     if (c && c->props.vendorID != 0x10DE) return 2;   // not an NVIDIA GPU
@@ -542,6 +556,8 @@ typedef struct {
 static PlatMutex tlock = PLAT_MUTEX_INIT;   // the camera capture: MKW_REPLAY_PAR records draws on several threads
 static struct {
     int engine;                  // this frame's engine (read at the present before it)
+    int asked;                   // the engine MKW_TEMPORAL asked for at the last read_cfg
+    int fsr4_failed;             // FSR 4 did not run on a frame: FSR 3.1 in its place until MKW_TEMPORAL changes
     int kart;                    // MKW_TEMPORAL_KART
     int debug;                   // MKW_TEMPORAL_DEBUG: 1 motion vectors, 2 depth, 3 jitter off
     float jsign[2];              // MKW_TEMPORAL_JSIGN: the jitter handed to the upscaler, x and y signs
@@ -608,14 +624,36 @@ static int smaa_pass(const GfxShader *fs) {
     return h == SHADER_SMAA_BLEND ? 3 : h == SHADER_SMAA_WEIGHT ? 2 : h == SHADER_SMAA_EDGE ? 1 : 0;
 }
 
+// The engine that runs for the one the setting asks: DLSS or FSR 3.1 when it came up, else off; FSR 4 when it can run
+// here, else FSR 3.1 in its place (AMD's API on Windows, the compiled-in SDK on Linux: the same inputs), else off.
+static int engine_in_use(int asked, int dlss_ok, int fsr3_ok, int fsr4_ok) {
+    if (asked == VK_TMP_DLSS) return dlss_ok ? VK_TMP_DLSS : VK_TMP_OFF;
+    if (asked == VK_TMP_FSR4 && fsr4_ok) return VK_TMP_FSR4;
+    if (asked == VK_TMP_FSR3 || asked == VK_TMP_FSR4) return fsr3_ok ? VK_TMP_FSR3 : VK_TMP_OFF;
+    return VK_TMP_OFF;
+}
+
+// FSR 4 did not run on a frame (its context refused, a dispatch failed): that frame gets the game's own scale, the next
+// ones FSR 3.1, said once. Not tried again every frame: a refused context would be refused again (and logged each
+// time). read_cfg undoes it when MKW_TEMPORAL changes, so choosing fsr4 again tries again.
+static void fsr4_failed(void) {
+    if (T.fsr4_failed) return;
+    T.fsr4_failed = 1;
+    T.engine = engine_in_use(VK_TMP_FSR4, 0, vk_tmp_ffx_load(), 0);
+    rt_log("ffx[fsr4]: FSR 4 did not run: %s until MKW_TEMPORAL changes",
+           T.engine == VK_TMP_FSR3 ? "FSR 3.1 in its place" : "the game's own upscale");
+}
+
 static void read_cfg(void) {
     unsigned v = cfg_version();
     if (v == T.cfg_seen) return;
     T.cfg_seen = v;
     int asked = vk_tmp_engine();
-    T.engine = asked;
-    if (T.engine == VK_TMP_DLSS && !N.dlss) T.engine = VK_TMP_OFF;
-    if (T.engine == VK_TMP_FSR3 && !vk_tmp_ffx_load()) T.engine = VK_TMP_OFF;
+    // another value of MKW_TEMPORAL undoes FSR 4's fallback (fsr4_failed); another setting (a slider) keeps it
+    if (asked != T.asked) T.asked = asked, T.fsr4_failed = 0;
+    int fsr = asked == VK_TMP_FSR3 || asked == VK_TMP_FSR4;   // AMD's library is loaded only for them
+    T.engine = engine_in_use(asked, N.dlss, fsr && vk_tmp_ffx_load(),
+                             asked == VK_TMP_FSR4 && !T.fsr4_failed && vk_tmp_fsr4_load(NULL));
     // the camera block from each submission's own copy (vk_usnap_peek): a host copy of every uniform snapshot, off in
     // main, so only once an engine runs (it stays on after)
     if (T.engine != VK_TMP_OFF) vk_usnap_host_wanted = 1;
@@ -637,7 +675,11 @@ static void read_cfg(void) {
     const char *p = cfg_value("MKW_DLSS_PRESET");
     T.preset = p[0] >= 'a' && p[0] <= 'z' && !p[1] ? p[0] - 'a' + 1 : p[0] >= 'A' && p[0] <= 'Z' && !p[1] ? p[0] - 'A' + 1 : 0;
     rt_log("temporal: %s (MKW_TEMPORAL %s, quality %s, 3D at %d/1000 of the screen's lines)%s%s",
-           T.engine == VK_TMP_DLSS ? "DLSS" : T.engine == VK_TMP_FSR3 ? "FSR 3.1" : "off", cfg_value("MKW_TEMPORAL"),
+           T.engine == VK_TMP_DLSS   ? "DLSS"
+           : T.engine == VK_TMP_FSR3 ? "FSR 3.1"
+           : T.engine == VK_TMP_FSR4 ? "FSR 4"
+                                     : "off",
+           cfg_value("MKW_TEMPORAL"),
            cfg_value("MKW_TEMPORAL_QUALITY"), vk_tmp_scene_permille(), T.kart ? ", kart kept still" : "",
            T.debug ? ", debug view" : "");
 }
@@ -858,6 +900,8 @@ int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
         }
     }
     T.upscale_frame = T.frame, T.up_w = out.w, T.up_h = out.h;
+    // FSR 4 runs through AMD's library on both systems, whose contexts are kept by size only (FSR_SPLIT's comment):
+    // in split screen it does what the API's FSR 3.1 does on Windows, one full-screen pass, never per view
     int split = (T.engine == VK_TMP_DLSS || (FSR_SPLIT && T.engine == VK_TMP_FSR3)) && split_views < 4 && split_target(&in, &out);
     if (T.done && !split) return plain_scale(ex, &in, &out);   // the blend took it before the dispatch was known
     if (T.engine == VK_TMP_OFF) return plain_scale(ex, &in, &out);
@@ -1690,12 +1734,18 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
                            (unsigned)r, w, h, uw, uh, out->w, out->h, F.w, F.h, F.q, via_draw, view);
             }
         }
-    } else if (T.engine == VK_TMP_FSR3) {
+    } else if (T.engine == VK_TMP_FSR3 || T.engine == VK_TMP_FSR4) {
+        // FSR 4 gets what FSR 3.1 gets: the same images, jitter, sharpness (and after it CAS and the retarget)
         VkTmpRes rc = {color->image, color->format, w, h}, rz = {Z->img, VK_FORMAT_R32_SFLOAT, w, h},
                  rm = {MV->img, VK_FORMAT_R16G16_SFLOAT, w, h}, ro = {R.outimg.img, of, uw, uh};
         vk_tmp_ffx_view = view;
-        ok = vk_tmp_ffx_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.reset, frame_ms, znear, zfar, fov, hdr, T.sharp);
-        if (!ok && T.fails++ < 4) rt_log("temporal: FSR 3.1 upscale failed");
+        if (T.engine == VK_TMP_FSR4) {
+            ok = vk_tmp_fsr4_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.reset, frame_ms, znear, zfar, fov, hdr, T.sharp);
+            if (!ok) fsr4_failed();
+        } else {
+            ok = vk_tmp_ffx_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.reset, frame_ms, znear, zfar, fov, hdr, T.sharp);
+            if (!ok && T.fails++ < 4) rt_log("temporal: FSR 3.1 upscale failed");
+        }
     }
     VkImage pic = R.outimg.img;   // what goes to the screen target: the upscaler's picture, or CAS's of it
     if (ok && T.cas >= 0.f && T.debug != 1 && cas_init() && own_image(&R.casimg, uw, uh, of) &&
