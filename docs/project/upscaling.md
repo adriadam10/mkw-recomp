@@ -68,10 +68,13 @@ was the one it had; two-player split screen ran FSR 4 as one full-screen pass (9
 
 **Windows.** The same two DLLs as FSR 3.1 (AMD's SDK 2.4.0, the `fsr3` rows of `libs.tsv`), downloaded when FSR 4 is
 picked. AMD's manual for FSR Upscaling 4 lists the Radeon RX 9000, RX 7000 and RX 6000 series and some Ryzen processors
-with Radeon graphics. Not run on Windows: under Wine 11.0 on Linux (RX 7900 XTX, RADV) the library offered `3.1.6,
-2.3.4` and no 4.x, so FSR 3.1 ran in its place, which says nothing about Windows with AMD's driver. The `fsr3` pin
-was run there: `MKW_TEMPORAL=fsr3 mkw.exe --probe-fsr4` picked `3.1.6` from that list, made its context (`selected
-provider 3.1.6`) and upscaled the probe's 12 frames (mean error against the pattern 0.0016).
+with Radeon graphics. Not run on Windows with AMD's driver. The Windows build was run on Linux instead (RX 7900 XTX,
+RADV), with `mkw.exe --probe-fsr4` and AMD's two DLLs:
+
+- Under GE-Proton 11-3 the library offered `4.1.2, 3.1.6, 2.3.4`. `MKW_TEMPORAL=fsr4` pinned `4.1.2`, made its context
+  (`selected provider 4.1.2`, 181 MiB of VRAM) and upscaled the probe's 12 frames (mean error against the pattern
+  0.0019); `MKW_TEMPORAL=fsr3` pinned `3.1.6` from the same list (102 MiB), the case the pin is for.
+- Under Wine 11.0 it offered `3.1.6, 2.3.4` and no 4.x, so FSR 3.1 ran in FSR 4's place, and `fsr3` pinned `3.1.6`.
 
 **Linux.** AMD publishes no FSR 4 library for Linux, and the project ships none, downloads none and answers for none.
 A Vulkan build of the FidelityFX API library named `amd_fidelityfx_upscaler_vk.so` is looked for in this order:
