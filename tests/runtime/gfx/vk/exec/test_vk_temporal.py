@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import sys
 
 import pytest
 
@@ -301,3 +302,111 @@ def test_fsr4_failing_without_fsr3_leaves_the_games_upscale(machine: Path) -> No
         "log ffx[fsr4]: FSR 4 did not run: the game's own upscale until MKW_TEMPORAL changes",
         "engine 0",
     ]
+
+
+# vk_tmp_menu_state and vk_tmp_engine_usable for fsr4, over stand-ins: "menu VALUE FFX FSR4 WHY DEVICE LIBRARY" and
+# "usable VALUE FFX LIBRARY" (WHY "-": none). The device is an AMD one; DLSS's own files are never there.
+STATE = r"""
+#include <stdarg.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifndef _WIN32
+#include <dirent.h>
+#include <unistd.h>
+#endif
+static const char *value, *fsr4_why;
+static int ffx_ok, fsr4_ok, has_device, lib_found;
+static const char *cfg_value(const char *key) { (void)key; return value; }
+static int vk_tmp_ffx_load(void) { return ffx_ok; }
+static int vk_tmp_fsr4_load(const char **why) { if (why) *why = fsr4_why; return fsr4_ok; }
+static int vk_tmp_fsr4_library_path(char *out, size_t cap) { if (cap) *out = 0; return lib_found; }
+typedef struct { struct { uint32_t vendorID; } props; } VkCtx;
+static const VkCtx amd = {{0x1002}};
+static const VkCtx *vk_ctx(void) { return has_device ? &amd : NULL; }
+static struct { int loaded, wanted_at_start, up, fg_max, dlss; } N;
+static int core_load(void) { return 0; }
+static void rt_log(const char *f, ...) { (void)f; }
+#include "menu.inc"
+#ifndef _WIN32
+static const char *const *ngx_dirs(void) { static const char *const d[2] = {"", ""}; return d; }
+#include "usable.inc"
+#endif
+int main(int argc, char **argv) {
+    (void)argc;
+    value = argv[2], ffx_ok = atoi(argv[3]);
+    if (!strcmp(argv[1], "menu")) {
+        fsr4_ok = atoi(argv[4]), fsr4_why = strcmp(argv[5], "-") ? argv[5] : NULL;
+        has_device = atoi(argv[6]), lib_found = atoi(argv[7]);
+        printf("%d\n", vk_tmp_menu_state("MKW_TEMPORAL"));
+    }
+#ifndef _WIN32
+    else {
+        lib_found = atoi(argv[4]);
+        printf("%d\n", vk_tmp_engine_usable());
+    }
+#endif
+    return 0;
+}
+"""
+WINDOWS = sys.platform == "win32"
+
+
+@pytest.fixture(scope="module")
+def state(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    enum = srccut.between(HEADER, "enum { VK_TMP_OFF", "\n") + "\n"
+    cuts = {
+        "menu.inc": enum + srccut.function(SOURCE, "int vk_tmp_menu_state(const char *key) {"),
+        "usable.inc": srccut.function(SOURCE, "int vk_tmp_engine(void) {")
+        + srccut.function(SOURCE, "int vk_tmp_engine_usable(void) {"),
+    }
+    flags = ("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function", "-Wno-unused-variable")
+    return srccut.build(tmp_path_factory.mktemp("vk_tmp_state"), STATE, cuts, flags=flags)
+
+
+# The menu's note under the row for fsr4: 0 none, 1 "from the next start", 2 "not available on this PC".
+@pytest.mark.parametrize(
+    ("ffx", "fsr4", "why", "device", "library", "note"),
+    [
+        (1, 1, "-", 1, 1, 0),  # it runs
+        (0, 0, "next start", 1, 1, 1),  # Linux, picked after the start: the device was not made for it
+        (1, 0, "no library", 1, 0, 2),
+        (1, 0, "no FSR 4 for this GPU", 1, 1, 2),
+        (1, 0, "no compute derivatives", 1, 1, 2),
+        (0, 0, "no AMD library", 1, 0, 2),
+        (1, 0, "-", 1, 1, 2),  # refused with no reason given: not "next start"
+        # before the device (the start screen) the version list cannot be asked: Linux goes by its library being
+        # found, Windows by AMD's library loading
+        (0, 0, "no device yet", 0, 1, 2 if WINDOWS else 0),
+        (1, 0, "no device yet", 0, 0, 0 if WINDOWS else 2),
+        (0, 0, "no device yet", 0, 0, 2),
+        (1, 0, "no device yet", 0, 1, 0),
+    ],
+)
+def test_the_menus_note_for_fsr4(
+    state: Path, ffx: int, fsr4: int, why: str, device: int, library: int, note: int
+) -> None:
+    assert out(state, "menu", "fsr4", ffx, fsr4, why, device, library) == str(note)
+
+
+# Whether the scene is made smaller for the engine asked: fsr4 when FSR 3.1 can come up (it takes FSR 4's place) or
+# FSR 4's own library is found; fsr3 only on its own library.
+@pytest.mark.skipif(WINDOWS, reason="the cut's DLSS part is the POSIX one; the fsr4 lines above it are the same")
+@pytest.mark.parametrize(
+    ("value", "ffx", "library", "usable"),
+    [
+        ("fsr4", 1, 0, 1),
+        ("fsr4", 0, 1, 1),
+        ("fsr4", 1, 1, 1),
+        ("fsr4", 0, 0, 0),
+        ("fsr3", 0, 1, 0),  # FSR 4's library is of no use to fsr3
+        ("fsr3", 1, 0, 1),
+        ("off", 1, 1, 0),
+    ],
+)
+def test_the_scene_is_scaled_for_fsr4_when_something_can_upscale_it(
+    state: Path, value: str, ffx: int, library: int, usable: int
+) -> None:
+    assert out(state, "usable", value, ffx, library) == str(usable)
