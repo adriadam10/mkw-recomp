@@ -1,8 +1,10 @@
 // AMD FSR 3.1 upscaling for vk_temporal.c through AMD's FidelityFX API library, loaded at run time from the
 // executable's folder: amd_fidelityfx_loader_vk.dll (FidelityFX SDK 2.x, with its upscaler provider
 // amd_fidelityfx_upscaler_vk.dll beside it), else the older single amd_fidelityfx_vk.dll. The API's headers are in
-// third_party/ffx_sdk (MIT, AMD). One context per render and output size; FFX_UPSCALE_ENABLE_DYNAMIC_RESOLUTION lets
-// the game's dynamic resolution change the render size below the context's without a new one.
+// third_party/ffx_sdk (MIT, AMD). One context per render and output size and provider version;
+// FFX_UPSCALE_ENABLE_DYNAMIC_RESOLUTION lets the game's dynamic resolution change the render size below the context's
+// without a new one. The library is asked which upscaler versions it can run here, and fsr3 is pinned to the newest 3.x
+// (versions_of, ffxOverrideVersion); the log names the provider each context got.
 //
 // The inputs are vk_temporal.c's: the tonemapped scene (perceptual colour, so FFX_UPSCALE_FLAG_NON_LINEAR_COLOR_SRGB
 // unless the game draws HDR), the D32 depth (0 near, 1 far), and the motion vectors in render pixels from this frame to
@@ -49,6 +51,12 @@ struct FfxApi {
     PfnFfxDispatch dispatch = nullptr;
     int tried = 0, ok = 0, legacy = 0;   // legacy: amd_fidelityfx_vk.dll, which takes the deprecated backend descriptor
     char path[1024] = {};
+    // the upscaler version the library offers for one major (versions_of): asked once, its id and name kept
+    struct Pick {
+        int asked = 0;
+        uint64_t id = 0;   // 0: none of that major, or the list could not be read
+        char name[64] = {};
+    } pick[2];   // 3.x [0] and 4.x [1]
 };
 FfxApi A;   // the upscaler provider, and the standard frame-generation provider
 #ifdef _WIN32
@@ -70,6 +78,7 @@ struct Ctx {
     ffxContext ctx = nullptr;
     uint32_t mw = 0, mh = 0, ow = 0, oh = 0;
     int hdr = -1;
+    uint64_t version = 0;   // the provider version pinned at its creation (0: the library's choice)
     uint64_t used = 0;
 };
 struct {
@@ -125,11 +134,95 @@ void destroy_ctx() {
     U.ctx = nullptr;
 }
 
-int context_for(uint32_t mw, uint32_t mh, uint32_t ow, uint32_t oh, int hdr, int *changed) {
+// The version at the start of a provider's name: AMD's names begin with it ("3.1.6", "4.1.2", fsr4-vk's
+// "4.1.1 Vulkan Auto"), so "N.N.N" is read there and what follows the third number is not. 0 when the name has none.
+// A part longer than 9 digits counts as none: no version has one, and refusing it keeps the number from wrapping.
+int ffx_version_of(const char *s, unsigned v[3]) {
+    if (!s) return 0;
+    for (int k = 0; k < 3; k++) {
+        if (*s < '0' || *s > '9') return 0;
+        unsigned n = 0;
+        for (int digits = 0; *s >= '0' && *s <= '9'; s++) {
+            if (++digits > 9) return 0;
+            n = n * 10 + (unsigned)(*s - '0');
+        }
+        v[k] = n;
+        if (k < 2 && *s++ != '.') return 0;
+    }
+    return 1;
+}
+
+// The entry of the wanted major with the greatest (minor, patch), compared as numbers (4.10 above 4.9); -1 when none.
+// Among equal versions the first listed stays: a library lists its "Auto" entry before its model-specific ones (fsr4-vk
+// lists Auto, FP8, INT8), and Auto is the one that chooses the model for the GPU. Pure: no globals, no logging.
+int ffx_pick_version(const char *const *names, uint64_t count, unsigned major) {
+    int best = -1;
+    unsigned bv[3] = {0, 0, 0};
+    for (uint64_t i = 0; names && i < count && i < 0x7fffffff; i++) {
+        unsigned v[3];
+        if (!ffx_version_of(names[i], v) || v[0] != major) continue;
+        if (best < 0 || v[1] > bv[1] || (v[1] == bv[1] && v[2] > bv[2]))
+            best = (int)i, bv[0] = v[0], bv[1] = v[1], bv[2] = v[2];
+    }
+    return best;
+}
+
+// The id of the upscaler version api offers for major (3 or 4), asked once and kept with its name; 0 when the list
+// cannot be read, is empty or has none of that major: the context is then made without a pin, as before. The list is
+// what the library can run on this GPU (ffxQueryDescGetVersions takes the device). Not asked of the older single
+// library (legacy), which predates the version list. An id of 0 stands for "none": AMD's ids are not 0 (0 is the
+// invalid id of FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION). At most 32 entries are looked at: a library lists a
+// handful (fsr4-vk three, SDK 2.4.0's loader one per upscaler it carries).
+uint64_t versions_of(FfxApi &api, unsigned major) {
+    FfxApi::Pick &p = api.pick[major == 4];
+    if (p.asked) return p.id;
+    p.asked = 1;
+    if (api.legacy || !api.query) return 0;
+    const char *tag = major == 4 ? "ffx[fsr4]" : "ffx[sr]";
+    const VkCtx *c = vk_ctx();
+    VkDeviceContext dev = {};
+    dev.vkDevice = c->device, dev.vkPhysicalDevice = c->phys, dev.vkDeviceProcAddr = vkGetDeviceProcAddr;
+    uint64_t n = 0, ids[32] = {};
+    const char *names[32] = {};
+    ffxQueryDescGetVersions q = {};
+    q.header.type = FFX_API_QUERY_DESC_TYPE_GET_VERSIONS;
+    q.createDescType = FFX_API_CREATE_CONTEXT_DESC_TYPE_UPSCALE;
+    q.device = &dev;
+    q.outputCount = &n;   // 0 in, the count out
+    if (api.query(nullptr, &q.header) == FFX_API_RETURN_OK && n) {
+        if (n > 32) n = 32;
+        q.versionIds = ids, q.versionNames = names;
+        if (api.query(nullptr, &q.header) != FFX_API_RETURN_OK) n = 0;
+    }
+    if (n > 32) n = 32;
+    if (!n) {
+        rt_log("%s: the library lists no upscaler version", tag);
+        return 0;
+    }
+    char list[512];
+    size_t len = 0;
+    list[0] = 0;
+    for (uint64_t i = 0; i < n && len < sizeof list; i++)
+        len += (size_t)snprintf(list + len, sizeof list - len, "%s%s", i ? ", " : "", names[i] ? names[i] : "?");
+    int k = ffx_pick_version(names, n, major);
+    if (k < 0) {
+        rt_log("%s: the library offers %s: no %u.x", tag, list, major);
+        return 0;
+    }
+    p.id = ids[k];
+    snprintf(p.name, sizeof p.name, "%s", names[k]);
+    rt_log("%s: the library offers %s: %u.x is %s (id %llu)", tag, list, major, p.name, (unsigned long long)p.id);
+    return p.id;
+}
+
+// version_id: the provider version to pin (versions_of), 0 for the library's own choice. It is part of the key, so a
+// live change between fsr3 and fsr4 makes (or finds) the other version's context and resets the history; the two can
+// live at once in one library (the SDK allows several contexts).
+int context_for(uint32_t mw, uint32_t mh, uint32_t ow, uint32_t oh, int hdr, uint64_t version_id, int *changed) {
     U.tick++;
     for (int i = 0; i < 3; i++) {
         Ctx &x = U.c[i];
-        if (x.ctx && x.ow == ow && x.oh == oh && mw <= x.mw && mh <= x.mh && x.hdr == hdr) {
+        if (x.ctx && x.ow == ow && x.oh == oh && mw <= x.mw && mh <= x.mh && x.hdr == hdr && x.version == version_id) {
             *changed = i != U.cur;
             U.cur = i, x.used = U.tick, U.ctx = x.ctx;
             return 1;
@@ -164,6 +257,11 @@ int context_for(uint32_t mw, uint32_t mh, uint32_t ow, uint32_t oh, int hdr, int
         be.deviceContext.vkDeviceProcAddr = vkGetDeviceProcAddr;
         d.header.pNext = &be.header;
     }
+    ffxOverrideVersion pin = {};
+    if (version_id) {   // after the backend description, which the library reads first
+        pin.header.type = FFX_API_DESC_TYPE_OVERRIDE_VERSION, pin.versionId = version_id;
+        (A.legacy ? old.header : be.header).pNext = &pin.header;
+    }
     Ctx &x = U.c[pick];
     ffxReturnCode_t r = A.create(&x.ctx, &d.header, nullptr);
     if (r != FFX_API_RETURN_OK) {
@@ -171,7 +269,7 @@ int context_for(uint32_t mw, uint32_t mh, uint32_t ow, uint32_t oh, int hdr, int
         if (U.failed++ < 4) rt_log("ffx: upscaling context %ux%u -> %ux%u could not be created (%u)", mw, mh, ow, oh, r);
         return 0;
     }
-    x.mw = mw, x.mh = mh, x.ow = ow, x.oh = oh, x.hdr = hdr, x.used = U.tick;
+    x.mw = mw, x.mh = mh, x.ow = ow, x.oh = oh, x.hdr = hdr, x.version = version_id, x.used = U.tick;
     U.ctx = x.ctx;
     FfxApiEffectMemoryUsage mem = {};
     ffxQueryDescUpscaleGetGPUMemoryUsage q = {};
@@ -179,6 +277,12 @@ int context_for(uint32_t mw, uint32_t mh, uint32_t ow, uint32_t oh, int hdr, int
     char vram[48];
     vram_of(A, &x.ctx, &q.header, mem, vram, sizeof vram);
     rt_log("ffx: FSR upscaling context %ux%u -> %ux%u%s%s", mw, mh, ow, oh, hdr ? ", HDR" : "", vram);
+    // the version the library really runs, pinned or not: nothing else in the log says which (FSR 3.1 or 4)
+    ffxQueryGetProviderVersion pv = {};
+    pv.header.type = FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION;
+    if (A.query && A.query(&x.ctx, &pv.header) == FFX_API_RETURN_OK)
+        rt_log("ffx[sr]: selected provider %s (id %llu)", pv.versionName ? pv.versionName : "unnamed",
+               (unsigned long long)pv.versionId);
     return 1;
 }
 
@@ -399,7 +503,9 @@ extern "C" int vk_tmp_ffx_upscale(VkCommandBuffer cb, const VkTmpRes *color, con
                                    sharpness);
 #endif
     int changed = 0;
-    if (!context_for(color->w, color->h, out->w, out->h, hdr, &changed)) return 0;
+    // fsr3 runs the newest 3.x the library offers: left to itself, the library might pick its 4.x (owner's call:
+    // each menu entry runs what its label says). No 3.x listed: the library's own choice, as before.
+    if (!context_for(color->w, color->h, out->w, out->h, hdr, versions_of(A, 3), &changed)) return 0;
     if (changed) reset = 1;
     ffxDispatchDescUpscale d = {};
     d.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
