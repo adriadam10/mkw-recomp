@@ -13,6 +13,7 @@ Tests of [`tools/prepare/`](../../../tools/prepare/), mirrored from the source t
 | `test_libs.py` | tools/prepare/libs.py against a local HTTP server: a good file lands beside the program, a damaged one is refused and leaves nothing behind, and a file the player already put there is kept. |
 | `test_machine.py` | The "env:" line of logs/setup.log (tools/prepare/machine.py environment): the system, Wine or Windows, the kind of drive and its free space. |
 | `test_nextsetup.py` | prepare.py --next: the update set up beside the played version (tools/prepare/nextsetup.py). |
+| `test_nup_list.py` | tools/prepare/nup.py list with a prefix: each file under it with its size, then their count and total, the static census of a game resource before any run (08/12/2026: the .bars sound archives of discussion #834 were found by a game run instead). |
 | `test_prepare.py` | The setup's command lines and files without the game: paths with spaces and accents, the resume without --source and the update's checks. |
 | `test_saves.py` | Save backups must retain earlier snapshots, including simultaneous calls in one second. |
 | `test_saves_update_backup.py` | The start screen's update zips every player's saves before it swaps the program (launcher_update.cpp backup_saves). |

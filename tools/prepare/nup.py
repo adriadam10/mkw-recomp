@@ -3,7 +3,9 @@
 Why: players' dumps come out as .nup; the setup (prepare.py) and the shader extractor (tools/shaders/extract.py) read
 them in place, and the runtime reads the RomFS from one too (runtime/sdk/fs/nup.c, which documents the layout).
 
-Usage: uv run tools/prepare/nup.py list GAME.nup
+Usage: uv run tools/prepare/nup.py list GAME.nup [PREFIX] [--part exefs|romfs]
+            with PREFIX (e.g. Sound/Resource/), each file under it and its size, then their count and total: the static
+            census of a game resource before any run (08/12/2026: the .bars sound archives found by a game run)
        uv run tools/prepare/nup.py extract GAME.nup DIR [--part exefs|romfs]   (DIR/exefs, DIR/romfs)
        uv run tools/prepare/nup.py pack DIR GAME.nup --title 0400C3F00006E000 [--version 0]
             DIR/exefs and DIR/romfs into one package, stored raw (no zstd, so the runtime reads the RomFS in place):
@@ -266,7 +268,10 @@ def pack(src: Path, dst: Path, title_id: int, version: int, progress=None) -> No
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("list").add_argument("nup", type=Path)
+    ls = sub.add_parser("list")
+    ls.add_argument("nup", type=Path)
+    ls.add_argument("prefix", nargs="?", help="list each file whose path starts with it, with its size")
+    ls.add_argument("--part", choices=("exefs", "romfs"), default="romfs")
     ex = sub.add_parser("extract")
     ex.add_argument("nup", type=Path)
     ex.add_argument("out", type=Path)
@@ -283,6 +288,11 @@ def main() -> None:
         return
     n = Nup(a.nup)
     print(f"title {n.title_id} v{n.version}: {len(n.files('exefs'))} exefs and {len(n.files('romfs'))} romfs files")
+    if a.cmd == "list" and a.prefix is not None:
+        hits = sorted((k, e.size) for k, e in n.files(a.part).items() if k.startswith(a.prefix))
+        for k, size in hits:
+            print(f"{size:12} {k}")
+        print(f"{len(hits)} files, {sum(s for _, s in hits)} bytes under {a.prefix!r}")
     if a.cmd == "extract":
         for part in a.part or ("exefs", "romfs"):
             n.extract(part, a.out / part, lambda d, t: print(f"  {part} {d}/{t}", end="\r", file=sys.stderr))
