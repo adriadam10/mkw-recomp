@@ -1011,6 +1011,30 @@ msgctxt "UI_MENU_VOLUME_DESC"
 msgid "Master volume of the game."
 msgstr "مستوى الصوت الرئيسي للعبة."
 
+msgctxt "UI_MENU_MUSIC_VOLUME"
+msgid "Music"
+msgstr "الموسيقى"
+
+msgctxt "UI_MENU_MUSIC_VOLUME_DESC"
+msgid "Volume of the music, on top of the master volume."
+msgstr "مستوى صوت الموسيقى، فوق مستوى الصوت العام."
+
+msgctxt "UI_MENU_EFFECTS_VOLUME"
+msgid "Sound effects"
+msgstr "المؤثرات الصوتية"
+
+msgctxt "UI_MENU_EFFECTS_VOLUME_DESC"
+msgid "Volume of the sound effects (engines, items, menus), on top of the master volume."
+msgstr "مستوى صوت المؤثرات (المحركات، العناصر، القوائم)، فوق مستوى الصوت العام."
+
+msgctxt "UI_MENU_VOICE_VOLUME"
+msgid "Voices"
+msgstr "الأصوات"
+
+msgctxt "UI_MENU_VOICE_VOLUME_DESC"
+msgid "Volume of the characters' voices, on top of the master volume."
+msgstr "مستوى صوت أصوات الشخصيات، فوق مستوى الصوت العام."
+
 msgctxt "UI_MENU_SPEAKERS"
 msgid "Speakers"
 msgstr "السماعات"

@@ -1033,6 +1033,30 @@ msgctxt "UI_MENU_VOLUME_DESC"
 msgid "Master volume of the game."
 msgstr "Volume geral do jogo."
 
+msgctxt "UI_MENU_MUSIC_VOLUME"
+msgid "Music"
+msgstr "Música"
+
+msgctxt "UI_MENU_MUSIC_VOLUME_DESC"
+msgid "Volume of the music, on top of the master volume."
+msgstr "Volume da música, sobre o volume geral."
+
+msgctxt "UI_MENU_EFFECTS_VOLUME"
+msgid "Sound effects"
+msgstr "Efeitos sonoros"
+
+msgctxt "UI_MENU_EFFECTS_VOLUME_DESC"
+msgid "Volume of the sound effects (engines, items, menus), on top of the master volume."
+msgstr "Volume dos efeitos sonoros (motores, itens, menus), sobre o volume geral."
+
+msgctxt "UI_MENU_VOICE_VOLUME"
+msgid "Voices"
+msgstr "Vozes"
+
+msgctxt "UI_MENU_VOICE_VOLUME_DESC"
+msgid "Volume of the characters' voices, on top of the master volume."
+msgstr "Volume das vozes dos personagens, sobre o volume geral."
+
 msgctxt "UI_MENU_SPEAKERS"
 msgid "Speakers"
 msgstr "Alto-falantes"

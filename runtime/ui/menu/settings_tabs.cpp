@@ -510,6 +510,10 @@ static void tab_graphics(float scale) {
 static void tab_sound(float scale) {
     opt_begin("##sound", scale);
     opt_slider("MKW_VOLUME", UI_MENU_VOLUME, 0, 100, UI_MENU_VOLUME_DESC, 5, "%.0f %%");
+    // each sound by the file it was read from (audio/audio_tags.c), live like the master volume
+    opt_slider("MKW_MUSIC_VOLUME", UI_MENU_MUSIC_VOLUME, 0, 100, UI_MENU_MUSIC_VOLUME_DESC, 5, "%.0f %%");
+    opt_slider("MKW_EFFECTS_VOLUME", UI_MENU_EFFECTS_VOLUME, 0, 100, UI_MENU_EFFECTS_VOLUME_DESC, 5, "%.0f %%");
+    opt_slider("MKW_VOICE_VOLUME", UI_MENU_VOICE_VOLUME, 0, 100, UI_MENU_VOICE_VOLUME_DESC, 5, "%.0f %%");
     {   // the game's 5.1 mix on a 6-channel output (audio/audio_mixer.c audio_output_channels), at the next start
         static const char *const vals[] = {"auto", "2", "6"};
         const char *names[3] = {menu_text(UI_MENU_FPS_AUTO), menu_text(UI_MENU_SPEAKERS_STEREO),

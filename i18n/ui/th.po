@@ -1007,6 +1007,30 @@ msgctxt "UI_MENU_VOLUME_DESC"
 msgid "Master volume of the game."
 msgstr "ระดับเสียงรวมของเกม"
 
+msgctxt "UI_MENU_MUSIC_VOLUME"
+msgid "Music"
+msgstr "เพลง"
+
+msgctxt "UI_MENU_MUSIC_VOLUME_DESC"
+msgid "Volume of the music, on top of the master volume."
+msgstr "ระดับเสียงเพลง เทียบกับระดับเสียงหลัก"
+
+msgctxt "UI_MENU_EFFECTS_VOLUME"
+msgid "Sound effects"
+msgstr "เสียงประกอบ"
+
+msgctxt "UI_MENU_EFFECTS_VOLUME_DESC"
+msgid "Volume of the sound effects (engines, items, menus), on top of the master volume."
+msgstr "ระดับเสียงประกอบ (เครื่องยนต์ ไอเทม เมนู) เทียบกับระดับเสียงหลัก"
+
+msgctxt "UI_MENU_VOICE_VOLUME"
+msgid "Voices"
+msgstr "เสียงพูด"
+
+msgctxt "UI_MENU_VOICE_VOLUME_DESC"
+msgid "Volume of the characters' voices, on top of the master volume."
+msgstr "ระดับเสียงพูดของตัวละคร เทียบกับระดับเสียงหลัก"
+
 msgctxt "UI_MENU_SPEAKERS"
 msgid "Speakers"
 msgstr "ลำโพง"

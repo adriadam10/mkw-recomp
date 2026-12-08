@@ -23,6 +23,7 @@
 #include "gfx.h"
 #include "audio_effects.h"
 #include "audio_reverb.h"
+#include "audio_tags.h"
 #include "audren.h"
 #include "host.h"
 
@@ -58,6 +59,9 @@ typedef struct Mixer {
     uint64_t underruns_logged, blocks_since_log;   // underrun line without MKW_TRACE (render thread)
     uint64_t dry_runs, dry_blocks; int dry_voice, dry_voice_n, dry_count[256];   // voices run dry (level line)
     uint64_t pauses; int pause_voice;              // playing voices the game paused (level line)
+    uint64_t cat_blocks[AUDIO_CAT_COUNT];          // voice blocks mixed per sound category (audio_tags.h; level line)
+    double cat_energy[AUDIO_CAT_COUNT], top_energy;   // their summed square, the loudest untagged voice's block
+    uint64_t top_addr, top_size; int top_voice;
     double ratio, skew;                            // rate_match: the stream's resampling ratio; MKW_AUDIO_SKEW
     double rm_frames, rm_secs, rm_fill;            // device frames and seconds measured (decaying), queued sum
     uint64_t rm_ns, rm_pulled; int rm_blocks, rm_logged;
@@ -376,6 +380,23 @@ static void level_note(AudioRenderer *r, Mixer *m, const float *lr, int n) {   /
             m->dry_runs = m->dry_blocks = 0;
             memset(m->dry_count, 0, sizeof m->dry_count);
         }
+        // music, effects and voices told apart by their sound file (audio_tags.c): untagged blocks are sounds whose
+        // samples did not come straight from a BGM_/SE_/Voice_ read (they get the effects' volume)
+        rt_log("audio: voice blocks by sound file: music %llu, effects %llu, voices %llu, untagged %llu (%d tagged ranges)",
+               (unsigned long long)m->cat_blocks[AUDIO_CAT_MUSIC], (unsigned long long)m->cat_blocks[AUDIO_CAT_EFFECTS],
+               (unsigned long long)m->cat_blocks[AUDIO_CAT_VOICES], (unsigned long long)m->cat_blocks[AUDIO_CAT_UNTAGGED],
+               audio_tag_count());
+        const ServerVoice *tv = &r->voices[m->top_voice];
+        rt_log("audio: energy music %.3g, effects %.3g, voices %.3g, untagged %.3g; loudest untagged voice %d at %#llx "
+               "+%#llx (%u Hz, %u ch, format %u); copies tagged music %llu effects %llu voices %llu",
+               m->cat_energy[AUDIO_CAT_MUSIC], m->cat_energy[AUDIO_CAT_EFFECTS], m->cat_energy[AUDIO_CAT_VOICES],
+               m->cat_energy[AUDIO_CAT_UNTAGGED], m->top_voice, (unsigned long long)m->top_addr,
+               (unsigned long long)m->top_size, tv->in.sample_rate, tv->in.channel_count, tv->in.sample_format,
+               (unsigned long long)audio_tag_copies(AUDIO_CAT_MUSIC), (unsigned long long)audio_tag_copies(AUDIO_CAT_EFFECTS),
+               (unsigned long long)audio_tag_copies(AUDIO_CAT_VOICES));
+        memset(m->cat_blocks, 0, sizeof m->cat_blocks);
+        memset(m->cat_energy, 0, sizeof m->cat_energy);
+        m->top_energy = 0, m->top_addr = m->top_size = 0, m->top_voice = 0;
         if (m->pauses) {
             const ServerVoice *pv = &r->voices[m->pause_voice];
             rt_log("audio: %llu pauses of playing voices, last voice %d (%u Hz, %u ch, %u buffers consumed)",
@@ -890,7 +911,23 @@ void audio_mixer_render(AudioRenderer *r, double seconds) {
         }
         v->dry = 0;
         int cc = (int)v->in.channel_count; if (cc < 1 || cc > 6) { report_once(m, 2, "voice channel count unsupported", cc); continue; }
+        // music, effects and voices: the sound file its buffer was read from (audio_tags.c), its own volume
+        const uint64_t buf_at = v->buffers[v->index & 3].address;
+        if (buf_at != v->tag_addr) v->tag_addr = buf_at, v->tag_cat = (uint8_t)audio_tag_at((uintptr_t)buf_at);
+        const int cat = v->tag_cat;
+        const float vol = v->in.volume * audio_cat_gain(cat);
+        m->cat_blocks[cat]++;
         voice_render(r, v, vs, frames);
+        if (rt_trace & RT_TRACE_AUDIO) {   // how loud each category is, and the loudest untagged voice (level line)
+            double e = 0;
+            for (int c = 0; c < cc; c++) for (int k = 0; k < frames; k++) e += (double)vs[c][k] * vs[c][k];
+            e *= (double)v->in.volume * v->in.volume;
+            m->cat_energy[cat] += e;
+            if (cat == AUDIO_CAT_UNTAGGED && e > m->top_energy) {
+                const AudrenWaveBuffer *b = &v->buffers[v->index & 3];
+                m->top_energy = e, m->top_voice = i, m->top_addr = b->address, m->top_size = b->size;
+            }
+        }
         for (int f = 0; f < 2; f++) if (v->in.biquads[f].enable) {
             const AudrenBiquad *b = &v->in.biquads[f];
             const AudrenBiquadFloat *bf=&v->float_biquads[f];
@@ -915,13 +952,13 @@ void audio_mixer_render(AudioRenderer *r, double seconds) {
                 SplitDest *d = &m->dest[s->ids[k]];
                 if (!d->used || !mix_valid(r, d->dest)) continue;
                 const float *source=splitter_filter(d,vs[c],filtered,frames);
-                for (int b = 0; b < r->mixes[d->dest].buffer_count && b < 24; b++) accumulate(m, m->offset[d->dest] + b, source, d->vol[b] * v->in.volume, frames);
+                for (int b = 0; b < r->mixes[d->dest].buffer_count && b < 24; b++) accumulate(m, m->offset[d->dest] + b, source, d->vol[b] * vol, frames);
             }
         } else if (mix_valid(r, v->in.mix_id)) {
             for (int c = 0; c < cc; c++) {
                 int32_t id = v->in.channel_ids[c]; if (id < 0 || id >= r->param.voice_count * 6) continue;
                 const AudrenChannelIn *ch = &r->channels[id];
-                for (int b = 0; b < r->mixes[v->in.mix_id].buffer_count && b < 24; b++) accumulate(m, m->offset[v->in.mix_id] + b, vs[c], ch->mix[b] * v->in.volume, frames);
+                for (int b = 0; b < r->mixes[v->in.mix_id].buffer_count && b < 24; b++) accumulate(m, m->offset[v->in.mix_id] + b, vs[c], ch->mix[b] * vol, frames);
             }
         }
     }

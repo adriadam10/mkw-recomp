@@ -112,6 +112,9 @@ static const CfgRow rows[] = {
     S("SHADOW_SIZE", "graphics", "console", "console|1024|2048|3072|4096", RESTART),
     // Sound, Controls, Menu
     S("VOLUME", "audio", "100", "0..100", LIVE),
+    S("MUSIC_VOLUME", "audio", "100", "0..100", LIVE),     // audio/audio_tags.c: BGM_ sound files (#834)
+    S("EFFECTS_VOLUME", "audio", "100", "0..100", LIVE),   // SE_ files and any sound not from a tagged file
+    S("VOICE_VOLUME", "audio", "100", "0..100", LIVE),     // Voice_ files: the characters' voices
     S("AUDIO_CHANNELS", "audio", "auto", "auto|2|6", RESTART),
     S("BACKGROUND_MUTE", "audio", "0", "0|1", LIVE),
     S("MUTE", "audio", "0", "0|1", LIVE),

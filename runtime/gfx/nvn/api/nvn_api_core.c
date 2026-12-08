@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "audio_tags.h"
 #include "cfg.h"
 #include "gfx.h"
 #include "host.h"
@@ -65,6 +66,7 @@ static void ov_memcpy(Cpu *c) {
     if (n >= 1024) gfx_backend()->guest_read(src, n);
     memmove((void *)(uintptr_t)dst, (const void *)(uintptr_t)src, n);
     mem_mark(dst, n);   // the lifted code's stores mark their pages; this copy runs on the host (memory_marks.c)
+    if (n >= 1024) audio_tag_copy(dst, src, n);   // sound samples copied keep their category (audio/audio_tags.c)
     ret_x(c, dst);
 }
 HOST_OVERRIDE("memcpy", ov_memcpy);

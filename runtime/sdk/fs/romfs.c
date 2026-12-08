@@ -27,6 +27,7 @@
 #include "pack.h"
 #include "ov.h"
 #include "romfs_path.h"
+#include "audio_tags.h"
 #include "platform/platform.h"
 #include "sha256.h"
 
@@ -52,6 +53,7 @@ static uint32_t handle_ovl[NH];      // overlay slot + 1 of an open handle, 0 = 
 static PlatFile *handle_file[NH];    // the handle's open file: an overlay's, a loose file's or the shared package
 static uint64_t handle_base[NH];     // where the file starts in handle_file (a package's raw file), else 0
 static uint8_t *handle_mem[NH];      // a .nup zstd file, decompressed at open (handle_file NULL)
+static uint8_t handle_cat[NH];       // audio_tags.h category of the file (music, effects, voices): its reads tag memory
 static Pack *package;                // the RomFS is a packed dump; its rows are package_rows, in index order
 static const PackEntry *package_rows;
 static Overlay *overlays;            // sorted by RomFS index after overlay_init
@@ -712,6 +714,7 @@ uint32_t romfs_open(uint64_t *out, const char *path, int mode) {
             handle_file[j] = f;
             handle_base[j] = base;
             handle_mem[j] = mem;
+            handle_cat[j] = (uint8_t)audio_cat_of_path(p);
             *out = ROMFS_HANDLE_BASE + j;
             plat_mutex_unlock(&lock);
             return 0;
@@ -737,7 +740,7 @@ static int handle_source(uint64_t h, PlatFile **f, uint64_t *base, uint8_t **mem
     return 1;
 }
 
-uint32_t romfs_read(uint64_t *out, uint64_t h, int64_t offset, void *buffer, uint64_t size) {
+static uint32_t read_bytes(uint64_t *out, uint64_t h, int64_t offset, void *buffer, uint64_t size) {
     PlatFile *f;
     uint64_t fsize, base;
     uint8_t *mem;
@@ -770,6 +773,14 @@ uint32_t romfs_read(uint64_t *out, uint64_t h, int64_t offset, void *buffer, uin
     return 0;
 }
 
+// The read, and where it landed tagged with the file's sound category (audio_tags.c: music, effects and voices get
+// their own volume); a read of any other file clears the tags it overwrites.
+uint32_t romfs_read(uint64_t *out, uint64_t h, int64_t offset, void *buffer, uint64_t size) {
+    uint32_t r = read_bytes(out, h, offset, buffer, size);
+    if (!r && *out) audio_tag_write((uintptr_t)buffer, *out, handle_cat[h - ROMFS_HANDLE_BASE]);
+    return r;
+}
+
 uint32_t romfs_size(int64_t *out, uint64_t h) {
     PlatFile *f;
     uint64_t size, base;
@@ -793,6 +804,7 @@ void romfs_close(uint64_t h) {
     handle_ovl[j] = 0;
     handle_file[j] = NULL;
     handle_mem[j] = NULL;
+    handle_cat[j] = 0;
     plat_mutex_unlock(&lock);
     if (of && !shared) plat_file_close(of);
     free(mem);
