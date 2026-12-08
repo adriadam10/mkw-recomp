@@ -592,7 +592,7 @@ static int create_device(void) {
     vk_caps_features(&c->f2.features);
     // FSR 4's descriptor buffers: descriptorBuffer only, which needs bufferDeviceAddress (buffers are found by their
     // address). Capture-replay is for capture tools; the image-layout-ignored and push-descriptor members are left
-    // off: fsr4-vk 4.1.1 upscales without them (--probe-fsr4 on RADV, RX 7900 XTX, 08/12/2026).
+    // off: fsr4-vk 4.1.1 and 4.1.2 upscale without them (--probe-fsr4 on RADV, RX 7900 XTX, 08/12/2026).
     if (fsr4_db) {
         c->descriptor_buffer.descriptorBufferCaptureReplay = VK_FALSE;
         c->descriptor_buffer.descriptorBufferImageLayoutIgnored = VK_FALSE;

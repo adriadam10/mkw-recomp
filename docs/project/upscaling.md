@@ -1,4 +1,4 @@
-# DLSS, FSR 3.1, frame generation and Reflex
+# DLSS, FSR 3.1, FSR 4, frame generation and Reflex
 
 Optional, off by default. Settings in `mkw.ini` (section `[display]`) or the F1 menu's Screen tab. DLSS, DLSS Frame
 Generation and Reflex need NVIDIA's driver pieces loaded when the game starts: turned on from off in the menu, they
@@ -7,10 +7,10 @@ run them; the game's own picture and pacing stay).
 
 | Setting | Values | What it does |
 |---|---|---|
-| `temporal` | `off`, `dlss`, `fsr3` | NVIDIA DLSS Super Resolution (RTX GPUs; `nvngx_dlss.dll`) or AMD FSR 3.1 (any GPU; on Windows `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`, or the older `amd_fidelityfx_vk.dll`; built in on Linux) in the place of the game's own upscale. FSR 3.1 live; DLSS at the next start when the game started without it. Without a usable engine the game keeps its own resolution and the log says why |
+| `temporal` | `off`, `dlss`, `fsr3`, `fsr4` | NVIDIA DLSS Super Resolution (RTX GPUs; `nvngx_dlss.dll`), AMD FSR 3.1 (any GPU; on Windows `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`, or the older `amd_fidelityfx_vk.dll`; built in on Linux) or AMD FSR 4 (Radeon GPUs; [below](#fsr-4)) in the place of the game's own upscale. FSR 3.1 and FSR 4 live (FSR 4 on Linux at the next start when the game started without it); DLSS at the next start when the game started without it. Without a usable engine the game keeps its own resolution and the log says why |
 | `temporal_quality` | `native`, `quality`, `balanced`, `performance`, `ultra` | The share of the screen's lines the race renders at (100, 67, 58, 50, 33 %). The game renders at most 1440 lines. At the next start |
 | `dlss_preset` | `default`, `j`, `k`, `l`, `m` | DLSS's model. Live |
-| `temporal_sharpness` | `0`..`100` | FSR 3.1's sharpening. Live |
+| `temporal_sharpness` | `0`..`100` | FSR 3.1's and FSR 4's sharpening. Live |
 | `cas` | `off`, `on` | AMD's contrast adaptive sharpening (CAS) of the race after DLSS, DLAA or FSR 3.1, before the HUD. Needs `temporal` on. Live |
 | `cas_sharpness` | `0`..`100` | CAS's strength. Live |
 | `framegen` | `off`, `auto`, `2`, `3`, `4`, `120` | Frames shown per game frame, or a 120 fps display target. The target and Auto respect the display, swapchain and selected engine's limit |
@@ -39,6 +39,81 @@ shows the progress; they load at the next start. A file already there is kept, s
 stays. On Linux only DLSS and DLSS frame generation, into the game folder (the AppImage's own folder is read-only):
 FSR 3.1's upscaler needs no download there, it is built into the runtime (AMD's FidelityFX SDK 1.1.4,
 `third_party/FidelityFX`), also per view in 3-4 player split screen; FSR frame generation has no Linux library.
+
+## FSR 4
+
+`temporal = fsr4` asks AMD's FidelityFX API for its newest FSR 4 (4.x) by name and gives it what FSR 3.1 gets: the same
+images, jitter, quality shares, sharpness, CAS and retarget. `fsr3` asks for the newest 3.x by name in the same way, so
+each entry runs what it says, and the log names the provider in use when a context is made:
+
+```
+ffx[sr]: selected provider 4.1.1 Vulkan INT8 (id 17700776144959180801)
+```
+
+Where FSR 4 cannot run (no library, no 4.x for this GPU, a context or dispatch refused), FSR 3.1 runs in its place and
+one `ffx[fsr4]:` line says why, for instance `ffx[fsr4]: FSR 4 did not run: FSR 3.1 in its place until MKW_TEMPORAL
+changes`. Picking another value and `fsr4` again tries FSR 4 again. The performance overlay names the engine that made
+the frame, FSR 3.1 when it ran in FSR 4's place. In split screen FSR 4 makes one full-screen pass, as the API's FSR 3.1
+does on Windows.
+
+**Windows.** The same two DLLs as FSR 3.1 (AMD's SDK 2.4.0, the `fsr3` rows of `libs.tsv`), downloaded when FSR 4 is
+picked. AMD's manual for FSR Upscaling 4 lists the Radeon RX 9000, RX 7000 and RX 6000 series and some Ryzen processors
+with Radeon graphics. Not run on Windows: under Wine 11.0 on Linux (RX 7900 XTX, RADV) the library offered `3.1.6,
+2.3.4` and no 4.x, so FSR 3.1 ran in its place, which says nothing about Windows with AMD's driver.
+
+**Linux.** AMD publishes no FSR 4 library for Linux, and the project ships none, downloads none and answers for none.
+A Vulkan build of the FidelityFX API library named `amd_fidelityfx_upscaler_vk.so` is looked for in this order:
+`MKW_FSR4_LIBRARY` (an absolute path to the file, for testing a build kept elsewhere), the game folder (the one with
+`mkw.ini`), then the folder of `mkw`. The menu says under the row when none is found. It was tested with two builds
+of fsr4-vk, with `--probe-fsr4` on an RX 7900 XTX (RADV, Mesa 26.3.1):
+
+| Build | File | Its list, in its order | Picked | Ran as |
+|---|---|---|---|---|
+| 4.1.1 | 12798632 bytes, SHA-256 `0927fd4be93df80d8c4c428cc1b89359413f1a11b7e0af3c39d0b19bed4d1dde` | `4.1.1 Vulkan Auto`, `4.1.1 Vulkan INT8`, `4.1.1 Vulkan FP8` | `4.1.1 Vulkan Auto` | `4.1.1 Vulkan INT8` |
+| 4.1.2 | 11129992 bytes, SHA-256 `f22093f9814c0368740c62d5d824fc772575325de63068f3516271ff47b3aaa5` | `4.1.2 Vulkan (auto, model chosen per device)`, `4.1.2 Vulkan INT8 (experimental)`, `4.1.2 Vulkan FP8 (experimental)`, `4.1.2 Vulkan (reference id, model chosen per device)` | `4.1.2 Vulkan (auto, model chosen per device)` | `4.1.2 Vulkan INT8 (experimental)` |
+
+Both upscaled the probe's frames with the same result (below). What follows was seen with both unless it names one.
+
+Such a library records with descriptor buffers, and its INT8 model uses linear compute derivatives. So
+`temporal = fsr4` must be set when the game starts, with the library in place: only then is the device made with
+`VK_EXT_descriptor_buffer` and `VK_KHR_compute_shader_derivatives` (`MKW_FFX_COMPUTE_DERIV=0` keeps the second off),
+and the log says so:
+
+```
+vk: FSR 4 asked for at the start, its library found: descriptor buffers on, linear compute derivatives on
+```
+
+Chosen later in the menu, it applies at the next start and FSR 3.1 runs until then. The other cases each get one line:
+
+| Case | Line |
+|---|---|
+| Not asked for at the start | `ffx[fsr4]: MKW_TEMPORAL was not fsr4 when the device was made: FSR 4 from the next start` |
+| No library | `ffx[fsr4]: no amd_fidelityfx_upscaler_vk.so in the game folder (...) or mkw's (...)` |
+| Device without linear compute derivatives | `ffx[fsr4]: 4.1.2 Vulkan (auto, model chosen per device) needs linear compute derivatives, which this device was made without` |
+| Driver without descriptor buffers | `ffx[fsr4]: the context was refused: this GPU's driver lacks VK_EXT_descriptor_buffer` |
+
+The first three were seen with `--probe-fsr4` (`MKW_TEMPORAL=off`, `MKW_FSR4_LIBRARY=/nonexistent`,
+`MKW_FFX_COMPUTE_DERIV=0`; the first with 4.1.1 in place, the third with each build, naming its picked entry), each
+followed by FSR 3.1; the last only in the tests, as no such driver was at hand. Without the derivatives an entry whose
+name contains `Vulkan` is refused unless it names `FP8`: the assumption is that in these builds any other entry may
+resolve to the INT8 model, as both builds' auto entry did here. The pick does not move on to FP8.
+
+The probe showed two needs of both builds, and only the Linux library gets them, AMD's library on Windows being given
+what it had before. Each build checks the state each image is said to be in and refused `COMMON`, so it is told
+`COMPUTE_READ` for colour, depth and motion vectors and `UNORDERED_ACCESS` for its output (each is in `GENERAL` either
+way). Each also refused a dispatch without an exposure image, so it gets a 1x1 `R32_FLOAT` holding 1.0, the exposure
+FSR 3.1 uses when it has none. No colour clean-up or depth flag was needed. The device's descriptor buffers are made
+without push descriptors or ignored image layouts, and both builds ran that way.
+
+fsr4-vk writes its own log, `fsr4.log`, into the working folder; `FSR4_VK_LOG_PATH=<file>` writes it to that file
+instead. Both were seen with both builds. The runtime does not set `FSR4_VK_LOG_PATH`.
+
+**Probe.** `--probe-fsr4` runs FSR 4 through the runtime's own FSR 4 path without the game: 12 synthetic frames, 1280x720 to
+2560x1440, a pattern moving by a known vector with its motion vectors, a depth ramp and the runtime's jitter. It exits
+1 with one line on FSR 4 not available (the reason), a context or dispatch error, a non-finite value, a single-valued
+output or a mean far from the input's. Run it with `MKW_TEMPORAL=fsr4` so the device is made for FSR 4;
+`MKW_FSR4_PROBE_OUT=<file.ppm>` writes the picture. On the RX 7900 XTX it passed with both builds: output mean 0.4982
+against the input's 0.5000, mean error against the pattern 0.0019, no non-finite value.
 
 ## With everything off
 

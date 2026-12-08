@@ -64,8 +64,8 @@ struct FfxApi {
     // a Linux FSR 4 library (fsr4-vk is one) finds its device in the deprecated backend description: both are chained
     int both_backends = 0;
     // The state the upscale's images are said to be in: each is in GENERAL (vk_temporal.c), which AMD's library takes
-    // as COMMON. fsr4-vk 4.1.1 checks them against how it uses each: it refuses COMMON ("FSR4 Vulkan dispatch
-    // rejected: unsupported output resource ... expected ... state=UNORDERED_ACCESS", then "unsupported color
+    // as COMMON. fsr4-vk 4.1.1 and 4.1.2 check them against how they use each: they refuse COMMON ("FSR4 Vulkan
+    // dispatch rejected: unsupported output resource ... expected ... state=UNORDERED_ACCESS", then "unsupported color
     // resource ... expected ... state=COMPUTE_READ", --probe-fsr4 on RADV, 08/12/2026), so F says those.
     uint32_t read_state = FFX_API_RESOURCE_STATE_COMMON, write_state = FFX_API_RESOURCE_STATE_COMMON;
     char path[1024] = {};
@@ -770,8 +770,8 @@ extern "C" int vk_tmp_fsr4_load(const char **why) {
 
 #if defined(__linux__)
 namespace {
-// fsr4-vk's exposure: a 1x1 R32F image holding 1.0, made and cleared once. fsr4-vk 4.1.1 refuses a dispatch without
-// one ("unsupported exposure resource: present=no ...; expected R16_FLOAT, R32_FLOAT or R32G32B32A32_FLOAT",
+// fsr4-vk's exposure: a 1x1 R32F image holding 1.0, made and cleared once. fsr4-vk 4.1.1 and 4.1.2 refuse a dispatch
+// without one ("unsupported exposure resource: present=no ...; expected R16_FLOAT, R32_FLOAT or R32G32B32A32_FLOAT",
 // --probe-fsr4 on RADV, 08/12/2026). 1.0 is the exposure FSR 3.1 takes when given none: the colour is the tonemapped
 // scene, already exposed.
 struct {
