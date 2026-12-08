@@ -57,6 +57,8 @@ static int g_started;
 
 void gfx_window_mark_dirty(void) { plat_xchg32(&g_dirty, 1); }
 
+uint64_t gfx_frame_next(void) { return vk_be_next_frame_id(); }
+
 // The window gained or lost the focus: the game hears it as nn::oe's focus state and a notification message, from
 // its startup logo's end on (ov_system.c oe_set_focus).
 void gfx_window_focus_changed(int in) {
