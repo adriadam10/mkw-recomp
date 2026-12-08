@@ -210,6 +210,8 @@ static ffxReturnCode_t fake_create(ffxContext *c, ffxApiHeader *h, const void *a
     return FFX_API_RETURN_OK;
 }
 static ffxReturnCode_t fake_destroy(ffxContext *c, const void *a) { (void)c, (void)a; destroyed++; return 0; }
+static int destroyed_other;   // by a second library's own entry point ("library")
+static ffxReturnCode_t other_destroy(ffxContext *c, const void *a) { (void)c, (void)a; destroyed_other++; return 0; }
 static ffxReturnCode_t fake_query(ffxContext *c, ffxApiHeader *h) {
     if (h->type == FFX_API_QUERY_DESC_TYPE_GET_VERSIONS) {
         ffxQueryDescGetVersions *q = (ffxQueryDescGetVersions *)h;
@@ -327,6 +329,23 @@ int main(int argc, char **argv) {
         int n = 0;
         for (int i = 3; i < argc && n < 16; i++) names[n++] = strcmp(argv[i], "-") ? argv[i] : nullptr;
         printf("%d\n", ffx_pick_version(n ? names : nullptr, (uint64_t)n, (unsigned)atoi(argv[2])));
+    } else if (!strcmp(argv[1], "library")) {   // the same sizes and version asked of two libraries
+        FfxApi other;
+        other.create = fake_create, other.destroy = other_destroy, other.query = fake_query;
+        FfxApi *const order[] = {&A, &other, &A, &other};
+        for (FfxApi *api : order) {
+            int changed = -1;
+            int ok = context_for(*api, 1280, 720, 1920, 1080, 0, 0, &changed);
+            printf("%s: ok %d changed %d slot %d made %d\n", api == &A ? "first" : "second", ok, changed, U.cur, created);
+        }
+        int changed = -1;   // two more sizes of the first library: the second's context is the least used and goes
+        context_for(A, 640, 360, 1280, 720, 0, 0, &changed);
+        context_for(A, 640, 360, 1280, 720, 0, 0, &changed);
+        context_for(A, 1280, 720, 1920, 1080, 0, 0, &changed);
+        context_for(A, 800, 450, 1600, 900, 0, 0, &changed);
+        printf("deferred %d\n", ndeferred);
+        deferred_fn(deferred_arg);
+        printf("destroyed by the first %d by the second %d\n", destroyed, destroyed_other);
     } else if (!strcmp(argv[1], "version")) {   // the same sizes asked for by two provider versions
         const uint64_t v[] = {0, 7, 0, 7, 7};
         for (uint64_t x : v) {
@@ -585,6 +604,8 @@ def test_the_older_library_gets_the_deprecated_backend(exe: Path) -> None:
         (4, ["4.1.2", "3.1.6"], 0),
         (3, ["4.1.2", "3.1.6"], 1),
         (4, ["4.0.2", "4.1.2", "4.1.0"], 1),
+        (4, ["4.1.1", "4.1.2"], 1),  # the same minor: the patch decides, wherever it is listed
+        (4, ["4.1.2", "4.1.1"], 0),
         (4, ["4.1.1 Vulkan Auto", "4.1.1 Vulkan FP8", "4.1.1 Vulkan INT8"], 0),
         (4, ["4.1.1 Vulkan INT8", "4.1.1 Vulkan Auto"], 0),
         (4, ["3.1.6", "3.1.4"], -1),
@@ -614,6 +635,19 @@ def test_another_provider_version_is_another_context(exe: Path) -> None:
         "1280x720->1920x1080: ok 1 changed 1 slot 0 ctx 100 made 2",
         "1280x720->1920x1080: ok 1 changed 1 slot 1 ctx 101 made 2",
         "1280x720->1920x1080: ok 1 changed 0 slot 1 ctx 101 made 2",
+    ]
+
+
+def test_another_library_is_another_context_and_destroys_its_own(exe: Path) -> None:
+    # Linux's fsr4 (its own library) and an API fsr3 share the three slots: the same sizes and pin of another library
+    # are another context, and the one evicted is destroyed by the library that made it, not by the other's entry point
+    assert run(exe, "library") == [
+        "first: ok 1 changed 1 slot 0 made 1",
+        "second: ok 1 changed 1 slot 1 made 2",
+        "first: ok 1 changed 1 slot 0 made 2",
+        "second: ok 1 changed 1 slot 1 made 2",
+        "deferred 1",
+        "destroyed by the first 0 by the second 1",
     ]
 
 
