@@ -6,12 +6,22 @@
 // without a new one. The library is asked which upscaler versions it can run here, and fsr3 is pinned to the newest 3.x
 // (versions_of, ffxOverrideVersion); the log names the provider each context got.
 //
+// FSR 4 (fsr4) is the same API pinned to the newest 4.x: on Windows the library above (FidelityFX SDK 2.4.0 carries FSR
+// Upscaling 4.1.2 for Vulkan); on Linux, where AMD publishes no library, the player's own amd_fidelityfx_upscaler_vk.so
+// (F: vk_tmp_fsr4_library_path says where it is looked for), which finds its device in the older backend description
+// and needs the device extensions vk_device.c enables when fsr4 is asked for at the start.
+//
 // The inputs are vk_temporal.c's: the tonemapped scene (perceptual colour, so FFX_UPSCALE_FLAG_NON_LINEAR_COLOR_SRGB
 // unless the game draws HDR), the D32 depth (0 near, 1 far), and the motion vectors in render pixels from this frame to
 // the last. Every image of the replay stays in VK_IMAGE_LAYOUT_GENERAL, which FFX calls the common state.
 #ifdef _WIN32
 #include <windows.h>
 #include "ffx_game_field_spv.h"
+#endif
+#if defined(__linux__)
+#include <dlfcn.h>
+#include <limits.h>
+#include <unistd.h>
 #endif
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +36,7 @@ extern "C" {
 #include "cfg.h"
 #include "gfx.h"
 #include "host.h"
+#include "platform.h"
 #include "vk.h"
 #include "vk_temporal.h"
 }
@@ -50,6 +61,8 @@ struct FfxApi {
     PfnFfxQuery query = nullptr;
     PfnFfxDispatch dispatch = nullptr;
     int tried = 0, ok = 0, legacy = 0;   // legacy: amd_fidelityfx_vk.dll, which takes the deprecated backend descriptor
+    // a Linux FSR 4 library (fsr4-vk is one) finds its device in the deprecated backend description: both are chained
+    int both_backends = 0;
     char path[1024] = {};
     // the upscaler version the library offers for one major (versions_of): asked once, its id and name kept
     struct Pick {
@@ -75,6 +88,7 @@ void vram_of(const FfxApi &api, ffxContext *ctx, ffxQueryDescHeader *q, const Ff
 // a few contexts at once, as vk_temporal.c keeps DLSS features: the game's upscale writes the output texture itself in
 // some frames, of another size than the screen target
 struct Ctx {
+    FfxApi *api = nullptr;   // the library that made it, and destroys it: A, or F on Linux (fsr4)
     ffxContext ctx = nullptr;
     uint32_t mw = 0, mh = 0, ow = 0, oh = 0;
     int hdr = -1;
@@ -122,15 +136,21 @@ FfxApiResource res(const VkTmpRes *r, int write) {
     return ffxApiGetResourceVK((void *)r->image, d, FFX_API_RESOURCE_STATE_COMMON);
 }
 
-void ctx_destroy(void *ctx) {   // completion thread
-    ffxContext c = (ffxContext)ctx;
-    A.destroy(&c, nullptr);
+// A context the completion thread destroys, with the library that made it (vk_tmp_defer passes one pointer).
+struct Doomed {
+    FfxApi *api;
+    ffxContext ctx;
+};
+void ctx_destroy(void *p) {   // completion thread
+    Doomed *d = (Doomed *)p;
+    d->api->destroy(&d->ctx, nullptr);
+    free(d);
 }
 
 void destroy_ctx() {
     vkDeviceWaitIdle(vk_ctx()->device);
     for (auto &c : U.c)
-        if (c.ctx) A.destroy(&c.ctx, nullptr), c.ctx = nullptr;
+        if (c.ctx) c.api->destroy(&c.ctx, nullptr), c.ctx = nullptr;
     U.ctx = nullptr;
 }
 
@@ -215,14 +235,17 @@ uint64_t versions_of(FfxApi &api, unsigned major) {
     return p.id;
 }
 
-// version_id: the provider version to pin (versions_of), 0 for the library's own choice. It is part of the key, so a
-// live change between fsr3 and fsr4 makes (or finds) the other version's context and resets the history; the two can
-// live at once in one library (the SDK allows several contexts).
-int context_for(uint32_t mw, uint32_t mh, uint32_t ow, uint32_t oh, int hdr, uint64_t version_id, int *changed) {
+// api: the library to make it with (A, or F for Linux's fsr4). version_id: the provider version to pin (versions_of),
+// 0 for the library's own choice. Both are part of the key, so a live change between fsr3 and fsr4 makes (or finds)
+// the other version's context and resets the history; the two can live at once in one library (the SDK allows several
+// contexts).
+int context_for(FfxApi &api, uint32_t mw, uint32_t mh, uint32_t ow, uint32_t oh, int hdr, uint64_t version_id,
+                int *changed) {
     U.tick++;
     for (int i = 0; i < 3; i++) {
         Ctx &x = U.c[i];
-        if (x.ctx && x.ow == ow && x.oh == oh && mw <= x.mw && mh <= x.mh && x.hdr == hdr && x.version == version_id) {
+        if (x.ctx && x.api == &api && x.ow == ow && x.oh == oh && mw <= x.mw && mh <= x.mh && x.hdr == hdr &&
+            x.version == version_id) {
             *changed = i != U.cur;
             U.cur = i, x.used = U.tick, U.ctx = x.ctx;
             return 1;
@@ -234,7 +257,13 @@ int context_for(uint32_t mw, uint32_t mh, uint32_t ow, uint32_t oh, int hdr, uin
         if (U.c[i].used < U.c[pick].used) pick = i;
     }
     if (U.c[pick].ctx) {   // the least used one goes once the GPU is done with the submission being recorded
-        vk_tmp_defer(ctx_destroy, (void *)U.c[pick].ctx);
+        Doomed *d = (Doomed *)malloc(sizeof *d);
+        if (d) {
+            d->api = U.c[pick].api, d->ctx = U.c[pick].ctx;
+            vk_tmp_defer(ctx_destroy, d);
+        } else {   // not destroyed now: the submission being recorded may still use it
+            rt_log("ffx: no memory to destroy an upscaling context later: it is kept until the end");
+        }
         U.c[pick].ctx = nullptr;
     }
     U.cur = pick, *changed = 1;
@@ -247,53 +276,52 @@ int context_for(uint32_t mw, uint32_t mh, uint32_t ow, uint32_t oh, int hdr, uin
     d.fpMessage = message;
     ffxCreateBackendVKDesc be = {};
     ffxCreateBackendVKDesc_DEPRECATED old = {};
-    if (A.legacy) {
-        old.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK_DEPRECATED;
-        old.vkDevice = c->device, old.vkPhysicalDevice = c->phys, old.vkDeviceProcAddr = vkGetDeviceProcAddr;
-        d.header.pNext = &old.header;
-    } else {
-        be.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK;
-        be.deviceContext.vkDevice = c->device, be.deviceContext.vkPhysicalDevice = c->phys;
-        be.deviceContext.vkDeviceProcAddr = vkGetDeviceProcAddr;
-        d.header.pNext = &be.header;
-    }
+    old.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK_DEPRECATED;
+    old.vkDevice = c->device, old.vkPhysicalDevice = c->phys, old.vkDeviceProcAddr = vkGetDeviceProcAddr;
+    be.header.type = FFX_API_CREATE_CONTEXT_DESC_TYPE_BACKEND_VK;
+    be.deviceContext.vkDevice = c->device, be.deviceContext.vkPhysicalDevice = c->phys;
+    be.deviceContext.vkDeviceProcAddr = vkGetDeviceProcAddr;
+    // the older single library reads the deprecated description only; a Linux FSR 4 library both, the current first
+    ffxApiHeader *last = api.legacy ? &old.header : &be.header;
+    d.header.pNext = last;
+    if (api.both_backends && !api.legacy) be.header.pNext = &old.header, last = &old.header;
     ffxOverrideVersion pin = {};
-    if (version_id) {   // after the backend description, which the library reads first
+    if (version_id) {   // after the backend descriptions, which the library reads first
         pin.header.type = FFX_API_DESC_TYPE_OVERRIDE_VERSION, pin.versionId = version_id;
-        (A.legacy ? old.header : be.header).pNext = &pin.header;
+        last->pNext = &pin.header;
     }
     Ctx &x = U.c[pick];
-    ffxReturnCode_t r = A.create(&x.ctx, &d.header, nullptr);
+    ffxReturnCode_t r = api.create(&x.ctx, &d.header, nullptr);
     if (r != FFX_API_RETURN_OK) {
         x.ctx = nullptr, U.ctx = nullptr;
         if (U.failed++ < 4) rt_log("ffx: upscaling context %ux%u -> %ux%u could not be created (%u)", mw, mh, ow, oh, r);
         return 0;
     }
-    x.mw = mw, x.mh = mh, x.ow = ow, x.oh = oh, x.hdr = hdr, x.version = version_id, x.used = U.tick;
+    x.api = &api, x.mw = mw, x.mh = mh, x.ow = ow, x.oh = oh, x.hdr = hdr, x.version = version_id, x.used = U.tick;
     U.ctx = x.ctx;
     FfxApiEffectMemoryUsage mem = {};
     ffxQueryDescUpscaleGetGPUMemoryUsage q = {};
     q.header.type = FFX_API_QUERY_DESC_TYPE_UPSCALE_GPU_MEMORY_USAGE, q.gpuMemoryUsageUpscaler = &mem;
     char vram[48];
-    vram_of(A, &x.ctx, &q.header, mem, vram, sizeof vram);
+    vram_of(api, &x.ctx, &q.header, mem, vram, sizeof vram);
     rt_log("ffx: FSR upscaling context %ux%u -> %ux%u%s%s", mw, mh, ow, oh, hdr ? ", HDR" : "", vram);
     // the version the library really runs, pinned or not: nothing else in the log says which (FSR 3.1 or 4)
     ffxQueryGetProviderVersion pv = {};
     pv.header.type = FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION;
-    if (A.query && A.query(&x.ctx, &pv.header) == FFX_API_RETURN_OK)
+    if (api.query && api.query(&x.ctx, &pv.header) == FFX_API_RETURN_OK)
         rt_log("ffx[sr]: selected provider %s (id %llu)", pv.versionName ? pv.versionName : "unnamed",
                (unsigned long long)pv.versionId);
     return 1;
 }
 
-// One upscale through AMD's library, pinned to version (versions_of; 0: the library's choice): the context for these
-// sizes, then the dispatch into out. fsr3 and fsr4 hand it the same inputs, jitter and sharpness. 0 when the context
-// is refused or the dispatch fails.
-int upscale_pinned(uint64_t version, VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRes *depth,
+// One upscale through api (A, or F for Linux's fsr4), pinned to version (versions_of; 0: the library's choice): the
+// context for these sizes, then the dispatch into out. fsr3 and fsr4 hand it the same inputs, jitter and sharpness. 0
+// when the context is refused or the dispatch fails.
+int upscale_pinned(FfxApi &api, uint64_t version, VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRes *depth,
                    const VkTmpRes *mv, const VkTmpRes *out, float jx, float jy, int reset, float frame_ms, float znear,
                    float zfar, float fov_y, int hdr, float sharpness) {
     int changed = 0;
-    if (!context_for(color->w, color->h, out->w, out->h, hdr, version, &changed)) return 0;
+    if (!context_for(api, color->w, color->h, out->w, out->h, hdr, version, &changed)) return 0;
     if (changed) reset = 1;
     ffxDispatchDescUpscale d = {};
     d.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
@@ -317,13 +345,106 @@ int upscale_pinned(uint64_t version, VkCommandBuffer cb, const VkTmpRes *color, 
     // Same metre-scale camera/depth units as frame generation below (Mario's body spans about 1.74 units).
     d.viewSpaceToMetersFactor = 1.0f;
     d.flags = hdr ? 0 : FFX_UPSCALE_FLAG_NON_LINEAR_COLOR_SRGB;
-    ffxReturnCode_t r = A.dispatch(&U.c[U.cur].ctx, &d.header);
+    ffxReturnCode_t r = api.dispatch(&U.c[U.cur].ctx, &d.header);
     if (r != FFX_API_RETURN_OK) {
         if (U.failed++ < 4) rt_log("ffx: upscale dispatch failed (%u)", r);
         return 0;
     }
     return 1;
 }
+
+#if defined(__linux__)
+// Whether the FSR 4 entry picked (its name, from the library's list) may run on this device (Linux: Windows' FSR 4 is
+// AMD's own library, which makes no such demand on the device). fsr4-vk's "Auto" and "INT8" entries use linear compute
+// derivatives (computeDerivativeGroupLinear); without them they are refused up front and FSR 3.1 runs: the pick does
+// not move on to FP8 (one rule; FP8 is for GPUs that run Auto anyway). Matched by the name's ending, not its version,
+// so a newer library of that kind is still checked; any other name (another library, a null one) keeps its library's
+// own checks. Pure.
+int ffx_fsr4_entry_allowed(const char *name, int linear_derivatives) {
+    if (linear_derivatives || !name) return 1;
+    static const char *const kinds[] = {" Vulkan Auto", " Vulkan INT8"};
+    size_t n = strlen(name);
+    for (const char *kind : kinds) {
+        size_t k = strlen(kind);
+        if (n >= k && !strcmp(name + n - k, kind)) return 0;
+    }
+    return 1;
+}
+
+// Linux's FSR 4: AMD publishes no library for Linux, so it is the player's own amd_fidelityfx_upscaler_vk.so, a Vulkan
+// build that exports the FidelityFX API's five entry points (fsr4-vk is one). fsr3 stays the compiled-in SDK (A).
+FfxApi F;
+// What the device was made with for it (vk_device.c, vk_tmp_fsr4_device_caps), told only when the start rule held:
+// descriptor buffers (the library records with them) and linear compute derivatives (ffx_fsr4_entry_allowed).
+struct {
+    int told, descriptor_buffer, linear;
+} Caps;
+const char FSR4_LIB[] = "amd_fidelityfx_upscaler_vk.so";
+
+// Where FSR 4's library is: override (MKW_FSR4_LIBRARY, an absolute path to the file, any name), then game_dir/, then
+// exe_dir/ (either may be null or empty). out gets the first that exists; 0 when none (out then empty). A relative
+// override, one naming no file, or a path that does not fit cap is said (when warn) and the next is tried: nothing is
+// written past cap.
+int fsr4_library_find(const char *override, const char *game_dir, const char *exe_dir, char *out, size_t cap,
+                      int warn) {
+    if (!cap) return 0;
+    *out = 0;
+    if (override && *override) {
+        if (*override != '/') {
+            if (warn) rt_log("ffx[fsr4]: MKW_FSR4_LIBRARY=%s is not an absolute path: not used", override);
+        } else if (access(override, R_OK)) {
+            if (warn) rt_log("ffx[fsr4]: MKW_FSR4_LIBRARY=%s: no such file: not used", override);
+        } else if (strlen(override) >= cap) {
+            if (warn)
+                rt_log("ffx[fsr4]: %s is longer than the %zu bytes kept for it: not looked at", override, cap - 1);
+        } else {
+            memcpy(out, override, strlen(override) + 1);
+            return 1;
+        }
+    }
+    const char *const dirs[] = {game_dir, exe_dir};
+    for (const char *dir : dirs) {
+        if (!dir || !*dir) continue;
+        int n = snprintf(out, cap, "%s/%s", dir, FSR4_LIB);
+        if (n < 0 || (size_t)n >= cap) {
+            if (warn)
+                rt_log("ffx[fsr4]: %s/%s is longer than the %zu bytes kept for it: not looked at", dir, FSR4_LIB,
+                       cap - 1);
+            continue;
+        }
+        if (!access(out, R_OK)) return 1;
+    }
+    *out = 0;
+    if (warn)
+        rt_log("ffx[fsr4]: no %s in the game folder (%s) or mkw's (%s)", FSR4_LIB, game_dir ? game_dir : "",
+               exe_dir ? exe_dir : "");
+    return 0;
+}
+
+// F, once: the file vk_tmp_fsr4_library_path finds, dlopen'ed, its five entry points. RTLD_LOCAL keeps its symbols
+// (its own copy of the FidelityFX runtime) from meeting the compiled-in SDK's. The handle is never closed: the driver
+// may keep pipelines made from its code until the end.
+int fsr4_library_load() {
+    if (F.tried) return F.ok;
+    F.tried = 1;
+    if (!vk_tmp_fsr4_library_path(F.path, sizeof F.path)) return 0;
+    void *m = dlopen(F.path, RTLD_NOW | RTLD_LOCAL);
+    if (!m) {
+        const char *e = dlerror();
+        rt_log("ffx[fsr4]: %s could not be loaded (%s)", F.path, e ? e : "no reason given");
+        return 0;
+    }
+    F.lib = m, F.both_backends = 1;
+    F.create = (PfnFfxCreateContext)dlsym(m, "ffxCreateContext");
+    F.destroy = (PfnFfxDestroyContext)dlsym(m, "ffxDestroyContext");
+    F.configure = (PfnFfxConfigure)dlsym(m, "ffxConfigure");
+    F.query = (PfnFfxQuery)dlsym(m, "ffxQuery");
+    F.dispatch = (PfnFfxDispatch)dlsym(m, "ffxDispatch");
+    F.ok = F.create && F.destroy && F.configure && F.query && F.dispatch;
+    rt_log("ffx[fsr4]: %s %s", F.path, F.ok ? "loaded" : "lacks one or more of the five API entry points");
+    return F.ok;
+}
+#endif
 
 #ifdef _WIN32
 // Diagnostic source-shader substitution on the standard provider. Exact byte matching keeps another SDK
@@ -543,14 +664,57 @@ extern "C" int vk_tmp_ffx_upscale(VkCommandBuffer cb, const VkTmpRes *color, con
 #endif
     // fsr3 runs the newest 3.x the library offers: left to itself, the library might pick its 4.x (owner's call:
     // each menu entry runs what its label says). No 3.x listed: the library's own choice, as before.
-    return upscale_pinned(versions_of(A, 3), cb, color, depth, mv, out, jx, jy, reset, frame_ms, znear, zfar, fov_y,
-                          hdr, sharpness);
+    return upscale_pinned(A, versions_of(A, 3), cb, color, depth, mv, out, jx, jy, reset, frame_ms, znear, zfar,
+                          fov_y, hdr, sharpness);
 }
 
-// FSR 4 through the same API. Windows: the library of fsr3 (AMD's FidelityFX SDK 2.4.0 carries FSR Upscaling 4.1.2 for
-// Vulkan, its release notes say), pinned to the newest 4.x it offers for this GPU. Its list needs the device: asked
-// before it, 0 and nothing kept. Why not is logged once, as one ffx[fsr4] line; *why (may be null) gets its short form
-// for the menu.
+// Where Linux's FSR 4 library is (the spec's order): MKW_FSR4_LIBRARY, the game folder, then mkw's folder; 0 when none
+// (always on Windows, whose FSR 4 is fsr3's library). Callable before the device: the scene's size and the device's
+// extensions depend on it. Its warnings are said once: it is asked at the start by both and again at the load.
+extern "C" int vk_tmp_fsr4_library_path(char *out, size_t cap) {
+#if defined(__linux__)
+    static int told;
+    char exe[PATH_MAX];
+    if (!plat_exe_path(exe, sizeof exe)) exe[0] = 0;
+    char *slash = strrchr(exe, '/');
+    if (slash) *slash = 0;
+    else exe[0] = 0;
+    // MKW_FSR4_LIBRARY=<absolute path to the file>: FSR 4's library on Linux, for testing a build that is not in the
+    // game folder; a relative path or a missing file is said and the folders are looked in
+    return fsr4_library_find(cfg_get("MKW_FSR4_LIBRARY"), cfg_game_dir(), exe, out, cap, !told++);
+#else
+    if (cap) *out = 0;
+    return 0;
+#endif
+}
+
+// The start rule of the two device extensions FSR 4's Linux library needs (VK_EXT_descriptor_buffer,
+// VK_KHR_compute_shader_derivatives), one answer for both so they cannot disagree: Linux, MKW_TEMPORAL fsr4 now, its
+// library found. Nobody else gets a device feature switched on (vk_device.c asks before it makes the device).
+extern "C" int vk_tmp_fsr4_wants_device_exts(void) {
+#if defined(__linux__)
+    char path[PATH_MAX];
+    return vk_tmp_engine() == VK_TMP_FSR4 && vk_tmp_fsr4_library_path(path, sizeof path);
+#else
+    return 0;
+#endif
+}
+
+// vk_device.c, once the device is made, when the start rule held: what it got (both 0 or 1). linear_derivatives: the
+// extension enabled and the driver reports computeDerivativeGroupLinear.
+extern "C" void vk_tmp_fsr4_device_caps(int descriptor_buffer, int linear_derivatives) {
+#if defined(__linux__)
+    Caps.told = 1, Caps.descriptor_buffer = descriptor_buffer != 0, Caps.linear = linear_derivatives != 0;
+#else
+    (void)descriptor_buffer, (void)linear_derivatives;
+#endif
+}
+
+// Whether FSR 4 can run here, asked once the device exists (the library's version list takes it; asked before it: 0,
+// nothing kept). Windows: fsr3's library (AMD's FidelityFX SDK 2.4.0 carries FSR Upscaling 4.1.2 for Vulkan, its
+// release notes say) with a 4.x for this GPU. Linux: the player's library (F) loaded, the device made for it at the
+// start (else from the next start, as DLSS), a 4.x listed, and the entry allowed on this device. Why not is logged
+// once, as ffx[fsr4] lines; *why (may be null) gets a short reason the menu reads.
 extern "C" int vk_tmp_fsr4_load(const char **why) {
     static int known, ok;
     static const char *no;
@@ -561,8 +725,18 @@ extern "C" int vk_tmp_fsr4_load(const char **why) {
         }
         known = 1;
 #if defined(__linux__)
-        no = "not on Linux yet";
-        rt_log("ffx[fsr4]: FSR 4 runs on Windows only in this build");
+        if (!fsr4_library_load()) no = "no library";
+        else if (!Caps.told) {
+            no = "next start";
+            rt_log("ffx[fsr4]: MKW_TEMPORAL was not fsr4 when the device was made: FSR 4 from the next start");
+        } else if (!versions_of(F, 4)) {
+            no = "no FSR 4 for this GPU";
+            rt_log("ffx[fsr4]: %s offers no FSR 4 for this GPU", F.path);
+        } else if (!ffx_fsr4_entry_allowed(F.pick[1].name, Caps.linear)) {
+            no = "no compute derivatives";
+            rt_log("ffx[fsr4]: %s needs linear compute derivatives, which this device was made without",
+                   F.pick[1].name);
+        }
 #else
         if (!vk_tmp_ffx_load()) {
             no = "no AMD library";
@@ -584,8 +758,17 @@ extern "C" int vk_tmp_fsr4_upscale(VkCommandBuffer cb, const VkTmpRes *color, co
                                    const VkTmpRes *out, float jx, float jy, int reset, float frame_ms, float znear,
                                    float zfar, float fov_y, int hdr, float sharpness) {
     if (!vk_tmp_fsr4_load(nullptr)) return 0;
-    return upscale_pinned(versions_of(A, 4), cb, color, depth, mv, out, jx, jy, reset, frame_ms, znear, zfar, fov_y,
+#if defined(__linux__)
+    int ok = upscale_pinned(F, versions_of(F, 4), cb, color, depth, mv, out, jx, jy, reset, frame_ms, znear, zfar,
+                            fov_y, hdr, sharpness);
+    // a refused context on a GPU without descriptor buffers: say which (the library's own message may not)
+    if (!ok && !U.ctx && !Caps.descriptor_buffer)
+        rt_log("ffx[fsr4]: the context was refused: this GPU's driver lacks VK_EXT_descriptor_buffer");
+    return ok;
+#else
+    return upscale_pinned(A, versions_of(A, 4), cb, color, depth, mv, out, jx, jy, reset, frame_ms, znear, zfar, fov_y,
                           hdr, sharpness);
+#endif
 }
 
 // ---- frame generation: FSR 3.1's interpolation without its swapchain (FFX_FRAMEGENERATION_FLAG_NO_SWAPCHAIN_CONTEXT_NOTIFY):
@@ -827,6 +1010,7 @@ extern "C" int vk_tmp_ffx_fg(VkCommandBuffer cb, const VkTmpFgInputs *in, const 
 extern "C" void vk_tmp_ffx_shutdown(void) {
 #if defined(__linux__)
     vk_tmp_fsr3_sdk_shutdown();
+    if (F.ok) destroy_ctx();   // FSR 4's contexts, the only API ones on Linux
     return;
 #endif
     if (A.ok) destroy_ctx();

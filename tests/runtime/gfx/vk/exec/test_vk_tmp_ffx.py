@@ -14,8 +14,15 @@ is given:
 - the entry points on the API path (vk_tmp_fsr4_upscale, vk_tmp_ffx_upscale): with a library listing 4.x and 3.x,
   fsr4 and fsr3 each make their own context pinned to their own version; with no 4.x, fsr4 makes none and says why
   once.
+- Linux's FSR 4 library (amd_fidelityfx_upscaler_vk.so), on real temporary folders and fake libraries the test builds:
+  the lookup order (MKW_FSR4_LIBRARY, the game folder, mkw's; a relative or missing override and a path longer than
+  the buffer are said and skipped, nothing written past it), the derivatives rule (one test per row of the spec's
+  table), what a library offers (loaded, an entry point missing, nothing or no 4.x listed, not a library, a device
+  made without FSR 4 asked for at the start), the start rule of the device's two extensions, and its context: pinned to
+  the 4.x, both backend descriptions chained, a refused one saying whether descriptor buffers are missing.
 - a context the provider refuses is no context (no dispatch on it), logged 4 times at most; the older single library
-  (amd_fidelityfx_vk.dll) gets the deprecated backend descriptor, the loader the current one.
+  (amd_fidelityfx_vk.dll) gets the deprecated backend descriptor, the loader the current one, a Linux FSR 4 library
+  both.
 - the VRAM a context takes is logged in MiB, rounded (#880); the provider's messages become ASCII, 40 at most.
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_tmp_ffx.py
@@ -23,6 +30,8 @@ Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_tmp_ffx.py
 
 from __future__ import annotations
 
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -31,6 +40,8 @@ import srccut
 
 ROOT = Path(__file__).resolve().parents[5]
 SOURCE = ROOT / "runtime/gfx/vk/exec/vk_tmp_ffx.cpp"
+LINUX = sys.platform.startswith("linux")
+LIB = "amd_fidelityfx_upscaler_vk.so"
 
 HARNESS = r"""
 #include <stdarg.h>
@@ -39,6 +50,11 @@ HARNESS = r"""
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#ifdef __linux__
+#include <dlfcn.h>
+#include <limits.h>
+#include <unistd.h>
+#endif
 
 // ---- stand-ins: Vulkan
 typedef void *VkDevice, *VkPhysicalDevice, *VkImage, *VkCommandBuffer;
@@ -136,7 +152,7 @@ struct ffxDispatchDescUpscale {
 };
 
 // ---- the runtime around it
-static char logbuf[256];
+static char logbuf[1024];   // the lookup's lines carry two temporary folders
 static int nlogs;
 static void rt_log(const char *fmt, ...) {
     va_list ap;
@@ -150,6 +166,18 @@ static void (*deferred_fn)(void *);
 static void *deferred_arg;
 static int ndeferred;
 static void vk_tmp_defer(void (*fn)(void *), void *arg) { deferred_fn = fn, deferred_arg = arg, ndeferred++; }
+// the settings, paths and engine the FSR 4 library's lookup reads (MKW_FSR4_LIBRARY, the game folder, mkw's folder)
+static const char *fsr4_override, *game_dir = "";
+static const char *cfg_get(const char *k) { return !strcmp(k, "MKW_FSR4_LIBRARY") ? fsr4_override : nullptr; }
+static const char *cfg_game_dir() { return game_dir; }
+static int plat_exe_path(char *out, size_t cap) { return snprintf(out, cap, "/nonexistent/mkw") < (int)cap; }
+enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3, VK_TMP_FSR4 };
+static int engine_asked;
+static int vk_tmp_engine() { return engine_asked; }
+extern "C" int vk_tmp_fsr4_library_path(char *out, size_t cap);
+#ifndef WITH_API
+extern "C" int vk_tmp_fsr4_library_path(char *out, size_t cap) { (void)out, (void)cap; return 0; }
+#endif
 
 namespace {
 #include "ffx.inc"
@@ -159,6 +187,7 @@ namespace {
 static intptr_t next_ctx = 0x100;
 static int refuse, created, destroyed;
 static uint64_t last_backend, last_override, vram_bytes;
+static char chain[64];   // the types of the descriptions chained to the last create
 // the versions it lists (ids 1000, 1001...), whether that list fails, how often it was asked and with which device
 static const char *listed[8];
 static uint64_t nlisted;
@@ -167,9 +196,12 @@ static VkDevice list_device;
 static ffxReturnCode_t fake_create(ffxContext *c, ffxApiHeader *h, const void *a) {
     (void)a;
     last_backend = h->pNext ? h->pNext->type : 0;
-    last_override = 0;
-    for (ffxApiHeader *p = h->pNext; p; p = p->pNext)
+    last_override = 0, chain[0] = 0;
+    for (ffxApiHeader *p = h->pNext; p; p = p->pNext) {
         if (p->type == FFX_API_DESC_TYPE_OVERRIDE_VERSION) last_override = ((ffxOverrideVersion *)p)->versionId;
+        size_t n = strlen(chain);
+        snprintf(chain + n, sizeof chain - n, " %llu", (unsigned long long)p->type);
+    }
     if (refuse) return FFX_API_RETURN_ERROR;
     *c = (ffxContext)next_ctx++;
     created++;
@@ -205,16 +237,26 @@ static ffxReturnCode_t fake_query(ffxContext *c, ffxApiHeader *h) {
 static uint64_t want_version;   // the provider version the frame asks for (0: the library's choice)
 static void frame(uint32_t mw, uint32_t mh, uint32_t ow, uint32_t oh, int hdr) {
     int changed = -1;
-    int ok = context_for(mw, mh, ow, oh, hdr, want_version, &changed);
+    int ok = context_for(A, mw, mh, ow, oh, hdr, want_version, &changed);
     printf("%ux%u->%ux%u%s: ok %d changed %d slot %d ctx %llx made %d\n", mw, mh, ow, oh, hdr ? " hdr" : "", ok,
            changed, U.cur, (unsigned long long)(intptr_t)U.ctx, created);
 }
 
 #ifdef WITH_API
-// The entry points vk_temporal.c calls, on the API path Windows takes (Linux's fsr3 returns into the compiled-in SDK
-// first, which is not cut here; Linux's fsr4 library is the same API).
+// The entry points vk_temporal.c calls: on the API path Windows takes (Linux's fsr3 returns into the compiled-in SDK
+// first), or with LINUX_API on Linux's, where fsr4 loads its own library (a fake built by the test).
 extern "C" int vk_tmp_ffx_load(void) { return A.ok; }
+#ifdef LINUX_API
+extern "C" int vk_tmp_fsr3_sdk_upscale(VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRes *depth,
+                                       const VkTmpRes *mv, const VkTmpRes *out, float jx, float jy, int reset,
+                                       float frame_ms, float znear, float zfar, float fov_y, int hdr, float sharpness) {
+    (void)cb, (void)color, (void)depth, (void)mv, (void)out, (void)jx, (void)jy, (void)reset, (void)frame_ms;
+    (void)znear, (void)zfar, (void)fov_y, (void)hdr, (void)sharpness;
+    return 0;
+}
+#else
 #undef __linux__
+#endif
 #include "api.inc"
 static ffxContext dispatched;
 static ffxReturnCode_t fake_dispatch(ffxContext *c, const ffxApiHeader *h) {
@@ -247,7 +289,7 @@ int main(int argc, char **argv) {
         frame(1280, 720, 1920, 1080, 1);   // HDR: another
         printf("deferred %d\n", ndeferred);
         frame(640, 360, 1280, 720, 0);     // a fourth: the least used goes (slot 1, the 1600x900 one)
-        printf("deferred %d arg %llx\n", ndeferred, (unsigned long long)(intptr_t)deferred_arg);
+        printf("deferred %d arg %llx\n", ndeferred, (unsigned long long)(intptr_t)((Doomed *)deferred_arg)->ctx);
         deferred_fn(deferred_arg);
         printf("destroyed %d\n", destroyed);
     } else if (!strcmp(argv[1], "refuse")) {
@@ -304,6 +346,43 @@ int main(int argc, char **argv) {
         upscale(0);
         upscale(1);
 #endif
+#ifdef LINUX_API
+    } else if (!strcmp(argv[1], "load")) {   // load LIBRARY none|DB,LINEAR [up]: what the device was made with
+        fsr4_override = argv[2];
+        if (strcmp(argv[3], "none")) vk_tmp_fsr4_device_caps(argv[3][0] == '1', argv[3][2] == '1');
+        const char *why = nullptr;
+        int ok = vk_tmp_fsr4_load(&why);
+        printf("load %d why %s\n", ok, why ? why : "-");
+        if (argc > 4) {
+            VkTmpRes color = {(VkImage)1, VK_FORMAT_R16G16B16A16_SFLOAT, 1280, 720},
+                     depth = {(VkImage)2, VK_FORMAT_R32_SFLOAT, 1280, 720},
+                     mv = {(VkImage)3, VK_FORMAT_R16G16_SFLOAT, 1280, 720},
+                     out = {(VkImage)4, VK_FORMAT_R16G16B16A16_SFLOAT, 2560, 1440};
+            ok = vk_tmp_fsr4_upscale(nullptr, &color, &depth, &mv, &out, .25f, -.25f, 0, 16.7f, .1f, 1000.f, 1.f, 0,
+                                     .2f);
+            printf("fsr4 ok %d ctx %llx version %llu\n", ok, (unsigned long long)(intptr_t)U.ctx,
+                   U.ctx ? (unsigned long long)U.c[U.cur].version : 0ull);
+        }
+    } else if (!strcmp(argv[1], "wants")) {   // wants ENGINE LIBRARY: the start rule of the device's two extensions
+        engine_asked = atoi(argv[2]);
+        fsr4_override = argv[3];
+        printf("%d\n", vk_tmp_fsr4_wants_device_exts());
+#endif
+    } else if (!strcmp(argv[1], "chain")) {   // a library that finds its device in either backend description
+        A.both_backends = 1, want_version = 7;
+        frame(1280, 720, 1920, 1080, 0);
+        printf("chain%s\n", chain);
+#ifdef __linux__
+    } else if (!strcmp(argv[1], "allowed")) {   // allowed NAME LINEAR: "-" stands for a null name
+        printf("%d\n", ffx_fsr4_entry_allowed(strcmp(argv[2], "-") ? argv[2] : nullptr, atoi(argv[3])));
+    } else if (!strcmp(argv[1], "find")) {   // find OVERRIDE GAME EXE CAP: "-" for none; out is checked past cap
+        static char out[4096 + 8];
+        size_t cap = (size_t)atoi(argv[5]);
+        memset(out, 'Z', sizeof out);
+        auto arg = [](const char *s) { return strcmp(s, "-") ? s : nullptr; };
+        int found = fsr4_library_find(arg(argv[2]), arg(argv[3]), arg(argv[4]), out, cap, 1);
+        printf("found %d %s canary %d\n", found, found ? out : "-", !memcmp(out + cap, "ZZZZZZZZ", 8));
+#endif
     } else if (!strcmp(argv[1], "surface")) {
         const VkFormat f[] = {VK_FORMAT_B10G11R11_UFLOAT_PACK32, VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16_SFLOAT,
                               VK_FORMAT_R32_SFLOAT, VK_FORMAT_D32_SFLOAT, VK_FORMAT_D32_SFLOAT_S8_UINT,
@@ -330,13 +409,108 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return srccut.build(tmp_path_factory.mktemp("ffx"), HARNESS, {"ffx.inc": glue()}, flags=FLAGS)
 
 
+def api() -> str:
+    # vk_temporal.c's entry points for FSR 4 and FSR 3.1, and the FSR 4 library's lookup and device rule
+    names = ("int vk_tmp_fsr4_library_path(", "int vk_tmp_fsr4_wants_device_exts(", "void vk_tmp_fsr4_device_caps(")
+    names += ("int vk_tmp_fsr4_load(", "int vk_tmp_ffx_upscale(", "int vk_tmp_fsr4_upscale(")
+    return "".join(srccut.function(SOURCE, f'extern "C" {name}') for name in names)
+
+
 @pytest.fixture(scope="module")
 def api_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    # the same, with vk_temporal.c's entry points for FSR 4 and FSR 3.1 after it
-    names = ("vk_tmp_fsr4_load", "vk_tmp_ffx_upscale", "vk_tmp_fsr4_upscale")
-    api = "".join(srccut.function(SOURCE, f'extern "C" int {name}(') for name in names)
-    cuts = {"ffx.inc": glue(), "api.inc": api}
+    cuts = {"ffx.inc": glue(), "api.inc": api()}
     return srccut.build(tmp_path_factory.mktemp("ffx_api"), HARNESS, cuts, flags=(*FLAGS, "-DWITH_API"))
+
+
+@pytest.fixture(scope="module")
+def linux_api_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    if not LINUX:
+        pytest.skip("FSR 4's own library is looked for and loaded on Linux only")
+    cuts = {"ffx.inc": glue(), "api.inc": api()}
+    flags = (*FLAGS, "-DWITH_API", "-DLINUX_API")
+    return srccut.build(tmp_path_factory.mktemp("ffx_linux_api"), HARNESS, cuts, flags=flags)
+
+
+# A stand-in for a Linux FSR 4 library (fsr4-vk is one): the five entry points (LACKS leaves ffxDispatch out), the
+# versions it lists (NAMES, may be none), a create that prints the types of the descriptions chained to it (REFUSE
+# refuses it). The layouts and type values are the harness's stand-ins'.
+FAKE = r"""
+#include <stdint.h>
+#include <stdio.h>
+typedef struct H { uint64_t type; struct H *pNext; } H;
+typedef struct {
+    H header;
+    uint64_t createDescType;
+    void *device;
+    uint64_t *outputCount, *versionIds;
+    const char **versionNames;
+} Versions;
+typedef struct { H header; uint64_t versionId; const char *versionName; } Provider;
+static const char *names[] = {NAMES NULL};
+uint32_t ffxCreateContext(void **ctx, H *desc, const void *alloc) {
+    static int n;
+    (void)alloc;
+    printf("create");
+    for (H *p = desc->pNext; p; p = p->pNext) printf(" %llu", (unsigned long long)p->type);
+    printf("\n");
+#ifdef REFUSE
+    return 1;
+#endif
+    *ctx = (void *)(intptr_t)(0x200 + n++);
+    return 0;
+}
+uint32_t ffxDestroyContext(void **ctx, const void *alloc) { (void)ctx, (void)alloc; return 0; }
+uint32_t ffxConfigure(void **ctx, const H *desc) { (void)ctx, (void)desc; return 0; }
+uint32_t ffxQuery(void **ctx, H *h) {
+    (void)ctx;
+    if (h->type == 10) {
+        Versions *q = (Versions *)h;
+        uint64_t n = 0;
+        while (names[n]) n++;
+        if (q->versionIds || q->versionNames) {
+            if (n > *q->outputCount) n = *q->outputCount;
+            for (uint64_t i = 0; i < n; i++) {
+                if (q->versionIds) q->versionIds[i] = 1000 + i;
+                if (q->versionNames) q->versionNames[i] = names[i];
+            }
+        }
+        *q->outputCount = n;
+        return 0;
+    }
+    if (h->type == 12) {
+        Provider *q = (Provider *)h;
+        q->versionId = 4010001, q->versionName = "fake 4.1.1";
+        return 0;
+    }
+    return 1;
+}
+#ifndef LACKS
+uint32_t ffxDispatch(void **ctx, const H *desc) { (void)ctx, (void)desc; printf("dispatch\n"); return 0; }
+#endif
+"""
+
+FAKES = {
+    "full": ['-DNAMES="4.1.1 Vulkan Auto", "4.1.1 Vulkan FP8", "4.1.1 Vulkan INT8",'],
+    "fp8": ['-DNAMES="4.1.1 Vulkan FP8",'],
+    "lacks": ['-DNAMES="4.1.1 Vulkan Auto",', "-DLACKS"],
+    "empty": ["-DNAMES="],
+    "only3": ['-DNAMES="3.1.6",'],
+    "refuse": ['-DNAMES="4.1.1 Vulkan Auto",', "-DREFUSE"],
+}
+
+
+@pytest.fixture(scope="module")
+def fakes(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    if not LINUX:
+        pytest.skip("FSR 4's own library is looked for and loaded on Linux only")
+    tmp = tmp_path_factory.mktemp("fsr4_fakes")
+    (tmp / "fake.c").write_text(FAKE, encoding="utf-8")
+    for name, defs in FAKES.items():
+        cmd = [srccut.compiler(), "-shared", "-fPIC", *defs, str(tmp / "fake.c"), "-o", str(tmp / f"{name}.so")]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, r.stderr
+    (tmp / "broken.so").write_text("not a library\n", encoding="utf-8")
+    return tmp
 
 
 def run(exe: Path, *args: str) -> list[str]:
@@ -499,3 +673,192 @@ def test_surface_formats(exe: Path) -> None:
 def test_fsr4_and_fsr3_each_pin_their_version(api_exe: Path, names: tuple[str, ...], lines: list[str]) -> None:
     listed = ("log ffx[sr]: the library offers", "log ffx[fsr4]: the library offers")  # versions_of's own lines
     assert [x for x in run(api_exe, "pins", *names) if not x.startswith(listed)] == lines
+
+
+# The spec's derivatives table, one row each, then a null name (nothing to match) and the kind alone: an FSR 4 entry
+# whose name ends in " Vulkan Auto" or " Vulkan INT8" needs linear compute derivatives; the others keep their own
+# checks.
+@pytest.mark.skipif(not LINUX, reason="a rule of Linux's FSR 4 library only")
+@pytest.mark.parametrize(
+    ("name", "linear", "allowed"),
+    [
+        ("4.1.1 Vulkan Auto", 0, 0),
+        ("4.1.1 Vulkan INT8", 0, 0),
+        ("4.1.2 Vulkan INT8", 0, 0),
+        ("4.1.1 Vulkan FP8", 0, 1),
+        ("4.1.1 Vulkan Auto", 1, 1),
+        ("4.1.2", 0, 1),
+        ("-", 0, 1),
+        ("Vulkan Auto", 0, 1),
+    ],
+)
+def test_fsr4_entry_allowed(exe: Path, name: str, linear: int, allowed: int) -> None:
+    assert run(exe, "allowed", name, str(linear)) == [str(allowed)]
+
+
+def test_a_library_that_finds_its_device_in_either_description_gets_both(exe: Path) -> None:
+    # BACKEND_VK (2), BACKEND_VK_DEPRECATED (3), then the pin (11): a Linux FSR 4 library reads the older one
+    assert run(exe, "chain")[-1] == "chain 2 3 11"
+
+
+def find(exe: Path, override: str, game: Path | str, own: Path | str, cap: int = 4096) -> list[str]:
+    return run(exe, "find", override, str(game), str(own), str(cap))
+
+
+@pytest.mark.skipif(not LINUX, reason="FSR 4's own library is looked for on Linux only")
+@pytest.mark.parametrize(
+    ("override", "have", "found", "said"),
+    [
+        ("own", ("game",), "own", []),  # the override wins
+        ("relative", ("game",), "game", ["log ffx[fsr4]: MKW_FSR4_LIBRARY=lib/x.so is not an absolute path: not used"]),
+        ("missing", ("game",), "game", ["log ffx[fsr4]: MKW_FSR4_LIBRARY={tmp}/none.so: no such file: not used"]),
+        ("-", ("game", "exe"), "game", []),  # the game folder before mkw's
+        ("-", ("exe",), "exe", []),
+        ("-", (), None, ["log ffx[fsr4]: no " + LIB + " in the game folder ({tmp}/game) or mkw's ({tmp}/exe)"]),
+    ],
+)
+def test_the_library_lookup(
+    exe: Path, tmp_path: Path, override: str, have: tuple[str, ...], found: str | None, said: list[str]
+) -> None:
+    for d in ("game", "exe"):
+        (tmp_path / d).mkdir()
+    for d in have:
+        (tmp_path / d / LIB).write_bytes(b"")
+    (tmp_path / "own.so").write_bytes(b"")
+    arg = {"own": str(tmp_path / "own.so"), "relative": "lib/x.so", "missing": str(tmp_path / "none.so")}
+    want = str(tmp_path / "own.so") if found == "own" else str(tmp_path / found / LIB) if found else "-"
+    lines = [x.format(tmp=tmp_path) for x in said] + [f"found {int(found is not None)} {want} canary 1"]
+    assert find(exe, arg.get(override, override), tmp_path / "game", tmp_path / "exe") == lines
+
+
+@pytest.mark.skipif(not LINUX, reason="FSR 4's own library is looked for on Linux only")
+def test_a_path_too_long_is_skipped_without_writing_past_it(exe: Path, tmp_path: Path) -> None:
+    # Review Focus 4: the game folder's path does not fit, mkw's does: said, and the next folder is used; then a buffer
+    # neither fits: none, and nothing written past it
+    game, own = tmp_path / ("g" * 64), tmp_path / "exe"
+    for d in (game, own):
+        d.mkdir()
+        (d / LIB).write_bytes(b"")
+    cap = len(str(own / LIB)) + 1
+    assert find(exe, "-", game, own, cap) == [
+        f"log ffx[fsr4]: {game}/{LIB} is longer than the {cap - 1} bytes kept for it: not looked at",
+        f"found 1 {own / LIB} canary 1",
+    ]
+    out = find(exe, str(own / LIB), game, own, 8)
+    assert out[-1] == "found 0 - canary 1"
+    assert len([x for x in out if "bytes kept for it" in x]) == 3  # the override, the game folder, mkw's
+
+
+def load(exe: Path, fakes: Path, lib: str, caps: str, *more: str) -> list[str]:
+    path = str(fakes / f"{lib}.so")
+    return [x.replace(path, "LIB") for x in run(exe, "load", path, caps, *more)]
+
+
+LISTED = "log ffx[fsr4]: the library offers 4.1.1 Vulkan Auto, 4.1.1 Vulkan FP8, 4.1.1 Vulkan INT8: 4.x is "
+
+
+@pytest.mark.parametrize(
+    ("lib", "caps", "lines"),
+    [
+        # fsr4-vk's three entries on a device made with descriptor buffers and linear derivatives: Auto
+        ("full", "1,1", ["log ffx[fsr4]: LIB loaded", LISTED + "4.1.1 Vulkan Auto (id 1000)", "load 1 why -"]),
+        # without linear derivatives Auto is refused up front, not swapped for FP8 (the spec's rule)
+        (
+            "full",
+            "1,0",
+            [
+                "log ffx[fsr4]: LIB loaded",
+                LISTED + "4.1.1 Vulkan Auto (id 1000)",
+                "log ffx[fsr4]: 4.1.1 Vulkan Auto needs linear compute derivatives, which this device was made without",
+                "load 0 why no compute derivatives",
+            ],
+        ),
+        (
+            "fp8",
+            "1,0",
+            [
+                "log ffx[fsr4]: LIB loaded",
+                "log ffx[fsr4]: the library offers 4.1.1 Vulkan FP8: 4.x is 4.1.1 Vulkan FP8 (id 1000)",
+                "load 1 why -",
+            ],
+        ),
+        # Review Focus 3: fsr4 chosen after the start, the device made without what the library needs
+        (
+            "full",
+            "none",
+            [
+                "log ffx[fsr4]: LIB loaded",
+                "log ffx[fsr4]: MKW_TEMPORAL was not fsr4 when the device was made: FSR 4 from the next start",
+                "load 0 why next start",
+            ],
+        ),
+        # Review Focus 5: an entry point missing, or nothing listed, or no 4.x: no FSR 4 (FSR 3.1 stays)
+        (
+            "lacks",
+            "1,1",
+            ["log ffx[fsr4]: LIB lacks one or more of the five API entry points", "load 0 why no library"],
+        ),
+        (
+            "empty",
+            "1,1",
+            [
+                "log ffx[fsr4]: LIB loaded",
+                "log ffx[fsr4]: the library lists no upscaler version",
+                "log ffx[fsr4]: LIB offers no FSR 4 for this GPU",
+                "load 0 why no FSR 4 for this GPU",
+            ],
+        ),
+        (
+            "only3",
+            "1,1",
+            [
+                "log ffx[fsr4]: LIB loaded",
+                "log ffx[fsr4]: the library offers 3.1.6: no 4.x",
+                "log ffx[fsr4]: LIB offers no FSR 4 for this GPU",
+                "load 0 why no FSR 4 for this GPU",
+            ],
+        ),
+    ],
+)
+def test_what_the_library_offers(linux_api_exe: Path, fakes: Path, lib: str, caps: str, lines: list[str]) -> None:
+    assert load(linux_api_exe, fakes, lib, caps) == lines
+
+
+def test_a_file_that_is_no_library(linux_api_exe: Path, fakes: Path) -> None:
+    out = load(linux_api_exe, fakes, "broken", "1,1")
+    assert out[0].startswith("log ffx[fsr4]: LIB could not be loaded (") and out[1:] == ["load 0 why no library"]
+
+
+def test_fsr4_on_linux_pins_its_4x_and_chains_both_descriptions(linux_api_exe: Path, fakes: Path) -> None:
+    assert load(linux_api_exe, fakes, "full", "1,1", "up")[3:] == [
+        "create 2 3 11",  # BACKEND_VK, BACKEND_VK_DEPRECATED, the pin
+        "dispatch",
+        "fsr4 ok 1 ctx 200 version 1000",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("caps", "said"),
+    [
+        ("0,1", ["log ffx[fsr4]: the context was refused: this GPU's driver lacks VK_EXT_descriptor_buffer"]),
+        ("1,1", []),  # the extension was on: the library's own message (fpMessage) says why
+    ],
+)
+def test_a_refused_fsr4_context_says_what_is_missing(
+    linux_api_exe: Path, fakes: Path, caps: str, said: list[str]
+) -> None:
+    out = load(linux_api_exe, fakes, "refuse", caps, "up")
+    assert out[3:] == [
+        "create 2 3 11",
+        "log ffx: upscaling context 1280x720 -> 2560x1440 could not be created (1)",
+        *said,
+        "fsr4 ok 0 ctx 0 version 0",
+    ]
+
+
+@pytest.mark.parametrize(("engine", "lib", "wants"), [(3, "full", 1), (2, "full", 0), (0, "full", 0), (3, "none", 0)])
+def test_the_start_rule_of_the_two_extensions(
+    linux_api_exe: Path, fakes: Path, engine: int, lib: str, wants: int
+) -> None:
+    # Linux, MKW_TEMPORAL fsr4 at the start, the library file found: nobody else gets a device feature (anti-goal)
+    assert run(linux_api_exe, "wants", str(engine), str(fakes / f"{lib}.so"))[-1] == str(wants)

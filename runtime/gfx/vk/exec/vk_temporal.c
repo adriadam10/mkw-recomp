@@ -302,12 +302,17 @@ static int core_load(void) {
 // asks for can come up on this PC. Without one the scene keeps the game's own resolution: scaled down for an engine
 // that is not there, the game's bilinear upscale stretched it with nothing said (PR 462 review: all of Linux, AMD
 // and Intel with dlss, no DLL next to mkw.exe). DLSS: the NGX core and nvngx_dlss.dll next to mkw.exe; FSR 3.1: AMD's
-// DLL loads. A DLSS that still fails on the device is logged by read_cfg. FSR 4: as FSR 3.1, which takes its place
-// where FSR 4 cannot run (read_cfg): the scene is made smaller for an upscaler either way, and whether FSR 4 itself
-// runs is known only once the device exists (its library lists the versions this GPU can run).
+// DLL loads. A DLSS that still fails on the device is logged by read_cfg. FSR 4: FSR 3.1 can come up (it takes FSR 4's
+// place where FSR 4 cannot run, read_cfg: the scene is made smaller for an upscaler either way), or on Linux FSR 4's
+// own library is found; whether FSR 4 itself runs is known only once the device exists (its library lists the
+// versions this GPU can run).
 int vk_tmp_engine_usable(void) {
     int e = vk_tmp_engine();
-    if (e == VK_TMP_FSR3 || e == VK_TMP_FSR4) return vk_tmp_ffx_load();
+    if (e == VK_TMP_FSR3) return vk_tmp_ffx_load();
+    if (e == VK_TMP_FSR4) {
+        char path[4096];
+        return vk_tmp_ffx_load() || vk_tmp_fsr4_library_path(path, sizeof path);
+    }
     if (e != VK_TMP_DLSS || !core_load()) return 0;
 #ifdef _WIN32
     char path[MAX_PATH];
@@ -347,13 +352,17 @@ int vk_tmp_menu_state(const char *key) {
     int fg = !strcmp(key, "MKW_FG_ENGINE");
     if (!strcmp(v, "fsr3")) return vk_tmp_ffx_load() ? 0 : 2;
     if (!strcmp(v, "fsr4")) {
-        // the version list needs the device: before it (the start screen), whether AMD's library loads (Windows)
+        const char *why = NULL;
+        if (vk_tmp_fsr4_load(&why)) return 0;
+        if (!vk_ctx()) {   // before the device (the start screen): its version list cannot be asked yet
 #ifdef _WIN32
-        if (!vk_ctx()) return vk_tmp_ffx_load() ? 0 : 2;
+            return vk_tmp_ffx_load() ? 0 : 2;   // AMD's library loads
 #else
-        if (!vk_ctx()) return 2;
+            char path[4096];
+            return vk_tmp_fsr4_library_path(path, sizeof path) ? 0 : 2;   // found: the device will be made for it
 #endif
-        return vk_tmp_fsr4_load(NULL) ? 0 : 2;
+        }
+        return why && !strcmp(why, "next start") ? 1 : 2;   // Linux, chosen after the start: as DLSS
     }
     if (strcmp(v, "dlss")) return 0;
     const VkCtx *c = vk_ctx();
