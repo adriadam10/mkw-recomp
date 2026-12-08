@@ -179,41 +179,69 @@ static void make_effects(void) {
 // The force feedback device for joystick j. SDL_OpenHapticFromJoystick first; but a wheel's maker may give force feedback
 // through another device than the one SDL reads its axes from (Thrustmaster's driver adds "Thrustmaster Wheel FFB",
 // 044f:b65d, beside the wheel's own HID device; a generic name such as "44F B696" is the sign), so then every haptic
-// device SDL lists is logged and the one of the same maker (by name), else the only one, is taken.
+// device SDL lists is logged and the first of the same maker (by name) that opens, else the only one, is taken. A
+// wheel may also list several devices of one name where only one opens: a Fanatec CSL DD has two joysticks and three
+// "FANATEC Wheel" haptic devices, and only the second of each opens ("Resetting device" for the others; #1151), so the
+// other joysticks of the same USB id are tried too and every candidate in turn.
 static SDL_Haptic *haptic_for(SDL_Joystick *j) {
     if (SDL_IsJoystickHaptic(j)) {
         SDL_Haptic *h = SDL_OpenHapticFromJoystick(j);
         if (h) return h;
         rt_log("input: wheel force feedback: SDL_OpenHapticFromJoystick failed (%s)", SDL_GetError());
     }
+    uint16_t vendor = SDL_GetJoystickVendor(j), product = SDL_GetJoystickProduct(j);
+    SDL_JoystickID self = SDL_GetJoystickID(j);
     int nj = 0;
     SDL_JoystickID *js = SDL_GetJoysticks(&nj);
     for (int i = 0; js && i < nj; i++)   // for a report: every controller SDL sees, so the wheel's other devices show
         rt_log("input: joystick %d: \"%s\" %04x:%04x type %d", i, SDL_GetJoystickNameForID(js[i]) ? SDL_GetJoystickNameForID(js[i]) : "?",
                SDL_GetJoystickVendorForID(js[i]), SDL_GetJoystickProductForID(js[i]), (int)SDL_GetJoystickTypeForID(js[i]));
+    for (int i = 0; js && i < nj; i++) {   // the same wheel's other joysticks (same USB id)
+        if (js[i] == self || SDL_GetJoystickVendorForID(js[i]) != vendor || SDL_GetJoystickProductForID(js[i]) != product)
+            continue;
+        // open already when input.c reads it as another player; else opened here and left open on success: a haptic
+        // opened from a joystick uses the joystick's own device on Windows (DirectInput)
+        SDL_Joystick *o = SDL_GetJoystickFromID(js[i]);
+        bool ours = !o;
+        if (ours) o = SDL_OpenJoystick(js[i]);
+        SDL_Haptic *h = o && SDL_IsJoystickHaptic(o) ? SDL_OpenHapticFromJoystick(o) : NULL;
+        if (ours && o && !h) SDL_CloseJoystick(o);
+        if (h) {
+            rt_log("input: wheel force feedback through the wheel's joystick %d \"%s\" (not the one SDL reads)", i,
+                   SDL_GetHapticName(h));
+            SDL_free(js);
+            return h;
+        }
+        if (o) rt_log("input: wheel's joystick %d has no force feedback that opens (%s)", i, SDL_GetError());
+    }
     SDL_free(js);
-    int n = 0, pick = -1, makers = 0;
+    int n = 0, makers = 0, tried = 0;
     SDL_HapticID *ids = SDL_GetHaptics(&n);
     rt_log("input: %d haptic devices", n);
-    uint16_t vendor = SDL_GetJoystickVendor(j);
     // the makers' names as their drivers spell them, by USB vendor id
     const char *maker = vendor == 0x044f ? "thrustmaster" : vendor == 0x046d ? "logitech" : vendor == 0x0eb7 ? "fanatec" :
                         vendor == 0x346e ? "moza" : vendor == 0x11ff ? "pxn" : NULL;
+    bool of_maker[64] = {0};
     for (int i = 0; ids && i < n; i++) {
         const char *name = SDL_GetHapticNameForID(ids[i]);
         rt_log("input: haptic device %d: \"%s\"", i, name ? name : "?");
-        if (maker && name) {
+        if (maker && name && i < 64) {
             char low[128];
             SDL_strlcpy(low, name, sizeof low);
             for (char *c = low; *c; c++) *c = (char)SDL_tolower(*c);
-            if (SDL_strstr(low, maker) && !makers++) pick = i;
+            if (SDL_strstr(low, maker)) of_maker[i] = true, makers++;
         }
     }
-    if (pick < 0 && n == 1) pick = 0;   // one force feedback device on the system: the wheel's
-    SDL_Haptic *h = pick >= 0 ? SDL_OpenHaptic(ids[pick]) : NULL;
-    if (pick >= 0 && !h) rt_log("input: haptic device %d does not open (%s)", pick, SDL_GetError());
-    if (h) rt_log("input: wheel force feedback through haptic device %d \"%s\" (not the joystick SDL reads)", pick,
-                  SDL_GetHapticName(h));
+    if (!makers && n == 1) of_maker[0] = true;   // one force feedback device on the system: the wheel's
+    SDL_Haptic *h = NULL;
+    for (int i = 0; ids && i < n && i < 64 && !h; i++) {
+        if (!of_maker[i]) continue;
+        tried++;
+        if (!(h = SDL_OpenHaptic(ids[i]))) rt_log("input: haptic device %d does not open (%s)", i, SDL_GetError());
+        else rt_log("input: wheel force feedback through haptic device %d \"%s\" (not the joystick SDL reads)", i,
+                    SDL_GetHapticName(h));
+    }
+    if (!h && !tried && n) rt_log("input: no haptic device names the wheel's maker; none tried");
     SDL_free(ids);
     return h;
 }
