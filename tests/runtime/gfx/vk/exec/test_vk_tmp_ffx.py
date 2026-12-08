@@ -707,9 +707,10 @@ def test_amds_library_is_told_the_images_are_common(api_exe: Path) -> None:
     assert run(api_exe, "states")[-1] == "color 1 depth 1 vectors 1 exposure 0 output 1"
 
 
-# The spec's derivatives table, one row each, then a null name (nothing to match) and the kind alone: an FSR 4 entry
-# whose name ends in " Vulkan Auto" or " Vulkan INT8" needs linear compute derivatives; the others keep their own
-# checks.
+# An entry whose name contains "Vulkan" is a community build's (fsr4-vk): it needs linear compute derivatives unless
+# its name contains "FP8", either compared without regard to case; a name without "Vulkan" (another library, a null
+# one) keeps its library's own checks. The names are the two builds' own lists: 4.1.1's, then 4.1.2's (08/12/2026),
+# whose names no longer end in the kind ("4.1.2 Vulkan INT8 (experimental)").
 @pytest.mark.skipif(not LINUX, reason="a rule of Linux's FSR 4 library only")
 @pytest.mark.parametrize(
     ("name", "linear", "allowed"),
@@ -719,9 +720,18 @@ def test_amds_library_is_told_the_images_are_common(api_exe: Path) -> None:
         ("4.1.2 Vulkan INT8", 0, 0),
         ("4.1.1 Vulkan FP8", 0, 1),
         ("4.1.1 Vulkan Auto", 1, 1),
+        ("4.1.2 Vulkan (auto, model chosen per device)", 0, 0),
+        ("4.1.2 Vulkan INT8 (experimental)", 0, 0),
+        ("4.1.2 Vulkan (reference id, model chosen per device)", 0, 0),
+        ("4.1.2 Vulkan FP8 (experimental)", 0, 1),
+        ("4.1.2 Vulkan (auto, model chosen per device)", 1, 1),
+        ("4.1.2 Vulkan INT8 (experimental)", 1, 1),
+        ("4.1.2 Vulkan (reference id, model chosen per device)", 1, 1),
+        ("4.1.2 Vulkan FP8 (experimental)", 1, 1),
         ("4.1.2", 0, 1),
         ("-", 0, 1),
-        ("Vulkan Auto", 0, 1),
+        ("4.1.2 VULKAN fp8", 0, 1),  # without regard to case
+        ("4.1.2 vulkan auto", 0, 0),
     ],
 )
 def test_fsr4_entry_allowed(exe: Path, name: str, linear: int, allowed: int) -> None:

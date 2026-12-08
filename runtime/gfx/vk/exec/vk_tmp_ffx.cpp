@@ -360,21 +360,30 @@ int upscale_pinned(FfxApi &api, uint64_t version, VkCommandBuffer cb, const VkTm
 }
 
 #if defined(__linux__)
-// Whether the FSR 4 entry picked (its name, from the library's list) may run on this device (Linux: Windows' FSR 4 is
-// AMD's own library, which makes no such demand on the device). fsr4-vk's "Auto" and "INT8" entries use linear compute
-// derivatives (computeDerivativeGroupLinear); without them they are refused up front and FSR 3.1 runs: the pick does
-// not move on to FP8 (one rule; FP8 is for GPUs that run Auto anyway). Matched by the name's ending, not its version,
-// so a newer library of that kind is still checked; any other name (another library, a null one) keeps its library's
-// own checks. Pure.
-int ffx_fsr4_entry_allowed(const char *name, int linear_derivatives) {
-    if (linear_derivatives || !name) return 1;
-    static const char *const kinds[] = {" Vulkan Auto", " Vulkan INT8"};
-    size_t n = strlen(name);
-    for (const char *kind : kinds) {
-        size_t k = strlen(kind);
-        if (n >= k && !strcmp(name + n - k, kind)) return 0;
+// Whether word is in s, ASCII letters compared without regard to case
+static int has_word(const char *s, const char *word) {
+    auto low = [](char c) { return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c; };
+    for (; *s; s++) {
+        size_t i = 0;
+        while (word[i] && low(s[i]) == low(word[i])) i++;
+        if (!word[i]) return 1;
     }
-    return 1;
+    return 0;
+}
+
+// Whether the FSR 4 entry picked (its name, from the library's list) may run on this device (Linux: Windows' FSR 4 is
+// AMD's own library, which makes no such demand on the device). A name with "Vulkan" in it is a community build's
+// (fsr4-vk: 4.1.1 lists "4.1.1 Vulkan Auto", "... INT8", "... FP8"; 4.1.2 "4.1.2 Vulkan (auto, model chosen per
+// device)", "4.1.2 Vulkan INT8 (experimental)", "... FP8 (experimental)", "4.1.2 Vulkan (reference id, model chosen
+// per device)"). Its INT8 model uses linear compute derivatives (computeDerivativeGroupLinear), and the assumption is
+// that in these builds every entry but FP8 may resolve to the INT8 model (both builds' Auto did on an RX 7900 XTX,
+// --probe-fsr4, 08/12/2026). So without them any such entry but one naming FP8 is refused up front and FSR 3.1 runs:
+// the pick does not move on to FP8 (one rule; FP8 is for GPUs that run Auto anyway). Matched by words, not by the
+// version or the whole name, so a newer build of that kind is still checked; a name without "Vulkan" (another
+// library, a null one) keeps its library's own checks. Pure.
+int ffx_fsr4_entry_allowed(const char *name, int linear_derivatives) {
+    if (linear_derivatives || !name || !has_word(name, "vulkan")) return 1;
+    return has_word(name, "fp8");
 }
 
 // Linux's FSR 4: AMD publishes no library for Linux, so it is the player's own amd_fidelityfx_upscaler_vk.so, a Vulkan
