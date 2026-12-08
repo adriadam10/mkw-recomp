@@ -93,6 +93,7 @@ from machine import (
     default_glslc,
     emit,
     environment,
+    hold_awake,
     hold_lock,
     mem_available_gb,
     mem_gb,
@@ -303,6 +304,7 @@ def main() -> None:
         ap.error("--recomplauncher requires --romfs copy and cannot be used with --next")
     machine.stdout_event = recomplauncher_progress() if args.recomplauncher else None
     own_children()
+    hold_awake()
     if ca := update.ca_file():  # spec.py downloads NVIDIA's redistributables with this Python (issue #102, NixOS)
         os.environ["SSL_CERT_FILE"] = ca
     # Keep the launcher's accepted spelling: resolving a short symlink/junction can expand beyond the runtime's
