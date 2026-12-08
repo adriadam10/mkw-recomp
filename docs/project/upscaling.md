@@ -61,10 +61,17 @@ DLSS: in a time trial at 1440p the context was `2560x1440 -> 2560x1440` and ever
 RADV, fsr4-vk 4.1.2, 08/12/2026). On Linux FSR 4 also ran with the game drawing HDR, which the built-in FSR 3.1 does not
 (its shaders are SDR only, `MKW_HDR=off`): there, where FSR 4 cannot run, the game's own upscale takes its place.
 
+Seen in races on that machine (08/12/2026, HDR off): with `MKW_FFX_COMPUTE_DERIV=0` the entry was refused and the
+built-in FSR 3.1 upscaled in its place; `fsr4` picked during a race that started with `fsr3` logged "FSR 4 from the
+next start" and FSR 3.1 went on; from `fsr4` to `fsr3` and back, each engine took over at once and FSR 4's context
+was the one it had; two-player split screen ran FSR 4 as one full-screen pass (921 frames, no failure).
+
 **Windows.** The same two DLLs as FSR 3.1 (AMD's SDK 2.4.0, the `fsr3` rows of `libs.tsv`), downloaded when FSR 4 is
 picked. AMD's manual for FSR Upscaling 4 lists the Radeon RX 9000, RX 7000 and RX 6000 series and some Ryzen processors
 with Radeon graphics. Not run on Windows: under Wine 11.0 on Linux (RX 7900 XTX, RADV) the library offered `3.1.6,
-2.3.4` and no 4.x, so FSR 3.1 ran in its place, which says nothing about Windows with AMD's driver.
+2.3.4` and no 4.x, so FSR 3.1 ran in its place, which says nothing about Windows with AMD's driver. The `fsr3` pin
+was run there: `MKW_TEMPORAL=fsr3 mkw.exe --probe-fsr4` picked `3.1.6` from that list, made its context (`selected
+provider 3.1.6`) and upscaled the probe's 12 frames (mean error against the pattern 0.0016).
 
 **Linux.** AMD publishes no FSR 4 library for Linux, and the project ships none, downloads none and answers for none.
 A Vulkan build of the FidelityFX API library named `amd_fidelityfx_upscaler_vk.so` is looked for in this order:
@@ -116,7 +123,8 @@ instead. Both were seen with both builds. The runtime does not set `FSR4_VK_LOG_
 **Probe.** `--probe-fsr4` runs FSR 4 through the runtime's own FSR 4 path without the game: 12 synthetic frames, 1280x720 to
 2560x1440, a pattern moving by a known vector with its motion vectors, a depth ramp and the runtime's jitter. It exits
 1 with one line on FSR 4 not available (the reason), a context or dispatch error, a non-finite value, a single-valued
-output or a mean far from the input's. Run it with `MKW_TEMPORAL=fsr4` so the device is made for FSR 4;
+output or a mean far from the input's. Run it with `MKW_TEMPORAL=fsr4` so the device is made for FSR 4; with
+`MKW_TEMPORAL=fsr3` the same frames go through FSR 3.1 as `fsr3` runs it;
 `MKW_FSR4_PROBE_OUT=<file.ppm>` writes the picture. On the RX 7900 XTX it passed with both builds: output mean 0.4982
 against the input's 0.5000, mean error against the pattern 0.0019, no non-finite value.
 

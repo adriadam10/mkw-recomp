@@ -8,6 +8,8 @@
 // dispatch error, a NaN, an output of one single value, an output whose mean is far from the input's. It prints the
 // mean error against the pattern as it should be, a measure, not a check. MKW_FSR4_PROBE_OUT=<file.ppm> writes the
 // picture. Explicit CPU waits: this checks the library's contract, not frame pacing.
+// With MKW_TEMPORAL=fsr3 the same frames go through vk_tmp_ffx_upscale instead, FSR 3.1 as fsr3 runs it (on Windows
+// pinned to the library's newest 3.x), so the pin is checked where no Radeon driver offers a 4.x (Wine, another GPU).
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -97,7 +99,11 @@ int probe_fsr4(void) {
     VkCtx *c = vk_ctx();
     printf("probe-fsr4: %s, Vulkan validation %d\n", c->props.deviceName, c->validation);
     const char *why = NULL;
-    if (!vk_tmp_fsr4_load(&why)) FAIL("FSR 4 is not available here: %s (the ffx[fsr4] lines above say why)", why);
+    const int fsr3 = vk_tmp_engine() == VK_TMP_FSR3;   // the fsr3 path instead, on the same frames
+    if (fsr3) {
+        if (!vk_tmp_ffx_load()) FAIL("FSR 3.1 is not available here (the ffx lines above say why)");
+    } else if (!vk_tmp_fsr4_load(&why))
+        FAIL("FSR 4 is not available here: %s (the ffx[fsr4] lines above say why)", why);
     int recording = rec_suspend();
 
     // one host buffer: the inputs (colour RGBA16F, depth R32F, vectors RG16F), then the output (RGBA16F)
@@ -197,7 +203,8 @@ int probe_fsr4(void) {
         barrier(cb);
         VkTmpRes rc = {images[0], formats[0], RW, RH}, rz = {images[1], formats[1], RW, RH},
                  rm = {images[2], formats[2], RW, RH}, ro = {images[3], formats[3], OW, OH};
-        if (!vk_tmp_fsr4_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, !f, 1000.f / 60, .1f, 1000.f, 1.0472f, 0, 0.f))
+        if (!(fsr3 ? vk_tmp_ffx_upscale : vk_tmp_fsr4_upscale)(cb, &rc, &rz, &rm, &ro, jx, jy, !f, 1000.f / 60, .1f,
+                                                               1000.f, 1.0472f, 0, 0.f))
             FAIL("frame %d: the upscale did not run (a context or dispatch error: the ffx lines above)", f);
         barrier(cb);
         if (f == FRAMES - 1) {
@@ -265,6 +272,6 @@ int probe_fsr4(void) {
     if (!(hi > lo)) FAIL("the output is one single value (%.4f)", lo);
     if (fabs(mean - in_mean) > .1) FAIL("the output's mean %.4f is far from the input's %.4f", mean, in_mean);
     if (vk_validation_errors_total()) FAIL("%ld Vulkan validation errors", vk_validation_errors_total());
-    printf("probe-fsr4: passed\n");
+    printf("probe-fsr4: passed%s\n", fsr3 ? " (FSR 3.1, MKW_TEMPORAL=fsr3)" : "");
     return 0;
 }
