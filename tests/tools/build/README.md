@@ -6,6 +6,7 @@ Tests of [`tools/build/`](../../../tools/build/), mirrored from the source tree 
 
 | File | What it checks |
 |---|---|
+| `test_build_cc.py` | How tools/build/build.py splits a compiler command (cc_argv): by Windows' rules on a Windows host, so the path of llvm-mingw's clang keeps its backslashes; split by POSIX rules it lost them, the light flags' probe could not start the compiler and every Windows-host build stopped before compiling (FileNotFoundError, 08/12/2026). |
 | `test_build_light.py` | The game code compiled at -O1 without LLVM's module passes (tools/build/build.py LIGHT_PASSES): the flags apply only at -O1 and with MKW_LIGHT_PASSES not 0, a compiler that does not take -opt-disable (an LLVM older than 22) gets none, and every helper of runtime/cpu/cpu.h stays expanded without the inliner: before they were plain static inline and clz32, sdiv32, subs32, lda8 ... |
 | `test_build_linux_rpath.py` | The Linux runtime finds the lib/ beside it (tools/build/build.py LINUX.link_flags): issues #825, #839 and #840 were "closed with code 127 after 0 s: libvpx.so.6: cannot open shared object file" from a launcher that unpacks the AppImage and runs mkw itself, on a distro without that old libvpx; only the AppRun sets LD_LIBRARY_PATH to lib/. |
 | `test_windeps_unpack.py` | tools/build/windeps.py unpack_deps: an MSYS2 package member never writes outside build/win/deps. |

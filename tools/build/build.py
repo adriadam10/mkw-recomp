@@ -229,6 +229,14 @@ def light_flags(cc: list[str]) -> list[str]:
     return list(LIGHT_FLAGS) if _takes_light(tuple(cc)) else []
 
 
+def cc_argv(cc: str, windows: bool = os.name == "nt") -> list[str]:
+    """A compiler command as its arguments, split on a Windows host by Windows' rules. POSIX rules take a backslash
+    for an escape and drop it: llvm-mingw's clang lost every separator of its path, the light flags' probe
+    (_takes_light) could not start it, and every Windows-host build at -O1 since f3ed6911 stopped with
+    FileNotFoundError before compiling (08/12/2026)."""
+    return shlex.split(cc, posix=not windows)
+
+
 @functools.cache
 def _takes_light(cc: tuple[str, ...]) -> bool:
     with tempfile.TemporaryDirectory() as tmp:
@@ -391,7 +399,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     # and a comment in runtime/cpu recompiles all the game code; ninja rebuilds both, ccache hands back the objects
     # (07/11/2026: ~12 min per step of a bisection). Not for C++: menu_look.cpp #embeds a file ccache may not track.
     cc = f"ccache {target.cc}" if os.environ.get("MKW_CCACHE", "1") != "0" and shutil.which("ccache") else target.cc
-    light = light_flags(shlex.split(target.cc))
+    light = light_flags(cc_argv(target.cc))
     lines = [
         f"builddir = {out}",
         f"genflags = {' '.join(GEN_FLAGS + light + pic + (sys_flags or []))} -I{RUNTIME / 'cpu'}",
