@@ -655,7 +655,7 @@ msgstr ""
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY_DESC"
 msgid ""
-"The share of the screen's resolution the race renders at: Native (DLAA) 100 %, Quality 67 %, Balanced "
+"The share of the screen's resolution the race renders at: Native 100 %, Quality 67 %, Balanced "
 "58 %, Performance 50 %, Ultra performance 33 %. Applies at the next start."
 msgstr ""
 
@@ -677,6 +677,10 @@ msgstr ""
 
 msgctxt "UI_MENU_TQ_ULTRA"
 msgid "Ultra performance"
+msgstr ""
+
+msgctxt "UI_MENU_TQ_NATIVE_AA"
+msgid "Native AA"
 msgstr ""
 
 msgctxt "UI_MENU_DLSS_PRESET"

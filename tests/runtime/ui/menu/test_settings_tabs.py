@@ -129,7 +129,7 @@ UPSCALER = r"""
 
 #define IDS(X) X(UI_MENU_PERF_OFF) X(UI_MENU_TEMPORAL) X(UI_MENU_TEMPORAL_DESC) X(UI_MENU_AFTER_RESTART) \
     X(UI_MENU_NOT_AVAILABLE) X(UI_MENU_LIB_FETCHING) X(UI_MENU_LIB_FAILED) X(UI_MENU_LIB_READY) \
-    X(UI_MENU_FSR4_LINUX_LIBRARY)
+    X(UI_MENU_FSR4_LINUX_LIBRARY) X(UI_MENU_TQ_NATIVE) X(UI_MENU_TQ_NATIVE_AA)
 #define ENUM(x) x,
 #define NAME(x) #x,
 enum UiTextId { IDS(ENUM) };
@@ -172,6 +172,7 @@ int main(int argc, char **argv) {
                     argv[7][0] == '1');
         printf("want '%s'\n", want);
     }
+    if (!strcmp(argv[1], "native")) printf("%s\n", ids[native_quality_label(argv[2])]);
     if (!strcmp(argv[1], "note")) {   // note TEMPORAL STATE NO_LIBRARY [FETCHING_FEATURES]
         if (argc > 5) libs.running = 1, libs.done = 1, libs.total = 2, snprintf(libs.features, 64, "%s", argv[5]);
         const char *names[4] = {"off", "NVIDIA DLSS", "AMD FSR 3.1", "AMD FSR 4"};
@@ -185,7 +186,7 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def upscaler_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     names = ("static void engine_note(", "static void libs_wanted(", "static void libs_note(")
-    names += ("static void temporal_note(", "static void row_temporal(")
+    names += ("static void temporal_note(", "static void row_temporal(", "static UiTextId native_quality_label(")
     cuts = {"pieces.inc": "".join(srccut.function(SOURCE, n) for n in names)}
     flags = ("-x", "c++", "-std=c++17", "-Wall", "-Werror", "-Wno-format-security", "-Wno-unused-function")
     return srccut.build(tmp_path_factory.mktemp("settings_upscaler"), UPSCALER, cuts, flags=flags)
@@ -236,3 +237,17 @@ def test_the_libraries_the_picks_ask_for(upscaler_exe: Path, args: tuple[str, ..
 )
 def test_the_note_under_the_upscaler_row(upscaler_exe: Path, args: tuple[str, ...], said: list[str]) -> None:
     assert lines(upscaler_exe, "note", *args) == said
+
+
+# The quality row's 100 % entry carries the name its engine's maker gives the mode: NVIDIA's DLAA, AMD's Native AA.
+@pytest.mark.parametrize(
+    ("engine", "label"),
+    [
+        ("fsr4", "UI_MENU_TQ_NATIVE_AA"),
+        ("fsr3", "UI_MENU_TQ_NATIVE_AA"),
+        ("dlss", "UI_MENU_TQ_NATIVE"),
+        ("off", "UI_MENU_TQ_NATIVE"),  # no engine picked: the text the row had
+    ],
+)
+def test_the_native_entry_is_named_for_the_engine(upscaler_exe: Path, engine: str, label: str) -> None:
+    assert lines(upscaler_exe, "native", engine) == [label]

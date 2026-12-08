@@ -56,7 +56,7 @@ changes`. Picking another value and `fsr4` again tries FSR 4 again. The performa
 the frame, FSR 3.1 when it ran in FSR 4's place. In split screen FSR 4 makes one full-screen pass, as the API's FSR 3.1
 does on Windows.
 
-`temporal_quality = native` (the menu's "Native (DLAA)") runs FSR 4 as anti-aliasing at the full resolution, as it does
+`temporal_quality = native` (the menu's "Native AA" with FSR picked, AMD's name for it; "Native (DLAA)" with DLSS) runs FSR 4 as anti-aliasing at the full resolution, as it does
 DLSS: in a time trial at 1440p the context was `2560x1440 -> 2560x1440` and every frame went through it (RX 7900 XTX,
 RADV, fsr4-vk 4.1.2, 08/12/2026). On Linux FSR 4 also ran with the game drawing HDR, which the built-in FSR 3.1 does not
 (its shaders are SDR only, `MKW_HDR=off`): there, where FSR 4 cannot run, the game's own upscale takes its place.

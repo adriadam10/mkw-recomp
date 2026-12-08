@@ -56,6 +56,7 @@ typedef enum {
     UI_MENU_FSR4_LINUX_LIBRARY,                  // note under the upscaler, Linux: FSR 4 picked, its library not found
     UI_MENU_TEMPORAL_QUALITY, UI_MENU_TEMPORAL_QUALITY_DESC,
     UI_MENU_TQ_NATIVE, UI_MENU_TQ_QUALITY, UI_MENU_TQ_BALANCED, UI_MENU_TQ_PERFORMANCE, UI_MENU_TQ_ULTRA,
+    UI_MENU_TQ_NATIVE_AA,                        // the 100 % entry with FSR 3.1 or FSR 4 picked: AMD's name for it
     UI_MENU_DLSS_PRESET, UI_MENU_DLSS_PRESET_DESC, UI_MENU_DLSS_PRESET_DEFAULT,
     UI_MENU_CAS, UI_MENU_CAS_DESC,               // values: off, on
     UI_MENU_CAS_SHARPNESS, UI_MENU_CAS_SHARPNESS_DESC,

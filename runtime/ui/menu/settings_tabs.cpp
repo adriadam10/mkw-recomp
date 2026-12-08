@@ -443,6 +443,12 @@ static void row_temporal(void) {
     temporal_note(t, names, vk_tmp_menu_state("MKW_TEMPORAL"), no_library);
 }
 
+// The quality row's 100 % entry for the upscaler t picked, by the name its maker gives the mode: NVIDIA's DLAA; AMD's
+// "Native AA" for FSR 3.1 and FSR 4 (FSR's quality modes, AMD's documentation). No engine picked: the text it had.
+static UiTextId native_quality_label(const char *t) {
+    return !strcmp(t, "fsr3") || !strcmp(t, "fsr4") ? UI_MENU_TQ_NATIVE_AA : UI_MENU_TQ_NATIVE;
+}
+
 static void tab_graphics(float scale) {
     opt_begin("##graphics", scale);
     static bool auto_test = getenv("MKW_LAUNCHER_AUTOSET") != nullptr;   // (test) once, as the button does
@@ -486,7 +492,7 @@ static void tab_graphics(float scale) {
     {   // the upscaler: the engine live, the quality at the next start
         row_temporal();
         static const char *const qv[] = {"native", "quality", "balanced", "performance", "ultra"};
-        const char *qn[5] = {menu_text(UI_MENU_TQ_NATIVE), menu_text(UI_MENU_TQ_QUALITY), menu_text(UI_MENU_TQ_BALANCED),
+        const char *qn[5] = {menu_text(native_quality_label(cfg_value("MKW_TEMPORAL"))), menu_text(UI_MENU_TQ_QUALITY), menu_text(UI_MENU_TQ_BALANCED),
                               menu_text(UI_MENU_TQ_PERFORMANCE), menu_text(UI_MENU_TQ_ULTRA)};
         opt_choice_list("MKW_TEMPORAL_QUALITY", UI_MENU_TEMPORAL_QUALITY, qv, qn, 5, UI_MENU_TEMPORAL_QUALITY_DESC);
         static const char *const pv[] = {"default", "j", "k", "l", "m"};
