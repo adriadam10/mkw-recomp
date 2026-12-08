@@ -63,6 +63,11 @@ struct FfxApi {
     int tried = 0, ok = 0, legacy = 0;   // legacy: amd_fidelityfx_vk.dll, which takes the deprecated backend descriptor
     // a Linux FSR 4 library (fsr4-vk is one) finds its device in the deprecated backend description: both are chained
     int both_backends = 0;
+    // The state the upscale's images are said to be in: each is in GENERAL (vk_temporal.c), which AMD's library takes
+    // as COMMON. fsr4-vk 4.1.1 checks them against how it uses each: it refuses COMMON ("FSR4 Vulkan dispatch
+    // rejected: unsupported output resource ... expected ... state=UNORDERED_ACCESS", then "unsupported color
+    // resource ... expected ... state=COMPUTE_READ", --probe-fsr4 on RADV, 08/12/2026), so F says those.
+    uint32_t read_state = FFX_API_RESOURCE_STATE_COMMON, write_state = FFX_API_RESOURCE_STATE_COMMON;
     char path[1024] = {};
     // the upscaler version the library offers for one major (versions_of): asked once, its id and name kept
     struct Pick {
@@ -126,14 +131,14 @@ uint32_t surface(VkFormat f) {
     }
 }
 
-FfxApiResource res(const VkTmpRes *r, int write) {
+FfxApiResource res(const VkTmpRes *r, int write, uint32_t state = FFX_API_RESOURCE_STATE_COMMON) {
     FfxApiResourceDescription d = {};
     d.type = FFX_API_RESOURCE_TYPE_TEXTURE2D;
     d.format = surface(r->format);
     d.width = r->w, d.height = r->h, d.depth = 1, d.mipCount = 1;
     d.flags = FFX_API_RESOURCE_FLAGS_NONE;
     d.usage = write ? FFX_API_RESOURCE_USAGE_UAV : FFX_API_RESOURCE_USAGE_READ_ONLY;
-    return ffxApiGetResourceVK((void *)r->image, d, FFX_API_RESOURCE_STATE_COMMON);
+    return ffxApiGetResourceVK((void *)r->image, d, state);
 }
 
 // A context the completion thread destroys, with the library that made it (vk_tmp_defer passes one pointer).
@@ -315,21 +320,22 @@ int context_for(FfxApi &api, uint32_t mw, uint32_t mh, uint32_t ow, uint32_t oh,
 }
 
 // One upscale through api (A, or F for Linux's fsr4), pinned to version (versions_of; 0: the library's choice): the
-// context for these sizes, then the dispatch into out. fsr3 and fsr4 hand it the same inputs, jitter and sharpness. 0
-// when the context is refused or the dispatch fails.
+// context for these sizes, then the dispatch into out. fsr3 and fsr4 hand it the same inputs, jitter and sharpness;
+// exposure, for a library that wants one (fsr4-vk), else none. 0 when the context is refused or the dispatch fails.
 int upscale_pinned(FfxApi &api, uint64_t version, VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRes *depth,
                    const VkTmpRes *mv, const VkTmpRes *out, float jx, float jy, int reset, float frame_ms, float znear,
-                   float zfar, float fov_y, int hdr, float sharpness) {
+                   float zfar, float fov_y, int hdr, float sharpness, const VkTmpRes *exposure = nullptr) {
     int changed = 0;
     if (!context_for(api, color->w, color->h, out->w, out->h, hdr, version, &changed)) return 0;
     if (changed) reset = 1;
     ffxDispatchDescUpscale d = {};
     d.header.type = FFX_API_DISPATCH_DESC_TYPE_UPSCALE;
     d.commandList = (void *)cb;
-    d.color = res(color, 0);
-    d.depth = res(depth, 0);
-    d.motionVectors = res(mv, 0);
-    d.output = res(out, 1);
+    d.color = res(color, 0, api.read_state);
+    d.depth = res(depth, 0, api.read_state);
+    d.motionVectors = res(mv, 0, api.read_state);
+    d.output = res(out, 1, api.write_state);
+    if (exposure) d.exposure = res(exposure, 0, api.read_state);
     d.jitterOffset = {jx, jy};
     d.motionVectorScale = {1.0f, 1.0f};
     d.renderSize = {color->w, color->h};
@@ -435,6 +441,7 @@ int fsr4_library_load() {
         return 0;
     }
     F.lib = m, F.both_backends = 1;
+    F.read_state = FFX_API_RESOURCE_STATE_COMPUTE_READ, F.write_state = FFX_API_RESOURCE_STATE_UNORDERED_ACCESS;
     F.create = (PfnFfxCreateContext)dlsym(m, "ffxCreateContext");
     F.destroy = (PfnFfxDestroyContext)dlsym(m, "ffxDestroyContext");
     F.configure = (PfnFfxConfigure)dlsym(m, "ffxConfigure");
@@ -752,6 +759,66 @@ extern "C" int vk_tmp_fsr4_load(const char **why) {
     return ok;
 }
 
+#if defined(__linux__)
+namespace {
+// fsr4-vk's exposure: a 1x1 R32F image holding 1.0, made and cleared once. fsr4-vk 4.1.1 refuses a dispatch without
+// one ("unsupported exposure resource: present=no ...; expected R16_FLOAT, R32_FLOAT or R32G32B32A32_FLOAT",
+// --probe-fsr4 on RADV, 08/12/2026). 1.0 is the exposure FSR 3.1 takes when given none: the colour is the tonemapped
+// scene, already exposed.
+struct {
+    VkImage img = VK_NULL_HANDLE;
+    VmaAllocation mem = VK_NULL_HANDLE;
+    int cleared = 0;
+} Exposure;
+
+int fsr4_exposure(VkCommandBuffer cb, VkTmpRes *out) {
+    if (!Exposure.img) {
+        VkImageCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
+                                .format = VK_FORMAT_R32_SFLOAT, .extent = {1, 1, 1}, .mipLevels = 1, .arrayLayers = 1,
+                                .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
+                                .usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
+                                         VK_IMAGE_USAGE_TRANSFER_DST_BIT,
+                                .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
+        VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
+        if (vmaCreateImage(vk_ctx()->vma, &ci, &ai, &Exposure.img, &Exposure.mem, NULL) != VK_SUCCESS) {
+            Exposure.img = VK_NULL_HANDLE, Exposure.mem = VK_NULL_HANDLE;
+            rt_log("ffx[fsr4]: the 1x1 exposure image could not be allocated");
+            return 0;
+        }
+        Exposure.cleared = 0;
+    }
+    if (!Exposure.cleared) {   // into GENERAL as every image of the upscale, 1.0, then visible to compute
+        VkImageSubresourceRange range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        VkImageMemoryBarrier2 b = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
+                                   .srcStageMask = VK_PIPELINE_STAGE_2_NONE, .srcAccessMask = VK_ACCESS_2_NONE,
+                                   .dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+                                   .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                                   .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+                                   .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                   .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = Exposure.img,
+                                   .subresourceRange = range};
+        VkDependencyInfo d = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
+                              .pImageMemoryBarriers = &b};
+        vkCmdPipelineBarrier2(cb, &d);
+        VkClearColorValue one = {.float32 = {1.f, 0.f, 0.f, 0.f}};
+        vkCmdClearColorImage(cb, Exposure.img, VK_IMAGE_LAYOUT_GENERAL, &one, 1, &range);
+        b.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT, b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        b.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, b.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT;
+        b.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
+        vkCmdPipelineBarrier2(cb, &d);
+        Exposure.cleared = 1;
+    }
+    *out = {Exposure.img, VK_FORMAT_R32_SFLOAT, 1, 1};
+    return 1;
+}
+
+void fsr4_exposure_destroy() {   // after destroy_ctx: the device is idle
+    if (Exposure.img) vmaDestroyImage(vk_ctx()->vma, Exposure.img, Exposure.mem);
+    Exposure.img = VK_NULL_HANDLE, Exposure.mem = VK_NULL_HANDLE, Exposure.cleared = 0;
+}
+}  // namespace
+#endif
+
 // As vk_tmp_ffx_upscale, pinned to the 4.x vk_tmp_fsr4_load found. 0 when it did not run: vk_temporal.c then puts
 // FSR 3.1 in its place.
 extern "C" int vk_tmp_fsr4_upscale(VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRes *depth, const VkTmpRes *mv,
@@ -759,8 +826,10 @@ extern "C" int vk_tmp_fsr4_upscale(VkCommandBuffer cb, const VkTmpRes *color, co
                                    float zfar, float fov_y, int hdr, float sharpness) {
     if (!vk_tmp_fsr4_load(nullptr)) return 0;
 #if defined(__linux__)
+    VkTmpRes exposure;
+    if (!fsr4_exposure(cb, &exposure)) return 0;
     int ok = upscale_pinned(F, versions_of(F, 4), cb, color, depth, mv, out, jx, jy, reset, frame_ms, znear, zfar,
-                            fov_y, hdr, sharpness);
+                            fov_y, hdr, sharpness, &exposure);
     // a refused context on a GPU without descriptor buffers: say which (the library's own message may not)
     if (!ok && !U.ctx && !Caps.descriptor_buffer)
         rt_log("ffx[fsr4]: the context was refused: this GPU's driver lacks VK_EXT_descriptor_buffer");
@@ -1010,7 +1079,7 @@ extern "C" int vk_tmp_ffx_fg(VkCommandBuffer cb, const VkTmpFgInputs *in, const 
 extern "C" void vk_tmp_ffx_shutdown(void) {
 #if defined(__linux__)
     vk_tmp_fsr3_sdk_shutdown();
-    if (F.ok) destroy_ctx();   // FSR 4's contexts, the only API ones on Linux
+    if (F.ok) destroy_ctx(), fsr4_exposure_destroy();   // FSR 4's contexts, the only API ones on Linux
     return;
 #endif
     if (A.ok) destroy_ctx();

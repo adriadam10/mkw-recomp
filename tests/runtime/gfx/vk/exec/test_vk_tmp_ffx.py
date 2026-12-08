@@ -132,7 +132,9 @@ struct ffxQueryGetProviderVersion { ffxApiHeader header; uint64_t versionId; con
 struct FfxApiResourceDescription { uint32_t type, format, width, height, depth, mipCount, flags, usage; };
 struct FfxApiResource { void *resource; FfxApiResourceDescription description; uint32_t state; };
 enum { FFX_API_RESOURCE_TYPE_TEXTURE2D, FFX_API_RESOURCE_FLAGS_NONE, FFX_API_RESOURCE_USAGE_UAV,
-       FFX_API_RESOURCE_USAGE_READ_ONLY, FFX_API_RESOURCE_STATE_COMMON };
+       FFX_API_RESOURCE_USAGE_READ_ONLY };
+enum { FFX_API_RESOURCE_STATE_COMMON = 1, FFX_API_RESOURCE_STATE_UNORDERED_ACCESS = 2,   // ffx_api_types.h's
+       FFX_API_RESOURCE_STATE_COMPUTE_READ = 4 };
 static FfxApiResource ffxApiGetResourceVK(void *image, FfxApiResourceDescription d, uint32_t state) {
     return {image, d, state};
 }
@@ -247,6 +249,11 @@ static void frame(uint32_t mw, uint32_t mh, uint32_t ow, uint32_t oh, int hdr) {
 // first), or with LINUX_API on Linux's, where fsr4 loads its own library (a fake built by the test).
 extern "C" int vk_tmp_ffx_load(void) { return A.ok; }
 #ifdef LINUX_API
+static int fsr4_exposure(VkCommandBuffer cb, VkTmpRes *out) {   // the real one makes a 1x1 image of 1.0
+    (void)cb;
+    *out = {(VkImage)5, VK_FORMAT_R32_SFLOAT, 1, 1};
+    return 1;
+}
 extern "C" int vk_tmp_fsr3_sdk_upscale(VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRes *depth,
                                        const VkTmpRes *mv, const VkTmpRes *out, float jx, float jy, int reset,
                                        float frame_ms, float znear, float zfar, float fov_y, int hdr, float sharpness) {
@@ -259,8 +266,11 @@ extern "C" int vk_tmp_fsr3_sdk_upscale(VkCommandBuffer cb, const VkTmpRes *color
 #endif
 #include "api.inc"
 static ffxContext dispatched;
+static uint32_t states[5];   // the state the last dispatch gave its colour, depth, vectors, exposure and output
 static ffxReturnCode_t fake_dispatch(ffxContext *c, const ffxApiHeader *h) {
-    (void)h;
+    const ffxDispatchDescUpscale *d = (const ffxDispatchDescUpscale *)h;
+    states[0] = d->color.state, states[1] = d->depth.state, states[2] = d->motionVectors.state;
+    states[3] = d->exposure.resource ? d->exposure.state : 0, states[4] = d->output.state;
     dispatched = *c;
     return FFX_API_RETURN_OK;
 }
@@ -345,6 +355,12 @@ int main(int argc, char **argv) {
         upscale(1);
         upscale(0);
         upscale(1);
+    } else if (!strcmp(argv[1], "states")) {   // the states the dispatch through AMD's library gives its images
+        A.ok = 1, A.dispatch = fake_dispatch;
+        listed[nlisted++] = "3.1.6";
+        upscale(0);
+        printf("color %u depth %u vectors %u exposure %u output %u\n", states[0], states[1], states[2], states[3],
+               states[4]);
 #endif
 #ifdef LINUX_API
     } else if (!strcmp(argv[1], "load")) {   // load LIBRARY none|DB,LINEAR [up]: what the device was made with
@@ -433,7 +449,8 @@ def linux_api_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 # A stand-in for a Linux FSR 4 library (fsr4-vk is one): the five entry points (LACKS leaves ffxDispatch out), the
 # versions it lists (NAMES, may be none), a create that prints the types of the descriptions chained to it (REFUSE
-# refuses it). The layouts and type values are the harness's stand-ins'.
+# refuses it), a dispatch that prints the state it is told each image is in. The layouts and type values are the
+# harness's stand-ins'.
 FAKE = r"""
 #include <stdint.h>
 #include <stdio.h>
@@ -446,6 +463,8 @@ typedef struct {
     const char **versionNames;
 } Versions;
 typedef struct { H header; uint64_t versionId; const char *versionName; } Provider;
+typedef struct { void *resource; uint32_t description[8], state; } Resource;
+typedef struct { H header; void *commandList; Resource color, depth, motionVectors, exposure, output; } Upscale;
 static const char *names[] = {NAMES NULL};
 uint32_t ffxCreateContext(void **ctx, H *desc, const void *alloc) {
     static int n;
@@ -485,7 +504,13 @@ uint32_t ffxQuery(void **ctx, H *h) {
     return 1;
 }
 #ifndef LACKS
-uint32_t ffxDispatch(void **ctx, const H *desc) { (void)ctx, (void)desc; printf("dispatch\n"); return 0; }
+uint32_t ffxDispatch(void **ctx, const H *desc) {   // the state it was told each image is in
+    const Upscale *d = (const Upscale *)desc;
+    (void)ctx;
+    printf("dispatch color %u depth %u vectors %u exposure %u output %u\n", d->color.state, d->depth.state,
+           d->motionVectors.state, d->exposure.resource ? d->exposure.state : 0, d->output.state);
+    return 0;
+}
 #endif
 """
 
@@ -675,6 +700,13 @@ def test_fsr4_and_fsr3_each_pin_their_version(api_exe: Path, names: tuple[str, .
     assert [x for x in run(api_exe, "pins", *names) if not x.startswith(listed)] == lines
 
 
+# AMD's library is told each image is in COMMON (1), GENERAL to it, and gets no exposure image (0), as before FSR 4:
+# only fsr4-vk, which checks the states and wants an exposure, is told otherwise
+# (test_fsr4_on_linux_pins_its_4x_and_chains_both_descriptions).
+def test_amds_library_is_told_the_images_are_common(api_exe: Path) -> None:
+    assert run(api_exe, "states")[-1] == "color 1 depth 1 vectors 1 exposure 0 output 1"
+
+
 # The spec's derivatives table, one row each, then a null name (nothing to match) and the kind alone: an FSR 4 entry
 # whose name ends in " Vulkan Auto" or " Vulkan INT8" needs linear compute derivatives; the others keep their own
 # checks.
@@ -829,10 +861,15 @@ def test_a_file_that_is_no_library(linux_api_exe: Path, fakes: Path) -> None:
     assert out[0].startswith("log ffx[fsr4]: LIB could not be loaded (") and out[1:] == ["load 0 why no library"]
 
 
+# fsr4-vk 4.1.1 checks the state it is told each image is in, against how it uses it: COMPUTE_READ (4) for what it
+# reads, UNORDERED_ACCESS (2) for what it writes. It refused COMMON for both ("FSR4 Vulkan dispatch rejected:
+# unsupported output resource ... expected ... state=UNORDERED_ACCESS(0x2)", then "unsupported color resource ...
+# state=COMPUTE_READ(0x4)"), then a dispatch without an exposure image ("unsupported exposure resource: present=no"),
+# --probe-fsr4 on RADV, 08/12/2026: it is given one, read as the other inputs are.
 def test_fsr4_on_linux_pins_its_4x_and_chains_both_descriptions(linux_api_exe: Path, fakes: Path) -> None:
     assert load(linux_api_exe, fakes, "full", "1,1", "up")[3:] == [
         "create 2 3 11",  # BACKEND_VK, BACKEND_VK_DEPRECATED, the pin
-        "dispatch",
+        "dispatch color 4 depth 4 vectors 4 exposure 4 output 2",
         "fsr4 ok 1 ctx 200 version 1000",
     ]
 
