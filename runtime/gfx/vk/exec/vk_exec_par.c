@@ -35,6 +35,7 @@
 //   frame was +3.8 ms with chunks (pp63a/pp63b, GTX 1050 Ti, 1 player, MKW_FPS=60). With the head it begins 1.5-2.4
 //   ms after, as serial, and the frame is +0.28 ms with the scene balanced, within noise (hd3a/hd3b).
 // MKW_REPLAY_WALK=1 (diagnosis): the walk alone, timed, without chunks.
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -54,6 +55,9 @@
 #define MAX_CHUNKS VK_SPLIT_EXTRA
 #define MAX_THREADS 16
 #define DIMG_MAX 128
+#define COST_CB 32       // MKW_REPLAY_PAR_COST: draws a bucket of the cost profile
+#define COST_NB 512      // buckets (16,384 draws; a race submission has 2,100-3,100, ~10,500 with 4 players)
+#define COST_SLOTS 4     // profiles, for submissions of different sizes in one frame
 
 typedef struct {
     int hi, depth;   // handle and OP_CALL depth
@@ -70,6 +74,8 @@ typedef struct {
     int upd0, cond0;      // inline uniform updates and conditions of the submission before it
     int dimg0;            // depth images bound before it (P.dimg; -1: more than DIMG_MAX)
     VkCommandBuffer cb;
+    uint64_t ns;          // its first recording's time (MKW_REPLAY_PAR_COST learns from it)
+    double pred0;         // the walk's predicted cost at its start (MKW_REPLAY_PAR_COST, P.cost_run)
     uint64_t drops;       // uniform snapshot drops it made
     VkCompletionList done; // its completion callbacks, added in chunk order once every chunk is recorded
     VkExecFrame counters;  // its MKW_TRACE=gfx frame counters, summed into vk_exec_frame_all at the join
@@ -159,6 +165,16 @@ static struct {
     int head_at;          // the walk's draws where the head ended (chunk 0 starts there); -1: no head ended
     uint64_t n_head, head_ndraws, head_ns;   // heads ended, their draws and time
     VkExecShadow shc;     // MKW_SHADOW_DRAWS census of the walk past the head (vk_exec_shadow_walk), applied with chunks
+    int pre_draws;        // the draws prescan passed (from where it began)
+    // MKW_REPLAY_PAR_COST (cost_begin): the knob; this walk cuts by cost too; its profile, the predicted ns of the walk
+    // past the head and a chunk's cap; ns a draw where the profile has none
+    int cost, cost_now, cost_slot;
+    double cost_run, cost_cap;
+    float cost_mean;
+    uint64_t n_costsub, n_costcut;    // since the last perf line: submissions walked with a profile, cuts made by cost
+    uint64_t n_costidle;              // and those with a profile where no chunk could reach the cap (cost_begin)
+    double cost_err_ns, cost_meas_ns; // and their chunks' predicted cost against the measured: |difference|, measured
+    struct { int draws; uint64_t used; float ns[COST_NB]; } cost_prof[COST_SLOTS];
 } P;
 
 
@@ -320,9 +336,11 @@ static void publish(int upto) {
 static int prescan(const Pos *from, const uint64_t *handles, int n, int *nupd, int *ncond, int *nqueue) {
     Pos p = *from;
     *nupd = *ncond = *nqueue = 0;
+    P.pre_draws = 0;
     while (settle(&p, handles, n)) {
         const op_hdr *h = p.h;
         p.h = nvn_op_next(h);
+        P.pre_draws += is_draw(h->op);   // the submission's size for MKW_REPLAY_PAR_COST (cost_begin)
         switch (h->op) {
         case OP_UPDATE_UB: ++*nupd; break;
         case OP_RENDER_COND: ++*ncond; break;
@@ -361,6 +379,7 @@ static void chunk_add(const Pos *p, const VkExec *st) {
     if (!P.exbuf0[P.nch] && !(P.exbuf0[P.nch] = malloc(sizeof(VkExec)))) rt_fatal("vk: out of memory (replay chunks)");
     c->ex0 = P.exbuf0[P.nch], c->op0 = P.plan_ops, c->d0 = P.wdraws;
     c->pos = *p, c->ex = P.exbuf[P.nch], c->upd0 = P.nupd, c->cond0 = P.ncond, c->cb = VK_NULL_HANDLE, c->drops = 0;
+    c->ns = 0, c->pred0 = P.cost_run;
     c->dimg0 = P.dimg_over || (P.depth_off && P.nch) ? -1 : P.ndimg;
     c->done.n = 0, c->ulog.nhit = c->ulog.nhpos = 0;
     memset(&c->counters, 0, sizeof c->counters);
@@ -393,6 +412,8 @@ static int head_stop(const op_hdr *h, const void *a) {
     return 0;
 }
 
+static void cost_begin(int draws, int from);   // MKW_REPLAY_PAR_COST (below)
+
 // The serial head ends at op `at` (the replay state there is w's): chunk 0 starts there, and the prescan and slot
 // check cover the rest. 0: the rest stays serial (vk_exec_par records it, serial_rest).
 static int head_end(const Pos *at, const VkExec *w, int draws) {
@@ -409,6 +430,8 @@ static int head_end(const Pos *at, const VkExec *w, int draws) {
     if (P.precheck)
         for (int s = 0; s < NVN_BIND_STAGES; s++) tid_note(w->tex[s], 128);
     if (!prescan(at, P.handles, P.n, &nupd, &ncond, &nq)) return 0;
+    cost_begin(draws + P.pre_draws, draws);   // MKW_REPLAY_PAR_COST: the chunks start here
+    c->pred0 = P.cost_run;
     if (P.precheck) precheck();
     simtrace("pk", P.fence, 0, 0);   // MKW_SIMTRACE: prescan and slot check done
     nupd += P.nupd, ncond += P.ncond;
@@ -425,6 +448,101 @@ static int chunk_size(int k, int C) {
     if (P.first_draws <= 0) return C;
     int s = P.first_draws << (k < 16 ? k : 16);
     return s < C ? s : C;
+}
+
+// MKW_REPLAY_PAR_COST (off by default; "ab"): chunks cut by what their draws cost as well as by their count. A
+// race submission's draws do not cost alike: in a 1-player Grand Prix after 54431c7e, chunk 6 recorded 370 draws in
+// 1.68 ms and chunk 3 324 in 0.79 (0.29 against 0.15 us an op), and chunk 6 was ready last in 66 of 181 windows,
+// 0.41 ms after the one before it (median, p90 0.85; 5900X, 5 threads, ch-base-2, 08/12/2026). The submission is about
+// the same from one frame to the next, so each chunk's recording time, spread over its draws (cost_learn), says what
+// that stretch costs; the next walk adds up that cost draw by draw and also cuts, where the draw count allows a cut,
+// once a chunk would cost more than an even share of the whole over the threads and one (cost_begin). It adds cuts
+// only where a chunk is long, so the cheap chunks stay as they are. In-race A/B, a plain and an inverted run paired by
+// world clock (ch-cost-60a/60b, 139 pairs, 1 player, 1440p, MKW_FPS=60, 3080 Ti): replay -0.74 ms a frame (median
+// -0.80, better in 83 % of the pairs), the wait for chunks after the walk -0.69, GPU +0.03 (median -0.01), 1.3 more
+// chunks a submission, the frame unchanged (held at 60). With 4 players no chunk comes near the cap (~1 ms against ~5)
+// and cost_begin leaves the walk as it was (sp4-cost-a). Off by default: each chunk more ends its pass behind a full
+// barrier, which a slow GPU pays (+0.28 ms of GPU for 1.9 more chunks, the 3080 Ti held at 390 MHz, 02/12/2026).
+// The profile of a submission of `draws` draws: the one within a quarter of its draws (the closest), else with learn
+// the least recently used one, emptied; -1 when none matches and learn is 0.
+static int cost_find(int draws, int learn) {
+    int best = -1, lru = 0;
+    for (int i = 0; i < COST_SLOTS; i++) {
+        int d = P.cost_prof[i].draws, e = abs(d - draws);
+        if (d && e * 4 <= draws && (best < 0 || e < abs(P.cost_prof[best].draws - draws))) best = i;
+        if (P.cost_prof[i].used < P.cost_prof[lru].used) lru = i;
+    }
+    if (best >= 0 || !learn) return best;
+    memset(&P.cost_prof[lru], 0, sizeof P.cost_prof[lru]);
+    return lru;
+}
+
+// The predicted ns of draw d (the profile's bucket; its mean where the bucket has never been recorded in a chunk).
+static double cost_at(int d) {
+    const float *ns = P.cost_prof[P.cost_slot].ns;
+    int b = d / COST_CB;
+    return b < COST_NB && ns[b] > 0 ? ns[b] : P.cost_mean;
+}
+
+// The predicted ns of bucket b's draws within [from, draws) (cost_at's, a bucket at a time).
+static double cost_bucket(int b, int from, int draws) {
+    const float *ns = P.cost_prof[P.cost_slot].ns;
+    int lo = b * COST_CB > from ? b * COST_CB : from, hi = (b + 1) * COST_CB < draws ? (b + 1) * COST_CB : draws;
+    return (hi - lo) * (b < COST_NB && ns[b] > 0 ? (double)ns[b] : (double)P.cost_mean);
+}
+
+// Before the walk cuts past the head: whether it cuts by cost for a submission of `draws` draws whose chunks start at
+// draw `from`, and the cap of a chunk: the predicted cost of them all over the threads and one. Not when no chunk of
+// the draw rule (C draws, twice without INPASS_ONE, and a bucket more for one starting inside a bucket) is predicted to
+// reach the cap: then no cut by cost can come, and the walk adds nothing up (4 players: ~37 chunks of about a
+// millisecond against a cap of ~5 ms, no cut by cost in sp4-cost-a).
+static void cost_begin(int draws, int from) {
+    P.cost_now = 0, P.cost_run = 0;
+    if (!RT_KNOB_ON(P.cost) || (P.cost_slot = cost_find(draws, 0)) < 0) return;
+    const float *ns = P.cost_prof[P.cost_slot].ns;
+    double sum = 0, total = 0, win = 0, top = 0;
+    int nb = 0, b0 = from / COST_CB;
+    int wb = ((RT_KNOB_ON(P.inpass_one) ? 1 : 2) * P.chunk_draws + COST_CB - 1) / COST_CB + 1;
+    for (int b = 0; b < COST_NB; b++)
+        if (ns[b] > 0) sum += ns[b], nb++;
+    if (!nb) return;
+    P.cost_mean = (float)(sum / nb);
+    for (int b = b0; b * COST_CB < draws; b++) {
+        double c = cost_bucket(b, from, draws);
+        total += c, win += c;
+        if (b - b0 >= wb) win -= cost_bucket(b - wb, from, draws);
+        if (win > top) top = win;
+    }
+    P.cost_cap = total / (P.threads + 1);
+    if (top < P.cost_cap) {
+        P.n_costidle++;
+        return;
+    }
+    P.cost_now = P.cost_cap > 0;
+    P.n_costsub += (uint64_t)P.cost_now;
+}
+
+// The walk past chunk k's start costs more than the cap: a cut is due (with or without its draw count).
+static int cost_due(void) { return P.cost_now && P.cost_run - P.ch[P.nch - 1].pred0 >= P.cost_cap; }
+
+// Once the submission's chunks are recorded: each one's time spread evenly over its draws, into the profile of its size
+// (a quarter of the new value: the race changes slowly, one chunk's time jitters). Chunk 0 starts where the head ended.
+static void cost_learn(void) {
+    int s = cost_find(P.plan_draws, 1);
+    float *ns = P.cost_prof[s].ns;
+    for (int k = 0; k < P.nch; k++) {
+        int d0 = k ? P.ch[k].d0 : P.head_at > 0 ? P.head_at : 0;
+        int d1 = k + 1 < P.nch ? P.ch[k + 1].d0 : P.plan_draws;
+        if (d1 <= d0 || !P.ch[k].ns) continue;
+        if (P.cost_now) {   // how well the walk predicted it
+            double pred = (k + 1 < P.nch ? P.ch[k + 1].pred0 : P.cost_run) - P.ch[k].pred0;
+            P.cost_err_ns += fabs(pred - (double)P.ch[k].ns), P.cost_meas_ns += (double)P.ch[k].ns;
+        }
+        float per = (float)P.ch[k].ns / (float)(d1 - d0);
+        for (int b = d0 / COST_CB; b <= (d1 - 1) / COST_CB && b < COST_NB; b++)
+            ns[b] = ns[b] > 0 ? ns[b] + (per - ns[b]) * 0.25f : per;
+    }
+    P.cost_prof[s].draws = P.plan_draws, P.cost_prof[s].used = P.subs;
 }
 
 // The light walk: follows the replay state from ex0 through the submission into P.end without recording, cutting
@@ -478,8 +596,10 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
                         if (!head_end(&at, w, draws)) return 0;
                         in_chunk = 0;
                     }
-                } else if (!P.cut && !P.cut_op && in_chunk >= chunk_size(P.nch - 1, C) && fits)
-                    in_chunk = 0, chunk_add(&at, w);
+                } else if (!P.cut && !P.cut_op && fits) {
+                    int full = in_chunk >= chunk_size(P.nch - 1, C);
+                    if (full || cost_due()) in_chunk = 0, P.n_costcut += !full, chunk_add(&at, w);
+                }
                 P.wdimg = dimg, P.wdlayers = di ? di->layers : 0;
                 if (dimg) dimg_note(dimg);
                 w->rt = *(const p_set_rt *)a, w->rt_resolved = 0;
@@ -555,11 +675,18 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
                 if (!P.head_now && !w->render_disabled && h->op != OP_DISPATCH && h->op != OP_DISPATCH_IND)
                     vk_exec_shadow_walk(&P.shc, w, VK_SHADOW_DRAW);
                 if (P.pipe_now && !(draws & 31) && P.sent < P.avail) send_ready(0);   // the chunks done meanwhile
-                int due = !P.head_now && !P.cut_op && !P.cut && ++in_chunk >= (RT_KNOB_ON(P.inpass_one) ? 1 : 2) * chunk_size(P.nch - 1, C);
+                if (P.cost_now) P.cost_run += cost_at(draws - 1);   // MKW_REPLAY_PAR_COST (past the head only)
+                int due = 0, by_cost = 0;
+                if (!P.head_now && !P.cut_op && !P.cut) {
+                    due = ++in_chunk >= (RT_KNOB_ON(P.inpass_one) ? 1 : 2) * chunk_size(P.nch - 1, C);
+                    if (!due) due = by_cost = cost_due();
+                }
                 if (due && P.dc_img && P.inpass) P.n_dchold++;
                 if (P.head_now ? 0 : P.cut_op ? 0 : P.cut ? draws == P.cut
-                             : due && P.inpass && P.nch + P.qleft < MAX_CHUNKS && !P.dc_img)
+                             : due && P.inpass && P.nch + P.qleft < MAX_CHUNKS && !P.dc_img) {
                     P.plan_ops++, in_chunk = 0, chunk_add(&p, w), P.plan_ops--, P.n_inpass += !P.cut;
+                    P.n_costcut += (uint64_t)by_cost;
+                }
             } else if (!vk_exec_state_op(w, h->op, a) && !vk_exec_bind_state(w, h->op, a)) {
                 vk_exec_xfer_state(w, h->op, a);
             }
@@ -709,6 +836,7 @@ static void chunk_record(int k, int t, int again) {
     vk_mem_recording(t == 0 ? P.fence : 0);   // the replay thread goes on recording the submission
     c->drops = vk_usnap_thread_drops() - d0;
     uint64_t w = kern_now_ns() - w0, m = __atomic_load_n(&P.max_work_ns, __ATOMIC_RELAXED);
+    if (!again) c->ns = w;   // (read by the replay thread once P.ready[k] says it is recorded: cost_learn)
     __atomic_fetch_add(&P.work_ns, w, __ATOMIC_RELAXED);
     if (k < CH_STAT && !again) {   // MKW_TRACE=perf: which chunk of the submission is the long one, and when it is ready
         __atomic_fetch_add(&P.ch_ns[k], w, __ATOMIC_RELAXED);
@@ -812,6 +940,7 @@ static void setup(void) {
     // while the rest were by 5.6: the replay's tail after the game's last submit waited for it alone. A/B w60ab (same
     // card, 120 pairs of 1 s blocks): frame -0.89 ms +-0.29, replay -0.96 +-0.20, fence wait unchanged. On by default.
     P.inpass_one = rt_knob("REPLAY_PAR_INPASS_ONE", "1");
+    P.cost = rt_knob("REPLAY_PAR_COST", "0");   // ("ab": by cost in the B blocks; the profile is learned in both)
     P.precheck = rt_knob("REPLAY_PAR_PRECHECK", "1") != 0;
     // MKW_REPLAY_PAR_PIPE (default 1; "ab"; 0: the walk in full first, as before 16/11/2026): each chunk handed out
     // to the threads, and sent when ready, as soon as the walk is past its end (publish).
@@ -948,6 +1077,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     // last pass), which chunks recorded out of order on other threads would mix up: serial while it is on.
     if (vk_tmp_in_order()) return P.n_serial[WHY_TEMPORAL]++, 0;
     uint64_t t0 = kern_now_ns();
+    P.cost_now = 0, P.cost_run = 0;   // MKW_REPLAY_PAR_COST: set by cost_begin once a prescan knows the draws
     if ((P.ew_now = RT_KNOB_ON(P.ew) && vk_exec_early_wanted())) early_walk_start(ex->fence, handles, n);
     P.handles = handles, P.n = n, P.fence = ex->fence, P.ex = ex, P.sent = 0, P.avail = 0, P.qleft = 0;
     vk_exec_written_share(ex);   // before the head: the chunk threads and this one note at the same fence
@@ -962,6 +1092,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
             for (int s = 0; s < NVN_BIND_STAGES; s++) tid_note(ex->tex[s], 128);
         Pos p0 = {0, 0, nvn_op_first(handles[0]), {0}};
         if (!prescan(&p0, handles, n, &nupd, &ncond, &nq)) return 0;
+        cost_begin(P.pre_draws, 0);   // MKW_REPLAY_PAR_COST (without a head the chunks start at the first op)
         // Every slot checked here, before any chunk is out: checked chunk by chunk during the walk, the check held
         // tex_lock while the threads recorded, 298 ms a second of their sleeps, and chunk 0's 60 draws took 3.3 ms
         // instead of ~1.2 (lk62, 16/11/2026).
@@ -1005,6 +1136,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
         P.ch_draws[k] += (last ? P.plan_ops : P.ch[k + 1].op0) - P.ch[k].op0;
         P.ch_dr[k] += (uint64_t)((last ? P.plan_draws : P.ch[k + 1].d0) - P.ch[k].d0);
     }
+    if (P.cost) cost_learn();   // MKW_REPLAY_PAR_COST: every chunk is recorded (send_ready waited for them)
     // The rest of the submission continues from the state after its last op, in the command buffer of the last send.
     VkExec keep = *ex;
     *ex = P.end;
@@ -1085,4 +1217,11 @@ void vk_exec_par_log(void) {
     P.n_inpass = P.n_qcut = P.n_pre = P.pre_ns = P.n_pipe = P.ch0_draws = P.ch0_pub_ns = P.ch0_rdy_ns = 0;
     P.n_head = P.head_ndraws = P.head_ns = 0;
     memset(P.n_serial, 0, sizeof P.n_serial);
+    if (P.cost && nf)
+        rt_log("perf: replay chunks by cost (MKW_REPLAY_PAR_COST): %llu submissions walked with a profile, %.2f cuts "
+               "by cost in each, their chunks' predicted cost off the recorded one by %.0f%%; %llu where no chunk "
+               "could reach the cap",
+               (unsigned long long)P.n_costsub, P.n_costsub ? (double)P.n_costcut / (double)P.n_costsub : 0.0,
+               P.cost_meas_ns > 0 ? 100.0 * P.cost_err_ns / P.cost_meas_ns : 0.0, (unsigned long long)P.n_costidle);
+    P.n_costsub = P.n_costcut = P.n_costidle = 0, P.cost_err_ns = P.cost_meas_ns = 0;
 }
