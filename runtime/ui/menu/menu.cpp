@@ -563,7 +563,11 @@ static float perf_gb(float mb) { return mb < 0 ? -1 : mb / 1024; }
 // The picture lines: the window, the game image the present shows, the resolution the game renders at inside it (the
 // MKW_RESOLUTION applied at start, sdk/fs/romfs_res.c: the scene at those lines, 16:9), how the present scales the image to
 // the window (gfx_present.c, the last present) and the presentation mode in use.
-// With DLSS or FSR 3.1 running, one more line: the 3D size the upscaler took this frame (the game's dynamic
+// The upscaler that made the frame, as vk_tmp_upscale_sizes gives it (vk_temporal.h's VK_TMP_DLSS 1, VK_TMP_FSR3 2,
+// VK_TMP_FSR4 3): the engine that ran, so FSR 3.1 where it ran in FSR 4's place.
+static const char *upscale_engine_name(int up) { return up == 1 ? "DLSS" : up == 3 ? "FSR 4" : "FSR 3.1"; }
+
+// With DLSS, FSR 3.1 or FSR 4 running, one more line: the 3D size the upscaler took this frame (the game's dynamic
 // resolution moves it) and the picture it made.
 static void perf_picture(const MenuTarget *t, const ImVec4 &c) {
     enum { N = 6 };
@@ -578,7 +582,7 @@ static void perf_picture(const MenuTarget *t, const ImVec4 &c) {
     // swaps the model unseen, and NGX has no query for the one in use; NVIDIA's DLSS indicator shows that one.
     if (up == 1 && preset)
         snprintf(engine, sizeof engine, "DLSS %c (%s)", preset, menu_text(dflt ? UI_MENU_OV_DEFAULT : UI_MENU_OV_REQUESTED));
-    else snprintf(engine, sizeof engine, "%s", up == 1 ? "DLSS" : "FSR 3.1");
+    else snprintf(engine, sizeof engine, "%s", upscale_engine_name(up));
     if (up) snprintf(v[5], sizeof v[5], menu_text(UI_MENU_OV_FMT_UPSCALE), engine, uw, uh, uow, uoh);
     snprintf(v[0], sizeof v[0], menu_text(UI_MENU_OV_FMT_SIZE), t->width, t->height);
     snprintf(v[1], sizeof v[1], menu_text(UI_MENU_OV_FMT_SIZE), (unsigned)t->image_w, (unsigned)t->image_h);

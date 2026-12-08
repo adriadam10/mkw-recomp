@@ -363,24 +363,34 @@ static void engine_note(int state) {
     else if (state == 2) opt_text(UI_MENU_NOT_AVAILABLE, true);
 }
 
-// The libraries the upscaler, the frame generation engine and RenHDrum picked now need (tools/prepare/libs.tsv's
-// features), fetched beside the program (on Linux into the game folder) when that pick changes
-// (ui/launcher/libs_fetch.cpp): players had to download and copy them by hand. DLSS only for an NVIDIA card, its
-// licence's condition. On Linux only DLSS and its frame generation: FSR 3.1 has no Linux library and RenHDrum
-// publishes no .so.
-static void libs_sync(void) {
-    bool nv = g_gpu_n <= 0 || g_gpu_nvidia[gpu_index()];   // no list yet: the runtime still says when it cannot run
-    const char *t = cfg_value("MKW_TEMPORAL"), *e = cfg_value("MKW_FG_ENGINE");
-    bool fg = strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0;
-    char want[64] = "";
-    auto add = [&](const char *f) { snprintf(want + strlen(want), sizeof want - strlen(want), "%s%s", *want ? "," : "", f); };
+// The libraries the upscaler t, the frame generation engine e (fg: on) and RenHDrum picked now need
+// (tools/prepare/libs.tsv's features, comma-separated into want). DLSS only for an NVIDIA card (nv), its licence's
+// condition. On Linux (windows false) only DLSS and its frame generation: FSR 3.1 has no Linux library, RenHDrum
+// publishes no .so, and FSR 4's is the player's own (AMD publishes none). FSR 4 on Windows takes FSR 3.1's files: AMD's
+// SDK 2.4.0 library holds both.
+static void libs_wanted(char *want, size_t cap, bool nv, const char *t, bool fg, const char *e, bool renhdrum,
+                        bool windows) {
+    auto add = [&](const char *f) { snprintf(want + strlen(want), cap - strlen(want), "%s%s", *want ? "," : "", f); };
     if (nv && !strcmp(t, "dlss")) add("dlss");
     if (fg && nv && !strcmp(e, "dlss")) add("dlssg");
-#ifdef _WIN32
-    if (!strcmp(t, "fsr3")) add("fsr3");
+    if (!windows) return;
+    if (!strcmp(t, "fsr3") || !strcmp(t, "fsr4")) add("fsr3");
     if (fg && !strcmp(e, "fsr3")) add("fsr3,fsr3fg");
-    if (!strcmp(cfg_value("MKW_RENHDRUM"), "1")) add("renhdrum");
+    if (renhdrum) add("renhdrum");
+}
+
+// libs_wanted's, fetched beside the program (on Linux into the game folder) when that pick changes
+// (ui/launcher/libs_fetch.cpp): players had to download and copy them by hand.
+static void libs_sync(void) {
+    bool nv = g_gpu_n <= 0 || g_gpu_nvidia[gpu_index()];   // no list yet: the runtime still says when it cannot run
+#ifdef _WIN32
+    const bool windows = true;
+#else
+    const bool windows = false;
 #endif
+    char want[64] = "";
+    libs_wanted(want, sizeof want, nv, cfg_value("MKW_TEMPORAL"), strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0,
+                cfg_value("MKW_FG_ENGINE"), !strcmp(cfg_value("MKW_RENHDRUM"), "1"), windows);
     static char last[64];
     if (!strcmp(want, last)) return;
     snprintf(last, sizeof last, "%s", want);
@@ -404,6 +414,33 @@ static void libs_note(const char *feature, const char *name, int state) {
         snprintf(text, sizeof text, menu_text(UI_MENU_LIB_READY), name);
         opt_text(text, true);
     } else engine_note(state);
+}
+
+// The note under the upscaler row for the engine t picked: its library's download, or what vk_tmp_menu_state says
+// (state, engine_note). FSR 4 on Windows shows the download of FSR 3.1's files under its own name. no_library: Linux's
+// FSR 4 without its library, which AMD does not publish: where one goes, read at the next start.
+static void temporal_note(const char *t, const char *const names[4], int state, bool no_library) {
+    bool fsr4 = !strcmp(t, "fsr4"), dlss = !strcmp(t, "dlss");
+    if (fsr4 && no_library) {
+        opt_text(UI_MENU_FSR4_LINUX_LIBRARY, true);
+        return;
+    }
+    libs_note(dlss ? "dlss" : "fsr3", names[dlss ? 1 : fsr4 ? 3 : 2], state);
+}
+
+// DLSS, FSR 3.1 or FSR 4 in the place of the game's upscale (gfx/vk/exec/vk_temporal.c), live
+static void row_temporal(void) {
+    static const char *const vals[] = {"off", "dlss", "fsr3", "fsr4"};
+    const char *names[4] = {menu_text(UI_MENU_PERF_OFF), "NVIDIA DLSS", "AMD FSR 3.1", "AMD FSR 4"};
+    opt_choice_list("MKW_TEMPORAL", UI_MENU_TEMPORAL, vals, names, 4, UI_MENU_TEMPORAL_DESC);
+    libs_sync();
+    const char *t = cfg_value("MKW_TEMPORAL");
+    bool no_library = false;   // Windows: FSR 4 is in AMD's own library, fetched with FSR 3.1's files
+#ifndef _WIN32
+    char path[4096];
+    no_library = !strcmp(t, "fsr4") && !vk_tmp_fsr4_library_path(path, sizeof path);
+#endif
+    temporal_note(t, names, vk_tmp_menu_state("MKW_TEMPORAL"), no_library);
 }
 
 static void tab_graphics(float scale) {
@@ -446,14 +483,8 @@ static void tab_graphics(float scale) {
     opt_choice("MKW_UPSCALER", UI_MENU_UPSCALER, up, 2, UI_MENU_UPSCALER_DESC);
     if (strcmp(cfg_value("MKW_UPSCALER"), "fsr")) opt_disable_next(UI_MENU_SHARPNESS_FSR_ONLY);   // FSR's own pass
     opt_slider("MKW_SHARPNESS", UI_MENU_SHARPNESS, 0, 100, UI_MENU_SHARPNESS_DESC, 5, "%.0f %%");
-    {   // DLSS or FSR 3.1 in the place of the game's upscale (gfx/vk/exec/vk_temporal.c): the engine live, the quality
-        // at the next start
-        static const char *const vals[] = {"off", "dlss", "fsr3"};
-        const char *names[3] = {menu_text(UI_MENU_PERF_OFF), "NVIDIA DLSS", "AMD FSR 3.1"};
-        opt_choice_list("MKW_TEMPORAL", UI_MENU_TEMPORAL, vals, names, 3, UI_MENU_TEMPORAL_DESC);
-        libs_sync();
-        bool dlss = !strcmp(cfg_value("MKW_TEMPORAL"), "dlss");
-        libs_note(dlss ? "dlss" : "fsr3", names[dlss ? 1 : 2], vk_tmp_menu_state("MKW_TEMPORAL"));
+    {   // the upscaler: the engine live, the quality at the next start
+        row_temporal();
         static const char *const qv[] = {"native", "quality", "balanced", "performance", "ultra"};
         const char *qn[5] = {menu_text(UI_MENU_TQ_NATIVE), menu_text(UI_MENU_TQ_QUALITY), menu_text(UI_MENU_TQ_BALANCED),
                               menu_text(UI_MENU_TQ_PERFORMANCE), menu_text(UI_MENU_TQ_ULTRA)};
