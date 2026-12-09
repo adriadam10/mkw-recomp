@@ -102,7 +102,11 @@ Ours:
 
 ### Tested
 
-- (from the packages, after `prep_check.py --draft` on Linux and Windows)
+From the packages Actions built for this tag, before publishing:
+
+- The whole setup from the Linux AppImage (game 1.0.0) ran every step (generate, compile, shaders, warm-up) and ended
+  OK.
+- The whole setup from the Windows zip (6-thread Windows PC, game 1.0.0) in about 23 minutes.
 
 ## 0.1.23
 
