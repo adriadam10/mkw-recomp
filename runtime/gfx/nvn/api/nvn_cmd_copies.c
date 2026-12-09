@@ -25,18 +25,23 @@
 // about 500 lookups per AddControlMemory under the exclusive lock (1.4.3 field: 53 calls a frame, 2 MiB ranges, 3.7
 // copies per page), and the recording threads waited on it.
 // deferred: 0 unknown, 1 none, 2 some; cap: the block's room behind the prefix when block_get keeps such blocks (else 0)
-typedef struct { uint64_t magic, bytes, made_at, used_at, deferred, cap; } copy_prefix;
+// def_offs / def_n / def_valid: submit-time op byte offsets (owned by this copy; NULL when def_n == 0).
+typedef struct {
+    uint64_t magic, bytes, made_at, used_at, deferred, cap;
+    uint32_t *def_offs;
+    uint32_t def_n, def_valid;
+} copy_prefix;
 _Static_assert(sizeof(copy_prefix) % 8 == 0, "records stay 8-byte aligned");
 typedef struct { uintptr_t lo, hi; uint8_t *copy; } cmd_copy;
 typedef struct { cmd_copy *v; uint32_t n, cap; } copy_bucket;
 static PlatMutex copy_lock = PLAT_MUTEX_INIT;    // guards the two maps, the counters and every prefix
-static nvn_hmap copy_pages = {.klen = 8};   // page -> copy_bucket
+static nvn_hmap64 copy_pages;   // page -> copy_bucket
 // Copies recorded without control memory, by their command memory position instead (released when the game adds that
 // command memory again; their own index, so another buffer sharing that memory keeps its handles): the 1.8.0 buffer
 // recorded each frame with no control memory left its copy live forever, 1-2 MiB a frame at 3940x2216 (wcap3, wcap4:
 // 3 745 copies, 2.5 GB by frame 3 600; #961 #967 #467).
-static nvn_hmap cmd_pages = {.klen = 8};
-static nvn_hmap copy_live = {.klen = 8};    // handle -> copy_prefix of a live copy
+static nvn_hmap64 cmd_pages;
+static nvn_hmap64 copy_live;    // handle -> copy_prefix of a live copy
 static uint32_t copy_pages_n, cmd_pages_n;   // atomic mirrors of copy_pages.n / cmd_pages.n (exclusive copy_lock writes)
 static uint64_t ncopies, copy_bytes, copies_made, nsubmits;
 // MKW_COPY_CACHE (default 1; 0: as before; "ab"): the blocks of copies, clones and streams of BLOCK_MIN bytes or more
@@ -70,7 +75,7 @@ static copy_prefix *block_get(size_t n) {   // a block with room for n bytes beh
     int bm = copy_cache_mode();
     if (n < BLOCK_MIN || !RT_KNOB_ON(bm)) {
         copy_prefix *pf = malloc(sizeof *pf + n);
-        if (pf) pf->cap = 0;
+        if (pf) pf->cap = 0, pf->def_offs = NULL, pf->def_n = 0, pf->def_valid = 0;
         return pf;
     }
     copy_prefix *pf = NULL;
@@ -85,13 +90,17 @@ static copy_prefix *block_get(size_t n) {   // a block with room for n bytes beh
         block_made++;
     }
     plat_mutex_unlock(&block_lock);
-    if (pf) return pf;
+    if (pf) {
+        pf->def_offs = NULL, pf->def_n = 0, pf->def_valid = 0;
+        return pf;
+    }
     size_t cap = (n + n / 8 + 0xffff) & ~(size_t)0xffff;   // some room: a frame's recordings differ a little in size
-    if ((pf = malloc(sizeof *pf + cap))) pf->cap = cap;
+    if ((pf = malloc(sizeof *pf + cap))) pf->cap = cap, pf->def_offs = NULL, pf->def_n = 0, pf->def_valid = 0;
     return pf;
 }
 
 static void block_put(copy_prefix *pf) {
+    if (pf->def_offs) { free(pf->def_offs); pf->def_offs = NULL; pf->def_n = 0; pf->def_valid = 0; }
     copy_prefix *old = NULL;
     if (pf->cap >= BLOCK_MIN && copy_cache_mode() > 0) {   // ("ab": kept in the A blocks too, where none is taken)
         plat_mutex_lock(&block_lock);
@@ -243,6 +252,14 @@ static int copy_check_on(void) {
 }
 
 static void copy_free_defer(copy_prefix *pf, uint64_t replayed, int who, defer_list *d) {   // copy_lock held
+    uint32_t *defs = pf->def_offs;
+    pf->def_offs = NULL;
+    pf->def_n = 0;
+    pf->def_valid = 0;
+    if (defs) {
+        if (d) defer_free(d, defs);
+        else free(defs);
+    }
     if (!copy_check_on()) {
         if (d) defer_put(d, pf);
         else block_put(pf);
@@ -291,7 +308,7 @@ static void zombie_sweep(uint64_t replayed, defer_list *d) {   // copy_lock held
 }
 
 static copy_prefix *copy_find(uint64_t handle) {   // copy_lock held
-    return nvn_hm_get(&copy_live, &handle);
+    return nvn_hm64_get(&copy_live, handle);
 }
 
 int nvn_handle_live(uint64_t handle) {
@@ -349,8 +366,25 @@ uint64_t cmd_copy_touch(uint64_t handle, uint64_t now, const char *what) {
     return bytes;
 }
 
+// MKW_CHECK_RECORDS=1 (diagnosis, default off): walks every op of every finished recording at EndRecording to catch
+// corrupt records before replay. Off by default because EndRecording runs on the frame's critical path (~7 MiB/frame).
+static int check_records_on(void) {
+    static int on = -1;
+    int cur = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
+    if (cur < 0) {
+        const char *e = cfg_get("MKW_CHECK_RECORDS");
+        int v = e && atoi(e) > 0;
+        if (__atomic_compare_exchange_n(&on, &cur, v, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+            cur = v;
+            if (cur) rt_log("nvn: finished recordings are verified op by op at EndRecording (MKW_CHECK_RECORDS)");
+        }
+    }
+    return cur;
+}
+
 // The records of the recording [p, p + n), OP_BEGIN to OP_END, each of a known kind and inside it.
 static void check_records(const uint8_t *p, size_t n) {
+    if (!check_records_on()) return;
     for (size_t at = 0;;) {   // the records stay checked: a corrupt one stops here, not in the replay
         op_hdr h;
         memcpy(&h, p + at, sizeof h);
@@ -374,7 +408,7 @@ uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n) {
     memcpy(out + sizeof(copy_prefix), p, n);
     check_records(p, n);
     uint64_t cap = ((copy_prefix *)out)->cap;
-    *(copy_prefix *)out = (copy_prefix){COPY_MAGIC, n, 0, 0, 0, cap};
+    *(copy_prefix *)out = (copy_prefix){COPY_MAGIC, n, 0, 0, 0, cap, NULL, 0, 0};
     return out + sizeof(copy_prefix);
 }
 
@@ -427,23 +461,48 @@ uint8_t *cmd_copy_take(uint8_t *seg, size_t n) {
     check_records(seg, n);
     copy_prefix *pf = (copy_prefix *)(void *)seg - 1;
     uint64_t cap = pf->cap;
-    *pf = (copy_prefix){COPY_MAGIC, n, 0, 0, 0, cap};
+    *pf = (copy_prefix){COPY_MAGIC, n, 0, 0, 0, cap, NULL, 0, 0};
     return seg;
 }
 
+// Attach the recording's submit-time op offsets to a freshly created copy (before cmd_copy_add publishes it).
+// Even when n == 0, def_valid becomes 1 so resolve_deferred can skip scanning the copy in O(1).
+void cmd_copy_set_def_offs(uint8_t *copy, const uint32_t *offs, uint32_t n) {
+    copy_prefix *pf = (copy_prefix *)(void *)copy - 1;
+    free(pf->def_offs);
+    pf->def_offs = NULL;
+    pf->def_n = 0;
+    if (n) {
+        uint32_t *d = malloc((size_t)n * sizeof *d);
+        if (!d) rt_fatal("nvn: out of memory (copy deferred op offsets, %u entries)", n);
+        memcpy(d, offs, (size_t)n * sizeof *d);
+        pf->def_offs = d;
+        pf->def_n = n;
+    }
+    pf->def_valid = 1;
+}
+
+int cmd_copy_def_list(uint64_t handle, const uint32_t **offs, uint32_t *n) {
+    const copy_prefix *pf = (const copy_prefix *)(uintptr_t)handle - 1;
+    if (!pf->def_valid) return 0;
+    *offs = pf->def_offs;
+    *n = pf->def_n;
+    return 1;
+}
+
 void cmd_copy_add(int by_command, uintptr_t lo, uintptr_t hi, uint8_t *copy) {
-    nvn_hmap *pages = by_command ? &cmd_pages : &copy_pages;
+    nvn_hmap64 *pages = by_command ? &cmd_pages : &copy_pages;
     copy_prefix *pf = (copy_prefix *)copy - 1;
     uint64_t handle = (uintptr_t)copy;
     uint64_t page = lo >> COPY_PAGE_SHIFT;
     plat_mutex_lock(&copy_lock);
     if (hi <= lo) n_noctl++, noctl_bytes += pf->bytes;
     pf->made_at = nsubmits;
-    copy_bucket *b = nvn_hm_get(pages, &page);
+    copy_bucket *b = nvn_hm64_get(pages, page);
     if (!b) {
         b = calloc(1, sizeof *b);
         if (!b) rt_fatal("nvn: command copy index");
-        nvn_hm_put(pages, &page, b);
+        nvn_hm64_put(pages, page, b);
         __atomic_store_n(by_command ? &cmd_pages_n : &copy_pages_n, pages->n, __ATOMIC_RELEASE);
     }
     if (b->n == b->cap) {
@@ -452,7 +511,7 @@ void cmd_copy_add(int by_command, uintptr_t lo, uintptr_t hi, uint8_t *copy) {
         if (!b->v) rt_fatal("nvn: command copy index");
     }
     b->v[b->n++] = (cmd_copy){lo, hi, copy};
-    nvn_hm_put(&copy_live, &handle, pf);
+    nvn_hm64_put(&copy_live, handle, pf);
     ncopies++;
     copy_bytes += pf->bytes;
     if (++copies_made % 20000 == 0)
@@ -469,7 +528,7 @@ void cmd_copy_add(int by_command, uintptr_t lo, uintptr_t hi, uint8_t *copy) {
 // inverted).
 void cmd_copies_release(int by_command, uintptr_t lo, uintptr_t hi) {
     if (hi <= lo) return;
-    nvn_hmap *pages = by_command ? &cmd_pages : &copy_pages;
+    nvn_hmap64 *pages = by_command ? &cmd_pages : &copy_pages;
     uint32_t *pages_cnt = by_command ? &cmd_pages_n : &copy_pages_n;
     defer_list d;
     defer_init(&d);
@@ -489,7 +548,7 @@ void cmd_copies_release(int by_command, uintptr_t lo, uintptr_t hi) {
         if (pages->n) {
             uint64_t pg0 = lo >> COPY_PAGE_SHIFT, pg1 = (hi - 1) >> COPY_PAGE_SHIFT;
             for (uint64_t pg = pg0; pg <= pg1 && !has_hit; pg++) {
-                const copy_bucket *b = nvn_hm_get(pages, &pg);
+                const copy_bucket *b = nvn_hm64_get(pages, pg);
                 if (!b) continue;
                 for (uint32_t i = 0; i < b->n; i++) {
                     if (b->v[i].lo < hi && lo < b->v[i].hi) { has_hit = 1; break; }
@@ -515,14 +574,14 @@ void cmd_copies_release(int by_command, uintptr_t lo, uintptr_t hi) {
         uint64_t keep = copy_keep();
         uint64_t pg0 = lo >> COPY_PAGE_SHIFT, pg1 = (hi - 1) >> COPY_PAGE_SHIFT;
         for (uint64_t pg = pg0; pg <= pg1; pg++) {
-            copy_bucket *b = nvn_hm_get(pages, &pg);
+            copy_bucket *b = nvn_hm64_get(pages, pg);
             if (!b) continue;
             for (uint32_t i = 0; i < b->n;) {
                 cmd_copy *k = &b->v[i];
                 if (!(k->lo < hi && lo < k->hi)) { i++; continue; }
                 uint64_t handle = (uintptr_t)k->copy;
                 copy_prefix *pf = (copy_prefix *)k->copy - 1;
-                nvn_hm_del(&copy_live, &handle);
+                nvn_hm64_del(&copy_live, handle);
                 ncopies--;
                 copy_bytes -= pf->bytes;
                 pf->magic = 0;
@@ -531,7 +590,7 @@ void cmd_copies_release(int by_command, uintptr_t lo, uintptr_t hi) {
                 b->v[i] = b->v[--b->n];
             }
             if (!b->n) {
-                nvn_hm_del(pages, &pg);
+                nvn_hm64_del(pages, pg);
                 defer_free(&d, b->v);
                 defer_free(&d, b);
                 pages_changed = 1;
@@ -575,6 +634,12 @@ void cmd_copies_claim_async(const uint64_t *handles, uint64_t *out, int n, uint6
             cl->cap = cap;
             cl->magic = 0;   // not a live handle: the game never sees it
             cl->used_at = now;
+            cl->def_offs = NULL;
+            if (pf->def_valid && pf->def_n) {
+                cl->def_offs = malloc((size_t)pf->def_n * sizeof *cl->def_offs);
+                if (!cl->def_offs) rt_fatal("nvn: out of memory (recording clone def_offs, %u entries)", pf->def_n);
+                memcpy(cl->def_offs, pf->def_offs, (size_t)pf->def_n * sizeof *cl->def_offs);
+            }
             zombie_add(cl);
             out[i] = (uintptr_t)(cl + 1);
             __atomic_fetch_add(&n_clones, 1, __ATOMIC_RELAXED);
@@ -608,7 +673,7 @@ uint64_t nvn_stream_commit(uint8_t *ops, size_t n) {
     memcpy(p, &b, sizeof b);
     memcpy(ops + n, &e, sizeof e);
     plat_mutex_lock(&copy_lock);
-    *pf = (copy_prefix){0, n + 16, nsubmits, nsubmits, 1, pf->cap};
+    *pf = (copy_prefix){0, n + 16, nsubmits, nsubmits, 1, pf->cap, NULL, 0, 0};
     zombie_add(pf);
     plat_mutex_unlock(&copy_lock);
     return (uintptr_t)p;

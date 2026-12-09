@@ -9,15 +9,18 @@
 #include "nvn_obj.h"
 
 // NVN_API(nvnX) { body }: the strong nvnp_nvnX(Cpu *c); counts the call in gfx_counters, MKW_TRACE=gfx logs the first.
+// Inline guard avoids the out-of-line nvn_called call on 1023/1024 invocations once an entry point has been seen.
+extern _Thread_local uint32_t nvn_tls_calls;
+void nvn_called(uint8_t *seen, const char *name);          // slow path: first call of an entry point or batch flush
 #define NVN_API(n)                                                                                                   \
     static void nvn_impl_##n(Cpu *c);                                                                                \
     void nvnp_##n(Cpu *c) {                                                                                          \
         static uint8_t seen;                                                                                         \
-        nvn_called(&seen, #n);                                                                                       \
+        if (__builtin_expect(!__atomic_load_n(&seen, __ATOMIC_RELAXED) || ++nvn_tls_calls >= 1024, 0))               \
+            nvn_called(&seen, #n);                                                                                   \
         nvn_impl_##n(c);                                                                                             \
     }                                                                                                                \
     static void nvn_impl_##n(Cpu *c)
-void nvn_called(uint8_t *seen, const char *name);          // the counting prologue of NVN_API
 #define NVN_LOG(...) do { if (rt_trace & RT_TRACE_GFX) rt_log("nvn: " __VA_ARGS__); } while (0)   // MKW_TRACE=gfx
 // A wait for the GPU, the display or another thread gives the virtual core up until the end of the enclosing scope.
 #define NVN_BLOCKING() __attribute__((cleanup(kern_core_back))) int nvn_away_ = kern_core_away()
@@ -67,9 +70,14 @@ uint64_t gfx_replayed_submits(void);                       // newest submit numb
 extern GfxStats gfx_counters;                              // behind gfx_stats(); add with __atomic_fetch_add. frames:
                                                            // the back end's present; nvn_calls/nvn_distinct: NVN_API
 // nvn_dstk.c (ctl drawstacks): draws counted by guest call stack and depth target for the next N frames
+extern int nvn_dstk_armed;
 void nvn_dstk_request(int frames);
 void nvn_dstk_rt(const void *depth_mem);
 void nvn_dstk_draw(const Cpu *c);
+#define NVN_DSTK_DRAW(c)                                                                                             \
+    do {                                                                                                             \
+        if (__builtin_expect(__atomic_load_n(&nvn_dstk_armed, __ATOMIC_RELAXED), 0)) nvn_dstk_draw(c);               \
+    } while (0)
 
 // ---- nvn_api_obj.c: textures, samplers, programs, windows
 #define NVN_TEX_MAGIC MAGIC('T', 'E', 'X', 0)              // tex_t.magic of an initialized texture

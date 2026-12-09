@@ -9,11 +9,13 @@ driven through their entry points with a fake replay counter:
   1.8.0 buffer recorded each frame with no control memory left its copy live forever).
 - a released copy a queued submission still reads is kept until the replay passes that submission; a submission of a
   copy that an earlier queued one reads gets a clone, unless the copy holds no deferred binds or it is the same submit.
-- a copy's records are checked: OP_BEGIN first, OP_END last and at the end, no jump or call, sizes 8-byte multiples.
+- a copy's records are checked when MKW_CHECK_RECORDS=1 (opt-in diagnostic, default off): OP_BEGIN first, OP_END last
+  and at the end, no jump or call, sizes 8-byte multiples.
 - a large recording's buffer becomes its copy (MKW_REC_HANDOVER) only with the cache on; a queue order stream is framed
   by OP_BEGIN and OP_END and freed once replayed.
 - fast-path skip and shared-lock probe in cmd_copies_release, deferred free/block_put outside copy_lock (including
-  DEFER_INLINE spill and MKW_COPY_CHECK=1), MKW_COPY_KEEP, and real RWLock concurrent stress.
+  DEFER_INLINE spill, def_offs free, and MKW_COPY_CHECK=1), MKW_COPY_KEEP, def_offs clone/empty/non-empty lifecycle,
+  nvn_hmap64 open-addressing operations, and real RWLock concurrent stress.
 
 Usage: uv run pytest tests/runtime/gfx/nvn/api/test_nvn_cmd_copies.py
 """
@@ -529,6 +531,74 @@ static void copy_check_test(void) {
            (unsigned long long)ncopies, nzombies);
 }
 
+static void def_offs_test(void) {
+    // Empty side-list: valid, count 0, no heap allocation
+    uint8_t *a = copy_at(0, 0x10000, 0x10100);
+    const uint32_t *offs = (const uint32_t *)0x1;
+    uint32_t n = 99;
+    int v0 = cmd_copy_def_list((uintptr_t)a, &offs, &n);
+    cmd_copy_set_def_offs(a, NULL, 0);
+    int v1 = cmd_copy_def_list((uintptr_t)a, &offs, &n);
+    printf("empty v0 %d v1 %d n %u ptr %d\n", v0, v1, n, offs == NULL);
+
+    // Non-empty side-list: clone duplicates def_offs cleanly, release frees outside copy_lock
+    uint8_t *b = copy_at(0, 0x20000, 0x20100);
+    uint32_t src_offs[3] = {8, 40, 88};
+    cmd_copy_set_def_offs(b, src_offs, 3);
+    int vb = cmd_copy_def_list((uintptr_t)b, &offs, &n);
+    printf("nonempty v %d n %u vals %u %u %u\n", vb, n, offs[0], offs[1], offs[2]);
+
+    uint64_t hb = (uintptr_t)b, out1 = 0, out2 = 0;
+    replayed_now = 0;
+    cmd_copies_claim_async(&hb, &out1, 1, 1);
+    cmd_copies_claim_async(&hb, &out2, 1, 2);   // queued -> clone
+    const uint32_t *coffs = NULL;
+    uint32_t cn = 0;
+    int vc = cmd_copy_def_list(out2, &coffs, &cn);
+    printf("clone diff %d v %d n %u vals %u %u %u distinct_buf %d\n",
+           out2 != hb, vc, cn, coffs[0], coffs[1], coffs[2], coffs != offs);
+
+    free_under_copy = 0;
+    block_lock_under_copy = 0;
+    check_no_block_lock_under_copy_lock = 1;
+    replayed_now = 2;
+    cmd_copies_release(0, 0x10000, 0x30000);   // frees a, b, and clone zombie + their def_offs
+    check_no_block_lock_under_copy_lock = 0;
+    printf("freed free_under %llu blk_under %llu ncopies %llu nzombies %u\n",
+           (unsigned long long)free_under_copy, (unsigned long long)block_lock_under_copy,
+           (unsigned long long)ncopies, nzombies);
+}
+
+static void hmap64_test(void) {
+    nvn_hmap64 m;
+    nvn_hm64_init(&m);
+    int ok = (nvn_hm64_get(&m, 42) == NULL && nvn_hm64_del(&m, 42) == NULL);
+    // Insert 200 entries (forces multiple grows past initial 64)
+    for (uint64_t i = 1; i <= 200; i++) {
+        uint64_t k = i * 0x100000001ull;
+        if (nvn_hm64_put(&m, k, (void *)(uintptr_t)(i + 1000)) != NULL) ok = 0;
+    }
+    // Overwrite one key and verify old value returned
+    void *old = nvn_hm64_put(&m, 7 * 0x100000001ull, (void *)(uintptr_t)9999);
+    if (old != (void *)(uintptr_t)1007 || nvn_hm64_get(&m, 7 * 0x100000001ull) != (void *)(uintptr_t)9999) ok = 0;
+    // Delete odd entries (exercises backward-shift on probe chains) and verify even entries remain
+    for (uint64_t i = 1; i <= 200; i += 2) {
+        uint64_t k = i * 0x100000001ull;
+        void *exp = (void *)(uintptr_t)(i == 7 ? 9999 : i + 1000);
+        if (nvn_hm64_del(&m, k) != exp) ok = 0;
+        if (nvn_hm64_get(&m, k) != NULL) ok = 0;
+    }
+    for (uint64_t i = 2; i <= 200; i += 2) {
+        uint64_t k = i * 0x100000001ull;
+        if (nvn_hm64_get(&m, k) != (void *)(uintptr_t)(i + 1000)) ok = 0;
+    }
+    uint32_t n_mid = m.n;
+    nvn_hm64_clear(&m, NULL);
+    if (m.n != 0 || nvn_hm64_get(&m, 2 * 0x100000001ull) != NULL) ok = 0;
+    free(m.slots);
+    printf("hmap64 ok %d mid %u end %u\n", ok, n_mid, m.n);
+}
+
 int main(int argc, char **argv) {
     if (argc > 2) knob_cache = atoi(argv[2]);
     if (argc > 3) knob_handover = atoi(argv[3]);
@@ -548,6 +618,8 @@ int main(int argc, char **argv) {
     else if (!strcmp(w, "zombies_keep")) zombies_keep();
     else if (!strcmp(w, "deferred")) deferred_test();
     else if (!strcmp(w, "copy_check")) copy_check_test();
+    else if (!strcmp(w, "def_offs")) def_offs_test();
+    else if (!strcmp(w, "hmap64")) hmap64_test();
     else records(w);
     return 0;
 }
@@ -792,7 +864,7 @@ def run(exe: Path, *args: str) -> list[str]:
 
 def run_env(exe: Path, overrides: dict[str, str] | None, *args: str) -> list[str]:
     env = os.environ.copy()
-    for k in ("MKW_COPY_KEEP", "MKW_COPY_CHECK", "MKW_COPY_CACHE", "MKW_REC_HANDOVER"):
+    for k in ("MKW_COPY_KEEP", "MKW_COPY_CHECK", "MKW_COPY_CACHE", "MKW_REC_HANDOVER", "MKW_CHECK_RECORDS"):
         env.pop(k, None)
     if overrides:
         env.update(overrides)
@@ -865,9 +937,26 @@ def test_a_copy_an_earlier_submit_reads_is_cloned(exe: Path) -> None:
 
 
 @pytest.mark.parametrize("bad", ["jump", "call", "odd", "unknown", "nobegin", "short", "tail"])
-def test_a_corrupt_recording_stops_at_its_copy(exe: Path, bad: str) -> None:
-    out = run(exe, bad)
+def test_a_corrupt_recording_stops_at_its_copy_when_check_records_on(exe: Path, bad: str) -> None:
+    out = run_env(exe, {"MKW_CHECK_RECORDS": "1"}, bad)
     assert len(out) == 1 and out[0].startswith("fatal: nvn: "), out
+
+
+def test_check_records_is_skipped_by_default(exe: Path) -> None:
+    assert run_env(exe, None, "jump") == ["ok 64 1"]
+
+
+def test_def_offs_attach_clone_and_deferred_free(exe: Path) -> None:
+    assert run_env(exe, None, "def_offs") == [
+        "empty v0 0 v1 1 n 0 ptr 1",
+        "nonempty v 1 n 3 vals 8 40 88",
+        "clone diff 1 v 1 n 3 vals 8 40 88 distinct_buf 1",
+        "freed free_under 0 blk_under 0 ncopies 0 nzombies 0",
+    ]
+
+
+def test_hmap64_insert_grow_delete_and_clear(exe: Path) -> None:
+    assert run_env(exe, None, "hmap64") == ["hmap64 ok 1 mid 100 end 0"]
 
 
 def test_a_good_recording_is_copied_whole(exe: Path) -> None:
