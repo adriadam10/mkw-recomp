@@ -3808,6 +3808,66 @@ _SOUNDS = {
 }
 T.update({ctx: dict(zip(_LANGS, texts, strict=True)) for ctx, texts in _SOUNDS.items()})
 
+# FSR 4 as a temporal upscaler (#1173, 09/12/2026); the file name stays as is in every language
+_FSR4_LIB = "amd_fidelityfx_upscaler_vk.so"
+_FSR4 = {
+    "UI_MENU_TQ_NATIVE_AA": ("AA أصلي", "AA nadiu", "Natives AA", "AA nativo", "AA nativo", "Jatorrizko AA",
+                             "AA natif", "AA nativo", "नेटिव AA", "AA native", "AA nativo", "ネイティブAA",
+                             "네이티브 AA", "Native AA", "Natywne AA", "AA nativo", "AA nativo", "Нативное сглаживание",
+                             "AA แบบเนทีฟ", "Yerel AA", "Нативне згладжування", "AA gốc", "原生抗锯齿", "原生抗鋸齒"),
+    "UI_MENU_FSR4_LINUX_LIBRARY": (
+        f"لا تنشر AMD نسخة FSR 4 لنظام Linux. ضع نسخة Vulkan من مكتبتها باسم {_FSR4_LIB} في مجلد اللعبة لتُستخدم "
+        "من التشغيل التالي؛ وحتى ذلك الحين يعمل FSR 3.1 مكانها.",
+        f"AMD no publica FSR 4 per a Linux. Una versió Vulkan de la seva biblioteca anomenada {_FSR4_LIB} va a la "
+        "carpeta del joc i s'usa des del proper inici; fins llavors FSR 3.1 funciona en el seu lloc.",
+        f"AMD veröffentlicht kein FSR 4 für Linux. Ein Vulkan-Build seiner Bibliothek namens {_FSR4_LIB} kommt in "
+        "den Spielordner und wird ab dem nächsten Start verwendet; bis dahin läuft FSR 3.1 an seiner Stelle.",
+        f"AMD no publica FSR 4 para Linux. Una versión Vulkan de su biblioteca llamada {_FSR4_LIB} va en la carpeta "
+        "del juego y se usa desde el próximo inicio; hasta entonces, FSR 3.1 funciona en su lugar.",
+        f"AMD no publica FSR 4 para Linux. Una versión Vulkan de su biblioteca llamada {_FSR4_LIB} va en la carpeta "
+        "del juego y se usa desde el próximo inicio; hasta entonces, FSR 3.1 funciona en su lugar.",
+        f"AMDk ez du FSR 4 argitaratzen Linuxerako. Bere liburutegiaren Vulkan bertsio bat, {_FSR4_LIB} izenekoa, "
+        "jokoaren karpetan jartzen da eta hurrengo abiaraztetik erabiltzen da; bitartean FSR 3.1 dabil haren ordez.",
+        f"AMD ne publie pas FSR 4 pour Linux. Une version Vulkan de sa bibliothèque nommée {_FSR4_LIB} se place dans "
+        "le dossier du jeu et sert dès le prochain démarrage ; d'ici là, FSR 3.1 tourne à sa place.",
+        f"AMD non publica FSR 4 para Linux. Unha versión Vulkan da súa biblioteca chamada {_FSR4_LIB} vai no cartafol "
+        "do xogo e úsase desde o seguinte inicio; ata entón, FSR 3.1 funciona no seu lugar.",
+        f"AMD Linux के लिए FSR 4 जारी नहीं करता। उसकी लाइब्रेरी का Vulkan बिल्ड {_FSR4_LIB} नाम से गेम फ़ोल्डर में "
+        "रखें, वह अगली शुरुआत से उपयोग होगा; तब तक उसकी जगह FSR 3.1 चलता है।",
+        f"AMD tidak merilis FSR 4 untuk Linux. Build Vulkan dari pustakanya bernama {_FSR4_LIB} ditaruh di folder "
+        "game dan dipakai sejak mulai berikutnya; sampai itu, FSR 3.1 berjalan sebagai gantinya.",
+        f"AMD non pubblica FSR 4 per Linux. Una build Vulkan della sua libreria chiamata {_FSR4_LIB} va nella "
+        "cartella del gioco e si usa dal prossimo avvio; fino ad allora al suo posto funziona FSR 3.1.",
+        f"AMDはLinux向けのFSR 4を公開していません。{_FSR4_LIB} という名前のVulkan版ライブラリをゲームフォルダに"
+        "置くと次回の起動から使われます。それまではFSR 3.1が代わりに動作します。",
+        f"AMD는 Linux용 FSR 4를 배포하지 않습니다. {_FSR4_LIB} 이름의 Vulkan 빌드 라이브러리를 게임 폴더에 넣으면 "
+        "다음 실행부터 사용됩니다. 그 전까지는 FSR 3.1이 대신 동작합니다.",
+        f"AMD publiceert geen FSR 4 voor Linux. Een Vulkan-build van de bibliotheek met de naam {_FSR4_LIB} hoort in "
+        "de spelmap en wordt vanaf de volgende start gebruikt; tot dan draait FSR 3.1 in de plaats.",
+        f"AMD nie publikuje FSR 4 dla Linuksa. Kompilacja Vulkan jego biblioteki o nazwie {_FSR4_LIB} trafia do "
+        "folderu gry i działa od następnego uruchomienia; do tego czasu zamiast niej działa FSR 3.1.",
+        f"A AMD não publica o FSR 4 para Linux. Uma versão Vulkan da sua biblioteca chamada {_FSR4_LIB} vai na pasta "
+        "do jogo e é usada a partir do próximo arranque; até lá, o FSR 3.1 funciona no seu lugar.",
+        f"A AMD não publica o FSR 4 para Linux. Uma versão Vulkan da biblioteca chamada {_FSR4_LIB} vai na pasta do "
+        "jogo e é usada a partir da próxima inicialização; até lá, o FSR 3.1 roda no lugar dele.",
+        f"AMD не выпускает FSR 4 для Linux. Сборка её библиотеки для Vulkan с именем {_FSR4_LIB} кладётся в папку "
+        "игры и используется со следующего запуска; до тех пор вместо неё работает FSR 3.1.",
+        f"AMD ไม่ได้เผยแพร่ FSR 4 สำหรับ Linux ให้วางไลบรารีบิลด์ Vulkan ชื่อ {_FSR4_LIB} ไว้ในโฟลเดอร์เกม "
+        "แล้วจะใช้ตั้งแต่การเปิดครั้งถัดไป ระหว่างนี้ FSR 3.1 จะทำงานแทน",
+        f"AMD, Linux için FSR 4 yayımlamıyor. Kütüphanesinin {_FSR4_LIB} adlı Vulkan derlemesi oyun klasörüne konur "
+        "ve sonraki açılıştan itibaren kullanılır; o zamana kadar yerine FSR 3.1 çalışır.",
+        f"AMD не випускає FSR 4 для Linux. Збірка її бібліотеки для Vulkan з назвою {_FSR4_LIB} кладеться в теку гри "
+        "й використовується з наступного запуску; доти замість неї працює FSR 3.1.",
+        f"AMD không phát hành FSR 4 cho Linux. Bản dựng Vulkan của thư viện tên {_FSR4_LIB} đặt vào thư mục game và "
+        "được dùng từ lần khởi động sau; trước đó FSR 3.1 chạy thay thế.",
+        f"AMD 未发布 Linux 版 FSR 4。将其库的 Vulkan 版本（文件名 {_FSR4_LIB}）放入游戏文件夹，下次启动时生效；"
+        "在此之前由 FSR 3.1 代替运行。",
+        f"AMD 未發布 Linux 版 FSR 4。將其函式庫的 Vulkan 版本（檔名 {_FSR4_LIB}）放入遊戲資料夾，下次啟動時生效；"
+        "在此之前由 FSR 3.1 代替執行。",
+    ),
+}
+T.update({ctx: dict(zip(_LANGS, texts, strict=True)) for ctx, texts in _FSR4.items()})
+
 
 def main():
     # catalog.py's own reader and writer: a long English id is wrapped over several lines in the .po, which a

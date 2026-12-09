@@ -636,10 +636,17 @@ msgctxt "UI_MENU_LIB_READY"
 msgid "%s downloaded: it works after a restart."
 msgstr ""
 
+msgctxt "UI_MENU_FSR4_LINUX_LIBRARY"
+msgid ""
+"AMD publishes no FSR 4 for Linux. A Vulkan build of its library named amd_fidelityfx_upscaler_vk.so goes "
+"in the game folder and is used from the next start; until then FSR 3.1 runs in its place."
+msgstr ""
+
 msgctxt "UI_MENU_TEMPORAL_DESC"
 msgid ""
-"Renders the race at a lower resolution and rebuilds it from several frames: NVIDIA DLSS (RTX GPUs) or "
-"AMD FSR 3.1 (any GPU). Sharper and steadier edges than the game's own scaling; the HUD stays sharp."
+"Renders the race at a lower resolution and rebuilds it from several frames: NVIDIA DLSS (RTX GPUs), "
+"AMD FSR 3.1 (any GPU) or AMD FSR 4 (the Radeon GPUs its library supports). Sharper and steadier edges "
+"than the game's own scaling; the HUD stays sharp."
 msgstr ""
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY"
@@ -648,7 +655,7 @@ msgstr ""
 
 msgctxt "UI_MENU_TEMPORAL_QUALITY_DESC"
 msgid ""
-"The share of the screen's resolution the race renders at: Native (DLAA) 100 %, Quality 67 %, Balanced "
+"The share of the screen's resolution the race renders at: Native 100 %, Quality 67 %, Balanced "
 "58 %, Performance 50 %, Ultra performance 33 %. Applies at the next start."
 msgstr ""
 
@@ -670,6 +677,10 @@ msgstr ""
 
 msgctxt "UI_MENU_TQ_ULTRA"
 msgid "Ultra performance"
+msgstr ""
+
+msgctxt "UI_MENU_TQ_NATIVE_AA"
+msgid "Native AA"
 msgstr ""
 
 msgctxt "UI_MENU_DLSS_PRESET"

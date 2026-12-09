@@ -10,4 +10,4 @@ The project's own documents: where it comes from, how fast it runs, what is next
 | [performance.tsv](performance.tsv) | One row per measured run (version, machine, resolution, race speed, frame times, source report), made from the report's `mkw.log` by `tools/docs/perf_runs.py add N` |
 | [roadmap.md](roadmap.md), [roadmap.toml](roadmap.toml) | The open work in order of priority; the page is generated from the TOML (`tools/docs/roadmap.py`) |
 | `release-template.md` | What every release's notes repeat (install, updating, known issues, reporting); `tools/build/notes.py` fills it with the version's section of `CHANGELOG.md` |
-| [upscaling.md](upscaling.md) | DLSS, FSR 3.1, DLSS Frame Generation, FSR 3.1 frame generation and NVIDIA Reflex: settings and how they hook into the game |
+| [upscaling.md](upscaling.md) | DLSS, FSR 3.1, FSR 4, DLSS Frame Generation, FSR 3.1 frame generation and NVIDIA Reflex: settings and how they hook into the game |

@@ -365,12 +365,26 @@ typedef struct {
     VkPhysicalDevicePresentIdFeaturesKHR presentid;
     VkPhysicalDeviceOpticalFlowFeaturesNV oflow;
     VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR compute_derivatives;
+    VkPhysicalDeviceDescriptorBufferFeaturesEXT descriptor_buffer;   // FSR 4's Linux library (fsr4_device_exts)
     VkPhysicalDeviceComputeOccupancyPriorityFeaturesNV occ;
     VkPhysicalDevicePresentWaitFeaturesKHR pwait;
     VkPhysicalDeviceMemoryPriorityFeaturesEXT prio;
     VkPhysicalDevicePageableDeviceLocalMemoryFeaturesEXT pageable;
     VkPhysicalDeviceMaintenance6FeaturesKHR m6;
 } FeatureChain;
+
+// FSR 4's Linux library (vk_tmp_ffx.cpp; fsr4-vk is one) records with descriptor buffers, and its "Auto" and "INT8"
+// entries use linear compute derivatives. Both only when fsr4 is asked for at the start and the library is found
+// (wants: vk_tmp_fsr4_wants_device_exts, one rule for both) and the GPU has them: every other device keeps main's
+// extensions, and fsr4 chosen later applies at the next start. This widens the older rule of the derivatives,
+// "source-provider experiments only" (ffx_library: MKW_FFX_LIBRARY or MKW_FFX_FG_LIBRARY), for that one case;
+// MKW_FFX_COMPUTE_DERIV=0 (deriv_off) keeps them off for both. Returns whether FSR 4's rule held.
+static int fsr4_device_exts(int wants, int ffx_library, int has_descriptor_buffer_ext, int has_derivatives_ext,
+                            int deriv_off, int *descriptor_buffer, int *derivatives) {
+    *descriptor_buffer = wants && has_descriptor_buffer_ext;
+    *derivatives = (wants || ffx_library) && has_derivatives_ext && !deriv_off;
+    return wants != 0;
+}
 
 static int create_device(void) {
     uint32_t ne = 0;
@@ -405,14 +419,23 @@ static int create_device(void) {
     }
     // Recent DXC gives the SDK's SPD QuadReadAcross operations explicit linear compute-quad semantics. Keep the
     // optional capability confined to source-provider experiments; ordinary shipped provider/device defaults stay.
+    // FSR 4 on Linux asked for at the start is the one other case (fsr4_device_exts).
     const char *ffx_library = cfg_get("MKW_FFX_FG_LIBRARY");
     if (!ffx_library || !*ffx_library) ffx_library = cfg_get("MKW_FFX_LIBRARY");
     const char *compute_derivatives = cfg_get("MKW_FFX_COMPUTE_DERIV");
-    if (ffx_library && *ffx_library && !(compute_derivatives && !strcmp(compute_derivatives,"0")) &&
-        has_ext(ep, ne, VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME)) {
-        has_compute_derivatives = 1;
+    int fsr4_db = 0;
+    const int fsr4_start = fsr4_device_exts(
+        vk_tmp_fsr4_wants_device_exts(), ffx_library && *ffx_library,
+        has_ext(ep, ne, VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME),
+        has_ext(ep, ne, VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME),
+        compute_derivatives && !strcmp(compute_derivatives, "0"), &fsr4_db, &has_compute_derivatives);
+    if (has_compute_derivatives) {
         ext[n_ext++] = VK_KHR_COMPUTE_SHADER_DERIVATIVES_EXTENSION_NAME;
         CHAIN(compute_derivatives, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COMPUTE_SHADER_DERIVATIVES_FEATURES_KHR);
+    }
+    if (fsr4_db) {
+        ext[n_ext++] = VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME;
+        CHAIN(descriptor_buffer, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_BUFFER_FEATURES_EXT);
     }
     OPTIONAL_EXT(has_custom_border_color, VK_EXT_CUSTOM_BORDER_COLOR_EXTENSION_NAME, cbc, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CUSTOM_BORDER_COLOR_FEATURES_EXT);
     OPTIONAL_EXT(has_eds, VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME, eds, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT);
@@ -567,6 +590,17 @@ static int create_device(void) {
                has_compute_derivatives, c->compute_derivatives.computeDerivativeGroupLinear,
                c->compute_derivatives.computeDerivativeGroupQuads);
     vk_caps_features(&c->f2.features);
+    // FSR 4's descriptor buffers: descriptorBuffer only, which needs bufferDeviceAddress (buffers are found by their
+    // address). Capture-replay is for capture tools; the image-layout-ignored and push-descriptor members are left
+    // off: fsr4-vk 4.1.1 and 4.1.2 upscale without them (--probe-fsr4 on RADV, RX 7900 XTX, 08/12/2026).
+    if (fsr4_db) {
+        c->descriptor_buffer.descriptorBufferCaptureReplay = VK_FALSE;
+        c->descriptor_buffer.descriptorBufferImageLayoutIgnored = VK_FALSE;
+        c->descriptor_buffer.descriptorBufferPushDescriptors = VK_FALSE;
+        if (!c->f12.bufferDeviceAddress) c->descriptor_buffer.descriptorBuffer = VK_FALSE;
+    }
+    const int fsr4_db_on = fsr4_db && c->descriptor_buffer.descriptorBuffer;
+    const int fsr4_linear = has_compute_derivatives && c->compute_derivatives.computeDerivativeGroupLinear;
     if (gpl_link) {
         VkPhysicalDeviceGraphicsPipelineLibraryPropertiesEXT gp = {
             .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_PROPERTIES_EXT};
@@ -708,6 +742,11 @@ static int create_device(void) {
     VkResult r = vkCreateDevice(g_vk.phys, &di, NULL, &g_vk.device);
     free(c);
     if (r != VK_SUCCESS) { rt_log("vk: vkCreateDevice failed (%d)", (int)r); return 0; }
+    if (fsr4_start) {
+        vk_tmp_fsr4_device_caps(fsr4_db_on, fsr4_linear);
+        rt_log("vk: FSR 4 asked for at the start, its library found: descriptor buffers %s, linear compute derivatives "
+               "%s", fsr4_db_on ? "on" : "off (the GPU lacks them)", fsr4_linear ? "on" : "off");
+    }
     if (g_vk.has_pageable)
         g_vk.set_memory_priority =
             (PFN_vkSetDeviceMemoryPriorityEXT)vkGetDeviceProcAddr(g_vk.device, "vkSetDeviceMemoryPriorityEXT");

@@ -47,14 +47,16 @@ typedef enum {
     UI_MENU_FG_ENGINE, UI_MENU_FG_ENGINE_DESC,   // values: the port's own, DLSS Frame Generation, FSR 3.1
     UI_MENU_REFLEX, UI_MENU_REFLEX_DESC,         // values: off, on, on + boost
     UI_MENU_REFLEX_BOOST,
-    UI_MENU_TEMPORAL, UI_MENU_TEMPORAL_DESC,     // values: off (the game's own), DLSS, FSR 3.1
+    UI_MENU_TEMPORAL, UI_MENU_TEMPORAL_DESC,     // values: off (the game's own), DLSS, FSR 3.1, FSR 4
     UI_MENU_NOT_AVAILABLE,                       // note under the upscaler, frame generation engine and Reflex rows
     UI_MENU_VRAM_FULL,                           // note under the internal resolution: the GPU's memory is full
     UI_MENU_LIB_FETCHING,                        // the same rows while their library downloads: %s name, %d percent
     UI_MENU_LIB_FAILED,                          // the download failed: %s name, %s libs.py's message
     UI_MENU_LIB_READY,                           // downloaded by this run: %s name
+    UI_MENU_FSR4_LINUX_LIBRARY,                  // note under the upscaler, Linux: FSR 4 picked, its library not found
     UI_MENU_TEMPORAL_QUALITY, UI_MENU_TEMPORAL_QUALITY_DESC,
     UI_MENU_TQ_NATIVE, UI_MENU_TQ_QUALITY, UI_MENU_TQ_BALANCED, UI_MENU_TQ_PERFORMANCE, UI_MENU_TQ_ULTRA,
+    UI_MENU_TQ_NATIVE_AA,                        // the 100 % entry with FSR 3.1 or FSR 4 picked: AMD's name for it
     UI_MENU_DLSS_PRESET, UI_MENU_DLSS_PRESET_DESC, UI_MENU_DLSS_PRESET_DEFAULT,
     UI_MENU_CAS, UI_MENU_CAS_DESC,               // values: off, on
     UI_MENU_CAS_SHARPNESS, UI_MENU_CAS_SHARPNESS_DESC,

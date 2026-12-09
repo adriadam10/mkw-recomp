@@ -94,6 +94,8 @@ int vk_fg_uneven(void);
 // restart, 2 not available on this PC (gfx/vk/exec/vk_temporal.c, gfx/vk/device/vk_reflex_frame.c)
 int vk_tmp_menu_state(const char *key);
 int vk_rfx_menu_state(void);
+// (gfx/vk/exec/vk_tmp_ffx.cpp) Linux: FSR 4's library found (its path in out, 1), the note under the upscaler row
+int vk_tmp_fsr4_library_path(char *out, size_t cap);
 // (gfx/vk/mem/vk_headroom.c) a discrete GPU's VRAM at or past the driver's live budget: the note under the resolution
 int vk_vram_full(void);
 

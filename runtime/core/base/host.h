@@ -467,6 +467,7 @@ int probe_texpre(void);                                    // texpre_probe.c: GP
 int probe_framegen(void);                                  // fg_probe.c: frame generation on two pictures
 int probe_oflow(void);                                     // oflow_probe.c: hardware flow with a known translation
 int probe_fsr_fg(void);                                    // fsr_fg_probe.c: analytical geometry/shading motion
+int probe_fsr4(void);                                      // fsr4_probe.c: FSR 4 upscaling on synthetic frames
 int probe_gpu_clocks(void);                                // clk_probe.c: the GPU clock after idle gaps (MKW_GPU_CLOCKS)
 
 int vk_texpre_encode(void);                                  // vk_texpre.c: --texpre (BC7 of the recorded ASTC textures)
