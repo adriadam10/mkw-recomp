@@ -37,7 +37,7 @@ HARNESS = r"""
 static int ab;
 typedef struct { int d0; uint64_t ns; double pred0; } Chunk;
 static struct {
-    int cost, cost_now, cost_slot, threads, nch, plan_draws, head_at, chunk_draws, inpass_one;
+    int cost, cost_auto, cost_now, cost_slot, threads, nch, plan_draws, head_at, chunk_draws, inpass_one;
     double cost_run, cost_cap;
     float cost_mean;
     uint64_t n_costsub, n_costcut, n_costidle, subs;
