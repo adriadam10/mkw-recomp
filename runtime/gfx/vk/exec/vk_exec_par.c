@@ -567,14 +567,15 @@ static void cost_begin(int draws, int from) {
         if (b - b0 >= wb) win -= cost_bucket(b - wb, from, draws);
         if (win > top) top = win;
     }
-    // Target cap: for split-screen submissions (>= 2200 draws), a single heavy G-buffer chunk (~3.5-4.5 ms) started
-    // halfway through the walk delays both GPU submission (ordered sends) and job completion past every later chunk.
-    // Using 1.6x (threads + 1) with a 1.8 ms floor splits only those few multi-millisecond chunks while keeping the
-    // classic total / (threads + 1) cap for 1P (< 2200 draws).
+    // Target cap: for split-screen submissions (>= 2200 draws), heavy tail chunks (~2.5-3.3 ms) started late in the
+    // walk delay job completion past every other worker. Using 2.6x (threads + 1) with a 1.2 ms floor splits those
+    // multi-millisecond tail chunks in parallel (paired A/B p7-ab-costcap, Ryzen 5 5600 6C/12T 2P 1080p: replay
+    // -1.29 ms, frame -0.77 ms mean / -0.99 ms median, speed +0.030x, gpu +0.07 ms) while keeping the classic
+    // total / (threads + 1) cap for 1P (< 2200 draws).
     double cap = total / (P.threads + 1);
     if (draws >= 2200) {
-        cap = total / ((P.threads + 1) * 1.6);
-        if (cap < 1.8e6) cap = 1.8e6;
+        cap = total / ((P.threads + 1) * 2.6);
+        if (cap < 1.2e6) cap = 1.2e6;
     }
     P.cost_cap = cap;
     if (top < P.cost_cap) {
