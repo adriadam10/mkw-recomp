@@ -19,6 +19,7 @@ Usage: uv run pytest tests/runtime/ui/menu/test_settings_tabs.py
 from __future__ import annotations
 
 from pathlib import Path
+import sys
 
 import pytest
 
@@ -158,7 +159,10 @@ static LibsState libs_state(void) { return libs; }
 static const char *temporal = "fsr4";
 static const char *cfg_value(const char *k) { return !strcmp(k, "MKW_TEMPORAL") ? temporal : ""; }
 static int vk_tmp_menu_state(const char *k) { (void)k; return 0; }
-static int vk_tmp_fsr4_library_path(char *out, size_t cap) { (void)out, (void)cap; return 0; }
+static int lookups, library_there;
+static unsigned version = 7;
+static unsigned cfg_version(void) { return version; }
+static int vk_tmp_fsr4_library_path(char *out, size_t cap) { (void)out, (void)cap; lookups++; return library_there; }
 static void libs_sync(void) { printf("libs synced\n"); }
 
 #include "pieces.inc"
@@ -166,6 +170,20 @@ static void libs_sync(void) { printf("libs synced\n"); }
 int main(int argc, char **argv) {
     (void)argc;
     if (!strcmp(argv[1], "row")) row_temporal();
+    if (!strcmp(argv[1], "frames")) {   // the open menu's frames, a setting changed, the library put in place
+        for (int i = 0; i < 3; i++) row_temporal();
+        printf("lookups %d\n", lookups);
+        library_there = 1;   // not seen until a setting changes
+        row_temporal();
+        printf("lookups %d\n", lookups);
+        version++;
+        for (int i = 0; i < 3; i++) row_temporal();
+        printf("lookups %d\n", lookups);
+        temporal = "fsr3";   // another engine: its library is not looked for
+        version++;
+        row_temporal();
+        printf("lookups %d\n", lookups);
+    }
     if (!strcmp(argv[1], "want")) {   // want NV TEMPORAL FG ENGINE RENHDRUM WINDOWS
         char want[64] = "";
         libs_wanted(want, sizeof want, argv[2][0] == '1', argv[3], argv[4][0] == '1', argv[5], argv[6][0] == '1',
@@ -186,7 +204,8 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def upscaler_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     names = ("static void engine_note(", "static void libs_wanted(", "static void libs_note(")
-    names += ("static void temporal_note(", "static void row_temporal(", "static UiTextId native_quality_label(")
+    names += ("static void temporal_note(", "static bool fsr4_library_missing(", "static void row_temporal(")
+    names += ("static UiTextId native_quality_label(",)
     cuts = {"pieces.inc": "".join(srccut.function(SOURCE, n) for n in names)}
     flags = ("-x", "c++", "-std=c++17", "-Wall", "-Werror", "-Wno-format-security", "-Wno-unused-function")
     return srccut.build(tmp_path_factory.mktemp("settings_upscaler"), UPSCALER, cuts, flags=flags)
@@ -237,6 +256,17 @@ def test_the_libraries_the_picks_ask_for(upscaler_exe: Path, args: tuple[str, ..
 )
 def test_the_note_under_the_upscaler_row(upscaler_exe: Path, args: tuple[str, ...], said: list[str]) -> None:
     assert lines(upscaler_exe, "note", *args) == said
+
+
+# The row is laid out on every frame of the open menu: the library is looked for once per change of the settings, not
+# per frame (one or two access() calls each, review of #1173), and the note follows what the last lookup found.
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has FSR 4 in AMD's library: no file is looked for")
+def test_the_library_is_looked_for_once_per_change_of_the_settings(upscaler_exe: Path) -> None:
+    out = lines(upscaler_exe, "frames")
+    assert [x for x in out if x.startswith("lookups")] == ["lookups 1", "lookups 1", "lookups 2", "lookups 2"]
+    notes = [x for x in out if x.startswith("note")]
+    assert notes[:4] == ["note UI_MENU_FSR4_LINUX_LIBRARY warn"] * 4  # still the missing library's note
+    assert "note UI_MENU_FSR4_LINUX_LIBRARY warn" not in notes[4:]
 
 
 # The quality row's 100 % entry carries the name its engine's maker gives the mode: NVIDIA's DLAA, AMD's Native AA.

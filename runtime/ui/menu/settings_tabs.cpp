@@ -429,6 +429,23 @@ static void temporal_note(const char *t, const char *const names[4], int state, 
 }
 
 // DLSS, FSR 3.1 or FSR 4 in the place of the game's upscale (gfx/vk/exec/vk_temporal.c), live
+#ifndef _WIN32
+// Whether fsr4's library is nowhere it is looked for (Linux), looked up again only when a setting changes: the row
+// asked on every frame of the open menu, one or two access() calls each (review of #1173). Picking fsr4 or setting
+// MKW_FSR4_LIBRARY moves cfg_version; a file put in place with the menu open shows at the next change of any row.
+static bool fsr4_library_missing(void) {
+    static unsigned seen;
+    static bool looked, missing;
+    unsigned v = cfg_version();
+    if (!looked || v != seen) {
+        char path[4096];
+        missing = !vk_tmp_fsr4_library_path(path, sizeof path);
+        looked = true, seen = v;
+    }
+    return missing;
+}
+#endif
+
 static void row_temporal(void) {
     static const char *const vals[] = {"off", "dlss", "fsr3", "fsr4"};
     const char *names[4] = {menu_text(UI_MENU_PERF_OFF), "NVIDIA DLSS", "AMD FSR 3.1", "AMD FSR 4"};
@@ -437,8 +454,7 @@ static void row_temporal(void) {
     const char *t = cfg_value("MKW_TEMPORAL");
     bool no_library = false;   // Windows: FSR 4 is in AMD's own library, fetched with FSR 3.1's files
 #ifndef _WIN32
-    char path[4096];
-    no_library = !strcmp(t, "fsr4") && !vk_tmp_fsr4_library_path(path, sizeof path);
+    no_library = !strcmp(t, "fsr4") && fsr4_library_missing();
 #endif
     temporal_note(t, names, vk_tmp_menu_state("MKW_TEMPORAL"), no_library);
 }
