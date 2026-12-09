@@ -103,7 +103,8 @@ typedef p_signal_event p_wait_event;                                            
 typedef struct { uint64_t id; } p_queue;
 void nvn_event_cpu_signal(volatile uint32_t *val);   // nvnEventSignal: nvn_qorder.c reads the event's memory again
 // nvn_qorder.c, under the front end's submit lock after nvn_submit_prepare_async: 0, the submission goes to the back
-// end as it is; 1, it waits for another queue's work and is held (*fe: nvn_qorder_attach it to the back end's slot).
+// end as it is; 1, it is part of a held episode (*fe non-NULL: nvn_qorder_attach it to the back end's slot; NULL: this
+// submit closed the episode, so submit an empty fence directly).
 int nvn_qorder_submit(const void *queue, const uint64_t *handles, int n, void **fe);
 void nvn_qorder_attach(void *fe, void *slot);
 void nvn_qorder_views(int views);   // replay: shadow-map runs, MKW_QUEUE_WAITS=auto
