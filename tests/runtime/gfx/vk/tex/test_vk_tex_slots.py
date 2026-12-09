@@ -217,6 +217,7 @@ static uint64_t *tex_reg_ns = NULL;
 static int n_shared_lock, n_excl_lock, n_slots_unlock, n_slots_relock, n_slots_sh_lock, n_fresh;
 static int n_stripe_sh, n_stripe_ex;
 static uint64_t n_checks;
+static uint32_t fresh_since;
 static int snap_changed = 1;
 static int rereg_on_fresh;
 static Tex e_main, e_other;
@@ -269,7 +270,7 @@ static void lock_slots(void) { n_slots_relock++; }
 static void lock_slots_shared(void) { n_slots_sh_lock++; }
 static void unlock_slots_shared(void) {}
 static void make_fresh_snap(Tex *e) {
-    (void)e;
+    fresh_since = e->wgen;
     n_fresh++;
     if (rereg_on_fresh) {
         tslots[0].ce = NULL;
@@ -313,14 +314,16 @@ int main(void) {
         tslots[0].cepoch != 7 || schk[0] != ((7ull << 32) | 9u))
         return 30;
 
-    // 3b. Mirrored non-GPU-owned with dirty snapshot drops slots_lock during make_fresh_snap and handles re-registration
-    e_main = (Tex){.pub = {.mirrored = 1, .gpu_owned = 0, .addr = 0x1000}, .t = {.L = {.size = 4096}}, .uploaded = 1, .checked = 5};
+    // 3b. A dirty probe must leave the upload's watermark intact: make_fresh_snap queries it again before uploading.
+    // Advancing it here would make that second query clean and leave newly written glyphs out of the font atlas.
+    e_main = (Tex){.pub = {.mirrored = 1, .gpu_owned = 0, .addr = 0x1000}, .t = {.L = {.size = 4096}}, .uploaded = 1, .checked = 5, .wgen = 10};
     submit_epoch = 8;
     tslots[0].ce = &e_main, tslots[0].cgen = 9, tslots[0].cepoch = 7, tslots[0].cview.tag = 88, tslots[0].chas_view = 1;
     schk[0] = (7ull << 32) | 9u;
     snap_changed = 1, rereg_on_fresh = 1;
     n_slots_unlock = n_slots_relock = n_fresh = 0;
     img = vk_texture_by_id_locked(0, &v, &hv);
+    if (fresh_since != 10) return 13;
     if (img != &e_main.pub || v.tag != 88 || hv != 1 || n_fresh != 1 || n_slots_unlock != 1 || n_slots_relock != 1 ||
         tslots[0].ce != NULL || tslots[0].cepoch != 0 || schk[0] != 0)
         return 3;

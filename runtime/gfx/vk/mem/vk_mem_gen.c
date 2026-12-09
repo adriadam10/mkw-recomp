@@ -365,8 +365,11 @@ void vk_mem_changed_snap_batch(const uint64_t *addrs, const uint64_t *sizes, con
                                int n, uint32_t *now_out, int8_t *ch_out) {
     if (n <= 0) return;
     if (!epoch) {
-        uint32_t now = 0;
-        for (int i = 0; i < n; i++) ch_out[i] = (int8_t)vk_mem_changed(addrs[i], sizes[i], sinces[i], &now);
+        uint32_t now = 0, checked_at;
+        for (int i = 0; i < n; i++) {
+            ch_out[i] = (int8_t)vk_mem_changed(addrs[i], sizes[i], sinces[i], &checked_at);
+            if (!i) now = checked_at;
+        }
         *now_out = now;
         return;
     }
@@ -400,6 +403,9 @@ void vk_mem_changed_snap_batch(const uint64_t *addrs, const uint64_t *sizes, con
         checks++;
         if (untracked) untracked_n++;
     }
+    // A common watermark must precede every check. Upgrading the lock or a fallback can observe newer stamps
+    // without rechecking earlier clean ranges; publishing that newer generation would hide their writes forever.
+    // Retaining this lower bound may repeat a check next epoch, but adds no rescans or locks to precheck.
     uint32_t now = gen_now;
     plat_mutex_unlock_shared(&gen_lock);
     if (need_excl) {
@@ -425,14 +431,14 @@ void vk_mem_changed_snap_batch(const uint64_t *addrs, const uint64_t *sizes, con
             checks++;
             if (untracked) untracked_n++;
         }
-        now = gen_now;
         plat_mutex_unlock(&gen_lock);
     }
     if (checks) __atomic_add_fetch(&n_snap_checks, checks, __ATOMIC_RELAXED);
     if (untracked_n) __atomic_add_fetch(&n_snap_untracked, untracked_n, __ATOMIC_RELAXED);
     if (need_fallback) {
+        uint32_t checked_at;
         for (int i = 0; i < n; i++)
-            if (ch_out[i] == -3) ch_out[i] = (int8_t)vk_mem_changed(addrs[i], sizes[i], sinces[i], &now);
+            if (ch_out[i] == -3) ch_out[i] = (int8_t)vk_mem_changed(addrs[i], sizes[i], sinces[i], &checked_at);
     }
     *now_out = now;
 }

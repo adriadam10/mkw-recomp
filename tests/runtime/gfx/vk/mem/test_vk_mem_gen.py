@@ -37,6 +37,8 @@ uint64_t n_snap_checks, n_snap_calls, n_snap_untracked;
 static int is_frozen = 1;
 static int sh_locks, sh_unlocks, ex_locks, ex_unlocks, ww_calls, snap_reg_calls;
 static uint64_t ww_ret;
+static int inject_on_ex, inject_on_shared;
+static void inject_write(void) { reg_max[1] = page_gen[0] = ++gen_now; }
 
 static uint64_t snap_regions(uint64_t r0, uint64_t r1, uint32_t epoch) {
     snap_reg_calls++;
@@ -45,8 +47,11 @@ static uint64_t snap_regions(uint64_t r0, uint64_t r1, uint32_t epoch) {
     return 1;
 }
 
-static void gen_lock_s(void) { sh_locks++; }
-static void gen_lock_x(void) { ex_locks++; }
+static void gen_lock_s(void) {
+    sh_locks++;
+    if (inject_on_shared && sh_locks == 2) inject_write();
+}
+static void gen_lock_x(void) { ex_locks++; if (inject_on_ex) { inject_on_ex = 0; inject_write(); } }
 static void plat_mutex_unlock_shared(PlatMutex *m) { (void)m; sh_unlocks++; }
 static void plat_mutex_unlock(PlatMutex *m) { (void)m; ex_unlocks++; }
 static int mem_frozen(uint64_t a) { (void)a; return is_frozen; }
@@ -107,6 +112,27 @@ int main(int argc, char **argv) {
         int8_t ch[2] = {9, 9};
         vk_mem_changed_snap_batch(addrs, sizes, sinces, 7, 2, &now, ch);
         printf("%d %d %u %d %d %d\n", ch[0], ch[1], now, sh_locks, ex_locks, snap_reg_calls);
+    } else if (!strcmp(argv[1], "batch_upgrade_write") || !strcmp(argv[1], "batch_no_epoch_write") ||
+               !strcmp(argv[1], "batch_fallback_write")) {
+        // The first texture is clean. A stamp arrives while checking a later texture;
+        // the common watermark must not acknowledge that unobserved write.
+        int no_epoch = !strcmp(argv[1], "batch_no_epoch_write");
+        int fallback = !strcmp(argv[1], "batch_fallback_write");
+        snap_at[1] = 7;
+        reg_max[1] = page_gen[0] = 4;
+        uint64_t addrs[2] = {1ull << 21, (2ull << 21) + 4096};
+        if (fallback) addrs[1] = (SNAP_REGIONS * (1ull << 21)) + 4096;
+        uint64_t sizes[2] = {4096, 4096};
+        uint32_t sinces[2] = {5, 5};
+        int8_t ch[2] = {9, 9};
+        inject_on_ex = !no_epoch && !fallback;
+        inject_on_shared = no_epoch || fallback;
+        vk_mem_changed_snap_batch(addrs, sizes, sinces, no_epoch ? 0 : 7, 2, &now, ch);
+        int conservative = now < page_gen[0];
+        sinces[0] = now;
+        inject_on_shared = 0;
+        vk_mem_changed_snap_batch(addrs, sizes, sinces, 8, 1, &now, ch);
+        printf("%d %d\n", conservative, ch[0]);
     }
     return 0;
 }
@@ -129,7 +155,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("frozen_dirty", "1 10 10 1 1 0 0 0"),  # still detects previously stamped page > since
         ("unfrozen", "1 11 11 0 0 1 1 1"),      # unfrozen falls back to exclusive lock + ww_query
         ("batch_clean", "0 1 0 10 1 0 0"),      # 3 slots checked under 1 shared lock, 0 exclusive locks
-        ("batch_mixed", "0 0 11 1 1 1"),        # 1 shared + 1 exclusive lock for the unsnapped region
+        ("batch_mixed", "0 0 10 1 1 1"),        # 1 shared + 1 exclusive lock for the unsnapped region
     ],
 )
 def test_vk_mem_changed_frozen_shared_fast_path(exe: Path, case: str, want: str) -> None:
@@ -188,3 +214,10 @@ def test_gen_drain_releases_gstamp_lock_before_stamping(tmp_path: Path) -> None:
     r = srccut.run(exe)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == "2 0 3 0"
+
+
+@pytest.mark.parametrize("case", ["batch_upgrade_write", "batch_no_epoch_write", "batch_fallback_write"])
+def test_batch_watermark_does_not_skip_concurrent_writes(exe: Path, case: str) -> None:
+    r = srccut.run(exe, case)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "1 1"  # watermark precedes the stamp; the next epoch still detects it

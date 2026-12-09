@@ -418,14 +418,16 @@ const VkTexImage *vk_texture_by_id_locked(int id, view_t *view, int *has_view) {
                 uint32_t now;
                 n_checks++;
                 int ch = vk_mem_changed_snap(e->pub.addr, e->t.L.size, e->wgen, submit_epoch, &now);
-                e->wgen = now;
-                e->last_ch = ch;
                 if (!ch) {
+                    e->wgen = now;
+                    e->last_ch = 0;
                     e->checked = submit_epoch;
                     s->cepoch = submit_epoch;
                     __atomic_store_n(&schk[id], (uint64_t)submit_epoch << 32 | s->cgen, __ATOMIC_RELEASE);
                     goto checked_done;
                 }
+                // make_fresh_snap checks wgen again before uploading. Keep the old generation on a dirty probe,
+                // or that second check consumes the write without uploading it (missing font-atlas glyphs).
             }
             if (drop_slots) unlock_slots();   // tex_lock keeps e alive; let vk_texture_register proceed during uploads
             uint32_t n_up = e->n_up;
