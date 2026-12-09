@@ -6,7 +6,7 @@ Tests of [`runtime/gfx/vk/tex/`](../../../../../runtime/gfx/vk/tex/), mirrored f
 
 | File | What it checks |
 |---|---|
-| `test_vk_astc.py` | Two pieces of the ASTC decoder's recording (runtime/gfx/vk/tex/vk_astc.c), cut from the source with Vulkan stubbed: |
+| `test_vk_astc.py` | Three pieces of the ASTC decoder's recording (runtime/gfx/vk/tex/vk_astc.c), cut from the source with Vulkan stubbed: |
 | `test_vk_sparse_mib.py` | Check how MKW_SPARSE_MIB (sparse_mib) is parsed. |
 | `test_vk_tex_alias.py` | Aliases and GPU writes in runtime/gfx/vk/tex/vk_tex_alias.c, cut from the real source with the texture table, guest memory, its write watch and the replay's command buffer scripted (each copy, destruction and mark printed): |
 | `test_vk_tex_evict.py` | Released textures and eviction in runtime/gfx/vk/tex/vk_tex_evict.c, cut from the real source with the texture table, the device's memory and the deferred destruction scripted (each destruction and deferral printed): |

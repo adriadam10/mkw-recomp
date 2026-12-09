@@ -532,6 +532,7 @@ int vk_astc_record(VkCommandBuffer cb, VkBuffer src, VkDeviceSize src_size, cons
                    uint32_t bh, int srgb, VkImage img, VkImageAspectFlags aspect, int bc7, VkBuffer readback);   // bc7: img is BC7
 void vk_astc_store_next(uint32_t w0, uint32_t h0);   // the next vk_astc_record's image has pub.astc_store; its level 0 size
 int vk_astc_store_ok(void);                    // images may be made for that (MKW_ASTC_STORE, default on)
+int vk_astc_store_bc_ok(uint32_t levels, uint32_t layers);   // a BC image of that shape may (NVIDIA: not arrays with mips)
 void vk_astc_bc_readback(VkBuffer buf);        // the next vk_astc_record also copies its BC blocks into buf (host-visible)
 VkDeviceSize vk_astc_bc_readback_take(void);   // the bytes it copied there; clears the request
 uint32_t vk_astc_encoder_id(void);             // the decoder's and encoders' programs and tables as one number (vk_texpre.c)
