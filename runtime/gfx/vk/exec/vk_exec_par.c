@@ -1,4 +1,4 @@
-// MKW_REPLAY_PAR (default 1 with 6 or more physical cores, 0 below; "ab": in the B blocks): one submission's replay
+// MKW_REPLAY_PAR (default 1 with 4 or more physical cores, 0 below; "ab": in the B blocks): one submission's replay
 // recorded on several threads. The game
 // sends a race frame as one NVN command buffer of 2,500-3,100 draws, and one thread records it in 16-23 ms
 //. Here a light walk follows the replay state through the submission's ops
@@ -913,13 +913,18 @@ static void worker_main(void *arg) {
 }
 
 static void setup(void) {
-    // On by default with 6+ physical cores: with the serial head it is neutral where the GPU sets the frame, with 1
+    // On by default with 4+ physical cores: with the serial head it is neutral where the GPU sets the frame, with 1
     // player (hd3a/hd3b: +0.28 ms) and 2 (hd4a/hd4b: +0.50 ms, the recording 34 -> 30 ms), i5-8400 with 6 cores and
-    // a GTX 1050 Ti; it gains where the recording sets it. Off below: on a Steam Deck's 4 cores (8 threads, hence not
-    // plat_cpu_count) the chunk threads took the game's CPU, 2 players 25.4 -> 22 fps (#449, before the head). 0 when
-    // the core count is unknown.
+    // a GTX 1050 Ti; it gains where the recording sets it, as in split screen on 4 cores: a Ryzen 9 5900X held to
+    // cores 0-3 by its affinity, RTX 3080 Ti, 1440p, MKW_REPLAY_PAR=ab and its inverted twin, windows paired by world
+    // clock (08/12/2026). With their SMT siblings (3 chunk threads) 4 players -8.97 ms a frame (33.9 -> 25.0, game
+    // speed 0.45x -> 0.63x), 2 players -1.24 and -1.74 in two pairs (18.8 -> 17.6, at the 60 fps cap), 1 player at
+    // the cap either way but at full speed (0.97-0.99x -> 1.00x; the replay -2.30 ms, the GPU +0.23); without them
+    // (2 threads) 4 players' game speed 0.32x -> 0.45x. From 6 cores before: on a Steam Deck's 4 the chunk threads
+    // took the game's CPU, 2 players 25.4 -> 22 fps (#449), before the head. Not measured on a Deck since, where the
+    // APU's CPU and GPU share one power budget that a desktop CPU cannot show. 0 when the core count is unknown.
     uint64_t all, first;
-    P.mode = rt_knob("REPLAY_PAR", plat_cpu_cores(&all, &first) >= 6 ? "1" : "0");
+    P.mode = rt_knob("REPLAY_PAR", plat_cpu_cores(&all, &first) >= 4 ? "1" : "0");
     const char *e = cfg_get("MKW_REPLAY_WALK");
     P.walk_diag = e && atoi(e) > 0;
     e = cfg_get("MKW_REPLAY_PAR_DRAWS");
