@@ -12,6 +12,7 @@
 #include "platform/plat_jmp.h"
 #include "platform/platform.h"
 
+#undef R_OK   // io.h / unistd.h defines R_OK as 4; kernel files use it for Horizon ResultSuccess
 #define R_OK 0u
 #define R_TIMEOUT KERN_R_TIMEOUT
 #define R_CANCELLED KERN_R_CANCELLED
@@ -52,6 +53,7 @@ struct RtThread {
     int host_depth;            // second member: host calls and SVCs in progress, while kern_host_track (host.h)
     uint32_t handle;
     uint64_t id;
+    uint64_t svcs;             // SVCs made by this thread (summed in rt_stats; avoids global atomic RMW)
     Cpu *cpu;                  // the thread's own context
     Cpu *cur;                  // the context running now: cpu, or the current fiber's
     uint64_t entry, arg, stack_top;
@@ -112,7 +114,8 @@ extern _Thread_local RtThread *tcur;
 _Static_assert(offsetof(RtThread, preempt) == 0, "host.h kern_preempt_pending reads the first int");
 _Static_assert(offsetof(RtThread, host_depth) == sizeof(int), "host.h kern_host_depth reads the second int");
 extern RtThread *g_all, *g_wait, *g_main;
-extern uint64_t g_next_id, g_wseq, g_created;
+extern int g_wait_locks;   // W_LOCK waiters currently on g_wait (holding G); 0 lets eff_prio skip the scan
+extern uint64_t g_next_id, g_wseq, g_created, g_svcs_exited;
 extern uint64_t g_main_stack;
 
 static inline void lock(void) { plat_mutex_lock(&G); }

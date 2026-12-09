@@ -51,7 +51,7 @@ int main(int argc, char **argv) {   // plain|fiber: one call from thread 0, whos
 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cut = srccut.function(SOURCE, "__attribute__((noinline)) static void hostfn_tracked(")
+    cut = srccut.function(SOURCE, "static inline void hostfn_tracked(")
     return srccut.build(tmp_path_factory.mktemp("hostfn"), HARNESS, {"tracked.inc": cut})
 
 

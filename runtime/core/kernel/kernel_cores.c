@@ -193,7 +193,11 @@ static void core_take_gated(RtThread *t) {
     if (g_ap_int && t->target && t->cur_core < 0) {   // most waits end within microseconds: spin before interrupting
         uint64_t end = kern_now_ns() + AP_FIRST_NS;
         unlock();
-        while (__atomic_load_n(&t->cur_core, __ATOMIC_RELAXED) < 0 && kern_now_ns() < end) plat_pause();
+        while (__atomic_load_n(&t->cur_core, __ATOMIC_RELAXED) < 0) {
+            // Batch 64 pause iterations between clock polls to avoid hammering QPC/clock_gettime in the spin.
+            for (int i = 0; i < 64 && __atomic_load_n(&t->cur_core, __ATOMIC_RELAXED) < 0; i++) plat_pause();
+            if (__atomic_load_n(&t->cur_core, __ATOMIC_RELAXED) >= 0 || kern_now_ns() >= end) break;
+        }
         lock();
         if (t->cur_core >= 0) g_ap_spin_ok++;
     }
@@ -282,15 +286,15 @@ void rt_spin_gate(Cpu *c, uint64_t head) {
     }
     t->sp_n++;
     t->sp_site = head;
+    // Check contention before reading the clock: uncontended spin loops never need QPC (racy look at g_core_wait).
+    if (!g_spin_on || t->cur_core < 0 || !__atomic_load_n(&g_core_wait, __ATOMIC_RELAXED)) return;
     uint64_t now = kern_now_ns();
     if (head != sw_head || now - sw_last > SPIN_GAP_NS) {   // a new wait
         sw_head = head;
         sw_t0 = now;
     }
     sw_last = now;
-    if (!g_spin_on || t->cur_core < 0 || now - sw_t0 < g_spin_handoff_ns ||
-        !__atomic_load_n(&g_core_wait, __ATOMIC_RELAXED))   // a racy look: a waiter missed now is seen at the next pass
-        return;
+    if (now - sw_t0 < g_spin_handoff_ns) return;
     t->sp_ho++;
     int away = kern_core_away();
     plat_yield();
