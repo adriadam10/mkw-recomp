@@ -939,12 +939,14 @@ NVN_API(nvnQueueSubmitCommands) {
         if (!hs) rt_fatal("nvn: out of memory (submit of %d handles)", n);
         plat_mutex_lock(&submit_lock);
         nvn_submit_prepare_async(h, hs, n);
-        void *fe;
+        void *fe = NULL;
         held = gfx_backend()->submit_held && nvn_qorder_submit(q, hs, n, &fe);
-        if (held) {   // (work that waits for another queue's: nvn_qorder.c fills it in)
+        if (held && fe) {   // (work that waits for another queue's: nvn_qorder.c fills it in)
             void *slot;
             f = gfx_backend()->submit_held(&slot);
             nvn_qorder_attach(fe, slot);
+        } else if (held) {   // (closed the episode: ops went into the first held slot; keep its fence empty)
+            f = gfx_backend()->submit(NULL, 0);
         } else {
             f = gfx_backend()->submit(hs, n);
         }
