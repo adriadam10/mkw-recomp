@@ -9,7 +9,8 @@ while RecompLauncher's reviews alone bring hundreds of logs. Every log turns int
 table (docs/project/performance/), the reviews' census and the bot read one thing; no one copies a figure by hand.
 
 The race speed is the mean of game.c's 5 s `game: speed` windows between the log's `race: in a race` and `race: out of
-the race` lines (game seconds per real second: 1.00x is the console's pace); the frame times are the log's
+the race` lines (game seconds per real second: 1.00x is the console's pace), and the session speed that of all of
+them (logs older than the `race:` lines only have that one); the frame times are the log's
 `frametime: exit` line, written when the game closes normally.
 
 Usage: uv run tools/github/logrow.py LOG...            (one TSV row per log, with a header)
@@ -29,7 +30,7 @@ from sigcheck import ERROR  # noqa: E402
 
 FIELDS = (
     "version", "os", "gpu", "vram_mib", "lines", "lines_3d", "temporal", "framegen", "views",
-    "race_s", "race_speed", "menu_speed", "fps_mean", "fps_low1", "over_25ms", "over_50ms", "exit_s", "error",
+    "race_s", "race_speed", "menu_speed", "session_speed", "fps_mean", "fps_low1", "over_25ms", "over_50ms", "exit_s", "error",
 )  # fmt: skip
 
 VERSION = re.compile(r"\[host\] log: (.*?) \(MKW Recomp ([\w.+-]+)\)")
@@ -95,6 +96,10 @@ def row(text: str) -> dict[str, str]:
     secs, speed = mean_speed(menu)
     if secs:
         r["menu_speed"] = f"{speed:.2f}"
+    # all windows: the only speed of the logs before the `race:` lines (108 of RecompLauncher's 635, 09/12/2026)
+    secs, speed = mean_speed(race + menu)
+    if secs:
+        r["session_speed"] = f"{speed:.2f}"
     return r
 
 

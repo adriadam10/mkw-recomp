@@ -173,6 +173,27 @@ def emit(cog) -> None:
         )
 
 
+RL = ROOT / "docs/project/performance-recomplauncher.tsv"
+
+
+def emit_rl(cog, group: str) -> None:
+    """RecompLauncher's aggregates of one group (version or gpu), written by the maintainers' review tool."""
+    rows = [r for r in load(RL) if r["group"] == group]
+    first = "Version" if group == "version" else "GPU"
+    cog.outl(
+        f"| {first} | Reviews | With problems | Game logs | Speed (median) | Logs below 0.98x | FPS mean (median) | 1% low (median) |"
+    )
+    cog.outl("|---|---|---|---|---|---|---|---|")
+    if group == "gpu":
+        rows.sort(key=lambda r: -int(r["reviews"]))
+    for r in rows:
+        speed = f"{r['race_speed']}x" if r["race_speed"] else ""
+        slow = f"{r['slow_pct']} %" if r["slow_pct"] else ""
+        cog.outl(
+            f"| {r['name']} | {r['reviews']} | {r['problems_pct']} % | {r['runs']} | {speed} | {slow} | {r['fps_mean']} | {r['fps_low1']} |"
+        )
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--check", action="store_true")

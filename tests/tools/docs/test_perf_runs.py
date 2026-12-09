@@ -97,3 +97,27 @@ def test_short_gpu_names_a_card_once(tool: ModuleType) -> None:
     assert tool.short_gpu("AMD Custom GPU 0932 (RADV VANGOGH)") == "Steam Deck"
     assert tool.short_gpu("NVIDIA GeForce RTX 3060 Laptop GPU") == "RTX 3060 Laptop"
     assert tool.short_gpu("Radeon 660M") == "Radeon 660M"
+
+
+def test_emit_rl_lists_one_group_gpus_by_reviews(tool: ModuleType, tmp_path: Path) -> None:
+    # 09/12/2026: RecompLauncher's 1907 reviews reach the page only as aggregates, from their own TSV
+    tool.RL = tmp_path / "rl.tsv"
+    head = "group\tname\treviews\tproblems_pct\truns\trace_speed\tslow_pct\tfps_mean\tfps_low1\n"
+    tool.RL.write_text(
+        head + "gpu\tRTX 3060\t5\t20\t3\t0.98\t33\t52\t29\ngpu\tRTX 5070\t9\t10\t4\t1.00\t0\t60\t50\n"
+        "version\t0.1.23\t14\t11\t0\t\t\t\t\n",
+        encoding="utf-8",
+    )
+
+    class Cog:
+        lines: list[str] = []
+
+        def outl(self, s: str) -> None:
+            self.lines.append(s)
+
+    cog = Cog()
+    tool.emit_rl(cog, "gpu")
+    assert [ln.split(" | ")[0] for ln in cog.lines[2:]] == ["| RTX 5070", "| RTX 3060"]
+    cog.lines.clear()
+    tool.emit_rl(cog, "version")
+    assert cog.lines[2] == "| 0.1.23 | 14 | 11 % | 0 |  |  |  |  |"

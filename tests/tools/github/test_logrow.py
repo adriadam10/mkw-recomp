@@ -42,6 +42,7 @@ def test_row_reads_machine_settings_and_race_speed():
     assert (r["lines"], r["lines_3d"], r["temporal"], r["views"]) == ("1080", "1080", "dlss", "2")
     # race: (0.80*5 + 0.60*10) / 15; the menus before and after it apart
     assert (r["race_s"], r["race_speed"], r["menu_speed"]) == ("15", "0.67", "0.95")
+    assert r["session_speed"] == "0.78"  # (0.9*5 + 0.8*5 + 0.6*10 + 1.0*5) / 25
     assert (r["fps_mean"], r["fps_low1"], r["over_25ms"], r["over_50ms"], r["exit_s"]) == (
         "59.0",
         "33.3",
