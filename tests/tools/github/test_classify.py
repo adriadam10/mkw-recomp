@@ -83,6 +83,10 @@ def test_empty_and_game_requests():
 def test_log_wanted_only_from_bug_reports():
     assert classify.has_log(LAUNCHER)
     assert classify.has_log(FORM.format(ver="v0.1.7", log=LOG))
+    # #1045: the log pasted into the form's Log field as plain lines, no fence
+    pasted = "\n".join(f"[host] vk: line {i}" for i in range(5)) + "\nFATAL: rt_dispatch: no function at guest pc"
+    assert classify.has_log(FORM.format(ver="v0.1.21", log=pasted))
+    assert not classify.has_log(FORM.format(ver="v0.1.21", log="[host] one line only"))
     assert classify.wants_log("black screen", FORM.format(ver="v0.1.7", log="There are no logs"), {"bug"})
     assert not classify.wants_log("perf: stutter", "slow", set())  # a bare title, not the performance form
     assert not classify.wants_log("ultrawide", "please", {"enhancement"})

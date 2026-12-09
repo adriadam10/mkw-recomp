@@ -109,9 +109,16 @@ def asks_for_game(title: str, body: str) -> bool:
     return bool(PIRACY.search(f"{title}\n{FENCE.sub('', body or '')}"))
 
 
+# A line of our runtime's log, as a player pastes it outside a fence ("[host] vk: ...", "FATAL: ...")
+LOG_LINE = re.compile(r"^(?:\[host\] |FATAL: )", re.M)
+
+
 def has_log(body: str) -> bool:
-    """A log file attached, or pasted as a fence of at least five lines (RecompLauncher pastes its tail)."""
+    """A log file attached, or pasted: as a fence of at least five lines (RecompLauncher pastes its tail), or as five
+    of the log's own lines without one (#1045: 250 lines pasted into the form's Log field, closed as "no log")."""
     if FILE_ATTACHMENT.search(body or ""):
+        return True
+    if len(LOG_LINE.findall(body or "")) >= 5:
         return True
     return any(block.count("\n") >= 6 for block in FENCE.findall(body or ""))
 
