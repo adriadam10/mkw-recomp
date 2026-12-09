@@ -6,6 +6,104 @@ its issue, #N), `### Tested` (what was run from the packages before publishing) 
 From 0.1.19, `### Changes` has `#### For players` (what a player sees) and `#### For developers` (small optimisations,
 measurements and diagnostics, and what is off by default with the reason); the summary only says what matters most.
 
+## 0.1.24
+
+**Separate Music, Sound effects and Voices volumes**, **a first-person race camera** (off by default), **force
+feedback on wheels that expose several devices** (Fanatec CSL DD), **saves in a linked folder** (Syncthing on Steam
+Deck), **the pipeline cache no longer rewrites ~150 MB every 20 s**, fewer race hitches on Windows with Intel hybrid
+CPUs, black ground fixed on 4 GB cards, **Classic VS. races on 1.9.0 again**, GameBanana sounds in Get Mods, and
+split screen on ultrawide screens.
+
+Thanks to @v4l3r10, @andreknieriem, @tchaikov, @kylianbrun, @Shawson, @Mrppkk, @RainBWP, @anarqz, @PilaScat and
+@roverdrubber.
+
+### Changes
+
+#### For players
+
+From pull requests:
+
+- **#1129 by @kylianbrun: 1.9.0 runs Classic VS. races and Classic Grand Prix again** (#1113), and almost every
+  RomFS load decodes on the host instead of the slower game decoder: one zstd call of 1.9.0 was not patched.
+- **#1112 by @Shawson: split screen on ultrawide resolutions** keeps its HUD, world map layers and footers aligned.
+- **#1183 by @v4l3r10: the replay is split into chunks from 4 physical cores** (it was 6), the largest gain left for
+  split screen on 4-core CPUs. On by default.
+- **#1182 by @v4l3r10: Windows counts only the processors the game may use** (`start /affinity`, a launcher): a Ryzen
+  9 5900X held to 8 sized its threads for 24.
+- **#1128 by @andreknieriem: ASTC textures upload straight into the image**, not layer by layer: textures that stream
+  in mid-race cost 4-12 ms in their frames on RADV.
+- **#1127 by @andreknieriem: four-player races no longer allocate GPU memory nearly every frame** (16 MiB scratch
+  chunks, 96 kept): 1 % low 21.6-24.0 → 23.5-25.8 fps on a Steam Machine.
+- **#1162 by @Mrppkk: VRAM pressure eviction on by default on 6-8 GB discrete GPUs.**
+- **#1120 by @tchaikov: language names and the Chinese menu no longer show question marks.**
+- **#1119 by @tchaikov: the new start screen shows up again on GNOME Wayland** (it prefers Vulkan as the classic
+  launcher does).
+- **#1115 by @RainBWP: Get Mods lists GameBanana's sounds** (music and voice packs), with an audio preview.
+- **#1161 by @anarqz: mods can open popups** over the start screen, the overlay or the game, and lay pages out in
+  columns.
+- **#1177 by @PilaScat: the screen may sleep during the setup and when nobody plays**; the PC itself stays awake
+  while the setup runs.
+
+Ours:
+
+- **Separate Music, Sound effects and Voices volumes**, applied live from Settings > Sound (discussion #834).
+- **First-person race camera** from the driver's seat (#1133): off by default; Settings > Screen has the toggle and
+  live sliders for height, offset and tilt; key P, or a controller or wheel button. Replays, intros and photo mode
+  keep their cameras.
+- **Racing wheels: force feedback tries each of the wheel's devices until one opens** (#1151, Fanatec CSL DD on
+  Windows).
+- **A save folder that is a link** (Syncthing, another drive) is followed instead of failing at start with `cannot
+  create directory` (#1154).
+- **The pipeline cache is saved incrementally** (#1140): before, every autosave rewrote 140-160 MB (~790 MB written
+  in a short session); now only what a run adds is written.
+- **Windows with a hybrid Intel CPU: far fewer 100-500 ms hitches in races** (#1125): the replay thread is no longer
+  pinned to a core there (13.7 frames over 100 ms a minute → 3.4-6.5 on an i5-13600K). `MKW_REPLAY_CORE=1` turns
+  pinning back on.
+- **4 GB discrete GPUs: the race ground no longer draws black at high resolution**: terrain tiles use the free space
+  already allocated, and the render target reserve no longer holds 640 MiB before the textures.
+- **4 GB or smaller discrete GPUs: re-encoded ASTC textures drop their top level** (about half of their memory).
+  The menu's Texture quality at half or quarter now saves memory too, not only bandwidth.
+- **Out-of-race texture purge on by default on 6-8 GB discrete GPUs** (`MKW_TEX_RACE_PURGE`, #481: 51-55 → 56-59
+  fps in a cup's 4th race on an 8 GB laptop).
+- **Linux: the GPU memory merge is cheaper on the replay thread** (-10 ms of replay a frame in a measurement run on
+  an i5-8400).
+- **AMD discrete GPUs keep their render targets compressed** (DCC), and depth targets keep their optimal layout while
+  their passes last. Both on by default.
+- **The setup compiles the game with 27 % less CPU.**
+- **SteamOS with RecompLauncher: the setup no longer fails at the shader step** when two translations write at once
+  (#1108).
+- **Deleting `romfs/` and running the setup copies it again** instead of skipping the step (#1077).
+- **A crash for lack of memory while reading the game says so** (#965), instead of telling you the dump is damaged.
+- **Themes can draw a still focus ring** in their accent colour (`[shape] ring_gradient = 0`, #1147).
+- **Get Mods fetches a page's sound previews ahead** (64 MB cache), and **a mouse's back button goes back in the F1
+  menu**.
+
+#### For developers
+
+- **#1181 by @v4l3r10: `MKW_REPLAY_PAR_COST`** cuts replay chunks by what their draws cost (-0.74 ms of replay a
+  frame in 1 player). Off by default: each extra chunk ends its pass behind a full barrier.
+- **#1184 by @v4l3r10:** the log says when `MKW_QUEUE_WAITS=auto` turns the queue order on or off.
+- **#1110 by @v4l3r10: `windows.py --players 2-4`**, split-screen races on virtual pads (#600).
+- **#1180 by @v4l3r10:** a Windows host splits the compiler's path by Windows' rules.
+- **#1132 by @kylianbrun:** `MKW_QUICK_RACE=tt` picks 1.9.0's course layout.
+- **#1160 by @andreknieriem:** `VK_KHR_unified_image_layouts` defined where the Vulkan headers lack it (Linux CI).
+- **#1159 by @dependabot:** `astral-sh/setup-uv` 10.4.0 → 10.4.2 in CI.
+- **Tests, #1174 by @roverdrubber and #1179 by @v4l3r10:** every `fix`/`feat` brings the test that fails without it,
+  mirrored on its source, gated in the pre-commit.
+- Off by default, as measurements: `MKW_PAGE_MARKS` (write tracking from the lifted stores; unknown writers while
+  loading), `MKW_EARLY_PART`/`MKW_EARLY_WALK`, `MKW_FENCE_LATE`. `MKW_PASS_HAZARDS` on (-1.6 ms GPU on an RX 6700
+  XT); `MKW_GUEST_PRIO` stays off (+1.87 ms a frame).
+- Bindless bank reads at a literal index without the per-read bound; replay chunks cut a long pass at the chunk's
+  draws (-0.9 ms a frame).
+- The log names amdgpu's `vm_size` when sparse address space runs out (#314) and says when sparse images are off
+  (#815); `MKW_MEMORY=verify` fixed (#1068); `MKW_REUSE`'s log counts a window refused by a packet
+  apart; `nup.py list`, `MKW_TRACE_TL`, `MKW_MEM_REPORT` and the `MKW_RUN_NEED`
+  gate for runs.
+
+### Tested
+
+- (from the packages, after `prep_check.py --draft` on Linux and Windows)
+
 ## 0.1.23
 
 **Small GPUs keep what a race draws in VRAM**: render targets and the game's buffers no longer spill over PCIe on 4 GB
