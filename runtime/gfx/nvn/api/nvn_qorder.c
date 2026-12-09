@@ -65,8 +65,15 @@ static uint64_t st_out_ns, st_piece_bytes;   // copying the stream into its reco
 // shadow-map runs MKW_SHADOW_DRAWS counts (vk_exec_draw.c: one per player's view), published by the replay thread:
 // unknown starts ordered, a frame without a run keeps the last choice, 60 frames in a row with one run leave the
 // order and a second run in a frame brings it back at once. The choice never changes while an episode is open.
+// Each change of the choice is logged with the frame the replay was drawing when its view count changed and the frame
+// the game is on when the order follows: the frames between them were sent with the old choice. They are what #856's
+// review left to check (the first frames of a split-screen race sent as a census before the second view is seen).
 static int player_views = 2;
-void nvn_qorder_views(int views) { __atomic_store_n(&player_views, views, __ATOMIC_RELAXED); }
+static uint64_t views_frame;   // the frame the replay was drawing when player_views last changed (0: never)
+void nvn_qorder_views(int views) {
+    if (__atomic_exchange_n(&player_views, views, __ATOMIC_RELAXED) != views)
+        __atomic_store_n(&views_frame, __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1, __ATOMIC_RELAXED);
+}
 
 static int mode(void) {
     static int m = -1;
@@ -338,7 +345,17 @@ int nvn_qorder_submit(const void *queue, const uint64_t *handles, int n, void **
     log_line();
     // Never change auto's choice during an open episode: finish its held work in order first.
     static int auto_order = 1;
-    if (m == 3 && !nslots) auto_order = __atomic_load_n(&player_views, __ATOMIC_RELAXED) > 1;
+    if (m == 3 && !nslots) {
+        int views = __atomic_load_n(&player_views, __ATOMIC_RELAXED);
+        if ((views > 1) != auto_order) {
+            uint64_t at = __atomic_load_n(&views_frame, __ATOMIC_RELAXED), now = gfx_frame_next();
+            rt_log("nvn: queue order %s at the game's frame %llu: %d view%s drawn since the replay's frame %llu, %lld "
+                   "frames sent with the old choice (MKW_QUEUE_WAITS=auto)", views > 1 ? "on" : "off",
+                   (unsigned long long)now, views, views > 1 ? "s" : "", (unsigned long long)at,
+                   at ? (long long)(now - at) : -1ll);
+        }
+        auto_order = views > 1;
+    }
     int order = m == 3 ? auto_order : RT_KNOB_ON(m);
     if (!order) {
         if (nslots) force();   // (the B block ended)
