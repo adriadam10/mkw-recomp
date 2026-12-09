@@ -2375,6 +2375,7 @@ extern "C" int launcher_run(void) {
             SDL_ConvertEventToRenderCoordinates(L.ren, &e);
             ImGui_ImplSDL3_ProcessEvent(&e);
         }
+        input_sdl_screen_keep();
         int pw, ph;
         SDL_GetCurrentRenderOutputSize(L.ren, &pw, &ph);
         restyle(menu_look_scale((uint32_t)ph));

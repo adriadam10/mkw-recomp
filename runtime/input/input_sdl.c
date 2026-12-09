@@ -6,6 +6,7 @@
 // The capture follows totk-pc-recomp's Win32 back end (input_win.c): captured while the window has the focus, the mouse
 // camera is on and no text entry or menu is open; Esc releases it until a click in the window (and closing the menu
 // opened by that Esc gives it back); losing the focus releases it until the window has the focus again.
+#include <stdlib.h>
 #include <string.h>
 
 #include <SDL3/SDL.h>
@@ -184,6 +185,46 @@ void input_sdl_idle(void) {
     if (cur_pending) cursor_apply();
 }
 
+enum { SCREEN_IDLE_MS = 5 * 60 * 1000, AXIS_WAKE = 11000 };
+static uint64_t input_at_ms;
+
+static int wakes_screen(const SDL_Event *e) {
+    switch (e->type) {
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_MOUSE_MOTION:
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_WHEEL:
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+    case SDL_EVENT_JOYSTICK_HAT_MOTION:
+        return 1;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        return abs(e->gaxis.value) > AXIS_WAKE;
+    }
+    return 0;
+}
+
+static uint64_t now_ms(void) { return plat_now_ns() / 1000000u; }
+
+static void note_input(const SDL_Event *e) {
+    if (wakes_screen(e)) input_at_ms = now_ms();
+}
+
+void input_sdl_screen_keep(void) {
+    uint64_t now = now_ms();
+    if (!input_at_ms) input_at_ms = now;
+    int want = now - input_at_ms < SCREEN_IDLE_MS;
+    if (want == !SDL_ScreenSaverEnabled()) return;
+    if (want) {
+        SDL_DisableScreenSaver();
+        rt_log("input: input again: the screen stays on");
+    } else {
+        SDL_EnableScreenSaver();
+        rt_log("input: no input for %d minutes: the screen may sleep", SCREEN_IDLE_MS / 60000);
+    }
+}
+
 // The keys and mouse buttons held (key_held, esc_held, f8_held), from a key or button event of either window.
 static void hold(const SDL_Event *e) {
     if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) {
@@ -214,12 +255,14 @@ void input_sdl_menu_event(SDL_Window *w, const SDL_Event *e) {
         plat_xchg32(&focused, 0);
         return;
     }
+    note_input(e);
     plat_xchg32(&focused, (SDL_GetWindowFlags(w) & SDL_WINDOW_INPUT_FOCUS) != 0);
     if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST) let_go();   // the key-ups go elsewhere
     else hold(e);
 }
 
 void input_sdl_event(const SDL_Event *e) {
+    note_input(e);
     hold(e);
     switch (e->type) {
     case SDL_EVENT_KEY_DOWN:

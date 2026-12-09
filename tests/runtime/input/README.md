@@ -9,6 +9,7 @@ Tests of [`runtime/input/`](../../../runtime/input/), mirrored from the source t
 | `test_input.py` | The gamepad reading of runtime/input/input.c that decides without SDL devices, cut from the real source: |
 | `test_input_map.py` | The gamepad bindings of the host's own actions in runtime/input/input_map.c (Mute Toggle, First-Person Camera; #1133: the camera on a wheel or controller button), built from the real source with its real headers: |
 | `test_input_script.py` | runtime/input/input_script.c's built-in phase scripts (MKW_QUICK_RACE), read from the source: |
+| `test_input_sdl.py` | The screen kept on only while someone plays (runtime/input/input_sdl.c wakes_screen and input_sdl_screen_keep), cut from the real source against a scripted SDL: a key, the mouse, a touch, a button or a stick past a third of its travel count as input; a stick's drift and a generic joystick's axes (a wheel's pedal at rest) do not. |
 | `test_linux_power.c` | The program `test_linux_power.py` builds |
 | `test_linux_power.py` | Xbox pads on Linux's xone driver (runtime/input/linux_power.c), built with the C compiler at hand: the driver exposes each pad's battery as a power_supply device with a level band but no percentage (UPower marks its synthesized percentage "should be ignored"), which SDL leaves UNKNOWN. |
 | `test_renhdrum_host_win.c` | The program `test_renhdrum_host_win.py` builds |

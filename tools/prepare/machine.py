@@ -194,6 +194,30 @@ def own_children() -> None:
 
 _JOB = None  # own_children's job on Windows: children_cpu reads its accounting
 
+ES_CONTINUOUS_SYSTEM_REQUIRED = 0x80000001
+_AWAKE = None
+
+
+def hold_awake() -> None:
+    if os.name == "nt":
+        import ctypes  # noqa: PLC0415
+
+        held = ctypes.WinDLL("kernel32").SetThreadExecutionState(ES_CONTINUOUS_SYSTEM_REQUIRED)
+        state = "held off" if held else "not held off"
+        print(f"setup: system sleep {state} while the setup runs; the screen may sleep", file=sys.stderr)
+        return
+    inhibit = shutil.which("systemd-inhibit")
+    if not inhibit:
+        print("setup: no systemd-inhibit: the system may sleep during the setup", file=sys.stderr)
+        return
+    global _AWAKE
+    _AWAKE = subprocess.Popen(
+        [inhibit, "--what=sleep", "--mode=block", "--who=mkw-recomp", "--why=Setting the game up",
+         "tail", f"--pid={os.getpid()}", "-f", "/dev/null"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )  # fmt: skip
+    print("setup: system sleep held off while the setup runs (systemd-inhibit); the screen may sleep", file=sys.stderr)
+
 
 def children_cpu() -> float:
     """CPU seconds of the finished tools so far: os.times' children on POSIX. On Windows those are 0, so the job's
