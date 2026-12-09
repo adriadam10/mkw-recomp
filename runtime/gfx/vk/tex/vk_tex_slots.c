@@ -231,6 +231,21 @@ const VkTexImage *vk_texture_by_id_locked(int id, view_t *view, int *has_view) {
             view_t sv = s->v, scv = s->cview;
             uint8_t shv = s->has_view, schv = s->chas_view;
             int drop_slots = e->pub.mirrored && !e->pub.gpu_owned;
+            // Fast path: an already-uploaded texture whose write-watch snapshot reports no writes needs no upload and
+            // does not need to drop and re-acquire slots_lock (avoids ~3,200 lock/unlock pairs per frame in precheck).
+            if (drop_slots && e->uploaded && !e->texpre_ticket && !e->pf) {
+                uint32_t now;
+                n_checks++;
+                int ch = vk_mem_changed_snap(e->pub.addr, e->t.L.size, e->wgen, submit_epoch, &now);
+                e->wgen = now;
+                e->last_ch = ch;
+                if (!ch) {
+                    e->checked = submit_epoch;
+                    s->cepoch = submit_epoch;
+                    __atomic_store_n(&schk[id], (uint64_t)submit_epoch << 32 | s->cgen, __ATOMIC_RELEASE);
+                    goto checked_done;
+                }
+            }
             if (drop_slots) unlock_slots();   // tex_lock keeps e alive; let vk_texture_register proceed during uploads
             uint32_t n_up = e->n_up;
             make_fresh_snap(e);
@@ -253,6 +268,7 @@ const VkTexImage *vk_texture_by_id_locked(int id, view_t *view, int *has_view) {
         }
         s->cepoch = submit_epoch;
         __atomic_store_n(&schk[id], (uint64_t)submit_epoch << 32 | s->cgen, __ATOMIC_RELEASE);
+    checked_done:;
     }
     if (view) *view = has_view ? s->cview : s->v;
     if (has_view) *has_view = view ? s->chas_view : s->has_view;

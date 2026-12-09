@@ -180,15 +180,15 @@ RW_HARNESS = r"""
 typedef uint64_t VkSampler;
 #define VK_NULL_HANDLE ((VkSampler)0)
 typedef struct { uint32_t tag; } view_t;
-typedef struct { uint8_t mirrored, gpu_owned; } VkTexImage;
+typedef struct { uint8_t mirrored, gpu_owned; uint64_t addr; } VkTexImage;
 typedef struct { struct { uint64_t size; } L; } tex_t;
 typedef struct Tex {
     VkTexImage pub;
     tex_t t;
-    uint32_t checked, seen, n_up;
-    int uploaded;
+    uint32_t checked, seen, n_up, wgen;
+    int uploaded, last_ch;
     uint8_t pf;
-    uint64_t use;
+    uint64_t use, texpre_ticket;
 } Tex;
 typedef struct {
     Tex *ce;
@@ -213,8 +213,16 @@ static int tex_tt_on = 0;
 static int64_t tex_lead_n[6], tex_lead_bytes[6];
 static uint64_t *tex_reg_ns = NULL;
 static int n_shared_lock, n_excl_lock, n_slots_unlock, n_slots_relock, n_fresh;
+static uint64_t n_checks;
+static int snap_changed = 1;
 static int rereg_on_fresh;
 static Tex e_main, e_other;
+
+static int vk_mem_changed_snap(uint64_t a, uint64_t sz, uint32_t since, uint32_t ep, uint32_t *now) {
+    (void)a, (void)sz, (void)since, (void)ep;
+    *now = since + 1;
+    return snap_changed;
+}
 
 static int vk_guard_on(void) { return 0; }
 static int vk_guard_test(void) { return 0; }
@@ -268,12 +276,24 @@ int main(void) {
         tslots[0].cepoch != 6 || schk[0] != ((6ull << 32) | 9u))
         return 2;
 
-    // 3. Mirrored non-GPU-owned drops slots_lock during make_fresh_snap and handles concurrent re-registration
-    e_main = (Tex){.pub = {.mirrored = 1, .gpu_owned = 0}, .uploaded = 1, .checked = 5};
+    // 3a. Mirrored non-GPU-owned with clean snapshot stays on fast path (no slots_lock drop, no make_fresh_snap)
+    e_main = (Tex){.pub = {.mirrored = 1, .gpu_owned = 0, .addr = 0x1000}, .t = {.L = {.size = 4096}}, .uploaded = 1, .checked = 5};
     submit_epoch = 7;
     tslots[0].ce = &e_main, tslots[0].cgen = 9, tslots[0].cepoch = 6, tslots[0].cview.tag = 88, tslots[0].chas_view = 1;
     schk[0] = (6ull << 32) | 9u;
-    rereg_on_fresh = 1;
+    snap_changed = 0, rereg_on_fresh = 0;
+    n_slots_unlock = n_slots_relock = n_fresh = 0;
+    img = vk_texture_by_id_locked(0, &v, &hv);
+    if (img != &e_main.pub || n_fresh != 0 || n_slots_unlock != 0 || n_slots_relock != 0 ||
+        tslots[0].cepoch != 7 || schk[0] != ((7ull << 32) | 9u))
+        return 30;
+
+    // 3b. Mirrored non-GPU-owned with dirty snapshot drops slots_lock during make_fresh_snap and handles re-registration
+    e_main = (Tex){.pub = {.mirrored = 1, .gpu_owned = 0, .addr = 0x1000}, .t = {.L = {.size = 4096}}, .uploaded = 1, .checked = 5};
+    submit_epoch = 8;
+    tslots[0].ce = &e_main, tslots[0].cgen = 9, tslots[0].cepoch = 7, tslots[0].cview.tag = 88, tslots[0].chas_view = 1;
+    schk[0] = (7ull << 32) | 9u;
+    snap_changed = 1, rereg_on_fresh = 1;
     n_slots_unlock = n_slots_relock = n_fresh = 0;
     img = vk_texture_by_id_locked(0, &v, &hv);
     if (img != &e_main.pub || v.tag != 88 || hv != 1 || n_fresh != 1 || n_slots_unlock != 1 || n_slots_relock != 1 ||

@@ -36,7 +36,7 @@ typedef struct {
     int views, nviews, cap_views, barrier_at, last_dispatch, clear_run_at, nclr, clr[4];
     int fbl_img[4], fbl_aspect[4], nfbl, fbl_mask, fb_dirty, dopt_img, dopt_aspect;
     const void *fb_fs;
-    uint64_t tex_serial, pass_serial;
+    uint64_t tex_serial, fs_tex_serial, pass_serial;
     unsigned dirty, rt_resolved;
 } VkExec;
 

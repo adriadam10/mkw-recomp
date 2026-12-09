@@ -1186,12 +1186,17 @@ void vk_pipeline_set_dynamic(VkCommandBuffer cb, const VkPipeState *s, const VkP
         rec_bool((PFN_vkCmdSetDepthClampEnableEXT)P.set_a2c, cb, s->ms.a2c != 0);   // the same signature
     int n = target_count(s);
     if (!n) return;
+    // the last state's targets: a target it did not have was never set, so a count above its own sets them all
+    int ln = last ? target_count(last) : 0;
+    if (ln >= n && s->color.blend_en == last->color.blend_en &&
+        !memcmp(s->blend, last->blend, (size_t)n * sizeof s->blend[0]) &&
+        !memcmp(&s->chmask, &last->chmask, sizeof s->chmask) &&
+        !memcmp(s->color_fmt, last->color_fmt, (size_t)n * sizeof s->color_fmt[0]))
+        return;
     VkBool32 en[8];
     VkColorBlendEquationEXT eq[8];
     VkColorComponentFlags wm[8];
     blend_arrays(s, n, en, eq, wm);
-    // the last state's targets: a target it did not have was never set, so a count above its own sets them all
-    int ln = last ? target_count(last) : 0;
     VkBool32 len[8];
     VkColorBlendEquationEXT leq[8];
     VkColorComponentFlags lwm[8];
