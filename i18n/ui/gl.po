@@ -1090,6 +1090,28 @@ msgctxt "UI_MENU_SPEAKERS_51"
 msgid "5.1 surround"
 msgstr "Envolvente 5.1"
 
+msgctxt "UI_MENU_TITLE_MUSIC"
+msgid "Title screen music"
+msgstr "Música da pantalla de título"
+
+msgctxt "UI_MENU_TITLE_MUSIC_DESC"
+msgid ""
+"Original plays the game's title theme. Random picks one of the menu themes (the title's, the one "
+"without its brass opening, course selection, watch and replay) at each start. Applies at the next "
+"start."
+msgstr ""
+"Orixinal reproduce o tema do título do xogo. Aleatoria escolle en cada inicio un dos temas dos "
+"menús (o do título, o mesmo sen a entrada de metais, a selección de circuíto, a observación e a "
+"repetición). Aplícase no seguinte inicio."
+
+msgctxt "UI_MENU_TITLE_MUSIC_ORIGINAL"
+msgid "Original"
+msgstr "Orixinal"
+
+msgctxt "UI_MENU_TITLE_MUSIC_RANDOM"
+msgid "Random"
+msgstr "Aleatoria"
+
 msgctxt "UI_MENU_BACKGROUND_MUTE"
 msgid "Mute in background"
 msgstr "Silenciar en segundo plano"

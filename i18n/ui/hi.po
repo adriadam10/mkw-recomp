@@ -1081,6 +1081,27 @@ msgctxt "UI_MENU_SPEAKERS_51"
 msgid "5.1 surround"
 msgstr "5.1 सराउंड"
 
+msgctxt "UI_MENU_TITLE_MUSIC"
+msgid "Title screen music"
+msgstr "शीर्षक स्क्रीन का संगीत"
+
+msgctxt "UI_MENU_TITLE_MUSIC_DESC"
+msgid ""
+"Original plays the game's title theme. Random picks one of the menu themes (the title's, the one "
+"without its brass opening, course selection, watch and replay) at each start. Applies at the next "
+"start."
+msgstr ""
+"मूल गेम की शीर्षक धुन बजाता है। यादृच्छिक हर शुरुआत में मेनू की कोई एक धुन चुनता है (शीर्षक की, "
+"पीतल वाद्यों की शुरुआत के बिना वही, ट्रैक चयन, देखना और रीप्ले)। अगली शुरुआत से लागू।"
+
+msgctxt "UI_MENU_TITLE_MUSIC_ORIGINAL"
+msgid "Original"
+msgstr "मूल"
+
+msgctxt "UI_MENU_TITLE_MUSIC_RANDOM"
+msgid "Random"
+msgstr "यादृच्छिक"
+
 msgctxt "UI_MENU_BACKGROUND_MUTE"
 msgid "Mute in background"
 msgstr "बैकग्राउंड में म्यूट"

@@ -3868,6 +3868,89 @@ _FSR4 = {
 }
 T.update({ctx: dict(zip(_LANGS, texts, strict=True)) for ctx, texts in _FSR4.items()})
 
+# The title screen's music, original or random (discussion #790, 09/12/2026)
+_TITLE_MUSIC = {
+    "UI_MENU_TITLE_MUSIC": ("موسيقى شاشة العنوان", "Música de la pantalla de títol", "Musik des Titelbildschirms",
+                            "Música de la pantalla de título", "Música de la pantalla de título",
+                            "Izenburu-pantailako musika", "Musique de l'écran titre", "Música da pantalla de título",
+                            "शीर्षक स्क्रीन का संगीत", "Musik layar judul", "Musica della schermata del titolo",
+                            "タイトル画面の音楽", "타이틀 화면 음악", "Muziek van het titelscherm", "Muzyka ekranu tytułowego",
+                            "Música do ecrã de título", "Música da tela de título", "Музыка титульного экрана",
+                            "เพลงหน้าจอเริ่มเกม", "Başlık ekranı müziği", "Музика титульного екрана",
+                            "Nhạc màn hình tiêu đề", "标题画面音乐", "標題畫面音樂"),
+    "UI_MENU_TITLE_MUSIC_ORIGINAL": ("الأصلية", "Original", "Original", "Original", "Original", "Jatorrizkoa",
+                                     "Originale", "Orixinal", "मूल", "Asli", "Originale", "オリジナル", "원본",
+                                     "Origineel", "Oryginalna", "Original", "Original", "Оригинальная", "ต้นฉบับ",
+                                     "Orijinal", "Оригінальна", "Gốc", "原版", "原版"),
+    "UI_MENU_TITLE_MUSIC_RANDOM": ("عشوائية", "Aleatòria", "Zufällig", "Aleatoria", "Aleatoria", "Ausazkoa",
+                                   "Aléatoire", "Aleatoria", "यादृच्छिक", "Acak", "Casuale", "ランダム", "무작위",
+                                   "Willekeurig", "Losowa", "Aleatória", "Aleatória", "Случайная", "สุ่ม", "Rastgele",
+                                   "Випадкова", "Ngẫu nhiên", "随机", "隨機"),
+    "UI_MENU_TITLE_MUSIC_DESC": (
+        "الأصلية تشغّل لحن العنوان في اللعبة. العشوائية تختار في كل تشغيل أحد ألحان القوائم (لحن العنوان، ونسخته "
+        "بلا افتتاحية النحاسيات، واختيار الحلبة، والمشاهدة والإعادة). يُطبَّق في التشغيل التالي.",
+        "Original fa sonar el tema del títol del joc. Aleatòria tria a cada inici un dels temes dels menús (el del "
+        "títol, el mateix sense l'obertura de metalls, la selecció de circuit, l'observació i la repetició). "
+        "S'aplica al proper inici.",
+        "Original spielt das Titelthema des Spiels. Zufällig wählt bei jedem Start eines der Menüthemen (das des "
+        "Titels, dasselbe ohne die Bläsereröffnung, Streckenauswahl, Zuschauen und Wiederholung). Gilt ab dem "
+        "nächsten Start.",
+        "Original reproduce el tema del título del juego. Aleatoria elige en cada inicio uno de los temas de los "
+        "menús (el del título, el mismo sin la entrada de metales, la selección de circuito, la observación y la "
+        "repetición). Se aplica en el próximo inicio.",
+        "Original reproduce el tema del título del juego. Aleatoria elige en cada inicio uno de los temas de los "
+        "menús (el del título, el mismo sin la entrada de metales, la selección de pista, la observación y la "
+        "repetición). Se aplica en el próximo inicio.",
+        "Jatorrizkoak jokoaren izenburuko gaia jotzen du. Ausazkoak abiarazte bakoitzean menuetako gai bat "
+        "aukeratzen du (izenburukoa, metal-sarrerarik gabekoa, zirkuitu-hautaketa, ikusketa eta errepikapena). "
+        "Hurrengo abiaraztean aplikatzen da.",
+        "Originale joue le thème de l'écran titre du jeu. Aléatoire choisit à chaque démarrage l'un des thèmes des "
+        "menus (celui du titre, le même sans l'ouverture aux cuivres, la sélection de circuit, le visionnage et le "
+        "replay). S'applique au prochain démarrage.",
+        "Orixinal reproduce o tema do título do xogo. Aleatoria escolle en cada inicio un dos temas dos menús (o do "
+        "título, o mesmo sen a entrada de metais, a selección de circuíto, a observación e a repetición). Aplícase "
+        "no seguinte inicio.",
+        "मूल गेम की शीर्षक धुन बजाता है। यादृच्छिक हर शुरुआत में मेनू की कोई एक धुन चुनता है (शीर्षक की, पीतल "
+        "वाद्यों की शुरुआत के बिना वही, ट्रैक चयन, देखना और रीप्ले)। अगली शुरुआत से लागू।",
+        "Asli memutar tema judul game. Acak memilih salah satu tema menu di setiap mulai (tema judul, versi tanpa "
+        "pembuka brass, pemilihan sirkuit, menonton, dan replay). Berlaku pada mulai berikutnya.",
+        "Originale riproduce il tema del titolo del gioco. Casuale sceglie a ogni avvio uno dei temi dei menu "
+        "(quello del titolo, lo stesso senza l'apertura degli ottoni, la selezione del circuito, la visione e il "
+        "replay). Si applica al prossimo avvio.",
+        "オリジナルはゲームのタイトル曲を流します。ランダムは起動するたびにメニューの曲(タイトル曲、金管の"
+        "イントロなしの同曲、コース選択、観戦、リプレイ)から1つを選びます。次回の起動から適用されます。",
+        "원본은 게임의 타이틀 테마를 재생합니다. 무작위는 실행할 때마다 메뉴 테마(타이틀, 금관 도입부가 없는 "
+        "타이틀, 코스 선택, 관전, 리플레이) 중 하나를 고릅니다. 다음 실행부터 적용됩니다.",
+        "Origineel speelt het titelthema van het spel. Willekeurig kiest bij elke start een van de menuthema's (dat "
+        "van de titel, hetzelfde zonder de koperopening, baankeuze, kijken en herhaling). Geldt vanaf de volgende "
+        "start.",
+        "Oryginalna odtwarza motyw tytułowy gry. Losowa przy każdym uruchomieniu wybiera jeden z motywów menu "
+        "(tytułowy, ten sam bez wstępu dętych, wybór toru, oglądanie i powtórka). Działa od następnego uruchomienia.",
+        "Original toca o tema do título do jogo. Aleatória escolhe em cada arranque um dos temas dos menus (o do "
+        "título, o mesmo sem a abertura de metais, a seleção de circuito, a observação e a repetição). Aplica-se no "
+        "próximo arranque.",
+        "Original toca o tema da tela de título do jogo. Aleatória escolhe a cada inicialização um dos temas dos "
+        "menus (o do título, o mesmo sem a abertura de metais, a seleção de pista, a observação e o replay). Vale a "
+        "partir da próxima inicialização.",
+        "Оригинальная играет тему титульного экрана. Случайная при каждом запуске выбирает одну из тем меню "
+        "(титульную, её же без вступления медных, выбор трассы, просмотр и повтор). Применяется при следующем "
+        "запуске.",
+        "ต้นฉบับเล่นเพลงหน้าจอเริ่มของเกม สุ่มจะเลือกเพลงเมนูหนึ่งเพลงทุกครั้งที่เปิดเกม (เพลงหน้าจอเริ่ม "
+        "แบบไม่มีท่อนเปิดเครื่องทองเหลือง เลือกสนาม ชม และรีเพลย์) มีผลเมื่อเปิดครั้งถัดไป",
+        "Orijinal oyunun başlık müziğini çalar. Rastgele her açılışta menü müziklerinden birini seçer (başlık müziği, "
+        "bakır girişi olmayan hali, pist seçimi, izleme ve tekrar). Sonraki açılışta uygulanır.",
+        "Оригінальна грає тему титульного екрана. Випадкова під час кожного запуску вибирає одну з тем меню "
+        "(титульну, її ж без вступу мідних, вибір траси, перегляд і повтор). Застосовується з наступного запуску.",
+        "Gốc phát nhạc chủ đề màn hình tiêu đề. Ngẫu nhiên chọn một bản nhạc menu mỗi lần khởi động (bản tiêu đề, "
+        "bản không có đoạn mở đầu kèn đồng, chọn đường đua, xem và phát lại). Áp dụng từ lần khởi động sau.",
+        "原版播放游戏的标题曲。随机会在每次启动时从菜单曲目中选一首(标题曲、去掉铜管前奏的标题曲、选择赛道、"
+        "观战和回放)。下次启动时生效。",
+        "原版播放遊戲的標題曲。隨機會在每次啟動時從選單曲目中選一首(標題曲、去掉銅管前奏的標題曲、選擇賽道、"
+        "觀戰和重播)。下次啟動時生效。",
+    ),
+}
+T.update({ctx: dict(zip(_LANGS, texts, strict=True)) for ctx, texts in _TITLE_MUSIC.items()})
+
 
 def main():
     # catalog.py's own reader and writer: a long English id is wrapped over several lines in the .po, which a

@@ -1026,6 +1026,27 @@ msgctxt "UI_MENU_SPEAKERS_51"
 msgid "5.1 surround"
 msgstr "5.1 서라운드"
 
+msgctxt "UI_MENU_TITLE_MUSIC"
+msgid "Title screen music"
+msgstr "타이틀 화면 음악"
+
+msgctxt "UI_MENU_TITLE_MUSIC_DESC"
+msgid ""
+"Original plays the game's title theme. Random picks one of the menu themes (the title's, the one "
+"without its brass opening, course selection, watch and replay) at each start. Applies at the next "
+"start."
+msgstr ""
+"원본은 게임의 타이틀 테마를 재생합니다. 무작위는 실행할 때마다 메뉴 테마(타이틀, 금관 도입부가 없는 타이틀, 코스 선택, 관전, 리플레이) 중 하나를 고릅니다. 다음 "
+"실행부터 적용됩니다."
+
+msgctxt "UI_MENU_TITLE_MUSIC_ORIGINAL"
+msgid "Original"
+msgstr "원본"
+
+msgctxt "UI_MENU_TITLE_MUSIC_RANDOM"
+msgid "Random"
+msgstr "무작위"
+
 msgctxt "UI_MENU_BACKGROUND_MUTE"
 msgid "Mute in background"
 msgstr "백그라운드에서 음소거"

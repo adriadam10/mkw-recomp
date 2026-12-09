@@ -1105,6 +1105,28 @@ msgctxt "UI_MENU_SPEAKERS_51"
 msgid "5.1 surround"
 msgstr "5.1 surround"
 
+msgctxt "UI_MENU_TITLE_MUSIC"
+msgid "Title screen music"
+msgstr "Izenburu-pantailako musika"
+
+msgctxt "UI_MENU_TITLE_MUSIC_DESC"
+msgid ""
+"Original plays the game's title theme. Random picks one of the menu themes (the title's, the one "
+"without its brass opening, course selection, watch and replay) at each start. Applies at the next "
+"start."
+msgstr ""
+"Jatorrizkoak jokoaren izenburuko gaia jotzen du. Ausazkoak abiarazte bakoitzean menuetako gai bat "
+"aukeratzen du (izenburukoa, metal-sarrerarik gabekoa, zirkuitu-hautaketa, ikusketa eta "
+"errepikapena). Hurrengo abiaraztean aplikatzen da."
+
+msgctxt "UI_MENU_TITLE_MUSIC_ORIGINAL"
+msgid "Original"
+msgstr "Jatorrizkoa"
+
+msgctxt "UI_MENU_TITLE_MUSIC_RANDOM"
+msgid "Random"
+msgstr "Ausazkoa"
+
 msgctxt "UI_MENU_BACKGROUND_MUTE"
 msgid "Mute in background"
 msgstr "Isilarazi bigarren planoan"

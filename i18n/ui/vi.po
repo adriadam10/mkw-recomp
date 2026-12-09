@@ -1086,6 +1086,28 @@ msgctxt "UI_MENU_SPEAKERS_51"
 msgid "5.1 surround"
 msgstr "Âm thanh vòm 5.1"
 
+msgctxt "UI_MENU_TITLE_MUSIC"
+msgid "Title screen music"
+msgstr "Nhạc màn hình tiêu đề"
+
+msgctxt "UI_MENU_TITLE_MUSIC_DESC"
+msgid ""
+"Original plays the game's title theme. Random picks one of the menu themes (the title's, the one "
+"without its brass opening, course selection, watch and replay) at each start. Applies at the next "
+"start."
+msgstr ""
+"Gốc phát nhạc chủ đề màn hình tiêu đề. Ngẫu nhiên chọn một bản nhạc menu mỗi lần khởi động (bản "
+"tiêu đề, bản không có đoạn mở đầu kèn đồng, chọn đường đua, xem và phát lại). Áp dụng từ lần khởi "
+"động sau."
+
+msgctxt "UI_MENU_TITLE_MUSIC_ORIGINAL"
+msgid "Original"
+msgstr "Gốc"
+
+msgctxt "UI_MENU_TITLE_MUSIC_RANDOM"
+msgid "Random"
+msgstr "Ngẫu nhiên"
+
 msgctxt "UI_MENU_BACKGROUND_MUTE"
 msgid "Mute in background"
 msgstr "Tắt tiếng khi ở nền"

@@ -117,7 +117,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
 - **Frame rate**: 20 and 15 fps besides 60 and 30; Automatic drops to them when frames take too long, so a slow GPU
   keeps the race at real speed. **Low latency** (on by default) starts each frame as late as the GPU allows.
 - **Graphics**: texture filtering and quality, detail distance, shadow quality.
-- **Sound**: 5.1 surround; separate Music, Sound effects and Voices volumes in the Sound tab, applied live.
+- **Sound**: 5.1 surround; separate Music, Sound effects and Voices volumes in the Sound tab, applied live; the title
+  screen's music original or random among the menu themes at each start.
 - **First-person camera**: a race camera from the driver's seat, switched with P (or a controller or wheel button);
   its height, forward offset and tilt are live sliders in the Screen tab.
 - **Controls**: every key and button rebindable, mouse camera, Nintendo, Xbox or PlayStation icons, motion steering,

@@ -690,6 +690,9 @@ uint32_t romfs_open(uint64_t *out, const char *path, int mode) {
     if (!p) return FS_R_PATH_NOT_FOUND;
     uint64_t i = file_index(p);
     if (i == UINT64_MAX) return FS_R_PATH_NOT_FOUND;
+    const char *music = romfs_title_music(p);   // MKW_TITLE_MUSIC=random: another theme in the title's place
+    uint64_t mi = music ? file_index(music) : UINT64_MAX;
+    if (mi != UINT64_MAX) i = mi;
     uint32_t ov = overlay_slot(i);
     PlatFile *f = NULL;
     uint64_t base = 0;
