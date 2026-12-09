@@ -88,6 +88,7 @@ static void rt_log(const char *fmt, ...) {
 }
 #include "machine.inc"
 int main(int argc, char **argv) {
+    (void)vk_usnap_host_wanted;   // read_cfg sets it; read here so clang's -Wunused-but-set-global passes
     if (argc == 6 && !strcmp(argv[1], "engine")) {
         printf("%d\n", engine_in_use(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), atoi(argv[5])));
         return 0;
