@@ -33,13 +33,20 @@ int st_of(int kind) {
 }
 
 // ---- handles (caller holds G)
+int g_h_hint = 1;
 uint32_t h_new(int type, void *obj) {
-    for (int i = 1; i < MAX_H; i++)
+    int start = g_h_hint;
+    if (start < 1 || start >= MAX_H) start = 1;
+    for (int n = 0; n < MAX_H - 1; n++) {
+        int i = start + n;
+        if (i >= MAX_H) i -= MAX_H - 1;
         if (!g_h[i].type) {
             g_h[i].type = type;
             g_h[i].obj = obj;
+            g_h_hint = i + 1 < MAX_H ? i + 1 : 1;
             return 0x1000 + i;
         }
+    }
     rt_fatal("kernel: handle table full (%d handles)", MAX_H);
 }
 
@@ -188,10 +195,17 @@ AddrQueue addr_queue(uint64_t addr) {
     return (AddrQueue){&g_aq[i].m, &g_aq[i].head};
 }
 
-// WaitForAddress's wait, holding q.m (and returning holding it).
+// WaitForAddress's wait, holding q.m (and returning with q.m unlocked).
 uint32_t addr_block(RtThread *t, AddrQueue q, int64_t ns) {
-    if (q.m == &G) return block(t, W_ADDRESS, ns);
-    if (ns == 0) return R_TIMEOUT;
+    if (q.m == &G) {
+        uint32_t r = block(t, W_ADDRESS, ns);
+        plat_mutex_unlock(q.m);
+        return r;
+    }
+    if (ns == 0) {
+        plat_mutex_unlock(q.m);
+        return R_TIMEOUT;
+    }
     t->waker = 0;
     wait_enqueue(q.list, t, W_ADDRESS, __atomic_add_fetch(&g_aseq, 1, __ATOMIC_RELAXED));
     plat_mutex_unlock(q.m);
@@ -206,7 +220,6 @@ uint32_t addr_block(RtThread *t, AddrQueue q, int64_t ns) {
     lock();
     core_take(t);
     unlock();
-    plat_mutex_lock(q.m);
     return r;
 }
 

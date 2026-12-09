@@ -110,6 +110,7 @@ struct RtThread {
 extern PlatMutex G;   // the kernel lock
 typedef struct { int type; void *obj; } HandleSlot;
 extern HandleSlot g_h[MAX_H];
+extern int g_h_hint;
 extern _Thread_local RtThread *tcur;
 _Static_assert(offsetof(RtThread, preempt) == 0, "host.h kern_preempt_pending reads the first int");
 _Static_assert(offsetof(RtThread, host_depth) == sizeof(int), "host.h kern_host_depth reads the second int");
@@ -150,7 +151,7 @@ RtThread *pick_in(RtThread *list, int kind, uint64_t a);   // kernel.c
 void wake_in(RtThread **list, RtThread *t, uint32_t res);   // kernel.c
 typedef struct { PlatMutex *m; RtThread **list; } AddrQueue;   // the lock and wait list of one address
 AddrQueue addr_queue(uint64_t addr);   // kernel.c
-uint32_t addr_block(RtThread *t, AddrQueue q, int64_t ns);   // kernel.c, holding q.m
+uint32_t addr_block(RtThread *t, AddrQueue q, int64_t ns);   // kernel.c, enters holding q.m, returns unlocked
 void wake(RtThread *t, uint32_t res);   // kernel.c
 void wake_sync_waiters(void);   // kernel.c
 uint32_t block_inner(RtThread *t, int kind, int64_t ns);   // kernel.c

@@ -56,6 +56,7 @@ static uint32_t handle_close(uint32_t h) {
         if (ok) {
             g_h[i].type = O_FREE;
             g_h[i].obj = NULL;
+            if ((int)i < g_h_hint) g_h_hint = (int)i;
         }
     }
     unlock();
@@ -344,13 +345,14 @@ int kern_svc(Cpu *c, uint32_t imm) {
                     ok = 0;
                     break;
                 }
-        if (!ok) r = R_BAD_STATE;
-        else {
+        if (!ok) {
+            r = R_BAD_STATE;
+            plat_mutex_unlock(q.m);
+        } else {
             t->waddr = addr;
             t->wobj = addr;
             r = addr_block(t, q, (int64_t)x[3]);
         }
-        plat_mutex_unlock(q.m);
         x[0] = r;
         return 1;
     }
