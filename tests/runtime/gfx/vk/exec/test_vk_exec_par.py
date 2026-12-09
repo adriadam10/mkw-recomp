@@ -87,3 +87,39 @@ def test_bound_texture_slots_are_noted(exe: Path) -> None:
 def test_precheck_checks_new_unchecked_slots_once_per_call(exe: Path) -> None:
     # 1 and 3 checked (2 was already), one lock; a call with nothing new takes none; then 5 (6 was already)
     assert out(exe, "pre") == ["check 0x1", "check 0x3", "locks 1 n_pre 2", "check 0x5", "locks 2 n_pre 3"]
+
+
+HEAD_HARNESS = r"""
+#include <stdio.h>
+#include <string.h>
+
+static struct { int pipe_now, threads, head_draws, head_auto, head_ab, last_big_draws; } P;
+static int ab_val;
+static int rt_ab(void) { return ab_val; }
+
+#include "head.inc"
+
+int main(void) {
+    P.pipe_now = 1, P.threads = 5, P.head_draws = 256, P.head_auto = 1, P.head_ab = 0;
+    P.last_big_draws = 1800;
+    int a = use_serial_head();   // 1P: keep serial head
+    P.last_big_draws = 4800;
+    int b = use_serial_head();   // 2P+: skip serial head when auto
+    P.head_auto = 0;
+    int c = use_serial_head();   // explicit MKW_REPLAY_PAR_HEAD=256: honored even at 4800 draws
+    P.head_ab = 1, ab_val = 0;
+    int d = use_serial_head();   // ab block A: on
+    ab_val = 1;
+    int e = use_serial_head();   // ab block B: off
+    printf("%d %d %d %d %d\n", a, b, c, d, e);
+    return 0;
+}
+"""
+
+
+def test_serial_head_auto_skips_large_split_screen_submissions(tmp_path: Path) -> None:
+    cut = srccut.between(SOURCE, "#define HEAD_AUTO_DRAWS", "static int par_run(")
+    exe = srccut.build(tmp_path, HEAD_HARNESS, {"head.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror"))
+    r = srccut.run(exe)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "1 0 1 1 0"

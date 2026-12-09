@@ -160,9 +160,11 @@ static struct {
     int qleft;            // the submission's OP_QUEUE ops the walk has not reached: cuts kept for them
     uint64_t n_pipe;      // submissions whose first chunk was handed out before the walk ended
     int head_draws;       // MKW_REPLAY_PAR_HEAD
+    int head_auto;        // MKW_REPLAY_PAR_HEAD not set explicitly: skip serial head on large split-screen submissions
     int head_ab;          // MKW_REPLAY_PAR_HEAD=ab[:N]: N (256) draws in the A blocks, no head in the B blocks
     int head_now;         // the walk is still in the serial head (the replay thread records each op)
     int head_at;          // the walk's draws where the head ended (chunk 0 starts there); -1: no head ended
+    int last_big_draws;   // P.plan_draws of the last parallel submission (for head_auto)
     uint64_t n_head, head_ndraws, head_ns;   // heads ended, their draws and time
     VkExecShadow shc;     // MKW_SHADOW_DRAWS census of the walk past the head (vk_exec_shadow_walk), applied with chunks
     int pre_draws;        // the draws prescan passed (from where it began)
@@ -958,6 +960,7 @@ static void setup(void) {
     P.ew = rt_knob("EARLY_WALK", "1");   // (early_walk)
     // draws of the serial head (with PIPE and threads); 0: none; "ab[:N]": N in the A blocks, none in the B blocks
     e = cfg_get("MKW_REPLAY_PAR_HEAD");
+    P.head_auto = !e;
     P.head_ab = e && !strncmp(e, "ab", 2);
     if (P.head_ab) e = e[2] == ':' ? e + 3 : NULL;
     P.head_draws = e ? atoi(e) : 256;
@@ -1066,6 +1069,18 @@ static void send_ready(int wait) {
     }
 }
 
+// In 2P/3P/4P split-screen (~4500-9000 draws), recording the ~256-500 draw serial head on the replay thread keeps all
+// chunk threads idle for ~2.6 ms at the start of the big submission (paired A/B p2-2p-head-ab, Ryzen 5 5600 + RX 6600
+// XT, 2P 1080p: -1.80 ms/frame mean, -2.40 ms median, 0 ms GPU change). Keep the serial head for 1P (~1500-2200 draws)
+// and whenever MKW_REPLAY_PAR_HEAD is set explicitly.
+#define HEAD_AUTO_DRAWS 3000
+static int use_serial_head(void) {
+    if (!P.pipe_now || !P.threads || P.head_draws <= 0) return 0;
+    if (P.head_ab) return !rt_ab();
+    if (P.head_auto && P.last_big_draws >= HEAD_AUTO_DRAWS) return 0;
+    return 1;
+}
+
 static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     if (P.walk_diag && !P.mode) {   // the walk alone
         P.pipe_now = 0;
@@ -1094,7 +1109,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     // MKW_REPLAY_PAR_PIPE: chunks handed out from the walk (publish) once prescan rules out an op it could not leave;
     // the diagnoses that pick the chunks' order need them all first
     P.pipe_now = RT_KNOB_ON(P.pipe) && !P.reverse && !P.norder;
-    P.head_now = P.pipe_now && P.threads && P.head_draws > 0 && !(P.head_ab && rt_ab()), P.head_at = -1;
+    P.head_now = use_serial_head(), P.head_at = -1;
     if (P.pipe_now && !P.head_now) {
         int nupd, ncond, nq;
         P.ntid = P.pre_from = 0;
@@ -1155,6 +1170,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     ex->in_pass = 0, ex->rt_resolved = 0, ex->dirty = VK_EXEC_DIRTY_ALL, ex->barrier_at = ex->last_dispatch = ex->clear_run_at = -1;
     ex->nfbl = 0, ex->fbl_mask = 0, ex->fb_dirty = 0, ex->fb_fs = NULL, ex->dopt_img = VK_NULL_HANDLE;
     vk_exec_draw_new_cb();
+    P.last_big_draws = P.plan_draws;
     P.n_par++, P.n_chunks += (uint64_t)P.nch, P.n_draws += (uint64_t)P.plan_draws, P.walk_ns += t1 - t0, P.rec_ns += t2 - t1;
     if (t2 - t1 > P.max_rec_ns) P.max_rec_ns = t2 - t1;
     return 1;
