@@ -17,7 +17,8 @@ described the state of five days before. Checks, on the files git tracks (index)
      the README still at 11 511).
   6. A note, not a refusal, when a translation of the README (docs/i18n/README.<lang>.md) was made from an older
      README.md than the one committed (tools/docs/i18n_readme.py --check; Adrià 13/11/2026: it warns).
-  7. The table of docs/project/performance.md is sorted by version, then by internal resolution (perf_table.py --check).
+  7. docs/project/performance.tsv has its columns, numbers where they go and its rows sorted by version, then by
+     internal resolution (perf_runs.py --check), and performance.md's summaries are the cog block of it.
 
 Usage: uv run tools/docs/check.py          (tools/git/pre-commit and the CI run it; exit 1 lists every problem)
 """
@@ -167,8 +168,13 @@ def check_progress(staged: set[str]) -> list[str]:
 
 
 def check_perf_table() -> list[str]:
-    r = subprocess.run([sys.executable, str(ROOT / "tools/docs/perf_table.py"), "--check"], capture_output=True, text=True)
-    return [r.stderr.strip().removeprefix("docs: ")] if r.returncode else []
+    r = subprocess.run([sys.executable, str(ROOT / "tools/docs/perf_runs.py"), "--check"], capture_output=True, text=True)
+    errors = [ln.removeprefix("docs: ") for ln in r.stderr.strip().splitlines()] if r.returncode else []
+    cog, out = Cog(), io.StringIO()
+    cog.set_output(stdout=out, stderr=out)
+    if cog.main(["cog", "--check", "-I", str(ROOT / "tools" / "docs"), str(ROOT / "docs/project/performance.md")]) != 0:
+        errors.append("docs/project/performance.md: summary out of date; run `uv run cog -r -I tools/docs docs/project/performance.md`")
+    return errors
 
 
 def note_translations() -> None:
