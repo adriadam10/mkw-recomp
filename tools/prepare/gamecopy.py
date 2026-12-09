@@ -88,7 +88,10 @@ def copy_tree(src: Path, dst: Path, total: int, version: str = "", *, verify_exi
     kept: set[str] = set()
     with ThreadPoolExecutor(COPY_JOBS) as pool:
         pending = []
-        for d, _, files in os.walk(src, onerror=scan_failed):
+        for d, dirs, files in os.walk(src, onerror=scan_failed):
+            # dot-files are not game files (the dump tool's .listing, macOS's ._ files, #1199): left behind
+            dirs[:] = [x for x in dirs if not x.startswith(".")]
+            files = [f for f in files if not f.startswith(".")]
             out = dst / Path(d).relative_to(src)
             out.mkdir(parents=True, exist_ok=True)
             pending += [pool.submit(copy_one, Path(d, f), out / f, verify_existing=verify_existing) for f in files]

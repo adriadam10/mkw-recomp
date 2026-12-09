@@ -738,6 +738,23 @@ def test_copy_removes_other_versions_files(tmp_path: Path) -> None:
     assert (dst / "UI/Product_180.sarc.zs").is_file()
 
 
+def test_copy_and_count_leave_dot_files_behind(tmp_path: Path) -> None:
+    # a dump copied from a Mac has a ._ file (AppleDouble) beside each file, and the dump tool's .listing: neither is
+    # a game file, so the copy and the RomFS count skip them at every depth, as the runtime's index does (#1199)
+    import gamecopy
+
+    src, dst = tmp_path / ODD / "dump/romfs", tmp_path / ODD / "game/romfs"
+    for name in ["Mals/USen/LayoutMsg.msarc", "Mals/USen/._LayoutMsg.msarc", "Mals/._USen", ".listing",
+                 "Mals/USen/.listing", ".fseventsd/0000"]:  # fmt: skip
+        (src / name).parent.mkdir(parents=True, exist_ok=True)
+        (src / name).write_bytes(b"\x00\x05\x16\x07Mac OS X" if "._" in name else name.encode())
+    (dst / "Mals/USen").mkdir(parents=True)
+    (dst / "Mals/USen/._LayoutMsg.msarc").write_bytes(b"left by an earlier copy")
+    gamecopy.copy_tree(src, dst, 1, "1.0.0")
+    assert sorted(p.relative_to(dst).as_posix() for p in dst.rglob("*") if p.is_file()) == ["Mals/USen/LayoutMsg.msarc"]
+    assert gamesource.count_files(src, 10) == 1
+
+
 def test_copy_keeps_installed_files_when_source_scan_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
