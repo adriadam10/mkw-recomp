@@ -75,3 +75,11 @@ def test_the_reason_is_logged(tree: Path) -> None:
     source(tree, "r2", CLAUDECODE="1", MKW_RUN_WHY="second", MKW_RUN_NAME="named")
     rows = [line.split("\t")[1:] for line in (tree / "build/run/why.log").read_text(encoding="utf-8").splitlines()]
     assert rows == [["r1", "first"], ["named", "second"]]
+
+
+def test_a_replay_skips_need(tree: Path) -> None:
+    # win.sh replay starts `run --replay CAP`: the replay is the out-of-game check need.py points to, so a refusing
+    # need.py does not stop it (it stopped the replay of #1188 on the Windows PC, 09/12/2026); MKW_RUN_WHY still goes.
+    r = source(tree, "--replay", CLAUDECODE="1", MKW_RUN_WHY="expect the ref", NEED_EXIT="1")
+    assert r.returncode == 0 and r.stdout.splitlines() == ["ran"]
+    assert "--replay\texpect the ref" in (tree / "build/run/why.log").read_text(encoding="utf-8")
