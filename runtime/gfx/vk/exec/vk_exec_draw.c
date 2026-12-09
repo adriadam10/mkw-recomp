@@ -314,9 +314,15 @@ static _Thread_local FeedMemo *FM;   // FM_N per recording thread (vk_exec_draw_
 static SubRange sampled_sub(uint64_t h) {
     view_t v;
     int hv;
+    const VkTexImage *img = NULL;
+    vk_texture_lock_shared();
+    int hit = vk_texture_by_id_shared((int)(h & 0xfffff), &v, &hv, &img);
+    SubRange r = hit && img ? sub_of(img, &v, hv) : (SubRange){0};
+    vk_texture_unlock_shared();
+    if (hit) return r;
     vk_texture_lock();
-    const VkTexImage *img = vk_texture_by_id_locked((int)(h & 0xfffff), &v, &hv);
-    SubRange r = img ? sub_of(img, &v, hv) : (SubRange){0};
+    img = vk_texture_by_id_locked((int)(h & 0xfffff), &v, &hv);
+    r = img ? sub_of(img, &v, hv) : (SubRange){0};
     vk_texture_unlock();
     return r;
 }

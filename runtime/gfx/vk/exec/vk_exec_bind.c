@@ -399,21 +399,41 @@ static _Thread_local TexMemo *TD;   // TD_N per recording thread (vk_exec_draw_t
 
 _Thread_local uint64_t td_stat[7];
 
+// locked: 0 unlocked, 1 shared (vk_texture_lock_shared), 2 exclusive (vk_texture_lock).
 static void tex_lock_once(int *locked) {
-    if (*locked) return;
+    if (*locked == 2) return;
+    if (*locked == 1) vk_texture_unlock_shared();
     uint64_t t = pd_on ? plat_cycles() : 0;
-    vk_texture_lock(), *locked = 1;
+    vk_texture_lock(), *locked = 2;
     if (pd_on) td_stat[6] += plat_cycles() - t;
 }
 
-// locked: whether this thread holds the texture lock; taken here when a lookup needs it, released by the caller.
+static void tex_info_lookup(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate,
+                            VkDescriptorImageInfo *out, VkImage *image, int *locked) {
+    if (!h) {
+        tex_info_full(ex, r, 0, storage, separate, out, image);
+        return;
+    }
+    if (*locked != 2) {
+        if (*locked == 0) {
+            uint64_t t = pd_on ? plat_cycles() : 0;
+            vk_texture_lock_shared(), *locked = 1;
+            if (pd_on) td_stat[6] += plat_cycles() - t;
+        }
+        if (tex_info_full_shared(ex, r, h, storage, separate, out, image)) return;
+    }
+    tex_lock_once(locked);
+    tex_info_full(ex, r, h, storage, separate, out, image);
+}
+
+// locked: whether this thread holds the texture lock (0 none, 1 shared, 2 exclusive); released by the caller.
 static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate, VkDescriptorImageInfo *out,
                      int *locked) {
     int td_on = td_mode();
     VkImage image;
     if (!h || storage || !td_on || vk_tmp_hl_redo()) {   // (the last pass again without the HUD: vk_temporal.c)
-        tex_lock_once(locked);
-        td_stat[3]++, tex_info_full(ex, r, h, storage, separate, out, &image);
+        td_stat[3]++;
+        tex_info_lookup(ex, r, h, storage, separate, out, &image, locked);
         if (!storage) vk_tmp_hl_seen(image);
         vk_exec_dc_read(image);
         if (ru_cap) ru_note_tex(h, image, storage);
@@ -457,8 +477,7 @@ static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage,
     uint64_t tok = token_of(h);   // before the lookup
     td_stat[2]++;
     uint64_t t0 = pd_on ? plat_cycles() : 0;
-    tex_lock_once(locked);
-    tex_info_full(ex, r, h, storage, separate, out, &image);
+    tex_info_lookup(ex, r, h, storage, separate, out, &image, locked);
     vk_tmp_hl_seen(image);
     vk_exec_dc_read(image);
     if (ru_cap) ru_note_tex(h, image, 0);
@@ -942,7 +961,8 @@ static int fill_binding(VkExec *ex, const VkPipeBinding *b, VkDescSlot *o, uint3
                 if (ru_cap && !img && slot >= 0 && slot < 128) ru_note_slot(0, st, slot);   // others read 0
                 o[k].w[2] = (uint32_t)o[k].image.imageLayout;   // zero the tail padding
             }
-            if (locked) vk_texture_unlock();
+            if (locked == 1) vk_texture_unlock_shared();
+            else if (locked == 2) vk_texture_unlock();
         }
         BR_MARK(BR_TEX);
     } else {

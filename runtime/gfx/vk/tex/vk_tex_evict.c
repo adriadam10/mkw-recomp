@@ -58,7 +58,7 @@ VkResult evict_idle(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCr
 // holding 946 MiB: the idle ones alone were looked at.
 int vk_texture_trim(uint64_t bytes) {
     VkCtx *c = vk_ctx();
-    if (!c || !plat_rmutex_trylock(&tex_lock)) return 0;
+    if (!c || !trylock_excl()) return 0;
     uint64_t freed = 0;
     int dropped = 0;
     while (rel_head && freed < bytes) {

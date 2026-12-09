@@ -649,15 +649,20 @@ uint32_t vk_texture_slot_format(int id, uint64_t *addr);   // NVN format the gam
 // _locked lookups; vk_texture_slots_gen changes whenever a slot may resolve to another image or view.
 void vk_texture_lock(void);
 void vk_texture_unlock(void);
+void vk_texture_lock_shared(void);
+void vk_texture_unlock_shared(void);
 const VkTexImage *vk_texture_by_id_locked(int id, view_t *view, int *has_view);
+int vk_texture_by_id_shared(int id, view_t *view, int *has_view, const VkTexImage **out);
 // For a shadow slot (a depth-compare sampler): the D32_SFLOAT twin of a colour texture (vk_tex_twin.c), made and filled
 // on first use; NULL when img gets none (bound as it is)
 const VkTexImage *vk_texture_depth_twin_locked(const VkTexImage *img);
 VkSampler vk_sampler_by_id_locked(int id);
+int vk_sampler_by_id_shared(int id, VkSampler *out);
 // The slot's sampler with nearest filtering and no anisotropy: a depth texture read without a compare lands on one texel
 // on the Switch although the game binds a linear sampler, and MacNativeGames samples it the same way. VK_NULL_HANDLE
 // for an empty slot.
 VkSampler vk_sampler_point_by_id_locked(int id);
+int vk_sampler_point_by_id_shared(int id, VkSampler *out);
 uint32_t vk_texture_slots_gen(void);
 extern uint64_t vk_tex_reg_all, vk_tex_reg_same;   // texture registrations, and those repeating the slot (diagnosis)
 int vk_texture_checked(int id, uint32_t ep);   // unlocked: slot id's check in submit ep still stands (vk_tex_slots.c)
@@ -693,6 +698,7 @@ int vk_mem_phys_load(uint64_t addr, const void *p, uint64_t n);
 uint64_t vk_sparse_dump(void (*emit)(const void *key, uint32_t klen, const void *p, uint64_t n, void *ctx), void *ctx);
 void vk_sparse_load(const void *key, uint32_t klen, const void *p, uint64_t n);
 void vk_texture_storage_bound_locked(const VkTexImage *img);   // bound as a storage image in the recording submission
+int vk_texture_storage_bound_shared(const VkTexImage *img);    // 1 when already censused and wr_fence updated; 0 needs exclusive lock
 void vk_texture_storage_census_log(void);   // how many images were ever bound as storage, against those made with it
 uint64_t vk_texture_last_write(const tex_t *t);    // timeline value of the newest submission recorded to write it; 0: none
 size_t vk_texture_texel_span(const tex_t *t, const view_t *v, const NVNcopyRegion *r, uint64_t row, uint64_t img);   // bytes ReadTexels spans; 0 for a bad region

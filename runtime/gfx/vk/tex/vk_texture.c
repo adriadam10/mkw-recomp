@@ -33,8 +33,9 @@
 #include "vk_tex_internal.h"
 #include "platform/platform.h"
 
-PlatRMutex tex_lock;   // before slots_lock and view_lock when those are held too
+PlatMutex tex_lock = PLAT_MUTEX_INIT;     // before slots_lock and view_lock when those are held too
 PlatMutex slots_lock = PLAT_MUTEX_INIT;   // after tex_lock, before view_lock
+_Thread_local int tex_excl_depth, tex_shared_depth;
 PlatOnce tex_once = PLAT_ONCE_INIT;
 nvn_hmap by_key = {.klen = sizeof(TexKey)};
 nvn_hmap by_addr = {.klen = 8};

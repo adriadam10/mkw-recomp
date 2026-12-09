@@ -115,6 +115,8 @@ static Tex *slot_resolve(TexSlot *s, view_t *view, int *has_view) {
 // Public "many locked lookups" hold: tex then slots (by_id_locked / sampler_by_id_locked need both tables).
 void vk_texture_lock(void) { lock(); lock_slots(); }
 void vk_texture_unlock(void) { unlock_slots(); unlock(); }
+void vk_texture_lock_shared(void) { lock_shared(); lock_slots_shared(); }
+void vk_texture_unlock_shared(void) { unlock_slots_shared(); unlock_shared(); }
 uint32_t vk_texture_slots_gen(void) { return __atomic_load_n(&slots_gen, __ATOMIC_ACQUIRE); }
 
 uint64_t vk_texture_slot_token(int id) {
@@ -125,9 +127,31 @@ uint64_t vk_texture_slot_token(int id) {
 }
 uint32_t vk_sampler_gen(void) { return __atomic_load_n(&samp_gen, __ATOMIC_ACQUIRE); }
 
+// Caller holds tex_lock shared and slots_lock shared (vk_texture_lock_shared). Returns 1 on a read-only hit
+// (slot already resolved for the current agen and checked in submit_epoch); 0 when an exclusive lookup is needed.
+int vk_texture_by_id_shared(int id, view_t *view, int *has_view, const VkTexImage **out) {
+    if (id < 0 || id >= ntslots || !tslots[id].used || vk_tex_reg_limit || vk_guard_on()) return 0;
+    const TexSlot *s = &tslots[id];
+    uint32_t g = __atomic_load_n(&agen[sinfo[id] & 0xffff], __ATOMIC_ACQUIRE);
+    uint32_t ep = __atomic_load_n(&submit_epoch, __ATOMIC_RELAXED);
+    if (!s->ce || s->cgen != g || s->cepoch != ep) return 0;
+    Tex *e = s->ce;
+    if (view) *view = has_view ? s->cview : s->v;
+    if (has_view) *has_view = view ? s->chas_view : s->has_view;
+    if (__atomic_load_n(&e->seen, __ATOMIC_RELAXED) != ep)
+        __atomic_store_n(&e->seen, ep, __ATOMIC_RELAXED);
+    if (out) *out = &e->pub;
+    return 1;
+}
+
 const VkTexImage *vk_texture_by_id(int id, view_t *view, int *has_view) {
+    const VkTexImage *r = NULL;
+    vk_texture_lock_shared();
+    int hit = vk_texture_by_id_shared(id, view, has_view, &r);
+    vk_texture_unlock_shared();
+    if (hit) return r;
     vk_texture_lock();
-    const VkTexImage *r = vk_texture_by_id_locked(id, view, has_view);
+    r = vk_texture_by_id_locked(id, view, has_view);
     vk_texture_unlock();
     return r;
 }
@@ -203,10 +227,29 @@ const VkTexImage *vk_texture_by_id_locked(int id, view_t *view, int *has_view) {
                 __atomic_add_fetch(&tex_lead_n[b], 1, __ATOMIC_RELAXED);
                 __atomic_add_fetch(&tex_lead_bytes[b], (int64_t)e->t.L.size, __ATOMIC_RELAXED);
             }
+            uint32_t cgen = s->cgen;
+            view_t sv = s->v, scv = s->cview;
+            uint8_t shv = s->has_view, schv = s->chas_view;
+            int drop_slots = e->pub.mirrored && !e->pub.gpu_owned;
+            if (drop_slots) unlock_slots();   // tex_lock keeps e alive; let vk_texture_register proceed during uploads
             uint32_t n_up = e->n_up;
             make_fresh_snap(e);
             if (e->pf) tex_pf_first_use(e, n_up);
             e->checked = submit_epoch;
+            if (drop_slots) {
+                lock_slots();
+                s = id < ntslots ? &tslots[id] : NULL;
+                if (!s || !s->used || s->ce != e || s->cgen != cgen) {
+                    if (view) *view = has_view ? scv : sv;
+                    if (has_view) *has_view = view ? schv : shv;
+                    e->seen = submit_epoch;
+                    if (vk_guard_on()) {
+                        vk_guard_note(&e->use);
+                        if (vk_guard_test() == GUARD_TEST_FREE) vk_guard_test_free(e->use);
+                    }
+                    return &e->pub;
+                }
+            }
         }
         s->cepoch = submit_epoch;
         __atomic_store_n(&schk[id], (uint64_t)submit_epoch << 32 | s->cgen, __ATOMIC_RELEASE);
@@ -442,6 +485,20 @@ VkSampler vk_sampler_point_by_id_locked(int id) {
         s->sp = sampler_for(c, &k);
     }
     return s->sp;
+}
+
+int vk_sampler_by_id_shared(int id, VkSampler *out) {
+    if (id < 0 || id >= nsslots || !sslots[id].used) { *out = VK_NULL_HANDLE; return 1; }
+    if (!sslots[id].s) return 0;
+    *out = sslots[id].s;
+    return 1;
+}
+
+int vk_sampler_point_by_id_shared(int id, VkSampler *out) {
+    if (id < 0 || id >= nsslots || !sslots[id].used) { *out = VK_NULL_HANDLE; return 1; }
+    if (!sslots[id].sp) return 0;
+    *out = sslots[id].sp;
+    return 1;
 }
 
 VkSampler vk_sampler_by_id(int id) {

@@ -291,10 +291,15 @@ static void precheck(void) {
     if (P.pre_from >= P.ntid) return;
     uint64_t t0 = kern_now_ns();
     uint32_t ep = vk_texture_epoch();
-    vk_texture_lock();
-    for (int i = P.pre_from; i < P.ntid; i++)
-        if (!vk_texture_checked((int)P.tids[i], ep)) vk_texture_by_id_locked((int)P.tids[i], NULL, NULL), P.n_pre++;
-    vk_texture_unlock();
+    int locked = 0;
+    for (int i = P.pre_from; i < P.ntid; i++) {
+        if (!vk_texture_checked((int)P.tids[i], ep)) {
+            if (!locked) vk_texture_lock(), locked = 1;
+            if (!vk_texture_checked((int)P.tids[i], ep))
+                vk_texture_by_id_locked((int)P.tids[i], NULL, NULL), P.n_pre++;
+        }
+    }
+    if (locked) vk_texture_unlock();
     P.pre_from = P.ntid;
     P.pre_ns += kern_now_ns() - t0;
 }
