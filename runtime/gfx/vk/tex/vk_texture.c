@@ -87,6 +87,10 @@ uint32_t reg_serial;   // under slots_lock; readers of tokens use the value publ
 
 uint32_t agen_idx(uint64_t addr) { return (uint32_t)(addr * 0x9E3779B97F4A7C15ull >> 52); }
 
+uint32_t vk_texture_addr_gen(uint64_t addr) {
+    return __atomic_load_n(&agen[agen_idx(addr)], __ATOMIC_ACQUIRE);
+}
+
 void tex_gen_bump(uint64_t addr) {
     if (!++tex_gen) tex_gen = 1;
     __atomic_fetch_add(&slots_gen, 1, __ATOMIC_RELEASE);

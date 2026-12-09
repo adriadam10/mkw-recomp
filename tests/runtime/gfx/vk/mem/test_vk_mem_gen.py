@@ -1,0 +1,138 @@
+"""Write-watch generation checks (vk_mem_changed in runtime/gfx/vk/mem/vk_mem_gen.c), cut from the real source:
+frozen regions take gen_lock shared without querying the OS write watch or bumping gen_now, while still reporting pages
+stamped past since; unfrozen regions fall back to exclusive gen_lock and ww_query.
+
+Usage: uv run pytest tests/runtime/gfx/vk/mem/test_vk_mem_gen.py
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+import srccut
+
+ROOT = Path(__file__).resolve().parents[5]
+SOURCE = ROOT / "runtime/gfx/vk/mem/vk_mem_gen.c"
+
+HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef int PlatMutex;
+enum { REG_SHIFT = 21, SNAP_SHIFT = 21, SNAP_REGIONS = 16, GEN_PAGE_SHIFT = 12, WW_CHANGED = 1, WW_TEX = 2 };
+
+static PlatMutex gen_lock;
+static uint32_t gen_now = 10;
+int ww_who;
+static uint64_t gen_pages[4];
+static uint32_t page_gen[4];
+static uint32_t snap_at[SNAP_REGIONS], reg_max[SNAP_REGIONS], reg_tex[SNAP_REGIONS], ww_ep = 1;
+static uint8_t snap_untracked[SNAP_REGIONS];
+static int ww_vol_mode;
+uint64_t n_snap_checks, n_snap_calls, n_snap_untracked;
+static int is_frozen = 1;
+static int sh_locks, sh_unlocks, ex_locks, ex_unlocks, ww_calls, snap_reg_calls;
+static uint64_t ww_ret;
+
+static uint64_t snap_regions(uint64_t r0, uint64_t r1, uint32_t epoch) {
+    snap_reg_calls++;
+    for (uint64_t r = r0; r <= r1; r++) snap_at[r] = epoch;
+    gen_now++;
+    return 1;
+}
+
+static void gen_lock_s(void) { sh_locks++; }
+static void gen_lock_x(void) { ex_locks++; }
+static void plat_mutex_unlock_shared(PlatMutex *m) { (void)m; sh_unlocks++; }
+static void plat_mutex_unlock(PlatMutex *m) { (void)m; ex_unlocks++; }
+static int mem_frozen(uint64_t a) { (void)a; return is_frozen; }
+static uint64_t ww_query(uint64_t lo, uint64_t sz) {
+    (void)lo, (void)sz;
+    ww_calls++;
+    return ww_ret;
+}
+static void stamp_page(uint64_t a, uint32_t g, int cpu) {
+    (void)cpu;
+    uint64_t idx = (a >> GEN_PAGE_SHIFT) & 3;
+    page_gen[idx] = g;
+}
+static uint32_t *gen_slot(uint64_t a, int create) {
+    (void)create;
+    return &page_gen[(a >> GEN_PAGE_SHIFT) & 3];
+}
+
+#include "changed.inc"
+
+int main(int argc, char **argv) {
+    (void)argc;
+    uint32_t now = 0;
+    if (!strcmp(argv[1], "frozen_clean")) {
+        is_frozen = 1;
+        page_gen[0] = 5;
+        int ch = vk_mem_changed(0x200000, 0x1000, 5, &now);
+        printf("%d %u %u %d %d %d %d %d\n", ch, now, gen_now, sh_locks, sh_unlocks, ex_locks, ex_unlocks, ww_calls);
+    } else if (!strcmp(argv[1], "frozen_dirty")) {
+        is_frozen = 1;
+        page_gen[0] = 8;
+        int ch = vk_mem_changed(0x200000, 0x1000, 5, &now);
+        printf("%d %u %u %d %d %d %d %d\n", ch, now, gen_now, sh_locks, sh_unlocks, ex_locks, ex_unlocks, ww_calls);
+    } else if (!strcmp(argv[1], "unfrozen")) {
+        is_frozen = 0;
+        gen_pages[0] = 0x200000;
+        ww_ret = 1;
+        int ch = vk_mem_changed(0x200000, 0x1000, 5, &now);
+        printf("%d %u %u %d %d %d %d %d\n", ch, now, gen_now, sh_locks, sh_unlocks, ex_locks, ex_unlocks, ww_calls);
+    } else if (!strcmp(argv[1], "batch_clean")) {
+        // 3 already-snapped regions: 1 shared lock, 0 exclusive locks, 0 snap_regions calls
+        snap_at[1] = snap_at[2] = snap_at[3] = 7;
+        reg_max[1] = 4, reg_max[2] = 6, reg_max[3] = 4;
+        page_gen[0] = 6;
+        uint64_t addrs[3] = {1ull << 21, 2ull << 21, 3ull << 21};
+        uint64_t sizes[3] = {4096, 4096, 4096};
+        uint32_t sinces[3] = {5, 5, 5};
+        int8_t ch[3] = {9, 9, 9};
+        vk_mem_changed_snap_batch(addrs, sizes, sinces, 7, 3, &now, ch);
+        printf("%d %d %d %u %d %d %d\n", ch[0], ch[1], ch[2], now, sh_locks, ex_locks, snap_reg_calls);
+    } else if (!strcmp(argv[1], "batch_mixed")) {
+        // region 1 already snapped (clean), region 2 unsnapped -> 1 shared + 1 exclusive lock
+        snap_at[1] = 7, snap_at[2] = 0;
+        reg_max[1] = 4, reg_max[2] = 4;
+        uint64_t addrs[2] = {1ull << 21, 2ull << 21};
+        uint64_t sizes[2] = {4096, 4096};
+        uint32_t sinces[2] = {5, 5};
+        int8_t ch[2] = {9, 9};
+        vk_mem_changed_snap_batch(addrs, sizes, sinces, 7, 2, &now, ch);
+        printf("%d %d %u %d %d %d\n", ch[0], ch[1], now, sh_locks, ex_locks, snap_reg_calls);
+    }
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cuts = {
+        "changed.inc": srccut.function(SOURCE, "int vk_mem_changed(")
+        + srccut.function(SOURCE, "void vk_mem_changed_snap_batch(")
+    }
+    return srccut.build(tmp_path_factory.mktemp("vk_mem_gen"), HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
+
+
+@pytest.mark.parametrize(
+    ("case", "want"),
+    [
+        ("frozen_clean", "0 10 10 1 1 0 0 0"),  # shared lock only, no gen_now bump, no ww_query
+        ("frozen_dirty", "1 10 10 1 1 0 0 0"),  # still detects previously stamped page > since
+        ("unfrozen", "1 11 11 0 0 1 1 1"),      # unfrozen falls back to exclusive lock + ww_query
+        ("batch_clean", "0 1 0 10 1 0 0"),      # 3 slots checked under 1 shared lock, 0 exclusive locks
+        ("batch_mixed", "0 0 11 1 1 1"),        # 1 shared + 1 exclusive lock for the unsnapped region
+    ],
+)
+def test_vk_mem_changed_frozen_shared_fast_path(exe: Path, case: str, want: str) -> None:
+    r = srccut.run(exe, case)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == want

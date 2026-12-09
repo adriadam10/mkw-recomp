@@ -203,7 +203,7 @@ static VkDescriptorBufferInfo c0_info(VkExec *ex, int st) {
         if ((table = gfx_shader_cs_table(c0_cs))) {   // NVN2 packed table: its handles are part of the bank
             memcpy(in.table, table, 5);
             memcpy(in.tex, ex->tex[st], sizeof in.tex), memcpy(in.img, ex->img[st], sizeof in.img);
-            if (c24_on()) memcpy(in.pc, ex->c24[st], sizeof in.pc);
+            if (c24_on()) memcpy(in.pc, ex->c24[st == NVN_STAGE_CS], sizeof in.pc);
         }
         if (B.c0_valid[k] && !memcmp(&in, &B.c0_in[k], sizeof in))
             return (VkDescriptorBufferInfo){B.c0_buf[k], B.c0_off[k], VK_C0_BYTES};
@@ -234,9 +234,10 @@ static int c24_on(void) {   // MKW_PUSH_CONST=0: c24 reads zeros, as before the 
 // range. The shaders declare the bank at its full 64 KiB: reads past these 256 bytes return zero (robustBufferAccess).
 static VkDescriptorBufferInfo c24_info(VkExec *ex, int st) {
     int k = st == NVN_STAGE_VS ? 0 : st == NVN_STAGE_FS ? 1 : 2;
-    if (!B.c24_valid[k] || memcmp(ex->c24[st], B.c24[k], NVN_C24_BYTES)) {
-        memcpy(scratch(ex, NVN_C24_BYTES, &B.c24_buf[k], &B.c24_off[k]), ex->c24[st], NVN_C24_BYTES);
-        memcpy(B.c24[k], ex->c24[st], NVN_C24_BYTES);
+    const uint8_t *src = ex->c24[st == NVN_STAGE_CS];
+    if (!B.c24_valid[k] || memcmp(src, B.c24[k], NVN_C24_BYTES)) {
+        memcpy(scratch(ex, NVN_C24_BYTES, &B.c24_buf[k], &B.c24_off[k]), src, NVN_C24_BYTES);
+        memcpy(B.c24[k], src, NVN_C24_BYTES);
         B.c24_valid[k] = 1;
     }
     return (VkDescriptorBufferInfo){B.c24_buf[k], B.c24_off[k], NVN_C24_BYTES};
@@ -668,7 +669,7 @@ static const RsList *rs_list(const VkExec *ex, const VkPipeInfo *info) {
                 for (uint32_t k = 0; k < cnt; k++) {
                     int slot = r->slot + (int)k;
                     if (slot == 0 && c0_on()) c0 = 1, rs_add(tmp, &n, ex, ex->ssbo[st], sizeof ex->ssbo[st]);
-                    else if (slot == 24 && c24_on()) rs_add(tmp, &n, ex, ex->c24[st], NVN_C24_BYTES);
+                    else if (slot == 24 && c24_on()) rs_add(tmp, &n, ex, ex->c24[st == NVN_STAGE_CS], NVN_C24_BYTES);
                     else if (slot >= 3 && slot - 3 < 18) rs_add_k(tmp, &n, ex, &ex->ubo[st][slot - 3], sizeof(p_bind_buf), 1);
                 }   // slot 1: the program (bind_sig); others: the zero buffer
             } else if (b->kind == GFX_RES_SSBO) {   // every descriptor of the binding is the same range

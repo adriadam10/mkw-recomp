@@ -156,6 +156,121 @@ const VkTexImage *vk_texture_by_id(int id, view_t *view, int *has_view) {
     return r;
 }
 
+// Batched precheck for parallel replay (vk_exec_par.c precheck): takes tex_lock + slots_lock once, resolves already-
+// uploaded clean mirrored slots via a single vk_mem_changed_snap_batch() call (1-2 gen_lock acquisitions instead of
+// ~1,800), and delegates only unresolved, dirty, or pending-upload slots to vk_texture_by_id_locked().
+uint32_t vk_texture_precheck_batch(const uint32_t *tids, int n) {
+    if (n <= 0) return 0;
+    uint32_t ep = vk_texture_epoch();
+    int any = 0;
+    for (int i = 0; i < n; i++)
+        if (!vk_texture_checked((int)tids[i], ep)) { any = 1; break; }
+    if (!any) return 0;
+    static int *b_ids, *slow_ids, b_cap, slow_cap;
+    static Tex **b_tex;
+    static uint64_t *b_addrs, *b_sizes;
+    static uint32_t *b_sinces, *b_cgen;
+    static int8_t *b_ch;
+    uint32_t checked = 0;
+    int nb = 0, nslow = 0;
+    vk_texture_lock();
+    ep = submit_epoch;
+    if (n > b_cap) {
+        int cap = n + 256;
+        b_ids = realloc(b_ids, sizeof *b_ids * (size_t)cap);
+        b_tex = realloc(b_tex, sizeof *b_tex * (size_t)cap);
+        b_addrs = realloc(b_addrs, sizeof *b_addrs * (size_t)cap);
+        b_sizes = realloc(b_sizes, sizeof *b_sizes * (size_t)cap);
+        b_sinces = realloc(b_sinces, sizeof *b_sinces * (size_t)cap);
+        b_cgen = realloc(b_cgen, sizeof *b_cgen * (size_t)cap);
+        b_ch = realloc(b_ch, sizeof *b_ch * (size_t)cap);
+        if (!b_ids || !b_tex || !b_addrs || !b_sizes || !b_sinces || !b_cgen || !b_ch)
+            rt_fatal("vk: out of memory (precheck batch)");
+        b_cap = cap;
+    }
+    if (n > slow_cap) {
+        int cap = n + 256;
+        if (!(slow_ids = realloc(slow_ids, sizeof *slow_ids * (size_t)cap))) rt_fatal("vk: out of memory (precheck batch)");
+        slow_cap = cap;
+    }
+    for (int i = 0; i < n; i++) {
+        int id = (int)tids[i];
+        if (vk_texture_checked(id, ep)) continue;
+        if (id < 0 || id >= ntslots || !tslots[id].used) { slow_ids[nslow++] = id; continue; }
+        TexSlot *s = &tslots[id];
+        if (vk_tex_reg_limit && (int32_t)((uint32_t)(sinfo[id] >> 16) - vk_tex_reg_limit) > 0) {
+            slow_ids[nslow++] = id;
+            continue;
+        }
+        uint32_t g = agen[sinfo[id] & 0xffff];
+        if (!s->ce || s->cgen != g) { slow_ids[nslow++] = id; continue; }
+        Tex *e = s->ce;
+        if (s->cepoch == ep) {
+            __atomic_store_n(&schk[id], (uint64_t)ep << 32 | s->cgen, __ATOMIC_RELEASE);
+            continue;
+        }
+        if (e->uploaded && e->checked == ep) {
+            s->cepoch = ep;
+            e->seen = ep;
+            __atomic_store_n(&schk[id], (uint64_t)ep << 32 | s->cgen, __ATOMIC_RELEASE);
+            checked++;
+            continue;
+        }
+        if (e->uploaded && !e->texpre_ticket && !e->pf) {
+            if (!e->pub.mirrored || e->pub.gpu_owned) {
+                e->checked = ep;
+                s->cepoch = ep;
+                e->seen = ep;
+                __atomic_store_n(&schk[id], (uint64_t)ep << 32 | s->cgen, __ATOMIC_RELEASE);
+                checked++;
+                continue;
+            }
+            b_ids[nb] = id;
+            b_tex[nb] = e;
+            b_addrs[nb] = e->pub.addr;
+            b_sizes[nb] = e->t.L.size;
+            b_sinces[nb] = e->wgen;
+            b_cgen[nb] = s->cgen;
+            nb++;
+            continue;
+        }
+        slow_ids[nslow++] = id;
+    }
+    if (nb > 0) {
+        uint32_t now = 0;
+        n_checks += (uint64_t)nb;
+        // Release tex_lock + slots_lock while querying write-watch so vk_texture_register on the game thread and
+        // OP_SET_RT vk_texture_get() in parallel plan() never block on GetWriteWatch.
+        vk_texture_unlock();
+        vk_mem_changed_snap_batch(b_addrs, b_sizes, b_sinces, ep, nb, &now, b_ch);
+        vk_texture_lock();
+        for (int j = 0; j < nb; j++) {
+            int id = b_ids[j];
+            Tex *e = b_tex[j];
+            if (id < ntslots && tslots[id].used && tslots[id].ce == e && tslots[id].cgen == b_cgen[j] &&
+                !b_ch[j] && submit_epoch == ep) {
+                e->wgen = now;
+                e->last_ch = 0;
+                e->checked = ep;
+                tslots[id].cepoch = ep;
+                e->seen = ep;
+                __atomic_store_n(&schk[id], (uint64_t)ep << 32 | tslots[id].cgen, __ATOMIC_RELEASE);
+                checked++;
+            } else {
+                slow_ids[nslow++] = id;
+            }
+        }
+    }
+    for (int j = 0; j < nslow; j++) {
+        if (!vk_texture_checked(slow_ids[j], ep)) {
+            vk_texture_by_id_locked(slow_ids[j], NULL, NULL);
+            checked++;
+        }
+    }
+    vk_texture_unlock();
+    return checked;
+}
+
 // The NVN format and address the game registered in slot id (the dump compares them with the image the slot resolves
 // to: a slot may resolve to an image another texture at that address made, in its own format). 0 if not registered.
 uint32_t vk_texture_slot_format(int id, uint64_t *addr) {

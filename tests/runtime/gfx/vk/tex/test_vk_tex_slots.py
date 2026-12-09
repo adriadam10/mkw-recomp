@@ -237,6 +237,20 @@ static Tex *slot_resolve(TexSlot *s, view_t *view, int *has_view) {
     *view = s->v, *has_view = s->has_view;
     return &e_main;
 }
+static int n_batch_snap, batch_ch[8];
+static void vk_mem_changed_snap_batch(const uint64_t *addrs, const uint64_t *sizes, const uint32_t *sinces,
+                                      uint32_t ep, int n, uint32_t *now, int8_t *ch) {
+    (void)addrs, (void)sizes, (void)sinces, (void)ep;
+    n_batch_snap++;
+    *now = 200;
+    for (int i = 0; i < n; i++) ch[i] = (int8_t)batch_ch[i];
+}
+static void rt_fatal(const char *f, ...) { (void)f; exit(99); }
+static uint32_t vk_texture_epoch(void) { return submit_epoch; }
+static int vk_texture_checked(int id, uint32_t ep) {
+    return id >= 0 && id < ntslots && (uint32_t)(schk[id] >> 32) == ep &&
+           (uint32_t)schk[id] == agen[sinfo[id] & 0xffff];
+}
 static void vk_texture_lock_shared(void) { n_shared_lock++; }
 static void vk_texture_unlock_shared(void) {}
 static void vk_texture_lock(void) { n_excl_lock++; }
@@ -310,6 +324,20 @@ int main(void) {
     if (vk_sampler_by_id_shared(1, &out) != 0 || vk_sampler_point_by_id_shared(1, &out) != 0) return 6;
     if (!vk_sampler_by_id_shared(2, &out) || out != VK_NULL_HANDLE) return 7;
     if (!vk_sampler_point_by_id_shared(99, &out) || out != VK_NULL_HANDLE) return 8;
+    // 5. Batched precheck: clean mirrored slot checked via batch without make_fresh_snap; dirty slot falls back
+    e_main = (Tex){.pub = {.mirrored = 1, .gpu_owned = 0, .addr = 0x2000}, .t = {.L = {.size = 4096}}, .uploaded = 1, .checked = 7};
+    static Tex e_dirty = {.pub = {.mirrored = 1, .gpu_owned = 0, .addr = 0x3000}, .t = {.L = {.size = 4096}}, .uploaded = 1, .checked = 7};
+    submit_epoch = 9;
+    sinfo[0] = (1ull << 16) | 3u, sinfo[1] = (1ull << 16) | 3u;
+    tslots[0] = (TexSlot){.ce = &e_main, .cgen = 9, .cepoch = 8, .used = 1};
+    tslots[1] = (TexSlot){.ce = &e_dirty, .cgen = 9, .cepoch = 8, .used = 1};
+    schk[0] = schk[1] = 0;
+    batch_ch[0] = 0, batch_ch[1] = 1, snap_changed = 1, rereg_on_fresh = 0;
+    n_batch_snap = n_fresh = n_excl_lock = 0;
+    uint32_t tids[2] = {0, 1};
+    uint32_t checked = vk_texture_precheck_batch(tids, 2);
+    if (checked != 2 || n_batch_snap != 1 || n_fresh != 1 || tslots[0].cepoch != 9 || tslots[1].cepoch != 9)
+        return 9;
     return 0;
 }
 """
@@ -320,6 +348,7 @@ def rw_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cut = (
         srccut.function(SOURCE, "int vk_texture_by_id_shared(")
         + srccut.function(SOURCE, "const VkTexImage *vk_texture_by_id(")
+        + srccut.function(SOURCE, "uint32_t vk_texture_precheck_batch(")
         + srccut.function(SOURCE, "const VkTexImage *vk_texture_by_id_locked(")
         + srccut.function(SOURCE, "int vk_sampler_by_id_shared(")
         + srccut.function(SOURCE, "int vk_sampler_point_by_id_shared(")

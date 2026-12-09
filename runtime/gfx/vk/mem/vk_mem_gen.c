@@ -349,6 +349,85 @@ int vk_mem_changed_snap(uint64_t addr, uint64_t size, uint32_t since, uint32_t e
     return untracked ? -1 : changed;
 }
 
+// Batched variant of vk_mem_changed_snap for replay precheck: acquires gen_lock once shared for all already-snapped
+// textures (~98% of slots) and at most once exclusively for the few regions needing snap_regions(), avoiding ~1,800
+// lock/unlock pairs and atomic RMWs per submission.
+void vk_mem_changed_snap_batch(const uint64_t *addrs, const uint64_t *sizes, const uint32_t *sinces, uint32_t epoch,
+                               int n, uint32_t *now_out, int8_t *ch_out) {
+    if (n <= 0) return;
+    if (!epoch) {
+        uint32_t now = 0;
+        for (int i = 0; i < n; i++) ch_out[i] = (int8_t)vk_mem_changed(addrs[i], sizes[i], sinces[i], &now);
+        *now_out = now;
+        return;
+    }
+    int need_excl = 0, need_fallback = 0;
+    uint64_t checks = 0, untracked_n = 0;
+    gen_lock_s();
+    for (int i = 0; i < n; i++) {
+        uint64_t size = sizes[i];
+        if (!size) { ch_out[i] = 0; continue; }
+        uint64_t lo = addrs[i] & ~0xfffull, hi = (addrs[i] + size + 0xfff) & ~0xfffull;
+        uint64_t r0 = lo >> SNAP_SHIFT, r1 = (hi - 1) >> SNAP_SHIFT;
+        if (r1 >= SNAP_REGIONS) { ch_out[i] = -3; need_fallback = 1; continue; }
+        if (ww_vol_mode)
+            for (uint64_t r = r0; r <= r1; r++) __atomic_store_n(&reg_tex[r], ww_ep, __ATOMIC_RELAXED);
+        int miss = 0;
+        for (uint64_t r = r0; r <= r1; r++)
+            if (snap_at[r] != epoch) { miss = 1; break; }
+        if (miss) { ch_out[i] = -2; need_excl = 1; continue; }
+        int untracked = 0, changed = 0;
+        for (uint64_t r = r0; r <= r1; r++) untracked |= snap_untracked[r];
+        uint32_t since = sinces[i];
+        for (uint64_t r = r0; !untracked && r <= r1 && !changed; r++) {
+            if (reg_max[r] <= since) continue;
+            uint64_t a = r << REG_SHIFT > lo ? r << REG_SHIFT : lo, b = (r + 1) << REG_SHIFT < hi ? (r + 1) << REG_SHIFT : hi;
+            for (; a < b && !changed; a += 1ull << GEN_PAGE_SHIFT) {
+                uint32_t *s = gen_slot(a, 0);
+                if (s && *s > since) changed = 1;
+            }
+        }
+        ch_out[i] = (int8_t)(untracked ? -1 : changed);
+        checks++;
+        if (untracked) untracked_n++;
+    }
+    uint32_t now = gen_now;
+    plat_mutex_unlock_shared(&gen_lock);
+    if (need_excl) {
+        gen_lock_x();
+        ww_who = WW_TEX;
+        for (int i = 0; i < n; i++) {
+            if (ch_out[i] != -2) continue;
+            uint64_t lo = addrs[i] & ~0xfffull, hi = (addrs[i] + sizes[i] + 0xfff) & ~0xfffull;
+            uint64_t r0 = lo >> SNAP_SHIFT, r1 = (hi - 1) >> SNAP_SHIFT;
+            n_snap_calls += snap_regions(r0, r1, epoch);
+            int untracked = 0, changed = 0;
+            for (uint64_t r = r0; r <= r1; r++) untracked |= snap_untracked[r];
+            uint32_t since = sinces[i];
+            for (uint64_t r = r0; !untracked && r <= r1 && !changed; r++) {
+                if (reg_max[r] <= since) continue;
+                uint64_t a = r << REG_SHIFT > lo ? r << REG_SHIFT : lo, b = (r + 1) << REG_SHIFT < hi ? (r + 1) << REG_SHIFT : hi;
+                for (; a < b && !changed; a += 1ull << GEN_PAGE_SHIFT) {
+                    uint32_t *s = gen_slot(a, 0);
+                    if (s && *s > since) changed = 1;
+                }
+            }
+            ch_out[i] = (int8_t)(untracked ? -1 : changed);
+            checks++;
+            if (untracked) untracked_n++;
+        }
+        now = gen_now;
+        plat_mutex_unlock(&gen_lock);
+    }
+    if (checks) __atomic_add_fetch(&n_snap_checks, checks, __ATOMIC_RELAXED);
+    if (untracked_n) __atomic_add_fetch(&n_snap_untracked, untracked_n, __ATOMIC_RELAXED);
+    if (need_fallback) {
+        for (int i = 0; i < n; i++)
+            if (ch_out[i] == -3) ch_out[i] = (int8_t)vk_mem_changed(addrs[i], sizes[i], sinces[i], &now);
+    }
+    *now_out = now;
+}
+
 void vk_mem_snap_stats(uint64_t *checks, uint64_t *calls, uint64_t *untracked) {
     *checks = __atomic_exchange_n(&n_snap_checks, 0, __ATOMIC_RELAXED);
     *calls = __atomic_exchange_n(&n_snap_calls, 0, __ATOMIC_RELAXED);
