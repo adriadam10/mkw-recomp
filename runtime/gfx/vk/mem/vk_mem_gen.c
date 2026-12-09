@@ -141,18 +141,23 @@ static void stamp_range(uint64_t lo, uint64_t hi, uint32_t g, int cpu) {
 // waited ~1.3 ms there while a shadow sync queried the write watch, 1.47 s in a 12 s race (rt-n3, MKW_LOCK_PROF), so
 // the fence was done that much later. A stamp applied later is one made after the wait the lock would have cost.
 typedef struct { uint64_t lo, hi; int cpu; } GStamp;
-static GStamp *gstamp;
-static int ngstamp, cgstamp;
+static GStamp *gstamp, *gdrain;
+static int ngstamp, cgstamp, cgdrain;
 static volatile int32_t gstamp_n;           // ngstamp, read without the lock
 static PlatMutex gstamp_lock = PLAT_MUTEX_INIT;   // after gen_lock
 
 static void gen_drain(void) {   // gen_lock exclusive
     if (!__atomic_load_n(&gstamp_n, __ATOMIC_ACQUIRE)) return;
+    // Swap the pending array out under gstamp_lock so concurrent written_stamp() callers do not wait behind
+    // stamp_range() page loops or chunk allocations.
     plat_mutex_lock(&gstamp_lock);
-    for (int i = 0; i < ngstamp; i++) stamp_range(gstamp[i].lo, gstamp[i].hi, ++gen_now, gstamp[i].cpu);
-    ngstamp = 0;
+    GStamp *a = gstamp;
+    int n = ngstamp, cap = cgstamp;
+    gstamp = gdrain, cgstamp = cgdrain, ngstamp = 0;
+    gdrain = a, cgdrain = cap;
     __atomic_store_n(&gstamp_n, 0, __ATOMIC_RELEASE);
     plat_mutex_unlock(&gstamp_lock);
+    for (int i = 0; i < n; i++) stamp_range(a[i].lo, a[i].hi, ++gen_now, a[i].cpu);
 }
 
 void gen_lock_x(void) {
@@ -181,6 +186,10 @@ static void written_stamp(uint64_t addr, uint64_t size, int cpu) {
         return;
     }
     plat_mutex_lock(&gstamp_lock);
+    if (ngstamp && gstamp[ngstamp - 1].lo == lo && gstamp[ngstamp - 1].hi == hi && gstamp[ngstamp - 1].cpu == cpu) {
+        plat_mutex_unlock(&gstamp_lock);
+        return;
+    }
     if (ngstamp == cgstamp) vk_mem_grow((void **)&gstamp, &cgstamp, sizeof *gstamp);
     gstamp[ngstamp++] = (GStamp){lo, hi, cpu};
     __atomic_store_n(&gstamp_n, ngstamp, __ATOMIC_RELEASE);

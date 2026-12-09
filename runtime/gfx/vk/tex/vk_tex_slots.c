@@ -18,10 +18,68 @@
 
 // ---------------------------------------------------------------- descriptor slots
 // Slot tables under slots_lock alone: the game registers while the replay may hold tex_lock for uploads/evicts.
-uint64_t vk_tex_reg_all, vk_tex_reg_same;   // under slots_lock; read unlocked by a diagnosis
+// Per-slot updates (vk_texture_register) and shared reads (vk_texture_by_id_shared) hold slots_lock shared and
+// synchronize on a 64-way cache-line-padded stripe lock (tex_lock -> slots_lock -> slot_stripes[i], leaf lock).
+// Exclusive slots_lock is taken only for table growth, shutdown, sampler writes, and vk_texture_lock (which therefore
+// excludes all stripe holders without touching slot_stripes).
+#define SLOT_STRIPES 64
+static struct {
+    PlatMutex m;
+    char pad[64 - sizeof(PlatMutex)];
+} slot_stripes[SLOT_STRIPES];
+static inline PlatMutex *slot_stripe(int id) { return &slot_stripes[id & (SLOT_STRIPES - 1)].m; }
+
+static inline int slot_same(const TexSlot *s, const tex_t *t, const view_t *v) {
+    return s->used && !memcmp(&s->t, t, sizeof *t) && s->has_view == (v != NULL) && (!v || !memcmp(&s->v, v, sizeof *v));
+}
+
+static void slot_write(int id, const tex_t *t, const view_t *v) {
+    __atomic_store_n(&schk[id], 0, __ATOMIC_RELEASE);
+    TexSlot *s = &tslots[id];
+    s->t = *t;
+    s->used = 1;
+    s->ce = NULL;
+    s->has_view = v != NULL;
+    if (v) s->v = *v;
+    else memset(&s->v, 0, sizeof s->v);
+    __atomic_fetch_add(&slots_gen, 1, __ATOMIC_RELEASE);
+    uint32_t rs = __atomic_add_fetch(&reg_serial, 1, __ATOMIC_ACQ_REL);
+    if (!rs) rs = __atomic_add_fetch(&reg_serial, 1, __ATOMIC_ACQ_REL);
+    __atomic_store_n(&sinfo[id], (uint64_t)rs << 16 | agen_idx((uintptr_t)t->mem), __ATOMIC_RELEASE);
+}
+
+uint64_t vk_tex_reg_all, vk_tex_reg_same;   // atomic; read unlocked by a diagnosis
 
 void vk_texture_register(int id, const tex_t *t, const view_t *v) {
     if (id < 0 || id >= (1 << 20)) rt_fatal("vk: texture slot %d out of range", id);
+    // Fast path: table already covers id. Hold slots_lock shared so parallel chunk threads in vk_texture_lock_shared
+    // never block behind registrations; idempotent re-registrations take only the stripe shared and skip invalidation.
+    lock_slots_shared();
+    if (id < ntslots && sinfo) {
+        PlatMutex *st = slot_stripe(id);
+        plat_mutex_lock_shared(st);
+        if (slot_same(&tslots[id], t, v)) {
+            __atomic_fetch_add(&vk_tex_reg_all, 1, __ATOMIC_RELAXED);
+            __atomic_fetch_add(&vk_tex_reg_same, 1, __ATOMIC_RELAXED);
+            plat_mutex_unlock_shared(st);
+            unlock_slots_shared();
+            return;
+        }
+        plat_mutex_unlock_shared(st);
+        plat_mutex_lock(st);
+        __atomic_fetch_add(&vk_tex_reg_all, 1, __ATOMIC_RELAXED);
+        if (slot_same(&tslots[id], t, v)) {
+            __atomic_fetch_add(&vk_tex_reg_same, 1, __ATOMIC_RELAXED);
+            plat_mutex_unlock(st);
+            unlock_slots_shared();
+            return;
+        }
+        slot_write(id, t, v);
+        plat_mutex_unlock(st);
+        unlock_slots_shared();
+        return;
+    }
+    unlock_slots_shared();
     lock_slots();
     if (id >= ntslots) {
         int n = ntslots ? ntslots : 1024;
@@ -39,23 +97,14 @@ void vk_texture_register(int id, const tex_t *t, const view_t *v) {
         if (!c) rt_fatal("vk: out of memory for texture slot checks");
         __atomic_store_n(&schk, c, __ATOMIC_RELEASE);
     }
-    __atomic_store_n(&schk[id], 0, __ATOMIC_RELEASE);
-    TexSlot *s = &tslots[id];
     // MKW_REC_CENSUS=seq (nvn_rec_seq.c): registrations that repeat what the slot already holds
-    vk_tex_reg_all++;
-    if (s->used && !memcmp(&s->t, t, sizeof *t) && s->has_view == (v != NULL) && (!v || !memcmp(&s->v, v, sizeof *v)))
-        vk_tex_reg_same++;
-    s->t = *t;
-    s->used = 1;
-    s->ce = NULL;
-    __atomic_fetch_add(&slots_gen, 1, __ATOMIC_RELEASE);
-    uint32_t rs = reg_serial + 1;
-    if (!rs) rs = 1;
-    __atomic_store_n(&reg_serial, rs, __ATOMIC_RELEASE);
-    __atomic_store_n(&sinfo[id], (uint64_t)rs << 16 | agen_idx((uintptr_t)t->mem), __ATOMIC_RELEASE);
-    s->has_view = v != NULL;
-    if (v) s->v = *v;
-    else memset(&s->v, 0, sizeof s->v);
+    __atomic_fetch_add(&vk_tex_reg_all, 1, __ATOMIC_RELAXED);
+    if (slot_same(&tslots[id], t, v)) {
+        __atomic_fetch_add(&vk_tex_reg_same, 1, __ATOMIC_RELAXED);
+        unlock_slots();
+        return;
+    }
+    slot_write(id, t, v);
     unlock_slots();
 }
 
@@ -130,14 +179,24 @@ uint32_t vk_sampler_gen(void) { return __atomic_load_n(&samp_gen, __ATOMIC_ACQUI
 // Caller holds tex_lock shared and slots_lock shared (vk_texture_lock_shared). Returns 1 on a read-only hit
 // (slot already resolved for the current agen and checked in submit_epoch); 0 when an exclusive lookup is needed.
 int vk_texture_by_id_shared(int id, view_t *view, int *has_view, const VkTexImage **out) {
-    if (id < 0 || id >= ntslots || !tslots[id].used || vk_tex_reg_limit || vk_guard_on()) return 0;
+    if (id < 0 || id >= ntslots || vk_tex_reg_limit || vk_guard_on()) return 0;
+    PlatMutex *st = slot_stripe(id);
+    plat_mutex_lock_shared(st);
     const TexSlot *s = &tslots[id];
-    uint32_t g = __atomic_load_n(&agen[sinfo[id] & 0xffff], __ATOMIC_ACQUIRE);
+    if (!s->used) {
+        plat_mutex_unlock_shared(st);
+        return 0;
+    }
+    uint32_t g = __atomic_load_n(&agen[__atomic_load_n(&sinfo[id], __ATOMIC_ACQUIRE) & 0xffff], __ATOMIC_ACQUIRE);
     uint32_t ep = __atomic_load_n(&submit_epoch, __ATOMIC_RELAXED);
-    if (!s->ce || s->cgen != g || s->cepoch != ep) return 0;
+    if (!s->ce || s->cgen != g || s->cepoch != ep) {
+        plat_mutex_unlock_shared(st);
+        return 0;
+    }
     Tex *e = s->ce;
     if (view) *view = has_view ? s->cview : s->v;
     if (has_view) *has_view = view ? s->chas_view : s->has_view;
+    plat_mutex_unlock_shared(st);
     if (__atomic_load_n(&e->seen, __ATOMIC_RELAXED) != ep)
         __atomic_store_n(&e->seen, ep, __ATOMIC_RELAXED);
     if (out) *out = &e->pub;
@@ -274,10 +333,17 @@ uint32_t vk_texture_precheck_batch(const uint32_t *tids, int n) {
 // The NVN format and address the game registered in slot id (the dump compares them with the image the slot resolves
 // to: a slot may resolve to an image another texture at that address made, in its own format). 0 if not registered.
 uint32_t vk_texture_slot_format(int id, uint64_t *addr) {
-    lock_slots();
-    uint32_t f = id >= 0 && id < ntslots && tslots[id].used ? tslots[id].t.d.format : 0;
-    if (addr) *addr = f ? (uint64_t)(uintptr_t)tslots[id].t.mem : 0;
-    unlock_slots();
+    lock_slots_shared();
+    uint32_t f = 0;
+    uint64_t a = 0;
+    if (id >= 0 && id < ntslots) {
+        PlatMutex *st = slot_stripe(id);
+        plat_mutex_lock_shared(st);
+        if (tslots[id].used) f = tslots[id].t.d.format, a = (uint64_t)(uintptr_t)tslots[id].t.mem;
+        plat_mutex_unlock_shared(st);
+    }
+    unlock_slots_shared();
+    if (addr) *addr = a;
     return f;
 }
 
@@ -411,14 +477,20 @@ int vk_texture_checked(int id, uint32_t ep) {
 
 // vk_dump: the swizzle selectors of the descriptor registered in slot id; 0 when the slot is empty.
 int vk_texture_slot_swz(int id, uint8_t swz[4]) {
-    lock_slots();
-    int ok = id >= 0 && id < ntslots && tslots[id].used;
-    if (ok) {
-        const nvn_texdesc *d = &tslots[id].t.d;
-        swz[0] = (uint8_t)d->swizzle_r, swz[1] = (uint8_t)d->swizzle_g, swz[2] = (uint8_t)d->swizzle_b;
-        swz[3] = (uint8_t)d->swizzle_a;
+    lock_slots_shared();
+    int ok = 0;
+    if (id >= 0 && id < ntslots) {
+        PlatMutex *st = slot_stripe(id);
+        plat_mutex_lock_shared(st);
+        ok = tslots[id].used;
+        if (ok) {
+            const nvn_texdesc *d = &tslots[id].t.d;
+            swz[0] = (uint8_t)d->swizzle_r, swz[1] = (uint8_t)d->swizzle_g, swz[2] = (uint8_t)d->swizzle_b;
+            swz[3] = (uint8_t)d->swizzle_a;
+        }
+        plat_mutex_unlock_shared(st);
     }
-    unlock_slots();
+    unlock_slots_shared();
     return ok;
 }
 
@@ -551,6 +623,12 @@ static VkSampler make_sampler(VkCtx *c, const samp_par *d) {
 
 void vk_sampler_register(int id, const samp_par *s) {
     if (id < 0 || id >= (1 << 12)) rt_fatal("vk: sampler slot %d out of range", id);
+    lock_slots_shared();
+    if (id < nsslots && sslots[id].used && !memcmp(&sslots[id].p, s, sizeof *s)) {
+        unlock_slots_shared();
+        return;
+    }
+    unlock_slots_shared();
     lock_slots();
     if (id >= nsslots) {
         int n = nsslots ? nsslots : 256;
@@ -559,6 +637,10 @@ void vk_sampler_register(int id, const samp_par *s) {
         if (!p) rt_fatal("vk: out of memory for sampler slots");
         memset(p + nsslots, 0, sizeof *p * (size_t)(n - nsslots));
         sslots = p, nsslots = n;
+    }
+    if (sslots[id].used && !memcmp(&sslots[id].p, s, sizeof *s)) {
+        unlock_slots();
+        return;
     }
     sslots[id].p = *s;
     sslots[id].s = sslots[id].sp = VK_NULL_HANDLE;
@@ -633,17 +715,22 @@ int vk_sampler_point_by_id_shared(int id, VkSampler *out) {
 }
 
 VkSampler vk_sampler_by_id(int id) {
+    VkSampler v = VK_NULL_HANDLE;
+    lock_slots_shared();
+    int hit = vk_sampler_by_id_shared(id, &v);
+    unlock_slots_shared();
+    if (hit) return v;
     lock_slots();
-    VkSampler v = vk_sampler_by_id_locked(id);
+    v = vk_sampler_by_id_locked(id);
     unlock_slots();
     return v;
 }
 
 int vk_sampler_params(int id, samp_par *out) {
-    lock_slots();
+    lock_slots_shared();
     int ok = id >= 0 && id < nsslots && sslots[id].used;
     if (ok) *out = sslots[id].p;
-    unlock_slots();
+    unlock_slots_shared();
     return ok;
 }
 

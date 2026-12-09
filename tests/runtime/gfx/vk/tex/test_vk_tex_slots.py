@@ -179,9 +179,10 @@ RW_HARNESS = r"""
 
 typedef uint64_t VkSampler;
 #define VK_NULL_HANDLE ((VkSampler)0)
+typedef int PlatMutex;
 typedef struct { uint32_t tag; } view_t;
 typedef struct { uint8_t mirrored, gpu_owned; uint64_t addr; } VkTexImage;
-typedef struct { struct { uint64_t size; } L; } tex_t;
+typedef struct { void *mem; struct { uint64_t size; } L; } tex_t;
 typedef struct Tex {
     VkTexImage pub;
     tex_t t;
@@ -207,16 +208,24 @@ static SampSlot sslot_buf[4];
 static SampSlot *sslots = sslot_buf;
 static int nsslots = 4;
 static uint32_t agen[16];
-static uint64_t sinfo[4], schk[4];
-static uint32_t submit_epoch = 5, vk_tex_reg_limit = 0;
+static uint64_t sinfo_buf[4], schk_buf[4];
+static uint64_t *sinfo = sinfo_buf, *schk = schk_buf;
+static uint32_t submit_epoch = 5, vk_tex_reg_limit = 0, slots_gen = 1, reg_serial = 1;
 static int tex_tt_on = 0;
 static int64_t tex_lead_n[6], tex_lead_bytes[6];
 static uint64_t *tex_reg_ns = NULL;
-static int n_shared_lock, n_excl_lock, n_slots_unlock, n_slots_relock, n_fresh;
+static int n_shared_lock, n_excl_lock, n_slots_unlock, n_slots_relock, n_slots_sh_lock, n_fresh;
+static int n_stripe_sh, n_stripe_ex;
 static uint64_t n_checks;
 static int snap_changed = 1;
 static int rereg_on_fresh;
 static Tex e_main, e_other;
+
+static void plat_mutex_lock_shared(PlatMutex *m) { (void)m; n_stripe_sh++; }
+static void plat_mutex_unlock_shared(PlatMutex *m) { (void)m; }
+static void plat_mutex_lock(PlatMutex *m) { (void)m; n_stripe_ex++; }
+static void plat_mutex_unlock(PlatMutex *m) { (void)m; }
+static uint32_t agen_idx(uint64_t addr) { return (uint32_t)((addr >> 12) & 15u); }
 
 static int vk_mem_changed_snap(uint64_t a, uint64_t sz, uint32_t since, uint32_t ep, uint32_t *now) {
     (void)a, (void)sz, (void)since, (void)ep;
@@ -257,6 +266,8 @@ static void vk_texture_lock(void) { n_excl_lock++; }
 static void vk_texture_unlock(void) {}
 static void unlock_slots(void) { n_slots_unlock++; }
 static void lock_slots(void) { n_slots_relock++; }
+static void lock_slots_shared(void) { n_slots_sh_lock++; }
+static void unlock_slots_shared(void) {}
 static void make_fresh_snap(Tex *e) {
     (void)e;
     n_fresh++;
@@ -338,6 +349,30 @@ int main(void) {
     uint32_t checked = vk_texture_precheck_batch(tids, 2);
     if (checked != 2 || n_batch_snap != 1 || n_fresh != 1 || tslots[0].cepoch != 9 || tslots[1].cepoch != 9)
         return 9;
+
+    // 6. vk_texture_register: fast path takes slots_lock shared + stripe lock; idempotent re-register takes only
+    // shared stripe lock and skips invalidation (slots_gen, ce, schk unchanged).
+    tex_t ta = {.mem = (void *)0x3000, .L = {.size = 4096}};
+    tex_t tb = {.mem = (void *)0x4000, .L = {.size = 8192}};
+    view_t va = {42};
+    n_slots_sh_lock = n_slots_relock = n_stripe_sh = n_stripe_ex = 0;
+    uint32_t sg0 = slots_gen;
+    vk_texture_register(2, &ta, &va);
+    if (n_slots_sh_lock != 1 || n_slots_relock != 0 || n_stripe_ex != 1 || slots_gen != sg0 + 1 || !tslots[2].used)
+        return 10;
+    tslots[2].ce = &e_main, schk[2] = 0x1234;
+    n_slots_sh_lock = n_slots_relock = n_stripe_sh = n_stripe_ex = 0;
+    sg0 = slots_gen;
+    vk_texture_register(2, &ta, &va);
+    if (n_slots_sh_lock != 1 || n_slots_relock != 0 || n_stripe_sh != 1 || n_stripe_ex != 0 ||
+        slots_gen != sg0 || tslots[2].ce != &e_main || schk[2] != 0x1234 || vk_tex_reg_same != 1)
+        return 11;
+    // Changing descriptor updates slot under stripe exclusive without taking slots_lock exclusive
+    n_slots_sh_lock = n_slots_relock = n_stripe_sh = n_stripe_ex = 0;
+    vk_texture_register(2, &tb, &va);
+    if (n_slots_sh_lock != 1 || n_slots_relock != 0 || n_stripe_ex != 1 ||
+        slots_gen != sg0 + 1 || tslots[2].ce != NULL || schk[2] != 0)
+        return 12;
     return 0;
 }
 """
@@ -346,7 +381,9 @@ int main(void) {
 @pytest.fixture(scope="module")
 def rw_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cut = (
-        srccut.function(SOURCE, "int vk_texture_by_id_shared(")
+        srccut.between(SOURCE, "#define SLOT_STRIPES", "void vk_texture_register(")
+        + srccut.function(SOURCE, "void vk_texture_register(")
+        + srccut.function(SOURCE, "int vk_texture_by_id_shared(")
         + srccut.function(SOURCE, "const VkTexImage *vk_texture_by_id(")
         + srccut.function(SOURCE, "uint32_t vk_texture_precheck_batch(")
         + srccut.function(SOURCE, "const VkTexImage *vk_texture_by_id_locked(")
