@@ -850,7 +850,8 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     static int store_maxw = -1;   // MKW_ASTC_STORE_MAXW: only images up to this width (diagnosis)
     if (store_maxw < 0) { const char *mw = cfg_get("MKW_ASTC_STORE_MAXW"); store_maxw = mw && *mw ? atoi(mw) : 1 << 30; }
     // Not sparse (vk_sparse.c): RADV has no standard sparse blocks for a BC7 image with STORAGE (the terrain arrays
-    // went black, astore1). Nor, on NVIDIA, an array with mipmaps, whose layers past the first its views miss (#1188).
+    // went black, astore1). Nor, on NVIDIA, an array with mipmaps: the driver's views over its layers put every layer
+    // past the first in the wrong place (vk_astc_store_bc_ok, #1188).
     if (!block_views && !ds && samples == 1 && f.astc_bc7 && type == VK_IMAGE_TYPE_2D && (int)w <= store_maxw &&
         !(d->flags & NVN_TEXTURE_FLAGS_SPARSE) &&
         vk_astc_store_bc_ok(ci.mipLevels, ci.arrayLayers)) {
