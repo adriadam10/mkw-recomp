@@ -22,7 +22,8 @@
 
 enum { TRIED_MAX = 16 };
 
-// Wheels already handled: one whose mapping failed is not opened again at every rescan (once a second).
+// Joysticks already handled: a wheel whose mapping failed is not opened again at every rescan (once a second), and
+// another joystick is named in the log once.
 static SDL_JoystickID tried[TRIED_MAX];
 static int ntried;
 
@@ -53,13 +54,27 @@ static int wheel_mapping(char *out, size_t cap, const char *guid, const char *na
     return 1;
 }
 
+// A joystick SDL sees that is neither a gamepad nor a wheel is never opened, so a controller that arrives as one (a
+// GameSir Nova Pro in its Switch mode, discussion #1187) left nothing in the log: it is named once, with its USB id,
+// so a gamecontrollerdb.txt line can be written for it.
+static void log_other_joystick(SDL_JoystickID id) {
+    const char *name = SDL_GetJoystickNameForID(id);
+    rt_log("input: joystick \"%s\" %04x:%04x (type %d) is not a gamepad: SDL has no mapping for it (a line for it in "
+           "gamecontrollerdb.txt in the game folder adds one)", name ? name : "?", SDL_GetJoystickVendorForID(id),
+           SDL_GetJoystickProductForID(id), (int)SDL_GetJoystickTypeForID(id));
+}
+
 void input_wheel_map(void) {
     int n = 0;
     SDL_JoystickID *ids = SDL_GetJoysticks(&n);
     for (int i = 0; ids && i < n; i++) {
         SDL_JoystickID id = ids[i];
-        if (SDL_GetJoystickTypeForID(id) != SDL_JOYSTICK_TYPE_WHEEL || SDL_IsGamepad(id) || was_tried(id)) continue;
+        if (SDL_IsGamepad(id) || was_tried(id)) continue;
         if (ntried < TRIED_MAX) tried[ntried++] = id;
+        if (SDL_GetJoystickTypeForID(id) != SDL_JOYSTICK_TYPE_WHEEL) {
+            log_other_joystick(id);
+            continue;
+        }
         SDL_Joystick *j = SDL_OpenJoystick(id);
         if (!j) {
             rt_log("input: wheel %d cannot be opened (%s)", (int)id, SDL_GetError());
