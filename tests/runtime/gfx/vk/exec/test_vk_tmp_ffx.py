@@ -50,6 +50,10 @@ HARNESS = r"""
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#include <atomic>
+#include <chrono>
+#include <mutex>
+#include <thread>
 #ifdef __linux__
 #include <dlfcn.h>
 #include <limits.h>
@@ -164,6 +168,10 @@ static void rt_log(const char *fmt, ...) {
     nlogs++;
     printf("log %s\n", logbuf);
 }
+struct PlatMutex { std::mutex m; };   // platform.h's lock, zero-initialised there
+#define PLAT_MUTEX_INIT {}
+static void plat_mutex_lock(PlatMutex *m) { m->m.lock(); }
+static void plat_mutex_unlock(PlatMutex *m) { m->m.unlock(); }
 static void (*deferred_fn)(void *);
 static void *deferred_arg;
 static int ndeferred;
@@ -195,6 +203,12 @@ static const char *listed[8];
 static uint64_t nlisted;
 static int list_fails, list_queries;
 static VkDevice list_device;
+// a list that takes its time ("race", "loadrace"): a second thread asks while the first is inside the library
+static int list_slow_ms;
+static std::atomic<int> list_entered;
+static void wait_entered() {
+    while (!list_entered.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
 static ffxReturnCode_t fake_create(ffxContext *c, ffxApiHeader *h, const void *a) {
     (void)a;
     last_backend = h->pNext ? h->pNext->type : 0;
@@ -218,6 +232,10 @@ static ffxReturnCode_t fake_query(ffxContext *c, ffxApiHeader *h) {
         list_queries++;
         list_device = q->device ? ((VkDeviceContext *)q->device)->vkDevice : nullptr;
         if (c || list_fails) return FFX_API_RETURN_ERROR;   // a global query: no context
+        if (list_slow_ms) {
+            list_entered.store(1);
+            std::this_thread::sleep_for(std::chrono::milliseconds(list_slow_ms));
+        }
         uint64_t n = nlisted;
         if (q->versionIds || q->versionNames) {
             if (n > *q->outputCount) n = *q->outputCount;
@@ -367,7 +385,31 @@ int main(int argc, char **argv) {
         uint64_t again = versions_of(A, major);   // the answer is kept: one list per major
         printf("id %llu %llu queries %d device %d\n", (unsigned long long)first, (unsigned long long)again,
                list_queries, list_device == the_ctx.device);
+    } else if (!strcmp(argv[1], "race")) {   // race MAJOR NAME...: a second thread asks during the first's query
+        for (int i = 3; i < argc && nlisted < 8; i++) listed[nlisted++] = argv[i];
+        unsigned major = (unsigned)atoi(argv[2]);
+        list_slow_ms = 200;
+        uint64_t first = 0;
+        std::thread t([&] { first = versions_of(A, major); });
+        wait_entered();
+        uint64_t second = versions_of(A, major);
+        t.join();
+        printf("first %llu second %llu queries %d\n", (unsigned long long)first, (unsigned long long)second,
+               list_queries);
 #ifdef WITH_API
+#ifndef LINUX_API
+    } else if (!strcmp(argv[1], "loadrace")) {   // the menu asks whether FSR 4 runs while the replay is finding out
+        A.ok = 1;
+        for (int i = 2; i < argc && nlisted < 8; i++) listed[nlisted++] = argv[i];
+        list_slow_ms = 200;
+        int first = -1;
+        std::thread t([&] { first = vk_tmp_fsr4_load(nullptr); });
+        wait_entered();
+        const char *why = nullptr;
+        int second = vk_tmp_fsr4_load(&why);
+        t.join();
+        printf("first %d second %d why %s queries %d\n", first, second, why ? why : "-", list_queries);
+#endif
     } else if (!strcmp(argv[1], "pins")) {   // pins NAME...: the versions the library lists; fsr4, fsr3, fsr4 again
         A.ok = 1, A.dispatch = fake_dispatch;
         for (int i = 2; i < argc && nlisted < 8; i++) listed[nlisted++] = argv[i];
@@ -683,6 +725,29 @@ def test_the_log_names_the_provider(exe: Path) -> None:
 )
 def test_versions_of_a_library(exe: Path, args: tuple[str, ...], lines: list[str]) -> None:
     assert run(exe, "versions", *args) == lines
+
+
+# The menu's thread and the replay's both ask. The second, arriving while the first is inside the library's query, gets
+# the first's answer and the library is asked once (count, then ids and names). Before, "asked" was set ahead of the
+# id: the second read 0, the context was made unpinned and fsr4 settled on FSR 3.1 (review of #1173).
+@pytest.mark.parametrize(("major", "id_"), [("4", 1000), ("3", 1001)])
+def test_a_second_thread_gets_the_first_ones_version(exe: Path, major: str, id_: int) -> None:
+    out = run(exe, "race", major, "4.1.2", "3.1.6")
+    assert out[-1] == f"first {id_} second {id_} queries 2"
+    assert len([x for x in out if "the library offers" in x]) == 1
+
+
+@pytest.mark.parametrize(
+    ("names", "said"),
+    [
+        (("4.1.2", "3.1.6"), "first 1 second 1 why - queries 2"),
+        (("3.1.6",), "first 0 second 0 why no FSR 4 for this GPU queries 2"),  # the reason too, whole
+    ],
+)
+def test_a_second_thread_gets_the_first_ones_answer_on_fsr4(api_exe: Path, names: tuple[str, ...], said: str) -> None:
+    out = run(api_exe, "loadrace", *names)
+    assert out[-1] == said
+    assert len([x for x in out if "the library offers" in x]) == 1
 
 
 @pytest.mark.parametrize(

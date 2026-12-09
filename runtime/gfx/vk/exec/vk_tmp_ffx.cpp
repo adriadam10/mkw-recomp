@@ -23,6 +23,7 @@
 #include <limits.h>
 #include <unistd.h>
 #endif
+#include <atomic>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -71,12 +72,17 @@ struct FfxApi {
     char path[1024] = {};
     // the upscaler version the library offers for one major (versions_of): asked once, its id and name kept
     struct Pick {
-        int asked = 0;
+        std::atomic<int> asked{0};   // set once id and name are stored: the menu and the replay both ask
         uint64_t id = 0;   // 0: none of that major, or the list could not be read
         char name[64] = {};
     } pick[2];   // 3.x [0] and 4.x [1]
 };
 FfxApi A;   // the upscaler provider, and the standard frame-generation provider
+// One asker at a time of a library's version list (versions_of) and of whether FSR 4 can run (vk_tmp_fsr4_load): the
+// menu's thread (vk_tmp_menu_state) and the replay's (engine_in_use, the upscale) both reach them. Each answer is
+// published only when it is whole; before, a second thread arriving during the first's query read "asked, none" and
+// the race kept FSR 3.1 where FSR 4 runs (review of #1173). Fsr4Lock is taken first when both are.
+PlatMutex PickLock = PLAT_MUTEX_INIT, Fsr4Lock = PLAT_MUTEX_INIT;
 #ifdef _WIN32
 FfxApi B;   // opt-in MKW_FFX_FG_LIBRARY provider for frame generation only
 #endif
@@ -198,10 +204,8 @@ int ffx_pick_version(const char *const *names, uint64_t count, unsigned major) {
 // library (legacy), which predates the version list. An id of 0 stands for "none": AMD's ids are not 0 (0 is the
 // invalid id of FFX_API_QUERY_DESC_TYPE_GET_PROVIDER_VERSION). At most 32 entries are looked at: a library lists a
 // handful (fsr4-vk three, SDK 2.4.0's loader one per upscaler it carries).
-uint64_t versions_of(FfxApi &api, unsigned major) {
+uint64_t versions_ask(FfxApi &api, unsigned major) {   // the asking itself, under PickLock (versions_of)
     FfxApi::Pick &p = api.pick[major == 4];
-    if (p.asked) return p.id;
-    p.asked = 1;
     if (api.legacy || !api.query) return 0;
     const char *tag = major == 4 ? "ffx[fsr4]" : "ffx[sr]";
     const VkCtx *c = vk_ctx();
@@ -238,6 +242,19 @@ uint64_t versions_of(FfxApi &api, unsigned major) {
     snprintf(p.name, sizeof p.name, "%s", names[k]);
     rt_log("%s: the library offers %s: %u.x is %s (id %llu)", tag, list, major, p.name, (unsigned long long)p.id);
     return p.id;
+}
+
+uint64_t versions_of(FfxApi &api, unsigned major) {
+    FfxApi::Pick &p = api.pick[major == 4];
+    if (p.asked.load(std::memory_order_acquire)) return p.id;   // every frame's path: no lock
+    plat_mutex_lock(&PickLock);
+    if (!p.asked.load(std::memory_order_relaxed)) {
+        versions_ask(api, major);   // leaves p.id and p.name
+        p.asked.store(1, std::memory_order_release);
+    }
+    uint64_t id = p.id;
+    plat_mutex_unlock(&PickLock);
+    return id;
 }
 
 // api: the library to make it with (A, or F for Linux's fsr4). version_id: the provider version to pin (versions_of),
@@ -732,14 +749,20 @@ extern "C" void vk_tmp_fsr4_device_caps(int descriptor_buffer, int linear_deriva
 // start (else from the next start, as DLSS), a 4.x listed, and the entry allowed on this device. Why not is logged
 // once, as ffx[fsr4] lines; *why (may be null) gets a short reason the menu reads.
 extern "C" int vk_tmp_fsr4_load(const char **why) {
-    static int known, ok;
+    static std::atomic<int> known;   // set once ok and no are stored (Fsr4Lock's comment)
+    static int ok;
     static const char *no;
-    if (!known) {
+    if (!known.load(std::memory_order_acquire)) {
         if (!vk_ctx()) {
             if (why) *why = "no device yet";
             return 0;
         }
-        known = 1;
+        plat_mutex_lock(&Fsr4Lock);
+        if (known.load(std::memory_order_relaxed)) {   // another thread answered while this one waited
+            plat_mutex_unlock(&Fsr4Lock);
+            if (why) *why = no;
+            return ok;
+        }
 #if defined(__linux__)
         if (!fsr4_library_load()) no = "no library";
         else if (!Caps.told) {
@@ -763,6 +786,8 @@ extern "C" int vk_tmp_fsr4_load(const char **why) {
         }
 #endif
         ok = !no;
+        known.store(1, std::memory_order_release);
+        plat_mutex_unlock(&Fsr4Lock);
     }
     if (why) *why = no;
     return ok;
@@ -773,7 +798,10 @@ namespace {
 // fsr4-vk's exposure: a 1x1 R32F image holding 1.0, made and cleared once. fsr4-vk 4.1.1 and 4.1.2 refuse a dispatch
 // without one ("unsupported exposure resource: present=no ...; expected R16_FLOAT, R32_FLOAT or R32G32B32A32_FLOAT",
 // --probe-fsr4 on RADV, 08/12/2026). 1.0 is the exposure FSR 3.1 takes when given none: the colour is the tonemapped
-// scene, already exposed.
+// scene, already exposed. "cleared" is set when the clear is recorded, not when it has run: the clear is in the
+// command buffer of the dispatch that first reads the image, so a submission that is dropped drops that dispatch too,
+// but the frames after it would then read an image never cleared. No path drops a recorded upscale today (review of
+// #1173); one that does must reset it (fsr4_exposure_destroy does, with the image).
 struct {
     VkImage img = VK_NULL_HANDLE;
     VmaAllocation mem = VK_NULL_HANDLE;
