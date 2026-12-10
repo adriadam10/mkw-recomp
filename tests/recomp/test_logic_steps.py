@@ -9,7 +9,7 @@
 - the field follows the constant (1/60 at 0, 60 at 4, 1/30 at 8, 30 at 12, 1/120 at 16, 59.99999 at 28, -1/60 at 32);
 - a frame timer's add|sub w, w, #1 adds LogicData.frames60 (20) through a free scratch register instead: x16, x17,
   a register dead after it, or its own destination when that is not its source (a branch ends the search), else
-  x16 saved on the stack around the add;
+  x16 saved on the stack around the add; a csinc (cond ? wN : wM + 1) adds the frames to wM and selects;
 - the per-step constants (lerp, decay, scale) load a patch page slot from 0x40, one per rule and value.
 
 Usage: uv run pytest tests/recomp/test_logic_steps.py
@@ -177,6 +177,13 @@ def test_a_countdown_that_sets_the_flags_keeps_them() -> None:
     m = Model({0x700: 0x71000508}, [], set())  # subs w8, w8, #1
     got, _ = logic_steps.tick_line(m, {"site": "main+0x700", "note": "timer"})
     assert got.startswith("site logichz main 700 71000508 @page:x16 b9401610 6b100108 ")  # subs w8, w8, w16
+
+
+def test_a_conditional_increment_adds_the_frames_then_selects() -> None:
+    m = Model({0x700: 0x1A88C528}, [], set())  # csinc w8, w9, w8, gt
+    got, _ = logic_steps.tick_line(m, {"site": "main+0x700", "note": "timer"})
+    # add w16, w8, w16; csel w8, w9, w16, gt
+    assert got.startswith("site logichz main 700 1a88c528 @page:x16 b9401610 0b100110 1a90c128 ")
 
 
 def test_a_counter_by_two_is_not_a_tick() -> None:

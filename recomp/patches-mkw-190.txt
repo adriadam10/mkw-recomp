@@ -288,6 +288,13 @@ slot 9c scale 3d23d70a
 slot a0 scale 3d4ccccd
 slot a4 lerp 3d5d59a0
 slot a8 scale 3e800000
+slot ac scale 3b97b426
+slot b0 lerp 3f000000
+slot b4 scale be99999a
+slot b8 lerp 3df5c28f
+slot bc lerp 3cf5c28f
+slot c0 scale 3f0e147b
+slot c4 scale 3eae147b
 site logichz main da1e4 bd4e9103 @page:x8 bd400103 90016268   # 1/60 load, [dt] fVar8 = fVar5(mgr+0x160)*0.016666668*(float)param_2 (dt
 site logichz main 20d960 52a84e0e @page:x14 b94005ce   # 60 movz, pfVar28[i]*60.0 (por paso -> por segundo) || dc/f_700020ab90
 site logichz main 20fb80 52a84e0b @page:x11 b940056b   # 60 movz, idem (pfVar28*60.0) || dc/f_700020ab90.c:4081: fVar55 = pfVa
@@ -740,6 +747,129 @@ site logichz main 21bd740 1100056c @page:x16 b9401610 0b10016c   # tick: EXTRA: 
 site logichz main 21c2c44 11000509 @page:x16 b9401610 0b100109   # tick: EXTRA: 0x18 +1 per step, reset to 0 and checked every 0x1e (30 steps),
 site logichz main 21afb94 bd415522 @page:x9 bd40a522 90005bc9   # 0.0540405512 load, lerp slot 0xa4: EXTRA: k of the decay of 0x59c toward 0 (ldr
 site logichz main 21e7014 1e2a1002 @page:x16 bd40aa02   # 0.25 fmov, scale slot 0xa8: +0x54c += 0.25 per step (fadd at 0x21e7020;
+site logichz main 21e73a0 bd411906 @page:x8 bd406106 90005a08   # 0.200000003 load, lerp slot 0x60: camera follow: pos 0x524..0x52c += (target[+
+site logichz main 21e73e8 bd4e9288 @page:x16 bd409208   # 0.0166666675 load, scale slot 0x90: dt load (global main+0x2d26e90=1/60) for 0x
+site logichz main 21e8680 bd460d08 @page:x8 bd404908 f00059e8   # 0.100000001 load, lerp slot 0x48: camera follow: 6 lerps (0x2cc..0x2e0) with k
+site logichz main 21e88dc bd468906 @page:x8 bd406906 f00059e8   # 0.300000012 load, lerp slot 0x68: camera path update: 0x2cc..0x2d4 += (target-
+site logichz main 21e97d0 5100052a @page:x16 b9401610 4b10012a   # tick: fade level 0..10 at +0x2f8 (f_70021e97a0.c:11-22): -1 here, +1 via csi
+site logichz main 21eebe8 11000508 @page:x16 b9401610 0b100108   # tick: per-state frame counter +0x3f4 (state +0x3f0): state1 <8 frames (angle
+site logichz main 21f4fa4 bd460d08 @page:x8 bd404908 f0005988   # 0.100000001 load, lerp slot 0x48: camera follow: 7 lerps k=0.1 in s8 on 0x2e4/
+site logichz main 21f52c8 bd468906 @page:x8 bd406906 d0005988   # 0.300000012 load, lerp slot 0x68: camera follow: 0x2e4/0x2e8/0x2ec += (target-
+site logichz main 2203c48 bd423106 @page:x8 bd409906 90005928   # 0.0500000007 load, lerp slot 0x98: camera follow: 0x290..0x298 += (target-x)*0.
+site logichz main 2205794 bd423106 @page:x8 bd409906 d0005908   # 0.0500000007 load, lerp slot 0x98: camera follow: 0x290..0x298 += (target-x)*0.
+site logichz main 221123c bd423106 @page:x8 bd409906 d00058a8   # 0.0500000007 load, lerp slot 0x98: camera follow: 0x240..0x248 += (target-x)*0.
+site logichz main 22113f0 bd411906 @page:x8 bd406106 d00058a8   # 0.200000003 load, lerp slot 0x60: state handler: 0x240..0x248 += (target-x)*0.
+site logichz main 2211540 bd423106 @page:x8 bd409906 d00058a8   # 0.0500000007 load, lerp slot 0x98: state handler: 0x240..0x248 += (target-x)*0.
+site logichz main 221f318 bd460d08 @page:x8 bd404908 90005848   # 0.100000001 load, lerp slot 0x48: state1 follow: s8=0.1 passed as blend k to f
+site logichz main 222330c bd4e9102 @page:x8 bd409102 f0005808   # 0.0166666675 load, scale slot 0x90: accumulator +0x310 += param*dt, spawn each
+site logichz main 22236d0 bd4a7508 @page:x8 bd40ad08 f0005808   # 0.00462962966 load, scale slot 0xac: 1/216=1/(3.6*60): km/h->m/s then per 60 Hz
+site logichz main 222ceec 11000509 @page:x16 b9401610 0b100109   # tick: per-slot counter +0x64 (slots 0x68 apart): +1 per call, >=30 (cmp 0x1e
+site logichz main 22409e4 11000508 @page:x16 b9401610 0b100108   # tick: effect timer +0xf8 0..150: t=n/150 powf ease, fade (0xe4-n)/30, ==0x96
+site logichz main 22429c8 11000509 @page:x16 b9401610 0b100109   # tick: timer +0x3c8: if >=0, +1 each call, at old value >=29 calls f_700097f4
+site logichz main 224aa10 bd468906 @page:x8 bd406906 b00056e8   # 0.300000012 load, lerp slot 0x68: camera follow: 0x414..0x41c += (target-x)*0.
+site logichz main 224ff18 11000508 @page:x16 b9401610 0b100108   # tick: per-state frame counter +0x38 (state +0x34): 0 on state entry, fade n/
+site logichz main 2254db4 11000528 @page:x16 b9401610 0b100128   # tick: phase frame counter +0x2fc: +1 per call, reset when >= table[+0x3d0 id
+site logichz main 2255f40 11000509 @page:x16 b9401610 0b100109   # tick: counter +0x304: +1 per call, wraps after 3599 (0xe10 = 60 s at 60 Hz) 
+site logichz main 22566f8 1100056a @page:x16 b9401610 0b10016a   # tick: blend timer +0x2f8 0..359 (n/360 lerp to next table pos), reset at 0x1
+site logichz main 2257de0 bd460d25 @page:x9 bd404925 90005689   # 0.100000001 load, lerp slot 0x48: 9-stage cascade low-pass on a 3-vector (+0x1
+site logichz main 21e7534 bd4e9283 @page:x16 bd409203   # 0.0166666675 load, scale slot 0x90: second 1/60 step load in the same function
+site logichz main 22fe2bc 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA: f+0x33c +1 per step (f_70022fe280.c:85) compared with a table e
+site logichz main 22ff210 11000508 @page:x16 b9401610 0b100108   # tick: f+0x2d4 +1 per step while f+0x2e0 active (f_70022fef10.c:60); compared
+site logichz main 22ff144 71000508 @page:x16 b9401610 6b100108   # tick: EXTRA: f+0x348 set to 10 (f_70022fef10.c:36) then subs #1 per step (0x
+site logichz main 2303524 bd423102 @page:x8 bd409902 90005128   # 0.0500000007 load, lerp slot 0x98: EXTRA: f+0x4e8 += (t-x)*0.05 per step (f_700
+site logichz main 2303578 bd460d02 @page:x8 bd404902 90005128   # 0.100000001 load, lerp slot 0x48: EXTRA: f+0x4ec += (0-x)*0.1 per step when no
+site logichz main 23035a0 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA: f+0x4f0 +1 per step = sine phase counter (sin(2pi/period*n), f_
+site logichz main 23092ec 1e2c1006 @page:x16 bd40b206   # 0.5 fmov, lerp slot 0xb0: fmov s6,#0.5 is k for 3 axes f+0x34/38/3c (f
+site logichz main 2309354 bd468903 @page:x8 bd406903 d00050e8   # 0.300000012 load, lerp slot 0x68: EXTRA: f+0x4c/0x50 += (t-x)*0.3 (f_700230921
+site logichz main 230ac44 11000508 @page:x16 b9401610 0b100108   # tick: f+0x158 +1 per step while f+0x154==1, f+0x150=n/30, ends at ==0x1e (f_
+site logichz main 230ad4c 11000509 @page:x16 b9401610 0b100109   # tick: EXTRA: f+0x140 +1 per step (add w9,w8,#1) = pulse phase vs data thresh
+site logichz main 230b2cc 7100050a @page:x16 b9401610 6b10010a   # tick: EXTRA: f+0x13c countdown (subs #1) per step, reloaded from data+random
+site logichz main 230c4c4 11000508 @page:x16 b9401610 0b100108   # tick: f+0xd0 +1 per step while f+0xc9==1, f+0xcc=n/30, stops at 0x1e (f_7002
+site logichz main 23194b0 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA: particle frame counter f+0x94 +1 per step (f_7002319340.c:197) 
+site logichz main 2327b78 11000509 @page:x16 b9401610 0b100109   # tick: f+0x32c +1 per step, runs a batch at >0xb2 (179) then reset (f_7002327
+site logichz main 2327ccc 11000509 @page:x16 b9401610 0b100109   # tick: f+0x330 +1 per step in the non-2 state, fires at >0xb2 (f_7002327ab0.c
+site logichz main 233113c 71000508 @page:x16 b9401610 6b100108   # tick: EXTRA: f+0x2a0 cooldown, subs #1 per step while >0 (f_70023310a0.c:44,
+site logichz main 2352c68 11000509 @page:x16 b9401610 0b100109   # tick: f+0x284 +1 per step while 19fb70 test true, fires >0x14 (f_7002352b20.
+site logichz main 2352c9c 51000509 @page:x16 b9401610 4b100109   # tick: EXTRA: f+0x27c countdown (sub #1) while f+0x280==1, fires at <=0 (f_70
+site logichz main 2353aec 11000509 @page:x16 b9401610 0b100109   # tick: f+0x288 +1 per step in state 2 while condition, fires >0x2c (45) (f_70
+site logichz main 2353c7c bd471101 @page:x8 bd40b501 90004ea8   # -0.300000012 load, scale slot 0xb4: EXTRA: f+0x274 += -0.3 per step, clamp +-35
+site logichz main 235a5d4 bd4f8502 @page:x8 bd40b902 90004e68   # 0.119999997 load, lerp slot 0xb8: ldr s2,[0x2d26f84]=0.12: f+0x250 += (target-
+site logichz main 235c7f4 11000509 @page:x16 b9401610 0b100109   # tick: f+0x238 +1 per step while flag f+0x23c clear, polls every >9 steps the
+site logichz main 235e3b8 11000509 @page:x16 b9401610 0b100109   # tick: f+0x504 +1 per step, cmp #9 at 0x235e3c0 gates a check every ~10 steps
+site logichz main 2381c30 51000508 @page:x16 b9401610 4b100108   # tick: f+0xc0 -1 per step while active (f_7002381ae0.c:29); read >=1 in f_700
+site logichz main 2381c3c 11000509 @page:x16 b9401610 0b100109   # tick: f+0xd4 +1 per step, triggers at >0x3c (f_7002381ae0.c:30-32) every 60 
+site logichz main 2381c70 51000509 @page:x16 b9401610 4b100109   # tick: EXTRA: f+0xbc countdown (sub #1, 0 triggers reset) per step (f_7002381
+site logichz main 2381c88 51000508 @page:x16 b9401610 4b100108   # tick: EXTRA: f+0xf4 countdown 4..0 (sub #1, reload 4 at 0x2381cbc) per step 
+site logichz main 2382708 11000509 @page:x16 b9401610 0b100109   # tick: f+0x110 +1 per step while f+0x108 set, ends at >0x2c (44) (f_70023820c
+site logichz main 238274c 11000509 @page:x16 b9401610 0b100109   # tick: f+0x114 +1 per step while f+0x108 clear (>0x13=19 stops); csinc at 0x2
+site logichz main 2384bd4 11000509 @page:x16 b9401610 0b100109   # tick: f+0x2f0 +1 per step; >2 (cmp #3) switches the callback from 5b5c60 to 
+site logichz main 23954bc 11000508 @page:x16 b9401610 0b100108   # tick: f+0x570 +1 per step = elapsed; progress = f+0x570/f+0x2ec compared to 
+site logichz main 23c2e90 51000509 @page:x16 b9401610 4b100109   # tick: f+0x214 countdown -1 per step, reloaded from f+0x1a8 at <=1 (f_70023c2
+site logichz main 23c5230 51000509 @page:x16 b9401610 4b100109   # tick: f+0x3c countdown -1 per step, reloaded from f+0x1c at <=1 (f_70023c521
+site logichz main 2565d9c 71000508 @page:x16 b9401610 6b100108   # tick: EXTRA: f_702565d90 (disasm; caller 25619e0 per-step kart update) p[0]=
+site logichz main 2577a30 11000509 @page:x16 b9401610 0b100109   # tick: Field 0x70 +1 per call while state(0x18)==1, done when old value >0x1c
+site logichz main 25f39ac 11000508 @page:x16 b9401610 0b100108   # tick: Field 0x18c +1 per call while parent+0x160 has +0x180/+0x188 set; >5 e
+site logichz main 23d2d74 11000509 @page:x16 b9401610 0b100109   # tick: Step counter +1 at 0xb8 returns true once old>4 (>= 5 steps): ORDERING
+site logichz main 23da8f8 11000509 @page:x16 b9401610 0b100109   # tick: Idle (no-move) timer 0x1f4: +1 while pos delta<0.1, reset 0 on move; O
+site logichz main 23ee4f4 11000508 @page:x16 b9401610 0b100108   # tick: Hold timer 0x50: min(v,59)+1 per call while input held, fires when old
+site logichz main 2432aac 11000509 @page:x16 b9401610 0b100109   # tick: Timer 8 +1 gated by flag 0xc&1, ORDERING old>=1200 (cmp #0x4b0 b.lt) =
+site logichz main 2433d44 11000509 @page:x16 b9401610 0b100109   # tick: Wait timeout 0x10 in state 0/mode 1: +1 each call while flag set, ORDE
+site logichz main 24518ac 11000509 @page:x16 b9401610 0b100109   # tick: Idle timer 0x1c +1 while condition (0x5a bit clear), ORDERING old>=121
+site logichz main 249626c 11000529 @page:x16 b9401610 0b100129   # tick: Debounce 0x278: +1 capped 5 while 0x260&0x261 set else reset; fires wh
+site logichz main 2499e88 11000568 @page:x16 b9401610 0b100168   # tick: Menu page timer 0x2b0 +1 every call unclamped; ORDERING: >58 (cmp #0x3
+site logichz main 24bf9b8 11000508 @page:x16 b9401610 0b100108   # tick: Saturating counter 0x4a4: min(v,179)+1 while point is outside rect, re
+site logichz main 24e3b70 11000508 @page:x16 b9401610 0b100108   # tick: Timer 0x760 +1 gated by f_7000c67620 flag; EQUALITY ==180 (cmp #0xb4 b
+site logichz main 24e3e08 51000528 @page:x16 b9401610 4b100128   # tick: Countdown 0x7e0 -1 (sub w8,w9,#1); shows seconds while v>60 or v<-58 (
+site logichz main 25013f0 11000508 @page:x16 b9401610 0b100108   # tick: Saturating counter 0x2138: min(v,29)+1 while condition ok, reset 0 els
+site logichz main 2504bc0 11000508 @page:x16 b9401610 0b100108   # tick: Timer 0xd20 +1 when f_7000c67620 flag; ORDERING >=51 (cmp #0x33 b.lt) 
+site logichz main 250e560 11000508 @page:x16 b9401610 0b100108   # tick: Timer 0xe38 +1 gated by f_7000c67620 flag, EQUALITY ==300 (cmp #0x12c 
+site logichz main 250e5e8 11000508 @page:x16 b9401610 0b100108   # tick: Timer 0xe38 +1 only if bit 0xe40 clear and flag in obj, EQUALITY ==180
+site logichz main 251ed78 11000508 @page:x16 b9401610 0b100108   # tick: Counter at x23+0xb0 (= param_3+0x8590): min(v,29)+1 each call while ta
+site logichz main 2529484 11000509 @page:x16 b9401610 0b100109   # tick: Timer 0x2294 +1 every call, ORDERING old>=119 (cmp #0x77 b.lt) -> stat
+site logichz main 25533ac 11000508 @page:x16 b9401610 0b100108   # tick: 0x13fe0 counts consecutive calls where bit 0x20 stays set (this fn set
+site logichz main 255d40c 11000509 @page:x17 b9401631 0b110109   # tick: Camera-blend timer 0x1238 +1 while 0x11f0==1; ORDERING: old>4 (cmp #5 
+site logichz main 255dec8 11000509 @page:x17 b9401631 0b110109   # tick: Counter 0x10e0 +1 while condition true, reset 0 otherwise (f_700255b67
+site logichz main 255ed3c bd468906 @page:x8 bd406906 b0003e48   # 0.300000012 load, lerp slot 0x68: Camera offset smoothing x+=(t-x)*0.3 for 0x1
+site logichz main 2560610 1100052a @page:x16 b9401610 0b10012a   # tick: Timer 0x1250 +1 while condition, reset 0 else; ORDERING old>=30 (cmp #
+site logichz main 2561de8 11000509 @page:x16 b9401610 0b100109   # tick: Timer 0x10fc +1 while target within 70 units, reset 0 else, first arm 
+site logichz main 2562bf0 11000509 @page:x16 b9401610 0b100109   # tick: Counter 0x60 +1 while target stays inside window, reset 0 otherwise; O
+site logichz main 23da898 11000509 @page:x16 b9401610 0b100109   # tick: EXTRA: 0x214 +1 while flag 0x210==1, ORDERING old>=3599 then clears fl
+site logichz main 23daa08 11000509 @page:x16 b9401610 0b100109   # tick: EXTRA: 0x1fc +1, ORDERING old>=180 (cmp #0xb4 b.lt) sets hint reason (
+site logichz main 23daa94 71000508 @page:x16 b9401610 6b100108   # tick: EXTRA: 0x204 cooldown -1 (subs, stored only if >=0), set to 0x3c at 0x
+site logichz main 23daab0 1a88c528 @page:x16 b9401610 0b100110 1a90c128   # tick: EXTRA: hint accumulator 0x1e8 +1 capped 720 via csinc w8,w9,w8,gt (not
+site logichz main 23da6a0 1a888528 @page:x16 b9401610 0b100110 1a908128   # tick: EXTRA: 0x218 +1 capped 60 via csinc (0x23da6a0, not add #1), state 0x2
+site logichz main 2451a08 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA: 0x10 (param_1+2) +1 per call in the other arm; compared ORDERIN
+site logichz main 2505374 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA: 0xd2c +1 per call (f_7002505360.c:14-17), ORDERING v>=table[sta
+site logichz main 251ea30 71000508 @page:x16 b9401610 6b100108   # tick: EXTRA: countdown x23+0xac (param_3+0x858c) -1 (subs), started at 0x14,
+site logichz main 255ddc4 71000508 @page:x17 b9401631 6b110108   # tick: EXTRA: countdown 0x10f8 -1 (subs, floor 0) every call (f_700255b670.c:
+site logichz main 25605f0 51000508 @page:x16 b9401610 4b100108   # tick: EXTRA: cooldown 0x1254 -1 per call, floored via cmp #1 clamp (stays 0)
+site logichz main 225bf20 bd460d06 @page:x8 bd404906 90005668   # 0.100000001 load, lerp slot 0x48: k=0.1 pos lerp 0x2d0..0x2d8 toward 0x240.. (
+site logichz main 2272350 bd460d06 @page:x8 bd404906 b00055a8   # 0.100000001 load, lerp slot 0x48: k=0.1 lerp 0x25c/0x260.. (f_7002271cd0.c:388
+site logichz main 2279370 bd475549 @page:x10 bd40bd49 d000556a   # 0.0299999993 load, lerp slot 0xbc: k=0.03 lerp of 0x7b0..0x7b8 (f_7002279320.c:
+site logichz main 227951c bd475526 @page:x9 bd40bd26 d0005569   # 0.0299999993 load, lerp slot 0xbc: k=0.03 lerp 0x7a4..0x7ac (f_7002279320.c:41-
+site logichz main 22795ec bd460d26 @page:x9 bd404926 d0005569   # 0.100000001 load, lerp slot 0x48: k=0.1 lerp 0x430..0x438 (f_7002279320.c:32-3
+site logichz main 2279a3c bd460d06 @page:x8 bd404906 d0005568   # 0.100000001 load, lerp slot 0x48: k=0.1 lerp 0x794..0x79c toward 0x788.. (f_70
+site logichz main 2282fa4 bd460d06 @page:x8 bd404906 b0005528   # 0.100000001 load, lerp slot 0x48: k=0.1 lerp 0x9c4..0x9cc toward 0x9b8.. every
+site logichz main 2283e44 bd423106 @page:x8 bd409906 90005528   # 0.0500000007 load, lerp slot 0x98: k=0.05 lerp 0x96c..0x974 toward stack target
+site logichz main 228932c 1100054b @page:x16 b9401610 0b10014b   # tick: 0x36c +1 per step while state==1 and flag 0x80 set, fires (sets flag 1
+site logichz main 22891d4 11000529 @page:x16 b9401610 0b100129   # tick: EXTRA: 0x374 +1 per step in state 1 (f_7002289160.c:66), compared with
+site logichz main 229dcb4 bd4ff501 @page:x16 bd40c201   # 0.555000007 load, scale slot 0xc0: 0x360 += +-0x254*0.555 per step (rotation a
+site logichz main 229dd04 bd4dc901 @page:x8 bd40c501 b0005448   # 0.340000004 load, scale slot 0xc4: 0x370 += +-0x254*0.34 per step, second rota
+site logichz main 22a0910 bd4a7508 @page:x8 bd40ad08 d0005428   # 0.00462962966 load, scale slot 0xac: 1/216=1/(3.6*60): effect velocity vec * spe
+site logichz main 22a69d8 11000509 @page:x16 b9401610 0b100109   # tick: 0x288 +1 per step while button held, flag 0x290=1 when >299 (300 steps
+site logichz main 22a6a20 11000509 @page:x16 b9401610 0b100109   # tick: EXTRA: other arm, 0x28c +1 per step while not held, clears flag 0x290 
+site logichz main 22a7b9c bd460d08 @page:x8 bd404908 90005408   # 0.100000001 load, lerp slot 0x48: k=0.1 lerp 0x23c..0x244 toward [0x208]+0x98.
+site logichz main 22a7e5c 11000509 @page:x16 b9401610 0b100109   # tick: 0x3e4 +1 per call (negative=disabled), action when >=240 steps (cmp #0
+site logichz main 22a7fec 11000509 @page:x16 b9401610 0b100109   # tick: field +8 +1 per call, fn returns (old>239) i.e. true after 240 steps i
+site logichz main 22be404 11000508 @page:x16 b9401610 0b100108   # tick: 0x2e8 +1 per step while 0x2ec active, compared >=420 (0x1a4) at 0x22be
+site logichz main 22d1464 bd460d06 @page:x8 bd404906 d00052a8   # 0.100000001 load, lerp slot 0x48: k=0.1 lerp 0x278..0x280 toward [obj]+0x18..
+site logichz main 22d4010 bd4f8522 @page:x9 bd40b922 d0005289   # 0.119999997 load, lerp slot 0xb8: k=0.12 lerp of 0x248 toward clamp(+-1.5)*s8
+site logichz main 22dce14 bd460d06 @page:x8 bd404906 f0005248   # 0.100000001 load, lerp slot 0x48: k=0.1 lerp 0x3a4..0x3ac toward [x8]+8.. (f_7
+site logichz main 22df6c0 11000509 @page:x16 b9401610 0b100109   # tick: 0x46c +1 per step while moved-distance < s8 (reset to 0 otherwise), af
+site logichz main 22e26f0 bd460d08 @page:x8 bd404908 b0005228   # 0.100000001 load, lerp slot 0x48: k=0.1 for 0x368 lerp (f_70022e2690.c:78) AND
+site logichz main 22e609c bd460d08 @page:x8 bd404908 b0005208   # 0.100000001 load, lerp slot 0x48: k=0.1 lerp 0x28c..0x294 toward [0x268]+0x98.
+site logichz main 22e95a0 1e2c1003 @page:x16 bd40b203   # 0.5 fmov, lerp slot 0xb0: 0x290 = (y+y')/2 i.e. k=0.5 half-way step un
+site logichz main 22ed144 bd460d08 @page:x8 bd404908 d00051c8   # 0.100000001 load, lerp slot 0x48: k=0.1 lerp 0x2e4..0x2ec toward [0x2c0..]+0x9
 # end of logichz step constants
 
 # The pose bake budgets 48 KiB of workgroup memory (#1059, 1.8.0's sites 7c2a04, 162e7c, 162f20): the same three

@@ -18,7 +18,8 @@ What counts 1/60 s steps without a time in it, classified in recomp/logic-frames
 value, note):
   tick              add|sub wD, wN, #1 of a frame timer: adds LogicData.frames60 instead (0 or 1 per image at N, so
                     it counts the console's 60 Hz frames): adrp xS, @page; ldr wS, [xS, #20]; add|sub wD, wN, wS,
-                    S as for fmov, or D itself when D is not N, else x16 pushed and popped around the three
+                    S as for fmov, or D itself when D is not N, else x16 pushed and popped around the three;
+                    csinc wD, wN, wM, cond (a conditional +1): add wS, wM, frames60; csel wD, wN, wS, cond
   lerp|decay|scale  the constant k of x += (t - x) * k, f of v *= f, or an amount per step: loads a slot of the
                     patch page (recomp/patches.py slot line, from 0x40, one per rule and value) that the runtime
                     derives when N changes; the constant's site in the forms above
@@ -217,6 +218,17 @@ def tick_line(m: Main, row: dict) -> tuple[str | None, str]:
     """A frame timer's add|sub wD, wN, #1 (recomp/logic-frames-<version>.tsv, form tick): + LogicData.frames60."""
     off = int(row["site"].split("+")[1], 16)
     w = m.word(off)
+    if (w & 0xFFE00C00) == 0x1A800400:  # csinc wD, wN, wM, cond: cond ? wN : wM + 1
+        rd, rn, rm = w & 0x1F, (w >> 5) & 0x1F, (w >> 16) & 0x1F
+        s = dead_reg(m, off, keep=(rn, rm))
+        if s is None and rd not in (rn, rm):
+            s = rd
+        if s is None:
+            return None, f"{row['site']}: csinc tick with no free register"
+        add = 0x0B000000 | s << 16 | rm << 5 | s  # add wS, wM, wS
+        csel = (w & ~(0x1F << 16) & ~0x400) | s << 16  # csel wD, wN, wS, cond
+        repl = [f"@page:x{s}", f"{ldr_imm(False, s, s, FRAMES60):08x}", f"{add:08x}", f"{csel:08x}"]
+        return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # tick: {row['note'][:70]}", ""
     if (w & 0x9FFFFC00) != 0x11000400:  # add|adds|sub|subs wD, wN, #1 (32-bit, no shift)
         return None, f"{row['site']}: not an add|sub w, w, #1 ({w:#010x})"
     rd, rn = w & 0x1F, (w >> 5) & 0x1F
