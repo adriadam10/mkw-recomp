@@ -46,9 +46,11 @@ Ours:
 
 ### Tested
 
-- (from the packages, after `prep_check.py --draft` on Linux and Windows)
-From 0.1.19, `### Changes` has `#### For players` (what a player sees) and `#### For developers` (small optimisations,
-measurements and diagnostics, and what is off by default with the reason); the summary only says what matters most.
+From the packages Actions built for this tag, before publishing:
+
+- The whole setup from the Linux AppImage (game 1.0.0) ran every step (generate, compile, shaders, warm-up) and ended
+  OK.
+- The whole setup from the Windows zip under Wine 11.23 (12-thread Linux PC, game 1.0.0) in about 56 minutes.
 
 ## 0.1.24
 
