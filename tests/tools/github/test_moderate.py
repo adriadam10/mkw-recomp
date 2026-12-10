@@ -167,3 +167,17 @@ def test_another_players_chat_without_a_log_does_not_stop_the_log_close() -> Non
 
 def test_the_bots_own_comment_is_not_an_answer() -> None:
     assert "issue close" in sweep("needs-retry", [comment("github-actions[bot]", "<!-- mkw-bot:retry --> try it")])
+
+
+def on_comment(body: str, assoc: str = "OWNER") -> str:
+    gh = FakeGitHub()
+    c = comment("maint", body) | {"author_association": assoc}
+    moderate.Moderator(gh).on_comment(issue("Kicked from online matches", BUG), c)
+    return " | ".join(" ".join(x) for x in gh.calls)
+
+
+def test_a_reply_saying_it_is_not_ours_closes_it_as_not_planned() -> None:
+    """#1206 (10/12/2026): the online mod's session, answered "not part of this project" and closed by hand."""
+    out = on_comment("Thanks, but online play is not part of this project: please report it to MKWMP.")
+    assert "issue close 900" in out and "not planned" in out
+    assert "issue close" not in on_comment("Online play is not part of this project.", assoc="NONE")

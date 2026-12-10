@@ -43,6 +43,9 @@ GPU_PATTERNS = {
 # #37 fixes part of another issue, and ", the same as #43" next to a request for a log only groups it.
 FIXED_IN = re.compile(r"(?:^|[.!:]\s+)Fixed in \[?v(\d+\.\d+\.\d+)|\bsame as #\d+, fixed in \[?v(\d+\.\d+\.\d+)", re.I)
 SAME_AS = re.compile(r"\b(?:is|are) the same as #(\d+)", re.I)
+# what the project does not take (online play, a mod's own fault, another game): closed as not planned (10/12/2026:
+# #1206, MKWMP's online session, closed by hand after the reply said so)
+NOT_OURS = re.compile(r"\b(?:is|are) not part of this project\b", re.I)
 
 
 def vkey(tag: str) -> tuple[int, ...]:
@@ -263,12 +266,15 @@ def still_happens(body: str, by_author: bool) -> bool:
 
 
 def reply_decision(body: str) -> tuple[str, str | int] | None:
-    """What a maintainer's reply decides: ("fixed", "v0.1.7") or ("duplicate", 36). "Same signature as #22" is not a
-    duplicate: it groups a crash with others while asking for more."""
+    """What a maintainer's reply decides: ("fixed", "v0.1.7"), ("duplicate", 36) or ("not planned", "") for "… is not
+    part of this project". "Same signature as #22" is not a duplicate: it groups a crash with others while asking for
+    more."""
     m = FIXED_IN.search(body)
     if m:
         return "fixed", f"v{m.group(1) or m.group(2)}"
     m = SAME_AS.search(body)
     if m:
         return "duplicate", int(m.group(1))
+    if NOT_OURS.search(body):
+        return "not planned", ""
     return None

@@ -22,7 +22,8 @@ Rules (the bot never comments where a maintainer already did):
   frame time up to 20 ms, no complaint in its notes) with a log: `perf-data`, thanked and closed as completed
 - an issue whose last word is a maintainer's answer 14 days old: `no-reply`, closed as not planned; its author's reply
   reopens it (20/11/2026: 132 of 224 open issues were answered, 39 never heard back)
-- a maintainer's reply with "Fixed in vX": closed if vX is out, else `fixed-next-release`; with "same as #N": duplicate
+- a maintainer's reply with "Fixed in vX": closed if vX is out, else `fixed-next-release`; with "same as #N": duplicate;
+  with "is not part of this project" (online play, a mod's own fault): closed as not planned
 - a closed issue is reopened when its author, or anyone attaching a log, says it still happens
 - a published release closes the `fixed-next-release` issues with a link to it
 - a log from a run with mods on: a note asking for the same run without them (mods are their authors'); label `mods`
@@ -305,6 +306,9 @@ class Moderator:
             kind, arg = decision
             if kind == "duplicate":
                 self.gh.close(n, "duplicate", dup_of=int(arg))
+                return True
+            if kind == "not planned":
+                self.gh.close(n, "not planned")
                 return True
             if arg in self.releases:
                 self.gh.close(n, "completed")

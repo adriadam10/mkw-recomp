@@ -153,6 +153,12 @@ def test_replies_that_settle():
     assert classify.reply_decision("Thanks! This is the same as #36, fixed in v0.1.7") == ("fixed", "v0.1.7")
     assert classify.reply_decision("The missing flames are the same as #31, tracked there") == ("duplicate", 31)
     assert classify.reply_decision("Same signature as #22/#33/#34: the GPU faults") is None
+    # #1206 (10/12/2026): the online mod's session, closed by hand after the reply said it is not ours
+    assert classify.reply_decision("Thanks, but online play is not part of this project: report it to MKWMP.") == (
+        "not planned",
+        "",
+    )
+    assert classify.reply_decision("Online play is not supported yet") is None
     # #37: a reply that fixes part of another issue (#40) leaves this one open
     assert (
         classify.reply_decision("Same signature as #22.\n#40's second crash is a recompiler bug, fixed in v0.1.7.")
