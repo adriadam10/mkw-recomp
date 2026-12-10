@@ -20,7 +20,7 @@
 #include "nvn_api.h"
 #include "platform/platform.h"
 
-#define HSIZE 8192   // power of two, at least twice the list
+#define HSIZE 32768   // power of two, at least twice the list (fps-libres lists 7 749 functions)
 #define WRITE_EVERY 600
 
 static uint64_t keys[HSIZE];   // function address, 0 = free; filled at init, read-only afterwards
