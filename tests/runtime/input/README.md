@@ -12,6 +12,7 @@ Tests of [`runtime/input/`](../../../runtime/input/), mirrored from the source t
 | `test_input_sdl.py` | The screen kept on only while someone plays (runtime/input/input_sdl.c wakes_screen and input_sdl_screen_keep), cut from the real source against a scripted SDL: a key, the mouse, a touch, a button or a stick past a third of its travel count as input; a stick's drift and a generic joystick's axes (a wheel's pedal at rest) do not. |
 | `test_linux_power.c` | The program `test_linux_power.py` builds |
 | `test_linux_power.py` | Xbox pads on Linux's xone driver (runtime/input/linux_power.c), built with the C compiler at hand: the driver exposes each pad's battery as a power_supply device with a level band but no percentage (UPower marks its synthesized percentage "should be ignored"), which SDL leaves UNKNOWN. |
+| `test_motion_fusion.py` | The shake action's motion (runtime/input/motion_fusion.c motion_shake, discussion #1203), cut from the real source with the real MotionState of input.h: |
 | `test_renhdrum_host_win.c` | The program `test_renhdrum_host_win.py` builds |
 | `test_renhdrum_host_win.py` | RenHDrum's host glue (runtime/input/renhdrum_host_win.c, with the vendored bridge renhdrum_recomp_bridge_win.c): what a player sees with MKW_RENHDRUM off, on without renhdrum.dll, with one of another version and with one of the right version (a mock with the eight functions the bridge needs, test_renhdrum_host_win_dll.c). |
 | `test_renhdrum_host_win_dll.c` | The program `test_renhdrum_host_win.py` builds |

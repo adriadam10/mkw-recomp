@@ -279,6 +279,7 @@ static const CfgRow rows[] = {
     KS("BIND_RSTICK_LEFT", "input"),
     KS("BIND_RSTICK_RIGHT", "input"),
     KS("BIND_RSTICK_UP", "input"),
+    KS("BIND_SHAKE", "input"),
     KS("BIND_UP", "input"),
     KS("BIND_X", "input"),
     KS("BIND_Y", "input"),

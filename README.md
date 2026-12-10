@@ -123,7 +123,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
   its height, forward offset and tilt are live sliders in the Screen tab.
 - **Controls**: every key and button rebindable, mouse camera, Nintendo, Xbox or PlayStation icons, motion steering,
   vibration, local multiplayer with one controller each. Switch 2 controllers work over Bluetooth and, on Linux, USB
-  (Windows USB: see below). Gyro from a Cemuhook / DSU server (DS4Windows, BetterJoy) is supported. With a racing
+  (Windows USB: see below). Gyro from a Cemuhook / DSU server (DS4Windows, BetterJoy) is supported, and a **Shake
+  Controller** key or button (Settings → Controls) shakes a controller that has no motion sensor. With a racing
   wheel connected, open **Settings → Controls** in the classic interface. Under **Racing wheel**, choose
   **Calibrate pedals, paddles and buttons**. A `gamecontrollerdb.txt` in the game folder is optional for custom SDL
   mappings.

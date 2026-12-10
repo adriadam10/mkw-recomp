@@ -898,6 +898,27 @@ int input_pad_hack(int which) {
 }
 
 static volatile int32_t g_plugin;   // a plugin's overlay has the input (input_plugin below): 0, 1 on, 2 waiting for the release
+// Text entry (swkbd_*.c): while it is open the game reads no input, as behind the keyboard applet; after it closes
+// the game reads none until every button and stick direction is released, so the press that closed it stays there.
+// g_block: 0 off, 1 text entry open, 2 closed, waiting for the release. The cursor is released while it is open.
+static volatile int32_t g_block;
+static volatile int32_t g_menu;   // the in-game menu, the same way (input_menu)
+
+// The shake action (B_SHAKE, discussion #1203): by player, plat_now_ns when its key or button went down, 0 while up.
+// shake_take takes the bit from the buttons before anything else sees them, as the host's actions are.
+static volatile uint64_t shake_from[INPUT_MAX_PLAYERS];
+static void shake_take(int player, uint64_t *b, int blocked) {
+    int down = (*b & INPUT_SHAKE_BIT) && !blocked;
+    *b &= ~INPUT_SHAKE_BIT;
+    if (!down) shake_from[player] = 0;
+    else if (!shake_from[player]) shake_from[player] = plat_now_ns() | 1;
+}
+
+int64_t input_shake_ns(int player) {
+    if (player < 0 || player >= INPUT_MAX_PLAYERS) return -1;
+    uint64_t from = shake_from[player], now = plat_now_ns();
+    return from ? (int64_t)(now > from ? now - from : 0) : -1;
+}
 
 static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry) {
     uint64_t b = 0;
@@ -955,6 +976,7 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
         if (kb && !pad_moved) plat_xchg32(&last_device, INPUT_DEVICE_KEYBOARD);
         else if (pad_moved && !kb) plat_xchg32(&last_device, INPUT_DEVICE_PAD);
     }
+    shake_take(0, &b, g_block == 1 || g_menu == 1 || g_plugin == 1);
     script_apply(&b, sl, sr, 0);
     skip_input(&b);
     rec_apply(b, sl, sr);
@@ -985,12 +1007,6 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
     stick_bits(&b, sr[0], sr[1], B_SR_LEFT);
     *buttons = b; *lx = sl[0]; *ly = sl[1]; *rx = sr[0]; *ry = sr[1];
 }
-
-// Text entry (swkbd_*.c): while it is open the game reads no input, as behind the keyboard applet; after it closes
-// the game reads none until every button and stick direction is released, so the press that closed it stays there.
-// g_block: 0 off, 1 text entry open, 2 closed, waiting for the release. The cursor is released while it is open.
-static volatile int32_t g_block;
-static volatile int32_t g_menu;   // the in-game menu, the same way (input_menu)
 
 int input_cursor_allowed(void) {
     const char *in = cfg_get("MKW_INPUT");
@@ -1077,7 +1093,7 @@ void input_poll_ui(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int
     }
     plat_mutex_unlock(&glock);
     if (direct) plat_mutex_unlock(&lock);
-    *buttons |= b2 & ~INPUT_HOST_BITS;   // the host's buttons are player 1's
+    *buttons |= b2 & ~(INPUT_HOST_BITS | INPUT_SHAKE_BIT);   // the host's buttons are player 1's; shaking is the pad's own
     pick(lx, ly, sl2[0], sl2[1]);
     pick(rx, ry, sr2[0], sr2[1]);
 }
@@ -1125,6 +1141,7 @@ void input_poll_player(int player, uint64_t *buttons, int32_t *lx, int32_t *ly, 
         if (direct) plat_mutex_unlock(&lock);
     }
     b &= ~INPUT_HOST_BITS;   // the host's buttons are player 1's
+    shake_take(player, &b, g_block || g_menu || g_plugin);
     script_apply(&b, sl, sr, player);
     int32_t st[4] = {sl[0], sl[1], sr[0], sr[1]};
     plugins_input_filter(player, &b, st, NULL);
