@@ -205,8 +205,9 @@ typedef struct {
     float rate2;         // N/2, for 30.0
     float half_step;     // 1/(2N), for 1/120
     uint32_t frames60;   // 60 Hz frames this image: N/60 of the interval, the remainder carried (120 Hz: 0, 1, 0, 1)
+    float frames60f;     // the same unrounded, 60 * interval / N: for the sites that turn the interval into a float
 } LogicData;
-_Static_assert(sizeof(LogicData) == 24, "recomp/patches-mkw*.txt load LogicData's fields at these offsets");
+_Static_assert(sizeof(LogicData) == 28, "recomp/patches-mkw*.txt load LogicData's fields at these offsets");
 static uint64_t logic_page;               // the patch page, from logic_hz_set
 static uint32_t logic_acc, logic_acc_hz;  // 60 Hz frames owed times N, below N: the game thread alone runs it
 
@@ -214,7 +215,7 @@ static void logic_data(LogicData *d, uint32_t hz, uint32_t interval) {
     if (hz != logic_acc_hz) logic_acc_hz = hz, logic_acc = 0;   // N changes entering or leaving time trial
     logic_acc += 60u * interval;
     *d = (LogicData){1.0f / (float)hz, (float)hz, 2.0f / (float)hz, (float)hz / 2.0f, 0.5f / (float)hz,
-                     logic_acc / hz};
+                     logic_acc / hz, 60.0f * (float)interval / (float)hz};
     logic_acc %= hz;
 }
 

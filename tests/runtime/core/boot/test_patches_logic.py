@@ -50,7 +50,7 @@ int main(int argc, char **argv) {
     unsigned sum = 0;
     for (int i = 0; i < images; i++) {
         image(interval);
-        printf("%u %u\n", *(uint32_t *)(sys_ + 0x50c), data()->frames60);
+        printf("%u %u %.9g\n", *(uint32_t *)(sys_ + 0x50c), data()->frames60, data()->frames60f);
         sum += data()->frames60;
     }
     LogicData *d = data();
@@ -85,7 +85,9 @@ def run(tmp_path: Path, *args: str) -> list[str]:
 
 def test_120_hz_keeps_the_interval_and_hands_out_60_hz_frames(tmp_path: Path) -> None:
     out = run(tmp_path, "120", "8", "1")
-    assert out[:8] == ["1 0", "1 1"] * 4  # the interval as NVN gave it, never 0; a 60 Hz frame every other image
+    assert (
+        out[:8] == ["1 0 0.5", "1 1 0.5"] * 4
+    )  # the interval as NVN gave it, never 0; a 60 Hz frame every other image
     assert out[8] == f"sum 4 values {f(1 / 120)} 120 {f(2 / 120)} 60 {f(1 / 240)}"
     assert out[9] == f"record {f(1 / 120)} 0.5"
 
@@ -99,17 +101,17 @@ def test_144_hz_gives_60_frames_a_second(tmp_path: Path) -> None:
 
 def test_a_slow_image_counts_its_vsyncs(tmp_path: Path) -> None:
     out = run(tmp_path, "120", "4", "2")  # 60 fps at 120 Hz: interval 2, one 60 Hz frame each
-    assert out[:4] == ["2 1"] * 4
+    assert out[:4] == ["2 1 1"] * 4
 
 
 def test_60_hz_is_the_console(tmp_path: Path) -> None:
     out = run(tmp_path, "60", "3", "1", "60")
-    assert out[:3] == ["1 1"] * 3
+    assert out[:3] == ["1 1 1"] * 3
     assert out[3] == f"sum 3 values {f(1 / 60)} 60 {f(1 / 30)} 30 {f(1 / 120)}"
     assert out[4] == f"record {f(1 / 60)} 1"
 
 
 def test_a_change_of_rate_restarts_the_remainder(tmp_path: Path) -> None:
     out = run(tmp_path, "120", "1", "1", "60")  # one image at 120 owes half a frame; at 60 a whole one, no carry
-    assert out[0] == "1 0"
+    assert out[0] == "1 0 0.5"
     assert out[-1] == "after 1"
