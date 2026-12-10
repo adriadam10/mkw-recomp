@@ -63,6 +63,7 @@ Write a tab-separated file with the header `site	verdict	const_site	kind	value	n
 |---|---|
 | `TICK` | a frame timer: +1 or -1 of a time measured in steps. Only when the site is an `add`/`sub` of 1 (or a `csinc`); if the counting instruction is elsewhere, add that site as its own row with `EXTRA` in the note |
 | `LERP` / `DECAY` / `SCALE` | a per-step smoothing factor k, a decay factor f, or an amount added per step. `const_site` is the instruction that makes the constant (`fmov`, an `ldr` from data: `load`, `movz`, or `imm` for an instruction's immediate), with its `kind` and `value` |
+| `SCALE2` | an acceleration added each step to a velocity that is itself per step (`v += a; x += v`): it goes as (60/N)², with the same columns as SCALE |
 | `DATA` | as above, but the factor comes from a parameter table, a field or the stack; say where |
 | `KEEP` | counts steps but must stay per step: simulation substeps, physics whose step already follows the rate, a network or replay frame counter (LAN and ghosts stay at 60) |
 | `OUT` | not time: a loop index, a count of items or references, a state index, a cursor, a one-shot event counter |

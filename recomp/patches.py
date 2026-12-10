@@ -12,7 +12,9 @@ Lifted code cannot be byte-patched when the game runs, so a patch is applied whe
                                             from <value> (the game's constant, float32 bits in hex) by <rule> when
                                             the logic rate N changes: scale (v * 60/N, an amount per 1/60 s step),
                                             lerp (1 - (1-v)^(60/N), a fraction of the way per step), decay
-                                            (v^(60/N), a factor applied each step); the sites load it from there
+                                            (v^(60/N), a factor applied each step), scale2 (v * (60/N)^2, an
+                                            acceleration added each step to a per-step velocity); the sites load it
+                                            from there
 
 <address> is a module offset (hex), <original> the instruction word the module has there (checked; a mismatch stops
 the generator), each <replacement> an instruction word (hex) or `@page:x<n>`, which is `adrp x<n>, <patch page>`
@@ -34,7 +36,7 @@ import hashlib
 from pathlib import Path
 
 PAGE = 0x1000
-SLOT_RULES = ("scale", "lerp", "decay")   # their index is RtPatchSlot.rule (runtime/core/boot/gamelib.h RT_SLOT_*)
+SLOT_RULES = ("scale", "lerp", "decay", "scale2")   # their index is RtPatchSlot.rule (runtime/core/boot/gamelib.h RT_SLOT_*)
 
 
 class PatchError(ValueError):

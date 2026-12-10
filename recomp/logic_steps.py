@@ -23,7 +23,8 @@ value, note):
                     subs (a countdown on its flags): clz wT, wN; orr wS, wT, wS, lsl #5; lsr wS, wS, #5;
                     subs wD, wN, wS: it subtracts frames60 | (wN == 0), so a counter at 0 still goes to -1
   skip              read and left out on purpose (a register with two roles, an order the rules do not cover)
-  lerp|decay|scale  the constant k of x += (t - x) * k, f of v *= f, or an amount per step: loads a slot of the
+  lerp|decay|scale|scale2  the constant k of x += (t - x) * k, f of v *= f, an amount per step, or an acceleration
+                    per step of a per-step velocity (v += a; x += v): loads a slot of the
                     patch page (recomp/patches.py slot line, from 0x40, one per rule and value) that the runtime
                     derives when N changes; the constant's site in the forms above
 

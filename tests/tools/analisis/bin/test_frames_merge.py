@@ -68,3 +68,8 @@ def test_out_is_silent_and_unsure_is_listed() -> None:
     assert frames_merge.check(M, ["main+0x100", "OUT", "-", "-", "-", "index"]) == (None, "")
     row, why = frames_merge.check(M, ["main+0x100", "UNSURE", "-", "-", "-", "who reads it?"])
     assert row is None and why.startswith("UNSURE")
+
+
+def test_an_acceleration_of_a_per_step_velocity_goes_in_as_scale2() -> None:
+    row, _ = frames_merge.check(M, ["main+0x200", "SCALE2", "main+0x108", "load", "0.1", "v += a; x += v"])
+    assert row and row[:4] == ("main+0x108", "scale2", "load", "0.100000001")

@@ -40,7 +40,8 @@ typedef struct {
 
 // A float of the patch page the runtime derives from the game's constant when the logic rate N changes (recomp/patches.py
 // slot lines, fps-libres): the sites of what the game does once per 1/60 s step load it at N Hz.
-enum { RT_SLOT_SCALE, RT_SLOT_LERP, RT_SLOT_DECAY };   // v * 60/N, 1 - (1-v)^(60/N), v^(60/N)
+// v * 60/N, 1 - (1-v)^(60/N), v^(60/N), v * (60/N)^2 (a per-step acceleration of a per-step velocity)
+enum { RT_SLOT_SCALE, RT_SLOT_LERP, RT_SLOT_DECAY, RT_SLOT_SCALE2 };
 typedef struct {
     uint32_t off;            // patch page offset
     uint32_t rule;           // RT_SLOT_*

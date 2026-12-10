@@ -217,15 +217,18 @@ static int logic_nslots;
 
 // What the game does once per 1/60 s step without a time in it (x += (target - x) * k, v *= f, v -= 1.0 each step)
 // does the same per second at N when its constant is derived: k -> 1 - (1-k)^(60/N), f -> f^(60/N), 1.0 -> 60/N.
+// An acceleration added each step to a velocity that is itself per step (v += a; x += v) goes as (60/N)^2: x after a
+// second is a * N^2 / 2 (main+0x22f7200: its a is also the braking cap sqrt(2 d a), right per step with the same a).
 static void logic_slots_fill(uint32_t hz) {
     float r = 60.0f / (float)hz;
     for (int i = 0; i < logic_nslots; i++) {
         const RtPatchSlot *s = &logic_slots[i];
         float v;
         memcpy(&v, &s->bits, sizeof v);
-        float out = s->rule == RT_SLOT_LERP    ? 1.0f - powf(1.0f - v, r)
-                    : s->rule == RT_SLOT_DECAY ? powf(v, r)
-                                               : v * r;
+        float out = s->rule == RT_SLOT_LERP     ? 1.0f - powf(1.0f - v, r)
+                    : s->rule == RT_SLOT_DECAY  ? powf(v, r)
+                    : s->rule == RT_SLOT_SCALE2 ? v * r * r
+                                                : v * r;
         memcpy((void *)(uintptr_t)(logic_page + s->off), &out, sizeof out);
     }
 }

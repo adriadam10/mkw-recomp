@@ -295,6 +295,10 @@ slot b8 lerp 3df5c28f
 slot bc lerp 3cf5c28f
 slot c0 scale 3f0e147b
 slot c4 scale 3eae147b
+slot c8 scale2 3b449ba6
+slot cc scale2 bb449ba6
+slot d0 decay 3f733333
+slot d4 scale bd23d70a
 site logichz main da1e4 bd4e9103 @page:x8 bd400103 90016268   # 1/60 load, [dt] fVar8 = fVar5(mgr+0x160)*0.016666668*(float)param_2 (dt
 site logichz main 20d960 52a84e0e @page:x14 b94005ce   # 60 movz, pfVar28[i]*60.0 (por paso -> por segundo) || dc/f_700020ab90
 site logichz main 20fb80 52a84e0b @page:x11 b940056b   # 60 movz, idem (pfVar28*60.0) || dc/f_700020ab90.c:4081: fVar55 = pfVa
@@ -945,6 +949,14 @@ site logichz main 34d05c 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 
 site logichz main 34d0d0 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: EXTRA arm of case 9 countdown (+0x28, init 10 at 0x34d2ec, `subs; b.gt
 site logichz main 3a4fb4 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA: wait counter +0xec +1 per step until >= random +0xe8 (0x78+rand
 site logichz main 3a513c 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA: animation frame +0x100 `add w8,w8,#1` (state 5): w8/30 drives i
+site logichz main 22f72bc bd404d09 @page:x8 bd40c909 90005188   # 0.00300000003 load, scale2 slot 0xc8: acceleration a of the per-step velocity +0
+site logichz main 22f7454 bd404d09 @page:x8 bd40c909 90005188   # 0.00300000003 load, scale2 slot 0xc8: acceleration a of the per-step velocity +0
+site logichz main 22f7528 bd404d01 @page:x8 bd40c901 90005188   # 0.00300000003 load, scale2 slot 0xc8: acceleration a of the per-step velocity +0
+site logichz main 22f744c bd480101 @page:x8 bd40cd01 90005188   # -0.00300000003 load, scale2 slot 0xcc: the same acceleration with its sign (f_700
+site logichz main 22f7544 bd480101 @page:x8 bd40cd01 90005188   # -0.00300000003 load, scale2 slot 0xcc: the same acceleration with its sign (f_700
+site logichz main 22f7284 bd412101 @page:x16 bd40d201   # 0.949999988 load, decay slot 0xd0: +0x48 *= 0.95 per step (f_70022f7200.c:31)
+site logichz main 22f7318 bd4a4d00 @page:x8 bd409d00 90005188   # 0.0399999991 load, scale slot 0x9c: clamp of the per-step velocity +0x48 (f_700
+site logichz main 22f7328 bd436100 @page:x8 bd40d500 90005188   # -0.0399999991 load, scale slot 0xd4: its negative arm (from main+0x22f7328)
 # end of logichz step constants
 
 # The pose bake budgets 48 KiB of workgroup memory (#1059, 1.8.0's sites 7c2a04, 162e7c, 162f20): the same three

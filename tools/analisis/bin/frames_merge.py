@@ -12,7 +12,9 @@ Input: tsv files with header `site	verdict	const_site	kind	value	note` (one row 
   LERP|DECAY|SCALE     const_site is the instruction that makes the constant: fmov (its immediate), load (an ldr
                        s|w from a data page: the ref table's target, or the nearest adrp of its base register before
                        it), checked against value; the row goes in at const_site with the binary's value
-  KEEP|OUT             left out; DATA|UNSURE|SCALE2 and every failed check are printed
+  SCALE2               the same, for an acceleration added each step to a per-step velocity (v += a; x += v):
+                       the runtime derives it as a * (60/N)^2
+  KEEP|OUT             left out; DATA|UNSURE and every failed check are printed
 Sites the table already has as `skip` rows (read and left out on purpose: a register with two roles, an order the
 rules do not cover) are not merged again.
 
@@ -78,7 +80,7 @@ def check(m: Main, row: list[str]) -> tuple[tuple[str, ...] | None, str]:
         if (w & TICK_MASK) != TICK_ADD1 and (w & CSINC_MASK) != CSINC:
             return None, f"TICK on {' '.join(ins(m, int(site.split('+')[1], 16)))}: not an add|sub #1 or a csinc"
         return (site, "tick", "add", "1", note), ""
-    if v in ("LERP", "DECAY", "SCALE"):
+    if v in ("LERP", "DECAY", "SCALE", "SCALE2"):
         if kind not in CONST_KINDS or not csite.startswith("main+"):
             return None, f"{v} without a constant's instruction ({csite} {kind})"
         got = binary_value(m, int(csite.split("+")[1], 16), kind)
