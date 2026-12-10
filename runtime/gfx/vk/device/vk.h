@@ -99,6 +99,7 @@ typedef struct VkCtx {
     uint32_t min_imported_host_alignment;   // VK_EXT_external_memory_host
     int has_occupancy;
     int has_present_wait;                   // VK_KHR_present_wait (gfx_present.c: the display's vblank phase)                      // VK_NV_compute_occupancy_priority (frame generation's compute)
+    int has_anti_lag;                       // VK_AMD_anti_lag with antiLag: AMD Anti-Lag 2 (vk_antilag.c)
     int has_present_id;                     // VK_KHR_present_id with presentId: Reflex's markers name the presents
     int has_memory_priority;                // VK_EXT_memory_priority on: blocks get a priority (vk_mem_prio.c)
     int has_maint6;                         // VK_KHR_maintenance6 on

@@ -11,6 +11,7 @@
 
 #include "cfg.h"
 #include "host.h"
+#include "vk_antilag.h"
 #include "vk_reflex_frame.h"
 #include "vk_temporal.h"
 #include "vk.h"
@@ -363,6 +364,7 @@ typedef struct {
     VkPhysicalDeviceMapMemoryPlacedFeaturesEXT placed;
     VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR pexe;
     VkPhysicalDevicePresentIdFeaturesKHR presentid;
+    VkPhysicalDeviceAntiLagFeaturesAMD antilag;
     VkPhysicalDeviceOpticalFlowFeaturesNV oflow;
     VkPhysicalDeviceComputeShaderDerivativesFeaturesKHR compute_derivatives;
     VkPhysicalDeviceDescriptorBufferFeaturesEXT descriptor_buffer;   // FSR 4's Linux library (fsr4_device_exts)
@@ -566,6 +568,11 @@ static int create_device(void) {
             if (rfx_start && n_ext < 46)
                 g_vk.low_latency2_spec = ep[i].specVersion, ext[n_ext++] = VK_NV_LOW_LATENCY_2_EXTENSION_NAME;
         }
+    // AMD Anti-Lag 2 (vk_antilag.c): VK_AMD_anti_lag wherever the driver has it. Enabled, it does nothing until
+    // vkAntiLagUpdateAMD is called, which only MKW_ANTILAG=on does, so the row is live with no restart.
+    if (n_ext < 46)
+        OPTIONAL_EXT(has_anti_lag, VK_AMD_ANTI_LAG_EXTENSION_NAME, antilag,
+                     VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ANTI_LAG_FEATURES_AMD);
     // VK_KHR_present_id and present_wait as in main: only for what reads them (Reflex's markers, the vblank clock of
     // frame generation in gfx_present.c, MKW_LATENCY), never for every player; RADV hung on present waits (#43, #50).
     const char *pl = cfg_get("MKW_PHASE_LOCK");
@@ -635,6 +642,7 @@ static int create_device(void) {
                : "converted in the vertex and mesh shaders, z = (z + w) / 2 (no VK_EXT_depth_clip_control, or "
                  "MKW_DEPTH_CLIP_CONTROL=0)");
     if (g_vk.has_present_id && !c->presentid.presentId) g_vk.has_present_id = 0;
+    if (g_vk.has_anti_lag && !c->antilag.antiLag) g_vk.has_anti_lag = 0;
     if (g_vk.has_memory_priority && !c->prio.memoryPriority) g_vk.has_memory_priority = 0;
     if (g_vk.has_maint6 && !c->m6.maintenance6) g_vk.has_maint6 = 0;
     if (g_vk.has_maint6) {
@@ -873,6 +881,7 @@ static long g_errors_total;     // outlives the device so the probe can print it
 static void destroy_all(void) {
     gfx_window_release_vk();
     vk_rfx_shutdown();
+    vk_al_shutdown();
     vk_pstate_shutdown();
     if (g_vk.device) vkDeviceWaitIdle(g_vk.device);
     if (g_vk.device) vk_astc_release(), vk_crumbs_release(), vk_tmp_shutdown();
@@ -900,7 +909,7 @@ int vk_init(void) {
         memset(&g_vk, 0, sizeof g_vk);
         if (create_instance() && pick_device() && create_device())
             g_ready = 1, vk_crumbs_init(), vk_headroom_start(), vk_tex_pool_start(), vk_mem_prio_start(), vk_tmp_device_init(),
-            vk_rfx_init(g_vk.low_latency2_spec), vk_pstate_init(g_vk.phys);
+            vk_rfx_init(g_vk.low_latency2_spec), vk_al_init(), vk_pstate_init(g_vk.phys);
         else destroy_all();
     }
     int ok = g_ready;

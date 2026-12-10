@@ -28,6 +28,7 @@
 #include "host.h"
 #include "nvn_api.h"
 #include "prof.h"
+#include "vk_antilag.h"
 #include "vk_reflex_frame.h"
 #include "vk_temporal.h"
 #include "vk.h"
@@ -206,6 +207,7 @@ static void flip_main(void *arg) {
         uint64_t target = flip_pace_picture(&pace, f.nf - 1, at0, kern_now_ns());
         wait_until(target);
         uint64_t t1 = kern_now_ns();
+        vk_al_present(f.frame);   // AMD Anti-Lag 2: the present stage of the game's own picture (vk_antilag.c)
         uint64_t pid = vk_rfx_present_start(f.frame);   // Reflex: the game frame's present carries its id
         if (!pid) pid = vk_present_game_id(f.frame);   // (or the vblank phase's measure does)
         vk_lat_flip(f.slot, f.nf <= 1, 1, vk_present_flip_id(pid));   // MKW_LATENCY: the game's own picture
@@ -337,6 +339,7 @@ static void present_main(void *arg) {
         }
         wait_until(target);
         uint64_t t1 = kern_now_ns();
+        vk_al_present(j.frame);   // AMD Anti-Lag 2: the present stage of the game's own picture (vk_antilag.c)
         uint64_t pid = vk_rfx_present_start(j.frame);   // Reflex: the game frame's present carries its id
         if (!pid) pid = vk_present_game_id(j.frame);   // (or the vblank phase's measure does)
         vk_lat_flip(j.at, nf <= 1, 1, vk_present_flip_id(pid));   // MKW_LATENCY: the game's own picture

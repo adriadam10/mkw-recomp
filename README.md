@@ -109,9 +109,9 @@ Beyond the console, all optional and off (or at the console's value) by default:
 
 - **Display**: any internal resolution, 21:9 / 32:9 / 48:9, AMD FSR 1 scaling, HDR, VSync, mailbox or immediate presentation.
 - **DLSS, FSR 3.1 and FSR 4**: NVIDIA DLSS and AMD FSR 3.1 or FSR 4 upscaling (or DLAA / Native AA at full
-  resolution) and NVIDIA Reflex, in Graphics > Resolution; on Windows their libraries download from NVIDIA's and AMD's
-  own releases when you pick them. FSR 4 on Linux takes a Vulkan build of AMD's library that you provide
-  ([upscaling.md](docs/project/upscaling.md#fsr-4)).
+  resolution), NVIDIA Reflex and AMD Anti-Lag 2, in Graphics > Resolution; on Windows their libraries download from
+  NVIDIA's and AMD's own releases when you pick them. FSR 4 on Linux takes a Vulkan build of AMD's library that you
+  provide ([upscaling.md](docs/project/upscaling.md#fsr-4)).
 - **Frame generation**: frames made between the game's (30 fps shown at 60, or 240), by our own engine, DLSS or
   FSR 3.1. Smoother, not faster; fast motion and the minimap can smear.
 - **Frame rate**: 20 and 15 fps besides 60 and 30; Automatic drops to them when frames take too long, so a slow GPU

@@ -550,6 +550,12 @@ static void tab_graphics(float scale) {
         opt_choice_list("MKW_REFLEX", UI_MENU_REFLEX, vals, names, 3, UI_MENU_REFLEX_DESC);
         engine_note(vk_rfx_menu_state());
     }
+    {   // AMD Anti-Lag 2 (gfx/vk/device/vk_antilag.c), live
+        static const char *const vals[] = {"off", "on"};
+        const char *names[2] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_ON)};
+        opt_choice_list("MKW_ANTILAG", UI_MENU_ANTILAG, vals, names, 2, UI_MENU_ANTILAG_DESC);
+        engine_note(vk_al_menu_state());
+    }
     opt_toggle("MKW_VRR", UI_MENU_VRR, UI_MENU_VRR_DESC);   // gfx/vk/device/vk_framegen.c fits, live
     opt_toggle("MKW_LOW_LATENCY", UI_MENU_LOW_LATENCY, UI_MENU_LOW_LATENCY_DESC);   // core/boot/frame_jit.c, live
 #ifndef _WIN32
