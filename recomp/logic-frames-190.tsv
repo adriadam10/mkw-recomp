@@ -1,0 +1,5 @@
+site	form	kind	value	note
+main+0x21ff660	scale	fmov	-1.0	gravity of a bouncing particle: v += -1.0 per step, then pos += v*1/60 (-60/s^2); 1.9.0 main+0x21ff480
+main+0x2202130	scale	fmov	-1.0	the same integrator in main+0x2202090
+main+0x2c8354	scale	load	0.2	threshold on a per-step displacement: dot(v*1/60, normal) < 0.2 clears a contact flag (main+0x2c7c20, fcmp at 0x2c8458)
+main+0xa7d564	scale	load	0.2	the same threshold in main+0xa7d390 (fcmp at 0xa7d568)
