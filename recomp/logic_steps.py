@@ -10,13 +10,15 @@ Per form of the constant (tools/analisis/bin/consts.py):
   movz / movz+movk  the last instruction that makes the W register: adrp xR, @page; ldr wR, [xR, #field]
   load (ldr)        ldr sN|wN, [xM, #lo12]: adrp xM, @page; ldr sN|wN, [xM, #field]; adrp xM, <its own page>, so
                     xM holds what it held (the data page, which the function may load from again)
-  fmov sN, #imm     adrp x16, @page; ldr sN, [x16, #field], with x17 if the function uses x16; skipped if both
+  fmov sN, #imm     adrp xS, @page; ldr sN, [xS, #field]: S is x16, x17 if the function uses x16, else a register
+                    dead after the site (dead_reg); skipped if none
 The other forms (adrp+add, then a load elsewhere) are reported and left out.
 
 What counts 1/60 s steps without a time in it, classified in recomp/logic-frames-<version>.tsv (site, form, kind,
 value, note):
   tick              add|sub wD, wN, #1 of a frame timer: adds LogicData.frames60 instead (0 or 1 per image at N, so
-                    it counts the console's 60 Hz frames): adrp xS, @page; ldr wS, [xS, #20]; add|sub wD, wN, wS
+                    it counts the console's 60 Hz frames): adrp xS, @page; ldr wS, [xS, #20]; add|sub wD, wN, wS,
+                    S as for fmov, or D itself when D is not N, else x16 pushed and popped around the three
   lerp|decay|scale  the constant k of x += (t - x) * k, f of v *= f, or an amount per step: loads a slot of the
                     patch page (recomp/patches.py slot line, from 0x40, one per rule and value) that the runtime
                     derives when N changes; the constant's site in the forms above
@@ -106,6 +108,15 @@ def site_line(m: Main, row: dict) -> tuple[str | None, str]:
         repl = [f"@page:x{rd}", f"{ldr_imm(False, rd, rd, field):08x}"]
     elif kind.startswith("load"):
         ref = m.db.execute("select target, kind from ref where site=?", (m.base + off,)).fetchone()
+        if ref is None and row.get("field") is not None and (w & 0xFFC00000) in (0xBD400000, 0xB9400000):
+            # a data page hoisted into xN earlier (no ref pairs it with this load): xN is left as it is and the slot
+            # is loaded through a free register, as for fmov; the value was checked against the data when classified
+            s = dead_reg(m, off, keep=((w >> 5) & 0x1F,))
+            if s is None:
+                return None, f"{row['site']}: hoisted-page load with no free register"
+            is_s = (w & 0xFFC00000) == 0xBD400000
+            repl = [f"@page:x{s}", f"{ldr_imm(is_s, w & 0x1F, s, field):08x}"]
+            return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # {note}", ""
         if not ref or ref[1] != "ldst":
             return None, f"{row['site']}: the data's address is made by {ref and ref[1]}, loaded elsewhere"
         if (w & 0xFFC00000) not in (0xBD400000, 0xB9400000):
@@ -118,10 +129,9 @@ def site_line(m: Main, row: dict) -> tuple[str | None, str]:
         restore = [] if (not is_s and t == n) else [f"{adrp(m.base + off, m.base + (target & ~0xFFF), n):08x}"]
         repl = [f"@page:x{n}", f"{ldr_imm(is_s, t, n, field):08x}", *restore]
     elif kind == "fmov":
-        scratch = next((r for r in ("x16", "x17") if not m.uses(off, r)), None)
-        if scratch is None:
-            return None, f"{row['site']}: fmov in a function that uses x16 and x17"
-        s = int(scratch[1:])
+        s = dead_reg(m, off)
+        if s is None:
+            return None, f"{row['site']}: fmov with no free register (x16 and x17 used, none dead after it)"
         repl = [f"@page:x{s}", f"{ldr_imm(True, w & 0x1F, s, field):08x}"]
     else:
         return None, f"{row['site']}: form {kind} not handled"
@@ -141,10 +151,9 @@ def interval_line(m: Main, row: dict) -> tuple[str | None, str]:
     elif row["form"] == "scvtf":
         if (w & 0xFFFFFC00) not in (0x1E220000, 0x5E21D800):  # scvtf sD, wN / scvtf sD, sN
             return None, f"{row['site']}: not an scvtf s, w|s ({w:#010x})"
-        scratch = next((r for r in ("x16", "x17") if not m.uses(off, r)), None)
-        if scratch is None:
-            return None, f"{row['site']}: scvtf in a function that uses x16 and x17"
-        s = int(scratch[1:])
+        s = dead_reg(m, off)
+        if s is None:
+            return None, f"{row['site']}: scvtf with no free register (x16 and x17 used, none dead after it)"
         repl = [f"@page:x{s}", f"{ldr_imm(True, w & 0x1F, s, FRAMES60F):08x}"]
     elif row["form"].startswith("loadf x"):  # ldr sT, [xN, #8] -> LogicData.frames60f through a register free there
         s = int(row["form"].split("x")[1])
@@ -160,18 +169,68 @@ def interval_line(m: Main, row: dict) -> tuple[str | None, str]:
     return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # interval {row['form']}: {row['note'][:70]}", ""
 
 
+def gprs(ins, regs) -> set[int]:  # noqa: ANN001 (capstone objects)
+    """The general registers (x0-x30, as numbers) among capstone register ids of one instruction."""
+    out = set()
+    for x in regs:
+        name = ins.reg_name(x)
+        if name and name[0] in "xw" and name[1:].isdigit():
+            out.add(int(name[1:]))
+    return out
+
+
+DEAD_LOOK = 64  # instructions scanned after a site for a register it can take
+DEAD_CANDIDATES = (16, 17, 9, 10, 11, 12, 13, 14, 15)  # caller-saved: a bl clobbers them, so none carries a value across one
+
+
+def dead_reg(m: Main, off: int, keep: tuple[int, ...] = ()) -> int | None:
+    """A register free to take at off: x16 or x17 if the function never touches it, else one whose first access in the
+    straight line after off is a write, or that reaches a bl/blr unread (the callee may clobber it). The scan stops,
+    not free, at any other branch or return: liveness at off only depends on the paths that leave it, and the
+    straight line is the only one known without the function's graph. keep: registers the replacement still reads."""
+    for r in (16, 17):
+        if r not in keep and not m.uses(off, f"x{r}"):
+            return r
+    pending = [r for r in DEAD_CANDIDATES if r not in keep]
+    a = off + 4
+    for _ in range(DEAD_LOOK):
+        ins = next(MD.disasm(m.word(a).to_bytes(4, "little"), a), None)
+        if ins is None:
+            return None
+        rd, wr = ins.regs_access()
+        read, written = gprs(ins, rd), gprs(ins, wr)
+        if ins.mnemonic in ("bl", "blr"):
+            return next((r for r in pending if r not in read), None)
+        if ins.group(1) or ins.group(2) or ins.group(3):  # jump, call, return: paths the straight line does not see
+            return None
+        pending = [r for r in pending if r not in read]
+        free = next((r for r in pending if r in written), None)
+        if free is not None:
+            return free
+        if not pending:
+            return None
+        a += 4
+    return None
+
+
 def tick_line(m: Main, row: dict) -> tuple[str | None, str]:
     """A frame timer's add|sub wD, wN, #1 (recomp/logic-frames-<version>.tsv, form tick): + LogicData.frames60."""
     off = int(row["site"].split("+")[1], 16)
     w = m.word(off)
-    if (w & 0xBFFFFC00) != 0x11000400:  # add|sub wD, wN, #1 (32-bit, no shift)
+    if (w & 0x9FFFFC00) != 0x11000400:  # add|adds|sub|subs wD, wN, #1 (32-bit, no shift)
         return None, f"{row['site']}: not an add|sub w, w, #1 ({w:#010x})"
-    scratch = next((r for r in ("x16", "x17") if not m.uses(off, r)), None)
-    if scratch is None:
-        return None, f"{row['site']}: tick in a function that uses x16 and x17"
-    s, rd, rn = int(scratch[1:]), w & 0x1F, (w >> 5) & 0x1F
-    op = (0x4B000000 if w & 0x40000000 else 0x0B000000) | s << 16 | rn << 5 | rd  # add|sub wD, wN, wS
+    rd, rn = w & 0x1F, (w >> 5) & 0x1F
+    s = dead_reg(m, off, keep=(rn,))
+    if s is None and rd != rn:
+        s = rd  # the add writes wD anyway: ldr wD, frames60; add wD, wN, wD
+    spill = s is None  # no register free: x16 (or x17 when it is wN) saved on the stack around the add
+    if spill:
+        s = 17 if rn == 16 else 16
+    # add|sub wD, wN, wS, and the flags when the original sets them (subs before a b.cond)
+    op = (0x4B000000 if w & 0x40000000 else 0x0B000000) | (w & 0x20000000) | s << 16 | rn << 5 | rd
     repl = [f"@page:x{s}", f"{ldr_imm(False, s, s, FRAMES60):08x}", f"{op:08x}"]
+    if spill:  # str xS, [sp, #-16]! ... ldr xS, [sp], #16
+        repl = [f"{0xF81F0FE0 | s:08x}", *repl, f"{0xF84107E0 | s:08x}"]
     return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # tick: {row['note'][:70]}", ""
 
 

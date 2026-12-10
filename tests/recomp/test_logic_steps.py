@@ -4,9 +4,12 @@
   from LogicData's field through the same register;
 - an ldr s from a data word loads the field instead and gives its base register its data page back; a constant whose
   address an ADD makes (loaded elsewhere) is skipped;
-- an fmov takes x16 as scratch, x17 when the function uses x16, and is skipped when it uses both;
+- an fmov takes x16 as scratch, x17 when the function uses x16, else a register dead after it (written before read
+  in the straight line that follows, or reaching a bl unread), and is skipped when there is none;
 - the field follows the constant (1/60 at 0, 60 at 4, 1/30 at 8, 30 at 12, 1/120 at 16, 59.99999 at 28, -1/60 at 32);
-- a frame timer's add|sub w, w, #1 adds LogicData.frames60 (20) through a free scratch register instead;
+- a frame timer's add|sub w, w, #1 adds LogicData.frames60 (20) through a free scratch register instead: x16, x17,
+  a register dead after it, or its own destination when that is not its source (a branch ends the search), else
+  x16 saved on the stack around the add;
 - the per-step constants (lerp, decay, scale) load a patch page slot from 0x40, one per rule and value.
 
 Usage: uv run pytest tests/recomp/test_logic_steps.py
@@ -97,6 +100,13 @@ def test_fmov_without_a_free_scratch_is_skipped() -> None:
     assert got is None and "x16 and x17" in why
 
 
+def test_fmov_takes_a_register_written_before_it_is_read() -> None:
+    # fmov s0, #30.0; str w9, [x19] (x9 read: live); mov w10, #5 (x10 written first: dead)
+    m = Model({0x600: 0x1E27D000, 0x604: 0xB9000269, 0x608: 0x528000AA}, [], {"x16", "x17"})
+    got, _ = line(m, 0x600, "fmov", "30")
+    assert got.startswith("site logichz main 600 1e27d000 @page:x10 bd400d40 ")
+
+
 def iline(m: Model, site: int, form: str) -> tuple[str | None, str]:
     return logic_steps.interval_line(m, {"site": f"main+{site:#x}", "form": form, "note": "test"})
 
@@ -142,6 +152,31 @@ def test_frame_timer_adds_the_60_hz_frames() -> None:
     m.used = {"x16"}
     got, _ = logic_steps.tick_line(m, {"site": "main+0x700", "note": "timer"})
     assert " @page:x17 b9401631 0b110108 " in got
+
+
+def test_frame_timer_in_a_function_using_x16_and_x17() -> None:
+    # add w8, w8, #1; str w8, [x19, #16]; bl: x16 reaches the call unread (a call or its veneer clobbers it)
+    m = Model({0x700: 0x11000508, 0x704: 0xB9001268, 0x708: 0x94000000}, [], {"x16", "x17"})
+    got, _ = logic_steps.tick_line(m, {"site": "main+0x700", "note": "timer"})
+    assert got.startswith("site logichz main 700 11000508 @page:x16 b9401610 0b100108 ")  # add w8, w8, w16
+    # the same with mov w9, #5 first: x9 is written before anything reads it
+    m = Model({0x700: 0x11000508, 0x704: 0x528000A9}, [], {"x16", "x17"})
+    got, _ = logic_steps.tick_line(m, {"site": "main+0x700", "note": "timer"})
+    assert got.startswith("site logichz main 700 11000508 @page:x9 b9401529 0b090108 ")  # add w8, w8, w9
+    # add w10, w8, #1 and nothing dead after it: its own destination, ldr w10, frames60; add w10, w8, w10
+    m = Model({0x700: 0x1100050A}, [], {"x16", "x17"})
+    got, _ = logic_steps.tick_line(m, {"site": "main+0x700", "note": "timer"})
+    assert got.startswith("site logichz main 700 1100050a @page:x10 b940154a 0b0a010a ")
+    # add w8, w8, #1; b.eq: the paths after the branch are not known and wD == wN, so x16 is saved on the stack
+    m = Model({0x700: 0x11000508, 0x704: 0x54000000}, [], {"x16", "x17"})
+    got, _ = logic_steps.tick_line(m, {"site": "main+0x700", "note": "timer"})
+    assert got.startswith("site logichz main 700 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0 ")
+
+
+def test_a_countdown_that_sets_the_flags_keeps_them() -> None:
+    m = Model({0x700: 0x71000508}, [], set())  # subs w8, w8, #1
+    got, _ = logic_steps.tick_line(m, {"site": "main+0x700", "note": "timer"})
+    assert got.startswith("site logichz main 700 71000508 @page:x16 b9401610 6b100108 ")  # subs w8, w8, w16
 
 
 def test_a_counter_by_two_is_not_a_tick() -> None:
