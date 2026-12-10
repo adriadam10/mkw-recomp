@@ -12,7 +12,8 @@
   the path of a step that did not count (still running, or negative before a b.lt over the store);
   a register dead after it, or its own destination when that is not its source (a branch ends the search), else
   x16 saved on the stack around the add; a csinc (cond ? wN : wM + 1) adds the frames to wM and selects;
-- the per-step constants (lerp, decay, scale) load a patch page slot from 0x40, one per rule and value.
+- the per-step constants (lerp, decay, scale) load a patch page slot from 0x40, one per rule and value;
+- a site whose replacement breaks the generator's flag rule (one flag word, the original's kind) is left out.
 
 Usage: uv run pytest tests/recomp/test_logic_steps.py
 """
@@ -198,6 +199,18 @@ def test_a_conditional_increment_adds_the_frames_then_selects() -> None:
     got, _ = logic_steps.tick_line(m, {"site": "main+0x700", "note": "timer"})
     # add w16, w8, w16; csel w8, w9, w16, gt
     assert got.startswith("site logichz main 700 1a88c528 @page:x16 b9401610 0b100110 1a90c128 ")
+
+
+def test_a_replacement_keeps_to_one_flag_word_of_the_original_kind() -> None:
+    m = Model({}, [], set())
+    # subs w8, w8, #1 -> clz; orr; lsr; subs w8, w8, w16: one flag word, the same kind
+    ok = "site logichz main 700 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108"
+    assert logic_steps.flags_fit(m, ok) == ""
+    # -> cmp w16, #0; ccmp w8, w16, #0, ne; sub: two flag words (what recomp/gen.py rejects)
+    two = "site logichz main 700 71000508 @page:x16 b9401610 7100021f 7a501100 4b100108"
+    assert "several flag words" in logic_steps.flags_fit(m, two)
+    # add w8, w8, #1 -> adds w8, w8, w16: the original writes no flags
+    assert "writes flags" in logic_steps.flags_fit(m, "site logichz main 700 11000508 @page:x16 b9401610 2b100108")
 
 
 def test_a_counter_by_two_is_not_a_tick() -> None:

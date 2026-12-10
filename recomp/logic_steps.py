@@ -294,11 +294,36 @@ def block(number: str, rows: list[dict], interval: list[dict], frames: list[dict
     made = [site_line(m, r) for r in rows if r["clase"] == "STEP"] + [interval_line(m, r) for r in interval]
     made += frame_sites
     for line, why in made:
+        if line and (why := flags_fit(m, line)):
+            line = None
         if line:
             lines.append(line)
         else:
             skipped.append(why)
     return [*lines, END], skipped
+
+
+def flags_fit(m: Main, line: str) -> str:
+    """Why a site line breaks the generator's rule for patched flags, or "": each alternative (the original word and
+    the replacement) lifts at most one word that reads or writes the flags, and both write the same kind
+    (recomp/gen.py patched_effect; 10/12/2026 a cmp + ccmp countdown passed here and failed the 1.9.0 build)."""
+    from flags import effect  # noqa: PLC0415 (gen's own modules, only for this check)
+    from lifter import Lifter  # noqa: PLC0415
+
+    lift = Lifter(m.base).lift
+    f = line.split("#")[0].split()
+    off, words = int(f[3], 16), [f[4], *(x for x in f[5:] if not x.startswith("@page"))]
+    pc = m.base + off
+    alts = []
+    for alt in ([words[0]], words[1:]):
+        fx = [effect(i.code or "") for i in (lift(int(x, 16), pc) for x in alt) if i.kind == "op"]
+        fx = [e for e in fx if e[0] or e[1]]
+        if len(fx) > 1:
+            return f"main+{off:#x}: several flag words in the replacement"
+        alts.append(fx[0][1] if fx else None)
+    if alts[0] != alts[1]:
+        return f"main+{off:#x}: the replacement writes flags {alts[1]}, the original {alts[0]}"
+    return ""
 
 
 def main() -> None:
