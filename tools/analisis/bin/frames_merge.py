@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import argparse
 import collections
-import sqlite3
 import struct
 import sys
 from pathlib import Path

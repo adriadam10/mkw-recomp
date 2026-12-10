@@ -4,7 +4,7 @@
 - a function called once (frames_hit == span == 1) is sometimes, not step: start-up code;
 - one in a few frames of a long span is sometimes; one never called is never.
 
-Usage: uv run pytest tests/tools/analisis/bin/test_fncensus.py
+Usage: uv run pytest tests/tools/analisis/bin/test_fncensus_classes.py
 """
 
 from __future__ import annotations

@@ -14,6 +14,9 @@ never run (pytest skips folders named build by default). The rules, checked here
      beside their test; nothing else (no t_*.c, no loose helpers) in the mirror.
   4. Every mirror folder's README.md is the generated one: its tests with the first line of each docstring, and its
      subfolders (--fix writes them).
+  5. No two test_*.py share a name: pytest imports each by its bare name, so the second one fails to collect
+     ("import file mismatch"; 10/12/2026, test_fncensus.py of runtime/core/diag and of tools/analisis/bin, red CI on
+     Windows).
 
 Usage: uv run tools/tests/layout.py          check, exit 1 with what is wrong
        uv run tools/tests/layout.py --fix    rewrite the mirror's README.md files, then check
@@ -81,6 +84,12 @@ def problems(files: list[str], root: Path = ROOT) -> list[str]:
             mates = [q for q in pys if Path(q).parent == p.parent and named_after(stem, {Path(q).stem})]
             if not mates:
                 out.append(f"{f}: no test_*.py beside it whose name starts its name builds it")
+    seen: dict[str, str] = {}
+    for f in sorted(pys):
+        name = Path(f).name
+        if name.startswith("test_") and name in seen:
+            out.append(f"{f}: {seen[name]} has the same name; pytest imports both as one module: add an _aspect")
+        seen.setdefault(name, f)
     return out
 
 
