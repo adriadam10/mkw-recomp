@@ -528,8 +528,8 @@ def main() -> None:
                     nup.extract("exefs", game / "exefs", lambda d, t: emit("progress", d, t), verify_existing=True)
                     remove_stale(game / "exefs", exefs_src, set(nup.files("exefs")), version.name)
                 else:
-                    copy_tree(exefs_src, game / "exefs", sum(1 for p in exefs_src.iterdir() if p.is_file()),
-                              version.name)
+                    files = sum(1 for p in exefs_src.iterdir() if p.is_file() and not p.name.startswith("."))
+                    copy_tree(exefs_src, game / "exefs", files, version.name)
             elif step == "romfs":
                 if args.romfs == "copy" and is_nx(romfs_src):
                     clear_dir(romfs, romfs_src)

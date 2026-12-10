@@ -442,7 +442,7 @@ typedef struct { char path[4096]; size_t len, rel; } LooseWalk;   // rel: where 
 static int loose_entry(const char *name, int kind, uint64_t size, void *ctx) {
     LooseWalk *w = ctx;
     size_t n = strlen(name), len = w->len;
-    if (len < w->rel && *name == '.') return 1;   // the dump tool's .listing files are not game files
+    if (*name == '.') return 1;   // dot-files are not game files: see loose_visit
     need(len + 1 + n < sizeof w->path, "RomFS path");
     w->path[len] = '/';
     memcpy(w->path + len + 1, name, n + 1);
@@ -471,7 +471,9 @@ static int loose_visit(const char *path, const struct stat *st, int type, struct
     if (type != FTW_F) return 0;
     const char *rel = path + loose_root_len;
     while (*rel == '/') rel++;
-    if (*rel == '.') return 0;   // the dump tool's .listing files are not game files
+    // dot-files at any depth are not game files: the dump tool's .listing files, and the ._ file macOS writes beside
+    // each file it copies to another file system (AppleDouble: the same name and suffix, not the data, #1199)
+    if (*rel == '.' || strstr(rel, "/.")) return 0;
     loose_add(rel, (uint64_t)st->st_size);
     return 0;
 }

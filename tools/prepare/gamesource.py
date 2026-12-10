@@ -109,8 +109,9 @@ def find_game(src: Path) -> tuple[Path, Path]:
 
 def count_files(top: Path, enough: int) -> int:
     n = 0
-    for _, _, files in os.walk(top):
-        n += len(files)
+    for _, dirs, files in os.walk(top):
+        dirs[:] = [x for x in dirs if not x.startswith(".")]  # not game files, as copy_tree (#1199)
+        n += sum(1 for f in files if not f.startswith("."))
         if n >= enough:
             break
     return n
