@@ -278,6 +278,10 @@ void impcensus_init(void);                                 // MKW_IMPORT_CENSUS=
 void impcensus_hit(uint64_t addr, uint64_t lr);            // from fnprof_hit, while impcensus_on
 void impcensus_write(void);                                // the census file, at exit (prof_write)
 extern volatile int impcensus_on;
+void fncensus_init(void);                                  // MKW_FN_CENSUS=<list>: calls and frames of listed functions
+void fncensus_hit(uint64_t addr);                          // from fnprof_hit, while fncensus_on
+void fncensus_write(void);                                 // <list>.out, every 600 frames and at exit (prof_write)
+extern volatile int fncensus_on;
 void hostfn_time_report(uint64_t frame);                   // MKW_HOST_TIME=1: host functions by time, every 600 presents
 void hostfn_time_window(uint64_t frame);                   // the same since the last report, now (seqwatch.c MKW_SEQ_EXIT)
 void seqwatch_frame(uint64_t frame);                       // each present: phases whose update stopped have ended

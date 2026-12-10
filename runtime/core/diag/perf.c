@@ -52,6 +52,7 @@ void prof_start(void) {
 void prof_write(void) {   // everything a run writes at exit for its diagnostics
     perf_summary_flush();
     impcensus_write();
+    fncensus_write();
     prof_sampler_write();
 }
 
