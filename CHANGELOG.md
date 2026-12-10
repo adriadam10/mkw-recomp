@@ -3,6 +3,50 @@
 Each version's section is that release's notes: `tools/build/notes.py` puts it into `docs/project/release-template.md` (install,
 updating, known issues, reporting) for the GitHub release. A section has a summary paragraph, `### Changes` (each with
 its issue, #N), `### Tested` (what was run from the packages before publishing) and optionally `### Known issues`.
+
+## 0.1.25
+
+**AMD FSR 4 upscaling**, **the race ground on NVIDIA cards no longer draws as strips and garbage**, a setup that no
+longer fails on a dump copied from a Mac, a **Shake Controller** key or button for controllers without a motion
+sensor, and a choice of music for the title screen.
+
+Thanks to @roverdrubber, @v4l3r10 and @Pyronewbic.
+
+### Changes
+
+#### For players
+
+From pull requests:
+
+- **#1173 by @roverdrubber: AMD FSR 4 as a temporal upscaler** (Settings > Graphics, `temporal = fsr4`; off by
+  default like the other upscalers). On Windows it uses the AMD library FSR 3.1 already downloads; where the GPU
+  cannot run FSR 4, FSR 3.1 takes its place, and the log names the version in use. On Linux it needs a Vulkan build
+  of AMD's library that you provide ([upscaling.md](docs/project/upscaling.md#fsr-4)).
+- **#1194 by @v4l3r10: NVIDIA cards draw the race ground right again** (#1188): since 0.1.24 the ground's texture
+  arrays (the dirt road of Salty Salty Speedway and others) drew as strips, a mosaic and patches of garbage.
+- **#1200 by @Pyronewbic: a dump copied from a Mac sets up** (#1199): its `._` files no longer stop the setup at
+  its last step with `not a little-endian SARC`, nor show up in the game's folders.
+
+Ours:
+
+- **Shake Controller** (discussion #1203): a key, mouse button or controller button in Settings > Controls shakes the
+  player's controller while held, also one without a motion sensor (Xbox pads, keyboard).
+- **Title screen music** (discussion #790): Settings > Sound picks the original theme (the default) or a random one
+  of five looping menu themes each start.
+- **A controller SDL sees only as a joystick is named in the log** with its USB id (discussion #1187), so a
+  `gamecontrollerdb.txt` line can be written for it.
+
+#### For developers
+
+- **#1173 by @roverdrubber:** `fsr3` pins the newest FSR 3.x the library lists and each context logs its provider;
+  `MKW_FSR4_LIBRARY` points Linux at a library for testing.
+- **#1194 by @v4l3r10:** `--probe-astc` checks the direct BC store against the copy in every layer and level of
+  BC7, BC1 and RGBA8 arrays.
+- The issue and discussion bots close what a maintainer's reply settles, and count a log pasted without a fence.
+
+### Tested
+
+- (from the packages, after `prep_check.py --draft` on Linux and Windows)
 From 0.1.19, `### Changes` has `#### For players` (what a player sees) and `#### For developers` (small optimisations,
 measurements and diagnostics, and what is off by default with the reason); the summary only says what matters most.
 
