@@ -9,3 +9,4 @@ Tests of [`tools/analisis/bin/`](../../../../tools/analisis/bin/), mirrored from
 | `test_argtrace.py` | tools/analisis/bin/argtrace.py, the census of a pointer argument and the values loaded from it across functions, over a model module (ARM64 words encoded here) and symbol database: |
 | `test_disasm.py` | tools/analisis/bin/disasm.py over a model symbol database and module image: |
 | `test_fields.py` | tools/analisis/bin/fields.py, the static census of who reads or writes a field, over a model module (ARM64 words encoded here) and symbol database: |
+| `test_twin.py` | tools/analisis/bin/twin.py, a function of one game version found in another, over two model modules (ARM64 words encoded here) and their symbol databases: |
