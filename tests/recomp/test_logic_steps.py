@@ -5,7 +5,9 @@
 - an ldr s from a data word loads the field instead and gives its base register its data page back; a constant whose
   address an ADD makes (loaded elsewhere) is skipped;
 - an fmov takes x16 as scratch, x17 when the function uses x16, and is skipped when it uses both;
-- the field follows the constant (1/60 at 0, 60 at 4, 1/30 at 8, 30 at 12, 1/120 at 16).
+- the field follows the constant (1/60 at 0, 60 at 4, 1/30 at 8, 30 at 12, 1/120 at 16, 59.99999 at 28, -1/60 at 32);
+- a frame timer's add|sub w, w, #1 adds LogicData.frames60 (20) through a free scratch register instead;
+- the per-step constants (lerp, decay, scale) load a patch page slot from 0x40, one per rule and value.
 
 Usage: uv run pytest tests/recomp/test_logic_steps.py
 """
@@ -129,3 +131,30 @@ def test_minus_one_sixtieth() -> None:
     m = Model({0x600: 0x72A79109}, [], set())  # movk w9, #0x3c88... as -1/60's high half is 0xbc88
     got, _ = line(m, 0x600, "movz+movk", "-1/60")
     assert got.startswith("site logichz main 600 72a79109 @page:x9 b9402129 ")  # ldr w9, [x9, #32]
+
+
+def test_frame_timer_adds_the_60_hz_frames() -> None:
+    m = Model({0x700: 0x11000508, 0x704: 0x51000529}, [], set())  # add w8, w8, #1; sub w9, w9, #1
+    got, _ = logic_steps.tick_line(m, {"site": "main+0x700", "note": "timer"})
+    assert got.startswith("site logichz main 700 11000508 @page:x16 b9401610 0b100108 ")  # add w8, w8, w16
+    got, _ = logic_steps.tick_line(m, {"site": "main+0x704", "note": "timer"})
+    assert got.startswith("site logichz main 704 51000529 @page:x16 b9401610 4b100129 ")  # sub w9, w9, w16
+    m.used = {"x16"}
+    got, _ = logic_steps.tick_line(m, {"site": "main+0x700", "note": "timer"})
+    assert " @page:x17 b9401631 0b110108 " in got
+
+
+def test_a_counter_by_two_is_not_a_tick() -> None:
+    m = Model({0x700: 0x11000908}, [], set())  # add w8, w8, #2
+    got, why = logic_steps.tick_line(m, {"site": "main+0x700", "note": "x"})
+    assert got is None and "#1" in why
+
+
+def test_per_step_constants_share_a_slot_per_rule_and_value() -> None:
+    m = Model({0x800: 0x1E2C1000, 0x804: 0x1E2C1001, 0x808: 0x1E2C1002}, [], set())  # fmov s0|s1|s2, #0.5
+    rows = [{"site": f"main+{a:#x}", "form": f, "kind": "fmov", "value": "0.5", "note": "n"}
+            for a, f in ((0x800, "lerp"), (0x804, "lerp"), (0x808, "decay"))]
+    slots, made = logic_steps.frames_lines(m, rows)
+    assert slots == ["slot 40 lerp 3f000000", "slot 44 decay 3f000000"]
+    assert [line.split()[5:7] for line, _ in made] == [["@page:x16", "bd404200"], ["@page:x16", "bd404201"],
+                                                       ["@page:x16", "bd404602"]]  # ldr sN, [x16, #0x40|#0x44]

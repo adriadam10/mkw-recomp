@@ -29,7 +29,11 @@ HARNESS = r"""
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <math.h>
 typedef struct { uint64_t x[32]; } Cpu;
+enum { RT_SLOT_SCALE, RT_SLOT_LERP, RT_SLOT_DECAY };
+typedef struct { uint32_t off, rule, bits; } RtPatchSlot;
 #define LOGIC_DATA 0x000
 static int hz = 60;
 static int frame_logic_hz(void) { return hz; }
@@ -48,6 +52,18 @@ static void image(uint32_t interval) {   // what main+0x45e790 does once per ima
 int main(int argc, char **argv) {
     logic_page = (uint64_t)(uintptr_t)page;
     hz = atoi(argv[1]);
+    if (!strcmp(argv[2], "slots")) {   // one second of each per-step rule at N against the console's at 60
+        static const RtPatchSlot slots[] = {{0x40, RT_SLOT_LERP, 0x3e99999au},     // x += (1 - x) * 0.3
+                                            {0x44, RT_SLOT_DECAY, 0x3f7ae148u},    // v *= 0.98
+                                            {0x48, RT_SLOT_SCALE, 0x3f800000u}};   // v -= 1.0
+        logic_slots = slots, logic_nslots = 3;
+        image(1);
+        float k = *(float *)(page + 0x40), f = *(float *)(page + 0x44), g = *(float *)(page + 0x48);
+        double x = 0, v = 1, w = 0;
+        for (int i = 0; i < hz; i++) x += (1 - x) * k, v *= f, w -= g;
+        printf("%.4f %.4f %.4f\n", x, v, w);
+        return 0;
+    }
     int images = atoi(argv[2]);
     uint32_t interval = (uint32_t)atoi(argv[3]);
     unsigned sum = 0;
@@ -131,3 +147,11 @@ def test_phive_runs_one_step_a_frame_at_any_rate(tmp_path: Path) -> None:
         (tmp_path / hz).mkdir()
         out = run(tmp_path / hz, hz, "1", "1")
         assert out[2].startswith("phive 1 1.000000 "), (hz, out[2])
+
+
+def test_per_step_rules_give_the_console_second_at_any_rate(tmp_path: Path) -> None:
+    (tmp_path / "60").mkdir()
+    console = run(tmp_path / "60", "60", "slots")[0]
+    for hz in ("120", "144", "165", "240"):
+        (tmp_path / hz).mkdir()
+        assert run(tmp_path / hz, hz, "slots")[0] == console, hz

@@ -212,9 +212,29 @@ typedef struct {
 _Static_assert(sizeof(LogicData) == 36, "recomp/patches-mkw*.txt load LogicData's fields at these offsets");
 static uint64_t logic_page;               // the patch page, from logic_hz_set
 static uint32_t logic_acc, logic_acc_hz;  // 60 Hz frames owed times N, below N: the game thread alone runs it
+static const RtPatchSlot *logic_slots;    // the game code's slot lines (recomp/patches.py), from logic_hz_set
+static int logic_nslots;
+
+// What the game does once per 1/60 s step without a time in it (x += (target - x) * k, v *= f, v -= 1.0 each step)
+// does the same per second at N when its constant is derived: k -> 1 - (1-k)^(60/N), f -> f^(60/N), 1.0 -> 60/N.
+static void logic_slots_fill(uint32_t hz) {
+    float r = 60.0f / (float)hz;
+    for (int i = 0; i < logic_nslots; i++) {
+        const RtPatchSlot *s = &logic_slots[i];
+        float v;
+        memcpy(&v, &s->bits, sizeof v);
+        float out = s->rule == RT_SLOT_LERP    ? 1.0f - powf(1.0f - v, r)
+                    : s->rule == RT_SLOT_DECAY ? powf(v, r)
+                                               : v * r;
+        memcpy((void *)(uintptr_t)(logic_page + s->off), &out, sizeof out);
+    }
+}
 
 static void logic_data(LogicData *d, uint32_t hz, uint32_t interval) {
-    if (hz != logic_acc_hz) logic_acc_hz = hz, logic_acc = 0;   // N changes entering or leaving time trial
+    if (hz != logic_acc_hz) {   // N changes entering or leaving time trial
+        logic_acc_hz = hz, logic_acc = 0;
+        logic_slots_fill(hz);
+    }
     logic_acc += 60u * interval;
     *d = (LogicData){1.0f / (float)hz, (float)hz, 2.0f / (float)hz, (float)hz / 2.0f, 0.5f / (float)hz,
                      logic_acc / hz, 60.0f * (float)interval / (float)hz, (float)hz * (59.999996f / 60.0f),
@@ -243,6 +263,7 @@ static void host_logic_step(Cpu *c) {
 
 static void logic_hz_set(const RtGame *g) {
     logic_page = g->patch_page;
+    logic_slots = g->patch_slots, logic_nslots = g->npatch_slots;
     for (int i = 0; i < g->npatch_sets; i++)
         if (!strcmp(g->patch_sets[i].name, "logichz")) {
             g->patch_on[i] = frame_logic_hz() != 60;
