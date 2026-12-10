@@ -420,7 +420,7 @@ main+0xdad410	30	movz	KEEP	?	[init-default] valor por defecto escrito en un obje
 main+0xde8da0	30	movz	KEEP	?	[init-default] valor por defecto escrito en un objeto en funcion pequena (0x80 bytes, tipo constructor/init); campo=0x41f00000 (store de 30.0 en un objeto)
 main+0xe27250	60	movz	UNSURE	?	[P-cluster1eb0] (+0x1eb0)=x*60.0+(+0x1eb0)
 main+0xe306a8	30	movz	UNSURE	?	[P-default] funcion grande (0x410 bytes): campo=0x41f00000 (store de 30.0 en un objeto)
-main+0xe32ee4	1/60	movz+movk	UNSURE	?	[P-dtrec] uStack_12c=0x3c888889 en struct de pila
+main+0xe32ee4	1/60	movz+movk	STEP	física	[phive-dt] dt de la rejilla de phive (descriptor en pila de main+0xe32d80 -> +0x24 del objeto de columna 0x369c438 -> slot 9 de main+0x2853200): con el divisor 0x2853260 el mismo 1/N, un paso por frame
 main+0xe7c2c8	30	load	KEEP	motor	[global-var] str s0,[x8,#0x268] al mismo global (variable, no literal)
 main+0xea2cc8	60	movz	UNSURE	efectos	[P-sec-steps] ((rand)*5+10)*60.0 duracion aleatoria 10-15 s -> pasos
 main+0xf143ec	60	movz	UNSURE	motor	[P-pacing] (((float)(+0x88)+0.02)/60.0)*... -> long (tiempo)
@@ -983,10 +983,11 @@ main+0x2820c1c	30	movz	KEEP	?	[init-default] valor por defecto escrito en un obj
 main+0x28455c4	60	movz	KEEP	efectos	[rand-range] rand*60.0-30.0 rango aleatorio
 main+0x2846950	60	movz	KEEP	motor	[ref-rate] powf(k, fVar39*60.0): exponente = dt*60 (normaliza a 60 Hz: con dt=1/N ya se adapta); prob., depende de que fVar39 sea dt
 main+0x2847b9c	1/60	load	STEP	motor	[sec-steps] uVar27=(uint)(param_1/0.016666668) pasos a ejecutar (tope 3)
-main+0x2848078	1/60	movz+movk	UNSURE	?	[P-dtrec] escribe 0x3c888889 por defecto en +0x9b0 y +0xb48 de un objeto; falta ver quien los lee
+main+0x2848078	1/60	movz+movk	STEP	física	[phive-dt] paso por subpaso del agua interactiva (+0x9b0/+0xb48), par del divisor 0x2847b9c
 main+0x284a7f0	30	fmov	UNSURE	?	[P-vec30] a+b*c*d*30.0
 main+0x2853260	1/60	load	STEP	motor	[sec-steps] uVar21=(uint)(param_1/0.016666668) pasos (tope 3)
-main+0x285329c	1/60	movz+movk	UNSURE	?	[P-dtrec] escribe 0x3c888889 en +0x50 de un registro {59.99999 en +0x48, 1/x en +0x4c, 1/60}; falta ver quien lo lee
+main+0x285329c	1/60	movz+movk	STEP	física	[phive-dt] paso de la rejilla en su registro de GPU {+0x48 59.99999, +0x4c 1/dt, +0x50 1/60}
+main+0x28532a8	59.99999	movz	STEP	física	[phive-dt] mov w8, #0x426fffff: ritmo de la rejilla en su registro de GPU (+0x48), N*59.99999/60
 main+0x285d8f0	30	fmov	UNSURE	?	[P-select] fVar5=30.0; fVar6<=30.0
 main+0x28671fc	30	fmov	UNSURE	?	[P-select] fVar18=30.0 o (+0x2f8)*30.0
 main+0x2959b90	1/60	load	KEEP	motor	[os-wait] f_b02e0((long)(fVar5*0.016666668))

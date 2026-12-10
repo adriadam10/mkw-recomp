@@ -117,3 +117,15 @@ def test_float_load_then_same_register_conversion() -> None:
     conv, _ = iline(m, 0x918, "scvtf-same")
     assert load.startswith("site logichz main 900 bd400aa0 @page:x10 bd401940 ")  # ldr s0, [x10, #24]
     assert conv.startswith("site logichz main 918 5e21d800 1e204000 ")  # fmov s0, s0
+
+
+def test_phive_grid_rate_mov_immediate() -> None:
+    m = Model({0x500: 0x12B7B208}, [], set())  # mov w8, #0x426fffff (orr): phive's grid rate 59.999996
+    got, _ = line(m, 0x500, "movz", "59.99999")
+    assert got.startswith("site logichz main 500 12b7b208 @page:x8 b9401d08 ")  # ldr w8, [x8, #28]
+
+
+def test_minus_one_sixtieth() -> None:
+    m = Model({0x600: 0x72A79109}, [], set())  # movk w9, #0x3c88... as -1/60's high half is 0xbc88
+    got, _ = line(m, 0x600, "movz+movk", "-1/60")
+    assert got.startswith("site logichz main 600 72a79109 @page:x9 b9402129 ")  # ldr w9, [x9, #32]

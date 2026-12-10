@@ -5,7 +5,10 @@
 - LogicData.frames60 hands out the 60 Hz frames of each image (120 Hz: 0, 1, 0, 1; 144 Hz: 60 in 144 images),
   the remainder restarting when N changes (time trial back to 60);
 - the step's values at N (1/N, N, 2/N, N/2, 1/(2N)) for the constant sites, the console's at 60;
-- the step record gets {1/N s, 60/N frames}.
+- the step record gets {1/N s, 60/N frames};
+- phive's world step and its grid's divisor are the same 1/N: one grid step a frame, one simulated second a second
+  at any N (with the world at 1/60 and the divisor at 1/N it ran 2 steps of 1/60 per frame: 4x at 120 Hz), and the
+  grid's rate 59.999996 and -1/60 follow N.
 
 Usage: uv run pytest tests/runtime/core/boot/test_patches_logic.py
 """
@@ -55,6 +58,10 @@ int main(int argc, char **argv) {
     }
     LogicData *d = data();
     printf("sum %u values %.9g %.9g %.9g %.9g %.9g\n", sum, d->step, d->rate, d->step2, d->rate2, d->half_step);
+    // phive's grid (main+0x2853200): steps = (uint)(dt / step), dt the world's step (main+0xe32ee4) and step its
+    // divisor (main+0x2853260), both the same 1/N now; each step advances its GPU record's step, 1/N too
+    unsigned grid_steps = (unsigned)(d->step / d->step);
+    printf("phive %u %.6f %.9g %.9g\n", grid_steps, grid_steps * d->step * (float)hz, d->rate_below, d->neg_step);
     float rec[3] = {0};
     Cpu c = {0};
     c.x[8] = (uint64_t)(uintptr_t)rec;
@@ -89,7 +96,8 @@ def test_120_hz_keeps_the_interval_and_hands_out_60_hz_frames(tmp_path: Path) ->
         out[:8] == ["1 0 0.5", "1 1 0.5"] * 4
     )  # the interval as NVN gave it, never 0; a 60 Hz frame every other image
     assert out[8] == f"sum 4 values {f(1 / 120)} 120 {f(2 / 120)} 60 {f(1 / 240)}"
-    assert out[9] == f"record {f(1 / 120)} 0.5"
+    assert out[9] == f"phive 1 1.000000 {f(120 * 59.999996 / 60)} {f(-1 / 120)}"
+    assert out[10] == f"record {f(1 / 120)} 0.5"
 
 
 def test_144_hz_gives_60_frames_a_second(tmp_path: Path) -> None:
@@ -108,10 +116,18 @@ def test_60_hz_is_the_console(tmp_path: Path) -> None:
     out = run(tmp_path, "60", "3", "1", "60")
     assert out[:3] == ["1 1 1"] * 3
     assert out[3] == f"sum 3 values {f(1 / 60)} 60 {f(1 / 30)} 30 {f(1 / 120)}"
-    assert out[4] == f"record {f(1 / 60)} 1"
+    assert out[4] == f"phive 1 1.000000 {f(59.999996)} {f(-1 / 60)}"
+    assert out[5] == f"record {f(1 / 60)} 1"
 
 
 def test_a_change_of_rate_restarts_the_remainder(tmp_path: Path) -> None:
     out = run(tmp_path, "120", "1", "1", "60")  # one image at 120 owes half a frame; at 60 a whole one, no carry
     assert out[0] == "1 0 0.5"
     assert out[-1] == "after 1"
+
+
+def test_phive_runs_one_step_a_frame_at_any_rate(tmp_path: Path) -> None:
+    for hz in ("90", "144", "165", "240"):
+        (tmp_path / hz).mkdir()
+        out = run(tmp_path / hz, hz, "1", "1")
+        assert out[2].startswith("phive 1 1.000000 "), (hz, out[2])
