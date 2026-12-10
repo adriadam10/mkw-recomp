@@ -61,8 +61,15 @@ def perstep(tmp_path: Path) -> tuple[ModuleType, dict[str, int]]:
 
 def test_a_timer_and_a_smoothing(perstep: tuple[ModuleType, dict[str, int]]) -> None:
     mod, at = perstep
-    rows = [r.split("\t") for r in mod.scan(("990", 0, 10))]
+    rows = [r.split("\t") for r in mod.scan(("990", 0, 10, False))]
     assert [r[:5] for r in rows] == [
         [f"main+{at['timer'] + 4:#x}", "tick", f"main+{at['timer']:#x}", "31", "0x40"],
         [f"main+{at['lerp'] + 8:#x}", "lerp", f"main+{at['lerp']:#x}", "0.300000012", "0x164"],
     ]
+
+
+def test_counts_without_a_compare(perstep: tuple[ModuleType, dict[str, int]]) -> None:
+    mod, at = perstep
+    forms = {r.split("\t")[0]: r.split("\t")[1] for r in mod.scan(("990", 0, 10, True))}
+    assert forms[f"main+{at['timer'] + 4:#x}"] == "tick"
+    assert forms[f"main+{at['flag'] + 4:#x}"] == "count"  # compared only with 1: a count, not a timer

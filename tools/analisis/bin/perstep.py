@@ -12,9 +12,11 @@ What it looks for, inside 24 instructions between a load and a store of the same
   tick   a 32-bit field loaded, add|sub #1, stored back, and compared with a constant above 1 just before or after
   lerp   a float field loaded and stored back through fmul/fmadd/fmsub by a constant: an fmov immediate or a float
          loaded from a data page (adrp + ldr); the site is the constant's instruction, with its value
+  count  (--counts) a field +1 or -1 and stored back with no compare above 1 nearby: a timer compared in another function, or
+         a plain counter (references, items); many, for a filter by what runs once per step (MKW_FN_CENSUS)
 and whether the function holds a classified constant site (recomp/logic-steps-<v>.tsv).
 
-Usage: uv run tools/analisis/bin/perstep.py [--version 190] [--jobs N] > sites.tsv
+Usage: uv run tools/analisis/bin/perstep.py [--version 190] [--jobs N] [--counts] > sites.tsv
   Columns: site, form, function, value (lerp) or the compared constant (tick), field offset, classified (-, STEP...).
   1.9.0: needs build/bindb-190.sqlite and ~/Juegos/mkw-copias/1.9.0 (or MKW_GAME).
 """
@@ -46,9 +48,9 @@ def paths(version: str) -> tuple[Path, Path]:
     return db, game / "exefs/main"
 
 
-def scan(args: tuple[str, int, int]) -> list[str]:
+def scan(args: tuple[str, int, int, bool]) -> list[str]:
     """The candidate sites of functions [lo, hi) of the version's main, as tsv rows."""
-    version, lo, hi = args
+    version, lo, hi, counts = args
     db_path, main = paths(version)
     db = sqlite3.connect(db_path)
     base = db.execute("SELECT base FROM module WHERE name='main'").fetchone()[0]
@@ -99,6 +101,8 @@ def scan(args: tuple[str, int, int]) -> list[str]:
                            if x[2] == "cmp" and x[3].split(", ")[0] in (r, src) and IMM.search(x[3])]
                     if step and cmp and max(cmp) > 1:
                         out.append(f"main+{step[0][0] - base:#x}\ttick\tmain+{fa - base:#x}\t{max(cmp)}\t{o}\t{kinds}")
+                    elif step and counts and b != "sp":
+                        out.append(f"main+{step[0][0] - base:#x}\tcount\tmain+{fa - base:#x}\t-\t{o}\t{kinds}")
                 elif r[0] == "s":
                     for x in body:
                         if x[2] in ("fmul", "fmadd", "fmsub", "fnmsub"):
@@ -114,10 +118,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--version", default="190", choices=VERSIONS)
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    ap.add_argument("--counts", action="store_true", help="also fields +/-1 with no compare nearby (form count)")
     a = ap.parse_args()
     db_path, _ = paths(a.version)
     n = sqlite3.connect(db_path).execute("SELECT count(*) FROM func WHERE module='main'").fetchone()[0]
-    parts = [(a.version, n * k // (4 * a.jobs), n * (k + 1) // (4 * a.jobs)) for k in range(4 * a.jobs)]
+    parts = [(a.version, n * k // (4 * a.jobs), n * (k + 1) // (4 * a.jobs), a.counts) for k in range(4 * a.jobs)]
     seen = set()
     print("site\tform\tfunction\tvalue\tfield\tclassified")
     with ProcessPoolExecutor(a.jobs) as pool:
