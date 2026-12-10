@@ -12,6 +12,8 @@ What it looks for, inside 24 instructions between a load and a store of the same
   tick   a 32-bit field loaded, add|sub #1, stored back, and compared with a constant above 1 just before or after
   lerp   a float field loaded and stored back through fmul/fmadd/fmsub by a constant: an fmov immediate or a float
          loaded from a data page (adrp + ldr); the site is the constant's instruction, with its value
+  countdown  a field -1 (sub or subs of its own register) with a branch between it and its store, 4 instructions
+         at most: a counter that stops at 0 (subs; b.lt over the store), most often a cooldown
   count  (--counts) a field +1 or -1 and stored back with no compare above 1 nearby: a timer compared in another function, or
          a plain counter (references, items); many, for a filter by what runs once per step (MKW_FN_CENSUS)
 and whether the function holds a classified constant site (recomp/logic-steps-<v>.tsv).
@@ -95,6 +97,13 @@ def scan(args: tuple[str, int, int, bool]) -> list[str]:
                     continue
                 body = ins[li + 1 : i]
                 if r[0] == "w":
+                    down = [k for k, x in enumerate(body) if x[2] in ("sub", "subs") and x[3] == f"{src}, {src}, #1"]
+                    if down and len(body) - down[0] <= 4 and any(
+                            x[2].startswith(("b.", "cb", "tb")) for x in body[down[0] + 1 :]):
+                        # a counter that stops at a bound: subs; b.lt over the store (10/12/2026: 319 in 1.9.0,
+                        # most of them cooldowns, that the forms below missed: a branch sits before the store)
+                        out.append(f"main+{body[down[0]][0] - base:#x}\tcountdown\tmain+{fa - base:#x}\t-\t{o}\t{kinds}")
+                        continue
                     step = [x for x in body if x[2] in ("add", "sub") and x[3].endswith("#1")]
                     near = ins[max(li - 2, 0) : i + 6]
                     cmp = [int(IMM.search(x[3]).group(1), 0) for x in near
