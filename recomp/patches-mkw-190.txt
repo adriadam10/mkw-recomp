@@ -299,6 +299,8 @@ slot c8 scale2 3b449ba6
 slot cc scale2 bb449ba6
 slot d0 decay 3f733333
 slot d4 scale bd23d70a
+slot d8 scale2 3d888889
+slot dc scale2 3ca3d70b
 site logichz main da1e4 bd4e9103 @page:x8 bd400103 90016268   # 1/60 load, [dt] fVar8 = fVar5(mgr+0x160)*0.016666668*(float)param_2 (dt
 site logichz main 20d960 52a84e0e @page:x14 b94005ce   # 60 movz, pfVar28[i]*60.0 (por paso -> por segundo) || dc/f_700020ab90
 site logichz main 20fb80 52a84e0b @page:x11 b940056b   # 60 movz, idem (pfVar28*60.0) || dc/f_700020ab90.c:4081: fVar55 = pfVa
@@ -548,6 +550,7 @@ site logichz main 1c10d8 11000508 @page:x16 b9401610 0b100108   # tick: age coun
 site logichz main 1e02c8 5100052a @page:x16 b9401610 4b10012a   # tick: random blink countdown +0x348 -1 per step, reloaded to rand in [15..40
 site logichz main 1e63e4 11000509 @page:x17 b9401631 0b110109   # tick: +0x1d8 +1 per step, clears flag 0x1c5 when >4 (f_70001e53e0.c:354-358)
 site logichz main 1faa40 11000508 @page:x16 b9401610 0b100108   # tick: phase counter +0xc 0..5 then toggles +8 (blink period 6 steps), f_7000
+site logichz main 205e50 bd48c1c0 @page:x14 bd4051c0 d001590e   # 0.699999988 load, decay slot 0x50: block of 24x6 floats *0.7 per step when ent
 site logichz main 20a3a0 51000508 @page:x16 b9401610 4b100108   # tick: countdown +0x390 -1 per step from n+0x31, adds [0x394]*ramp to +0x310 
 site logichz main 20db24 1100050a @page:x10 b940154a 0b0a010a   # tick: +0x140 +1 per step while condition holds, flag set at >3, reset 0 at f
 site logichz main 2113c8 11000508 @page:x16 b9401610 0b100108   # tick: +0x288 +1 per step, flag +0x28c at >0xb4 (181 steps, 3 s) and compared
@@ -957,6 +960,8 @@ site logichz main 22f7544 bd480101 @page:x8 bd40cd01 90005188   # -0.00300000003
 site logichz main 22f7284 bd412101 @page:x16 bd40d201   # 0.949999988 load, decay slot 0xd0: +0x48 *= 0.95 per step (f_70022f7200.c:31)
 site logichz main 22f7318 bd4a4d00 @page:x8 bd409d00 90005188   # 0.0399999991 load, scale slot 0x9c: clamp of the per-step velocity +0x48 (f_700
 site logichz main 22f7328 bd436100 @page:x8 bd40d500 90005188   # -0.0399999991 load, scale slot 0xd4: its negative arm (from main+0x22f7328)
+site logichz main 23193bc f0004e5b @page:x27   # scale2 table, slots 0xd8: gravity of a per-step velocity [+0x8c] -= g, g = table[n < 90] read at 0x231955c ([x27, w9, uxtw #2]); x27 holds only this table (f_7002319340.c:173)
+site logichz main 23193c0 913cc37b 9103637b   # scale2 table, slots 0xd8: gravity of a per-step velocity [+0x8c] -= g, g = table[n < 90] read at 0x231955c ([x27, w9, uxtw #2]); x27 holds only this table (f_7002319340.c:173)
 # end of logichz step constants
 
 # The pose bake budgets 48 KiB of workgroup memory (#1059, 1.8.0's sites 7c2a04, 162e7c, 162f20): the same three

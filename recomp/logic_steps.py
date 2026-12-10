@@ -26,7 +26,10 @@ value, note):
   lerp|decay|scale|scale2  the constant k of x += (t - x) * k, f of v *= f, an amount per step, or an acceleration
                     per step of a per-step velocity (v += a; x += v): loads a slot of the
                     patch page (recomp/patches.py slot line, from 0x40, one per rule and value) that the runtime
-                    derives when N changes; the constant's site in the forms above
+                    derives when N changes; the constant's site in the forms above, or kind `table`: the site is
+                    the `add xR, xR, #lo12` after `adrp xR` that makes a table's address and value its floats, comma
+                    separated (one per entry, checked against the data): the table moves to as many consecutive
+                    slots, and adrp and add point xR at them (main+0x231955c reads gravity from [x27, w9, uxtw #2])
 
 Usage: logic_steps.py VERSION [--patches recomp/patches-mkw-190.txt] [--check]
   Rewrites the block between the markers in the patches file (or, with --check, fails when it differs). Needs the
@@ -116,11 +119,16 @@ def site_line(m: Main, row: dict) -> tuple[str | None, str]:
         if ref is None and row.get("field") is not None and (w & 0xFFC00000) in (0xBD400000, 0xB9400000):
             # a data page hoisted into xN earlier (no ref pairs it with this load): xN is left as it is and the slot
             # is loaded through a free register, as for fmov; the value was checked against the data when classified
-            s = dead_reg(m, off, keep=((w >> 5) & 0x1F,))
-            if s is None:
-                return None, f"{row['site']}: hoisted-page load with no free register"
+            n = (w >> 5) & 0x1F
+            s = dead_reg(m, off, keep=(n,))
             is_s = (w & 0xFFC00000) == 0xBD400000
-            repl = [f"@page:x{s}", f"{ldr_imm(is_s, w & 0x1F, s, field):08x}"]
+            if s is not None:
+                repl = [f"@page:x{s}", f"{ldr_imm(is_s, w & 0x1F, s, field):08x}"]
+            elif (page := hoisted_page(m, off, n)) is not None:
+                # no free register: through xN itself, then adrp gives it back its page (main+0x205e50)
+                repl = [f"@page:x{n}", f"{ldr_imm(is_s, w & 0x1F, n, field):08x}", f"{adrp(m.base + off, page, n):08x}"]
+            else:
+                return None, f"{row['site']}: hoisted-page load with no free register"
             return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # {note}", ""
         if not ref or ref[1] != "ldst":
             return None, f"{row['site']}: the data's address is made by {ref and ref[1]}, loaded elsewhere"
@@ -268,15 +276,71 @@ def tick_line(m: Main, row: dict) -> tuple[str | None, str]:
     return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # tick: {row['note'][:70]}", ""
 
 
+def hoisted_page(m: Main, off: int, n: int) -> int | None:
+    """The page the nearest `adrp xN` before off in its function makes. The load at off reads the classified constant
+    only if xN holds that page on every path to it (frames_merge.py checked the value from this adrp), so giving xN
+    this page back after the site leaves it as it was."""
+    f0, _ = m.func(off)
+    for a in range(off - 4, f0 - 4, -4):
+        w = m.word(a)
+        if (w & 0x9F00001F) == (0x90000000 | n):  # adrp xN
+            imm = ((w >> 29) & 3 | ((w >> 5) & 0x7FFFF) << 2) << 12
+            imm -= (1 << 33) if imm & (1 << 32) else 0
+            return ((m.base + a) & ~0xFFF) + imm
+    return None
+
+
+def table_words(m: Main, row: dict) -> tuple[list[int], str]:
+    """The data words of the table whose address adrp xR; add xR, xR, #lo12 makes at the row's site (the add), checked
+    against the row's comma-separated values; ([], why) when the code or a value differs."""
+    off = int(row["site"].split("+")[1], 16)
+    add, page = m.word(off), m.word(off - 4)
+    r = add & 0x1F
+    if (add & 0xFFC003E0) != (0x91000000 | r << 5) or (page & 0x9F00001F) != (0x90000000 | r):
+        return [], f"{row['site']}: not adrp xR; add xR, xR, #imm ({page:#010x} {add:#010x})"
+    imm = ((page >> 29) & 3 | ((page >> 5) & 0x7FFFF) << 2) << 12
+    imm -= (1 << 33) if imm & (1 << 32) else 0
+    target = ((m.base + off - 4) & ~0xFFF) + imm + ((add >> 10) & 0xFFF) - m.base
+    words = []
+    for i, v in enumerate(row["value"].split(",")):
+        words.append(m.word(target + 4 * i))
+        got = struct.unpack("<f", struct.pack("<I", words[-1]))[0]
+        if abs(got - float(v)) > 1e-6 * max(1.0, abs(got)):
+            return [], f"{row['site']}: table entry {i} is {got:.9g} in the data, not {v}"
+    return words, ""
+
+
+def table_lines(m: Main, row: dict, first: int) -> list[tuple[str | None, str]]:
+    """adrp xR; add xR, xR, #lo12 making a table's address -> the patch page and the slot block from first."""
+    off = int(row["site"].split("+")[1], 16)
+    add, page = m.word(off), m.word(off - 4)
+    r = add & 0x1F
+    note = f"{row['form']} table, slots {first:#x}: {row['note']}"
+    return [(f"site logichz main {off - 4:x} {page:08x} @page:x{r}   # {note}", ""),
+            (f"site logichz main {off:x} {add:08x} {0x91000000 | first << 10 | r << 5 | r:08x}   # {note}", "")]
+
+
 def frames_lines(m: Main, frames: list[dict]) -> tuple[list[str], list[tuple[str | None, str]]]:
     """The slot lines and the sites of recomp/logic-frames-<version>.tsv: one slot per rule and value."""
-    slots: dict[tuple[str, int], int] = {}
+    slots: dict[tuple, int] = {}  # (rule, bits) shared; (rule, bits, site, i) a table's own
     made = []
     for row in frames:
         if row["form"] == "skip":  # read and left out on purpose; the note says why
             continue
         if row["form"] == "tick":
             made.append(tick_line(m, row))
+            continue
+        if row["kind"] == "table":  # its own block of consecutive slots, one per entry, with the data's words
+            words, why = table_words(m, row)
+            if not words:
+                made.append((None, why))
+                continue
+            first = SLOTS + 4 * len(slots)
+            if first + 4 * len(words) > SLOTS_END:
+                sys.exit(f"{row['site']}: no room for the table in the patch page")
+            for i, w in enumerate(words):
+                slots[(row["form"], w, row["site"], i)] = first + 4 * i
+            made += table_lines(m, row, first)
             continue
         bits = struct.unpack("<I", struct.pack("<f", float(row["value"])))[0]
         key = (row["form"], bits)
@@ -286,7 +350,7 @@ def frames_lines(m: Main, frames: list[dict]) -> tuple[list[str], list[tuple[str
                 sys.exit(f"{row['site']}: no room for another slot in the patch page")
         made.append(site_line(m, {**row, "const": row["value"], "field": slots[key],
                                   "motivo": f"{row['form']} slot {slots[key]:#x}: {row['note']}"}))
-    lines = [f"slot {off:x} {rule} {bits:08x}" for (rule, bits), off in slots.items()]
+    lines = [f"slot {off:x} {key[0]} {key[1]:08x}" for key, off in slots.items()]
     return lines, made
 
 

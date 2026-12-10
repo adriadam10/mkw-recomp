@@ -234,3 +234,30 @@ def test_per_step_constants_share_a_slot_per_rule_and_value() -> None:
     assert slots == ["slot 40 lerp 3f000000", "slot 44 decay 3f000000"]
     assert [line.split()[5:7] for line, _ in made] == [["@page:x16", "bd404200"], ["@page:x16", "bd404201"],
                                                        ["@page:x16", "bd404602"]]  # ldr sN, [x16, #0x40|#0x44]
+
+
+def test_a_table_of_constants_moves_to_consecutive_slots() -> None:
+    # adrp x27, page of 0x2000; add x27, x27, #0x30: a two-entry table [0.0667, 0.02] read as [x27, w9, uxtw #2]
+    page = adrp(BASE + 0x900, BASE + 0x2000, 27)
+    words = {0x900: page, 0x904: 0x91000000 | 0x30 << 10 | 27 << 5 | 27, 0x2030: 0x3D889A03, 0x2034: 0x3CA3D70A}
+    m = Model(words, [], set())
+    rows = [{"site": "main+0x800", "form": "scale", "kind": "fmov", "value": "0.5", "note": "n"},
+            {"site": "main+0x904", "form": "scale2", "kind": "table", "value": "0.0667,0.02", "note": "g"}]
+    m.words[0x800] = 0x1E2C1000  # fmov s0, #0.5
+    slots, made = logic_steps.frames_lines(m, rows)
+    assert slots == ["slot 40 scale 3f000000", "slot 44 scale2 3d889a03", "slot 48 scale2 3ca3d70a"]
+    assert made[1][0].startswith(f"site logichz main 900 {page:08x} @page:x27 ")
+    assert made[2][0].split()[5] == f"{0x91000000 | 0x44 << 10 | 27 << 5 | 27:08x}"  # add x27, x27, #0x44
+    rows[1]["value"] = "0.0667,0.03"
+    assert "entry 1 is 0.0199999996" in logic_steps.frames_lines(m, rows)[1][1][1]
+
+
+def test_a_hoisted_page_load_with_no_free_register_goes_through_its_own_and_gives_it_back() -> None:
+    # adrp x14, page of 0x3000 at 0x900; ... ldr s0, [x14, #0x8c0] at 0x950 (main+0x205e50); every candidate in use
+    page = adrp(BASE + 0x900, BASE + 0x3000, 14)
+    m = Model({0x900: page, 0x950: 0xBD48C1C0}, [], {"x16", "x17"})
+    m.func = lambda off: (0x800, 0xA00)
+    m.word = lambda off: m.words.get(off, 0x8B0F0129 if off > 0x950 else 0xD503201F)  # add x9..x15 after: all read
+    got, why = logic_steps.site_line(m, {"site": "main+0x950", "kind": "load", "const": "0.7", "clase": "STEP",
+                                         "field": 0x50})
+    assert why == "" and got.split()[5:8] == ["@page:x14", "bd4051c0", f"{adrp(BASE + 0x950, BASE + 0x3000, 14):08x}"]

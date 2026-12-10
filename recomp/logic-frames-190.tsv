@@ -432,3 +432,4 @@ main+0x22f7544	scale2	load	-0.00300000003	the same acceleration with its sign (f
 main+0x22f7284	decay	load	0.949999988	+0x48 *= 0.95 per step (f_70022f7200.c:31) (from main+0x22f7284)
 main+0x22f7318	scale	load	0.0399999991	clamp of the per-step velocity +0x48 (f_70022f7200.c:~79) (from main+0x22f7318)
 main+0x22f7328	scale	load	-0.0399999991	its negative arm (from main+0x22f7328)
+main+0x23193c0	scale2	table	0.0666666701,0.02	gravity of a per-step velocity [+0x8c] -= g, g = table[n < 90] read at 0x231955c ([x27, w9, uxtw #2]); x27 holds only this table (f_7002319340.c:173)
