@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "runtime/input/motion_fusion.c"
 
 HARNESS = r"""
+#define _USE_MATH_DEFINES  // M_PI: the UCRT's math.h of a Windows host's clang leaves it out without this (MinGW has it)
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
