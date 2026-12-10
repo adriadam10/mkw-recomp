@@ -19,6 +19,8 @@ described the state of five days before. Checks, on the files git tracks (index)
      README.md than the one committed (tools/docs/i18n_readme.py --check; Adrià 13/11/2026: it warns).
   7. docs/project/performance.tsv has its columns, numbers where they go and its rows sorted by version, then by
      internal resolution (perf_runs.py --check), and performance.md's summaries are the cog block of it.
+  8. The readings of the open batches of docs/logic-hz/ are well formed (frames_batches.py --check: contributors send
+     them by pull request and the CI has no game to check more) and each folder's table is the cog block of them.
 
 Usage: uv run tools/docs/check.py          (tools/git/pre-commit and the CI run it; exit 1 lists every problem)
 """
@@ -177,6 +179,21 @@ def check_perf_table() -> list[str]:
     return errors
 
 
+def check_logic_hz() -> list[str]:
+    sys.path.insert(0, str(ROOT / "tools/analisis/bin"))
+    import frames_batches
+
+    errors = []
+    for readme in sorted((ROOT / "docs/logic-hz").glob("*/README.md")):
+        errors += frames_batches.check(readme.parent.name)
+        cog, out = Cog(), io.StringIO()
+        cog.set_output(stdout=out, stderr=out)
+        if cog.main(["cog", "--check", "-I", str(ROOT / "tools/analisis/bin"), str(readme)]) != 0:
+            rel = readme.relative_to(ROOT)
+            errors.append(f"{rel}: table out of date; run `uv run cog -r -I tools/analisis/bin {rel}`")
+    return errors
+
+
 def note_translations() -> None:
     sys.path.insert(0, str(ROOT / "tools/docs"))
     import i18n_readme
@@ -191,7 +208,7 @@ def note_translations() -> None:
 def main() -> int:
     files = git("ls-files", "-z")
     staged = set(git("diff", "--cached", "--name-only", "--diff-filter=AM"))
-    errors = check_folders(tree(files)) + check_links(files) + check_progress(staged) + check_readme() + check_perf_table() + check_roadmap()
+    errors = check_folders(tree(files)) + check_links(files) + check_progress(staged) + check_readme() + check_perf_table() + check_roadmap() + check_logic_hz()
     for e in errors:
         print(f"docs: {e}", file=sys.stderr)
     note_translations()

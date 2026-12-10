@@ -32,6 +32,12 @@ the issues labelled `good first issue` are the small ones.
 - **Nothing serial that can run elsewhere.** Work the runtime can do on another thread does not run on the game
   thread that asks for it.
 
+## Help wanted: the logic at any frame rate
+
+Reading the game's code to find what counts 1/60 s steps without a time is split into small independent batches
+anyone with a 1.9.0 dump can take, alone or with an AI agent: [docs/logic-hz](docs/logic-hz/README.md) says how,
+and which batches are still open. No assignments: send the reading as a pull request.
+
 ## Measuring and testing
 
 - **Performance** changes are measured before and after with an A/B inside the same run: a switch `MKW_<X>=ab` acts
