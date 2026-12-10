@@ -6,6 +6,7 @@ main+0x80430	1/60	movz+movk	UNSURE	?	[P-dtrec] igual que 7f650 (3 copias del reg
 main+0xa8558	60	movz	UNSURE	?	[P-select] fVar48=60.0 y fcsel con 30/10/20 (tabla de seleccion)
 main+0xa8574	30	fmov	UNSURE	?	[P-select] fVar50=30.0 y fcsel
 main+0xda1e4	1/60	load	STEP	actor/mundo	[dt] fVar8 = fVar5(mgr+0x160)*0.016666668*(float)param_2 (dt escalado por pasos) y 0.1/0.01 de suavizado
+main+0x1469e0	1/60	load	KEEP	?	[delta-norm] (valor_actual-valor_previo)*1/60, |x|>=1 -> 0: el delta ya es por paso (se acumula en offset de scroll/UV), el 1/60 normaliza; con 1/N daria doble escala || dc/f_7000146940.c:50
 main+0x1b2878	60	movz	UNSURE	motor	0.99/(60.0/(float)n)*fVar6 en nn::vi pacing; el 60.0 es refresco de pantalla o paso? || dc/f_70001b2760.c:59: lVar3 - *(long *)(param_1 + 0xf0) < (long)((0.99 /
 main+0x1b2aa8	60	movz	UNSURE	motor	(float)frames/60.0*freq_ticks (pacing de presentacion) || dc/f_70001b29f0.c:64: lVar7 = (param_1[0x25] - (long)(((float)*(int *)((long)param_1 + 0x214) / 60.0) 
 main+0x1b2b10	1/60	load	UNSURE	motor	pacing de presentacion (nn::vi/GetSystemTick): frames/60.0*freq y freq*1/60 -> ticks por intervalo; depende de si el display va a N || dc/f_70001b29f0.c:74: if 
@@ -28,6 +29,9 @@ main+0x2140c4	1/60	movz+movk	STEP	física	[x25+0x14c]*1/60 -> +0xac || dc/f_7000
 main+0x2143fc	1/60	movz+movk	STEP	física	vector*1/60 -> +0x94 || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x140) * 0.016666668;
 main+0x214714	1/60	load	STEP	física	[x28+0xa0..]*=1/60 || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x140) * 0.016666668;
 main+0x214ab8	1/60	load	STEP	física	s8*1/60*[x28+0xa0..] || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x140) * 0.016666668;
+main+0x2155c8	1/60	load	STEP	física	[vel*dt] vector (+0x140/+0x14c)*1/60 por segundo->por paso, misma familia que los STEP de la funcion || dc/f_70002136c0.c:328
+main+0x2168c0	1/60	load	STEP	física	[vel*dt] vector (+0x140/+0x14c)*1/60 por segundo->por paso (copia de la familia de f_2136c0) || dc/f_7000216610.c:383
+main+0x2168e8	1/60	load	STEP	física	[vel*dt] vector (+0x140/+0x14c)*1/60 por segundo->por paso (copia de la familia de f_2136c0) || dc/f_7000216610.c:383
 main+0x227e7c	1/60	load	KEEP	motor	f_b02e0(tick*1/60): ConvertToTimeSpan+SleepThread (espera del SO) || dc/f_7000227e20.c:15: f_70000b02e0((long)((float)lVar2 * 0.016666668));
 main+0x240260	30	fmov	UNSURE	?	[P-vec30] fVar58*-30.0 (desplazamiento a distancia fija)
 main+0x249c24	60	movz	UNSURE	?	[P-fld/60] float(+0xd1 no alineado)/60.0
@@ -74,6 +78,8 @@ main+0x3eccf0	30	fmov	UNSURE	?	[P-fld/30] (x+x)/30.0 + -1.0 (normaliza a -1..1)
 main+0x3f4544	1/60	load	STEP	?	[rate-limit] paso maximo ±0.016666668 por iteracion al acercar +0x2ac al objetivo (abs(d)<=1/60 pasa d)
 main+0x3f4ec0	1/30	load	UNSURE	?	[rate-limit] abs(d)<=1/30 si no paso = paso = tabla UNK_7002ce5590[±]: hay que ver si la tabla tambien lleva 1/30
 main+0x3f7a9c	60	movz	UNSURE	?	[P-arg] uVar15=0x42700000 pasado por registro
+main+0x3f85d4	-1/60	load	STEP	actor/mundo	[timer] +0x2b74 += o -= 0.016666668 hacia 0 (contador por paso, como 3fb4b0) || dc/f_70003f7b80.c:1764
+main+0x3f8650	-1/60	load	STEP	actor/mundo	[timer] +0x2b74 += o -= 0.016666668 hacia 0 (contador por paso, como 3fb4b0) || dc/f_70003f7b80.c:1764
 main+0x3fb4b0	1/60	load	STEP	?	[timer] t = x±0.016666668; if 0<t (contador por paso)
 main+0x3fb544	1/60	load	STEP	?	[timer] t = x±0.016666668; if 0<t (contador por paso)
 main+0x3fb7ac	60	movz	UNSURE	?	[P-arg] uVar64=0x42700000 pasado por registro
@@ -92,6 +98,7 @@ main+0x43cafc	60	movz	UNSURE	?	[P-fld/60] 60.0/(+0x2d4)
 main+0x45caf0	60	movz	UNSURE	?	[P-int/60] (float)uint/60.0 <= campo*60.0
 main+0x48410c	1/60	load	STEP	física	[vel*dt] vec rotado (f_6e29e0)*0.016666668 a +0x3d4..0x3dc (par de 6e4df0 que lo multiplica por 60)
 main+0x485318	1/60	load	STEP	actor/mundo	[count-sec] (float)contador*0.016666668 - ...; fVar8*0.016666668
+main+0x485360	1/60	load	STEP	actor/mundo	[count-sec] (float)contador*0.016666668 (misma funcion que 485318) || dc/f_70004852f0.c:37
 main+0x4853a4	1/60	load	STEP	actor/mundo	[count-sec] (float)contador*0.016666668 - ...; fVar8*0.016666668
 main+0x48545c	1/60	load	STEP	actor/mundo	[count-sec] (float)contador*0.016666668 - ...; fVar8*0.016666668
 main+0x4872e8	60	movz	UNSURE	?	[P-cluster574] (+0x57c)/60.0
@@ -100,6 +107,7 @@ main+0x4910c0	30	fmov	UNSURE	?	[P-select] fVar37=30.0 fcsel
 main+0x4920cc	30	fmov	UNSURE	?	[P-select] fVar37=30.0 fcsel
 main+0x494e60	60	movz	UNSURE	?	[P-vec60] v*60.0 (3 comps + suma)
 main+0x4958a0	1/60	load	STEP	física	[vel*dt] vel(+0x140)*0.016666668*0.98 integrado en posicion
+main+0x496bec	1/60	load	STEP	física	[vel*dt] vector +0x140*1/60 -> +0x58 por paso || dc/f_7000496b50.c:60
 main+0x4975e0	60	movz	UNSURE	?	[P-cluster1eb0] (+0x1eb0)/60.0
 main+0x497da4	60	movz	UNSURE	?	[P-cluster574] (+0x574)/60.0, (+0x580)/60.0
 main+0x498418	60	movz	UNSURE	?	[P-cluster574] (+0x574)/60.0, (+0x580)/60.0
@@ -225,7 +233,10 @@ main+0x5bc368	60	movz	UNSURE	?	[P-fld/60] fVar27*(fVar18/60.0)
 main+0x5bf208	60	movz	UNSURE	?	[P-cluster574] (+0x574)/60.0
 main+0x5bfbb0	60	movz	UNSURE	?	[P-cluster574] (+0x574)/60.0
 main+0x5c0238	60	movz	UNSURE	?	[P-cluster574] (+0x574)/60.0
+main+0x5c0d54	-1/60	load	STEP	física	[vel*dt] v*-0.016666668 / (fVar10*1/60)^2 (misma funcion que 5c122c) || dc/f_70005c0bf0.c:174
 main+0x5c0e90	60	movz	UNSURE	física	[P-vec60] fStack_28+(fVar16*(fVar11/fVar10)*60.0-(+0x30)): velocidad ¿por paso?->por segundo, a f_48ce10
+main+0x5c0f14	-1/60	load	STEP	física	[vel*dt] v*-0.016666668 / (fVar10*1/60)^2 (misma funcion que 5c122c) || dc/f_70005c0bf0.c:174
+main+0x5c115c	1/60	load	STEP	física	[vel*dt] v*-0.016666668 / (fVar10*1/60)^2 (misma funcion que 5c122c) || dc/f_70005c0bf0.c:174
 main+0x5c122c	1/60	load	STEP	física	[vel*dt] fVar10*0.016666668 (paso) comparado con distancia; v*-0.016666668 integra
 main+0x5c1834	60	movz	UNSURE	?	[P-cluster1eb0] (+0xd1)/60.0
 main+0x5cd508	30	fmov	UNSURE	?	[P-arg] f_5c4bd0(30.0,...)
@@ -262,18 +273,22 @@ main+0x666dfc	1/60	load	KEEP	motor	[os-wait] ConvertToTimeSpan((long)((float)n*0
 main+0x66b0c8	60	movz	UNSURE	?	[P-sec-steps] ((float)n/x)*60.0-(float)p2 > 20.0
 main+0x673984	30	load	KEEP	motor	[global-var] ldr s9,[x8,#0x268] de un global escrito por e7c2c8 (variable, no literal)
 main+0x67ad78	30	fmov	UNSURE	?	[P-vec30] a+b*c*d*30.0 (3 comps)
+main+0x68183c	-1/60	load	STEP	física	[dt] expf(-1/60/tau): decaimiento exponencial por paso || dc/f_7000680a20.c:2168
 main+0x686f90	30	fmov	UNSURE	?	[P-cmp] 30.0 <= (puVar[0x15]) etc.
 main+0x686fb8	30	fmov	UNSURE	?	[P-cmp] 30.0 <= (puVar[0x15]) etc.
 main+0x687de0	30	fmov	UNSURE	?	[P-cmp] 30.0 <= (puVar[0x15]) etc.
 main+0x688440	60	movz	KEEP	actor/mundo	[angle-range] -(x*90.0)-60.0
 main+0x688708	30	fmov	UNSURE	?	[P-vec30] a+b+30.0
 main+0x691030	1/60	load	STEP	efectos	[timer] t += 0.016666668; if 1.0 <= t
+main+0x695050	-1/60	load	STEP	actor/mundo	[timer] +0x154 += o -= 0.016666668 acotado a 0..1 (rampa por paso) || dc/f_70006927a0.c:1913
 main+0x6994f8	30	fmov	KEEP	actor/mundo	[dist] ABS(dx)<=30.0 en 3 ejes (caja de distancia)
 main+0x6999d0	30	fmov	UNSURE	?	[P-cmp] ABS(x-y)<=30.0 y x==30.0
 main+0x6df3f4	30	fmov	UNSURE	?	[P-select] fVar27=30.0; fVar22<=30.0
 main+0x6e49c0	60	movz	UNSURE	?	[P-int/60] (float)param_2[0x12]/60.0
 main+0x6e5604	60	movz	UNSURE	física	[P-cluster3d4] (+0x3d4..0x3dc)*60.0 (+0x3d4 lo escribe 483e70 con *1/60: prob STEP, hay que confirmar mismo objeto)
 main+0x6e8f3c	1/60	load	STEP	anim	[dt] (+0x20)*0.016666668 -> f_6e9000 (update con dt)
+main+0x6ead90	1/60	load	STEP	anim	[count-sec] (n-1)*-0.016666668*0.5 (rampa por pasos; pareja de 6eafb0) || dc/f_70006ead30.c:60
+main+0x6ead98	-1/60	load	STEP	anim	[count-sec] (n-1)*-0.016666668*0.5 (rampa por pasos; pareja de 6eafb0) || dc/f_70006ead30.c:60
 main+0x6ead9c	60	movz	STEP	anim	[count-sec] (dist/n)*60.0 y tabla[(+0x580)]*60.0, en la misma funcion que /(n*1/60)
 main+0x6eaf50	60	movz	STEP	anim	[count-sec] (dist/n)*60.0 y tabla[(+0x580)]*60.0, en la misma funcion que /(n*1/60)
 main+0x6eafb0	1/60	load	STEP	anim	[count-sec] fVar26/((float)n*0.016666668), (n-1)*-0.016666668*0.5 (rampa por pasos; pareja con *60 del mismo)
@@ -283,6 +298,7 @@ main+0x6ebc18	1/60	load	STEP	anim	[dt] (+0x20)*0.016666668 -> f_6e9000
 main+0x6ebd20	1/60	load	STEP	anim	[dt] (+0x20)*0.016666668 -> f_6e9000
 main+0x6ee924	1/60	load	STEP	física	[vel*dt] vel*0.016666668*(+0x3fc) predice posicion
 main+0x6ef148	30	fmov	UNSURE	?	[P-select] fVar30=30.0
+main+0x6ef2ac	1/60	load	STEP	física	[vel*dt] k*1/60 (muelle/amortiguacion por paso) y -c*v*1/60 || dc/f_70006eed20.c:351
 main+0x6f2954	1/60	load	STEP	anim	[count-sec] (n-1)*0.016666668*0.5, (+0x1c)*0.016666668/x (rampa)
 main+0x6f2e10	1/60	load	STEP	anim	[dt] f_6e9000(x*(+0x20)*0.016666668)
 main+0x728088	1/60	load	KEEP	motor	[os-wait] ConvertToTimeSpan + SleepThread
@@ -323,6 +339,7 @@ main+0x766524	30	fmov	UNSURE	?	[P-dead-remat] fmov s10,#30.0 repetido 17 veces, 
 main+0x7665b4	30	fmov	UNSURE	?	[P-dead-remat] fmov s10,#30.0 repetido 17 veces, casi todos sin consumidor; while(fVar43<=30.0)
 main+0x766604	30	fmov	UNSURE	?	[P-dead-remat] fmov s10,#30.0 repetido 17 veces, casi todos sin consumidor; while(fVar43<=30.0)
 main+0x77218c	30	fmov	UNSURE	?	[P-arg] f_a2ad80(30.0,...)
+main+0x772ef8	1/60	load	STEP	física	[vel*dt] (+0xd4)*1/60 = distancia por paso con la que avanza el camino (vfunc +0x28) para medir el desplazamiento || dc/f_7000772e50.c:75
 main+0x77310c	60	movz	UNSURE	?	[P-vec60] fVar14*fVar7*60.0 (3 comps)
 main+0x7735d0	60	movz	UNSURE	física	[P-delta60] (+0x20-x)*60.0 (diferencia*60: velocidad si son pasos consecutivos)
 main+0x773c38	30	fmov	UNSURE	?	[P-vec30] x-30.0; v*30.0
@@ -377,6 +394,7 @@ main+0xa5b470	1/60	load	STEP	física	[vel*dt] pos += vel*0.016666668
 main+0xa6bb3c	30	fmov	UNSURE	?	[P-cmp] fVar14 < (+0x40)+30.0
 main+0xa7d14c	60	movz	UNSURE	física	[P-delta60] (pos-(p4+0x88))*60.0 (diferencia*60)
 main+0xa7d4a8	1/60	load	STEP	física	[vel*dt] vec(+0x140..0x154)*0.016666668 a +0xa0..0xb4
+main+0xa802bc	1/60	load	STEP	física	[vel*dt] vector +0x140*1/60 guardado por paso (el (uint) es un cast del decompilador a un campo float) || dc/f_7000a80010.c:174
 main+0xa8b804	60	movz	UNSURE	?	[P-fld/60] (*pf/60.0)*(+0x194)
 main+0xa8fb5c	60	movz	UNSURE	?	[P-default] funcion grande (0xb50 bytes): (+0x24)=0x42700000
 main+0xa90f50	60	movz	UNSURE	física	[P-vec60] (+0x58..+0x60)*60.0
@@ -402,6 +420,7 @@ main+0xbc6a60	60	movz	UNSURE	?	[P-cmp] 60.0 < x; (+0x10098) <= 60.0
 main+0xbc6b48	60	movz	UNSURE	?	[P-cmp] 60.0 < x; (+0x10098) <= 60.0
 main+0xbd130c	60	movz	UNSURE	?	[P-cmp] fVar22 < 60.0 / == 60.0
 main+0xbd644c	1/60	load	STEP	física	[vel*dt] vec(+0x140)*0.016666668 y 3 comps mas
+main+0xbd9474	1/60	load	STEP	física	[vel*dt] v*1/60*15.0 + pos (prediccion, misma forma que 6ee924 y 22f30f0); el 15 son pasos y queda || dc/f_7000bd91d0.c:95
 main+0xbd9744	1/60	load	STEP	física	[vel*dt] dist <= 2*(v*0.016666668)
 main+0xbe0234	1/60	load	KEEP	motor	[os-wait] f_b02e0((long)((float)n*0.016666668))
 main+0xbe04c0	1/60	load	KEEP	motor	[os-wait] f_b02e0((long)((float)n*0.016666668))
@@ -455,7 +474,8 @@ main+0x198a6dc	1/120	movz+movk	KEEP	?	default 0x3c088889 (1/120) en param_1[8] d
 main+0x198a778	1/30	movz+movk	KEEP	?	param_1+0x8c = x*4.0/(1/30) dentro del constructor f_198a5fc (rama muerta, valor luego sobrescrito) || dc/f_700198a5fc.c:38: *(float *)((long)param_1 + 0x8c) = 
 main+0x1a88698	60	movz	UNSURE	?	+= *pfVar4*60.0*0.15915494*(*pfVar2) (frecuencia por paso -> ciclos) || dc/f_7001a88660.c:23: fVar7 = fVar7 + *pfVar4 * 60.0 * 0.15915494 * *pfVar2;
 main+0x1a8af50	30	movz	KEEP	?	default 30.0 escrito en [x0+0x98] de una funcion de inicializacion (ret inmediato)
-main+0x1b65398	1/60	movz+movk	STEP	física	CONCAT44(f*1/60, f*1/60) y *-1/60 vectores || dc/f_7001b65100.c:178: *(ulong *)(param_1 + 6) = CONCAT44(fVar30 * 0.016666668,fVar33 * 0.016666668);
+main+0x1b65398	1/60	movz+movk	KEEP	física	[formula] coeficiente de la integral de volumen de un poliedro (1/6, 1/12, 1/24, 1/60, 1/20), como 0x1b653a8
+main+0x1b653a8	-1/60	movz+movk	KEEP	física	[math-coef] 1/6,1/12,1/24,1/60,1/20 en el calculo de integrales de volumen de un poliedro (coeficientes de formula, no tiempo); ojo: 1b65398 (STEP en el tsv) es el mismo uso || dc/f_7001b65100.c:178
 main+0x1cbb89c	60	movz	UNSURE	?	fVar38*60.0*0.001; vector, no se ve si es por paso || dc/f_7001cbb280.c:372: fVar24 = fVar38 * 60.0 * 0.001;
 main+0x1cbc744	30	movz	UNSURE	?	movz 30.0 a [sp+0x30] (estructura de argumentos), sin pseudo-C
 main+0x1cc6bc4	60	movz	UNSURE	?	fVar15=60.0 ; *(p2+8)/60.0 || dc/f_7001cc6a50.c:106: fVar15 = 60.0;
@@ -470,6 +490,7 @@ main+0x1d79040	60	movz	UNSURE	?	funcion que devuelve 60.0 (getter); hay que ver 
 main+0x1d79120	30	fmov	UNSURE	?	funcion que devuelve 30.0 (getter); hay que ver llamantes
 main+0x1d79134	30	fmov	UNSURE	?	fmov s2,#30 junto a ldr [x8+0x3c]; sin pseudo-C
 main+0x1d93d7c	30	fmov	UNSURE	?	fmov 30.0 / -20.0, sin pseudo-C
+main+0x1da5200	1/60	load	STEP	física	[vel*dt] param_3+0x140*1/60 -> +0x54 por paso || dc/f_7001da51a0.c:33
 main+0x1da8d70	30	fmov	UNSURE	?	pos + fVar7*30.0 (x16/17 libre) || dc/f_7001da8960.c:38: f_7000455d00(*(float *)(param_1 + 0x194) + fVar7 * 30.0,pbVar1,auStack_78);
 main+0x1da9d78	30	fmov	KEEP	?	fVar14=30.0; if (fVar13 <= 30.0) umbral de rango || dc/f_7001da9cc0.c:65: fVar14 = 30.0;
 main+0x1daa3e0	30	fmov	KEEP	?	30.0 < fVar13 ; (f+-30)/70 mapeo de rango || dc/f_7001daa340.c:83: if (30.0 < fVar13) {
@@ -486,6 +507,7 @@ main+0x1dad1bc	30	fmov	UNSURE	?	fVar13 + fVar8*30.0 (posicion + v*30) || dc/f_70
 main+0x1dad6dc	30	fmov	UNSURE	?	+0x328*30.0 + *pfVar4 || dc/f_7001dad640.c:43: fStack_5c = *(float *)(lVar6 + 0x328) * 30.0 + *pfVar4;
 main+0x1dcba84	60	movz	UNSURE	física	campo(+0x328)*60.0 + param_1+0xdc (suma de v*60 a posicion) || dc/f_7001dcb9c0.c:46: *(float *)(param_1 + 0xdc) = *(float *)(lVar1 + 0x328) * 60.0 + *(float *)(
 main+0x1dd3b3c	1/120	load	KEEP	motor	f_b02e0((float)tick*1/120): ConvertToTimeSpan+SleepThread en bucle (espera del SO) || dc/f_7001dd3ac0.c:22: f_70000b02e0((long)((float)lVar4 * 0.008333334));
+main+0x1dd3ba4	1/120	load	KEEP	motor	[os-wait] f_b02e0((float)tick*1/120) espera del SO (misma funcion que 1dd3b3c) || dc/f_7001dd3ac0.c:22
 main+0x1dd8610	1/60	load	KEEP	motor	f_b02e0((float)tick*1/60) espera SO || dc/f_7001dd8500.c:122: f_70000b02e0((long)((float)lVar8 * 0.016666668));
 main+0x1df574c	60	load	KEEP	motor	adrp+add: puntero a un literal en un descriptor de campo/parametro (serializacion), no ejecuta aritmetica
 main+0x1e06f44	30	load	KEEP	motor	adrp+add: puntero a un literal en un descriptor de campo/parametro (serializacion), no ejecuta aritmetica
@@ -566,8 +588,10 @@ main+0x2054dc4	30	load	KEEP	motor	adrp+add: puntero a un literal en un descripto
 main+0x20ae2c8	60	movz	KEEP	?	((x-20)*55)/60+20 ; ((x-20)*40)/60+15: interpolacion de rango, no tiempo || dc/f_70020ae160.c:42: fVar14 = ((fVar11 + -20.0) * 55.0) / 60.0 + 20.0;
 main+0x20c2464	60	movz	UNSURE	?	fVar3*60.0 sin contexto || dc/f_70020c2420.c:21: fVar3 = fVar3 * 60.0;
 main+0x20d0820	60	movz	UNSURE	?	param_1*60.0*fVar2*2.5 (entrada de stick?) || dc/f_70020d07d0.c:17: fStack_3c = param_1 * 60.0 * fVar2 * 2.5;
+main+0x20d28dc	1/60	load	STEP	física	[vel*dt] pos + v*dt + (param_5+0x18)*1/60 || dc/f_70020d2360.c:186
 main+0x20d5efc	60	movz	UNSURE	?	param_1*60.0*fStack_34 || dc/f_70020d5eb0.c:16: fStack_3c = param_1 * 60.0 * fStack_34;
 main+0x20dbf3c	60	movz	UNSURE	?	fVar9*(fVar8/60.0) || dc/f_70020dbdf0.c:108: fVar9 = fVar9 * (fVar8 / 60.0);
+main+0x20dd034	1/60	load	STEP	física	[vel*dt] pos += a*(+0x7ec)*1/60 || dc/f_70020dcf10.c:68
 main+0x20de098	1/60	load	STEP	física	fStack_dc += fVar12*1/60 (pos += v*dt) || dc/f_70020ddea0.c:112: fStack_dc = fStack_dc + fVar12 * 0.016666668;
 main+0x20ecec8	1/60	load	STEP	física	fStack_114..*=1/60 vector || dc/f_70020eccd0.c:148: fStack_114 = fStack_114 * 0.016666668;
 main+0x20ee2f8	60	movz	UNSURE	?	+0x574/60.0  || dc/f_70020ee260.c:39: fVar4 = *(float *)(param_1 + 0x574) / 60.0;
@@ -588,6 +612,9 @@ main+0x2147470	1/60	load	UNSURE	?	param_1 = param_1*1/60 (float de entrada); hac
 main+0x214918c	30	fmov	UNSURE	UI	(float)*(int*)(p+0x20)/30.0 contador/30 ; fVar18 < 30.0 umbral || dc/f_7002149090.c:85: fVar10 = (float)*(int *)(param_1 + 0x20) / 30.0;
 main+0x21495d0	30	fmov	UNSURE	UI	fVar18 < 30.0 (con 5.0 < fVar18: rampa en pasos?) || dc/f_7002149090.c:85: fVar10 = (float)*(int *)(param_1 + 0x20) / 30.0;
 main+0x214a260	1/60	load	STEP	física	lVar6+0x140 vector*1/60 -> +0x58 || dc/f_700214a150.c:50: *(float *)(param_1 + 0x58) = *(float *)(lVar6 + 0x140) * 0.016666668;
+main+0x214d2d8	1/60	load	STEP	física	[vel*dt] integrador de un paso: t += f*1/60, f=param_1/(1/60)-0.2 y v*-1/60 (dt del paso) || dc/f_700214d2c0.c:23
+main+0x214d2e4	-1/60	load	STEP	física	[vel*dt] integrador de un paso: t += f*1/60, f=param_1/(1/60)-0.2 y v*-1/60 (dt del paso) || dc/f_700214d2c0.c:23
+main+0x214d328	-1/60	load	STEP	física	[vel*dt] integrador de un paso: t += f*1/60, f=param_1/(1/60)-0.2 y v*-1/60 (dt del paso) || dc/f_700214d2c0.c:23
 main+0x2158f38	1/60	load	STEP	física	fVar25 + fVar24*1/60*(float)n || dc/f_7002158d10.c:184: fVar26 = fVar25 + fVar24 * 0.016666668 * (float)(int)uVar17;
 main+0x215904c	60	movz	UNSURE	?	((f22-f25)/f24)*60.0 || dc/f_7002158d10.c:186: fVar25 = ((fVar22 - fVar25) / fVar24) * 60.0;
 main+0x2159240	1/60	load	STEP	actor/mundo	vcall +0x28(fVar11*1/60) (update con dt) || dc/f_7002159150.c:72: (**(code **)(*(long *)param_1[0xe] + 0x28))(fVar11 * 0.016666668,(long *)param_1[0xe]);
@@ -613,9 +640,10 @@ main+0x2178120	30	fmov	KEEP	?	rand*20.0 + 30.0 rango aleatorio || dc/f_7002177ec
 main+0x2178154	60	movz	UNSURE	?	(float)*(int*)(p+0xc)/60.0 ; falta ver si cuenta pasos || dc/f_7002178150.c:12: fVar1 = (float)*(int *)(param_1 + 0xc) / 60.0;
 main+0x2178574	1/60	load	STEP	física	max(dt,1/60) suelo del dt (fcmp/fcsel) || dc/f_7002178200.c:130: fVar12 = 0.016666668;
 main+0x2178648	1/60	load	STEP	física	sqrt(vx^2+vz^2)*1/60 velocidad por paso || dc/f_70021785f0.c:31: *(float *)(lVar1 + 0x28) * *(float *)(lVar1 + 0x28)) * 0.016666668;
+main+0x2178958	1/60	load	STEP	física	[vel*dt] vel*1/60*15.0 + pos (prediccion, como 6ee924 y 22f30f0); el 15 son pasos y queda || dc/f_70021788f0.c:17
 main+0x2178e48	60	movz	UNSURE	?	afStack_c0[0]*60.0 || dc/f_7002178a20.c:281: afStack_c0[0] = afStack_c0[0] * 60.0;
 main+0x2178f04	1/60	load	STEP	física	fVar14 += fStack_78*1/60 (pos += v*dt) || dc/f_7002178a20.c:314: fVar14 = fVar14 + fStack_78 * 0.016666668;
-main+0x217986c	1/60	load	STEP	física	sqrt(..)*1/60 comparado con 0.5 (velocidad por paso) || dc/f_7002179700.c:57: *(float *)(lVar1 + 0x28) * *(float *)(lVar1 + 0x28)) * 0.016666668)) {
+main+0x217986c	1/60	load	KEEP	física	[step-thr] sqrt(v.v)*1/60 > 0.5 solo decide un bool: con 1/60 fijo el umbral sigue en tiempo real
 main+0x2184ddc	60	movz	UNSURE	?	+0x34*60.0 pasado a f_21818b0 || dc/f_7002184d60.c:64: f_70021818b0(&iStack_1ec0,*(float *)(lVar26 + 0x34) * 60.0,uVar18,&uStack_1eb0,
 main+0x2186bfc	60	movz	UNSURE	?	(sqrt(..)/40*60+300)*0.5 mapeo de velocidad || dc/f_7002186a50.c:70: fVar13 = fVar11 + ((SQRT(fVar14 * fVar14 + fVar13 * fVar13) / 40.0) * 60.0 + 300.0) * 0.5;
 main+0x2187684	60	movz	STEP	física	((x*1000)/3600)/60 km/h a m por paso || dc/f_7002187250.c:180: fVar47 = ((fVar47 * 1000.0) / 3600.0) / 60.0;
@@ -628,12 +656,13 @@ main+0x21907f8	1/60	load	STEP	física	fVar5*0.017453292*1/60*fVar11 (vel angular
 main+0x2190bcc	60	movz	STEP	física	fVar6*60.0 <= 3.0 (velocidad por paso a por segundo) || dc/f_70021909a0.c:109: if (fVar6 * 60.0 <= 3.0) {
 main+0x2190c90	30	fmov	UNSURE	?	fStack_ac=30.0 ; fStack_a0 <= 30.0 || dc/f_70021909a0.c:125: fStack_ac = 30.0;
 main+0x2191514	1/60	load	STEP	física	vector(lVar5+0x7c..)*1/60 || dc/f_7002191070.c:106: uStack_ac = CONCAT44(*(float *)(lVar5 + 0x80) * 0.016666668,
-main+0x21916b8	1/60	load	STEP	física	fVar24 = *(p+0xcc)*1/60 y derivados || dc/f_70021915a0.c:98: fVar24 = *(float *)(param_1 + 0xcc) * 0.016666668;
+main+0x21916b8	1/60	load	KEEP	física	[step-thr] esquiva sobre desplazamiento por paso con literales en pasos (0.1, 60, -20); resultado adimensional, nadie más lee el vector
 main+0x21917b0	60	movz	UNSURE	?	fVar22=60.0; if (fVar15 <= 60.0) || dc/f_70021915a0.c:147: fVar22 = 60.0;
 main+0x21919f8	1/60	load	UNSURE	física	(int)*40.0*1/60+9.0 ; no se ve si es aceleracion por paso || dc/f_70021919c0.c:25: fVar4 = (float)*(int *)(lVar1 + 0x40) * 40.0 * 0.016666668 + 9.0;
 main+0x2191a38	60	movz	UNSURE	física	+0x5c*fVar4*60.0 || dc/f_70021919c0.c:20: fVar2 = *(float *)(param_1 + 0x5c) * fVar4 * 60.0;
 main+0x2193790	60	movz	STEP	física	(+0x70-+0x64)*60.0 (delta por paso a por segundo) || dc/f_7002193650.c:31: fVar3 = (*(float *)(param_1 + 0x70) - *(float *)(param_1 + 100)) * 60.0;
 main+0x2194508	30	fmov	KEEP	?	sqrt(f4)/30.0 <= 1.0 normalizacion de distancia || dc/f_70021943e0.c:63: if (SQRT(fVar4) / 30.0 <= 1.0) {
+main+0x21946c4	1/60	load	STEP	física	[vel*dt] vel*1/60*20.0 + pos (prediccion, como 6ee924 y 22f30f0); el 20 son pasos y queda || dc/f_7002194620.c:43
 main+0x21998cc	30	fmov	KEEP	?	fVar12 +- 30.0 desplazamientos || dc/f_7002199550.c:252: fStack_2e0 = fVar12 + -30.0;
 main+0x21a0490	30	fmov	UNSURE	?	fVar6 - +0x58 < 30.0 || dc/f_700219fd00.c:65: if (fVar6 - *(float *)(param_1 + 0x58) < 30.0) {
 main+0x21a0660	30	fmov	KEEP	?	suma de campos + 30.0 || dc/f_70021a0630.c:19: fVar4 = *(float *)(lVar2 + 0x10) + *(float *)(lVar2 + 0x1c) + 30.0;
@@ -648,10 +677,12 @@ main+0x21a5110	1/60	load	STEP	física	lVar2+0x140 vector*1/60 || dc/f_70021a4f90
 main+0x21a6998	30	fmov	UNSURE	?	(fVar17-10)/30 || dc/f_70021a67a0.c:127: fVar13 = (fVar17 + -10.0) / 30.0;
 main+0x21a79d8	30	fmov	UNSURE	?	fcsel(30.0, otro) segun flag
 main+0x21a8010	60	movz	STEP	física	+0xcc*60.0 vector por paso a por segundo || dc/f_70021a7fa0.c:42: fStack_5c = *(float *)(param_1 + 0xcc) * 60.0;
+main+0x21a9bc4	1/60	load	STEP	física	[vel*dt] vector +0x140*1/60 -> +0xcc por paso || dc/f_70021a9b30.c:63
 main+0x21aa784	30	fmov	KEEP	?	lerp hacia 30.0 de +0x1f28 || dc/f_70021aa750.c:58: fVar6 = 30.0;
 main+0x21aa848	30	fmov	KEEP	?	lerp hacia 30.0 de +0x1f28 || dc/f_70021aa750.c:58: fVar6 = 30.0;
 main+0x21abdf8	30	fmov	UNSURE	?	fcsel(30.0, otro) segun flag
 main+0x21ac3d0	60	movz	STEP	física	+0xc4*60.0 vector por paso a por segundo || dc/f_70021ac360.c:42: fStack_5c = *(float *)(param_1 + 0xc4) * 60.0;
+main+0x21aed68	1/60	load	STEP	física	[vel*dt] vector +0x140*1/60 -> +0xc4 por paso || dc/f_70021aec90.c:88
 main+0x21af2d4	60	movz	UNSURE	?	(float)n/60.0 || dc/f_70021af2b0.c:25: fVar4 = (float)iVar2 / 60.0;
 main+0x21b0f1c	30	fmov	UNSURE	?	fVar19 < 30.0 con 5.0 < fVar19 || dc/f_70021b08e0.c:241: if (((*(byte *)(param_1 + 8) & 1) == 0) || (30.0 <= fVar19)) goto code_r0x0070021b0fbc;
 main+0x21b0f3c	30	fmov	UNSURE	?	idem || dc/f_70021b08e0.c:241: if (((*(byte *)(param_1 + 8) & 1) == 0) || (30.0 <= fVar19)) goto code_r0x0070021b0fbc;
@@ -659,13 +690,16 @@ main+0x21b14e4	30	fmov	UNSURE	?	30.0 <= fVar6 || dc/f_70021b14b0.c:74: if (30.0 
 main+0x21b2278	30	fmov	UNSURE	?	fcsel(30.0, otro) segun flag
 main+0x21b2568	30	fmov	UNSURE	?	+0x174 - +0x168*30.0 (posicion - v*30) || dc/f_70021b24c0.c:35: *(float *)(param_1 + 0x180) = *(float *)(param_1 + 0x174) - *(float *)(param_1 + 0x168) * 30.0
 main+0x21b2780	60	movz	STEP	física	+0xb0*60.0 vector por paso a por segundo || dc/f_70021b2710.c:39: fStack_5c = *(float *)(param_1 + 0xb0) * 60.0;
+main+0x21b41e0	1/60	load	STEP	física	[vel*dt] vector +0x140*1/60 -> +0xb0 por paso || dc/f_70021b4140.c:66
 main+0x21b5e94	30	fmov	UNSURE	?	fVar18 < 30.0 con 5.0 < fVar18 || dc/f_70021b5750.c:196: if (((*(byte *)(param_1 + 0x10) & 1) != 0) && (fVar18 < 30.0)) {
 main+0x21b5eb0	30	fmov	UNSURE	?	idem || dc/f_70021b5750.c:196: if (((*(byte *)(param_1 + 0x10) & 1) != 0) && (fVar18 < 30.0)) {
 main+0x21b615c	30	fmov	UNSURE	?	+0x174 - fVar3*30.0 (posicion - v*30) || dc/f_70021b6070.c:35: *(float *)(param_1 + 0x180) = *(float *)(param_1 + 0x174) - fVar3 * 30.0;
 main+0x21b6d28	30	fmov	UNSURE	?	fcsel(30.0, otro) segun flag
 main+0x21b7510	60	movz	STEP	física	+0xcc*60.0 vector por paso a por segundo || dc/f_70021b74a0.c:42: fStack_5c = *(float *)(param_1 + 0xcc) * 60.0;
 main+0x21b8088	60	movz	UNSURE	?	fVar14*60.0 + fVar13 + x*20.0*.. || dc/f_70021b7fb0.c:74: pfVar3[2] = fVar14 * 60.0 + fVar13 + *(float *)(param_1 + 0x8c) * 20.0 * fVar16 +
+main+0x21b95b4	1/60	load	STEP	física	[vel*dt] vector +0x140*1/60 -> +0xcc por paso || dc/f_70021b9520.c:49
 main+0x21bb980	60	movz	STEP	física	+0x50*60.0 vector por paso a por segundo || dc/f_70021bb910.c:45: fStack_5c = *(float *)(param_1 + 0x50) * 60.0;
+main+0x21bd94c	1/60	load	STEP	física	[vel*dt] vector +0x140*1/60 -> +0x50 por paso || dc/f_70021bd8c0.c:65
 main+0x21c2ad4	60	movz	UNSURE	?	+0x22c*60.0 || dc/f_70021c2a90.c:21: fStack_24 = *(float *)(lVar2 + 0x22c) * 60.0;
 main+0x21c3028	30	fmov	UNSURE	?	(param_1*30.0)/fVar4 || dc/f_70021c2f60.c:34: fVar4 = (param_1 * 30.0) / fVar4;
 main+0x21c4aac	60	movz	KEEP	?	((60.0-x)/90)*3+2 mapeo de rango || dc/f_70021c4840.c:78: fVar6 = ((60.0 - fVar6) / 90.0) * 3.0 + 2.0;
@@ -688,15 +722,19 @@ main+0x21e701c	1/60	load	STEP	actor/mundo	frames*1/60 (+0x54c, /p+0x45) a segund
 main+0x21e7278	60	movz	KEEP	?	sqrt(dx^2+dz^2) <= 60.0 (distancia) || dc/f_70021e6fc0.c:113: SQRT(fVar13 * fVar13 + fVar19 * fVar19) <= 60.0)) {
 main+0x21e79ec	30	movz	UNSURE	?	movz 30.0 en w10 sin pseudo-C
 main+0x21e9964	60	movz	UNSURE	?	fVar9/60.0 || dc/f_70021e9820.c:87: fStack_68 = fVar9 / 60.0;
+main+0x21ea970	1/60	load	STEP	física	[vel*dt] vel angular*0.5*1/60 (semiangulo del cuaternion por paso) || dc/f_70021ea5a0.c:105
 main+0x21eaa90	60	movz	UNSURE	?	fVar3*-fVar11*60.0 || dc/f_70021ea5a0.c:144: fVar7 = fVar3 * -fVar11 * 60.0;
 main+0x21efca0	60	movz	UNSURE	?	(uint)((float)int*60.0) segundos a frames; falta quien lo cuenta || dc/f_70021ef940.c:117: uVar7 = (uint)((float)piVar9[2] * 60.0);
 main+0x21f21b8	1/60	load	UNSURE	actor/mundo	*pfVar3*1/60*1.05 (delta en frames a segundos) | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segun
+main+0x21f255c	1/60	load	STEP	física	[vel*dt] velocidad*1/60 * direccion + pos || dc/f_70021f23a0.c:58
 main+0x21f2770	1/60	load	STEP	física	pos += vel(+0x140)*1/60 || dc/f_70021f25f0.c:37: *(float *)((long)param_1 + 0x24c) + *(float *)(lVar6 + 0x140) * 0.016666668;
 main+0x21f2abc	1/60	load	UNSURE	actor/mundo	*pfVar3*1/60*1.05 | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duracion en fr
 main+0x21f63e4	1/60	load	UNSURE	actor/mundo	*pfVar2*1/60 -> dt a vcall +0x28 | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es
 main+0x21faa7c	30	fmov	UNSURE	?	fmov 30.0 sin pseudo-C
+main+0x21fb30c	1/60	load	STEP	física	[vel*dt] pos += k*v*1/60 || dc/f_70021fb1d0.c:117
 main+0x21fb4b0	30	fmov	UNSURE	?	fVar4*30.0 + campo - campo || dc/f_70021fb1d0.c:68: uStack_50._0_4_ = (fVar4 * 30.0 + *(float *)(param_1 + 0x31c)) - *(float *)(param_1 + 0x2c0);
 main+0x21fb81c	60	movz	UNSURE	?	fVar3*60.0 || dc/f_70021fb710.c:48: fVar3 = fVar3 * 60.0;
+main+0x21fb864	1/60	load	STEP	física	[vel*dt] pos += k*v*1/60 || dc/f_70021fb710.c:54
 main+0x21fc530	60	movz	UNSURE	?	(int)((0.0/*pfVar4)*60.0) || dc/f_70021fc500.c:31: iVar5 = (int)((0.0 / *pfVar4) * 60.0);
 main+0x21fc568	1/60	load	UNSURE	actor/mundo	*pfVar4*1/60*(float)n pasos | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es dura
 main+0x21fd4c0	60	movz	UNSURE	?	(int)((p+0x210/p+0x20c)*60.0) || dc/f_70021fd170.c:194: (int)((*(float *)(param_1 + 0x210) / *(float *)(param_1 + 0x20c)) * 60.0);
@@ -711,21 +749,28 @@ main+0x21ff6a0	1/60	load	STEP	actor/mundo	x + y*1/60 y (b-a)/1/60 inverso || dc/
 main+0x2202170	1/60	load	STEP	actor/mundo	x + y*1/60 y (b-a)/1/60 inverso || dc/f_7002202090.c:50: fVar11 = fVar9 + fVar10 * 0.016666668;
 main+0x220364c	1/60	load	STEP	actor/mundo	(int)(ang*pi/(x*1/60)) pasos || dc/f_7002202d40.c:435: uStack_c8 = CONCAT44((int)((fVar29 * 3.1415927) / (uStack_e8._4_4_ * 0.016666668)),
 main+0x2203cac	1/60	load	UNSURE	actor/mundo	*pfVar3*1/60 | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duracion en frames 
-main+0x2204eec	1/120	load	UNSURE	física	(vector.. )*1/120*0.8 y ldr s0 guardado en [sp+0x14]; falta ver la unidad || dc/f_7002204c60.c:252: fVar18 = (fVar17 * fVar22 + fVar18 * fVar24 + fVar12 * fVar2
+main+0x2203e88	1/120	load	STEP	física	[ang-vel/2] (vel angular local)*1/120*0.8 -> cuaternion por paso (1/120 = dt/2); mismo uso que 2204eec (UNSURE en el tsv) || dc/f_7002203e10.c:106
+main+0x2204ec0	1/60	load	STEP	física	[vel*dt] min(dist, v*k*1/60): paso maximo de aproximacion; +0x144*1/60 || dc/f_7002204c60.c:177
+main+0x2204eec	1/120	load	STEP	física	[vel*dt] vec*1/120*0.8, la misma expresión que 0x2203e88
 main+0x2207340	30	fmov	UNSURE	?	fVar28 <= 30.0 ; 30.0/fVar28 || dc/f_7002207290.c:101: if (fVar28 <= 30.0) {
 main+0x2208cdc	1/60	load	UNSURE	actor/mundo	vcall +0x28(*pfVar1*1/60) | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duraci
 main+0x2209190	1/60	load	UNSURE	actor/mundo	*pfVar10*1/60 | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duracion en frames
 main+0x220a50c	60	movz	UNSURE	?	f(*pfVar3/60.0,..) || dc/f_700220a480.c:95: f_70020e8ba0(*pfVar3 / 60.0,&pppuStack_f0,&pppuStack_208);
 main+0x220aff4	60	movz	UNSURE	?	fVar14*60.0 || dc/f_700220ac40.c:161: fVar14 = fVar14 * 60.0;
 main+0x220b068	60	movz	UNSURE	?	fVar14*60.0 || dc/f_700220ac40.c:161: fVar14 = fVar14 * 60.0;
+main+0x220b2f0	1/60	load	STEP	actor/mundo	[count-sec] (float)contador*0.016666668 = segundos transcurridos || dc/f_700220b280.c:43
 main+0x220b3d4	60	movz	UNSURE	?	fVar12*0.5*60.0 || dc/f_700220b280.c:72: fVar11 = fVar12 * 0.5 * 60.0;
 main+0x220b848	60	movz	UNSURE	?	fVar7*60.0 || dc/f_700220b570.c:120: fVar7 = fVar7 * 60.0;
 main+0x220ca40	1/60	load	STEP	actor/mundo	+0x214*1/60 || dc/f_700220c9b0.c:35: fVar6 = *(float *)((long)param_1 + 0x214) * 0.016666668;
 main+0x220cb34	1/60	load	STEP	actor/mundo	x*1/60 || dc/f_700220c9b0.c:35: fVar6 = *(float *)((long)param_1 + 0x214) * 0.016666668;
+main+0x220eddc	1/60	load	STEP	física	[vel*dt] velocidad (f_22b4fa0)*1/60 -> f_2d7f90 (velocidad por paso) || dc/f_700220ecd0.c:38
 main+0x2210158	30	movz	UNSURE	?	movz 30.0 en w9 sin pseudo-C
+main+0x22112b4	1/60	load	STEP	física	[vel*dt] *pfVar(velocidad)*1/60*1.05 * direccion + pos (desplazamiento por paso) || dc/f_7002210f60.c:140
+main+0x22115bc	1/60	load	STEP	física	[vel*dt] *pfVar(velocidad)*1/60 * direccion + pos (desplazamiento por paso) || dc/f_70022114a0.c:53
 main+0x22128b0	1/60	load	UNSURE	actor/mundo	*pfVar2*1/60 | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duracion en frames 
 main+0x2213dc0	1/60	load	UNSURE	actor/mundo	vcall +0x28(*pfVar8*1/60) | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duraci
 main+0x22142f8	1/60	load	STEP	actor/mundo	fVar22/(fVar21*1/60) y vcall dt || dc/f_7002214190.c:113: fVar22 = fVar22 / (fVar21 * 0.016666668);
+main+0x2214548	1/60	load	STEP	física	[count-sec] dist/(v*1/60) = pasos y avance v*1/60*n; *pfVar es velocidad (se multiplica por 1/60 para dar distancia) || dc/f_7002214480.c:43
 main+0x22149a8	1/60	load	STEP	actor/mundo	fVar19/(fVar18*1/60) y vcall dt || dc/f_70022148f0.c:95: fVar19 = fVar19 / (fVar18 * 0.016666668);
 main+0x2217abc	60	movz	STEP	física	fVar4*60.0 <= 10.0 (velocidad por paso a por segundo) || dc/f_7002217a50.c:37: if (fVar4 * 60.0 <= 10.0) {
 main+0x2217ba4	60	movz	STEP	física	fVar4*60.0 <= 10.0 tras bl 7eeaa0 (norma de vector): velocidad por paso a por segundo || dc/f_7002217a50.c:37: if (fVar4 * 60.0 <= 10.0) {
@@ -745,6 +790,8 @@ main+0x222fbc0	1/60	load	STEP	actor/mundo	fStack_c0 = fVar16*1/60 || dc/f_700222
 main+0x222fff0	1/60	load	STEP	actor/mundo	vcall(fVar9*1/60*escala) || dc/f_700222ff80.c:98: (**(code **)(*(long *)*plVar1 + 0x28))(fVar9 * 0.016666668 * *(float *)(plVar1 + 9));
 main+0x2230490	1/60	load	STEP	actor/mundo	fVar17*1/60*escala || dc/f_7002230430.c:54: fVar19 = fVar17 * 0.016666668 * *(float *)(plVar1 + 9);
 main+0x2230db0	1/60	load	STEP	actor/mundo	fVar19*1/60*escala || dc/f_7002230d60.c:48: fVar19 = fVar19 * 0.016666668 * *(float *)(plVar1 + 9);
+main+0x22313ac	1/60	load	STEP	física	[vel*dt] velocidad (f_22b4fa0)*1/60 -> f_2d7f90 || dc/f_7002231310.c:38
+main+0x2231448	1/60	load	STEP	física	[vel*dt] velocidad (f_22b4fa0)*1/60 -> f_2d7f90 || dc/f_7002231310.c:38
 main+0x223dc84	60	movz	UNSURE	?	*pfVar5/60.0 (param) || dc/f_700223db90.c:65: fStack_8c = *pfVar5 / 60.0;
 main+0x223de78	60	movz	UNSURE	?	*pfVar5/60.0 (param) || dc/f_700223db90.c:65: fStack_8c = *pfVar5 / 60.0;
 main+0x223ed54	60	movz	UNSURE	?	+0x5e0*60.0 || dc/f_700223ec00.c:141: uStack_e0 = CONCAT44(*(float *)(param_1 + 0x5e0) * 60.0,(undefined4)uStack_e0);
@@ -765,12 +812,15 @@ main+0x224ae30	1/60	movz+movk	UNSURE	?	movk w21 sin pseudo-C visible
 main+0x224c3b0	1/60	load	STEP	física	v*1/60*fVar5 + pos || dc/f_700224c350.c:28: fVar8 = *(float *)(lVar3 + 0x90) + fVar6 * 0.016666668 * fVar5;
 main+0x224c4fc	60	movz	UNSURE	?	(int)(fVar5/(fVar6/60.0)) || dc/f_700224c350.c:61: *(int *)(param_1 + 0x48c) = (int)(fVar5 / (fVar6 / 60.0));
 main+0x224e758	60	movz	UNSURE	?	*pfVar7/60.0 (param) || dc/f_700224e580.c:96: fStack_2c = *pfVar7 / 60.0;
+main+0x2251280	1/60	load	STEP	física	[count-sec] (int)(dist/(v*1/60)) = pasos hasta destino || dc/f_70022510e0.c:85
 main+0x2253648	1/60	load	UNSURE	actor/mundo	vcall +0x28(*pfVar7*1/60) | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duraci
 main+0x22536e0	1/60	load	STEP	actor/mundo	vcall +0x28(..*1/60*f) || dc/f_7002253610.c:27: (**(code **)(**(long **)(param_1 + 0x2d8) + 0x28))(*pfVar7 * 0.016666668);
 main+0x22537d0	1/60	load	STEP	actor/mundo	vcall +0x28(..*1/60) || dc/f_7002253610.c:27: (**(code **)(**(long **)(param_1 + 0x2d8) + 0x28))(*pfVar7 * 0.016666668);
 main+0x2253924	1/60	load	UNSURE	actor/mundo	vcall +0x28(*pfVar1*1/60) | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duraci
 main+0x22548a4	1/60	load	STEP	actor/mundo	x/(f*1/60) || dc/f_7002253e20.c:317: fVar36 = *(float *)(lVar33 + 0x10) / (fVar35 * 0.016666668);
+main+0x2254d80	1/60	load	STEP	física	[vel*dt] velocidad media (f_22b4fa0)*1/60 -> f_2d7f90 || dc/f_7002254b40.c:101
 main+0x22556f4	60	movz	UNSURE	?	movz tras memcpy, sin pseudo-C util
+main+0x22558f4	1/60	load	STEP	física	[count-sec] round(dist/(v*1/60)) = pasos || dc/f_7002255830.c:88
 main+0x22567ec	1/60	load	UNSURE	actor/mundo	*pfVar3*1/60 | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duracion en frames 
 main+0x225cbcc	60	movz	UNSURE	?	(int)((f/ *pfVar7)*60.0) (param) || dc/f_700225c8f0.c:202: *(int *)(param_1 + 0x21c) = (int)((fVar32 / *pfVar7) * 60.0);
 main+0x225dde0	1/60	load	UNSURE	actor/mundo	*pfVar11*1/60 | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duracion en frames
@@ -778,6 +828,7 @@ main+0x225ef50	1/60	load	STEP	actor/mundo	fVar19*1/60*fVar23 (acumula) || dc/f_7
 main+0x225f040	1/60	load	STEP	actor/mundo	fVar19*1/60 (mismo) || dc/f_700225ecf0.c:136: fVar20 = fVar19 * 0.016666668 * fVar23 * (float)iVar3;
 main+0x225f254	1/60	load	STEP	actor/mundo	fVar19*1/60 (mismo) || dc/f_700225ecf0.c:136: fVar20 = fVar19 * 0.016666668 * fVar23 * (float)iVar3;
 main+0x225f56c	1/60	load	UNSURE	actor/mundo	x/(*pfVar3*1/60) | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duracion en fra
+main+0x22652f0	-1/60	load	STEP	física	[count-sec] |v*-1/60| como divisor: dist/(v/60) = nº de pasos (fmodf, (int)) || dc/f_7002265280.c:39
 main+0x2267f58	60	movz	UNSURE	física	f*(+0x30)*60+f*(+0x2c)*60+f*(+0x34)*60 (proyeccion*60); familia de 7 funciones || dc/f_7002267ea0.c:48: fVar7 = fVar5 * *(float *)(lVar3 + 0x30) * 60.0 + fVar6 
 main+0x2268950	60	movz	UNSURE	física	idem familia proyeccion*60 || dc/f_70022688b0.c:58: fVar10 = fVar8 * *(float *)(lVar7 + 0x30) * 60.0 + fVar9 * *(float *)(lVar7 + 0x2c) * 60.0 +
 main+0x2268ad8	60	movz	UNSURE	física	idem familia proyeccion*60 || dc/f_7002268a40.c:58: fVar10 = fVar8 * *(float *)(lVar7 + 0x30) * 60.0 + fVar9 * *(float *)(lVar7 + 0x2c) * 60.0 +
@@ -785,23 +836,28 @@ main+0x22698ec	60	movz	UNSURE	física	idem familia proyeccion*60 || dc/f_7002269
 main+0x226a204	60	movz	UNSURE	?	*pfVar4*60.0 (param) || dc/f_700226a1d0.c:19: fVar6 = *pfVar4 * 60.0;
 main+0x226ec00	60	movz	UNSURE	?	movz tras bl 2271b50, sin pseudo-C util
 main+0x22722e8	1/60	load	UNSURE	actor/mundo	vcall +0x28(*pfVar9*1/60) | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duraci
+main+0x22743d4	-1/60	load	STEP	física	[vel*dt] (+0x144)*-1/60, +0x14c*1/60 por paso; par del *60.0 de 22743d8 || dc/f_7002274300.c:37
 main+0x22743d8	60	movz	STEP	física	(pos - (prev + v*-1/60))*60.0 : 60 = 1/dt, par del 1/60 de la misma funcion || dc/f_7002274300.c:37: return (fVar4 - (fVar1 + *(float *)(param_2 + 0x144) * -0.0
 main+0x227921c	1/60	load	UNSURE	actor/mundo	vcall +0x28(*pfVar13*1/60) | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es durac
 main+0x22792c4	60	movz	UNSURE	?	movz tras bl 2278c80, sin pseudo-C util
 main+0x227cd5c	1/60	load	UNSURE	actor/mundo	vcall +0x28(*pfVar4*1/60) | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duraci
 main+0x227ce54	1/60	load	UNSURE	actor/mundo	*pfVar4*1/60 y deg->rad*1/60 | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es dur
-main+0x227d22c	1/60	load	UNSURE	física	*pfVar4*0.017453292*1/60 (vel angular por paso) | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segu
+main+0x227d22c	1/60	load	STEP	física	[rate] grados por segundo*0.017453292*1/60, como 0x227d384 y 0x22ed054
 main+0x227d384	1/60	load	STEP	física	deg->rad*1/60 || dc/f_700227d040.c:108: fVar15 = *pfVar4 * 0.017453292 * 0.016666668;
 main+0x227d3a8	1/60	load	STEP	física	deg->rad*1/60 || dc/f_700227d040.c:108: fVar15 = *pfVar4 * 0.017453292 * 0.016666668;
 main+0x227d494	1/60	load	STEP	física	deg->rad*1/60 || dc/f_700227d040.c:108: fVar15 = *pfVar4 * 0.017453292 * 0.016666668;
 main+0x227d5bc	1/60	load	STEP	física	(f*1/60)/(2f)*.. || dc/f_700227d040.c:108: fVar15 = *pfVar4 * 0.017453292 * 0.016666668;
+main+0x227d710	1/60	load	STEP	física	[vel*dt] v*dir*1/60 + pos (avance por paso); misma funcion que 227d384 || dc/f_700227d040.c:158
 main+0x227dbec	1/60	load	UNSURE	actor/mundo	*pfVar4*±1/60 comparado | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duracion
+main+0x227dd00	-1/60	load	STEP	física	[cmp-step] distancia restante <= v*1/60 (v por segundo; un paso de avance), misma familia que 2214480 || dc/f_700227d8e0.c:128
 main+0x227e604	1/60	load	UNSURE	física	*pfVar1*0.017453292*1/60 | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duracio
 main+0x2282b10	30	fmov	UNSURE	?	fmov 30.0 sin pseudo-C
+main+0x2282d0c	1/60	load	STEP	actor/mundo	[count-sec] (float)(+0x638)*0.016666668 = segundos, pos + vel*t || dc/f_7002282bc0.c:114
 main+0x228514c	30	fmov	UNSURE	?	fVar53 <= 30.0 || dc/f_7002284490.c:682: if (fVar53 <= 30.0) {
 main+0x228cd64	60	movz	UNSURE	?	movz entre stores, sin pseudo-C util
 main+0x2290670	60	movz	UNSURE	?	fVar3*60.0*0.1 ; *0.02 || dc/f_7002290620.c:27: fVar4 = fVar3 * 60.0 * 0.1;
 main+0x229082c	1/60	load	UNSURE	actor/mundo	fStack_48 = *pfVar5*1/60 | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duracio
+main+0x22a9340	1/60	load	STEP	física	[vel*dt] *pfVar(velocidad)*1/60 = distancia por paso con la que avanza el camino (vfunc +0x28) || dc/f_70022a92c0.c:53
 main+0x22a93e8	60	movz	UNSURE	?	fVar8*fStack*60.0 || dc/f_70022a92c0.c:69: fVar10 = fVar8 * fStack_84 * 60.0;
 main+0x22a94ec	60	movz	UNSURE	?	idem || dc/f_70022a92c0.c:69: fVar10 = fVar8 * fStack_84 * 60.0;
 main+0x22aee0c	1/60	load	UNSURE	actor/mundo	fStack_38 = *pfVar2*1/60 | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duracio
@@ -820,16 +876,19 @@ main+0x22bffb4	30	fmov	UNSURE	UI	(float)*(int*)(l+0xc)/30.0 contador/30 || dc/f_
 main+0x22c9f00	1/60	load	STEP	actor/mundo	+0x6f8 += fVar26*1/60 (acumulador de tiempo) || dc/f_70022c9ea0.c:143: fVar26 = fVar26 * 0.016666668;
 main+0x22cad30	1/60	load	STEP	actor/mundo	fVar9*1/60 + +0x78 || dc/f_70022cace0.c:73: fVar10 = fVar9 * 0.016666668 + *(float *)(lVar5 + 0x78);
 main+0x22cddf4	60	movz	UNSURE	?	(*pfVar1*+0x360*60.0 - +0x220)*0.08 (param) || dc/f_70022cdd10.c:49: (*pfVar1 * *(float *)(lVar2 + 0x360) * 60.0 - *(float *)(param_1 + 0x220)) * 0.08;
+main+0x22cef50	1/60	load	STEP	física	[vel*dt] pos += k*v*1/60 || dc/f_70022cea70.c:219
 main+0x22cf32c	30	fmov	UNSURE	?	vcall +0x28(30.0) (x16/17 usado)
 main+0x22d17c0	30	fmov	KEEP	?	fStack_94 = fStack_88 + 30.0 || dc/f_70022d1520.c:152: fStack_94 = fStack_88 + 30.0;
 main+0x22d9a90	1/60	movz+movk	UNSURE	?	movk w8 -> [sp], estructura de argumentos
 main+0x22dbc48	60	movz	UNSURE	?	(f/ *pfVar3)*60.0 (param) || dc/f_70022dbbf0.c:21: fVar6 = (fVar6 / *pfVar3) * 60.0;
 main+0x22dbf90	30	fmov	UNSURE	?	fVar2*30.0 || dc/f_70022dbed0.c:40: fVar2 = fVar2 * 30.0;
 main+0x22dcea8	60	movz	UNSURE	?	*pfVar4/60.0 (param) || dc/f_70022dcd20.c:36: fVar8 = *pfVar4 / 60.0 + fVar7 * (0.0 - *pfVar4 / 60.0);
+main+0x22dd51c	1/60	load	STEP	física	[vel*dt] pos += k*v*1/60 || dc/f_70022dd3c0.c:87
 main+0x22dd9dc	60	movz	UNSURE	?	(*pfVar7*0.017453292)/60.0 (param) || dc/f_70022dd7b0.c:104: *(float *)(param_1 + 0x3cc) = *(float *)(param_1 + 0x3cc) + (*pfVar7 * 0.017453292) / 60.0;
 main+0x22de5c0	60	movz	UNSURE	?	6.2831855/(f13/60.0) periodo || dc/f_70022de3c0.c:170: fVar14 = 6.2831855 / (fVar13 / 60.0);
 main+0x22de6a4	60	movz	UNSURE	?	idem || dc/f_70022de3c0.c:170: fVar14 = 6.2831855 / (fVar13 / 60.0);
 main+0x22de768	30	fmov	KEEP	?	CONCAT44(+0x3c0 + 30.0, +0x3bc + 0.0) desplazamiento || dc/f_70022de3c0.c:251: uStack_1e0 = CONCAT44(*(float *)(param_1 + 0x3c0) + 30.0,*(float *)(param_1 + 0x3
+main+0x22e079c	1/60	load	STEP	actor/mundo	[count-sec] (k*(int)contador*1/60)/duracion acotado a 0..1 || dc/f_70022e0690.c:36
 main+0x22e0c78	1/60	load	UNSURE	actor/mundo	*pfVar8/(+0x250*1/60) | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duracion e
 main+0x22e1d48	60	movz	UNSURE	?	*pfVar3/60.0 (param) || dc/f_70022e1c50.c:126: fStack_80 = *pfVar3 / 60.0;
 main+0x22e258c	60	movz	UNSURE	?	*pfVar3/60.0 (param) || dc/f_70022e1c50.c:126: fStack_80 = *pfVar3 / 60.0;
@@ -846,8 +905,10 @@ main+0x22ea8a0	30	fmov	KEEP	?	CONCAT44(+0x2c0 + 30.0, ..) desplazamiento || dc/f
 main+0x22ebb80	60	movz	STEP	física	sqrt(vx^2+vy^2+vz^2)*60.0 (norma de vector por paso a por segundo) || dc/f_70022eba10.c:69: SQRT(fStack_38 * fStack_38 + fStack_3c * fStack_3c + fStack_34 * fSt
 main+0x22ec5b0	1/60	load	STEP	actor/mundo	fVar31/(fVar27*1/60) || dc/f_70022ec2e0.c:198: fVar31 = fVar31 / (fVar27 * 0.016666668);
 main+0x22ecc14	1/60	load	STEP	física	fVar23/(fVar21*0.017453292*1/60) || dc/f_70022ecae0.c:111: fVar23 = fVar23 / (fVar21 * 0.017453292 * 0.016666668);
-main+0x22ed278	1/60	load	UNSURE	física	*pfVar3*1/60*0.017453292 ; v*1/60 + pos | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEE
+main+0x22ed054	1/60	load	STEP	física	[ang-vel*dt] *pfVar(grados/s)*1/60*0.017453292: grados por segundo a rad por paso (los otros 1/60 de la funcion, 22ed278, estan UNSURE) || dc/f_70022ecd80.c:139
+main+0x22ed278	1/60	load	STEP	física	[rate] grados por segundo*0.017453292*1/60, como 0x227d384 y 0x22ed054
 main+0x22ed604	1/60	load	STEP	actor/mundo	fVar25/(fVar23*1/60) || dc/f_70022ed3d0.c:187: fVar25 = fVar25 / (fVar23 * 0.016666668);
+main+0x22edb98	1/60	load	STEP	física	[vel*dt] *pfVar*1/60 como componente de velocidad por paso en el vector (0,v,0) a f_2223db0 || dc/f_70022edb30.c:20
 main+0x22f19ec	60	movz	UNSURE	?	(float)(n1-n2)/60.0 contadores de frames; falta saber si cuentan pasos || dc/f_70022f1960.c:32: fVar3 = (float)(iVar1 - iVar2) / 60.0;
 main+0x22f30f0	1/60	load	STEP	física	vel*1/60*5.0 + pos (prediccion) || dc/f_70022f30a0.c:31: (*(float *)(lVar2 + 0x9c) * 0.016666668 * 5.0 + *(float *)(lVar2 + 0x90)) -
 main+0x22f3c48	30	fmov	UNSURE	UI	(float)iVar1/30.0 contador/30 || dc/f_70022f3bd0.c:57: fVar6 = (float)iVar1 / 30.0;
@@ -873,12 +934,15 @@ main+0x2308eb0	1/60	load	STEP	efectos	[count-sec] t=(float)contador*0.016666668;
 main+0x230ac40	30	fmov	UNSURE	?	[P-int/30] (float)iVar8/30.0 a +0x150
 main+0x230b9ec	60	movz	UNSURE	?	[P-fld/60] (+0x248)/60.0 a f_214ba00
 main+0x230c4c0	30	fmov	UNSURE	?	[P-int/30] (float)iVar1/30.0
+main+0x230c798	1/60	load	STEP	física	[vel*dt] vector +0x140*1/60, (+0x144-8)*1/60 por paso || dc/f_700230c720.c:27
 main+0x2311964	30	fmov	UNSURE	?	[P-int/30] cosf(((float)n/30.0)*2pi): periodo de 30 (pasos o frames de anim a 30 fps)
 main+0x231a05c	30	fmov	UNSURE	?	[P-int/30] (float)(+0x5c)/30.0
 main+0x231c9b8	1/60	load	STEP	anim	[dt] vfunc+0x28(x*y*0.016666668)
+main+0x231cca8	1/60	load	STEP	física	[vel*dt] (vel . dir)*1/60/escala: componente de velocidad por paso || dc/f_700231cb10.c:140
 main+0x231e870	60	movz	UNSURE	?	[P-vec60] (...)*60.0 -> f_1f897f0
 main+0x231f944	1/60	load	KEEP	motor	[os-wait] f_b02e0((long)((float)n*0.016666668))
 main+0x231fbbc	30	fmov	UNSURE	?	[P-cmp] fStack_24 <= 30.0
+main+0x2327d30	1/60	load	STEP	física	[vel*dt] pos += dt*v (+0x300)*1/60 || dc/f_7002327ab0.c:77
 main+0x2329470	1/60	load	STEP	anim	[count-sec] *pf*0.016666668*(float)n con n contador (n%180)
 main+0x232e948	60	movz	UNSURE	?	[P-arg] *pf*60.0 a f_23abcb0
 main+0x232efc0	60	movz	UNSURE	anim	[P-cluster580] tabla[(+0x580)+idx*4]*60.0 (mismo patron que 6ead30/badde0, pero sin su 1/60 al lado)
@@ -928,6 +992,7 @@ main+0x23a8ec0	1/120	load	UNSURE	?	[vec/120] vec(f_89f7c0)*0.008333334; igual qu
 main+0x23b0c38	60	movz	UNSURE	?	[P-cmp] 60.0 <= fVar7
 main+0x23b0c40	30	fmov	UNSURE	?	[P-cmp] 30.0 <= fVar7
 main+0x23b518c	60	movz	UNSURE	física	[P-delta60] (+0xca8-+0xc9c)*60.0 (diferencia*60)
+main+0x23b5c64	1/60	load	STEP	física	[vel*dt] vector de velocidad*1/60 guardado por paso en +0x4c..0x54 || dc/f_70023b5ae0.c:216
 main+0x23c78dc	30	fmov	UNSURE	?	[P-arg] f_757020(30.0,...)
 main+0x23c9314	30	fmov	UNSURE	?	[P-select] ((x-20)/30)*60.0
 main+0x23c9318	60	movz	UNSURE	?	[P-select] fVar4=60.0 y ((x-20)/30)*60.0
