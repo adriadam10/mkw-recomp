@@ -19,7 +19,9 @@ value, note):
   tick              add|sub wD, wN, #1 of a frame timer: adds LogicData.frames60 instead (0 or 1 per image at N, so
                     it counts the console's 60 Hz frames): adrp xS, @page; ldr wS, [xS, #20]; add|sub wD, wN, wS,
                     S as for fmov, or D itself when D is not N, else x16 pushed and popped around the three;
-                    csinc wD, wN, wM, cond (a conditional +1): add wS, wM, frames60; csel wD, wN, wS, cond
+                    csinc wD, wN, wM, cond (a conditional +1): add wS, wM, frames60; csel wD, wN, wS, cond;
+                    subs (a countdown on its flags): clz wT, wN; orr wS, wT, wS, lsl #5; lsr wS, wS, #5;
+                    subs wD, wN, wS: it subtracts frames60 | (wN == 0), so a counter at 0 still goes to -1
   lerp|decay|scale  the constant k of x += (t - x) * k, f of v *= f, or an amount per step: loads a slot of the
                     patch page (recomp/patches.py slot line, from 0x40, one per rule and value) that the runtime
                     derives when N changes; the constant's site in the forms above
@@ -238,9 +240,27 @@ def tick_line(m: Main, row: dict) -> tuple[str | None, str]:
     spill = s is None  # no register free: x16 (or x17 when it is wN) saved on the stack around the add
     if spill:
         s = 17 if rn == 16 else 16
-    # add|sub wD, wN, wS, and the flags when the original sets them (subs before a b.cond)
-    op = (0x4B000000 if w & 0x40000000 else 0x0B000000) | (w & 0x20000000) | s << 16 | rn << 5 | rd
+    op = (0x4B000000 if w & 0x40000000 else 0x0B000000) | s << 16 | rn << 5 | rd  # add|sub wD, wN, wS
     repl = [f"@page:x{s}", f"{ldr_imm(False, s, s, FRAMES60):08x}", f"{op:08x}"]
+    if (w & 0x60000000) == 0x60000000:  # subs: a countdown whose flags decide what the step does
+        # subs wD, wN, X with X = frames60 | (wN == 0) = ((frames60 << 5) | clz(wN)) >> 5, no flags before the
+        # subs (the generator lifts one flag word per alternative, of the same kind): a frame subtracts 1 as the
+        # console; an image without one subtracts 0 from a running counter (no change, not zero) and still 1 from
+        # a counter at 0, which goes to -1 as the original's 0 - 1 did, so reaching 0 never fires twice
+        t = rd if rd not in (rn, s) else dead_reg(m, off, keep=(rn, s))
+        push = t is None
+        if push:
+            t = next(r for r in (17, 16, 15) if r not in (rn, s))
+        clz = 0x5AC01000 | rn << 5 | t  # clz wT, wN
+        orr = 0x2A001400 | s << 16 | t << 5 | s  # orr wS, wT, wS, lsl #5
+        lsr = 0x53057C00 | s << 5 | s  # lsr wS, wS, #5
+        subs = 0x6B000000 | s << 16 | rn << 5 | rd  # subs wD, wN, wS
+        body = [f"{clz:08x}", f"{orr:08x}", f"{lsr:08x}", f"{subs:08x}"]
+        repl = [f"@page:x{s}", f"{ldr_imm(False, s, s, FRAMES60):08x}", *body]
+        if push:  # str xT, [sp, #-16]! ... ldr xT, [sp], #16 (a load: the flags of the subs stay)
+            repl = [f"{0xF81F0FE0 | t:08x}", *repl, f"{0xF84107E0 | t:08x}"]
+    elif w & 0x20000000:  # adds: the same flags kind as the original
+        repl[-1] = f"{op | 0x20000000:08x}"
     if spill:  # str xS, [sp, #-16]! ... ldr xS, [sp], #16
         repl = [f"{0xF81F0FE0 | s:08x}", *repl, f"{0xF84107E0 | s:08x}"]
     return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # tick: {row['note'][:70]}", ""

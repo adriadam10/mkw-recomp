@@ -8,6 +8,8 @@
   in the straight line that follows, or reaching a bl unread), and is skipped when there is none;
 - the field follows the constant (1/60 at 0, 60 at 4, 1/30 at 8, 30 at 12, 1/120 at 16, 59.99999 at 28, -1/60 at 32);
 - a frame timer's add|sub w, w, #1 adds LogicData.frames60 (20) through a free scratch register instead: x16, x17,
+  a countdown that sets the flags (subs) gets them from cmp + ccmp, so that an image without a 60 Hz frame takes
+  the path of a step that did not count (still running, or negative before a b.lt over the store);
   a register dead after it, or its own destination when that is not its source (a branch ends the search), else
   x16 saved on the stack around the add; a csinc (cond ? wN : wM + 1) adds the frames to wM and selects;
 - the per-step constants (lerp, decay, scale) load a patch page slot from 0x40, one per rule and value.
@@ -173,10 +175,22 @@ def test_frame_timer_in_a_function_using_x16_and_x17() -> None:
     assert got.startswith("site logichz main 700 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0 ")
 
 
-def test_a_countdown_that_sets_the_flags_keeps_them() -> None:
-    m = Model({0x700: 0x71000508}, [], set())  # subs w8, w8, #1
+def test_a_countdown_that_sets_the_flags_takes_the_idle_path_on_an_image_without_a_frame() -> None:
+    # subs w8, w8, #1; mov w17, #5 (x17 dead): clz w17, w8; orr w16, w17, w16, lsl #5; lsr w16, w16, #5;
+    # subs w8, w8, w16 subtracts frames60 | (w8 == 0), one flag word of the same kind as the original
+    m = Model({0x700: 0x71000508, 0x704: 0x528000B1}, [], set())
     got, _ = logic_steps.tick_line(m, {"site": "main+0x700", "note": "timer"})
-    assert got.startswith("site logichz main 700 71000508 @page:x16 b9401610 6b100108 ")  # subs w8, w8, w16
+    assert got.startswith("site logichz main 700 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 ")
+    # subs w9, w8, #1: its own destination holds clz(w8)
+    m = Model({0x700: 0x71000509}, [], set())
+    got, _ = logic_steps.tick_line(m, {"site": "main+0x700", "note": "timer"})
+    assert " 5ac01109 2a101530 53057e10 6b100109 " in got
+
+
+@pytest.mark.parametrize(("frames", "count", "result"), [(1, 5, 4), (1, 0, -1), (0, 5, 5), (0, 0, -1), (0, -3, -3)])
+def test_the_countdown_subtracts_one_only_on_a_frame_or_at_zero(frames: int, count: int, result: int) -> None:
+    clz = 32 if count == 0 else 32 - (count & 0xFFFFFFFF).bit_length()
+    assert count - (((frames << 5) | clz) >> 5) == result
 
 
 def test_a_conditional_increment_adds_the_frames_then_selects() -> None:
