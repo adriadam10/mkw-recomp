@@ -213,6 +213,13 @@ def test_a_replacement_keeps_to_one_flag_word_of_the_original_kind() -> None:
     assert "writes flags" in logic_steps.flags_fit(m, "site logichz main 700 11000508 @page:x16 b9401610 2b100108")
 
 
+def test_a_skip_row_makes_no_line() -> None:
+    m = Model({0x700: 0x11000508}, [], set())
+    lines, made = logic_steps.frames_lines(m, [{"site": "main+0x700", "form": "skip", "kind": "-", "value": "-",
+                                               "note": "a register with two roles"}])
+    assert lines == [] and made == []
+
+
 def test_a_counter_by_two_is_not_a_tick() -> None:
     m = Model({0x700: 0x11000908}, [], set())  # add w8, w8, #2
     got, why = logic_steps.tick_line(m, {"site": "main+0x700", "note": "x"})

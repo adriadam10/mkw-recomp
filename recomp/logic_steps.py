@@ -22,6 +22,7 @@ value, note):
                     csinc wD, wN, wM, cond (a conditional +1): add wS, wM, frames60; csel wD, wN, wS, cond;
                     subs (a countdown on its flags): clz wT, wN; orr wS, wT, wS, lsl #5; lsr wS, wS, #5;
                     subs wD, wN, wS: it subtracts frames60 | (wN == 0), so a counter at 0 still goes to -1
+  skip              read and left out on purpose (a register with two roles, an order the rules do not cover)
   lerp|decay|scale  the constant k of x += (t - x) * k, f of v *= f, or an amount per step: loads a slot of the
                     patch page (recomp/patches.py slot line, from 0x40, one per rule and value) that the runtime
                     derives when N changes; the constant's site in the forms above
@@ -271,6 +272,8 @@ def frames_lines(m: Main, frames: list[dict]) -> tuple[list[str], list[tuple[str
     slots: dict[tuple[str, int], int] = {}
     made = []
     for row in frames:
+        if row["form"] == "skip":  # read and left out on purpose; the note says why
+            continue
         if row["form"] == "tick":
             made.append(tick_line(m, row))
             continue

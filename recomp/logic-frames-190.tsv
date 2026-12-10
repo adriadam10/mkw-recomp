@@ -403,3 +403,27 @@ main+0x20f0e8	tick	add	1	EXTRA: 0x1b0 set to (int)(k*22+10) at f_700020ab90.c:11
 main+0x249848	tick	add	1	EXTRA: 0x6c4 countdown, `subs w8,w8,#1` guarded >0 (f_70002497f0.c:114-116); consumer not in this function. test: order; repeats: n/a. DOUBTFUL
 main+0x24983c	tick	add	1	EXTRA: 0x6c0 camera ramp delay: `subs w8,w8,#1` (f_70002497f0.c:111-112), reloaded from [obj+0xac] at :243/main+0x24b1d0, tested <1 (:237,401). test: order; repeats: n/a
 main+0x249e94	tick	add	1	0x6b8 steps with no recorded sample (f_70002497f0.c:1927, reset :1930/2070), compared `*piVar11 < x` with a limit from camera data via f_700024cf40 (~:1930). test: order; repeats: n/a. DOUBTFUL (threshold from data)
+main+0x34cdd8	tick	add	1	state 0xe wait counter (+0x28, f_700034cc60.c:454, init 0 at :87/:299) compared >0x96 at 0x34cfc8 / <0x97 at :518 (150 steps); test: order; repeats: no (state moves to 0xf)
+main+0x34d130	tick	add	1	state 0xc countdown (+0x28, init 5 at f_700034cc60.c:250, -1 at :305) `subs; cmp w8,#0; b.gt`; test: order; repeats: yes (keeps passing while f_43fb10 not ready)
+main+0x356660	tick	add	1	step counter +0x394 compared (b.le at 0x3566b4) with an int from param table f_1fa64a0(obj+0x150); > fires vcall [vt+0x320] and resets to 0 (0x3566c8); test: order; repeats: no
+main+0x35f02c	tick	add	1	steps-in-state counter [slot+4]: +1 if state unchanged else 0 (0x35f028-0x35f038); compared >0x78 (0x35efd8,0x35f008,0x35f04c), >=0x19 (0x35eef4), >=0x1e (0x35f730); test: order; repeats: no (state change resets to 0)
+main+0x368940	tick	add	1	step counter +0x2d34 (+1 only if >=0, -1=off) compared >=0xb5 (cmp #0xb5,b.lo at 0x36a110 in f_369690) then reset 0 at 0x36a138; test: order; repeats: no
+main+0x369780	tick	add	1	step counter +0x2cf0 (+1 only if >=0) -> w4 compared >0x1a4 (cset hi at 0x369b38); reset 0 at 0x369f20; test: order; repeats: no (reset)
+main+0x371944	tick	add	1	frame counter +0x8c0 of a kart timeline (+1 when 0x814==1,+0x30==2,...; reset 0 at 0x3718f8/0x36fe50), used as (c-start)/(end-start) with bounds read from data via obj+0x150 (0x3701c4-0x370204); test: order; repeats: n/a (clamped fraction)
+main+0x39f6c8	tick	add	1	countdown +0x344: -1 per step if !=0 (0x39f6c0-0x39f6cc); 0 fires (cbz -> 0x39fe24) which stores -1 (idle); reloaded at 0x39fcb0/0x3a0080 etc.; test: eq; repeats: no (set to -1)
+main+0x3a1b00	tick	add	1	per-slot timeout +0x34: set 0x1388 (0x3a1bc8), +1 per step, flag +0x39: fires at old>=0x13c4 (60 steps later, 0x3a1b18 b.lt) then flag cleared and -1; flag +0x38 path fires at >=0x3b (0x3a1bac); test: order; repeats: no. Could be an OS/online service timeout: check before use
+main+0x3a3904	tick	add	1	steps-in-state counter +0x1ec (state +0x1e8): reset 0 at 0x3a3e9c/0x3a481c, +1 at 0x3a3904, compared <0x709 (1801 steps) at 0x3a41d0 else vcall 0x23b9850; test: order; repeats: yes (re-calls each step while >= unless state changes)
+main+0x34d05c	tick	add	1	EXTRA arm of case 7 countdown (+0x28, init 3 at f_700034cc60.c:187, `subs w8,w8,#1; b.gt` 0x34d058-0x34d064); test: order; repeats: no (state moves to 9)
+main+0x34d0d0	tick	add	1	EXTRA arm of case 9 countdown (+0x28, init 10 at 0x34d2ec, `subs; b.gt` 0x34d0cc-0x34d0d8, f_700034cc60.c:239-241); test: order; repeats: no (state moves to 0xc, +0x28=5)
+main+0x3a4fb4	tick	add	1	EXTRA: wait counter +0xec +1 per step until >= random +0xe8 (0x78+rand*0xb5>>32, 120..300; 0x3a4fa8 cmp, b.lt -> 0x3a5238); reset 0 at 0x3a536c; test: order; repeats: no
+main+0x3a513c	tick	add	1	EXTRA: animation frame +0x100 `add w8,w8,#1` (state 5): w8/30 drives interpolation when <=0x1e (0x3a5118-0x3a512c), ends at start+0x3c via b.eq (0x3a5138); test: eq; repeats: no (leaves to 0x3a5394)
+main+0x3689ac	skip	-	-	its register is also a threshold (f_7000368450.c:595)
+main+0x1cbbaf8	skip	-	-	its register weighs both k and 1-k (f_7001cbb280.c:433-435)
+main+0x2178fb4	skip	-	-	its 0.1 is a k and a +-0.1 threshold at once (c5 note)
+main+0x22f72bc	skip	-	-	a per-step acceleration on a per-step velocity: (60/N)^2, no rule yet (c9 note)
+main+0x22f7284	skip	-	-	a per-step acceleration on a per-step velocity: (60/N)^2, no rule yet (c9 note)
+main+0x22f7318	skip	-	-	a per-step acceleration on a per-step velocity: (60/N)^2, no rule yet (c9 note)
+main+0x22e7df4	skip	-	-	its fmov 0.5 is also a half angle for sinf/cosf (c8 note)
+main+0x2282444	skip	-	-	a PID gain whose dt is already patched; unclear (c8 note)
+main+0x22e9968	skip	-	-	v = (v - 0.5) * 0.95 with gravity: order unknown (c8 note)
+main+0x22e995c	skip	-	-	v = (v - 0.5) * 0.95 with gravity: order unknown (c8 note)

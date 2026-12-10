@@ -931,6 +931,20 @@ site logichz main 20f0e8 71000528 f81f0ff1 @page:x8 b9401508 5ac01131 2a081628 5
 site logichz main 249848 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: EXTRA: 0x6c4 countdown, `subs w8,w8,#1` guarded >0 (f_70002497f0.c:114
 site logichz main 24983c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: EXTRA: 0x6c0 camera ramp delay: `subs w8,w8,#1` (f_70002497f0.c:111-11
 site logichz main 249e94 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: 0x6b8 steps with no recorded sample (f_70002497f0.c:1927, reset :1930/
+site logichz main 34cdd8 11000508 @page:x16 b9401610 0b100108   # tick: state 0xe wait counter (+0x28, f_700034cc60.c:454, init 0 at :87/:299)
+site logichz main 34d130 51000509 @page:x16 b9401610 4b100109   # tick: state 0xc countdown (+0x28, init 5 at f_700034cc60.c:250, -1 at :305) 
+site logichz main 356660 11000514 @page:x16 b9401610 0b100114   # tick: step counter +0x394 compared (b.le at 0x3566b4) with an int from param
+site logichz main 35f02c 11000508 @page:x16 b9401610 0b100108   # tick: steps-in-state counter [slot+4]: +1 if state unchanged else 0 (0x35f02
+site logichz main 368940 11000508 @page:x16 b9401610 0b100108   # tick: step counter +0x2d34 (+1 only if >=0, -1=off) compared >=0xb5 (cmp #0x
+site logichz main 369780 11000484 @page:x16 b9401610 0b100084   # tick: step counter +0x2cf0 (+1 only if >=0) -> w4 compared >0x1a4 (cset hi a
+site logichz main 371944 11000508 @page:x17 b9401631 0b110108   # tick: frame counter +0x8c0 of a kart timeline (+1 when 0x814==1,+0x30==2,...
+site logichz main 39f6c8 51000508 @page:x17 b9401631 4b110108   # tick: countdown +0x344: -1 per step if !=0 (0x39f6c0-0x39f6cc); 0 fires (cbz
+site logichz main 3a1b00 1100050a @page:x16 b9401610 0b10010a   # tick: per-slot timeout +0x34: set 0x1388 (0x3a1bc8), +1 per step, flag +0x39
+site logichz main 3a3904 11000508 @page:x16 b9401610 0b100108   # tick: steps-in-state counter +0x1ec (state +0x1e8): reset 0 at 0x3a3e9c/0x3a
+site logichz main 34d05c 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: EXTRA arm of case 7 countdown (+0x28, init 3 at f_700034cc60.c:187, `s
+site logichz main 34d0d0 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: EXTRA arm of case 9 countdown (+0x28, init 10 at 0x34d2ec, `subs; b.gt
+site logichz main 3a4fb4 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA: wait counter +0xec +1 per step until >= random +0xe8 (0x78+rand
+site logichz main 3a513c 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA: animation frame +0x100 `add w8,w8,#1` (state 5): w8/30 drives i
 # end of logichz step constants
 
 # The pose bake budgets 48 KiB of workgroup memory (#1059, 1.8.0's sites 7c2a04, 162e7c, 162f20): the same three
