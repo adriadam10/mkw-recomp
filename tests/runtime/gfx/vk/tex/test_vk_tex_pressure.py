@@ -67,9 +67,19 @@ static void vk_headroom_drop(void) { printf("headroom drop\n"); }
 
 #include "pressure.inc"
 
-int main(int argc, char **argv) {   // null | DISCRETE HEAP0_MIB [HEAP2_MIB] [race]
+int main(int argc, char **argv) {   // null | packed BLOCKS_MIB ALLOCS_MIB BUDGET_MIB | DISCRETE HEAP0_MIB [HEAP2_MIB] [race]
     if (argv[1][0] == 'n') {
         printf("%d\n", tight_discrete(NULL));
+        return 0;
+    }
+    if (argv[1][0] == 'p') {
+        Heaps s = {
+            .blocks = strtoull(argv[2], NULL, 10) << 20,
+            .allocs = strtoull(argv[3], NULL, 10) << 20,
+            .budget = strtoull(argv[4], NULL, 10) << 20,
+        };
+        uint64_t low = s.budget / 100 * PRESSURE_LOW;
+        printf("%d\n", pressure_packed(s, low));
         return 0;
     }
     VkCtx c = {0};
@@ -99,11 +109,14 @@ int main(int argc, char **argv) {   // null | DISCRETE HEAP0_MIB [HEAP2_MIB] [ra
 
 def _cut() -> str:
     text = SOURCE.read_text(encoding="utf-8")
-    defines = "".join(m.group(0) + "\n" for m in re.finditer(r"^#define (?:RP_|TIGHT_NOTE)[^\n]*", text, re.M))
+    defines = "".join(
+        m.group(0) + "\n" for m in re.finditer(r"^#define (?:RP_|TIGHT_NOTE|PRESSURE_)[^\n]*", text, re.M)
+    )
     return (
         defines
         + srccut.function(SOURCE, "static int tight_discrete(")
         + srccut.function(SOURCE, "static void tex_race_purge(")
+        + srccut.function(SOURCE, "static int pressure_packed(")
     )
 
 
@@ -116,6 +129,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ("args", "expected"),
     [
         (["null"], "0"),
+        (["packed", "5818", "5056", "6314"], "0"),  # +5 MiB over PRESSURE_LOW: hysteresis prevents thrashing
+        (["packed", "5818", "5328", "6314"], "1"),  # +277 MiB over PRESSURE_LOW: triggers eviction pass
         (["0", "7765"], "0"),  # Iris Xe / UMA 16 GB
         (["1", "4035"], "0"),  # GTX 1050 Ti 4 GB
         (["1", "4096"], "0"),  # 4 GiB boundary

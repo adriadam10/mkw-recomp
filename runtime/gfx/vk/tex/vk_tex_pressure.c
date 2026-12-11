@@ -36,6 +36,7 @@
 #define PRESSURE_EVERY 8
 #define PRESSURE_HIGH 90
 #define PRESSURE_LOW 80
+#define PRESSURE_MIN_NEED (64ull << 20)   // hysteresis: avoid tex_lock + qsort thrashing for 1-5 MiB over PRESSURE_LOW
 #define PRESSURE_RETRY 600   // submits before scanning again after a pass that could not reach PRESSURE_LOW
 #define PRESSURE_SETTLE 64   // after one that did: the images go once the parts sent are done, and VMA counts them
                              // until then (a pass 8 submits later would evict again for the same bytes)
@@ -182,6 +183,10 @@ static void tex_race_purge(VkCtx *c) {
            (unsigned long long)n_all, (unsigned long long)(bytes_all >> 20));
 }
 
+static int pressure_packed(Heaps s, uint64_t low) {
+    return s.blocks > s.budget / 100 * PRESSURE_HIGH && s.allocs > low + PRESSURE_MIN_NEED;
+}
+
 // The texture lock held (vk_texture_new_submit), on the replay thread: a check of VMA's counters every
 // PRESSURE_EVERY submits; the walk over the textures only past the line.
 void tex_pressure(void) {
@@ -195,7 +200,7 @@ void tex_pressure(void) {
     if (!RT_KNOB_ON(mode) || submit_epoch % PRESSURE_EVERY || (int32_t)(submit_epoch - next_at) < 0) return;
     Heaps s = device_local(c);
     uint64_t low = s.budget / 100 * PRESSURE_LOW;
-    int packed = s.blocks > s.budget / 100 * PRESSURE_HIGH && s.allocs > low, spilled = s.usage > s.budget;
+    int packed = pressure_packed(s, low), spilled = s.usage > s.budget;
     if (!s.budget || (!packed && !spilled)) return;
     Tex **cand = malloc(sizeof *cand * (size_t)(by_key.n + 1));
     if (!cand) return;
