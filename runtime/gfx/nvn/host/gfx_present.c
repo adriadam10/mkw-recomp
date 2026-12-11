@@ -114,6 +114,7 @@ static _Noreturn void window_end(int then) {
     fs_save_flush();
     vk_pipeline_save();
     prof_write();   // plat_exit runs no atexit handlers
+    rt_log_sync();  // the process ends with the GPU still busy: a reset there must not take the log with it (#1205)
     if (then == END_TO_START) rt_back_to_start();
     if (then == END_RESTART) rt_restart_game();
     plat_exit(0);

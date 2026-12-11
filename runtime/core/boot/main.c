@@ -116,6 +116,10 @@ void rt_log(const char *fmt, ...) {
     rt_log_raw(buf, n);
 }
 
+void rt_log_sync(void) {
+    if (__atomic_load_n(&g_log_state, __ATOMIC_ACQUIRE) == LOG_FILE) plat_append_sync(g_log_file);
+}
+
 const char *rt_log_path(void) {
     return __atomic_load_n(&g_log_state, __ATOMIC_ACQUIRE) == LOG_FILE ? g_log_path : NULL;
 }

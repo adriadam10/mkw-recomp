@@ -9,6 +9,8 @@ window or a GPU:
 - pick_present_mode: mailbox becomes FIFO with frame generation (MKW_FG_MAILBOX=1 keeps it), and relaxed FIFO stands
   in for a mailbox the surface lacks; whatever is missing falls back to FIFO.
 - gfx_window_focus_hold / gfx_window_pause: a plugin's hold and the pause key add up.
+- window_end: the log is on the disk after the last step that logs and before the process ends, restarts or goes back
+  to the start screen; a GPU reset at that end that took the machine down left mkw.log empty (#1205).
 
 Usage: uv run pytest tests/runtime/gfx/nvn/host/test_gfx_present.py
 """
@@ -77,11 +79,21 @@ static double vk_present_refresh_hz(void) { return refresh_hz; }
 static struct { PlatMutex m; uint64_t vb; int vb_n; } PW;   // the vblank clock pw_main keeps
 static int hold_out, hold_suspend;
 static int oe_hold_focus(int out, int suspend) { hold_out = out, hold_suspend = suspend; return 1; }
+static void step(const char *s) { printf("%s\n", s); }
+static void plugins_exit(void) { step("plugins_exit"); }
+static void fs_save_flush(void) { step("fs_save_flush"); }
+static void vk_pipeline_save(void) { step("vk_pipeline_save"); }
+static void prof_write(void) { step("prof_write"); }
+static void rt_log_sync(void) { step("rt_log_sync"); }
+static void rt_back_to_start(void) { step("rt_back_to_start"); exit(0); }
+static void rt_restart_game(void) { step("rt_restart_game"); exit(0); }
+static _Noreturn void plat_exit(int code) { step("plat_exit"); exit(code); }
 
 #include "fit.inc"
 #include "mode.inc"
 #include "clock.inc"
 #include "hold.inc"
+#include "end.inc"
 
 static void fit(int cw, int ch, int dw, int dh) {
     int r[4];
@@ -107,6 +119,12 @@ int main(int argc, char **argv) {
         __atomic_store_n(&g_present_got, mode, __ATOMIC_RELEASE);
         PW.vb = 1000000000ull, PW.vb_n = atoi(argv[3]);
         printf("%llu\n", (unsigned long long)vk_present_flip_time(strtoull(argv[4], 0, 10)));
+    }
+    if (!strcmp(argv[1], "end")) {   // how the window closed: 0 exit, 1 to the start screen, 2 restart
+        int how = atoi(argv[2]);
+        if (how == 1) gfx_window_closed_to_start();
+        if (how == 2) gfx_window_closed_restart();
+        gfx_window_closed();
     }
     if (!strcmp(argv[1], "hold")) {
         gfx_window_focus_hold(1, 0);
@@ -134,6 +152,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "clock.inc": srccut.function(SOURCE, "static int clock_has_vblanks(")
         + srccut.function(SOURCE, "uint64_t vk_present_flip_time("),
         "hold.inc": srccut.between(SOURCE, "static volatile int32_t g_focus_hold", "// The window was closed:"),
+        "end.inc": srccut.between(SOURCE, "enum { END_EXIT", "// MKW_FULLSCREEN=1"),
     }
     return srccut.build(tmp_path_factory.mktemp("gfx_present"), HARNESS, cuts,
                         flags=("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function"))  # fmt: skip
@@ -179,3 +198,9 @@ def test_flip_time_on_the_vblank_clock(exe: Path) -> None:
 
 def test_focus_holds_add_up(exe: Path) -> None:
     assert run(exe, "hold") == ["ok"]
+
+
+@pytest.mark.parametrize(("how", "last"), [("0", "plat_exit"), ("1", "rt_back_to_start"), ("2", "rt_restart_game")])
+def test_log_on_disk_before_the_end(exe: Path, how: str, last: str) -> None:
+    steps = ["plugins_exit", "fs_save_flush", "vk_pipeline_save", "prof_write", "rt_log_sync", last]
+    assert run(exe, "end", how) == steps
