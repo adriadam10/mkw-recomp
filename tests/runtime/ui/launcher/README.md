@@ -13,4 +13,5 @@ Tests of [`runtime/ui/launcher/`](../../../../runtime/ui/launcher/), mirrored fr
 | `test_launcher_proc.py` | Every child process of runtime/ goes through ui/launcher/launcher_proc.cpp. |
 | `test_launcher_update_appimage_undo.py` | Exercise the launcher's AppImage Undo with real renames and injected I/O failures, without a packaged game. |
 | `test_launcher_update_check.py` | Check the launcher updater's handling of manual and automatic release checks without a live server. |
+| `test_mods.py` | The classic Mods page leaves out a mod that is only a theme of the new interface (runtime/ui/launcher/mods.cpp, theme_only), cut from the source and run on real folders: |
 | `test_mods_original_choice.py` | Check Original conflict choices against real synthetic SARC data and the launcher's conflict reader. |

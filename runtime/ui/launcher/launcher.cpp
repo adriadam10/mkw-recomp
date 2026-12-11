@@ -1695,11 +1695,14 @@ static void page_mods(float w, float h) {
     static int delete_cooldown = 0;
     if (delete_cooldown > 0) delete_cooldown--;   // no re-arm on the same double-click: rows shift up under a fast cursor
     mods_poll();
-    if (mods_count() == 0) {
+    int listed = 0;   // a theme of the new interface alone does nothing here (mods.cpp theme_only)
+    for (int i = 0; i < mods_count(); i++) listed += !mods_at(i)->theme_only;
+    if (listed == 0) {
         ImGui::TextDisabled("%s", menu_text(UI_LAUNCH_MODS_EMPTY));
     }
     for (int i = 0; i < mods_count(); i++) {
         const Mod *m = mods_at(i);
+        if (m->theme_only) continue;
         ImGui::PushID(i);   // same labels every row (checkbox title can repeat too): unique IDs per row
         bool on = m->enabled;
         if (ImGui::Checkbox(m->title, &on)) mods_toggle(m->name, on);
