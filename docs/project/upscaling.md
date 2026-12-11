@@ -16,6 +16,7 @@ run them; the game's own picture and pacing stay).
 | `framegen` | `off`, `auto`, `2`, `3`, `4`, `120` | Frames shown per game frame, or a 120 fps display target. The target and Auto respect the display, swapchain and selected engine's limit |
 | `fg_engine` | `flow`, `dlss`, `fsr3` | Who makes those frames: the port's optical flow, DLSS Frame Generation (RTX 40/50; `nvngx_dlssg.dll`; up to 4x on RTX 50) or FSR 3.1 frame generation (one generated frame, 2x; `amd_fidelityfx_framegeneration_vk.dll`). DLSS-G and FSR FG need `temporal` on: they use its depth and motion vectors. Live, but DLSS-G at the next start when the game started without DLSS |
 | `reflex` | `off`, `on`, `boost` | NVIDIA Reflex through `VK_NV_low_latency2`. Live once the game started with it on; from off, at the next start |
+| `antilag` | `off`, `on` | AMD Anti-Lag 2 through `VK_AMD_anti_lag`, Reflex's counterpart on Radeon drivers. The extension is only enabled with it on at start: first turned on in the menu, after a restart |
 
 On Linux, DLSS needs NVIDIA's proprietary driver (its `libnvidia-ngx.so.1`) and the DLSS model,
 `libnvidia-ngx-dlss.so.<version>` from [NVIDIA's DLSS repository](https://github.com/NVIDIA/DLSS/tree/main/lib/Linux_x86_64/rel)
@@ -160,6 +161,32 @@ DLSS and DLSS Frame Generation go through NGX, loaded from the NVIDIA driver at 
 FSR 3.1 through AMD's FidelityFX API DLLs on Windows (`runtime/third_party/ffx_sdk`, MIT headers) and on Linux through
 the SDK's upscaler built in (`vk_tmp_fsr3_sdk.cpp`, one context per split-screen view). Frame generation keeps the
 port's presenter (`vk_framegen.c`): only the frame synthesis changes. Reflex: `vk_reflex.c` / `vk_latency.c`.
+
+**Anti-Lag 2** (`vk_antilag.c`) is a driver extension, with no library to fetch: the device is made with
+`VK_AMD_anti_lag` wherever the driver has it, which changes nothing until the row is on. The driver is then told two
+moments of each game frame: the input stage on the game thread before the game's frame update (where Reflex sleeps;
+the driver may wait there), and the present stage on the present thread right before that frame's
+`vkQueuePresentKHR`, with the same frame id. Frames made by frame generation are not reported, and `maxFPS` is 0:
+the game paces itself. Where NVIDIA Reflex runs it stays off; without the extension the row says "not available".
+RADV of Mesa 26.3.1 offers the extension itself; a Mesa that has it only in its
+`VK_LAYER_MESA_anti_lag` layer needs `ENABLE_LAYER_MESA_ANTI_LAG=1` set by the player. Not run on Windows with
+AMD's driver.
+
+Measured (09/12/2026, RX 7900 XTX, RADV of Mesa 26.3.1, Grand Prix races, `MKW_LATENCY=1`, the median from the
+game's read to the screen over 5 s windows, the window after each change left out):
+
+| Race | Frame interval | Off | On |
+|---|---|---|---|
+| 1440 lines, 60 fps held, the row changed three times in 70 s | 16.7 ms | 40 to 48 ms | 43 to 45 ms |
+| 2880 lines (3D at 4431), GPU-bound at 0.95x speed, changed every 600 frames for 125 s | 17.1 ms | 43.2 ms (8 windows) | 45.1 ms (9 windows) |
+
+So no gain here in either case, and about 2 ms more with it on in the GPU-bound one. Why is not established; a guess is that
+the port's presenter already shows each frame at a display time of its own choosing, which leaves the driver little
+queue to shorten. Moving the input stage did not change it (the same GPU-bound race, one run each, not kept in the
+code): at the game's first controller read of the frame, 42.5 ms off and 42.6 ms on; right after the game hands its
+frame to the presenter, 41.3 ms off and 42.9 ms on. Each change
+took at its next frame and the frame interval did not move. The Windows build finds the extension and its entry
+point under GE-Proton 11-3 and Wine 11.0 on the same card (the device's start only: no frame was run there).
 
 The player's kart moves with the camera, so camera motion is wrong for it: near pixels in the kart's part of the screen
 that match the last frame's picture better standing still than moved with the camera get no motion (a circle around

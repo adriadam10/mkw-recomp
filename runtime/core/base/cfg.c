@@ -99,6 +99,8 @@ static const CfgRow rows[] = {
     // handling of the picture without the HUD (engine; vk_framegen.c, fg_hud.comp)
     S("FG_HUD", "display", "own", "own|engine", LIVE),
     S("REFLEX", "display", "off", "off|on|boost", LIVE),
+    // AMD Anti-Lag 2 through VK_AMD_anti_lag (vk_antilag.c): Reflex's counterpart on Radeon drivers
+    S("ANTILAG", "display", "off", "off|on", LIVE),
     // Game
     S("LANG", "language", "", "ja|en-US|fr|de|it|es|zh-CN|ko|nl|pt|ru|zh-TW|en-GB|fr-CA|es-419|zh-Hans|zh-Hant|pt-BR|pl|th|ca|gl|eu", RESTART),
     S("OPERATION_MODE", "language", "docked", "docked|handheld", RESTART),

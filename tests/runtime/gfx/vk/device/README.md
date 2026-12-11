@@ -7,6 +7,7 @@ Tests of [`runtime/gfx/vk/device/`](../../../../../runtime/gfx/vk/device/), mirr
 | File | What it checks |
 |---|---|
 | `conftest.py` | Fixtures of the tests in this folder and below |
+| `test_vk_antilag.py` | AMD Anti-Lag 2 (runtime/gfx/vk/device/vk_antilag.c, MKW_ANTILAG), cut from the source over a driver that prints each vkAntiLagUpdateAMD it gets, with the extension as vk_antilag.h spells it for older Vulkan headers: |
 | `test_vk_backend_flip_pace.py` | Check frame generation's requested-step placement on the display's vblank clock, and without it. |
 | `test_vk_caps.py` | The device decisions of runtime/gfx/vk/device/vk_caps.c vk_caps_init (subgroup pin, wide compute waves, the driver id and RADV on GFX9), cut from the source between the properties it reads and its log lines, and fed the properties of the GPUs that needed them: |
 | `test_vk_defaults.py` | The memory caps a player gets with nothing set (runtime/gfx/vk/device/vk_defaults.c), built alone with the C compiler at hand and checked on the GPUs players have reported. |
