@@ -625,13 +625,13 @@ msgstr "ON + Boost"
 
 msgctxt "UI_MENU_ANTILAG"
 msgid "AMD Anti-Lag 2"
-msgstr ""
+msgstr "AMD Anti-Lag 2"
 
 msgctxt "UI_MENU_ANTILAG_DESC"
 msgid ""
 "Starts each frame as late as the GPU allows, so what you press reaches the screen sooner. AMD "
 "Radeon GPUs only."
-msgstr ""
+msgstr "在 GPU 允許的範圍內盡量晚地開始每一幀，讓你的操作更快顯示到螢幕上。僅限 AMD Radeon GPU。"
 
 msgctxt "UI_MENU_TEMPORAL"
 msgid "AI upscaling"

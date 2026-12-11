@@ -13,6 +13,36 @@ I18N = ROOT / "i18n" / "ui"
 
 # msgctxt -> {lang: text}. % conversions match the English msgid exactly.
 T = {
+    "UI_MENU_ANTILAG": {
+        lang: "AMD Anti-Lag 2"
+        for lang in "ar ca de es es-419 eu fr gl hi id it ja ko nl pl pt pt-BR ru th tr uk vi zh-Hans zh-Hant".split()
+    },
+    "UI_MENU_ANTILAG_DESC": {
+        "ar": "يؤخر بدء كل إطار قدر ما يسمح به معالج الرسوميات، فيصل ما تضغطه إلى الشاشة أسرع. لبطاقات AMD Radeon فقط.",
+        "ca": "Comença cada fotograma tan tard com la GPU ho permet, perquè el que prems arribi abans a la pantalla. Només GPU AMD Radeon.",
+        "de": "Startet jedes Bild so spät, wie die GPU es zulässt, damit deine Eingaben früher auf dem Bildschirm sind. Nur AMD-Radeon-GPUs.",
+        "es": "Empieza cada fotograma tan tarde como la GPU lo permite, para que lo que pulsas llegue antes a la pantalla. Solo GPU AMD Radeon.",
+        "es-419": "Empieza cada cuadro tan tarde como la GPU lo permite, para que lo que presionas llegue antes a la pantalla. Solo GPU AMD Radeon.",
+        "eu": "Fotograma bakoitza GPUak uzten duen beranduen hasten du, sakatzen duzuna lehenago iris dadin pantailara. AMD Radeon GPUak soilik.",
+        "fr": "Démarre chaque image aussi tard que le GPU le permet, pour que vos actions arrivent plus vite à l'écran. GPU AMD Radeon uniquement.",
+        "gl": "Comeza cada fotograma tan tarde como a GPU o permite, para que o que premes chegue antes á pantalla. Só GPU AMD Radeon.",
+        "hi": "हर फ़्रेम को उतनी देर से शुरू करता है जितना GPU अनुमति दे, ताकि आपका दबाया बटन स्क्रीन पर जल्दी दिखे। केवल AMD Radeon GPU।",
+        "id": "Memulai setiap frame selambat yang diizinkan GPU, agar tombol yang kamu tekan lebih cepat sampai ke layar. Hanya GPU AMD Radeon.",
+        "it": "Avvia ogni fotogramma il più tardi che la GPU consente, così ciò che premi arriva prima sullo schermo. Solo GPU AMD Radeon.",
+        "ja": "GPUが許す限り遅く各フレームを開始し、入力をより早く画面に反映します。AMD Radeon GPUのみ。",
+        "ko": "GPU가 허용하는 한 늦게 각 프레임을 시작해 입력이 화면에 더 빨리 반영됩니다. AMD Radeon GPU 전용.",
+        "nl": "Start elk beeld zo laat als de GPU toestaat, zodat wat je indrukt sneller op het scherm staat. Alleen AMD Radeon-GPU's.",
+        "pl": "Zaczyna każdą klatkę tak późno, jak pozwala GPU, by to, co naciskasz, szybciej trafiało na ekran. Tylko GPU AMD Radeon.",
+        "pt": "Começa cada fotograma o mais tarde que a GPU permite, para que o que carregas chegue mais cedo ao ecrã. Apenas GPU AMD Radeon.",
+        "pt-BR": "Começa cada quadro o mais tarde que a GPU permite, para que o que você aperta chegue antes à tela. Apenas GPU AMD Radeon.",
+        "ru": "Начинает каждый кадр так поздно, как позволяет GPU, чтобы нажатия быстрее доходили до экрана. Только GPU AMD Radeon.",
+        "th": "เริ่มแต่ละเฟรมให้ช้าที่สุดเท่าที่ GPU ยอม เพื่อให้สิ่งที่คุณกดขึ้นจอเร็วขึ้น เฉพาะ GPU AMD Radeon",
+        "tr": "Her kareyi GPU'nun izin verdiği kadar geç başlatır, böylece bastığınız şey ekrana daha erken ulaşır. Yalnızca AMD Radeon GPU'lar.",
+        "uk": "Починає кожен кадр так пізно, як дозволяє GPU, щоб натискання швидше з'являлися на екрані. Лише GPU AMD Radeon.",
+        "vi": "Bắt đầu mỗi khung hình muộn nhất GPU cho phép, để thao tác của bạn lên màn hình sớm hơn. Chỉ GPU AMD Radeon.",
+        "zh-Hans": "在 GPU 允许的范围内尽量晚地开始每一帧，让你的操作更快显示到屏幕上。仅限 AMD Radeon GPU。",
+        "zh-Hant": "在 GPU 允許的範圍內盡量晚地開始每一幀，讓你的操作更快顯示到螢幕上。僅限 AMD Radeon GPU。",
+    },
     "UI_MENU_HACKS_LOCKED": {
         "ar": "متوقف ما دام تعديل يقفله.", "ca": "Desactivat mentre un mod el bloqueja.",
         "de": "Aus, solange ein Mod es sperrt.", "es": "Desactivado mientras un mod lo bloquee.",
