@@ -653,6 +653,10 @@ static void warm_builder(void *arg) {
 // The mark counts the starts that died there in a row (its second line, `died N`) and the prewarm is skipped from the
 // second: a start closed from outside during the long first prewarm leaves the same mark a crash does, and with one
 // death a Steam Deck skipped it in 25 of the next 36 starts (#983). A crashing driver costs one more start.
+// The mark names the port's version too (`build V`): a skipped prewarm is tried once more with each release, and a
+// death on it skips it again until the next one. Without it the skip was for ever: 2 closes during a slow first
+// prewarm (AMD's Windows driver, 16 GB: ~355 s, #998) left about 40 % of the AMD Windows logs since 0.1.15 drawing
+// with pipelines built in the race (#1213 #1216 #1217, 11/12/2026: `draws skipped pending 92` in a minute).
 #define PREWARM_DEATHS 2
 static int prewarm_mark(char *path, size_t cap) {
     const VkPhysicalDeviceProperties *p = &vk_ctx()->props;
@@ -665,20 +669,28 @@ static int prewarm_mark(char *path, size_t cap) {
     char *old = (char *)plat_file_read(path, &n);
     size_t wl = strlen(who);
     int died = 0;   // a mark of this GPU and driver without the count (before #983) is one death
+    char build[64] = "";   // the port's version that wrote it; none before 0.1.26
     if (old && n >= wl && !memcmp(old, who, wl)) {
-        char tail[32] = {0};
+        char tail[128] = {0};
         memcpy(tail, old + wl, n - wl < sizeof tail - 1 ? n - wl : sizeof tail - 1);
         if (sscanf(tail, "died %d", &died) != 1 || died < 1) died = 1;
+        const char *b = strstr(tail, "\nbuild ");
+        if (b) sscanf(b + 7, "%63s", build);
     }
     free(old);
-    if (died >= PREWARM_DEATHS) {
+    if (died >= PREWARM_DEATHS && strcmp(build, rt_port_version)) {
+        rt_log("vk_pipeline: prewarm: skipped since %d starts died building pipelines on this GPU and driver, with "
+               "%s; trying once with %s", died, build[0] ? build : "an older version", rt_port_version);
+        died = PREWARM_DEATHS - 1;   // one more death skips it again until the next version
+    } else if (died >= PREWARM_DEATHS) {
         rt_log("vk_pipeline: prewarm skipped: the last %d starts died building pipelines on this GPU and driver (%s; "
-               "delete it to try the prewarm again)", died, path);
+               "delete it to try the prewarm again, or the next version tries it once)", died, path);
         return 0;
+    } else if (died) {
+        rt_log("vk_pipeline: prewarm: the last start died or was closed while it built pipelines; trying again");
     }
-    if (died) rt_log("vk_pipeline: prewarm: the last start died or was closed while it built pipelines; trying again");
-    char buf[sizeof who + 32];
-    int len = snprintf(buf, sizeof buf, "%sdied %d\n", who, died + 1);
+    char buf[sizeof who + 128];
+    int len = snprintf(buf, sizeof buf, "%sdied %d\nbuild %s\n", who, died + 1, rt_port_version);
     if (!plat_file_write_atomic(path, buf, (size_t)len)) rt_log("vk_pipeline: cannot write %s", path);
     return 1;
 }

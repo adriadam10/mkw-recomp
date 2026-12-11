@@ -2,7 +2,8 @@
 run on real files: a start that dies while the prewarm builds pipelines leaves `<keys>.prewarm` naming the GPU and
 driver and counting the deaths in a row; the prewarm is skipped from the second (#983: with one, a Steam Deck closed
 from outside during its first prewarm skipped it in 25 of the next 36 starts). A mark from before the count is one
-death, and another GPU or driver starts over.
+death, and another GPU or driver starts over. A skip lasts until the port's next version, which tries once (#1217:
+the skip was for ever, about 40 % of the AMD Windows logs drew with pipelines built in the race).
 
 Usage: uv run pytest tests/runtime/gfx/vk/pipe/test_vk_pipe_keys.py
 """
@@ -29,6 +30,7 @@ typedef struct { VkPhysicalDeviceProperties props; } VkCtx;
 static VkCtx ctx = {{0x1002, 0x163f, 5, "AMD Custom GPU 0405 (RADV VANGOGH)"}};
 static VkCtx *vk_ctx(void) { return &ctx; }
 static struct { char path[512]; } K;
+static char rt_port_version[64] = "0.1.26";
 static void rt_log(const char *fmt, ...) { (void)fmt; }
 static void *plat_file_read(const char *path, uint64_t *n) {
     FILE *f = fopen(path, "rb");
@@ -47,9 +49,10 @@ static int plat_file_write_atomic(const char *path, const void *buf, size_t n) {
 
 #include "mark.inc"
 
-int main(int argc, char **argv) {   // KEYS_PATH [DRIVER]: one start, prints whether the prewarm runs
+int main(int argc, char **argv) {   // KEYS_PATH [DRIVER [VERSION]]: one start, prints whether the prewarm runs
     snprintf(K.path, sizeof K.path, "%s", argv[1]);
     if (argc > 2) ctx.props.driverVersion = (uint32_t)atoi(argv[2]);
+    if (argc > 3) snprintf(rt_port_version, sizeof rt_port_version, "%s", argv[3]);
     char mark[600];
     printf("%d\n", prewarm_mark(mark, sizeof mark));
     return 0;
@@ -57,6 +60,10 @@ int main(int argc, char **argv) {   // KEYS_PATH [DRIVER]: one start, prints whe
 """
 
 WHO = "1002:163f AMD Custom GPU 0405 (RADV VANGOGH) driver 5\n"
+
+
+def died(n: int, build: str = "0.1.26") -> str:
+    return f"{WHO}died {n}\nbuild {build}\n"
 
 
 @pytest.fixture(scope="module")
@@ -74,18 +81,27 @@ def start(exe: Path, keys: Path, *driver: str) -> str:
 
 def test_skipped_from_the_second_death(exe: Path, tmp_path: Path) -> None:
     keys, mark = tmp_path / "pipes.keys", tmp_path / "pipes.prewarm"
-    assert start(exe, keys) == "1" and mark.read_text() == WHO + "died 1\n"
-    assert start(exe, keys) == "1" and mark.read_text() == WHO + "died 2\n"  # one death: tried again (#983)
-    assert start(exe, keys) == "0" and mark.read_text() == WHO + "died 2\n"  # two in a row: skipped
+    assert start(exe, keys) == "1" and mark.read_text() == died(1)
+    assert start(exe, keys) == "1" and mark.read_text() == died(2)  # one death: tried again (#983)
+    assert start(exe, keys) == "0" and mark.read_text() == died(2)  # two in a row: skipped
 
 
 def test_mark_from_before_the_count_is_one_death(exe: Path, tmp_path: Path) -> None:
     keys, mark = tmp_path / "pipes.keys", tmp_path / "pipes.prewarm"
     mark.write_bytes(WHO.encode())
-    assert start(exe, keys) == "1" and mark.read_text() == WHO + "died 2\n"
+    assert start(exe, keys) == "1" and mark.read_text() == died(2)
 
 
 def test_another_driver_starts_over(exe: Path, tmp_path: Path) -> None:
     keys, mark = tmp_path / "pipes.keys", tmp_path / "pipes.prewarm"
-    mark.write_bytes((WHO + "died 2\n").encode())  # bytes: Windows' text mode would write \r\n
-    assert start(exe, keys, "6") == "1" and mark.read_text().endswith("driver 6\ndied 1\n")
+    mark.write_bytes(died(2).encode())  # bytes: Windows' text mode would write \r\n
+    assert start(exe, keys, "6") == "1" and mark.read_text().endswith("driver 6\ndied 1\nbuild 0.1.26\n")
+
+
+def test_a_skip_from_an_older_version_is_tried_once(exe: Path, tmp_path: Path) -> None:
+    """#1217: a mark from before the version line (0.1.25 and older) or from another release tries once more."""
+    keys, mark = tmp_path / "pipes.keys", tmp_path / "pipes.prewarm"
+    mark.write_bytes((WHO + "died 2\n").encode())  # as 0.1.25 left it
+    assert start(exe, keys, "5", "0.1.26") == "1" and mark.read_text() == died(2)
+    assert start(exe, keys, "5", "0.1.26") == "0"  # it died again: skipped for the rest of 0.1.26
+    assert start(exe, keys, "5", "0.1.27") == "1" and mark.read_text() == died(2, "0.1.27")
