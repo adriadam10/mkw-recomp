@@ -73,7 +73,7 @@ static uint64_t rt_main_addr(uint64_t p) { return p; }
 static uint64_t frame_step_ticks(void) { return 1; }
 static int ov_movie_playing(void) { return 0; }
 static int seqwatch_probe(void) { return 0; }
-#define rt_log(...) ((void)0)
+static void rt_log(const char *f, ...) { (void)f; }
 static int pane_readable(uint64_t p, size_t n) {
     unsigned char *bases[] = {info, layer, render};
     size_t sizes[] = {sizeof info, sizeof layer, sizeof render};

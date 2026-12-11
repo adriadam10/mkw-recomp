@@ -568,9 +568,18 @@ static float ui_viewport_scale(uint64_t info) {
 static void host_ui_set(Cpu *c) {
     float m[16];
     memcpy(m, (const void *)(uintptr_t)c->x[1], sizeof m);
+    float scale = 0;
     if (is_16x9(m)) {
-        float scale = ui_viewport_scale(c->x[0]);
+        scale = ui_viewport_scale(c->x[0]);
         if (scale > 0) aspect_ui_fit(m, scale);
+    }
+    if (seqwatch_probe()) {   // MKW_PROBE: each fit in its window, with the viewport it took (#561's split menus)
+        float r[4];
+        int renderer = ui_viewport_rect(c->x[0], r);
+        rt_log("patches: probe uiset frame %llu di %#llx renderer %d rect %g,%g,%g,%g x %g,%g -> %g,%g scale %g "
+               "lr main+%#llx", (unsigned long long)frame_step_ticks(), (unsigned long long)c->x[0], renderer, r[0], r[1],
+               r[2], r[3], ((const float *)(uintptr_t)c->x[1])[0], ((const float *)(uintptr_t)c->x[1])[5], m[0], m[5],
+               scale, (unsigned long long)(c->x[30] - (rt_main_addr(4) - 4)));
     }
     memcpy((void *)(uintptr_t)(c->x[0] + 0x10), m, sizeof m);
 }
