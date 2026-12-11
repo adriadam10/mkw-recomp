@@ -29,17 +29,21 @@ Medians of the runs of each GPU, all versions together (the TSV has each run wit
 | GPU | Runs | Versions | Race speed (median) | FPS mean (median) | 1% low (median) | Internal resolution |
 |---|---|---|---|---|---|---|
 | RTX 5070 | 6 | 0.1.18 to 0.1.23 | 0.99x | 50 | 27 | 1440p |
+| GTX 1650 SUPER | 5 | 0.1.7 to 0.1.23 | 0.94x | 28 | 35 | 720p, 1080p |
+| RTX 3050 Laptop | 3 | 0.1.7 to 0.1.18 |  | 34 | 30 | 720p, 1080p |
 | RTX 3060 | 3 | 0.1.6 to 0.1.23 | 1.00x | 56 | 36 | 1080p |
+| RTX 4070 SUPER | 3 | 0.1.6 to 0.1.25 | 1.00x | 54 | 21 | 1440p, 2160p |
 | RX 9070 XT | 3 | 0.1.12 to source e693271 | 1.00x | 60 | 54 | 720p, 1440p |
-| RTX 3050 Laptop | 2 | 0.1.7 to 0.1.8 |  | 36 |  | 720p |
+| RTX 5060 Laptop | 2 | 0.1.20 to 0.1.21 | 0.98x | 55 | 35 | 1080p |
 | RTX 5080 | 2 | 0.1.12 |  | 60 | 50 | 900p, 2160p |
 | GTX 1050 Ti | 1 | pre-release |  | 22 |  | 1080p |
-| GTX 1650 SUPER | 1 | 0.1.7 |  | 24 |  | 1080p |
+| GTX 1650 | 1 | 0.1.18 | 0.84x | 15 | 6 | 720p |
 | RTX 2070 SUPER | 1 | 0.1.8 |  | 29 |  | 540p |
 | RTX 3050 Ti Laptop | 1 | 0.1.13 |  | 46 | 36 | 1080p |
 | RTX 3060 Laptop | 1 | 0.1.20 | 0.97x | 52 | 29 | 1080p |
 | RTX 3090 | 1 | source 3a028ed |  | 58 |  | 1080p |
-| RTX 4070 SUPER | 1 | 0.1.6 |  | 59 |  | 1440p |
+| RTX 5060 | 1 | 0.1.12 | 0.86x | 57 | 43 | 0p |
+| RTX 5070 Laptop | 1 | 0.1.18 | 0.98x | 54 | 34 | 1080p |
 | RX 5500 XT | 1 | 0.1.8 |  | 18 |  | 1080p |
 | RX 6600 XT | 1 | source 67e85335 | 0.81x | 48 | 40 | 1080p |
 | RX 6700 XT | 1 | source 0081969 |  | 59 |  | 1440p |
