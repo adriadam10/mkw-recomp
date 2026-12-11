@@ -56,6 +56,7 @@ static uint32_t handle_close(uint32_t h) {
         if (ok) {
             g_h[i].type = O_FREE;
             g_h[i].obj = NULL;
+            if ((int)i < g_h_hint) g_h_hint = (int)i;
         }
     }
     unlock();
@@ -137,13 +138,16 @@ int kern_svc(Cpu *c, uint32_t imm) {
             t->wobj = (uint64_t)ns;
             t->nblk++;
             unlock();
-            uint64_t t0 = kern_now_ns();
+            int sched = (rt_trace & RT_TRACE_SCHED) != 0;
+            uint64_t t0 = sched ? kern_now_ns() : 0;
             sleep_ns(t, ns);
-            uint64_t took = kern_now_ns() - t0;
+            uint64_t took = sched ? kern_now_ns() - t0 : 0;
             lock();
-            t->sl_n++;
-            t->sl_req += (uint64_t)ns;
-            t->sl_act += took;
+            if (sched) {
+                t->sl_n++;
+                t->sl_req += (uint64_t)ns;
+                t->sl_act += took;
+            }
             core_take(t);
             unlock();
             return 1;
@@ -341,13 +345,14 @@ int kern_svc(Cpu *c, uint32_t imm) {
                     ok = 0;
                     break;
                 }
-        if (!ok) r = R_BAD_STATE;
-        else {
+        if (!ok) {
+            r = R_BAD_STATE;
+            plat_mutex_unlock(q.m);
+        } else {
             t->waddr = addr;
             t->wobj = addr;
             r = addr_block(t, q, (int64_t)x[3]);
         }
-        plat_mutex_unlock(q.m);
         x[0] = r;
         return 1;
     }
@@ -427,7 +432,8 @@ int kern_svc(Cpu *c, uint32_t imm) {
             x[0] = R_BAD_STATE;
             return 1;
         }
-        uint64_t start = kern_now_ns();
+        uint64_t start = 0;
+        int have_start = 0;
         uint32_t r;
         int idx = -1;
         lock();
@@ -451,12 +457,17 @@ int kern_svc(Cpu *c, uint32_t imm) {
             }
             int64_t left = ns;
             if (ns > 0) {
-                uint64_t spent = kern_now_ns() - start;
-                if (spent >= (uint64_t)ns) {
-                    r = R_TIMEOUT;
-                    break;
+                if (!have_start) {   // defer clock read until actually blocking with a finite timeout
+                    start = kern_now_ns();
+                    have_start = 1;
+                } else {
+                    uint64_t spent = kern_now_ns() - start;
+                    if (spent >= (uint64_t)ns) {
+                        r = R_TIMEOUT;
+                        break;
+                    }
+                    left = ns - (int64_t)spent;
                 }
-                left = ns - (int64_t)spent;
             }
             t->wobj = n ? hs[0] | (uint64_t)n << 32 : 0;
             g_sync_blocks++;
