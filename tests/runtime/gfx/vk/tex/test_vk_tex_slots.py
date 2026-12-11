@@ -169,3 +169,144 @@ def test_compare_and_reduction(exe: Path) -> None:
     assert sampler(exe, "1,1,1,1,1,1,4,1")["red"] == "0"  # a compare sampler takes no reduction
     assert sampler(exe, "1,1,1,1,1,0,0,1")["red"] == "1"
     assert sampler(exe, "1,1,1,1,1,0,0,2")["red"] == "2"
+
+
+RW_HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef uint64_t VkSampler;
+#define VK_NULL_HANDLE ((VkSampler)0)
+typedef struct { uint32_t tag; } view_t;
+typedef struct { uint8_t mirrored, gpu_owned; } VkTexImage;
+typedef struct { struct { uint64_t size; } L; } tex_t;
+typedef struct Tex {
+    VkTexImage pub;
+    tex_t t;
+    uint32_t checked, seen, n_up;
+    int uploaded;
+    uint8_t pf;
+    uint64_t use;
+} Tex;
+typedef struct {
+    Tex *ce;
+    uint32_t cgen, cepoch;
+    view_t cview;
+    uint8_t chas_view, used, has_view;
+    view_t v;
+    tex_t t;
+} TexSlot;
+typedef struct { int p; VkSampler s, sp; uint8_t used; } SampSlot;
+
+static TexSlot tslot_buf[4];
+static TexSlot *tslots = tslot_buf;
+static int ntslots = 4;
+static SampSlot sslot_buf[4];
+static SampSlot *sslots = sslot_buf;
+static int nsslots = 4;
+static uint32_t agen[16];
+static uint64_t sinfo[4], schk[4];
+static uint32_t submit_epoch = 5, vk_tex_reg_limit = 0;
+static int tex_tt_on = 0;
+static int64_t tex_lead_n[6], tex_lead_bytes[6];
+static uint64_t *tex_reg_ns = NULL;
+static int n_shared_lock, n_excl_lock, n_slots_unlock, n_slots_relock, n_fresh;
+static int rereg_on_fresh;
+static Tex e_main, e_other;
+
+static int vk_guard_on(void) { return 0; }
+static int vk_guard_test(void) { return 0; }
+enum { GUARD_TEST_FREE = 1 };
+static void vk_guard_note(uint64_t *u) { (void)u; }
+static void vk_guard_test_free(uint64_t u) { (void)u; }
+static uint64_t plat_now_ns(void) { return 0; }
+static void unresolved_note(int id, const TexSlot *s) { (void)id, (void)s; }
+static void late_note(int id, const TexSlot *s) { (void)id, (void)s; }
+static void tex_pf_first_use(Tex *e, uint32_t n) { (void)e, (void)n; }
+static Tex *slot_resolve(TexSlot *s, view_t *view, int *has_view) {
+    *view = s->v, *has_view = s->has_view;
+    return &e_main;
+}
+static void vk_texture_lock_shared(void) { n_shared_lock++; }
+static void vk_texture_unlock_shared(void) {}
+static void vk_texture_lock(void) { n_excl_lock++; }
+static void vk_texture_unlock(void) {}
+static void unlock_slots(void) { n_slots_unlock++; }
+static void lock_slots(void) { n_slots_relock++; }
+static void make_fresh_snap(Tex *e) {
+    (void)e;
+    n_fresh++;
+    if (rereg_on_fresh) {
+        tslots[0].ce = NULL;
+        tslots[0].cepoch = 0;
+        schk[0] = 0;
+    }
+}
+
+const VkTexImage *vk_texture_by_id_locked(int id, view_t *view, int *has_view);
+#include "rw_slots.inc"
+
+int main(void) {
+    // 1. Shared hit: resolved slot in current agen + submit_epoch skips exclusive lock
+    e_main = (Tex){.pub = {.mirrored = 0, .gpu_owned = 1}, .uploaded = 1, .checked = 5, .seen = 1};
+    agen[3] = 9;
+    sinfo[0] = (1ull << 16) | 3u;
+    tslots[0] = (TexSlot){.ce = &e_main, .cgen = 9, .cepoch = 5, .cview = {77}, .chas_view = 1, .used = 1, .v = {11}};
+    view_t v = {0};
+    int hv = 0;
+    const VkTexImage *img = vk_texture_by_id(0, &v, &hv);
+    if (img != &e_main.pub || v.tag != 77 || hv != 1 || e_main.seen != 5 || n_shared_lock != 1 || n_excl_lock != 0)
+        return 1;
+
+    // 2. Epoch mismatch falls back to exclusive lock; non-mirrored GPU-owned does not drop slots_lock
+    submit_epoch = 6;
+    n_shared_lock = n_excl_lock = n_slots_unlock = n_slots_relock = n_fresh = 0;
+    img = vk_texture_by_id(0, &v, &hv);
+    if (img != &e_main.pub || n_shared_lock != 1 || n_excl_lock != 1 || n_fresh != 1 || n_slots_unlock != 0 ||
+        tslots[0].cepoch != 6 || schk[0] != ((6ull << 32) | 9u))
+        return 2;
+
+    // 3. Mirrored non-GPU-owned drops slots_lock during make_fresh_snap and handles concurrent re-registration
+    e_main = (Tex){.pub = {.mirrored = 1, .gpu_owned = 0}, .uploaded = 1, .checked = 5};
+    submit_epoch = 7;
+    tslots[0].ce = &e_main, tslots[0].cgen = 9, tslots[0].cepoch = 6, tslots[0].cview.tag = 88, tslots[0].chas_view = 1;
+    schk[0] = (6ull << 32) | 9u;
+    rereg_on_fresh = 1;
+    n_slots_unlock = n_slots_relock = n_fresh = 0;
+    img = vk_texture_by_id_locked(0, &v, &hv);
+    if (img != &e_main.pub || v.tag != 88 || hv != 1 || n_fresh != 1 || n_slots_unlock != 1 || n_slots_relock != 1 ||
+        tslots[0].ce != NULL || tslots[0].cepoch != 0 || schk[0] != 0)
+        return 3;
+
+    // 4. Shared sampler helpers: cached hit, empty-slot hit, uncached miss
+    sslots[0] = (SampSlot){.s = (VkSampler)0x123, .sp = (VkSampler)0x456, .used = 1};
+    sslots[1] = (SampSlot){.s = VK_NULL_HANDLE, .sp = VK_NULL_HANDLE, .used = 1};
+    sslots[2] = (SampSlot){.used = 0};
+    VkSampler out = (VkSampler)999;
+    if (!vk_sampler_by_id_shared(0, &out) || out != (VkSampler)0x123) return 4;
+    if (!vk_sampler_point_by_id_shared(0, &out) || out != (VkSampler)0x456) return 5;
+    if (vk_sampler_by_id_shared(1, &out) != 0 || vk_sampler_point_by_id_shared(1, &out) != 0) return 6;
+    if (!vk_sampler_by_id_shared(2, &out) || out != VK_NULL_HANDLE) return 7;
+    if (!vk_sampler_point_by_id_shared(99, &out) || out != VK_NULL_HANDLE) return 8;
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def rw_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cut = (
+        srccut.function(SOURCE, "int vk_texture_by_id_shared(")
+        + srccut.function(SOURCE, "const VkTexImage *vk_texture_by_id(")
+        + srccut.function(SOURCE, "const VkTexImage *vk_texture_by_id_locked(")
+        + srccut.function(SOURCE, "int vk_sampler_by_id_shared(")
+        + srccut.function(SOURCE, "int vk_sampler_point_by_id_shared(")
+    )
+    return srccut.build(tmp_path_factory.mktemp("slots_rw"), RW_HARNESS, {"rw_slots.inc": cut})
+
+
+def test_shared_slot_and_sampler_fast_paths(rw_exe: Path) -> None:
+    r = srccut.run(rw_exe)
+    assert r.returncode == 0, f"rc={r.returncode} stdout={r.stdout} stderr={r.stderr}"
