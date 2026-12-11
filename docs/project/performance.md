@@ -41,6 +41,7 @@ Medians of the runs of each GPU, all versions together (the TSV has each run wit
 | RTX 2070 SUPER | 1 | 0.1.8 |  | 29 |  | 540p |
 | RTX 3050 Ti Laptop | 1 | 0.1.13 |  | 46 | 36 | 1080p |
 | RTX 3060 Laptop | 1 | 0.1.20 | 0.97x | 52 | 29 | 1080p |
+| RTX 3080 | 1 | 0.1.23 | 0.99x |  |  | 1440p |
 | RTX 3090 | 1 | source 3a028ed |  | 58 |  | 1080p |
 | RTX 5060 | 1 | 0.1.12 | 0.86x | 57 | 43 | 0p |
 | RTX 5070 Laptop | 1 | 0.1.18 | 0.98x | 54 | 34 | 1080p |

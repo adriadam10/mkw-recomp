@@ -34,6 +34,7 @@ pre-release	windows	GTX 1050 Ti 4 GB		Core i5-8400, 16 GB	1080				1			22				race
 0.1.22	windows	NVIDIA GeForce GTX 1650 SUPER			720	1108				825	0.93	21.9	16.7	285	13.3	race	#481	
 0.1.22	windows	NVIDIA GeForce RTX 5070		Ryzen 5950x, 32GB DDR4	1440	2216				525	0.99	33.4	25.3	254	8.3	race	#868	
 0.1.23	windows	NVIDIA GeForce GTX 1650 SUPER			720	1108				890	0.97	60.0	58.0	0	5.4	race	#481	
+0.1.23	windows	NVIDIA GeForce RTX 3080		Intel Core i5-13600K, 48 GB RAM	1440	2216				175	0.99					race	#1125	
 0.1.23	windows	NVIDIA GeForce RTX 5070		Ryzen 5950x, 32GB DDR4						1140	1.00	59.9	55.6	0	2.7	race	#868	
 0.1.23	windows	NVIDIA GeForce RTX 3060		Ryzen 7 5800X 3D						740	1.00	60.0	49.4	6	33.4	race	#1152	
 0.1.25	windows	NVIDIA GeForce RTX 4070 SUPER			2160	3324				1540	1.00	54.3	13.5	138	38.8	race	#481	
