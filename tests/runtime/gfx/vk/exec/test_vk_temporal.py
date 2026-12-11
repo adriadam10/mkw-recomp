@@ -411,3 +411,27 @@ def test_the_scene_is_scaled_for_fsr4_when_something_can_upscale_it(
     state: Path, value: str, ffx: int, library: int, usable: int
 ) -> None:
     assert out(state, "usable", value, ffx, library) == str(usable)
+
+
+SPLITS = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include "splits.inc"
+int main(int argc, char **argv) { printf("%d\n", splits_views(atoi(argv[1]))); return 0; }
+"""
+
+
+@pytest.mark.parametrize("windows", [0, 1])
+def test_only_an_engine_with_a_history_per_view_upscales_split_views(tmp_path: Path, windows: int) -> None:
+    # #1145, #1222 (11/12/2026): FSR 3.1 on Windows ran on each 3-4 player quadrant as if it were the whole screen,
+    # player 1 drawn over the others and the karts shaking; clean with temporal = off, the game's own upscale
+    cut = srccut.between(HEADER, "enum { VK_TMP_OFF", "\n") + "\n"
+    cut += f"#define FSR_SPLIT {0 if windows else 1}\n" + srccut.function(SOURCE, "static int splits_views(int engine) {")
+    exe = srccut.build(tmp_path, SPLITS, {"splits.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror"))
+    got = [srccut.run(exe, str(e)).stdout.strip() for e in range(4)]  # off, DLSS, FSR 3.1, FSR 4
+    assert got == ["0", "1", "0" if windows else "1", "0"]
+
+
+def test_a_split_view_the_engine_cannot_keep_goes_to_the_games_upscale() -> None:
+    body = srccut.function(SOURCE, "int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {")
+    assert "if (split && !splits_views(T.engine))" in body and "return 0;" in body.split("splits_views(T.engine))")[1][:600]

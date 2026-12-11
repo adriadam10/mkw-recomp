@@ -770,6 +770,12 @@ unsigned vk_tmp_ffx_view;
 #define FSR_SPLIT 1
 #endif
 
+// Whether the engine keeps a history per split-screen view. One that does not leaves a 3-4 player view to the game's
+// own upscale: run on a quadrant it drew it over the whole screen and mixed the views' histories, and its jitter shook
+// the karts (#1145, #1222: Windows, FSR 3.1; clean with `temporal = off`). FSR 4 keeps its contexts by size, as AMD's
+// Windows DLL does.
+static int splits_views(int engine) { return engine == VK_TMP_DLSS || (FSR_SPLIT && engine == VK_TMP_FSR3); }
+
 int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     int jit = 0;
     if (vs && wheel_feel_wanted()) {   // a racing wheel's road feel (input/kart_feel.c): each scene camera's inverse view
@@ -909,9 +915,17 @@ int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
         }
     }
     T.upscale_frame = T.frame, T.up_w = out.w, T.up_h = out.h;
-    // FSR 4 runs through AMD's library on both systems, whose contexts are kept by size only (FSR_SPLIT's comment):
-    // in split screen it does what the API's FSR 3.1 does on Windows, one full-screen pass, never per view
-    int split = (T.engine == VK_TMP_DLSS || (FSR_SPLIT && T.engine == VK_TMP_FSR3)) && split_views < 4 && split_target(&in, &out);
+    // a 3-4 player view: per view with an engine that keeps a history per view (splits_views), else the game's upscale
+    Img quarter = out;
+    int split = split_views < 4 && split_target(&in, &quarter);
+    if (split && !splits_views(T.engine)) {
+        // no T.done this frame: vk_tmp_present resets the history and drops the jitter of the frames after
+        static int told;
+        if (!told++) rt_log("temporal: split screen of 3-4 players: the game's own upscale in each view, %s keeps one history",
+                            T.engine == VK_TMP_FSR4 ? "FSR 4" : "FSR 3.1 on Windows");
+        return 0;
+    }
+    if (split) out = quarter;
     if (T.done && !split) return plain_scale(ex, &in, &out);   // the blend took it before the dispatch was known
     if (T.engine == VK_TMP_OFF) return plain_scale(ex, &in, &out);
     uint64_t hh = spv_hash(cs);
