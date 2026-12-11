@@ -365,6 +365,8 @@ static int create_pipeline(VkCtx *c) {
         }
         rt_log("vk: ASTC direct store into BC images: %s, into RGBA8 images: %s", G.enc_img ? "ready" : "unavailable",
                G.dec_img ? "ready" : "unavailable");
+        // checked on this driver before any image is made for it (vk_astc_check.c); it waits for g_lock, held here
+        if (vk_astc_store_on()) vk_astc_store_check_start();
     }
     return 1;
 }
@@ -500,33 +502,27 @@ static _Thread_local int store_next;
 static _Thread_local uint32_t store_w0, store_h0;
 void vk_astc_store_next(uint32_t w0, uint32_t h0) { store_next = 1, store_w0 = w0, store_h0 = h0; }
 
-// The BC images the store may go into, by shape: all but those with more than one layer and more than one level on
-// NVIDIA's own driver. It reports maintenance6's blockTexelViewCompatibleMultipleLayers, but its view of one level over
-// several layers of such an image steps from layer to layer by that level's size, not the whole chain's: layer 1's
-// blocks land in layer 0's smaller levels and the last layer is never written, while one layer, or one level over several
-// layers, come out right (--probe-astc, RTX 3080 Ti, driver 616.56, 09/12/2026). In the race the ground's texture arrays
-// drew as strips, a mosaic and patches of garbage (issue #1188, NVIDIA cards only; clean with MKW_ASTC_STORE=0). Those
-// arrays keep the copy: one view and one dispatch per layer instead would cost more than the copy, one region a level.
-static int store_bc_shape(uint32_t levels, uint32_t layers, VkDriverId driver) {
-    return levels <= 1 || layers <= 1 || driver != VK_DRIVER_ID_NVIDIA_PROPRIETARY;
-}
-
-int vk_astc_store_ok(void) {
+// Which images may take it is not a rule by driver but checked on the player's own (vk_astc_check.c), by shape: NVIDIA's
+// driver reports maintenance6's blockTexelViewCompatibleMultipleLayers, but its view of one level over several layers of
+// a BC image with mipmaps steps from layer to layer by that level's size, not the whole chain's, and the race's ground
+// drew as strips and garbage (#1188; --probe-astc, RTX 3080 Ti, driver 616.56). Such a shape keeps the copy: one view
+// and one dispatch per layer instead would cost more than the copy, one region a level.
+int vk_astc_store_on(void) {
     static int on = -1;
     if (on < 0) {
         VkCtx *c = vk_ctx();
         const char *e = cfg_get("MKW_ASTC_STORE");
         on = c && c->has_block_view_layers && !(e && *e && !atoi(e));
         rt_log("vk: ASTC direct store (MKW_ASTC_STORE): %s%s", on ? "on" : "off",
-               on && !store_bc_shape(2, 2, vk_caps.driver_id)
-                   ? "; BC arrays with mipmaps keep the copy (this driver's views over layers miss the mipmaps, #1188)"
-                   : "");
+               on ? ", each shape once it is checked on this driver" : "");
     }
     return on;
 }
 
+int vk_astc_store_ok(void) { return vk_astc_store_on() && vk_astc_store_shape_ok(1, 1, 0); }
+
 int vk_astc_store_bc_ok(uint32_t levels, uint32_t layers) {
-    return vk_astc_store_ok() && store_bc_shape(levels, layers, vk_caps.driver_id);
+    return vk_astc_store_on() && vk_astc_store_shape_ok(levels, layers, 1);
 }
 
 typedef struct { VkImageView v[16]; uint32_t level[16]; int n; } StoreViews;

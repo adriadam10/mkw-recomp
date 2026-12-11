@@ -283,141 +283,33 @@ static int bc7_case(VkCtx *c, uint32_t bw, uint32_t bh, uint32_t nx, uint32_t ny
 // a mosaic and multicoloured garbage with it on and clean with MKW_ASTC_STORE=0 (issue #1188, 09/12/2026). Each layer
 // and level is one constant colour of its own (void extent blocks), so a block in the wrong place names the layer and
 // level it belongs to. levels 0: the whole chain. Every shape is stored into, also those the runtime keeps as a copy on
-// this driver (vk_astc_store_bc_ok): there a difference is what the driver does, reported, not a failure.
+// this driver (its check at start, vk_astc_check.c): there a difference is what the driver does, reported, not a failure.
+static void say_line(void *ctx, const char *line) {
+    int *n = ctx;
+    if ((*n)++ < 12) printf("probe-astc: %s\n", line);
+}
+
 static int store_case(VkCtx *c, uint32_t bw, uint32_t bh, uint32_t w0, uint32_t h0, uint32_t layers, uint32_t levels,
                       int kind) {   // kind 0: RGBA8 (sRGB), 1: BC7 (sRGB, as the terrain's arrays), 2: BC1
+    (void)c, (void)bh;
     const char *name = kind == 2 ? "BC1" : kind ? "BC7" : "RGBA8";
-    if (!levels)
-        for (uint32_t m = w0 > h0 ? w0 : h0; m; m >>= 1) levels++;
-    if (levels > 16 || layers > 16) return printf("probe-astc: FAIL store %s: too many levels or layers\n", name), 1;
-    int used = kind ? vk_astc_store_bc_ok(levels, layers) : vk_astc_store_ok();   // the runtime stores into this shape
-    // ASTC bytes; per level and layer the image's bytes, in BC blocks (blk bytes) or RGBA8 texels (4)
-    VkDeviceSize blk = kind == 2 ? 8 : kind ? 16 : 4, in = 0, out = 0, bout[16], lsz[16];
-    VkAstcRegion ar[16];
-    uint32_t lw[16], lh[16], ux[16];   // ux: blocks or texels a row
-    for (uint32_t l = 0; l < levels; l++) {
-        lw[l] = w0 >> l ? w0 >> l : 1, lh[l] = h0 >> l ? h0 >> l : 1, ux[l] = kind ? (lw[l] + 3) / 4 : lw[l];
-        ar[l] = (VkAstcRegion){.src = in, .w = lw[l], .h = lh[l], .slices = layers, .level = l, .layers = layers};
-        in += (VkDeviceSize)((lw[l] + bw - 1) / bw) * ((lh[l] + bh - 1) / bh) * 16 * layers;
-        lsz[l] = (VkDeviceSize)ux[l] * (kind ? (lh[l] + 3) / 4 : lh[l]) * blk, bout[l] = out, out += lsz[l] * layers;
-    }
-    uint8_t *astc = malloc(in);
-    for (uint32_t l = 0; l < levels; l++)
-        for (uint32_t y = 0; y < layers; y++) {
-            VkDeviceSize nb = (VkDeviceSize)((lw[l] + bw - 1) / bw) * ((lh[l] + bh - 1) / bh);
-            uint16_t rgba[4] = {(uint16_t)((16 * y + 8) * 257), (uint16_t)((16 * l + 8) * 257), 0x4040, 0xFFFF};
-            for (VkDeviceSize k = 0; k < nb; k++) {
-                uint8_t *b = astc + ar[l].src + (y * nb + k) * 16;
-                void_block(b, 1);
-                memcpy(b + 8, rgba, 8);
-            }
-        }
-    VkImageCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
-                            .format = kind == 2 ? VK_FORMAT_BC1_RGB_UNORM_BLOCK
-                                      : kind    ? VK_FORMAT_BC7_SRGB_BLOCK
-                                                : VK_FORMAT_R8G8B8A8_SRGB,
-                            .extent = {w0, h0, 1}, .mipLevels = levels, .arrayLayers = layers,
-                            .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
-                            .usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
-                                     VK_IMAGE_USAGE_SAMPLED_BIT};
-    VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
-    Img im[2] = {{0}, {0}};   // 0 the copy, 1 the direct store
-    int bad = 0;
-    for (int s = 0; s < 2 && !bad; s++) {
-        VkImageCreateInfo x = ci;
-        if (s) {   // as vk_tex_image.c create_tex_ makes them
-            x.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
-            x.flags |= VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT |
-                       (kind ? VK_IMAGE_CREATE_BLOCK_TEXEL_VIEW_COMPATIBLE_BIT : 0);
-        }
-        if (vmaCreateImage(c->vma, &x, &ai, &im[s].img, &im[s].alloc, NULL) != VK_SUCCESS)
-            printf("probe-astc: FAIL store %s %ux%ux%u: image %d\n", name, w0, h0, layers, s), bad = 1;
-    }
-    VkBuffer sb, fb, rb[2] = {VK_NULL_HANDLE, VK_NULL_HANDLE};
-    VmaAllocation ra[2] = {NULL, NULL};
-    uint8_t *map[2] = {NULL, NULL};
-    VkBufferImageCopy cp[16];   // every layer of each level, the levels one after the other (bout)
-    for (uint32_t l = 0; l < levels; l++)
-        cp[l] = (VkBufferImageCopy){.bufferOffset = bout[l], .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, l, 0, layers},
-                                    .imageExtent = {lw[l], lh[l], 1}};
-    if (!bad) {
-        VkCommandBuffer cb = vk_upload_begin();
-        memcpy(vk_staging(in, &sb, NULL), astc, in);
-        memset(vk_staging(out, &fb, NULL), 0xEE, out);   // both images start as 0xEE blocks: what the store skips shows
-        for (int s = 0; s < 2; s++) {
-            map[s] = vk_staging(out, &rb[s], &ra[s]);
-            VkImageMemoryBarrier2 ib = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2,
-                                        .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                                        .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT,
-                                        .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
-                                        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-                                        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = im[s].img,
-                                        .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0,
-                                                             VK_REMAINING_ARRAY_LAYERS}};
-            VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1,
-                                   .pImageMemoryBarriers = &ib};
-            vkCmdPipelineBarrier2(cb, &di);
-            vkCmdCopyBufferToImage(cb, fb, im[s].img, VK_IMAGE_LAYOUT_GENERAL, levels, cp);
-        }
-        for (int s = 0; s < 2 && !bad; s++) {
-            barrier(cb, ALL_RW, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);   // as upload_
-            if (s) vk_astc_store_next(w0, h0);
-            if (!vk_astc_record(cb, sb, in, ar, (int)levels, bw, bh, kind != 2, im[s].img, VK_IMAGE_ASPECT_COLOR_BIT, kind,
-                                VK_NULL_HANDLE))
-                printf("probe-astc: FAIL store %s %ux%ux%u: not recorded (%d)\n", name, w0, h0, layers, s), bad = 1;
-            barrier(cb, ALL_RW, ALL_RW);
-        }
-        for (int s = 0; s < 2; s++) vkCmdCopyImageToBuffer(cb, im[s].img, VK_IMAGE_LAYOUT_GENERAL, rb[s], levels, cp);
-        barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT,
-                VK_ACCESS_2_HOST_READ_BIT);
-        vk_upload_end();
-        vk_upload_flush(1);
-        for (int s = 0; s < 2; s++) vmaInvalidateAllocation(c->vma, ra[s], 0, VK_WHOLE_SIZE);
-    }
-    // Every layer and level against the copy's; a differing block is looked up among the copy's (one colour each)
-    uint32_t nsub = 0, nbad = 0, said = 0;
-    for (uint32_t l = 0; l < levels && !bad; l++)
-        for (uint32_t y = 0; y < layers; y++) {
-            const uint8_t *want = map[0] + bout[l] + y * lsz[l], *got = map[1] + bout[l] + y * lsz[l];
-            uint32_t nb = (uint32_t)(lsz[l] / blk), diff = 0, first = 0;
-            for (uint32_t k = 0; k < nb; k++)
-                if (memcmp(want + k * blk, got + k * blk, blk) && !diff++) first = k;
-            nsub++;
-            if (!diff) continue;
-            nbad++;
-            if (!used || said++ >= 12) continue;   // a shape kept as a copy: its count only
-            const uint8_t *g = got + first * blk;
-            char whose[64] = "no block of the copy's";
-            for (uint32_t l2 = 0; l2 < levels && whose[0] == 'n'; l2++)
-                for (uint32_t y2 = 0; y2 < layers; y2++)
-                    if (!memcmp(map[0] + bout[l2] + y2 * lsz[l2], g, blk)) {
-                        snprintf(whose, sizeof whose, "the copy's level %u layer %u", l2, y2);
-                        break;
-                    }
-            uint32_t fill = 0;
-            while (fill < blk && g[fill] == 0xEE) fill++;
-            if (fill == blk) snprintf(whose, sizeof whose, "the 0xEE fill: not written");
-            printf("probe-astc: store %s %ux%ux%u level %u (%ux%u) layer %u: %u of %u %s differ, the first (%u,%u) "
-                   "holds %s\n", name, w0, h0, layers, l, lw[l], lh[l], y, diff, nb, kind ? "blocks" : "texels",
-                   first % ux[l], first / ux[l], whose);
-        }
-    if (!bad && !used)   // what the driver does with a shape the runtime does not store into
-        printf("probe-astc: store %s %ux%ux%u, %u levels: kept as a copy on this driver (vk_astc_store_bc_ok, #1188); "
-               "stored into anyway, %u of %u layers and levels differ from the copy%s\n", name, w0, h0, layers, levels,
-               nbad, nsub, nbad ? "" : " (none: this driver may take the store again)");
-    else if (!bad && nbad)
-        printf("probe-astc: FAIL store %s %ux%ux%u, %u levels, %ux%u footprint: %u of %u layers and levels differ "
-               "from the copy\n", name, w0, h0, layers, levels, bw, bh, nbad, nsub), bad = 1;
-    else if (!bad)
+    vk_astc_store_check_wait();   // the runtime's own check at start (vk_astc_check.c) decides what it stores into
+    int used = kind ? vk_astc_store_bc_ok(levels ? levels : 2, layers) : vk_astc_store_ok();
+    VkAstcStoreResult r;
+    int said = 0;
+    if (!vk_astc_store_compare(bw, w0, h0, layers, levels, kind, &r, used ? say_line : NULL, &said))
+        return printf("probe-astc: FAIL store %s: %s\n", name, r.why), 1;
+    if (!used)   // what the driver does with a shape the runtime does not store into
+        printf("probe-astc: store %s %ux%ux%u, %u levels: kept as a copy on this driver (its check at start); stored "
+               "into anyway, %u of %u layers and levels differ from the copy%s\n", name, w0, h0, layers, r.levels, r.bad,
+               r.subs, r.bad ? "" : " (none: this driver may take the store again)");
+    else if (r.bad)
+        return printf("probe-astc: FAIL store %s %ux%ux%u, %u levels, %ux%u footprint: %u of %u layers and levels differ "
+                      "from the copy\n", name, w0, h0, layers, r.levels, bw, bw, r.bad, r.subs), 1;
+    else
         printf("probe-astc: store %s %ux%ux%u, %u levels: %u layers and levels as the copy's\n", name, w0, h0, layers,
-               levels, nsub);
-    for (int s = 0; s < 2; s++) {
-        if (rb[s]) vmaDestroyBuffer(c->vma, rb[s], ra[s]);
-        if (im[s].img) vk_defer_image(im[s].img, im[s].alloc);
-    }
-    vk_upload_flush(1);
-    free(astc);
-    return bad;
+               r.levels, r.subs);
+    return 0;
 }
 
 // One 2048 x 2048 texture of valid blocks: the CPU worker-pool decode against the GPU time of the dispatches alone
@@ -472,7 +364,7 @@ int probe_astc(void) {
     }
     // The direct store against the copy (issue #1188): one layer, then arrays, the whole chain and parts of it, BC7, BC1
     // and RGBA8 (under 256x256, as the runtime keeps small ASTC). All cases run, so one log shows every shape.
-    if (!bad && vk_astc_bc7() && vk_astc_store_ok()) {
+    if (!bad && vk_astc_bc7() && vk_astc_store_on()) {
         static const struct { uint32_t bw, w, h, layers, levels; int kind; } sc[] = {
             {8, 64, 64, 1, 0, 1},   {8, 64, 64, 3, 0, 1},   {8, 256, 128, 6, 0, 1}, {8, 1024, 1024, 4, 0, 1},
             {4, 256, 256, 4, 1, 1}, {4, 256, 256, 4, 4, 1}, {8, 256, 256, 4, 0, 2}, {8, 512, 512, 2, 0, 1},
@@ -483,7 +375,7 @@ int probe_astc(void) {
         bad |= sbad;
     } else if (!bad) {
         printf("probe-astc: direct store not tested (BC7 re-encoding %d, MKW_ASTC_STORE or maintenance6's "
-               "block-texel views over layers %d)\n", vk_astc_bc7(), vk_astc_store_ok());
+               "block-texel views over layers %d)\n", vk_astc_bc7(), vk_astc_store_on());
     }
     for (int b = 0; b < NB && !bad; b++)
         if (!g_bucket[b]) { printf("probe-astc: FAIL no valid %s block was generated\n", bucket_name[b]); bad = 1; }

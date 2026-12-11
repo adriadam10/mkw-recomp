@@ -1,13 +1,12 @@
-"""Three pieces of the ASTC decoder's recording (runtime/gfx/vk/tex/vk_astc.c), cut from the source with Vulkan stubbed:
+"""Two pieces of the ASTC decoder's recording (runtime/gfx/vk/tex/vk_astc.c), cut from the source with Vulkan stubbed:
 
 - the copy of a region re-encoded as BC7 covers whole 4x4 blocks, or reaches the level's edge, as Vulkan wants of a
   compressed copy (98e8b0a8, VUID-vkCmdCopyBufferToImage-dstImage-00207/00208: MKW writes 1017x107 texels of its ASTC
   terrain arrays into 1024-wide levels); a region without its level's size keeps its own extent.
 - vk_astc_release drops the scratch allocator and its once, so a second device (the probes, a restart) gets one of its
   own, not the first device's (6801eb1b, from MKW-THWOMP c4abd89c).
-- the direct store goes into no BC array with mipmaps on NVIDIA's driver, whose views of a level over several layers
-  step from layer to layer by that level's size (issue #1188: the ground drew as strips and a mosaic); one layer, one
-  level, and every shape on another driver keep it.
+
+Which images take the direct store is checked at start on the player's driver: test_vk_astc_check.py.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_astc.py
 """
@@ -74,10 +73,6 @@ static void plat_once(PlatOnce *o, void (*fn)(void *), void *arg) {
 
 #include "state.inc"
 
-// the direct store's BC shapes, with VkDriverId's own values
-typedef enum { VK_DRIVER_ID_MESA_RADV = 3, VK_DRIVER_ID_NVIDIA_PROPRIETARY = 4 } VkDriverId;
-#include "shape.inc"
-
 static void extent(const VkAstcRegion *r, VkBufferImageCopy *out) {
     VkBufferImageCopy copies[1] = {{.imageOffset = r->offset, .imageExtent = {r->w, r->h, r->slices}}};
     int i = 0, i0 = 0;
@@ -93,9 +88,6 @@ int main(int argc, char **argv) {
         VkBufferImageCopy c;
         extent(&r, &c);
         printf("%ux%u\n", c.imageExtent.width, c.imageExtent.height);
-    } else if (argv[1][0] == 'b') {   // b LEVELS LAYERS DRIVER: whether a BC image of that shape takes the store
-        int ok = store_bc_shape((uint32_t)atoi(argv[2]), (uint32_t)atoi(argv[3]), (VkDriverId)atoi(argv[4]));
-        printf("%d\n", ok);
     } else {   // the scratch allocator's device, on a first device and on a second one after the release
         ctx.device = 1;
         VmaAllocator a = svma();
@@ -122,11 +114,10 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         + srccut.function(SOURCE, "void vk_astc_release(void)")
     )
     # the region's lines between the dispatch's buffer layout and the next region
-    cut = srccut.between(SOURCE, "                // The extent in whole blocks too", "                ob2 += region_out")
-    shape = srccut.function(SOURCE, "static int store_bc_shape(uint32_t levels, uint32_t layers, VkDriverId driver)")
-    return srccut.build(
-        tmp_path_factory.mktemp("astc"), HARNESS, {"state.inc": state, "extent.inc": cut, "shape.inc": shape}
+    cut = srccut.between(
+        SOURCE, "                // The extent in whole blocks too", "                ob2 += region_out"
     )
+    return srccut.build(tmp_path_factory.mktemp("astc"), HARNESS, {"state.inc": state, "extent.inc": cut})
 
 
 @pytest.mark.parametrize(
@@ -141,28 +132,6 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_the_bc7_copy_covers_whole_blocks(exe: Path, region: tuple[int, ...], says: str) -> None:
     r = srccut.run(exe, "e", *(str(v) for v in region))
     assert r.returncode == 0 and r.stdout.strip() == says, r.stderr
-
-
-NVIDIA, RADV = 4, 3  # VkDriverId
-
-
-@pytest.mark.parametrize(
-    ("levels", "layers", "driver", "stores"),
-    [
-        (7, 3, NVIDIA, 0),  # #1188: layer 1 landed in layer 0's smaller levels, the last layer was never written
-        (11, 4, NVIDIA, 0),
-        (2, 2, NVIDIA, 0),
-        (1, 4, NVIDIA, 1),  # one level over several layers: right there (--probe-astc, RTX 3080 Ti, 616.56)
-        (7, 1, NVIDIA, 1),  # one layer and its mipmaps: right
-        (1, 1, NVIDIA, 1),
-        (7, 3, RADV, 1),  # where #1128 measured it
-    ],
-)
-def test_bc_arrays_with_mipmaps_keep_the_copy_on_nvidia(
-    exe: Path, levels: int, layers: int, driver: int, stores: int
-) -> None:
-    r = srccut.run(exe, "b", str(levels), str(layers), str(driver))
-    assert r.returncode == 0 and r.stdout.strip() == str(stores), r.stderr
 
 
 def test_a_second_device_gets_its_own_scratch_allocator(exe: Path) -> None:

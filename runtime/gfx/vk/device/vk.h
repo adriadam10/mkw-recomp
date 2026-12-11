@@ -531,8 +531,17 @@ typedef struct { VkDeviceSize src; uint32_t w, h, slices, level, layer; VkOffset
 int vk_astc_record(VkCommandBuffer cb, VkBuffer src, VkDeviceSize src_size, const VkAstcRegion *rg, int n, uint32_t bw,
                    uint32_t bh, int srgb, VkImage img, VkImageAspectFlags aspect, int bc7, VkBuffer readback);   // bc7: img is BC7
 void vk_astc_store_next(uint32_t w0, uint32_t h0);   // the next vk_astc_record's image has pub.astc_store; its level 0 size
-int vk_astc_store_ok(void);                    // images may be made for that (MKW_ASTC_STORE, default on)
-int vk_astc_store_bc_ok(uint32_t levels, uint32_t layers);   // a BC image of that shape may (NVIDIA: not arrays with mips)
+int vk_astc_store_on(void);                    // the store is on (MKW_ASTC_STORE, default on) and the driver has the views
+int vk_astc_store_ok(void);                    // an RGBA8 image may be made for it (on, and checked on this driver)
+int vk_astc_store_bc_ok(uint32_t levels, uint32_t layers);   // a BC image of that shape may (checked on this driver)
+// vk_astc_check.c: the store against the copy on this driver, on a thread of its own from the decoder's creation; until
+// its answer every image is made for the copy. compare: one shape both ways (also --probe-astc's); 1 when it ran.
+typedef struct { uint32_t subs, bad, levels; char why[128]; } VkAstcStoreResult;
+int vk_astc_store_compare(uint32_t bw, uint32_t w0, uint32_t h0, uint32_t layers, uint32_t levels, int kind,
+                          VkAstcStoreResult *r, void (*say)(void *ctx, const char *line), void *ctx);
+void vk_astc_store_check_start(void);
+void vk_astc_store_check_wait(void);           // --probe-astc: until the check at start has its answer
+int vk_astc_store_shape_ok(uint32_t levels, uint32_t layers, int bc);   // the check's answer for that shape
 void vk_astc_bc_readback(VkBuffer buf);        // the next vk_astc_record also copies its BC blocks into buf (host-visible)
 VkDeviceSize vk_astc_bc_readback_take(void);   // the bytes it copied there; clears the request
 uint32_t vk_astc_encoder_id(void);             // the decoder's and encoders' programs and tables as one number (vk_texpre.c)
