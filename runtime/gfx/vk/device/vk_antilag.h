@@ -1,5 +1,5 @@
-// AMD Anti-Lag 2 for MKW (vk_antilag.c): MKW_ANTILAG=off|on, live, through VK_AMD_anti_lag. Reflex's counterpart on
-// Radeon drivers (vk_reflex_frame.h).
+// AMD Anti-Lag 2 for MKW (vk_antilag.c): MKW_ANTILAG=off|on (after a restart the first time), through VK_AMD_anti_lag.
+// Reflex's counterpart on Radeon drivers (vk_reflex_frame.h).
 #pragma once
 #include <stdint.h>
 #include <vulkan/vulkan.h>

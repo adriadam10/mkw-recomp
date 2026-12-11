@@ -1,4 +1,4 @@
-// AMD Anti-Lag 2 for MKW (MKW_ANTILAG=off|on, live) through VK_AMD_anti_lag: what NVIDIA Reflex (vk_reflex_frame.c) is
+// AMD Anti-Lag 2 for MKW (MKW_ANTILAG=off|on) through VK_AMD_anti_lag: what NVIDIA Reflex (vk_reflex_frame.c) is
 // on NVIDIA's driver, for Radeon. The driver is told two moments of each game frame and holds the frame's start back
 // so the game reads the controller as late as the GPU allows:
 //
@@ -11,10 +11,11 @@
 // the input it timed. maxFPS is 0: the game paces itself (MKW_FPS, the display), and the present stage comes after
 // that wait. The mode is only ever ON or OFF, never the driver's own choice: the row says what runs.
 //
-// The device is made with the extension whenever the driver has it (vk_device.c): enabling it changes nothing until
-// the first call, unlike VK_NV_low_latency2, whose swapchain differs, so the setting is live with no restart. RADV of
-// Mesa 26.3.1 offers it itself (RX 7900 XTX, 09/12/2026); a Mesa that has it only in its VK_LAYER_MESA_anti_lag layer
-// needs that layer turned on by the player (ENABLE_LAYER_MESA_ANTI_LAG=1). With Reflex running too (a driver with both), Reflex keeps the frame and this stays off.
+// The device is made with the extension only when MKW_ANTILAG is on at start (vk_device.c), as Reflex's: what enabling
+// it costs a driver's submits with the row off was not measured. Off and on again is live; first turned on in the menu,
+// after a restart. RADV of Mesa 26.3.1 offers it itself (RX 7900 XTX, 09/12/2026); a Mesa that has it only in its
+// VK_LAYER_MESA_anti_lag layer needs that layer turned on by the player (ENABLE_LAYER_MESA_ANTI_LAG=1). With Reflex
+// running too (a driver with both), Reflex keeps the frame and this stays off.
 //
 // The placement of the two stages and reporting no made frame are also what DKB Recomp does (ideas only, GPL-3.0:
 // docs/project/research.md); the calls are VK_AMD_anti_lag's own (Khronos' proposal text).
@@ -56,7 +57,9 @@ void vk_al_init(void) {
     if (c && c->has_anti_lag) {
         f = (PFN_vkAntiLagUpdateAMD)vkGetDeviceProcAddr(c->device, "vkAntiLagUpdateAMD");
         rt_log("antilag: VK_AMD_anti_lag %s", f ? "ready" : "enabled, but the driver gives no vkAntiLagUpdateAMD");
-    } else
+    } else if (c && c->anti_lag_have)
+        rt_log("antilag: VK_AMD_anti_lag left out (MKW_ANTILAG off at start): AMD Anti-Lag 2 after a restart");
+    else
         rt_log("antilag: the driver has no VK_AMD_anti_lag: AMD Anti-Lag 2 unavailable");
     A.dev = c ? c->device : VK_NULL_HANDLE;
     A.cfg_seen = ~0u, A.want = 0, A.frames = 0;
@@ -65,11 +68,13 @@ void vk_al_init(void) {
     __atomic_store_n(&closing, 0, __ATOMIC_SEQ_CST);
 }
 
-// The menu's note under MKW_ANTILAG: 0 none, 2 not available on this PC (no VK_AMD_anti_lag: not a Radeon driver, or
-// one too old). There is no "after a restart": the device has the extension from the start.
+// The menu's note under MKW_ANTILAG: 0 none, 1 after a restart (the driver has VK_AMD_anti_lag, but the device was made
+// with the row off), 2 not available on this PC (no VK_AMD_anti_lag: not a Radeon driver, or one too old).
 int vk_al_menu_state(void) {
-    if (!vk_ctx() || strcmp(cfg_value("MKW_ANTILAG"), "on")) return 0;
-    return __atomic_load_n(&A.update, __ATOMIC_ACQUIRE) ? 0 : 2;
+    const VkCtx *c = vk_ctx();
+    if (!c || strcmp(cfg_value("MKW_ANTILAG"), "on")) return 0;
+    if (__atomic_load_n(&A.update, __ATOMIC_ACQUIRE)) return 0;
+    return c->anti_lag_have && !c->has_anti_lag ? 1 : 2;
 }
 
 static void tell(VkAntiLagModeAMD mode, int staged, VkAntiLagStageAMD stage, uint64_t id) {

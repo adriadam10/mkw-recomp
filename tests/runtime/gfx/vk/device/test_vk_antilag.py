@@ -5,6 +5,8 @@ vkAntiLagUpdateAMD it gets, with the extension as vk_antilag.h spells it for old
   id, mode on, maxFPS 0, on the device of vk_ctx().
 - turned on during play, the frames already simulated give no present stage; turned off, the driver is told once.
 - a driver without the extension or without the entry point: no call, and the menu's note says not available.
+- a driver with it, on a device made with the row off (the extension only with it on at start): no call, and the
+  menu's note says after a restart.
 - with NVIDIA Reflex running it stays off; Reflex asked for where it cannot run does not stop it.
 - after the shutdown nothing reaches the driver, and a new device starts again.
 
@@ -46,8 +48,8 @@ __attribute__((format(printf, 1, 2))) static void rt_log(const char *fmt, ...) {
     printf("\n");
     va_end(ap);
 }
-typedef struct { VkDevice device; int has_anti_lag; } VkCtx;
-static VkCtx the_ctx = {(VkDevice)0x11, 1};
+typedef struct { VkDevice device; int has_anti_lag, anti_lag_have; } VkCtx;
+static VkCtx the_ctx = {(VkDevice)0x11, 1, 0};
 static int have_ctx = 1;
 static const VkCtx *vk_ctx(void) { return have_ctx ? &the_ctx : NULL; }
 static const char *antilag = "off", *reflex = "off";
@@ -80,14 +82,15 @@ static PFN_vkVoidFunction vkGetDeviceProcAddr(VkDevice d, const char *name) {
 
 #include "antilag.inc"
 
-// OP ARG...: init EXT ENTRY | cfg ANTILAG REFLEX | rfx 0|1 | start ID | present ID | menu | shutdown | noctx
+// OP ARG...: have 0|1 | init EXT ENTRY | cfg ANTILAG REFLEX | rfx 0|1 | start ID | present ID | menu | shutdown | noctx
 int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         const char *op = argv[i];
         if (!strcmp(op, "init")) {
             the_ctx.has_anti_lag = atoi(argv[i + 1]), entry_point = atoi(argv[i + 2]), i += 2;
             vk_al_init();
-        } else if (!strcmp(op, "cfg")) antilag = argv[i + 1], reflex = argv[i + 2], version++, i += 2;
+        } else if (!strcmp(op, "have")) the_ctx.anti_lag_have = atoi(argv[++i]);
+        else if (!strcmp(op, "cfg")) antilag = argv[i + 1], reflex = argv[i + 2], version++, i += 2;
         else if (!strcmp(op, "rfx")) reflex_runs = atoi(argv[++i]);
         else if (!strcmp(op, "start")) vk_al_frame_start(strtoull(argv[++i], NULL, 10));
         else if (!strcmp(op, "present")) vk_al_present(strtoull(argv[++i], NULL, 10));
@@ -176,6 +179,13 @@ def test_turned_off_the_driver_is_told_once(exe: Path) -> None:
 def test_a_driver_without_it_gets_no_call_and_the_menu_says_so(exe: Path, ext: str, entry: str, said: str) -> None:
     out = run(exe, "init", ext, entry, "menu", "cfg", "on", "off", "menu", "start", "5", "present", "5")
     assert out == [said, "menu 0", "menu 2"]  # no note with the row off; not available with it on
+
+
+def test_a_device_made_with_it_off_gets_no_call_and_the_menu_says_after_a_restart(exe: Path) -> None:
+    # the driver has it, the device was made with MKW_ANTILAG off (vk_device.c enables it only when on at start)
+    out = run(exe, "have", "1", "init", "0", "1", "cfg", "on", "off", "menu", "start", "5", "present", "5")
+    assert out[0] == "log antilag: VK_AMD_anti_lag left out (MKW_ANTILAG off at start): AMD Anti-Lag 2 after a restart"
+    assert out[1:] == ["menu 1"]
 
 
 def test_the_menu_has_no_note_where_it_runs_or_before_the_device(exe: Path) -> None:

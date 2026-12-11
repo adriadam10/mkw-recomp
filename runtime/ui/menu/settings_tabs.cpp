@@ -550,7 +550,7 @@ static void tab_graphics(float scale) {
         opt_choice_list("MKW_REFLEX", UI_MENU_REFLEX, vals, names, 3, UI_MENU_REFLEX_DESC);
         engine_note(vk_rfx_menu_state());
     }
-    {   // AMD Anti-Lag 2 (gfx/vk/device/vk_antilag.c), live
+    {   // AMD Anti-Lag 2 (gfx/vk/device/vk_antilag.c): after a restart the first time, then live
         static const char *const vals[] = {"off", "on"};
         const char *names[2] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_ON)};
         opt_choice_list("MKW_ANTILAG", UI_MENU_ANTILAG, vals, names, 2, UI_MENU_ANTILAG_DESC);

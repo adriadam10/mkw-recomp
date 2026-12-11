@@ -16,7 +16,7 @@ run them; the game's own picture and pacing stay).
 | `framegen` | `off`, `auto`, `2`, `3`, `4`, `120` | Frames shown per game frame, or a 120 fps display target. The target and Auto respect the display, swapchain and selected engine's limit |
 | `fg_engine` | `flow`, `dlss`, `fsr3` | Who makes those frames: the port's optical flow, DLSS Frame Generation (RTX 40/50; `nvngx_dlssg.dll`; up to 4x on RTX 50) or FSR 3.1 frame generation (one generated frame, 2x; `amd_fidelityfx_framegeneration_vk.dll`). DLSS-G and FSR FG need `temporal` on: they use its depth and motion vectors. Live, but DLSS-G at the next start when the game started without DLSS |
 | `reflex` | `off`, `on`, `boost` | NVIDIA Reflex through `VK_NV_low_latency2`. Live once the game started with it on; from off, at the next start |
-| `antilag` | `off`, `on` | AMD Anti-Lag 2 through `VK_AMD_anti_lag`, Reflex's counterpart on Radeon drivers. Live, with no restart |
+| `antilag` | `off`, `on` | AMD Anti-Lag 2 through `VK_AMD_anti_lag`, Reflex's counterpart on Radeon drivers. The extension is only enabled with it on at start: first turned on in the menu, after a restart |
 
 On Linux, DLSS needs NVIDIA's proprietary driver (its `libnvidia-ngx.so.1`) and the DLSS model,
 `libnvidia-ngx-dlss.so.<version>` from [NVIDIA's DLSS repository](https://github.com/NVIDIA/DLSS/tree/main/lib/Linux_x86_64/rel)

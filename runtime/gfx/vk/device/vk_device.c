@@ -568,9 +568,11 @@ static int create_device(void) {
             if (rfx_start && n_ext < 46)
                 g_vk.low_latency2_spec = ep[i].specVersion, ext[n_ext++] = VK_NV_LOW_LATENCY_2_EXTENSION_NAME;
         }
-    // AMD Anti-Lag 2 (vk_antilag.c): VK_AMD_anti_lag wherever the driver has it. Enabled, it does nothing until
-    // vkAntiLagUpdateAMD is called, which only MKW_ANTILAG=on does, so the row is live with no restart.
-    if (n_ext < 46)
+    // AMD Anti-Lag 2 (vk_antilag.c): VK_AMD_anti_lag only with MKW_ANTILAG on at start, as Reflex's extension: RADV
+    // implements it itself since Mesa 26.3, and what enabling it costs every AMD player's submits with the row off
+    // was not measured (PR 1209 review). Turned on later in the menu: after a restart.
+    g_vk.anti_lag_have = has_ext(ep, ne, VK_AMD_ANTI_LAG_EXTENSION_NAME);
+    if (!strcmp(cfg_value("MKW_ANTILAG"), "on") && n_ext < 46)
         OPTIONAL_EXT(has_anti_lag, VK_AMD_ANTI_LAG_EXTENSION_NAME, antilag,
                      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ANTI_LAG_FEATURES_AMD);
     // VK_KHR_present_id and present_wait as in main: only for what reads them (Reflex's markers, the vblank clock of
