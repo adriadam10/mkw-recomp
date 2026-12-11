@@ -251,6 +251,8 @@ class Moderator:
         if sig and MARK.format("dup") not in said:
             # #483 (16/11/2026): "fixed in v0.1.13, please update" while v0.1.12 was the newest release
             key = ("dup_old" if sig.fixed in self.releases else "dup_next") if sig.fixed else "dup"
+            if sig.old_code and not (ver.startswith("v") and classify.vkey(ver) < classify.vkey(sig.fixed)):
+                ver = f"an older release (your log is from before {sig.fixed})"  # the form's release is wrong
             text = TEXT[key].format(issue=sig.issue, what=sig.what, fixed=sig.fixed, ver=ver, repo_url=self.repo_url)
             if sig.wiki:
                 text += TEXT["wiki"].format(repo_url=self.repo_url, wiki=sig.wiki)

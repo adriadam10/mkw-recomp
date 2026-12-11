@@ -108,6 +108,14 @@ def test_known_errors_and_regressions():
     assert classify.known_error(94, LAUNCHER, "v0.1.7", SIGS) is None
 
 
+def test_an_old_code_signature_ignores_the_release_the_form_names():
+    """#1219: "v0.1.25" in the form, a traceback with #29's spec.py line that only 0.1.4 and older have."""
+    tb = 'File "C:\\Recomp C\\mkw\\setup\\src\\sm86\\spec\\spec.py", line 249, in main\n'
+    tb += "    build(args.out, args.cache, args.cc.split(), args.crt)\nFileNotFoundError: [WinError 2]"
+    assert classify.known_error(1219, tb, "v0.1.25", SIGS).issue == 29
+    assert classify.known_error(1219, tb, None, SIGS).issue == 29
+
+
 def test_a_slow_split_screen_is_600_only_in_a_performance_report():
     log = "[host] race: split screen with 2 player views (shadow-map runs, 60 frames in a row)"
     assert classify.known_error(1094, f"perf: Bad Performance in split screen\n{log}", "v0.1.23", SIGS).issue == 600

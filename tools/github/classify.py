@@ -170,6 +170,9 @@ class Signature:
     fixed: str | None = None
     wiki: str = ""  # anchor of its section in the wiki's Troubleshooting page
     title: str = ""  # what the report's title starts with: a slow split screen is #600 only in a performance report
+    # The strings are source the fix removed (a traceback's line), so a match proves a release before the fix whatever
+    # the form says (#1219, 11/12/2026: "v0.1.25" picked, the log from a 0.1.4 package with #29's spec.py line)
+    old_code: bool = False
 
 
 def load_signatures(path: Path = SIGNATURES) -> list[Signature]:
@@ -187,6 +190,7 @@ def parse_signatures(text: str) -> list[Signature]:
             r.get("fixed"),
             r.get("wiki", ""),
             r.get("title", "").lower(),
+            r.get("old_code", False),
         )
         for r in rows
     ]
@@ -194,14 +198,15 @@ def parse_signatures(text: str) -> list[Signature]:
 
 def known_error(number: int, text: str, ver: str | None, sigs: list[Signature]) -> Signature | None:
     """The first signature whose strings are all in the text. A fixed one needs the report's release to be older than
-    the fix: on the fix's release or later, or with no release, it may be a regression and is left to a person.
+    the fix: on the fix's release or later, or with no release, it may be a regression and is left to a person,
+    unless the signature is `old_code` (only a release before the fix can print it).
     The text begins with the report's title (moderate.py, moderate_discussions.py): a signature with `title` needs it
     there, so a log alone never matches it."""
     low = text.lower()
     for s in sigs:
         if s.issue == number or not all(part in low for part in s.all) or not low.lstrip().startswith(s.title):
             continue
-        if s.fixed and (ver is None or not ver.startswith("v") or vkey(ver) >= vkey(s.fixed)):
+        if s.fixed and not s.old_code and (ver is None or not ver.startswith("v") or vkey(ver) >= vkey(s.fixed)):
             continue
         return s
     return None

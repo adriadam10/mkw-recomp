@@ -6,6 +6,7 @@
 # `wiki` is the anchor of its section in the wiki's Troubleshooting page (what the player can do), linked from the
 # reply; a row goes in with its section. tests/tools/github/test_classify.py checks that every row has one.
 # `title`: what the report's title must start with as well (a split-screen race is #600 only in a "perf:" report).
+# `old_code = true`: the strings are a source line the fix removed, so they match whatever release the form names.
 
 [[signature]]
 issue = 22
@@ -39,6 +40,7 @@ issue = 29
 wiki = "setup-errors-fixed-in-old-releases"
 all = ["spec.py", "args.cc.split"]
 fixed = "v0.1.5"
+old_code = true
 what = "the shader step split the compiler's path at a space in the game folder"
 
 [[signature]]
