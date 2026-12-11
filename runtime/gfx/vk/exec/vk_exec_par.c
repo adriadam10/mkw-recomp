@@ -137,6 +137,7 @@ static struct {
     uint64_t n_inpass;    // chunks cut inside a pass (at twice their draws without a target change)
     uint64_t n_qcut;      // chunks cut at a queue switch
     uint64_t n_pre, pre_ns;   // slots checked ahead, and the time (precheck)
+    uint64_t prescan_ns, plan_ns, chunk_add_ns, set_rt_ns, usnap_join_ns;   // MKW_TRACE=perf walk breakdown
     uint64_t work_ns, max_work_ns;   // chunk_record on every thread, summed (atomic), and the longest chunk
     // per chunk index (atomic): recording time, time from the job's start to its end, chunks; and its draws (walk).
     // A Grand Prix submission's longest chunk took 4.5-6.7 ms of ~20 summed over 13 (tl-gp-1080, 27/11/2026): which
@@ -160,15 +161,17 @@ static struct {
     int qleft;            // the submission's OP_QUEUE ops the walk has not reached: cuts kept for them
     uint64_t n_pipe;      // submissions whose first chunk was handed out before the walk ended
     int head_draws;       // MKW_REPLAY_PAR_HEAD
+    int head_auto;        // MKW_REPLAY_PAR_HEAD not set explicitly: skip serial head on large split-screen submissions
     int head_ab;          // MKW_REPLAY_PAR_HEAD=ab[:N]: N (256) draws in the A blocks, no head in the B blocks
     int head_now;         // the walk is still in the serial head (the replay thread records each op)
     int head_at;          // the walk's draws where the head ended (chunk 0 starts there); -1: no head ended
+    int last_big_draws;   // P.plan_draws of the last parallel submission (for head_auto)
     uint64_t n_head, head_ndraws, head_ns;   // heads ended, their draws and time
     VkExecShadow shc;     // MKW_SHADOW_DRAWS census of the walk past the head (vk_exec_shadow_walk), applied with chunks
     int pre_draws;        // the draws prescan passed (from where it began)
     // MKW_REPLAY_PAR_COST (cost_begin): the knob; this walk cuts by cost too; its profile, the predicted ns of the walk
     // past the head and a chunk's cap; ns a draw where the profile has none
-    int cost, cost_now, cost_slot;
+    int cost, cost_auto, cost_now, cost_slot;
     double cost_run, cost_cap;
     float cost_mean;
     uint64_t n_costsub, n_costcut;    // since the last perf line: submissions walked with a profile, cuts made by cost
@@ -215,6 +218,18 @@ static int settle(Pos *p, const uint64_t *handles, int n) {
         default: return 1;
         }
     }
+}
+
+static inline int settle_fast(Pos *p, const uint64_t *handles, int n) {
+    const op_hdr *h = p->h;
+    if (__builtin_expect(h->op > OP_CALL && h->op < OP_COUNT_ && h->size >= sizeof *h && !(h->size & 7), 1))
+        return 1;
+    return settle(p, handles, n);
+}
+
+static inline int settle_trusted(Pos *p, const uint64_t *handles, int n) {
+    if (__builtin_expect(p->h->op > OP_CALL, 1)) return 1;
+    return settle(p, handles, n);
 }
 
 // MKW_EARLY_WALK (default 1; "ab"): MKW_EARLY_PART's walk of what the submission writes (vk_exec_early.c) on its own
@@ -269,14 +284,30 @@ static void early_walk_join(void) {   // before the submission's records may be 
     plat_mutex_unlock(&EW.m);
 }
 
+// Per-submission deduplication bitset for P.tids (20-bit texture slot ids): avoids pushing ~30,000 duplicate ids
+// during prescan and probing vk_texture_checked 20x per unique slot in precheck. Cleared in O(P.ntid).
+static uint64_t tid_seen[(1u << 20) / 64];
+
+static void tid_reset(void) {
+    for (int i = 0; i < P.ntid; i++) {
+        uint32_t id = P.tids[i];
+        tid_seen[id >> 6] &= ~(1ull << (id & 63));
+    }
+    P.ntid = P.pre_from = 0;
+}
+
 static void tid_note(const uint64_t *h, int n) {
     for (int i = 0; i < n; i++) {
         if (!h[i]) continue;
+        uint32_t id = (uint32_t)(h[i] & 0xfffff);   // the slot id (vk_exec_bind.c tex_info)
+        uint64_t bit = 1ull << (id & 63);
+        if (tid_seen[id >> 6] & bit) continue;
+        tid_seen[id >> 6] |= bit;
         if (P.ntid == P.ctid) {
             P.ctid = P.ctid ? P.ctid * 2 : 4096;
             if (!(P.tids = realloc(P.tids, sizeof *P.tids * (size_t)P.ctid))) rt_fatal("vk: out of memory (replay chunks)");
         }
-        P.tids[P.ntid++] = (uint32_t)(h[i] & 0xfffff);   // the slot id (vk_exec_bind.c tex_info)
+        P.tids[P.ntid++] = id;
     }
 }
 
@@ -290,11 +321,7 @@ static void tid_note(const uint64_t *h, int n) {
 static void precheck(void) {
     if (P.pre_from >= P.ntid) return;
     uint64_t t0 = kern_now_ns();
-    uint32_t ep = vk_texture_epoch();
-    vk_texture_lock();
-    for (int i = P.pre_from; i < P.ntid; i++)
-        if (!vk_texture_checked((int)P.tids[i], ep)) vk_texture_by_id_locked((int)P.tids[i], NULL, NULL), P.n_pre++;
-    vk_texture_unlock();
+    P.n_pre += vk_texture_precheck_batch(P.tids + P.pre_from, P.ntid - P.pre_from);
     P.pre_from = P.ntid;
     P.pre_ns += kern_now_ns() - t0;
 }
@@ -304,7 +331,9 @@ static void send_ready(int wait);
 
 // The job: its chunks become takeable as they are handed out (P.avail), by the threads woken here.
 static void job_start(void) {
+    uint64_t u0 = kern_now_ns();
     vk_usnap_join();   // MKW_USNAP_SPLIT: the chunks bind from the whole snapshot
+    P.usnap_join_ns += kern_now_ns() - u0;
     P.t_job = kern_now_ns();
     for (int k = 0; k < MAX_CHUNKS; k++) __atomic_store_n(&P.ready[k], 0, __ATOMIC_RELEASE);
     plat_mutex_lock(&P.lock);
@@ -337,20 +366,42 @@ static int prescan(const Pos *from, const uint64_t *handles, int n, int *nupd, i
     Pos p = *from;
     *nupd = *ncond = *nqueue = 0;
     P.pre_draws = 0;
-    while (settle(&p, handles, n)) {
+    int pre = P.precheck;
+    while (settle_fast(&p, handles, n)) {
         const op_hdr *h = p.h;
+        uint32_t op = h->op;
         p.h = nvn_op_next(h);
-        P.pre_draws += is_draw(h->op);   // the submission's size for MKW_REPLAY_PAR_COST (cost_begin)
-        switch (h->op) {
+        switch (op) {
+        case OP_DRAW: case OP_DRAW_IDX: case OP_DRAW_IDX_IND: case OP_DISPATCH: case OP_DISPATCH_IND: case OP_DRAW_MESH:
+            P.pre_draws++;
+            break;
+        case OP_BIND_TEX:
+            if (pre) {
+                const p_bind_handles *b = nvn_op_payload(h);
+                if (b->n == 1) {
+                    uint64_t vh = b->h[0];
+                    if (vh) {
+                        uint32_t id = (uint32_t)(vh & 0xfffff);
+                        uint64_t bit = 1ull << (id & 63);
+                        if (!(tid_seen[id >> 6] & bit)) {
+                            tid_seen[id >> 6] |= bit;
+                            if (P.ntid == P.ctid) {
+                                P.ctid = P.ctid ? P.ctid * 2 : 4096;
+                                if (!(P.tids = realloc(P.tids, sizeof *P.tids * (size_t)P.ctid)))
+                                    rt_fatal("vk: out of memory (replay chunks)");
+                            }
+                            P.tids[P.ntid++] = id;
+                        }
+                    }
+                } else {
+                    int bn = b->n < 0 ? 0 : b->n > 32 ? 32 : b->n;
+                    tid_note(b->h, bn);
+                }
+            }
+            break;
         case OP_UPDATE_UB: ++*nupd; break;
         case OP_RENDER_COND: ++*ncond; break;
         case OP_QUEUE: ++*nqueue; break;
-        case OP_BIND_TEX:
-            if (P.precheck) {
-                const p_bind_handles *b = nvn_op_payload(h);
-                tid_note(b->h, b->n < 0 ? 0 : b->n > 32 ? 32 : b->n);
-            }
-            break;
         case OP_REPORT_COUNTER:
             if (((const p_report_counter *)nvn_op_payload(h))->type == NVN_COUNTER_TYPE_SAMPLES_PASSED)
                 return P.n_serial[WHY_REPORT]++, 0;
@@ -374,6 +425,7 @@ static int bail(int why) {
 }
 
 static void chunk_add(const Pos *p, const VkExec *st) {
+    uint64_t ca0 = kern_now_ns();
     Chunk *c = &P.ch[P.nch];
     if (!P.exbuf[P.nch] && !(P.exbuf[P.nch] = malloc(sizeof(VkExec)))) rt_fatal("vk: out of memory (replay chunks)");
     if (!P.exbuf0[P.nch] && !(P.exbuf0[P.nch] = malloc(sizeof(VkExec)))) rt_fatal("vk: out of memory (replay chunks)");
@@ -387,6 +439,7 @@ static void chunk_add(const Pos *p, const VkExec *st) {
     if (P.nch == 1) P.ch0_draws += (uint64_t)(P.wdraws - (P.head_at > 0 ? P.head_at : 0));
     __atomic_store_n(&P.nch, P.nch + 1, __ATOMIC_RELEASE);
     publish(P.nch - 1);
+    P.chunk_add_ns += kern_now_ns() - ca0;
 }
 
 // Draws of chunk k: the first ones grow from MKW_REPLAY_PAR_FIRST (64, doubling) up to C, so the GPU starts about as
@@ -426,7 +479,7 @@ static int head_end(const Pos *at, const VkExec *w, int draws) {
     P.n_head++, P.head_ndraws += (uint64_t)draws, P.head_ns += kern_now_ns() - P.t_walk;
     simtrace("he", P.fence, (uint64_t)draws, 0);   // MKW_SIMTRACE: the serial head ends (prescan and slot check next)
     int nupd, ncond, nq;
-    P.ntid = P.pre_from = 0;
+    tid_reset();
     if (P.precheck)
         for (int s = 0; s < NVN_BIND_STAGES; s++) tid_note(w->tex[s], 128);
     if (!prescan(at, P.handles, P.n, &nupd, &ncond, &nq)) return 0;
@@ -498,7 +551,8 @@ static double cost_bucket(int b, int from, int draws) {
 // millisecond against a cap of ~5 ms, no cut by cost in sp4-cost-a).
 static void cost_begin(int draws, int from) {
     P.cost_now = 0, P.cost_run = 0;
-    if (!RT_KNOB_ON(P.cost) || (P.cost_slot = cost_find(draws, 0)) < 0) return;
+    int enabled = P.cost ? RT_KNOB_ON(P.cost) : (P.cost_auto && draws >= 2200);
+    if (!enabled || (P.cost_slot = cost_find(draws, 0)) < 0) return;
     const float *ns = P.cost_prof[P.cost_slot].ns;
     double sum = 0, total = 0, win = 0, top = 0;
     int nb = 0, b0 = from / COST_CB;
@@ -513,7 +567,17 @@ static void cost_begin(int draws, int from) {
         if (b - b0 >= wb) win -= cost_bucket(b - wb, from, draws);
         if (win > top) top = win;
     }
-    P.cost_cap = total / (P.threads + 1);
+    // Target cap: for split-screen submissions (>= 2200 draws), heavy tail chunks (~2.5-3.3 ms) started late in the
+    // walk delay job completion past every other worker. Using 2.6x (threads + 1) with a 1.2 ms floor splits those
+    // multi-millisecond tail chunks in parallel (paired A/B p7-ab-costcap, Ryzen 5 5600 6C/12T 2P 1080p: replay
+    // -1.29 ms, frame -0.77 ms mean / -0.99 ms median, speed +0.030x, gpu +0.07 ms) while keeping the classic
+    // total / (threads + 1) cap for 1P (< 2200 draws).
+    double cap = total / (P.threads + 1);
+    if (draws >= 2200) {
+        cap = total / ((P.threads + 1) * 2.6);
+        if (cap < 1.2e6) cap = 1.2e6;
+    }
+    P.cost_cap = cap;
     if (top < P.cost_cap) {
         P.n_costidle++;
         return;
@@ -545,6 +609,56 @@ static void cost_learn(void) {
     P.cost_prof[s].draws = P.plan_draws, P.cost_prof[s].used = P.subs;
 }
 
+// Persistent memo for OP_SET_RT vk_texture_get() lookups in plan(): 2P split-screen rebinds the same ~15-20
+// render targets every frame, sometimes through new tex_t descriptors with a fresh serial. Keying on the same
+// storage/descriptor fields as vk_texture.c make_key() (ignoring serial/pool/KEY_FREE_FLAGS) and guarding by
+// vk_texture_addr_gen(addr) hits ~99.9% of OP_SET_RT calls without touching tex_lock.
+#define RT_MEMO_N 256
+#define RT_KEY_FREE_FLAGS (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_COMPRESSIBLE | NVN_TEXTURE_FLAGS_ADAPTIVE_ZCULL | \
+                           NVN_TEXTURE_FLAGS_ZCULL_SUPPORT_STENCIL)
+typedef struct {
+    uint64_t addr;
+    nvn_texdesc d;
+    uint8_t has_layout, layout[8];
+    const VkTexImage *img;
+    uint32_t gen;
+} RtMemo;
+static RtMemo P_rt_memo[RT_MEMO_N];
+
+static const VkTexImage *plan_rt_get(const tex_t *t) {
+    if (!t || !t->mem) return NULL;
+    uint64_t addr = (uint64_t)(uintptr_t)t->mem;
+    uint32_t gen = vk_texture_addr_gen(addr);
+    nvn_texdesc d = t->d;
+    d.flags &= ~RT_KEY_FREE_FLAGS;
+    uint32_t idx = (uint32_t)(((addr ^ ((uint64_t)d.format << 32) ^ ((uint64_t)d.width << 16)) * 0x9e3779b97f4a7c15ull) >> 56);
+    RtMemo *m = &P_rt_memo[idx];
+    if (m->img && m->gen == gen && m->addr == addr && m->has_layout == t->has_layout &&
+        !memcmp(&m->d, &d, sizeof d) && (!t->has_layout || !memcmp(m->layout, t->layout, 8)))
+        return m->img;
+    const VkTexImage *img = vk_texture_get(t);
+    if (img) {
+        m->addr = addr;
+        m->d = d;
+        m->has_layout = t->has_layout;
+        if (t->has_layout) memcpy(m->layout, t->layout, 8);
+        m->img = img;
+        m->gen = vk_texture_addr_gen(addr);
+    }
+    return img;
+}
+
+static inline void plan_bind_handles(uint64_t *dst, int cap, const p_bind_handles *b) {
+    if (__builtin_expect(b->n == 1 && (uint32_t)b->first < (uint32_t)cap, 1)) {
+        dst[b->first] = b->h[0];
+        return;
+    }
+    if (!dst || b->first < 0 || b->n <= 0) return;
+    int n = b->n > 32 ? 32 : b->n;
+    if (b->first + n > cap) n = cap - b->first;
+    if (n > 0) memcpy(dst + b->first, b->h, sizeof(uint64_t) * (size_t)n);
+}
+
 // The light walk: follows the replay state from ex0 through the submission into P.end without recording, cutting
 // chunks of about chunk_size draws and dispatches (at most MAX_CHUNKS). 0 when an op that must stay in order shows up.
 // A chunk is cut where the render target changes once it has its draws, as the serial replay splits only between
@@ -562,43 +676,201 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
     if (!P.ew_now) vk_exec_early_begin(ex0->fence);   // MKW_EARLY_PART: what the submission writes, by position
     P.ndimg = P.dimg_over = 0, P.wdimg = P.dc_img = VK_NULL_HANDLE, P.wdlayers = P.dc_left = 0;
     P.wq.n = 0, P.wq.cur = 0;   // as the serial replay's, per submission (vk_exec_record)
-    if (!P.pipe_now) P.ntid = P.pre_from = 0;   // (with it, prescan noted and checked them all)
+    if (!P.pipe_now) tid_reset();   // (with it, prescan noted and checked them all)
     if (P.precheck && !P.pipe_now)
         for (int s = 0; s < NVN_BIND_STAGES; s++) tid_note(ex0->tex[s], 128);
     Pos p = {0, 0, nvn_op_first(handles[0]), {0}};
     chunk_add(&p, w);
     vk_exec_shadow_walk(&P.shc, NULL, VK_SHADOW_BEGIN);
     int draws = 0, in_chunk = 0;
-    while (settle(&p, handles, n)) {
+    int head = P.head_now, ew = P.ew_now, pipe = P.pipe_now;
+    int cut = P.cut, cut_op = P.cut_op, oplog1 = P.oplog[1];
+    int trusted = pipe && !head;
+    int inpass_mult = RT_KNOB_ON(P.inpass_one) ? 1 : 2;
+    uint64_t ops = 0;
+    while (trusted ? settle_trusted(&p, handles, n) : settle_fast(&p, handles, n)) {
         const op_hdr *h = p.h;
+        uint32_t op = h->op;
         const void *a = nvn_op_payload(h);
         Pos at = p;   // the op itself: a cut before it starts the next chunk there
         p.h = nvn_op_next(h);
-        if (!P.ew_now) vk_exec_early_op(h, P.plan_ops + 1);   // its replay position (vk_exec_op_pos)
-        if (P.head_now && head_stop(h, a)) {
+        if (__builtin_expect(!ew, 0)) vk_exec_early_op(h, ops + 1);   // its replay position (vk_exec_op_pos)
+        if (__builtin_expect(head && head_stop(h, a), 0)) {
+            P.plan_ops = ops;
             if (!head_end(&at, w, draws)) return 0;
-            in_chunk = 0;
+            in_chunk = 0, head = 0, trusted = pipe;
         }
-        if (!P.head_now && P.cut_op && P.plan_ops == (uint64_t)P.cut_op && P.nch + P.qleft < MAX_CHUNKS)
+        if (__builtin_expect(!head && cut_op && ops == (uint64_t)cut_op && P.nch + P.qleft < MAX_CHUNKS, 0)) {
+            P.plan_ops = ops;
             in_chunk = 0, chunk_add(&at, w);
-        if (P.oplog[1] && draws >= P.oplog[0] && draws <= P.oplog[1])
+        }
+        if (__builtin_expect(oplog1 && draws >= P.oplog[0] && draws <= oplog1, 0))
             rt_log("vk: par oplog: submission %llu after draw %d: op %llu %s", (unsigned long long)P.subs, draws,
-                   (unsigned long long)P.plan_ops, nvn_op_name(h->op));
-        switch (h->op) {
+                   (unsigned long long)ops, nvn_op_name(op));
+        switch (op) {
+        // ---- Hot bind ops (inlined here to avoid ~90,000 cross-TU calls and memcmp in bind_handles per frame)
+        case OP_BIND_UBO: {
+            const p_bind_buf *b = a;
+            if ((uint32_t)b->stage < NVN_BIND_STAGES && (uint32_t)b->index < 18) w->ubo[b->stage][b->index] = *b;
+            break;
+        }
+        case OP_BIND_SSBO: {
+            const p_bind_buf *b = a;
+            if ((uint32_t)b->stage < NVN_BIND_STAGES && (uint32_t)b->index < 16) w->ssbo[b->stage][b->index] = *b;
+            break;
+        }
+        case OP_BIND_TEX: {
+            const p_bind_handles *b = a;
+            if (P.precheck && !P.pipe_now) tid_note(b->h, b->n < 0 ? 0 : b->n > 32 ? 32 : b->n);
+            if ((uint32_t)b->stage < NVN_BIND_STAGES) plan_bind_handles(w->tex[b->stage], 128, b);
+            break;
+        }
+        case OP_BIND_SAMP: {
+            const p_bind_handles *b = a;
+            if ((uint32_t)b->stage < NVN_BIND_STAGES) plan_bind_handles(w->samp[b->stage], 128, b);
+            break;
+        }
+        case OP_BIND_IMG: {
+            const p_bind_handles *b = a;
+            if ((uint32_t)b->stage < NVN_BIND_STAGES) plan_bind_handles(w->img[b->stage], 32, b);
+            break;
+        }
+        case OP_BIND_VBUF: {
+            const p_bind_vbuf *b = a;
+            if (b->first >= 0 && b->n >= 0 && b->first + b->n <= 16)
+                memcpy(&w->vbuf[b->first], b->r, sizeof(NVNbufferRange) * (size_t)b->n);
+            break;
+        }
+        case OP_BIND_PROGRAM: {
+            const p_bind_program *b = a;
+            w->prog = b->prog, w->prog_stages = b->stages;
+            break;
+        }
+        case OP_BIND_STATE: {
+            const p_bind_state *b = a;
+            blend_st bs;
+            switch (b->kind) {
+            case 0:
+                memcpy(&bs, b->bytes, sizeof bs);
+                if (bs.target < 8) w->pipe.blend[bs.target] = bs;
+                break;
+            case 1: memcpy(&w->pipe.color, b->bytes, sizeof w->pipe.color); break;
+            case 2: memcpy(&w->pipe.chmask, b->bytes, sizeof w->pipe.chmask); break;
+            case 3: memcpy(&w->pipe.ms, b->bytes, sizeof w->pipe.ms); break;
+            case 4: memcpy(&w->pipe.poly, b->bytes, sizeof w->pipe.poly); break;
+            case 5: memcpy(&w->pipe.ds, b->bytes, sizeof w->pipe.ds); break;
+            case 6: memcpy(&w->point_size, b->bytes, sizeof w->point_size); break;
+            }
+            break;
+        }
+        case OP_BIND_VATTR: {
+            const p_bind_vattr *b = a;
+            if (b->first >= 0 && b->n >= 0 && b->first + b->n <= 16) {
+                memset(w->pipe.vattr, 0, sizeof w->pipe.vattr);
+                memcpy(&w->pipe.vattr[b->first], b->st, sizeof(uint32_t) * (size_t)b->n);
+            }
+            break;
+        }
+        case OP_BIND_VSTREAM: {
+            const p_bind_vstream *b = a;
+            if (b->first >= 0 && b->n >= 0 && b->first + b->n <= 16) {
+                memset(w->pipe.vstream, 0, sizeof w->pipe.vstream);
+                memcpy(&w->pipe.vstream[b->first], b->st, sizeof(vs_st) * (size_t)b->n);
+            }
+            break;
+        }
+        case OP_PUSH_CONST: {
+            const p_push_const *b = a;
+            if ((uint32_t)b->stage < NVN_BIND_STAGES && b->offset >= 0 && b->size >= 0 &&
+                (uint32_t)b->offset + (uint32_t)b->size <= NVN_C24_BYTES)
+                memcpy(w->c24[b->stage == GFX_STAGE_CS] + b->offset, b->data, (size_t)b->size);
+            break;
+        }
+        // ---- Hot fixed-function state ops
+        case OP_VIEWPORTS: {
+            const p_viewports *v = a;
+            for (int i = 0; i < v->n && v->first + i < 16; i++)
+                if (v->first + i >= 0) memcpy(w->vp[v->first + i], v->v[i], sizeof w->vp[0]);
+            w->has_vp = 1, w->dirty |= VK_EXEC_DIRTY_VIEWPORT;
+            break;
+        }
+        case OP_SCISSOR:
+            w->scissor = *(const p_scissor *)a, w->has_scissor = 1, w->dirty |= VK_EXEC_DIRTY_SCISSOR;
+            break;
+        case OP_DEPTH_RANGE: {
+            const p_depth_range *r = a;
+            w->depth_range[0] = r->n, w->depth_range[1] = r->f, w->dirty |= VK_EXEC_DIRTY_VIEWPORT;
+            break;
+        }
+        case OP_STENCIL: {
+            const p_stencil *s = a;
+            for (int f = 0; f < 2; f++) {
+                if (!(s->face & (1 << f))) continue;
+                if (s->which == 0) w->st_vmask[f] = (uint32_t)s->value_mask;
+                else if (s->which == 1) w->st_wmask[f] = (uint32_t)s->mask;
+                else w->st_ref[f] = (uint32_t)s->ref;
+            }
+            w->dirty |= VK_EXEC_DIRTY_STENCIL;
+            break;
+        }
+        case OP_POLY_OFFSET:
+            w->poly_offset = *(const p_poly_offset *)a, w->dirty |= VK_EXEC_DIRTY_DEPTH_BIAS;
+            break;
+        case OP_BLEND_COLOR:
+            memcpy(w->blend_color, ((const p_blend_color *)a)->rgba, sizeof w->blend_color);
+            w->dirty |= VK_EXEC_DIRTY_BLEND_CONST;
+            break;
+        case OP_ALPHA_REF: w->alpha_ref = ((const p_alpha_ref *)a)->ref; break;
+        case OP_DEPTH_CLAMP: w->pipe.depth_clamp = ((const p_flag *)a)->value != 0; break;
+        case OP_RASTER_DISCARD: w->pipe.raster_discard = ((const p_flag *)a)->value != 0; break;
+        case OP_PRIM_RESTART: w->prim_restart = *(const p_prim_restart *)a; break;
+        case OP_COPY_STRIDE: w->copy_stride = ((const p_copy_stride *)a)->stride; break;
+        case OP_SET_TEX_POOL: w->tex_pool = ((const p_set_pool *)a)->pool; break;
+        case OP_SET_SAMP_POOL: w->samp_pool = ((const p_set_pool *)a)->pool; break;
+        case OP_RENDER_ENABLE: w->render_disabled = !((const p_flag *)a)->value; break;
+        // ---- Ops with no VkExec state effect during the walk
+        case OP_BARRIER: case OP_CLEAR_COLOR: case OP_WAIT_EVENT: case OP_SIGNAL_EVENT:
+        case OP_COPY_B2B: case OP_COPY_B2T: case OP_COPY_T2B: case OP_COPY_T2T: case OP_CLEAR_TEX: case OP_CLEAR_BUF:
+            break;
+        // ---- Draws and dispatches
+        case OP_DRAW: case OP_DRAW_IDX: case OP_DRAW_IDX_IND: case OP_DISPATCH: case OP_DISPATCH_IND: case OP_DRAW_MESH: {
+            draws++, P.wdraws = draws;
+            // The shadow census the chunk threads leave to the walk. Only call across TUs when entering/in a shadow run.
+            if (!head && !w->render_disabled && op != OP_DISPATCH && op != OP_DISPATCH_IND &&
+                ((!w->rt.n && w->rt.depth) || P.shc.was))
+                vk_exec_shadow_walk(&P.shc, w, VK_SHADOW_DRAW);
+            if (pipe && !(draws & 31) && P.sent < P.avail) send_ready(0);   // the chunks done meanwhile
+            if (P.cost_now) P.cost_run += cost_at(draws - 1);   // MKW_REPLAY_PAR_COST (past the head only)
+            int due = 0, by_cost = 0;
+            if (!head && !cut_op && !cut) {
+                due = ++in_chunk >= inpass_mult * chunk_size(P.nch - 1, C);
+                if (!due) due = by_cost = cost_due();
+            }
+            if (due && P.dc_img && P.inpass) P.n_dchold++;
+            if (head ? 0 : cut_op ? 0 : cut ? draws == cut
+                         : due && P.inpass && P.nch + P.qleft < MAX_CHUNKS && !P.dc_img) {
+                P.plan_ops = ops + 1, in_chunk = 0, chunk_add(&p, w), P.n_inpass += !cut;
+                P.n_costcut += (uint64_t)by_cost;
+            }
+            break;
+        }
         case OP_SET_RT:
             if (memcmp(&w->rt, a, sizeof w->rt)) {
+                uint64_t rt0 = (rt_trace & RT_TRACE_PERF) ? kern_now_ns() : 0;
                 const p_set_rt *r = a;
-                const VkTexImage *di = r->depth ? vk_texture_get(r->depth) : NULL;
+                const VkTexImage *di = r->depth ? plan_rt_get(r->depth) : NULL;
+                if (rt0) P.set_rt_ns += kern_now_ns() - rt0;
                 VkImage dimg = di ? di->image : VK_NULL_HANDLE;
                 int fits = P.nch + P.qleft < MAX_CHUNKS && (P.depth_off || ((!dimg || dimg != P.wdimg) && !P.dc_img));
-                if (P.head_now) {
+                if (head) {
                     if (fits && draws >= P.head_draws) {
+                        P.plan_ops = ops;
                         if (!head_end(&at, w, draws)) return 0;
-                        in_chunk = 0;
+                        in_chunk = 0, head = 0, trusted = pipe;
                     }
-                } else if (!P.cut && !P.cut_op && fits) {
+                } else if (!cut && !cut_op && fits) {
                     int full = in_chunk >= chunk_size(P.nch - 1, C);
-                    if (full || cost_due()) in_chunk = 0, P.n_costcut += !full, chunk_add(&at, w);
+                    if (full || cost_due()) P.plan_ops = ops, in_chunk = 0, P.n_costcut += !full, chunk_add(&at, w);
                 }
                 P.wdimg = dimg, P.wdlayers = di ? di->layers : 0;
                 if (dimg) dimg_note(dimg);
@@ -606,8 +878,10 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
                 // The targets' images, made now as the pass would make them (vk_texture_get): a chunk recorded before
                 // the one rendering a target samples it, and a target the game registers anew each frame had no image
                 // yet: the title's shadow map bound as a 32x32 stand-in, Mario lit wrong (dp01/dp10, MKW_DUMP).
+                uint64_t rt1 = (rt_trace & RT_TRACE_PERF) ? kern_now_ns() : 0;
                 for (int i = 0; i < w->rt.n && i < 8; i++)
-                    if (w->rt.color[i]) vk_texture_get(w->rt.color[i]);
+                    if (w->rt.color[i]) plan_rt_get(w->rt.color[i]);
+                if (rt1) P.set_rt_ns += kern_now_ns() - rt1;
             }
             break;
         case OP_CLEAR_DS:
@@ -617,11 +891,10 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
                 if (P.dc_img != P.wdimg) P.dc_img = P.wdimg, P.dc_left = P.wdlayers;
                 if (!--P.dc_left) P.dc_img = VK_NULL_HANDLE;
             }
-            if (!vk_exec_state_op(w, h->op, a) && !vk_exec_bind_state(w, h->op, a)) vk_exec_xfer_state(w, h->op, a);
             break;
         case OP_REPORT_COUNTER:
             if (((const p_report_counter *)a)->type == NVN_COUNTER_TYPE_SAMPLES_PASSED) return bail(WHY_REPORT);
-            vk_exec_cond_plan(&P.cplan, h->op, a);
+            vk_exec_cond_plan(&P.cplan, op, a);
             break;
         case OP_QUEUE:
             // The game's queues take turns in split screen (nvn_qorder.c: each view's culling on the compute queue);
@@ -629,22 +902,15 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
             // the op, which the chunk ending at it skips: that chunk's end is the switch's pass end and full barrier.
             // Serial before (16/11/2026, #449: no 2-player submission went in chunks).
             if (P.qleft) P.qleft--;
-            if (vk_exec_queue_swap(&P.wq, w, ((const p_queue *)a)->id) && !P.head_now) {
+            if (vk_exec_queue_swap(&P.wq, w, ((const p_queue *)a)->id) && !head) {
                 Chunk *c = &P.ch[P.nch - 1];
-                if (c->op0 == P.plan_ops) {   // nothing in the chunk yet (the submission's first op): it starts after
-                    c->pos = p, c->op0 = P.plan_ops + 1, *c->ex = *w;
+                if (c->op0 == ops) {   // nothing in the chunk yet (the submission's first op): it starts after
+                    c->pos = p, c->op0 = ops + 1, *c->ex = *w;
                     break;
                 }
                 if (P.nch >= MAX_CHUNKS) return bail(WHY_QUEUE);
-                P.plan_ops++, in_chunk = 0, chunk_add(&p, w), P.plan_ops--, P.n_qcut++;
+                P.plan_ops = ops + 1, in_chunk = 0, chunk_add(&p, w), P.n_qcut++;
             }
-            break;
-        case OP_BIND_TEX:
-            if (P.precheck && !P.pipe_now) {
-                const p_bind_handles *b = a;
-                tid_note(b->h, b->n < 0 ? 0 : b->n > 32 ? 32 : b->n);
-            }
-            vk_exec_bind_state(w, h->op, a);
             break;
         case OP_RESET_COUNTER:
             if (((const p_reset_counter *)a)->type == NVN_COUNTER_TYPE_SAMPLES_PASSED) return bail(WHY_RESET);
@@ -654,7 +920,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
                 P.ccond = P.ccond ? P.ccond * 2 : 64;
                 if (!(P.cond = realloc(P.cond, sizeof *P.cond * (size_t)P.ccond))) rt_fatal("vk: out of memory (replay chunks)");
             }
-            int on = vk_exec_cond_plan(&P.cplan, h->op, a);
+            int on = vk_exec_cond_plan(&P.cplan, op, a);
             P.cond[P.ncond++] = (VkCondPlanned){a, on};
             w->render_cond = *(const p_render_cond *)a, w->has_render_cond = 1, w->render_disabled = !on;
             P.n_cond++;
@@ -668,34 +934,14 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
             P.upd[P.nupd++] = a;
             break;
         default:
-            if (is_draw(h->op)) {
-                draws++, P.wdraws = draws;
-                // The shadow census the chunk threads leave to the walk. Draws of no vertices, which never reach
-                // prepare_draw_ex, are counted too: same count, as only a target change ends a run.
-                if (!P.head_now && !w->render_disabled && h->op != OP_DISPATCH && h->op != OP_DISPATCH_IND)
-                    vk_exec_shadow_walk(&P.shc, w, VK_SHADOW_DRAW);
-                if (P.pipe_now && !(draws & 31) && P.sent < P.avail) send_ready(0);   // the chunks done meanwhile
-                if (P.cost_now) P.cost_run += cost_at(draws - 1);   // MKW_REPLAY_PAR_COST (past the head only)
-                int due = 0, by_cost = 0;
-                if (!P.head_now && !P.cut_op && !P.cut) {
-                    due = ++in_chunk >= (RT_KNOB_ON(P.inpass_one) ? 1 : 2) * chunk_size(P.nch - 1, C);
-                    if (!due) due = by_cost = cost_due();
-                }
-                if (due && P.dc_img && P.inpass) P.n_dchold++;
-                if (P.head_now ? 0 : P.cut_op ? 0 : P.cut ? draws == P.cut
-                             : due && P.inpass && P.nch + P.qleft < MAX_CHUNKS && !P.dc_img) {
-                    P.plan_ops++, in_chunk = 0, chunk_add(&p, w), P.plan_ops--, P.n_inpass += !P.cut;
-                    P.n_costcut += (uint64_t)by_cost;
-                }
-            } else if (!vk_exec_state_op(w, h->op, a) && !vk_exec_bind_state(w, h->op, a)) {
-                vk_exec_xfer_state(w, h->op, a);
-            }
+            if (!vk_exec_state_op(w, op, a) && !vk_exec_bind_state(w, op, a)) vk_exec_xfer_state(w, op, a);
         }
-        if (P.head_now && vk_exec_op(P.ex, h)) vk_exec_drew(P.ex);
-        P.plan_ops++;
+        if (__builtin_expect(head, 0) && vk_exec_op(P.ex, h)) vk_exec_drew(P.ex);
+        ops++;
     }
+    P.plan_ops = ops;
     P.plan_draws = draws;
-    return P.head_now ? 2 : 1;
+    return head ? 2 : 1;
 }
 
 // Command buffers made for chunks over every thread, never freed (vk_mem_log.c).
@@ -945,7 +1191,8 @@ static void setup(void) {
     // while the rest were by 5.6: the replay's tail after the game's last submit waited for it alone. A/B w60ab (same
     // card, 120 pairs of 1 s blocks): frame -0.89 ms +-0.29, replay -0.96 +-0.20, fence wait unchanged. On by default.
     P.inpass_one = rt_knob("REPLAY_PAR_INPASS_ONE", "1");
-    P.cost = rt_knob("REPLAY_PAR_COST", "0");   // ("ab": by cost in the B blocks; the profile is learned in both)
+    P.cost_auto = !cfg_get("MKW_REPLAY_PAR_COST");
+    P.cost = rt_knob("REPLAY_PAR_COST", "0");   // ("ab": by cost in the B blocks; unset: auto for split-screen >= 2200 draws)
     P.precheck = rt_knob("REPLAY_PAR_PRECHECK", "1") != 0;
     // MKW_REPLAY_PAR_PIPE (default 1; "ab"; 0: the walk in full first, as before 16/11/2026): each chunk handed out
     // to the threads, and sent when ready, as soon as the walk is past its end (publish).
@@ -953,16 +1200,16 @@ static void setup(void) {
     P.ew = rt_knob("EARLY_WALK", "1");   // (early_walk)
     // draws of the serial head (with PIPE and threads); 0: none; "ab[:N]": N in the A blocks, none in the B blocks
     e = cfg_get("MKW_REPLAY_PAR_HEAD");
+    P.head_auto = !e;
     P.head_ab = e && !strncmp(e, "ab", 2);
     if (P.head_ab) e = e[2] == ':' ? e + 3 : NULL;
     P.head_draws = e ? atoi(e) : 256;
     e = cfg_get("MKW_REPLAY_PAR_THREADS");   // threads besides the replay thread
     uint32_t cpus = plat_cpu_count();
-    // 5 from 12 logical CPUs: in a 2-player race the replay waited 6.3 ms a frame for its chunks with the 3 threads
-    // busy 6.4 ms each (off-CPU profile, sim2-off2); with 5 its median went from 15.4-15.9 ms to 13.9 and the frame
-    // from 22.1-22.9 to 21.1 (Ryzen 5 7535HS, 6 cores and 12 threads, simulated GPU; sim2-t5b against sim2-t3b,
-    // sim2-tr and sim2-notr).
-    P.threads = e ? atoi(e) : cpus >= 12 ? 5 : cpus >= 8 ? 3 : cpus >= 4 ? 2 : 1;
+    // 8 on 8C/16T+ (cpus >= 16); 6 on 6C/12T (cpus >= 12): paired A/Bs on Ryzen 5 5600 6C/12T showed 8 threads
+    // oversubscribed the 6 physical cores (+2.66 ms median vs 5, p5-walk-rtmemo-ab), while 6 threads beat 5 on both
+    // replay (-0.87 ms) and frame time (-0.15 ms, +0.011x speed, p5-walk-sub1ms-v2).
+    P.threads = e ? atoi(e) : cpus >= 16 ? 8 : cpus >= 12 ? 6 : cpus >= 8 ? 3 : cpus >= 4 ? 2 : 1;
     if (P.threads < 0) P.threads = 0;   // 0: the chunks in order on the replay thread (a check of the chunking alone)
     // MKW_REPLAY_PAR_DEPTH=0 (a measurement): as before 07/11/2026, chunks after the first clear depth layer by layer
     // and are cut between the layers of one depth image.
@@ -1061,6 +1308,18 @@ static void send_ready(int wait) {
     }
 }
 
+// In 2P/3P/4P split-screen (~2400-9000 draws; 1P is ~1500-2100), recording the ~256-500 draw serial head on the replay
+// thread keeps all chunk threads idle for ~2.5 ms at the start of the big submission (paired A/B p2-2p-head-ab, Ryzen 5
+// 5600 + RX 6600 XT, 2P 1080p: -1.80 ms/frame mean, -2.40 ms median, 0 ms GPU change). Keep the serial head for 1P and
+// whenever MKW_REPLAY_PAR_HEAD is set explicitly.
+#define HEAD_AUTO_DRAWS 2200
+static int use_serial_head(void) {
+    if (!P.pipe_now || !P.threads || P.head_draws <= 0) return 0;
+    if (P.head_ab) return !rt_ab();
+    if (P.head_auto && P.last_big_draws >= HEAD_AUTO_DRAWS) return 0;
+    return 1;
+}
+
 static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     if (P.walk_diag && !P.mode) {   // the walk alone
         P.pipe_now = 0;
@@ -1089,18 +1348,19 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     // MKW_REPLAY_PAR_PIPE: chunks handed out from the walk (publish) once prescan rules out an op it could not leave;
     // the diagnoses that pick the chunks' order need them all first
     P.pipe_now = RT_KNOB_ON(P.pipe) && !P.reverse && !P.norder;
-    P.head_now = P.pipe_now && P.threads && P.head_draws > 0 && !(P.head_ab && rt_ab()), P.head_at = -1;
+    P.head_now = use_serial_head(), P.head_at = -1;
     if (P.pipe_now && !P.head_now) {
         int nupd, ncond, nq;
-        P.ntid = P.pre_from = 0;
+        uint64_t ps0 = kern_now_ns();
+        tid_reset();
         if (P.precheck)
             for (int s = 0; s < NVN_BIND_STAGES; s++) tid_note(ex->tex[s], 128);
         Pos p0 = {0, 0, nvn_op_first(handles[0]), {0}};
         if (!prescan(&p0, handles, n, &nupd, &ncond, &nq)) return 0;
+        P.prescan_ns += kern_now_ns() - ps0;
         cost_begin(P.pre_draws, 0);   // MKW_REPLAY_PAR_COST (without a head the chunks start at the first op)
-        // Every slot checked here, before any chunk is out: checked chunk by chunk during the walk, the check held
-        // tex_lock while the threads recorded, 298 ms a second of their sleeps, and chunk 0's 60 draws took 3.3 ms
-        // instead of ~1.2 (lk62, 16/11/2026).
+        // Every slot checked here in one batch before plan() hands out chunk 0 (at ~0.05 ms), so workers start
+        // recording immediately during plan() without contending on tex_lock.
         if (P.precheck) precheck();
         if (nupd > P.cupd && !(P.upd = realloc(P.upd, sizeof *P.upd * (size_t)(P.cupd = nupd + 1024))))
             rt_fatal("vk: out of memory (replay chunks)");
@@ -1110,6 +1370,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     }
     P.t_walk = kern_now_ns(), P.wdraws = 0;
     int r = plan(ex, handles, n, P.chunk_draws);
+    P.plan_ns += kern_now_ns() - P.t_walk;
     if (r == 2) return P.n_serial[WHY_FEW]++, 2;   // the head took it all
     if (!r || P.nch < 2) {
         if (P.nch < 2) P.n_serial[WHY_FEW]++;   // (bail already stops when chunks are out)
@@ -1141,7 +1402,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
         P.ch_draws[k] += (last ? P.plan_ops : P.ch[k + 1].op0) - P.ch[k].op0;
         P.ch_dr[k] += (uint64_t)((last ? P.plan_draws : P.ch[k + 1].d0) - P.ch[k].d0);
     }
-    if (P.cost) cost_learn();   // MKW_REPLAY_PAR_COST: every chunk is recorded (send_ready waited for them)
+    if (P.cost || (P.cost_auto && P.plan_draws >= HEAD_AUTO_DRAWS)) cost_learn();   // MKW_REPLAY_PAR_COST
     // The rest of the submission continues from the state after its last op, in the command buffer of the last send.
     VkExec keep = *ex;
     *ex = P.end;
@@ -1150,6 +1411,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     ex->in_pass = 0, ex->rt_resolved = 0, ex->dirty = VK_EXEC_DIRTY_ALL, ex->barrier_at = ex->last_dispatch = ex->clear_run_at = -1;
     ex->nfbl = 0, ex->fbl_mask = 0, ex->fb_dirty = 0, ex->fb_fs = NULL, ex->dopt_img = VK_NULL_HANDLE;
     vk_exec_draw_new_cb();
+    P.last_big_draws = P.plan_draws;
     P.n_par++, P.n_chunks += (uint64_t)P.nch, P.n_draws += (uint64_t)P.plan_draws, P.walk_ns += t1 - t0, P.rec_ns += t2 - t1;
     if (t2 - t1 > P.max_rec_ns) P.max_rec_ns = t2 - t1;
     return 1;
@@ -1216,7 +1478,12 @@ void vk_exec_par_log(void) {
         }
         if (o) rt_log("perf: replay chunks by index (ms recording @ ms ready after the job began / ops / draws):%s; "
                       "draws past a due in-pass cut held by a layered depth clear %llu", b, (unsigned long long)P.n_dchold);
+        rt_log("perf: walk breakdown per frame: prescan %.3f ms, precheck %.3f ms, plan %.3f ms (chunk_add %.3f, set_rt %.3f, usnap_join %.3f)",
+               (double)P.prescan_ns / 1e6 / (double)nf, (double)P.pre_ns / 1e6 / (double)nf,
+               (double)P.plan_ns / 1e6 / (double)nf, (double)P.chunk_add_ns / 1e6 / (double)nf,
+               (double)P.set_rt_ns / 1e6 / (double)nf, (double)P.usnap_join_ns / 1e6 / (double)nf);
         P.n_dchold = 0;
+        P.prescan_ns = P.plan_ns = P.chunk_add_ns = P.set_rt_ns = P.usnap_join_ns = 0;
     }
     P.walk_ns = P.rec_ns = P.max_rec_ns = P.first_ns = P.n_par = P.n_chunks = P.n_draws = P.drops_early = P.w_subs = P.n_cond = P.n_again = 0;
     P.n_inpass = P.n_qcut = P.n_pre = P.pre_ns = P.n_pipe = P.ch0_draws = P.ch0_pub_ns = P.ch0_rdy_ns = 0;

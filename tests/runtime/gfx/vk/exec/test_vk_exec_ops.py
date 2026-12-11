@@ -51,7 +51,7 @@ enum { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE = 2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE = 
 typedef struct { int32_t slot; uint32_t flags; } GfxRes;
 typedef struct { int kind, type; uint32_t count; const GfxRes *res; } VkPipeBinding;
 typedef struct { uint32_t n_bindings; const VkPipeBinding *bindings; } VkPipeInfo;
-typedef struct { uint64_t img[NVN_BIND_STAGES][32]; uint8_t c24[NVN_BIND_STAGES][NVN_C24_BYTES]; VkCommandBuffer cb;
+typedef struct { uint64_t img[NVN_BIND_STAGES][32]; uint8_t c24[2][NVN_C24_BYTES]; VkCommandBuffer cb;
                  uint64_t recorded; } VkExec;
 typedef struct { int32_t x, y, z; uint64_t caller; } p_dispatch;
 typedef struct { int32_t stage, offset, size, pad_; uint8_t data[]; } p_push_const;
@@ -106,7 +106,7 @@ int main(int argc, char **argv) {
         b->stage = atoi(argv[2]), b->offset = atoi(argv[3]), b->size = atoi(argv[4]);
         memset(b->data, 0xab, 256);
         printf("%d", push_case(&ex, OP_PUSH_CONST, b));
-        for (int st = 0; st < NVN_BIND_STAGES; st++) printf(" %d", ex.c24[st][b->offset < 256 ? b->offset : 0] == 0xab);
+        for (int st = 0; st < NVN_BIND_STAGES; st++) printf(" %d", ex.c24[st == NVN_STAGE_CS][b->offset < 256 ? b->offset : 0] == 0xab);
         printf("\n");
     }
     return 0;

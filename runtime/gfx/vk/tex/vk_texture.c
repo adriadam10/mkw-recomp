@@ -33,8 +33,9 @@
 #include "vk_tex_internal.h"
 #include "platform/platform.h"
 
-PlatRMutex tex_lock;   // before slots_lock and view_lock when those are held too
+PlatMutex tex_lock = PLAT_MUTEX_INIT;     // before slots_lock and view_lock when those are held too
 PlatMutex slots_lock = PLAT_MUTEX_INIT;   // after tex_lock, before view_lock
+_Thread_local int tex_excl_depth, tex_shared_depth;
 PlatOnce tex_once = PLAT_ONCE_INIT;
 nvn_hmap by_key = {.klen = sizeof(TexKey)};
 nvn_hmap by_addr = {.klen = 8};
@@ -85,6 +86,10 @@ uint64_t *schk;
 uint32_t reg_serial;   // under slots_lock; readers of tokens use the value published in sinfo
 
 uint32_t agen_idx(uint64_t addr) { return (uint32_t)(addr * 0x9E3779B97F4A7C15ull >> 52); }
+
+uint32_t vk_texture_addr_gen(uint64_t addr) {
+    return __atomic_load_n(&agen[agen_idx(addr)], __ATOMIC_ACQUIRE);
+}
 
 void tex_gen_bump(uint64_t addr) {
     if (!++tex_gen) tex_gen = 1;

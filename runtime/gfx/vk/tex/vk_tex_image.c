@@ -121,8 +121,7 @@ static int bind_pool_memory(VkCtx *c, Tex *e, VkImage img) {
 // size of its Vulkan image, which is what a pool-bound image really occupies from its address on; addr 0: every
 // pool-bound image whose Vulkan image is larger than its NVN storage (it spills into the memory after it).
 void vk_texture_report(uint64_t addr) {
-    plat_once(&tex_once, tex_init, NULL);
-    plat_rmutex_lock(&tex_lock);
+    lock();
     VkCtx *c = vk_ctx();
     int n = 0, spill = 0;
     for (uint32_t i = 0; i < by_key.cap; i++) {
@@ -149,7 +148,7 @@ void vk_texture_report(uint64_t addr) {
     }
     rt_log("ctl: tex %#llx: %d textures listed; %d pool-bound images larger than their storage", (unsigned long long)addr,
            n, spill);
-    plat_rmutex_unlock(&tex_lock);
+    unlock();
 }
 
 // agl's BC4 encoder draws a BC texture's blocks through an RGBA16UI view, one texel per 8-byte block (refs/nxnative

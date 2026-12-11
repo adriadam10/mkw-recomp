@@ -498,3 +498,39 @@ void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, i
     if (!samp) samp = r->type & 0x400 ? Z.samp_shadow : Z.samp;
     *out = (VkDescriptorImageInfo){separate || storage ? VK_NULL_HANDLE : samp, view, layout};
 }
+
+// Read-only fast path of tex_info_full under vk_texture_lock_shared (tex_lock shared -> slots_lock shared -> view_lock).
+// Returns 1 on hit; 0 when an exclusive lock is needed (slot resolve/freshness, depth twin, first storage census, or uncached sampler).
+int tex_info_full_shared(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate,
+                         VkDescriptorImageInfo *out, VkImage *image) {
+    int ms = (r->type & 0x200) != 0;
+    *image = VK_NULL_HANDLE;
+    VkImageView view = VK_NULL_HANDLE;
+    VkSampler samp = VK_NULL_HANDLE;
+    VkImageLayout layout = VK_IMAGE_LAYOUT_GENERAL;
+    if (h) {
+        view_t v;
+        int hv = 0;
+        const VkTexImage *img = NULL;
+        if (!vk_texture_by_id_shared((int)(h & 0xfffff), &v, &hv, &img)) return 0;
+        if (img && !storage && (r->type & 0x400) && !(img->aspect & VK_IMAGE_ASPECT_DEPTH_BIT)) return 0;
+        if (img && storage && !vk_texture_storage_bound_shared(img)) return 0;
+        if (!storage && !separate) {
+            int sid = (int)(h >> 20 & 0xfff);
+            int point = img && (img->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) && !(r->type & 0x400) &&
+                        vk_exec_view_aspect(img, &v, hv) != VK_IMAGE_ASPECT_STENCIL_BIT;
+            int ok = point ? vk_sampler_point_by_id_shared(sid, &samp) : vk_sampler_by_id_shared(sid, &samp);
+            if (!ok) return 0;
+        }
+        if (img) view = get_view(ex, img, &v, hv, r->type, storage, r->format), *image = img->image;
+        if (img && !storage) vk_tmp_sampled(image, &view);
+        if (img && !storage && ex->nfbl && in_fbl(ex, img->image)) layout = VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT;
+    }
+    if (!view) {
+        int di = dummy_index(res_view_type(r->type), ms);
+        view = storage ? storage_dummy(di, r->format) : r->type & 0x400 ? shadow_dummy(di) : Z.img[di].view;
+    }
+    if (!samp) samp = r->type & 0x400 ? Z.samp_shadow : Z.samp;
+    *out = (VkDescriptorImageInfo){separate || storage ? VK_NULL_HANDLE : samp, view, layout};
+    return 1;
+}
