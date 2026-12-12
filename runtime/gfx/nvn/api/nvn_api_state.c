@@ -343,7 +343,7 @@ NVN_API(nvnCommandBufferDrawElementsIndirect) {
     NVN_DSTK_DRAW(c);
     p_draw_idx_ind *r = REC(o, OP_DRAW_IDX_IND, p_draw_idx_ind);
     *r = (p_draw_idx_ind){(int)arg_x(c, 1), (int)arg_x(c, 2), arg_x(c, 3), arg_x(c, 4)};
-    if (r->ind && !(r->ind & 3) && !nvn_gpu_only(r->ind)) cmd_def_note(o, r);
+    if (r->ind && !(r->ind & 3)) cmd_def_note(o, r);
 }
 // void nvnCommandBufferClearColori(NVNcommandBuffer *cmd, int index, const int *rgba, int mask): the bits go through
 // as ClearColor's (the back end copies them into VkClearColorValue unchanged).
@@ -361,13 +361,13 @@ NVN_API(nvnCommandBufferDrawArraysIndirect) {
     NVN_DSTK_DRAW(c);
     p_draw_idx_ind *r = REC(o, OP_DRAW_IDX_IND, p_draw_idx_ind);
     *r = (p_draw_idx_ind){(int)arg_x(c, 1), -1, 0, arg_x(c, 2)};
-    if (r->ind && !(r->ind & 3) && !nvn_gpu_only(r->ind)) cmd_def_note(o, r);
+    if (r->ind && !(r->ind & 3)) cmd_def_note(o, r);
 }
 NVN_API(nvnCommandBufferMultiDrawArraysIndirectCount) {
     cmd_t *o = cmd_of(c);
     p_draw_idx_ind *r = REC(o, OP_DRAW_IDX_IND, p_draw_idx_ind);
     *r = (p_draw_idx_ind){(int)arg_x(c, 1), -1, 0, arg_x(c, 2), arg_x(c, 3), (int)arg_x(c, 4), (int)arg_x(c, 5)};
-    if (!r->count && r->ind && !(r->ind & 3) && !nvn_gpu_only(r->ind)) cmd_def_note(o, r);
+    if (!r->count && r->ind && !(r->ind & 3)) cmd_def_note(o, r);
 }
 // void nvnCommandBufferMultiDrawElementsIndirectCount(NVNcommandBuffer *cmd, NVNdrawPrimitive prim, NVNindexType type,
 // NVNbufferAddress indices, NVNbufferAddress indirect, NVNbufferAddress count, int max_draws, ptrdiff_t stride): the
@@ -376,7 +376,7 @@ NVN_API(nvnCommandBufferMultiDrawElementsIndirectCount) {
     cmd_t *o = cmd_of(c);
     p_draw_idx_ind *r = REC(o, OP_DRAW_IDX_IND, p_draw_idx_ind);
     *r = (p_draw_idx_ind){(int)arg_x(c, 1), (int)arg_x(c, 2), arg_x(c, 3), arg_x(c, 4), arg_x(c, 5), (int)arg_x(c, 6), (int)arg_x(c, 7)};
-    if (!r->count && r->ind && !(r->ind & 3) && !nvn_gpu_only(r->ind)) cmd_def_note(o, r);
+    if (!r->count && r->ind && !(r->ind & 3)) cmd_def_note(o, r);
 }
 // void nvnCommandBufferDispatchCompute(NVNcommandBuffer *cmd, int x, int y, int z): caller = the game's return address
 NVN_API(nvnCommandBufferDispatchCompute) {

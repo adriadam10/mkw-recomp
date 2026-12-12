@@ -937,13 +937,9 @@ def test_a_copy_an_earlier_submit_reads_is_cloned(exe: Path) -> None:
 
 
 @pytest.mark.parametrize("bad", ["jump", "call", "odd", "unknown", "nobegin", "short", "tail"])
-def test_a_corrupt_recording_stops_at_its_copy_when_check_records_on(exe: Path, bad: str) -> None:
-    out = run_env(exe, {"MKW_CHECK_RECORDS": "1"}, bad)
+def test_a_corrupt_recording_stops_at_its_copy(exe: Path, bad: str) -> None:
+    out = run_env(exe, None, bad)
     assert len(out) == 1 and out[0].startswith("fatal: nvn: "), out
-
-
-def test_check_records_is_skipped_by_default(exe: Path) -> None:
-    assert run_env(exe, None, "jump") == ["ok 64 1"]
 
 
 def test_def_offs_attach_clone_and_deferred_free(exe: Path) -> None:

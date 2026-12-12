@@ -492,3 +492,41 @@ def test_def_offs_propagation_and_resolve_deferred_fast_path(exe: Path) -> None:
         "parent valid 1 n 8 nd 4 rep 2 ev 2 evop 2 bh2 dead beef snap 1 42 cnt 12345",
         "walk nd 4 subw_ops 12 ev 2 rep 2",
     ]
+
+
+def test_every_deferred_op_recorder_calls_cmd_def_note() -> None:
+    """Every recorder of a deferred op kind in runtime/gfx/nvn/api/ must call cmd_def_note so the side list is complete."""
+    import re
+
+    deferred = {
+        "OP_REPORT_COUNTER",
+        "OP_SIGNAL_EVENT",
+        "OP_WAIT_EVENT",
+        "OP_DRAW_IDX_IND",
+        "OP_BIND_TEX",
+        "OP_BIND_IMG",
+        "OP_BIND_SAMP",
+    }
+    api_dir = ROOT / "runtime/gfx/nvn/api"
+    pat = re.compile(r"\bREC(?:N)?(?:_RAW)?\([^,]+,\s*(OP_[A-Z0-9_]+)\b")
+    missing = []
+    seen = set()
+    for cfile in sorted(api_dir.glob("*.c")):
+        lines = cfile.read_text(encoding="utf-8").splitlines()
+        for idx, line in enumerate(lines):
+            for m in pat.finditer(line):
+                op = m.group(1)
+                if op not in deferred:
+                    continue
+                seen.add(op)
+                window = "\n".join(lines[idx : idx + 8])
+                if "cmd_def_note(" not in window:
+                    missing.append(f"{cfile.name}:{idx + 1} ({op})")
+    # OP_BIND_TEX / OP_BIND_IMG / OP_BIND_SAMP are recorded via rec_bind_handles(o, op, ...)
+    state_text = (api_dir / "nvn_api_state.c").read_text(encoding="utf-8")
+    assert "cmd_def_note(" in srccut.function(api_dir / "nvn_api_state.c", "static void bind_handles(")
+    for op in ("OP_BIND_TEX", "OP_BIND_IMG", "OP_BIND_SAMP"):
+        if op in state_text:
+            seen.add(op)
+    assert not missing, f"deferred op recorder(s) missing cmd_def_note: {missing}"
+    assert seen == deferred, f"unrecorded deferred op(s): {deferred - seen}"

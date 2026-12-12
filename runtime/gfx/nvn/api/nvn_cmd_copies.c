@@ -366,25 +366,8 @@ uint64_t cmd_copy_touch(uint64_t handle, uint64_t now, const char *what) {
     return bytes;
 }
 
-// MKW_CHECK_RECORDS=1 (diagnosis, default off): walks every op of every finished recording at EndRecording to catch
-// corrupt records before replay. Off by default because EndRecording runs on the frame's critical path (~7 MiB/frame).
-static int check_records_on(void) {
-    static int on = -1;
-    int cur = __atomic_load_n(&on, __ATOMIC_ACQUIRE);
-    if (cur < 0) {
-        const char *e = cfg_get("MKW_CHECK_RECORDS");
-        int v = e && atoi(e) > 0;
-        if (__atomic_compare_exchange_n(&on, &cur, v, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
-            cur = v;
-            if (cur) rt_log("nvn: finished recordings are verified op by op at EndRecording (MKW_CHECK_RECORDS)");
-        }
-    }
-    return cur;
-}
-
 // The records of the recording [p, p + n), OP_BEGIN to OP_END, each of a known kind and inside it.
 static void check_records(const uint8_t *p, size_t n) {
-    if (!check_records_on()) return;
     for (size_t at = 0;;) {   // the records stay checked: a corrupt one stops here, not in the replay
         op_hdr h;
         memcpy(&h, p + at, sizeof h);
