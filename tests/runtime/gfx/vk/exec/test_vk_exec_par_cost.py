@@ -6,9 +6,10 @@ its draw count (a race submission's draws do not cost alike: 0.15 to 0.29 us an 
   into 32-draw buckets (a quarter of each new value once a bucket has one).
 - cost_find picks the profile within a quarter of the submission's draws, the closest; none for a size it has not seen,
   and learning a new size empties the least recently used profile.
-- cost_begin caps a chunk at the predicted cost of the chunks over the threads and one, with buckets never recorded
-  counted at the profile's mean; off with the switch off, without a profile, or when no chunk of the draw rule could
-  reach the cap (then the walk adds nothing up).
+- cost_begin caps a chunk at the predicted cost of the chunks over the threads and one (for submissions of 2200 draws
+  or more, tightened to total / ((threads + 1) * 2.6) with a 1.2 ms floor), with buckets never recorded counted at the
+  profile's mean; off with the switch off, without a profile, or when no chunk of the draw rule could reach the cap
+  (then the walk adds nothing up).
 - cost_due cuts where a chunk's predicted cost reaches the cap: cuts close together where draws cost much, far apart
   where they cost little, none at all with the switch off; its prediction error is counted against the recorded time.
 
@@ -117,6 +118,26 @@ int main(int argc, char **argv) {
         cost_learn();
         printf("err %.0f meas %.0f\n", P.cost_err_ns, P.cost_meas_ns);
     }
+    if (!strcmp(argv[1], "cap")) {
+        P.cost = 1;
+        // High per-draw cost (10 us/draw): 2199 keeps total / 6; 2200 tightens to total / (6 * 2.6) (> 1.2 ms floor)
+        P.nch = 1, P.plan_draws = 2200, P.head_at = 0, P.subs++;
+        P.ch[0] = (Chunk){0, 2200ull * 10000, 0};
+        cost_learn();
+        cost_begin(2199, 0);
+        printf("2199_hi now %d cap %.0f\n", P.cost_now, P.cost_cap);
+        cost_begin(2200, 0);
+        printf("2200_hi now %d cap %.0f\n", P.cost_now, P.cost_cap);
+        // Lower per-draw cost (5 us/draw): 2199 keeps total / 6; 2200 hits the 1.2 ms floor
+        memset(P.cost_prof, 0, sizeof P.cost_prof);
+        P.nch = 1, P.plan_draws = 2200, P.head_at = 0, P.subs++;
+        P.ch[0] = (Chunk){0, 2200ull * 5000, 0};
+        cost_learn();
+        cost_begin(2199, 0);
+        printf("2199_lo now %d cap %.0f\n", P.cost_now, P.cost_cap);
+        cost_begin(2200, 0);
+        printf("2200_lo now %d cap %.0f\n", P.cost_now, P.cost_cap);
+    }
     return 0;
 }
 """
@@ -187,3 +208,14 @@ def test_prediction_error_is_counted(tmp_path: Path) -> None:
     out = run(tmp_path, "err").splitlines()
     # chunk 0 predicted 248,000 and recorded 248,000; chunk 1 predicted 400,000 - 248,000 = 152,000, recorded 76,000
     assert out[0] == "err 76000 meas 324000"
+
+
+def test_large_submission_tightens_cap_with_floor(tmp_path: Path) -> None:
+    out = run(tmp_path, "cap").splitlines()
+    # 5 threads + 1 = 6: below 2200 draws keeps total / 6; >= 2200 tightens to max(total / (6 * 2.6), 1.2e6)
+    assert out == [
+        "2199_hi now 1 cap 3665000",
+        "2200_hi now 1 cap 1410256",
+        "2199_lo now 1 cap 1832500",
+        "2200_lo now 1 cap 1200000",
+    ]

@@ -51,6 +51,9 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 5000; i++) many[i] = (uint64_t)i + 1;
         tid_note(many, 5000);
         printf("n %d cap %d last %#x\n", P.ntid, P.ctid, P.tids[P.ntid - 1]);
+        tid_reset();
+        tid_note(h, 4);
+        printf("after_reset %d\n", P.ntid);
     }
     if (!strcmp(argv[1], "pre")) {
         uint64_t a[3] = {1, 2, 3}, b[2] = {5, 6};
@@ -69,7 +72,10 @@ int main(int argc, char **argv) {
 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cut = srccut.function(SOURCE, "static void tid_note(") + srccut.function(SOURCE, "static void precheck(")
+    cut = (
+        srccut.between(SOURCE, "static uint64_t tid_seen", "static void precheck(")
+        + srccut.function(SOURCE, "static void precheck(")
+    )
     flags = ("-std=gnu11", "-Wall", "-Werror")
     return srccut.build(tmp_path_factory.mktemp("vk_exec_par"), HARNESS, {"par.inc": cut}, flags=flags)
 
@@ -81,7 +87,8 @@ def out(exe: Path, case: str) -> list[str]:
 
 
 def test_bound_texture_slots_are_noted(exe: Path) -> None:
-    assert out(exe, "note") == ["0x3 0x23456 0x5 n 3", "n 5003 cap 8192 last 0x1388"]
+    # 0x3 and 0x5 are deduplicated when 1..5000 are noted, leaving 5001 unique ids; tid_reset clears the seen bitset.
+    assert out(exe, "note") == ["0x3 0x23456 0x5 n 3", "n 5001 cap 8192 last 0x1388", "after_reset 3"]
 
 
 def test_precheck_checks_new_unchecked_slots_once_per_call(exe: Path) -> None:

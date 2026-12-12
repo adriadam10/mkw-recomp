@@ -269,14 +269,30 @@ static void early_walk_join(void) {   // before the submission's records may be 
     plat_mutex_unlock(&EW.m);
 }
 
+// Per-submission deduplication bitset for P.tids (20-bit texture slot ids): avoids pushing ~30,000 duplicate ids
+// during prescan and probing vk_texture_checked 20x per unique slot in precheck. Cleared in O(P.ntid).
+static uint64_t tid_seen[(1u << 20) / 64];
+
+static void tid_reset(void) {
+    for (int i = 0; i < P.ntid; i++) {
+        uint32_t id = P.tids[i];
+        tid_seen[id >> 6] &= ~(1ull << (id & 63));
+    }
+    P.ntid = P.pre_from = 0;
+}
+
 static void tid_note(const uint64_t *h, int n) {
     for (int i = 0; i < n; i++) {
         if (!h[i]) continue;
+        uint32_t id = (uint32_t)(h[i] & 0xfffff);   // the slot id (vk_exec_bind.c tex_info)
+        uint64_t bit = 1ull << (id & 63);
+        if (tid_seen[id >> 6] & bit) continue;
+        tid_seen[id >> 6] |= bit;
         if (P.ntid == P.ctid) {
             P.ctid = P.ctid ? P.ctid * 2 : 4096;
             if (!(P.tids = realloc(P.tids, sizeof *P.tids * (size_t)P.ctid))) rt_fatal("vk: out of memory (replay chunks)");
         }
-        P.tids[P.ntid++] = (uint32_t)(h[i] & 0xfffff);   // the slot id (vk_exec_bind.c tex_info)
+        P.tids[P.ntid++] = id;
     }
 }
 
@@ -431,7 +447,7 @@ static int head_end(const Pos *at, const VkExec *w, int draws) {
     P.n_head++, P.head_ndraws += (uint64_t)draws, P.head_ns += kern_now_ns() - P.t_walk;
     simtrace("he", P.fence, (uint64_t)draws, 0);   // MKW_SIMTRACE: the serial head ends (prescan and slot check next)
     int nupd, ncond, nq;
-    P.ntid = P.pre_from = 0;
+    tid_reset();
     if (P.precheck)
         for (int s = 0; s < NVN_BIND_STAGES; s++) tid_note(w->tex[s], 128);
     if (!prescan(at, P.handles, P.n, &nupd, &ncond, &nq)) return 0;
@@ -518,7 +534,16 @@ static void cost_begin(int draws, int from) {
         if (b - b0 >= wb) win -= cost_bucket(b - wb, from, draws);
         if (win > top) top = win;
     }
-    P.cost_cap = total / (P.threads + 1);
+    // Target cap when MKW_REPLAY_PAR_COST is enabled: for large submissions (>= 2200 draws), heavy tail chunks
+    // (~2.5-3.3 ms) started late in the walk delay job completion past every other worker. Using 2.6x (threads + 1)
+    // with a 1.2 ms floor splits those multi-millisecond tail chunks in parallel (paired A/B p7-ab-costcap, Ryzen 5
+    // 5600 6C/12T 2P 1080p: replay -1.29 ms, frame -0.77 ms mean / -0.99 ms median, speed +0.030x, gpu +0.07 ms).
+    double cap = total / (P.threads + 1);
+    if (draws >= 2200) {
+        cap = total / ((P.threads + 1) * 2.6);
+        if (cap < 1.2e6) cap = 1.2e6;
+    }
+    P.cost_cap = cap;
     if (top < P.cost_cap) {
         P.n_costidle++;
         return;
@@ -567,7 +592,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
     if (!P.ew_now) vk_exec_early_begin(ex0->fence);   // MKW_EARLY_PART: what the submission writes, by position
     P.ndimg = P.dimg_over = 0, P.wdimg = P.dc_img = VK_NULL_HANDLE, P.wdlayers = P.dc_left = 0;
     P.wq.n = 0, P.wq.cur = 0;   // as the serial replay's, per submission (vk_exec_record)
-    if (!P.pipe_now) P.ntid = P.pre_from = 0;   // (with it, prescan noted and checked them all)
+    if (!P.pipe_now) tid_reset();   // (with it, prescan noted and checked them all)
     if (P.precheck && !P.pipe_now)
         for (int s = 0; s < NVN_BIND_STAGES; s++) tid_note(ex0->tex[s], 128);
     Pos p = {0, 0, nvn_op_first(handles[0]), {0}};
@@ -1097,7 +1122,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     P.head_now = P.pipe_now && P.threads && P.head_draws > 0 && !(P.head_ab && rt_ab()), P.head_at = -1;
     if (P.pipe_now && !P.head_now) {
         int nupd, ncond, nq;
-        P.ntid = P.pre_from = 0;
+        tid_reset();
         if (P.precheck)
             for (int s = 0; s < NVN_BIND_STAGES; s++) tid_note(ex->tex[s], 128);
         Pos p0 = {0, 0, nvn_op_first(handles[0]), {0}};
