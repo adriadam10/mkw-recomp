@@ -130,6 +130,13 @@ static int32_t plat_xchg32(volatile int32_t *p, int32_t v) { int32_t o = *p; *p 
 static int plat_thread_spawn(void (*fn)(void *), void *arg, const char *n, int d) {
     (void)fn; (void)arg; (void)n; (void)d; return 1;
 }
+static int g_threads_joined = 0;
+static PlatThread *plat_thread_new(void (*fn)(void *), void *arg, const char *n) {
+    (void)n;
+    fn(arg);   // the load's hash: run at once, joined below
+    return (PlatThread *)(uintptr_t)1;
+}
+static void plat_thread_join(PlatThread *t) { (void)t; g_threads_joined++; }
 static int plat_file_atomic_cleanup(const char *p) { (void)p; return 0; }
 static int plat_file_sync(FILE *f) { return fflush(f) == 0; }
 static void plat_file_delete(const char *p) { remove(p); }
@@ -294,8 +301,8 @@ int main(int argc, char **argv) {
             g_now_ms += strtoull(cmd + 5, NULL, 10);
             autosave_once();
         } else if (!strcmp(cmd, "print")) {
-            printf("inc=%d copies=%d wbase=%d wnew=%d widx=%d base_sz=%zu new_sz=%zu\n",
-                   incremental, g_copy_calls, g_writes_base, g_writes_new, g_writes_idx,
+            printf("inc=%d copies=%d wbase=%d wnew=%d widx=%d joined=%d base_sz=%zu new_sz=%zu\n",
+                   incremental, g_copy_calls, g_writes_base, g_writes_new, g_writes_idx, g_threads_joined,
                    P.cache ? P.cache->size : 0, P.delta ? P.delta->size : 0);
         }
     }
@@ -350,16 +357,17 @@ def test_all_hits_skips_copy_and_write(exe: Path, tmp_path: Path) -> None:
 
 
 def test_unchanged_content_after_miss_skips_disk_write(exe: Path, tmp_path: Path) -> None:
-    """If the driver drops an entry so bytes are identical despite a miss, the save after the first does not write.
+    """A miss that leaves the bytes as the file has them writes nothing, from the run's first save on.
 
-    The file is not hashed at load (47 ms for 404 MB before the prewarm), so the first save after a miss writes and
-    gives the hash the later ones compare with.
+    NVIDIA 621.47 reports 5-7 creations a run as misses of a cache whose bytes do not change: without the file's hash
+    taken at load (on a thread of its own, joined before the data is freed), each run's first save rewrote 471 MB.
     """
     run_session(exe, tmp_path, "grow", "load", "miss_grow:100:11", "save")
     st = run_session(exe, tmp_path, "fixed", "load", "miss_noop:100", "save", "miss_noop:100", "save")
     assert st["inc"] == 1
+    assert st["joined"] == 1  # the cache file's hash thread (no new file yet)
     assert st["copies"] == 2  # each save after a miss copies to check the content
-    assert st["wbase"] == 1 and st["wnew"] == 0
+    assert st["wbase"] == 0 and st["wnew"] == 0
 
 
 def test_incremental_base_misses_are_persisted(exe: Path, tmp_path: Path) -> None:

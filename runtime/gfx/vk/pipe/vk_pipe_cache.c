@@ -270,11 +270,13 @@ static VkPipelineCache cache_create(const VkCtx *c, const void *data, size_t siz
 // 14 of 19 saves in six Windows runs wrote the same 415,172 KiB, each one a 405 MiB malloc, 71-159 ms of copy under the
 // driver's cache lock and 309-426 ms of write and flush (23/11/2026). A size alone does not prove the content unchanged:
 // AMD 26.11.2 on an RX 6600 XT reported 135,352 KB at every save while each start built the same 4,980 pipelines
-// (#1121). After a miss the data is copied and its XXH3 compared with that of the last write, so a cache rewritten in
-// place is saved and one whose bytes did not change is not. Not hashed at load: 404 MB take 47 ms of XXH3 (i5-12500H),
-// before the prewarm at every start; the first save after a miss at the same size writes instead, on the autosave
-// thread. Whether AMD's cache changes in place or drops the new entries is not measured yet; the save's line says which
-// ("saved" or "content checked"). Set by cache_load before the autosave thread starts, then under save_lock.
+// (#1121). After a miss the data is copied and its XXH3 compared with that of the file, so a cache rewritten in place
+// is saved and one whose bytes did not change is not. The file is hashed at load, on a thread of its own while the
+// driver parses the same bytes (404 MB: 47 ms of XXH3 on an i5-12500H, within the 250-400 ms of the read and parse):
+// without that hash the first save of every run rewrote the whole 471 MB file, as NVIDIA 621.47 (RTX 4050 Laptop)
+// reports 5-7 creations a run as misses of a cache whose bytes do not change (12/12/2026). Whether AMD's cache changes
+// in place or drops the new entries is not measured yet; the save's line says which ("saved" or "content checked").
+// Set by cache_load before the autosave thread starts, then under save_lock.
 static size_t base_written, new_written, base_loaded, new_loaded;
 static uint64_t base_hash, new_hash;
 
@@ -283,24 +285,45 @@ static size_t cache_size(VkPipelineCache pc) {
     return pc && vkGetPipelineCacheData(P.device, pc, &n, NULL) == VK_SUCCESS ? n : 0;
 }
 
+typedef struct { const void *data; size_t size; uint64_t hash; } HashJob;
+
+static void hash_job(void *arg) {
+    HashJob *j = arg;
+    j->hash = cache_hash(j->data, j->size);
+}
+
+// A cache from a file's data and that data's hash (0 when its thread did not start): both only read the data, so the
+// load takes the longer of the two rather than their sum.
+static VkPipelineCache cache_create_hashed(const VkCtx *c, const void *data, size_t size, uint64_t *hash) {
+    HashJob j = {data, size, 0};
+    PlatThread *t = size ? plat_thread_new(hash_job, &j, "pipe cache hash") : NULL;
+    VkPipelineCache pc = cache_create(c, data, size);
+    if (t) plat_thread_join(t);
+    *hash = j.hash;
+    return pc;
+}
+
 void cache_load(VkCtx *c) {
     cache_path_init();
     cache_tmp_cleanup();
     uint64_t t0 = plat_now_ms();
     size_t size = 0;
+    uint64_t h = 0;
     void *data = P.cache_path[0] ? cache_read(P.cache_path, &size, c) : NULL;
-    P.cache = cache_create(c, data, size);
+    P.cache = cache_create_hashed(c, data, size, &h);
     free(data);
     // what the driver would write now, not the file's size: it may keep the same entries in other bytes
     base_written = base_loaded = cache_size(P.cache);
+    base_hash = size && base_loaded == size ? h : 0;   // the file's bytes are a baseline only if the driver keeps them
     uint64_t t1 = plat_now_ms();
     if (!P.cache_path[0] || !P.cache) return;
     incremental = size && idx_load();
     if (incremental) {
         data = cache_read(new_path, &size, c);
-        P.delta = cache_create(c, data, size);
+        P.delta = cache_create_hashed(c, data, size, &h);
         free(data);
         new_written = new_loaded = cache_size(P.delta);
+        new_hash = size && new_loaded == size ? h : 0;
         incremental = P.delta != VK_NULL_HANDLE;
     }
     rt_log("vk_pipeline: cache %zu KB read in %llu ms; %s", base_loaded >> 10, (unsigned long long)(t1 - t0),
