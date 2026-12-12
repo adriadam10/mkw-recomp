@@ -3,20 +3,24 @@
 //
 // Incremental (#1140): the driver's cache data is one opaque blob, and saving it rewrote the whole file every 20 s
 // while pipelines were being built (NVIDIA's 140-162 MB, 8 MB/s on the disk). Now three files sit side by side:
-// pipeline-cache.bin, the cache as last compacted, loaded into P.cache and never saved again during a run;
-// pipeline-cache-new.bin, what later runs built, loaded into P.delta, the only cache the autosave writes; and
-// pipeline-cache.idx, the ids (cache_id_*: the creation's key with each shader named by its SPIR-V hash, stable across
-// runs) of every pipeline and library either file holds, each tagged with its file. A creation whose id the index has
-// goes to the cache that holds it, as before a hit; one it has not got goes to P.delta, so only the new entries are
-// written. Nothing is merged at boot (the two caches are read as the one file was): when the new file passes a tenth
-// of the cache file, the autosave thread merges both into a fresh cache, writes it as the cache file and starts the
-// new file again, in the background and outside races. A missing or foreign index (the first run with this code,
-// another driver) runs as before, the whole cache saved, and writes the index with it; the next run is incremental.
-// A run killed before a save loses only what it built since the last one: the key file has those pipelines, and the
-// next boot's prewarm builds them again.
+// pipeline-cache.bin, the cache as last compacted, loaded into P.cache and rewritten only if creations routed to it
+// miss (#1121: the index named it for pipelines it lacked, after a save skipped on an unchanged size; NVIDIA 617.42 on
+// 0.1.25 missed 16,221 of the 19,861 creations sent there, at every start); pipeline-cache-new.bin, what later runs
+// built, loaded into P.delta, the only cache the normal autosave writes; and pipeline-cache.idx, the ids (cache_id_*:
+// the creation's key with each shader named by its SPIR-V hash, stable across runs) of every pipeline and library
+// either file holds, each tagged with its file. A creation whose id the index has goes to the cache that holds it, as
+// before a hit; one it has not got goes to P.delta, so only the new entries are written. Nothing is merged at boot (the
+// two caches are read as the one file was): when the new file passes a tenth of the cache file, the autosave thread
+// merges both into a fresh cache, writes it as the cache file and starts the new file again, in the background and
+// outside races. A missing or foreign index (the first run with this code, another driver) runs as before, the whole
+// cache saved, and writes the index with it; the next run is incremental. A run killed before a save loses only what it
+// built since the last one: the key file has those pipelines, and the next boot's prewarm builds them again.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define XXH_INLINE_ALL   // header-only, as the other runtime users: the build links no xxhash library
+#include <xxhash.h>
 
 #include "cfg.h"
 #include "gfx.h"
@@ -59,8 +63,14 @@ static uint64_t *tab;                      // open addressing, 0 empty
 static uint32_t tab_cap, tab_n;
 static uint64_t *ids;                      // the same entries in the order they came: the file appends from ids_saved
 static uint32_t ids_n, ids_cap, ids_saved;
-static int incremental;                    // 1: P.cache is frozen and new creations go to P.delta
+static int incremental;                    // 1: P.cache is frozen unless misses occur, and new creations go to P.delta
 static uint64_t fb_n[2], fb_hit[2];        // creations with feedback into P.cache / P.delta, and their cache hits
+static uint64_t dirty[3], dirty_saved[3];  // misses (or unverified new builds) into P.cache / P.delta / P.delta_old
+
+static uint64_t cache_hash(const void *data, size_t size) {
+    uint64_t h = XXH3_64bits(data, size);
+    return h ? h : 1;   // 0 means not hashed yet
+}
 
 static uint64_t id_of(uint64_t h) { return (h | 4) & ~TAG_MASK; }
 
@@ -203,15 +213,23 @@ const void *cache_feedback(VkPipelineCreationFeedbackCreateInfo *ci, VkPipelineC
 void cache_built(uint64_t h, VkPipelineCache used, const VkPipelineCreationFeedback *fb) {
     if (!used || !P.cache_path[0]) return;
     uint64_t id = id_of(h);
-    uint64_t tag = used == P.cache ? 0 : used == P.delta ? 1 : 2;
     plat_mutex_lock(&idx_lock);
-    if (fb && fb->flags & VK_PIPELINE_CREATION_FEEDBACK_VALID_BIT) {
-        int d = tag != 0;
-        fb_n[d]++;
-        fb_hit[d] += !!(fb->flags & VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT);
-    }
+    uint64_t tag = used == P.cache ? 0 : used == P.delta ? 1 : 2;
     uint64_t *s = tab_slot(id);
-    if (!s || !*s) id_add(id | tag);
+    int is_new = !s || !*s;
+    if (is_new) id_add(id | tag);
+    int miss;
+    if (fb && (fb->flags & VK_PIPELINE_CREATION_FEEDBACK_VALID_BIT)) {
+        int d = tag != 0;
+        int hit = !!(fb->flags & VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT);
+        fb_n[d]++;
+        fb_hit[d] += hit;
+        miss = !hit;
+    } else {
+        // Vulkan 1.3 makes pipeline creation feedback core; without a valid flag, treat new index entries as misses.
+        miss = is_new;
+    }
+    if (miss) dirty[tag]++;
     plat_mutex_unlock(&idx_lock);
 }
 
@@ -246,16 +264,19 @@ static VkPipelineCache cache_create(const VkCtx *c, const void *data, size_t siz
     return vkCreatePipelineCache(c->device, &ci, NULL, &pc) == VK_SUCCESS ? pc : VK_NULL_HANDLE;
 }
 
-// The size of a cache when it was loaded or last written: a save that finds the same size writes nothing.
-// The autosave's trigger counted pipelines built, cache hits included, so every boot saved the cache its prewarm had
-// only read and every exit saved it again: 14 of 19 saves in six Windows runs wrote the same 415,172 KiB, each one a
-// 405 MiB malloc, 71-159 ms of copy under the driver's cache lock and 309-426 ms of write and flush (23/11/2026).
-// It takes an unchanged size for an unchanged cache. Vulkan only promises the size query a maximum, but a cache only
-// gains entries: Mesa's common cache (RADV, ANV, NVK, the Deck) counts the bytes it would write over objects it never
-// drops, and NVIDIA 616.56's grew by 56-349 KiB at every save that followed new builds; AMD's and Intel's Windows
-// drivers were not measured. A save skipped wrongly costs those pipelines' compiles at the next boot, whose prewarm
-// rebuilds them from the key file. Set by cache_load before the autosave thread starts, then under save_lock.
+// The size and content hash of each cache when it was loaded or last written. A save whose cache took no miss since
+// the last one and has the same size writes nothing, without copying the data: the autosave's trigger counted pipelines
+// built, cache hits included, so every boot saved the cache its prewarm had only read and every exit saved it again:
+// 14 of 19 saves in six Windows runs wrote the same 415,172 KiB, each one a 405 MiB malloc, 71-159 ms of copy under the
+// driver's cache lock and 309-426 ms of write and flush (23/11/2026). A size alone does not prove the content unchanged:
+// AMD 26.11.2 on an RX 6600 XT reported 135,352 KB at every save while each start built the same 4,980 pipelines
+// (#1121). After a miss the data is copied and its XXH3 compared with that of the last write, so a cache rewritten in
+// place is saved and one whose bytes did not change is not. Not hashed at load: 404 MB take 47 ms of XXH3 (i5-12500H),
+// before the prewarm at every start; the first save after a miss at the same size writes instead, on the autosave
+// thread. Whether AMD's cache changes in place or drops the new entries is not measured yet; the save's line says which
+// ("saved" or "content checked"). Set by cache_load before the autosave thread starts, then under save_lock.
 static size_t base_written, new_written, base_loaded, new_loaded;
+static uint64_t base_hash, new_hash;
 
 static size_t cache_size(VkPipelineCache pc) {
     size_t n = 0;
@@ -293,13 +314,15 @@ void cache_load(VkCtx *c) {
 
 static PlatMutex save_lock = PLAT_MUTEX_INIT;   // one cache save at a time; shutdown takes it to destroy the caches
 
-// pc into path when its size changed since *written; 1 when the file holds it. Caller holds save_lock.
-static int cache_write(VkPipelineCache pc, const char *path, size_t *written, const char *what) {
+// pc into path when its size or content changed since *written/*written_hash; 1 when the file holds it.
+// Caller holds save_lock.
+static int cache_write(VkPipelineCache pc, const char *path, size_t *written, uint64_t *written_hash, int has_misses,
+                       const char *what) {
     size_t size = 0;
     void *data = NULL;
     uint64_t t0 = plat_now_ms();
     if (vkGetPipelineCacheData(P.device, pc, &size, NULL) != VK_SUCCESS || !size) return 0;
-    if (size == *written) {
+    if (size == *written && !has_misses) {
         rt_log("vk_pipeline: %s unchanged, %zu KB: not written (size asked in %llu ms)", what, size >> 10,
                (unsigned long long)(plat_now_ms() - t0));
         return 1;
@@ -307,31 +330,79 @@ static int cache_write(VkPipelineCache pc, const char *path, size_t *written, co
     int ok = 0;
     if ((data = malloc(size)) && vkGetPipelineCacheData(P.device, pc, &size, data) == VK_SUCCESS) {
         uint64_t t1 = plat_now_ms();
-        if ((ok = plat_file_write_atomic(path, data, size))) *written = size;
-        else rt_log("vk_pipeline: cannot write %s", path);
-        // one line per save (every 20 s at most): when and how long, against the frame times (#533)
-        rt_log("vk_pipeline: %s saved, %zu KB: copy %llu ms, write %llu ms%s", what, size >> 10,
-               (unsigned long long)(t1 - t0), (unsigned long long)(plat_now_ms() - t1), race_scene_on() ? " (in a race)" : "");
+        uint64_t h = cache_hash(data, size);
+        if (size == *written && *written_hash && h == *written_hash) {
+            rt_log("vk_pipeline: %s unchanged, %zu KB: not written (content checked in %llu ms)", what, size >> 10,
+                   (unsigned long long)(plat_now_ms() - t0));
+            ok = 1;
+        } else if ((ok = plat_file_write_atomic(path, data, size))) {
+            *written = size;
+            *written_hash = h;
+            // one line per save (every 20 s at most): when and how long, against the frame times (#533)
+            rt_log("vk_pipeline: %s saved, %zu KB: copy %llu ms, write %llu ms%s", what, size >> 10,
+                   (unsigned long long)(t1 - t0), (unsigned long long)(plat_now_ms() - t1),
+                   race_scene_on() ? " (in a race)" : "");
+        } else {
+            rt_log("vk_pipeline: cannot write %s", path);
+        }
     }
     free(data);
     return ok;
 }
 
-// Writes what changed: the new pipelines and their index entries, or without an index the whole cache and the index.
-// Any thread but the render thread. Not under P.lock: the driver synchronises the caches, and holding P.lock through
-// the copy and the file write (about 60 ms on the 1.4.3 fight) stopped every pipeline lookup of the replay.
-void cache_save(void) {
+// Rewrites pipeline-cache.bin after creations routed to P.cache (or P.delta_old after a compaction) missed (#1121:
+// stale index after an update, driver eviction or an earlier skipped write otherwise recompiled them on every boot).
+// Caller holds save_lock.
+static int save_base_cache(uint64_t d0, uint64_t d2) {
+    int ok = 0;
+    if (!P.delta_old) {
+        ok = cache_write(P.cache, P.cache_path, &base_written, &base_hash, 1, "cache (updated after misses)");
+    } else {
+        VkPipelineCache m = cache_create(vk_ctx(), NULL, 0);
+        VkPipelineCache src[2] = {P.cache, P.delta_old};
+        ok = m && vkMergePipelineCaches(P.device, m, 2, src) == VK_SUCCESS &&
+             cache_write(m, P.cache_path, &base_written, &base_hash, 1, "cache (updated after misses)");
+        if (m) vkDestroyPipelineCache(P.device, m, NULL);
+    }
+    if (ok) {
+        plat_mutex_lock(&idx_lock);
+        dirty_saved[0] = d0, dirty_saved[2] = d2;
+        plat_mutex_unlock(&idx_lock);
+    }
+    return ok;
+}
+
+// Writes what changed: the new pipelines and their index entries, the base cache if creations routed to it missed
+// (when save_base is set), or without an index the whole cache and the index. Any thread but the render thread. Not
+// under P.lock: the driver synchronises the caches, and holding P.lock through the copy and the file write (about 60 ms
+// on the 1.4.3 fight) stopped every pipeline lookup of the replay.
+static void cache_save_ex(int save_delta, int save_base) {
     if (!P.ready || !P.cache || !P.cache_path[0]) return;
     plat_mutex_lock(&save_lock);
     if (P.cache) {   // else vk_pipeline_shutdown destroyed it
         plat_mutex_lock(&idx_lock);
-        uint32_t n = ids_n;   // the entries whose creations ended before the copy: the file has them all
+        uint32_t n = ids_n, saved_n = ids_saved;   // entries whose creations ended before the copy: the file has them all
         uint64_t fn[2] = {fb_n[0], fb_n[1]}, fh[2] = {fb_hit[0], fb_hit[1]};
+        uint64_t d0 = dirty[0], d1 = dirty[1], d2 = dirty[2];
+        uint64_t s0 = dirty_saved[0], s1 = dirty_saved[1], s2 = dirty_saved[2];
         plat_mutex_unlock(&idx_lock);
         if (incremental) {
-            if (cache_write(P.delta, new_path, &new_written, "new pipelines") && idx_append(n)) ids_saved = n;
-        } else if (cache_write(P.cache, P.cache_path, &base_written, "cache") && n != ids_saved && idx_rewrite(n)) {
-            ids_saved = n;
+            if (save_delta && (n != saved_n || d1 != s1)) {
+                if (cache_write(P.delta, new_path, &new_written, &new_hash, d1 != s1, "new pipelines")) {
+                    int idx_ok = idx_append(n);
+                    plat_mutex_lock(&idx_lock);
+                    dirty_saved[1] = d1;
+                    if (idx_ok) ids_saved = n;
+                    plat_mutex_unlock(&idx_lock);
+                }
+            }
+            if (save_base && (d0 != s0 || d2 != s2)) save_base_cache(d0, d2);
+        } else if (cache_write(P.cache, P.cache_path, &base_written, &base_hash, d0 != s0, "cache")) {
+            int idx_ok = n != saved_n && idx_rewrite(n);
+            plat_mutex_lock(&idx_lock);
+            dirty_saved[0] = d0;
+            if (idx_ok) ids_saved = n;
+            plat_mutex_unlock(&idx_lock);
         }
         if (fn[0] + fn[1])
             rt_log("vk_pipeline: cache hits of this run's creations: %llu of %llu in the cache file's, %llu of %llu "
@@ -340,6 +411,8 @@ void cache_save(void) {
     }
     plat_mutex_unlock(&save_lock);
 }
+
+void cache_save(void) { cache_save_ex(1, 1); }
 
 // The cache file and the new pipelines merged into a fresh cache and written as the cache file; P.delta starts again
 // empty and the index names the cache file for everything it had. Once a run, on the autosave thread, when the new
@@ -352,12 +425,14 @@ static void compact(void) {
     VkPipelineCache fresh = m ? cache_create(c, NULL, 0) : VK_NULL_HANDLE;
     plat_mutex_lock(&idx_lock);
     uint32_t n = ids_n;
+    uint64_t d0 = dirty[0], d1 = dirty[1];
     plat_mutex_unlock(&idx_lock);
     uint64_t t0 = plat_now_ms();
     VkPipelineCache src[2] = {P.cache, P.delta};
     size_t merged = 0;
+    uint64_t merged_hash = 0;
     int ok = fresh && vkMergePipelineCaches(P.device, m, 2, src) == VK_SUCCESS &&
-             cache_write(m, P.cache_path, &merged, "cache compacted (with the new pipelines)");
+             cache_write(m, P.cache_path, &merged, &merged_hash, 1, "cache compacted (with the new pipelines)");
     if (ok) {
         plat_mutex_lock(&idx_lock);
         for (uint32_t i = 0; i < n; i++) {   // those of P.delta are in the file now; this run finds them in delta_old
@@ -365,11 +440,18 @@ static void compact(void) {
             ids[i] = (ids[i] & ~TAG_MASK) | 2;
             *tab_slot(ids[i] & ~TAG_MASK) = ids[i];
         }
+        dirty[2] = dirty[1], dirty[1] = 0;
+        dirty_saved[0] = d0, dirty_saved[1] = 0, dirty_saved[2] = d1;
         P.delta_old = P.delta, P.delta = fresh, fresh = VK_NULL_HANDLE;
         plat_mutex_unlock(&idx_lock);
-        base_written = merged, new_written = 0;
+        base_written = merged, base_hash = merged_hash, new_written = 0, new_hash = 0;
         // the index before the new file goes: a run killed between them finds its entries in the cache file
-        if (idx_rewrite(n)) ids_saved = n, plat_file_delete(new_path);
+        if (idx_rewrite(n)) {
+            plat_mutex_lock(&idx_lock);
+            ids_saved = n;
+            plat_mutex_unlock(&idx_lock);
+            plat_file_delete(new_path);
+        }
         rt_log("vk_pipeline: cache and new pipelines merged in %llu ms; the new pipelines start again",
                (unsigned long long)(plat_now_ms() - t0));
     }
@@ -389,9 +471,10 @@ static uint64_t autosave_wait_ms(size_t written, uint64_t ivl_ms) {
 
 // The game never shuts the device down (boot.c and the window end the process), so the caches are saved while it
 // runs: at most every 20 s (longer for a large file), outside races, and only when this run created pipelines or
-// libraries the index has not got (cache hits do not count). New pipeline keys are appended every 2 s.
+// libraries the index has not got, or missed a cache the index named for them (cache hits do not count). The cache file,
+// rewritten whole after such misses, has its own wait by its size. New pipeline keys are appended every 2 s.
 static void autosave_once(void) {
-    static uint64_t last_ms, last_keys;
+    static uint64_t last_ms, last_base_ms, last_keys;
     static int compacted;
     if (!P.ready) return;
     uint64_t now = plat_now_ms();
@@ -417,10 +500,23 @@ static void autosave_once(void) {
         compacted = 1;
         if (new_loaded > (1u << 20) && new_loaded > base_loaded / COMPACT_DIVISOR) compact();
     }
-    if (now - last_ms < autosave_wait_ms(incremental ? new_written : base_written, (uint64_t)ivl)) return;
-    if (*(volatile uint32_t *)&ids_n == *(volatile uint32_t *)&ids_saved) return;
-    last_ms = now;
-    cache_save();
+    plat_mutex_lock(&idx_lock);
+    int delta_dirty = ids_n != ids_saved || dirty[1] != dirty_saved[1];
+    int base_dirty = dirty[0] != dirty_saved[0] || dirty[2] != dirty_saved[2];
+    plat_mutex_unlock(&idx_lock);
+    if (!incremental) {
+        if (!delta_dirty && !base_dirty) return;
+        if (now - last_ms < autosave_wait_ms(base_written, (uint64_t)ivl)) return;
+        last_ms = now;
+        cache_save_ex(1, 1);
+        return;
+    }
+    int do_delta = delta_dirty && now - last_ms >= autosave_wait_ms(new_written, (uint64_t)ivl);
+    int do_base = base_dirty && (!last_base_ms || now - last_base_ms >= autosave_wait_ms(base_written, (uint64_t)ivl));
+    if (!do_delta && !do_base) return;
+    if (do_delta) last_ms = now;
+    if (do_base) last_base_ms = now;
+    cache_save_ex(do_delta, do_base);
 }
 
 // On its own thread: the save (vkGetPipelineCacheData and the file write, about 60 ms) and the key appends (a flush to
