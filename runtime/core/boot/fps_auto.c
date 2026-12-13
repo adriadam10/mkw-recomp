@@ -54,13 +54,15 @@
 // frames run at this interval that a stall does not explain (a hitch of 200 ms frames loses time no interval keeps;
 // with frame generation off the game picks 1 or 2 itself, game.c auto_want, and its own choice's loss is no reason
 // for 20 fps). One frame's part is at most LOSS_FRAME_MS: a single hitch (a shader built, a 1 s freeze, which kept
-// the sum past the threshold for 6 s) does not open it alone, two do. A trial (below) holds only if it loses no game
+// the sum past the threshold for 6 s) or one hitch spanning two pipelined presents (~71 ms each, #1247:
+// 16.0 * 0.9645 + 16.0 = 31.4 ms < 40 ms) does not open the 40 ms losing() threshold, while three consecutive slow
+// frames still step up immediately (46.3 ms > 40 ms). A trial (below) holds only if it loses no game
 // time from TRIAL_GRACE_S on and ends at once when it does: a failed one costs the grace and about LOSS_FRAME_MS,
 // not a second of frames that do not fit (45 ms frames at 2: ~550 ms). median_up (game.c, MKW_FPS_AUTO_LOSS=0 or its
 // A blocks) moves up on the median alone, as before, for an A/B inside one run.
 #define LOSS_TAU_S 2.0
 #define LOSS_SHARE 0.02
-#define LOSS_FRAME_MS 30.0
+#define LOSS_FRAME_MS 16.0
 
 static double median(const FpsAuto *a, unsigned count) {
     double v[FPS_AUTO_HIST];

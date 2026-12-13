@@ -283,6 +283,16 @@ int probe_fps(void) {
         expect(hitches[h].what, a.iv, 1, changes, 0);
     }
 
+    // #1247: a single hitch spanning two pipelined ~71 ms presents at 30 fps must not cross the loss threshold and hold
+    // 20 fps for HOLD_MIN_S; three consecutive slow frames still step up
+    fps_auto_reset(&a);
+    changes = 0;
+    feed(&a, 22.0, 1.0, 120, &changes);
+    changes = 0;
+    feed(&a, 71.0, 0.0, 2, &changes);
+    iv = feed(&a, 22.0, 1.0, 120, &changes);
+    expect("22 ms at 30 with a 2-frame 71 ms hitch", iv, 2, changes, 0);
+
     // Bursts the pacer catches up keep the frames fitting by game time, so a stall then gets its allowance: 300 ms
     // frames for 3 s went straight to 4 (the median past 60 without loss had cleared "fitted")
     fps_auto_reset(&a);

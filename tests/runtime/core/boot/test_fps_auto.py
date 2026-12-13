@@ -7,6 +7,8 @@ frame series (measured time, real period, game time per frame):
   median alone (median_up, the rule before) they did.
 - #655: a CPU that clocks down at 15 fps measures slower frames there than at 20; after a heavy stretch the timed
   trial of the faster interval brings it back from 15 to 20 fps.
+- #1247: one hitch spanning two pipelined ~71 ms presents at 30 fps does not step up to 20 fps, while three
+  consecutive ~71 ms frames still do.
 - the cap (out of a race: 30 fps) and the 120 Hz step counts.
 
 Usage: uv run pytest tests/runtime/core/boot/test_fps_auto.py
@@ -91,6 +93,20 @@ int main(int argc, char **argv) {
         int at36 = run(300, 36), at100 = run(300, 100);   // gcc evaluates printf's arguments right to left
         printf("%d %d\n", at36, at100);
     }
+    if (!strcmp(s, "hitch2")) {   // #1247: two ~71 ms pipelined presents at interval 2 stay at 2; three step up to 3
+        int n_slow = argc > 2 ? atoi(argv[2]) : 2;
+        run(120, 22);
+        int peak = a.iv;
+        for (int i = 0; i < n_slow; i++) {
+            int iv = run(1, 71);
+            if (iv > peak) peak = iv;
+        }
+        for (int i = 0; i < 60; i++) {
+            int iv = run(1, 22);
+            if (iv > peak) peak = iv;
+        }
+        printf("%d %d\n", peak, a.iv);
+    }
     return 0;
 }
 """
@@ -134,3 +150,10 @@ def test_trial_brings_a_clocked_down_cpu_back(exe: Path) -> None:
 def test_cap_and_120_hz(exe: Path) -> None:
     assert out(exe, "cap") == [2]
     assert out(exe, "hz120") == [5, 8]
+
+
+def test_two_frame_hitch_keeps_interval_while_three_step_up(exe: Path) -> None:
+    peak2, after2 = out(exe, "hitch2", "2")
+    assert peak2 == 2 and after2 == 2  # #1247: two pipelined ~71 ms presents stay at 30 fps
+    peak3, _ = out(exe, "hitch2", "3")
+    assert peak3 == 3  # three consecutive ~71 ms frames still step up immediately
