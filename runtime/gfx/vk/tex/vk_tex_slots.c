@@ -24,7 +24,7 @@
 // excludes all stripe holders without touching slot_stripes).
 #define SLOT_STRIPES 64
 static struct {
-    PlatMutex m;
+    _Alignas(64) PlatMutex m;   // one stripe per cache line: the array itself starts on one
     char pad[64 - sizeof(PlatMutex)];
 } slot_stripes[SLOT_STRIPES];
 static inline PlatMutex *slot_stripe(int id) { return &slot_stripes[id & (SLOT_STRIPES - 1)].m; }

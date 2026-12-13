@@ -119,7 +119,7 @@ typedef struct { PoolRec *r; uint64_t off, size; } MRange;
 // or permanently refused (MS_REFUSED), returns without any lock.
 #define SYNC_STRIPES 64
 static struct {
-    PlatMutex m;
+    _Alignas(64) PlatMutex m;   // one stripe per cache line: the array itself starts on one
     char pad[64 - sizeof(PlatMutex)];
 } sync_stripes[SYNC_STRIPES];
 static inline PlatMutex *sync_stripe(const PoolRec *r) { return &sync_stripes[((uintptr_t)r >> 7) & (SYNC_STRIPES - 1)].m; }
@@ -410,13 +410,16 @@ static void mirror_sync(PoolRec *r) {
                     continue;
                 }
                 local_range_add(&lr, &nl, &cl, &lheap, r, x - lo, 1ull << GEN_PAGE_SHIFT);
-                if (reup_diag > 0)
+                if (reup_diag > 0) {   // MKW_MIRROR_REUP only: wbprev is written under use_lock (vk_mem_mirror_end)
+                    plat_mutex_lock(&use_lock);
                     for (int i = 0; i < nwbprev; i++)
                         if (wbprev[i].r == r && wbprev[i].off < x - lo + (1ull << GEN_PAGE_SHIFT) &&
                             wbprev[i].off + wbprev[i].size > x - lo) {
                             reup += 1ull << GEN_PAGE_SHIFT;
                             break;
                         }
+                    plat_mutex_unlock(&use_lock);
+                }
             }
     }
     r->mgen = gen_now;
@@ -753,10 +756,12 @@ int vk_mem_mirror_end(VkCommandBuffer cb, uint64_t fence) {
             const char *e = cfg_get("MKW_MIRROR_REUP");
             reup_diag = e && *e && strcmp(e, "0") != 0;
         }
-        if (reup_diag) {
+        if (reup_diag) {   // read by mirror_sync on the chunk threads under use_lock
+            plat_mutex_lock(&use_lock);
             while (cwbprev < nwbl) vk_mem_grow((void **)&wbprev, &cwbprev, sizeof *wbprev);
             memcpy(wbprev, wbl, (size_t)nwbl * sizeof *wbl);
             nwbprev = nwbl;
+            plat_mutex_unlock(&use_lock);
         }
         if (ncopy)
             mbarrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
