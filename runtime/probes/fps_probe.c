@@ -283,6 +283,29 @@ int probe_fps(void) {
         expect(hitches[h].what, a.iv, 1, changes, 0);
     }
 
+    // #1247 (RX 6800, 1080p medium): a 2-frame 71 ms hitch at 30 fps (loss-only up) returns in DOWN_SECONDS (40 frames
+    // at 20 fps), not HOLD_MIN_S (100 frames = 5 s)
+    fps_auto_reset(&a);
+    changes = 0;
+    feed(&a, 22.0, 1.0, 120, &changes);
+    changes = 0;
+    {
+        static const double spike[] = {70.6, 71.0};
+        int at3 = 0;
+        for (unsigned i = 0; i < 2; i++) {
+            int prev = a.iv;
+            if (fps_auto_step(&a, spike[i], spike[i], prev * 1000.0 / 60) != prev) changes++;
+            if (a.iv >= 3) at3++;
+        }
+        for (int i = 0; i < 120; i++) {
+            int prev = a.iv;
+            double m = 22.0 + (i & 1 ? 1.0 : -1.0);
+            if (fps_auto_step(&a, m, real_of(m, prev), prev * 1000.0 / 60) != prev) changes++;
+            if (a.iv >= 3) at3++;
+        }
+        expect("22 ms at 30 with a 2-frame 71 ms hitch", a.iv, 2, changes + (at3 > 45) * 99, 2);
+    }
+
     // Bursts the pacer catches up keep the frames fitting by game time, so a stall then gets its allowance: 300 ms
     // frames for 3 s went straight to 4 (the median past 60 without loss had cleared "fitted")
     fps_auto_reset(&a);

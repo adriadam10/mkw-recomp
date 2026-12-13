@@ -7,6 +7,9 @@ frame series (measured time, real period, game time per frame):
   median alone (median_up, the rule before) they did.
 - #655: a CPU that clocks down at 15 fps measures slower frames there than at 20; after a heavy stretch the timed
   trial of the faster interval brings it back from 15 to 20 fps.
+- #1247: an up from lost_held alone (hitches where the 8-frame median still fits) skips the 5 s hold so the 2 s
+  median brings it back down once frames fit again; 4 x 60 ms stays at 20 fps (not 15), and steady 45 / 38 ms
+  frames still move up at the same frame counts.
 - the cap (out of a race: 30 fps) and the 120 Hz step counts.
 
 Usage: uv run pytest tests/runtime/core/boot/test_fps_auto.py
@@ -82,6 +85,39 @@ int main(int argc, char **argv) {
         const double by_iv[5] = {0, 30, 40, 45, 60};   // at 15 fps it measures 60 ms: never fits 20 by itself
         printf("%d %d %d\n", held, heavy, run_clocked(60 * 40, by_iv));
     }
+    if (!strcmp(s, "hitch")) {    // #1247: loss-only up skips the 5 s hold (returns in 40 frames = 2 s, not 100 = 5 s)
+        const double s1[] = {57.08, 70.64, 58.43, 33.05};
+        const double s2[] = {57.08, 70.64, 58.43, 36.0};
+        const double s3[] = {70.6, 71.0};
+        const double s4[] = {60.0, 60.0, 60.0, 60.0};
+        const struct { const double *p; int n; } cases[] = {{s1, 4}, {s2, 4}, {s3, 2}, {s4, 4}};
+        for (int c = 0; c < 4; c++) {
+            fps_auto_reset(&a);
+            run(120, 22);
+            int peak = a.iv, at3 = 0;
+            for (int i = 0; i < cases[c].n; i++) {
+                int iv = run(1, cases[c].p[i]);
+                if (iv > peak) peak = iv;
+                if (iv >= 3) at3++;
+            }
+            for (int i = 0; i < 120; i++) {
+                int iv = run(1, 22);
+                if (iv > peak) peak = iv;
+                if (iv >= 3) at3++;
+            }
+            printf("%d %d\n", peak, at3);
+        }
+        const double steady_ms[] = {45.0, 38.0};
+        for (int c = 0; c < 2; c++) {
+            fps_auto_reset(&a);
+            run(120, 22);
+            int moved = -1;
+            for (int i = 1; i <= 30; i++) {
+                if (run(1, steady_ms[c]) > 2) { moved = i; break; }
+            }
+            printf("%d\n", moved);
+        }
+    }
     if (!strcmp(s, "cap")) {      // out of a race the slowest is 30 fps
         fps_auto_cap(&a, 2);
         printf("%d\n", run(300, 60));
@@ -129,6 +165,12 @@ def test_trial_brings_a_clocked_down_cpu_back(exe: Path) -> None:
     held, heavy, after = out(exe, "clocked")
     assert held == 3 and heavy == 4
     assert after == 3  # #655: the trial at 20 fps fits, where waiting for a 60 ms frame to fit never would
+
+
+def test_loss_only_up_returns_after_down_window(exe: Path) -> None:
+    # Four hitch cases (peak iv, frames at >= 3): all stay at 20 fps (not 15) and return in 40 frames (2 s), not 100 (5 s);
+    # steady 45 ms and 38 ms frames still move up at frames 4 and 10.
+    assert out(exe, "hitch") == [3, 40, 3, 40, 3, 40, 3, 40, 4, 10]  # #1247
 
 
 def test_cap_and_120_hz(exe: Path) -> None:

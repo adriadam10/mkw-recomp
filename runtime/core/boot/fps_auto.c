@@ -220,7 +220,8 @@ int fps_auto_step(FpsAuto *a, double measured_ms, double real_ms, double game_ms
         // so a stall then still gets its allowance instead of going to the slowest interval at once
         if (!stalled) a->fits = up <= a->iv || (!a->median_up && !losing(a, a->lost_held));
         // frames that fit, a few a whole period late (fa886-169-60-1's slowest race): one step
-        if (!a->median_up && !stalled && up <= a->iv && a->iv < top(a) && losing(a, a->lost_held)) up = a->iv + 1;
+        int by_loss = !a->median_up && !stalled && up <= a->iv && a->iv < top(a) && losing(a, a->lost_held);
+        if (by_loss) up = a->iv + 1;
         if (up > a->iv && (a->median_up || losing(a, a->lost))) {
             int undid_down = a->downed && a->since < (unsigned)(PINGPONG_S * rate(a) / a->iv);
             if (a->trial_ok) {   // the trial that held did not: as one that failed, and the hold doubles
@@ -229,7 +230,11 @@ int fps_auto_step(FpsAuto *a, double measured_ms, double real_ms, double game_ms
             }
             a->hold_s = undid_down ? (a->hold_s * 2 > HOLD_MAX_S ? HOLD_MAX_S : a->hold_s * 2) : HOLD_MIN_S;
             a->iv = up, a->since = 0, a->downed = 0, a->trial_wait = 0;
-            a->hold = (unsigned)(a->hold_s * rate(a) / a->iv);
+            // An up from lost_held alone (the 8-frame median still fits) skips the 5 s hold whenever it does not undo a
+            // down from the last PINGPONG_S (#1247's 70.6 + 71.0 ms hitch on RX 6800 held 20 fps 4.9 s; with no hold
+            // the 2 s DOWN_SECONDS median brings it back in 2.0 s). A repeat that undoes a recent down keeps the full
+            // doubled hold.
+            a->hold = by_loss && !undid_down ? 0 : (unsigned)(a->hold_s * rate(a) / a->iv);
             moved(a);
             return a->iv;
         }
