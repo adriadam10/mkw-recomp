@@ -718,13 +718,20 @@ void vk_tex_failed_counts(int64_t *all, int64_t *gpu_targets) {
     *gpu_targets = __atomic_load_n(&n_failed_rt, __ATOMIC_RELAXED);
 }
 
+// Folded sRGB / UNORM twins (vk_texture.c key_format) create their image in the key's UNORM format so storage
+// usage, copies and present do not depend on which descriptor is created first; sRGB descriptors use twin views.
+static int image_format(const tex_t *t, const TexKey *k, TexVkFormat *f) {
+    (void)t;
+    return tex_vk_format(k->d.format, f);
+}
+
 static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     static volatile int32_t n_unmapped, n_unsupported, n_unbound;
     VkCtx *c = vk_ctx();
     const nvn_texdesc *d = &t->d;
     if (!c || d->target == NVN_TEXTURE_TARGET_BUFFER) return NULL;
     TexVkFormat f;
-    if (!tex_vk_format(d->format, &f)) {
+    if (!image_format(t, k, &f)) {
         log_limited(&n_unmapped, "texture format %#x has no Vulkan format: %s", d->format, f.reason);
         return NULL;
     }
