@@ -118,6 +118,43 @@ int main(int argc, char **argv) {
             printf("%d\n", moved);
         }
     }
+    if (!strcmp(s, "pair")) {
+        a.hz = atoi(argv[2]);
+        double ms = a.hz == 60 ? 22 : 20;
+        run(120, ms);
+        int start = a.iv;
+        printf("%d", start);
+        for (int i = 0; i < 3; i++) {
+            run(1, 70.6);
+            run(1, 71);
+            // A burst immediately after recovery is acted on at the first eight-frame decision.
+            for (int j = 0; j < 6 && a.iv == start; j++) run(1, ms);
+            int slow = a.iv, frames = 0;
+            while (a.iv == slow && frames < 1500) {
+                run(1, ms);
+                frames++;
+            }
+            printf(" %d %d %d", slow, frames, a.iv);
+            run(atoi(argv[3]), ms);
+        }
+        puts("");
+    }
+    if (!strcmp(s, "scattered")) {
+        run(120, 22);
+        run(2, 71);
+        run(70, 22);
+        run(1, 71);
+        run(8, 22);
+        run(1, 71);
+        printf("%d %u\n", a.iv, a.hold);
+    }
+    if (!strcmp(s, "overload")) {
+        run(120, 22);
+        run(2, 71);
+        run(70, 22);   // recovered from a hitch and held 30 fps for 1 s
+        run(4, 45);    // median now too slow: keep the doubled hold
+        printf("%d %u\n", a.iv, a.hold);
+    }
     if (!strcmp(s, "cap")) {      // out of a race the slowest is 30 fps
         fps_auto_cap(&a, 2);
         printf("%d\n", run(300, 60));
@@ -171,6 +208,24 @@ def test_loss_only_up_returns_after_down_window(exe: Path) -> None:
     # Four hitch cases (peak iv, frames at >= 3): all stay at 20 fps (not 15) and return in 40 frames (2 s), not 100 (5 s);
     # steady 45 ms and 38 ms frames still move up at frames 4 and 10.
     assert out(exe, "hitch") == [3, 40, 3, 40, 3, 40, 3, 40, 4, 10]  # #1247
+
+
+@pytest.mark.parametrize(("hz", "start", "window"), [(60, 2, 40), (120, 3, 60)])
+@pytest.mark.parametrize("gap_ms", [0, 100, 500, 1000, 2000, 3000, 8000])
+def test_pair_of_hitches_recovers_twice(exe: Path, hz: int, start: int, window: int, gap_ms: int) -> None:
+    # Time at the faster interval between bursts. A third reversal still backs off to prevent endless cycling.
+    gap = gap_ms * hz // (1000 * start)
+    result = out(exe, "pair", str(hz), str(gap))
+    assert result[:7] == [start, start + 1, window, start, start + 1, window, start]
+    assert result[7:] == [start + 1, 5 * window, start]
+
+
+def test_scattered_losses_after_hitch_still_back_off(exe: Path) -> None:
+    assert out(exe, "scattered") == [3, 200]
+
+
+def test_median_overload_after_hitch_still_backs_off(exe: Path) -> None:
+    assert out(exe, "overload") == [3, 200]
 
 
 def test_cap_and_120_hz(exe: Path) -> None:

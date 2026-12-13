@@ -130,6 +130,7 @@ static void moved(FpsAuto *a) { a->lost = a->lost_held = 0; }   // a new interva
 void fps_auto_cap(FpsAuto *a, int cap) {
     if (cap == a->cap) return;
     a->cap = cap;
+    a->hitch = 0;
     moved(a);
     if (cap && a->iv > cap) a->iv = cap, a->since = 0, a->hold = 0, a->downed = 0, a->trial = 0, a->trial_wait = 0;
 }
@@ -167,10 +168,23 @@ static int trial_step(FpsAuto *a, double v) {
     if (!a->trial_s) a->trial_s = TRIAL_FIRST_S;
     if (!a->trial_wait) a->trial_wait = frames_of(a, a->trial_s, a->iv);
     if (--a->trial_wait) return 0;
+    a->hitch = 0;
     a->trial_from = a->iv--, a->since = 0, a->downed = 0;
     moved(a);
     a->trial = frames_of(a, TRIAL_S, a->iv);
     return 1;
+}
+
+// The first decision after a move waits UP_FRAMES. The two frames late by a tick may be anywhere in that window.
+static int recent_burst(const FpsAuto *a) {
+    double late = (a->iv + 1) * period_ms(a);
+    int prev = 0;
+    for (unsigned i = 1; i <= UP_FRAMES; i++) {
+        int now = a->real[(a->n_real - i) % UP_FRAMES] >= late;
+        if (prev && now) return 1;
+        prev = now;
+    }
+    return 0;
 }
 
 static double median_real(const FpsAuto *a) {   // the last UP_FRAMES real periods
@@ -187,7 +201,7 @@ static double median_real(const FpsAuto *a) {   // the last UP_FRAMES real perio
 // measured_ms: the game's own measure of the frame; real_ms: the time since the last frame began (0 unknown); game_ms:
 // the game time it advanced (0: its interval's). Up on the larger of the first two, once game time is lost: the game's
 // measure can stay under the real period (lat5: 3 -> 1 on 8.7 ms frames before the start, then the race at 0.79x at
-// interval 1). Down one step at a time; after an up, no down for hold_s seconds, doubled (to 60) when the up undid a
+// interval 1). Down one step at a time; except for hitches, hold for hold_s seconds, doubled (to 60) after undoing a
 // down of the last 10 s.
 int fps_auto_step(FpsAuto *a, double measured_ms, double real_ms, double game_ms) {
     lose(a, real_ms, game_ms);   // at the interval the frame ran at, before anything moves it
@@ -224,16 +238,21 @@ int fps_auto_step(FpsAuto *a, double measured_ms, double real_ms, double game_ms
         if (by_loss) up = a->iv + 1;
         if (up > a->iv && (a->median_up || losing(a, a->lost))) {
             int undid_down = a->downed && a->since < (unsigned)(PINGPONG_S * rate(a) / a->iv);
+            // #1247: two 71 ms frames among 22 ms frames cost 5 s at 20 fps. Let the 2 s down window recover.
+            // A second burst 3 s later would then undo that recovery and cost 10 s more. Allow one such repeat;
+            // a third reversal, a slow median or a failed trial still backs off.
+            // Only consecutive frames late by a tick qualify. Scattered losses (one late frame every 30 ticks)
+            // need the normal backoff even when the median fits.
+            int burst = by_loss && recent_burst(a);
+            int repeat = burst && undid_down && a->hitch;
+            a->hitch = burst && !undid_down && !a->trial_ok;
+            if (repeat) undid_down = 0;
             if (a->trial_ok) {   // the trial that held did not: as one that failed, and the hold doubles
                 a->trial_ok = 0, undid_down = 1;
                 a->trial_s = a->trial_s * 2 > TRIAL_MAX_S ? TRIAL_MAX_S : a->trial_s * 2;
             }
             a->hold_s = undid_down ? (a->hold_s * 2 > HOLD_MAX_S ? HOLD_MAX_S : a->hold_s * 2) : HOLD_MIN_S;
             a->iv = up, a->since = 0, a->downed = 0, a->trial_wait = 0;
-            // An up from lost_held alone (the 8-frame median still fits) skips the 5 s hold whenever it does not undo a
-            // down from the last PINGPONG_S (#1247's 70.6 + 71.0 ms hitch on RX 6800 held 20 fps 4.9 s; with no hold
-            // the 2 s DOWN_SECONDS median brings it back in 2.0 s). A repeat that undoes a recent down keeps the full
-            // doubled hold.
             a->hold = by_loss && !undid_down ? 0 : (unsigned)(a->hold_s * rate(a) / a->iv);
             moved(a);
             return a->iv;
@@ -246,7 +265,10 @@ int fps_auto_step(FpsAuto *a, double measured_ms, double real_ms, double game_ms
     if (a->iv > 1 && !a->hold && a->since >= window && a->n >= window) {
         // one step at a time: the game's measure can be far under the frame's real cost (lat6: 9 ms at interval 4,
         // 66 ms frames), so a step down is a trial the real period confirms or undoes within 8 frames
-        if (fitting(a, median(a, window), DOWN_MARGIN) < a->iv) a->iv--, a->since = 0, a->downed = 1, moved(a);
+        if (fitting(a, median(a, window), DOWN_MARGIN) < a->iv) {
+            if (a->downed) a->hitch = 0;   // another step down has left the interval that hitched
+            a->iv--, a->since = 0, a->downed = 1, moved(a);
+        }
     }
     return a->iv;
 }

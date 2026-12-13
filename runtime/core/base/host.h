@@ -401,7 +401,7 @@ int frame_present_interval(void);   // the interval of the game's last present (
 typedef struct {
     double hist[FPS_AUTO_HIST], real[8];
     unsigned head, n, since, n_real, hold, hold_s;
-    int iv, downed;
+    int iv, downed, hitch;   // one loss-only slowdown eligible for a second quick recovery
     double stall_ms;   // how long the frames have been slower than any interval holds (fps_auto.c)
     int fits;          // the last frames before it fitted the interval
     int hz;            // the vsync rate the interval counts in, 0: 60 (set after fps_auto_reset)

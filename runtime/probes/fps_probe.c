@@ -303,7 +303,11 @@ int probe_fps(void) {
             if (fps_auto_step(&a, m, real_of(m, prev), prev * 1000.0 / 60) != prev) changes++;
             if (a.iv >= 3) at3++;
         }
-        expect("22 ms at 30 with a 2-frame 71 ms hitch", a.iv, 2, changes + (at3 > 45) * 99, 2);
+        expect("22 ms at 30 with a 2-frame 71 ms hitch", a.iv, 2, changes, 2);
+        if (at3 != 40 || changes != 2) {
+            fails++;
+            printf("FAIL fps: hitch spent %d frames at 20 fps (want 40), %d changes (want 2)\n", at3, changes);
+        }
     }
 
     // Bursts the pacer catches up keep the frames fitting by game time, so a stall then gets its allowance: 300 ms
