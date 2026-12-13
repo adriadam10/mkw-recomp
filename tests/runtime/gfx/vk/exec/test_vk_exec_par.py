@@ -38,6 +38,20 @@ static void vk_texture_unlock(void) {}
 static int vk_texture_checked(int id, uint32_t ep) { return ep == 7 && id % 2 == 0; }   // even slots: checked already
 static int vk_texture_by_id_locked(int id, void *a, void *b) { (void)a, (void)b; printf("check %#x\n", id); return 1; }
 
+static uint32_t vk_texture_precheck_batch(const uint32_t *tids, int n) {
+    uint32_t ep = vk_texture_epoch(), done = 0;
+    int locked = 0;
+    for (int i = 0; i < n; i++) {
+        if (!vk_texture_checked((int)tids[i], ep)) {
+            if (!locked) vk_texture_lock(), locked = 1;
+            vk_texture_by_id_locked((int)tids[i], NULL, NULL);
+            done++;
+        }
+    }
+    if (locked) vk_texture_unlock();
+    return done;
+}
+
 #include "par.inc"
 
 int main(int argc, char **argv) {

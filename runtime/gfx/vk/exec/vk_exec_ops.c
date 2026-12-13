@@ -615,9 +615,7 @@ int vk_exec_bind_state(VkExec *ex, uint32_t op, const void *payload) {
         const p_push_const *b = payload;
         if (b->stage >= 0 && b->stage < NVN_BIND_STAGES && b->offset >= 0 && b->size >= 0 &&
             (uint32_t)b->offset + (uint32_t)b->size <= NVN_C24_BYTES) {
-            for (int st = 0; st < NVN_BIND_STAGES; st++)
-                if (b->stage == NVN_STAGE_CS ? st == NVN_STAGE_CS : st != NVN_STAGE_CS)
-                    memcpy(ex->c24[st] + b->offset, b->data, (size_t)b->size);
+            memcpy(ex->c24[b->stage == NVN_STAGE_CS] + b->offset, b->data, (size_t)b->size);
         }
         break;
     }
