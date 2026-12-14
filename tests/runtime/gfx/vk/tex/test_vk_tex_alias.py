@@ -89,7 +89,7 @@ typedef struct Tex {
     tex_t t;
     TexVkFormat f;
     VmaAllocation bound_to;
-    uint32_t wgen, n_up, gpu_gen;
+    uint32_t wgen, n_up, gpu_gen, seen;
     uint64_t texpre_ticket, gpu_seq, gpu_fence, wr_fence;
     int uploaded, released;
     struct Tex *next_at;
@@ -189,7 +189,8 @@ static void unlink_tex(Tex *e) {
         if (*p) *p = e->next_at;
     }
 }
-static void destroy_idle(Tex *e) { printf("destroy_idle %d\n", e->id); unlink_tex(e); }
+static uint32_t submit_epoch = 1000;
+static void destroy_idle(Tex *e) { printf("destroy_idle %d%s\n", e->id, e->seen == submit_epoch ? " seen" : ""); unlink_tex(e); }
 static void destroy_tex(Tex *e) { printf("destroy_tex %d\n", e->id); unlink_tex(e); }
 
 enum { PERF_CNT_TEX_NEW, PERF_CNT_TEX_ALIAS };
@@ -316,6 +317,16 @@ int main(int argc, char **argv) {
                e->uploaded, n_alias_copied, n_alias_upload, n_alias_uninit);
         for (Tex *p = nvn_hm_get(&by_addr, &e->key.addr); p; p = p->next_at) printf(" %d", p->id);
         printf("\nagain %d\n", entry_of(&t) == e);
+    }
+    if (!strcmp(s, "entry-rel")) {   // #996: only a released GPU-written entry at the address: copy before destroying it
+        Tex *rel = mk(1, 1, GUEST, 16384);
+        rel->released = 1, nreleased = 1;
+        rel->key.d.swizzle_r = rel->t.d.swizzle_r = 3;
+        gpu(rel);
+        put(rel);
+        tex_t t = {(void *)(uintptr_t)GUEST, {1, 64, 64, 0, 0, 0, 0, 0, 0}, {16384}};
+        Tex *e = entry_of(&t);
+        printf("new %d gpu_owned %d copied %d\n", e->id, e->pub.gpu_owned, n_alias_copied);
     }
     if (!strcmp(s, "reuse")) {   // a released entry looked up again comes back
         Tex *e = mk(1, 1, GUEST, 16384);
@@ -499,6 +510,18 @@ def test_aliases_off_start_the_new_entry_empty(exe: Path) -> None:
 
 def test_a_released_entry_looked_up_again_comes_back(exe: Path) -> None:
     assert out(exe, "reuse") == ["same 1 released 0 nreleased 0"]
+
+
+def test_new_entry_copies_from_released_gpu_alias_before_destroying_it(exe: Path) -> None:
+    lines = out(exe, "entry-rel", MKW_TEX_ALIAS="1")
+    assert lines == [
+        "buffer 16384",
+        "from 1 level 0 layer 0 at 0 64x64x1",
+        "image 10 from layout 0",
+        "to 10 regions 1",
+        "destroy_idle 1 seen",
+        "new 10 gpu_owned 1 copied 1",
+    ]
 
 
 @pytest.mark.parametrize(

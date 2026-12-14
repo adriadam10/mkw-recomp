@@ -110,7 +110,7 @@ static int outside_vram(VkCtx *c, uint32_t type) {
 // this switch is still to be made.
 // RP_FIRST_MS after the race ends (the standings still show the course: the purge waits for the menus' textures to be
 // what is on screen), the first pass takes every recreatable texture not looked up in this submission and every
-// released entry; the headroom thread lets go of its spare blocks. Then every RP_EVERY_MS while out of the race, the
+// recreatable released entry; the headroom thread lets go of its spare blocks. Then every RP_EVERY_MS while out of the race, the
 // ones idle for RP_IDLE submits. On by default where tight_discrete holds, off elsewhere; 0 off, 1 on, ab for MKW_AB.
 // The cost is one frame of freed images and the uploads of the textures still in use over the next frames, out of a
 // race only (the mass release that once cost 333-422 ms a frame on a GTX 1050 Ti happened in races, see
@@ -122,11 +122,17 @@ static int outside_vram(VkCtx *c, uint32_t type) {
 
 static int drop_textures(VkCtx *c, uint32_t min_age, uint64_t *bytes) {
     int out = 0;
-    while (min_age <= 1 && rel_head) {   // released entries kept for reuse: the first pass takes them all
-        VmaAllocationInfo vi = {0};
-        if (rel_head->alloc) vmaGetAllocationInfo(c->vma, rel_head->alloc, &vi);
-        *bytes += vi.size, out++;
-        destroy_idle(rel_head);
+    // Only recreatable released entries go: GPU-written ones hold renders the game may reuse at the same address
+    // (#996 precaution).
+    if (min_age <= 1) {
+        for (Tex *e = rel_head, *next; e; e = next) {
+            next = e->rel_next;
+            if (!tex_recreatable(e)) continue;
+            VmaAllocationInfo vi = {0};
+            if (e->alloc) vmaGetAllocationInfo(c->vma, e->alloc, &vi);
+            *bytes += vi.size, out++;
+            destroy_idle(e);
+        }
     }
     Tex **cand = malloc(sizeof *cand * (size_t)(by_key.n + 1));
     if (!cand) return out;

@@ -195,6 +195,7 @@ void own_add(Tex *e);
 int owned_lower(uint64_t a);
 void rel_append(Tex *e);
 void rel_unlink(Tex *e);
+int tex_recreatable(const Tex *e);
 void sweep_released(void);
 
 // vk_tex_pressure.c: idle recreatable textures out when VMA's blocks near the live VRAM budget (MKW_TEX_PRESSURE)

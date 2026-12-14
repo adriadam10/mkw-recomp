@@ -107,7 +107,7 @@ typedef struct Tex {
     VkTexImage pub;
     TexKey key;
     tex_t t;
-    uint32_t wgen, n_up;
+    uint32_t wgen, n_up, seen;
     int uploaded, released;
     uint8_t pf;
     struct Tex *next_at;
@@ -171,6 +171,7 @@ static void nvn_hm_put(void *m, const void *k, Tex *v) {
     addr_heads[nheads].addr = a, addr_heads[nheads++].head = v;
 }
 
+uint32_t submit_epoch = 1000;
 static int tex_alias = 1, created;
 int nreleased, n_alias_copied, n_alias_upload, n_alias_uninit;
 enum { PERF_CNT_TEX_NEW, PERF_CNT_TEX_ALIAS };
