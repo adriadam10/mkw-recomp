@@ -84,6 +84,7 @@ static int oe_hold_focus(int out, int suspend) { hold_out = out, hold_suspend = 
 static void step(const char *s) { printf("%s\n", s); }
 static void plugins_exit(void) { step("plugins_exit"); }
 static void fs_save_flush(void) { step("fs_save_flush"); }
+static void vk_pipeline_prewarm_abandon(void) { step("vk_pipeline_prewarm_abandon"); }
 static void vk_pipeline_save(void) { step("vk_pipeline_save"); }
 static void prof_write(void) { step("prof_write"); }
 static void rt_log_sync(void) { step("rt_log_sync"); }
@@ -218,7 +219,15 @@ def test_focus_holds_add_up(exe: Path) -> None:
 
 @pytest.mark.parametrize(("how", "last"), [("0", "plat_exit"), ("1", "rt_back_to_start"), ("2", "rt_restart_game")])
 def test_log_on_disk_before_the_end(exe: Path, how: str, last: str) -> None:
-    steps = ["plugins_exit", "fs_save_flush", "vk_pipeline_save", "prof_write", "rt_log_sync", last]
+    steps = [
+        "plugins_exit",
+        "fs_save_flush",
+        "vk_pipeline_prewarm_abandon",
+        "vk_pipeline_save",
+        "prof_write",
+        "rt_log_sync",
+        last,
+    ]
     assert run(exe, "end", how) == steps
 
 

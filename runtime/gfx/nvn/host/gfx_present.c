@@ -112,6 +112,7 @@ static _Noreturn void window_end(int then) {
                                  : "gfx: window closed; exiting");
     plugins_exit();   // the mods' goodbyes (a seat given back), before the saves finish
     fs_save_flush();
+    vk_pipeline_prewarm_abandon();   // clean close mid-prewarm: not a driver crash (#1166)
     vk_pipeline_save();
     prof_write();   // plat_exit runs no atexit handlers
     rt_log_sync();  // the process ends with the GPU still busy: a reset there must not take the log with it (#1205)
@@ -955,9 +956,20 @@ void gfx_picture_rect(float out[4]) {
     for (int i = 0; i < 4; i++) out[i] = v ? (float)((v >> (16 * i)) & 0xffff) / 65535.0f : (i < 2 ? 0.0f : 1.0f);
 }
 
+typedef struct { MenuPrewarmPhase phase; uint32_t done, total; } PrewarmView;
+
+static MenuPrewarmPhase menu_prewarm_phase(int phase) {
+    return phase == VK_PREWARM_PAIRS   ? MENU_PREWARM_PAIRS
+         : phase == VK_PREWARM_KEYS    ? MENU_PREWARM_KEYS
+         : phase == VK_PREWARM_LOADING ? MENU_PREWARM_LOADING
+                                       : MENU_PREWARM_IDLE;
+}
+
 // defer: 0 present now, 1 leave the present waiting for vk_present_flip, 2 the same without queueing the presents
-// already waiting first (vk_present_blit_ahead)
-static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4], int defer) {
+// already waiting first (vk_present_blit_ahead). prewarm: non-NULL draws the boot prewarm progress card instead of the
+// in-game menu overlay (#1166).
+static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4], int defer,
+                          const PrewarmView *prewarm) {
     int general = layout == VK_IMAGE_LAYOUT_GENERAL;
     gfx_window_start();
     VkCtx *c = vk_ctx();
@@ -1042,8 +1054,11 @@ static void present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w
     MenuTarget mt = {c->instance, c->phys, c->device, c->gfx_family, c->gfx_queue,
                      g_sc_hdr ? VK_FORMAT_R8G8B8A8_UNORM : g_sc_fmt, g_sc_ext.width,
                      g_sc_ext.height, cw, ch, g_scaler, {to[0], to[1], to[2], to[3]}, g_sc_hdr, c->vma};
-    int overlay = src && g_sc_view[idx] &&
-                  menu_overlay_frame(__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED), &mt, &menu_shot);
+    int overlay = 0;
+    if (prewarm)
+        overlay = g_sc_view[idx] && menu_prewarm_frame(&mt, prewarm->phase, prewarm->done, prewarm->total);
+    else if (src && g_sc_view[idx])
+        overlay = menu_overlay_frame(__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED), &mt, &menu_shot);
     if (!menu_shot && __atomic_exchange_n(&g_screen_on, 0, __ATOMIC_ACQ_REL)) menu_shot = g_screen_path;
     int plugin_shot = plugins_frame_wanted();   // MkwPluginApi.frame_capture: this frame, as the player sees it
     int cap = src && (g_capture || menu_shot || plugin_shot) && ensure_capture_buffer();
@@ -1214,24 +1229,35 @@ out:
     plat_rmutex_unlock(&g_pl);
 }
 
+// The window at boot while vk_pipeline_prewarm runs long: black with the prewarm progress overlay (#1166).
+// Not with MKW_GPU=null.
+void gfx_window_prewarm(int phase, uint32_t done, uint32_t total) {
+    const char *gpu = cfg_get("MKW_GPU");
+    if (gpu && !strcmp(gpu, "null")) return;
+    menu_prewarm_set_active(1);
+    PrewarmView pv = {menu_prewarm_phase(phase), done, total};
+    present_image(VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_UNDEFINED, 0, 0, NULL, 0, &pv);
+}
+
 // The window at boot, black until the game's first image: a first frame that waits for its pipelines left players with
 // no window at all, only mkw.exe in the Task Manager (issue #36). Not with MKW_GPU=null.
 void gfx_window_early(void) {
+    menu_prewarm_set_active(0);
     const char *gpu = cfg_get("MKW_GPU");
     if (gpu && !strcmp(gpu, "null")) return;
-    present_image(VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_UNDEFINED, 0, 0, NULL, 0);
+    present_image(VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_UNDEFINED, 0, 0, NULL, 0, NULL);
 }
 
 void vk_present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]) {
-    present_image(src, layout, fmt, w, h, crop, 0);
+    present_image(src, layout, fmt, w, h, crop, 0, NULL);
 }
 
 void vk_present_blit(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]) {
-    present_image(src, layout, fmt, w, h, crop, 1);
+    present_image(src, layout, fmt, w, h, crop, 1, NULL);
 }
 
 void vk_present_blit_ahead(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]) {
-    present_image(src, layout, fmt, w, h, crop, 2);
+    present_image(src, layout, fmt, w, h, crop, 2, NULL);
 }
 
 int vk_present_ahead_max(void) { return __atomic_load_n(&g_ahead, __ATOMIC_RELAXED); }

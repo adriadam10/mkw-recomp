@@ -46,10 +46,49 @@ static int plat_file_write_atomic(const char *path, const void *buf, size_t n) {
     fwrite(buf, 1, n, f);
     return fclose(f) == 0;
 }
+static int plat_file_delete(const char *path) { return remove(path) == 0; }
 
+typedef enum { VK_PREWARM_IDLE = 0, VK_PREWARM_LOADING, VK_PREWARM_PAIRS, VK_PREWARM_KEYS } VkPrewarmPhase;
+typedef struct { VkPrewarmPhase phase; uint32_t done, total; } VkPrewarmProgress;
+
+#include "progress.inc"
 #include "mark.inc"
 
-int main(int argc, char **argv) {   // KEYS_PATH [DRIVER [VERSION]]: one start, prints whether the prewarm runs
+int main(int argc, char **argv) {   // KEYS_PATH [DRIVER [VERSION]], "--progress", or "--abandon KEYS_PATH ACTIVE"
+    if (argc >= 4 && !strcmp(argv[1], "--abandon")) {
+        snprintf(K.path, sizeof K.path, "%s", argv[2]);
+        char mark[600];
+        if (!prewarm_mark(mark, sizeof mark)) return 2;
+        if (atoi(argv[3])) prewarm_progress_set(VK_PREWARM_PAIRS, 1, 10);
+        else prewarm_progress_set(VK_PREWARM_IDLE, 0, 0);
+        vk_pipeline_prewarm_abandon();
+        printf("done\n");
+        return 0;
+    }
+    if (argc >= 2 && !strcmp(argv[1], "--progress")) {
+        VkPrewarmProgress p;
+        vk_pipeline_prewarm_progress(&p);
+        printf("init %d %u/%u\n", (int)p.phase, p.done, p.total);
+        prewarm_progress_set(VK_PREWARM_LOADING, 0, 0);
+        vk_pipeline_prewarm_progress(&p);
+        printf("load %d %u/%u\n", (int)p.phase, p.done, p.total);
+        prewarm_progress_set(VK_PREWARM_PAIRS, 0, 2);
+        prewarm_progress_inc(VK_PREWARM_PAIRS);
+        prewarm_progress_inc(VK_PREWARM_PAIRS);
+        prewarm_progress_inc(VK_PREWARM_PAIRS);   // clamped at total
+        vk_pipeline_prewarm_progress(&p);
+        printf("pairs %d %u/%u\n", (int)p.phase, p.done, p.total);
+        prewarm_progress_set(VK_PREWARM_KEYS, 0, 3);
+        prewarm_progress_inc(VK_PREWARM_PAIRS);   // stale detached worker from earlier phase: ignored
+        prewarm_progress_inc(VK_PREWARM_KEYS);
+        vk_pipeline_prewarm_progress(&p);
+        printf("keys %d %u/%u\n", (int)p.phase, p.done, p.total);
+        prewarm_progress_set(VK_PREWARM_IDLE, 0, 0);
+        prewarm_progress_inc(VK_PREWARM_KEYS);    // stale after idle: ignored
+        vk_pipeline_prewarm_progress(&p);
+        printf("idle %d %u/%u\n", (int)p.phase, p.done, p.total);
+        return 0;
+    }
     snprintf(K.path, sizeof K.path, "%s", argv[1]);
     if (argc > 2) ctx.props.driverVersion = (uint32_t)atoi(argv[2]);
     if (argc > 3) snprintf(rt_port_version, sizeof rt_port_version, "%s", argv[3]);
@@ -68,8 +107,11 @@ def died(n: int, build: str = "0.1.26") -> str:
 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    mark = srccut.between(SOURCE, "#define PREWARM_DEATHS", "static void prewarm_unmark(")
-    return srccut.build(tmp_path_factory.mktemp("pipe_keys"), HARNESS, {"mark.inc": mark},
+    mark = srccut.between(SOURCE, "#define PREWARM_DEATHS", "static void prewarm_unmark(") + srccut.function(
+        SOURCE, "void vk_pipeline_prewarm_abandon("
+    )
+    progress = srccut.between(SOURCE, "#define PW_COUNT_MASK", "static int id_cmp(")
+    return srccut.build(tmp_path_factory.mktemp("pipe_keys"), HARNESS, {"mark.inc": mark, "progress.inc": progress},
                         flags=("-std=gnu11", "-Wall", "-Werror"))  # fmt: skip
 
 
@@ -105,3 +147,31 @@ def test_a_skip_from_an_older_version_is_tried_once(exe: Path, tmp_path: Path) -
     assert start(exe, keys, "5", "0.1.26") == "1" and mark.read_text() == died(2)
     assert start(exe, keys, "5", "0.1.26") == "0"  # it died again: skipped for the rest of 0.1.26
     assert start(exe, keys, "5", "0.1.27") == "1" and mark.read_text() == died(2, "0.1.27")
+
+
+def test_prewarm_progress_phases_clamping_and_stale_worker_guard(exe: Path) -> None:
+    """#1166: packed atomic progress tracks phase/done/total, clamps at total, and ignores stale-phase increments."""
+    r = srccut.run(exe, "--progress")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == [
+        "init 0 0/0",
+        "load 1 0/0",
+        "pairs 2 2/2",
+        "keys 3 1/3",
+        "idle 0 0/0",
+    ]
+
+
+def test_abandon_removes_mark_while_prewarm_is_active(exe: Path, tmp_path: Path) -> None:
+    """#1166: closing the progress window cleanly deletes the crash mark so it does not disable prewarm."""
+    keys, mark = tmp_path / "pipes.keys", tmp_path / "pipes.prewarm"
+    r = srccut.run(exe, "--abandon", str(keys), "1")
+    assert r.returncode == 0, r.stderr
+    assert not mark.exists()
+
+
+def test_abandon_leaves_mark_alone_when_prewarm_is_idle(exe: Path, tmp_path: Path) -> None:
+    keys, mark = tmp_path / "pipes.keys", tmp_path / "pipes.prewarm"
+    r = srccut.run(exe, "--abandon", str(keys), "0")
+    assert r.returncode == 0, r.stderr
+    assert mark.exists()

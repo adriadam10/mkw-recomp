@@ -4628,3 +4628,30 @@ msgstr ""
 msgctxt "UI_LAUNCH_NEWUI_TRY"
 msgid "Try it"
 msgstr "Thử ngay"
+
+#. Boot prewarm progress screen in the game window (#1166)
+msgctxt "UI_PREWARM_TITLE"
+msgid "Preparing shaders"
+msgstr "Đang chuẩn bị shader"
+
+msgctxt "UI_PREWARM_LOADING"
+msgid "Loading shaders..."
+msgstr "Đang tải shader..."
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_PAIRS"
+msgid "Building shader libraries (%u / %u)"
+msgstr "Đang tạo thư viện shader (%u / %u)"
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_KEYS"
+msgid "Building pipelines (%u / %u)"
+msgstr "Đang tạo pipeline (%u / %u)"
+
+msgctxt "UI_PREWARM_NOTE"
+msgid ""
+"The first start and the first start after a driver update build the graphics; later starts are "
+"faster. Closing the window is safe."
+msgstr ""
+"Lần chạy đầu tiên và lần đầu sau khi cập nhật trình điều khiển sẽ tạo dữ liệu đồ họa; các lần sau "
+"sẽ nhanh hơn. Đóng cửa sổ vẫn an toàn."

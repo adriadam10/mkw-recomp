@@ -62,6 +62,16 @@ typedef struct {
 // path when the test hook wants this frame's swapchain image saved, else NULL. The first open starts ImGui's Vulkan
 // back end and uploads the font. With the menu closed it costs two loads and a compare.
 int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const char **shot);
+// Boot prewarm progress overlay (#1166), drawn before the game starts when vk_pipeline_prewarm runs long.
+// While active is set, menu_toggle is ignored so F1/Esc does not open the in-game menu over the progress card.
+typedef enum {
+    MENU_PREWARM_IDLE = 0,
+    MENU_PREWARM_LOADING,
+    MENU_PREWARM_PAIRS,
+    MENU_PREWARM_KEYS,
+} MenuPrewarmPhase;
+void menu_prewarm_set_active(int active);
+int menu_prewarm_frame(const MenuTarget *t, MenuPrewarmPhase phase, uint32_t done, uint32_t total);
 // Records the frame menu_overlay_frame laid out into cb, which is inside dynamic rendering on the image.
 void menu_overlay_draw(VkCommandBuffer cb);
 void menu_vk_release(void);               // before the device goes away (gfx_window_release_vk)

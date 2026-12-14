@@ -608,6 +608,38 @@ VkPipeline vk_pipeline_graphics_async_low(const VkPipeState *s, const VkPipeInfo
 // ---- boot prewarm from the key file (comment at "pipeline keys")
 
 #define PREWARM_STALL_MS 20000u   // vk_pipeline_prewarm: this long without a pipeline finished and the boot goes on
+#define PW_COUNT_MASK 0x3fffffffu
+
+// Live progress of vk_pipeline_prewarm, packed into one 64-bit word so the boot window reads a tear-free
+// (phase, done, total) snapshot without taking P.lock (#1166): bits 60..63 phase, 30..59 total, 0..29 done.
+static volatile uint64_t g_prewarm_prog;
+
+void prewarm_progress_set(VkPrewarmPhase phase, uint32_t done, uint32_t total) {
+    if (total > PW_COUNT_MASK) total = PW_COUNT_MASK;
+    if (total && done > total) done = total;
+    if (done > PW_COUNT_MASK) done = PW_COUNT_MASK;
+    uint64_t v = ((uint64_t)((unsigned)phase & 0xfu) << 60) | ((uint64_t)total << 30) | done;
+    __atomic_store_n(&g_prewarm_prog, v, __ATOMIC_RELEASE);
+}
+
+void prewarm_progress_inc(VkPrewarmPhase phase) {
+    uint64_t v = __atomic_load_n(&g_prewarm_prog, __ATOMIC_RELAXED);
+    for (;;) {
+        if ((VkPrewarmPhase)(v >> 60) != phase) return;   // detached stalled worker after the phase moved on
+        uint32_t total = (uint32_t)((v >> 30) & PW_COUNT_MASK);
+        uint32_t done = (uint32_t)(v & PW_COUNT_MASK);
+        if (done >= total) return;
+        if (__atomic_compare_exchange_n(&g_prewarm_prog, &v, v + 1, 1, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return;
+    }
+}
+
+void vk_pipeline_prewarm_progress(VkPrewarmProgress *out) {
+    uint64_t v = __atomic_load_n(&g_prewarm_prog, __ATOMIC_ACQUIRE);
+    out->phase = (VkPrewarmPhase)(v >> 60);
+    out->total = (uint32_t)((v >> 30) & PW_COUNT_MASK);
+    out->done = (uint32_t)(v & PW_COUNT_MASK);
+    if (out->total && out->done > out->total) out->done = out->total;
+}
 
 static int id_cmp(const void *x, const void *y) { return memcmp(x, y, 32); }
 
@@ -638,6 +670,7 @@ static void warm_builder(void *arg) {
         }
         K.promoted += j->demanded;
         K.left--;
+        prewarm_progress_inc(VK_PREWARM_KEYS);
         if (!--A.inflight) plat_cond_broadcast(&A.idle);
         plat_cond_broadcast(&done_cv);
         free(j);
@@ -658,6 +691,9 @@ static void warm_builder(void *arg) {
 // prewarm (AMD's Windows driver, 16 GB: ~355 s, #998) left about 40 % of the AMD Windows logs since 0.1.15 drawing
 // with pipelines built in the race (#1213 #1216 #1217, 11/12/2026: `draws skipped pending 92` in a minute).
 #define PREWARM_DEATHS 2
+static char prewarm_mark_path[sizeof K.path + 16];
+static volatile int32_t prewarm_mark_live;
+
 static int prewarm_mark(char *path, size_t cap) {
     const VkPhysicalDeviceProperties *p = &vk_ctx()->props;
     char who[320];
@@ -691,11 +727,26 @@ static int prewarm_mark(char *path, size_t cap) {
     }
     char buf[sizeof who + 128];
     int len = snprintf(buf, sizeof buf, "%sdied %d\nbuild %s\n", who, died + 1, rt_port_version);
-    if (!plat_file_write_atomic(path, buf, (size_t)len)) rt_log("vk_pipeline: cannot write %s", path);
+    if (!plat_file_write_atomic(path, buf, (size_t)len)) {
+        rt_log("vk_pipeline: cannot write %s", path);
+    } else {
+        snprintf(prewarm_mark_path, sizeof prewarm_mark_path, "%s", path);
+        __atomic_store_n(&prewarm_mark_live, 1, __ATOMIC_RELEASE);
+    }
     return 1;
 }
 
-static void prewarm_unmark(const char *mark) { plat_file_delete(mark); }   // the boot got through the prewarm
+static void prewarm_unmark(const char *mark) {
+    __atomic_store_n(&prewarm_mark_live, 0, __ATOMIC_RELEASE);
+    plat_file_delete(mark);   // the boot got through the prewarm
+}
+
+// Clean window close while the boot prewarm is still running (#1166): remove the crash mark so closing the progress
+// window does not count as a driver death toward PREWARM_DEATHS. A real crash never runs window_end.
+void vk_pipeline_prewarm_abandon(void) {
+    if ((VkPrewarmPhase)(__atomic_load_n(&g_prewarm_prog, __ATOMIC_ACQUIRE) >> 60) == VK_PREWARM_IDLE) return;
+    if (__atomic_exchange_n(&prewarm_mark_live, 0, __ATOMIC_ACQ_REL)) plat_file_delete(prewarm_mark_path);
+}
 
 static void prewarm_run(void) {
     const char *gpu = rt_config()->gpu;
@@ -706,6 +757,7 @@ static void prewarm_run(void) {
     }
     double t0 = now_ms();
     K.warm = 1;
+    prewarm_progress_set(VK_PREWARM_LOADING, 0, 0);
     // the boot's wait is device + pairs + records: the pack's programs load beside the device, which needs the driver
     // from the disk (pack-boot2, 18/11/2026, file cache cold: 7.2 s of the 11.3 s wait)
     PlatThread *pre = gfx_shader_preload_start();
@@ -796,6 +848,7 @@ static void prewarm_run(void) {
     plat_mutex_unlock(&P.lock);
     gfx_shader_spirv_quiet(0);
 
+    if (queued) prewarm_progress_set(VK_PREWARM_KEYS, 0, queued);
     PlatThread *t[64];
     int nt = 0;
     for (int i = 0; i < cpus && i < 64 && queued; i++)
@@ -850,6 +903,7 @@ static void prewarm_run(void) {
 // 23/11/2026: 'released 128 MiB' against 340). After a stall prewarm_run keeps the records' shaders.
 void vk_pipeline_prewarm(void) {
     prewarm_run();
+    prewarm_progress_set(VK_PREWARM_IDLE, 0, 0);
     pairs_release();
 }
 

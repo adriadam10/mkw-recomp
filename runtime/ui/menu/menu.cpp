@@ -51,8 +51,9 @@ int vk_tmp_upscale_sizes(uint32_t *w, uint32_t *h, uint32_t *ow, uint32_t *oh, c
 }
 
 // ---- open state, any thread
-static std::atomic<int> g_open;     // the menu is open
-static std::atomic<int> g_reset;    // opened or closed since the last laid-out frame: drop stale input
+static std::atomic<int> g_open;          // the menu is open
+static std::atomic<int> g_reset;         // opened or closed since the last laid-out frame: drop stale input
+static std::atomic<int> g_prewarm_up;    // boot prewarm progress screen is shown (#1166)
 
 // g_open, the input block and the log line change together under open_lock, so they cannot disagree when the window thread
 // (F1, Esc), the polling thread (combo) and the present path (Continue, B) race.
@@ -76,7 +77,9 @@ static void set_open(int open) { change_open(open); }
 
 static int g_failed_flag();
 extern "C" int menu_is_open(void) { return g_open.load(std::memory_order_relaxed); }
+extern "C" void menu_prewarm_set_active(int active) { g_prewarm_up.store(active != 0, std::memory_order_relaxed); }
 extern "C" void menu_toggle(void) {
+    if (g_prewarm_up.load(std::memory_order_relaxed)) return;
     if (text_entry_up()) return;   // the number pad is modal, as the applet
     // opening while a plugin holds the menu (MkwPluginApi.menu_redirect, plugin API 6): its page, never ours
     if (!g_open.load() && plugins_menu_redirect()) return;
@@ -860,6 +863,67 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
             settings_select(g_test.page);
         }
     }
+    return ImGui::GetDrawData()->TotalVtxCount > 0;
+}
+
+extern "C" int menu_prewarm_frame(const MenuTarget *t, MenuPrewarmPhase phase, uint32_t done, uint32_t total) {
+    if (g_failed_flag()) return 0;
+    uint64_t t0 = plat_now_ns();
+    if (!g_ctx_ok) make_context();
+    float scale = menu_look_scale(t->height);
+    if (!vk_up(t) || ((g_font_scale != scale || menu_look_fonts_stale()) && !fonts_up(scale))) {
+        rt_log("menu: Dear ImGui Vulkan back end set-up failed; prewarm progress not drawn");
+        g_failed.store(1);
+        return 0;
+    }
+    if (g_style_scale != scale) {
+        ImGui::GetStyle() = g_base_style;
+        ImGui::GetStyle().ScaleAllSizes(scale);
+        g_style_scale = scale;
+    }
+    ImGuiIO &io = ImGui::GetIO();
+    io.DisplaySize = ImVec2((float)t->width, (float)t->height);
+    double dt = g_last_ns ? (t0 - g_last_ns) / 1e9 : 1 / 60.0;
+    io.DeltaTime = (float)(dt < 1e-4 ? 1e-4 : dt > 0.1 ? 0.1 : dt);
+    g_last_ns = t0;
+    ImGui_ImplVulkan_NewFrame();
+    ImGui::NewFrame();
+
+    float card_w = 560.0f * scale;
+    if (card_w > (float)t->width * 0.9f) card_w = (float)t->width * 0.9f;
+    float bar_w = card_w - ImGui::GetStyle().WindowPadding.x * 2.0f;
+    if (bar_w < 120.0f * scale) bar_w = 120.0f * scale;
+    ImGui::SetNextWindowPos(ImVec2((float)t->width * 0.5f, (float)t->height * 0.5f), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(card_w, 0.0f), ImGuiCond_Always);
+    ImGuiWindowFlags wf = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoNav |
+                          ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_AlwaysAutoResize;
+    if (ImGui::Begin("##prewarm", nullptr, wf)) {
+        ImGui::TextUnformatted(menu_text(UI_PREWARM_TITLE));
+        ImGui::Spacing();
+        char status[160];
+        int det = (phase == MENU_PREWARM_PAIRS || phase == MENU_PREWARM_KEYS) && total > 0;
+        if (det) snprintf(status, sizeof status, menu_text(phase == MENU_PREWARM_PAIRS ? UI_PREWARM_PAIRS : UI_PREWARM_KEYS), done, total);
+        else snprintf(status, sizeof status, "%s", menu_text(UI_PREWARM_LOADING));
+        ImGui::TextUnformatted(status);
+        const ImVec4 *cols = ImGui::GetStyle().Colors;
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, cols[ImGuiCol_Tab]);
+        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, cols[ImGuiCol_TabSelected]);
+        if (det) {
+            float frac = done >= total ? 1.0f : (float)done / (float)total;
+            char pct[16];
+            snprintf(pct, sizeof pct, "%u%%", (unsigned)(frac * 100.0f));
+            ImGui::ProgressBar(frac, ImVec2(bar_w, 0.0f), pct);
+        } else {
+            ImGui::ProgressBar(-1.0f * (float)ImGui::GetTime(), ImVec2(bar_w, 0.0f), "");
+        }
+        ImGui::PopStyleColor(2);
+        ImGui::Spacing();
+        ImGui::PushTextWrapPos(ImGui::GetCursorPos().x + bar_w);
+        ImGui::TextDisabled("%s", menu_text(UI_PREWARM_NOTE));
+        ImGui::PopTextWrapPos();
+    }
+    ImGui::End();
+    ImGui::Render();
     return ImGui::GetDrawData()->TotalVtxCount > 0;
 }
 

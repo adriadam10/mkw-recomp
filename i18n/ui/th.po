@@ -4566,3 +4566,30 @@ msgstr ""
 msgctxt "UI_LAUNCH_NEWUI_TRY"
 msgid "Try it"
 msgstr "ลองใช้"
+
+#. Boot prewarm progress screen in the game window (#1166)
+msgctxt "UI_PREWARM_TITLE"
+msgid "Preparing shaders"
+msgstr "กำลังเตรียมเชเดอร์"
+
+msgctxt "UI_PREWARM_LOADING"
+msgid "Loading shaders..."
+msgstr "กำลังโหลดเชเดอร์..."
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_PAIRS"
+msgid "Building shader libraries (%u / %u)"
+msgstr "กำลังสร้างไลบรารีเชเดอร์ (%u / %u)"
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_KEYS"
+msgid "Building pipelines (%u / %u)"
+msgstr "กำลังสร้างไปป์ไลน์ (%u / %u)"
+
+msgctxt "UI_PREWARM_NOTE"
+msgid ""
+"The first start and the first start after a driver update build the graphics; later starts are "
+"faster. Closing the window is safe."
+msgstr ""
+"การเปิดเกมครั้งแรกและครั้งแรกหลังอัปเดตไดรเวอร์จะสร้างข้อมูลกราฟิก การเปิดครั้งถัดไปจะเร็วขึ้น "
+"ปิดหน้าต่างได้อย่างปลอดภัย"
