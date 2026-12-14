@@ -87,8 +87,8 @@ def test_mods_that_fit_and_that_do_not(tmp_path: Path) -> None:
     out = r.stdout.splitlines()
     assert [ln for ln in out if ln.startswith("OVERLAY")] == [f"OVERLAY {GAME_FILE}", "OVERLAY System/New.bin"]
     left = [ln for ln in out if ln.startswith("mods: ")]
-    assert len(left) == 2 and "other/romfs left out" in left[0] and "Product_180" in left[0]
-    assert "changed/romfs left out" in left[1]
+    assert len(left) == 2 and f"{other} left out" in left[0] and "Product_180" in left[0]
+    assert f"{changed} left out" in left[1]
 
 
 def test_our_own_overlay_stays_fatal(tmp_path: Path) -> None:
