@@ -318,6 +318,8 @@ uint32_t vk_texture_precheck_batch(const uint32_t *tids, int n) {
             Tex *e = b_tex[j];
             if (id < ntslots && tslots[id].used && tslots[id].ce == e && tslots[id].cgen == b_cgen[j] &&
                 agen[sinfo[id] & 0xffff] == b_cgen[j] && !b_ch[j] && submit_epoch == ep) {
+                // `now` is the shared watermark read before re-acquiring the locks; if another thread stamped a newer
+                // e->wgen during the unlocked window, writing `now` can only cause a harmless spurious re-upload later.
                 e->wgen = now;
                 e->last_ch = 0;
                 e->checked = ep;

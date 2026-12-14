@@ -590,54 +590,13 @@ static void cost_learn(void) {
     P.cost_prof[s].draws = P.plan_draws, P.cost_prof[s].used = P.subs;
 }
 
-// Persistent memo for OP_SET_RT vk_texture_get() lookups in plan(): 2P split-screen rebinds the same ~15-20
-// render targets every frame, sometimes through new tex_t descriptors with a fresh serial. Keying on the same
-// storage/descriptor fields as vk_texture.c make_key() (ignoring serial/pool/KEY_FREE_FLAGS) and guarding by
-// vk_texture_addr_gen(addr) hits ~99.9% of OP_SET_RT calls without touching tex_lock.
-#define RT_MEMO_N 256
-#define RT_KEY_FREE_FLAGS (NVN_TEXTURE_FLAGS_IMAGE | NVN_TEXTURE_FLAGS_COMPRESSIBLE | NVN_TEXTURE_FLAGS_ADAPTIVE_ZCULL | \
-                           NVN_TEXTURE_FLAGS_ZCULL_SUPPORT_STENCIL)
-typedef struct {
-    uint64_t addr;
-    nvn_texdesc d;
-    uint8_t has_layout, layout[8];
-    const VkTexImage *img;
-    uint32_t gen;
-} RtMemo;
-static RtMemo P_rt_memo[RT_MEMO_N];
-
-static const VkTexImage *plan_rt_get(const tex_t *t) {
-    if (!t || !t->mem) return NULL;
-    uint64_t addr = (uint64_t)(uintptr_t)t->mem;
-    uint32_t gen = vk_texture_addr_gen(addr);
-    nvn_texdesc d = t->d;
-    d.flags &= ~RT_KEY_FREE_FLAGS;
-    uint32_t idx = (uint32_t)(((addr ^ ((uint64_t)d.format << 32) ^ ((uint64_t)d.width << 16)) * 0x9e3779b97f4a7c15ull) >> 56);
-    RtMemo *m = &P_rt_memo[idx];
-    if (m->img && m->gen == gen && m->addr == addr && m->has_layout == t->has_layout &&
-        !memcmp(&m->d, &d, sizeof d) && (!t->has_layout || !memcmp(m->layout, t->layout, 8)))
-        return m->img;
-    const VkTexImage *img = vk_texture_get(t);
-    if (img) {
-        m->addr = addr;
-        m->d = d;
-        m->has_layout = t->has_layout;
-        if (t->has_layout) memcpy(m->layout, t->layout, 8);
-        m->img = img;
-        m->gen = vk_texture_addr_gen(addr);
-    }
-    return img;
-}
-
 static inline void plan_bind_handles(uint64_t *dst, int cap, const p_bind_handles *b) {
     if (__builtin_expect(b->n == 1 && (uint32_t)b->first < (uint32_t)cap, 1)) {
         dst[b->first] = b->h[0];
         return;
     }
-    if (!dst || b->first < 0 || b->n <= 0) return;
-    int n = b->n > 32 ? 32 : b->n;
-    if (b->first + n > cap) n = cap - b->first;
-    if (n > 0) memcpy(dst + b->first, b->h, sizeof(uint64_t) * (size_t)n);
+    if (!dst || b->first < 0 || b->n <= 0 || b->n > 32 || b->first + b->n > cap) return;
+    memcpy(dst + b->first, b->h, sizeof(uint64_t) * (size_t)b->n);
 }
 
 // The light walk: follows the replay state from ex0 through the submission into P.end without recording, cutting
@@ -704,6 +663,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
             const p_bind_handles *b = a;
             if (P.precheck && !P.pipe_now) tid_note(b->h, b->n < 0 ? 0 : b->n > 32 ? 32 : b->n);
             if ((uint32_t)b->stage < NVN_BIND_STAGES) plan_bind_handles(w->tex[b->stage], 128, b);
+            w->tex_serial++;
             break;
         }
         case OP_BIND_SAMP: {
@@ -714,6 +674,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
         case OP_BIND_IMG: {
             const p_bind_handles *b = a;
             if ((uint32_t)b->stage < NVN_BIND_STAGES) plan_bind_handles(w->img[b->stage], 32, b);
+            w->tex_serial++;
             break;
         }
         case OP_BIND_VBUF: {
@@ -806,7 +767,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
         case OP_RASTER_DISCARD: w->pipe.raster_discard = ((const p_flag *)a)->value != 0; break;
         case OP_PRIM_RESTART: w->prim_restart = *(const p_prim_restart *)a; break;
         case OP_COPY_STRIDE: w->copy_stride = ((const p_copy_stride *)a)->stride; break;
-        case OP_SET_TEX_POOL: w->tex_pool = ((const p_set_pool *)a)->pool; break;
+        case OP_SET_TEX_POOL: w->tex_pool = ((const p_set_pool *)a)->pool, w->tex_serial++; break;
         case OP_SET_SAMP_POOL: w->samp_pool = ((const p_set_pool *)a)->pool; break;
         case OP_RENDER_ENABLE: w->render_disabled = !((const p_flag *)a)->value; break;
         // ---- Ops with no VkExec state effect during the walk
@@ -818,7 +779,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
             draws++, P.wdraws = draws;
             // The shadow census the chunk threads leave to the walk. Only call across TUs when entering/in a shadow run.
             if (!head && !w->render_disabled && op != OP_DISPATCH && op != OP_DISPATCH_IND &&
-                ((!w->rt.n && w->rt.depth) || P.shc.was))
+                ((w->rt.depth && (!w->rt.n || !w->rt.color[0])) || P.shc.was))
                 vk_exec_shadow_walk(&P.shc, w, VK_SHADOW_DRAW);
             if (pipe && !(draws & 31) && P.sent < P.avail) send_ready(0);   // the chunks done meanwhile
             if (P.cost_now) P.cost_run += cost_at(draws - 1);   // MKW_REPLAY_PAR_COST (past the head only)
@@ -839,7 +800,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
             if (memcmp(&w->rt, a, sizeof w->rt)) {
                 uint64_t rt0 = (rt_trace & RT_TRACE_PERF) ? kern_now_ns() : 0;
                 const p_set_rt *r = a;
-                const VkTexImage *di = r->depth ? plan_rt_get(r->depth) : NULL;
+                const VkTexImage *di = r->depth ? vk_texture_get(r->depth) : NULL;
                 if (rt0) P.set_rt_ns += kern_now_ns() - rt0;
                 VkImage dimg = di ? di->image : VK_NULL_HANDLE;
                 int fits = P.nch + P.qleft < MAX_CHUNKS && (P.depth_off || ((!dimg || dimg != P.wdimg) && !P.dc_img));
@@ -861,7 +822,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
                 // yet: the title's shadow map bound as a 32x32 stand-in, Mario lit wrong (dp01/dp10, MKW_DUMP).
                 uint64_t rt1 = (rt_trace & RT_TRACE_PERF) ? kern_now_ns() : 0;
                 for (int i = 0; i < w->rt.n && i < 8; i++)
-                    if (w->rt.color[i]) plan_rt_get(w->rt.color[i]);
+                    if (w->rt.color[i]) vk_texture_get(w->rt.color[i]);
                 if (rt1) P.set_rt_ns += kern_now_ns() - rt1;
             }
             break;
