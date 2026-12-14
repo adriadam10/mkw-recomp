@@ -121,7 +121,12 @@ static void own_remove(Tex *e) {
     plat_mutex_unlock(&owned_lock);
 }
 
+// Under the texture lock. Entries before this cursor cannot become recreatable while released:
+// write-back clears gpu_dirty but leaves gpu_owned set. Taking one back unlinks it before reuse.
+static Tex *rel_scan;
+
 void rel_append(Tex *e) {
+    if (!rel_scan) rel_scan = e;
     VkCtx *c = vk_ctx();
     VmaAllocationInfo vi = {0};
     if (e->alloc && c) vmaGetAllocationInfo(c->vma, e->alloc, &vi);
@@ -134,6 +139,7 @@ void rel_append(Tex *e) {
 }
 
 void rel_unlink(Tex *e) {
+    if (rel_scan == e) rel_scan = e->rel_next;
     released_bytes -= e->rel_bytes, e->rel_bytes = 0;
     if (e->rel_prev) e->rel_prev->rel_next = e->rel_next;
     else rel_head = e->rel_next;
@@ -193,7 +199,7 @@ void destroy_idle(Tex *e) {
 }
 
 // Released entries with another descriptor at the same address are replaced; past RELEASED_MAX released entries the
-// oldest one goes at each release (it comes back on demand, a mirrored one re-uploaded from its storage). TotK
+// oldest recreatable one goes first (it comes back on demand, a mirrored one re-uploaded from its storage). TotK
 // finalizes and initializes transient textures every frame, so a released entry is mostly taken back within frames.
 // Dropping all of them at once when the count passed 4096 destroyed thousands of images in one frame: 333-422 ms
 // frames every 40-50 s on a GTX 1050 Ti, then the textures still in use were created and uploaded again.
@@ -276,17 +282,14 @@ static void drop_overwritten(void) {
 }
 
 void sweep_released(void) {
-    // Past RELEASED_MAX, drop recreatable entries oldest-first before touching GPU-written ones (#996 precaution).
-    for (Tex *e = rel_head, *next; e && nreleased > RELEASED_MAX; e = next) {
-        next = e->rel_next;
+    // Check each release once instead of walking up to 2 048 retained GPU images on every release at the cap.
+    while (rel_scan && (nreleased > RELEASED_MAX || released_bytes > released_cap())) {
+        Tex *e = rel_scan;
+        rel_scan = e->rel_next;
         if (tex_recreatable(e)) destroy_idle(e);
     }
     while (nreleased > RELEASED_MAX && rel_head) destroy_idle(rel_head);
     if (released_bytes <= released_cap()) return;
-    for (Tex *e = rel_head, *next; e && released_bytes > released_cap(); e = next) {
-        next = e->rel_next;
-        if (tex_recreatable(e)) destroy_idle(e);
-    }
     // The search walks every entry: only once the kept ones grew 64 MiB since the last one (a release at a time
     // otherwise, on the replay thread).
     // MKW_TEX_OVERWRITTEN=0 (a measurement): kept as before, for comparing a run with and without.

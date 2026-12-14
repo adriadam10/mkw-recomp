@@ -173,6 +173,24 @@ int main(int argc, char **argv) {
         sweep_released();
         printf("left %d\n", nreleased);
     }
+    if (!strcmp(s, "churn")) {
+        for (int i = 0; i < 2048; i++) {
+            add(i % 64, (uint64_t)i, 0, 5, 1);
+            slots[i % 64] = NULL, by_key.n--;
+        }
+        for (int i = 0; i < 256; i++) {
+            add(i % 64, 2048 + i, 0, 0, 1);
+            sweep_released();
+            if (rel_scan || nreleased != 2048 || rel_head->key.addr != 0) return 2;
+        }
+        // Take the next candidate back before the sweep, then release it at the tail.
+        Tex *a = add(1, 3001, 0, 0, 1);
+        add(2, 3002, 0, 0, 1);
+        rel_unlink(a), nreleased--;
+        rel_append(a), nreleased++;
+        sweep_released();
+        printf("left %d\n", nreleased);
+    }
     if (!strcmp(s, "count-gpu")) {   // #996: GPU-written at rel_head survives past RELEASED_MAX when recreatable ones exist
         Tex *gpu = add(0, 0, 0, 5, 0);
         gpu->t.L.size = 4096, gpu->released = 1, nreleased++, rel_append(gpu);
@@ -219,7 +237,7 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {
-        "rel.inc": srccut.function(SOURCE, "void rel_append(") + srccut.function(SOURCE, "void rel_unlink("),
+        "rel.inc": srccut.between(SOURCE, "static Tex *rel_scan;", "void destroy_tex("),
         "destroy.inc": srccut.function(SOURCE, "void destroy_tex(") + srccut.function(SOURCE, "void destroy_idle("),
         "evict.inc": srccut.between(SOURCE, "#define EVICT_IDLE", "// vk_staging out of memory"),
         "sweep.inc": srccut.between(SOURCE, "#define RELEASED_MAX", "// Past the count or memory cap")
@@ -280,6 +298,12 @@ def test_past_2048_entries_the_oldest_go_whatever_they_are(exe: Path) -> None:
     lines = out(exe, "count", MKW_TEX_RELEASED_MIB="2048")
     assert lines[-1] == "left 2048"
     assert len(lines) == 3
+
+
+def test_count_cap_does_not_rescan_retained_images_after_each_release(exe: Path) -> None:
+    lines = out(exe, "churn", MKW_TEX_RELEASED_MIB="2048")
+    assert lines[:256] == [f"destroy {i % 64} idle" for i in range(256)]
+    assert lines[256:] == ["destroy 2 idle", "destroy 1 idle", "left 2048"]
 
 
 def test_past_2048_entries_drops_recreatable_before_gpu_written(exe: Path) -> None:

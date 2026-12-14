@@ -49,7 +49,7 @@ static int alias_has_gpu_content(const Tex *src) {
 // Maxwell reads the same bytes through both descriptors: src's content goes into the new image e at the replay's
 // current position, before any later command of the submission uses e. Through a buffer, since bound images share
 // their memory and image copies may not overlap; e leaves UNDEFINED between the two halves, so its first transition
-// cannot clobber src's bytes before they are read. 0 when no replay is recording (e is then not initialised yet).
+// cannot clobber src's bytes before they are read. 1 copied, 0 needs initialisation, -1 leave a live alias alone.
 static int alias_copy(Tex *e, const Tex *src) {
     int reopen;
     VkCommandBuffer cb = vk_exec_inline_begin(&reopen);
@@ -60,7 +60,7 @@ static int alias_copy(Tex *e, const Tex *src) {
             rt_log("vk: alias copy %#llx: levels dropped %u and %u differ: not copied", (unsigned long long)e->pub.addr,
                    e->pub.drop, src->pub.drop);
         vk_exec_inline_end(reopen);
-        return 1;
+        return -1;
     }
     int bw, bh, bpb = img_block(e, &bw, &bh);
     uint32_t levels = e->pub.levels < src->pub.levels ? e->pub.levels : src->pub.levels;
@@ -102,6 +102,29 @@ static int alias_copy(Tex *e, const Tex *src) {
     return 1;
 }
 
+// Replacing the only remaining image transfers its write-back responsibility. A partial copy cannot stand
+// for all its bytes, and only a mirrored source has the CPU write history needed by a mirrored destination.
+static int released_match(const Tex *e, const Tex *src) {
+    return e->pub.drop == src->pub.drop && e->pub.levels == src->pub.levels && e->pub.layers == src->pub.layers &&
+           e->pub.mirrored == src->pub.mirrored && alias_compatible(e, src) && alias_has_gpu_content(src);
+}
+
+static void inherit_released(Tex *e, Tex *src) {
+    src->seen = submit_epoch;   // destroy_idle must wait for the copy
+    e->pub.gpu_owned = 1;
+    e->wr_fence = vk_exec_recording_fence();
+    if (!e->pub.mirrored) return;
+    // Preserve the original render order and CPU baseline. Taking a new snapshot here could mask a newer CPU write.
+    e->gpu_dirty = 1;
+    e->gpu_gen = src->gpu_gen;
+    e->gpu_base = src->gpu_base;
+    src->gpu_base = NULL;
+    e->gpu_seq = src->gpu_seq;
+    e->gpu_fence = e->wr_fence;
+    if (wb_at_fence(&e->t.d, e->t.L.size)) __atomic_store_n(&small_pending, 1, __ATOMIC_RELEASE);
+    own_add(e);
+}
+
 // The entries at a storage address, chained by next_at (ui/glyphs/glyphs.c re-uploads all of them). Texture lock held.
 Tex *entries_at(uint64_t addr) { return nvn_hm_get(&by_addr, &addr); }
 
@@ -125,7 +148,7 @@ Tex *entry_of(const tex_t *t) {
             nx = p->next_at;
             if (p->released) {
                 if (tex_alias && (!rel_src || (same_but_swizzle(&p->key, &k) && !same_but_swizzle(&rel_src->key, &k))) &&
-                    alias_compatible(e, p) && alias_has_gpu_content(p)) {
+                    released_match(e, p)) {
                     if (rel_src) destroy_idle(rel_src), replaced++;
                     rel_src = p;
                 } else {
@@ -154,15 +177,16 @@ Tex *entry_of(const tex_t *t) {
                    replaced + (rel_src != NULL), alias);
         }
         if (tex_alias) {
-            if (src && alias_copy(e, src)) {
+            int copied = src ? alias_copy(e, src) : 0;
+            if (copied > 0) {
                 n_alias_copied++;
-                if (from_rel) src->seen = submit_epoch;   // keep rel_src's image alive until this copy submits
+                if (from_rel) inherit_released(e, src);
                 if (e->pub.mirrored) {   // the content is src's GPU render, newer than the storage bytes
                     vk_mem_changed(e->pub.addr, e->t.L.size, 0, &e->wgen);
                     e->uploaded = 1;
                     e->pub.gpu_owned = 1;
                 }
-            } else {
+            } else if (!copied) {
                 init_image(e, vk_upload_begin());
                 vk_upload_end();
                 if (alias) {
