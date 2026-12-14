@@ -226,6 +226,7 @@ static void pipe_worker(void *arg) {
             if (pipe) K.built++;
             else K.failed++;
             K.promoted += j->demanded;
+            prewarm_progress_inc(VK_PREWARM_KEYS);
             if (!--K.left && !K.loading) prebuild_report();
         }
         A.low_running -= lowrun;
@@ -692,7 +693,10 @@ static void warm_builder(void *arg) {
 // with pipelines built in the race (#1213 #1216 #1217, 11/12/2026: `draws skipped pending 92` in a minute).
 #define PREWARM_DEATHS 2
 static char prewarm_mark_path[sizeof K.path + 16];
-static volatile int32_t prewarm_mark_live;
+// The window can close while the shader pack is still loading, before the marker exists. Serialize
+// publication and deletion independently of P.lock so shutdown never waits here for a pipeline build.
+static PlatMutex prewarm_mark_lock = PLAT_MUTEX_INIT;
+static int prewarm_abandoned;   // window_end exits the process; no subsequent prewarm in this process
 
 static int prewarm_mark(char *path, size_t cap) {
     const VkPhysicalDeviceProperties *p = &vk_ctx()->props;
@@ -727,25 +731,37 @@ static int prewarm_mark(char *path, size_t cap) {
     }
     char buf[sizeof who + 128];
     int len = snprintf(buf, sizeof buf, "%sdied %d\nbuild %s\n", who, died + 1, rt_port_version);
+    plat_mutex_lock(&prewarm_mark_lock);
+    if (prewarm_abandoned) {
+        plat_mutex_unlock(&prewarm_mark_lock);
+        return 0;
+    }
     if (!plat_file_write_atomic(path, buf, (size_t)len)) {
         rt_log("vk_pipeline: cannot write %s", path);
     } else {
         snprintf(prewarm_mark_path, sizeof prewarm_mark_path, "%s", path);
-        __atomic_store_n(&prewarm_mark_live, 1, __ATOMIC_RELEASE);
     }
+    plat_mutex_unlock(&prewarm_mark_lock);
     return 1;
 }
 
 static void prewarm_unmark(const char *mark) {
-    __atomic_store_n(&prewarm_mark_live, 0, __ATOMIC_RELEASE);
+    plat_mutex_lock(&prewarm_mark_lock);
     plat_file_delete(mark);   // the boot got through the prewarm
+    prewarm_mark_path[0] = 0;
+    plat_mutex_unlock(&prewarm_mark_lock);
 }
 
 // Clean window close while the boot prewarm is still running (#1166): remove the crash mark so closing the progress
 // window does not count as a driver death toward PREWARM_DEATHS. A real crash never runs window_end.
 void vk_pipeline_prewarm_abandon(void) {
-    if ((VkPrewarmPhase)(__atomic_load_n(&g_prewarm_prog, __ATOMIC_ACQUIRE) >> 60) == VK_PREWARM_IDLE) return;
-    if (__atomic_exchange_n(&prewarm_mark_live, 0, __ATOMIC_ACQ_REL)) plat_file_delete(prewarm_mark_path);
+    plat_mutex_lock(&prewarm_mark_lock);
+    prewarm_abandoned = 1;
+    if (prewarm_mark_path[0] && (__atomic_load_n(&g_prewarm_prog, __ATOMIC_ACQUIRE) >> 60) != VK_PREWARM_IDLE) {
+        plat_file_delete(prewarm_mark_path);
+        prewarm_mark_path[0] = 0;
+    }
+    plat_mutex_unlock(&prewarm_mark_lock);
 }
 
 static void prewarm_run(void) {
@@ -845,10 +861,12 @@ static void prewarm_run(void) {
         else pipe_miss(&s, &k, h, 2, &q), queued += (uint32_t)q;
     }
     K.loading = 0;
+    // Pool workers also consume prebuild jobs. Include any already finished and publish before the next
+    // completion can take P.lock, so no increment is lost when switching from pairs to keys.
+    if (queued) prewarm_progress_set(VK_PREWARM_KEYS, queued - K.left, queued);
     plat_mutex_unlock(&P.lock);
     gfx_shader_spirv_quiet(0);
 
-    if (queued) prewarm_progress_set(VK_PREWARM_KEYS, 0, queued);
     PlatThread *t[64];
     int nt = 0;
     for (int i = 0; i < cpus && i < 64 && queued; i++)
