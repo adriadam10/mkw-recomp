@@ -107,7 +107,7 @@ typedef struct Tex {
     VkTexImage pub;
     TexKey key;
     tex_t t;
-    uint32_t wgen, n_up;
+    uint32_t wgen, n_up, seen;
     int uploaded, released;
     uint8_t pf;
     struct Tex *next_at;
@@ -171,6 +171,7 @@ static void nvn_hm_put(void *m, const void *k, Tex *v) {
     addr_heads[nheads].addr = a, addr_heads[nheads++].head = v;
 }
 
+uint32_t submit_epoch = 1000;
 static int tex_alias = 1, created;
 int nreleased, n_alias_copied, n_alias_upload, n_alias_uninit;
 enum { PERF_CNT_TEX_NEW, PERF_CNT_TEX_ALIAS };
@@ -185,6 +186,8 @@ static void rel_unlink(Tex *e) { (void)e; }
 static void destroy_idle(Tex *e) { (void)e; }
 static int alias_compatible(const Tex *e, const Tex *src) { (void)e, (void)src; return 0; }
 static int alias_has_gpu_content(const Tex *src) { (void)src; return 0; }
+static int released_match(const Tex *e, const Tex *src) { (void)e, (void)src; return 0; }
+static void inherit_released(Tex *e, Tex *src) { (void)e, (void)src; }
 static int alias_copy(Tex *e, const Tex *src) { (void)e, (void)src; return 0; }
 static int vk_mem_changed(uint64_t a, uint64_t s, uint32_t g, uint32_t *now) { (void)a, (void)s, (void)g, *now = 1; return 0; }
 static int vk_upload_begin(void) { return 0; }

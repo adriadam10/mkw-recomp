@@ -4653,3 +4653,30 @@ msgstr ""
 msgctxt "UI_LAUNCH_NEWUI_TRY"
 msgid "Try it"
 msgstr "Experimentar"
+
+#. Boot prewarm progress screen in the game window (#1166)
+msgctxt "UI_PREWARM_TITLE"
+msgid "Preparing shaders"
+msgstr "Preparando shaders"
+
+msgctxt "UI_PREWARM_LOADING"
+msgid "Loading shaders..."
+msgstr "Carregando shaders..."
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_PAIRS"
+msgid "Building shader libraries (%u / %u)"
+msgstr "Compilando bibliotecas de shaders (%u / %u)"
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_KEYS"
+msgid "Building pipelines (%u / %u)"
+msgstr "Compilando pipelines (%u / %u)"
+
+msgctxt "UI_PREWARM_NOTE"
+msgid ""
+"The first start and the first start after a driver update build the graphics; later starts are "
+"faster. Closing the window is safe."
+msgstr ""
+"A primeira inicialização e a primeira após atualizar o driver compilam os gráficos; as próximas "
+"são mais rápidas. Fechar a janela é seguro."

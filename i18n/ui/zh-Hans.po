@@ -4375,3 +4375,28 @@ msgstr "为手柄设计的新开始画面和游戏内菜单。这是预览版：
 msgctxt "UI_LAUNCH_NEWUI_TRY"
 msgid "Try it"
 msgstr "试用"
+
+#. Boot prewarm progress screen in the game window (#1166)
+msgctxt "UI_PREWARM_TITLE"
+msgid "Preparing shaders"
+msgstr "正在准备着色器"
+
+msgctxt "UI_PREWARM_LOADING"
+msgid "Loading shaders..."
+msgstr "正在加载着色器..."
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_PAIRS"
+msgid "Building shader libraries (%u / %u)"
+msgstr "正在构建着色器库 (%u / %u)"
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_KEYS"
+msgid "Building pipelines (%u / %u)"
+msgstr "正在构建管线 (%u / %u)"
+
+msgctxt "UI_PREWARM_NOTE"
+msgid ""
+"The first start and the first start after a driver update build the graphics; later starts are "
+"faster. Closing the window is safe."
+msgstr "首次启动以及更新驱动后的首次启动会构建图形数据，之后启动会更快。关闭窗口是安全的。"

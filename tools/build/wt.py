@@ -102,8 +102,11 @@ def game(name: str, game_dir: str) -> int:
     if not gen.exists():
         gen.parent.mkdir(exist_ok=True)
         shutil.copytree(ROOT / "build" / "generated", gen, symlinks=True)
+    sm86 = wt / "build" / "sm86"
+    if not sm86.exists():  # the instruction spec translate.py reads, made locally from nvdisasm: shared read-only
+        sm86.symlink_to(ROOT / "build" / "sm86")
     shaders = wt / "build" / "shaders"
-    extract = ["uv", "run", "tools/shaders/extract.py", "--romfs", str(link / "romfs"), "--exefs", str(link / "exefs"),
+    extract =["uv", "run", "tools/shaders/extract.py", "--romfs", str(link / "romfs"), "--exefs", str(link / "exefs"),
                "--out", str(shaders)]  # fmt: skip
     translate = ["uv", "run", "tools/shaders/translate.py", "--shaders", str(shaders), "--out", str(wt / "build/spirv"),
                  "--base", str(ROOT / "build/spirv")]  # fmt: skip

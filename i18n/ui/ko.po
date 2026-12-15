@@ -4446,3 +4446,28 @@ msgstr "컨트롤러에 맞춘 새 시작 화면과 게임 내 메뉴입니다. 
 msgctxt "UI_LAUNCH_NEWUI_TRY"
 msgid "Try it"
 msgstr "사용해 보기"
+
+#. Boot prewarm progress screen in the game window (#1166)
+msgctxt "UI_PREWARM_TITLE"
+msgid "Preparing shaders"
+msgstr "셰이더 준비 중"
+
+msgctxt "UI_PREWARM_LOADING"
+msgid "Loading shaders..."
+msgstr "셰이더 불러오는 중..."
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_PAIRS"
+msgid "Building shader libraries (%u / %u)"
+msgstr "셰이더 라이브러리 생성 중 (%u / %u)"
+
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_PREWARM_KEYS"
+msgid "Building pipelines (%u / %u)"
+msgstr "파이프라인 생성 중 (%u / %u)"
+
+msgctxt "UI_PREWARM_NOTE"
+msgid ""
+"The first start and the first start after a driver update build the graphics; later starts are "
+"faster. Closing the window is safe."
+msgstr "처음 실행하거나 드라이버를 업데이트한 뒤 첫 실행 시 그래픽을 구성합니다. 이후 실행은 더 빠릅니다. 창을 닫아도 안전합니다."
