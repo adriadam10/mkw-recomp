@@ -58,8 +58,28 @@ static volatile int32_t pad_layout_reset;   // player 1 has another gamepad: pad
 // lock is held for hundreds of ms while a gamepad arrives or leaves.
 static PlatMutex glock = PLAT_MUTEX_INIT;
 
+// A leaf lock: a pad generation and both sources of its shake must change together.
+static PlatMutex shake_lock = PLAT_MUTEX_INIT;
+typedef struct { uint64_t from, generation; int pad, key; } ShakeState;
+static ShakeState shake_state[INPUT_MAX_PLAYERS];
+static uint64_t shake_generation(int player) {
+    plat_mutex_lock(&shake_lock);
+    uint64_t gen = shake_state[player].generation;
+    plat_mutex_unlock(&shake_lock);
+    return gen;
+}
+static void shake_pad_lost(int player) {
+    plat_mutex_lock(&shake_lock);
+    ShakeState *s = &shake_state[player];
+    s->generation++;
+    s->pad = 0;
+    if (!s->key) s->from = 0;
+    plat_mutex_unlock(&shake_lock);
+}
+
 // What the pads' thread publishes of each player's gamepad (snap_lock): all a poll reads of it.
 typedef struct {
+    uint64_t generation;      // controller ownership when this sample was read
     uint8_t on;               // a connected gamepad plays this slot
     uint8_t wheel;            // ... a racing wheel: polled on the caller's thread as before (wheel.c counts the game's polls)
     uint8_t rumble, east_a;   // it has motors; its east face button is labelled A
@@ -349,12 +369,14 @@ static void scan_pads(void) {
     if (pad && !SDL_GamepadConnected(pad)) {
         renhdrum_detach(pad);
         SDL_CloseGamepad(pad); pad = NULL; sensor_pad[0] = 0; sensor_ok[0] = 0;
+        shake_pad_lost(0);
         pad_lost();
         rt_log("input: gamepad disconnected");
     }
     for (int p = 1; p < INPUT_MAX_PLAYERS; p++)
         if (extra[p] && !SDL_GamepadConnected(extra[p])) {
             SDL_CloseGamepad(extra[p]); extra[p] = NULL; sensor_pad[p] = 0; sensor_ok[p] = 0;
+            shake_pad_lost(p);
             rt_log("input: gamepad of player %d disconnected", p + 1);
         }
     input_wheel_map();
@@ -432,6 +454,7 @@ static void pads_trade(int a, int b) {
     *pad_slot(a) = *pad_slot(b), *pad_slot(b) = g;
     for (int i = 0; i < 2; i++) {
         int p = at[i];
+        shake_pad_lost(p);
         sensor_pad[p] = 0, sensor_ok[p] = 0;   // the motion thread sets its sensors up again
         g = *pad_slot(p);
         if (!p) {
@@ -695,6 +718,7 @@ static void snap_collect(PadSnap out[INPUT_MAX_PLAYERS]) {
     memset(out, 0, sizeof(PadSnap) * INPUT_MAX_PLAYERS);
     for (int p = 0; p < INPUT_MAX_PLAYERS; p++) {
         SDL_Gamepad *g = p ? extra[p] : pad;
+        out[p].generation = shake_generation(p);
         if (!g || !SDL_GamepadConnected(g)) continue;
         PadSnap *s = &out[p];
         s->on = 1;
@@ -918,17 +942,22 @@ static volatile int32_t g_menu;   // the in-game menu, the same way (input_menu)
 
 // The shake action (B_SHAKE, discussion #1203): by player, plat_now_ns when its key or button went down, 0 while up.
 // shake_take takes the bit from the buttons before anything else sees them, as the host's actions are.
-static volatile uint64_t shake_from[INPUT_MAX_PLAYERS];
-static void shake_take(int player, uint64_t *b, int blocked) {
-    int down = (*b & INPUT_SHAKE_BIT) && !blocked;
+static void shake_take(int player, uint64_t *b, int blocked, int pad, int key, uint64_t generation) {
     *b &= ~INPUT_SHAKE_BIT;
-    if (!down) shake_from[player] = 0;
-    else if (!shake_from[player]) shake_from[player] = plat_now_ns() | 1;
+    plat_mutex_lock(&shake_lock);
+    ShakeState *s = &shake_state[player];
+    if (generation == s->generation) s->pad = pad && !blocked;
+    s->key = key && !blocked;
+    if (!s->pad && !s->key) s->from = 0;
+    else if (!s->from) s->from = plat_now_ns() | 1;
+    plat_mutex_unlock(&shake_lock);
 }
 
 int64_t input_shake_ns(int player) {
     if (player < 0 || player >= INPUT_MAX_PLAYERS) return -1;
-    uint64_t from = shake_from[player], now = plat_now_ns();
+    plat_mutex_lock(&shake_lock);
+    uint64_t from = shake_state[player].from, now = plat_now_ns();
+    plat_mutex_unlock(&shake_lock);
     return from ? (int64_t)(now > from ? now - from : 0) : -1;
 }
 
@@ -936,8 +965,9 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
     uint64_t b = 0;
     int32_t sl[2] = {0, 0}, sr[2] = {0, 0};
     ensure_started();
-    PadSnap s0;
+    PadSnap s0 = {0};
     int direct = state == 1 ? slot_begin(0, &s0) : 0, guide = 0, touch = 0;
+    uint64_t pad_shake = 0, key_shake = 0;
     uint64_t host_press = 0;   // the host's actions a gamepad button began to press (INPUT_HOST_BITS)
     lock_timed(&glock, "a poll's wait for the game-side lock");
     if (state > 0) {
@@ -952,6 +982,8 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
             pb &= ~INPUT_HOST_BITS;
             uint64_t pg = pb;   // the pad's buttons less a hack pair (input_hack_gate); pb stays whole for the icons below
             hack_gate(&pg);
+            pad_shake = pg & INPUT_SHAKE_BIT;
+            if (direct) s0.generation = shake_generation(0);
             b = pg,sl[0] = pl[0], sl[1] = pl[1], sr[0] = pr[0], sr[1] = pr[1];
         }
         uint64_t kb = 0;
@@ -972,6 +1004,7 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
             was_captured = cap;
             kb = input_map_buttons(down);
             b |= kb;
+            key_shake = kb & INPUT_SHAKE_BIT;
             int32_t k[2];
             input_map_stick(down, 0, k);
             if (k[0] || k[1]) kb |= 1;
@@ -988,7 +1021,7 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
         if (kb && !pad_moved) plat_xchg32(&last_device, INPUT_DEVICE_KEYBOARD);
         else if (pad_moved && !kb) plat_xchg32(&last_device, INPUT_DEVICE_PAD);
     }
-    shake_take(0, &b, g_block == 1 || g_menu == 1 || g_plugin == 1);
+    shake_take(0, &b, g_block == 1 || g_menu == 1 || g_plugin == 1, pad_shake != 0, key_shake != 0, s0.generation);
     script_apply(&b, sl, sr, 0);
     skip_input(&b);
     rec_apply(b, sl, sr);
@@ -1142,6 +1175,7 @@ void input_poll_player(int player, uint64_t *buttons, int32_t *lx, int32_t *ly, 
     if (player <= 0) { input_poll(buttons, lx, ly, rx, ry); return; }
     uint64_t b = 0;
     int32_t sl[2] = {0, 0}, sr[2] = {0, 0};
+    uint64_t generation = 0;
     ensure_started();
     if (state == 1 && player < INPUT_MAX_PLAYERS) {
         PadSnap s;
@@ -1156,11 +1190,12 @@ void input_poll_player(int player, uint64_t *buttons, int32_t *lx, int32_t *ly, 
         } else if (s.on) {
             snap_read(&s, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), s.east_a), &b, sl, sr);
         }
+        generation = direct ? shake_generation(player) : s.generation;
         plat_mutex_unlock(&glock);
         if (direct) plat_mutex_unlock(&lock);
     }
     b &= ~INPUT_HOST_BITS;   // the host's buttons are player 1's
-    shake_take(player, &b, g_block || g_menu || g_plugin);
+    shake_take(player, &b, g_block || g_menu || g_plugin, (b & INPUT_SHAKE_BIT) != 0, 0, generation);
     script_apply(&b, sl, sr, player);
     int32_t st[4] = {sl[0], sl[1], sr[0], sr[1]};
     plugins_input_filter(player, &b, st, NULL);
