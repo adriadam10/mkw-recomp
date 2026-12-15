@@ -26,7 +26,6 @@
 #define SUP_IN 4               // support_in: viewport width, height, point size, alpha test reference
 #define NVN_STAGE_VS 0
 #define NVN_STAGE_FS 1
-#define NVN_STAGE_CS 5
 
 enum { W_PROGRAM, W_SHADER, W_PIPELINE, W_NO_VS, W_INDEX, W_UB, W_BIND, W_SSBO_ALIGN, W_SSBO_SLOT, W_RESTART, W_INDIRECT, W_LISTED_R32, W_COUNT };
 void warn_once(int key, const char *fmt, ...);   // vk_exec_draw.c
