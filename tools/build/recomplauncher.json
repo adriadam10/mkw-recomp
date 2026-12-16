@@ -36,8 +36,17 @@
   "saves": ["{data}/profile"],
   "folders": {
     "game": [{ "path": "{data}/romfs" }],
-    "logs": [{ "path": "{data}/logs" }]
+    "logs": [{ "path": "{data}/logs" }],
+    "mods": [{ "path": "{data}/mods" }]
   },
+  "actions": [
+    {
+      "id": "mods",
+      "label": "Open Mods Folder",
+      "help": "Each mod is a folder here. Turn mods on in the game's Mods page: hold View / Select on the controller while the game starts.",
+      "open": "mods"
+    }
+  ],
   "settings": [
     {
       "id": "resolution",

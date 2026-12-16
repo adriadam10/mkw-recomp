@@ -1,6 +1,7 @@
 """RecompLauncher's copy check (tools/build/recomplauncher.json, written into each package by release.py): the game
 input lists Mario Kart World's title ID so the launcher refuses another game's copy and shows the verified badge
-(its Launcher Support box, "Checks the Player's Copy", 10/12/2026). The launcher takes a copy whose ID starts with a
+(its Launcher Support box, "Checks the Player's Copy", 10/12/2026), and the Open Mods Folder button opens the mods
+folder of the game folder the runtime reads under the launcher ({data}, plugin.c's cfg_game_dir()/mods). The launcher takes a copy whose ID starts with a
 listed one and reads it from exefs/main.npdm or the [title ID] in a .nup's name, so the listed prefix must cover the
 base game and its update (whose ID ends in 800). nup_build_id takes one build only: set, it would refuse two of
 1.0.0, 1.8.0 and 1.9.0.
@@ -49,3 +50,13 @@ def test_other_games_refused(windows):
 @pytest.mark.parametrize("windows", [True, False])
 def test_no_single_build(windows):
     assert "nup_build_id" not in game_check(windows)
+
+
+@pytest.mark.parametrize("windows", [True, False])
+def test_mods_folder_button(windows):
+    # the runtime reads mods from <game folder>/mods, and the launcher's game folder is {data}: the folder beside the
+    # executable is not the one it reads, so the button must open {data}/mods
+    manifest = json.loads(release.launcher_manifest("0.0.0", windows=windows))
+    assert manifest["folders"]["mods"] == [{"path": "{data}/mods"}]
+    button = next(a for a in manifest["actions"] if a["id"] == "mods")
+    assert button["open"] == "mods" and button["label"] == "Open Mods Folder"
