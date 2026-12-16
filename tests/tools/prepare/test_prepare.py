@@ -232,7 +232,7 @@ def test_fetch_update_package(
     }))
     real_get = update.get
 
-    def local_get(url: str, timeout: int):
+    def local_get(url: str, timeout: int, *, token: str = ""):
         # Redirect only the release API to a local JSON file; selection, reads and staging use production code.
         if url == f"https://api.github.com/repos/{update.REPO}/releases/latest":
             url = metadata.as_uri()
@@ -271,16 +271,13 @@ def test_noavx2_package_updates_to_its_own_kind(
 ) -> None:
     """A -noavx2 package (setup/cpu-level = v2, release.py --cpu noavx2) takes the -noavx2 asset of the release, on
     Linux too (discussion #833); without the marker, the normal one. The normal one would not start on its CPU."""
-    import contextlib
-    import io
-
     script = tmp_path / "setup/src/prepare/update.py"   # update.py reads the marker at parents[3]: setup/cpu-level
     if level:
         (tmp_path / "cpu-level").write_text(level + "\n")
     monkeypatch.setattr(update, "__file__", str(script))
     names = [f"mkw-recomp-v9.8.7{s}" for s in (*update.ASSET_SUFFIX.values(), *update.NOAVX2_SUFFIX.values())]
     release = {"tag_name": "v9.8.7", "assets": [{"name": n} for n in names]}
-    monkeypatch.setattr(update, "get", lambda url, timeout: contextlib.closing(io.BytesIO(json.dumps(release).encode())))
+    monkeypatch.setattr(update, "release_json", lambda endpoint, game: release)
     tag, asset = update.latest_asset(os_name)
     want = (update.NOAVX2_SUFFIX if level else update.ASSET_SUFFIX)[os_name]
     assert tag == "v9.8.7" and asset["name"] == "mkw-recomp-v9.8.7" + want
@@ -310,7 +307,7 @@ def test_fetch_interrupted_download(
         "digest": "sha256:" + hashlib.sha256(first + last).hexdigest(),
         "browser_download_url": "https://example.invalid/download",
     }
-    monkeypatch.setattr(update, "latest_asset", lambda _: ("v9.8.7", asset))
+    monkeypatch.setattr(update, "latest_asset", lambda os_name, game: ("v9.8.7", asset))
     monkeypatch.setattr(update, "get", lambda *_: InterruptedResponse(first))
     monkeypatch.setattr(sys, "argv", ["update.py", "fetch", "--os", "linux", "--tag", "v9.8.7", "--dest", str(tmp_path)])
 

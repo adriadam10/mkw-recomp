@@ -8,6 +8,11 @@ directory spelling accepted by the launcher, even when the underlying canonical 
 The compile step writes UTF-8 linker response files with POSIX or Windows quoting as appropriate, preserving literal
 quotes and backslashes in POSIX installation paths instead of treating them as separators.
 
+The updater reads `MKWRECOMP_GITHUB_TOKEN` only for release metadata on `api.github.com`. It ignores the GitHub CLI
+and Actions tokens. Package downloads, redirects and `MKW_UPDATE_API` overrides receive no credentials. `check` and
+`fetch` use `--game DIR` to share GitHub's retry deadline with `releases` in the installation's `cache/` directory.
+Anonymous and authenticated requests have separate deadlines. Each cache file contains only a Unix timestamp.
+
 RecompLauncher runs the same preparer with `--recomplauncher --romfs copy`. It reads fractional progress on stdout,
 while `logs/setup.log` keeps the full diagnostic output. The preparer writes `recomplauncher-ready` only after setup
 finishes. A rebuild can reuse the copied game files if the original dump has been moved or removed.

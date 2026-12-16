@@ -85,6 +85,11 @@ See the [project roadmap](docs/project/roadmap.md) for the current priorities, c
    the whole game and downloads NVIDIA's `nvdisasm` and `ptxas` (84 MB on Linux, 126 MB on Windows). Then **Play**.
 4. New releases are offered on the start screen (**Update to vX**); **Settings → Menu → Check for updates** turns that off.
 
+The launcher checks public releases anonymously. If GitHub limits requests from your network, **Check now**
+shows when to try again in local time. For a separate, authenticated quota, set the `MKWRECOMP_GITHUB_TOKEN`
+environment variable before starting the launcher. A fine-grained GitHub token with public read-only access is enough.
+Keep it out of `mkw.ini` and bug reports. Unset the variable and restart to return to anonymous checks.
+
 With [RecompLauncher](https://github.com/elripalda/RecompLauncher), use **Easy Setup** and select your decrypted
 `.nup`, `.nx` or the folder containing `exefs/` and `romfs/`. It builds the game in the game's `recompdata` folder in
 your Recomp Library and uses the copy there to rebuild after updates. Allow about 30 GB free in that library.

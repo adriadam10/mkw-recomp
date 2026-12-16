@@ -22,5 +22,6 @@ Tests of [`tools/prepare/`](../../../tools/prepare/), mirrored from the source t
 | `test_steam.py` | The Tools page's Add to Steam (tools/prepare/steam.py): the binary shortcuts.vdf read back as it was written, an existing shortcut kept with its 64-bit field and tags, and an entry with the same executable replaced instead of doubled. |
 | `test_steam_utf8.py` | tools/prepare/steam.py writes its result line in UTF-8 whatever the Windows code page. |
 | `test_update_clean.py` | tools/prepare/update.py clean --previous keeps the replaced files even when update-previous is still there. |
+| `test_update_github.py` | The launcher's optional GitHub authentication and the retry time shared by update checks, downloads and release notes. |
 | `test_update_releases.py` | tools/prepare/update.py releases: the What's new page's cache of the newest releases' notes (runtime/ui/pages whats_new_notes.cpp ParseReleaseCache reads it, tests/runtime/ui/pages test_pages_misc.cpp checks that reading). |
 | `test_update_utf8.py` | tools/prepare/update.py writes its event lines in UTF-8 whatever the Windows code page. |
