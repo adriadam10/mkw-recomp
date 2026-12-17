@@ -65,6 +65,15 @@ void nvn_progw_stage(uint64_t serial, int stage, uint64_t bits) {
     if (e) __atomic_store_n(&e->w[stage], bits | PW_KNOWN, __ATOMIC_RELEASE);
 }
 
+int nvn_progw_get(uint64_t serial, int stage, uint64_t *bits) {
+    ProgW *e = (unsigned)stage < STAGES ? pw_find(serial, 0) : NULL;
+    if (!e) return 0;
+    uint64_t v = __atomic_load_n(&e->w[stage], __ATOMIC_ACQUIRE);
+    if (!(v & PW_KNOWN)) return 0;
+    *bits = v & ~PW_KNOWN;
+    return 1;
+}
+
 int nvn_subw_on(void) { return mem_early_sub_mode(); }
 
 // A walk's state (NvnSubw): binds made in it, per queue in a stream nvn_qorder.c built (OP_QUEUE), and why it is
