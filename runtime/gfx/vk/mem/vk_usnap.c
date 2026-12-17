@@ -743,6 +743,14 @@ static void drop_apply(uint64_t addr, uint64_t n, uint64_t pos) {
         }
 }
 
+void vk_usnap_drop_pos(uint64_t addr, uint64_t n, uint64_t pos) {
+    if (!U.mode || !U.on || !n) return;
+    for (int i = first_above(addr); i < U.nreg && U.reg[i].lo < addr + n; i++) {
+        uint64_t cur = __atomic_load_n(&U.reg[i].drop_at, __ATOMIC_ACQUIRE);
+        while (pos < cur && !__atomic_compare_exchange_n(&U.reg[i].drop_at, &cur, pos, 1, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE)) {}
+    }
+}
+
 void vk_usnap_drop(uint64_t addr, uint64_t n) {
     if (!U.mode || !n) return;
     plat_mutex_lock(&drop_lock);

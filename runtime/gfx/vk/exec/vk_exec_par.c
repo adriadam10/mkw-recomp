@@ -155,6 +155,9 @@ static struct {
     // MKW_REPLAY_PAR_PIPE: chunks handed out while the walk goes on (pipe_now: in this submission)
     int pipe, pipe_now;
     int ew, ew_now;   // MKW_EARLY_WALK
+    int plan_drop, plan_drop_now;   // MKW_PLAN_DROP (default 1): pre-stamp usnap drop_at during plan()
+    struct { uint64_t addr, size, pos; } *pdrop;
+    int npdrop, cpdrop;
     int avail;            // chunks handed out (the walk is past their end); the others wait for it
     int walking;          // the walk of the job is not done: chunks past avail may still come
     int pre_from;         // tids[] checked ahead up to here
@@ -335,6 +338,10 @@ static void job_start(void) {
     uint64_t u0 = kern_now_ns();
     vk_usnap_join();   // MKW_USNAP_SPLIT: the chunks bind from the whole snapshot
     P.usnap_join_ns += kern_now_ns() - u0;
+    if (P.npdrop) {
+        for (int i = 0; i < P.npdrop; i++) vk_usnap_drop_pos(P.pdrop[i].addr, P.pdrop[i].size, P.pdrop[i].pos);
+        P.npdrop = 0;
+    }
     P.t_job = kern_now_ns();
     for (int k = 0; k < MAX_CHUNKS; k++) __atomic_store_n(&P.ready[k], 0, __ATOMIC_RELEASE);
     plat_mutex_lock(&P.lock);
@@ -608,10 +615,51 @@ static inline void plan_bind_handles(uint64_t *dst, int cap, const p_bind_handle
 // every layer of the shadow map at once only within the chunk that bound it first.
 // With a serial head (P.head_now), the replay thread records each op as the walk follows it, and the head ends where a
 // chunk could be cut once it has P.head_draws draws. 2: the head took the whole submission (recorded serially).
+static void plan_drop(uint64_t addr, uint64_t size, uint64_t pos) {
+    if (!P.plan_drop_now || !addr || !size) return;
+    if (P.avail) {
+        vk_usnap_drop_pos(addr, size, pos);
+        return;
+    }
+    if (P.npdrop == P.cpdrop) {
+        P.cpdrop = P.cpdrop ? P.cpdrop * 2 : 128;
+        if (!(P.pdrop = realloc(P.pdrop, sizeof *P.pdrop * (size_t)P.cpdrop)))
+            rt_fatal("vk: out of memory (plan drop)");
+    }
+    P.pdrop[P.npdrop].addr = addr, P.pdrop[P.npdrop].size = size, P.pdrop[P.npdrop].pos = pos;
+    P.npdrop++;
+}
+
+static void plan_drop_stage(const VkExec *w, int st, uint64_t bits, uint64_t pos) {
+    uint32_t s = (uint32_t)(bits & 0xffffu);
+    while (s) {
+        int i = __builtin_ctz(s);
+        s &= s - 1;
+        const p_bind_buf *b = &w->ssbo[st][i];
+        if (b->addr && b->size) {
+            uint64_t lead = nvn_subw_align ? b->addr & (nvn_subw_align - 1) : 0;
+            plan_drop(b->addr - lead, b->size + lead, pos);
+        }
+    }
+    uint32_t u = (uint32_t)((bits >> 16) & 0xffffu);
+    while (u) {
+        int i = __builtin_ctz(u);
+        u &= u - 1;
+        const p_bind_buf *b = &w->ubo[st][i];
+        if (b->addr && b->size) {
+            uint64_t lead = nvn_subw_align ? b->addr & (nvn_subw_align - 1) : 0;
+            plan_drop(b->addr - lead, b->size + lead, pos);
+        }
+    }
+}
+
 static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
     VkExec *w = &P.end;
     *w = *ex0;
-    P.nch = P.nupd = P.ncond = P.cplan.n = 0;
+    P.nch = P.nupd = P.ncond = P.cplan.n = P.npdrop = 0;
+    P.plan_drop_now = RT_KNOB_ON(P.plan_drop) && !P.head_now;
+    uint64_t pd_ser = 0, pd_bits[NVN_BIND_STAGES] = {0};
+    int pd_any = 0;
     P.plan_ops = 0;
     if (!P.ew_now) vk_exec_early_begin(ex0->fence);   // MKW_EARLY_PART: what the submission writes, by position
     P.ndimg = P.dimg_over = 0, P.wdimg = P.dc_img = VK_NULL_HANDLE, P.wdlayers = P.dc_left = 0;
@@ -771,12 +819,40 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
         case OP_SET_SAMP_POOL: w->samp_pool = ((const p_set_pool *)a)->pool; break;
         case OP_RENDER_ENABLE: w->render_disabled = !((const p_flag *)a)->value; break;
         // ---- Ops with no VkExec state effect during the walk
+        case OP_COPY_B2B: {
+            const p_copy_b2b *cb = a;
+            plan_drop(cb->dst, cb->size, ops + 1);
+            break;
+        }
+        case OP_CLEAR_BUF: {
+            const p_clear_buf *cb = a;
+            plan_drop(cb->addr, cb->size, ops + 1);
+            break;
+        }
         case OP_BARRIER: case OP_CLEAR_COLOR: case OP_WAIT_EVENT: case OP_SIGNAL_EVENT:
-        case OP_COPY_B2B: case OP_COPY_B2T: case OP_COPY_T2B: case OP_COPY_T2T: case OP_CLEAR_TEX: case OP_CLEAR_BUF:
+        case OP_COPY_B2T: case OP_COPY_T2B: case OP_COPY_T2T: case OP_CLEAR_TEX:
             break;
         // ---- Draws and dispatches
         case OP_DRAW: case OP_DRAW_IDX: case OP_DRAW_IDX_IND: case OP_DISPATCH: case OP_DISPATCH_IND: case OP_DRAW_MESH: {
             draws++, P.wdraws = draws;
+            if (P.plan_drop_now && w->prog && (op == OP_DISPATCH || op == OP_DISPATCH_IND || !w->render_disabled)) {
+                if (w->prog->serial != pd_ser) {
+                    pd_ser = w->prog->serial, pd_any = 0;
+                    for (int st = 0; st < NVN_BIND_STAGES; st++) {
+                        uint64_t bits = 0;
+                        pd_bits[st] = (w->prog_stages & (1 << st)) && nvn_progw_get(pd_ser, st, &bits) ? (bits & 0xffffffffull) : 0;
+                        if (pd_bits[st]) pd_any = 1;
+                    }
+                }
+                if (pd_any) {
+                    if (op == OP_DISPATCH || op == OP_DISPATCH_IND) {
+                        if (pd_bits[NVN_STAGE_CS]) plan_drop_stage(w, NVN_STAGE_CS, pd_bits[NVN_STAGE_CS], ops + 1);
+                    } else {
+                        for (int st = 0; st < NVN_STAGE_CS; st++)
+                            if (pd_bits[st]) plan_drop_stage(w, st, pd_bits[st], ops + 1);
+                    }
+                }
+            }
             // The shadow census the chunk threads leave to the walk. Only call across TUs when entering/in a shadow run.
             if (!head && !w->render_disabled && op != OP_DISPATCH && op != OP_DISPATCH_IND &&
                 ((w->rt.depth && (!w->rt.n || !w->rt.color[0])) || P.shc.was))
@@ -869,6 +945,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
             break;
         }
         case OP_UPDATE_UB:
+            plan_drop(((const p_update_ub *)a)->dst, ((const p_update_ub *)a)->size, ops + 1);
             if (P.nupd == P.cupd) {
                 P.cupd = P.cupd ? P.cupd * 2 : 1024;
                 if (!(P.upd = realloc(P.upd, sizeof *P.upd * (size_t)P.cupd))) rt_fatal("vk: out of memory (replay chunks)");
@@ -1135,6 +1212,7 @@ static void setup(void) {
     P.inpass_one = rt_knob("REPLAY_PAR_INPASS_ONE", "1");
     P.cost = rt_knob("REPLAY_PAR_COST", "0");   // ("ab": by cost in the B blocks; the profile is learned in both)
     P.precheck = rt_knob("REPLAY_PAR_PRECHECK", "1") != 0;
+    P.plan_drop = rt_knob("PLAN_DROP", "1");
     // MKW_REPLAY_PAR_PIPE (default 1; "ab"; 0: the walk in full first, as before 16/11/2026): each chunk handed out
     // to the threads, and sent when ready, as soon as the walk is past its end (publish).
     P.pipe = rt_knob("REPLAY_PAR_PIPE", "1");
