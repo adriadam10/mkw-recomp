@@ -35,11 +35,11 @@ HARNESS = r"""
 typedef struct { void *p; } PlatMutex;
 #define PLAT_MUTEX_INIT {0}
 #define RT_ADDRESS_LIMIT (1ull << 39)
-static int lock_calls;
-static void plat_mutex_lock(PlatMutex *m) { (void)m; lock_calls++; }
-static void plat_mutex_unlock(PlatMutex *m) { (void)m; }
-static void plat_mutex_lock_shared(PlatMutex *m) { (void)m; lock_calls++; }
-static void plat_mutex_unlock_shared(PlatMutex *m) { (void)m; }
+static int lock_calls, lock_depth;
+static void plat_mutex_lock(PlatMutex *m) { (void)m; lock_calls++; lock_depth++; }
+static void plat_mutex_unlock(PlatMutex *m) { (void)m; lock_depth--; }
+static void plat_mutex_lock_shared(PlatMutex *m) { (void)m; lock_calls++; lock_depth++; }
+static void plat_mutex_unlock_shared(PlatMutex *m) { (void)m; lock_depth--; }
 static void rt_fatal(const char *fmt, ...) { (void)fmt; exit(70); }
 
 static unsigned version = 1;
@@ -52,7 +52,15 @@ static double cfg_double(const char *key) {
     exit(71);
 }
 
+// Writers update count normally under the table lock. Catch even an atomic read outside it deterministically.
+#include "state.inc"
+static int *locked_count(void) {
+    if (!lock_depth) { fprintf(stderr, "tag count accessed without lock\n"); exit(72); }
+    return &count;
+}
+#define count (*locked_count())
 #include "tags.inc"
+#undef count
 
 static void put32(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v, p[1] = (uint8_t)(v >> 8), p[2] = (uint8_t)(v >> 16), p[3] = (uint8_t)(v >> 24); }
 // A BARS with three assets as MKW's: names BGM_A, Voice_B, SE_C; BWAVs at 0x200, 0x300 (shared by two) and 0x380.
@@ -158,6 +166,22 @@ int main(void) {
     audio_tag_copy(0x80000, 0x90000, 0x400);
     CHECK(lock_calls == lc1);
 
+    // Eight 960-sample mono Opus frames fill fifteen 512-sample wave buffers. Seven starts are short.
+    audio_tag_write(0x100000, 1920, AUDIO_CAT_MUSIC);
+    int short_starts = 0;
+    for (int i = 0; i < 15; i++) {
+        uintptr_t dst = 0x200000 + i * 1024;
+        int at = i * 1024 % 1920, first = 1920 - at;
+        if (first > 1024) first = 1024;
+        audio_tag_copy(dst, 0x100000 + at, first);
+        if (first < 1024) {
+            short_starts++;
+            audio_tag_copy(dst + first, 0x100000, 1024 - first);
+        }
+        CHECK(audio_tag_at(dst) == AUDIO_CAT_MUSIC && audio_tag_at(dst + 1023) == AUDIO_CAT_MUSIC);
+    }
+    CHECK(short_starts == 7 && lock_depth == 0);
+
     // the gains follow the settings, live
     CHECK(audio_cat_gain(AUDIO_CAT_MUSIC) == 1.0f && audio_cat_gain(AUDIO_CAT_VOICES) == 1.0f);
     music = 20, effects = 50, voices = 0, version++;
@@ -173,8 +197,10 @@ int main(void) {
 
 
 def test_audio_tags(tmp_path: Path) -> None:
-    body = srccut.between(SOURCE, "typedef struct { uintptr_t start", "float audio_cat_gain(int cat) {")
+    state = srccut.between(SOURCE, "typedef struct { uintptr_t start", "static int page_tagged(")
+    body = srccut.between(SOURCE, "static int page_tagged(", "float audio_cat_gain(int cat) {")
     body += srccut.function(SOURCE, "float audio_cat_gain(int cat) {")
-    exe = srccut.build(tmp_path, HARNESS, {"audio_tags.h": HEADER.read_text(encoding="utf-8"), "tags.inc": body})
+    cuts = {"audio_tags.h": HEADER.read_text(encoding="utf-8"), "state.inc": state, "tags.inc": body}
+    exe = srccut.build(tmp_path, HARNESS, cuts)
     r = srccut.run(exe)
     assert r.returncode == 0, r.stdout + r.stderr

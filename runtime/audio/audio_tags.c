@@ -168,7 +168,8 @@ int audio_tag_bars(const uint8_t *p, uint64_t n) {
 }
 
 void audio_tag_copy(uintptr_t dst, uintptr_t src, uint64_t n) {
-    if (!n || dst + n < dst || !__atomic_load_n(&count, __ATOMIC_ACQUIRE)) return;
+    if (!n || dst + n < dst) return;
+    // Only the bitmap is safe to read without lock. Writers change count under the table lock.
     if (!page_tagged(src) && !range_tagged(dst, n)) return;
     int cat = audio_tag_at(src);
     if (cat != AUDIO_CAT_UNTAGGED) __atomic_add_fetch(&copies[cat], 1, __ATOMIC_RELAXED);
