@@ -323,6 +323,20 @@ msgctxt "UI_MENU_FULLSCREEN_DESC"
 msgid "Fills the screen with the game; F11 toggles it."
 msgstr "让游戏占满整个屏幕；F11 可切换。"
 
+msgctxt "UI_MENU_FULLSCREEN_MODE"
+msgid "Fullscreen mode"
+msgstr "全屏模式"
+
+msgctxt "UI_MENU_FULLSCREEN_MODE_DESC"
+msgid ""
+"Borderless keeps the desktop's resolution and refresh rate. A mode from the list is exclusive "
+"fullscreen: the display switches to it while the game is fullscreen and back when it leaves."
+msgstr "无边框会保持桌面的分辨率和刷新率。列表中的模式为独占全屏：游戏全屏时显示器切换到该模式，退出全屏后恢复。"
+
+msgctxt "UI_MENU_FULLSCREEN_MODE_DESKTOP"
+msgid "Borderless"
+msgstr "无边框"
+
 msgctxt "UI_MENU_WINDOW_SIZE"
 msgid "Window size"
 msgstr "窗口大小"

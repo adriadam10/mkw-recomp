@@ -355,6 +355,22 @@ msgctxt "UI_MENU_FULLSCREEN_DESC"
 msgid "Fills the screen with the game; F11 toggles it."
 msgstr "Memenuhi layar dengan game; F11 mengalihkannya."
 
+msgctxt "UI_MENU_FULLSCREEN_MODE"
+msgid "Fullscreen mode"
+msgstr "Mode layar penuh"
+
+msgctxt "UI_MENU_FULLSCREEN_MODE_DESC"
+msgid ""
+"Borderless keeps the desktop's resolution and refresh rate. A mode from the list is exclusive "
+"fullscreen: the display switches to it while the game is fullscreen and back when it leaves."
+msgstr ""
+"Tanpa bingkai mempertahankan resolusi dan laju refresh desktop. Mode dari daftar adalah layar "
+"penuh eksklusif: layar beralih ke mode itu selama game dalam layar penuh dan kembali saat keluar."
+
+msgctxt "UI_MENU_FULLSCREEN_MODE_DESKTOP"
+msgid "Borderless"
+msgstr "Tanpa bingkai"
+
 msgctxt "UI_MENU_WINDOW_SIZE"
 msgid "Window size"
 msgstr "Ukuran jendela"

@@ -6,6 +6,8 @@
   when the picture is SDR: MKW_HDR off or no display in HDR (ae4170f6); native Wayland keeps HDR otherwise.
 - set_pixel_size: the window size setting is in pixels: divided by the window's pixel density, not the display's
   text scale (dcd8cbbe: 2560x1440 at 125 % opened 2048x1152 on Windows).
+- exclusive_mode, chosen_display and list_modes (#1307): what MKW_FULLSCREEN_MODE and MKW_DISPLAY name, the display's
+  16:9 modes once each, and nothing (borderless, the system's display) for a value that names none.
 
 Usage: uv run pytest tests/runtime/gfx/nvn/host/test_gfx_window_sdl.py
 """
@@ -50,13 +52,44 @@ static float SDL_GetFloatProperty(SDL_PropertiesID p, int k, float d) {
 static const char *SDL_GetCurrentVideoDriver(void) { return driver; }
 static const char *SDL_getenv(const char *k) { (void)k; return gamescope; }
 static const char *cfg_get(const char *k) { (void)k; return force; }
-static const char *cfg_value(const char *k) { (void)k; return hdr_mode; }
+static const char *mode_v, *display_v;
+static const char *cfg_value(const char *k) {
+    return !strcmp(k, "MKW_FULLSCREEN_MODE") ? mode_v : !strcmp(k, "MKW_DISPLAY") ? display_v : hdr_mode;
+}
 static const char *cfg_steam_video_driver(void) { return steam_drv; }
 static void rt_log(const char *fmt, ...) { (void)fmt; }
 static bool SDL_SetHint(const char *k, const char *v) { (void)k, (void)v; return true; }
 static bool SDL_ResetHint(const char *k) { (void)k; return true; }
 static bool SDL_InitSubSystem(int f) { (void)f; inits++; return true; }
 static void SDL_QuitSubSystem(int f) { (void)f; }
+static const char *mode_v = "desktop", *display_v = "auto", *start_display;
+typedef struct { int w, h; float refresh_rate; } SDL_DisplayMode;
+static SDL_DisplayMode modes[] = {{3840, 2160, 60}, {1920, 1200, 60}, {1920, 1080, 119.88f}, {1920, 1080, 120}, {1920, 1080, 60}};
+static const char *SDL_GetError(void) { return "none"; }
+static SDL_DisplayID SDL_GetPrimaryDisplay(void) { return 1; }
+static const char *SDL_GetDisplayName(SDL_DisplayID id) { return id == 1 ? "Laptop panel" : "Acer 4K PJ"; }
+static bool SDL_GetClosestFullscreenDisplayMode(SDL_DisplayID id, int w, int h, float hz, bool dense, SDL_DisplayMode *out) {
+    (void)id, (void)dense;
+    for (int i = 0; i < 5; i++)
+        if (modes[i].w == w && modes[i].h == h && (!hz || modes[i].refresh_rate == hz)) return *out = modes[i], true;
+    return false;
+}
+static SDL_DisplayMode **SDL_GetFullscreenDisplayModes(SDL_DisplayID id, int *n) {
+    static SDL_DisplayMode *list[5];
+    (void)id;
+    for (int i = 0; i < 5; i++) list[i] = &modes[i];
+    *n = 5;
+    return list;
+}
+static char *SDL_strcasestr(const char *hay, const char *needle) {   // ASCII: Windows has no strcasestr
+    size_t n = strlen(needle);
+    for (; *hay; hay++) {
+        size_t i = 0;
+        while (i < n && hay[i] && (hay[i] | 32) == (needle[i] | 32)) i++;
+        if (i == n) return (char *)hay;
+    }
+    return NULL;
+}
 static SDL_DisplayID *SDL_GetDisplays(int *n) {
     static SDL_DisplayID ids[2] = {1, 2};
     *n = 2;
@@ -68,7 +101,9 @@ static SDL_Window *g_win;
 static float SDL_GetWindowPixelDensity(SDL_Window *w) { return w->density; }
 static bool SDL_SetWindowSize(SDL_Window *w, int x, int y) { w->w = x, w->h = y; return true; }
 
+#define getenv(k) start_display
 #include "pieces.inc"
+#undef getenv
 
 static int hdr(SDL_Window *w) {
     float white, head;
@@ -112,6 +147,32 @@ int main(void) {
     w.density = 0;
     set_pixel_size(1280, 720);
     assert(w.w == 1280);                                 // no density reported: 1
+
+    SDL_DisplayMode m;
+    assert(!exclusive_mode(1, &m));                      // "desktop": borderless
+    mode_v = "1920x1080@120";
+    assert(exclusive_mode(1, &m) && m.w == 1920 && m.refresh_rate == 120);
+    mode_v = "1920x1080";
+    assert(exclusive_mode(0, &m) && m.h == 1080);        // no refresh rate named
+    mode_v = "1280x720@60";
+    assert(!exclusive_mode(1, &m));                      // the display does not list it: borderless
+    mode_v = "100x100";
+    assert(!exclusive_mode(1, &m));
+
+    assert(chosen_display(0) == 0);                      // auto, not opened from the start screen
+    start_display = "Acer 4K PJ";
+    assert(chosen_display(0) == 2);                      // auto: where the start screen was
+    display_v = "1";
+    assert(chosen_display(0) == 1);
+    display_v = "acer";
+    assert(chosen_display(0) == 2);
+    display_v = "3";
+    assert(chosen_display(0) == 0);                      // no such display: the system's
+
+    char v[8][24];
+    assert(list_modes(1, v, 8) == 3);                    // 16:9 only, 119.88 and 120 Hz once
+    assert(!strcmp(v[0], "3840x2160@60") && !strcmp(v[1], "1920x1080@120") && !strcmp(v[2], "1920x1080@60"));
+    assert(list_modes(1, v, 2) == 2);
     puts("ok");
     return 0;
 }
@@ -120,7 +181,14 @@ int main(void) {
 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    heads = ("int wsys_hdr_of(", "static const char *steam_video_driver(", "static void set_pixel_size(")
+    heads = (
+        "int wsys_hdr_of(",
+        "static const char *steam_video_driver(",
+        "static void set_pixel_size(",
+        "static int exclusive_mode(",
+        "static SDL_DisplayID chosen_display(",
+        "static int list_modes(",
+    )
     pieces = "".join(srccut.function(SOURCE, h) for h in heads)
     return srccut.build(tmp_path_factory.mktemp("gfx_window_sdl"), HARNESS, {"pieces.inc": pieces},
                         flags=("-std=gnu11", "-Wall", "-Werror"))  # fmt: skip

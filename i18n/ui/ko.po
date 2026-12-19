@@ -334,6 +334,21 @@ msgctxt "UI_MENU_FULLSCREEN_DESC"
 msgid "Fills the screen with the game; F11 toggles it."
 msgstr "게임을 화면 전체에 표시합니다. F11로 전환할 수 있습니다."
 
+msgctxt "UI_MENU_FULLSCREEN_MODE"
+msgid "Fullscreen mode"
+msgstr "전체 화면 모드"
+
+msgctxt "UI_MENU_FULLSCREEN_MODE_DESC"
+msgid ""
+"Borderless keeps the desktop's resolution and refresh rate. A mode from the list is exclusive "
+"fullscreen: the display switches to it while the game is fullscreen and back when it leaves."
+msgstr ""
+"테두리 없음은 바탕 화면의 해상도와 주사율을 유지합니다. 목록의 모드는 독점 전체 화면으로, 게임이 전체 화면인 동안 화면이 그 모드로 바뀌고 벗어나면 되돌아옵니다."
+
+msgctxt "UI_MENU_FULLSCREEN_MODE_DESKTOP"
+msgid "Borderless"
+msgstr "테두리 없음"
+
 msgctxt "UI_MENU_WINDOW_SIZE"
 msgid "Window size"
 msgstr "창 크기"

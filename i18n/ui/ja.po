@@ -326,6 +326,20 @@ msgctxt "UI_MENU_FULLSCREEN_DESC"
 msgid "Fills the screen with the game; F11 toggles it."
 msgstr "ゲームを画面いっぱいに表示します。F11で切り替えます。"
 
+msgctxt "UI_MENU_FULLSCREEN_MODE"
+msgid "Fullscreen mode"
+msgstr "フルスクリーンモード"
+
+msgctxt "UI_MENU_FULLSCREEN_MODE_DESC"
+msgid ""
+"Borderless keeps the desktop's resolution and refresh rate. A mode from the list is exclusive "
+"fullscreen: the display switches to it while the game is fullscreen and back when it leaves."
+msgstr "ボーダーレスはデスクトップの解像度とリフレッシュレートのままです。リストのモードは排他的フルスクリーンで、ゲームがフルスクリーンの間だけ画面がそのモードに切り替わり、終わると元に戻ります。"
+
+msgctxt "UI_MENU_FULLSCREEN_MODE_DESKTOP"
+msgid "Borderless"
+msgstr "ボーダーレス"
+
 msgctxt "UI_MENU_WINDOW_SIZE"
 msgid "Window size"
 msgstr "ウィンドウサイズ"

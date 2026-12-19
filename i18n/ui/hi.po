@@ -348,6 +348,22 @@ msgctxt "UI_MENU_FULLSCREEN_DESC"
 msgid "Fills the screen with the game; F11 toggles it."
 msgstr "गेम से पूरी स्क्रीन भरता है; F11 से बदलें।"
 
+msgctxt "UI_MENU_FULLSCREEN_MODE"
+msgid "Fullscreen mode"
+msgstr "फ़ुलस्क्रीन मोड"
+
+msgctxt "UI_MENU_FULLSCREEN_MODE_DESC"
+msgid ""
+"Borderless keeps the desktop's resolution and refresh rate. A mode from the list is exclusive "
+"fullscreen: the display switches to it while the game is fullscreen and back when it leaves."
+msgstr ""
+"बिना बॉर्डर डेस्कटॉप का रिज़ॉल्यूशन और रिफ़्रेश रेट रखता है। सूची का मोड एक्सक्लूसिव फ़ुलस्क्रीन "
+"है: गेम फ़ुलस्क्रीन रहने तक डिस्प्ले उस पर रहता है और बाहर आने पर वापस आ जाता है।"
+
+msgctxt "UI_MENU_FULLSCREEN_MODE_DESKTOP"
+msgid "Borderless"
+msgstr "बिना बॉर्डर"
+
 msgctxt "UI_MENU_WINDOW_SIZE"
 msgid "Window size"
 msgstr "विंडो का आकार"

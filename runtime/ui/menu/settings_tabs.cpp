@@ -100,6 +100,27 @@ static void row_window_size(void) {
     opt_choice_list("MKW_WINDOW_SIZE", UI_MENU_WINDOW_SIZE, pv, pn, n, UI_MENU_WINDOW_SIZE_DESC);
 }
 
+// Fullscreen mode: borderless in the desktop's mode, or exclusive in one of the display's 16:9 modes (and the current
+// value when the display does not list it).
+enum { MAX_FS_MODES = 32 };
+static void row_fullscreen_mode(void) {
+    char modes[MAX_FS_MODES][24], shown[MAX_FS_MODES + 1][40];
+    const char *pv[MAX_FS_MODES + 2], *pn[MAX_FS_MODES + 2];
+    int n = gfx_window_fullscreen_modes(modes, MAX_FS_MODES), k = 0;
+    pv[k] = "desktop", pn[k] = menu_text(UI_MENU_FULLSCREEN_MODE_DESKTOP), k++;
+    const char *cur = cfg_value("MKW_FULLSCREEN_MODE");
+    bool listed = !strcmp(cur, "desktop");
+    for (int i = 0; i < n; i++) {
+        int w, h, hz;
+        if (sscanf(modes[i], "%dx%d@%d", &w, &h, &hz) != 3) continue;
+        snprintf(shown[k], sizeof shown[k], "%d × %d, %d Hz", w, h, hz);   // U+00D7, the multiplication sign
+        listed |= !strcmp(cur, modes[i]);
+        pv[k] = modes[i], pn[k] = shown[k], k++;
+    }
+    if (!listed && *cur) pv[k] = cur, pn[k] = cur, k++;
+    opt_choice_list("MKW_FULLSCREEN_MODE", UI_MENU_FULLSCREEN_MODE, pv, pn, k, UI_MENU_FULLSCREEN_MODE_DESC);
+}
+
 static void row_gpu(void) {
     const char *vals[MAX_GPUS + 1], *names[MAX_GPUS + 1];
     char idx[MAX_GPUS][4];
@@ -186,6 +207,7 @@ static void locked_next(void) {
 static void tab_screen(float scale) {
     opt_begin("##screen", scale);
     opt_toggle("MKW_FULLSCREEN", UI_MENU_FULLSCREEN, UI_MENU_FULLSCREEN_DESC);
+    row_fullscreen_mode();
     row_window_size();
     row_gpu();
     static const UiTextId present[] = {UI_MENU_PRESENT_MAILBOX, UI_MENU_PRESENT_VSYNC, UI_MENU_PRESENT_IMMEDIATE};

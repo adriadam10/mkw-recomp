@@ -347,6 +347,22 @@ msgctxt "UI_MENU_FULLSCREEN_DESC"
 msgid "Fills the screen with the game; F11 toggles it."
 msgstr "تملأ اللعبة الشاشة؛ يبدل F11 هذا الوضع."
 
+msgctxt "UI_MENU_FULLSCREEN_MODE"
+msgid "Fullscreen mode"
+msgstr "وضع ملء الشاشة"
+
+msgctxt "UI_MENU_FULLSCREEN_MODE_DESC"
+msgid ""
+"Borderless keeps the desktop's resolution and refresh rate. A mode from the list is exclusive "
+"fullscreen: the display switches to it while the game is fullscreen and back when it leaves."
+msgstr ""
+"يحافظ وضع «بلا حدود» على دقة سطح المكتب ومعدل تحديثه. اختيار وضع من القائمة يعني ملء الشاشة "
+"الحصري: تنتقل الشاشة إليه ما دامت اللعبة بملء الشاشة، ثم تعود عند الخروج منه."
+
+msgctxt "UI_MENU_FULLSCREEN_MODE_DESKTOP"
+msgid "Borderless"
+msgstr "بلا حدود"
+
 msgctxt "UI_MENU_WINDOW_SIZE"
 msgid "Window size"
 msgstr "حجم النافذة"

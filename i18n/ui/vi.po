@@ -353,6 +353,22 @@ msgctxt "UI_MENU_FULLSCREEN_DESC"
 msgid "Fills the screen with the game; F11 toggles it."
 msgstr "Lấp đầy màn hình bằng game; F11 bật/tắt."
 
+msgctxt "UI_MENU_FULLSCREEN_MODE"
+msgid "Fullscreen mode"
+msgstr "Chế độ toàn màn hình"
+
+msgctxt "UI_MENU_FULLSCREEN_MODE_DESC"
+msgid ""
+"Borderless keeps the desktop's resolution and refresh rate. A mode from the list is exclusive "
+"fullscreen: the display switches to it while the game is fullscreen and back when it leaves."
+msgstr ""
+"Không viền giữ độ phân giải và tần số quét của màn hình nền. Chế độ trong danh sách là toàn màn "
+"hình độc quyền: màn hình chuyển sang chế độ đó khi trò chơi ở toàn màn hình và trở lại khi thoát."
+
+msgctxt "UI_MENU_FULLSCREEN_MODE_DESKTOP"
+msgid "Borderless"
+msgstr "Không viền"
+
 msgctxt "UI_MENU_WINDOW_SIZE"
 msgid "Window size"
 msgstr "Kích thước cửa sổ"
