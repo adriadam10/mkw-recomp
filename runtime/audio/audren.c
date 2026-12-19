@@ -85,6 +85,9 @@ static void voice_reset(ServerVoice *v) {
     v->played = 0;
     v->consumed = 0;
     v->loops_done = 0;
+    v->tag_addr = 0;
+    v->tag_gen = 0;
+    v->tag_cat = 0;
     memset(&v->adpcm, 0, sizeof v->adpcm);
     memset(v->biquad_state, 0, sizeof v->biquad_state);
 }

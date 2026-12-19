@@ -70,8 +70,19 @@ static void plat_mem_name(void *p, size_t n, const char *s) { (void)p, (void)n, 
 static int live, inits, finis;   // the back end's records of pools
 static int pool_init(pool_t *p) { (void)p; live++, inits++; return 1; }
 static void pool_fini(pool_t *p) { (void)p; live--, finis++; }
-static const struct { const char *name; int (*pool_init)(pool_t *); void (*pool_fini)(pool_t *); } be = {"test", pool_init, pool_fini};
+static void guest_read(uint64_t a, uint64_t n) { (void)a, (void)n; }
+static const struct {
+    const char *name;
+    int (*pool_init)(pool_t *);
+    void (*pool_fini)(pool_t *);
+    void (*guest_read)(uint64_t, uint64_t);
+} be = {"test", pool_init, pool_fini, guest_read};
 #define gfx_backend() (&be)
+static void mem_mark(uint64_t a, uint64_t n) { (void)a, (void)n; }
+static int tag_calls;
+static uintptr_t tag_dst, tag_src;
+static uint64_t tag_n;
+static void audio_tag_copy(uintptr_t dst, uintptr_t src, uint64_t n) { tag_calls++, tag_dst = dst, tag_src = src, tag_n = n; }
 static int pool_place(pool_t *o) { (void)o; return 1; }
 static int pool_gpu_visible(const pool_t *o) { (void)o; return 0; }
 static void index_add(pool_t *o) { (void)o; }
@@ -83,6 +94,7 @@ static void gva_free(uintptr_t a) { (void)a; }
 #include "own_storage.inc"
 #include "pool.inc"
 #include "getint.inc"
+#include "memcpy.inc"
 
 static int init(pool_t *o, void *mem, uint64_t size, uint32_t flags) {
     pool_builder_t b = {0, mem, size, flags};
@@ -127,6 +139,13 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 1000; i++) nvnDeviceGetInteger(&c);
         printf("%d %d\n", v, logs);
     }
+    if (!strcmp(s, "memcpy128")) {   // 128-byte Opus PCM16 copy still calls audio_tag_copy (#1258, #1303)
+        static uint8_t src[128], dst[128];
+        memset(src, 0x5a, sizeof src);
+        Cpu c = {{(uintptr_t)dst, (uintptr_t)src, sizeof src}};
+        ov_memcpy(&c);
+        printf("%d %d %d %llu\n", tag_calls, tag_dst == (uintptr_t)dst, tag_src == (uintptr_t)src, (unsigned long long)tag_n);
+    }
     return 0;
 }
 """
@@ -140,6 +159,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ),
         "pool.inc": srccut.between(SOURCE, "static void pool_finalize(pool_t *o);", "static uint64_t flush_stat"),
         "getint.inc": srccut.function(SOURCE, "NVN_API(nvnDeviceGetInteger)"),
+        "memcpy.inc": srccut.function(SOURCE, "static void ov_memcpy(Cpu *c)"),
     }
     return srccut.build(tmp_path_factory.mktemp("nvn_core"), HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
 
@@ -168,3 +188,7 @@ def test_a_live_pool_initialized_again_is_finalized_first(exe: Path) -> None:
 
 def test_each_device_property_is_logged_once(exe: Path) -> None:
     assert out(exe, "getint") == [8, 1]  # 1.8.0's table; one line for 1000 calls (#961)
+
+
+def test_ov_memcpy_propagates_audio_tags_below_1kib(exe: Path) -> None:
+    assert out(exe, "memcpy128") == [1, 1, 1, 128]

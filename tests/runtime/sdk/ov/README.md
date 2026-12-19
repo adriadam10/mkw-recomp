@@ -6,4 +6,5 @@ Tests of [`runtime/sdk/ov/`](../../../../runtime/sdk/ov/), mirrored from the sou
 
 | File | What it checks |
 |---|---|
+| `test_ov_media.py` | Opus hardware decode audio-tag propagation in runtime/sdk/ov/ov_media.c, cut from the real source: |
 | `test_ov_system.py` | The game's language and focus state as runtime/sdk/ov/ov_system.c answers nn::oe, cut from the real source: |

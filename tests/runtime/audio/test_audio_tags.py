@@ -6,6 +6,7 @@ cut out of the source with stubbed settings and locks (discussion #834: separate
 - a decompressed BARS archive (BgmAll, M_Bgm, Driver_<character>) tags each BWAV by its asset's name in its AMTA, up to
   the next asset's BWAV, and a malformed one (bad magic, an offset past its end) tags nothing; the game's memcpy
   carries a tag to its destination, and a copy of untagged bytes clears it;
+- a copy that touches no tagged page takes no lock (2-level page bitmap), and clearing a page clears its bit;
 - a read tags its range, a stream's next chunk merges into it, and a read of another file over part of it clears only
   that part (the heap is reused); a sound read over another sound retags it;
 - each category's gain is its MKW_*_VOLUME setting, read again when the settings change, and untagged sounds follow
@@ -33,9 +34,11 @@ HARNESS = r"""
 
 typedef struct { void *p; } PlatMutex;
 #define PLAT_MUTEX_INIT {0}
-static void plat_mutex_lock(PlatMutex *m) { (void)m; }
+#define RT_ADDRESS_LIMIT (1ull << 39)
+static int lock_calls;
+static void plat_mutex_lock(PlatMutex *m) { (void)m; lock_calls++; }
 static void plat_mutex_unlock(PlatMutex *m) { (void)m; }
-static void plat_mutex_lock_shared(PlatMutex *m) { (void)m; }
+static void plat_mutex_lock_shared(PlatMutex *m) { (void)m; lock_calls++; }
 static void plat_mutex_unlock_shared(PlatMutex *m) { (void)m; }
 static void rt_fatal(const char *fmt, ...) { (void)fmt; exit(70); }
 
@@ -128,10 +131,32 @@ int main(void) {
     // a copy carries its source's category; a copy of untagged bytes clears the destination
     audio_tag_write(0, UINTPTR_MAX, AUDIO_CAT_UNTAGGED);
     audio_tag_write(0x40000, 0x2000, AUDIO_CAT_MUSIC);
+    uint64_t g0 = audio_tag_gen();
+    // rewriting the same category over an already-covered range is a no-op (steady-state ring buffers)
+    audio_tag_write(0x40000, 0x1000, AUDIO_CAT_MUSIC);
+    CHECK(audio_tag_gen() == g0);
+    // small copies (e.g. 128-byte Opus PCM16 chunks) carry the category
+    audio_tag_copy(0x80000, 0x40000, 128);
+    CHECK(audio_tag_at(0x80000) == AUDIO_CAT_MUSIC && audio_tag_at(0x8007f) == AUDIO_CAT_MUSIC);
+    CHECK(audio_tag_at(0x80080) == AUDIO_CAT_UNTAGGED && audio_tag_copies(AUDIO_CAT_MUSIC) == 1);
+    CHECK(audio_tag_gen() > g0);
+    // copy on untagged pages (even between two tagged pages!) takes zero locks
+    uint64_t g1 = audio_tag_gen();
+    int lc0 = lock_calls;
+    audio_tag_copy(0x50000, 0x60000, 0x400);
+    audio_tag_copy(0x10000, 0x20000, 0x400);
+    CHECK(audio_tag_gen() == g1 && lock_calls == lc0);
     audio_tag_copy(0x80000, 0x40000, 0x2000);
-    CHECK(audio_tag_at(0x81fff) == AUDIO_CAT_MUSIC && audio_tag_copies(AUDIO_CAT_MUSIC) == 1);
+    CHECK(audio_tag_at(0x81fff) == AUDIO_CAT_MUSIC && audio_tag_copies(AUDIO_CAT_MUSIC) == 2);
+    // copy from untagged page onto a tagged page clears it, clears its page bit, and bumps generation
+    uint64_t g2 = audio_tag_gen();
     audio_tag_copy(0x80000, 0x90000, 0x1000);
     CHECK(audio_tag_at(0x80000) == AUDIO_CAT_UNTAGGED && audio_tag_at(0x81000) == AUDIO_CAT_MUSIC);
+    CHECK(audio_tag_gen() > g2);
+    // now page 0x80000 is completely untagged: another untagged copy into it takes zero locks
+    int lc1 = lock_calls;
+    audio_tag_copy(0x80000, 0x90000, 0x400);
+    CHECK(lock_calls == lc1);
 
     // the gains follow the settings, live
     CHECK(audio_cat_gain(AUDIO_CAT_MUSIC) == 1.0f && audio_cat_gain(AUDIO_CAT_VOICES) == 1.0f);

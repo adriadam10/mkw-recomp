@@ -3,10 +3,13 @@
 // The game has no music bus: its submixes (Sound/Bus/BusSetting.byml) are Direct, FieldDepth, Room, Mirror and an
 // analyser tap, and music, effects and voices go through the same ones. What tells them apart is the sound's name:
 // BGM_* (and Dm_*, the movies' soundtracks) music, Voice_* voices, anything else (SE_, Ap_, CmnObj_...) effects. The
-// samples are DSP-ADPCM the game hands to the renderer where it loaded them, from two places:
+// samples reach the renderer from three places:
 // - Sound/Resource/Stream/<name>.bwav, read as it streams: each RomFS read of one marks its destination range;
 // - Sound/Resource/*.bars.zs archives (BgmAll, M_Bgm, Driver_<character>...), decompressed by the host's zstd: the
-//   decompressed archive is walked once (audio_tag_decoded, from sdk/ov/ov_zstd.c) and each BWAV marked by its name.
+//   decompressed archive is walked once (audio_tag_decoded, from sdk/ov/ov_zstd.c) and each BWAV marked by its name;
+// - Opus streams (227 BGM_JukeBox_* tracks, Dm_* movies, and a few other BGM_*), decoded by sdk/ov/ov_media.c: the
+//   decoded PCM16 output takes the compressed packet's tag and is then copied into 1 KiB wave buffers by memcpys of
+//   128-896 bytes (nvn_api_core.c ov_memcpy). Copies are filtered lock-free by a per-page bitmap before taking lock.
 // A voice takes the category of the range its wave buffer points into. A read of another file over a marked range
 // clears it (the heap is reused); a voice whose samples come from neither stays untagged and follows the effects.
 //
@@ -19,14 +22,94 @@
 
 #include "cfg.h"
 #include "dispatch.h"
+#include "host.h"
 #include "platform/platform.h"
 
 typedef struct { uintptr_t start, end; int cat; } Range;
 
+// Lock-free 2-level bitmap (1 bit per 4 KiB page below RT_ADDRESS_LIMIT; 8192 x 64 MiB leaves of 2 KiB allocated on
+// first tag) so ov_memcpy rejects copies that touch no tagged page without taking lock (3-min Grand Prix: 61.2 M
+// memcpy calls, 5,649 past bitmap [0.009%], 3.33 ms total slow path, 4 leaves / 8 KiB; vs 59% / 15.1 s with a span).
+#define TAG_DIR_N (RT_ADDRESS_LIMIT >> 26)
+static uint64_t *tag_dir[TAG_DIR_N];
+
 static PlatMutex lock = PLAT_MUTEX_INIT;
 static Range *ranges;
 static int count, cap;
-static uint64_t copies[AUDIO_CAT_COUNT];   // memcpys that carried a tag, per category (MKW_TRACE=audio)
+static uint64_t gen;                                 // incremented on table change so voices re-check a reused buffer
+static uint64_t copies[AUDIO_CAT_COUNT];             // memcpys that carried a tag, per category (MKW_TRACE=audio)
+
+static int page_tagged(uintptr_t addr) {
+    if (addr >= RT_ADDRESS_LIMIT) return 1;
+    uint64_t p = addr >> 12;
+    uint64_t *leaf = __atomic_load_n(&tag_dir[p >> 14], __ATOMIC_ACQUIRE);
+    return leaf && (__atomic_load_n(&leaf[(p >> 6) & 255], __ATOMIC_ACQUIRE) & (1ull << (p & 63)));
+}
+
+static int range_tagged(uintptr_t addr, uint64_t n) {
+    uintptr_t end = addr + (uintptr_t)n;
+    if (end > RT_ADDRESS_LIMIT) return 1;
+    uint64_t p = addr >> 12, last = (end - 1) >> 12;
+    if (p == last) return page_tagged(addr);
+    while (p <= last) {
+        uint64_t *leaf = __atomic_load_n(&tag_dir[p >> 14], __ATOMIC_ACQUIRE);
+        if (!leaf) { p = ((p >> 14) + 1) << 14; continue; }
+        uint64_t w = __atomic_load_n(&leaf[(p >> 6) & 255], __ATOMIC_ACQUIRE);
+        unsigned bit = (unsigned)(p & 63);
+        uint64_t wend = (p | 63) < last ? (p | 63) : last;
+        unsigned bits = (unsigned)(wend - p + 1);
+        uint64_t mask = bits == 64 ? ~0ull : ((1ull << bits) - 1) << bit;
+        if (w & mask) return 1;
+        p = wend + 1;
+    }
+    return 0;
+}
+
+static void page_bits_set(uintptr_t addr, uintptr_t end) {
+    if (addr >= RT_ADDRESS_LIMIT) return;
+    if (end > RT_ADDRESS_LIMIT) end = RT_ADDRESS_LIMIT;
+    uint64_t p = addr >> 12, last = (end - 1) >> 12;
+    while (p <= last) {
+        uint64_t d = p >> 14;
+        uint64_t *leaf = tag_dir[d];
+        int is_new = !leaf;
+        if (is_new) {
+            leaf = calloc(256, sizeof *leaf);
+            if (!leaf) rt_fatal("audio: tag bitmap out of memory");
+        }
+        uint64_t dend = ((d + 1) << 14) - 1, stop = last < dend ? last : dend;
+        while (p <= stop) {
+            unsigned bit = (unsigned)(p & 63);
+            uint64_t wend = (p | 63) < stop ? (p | 63) : stop;
+            unsigned bits = (unsigned)(wend - p + 1);
+            uint64_t mask = bits == 64 ? ~0ull : ((1ull << bits) - 1) << bit;
+            if (is_new) leaf[(p >> 6) & 255] |= mask;
+            else __atomic_fetch_or(&leaf[(p >> 6) & 255], mask, __ATOMIC_RELEASE);
+            p = wend + 1;
+        }
+        if (is_new) __atomic_store_n(&tag_dir[d], leaf, __ATOMIC_RELEASE);
+    }
+}
+
+static void page_bits_clear(uint64_t p0, uint64_t p1) {
+    uint64_t lim = RT_ADDRESS_LIMIT >> 12;
+    if (p1 > lim) p1 = lim;
+    uint64_t p = p0;
+    while (p < p1) {
+        uint64_t d = p >> 14;
+        uint64_t *leaf = tag_dir[d];
+        if (!leaf) { p = (d + 1) << 14; continue; }
+        uint64_t dend = (d + 1) << 14, stop = p1 < dend ? p1 : dend;
+        while (p < stop) {
+            unsigned bit = (unsigned)(p & 63);
+            uint64_t wend = ((p | 63) + 1) < stop ? ((p | 63) + 1) : stop;
+            unsigned bits = (unsigned)(wend - p);
+            uint64_t mask = bits == 64 ? ~0ull : ((1ull << bits) - 1) << bit;
+            __atomic_fetch_and(&leaf[(p >> 6) & 255], ~mask, __ATOMIC_RELEASE);
+            p = wend;
+        }
+    }
+}
 
 uint64_t audio_tag_copies(int cat) { return cat >= 0 && cat < AUDIO_CAT_COUNT ? __atomic_load_n(&copies[cat], __ATOMIC_RELAXED) : 0; }
 
@@ -85,7 +168,8 @@ int audio_tag_bars(const uint8_t *p, uint64_t n) {
 }
 
 void audio_tag_copy(uintptr_t dst, uintptr_t src, uint64_t n) {
-    if (!__atomic_load_n(&count, __ATOMIC_RELAXED)) return;   // nothing tagged yet: a racy look is enough
+    if (!n || dst + n < dst || !__atomic_load_n(&count, __ATOMIC_ACQUIRE)) return;
+    if (!page_tagged(src) && !range_tagged(dst, n)) return;
     int cat = audio_tag_at(src);
     if (cat != AUDIO_CAT_UNTAGGED) __atomic_add_fetch(&copies[cat], 1, __ATOMIC_RELAXED);
     audio_tag_write(dst, n, cat);
@@ -110,12 +194,15 @@ static int first_after(uintptr_t addr) {
 void audio_tag_write(uintptr_t addr, uint64_t n, int cat) {
     if (!n || addr + n < addr) return;
     uintptr_t end = addr + (uintptr_t)n;
-    if (cat == AUDIO_CAT_UNTAGGED) {   // the usual case, any other file: a shared look, as reads run on many threads
-        plat_mutex_lock_shared(&lock);
-        int i = first_after(addr), clear = i < count && ranges[i].start < end;
-        plat_mutex_unlock_shared(&lock);
-        if (!clear) return;
-    }
+    // Fast path under shared lock: already untagged (usual RomFS read) or already covered by the same category
+    // (steady-state streaming / Opus ring buffers), avoiding the write lock and spurious gen bumps.
+    plat_mutex_lock_shared(&lock);
+    int si = first_after(addr);
+    int noop = cat == AUDIO_CAT_UNTAGGED
+                   ? !(si < count && ranges[si].start < end)
+                   : (si < count && ranges[si].start <= addr && ranges[si].end >= end && ranges[si].cat == cat);
+    plat_mutex_unlock_shared(&lock);
+    if (noop) return;
     plat_mutex_lock(&lock);
     int i = first_after(addr);
     // ranges[i, j) overlap [addr, end); the pieces of ranges[i] before addr and of ranges[j-1] after end stay.
@@ -141,6 +228,14 @@ void audio_tag_write(uintptr_t addr, uint64_t n, int cat) {
     memmove(ranges + i + k, ranges + j, (size_t)(count - j) * sizeof *ranges);
     memcpy(ranges + i, put, (size_t)k * sizeof *ranges);
     count += grow;
+    if (cat != AUDIO_CAT_UNTAGGED) {
+        page_bits_set(addr, end);
+    } else {
+        int gap = i + has_head;
+        uint64_t p0 = (addr >> 12) + (uint64_t)(gap > 0 && ((ranges[gap - 1].end - 1) >> 12) == (addr >> 12));
+        uint64_t p1 = ((end - 1) >> 12) + 1 - (uint64_t)(gap < count && (ranges[gap].start >> 12) == ((end - 1) >> 12));
+        if (p0 < p1) page_bits_clear(p0, p1);
+    }
     // merge with same-category neighbours that touch (a stream's next chunk)
     int lo = i > 0 ? i - 1 : 0, hi = i + k < count ? i + k : count - 1;
     for (int a = hi; a > lo; a--)
@@ -149,6 +244,7 @@ void audio_tag_write(uintptr_t addr, uint64_t n, int cat) {
             memmove(ranges + a, ranges + a + 1, (size_t)(count - a - 1) * sizeof *ranges);
             count--;
         }
+    __atomic_add_fetch(&gen, 1, __ATOMIC_RELEASE);
     plat_mutex_unlock(&lock);
 }
 
@@ -165,6 +261,8 @@ int audio_tag_count(void) {
     plat_mutex_unlock_shared(&lock);
     return n;
 }
+
+uint64_t audio_tag_gen(void) { return __atomic_load_n(&gen, __ATOMIC_ACQUIRE); }
 
 static float percent(const char *key) {
     double pct = cfg_double(key);

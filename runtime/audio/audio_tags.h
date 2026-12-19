@@ -28,6 +28,8 @@ void audio_tag_write(uintptr_t addr, uint64_t n, int cat);
 int audio_tag_at(uintptr_t addr);
 // How many tagged ranges there are (the MKW_TRACE=audio line).
 int audio_tag_count(void);
+// Monotonic counter incremented whenever the tag table changes; voices re-query their buffer's tag when it moves.
+uint64_t audio_tag_gen(void);
 // The player's volume for a category, 0..1: MKW_MUSIC_VOLUME, MKW_EFFECTS_VOLUME, MKW_VOICE_VOLUME (untagged sounds
 // follow the effects'). Live: read again when cfg_version changes. Render thread only.
 float audio_cat_gain(int cat);

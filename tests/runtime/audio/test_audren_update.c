@@ -63,14 +63,15 @@ int main(int argc, char **argv) {
     AudrenVoiceOut status;
     memcpy(&status, output + sizeof *out + out->memory_pools, sizeof status);
     need(status.played_samples == 1234 && status.wave_buffers_consumed == 7, "wrong slot's status returned");
-    // A new voice in a reused slot resets that slot, and clearing slot 0 itself must still stop it.
+    // A new voice in a reused slot resets that slot (including its cached audio tag), and clearing slot 0 stops it.
     active.id = 1; active.is_new = 1;
     set_voice(vdata + stride, rev, &active);
-    voices[1].played = 999;
+    voices[1].played = 999; voices[1].tag_addr = 0x10000; voices[1].tag_gen = 5; voices[1].tag_cat = 1;
     memset(vdata, 0, stride);
     request_update(&r, input, h.total, output, sizeof output, 0);
     need(!voices[0].in.in_use && voices[0].state == SV_STOPPED, "cleared slot 0 kept playing");
     need(voices[1].in.in_use && voices[1].state == SV_STARTED && !voices[1].played, "new voice slot was not reset");
+    need(!voices[1].tag_addr && !voices[1].tag_gen && !voices[1].tag_cat, "new voice slot kept stale audio tag");
     free(input);
     puts("voice slots passed");
     return 0;

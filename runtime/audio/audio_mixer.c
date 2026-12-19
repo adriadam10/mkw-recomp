@@ -912,8 +912,9 @@ void audio_mixer_render(AudioRenderer *r, double seconds) {
         v->dry = 0;
         int cc = (int)v->in.channel_count; if (cc < 1 || cc > 6) { report_once(m, 2, "voice channel count unsupported", cc); continue; }
         // music, effects and voices: the sound file its buffer was read from (audio_tags.c), its own volume
-        const uint64_t buf_at = v->buffers[v->index & 3].address;
-        if (buf_at != v->tag_addr) v->tag_addr = buf_at, v->tag_cat = (uint8_t)audio_tag_at((uintptr_t)buf_at);
+        const uint64_t buf_at = v->buffers[v->index & 3].address, gen = audio_tag_gen();
+        if (buf_at != v->tag_addr || gen != v->tag_gen)
+            v->tag_addr = buf_at, v->tag_gen = gen, v->tag_cat = (uint8_t)audio_tag_at((uintptr_t)buf_at);
         const int cat = v->tag_cat;
         const float vol = v->in.volume * audio_cat_gain(cat);
         m->cat_blocks[cat]++;

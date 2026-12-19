@@ -67,7 +67,9 @@ static void ov_memcpy(Cpu *c) {
     if (n >= 1024) gfx_backend()->guest_read(src, n);
     memmove((void *)(uintptr_t)dst, (const void *)(uintptr_t)src, n);
     mem_mark(dst, n);   // the lifted code's stores mark their pages; this copy runs on the host (memory_marks.c)
-    if (n >= 1024) audio_tag_copy(dst, src, n);   // sound samples copied keep their category (audio/audio_tags.c)
+    // sound samples copied keep their category (audio/audio_tags.c); Opus decodes copy 960-sample frames into
+    // 512-sample (1 KiB) PCM16 wave buffers in chunks down to 128 bytes, so do not skip copies below 1 KiB
+    audio_tag_copy(dst, src, n);
     ret_x(c, dst);
 }
 HOST_OVERRIDE("memcpy", ov_memcpy);
