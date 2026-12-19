@@ -11,6 +11,9 @@ extern "C" {
 // gfx_window_sdl.c
 SDL_Window *gfx_window_sdl(void);         // the game window, NULL before gfx_window_start; any thread
 double gfx_window_sdl_density(void);      // pixels per window unit (mouse positions are in units); any thread
+// the start screen's window before it closes: its display's name goes to MKW_START_DISPLAY (inherited by the game
+// process), where the game's window opens when MKW_DISPLAY is "auto"
+void gfx_note_start_display(SDL_Window *w);
 
 // input_sdl.c
 void input_sdl_window(SDL_Window *w);     // the game window was created

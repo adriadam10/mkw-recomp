@@ -47,6 +47,12 @@ static const CfgRow rows[] = {
     // Screen
     S("FULLSCREEN", "display", "0", "0|1", LIVE),
     S("WINDOW_SIZE", "display", "1920x1080", NULL, LIVE),
+    // "desktop": fullscreen is a borderless window in the desktop's mode; "<w>x<h>[@<hz>]": exclusive fullscreen, the
+    // display switches to the closest mode it lists (gfx_window_sdl.c) and back when the game leaves fullscreen
+    S("FULLSCREEN_MODE", "display", "desktop", NULL, LIVE),
+    // "auto": the window opens where the system puts it; a number (1 = the first display SDL lists, as the log shows
+    // them at start) or part of a display's name ("Acer"): the window opens there and goes fullscreen there
+    S("DISPLAY", "display", "auto", NULL, LIVE),
     S("VK_PRESENT", "display", "mailbox", "mailbox|fifo|immediate", LIVE),
     S("GPU_INDEX", "display", "", NULL, RESTART),
     S("PERF_OVERLAY", "display", "off", "off|fps|full", LIVE),
