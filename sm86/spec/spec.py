@@ -81,13 +81,13 @@ def https_context() -> ssl.SSLContext:
     """The CA file the setup chose (prepare.py exports it as SSL_CERT_FILE when the system's store is empty or
     unreadable to this Python), explicitly: on Windows the default context reads the system store whatever the variable
     says, and a certificate in it Python cannot parse stops every download (issue #456). A stale SSL_CERT_FILE pointing
-    to a missing or unreadable file falls back to the system store and pip's bundled roots (issue #1301).
+    to a missing file falls back to the system store and pip's bundled roots (issue #1301).
     Standalone (imports nothing from tools/) and mirrors tools/prepare/update.py:ssl_context() — update both together."""
     ca = os.environ.get("SSL_CERT_FILE")
     if ca and Path(ca).is_file():
         try:
             return ssl.create_default_context(cafile=ca)
-        except OSError:
+        except FileNotFoundError:  # A malformed or unreadable custom bundle must not widen trust.
             pass
     pem = next(
         (
