@@ -158,6 +158,7 @@ void nvn_subw_walk_op(NvnSubw *w, uint32_t op, const uint8_t *payload);
 int nvn_subw_walk_unknown(const NvnSubw *w);   // nonzero: a write it cannot place (its UNK_* + 1)
 void nvn_progw_present(uint64_t serial, uint32_t stages);
 void nvn_progw_stage(uint64_t serial, int stage, uint64_t bits);
+int nvn_progw_get(uint64_t serial, int stage, uint64_t *bits);
 extern volatile uint32_t *nvn_sub_event_val[64];
 // The submission's event ops (OP_SIGNAL_EVENT and OP_WAIT_EVENT) in op order, found by resolve_deferred's walk at
 // submit, so nvn_qorder.c follows the events without walking every op again; -1 when there were more than fit.
