@@ -290,6 +290,20 @@ def save_state(game: Path, state: dict) -> None:
     p.with_suffix(".tmp").replace(p)
 
 
+def configure_tls() -> None:
+    """Drop a stale SSL_CERT_FILE with a warning, then export pip's CA bundle when the system store is unusable
+    (issues #102, #456, #1301)."""
+    ca = os.environ.get("SSL_CERT_FILE")
+    if ca and not Path(ca).is_file():
+        print(
+            f"setup: SSL_CERT_FILE={ca} is not a file (left by another program?); ignored, using the system's certificates",
+            file=sys.stderr,
+        )
+        del os.environ["SSL_CERT_FILE"]
+    if ca := update.ca_file():  # spec.py downloads NVIDIA's redistributables with this Python (issue #102, NixOS)
+        os.environ["SSL_CERT_FILE"] = ca
+
+
 def main() -> None:
     # This Python runs with -I, but the tools it starts (gen.py, spec.py, translate.py and their workers) would take the
     # player's PYTHONPATH or PYTHONHOME and load another Python's modules: "Module use of python312.dll conflicts" (#177)
@@ -327,8 +341,7 @@ def main() -> None:
     machine.stdout_event = recomplauncher_progress() if args.recomplauncher else None
     own_children()
     hold_awake()
-    if ca := update.ca_file():  # spec.py downloads NVIDIA's redistributables with this Python (issue #102, NixOS)
-        os.environ["SSL_CERT_FILE"] = ca
+    configure_tls()
     # Keep the launcher's accepted spelling: resolving a short symlink/junction can expand beyond the runtime's
     # directory limit, making warm-up reject the very installation this setup just built.
     game = args.game.absolute()

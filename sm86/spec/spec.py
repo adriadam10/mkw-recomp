@@ -80,25 +80,42 @@ FETCH_TRIES = 3
 def https_context() -> ssl.SSLContext:
     """The CA file the setup chose (prepare.py exports it as SSL_CERT_FILE when the system's store is empty or
     unreadable to this Python), explicitly: on Windows the default context reads the system store whatever the variable
-    says, and a certificate in it Python cannot parse stops every download (issue #456)."""
+    says, and a certificate in it Python cannot parse stops every download (issue #456). A stale SSL_CERT_FILE pointing
+    to a missing or unreadable file falls back to the system store and pip's bundled roots (issue #1301).
+    Standalone (imports nothing from tools/) and mirrors tools/prepare/update.py:ssl_context() — update both together."""
     ca = os.environ.get("SSL_CERT_FILE")
-    if ca:
-        return ssl.create_default_context(cafile=ca)
-    ctx = ssl.create_default_context()
+    if ca and Path(ca).is_file():
+        try:
+            return ssl.create_default_context(cafile=ca)
+        except OSError:
+            pass
+    pem = next(
+        (
+            str(p)
+            for pat in (
+                "lib*/python3*/site-packages/pip/_vendor/certifi/cacert.pem",
+                "Lib/site-packages/pip/_vendor/certifi/cacert.pem",
+            )
+            for p in Path(sys.prefix).glob(pat)
+        ),
+        None,
+    )
+    try:
+        ctx = ssl.create_default_context()
+    except OSError:
+        return ssl.create_default_context(cafile=pem)
     # Windows keeps few roots and fetches the others when a chain needs them, which Python's ssl cannot ask for, so a
     # store with roots can still miss the issuer (issue #853): pip's bundled roots go in too, as in update.py.
-    for pat in ("lib*/python3*/site-packages/pip/_vendor/certifi/cacert.pem",
-                "Lib/site-packages/pip/_vendor/certifi/cacert.pem"):  # fmt: skip
-        for pem in Path(sys.prefix).glob(pat):
-            ctx.load_verify_locations(cafile=str(pem))
-            return ctx
+    if pem:
+        ctx.load_verify_locations(cafile=pem)
     return ctx
 
 
 def download(url: str, part: Path) -> str:
     """The file at url into part; a short read or a broken connection is the reason, else ""."""
+    ctx = https_context()
     try:
-        with urllib.request.urlopen(url, timeout=60, context=https_context()) as r, open(part, "wb") as f:
+        with urllib.request.urlopen(url, timeout=60, context=ctx) as r, open(part, "wb") as f:
             size = int(r.headers.get("Content-Length") or 0)
             shutil.copyfileobj(r, f)
     except OSError as e:

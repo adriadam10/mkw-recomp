@@ -73,7 +73,8 @@ def ca_file() -> str | None:
     ships no certifi; a minimal Linux running the AppImage may have no /etc/ssl, and NixOS keeps its bundle where this
     OpenSSL does not look, issue #102; a Windows certificate store with a certificate Python cannot read raises
     OSError "invalid ASN1 tag" when the context is made, issue #456, and counts as empty)."""
-    if os.environ.get("SSL_CERT_FILE"):
+    ca = os.environ.get("SSL_CERT_FILE")
+    if ca and Path(ca).is_file():
         return None
     try:
         if ssl.create_default_context().cert_store_stats().get("x509_ca"):
