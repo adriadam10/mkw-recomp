@@ -453,6 +453,7 @@ int shell_run(void) {
     SDL_DestroyRenderer(H.ren);
     settings_hdr_window(nullptr);
     input_sdl_menu_event(H.win, NULL); // nothing held from here reaches the game
+    gfx_note_start_display(H.win);     // the game opens on this window's display (MKW_DISPLAY=auto)
     SDL_DestroyWindow(H.win);
     H.ren = nullptr, H.win = nullptr;
     SDL_Quit();

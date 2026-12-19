@@ -2468,6 +2468,7 @@ extern "C" int launcher_run(void) {
     SDL_DestroyRenderer(L.ren);
     settings_hdr_window(nullptr);
     input_sdl_menu_event(L.win, NULL);   // nothing held from here reaches the game
+    gfx_note_start_display(L.win);       // the game opens on this window's display (MKW_DISPLAY=auto)
     SDL_DestroyWindow(L.win);
     // The Controls tab starts input.c, and with it the wheel's force feedback thread: SDL_Quit closes the wheel's
     // haptic device here while that thread could close it too, and SDL frees the same effect twice (#1004, a Moza R5

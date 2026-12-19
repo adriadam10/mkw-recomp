@@ -101,6 +101,9 @@ void gfx_window_request_close(void);      // as the window's close button: the p
 void gfx_window_request_to_start(void);   // Close game: the game ends the same way and the start screen comes back
 void gfx_window_request_restart(void);    // Restart game: the game ends the same way and starts again at once
 int gfx_window_monitor_size(int *w, int *h);   // pixels of the monitor the window is on; 0 when unknown
+// the 16:9 modes for exclusive fullscreen of the display the game goes fullscreen on, as MKW_FULLSCREEN_MODE values
+// ("<w>x<h>@<hz>"), largest first; at most max, 0 when unknown
+int gfx_window_fullscreen_modes(char (*vals)[24], int max);
 // The present mode the swapchain got, as a MKW_VK_PRESENT value ("fifo" when mailbox is missing); "" before the first
 // swapchain. Any thread.
 const char *gfx_window_present_mode(void);
