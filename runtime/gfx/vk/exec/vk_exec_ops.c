@@ -259,15 +259,15 @@ static void op_draw_idx_ind(VkExec *ex, const p_draw_idx_ind *d) {
 
 // ---- dispatch and uniform buffer updates
 
-// MKW_DISPATCH_NOBARRIER (default 0; "ab": in the B blocks): no barrier between a dispatch and the one right after
-// it. A measurement only, of what the full barrier before every dispatch costs (~110 a race frame, rt-y5); without it
-// a dispatch may read what the previous one has not written yet.
+// MKW_DISPATCH_NOBARRIER (default 1; 0: full barrier before every dispatch; "ab": in the B blocks): no extra barrier
+// between consecutive game dispatches when nothing else (no OP_BARRIER, draw pass, copy or clear) came between them;
+// NVN relies on the game's own nvnCommandBufferBarrier, which OP_BARRIER already replays.
 static void dispatch_barrier(VkExec *ex) {
     static int mode = -1;
     if (mode < 0) {
-        mode = rt_knob("DISPATCH_NOBARRIER", "0");
-        if (mode) rt_log("vk: no barrier between consecutive dispatches%s (MKW_DISPATCH_NOBARRIER, a measurement)",
-                         mode == 2 ? " in the B blocks" : "");
+        mode = rt_knob("DISPATCH_NOBARRIER", "1");
+        if (mode != 1) rt_log("vk: barrier before every consecutive dispatch%s (MKW_DISPATCH_NOBARRIER)",
+                              mode == 2 ? " in the A blocks" : "");
     }
     // a clear waiting for a pass (MKW_CLEAR_LOAD_OP) has recorded nothing yet: the dispatch may read what it clears
     if (mode && RT_KNOB_ON(mode) && !ex->in_pass && !ex->pend_clr_mask && ex->last_dispatch == ex->recorded) return;
