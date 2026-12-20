@@ -60,3 +60,4 @@ int tfr_recent(const VkExecTarget *t, uint64_t stamp);   // rendered in one of t
 // vk_exec_clear.c
 void clear_color(VkExec *ex, const p_clear_color *c);
 void clear_ds(VkExec *ex, const p_clear_ds *c);
+void vk_exec_flush_clears(VkExec *ex);   // MKW_CLEAR_LOAD_OP: emit any pending whole-target clears outside a pass

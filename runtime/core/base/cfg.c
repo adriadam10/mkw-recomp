@@ -330,6 +330,7 @@ static const CfgRow rows[] = {
     K("CB_CENSUS"),
     K("CHAIN_FAST"),
     K("CLEAR_CENSUS"),
+    K("CLEAR_LOAD_OP"),
     K("CLEAR_RUN"),
     K("COND_TRACE"),
     K("COPY_CACHE"),

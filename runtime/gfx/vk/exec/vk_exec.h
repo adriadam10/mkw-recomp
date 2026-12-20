@@ -103,6 +103,9 @@ typedef struct VkExec {
     int clear_run_at;                    // recorded right after the last image clear (vk_exec_clear.c clear_barrier)
     int nclr;                            // image clears since the last barrier, in clr
     struct { VkImage img; uint32_t level, layer0, layers; } clr[8];
+    uint16_t pend_clr_mask;              // MKW_CLEAR_LOAD_OP: bits 0..7 color, bit 8 depth, bit 9 stencil
+    VkClearColorValue pend_clr_color[8];
+    VkClearDepthStencilValue pend_clr_ds;
 
     // Feedback loops (vk.h VkCtx.feedback, vk_exec_draw.c feedback_prepare). Learned targets are attached in
     // ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT; they stay in it across consecutive passes and go back to GENERAL at the next

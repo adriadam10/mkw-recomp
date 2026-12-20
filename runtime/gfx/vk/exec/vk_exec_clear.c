@@ -83,6 +83,49 @@ static void clear_census(const VkExec *ex, const VkExecTarget *t, int whole) {
            t->width <= 512 && t->height <= 512 ? " (small: no DCC)" : "");
 }
 
+// MKW_CLEAR_LOAD_OP (default 1; 0: immediate vkCmdClear*Image; "ab"): coalesce whole-target color/depth clears
+// outside a pass into VK_ATTACHMENT_LOAD_OP_CLEAR on the next vk_exec_pass_begin(), avoiding separate clear passes
+// and the intermediate barrier on RADV.
+static int clear_load_op_on(void) {
+    static int mode = -1;
+    if (mode < 0) mode = rt_knob("CLEAR_LOAD_OP", "1");
+    return RT_KNOB_ON(mode);
+}
+
+static void emit_clear_color(VkExec *ex, const VkExecTarget *t, const VkClearColorValue *cv) {
+    clear_barrier(ex, t->image, t->level, t->base_layer, t->layers, t->img && t->img->bound);
+    VkImageSubresourceRange r = {VK_IMAGE_ASPECT_COLOR_BIT, t->level, 1, t->base_layer, t->layers};
+    uint32_t crumb = vk_crumb_op(ex->cb, "colour clear", t->width, t->height);
+    vkCmdClearColorImage(ex->cb, t->image, VK_IMAGE_LAYOUT_GENERAL, cv, 1, &r);
+    vk_crumb_end(ex->cb, VK_CRUMB_OP, crumb);
+    ex->recorded++;
+    ph_cleared(ex, t->image, t->level, t->base_layer, t->layers, t->img && t->img->bound);
+    vk_texture_gpu_written(t->tex);
+}
+
+static void emit_clear_ds(VkExec *ex, const VkExecTarget *t, VkImageAspectFlags asp, const VkClearDepthStencilValue *v) {
+    clear_barrier(ex, t->image, t->level, t->base_layer, t->layers, t->img && t->img->bound);
+    VkImageSubresourceRange r = {asp, t->level, 1, t->base_layer, t->layers};
+    uint32_t crumb = vk_crumb_op(ex->cb, "depth clear", t->width, t->height);
+    vkCmdClearDepthStencilImage(ex->cb, t->image, VK_IMAGE_LAYOUT_GENERAL, v, 1, &r);
+    vk_crumb_end(ex->cb, VK_CRUMB_OP, crumb);
+    ex->recorded++;
+    ph_cleared(ex, t->image, t->level, t->base_layer, t->layers, t->img && t->img->bound);
+    vk_texture_gpu_written(t->tex);
+}
+
+void vk_exec_flush_clears(VkExec *ex) {
+    uint16_t m = ex->pend_clr_mask;
+    if (!m) return;
+    ex->pend_clr_mask = 0;
+    for (uint32_t i = 0; i < ex->pass_ncolor && i < 8; i++)
+        if ((m & (1u << i)) && ex->color[i].image) emit_clear_color(ex, &ex->color[i], &ex->pend_clr_color[i]);
+    VkImageAspectFlags asp = 0;
+    if (m & (1u << 8)) asp |= VK_IMAGE_ASPECT_DEPTH_BIT;
+    if (m & (1u << 9)) asp |= VK_IMAGE_ASPECT_STENCIL_BIT;
+    if (asp && ex->depth.image) emit_clear_ds(ex, &ex->depth, asp, &ex->pend_clr_ds);
+}
+
 void clear_color(VkExec *ex, const p_clear_color *c) {
     vk_exec_frame.clears++;
     if (ex->render_disabled) {
@@ -107,14 +150,12 @@ void clear_color(VkExec *ex, const p_clear_color *c) {
     int whole = whole_target(ex, t);
     clear_census(ex, t, whole);
     if (whole) {
-        clear_barrier(ex, t->image, t->level, t->base_layer, t->layers, t->img && t->img->bound);
-        VkImageSubresourceRange r = {VK_IMAGE_ASPECT_COLOR_BIT, t->level, 1, t->base_layer, t->layers};
-        uint32_t crumb = vk_crumb_op(ex->cb, "colour clear", t->width, t->height);
-        vkCmdClearColorImage(ex->cb, t->image, VK_IMAGE_LAYOUT_GENERAL, &cv, 1, &r);
-        vk_crumb_end(ex->cb, VK_CRUMB_OP, crumb);
-        ex->recorded++;
-        ph_cleared(ex, t->image, t->level, t->base_layer, t->layers, t->img && t->img->bound);
-        vk_texture_gpu_written(t->tex);
+        if (clear_load_op_on() && t->layers == ex->pass_layers) {
+            ex->pend_clr_color[i] = cv;
+            ex->pend_clr_mask |= (uint16_t)(1u << i);
+            return;
+        }
+        emit_clear_color(ex, t, &cv);
         return;
     }
     VkClearAttachment a = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .colorAttachment = (uint32_t)i};
@@ -231,14 +272,12 @@ void clear_ds(VkExec *ex, const p_clear_ds *c) {
                                (t->height >> 4 & 0x3fff));
     if (whole_target(ex, t)) {
         if (dc_layered(ex, t, asp, &v)) return;
-        clear_barrier(ex, t->image, t->level, t->base_layer, t->layers, t->img && t->img->bound);
-        VkImageSubresourceRange r = {asp, t->level, 1, t->base_layer, t->layers};
-        uint32_t crumb = vk_crumb_op(ex->cb, "depth clear", t->width, t->height);
-        vkCmdClearDepthStencilImage(ex->cb, t->image, VK_IMAGE_LAYOUT_GENERAL, &v, 1, &r);
-        vk_crumb_end(ex->cb, VK_CRUMB_OP, crumb);
-        ex->recorded++;
-        ph_cleared(ex, t->image, t->level, t->base_layer, t->layers, t->img && t->img->bound);
-        vk_texture_gpu_written(t->tex);
+        if (clear_load_op_on() && t->layers == ex->pass_layers) {
+            if (asp & VK_IMAGE_ASPECT_DEPTH_BIT) ex->pend_clr_ds.depth = v.depth, ex->pend_clr_mask |= (uint16_t)(1u << 8);
+            if (asp & VK_IMAGE_ASPECT_STENCIL_BIT) ex->pend_clr_ds.stencil = v.stencil, ex->pend_clr_mask |= (uint16_t)(1u << 9);
+            return;
+        }
+        emit_clear_ds(ex, t, asp, &v);
         return;
     }
     VkClearAttachment a = {.aspectMask = asp};

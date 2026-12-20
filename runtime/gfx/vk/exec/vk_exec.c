@@ -191,6 +191,7 @@ static void state_reset(VkExec *ex) {
     ex->depth_range[1] = 1.0f;
     vk_pipe_state_defaults(&ex->pipe);
     ex->barrier_at = ex->last_dispatch = ex->clear_run_at = -1;
+    ex->pend_clr_mask = 0;
 }
 
 // ---- passes and barriers
@@ -268,7 +269,10 @@ static void barrier_to(VkExec *ex, const VkImage *want, const VkImageAspectFlags
     if (!pass) ph_barrier(ex);   // before a pass: ph_pass_begin
 }
 
-void vk_exec_barrier(VkExec *ex) { barrier_to(ex, NULL, NULL, 0, 0, VK_NULL_HANDLE, 0); }
+void vk_exec_barrier(VkExec *ex) {
+    if (ex->pend_clr_mask) vk_exec_flush_clears(ex);
+    barrier_to(ex, NULL, NULL, 0, 0, VK_NULL_HANDLE, 0);
+}
 
 void vk_exec_pass_begin(VkExec *ex) {
     if (ex->in_pass) return;
@@ -300,6 +304,8 @@ void vk_exec_pass_begin(VkExec *ex) {
     ex->fbl_mask = fbl;
     ex->fb_dirty = 0;
     ex->pass_serial++;
+    uint16_t pm = ex->pend_clr_mask;
+    ex->pend_clr_mask = 0;
     VkRenderingAttachmentInfo ca[8], da = {0}, sa = {0};
     for (uint32_t i = 0; i < ex->pass_ncolor; i++) {
         const VkExecTarget *t = &ex->color[i];
@@ -307,8 +313,16 @@ void vk_exec_pass_begin(VkExec *ex) {
         if (!t->image) continue;
         ca[i].imageView = view_of(ex, t);
         ca[i].imageLayout = fbl >> i & 1 ? VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT : VK_IMAGE_LAYOUT_GENERAL;
-        ca[i].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-        ca[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;    }
+        if (pm & (1u << i)) {
+            ca[i].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+            ca[i].clearValue.color = ex->pend_clr_color[i];
+            ex->fb_dirty |= 1u << i;
+            vk_texture_gpu_written(t->tex);
+        } else {
+            ca[i].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        }
+        ca[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    }
     const VkExecTarget *d = &ex->depth;
     if (d->image) {
         VkRenderingAttachmentInfo a = {.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, .imageView = view_of(ex, d),
@@ -316,8 +330,24 @@ void vk_exec_pass_begin(VkExec *ex) {
                                                       : dwant      ? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
                                                                    : VK_IMAGE_LAYOUT_GENERAL,
                                        .loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
-        if (d->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) da = a;
-        if (d->aspect & VK_IMAGE_ASPECT_STENCIL_BIT) sa = a;
+        if (d->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) {
+            da = a;
+            if (pm & (1u << 8)) {
+                da.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+                da.clearValue.depthStencil.depth = ex->pend_clr_ds.depth;
+                ex->fb_dirty |= 0x100u;
+                vk_texture_gpu_written(d->tex);
+            }
+        }
+        if (d->aspect & VK_IMAGE_ASPECT_STENCIL_BIT) {
+            sa = a;
+            if (pm & (1u << 9)) {
+                sa.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+                sa.clearValue.depthStencil.stencil = ex->pend_clr_ds.stencil;
+                ex->fb_dirty |= 0x100u;
+                vk_texture_gpu_written(d->tex);
+            }
+        }
     }
     VkRenderingInfo ri = {.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{0, 0}, {ex->pass_w, ex->pass_h}},
                           .layerCount = ex->pass_layers, .colorAttachmentCount = ex->pass_ncolor,
@@ -425,6 +455,7 @@ VkRect2D vk_exec_scissor(const VkExec *ex) {
 
 static void set_rt(VkExec *ex, const p_set_rt *r) {
     if (!memcmp(&ex->rt, r, sizeof *r)) return;   // the same targets again: the pass goes on
+    if (ex->pend_clr_mask) vk_exec_flush_clears(ex);
     vk_exec_pass_end(ex);
     ex->rt = *r;
     ex->rt_resolved = 0;
@@ -796,6 +827,7 @@ void vk_exec_chunk_begin(VkExec *ex, const VkImage *seen_depth, int nseen) {
     ex->recorded = 0, ex->in_pass = 0, ex->dirty = VK_EXEC_DIRTY_ALL, ex->rt_resolved = 0;
     ex->views = NULL, ex->nviews = ex->cap_views = 0;
     ex->barrier_at = ex->last_dispatch = ex->clear_run_at = -1;
+    ex->pend_clr_mask = 0;
     ex->nfbl = 0, ex->fbl_mask = 0, ex->fb_dirty = 0, ex->fb_fs = NULL, ex->dopt_img = VK_NULL_HANDLE;
     dc_drop("a chunk"), DC.seen = seen_depth, DC.nseen = nseen;
     x_cur = ex;
@@ -805,6 +837,7 @@ void vk_exec_chunk_begin(VkExec *ex, const VkImage *seen_depth, int nseen) {
 }
 
 void vk_exec_chunk_end(VkExec *ex) {
+    if (ex->pend_clr_mask) vk_exec_flush_clears(ex);
     vk_exec_pass_end(ex);
     vk_exec_sec_chunk(0);
     if (ex->recorded) vk_exec_barrier(ex);
@@ -886,6 +919,7 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     ex->rt_resolved = 0;   // images may have changed since the last command buffer
     ex->nviews = 0;
     ex->barrier_at = ex->last_dispatch = ex->clear_run_at = -1;
+    ex->pend_clr_mask = 0;
     dc_drop("a new submission");   // layers cleared ahead belong to the submission that cleared them
     ex->nfbl = 0, ex->dopt_img = VK_NULL_HANDLE;   // the previous command buffer ended with a full barrier: all in GENERAL
     vk_exec_frame.submits++, op_sub++;
@@ -915,6 +949,7 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     else if (!par)
         for (int i = 0; i < n; i++) walk(ex, nvn_op_first(handles[i]), 0);
     b0 = op_timing > 0 ? plat_cycles() : 0;
+    if (ex->pend_clr_mask) vk_exec_flush_clears(ex);
     vk_exec_pass_end(ex);
     x_cur = x_here_ex = NULL;
     if (ex->recorded) vk_exec_barrier(ex);   // later submissions see this one's writes
