@@ -8,3 +8,4 @@ Tests of [`runtime/sdk/ov/`](../../../../runtime/sdk/ov/), mirrored from the sou
 |---|---|
 | `test_ov_media.py` | Opus hardware decode audio-tag propagation in runtime/sdk/ov/ov_media.c, cut from the real source: |
 | `test_ov_system.py` | The game's language and focus state as runtime/sdk/ov/ov_system.c answers nn::oe, cut from the real source: |
+| `test_ov_zstd.py` | The game's zstd decoded on the host (runtime/sdk/ov/ov_zstd.c) marks every byte it writes into the guest's memory, cut from the real source and run with a stand-in decoder on a buffer standing for the guest's memory: |
