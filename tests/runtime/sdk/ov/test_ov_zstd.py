@@ -1,9 +1,11 @@
 """The game's zstd decoded on the host (runtime/sdk/ov/ov_zstd.c) marks every byte it writes into the guest's memory,
 cut from the real source and run with a stand-in decoder on a buffer standing for the guest's memory:
 
-- decode: a one-shot frame's output (ZSTD_decompressMultiFrame, the patch set "zstd");
+- decode: a one-shot frame's output (ZSTD_decompressMultiFrame, the patch set "zstd"), and the literals libzstd 1.5
+  keeps in the output buffer past it (ZSTD_allocateLiteralsBuffer);
 - stream_chunk: a frame fed in chunks that split its blocks, so they go through the staging buffer, with the stream
-  object's own fields (state, output pointer, room, bytes left, staged count, the guest DCtx's next input size).
+  object's own fields (state, output pointer, room, bytes left, staged count, the guest DCtx's next input size), and
+  the literals each block keeps at the end of its expected output.
 
 Every byte that changed must lie in a range passed to mem_mark (core/memory/memory_marks.c): with MKW_PAGE_MARKS=1 the
 replay's write tracking reads only the page marks, and a page written with no mark is a texture or a mirror the GPU
@@ -70,7 +72,10 @@ static int unmarked(const char *what) {
     return bad;
 }
 
-// A stand-in zstd: a frame is 8 header bytes (magic, u32 content size), then the content XOR 0x5a in blocks of BLK
+// A stand-in zstd: a frame is 8 header bytes (magic, u32 content size), then the content XOR 0x5a in blocks of BLK.
+// Like libzstd 1.5 (ZSTD_allocateLiteralsBuffer) it keeps each block's literals in the output buffer past the bytes it
+// returns, when there is room: a one-shot decode one largest block plus 32 bytes past the block's start, a streamed
+// block at the end of min(largest block, room)
 typedef struct { int phase; uint64_t left; } ZSTD_DCtx;
 typedef struct ZSTD_DDict ZSTD_DDict;
 typedef enum { ZSTD_frame, ZSTD_skippableFrame } ZSTD_frameType_e;
@@ -78,6 +83,8 @@ typedef struct { unsigned long long frameContentSize; ZSTD_frameType_e frameType
 #define ZSTD_CONTENTSIZE_ERROR (0ULL - 2)
 enum { ZSTD_error_dstSize_tooSmall = 70 };
 #define BLK 3000
+#define ZSTD_BLOCKSIZE_MAX (1 << 17)
+static void literals(uint8_t *at, size_t n) { memset(at, 0xa5, n); }
 static unsigned ZSTD_isError(size_t r) { return r > (size_t)-100; }
 static const char *ZSTD_getErrorName(size_t r) { (void)r; return "error"; }
 static int ZSTD_getErrorCode(size_t r) { return (int)(0 - r); }
@@ -98,6 +105,8 @@ static void unxor(void *dst, const void *src, size_t n) {
 static size_t ZSTD_decompressContinue(ZSTD_DCtx *d, void *dst, size_t cap, const void *src, size_t n) {
     if (d->phase == 0) return d->left = content_of(src), d->phase = 1, 0;
     if (n > cap) return (size_t)-ZSTD_error_dstSize_tooSmall;
+    size_t end = cap < ZSTD_BLOCKSIZE_MAX ? cap : ZSTD_BLOCKSIZE_MAX;
+    if (end >= n) literals((uint8_t *)dst + end - n, n);
     unxor(dst, src, n);
     d->left -= n;
     return n;
@@ -105,9 +114,12 @@ static size_t ZSTD_decompressContinue(ZSTD_DCtx *d, void *dst, size_t cap, const
 static size_t ZSTD_findFrameCompressedSize(const void *s, size_t n) { (void)s; return n; }
 static unsigned long long ZSTD_getFrameContentSize(const void *s, size_t n) { (void)n; return content_of(s); }
 static size_t ZSTD_decompressDCtx(ZSTD_DCtx *d, void *dst, size_t cap, const void *src, size_t n) {
-    (void)d, (void)cap, (void)n;
-    unxor(dst, (const uint8_t *)src + 8, content_of(src));
-    return content_of(src);
+    (void)d, (void)n;
+    uint32_t size = content_of(src);
+    for (uint32_t at = 0; at < size; at += BLK)   // each block's literals past its start, where there is room
+        if (at + ZSTD_BLOCKSIZE_MAX + 32 + BLK <= cap) literals((uint8_t *)dst + at + ZSTD_BLOCKSIZE_MAX + 32, BLK);
+    unxor(dst, (const uint8_t *)src + 8, size);
+    return size;
 }
 static ZSTD_DDict *dict_for(uint64_t g, uint64_t c, uint64_t s) { (void)g, (void)c, (void)s; return NULL; }
 // tracked_decode in the source: the host decode of a whole frame, here the stand-in's
@@ -118,6 +130,7 @@ static size_t tracked_decode(Cpu *c, uint64_t dst, uint64_t cap, uint64_t src, u
     return ZSTD_decompressDCtx(NULL, gp(dst), (size_t)cap, gp(src), (size_t)size);
 }
 
+#include "touched.inc"
 #include "decode.inc"
 #include "stream.inc"
 
@@ -127,9 +140,9 @@ static void frame(uint64_t off, uint32_t n) {   // a frame of n content bytes at
 }
 
 static int one_shot(void) {
-    frame(0x80000, 20000);
+    frame(0xc0000, 20000);
     Cpu c = {0};
-    c.x[0] = G(0xf0000), c.x[1] = G(0x1000), c.x[2] = 32768, c.x[3] = G(0x80000), c.x[4] = 8 + 20000;
+    c.x[0] = G(0xf0000), c.x[1] = G(0x1000), c.x[2] = 0x60000, c.x[3] = G(0xc0000), c.x[4] = 8 + 20000;
     snapshot();
     decode(&c, 0, 0, 0, 0x1234, 8);
     assert(guest_calls == 0 && c.x[0] == 20000 && mem[0x1000] == (uint8_t)(3 ^ 0x5a));
@@ -172,6 +185,7 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory):
     cuts = {
+        "touched.inc": srccut.function(SOURCE, "static uint64_t zstd_touched("),
         "decode.inc": srccut.function(SOURCE, "static void decode(Cpu *c,"),
         "stream.inc": srccut.between(SOURCE, "#define NSTREAM 64", "static void host_stream(Cpu *c)"),
     }

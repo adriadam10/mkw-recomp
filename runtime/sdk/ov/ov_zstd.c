@@ -161,6 +161,15 @@ static void count(uint64_t in, uint64_t out, uint64_t ns) {
                (unsigned long long)S.inplace, (unsigned long long)S.away);
 }
 
+// The bytes of [dst, dst + cap) libzstd may have changed in a decode of r bytes, all of them marked: it writes past the
+// output it returns. Since 1.5 a block's literals stay in the output buffer when there is room
+// (zstd_decompress_block.c ZSTD_allocateLiteralsBuffer, 1.5.7): in a one-shot decode at the block's start plus its
+// largest size plus WILDCOPY_OVERLENGTH (32), so up to two blocks past r; in a streamed one at the end of the block's
+// expected output, min(largest block, room). Its wild copies run up to WILDCOPY_OVERLENGTH past a sequence, inside cap.
+// In a Grand Prix those pages were most of what MKW_PAGE_MARKS=check still found unmarked once the decoded bytes were
+// marked, zstd's literal decoders their writer (MKW_WRITERS=3, 1.9.0, 21/12/2026).
+static uint64_t zstd_touched(uint64_t r, uint64_t cap, uint64_t past) { return r + past < cap ? r + past : cap > r ? cap : r; }
+
 // x0 dctx, x1 dst, x2 capacity, x3 src, x4 size, then (dict, dict size, ddict) as the entry has them. guest: the
 // guest function with the same arguments, n of them.
 static void decode(Cpu *c, uint64_t dict, uint64_t dict_size, uint64_t ddict, uint64_t guest, int n) {
@@ -230,7 +239,7 @@ static void decode(Cpu *c, uint64_t dict, uint64_t dict_size, uint64_t ddict, ui
         return;
     }
     c->x[0] = r;
-    mem_mark(dst, r);   // decoded on the host: its pages are marked as the lifted decoder's stores would (memory_marks.c)
+    mem_mark(dst, zstd_touched(r, cap, 2 * ZSTD_BLOCKSIZE_MAX + 64));   // as the lifted decoder's stores would mark
     count(size, r, kern_now_ns() - t0);
     classic_seen(gp(dst), r);
     audio_tag_decoded(gp(dst), r);
@@ -330,7 +339,7 @@ static int stream_block(Cpu *c, uint64_t obj, ZSTD_DCtx *d, const void *src, siz
         *err = ZSTD_getErrorCode(r) == ZSTD_error_dstSize_tooSmall ? -2 : -1;
         return 0;
     }
-    mem_mark(dst, r);
+    mem_mark(dst, zstd_touched(r, (uint64_t)(int64_t)rd32(obj + 0x10), ZSTD_BLOCKSIZE_MAX + 64));
     wr64(obj + 8, dst + (uint64_t)(int64_t)(int32_t)r);
     wr32(obj + 0x10, rd32(obj + 0x10) - (int32_t)r);
     wr32(obj + 0x14, rd32(obj + 0x14) - (int32_t)r);
