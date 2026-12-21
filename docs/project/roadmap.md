@@ -25,7 +25,7 @@ what already shipped is in the [CHANGELOG](../../CHANGELOG.md).
 
 - A race frame is a chain: the game's frame, then the Vulkan back end records its big submit, then the GPU runs it. Recording is on the critical path, so it needs less CPU.
 - Done: recording overlapped with the game, submits on their own thread, AMD GPU clocks held on Linux, waits by address, hybrid-CPU core placement, the shadow write-back compared with AVX2, recording split over chunk threads (`MKW_REPLAY_PAR`), the replay thread on a core of its own on Windows too (CPU sets), and fewer write-watch queries a frame (the mirror's pre-snap by each pool's sync period, rewritten regions peeked instead of reset).
-- Next: the chunk threads' recording cost per draw, about twice the serial recorder's (the texture lock is not contended), the fence's completion work, the kernel's global lock. Profile-guided optimization of the game's code was tried ([#722](https://github.com/adriadam10/mkw-recomp/pull/722)) and gained nothing measurable on a Radeon 660M.
+- Next: the page marks (`MKW_PAGE_MARKS`) in place of the OS's write watch, now that the host zstd decodes mark what they write and its check finds no big unmarked writer left; the chunk threads' recording cost per draw, about twice the serial recorder's (the texture lock is not contended), the fence's completion work, the kernel's global lock. Profile-guided optimization of the game's code was tried ([#722](https://github.com/adriadam10/mkw-recomp/pull/722)) and gained nothing measurable on a Radeon 660M.
 
 ## 5. Loading and the player's side
 
