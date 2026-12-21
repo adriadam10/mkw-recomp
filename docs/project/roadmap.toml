@@ -1,7 +1,7 @@
 # Source of docs/project/roadmap.md (tools/docs/roadmap.py builds the page; `uv run cog -r -I tools/docs
 # docs/project/roadmap.md`). Keep it short: one line of state per item, the numbers live in performance.md and the
 # CHANGELOG. tools/docs/check.py fails when `updated` is more than 7 days older than the last commit of code.
-updated = "2026-12-21"
+updated = "2026-12-22"
 
 [[section]]
 title = "Nothing hangs the GPU"
@@ -35,7 +35,7 @@ items = [
 [[section]]
 title = "Loading and the player's side"
 items = [
-  "Less stutter after a race starts: texture deswizzle and format scans already run on workers; the many small uploads are left.",
+  "Less stutter after a race starts: texture deswizzle and format scans already run on workers; the many small uploads are left. The frames over 50 ms come at the same points of a course in every run: textures first needed all at once, and at a race's start the game comparing the course's paths on one thread.",
   "A Linux package for non-rolling distributions and the launcher tested on more Windows machines.",
   "Audio: a known SDK bug in splitters and cuts in the movies' audio (voice 0 being reset is fixed).",
 ]

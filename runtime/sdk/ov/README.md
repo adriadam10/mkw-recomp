@@ -7,6 +7,7 @@ Replacements of `nn::*` functions by name: system, input, audio, video, graphics
 | `ov_system.c` | Accounts, applets, time, system fonts, etc. |
 | `ov_input.c`, `ov_media.c`, `ov_gfx.c`, `ov_zstd.c` | Input, Opus, the SDK's graphics (`nv::InitializeGraphics(0, 0)` is valid on Switch 2; `nv::InitCheck`), native zstd (its outputs go to `core/hacks/classic.c`, which patches the cups' archive) |
 | `ov_codec.c` | MKW's video: the `nn::codec` video API (VP9 with libvpx, decoded in `Submit`) and the `nn::syncpt` events as the game's `SystemEvent` |
+| `ov_math.c` | The C library's `powf`, computed on the host with the SDK's own algorithm and bits; its special cases still run the SDK's code |
 | `ov.h` | Header shared by the replacements and their test (`ov_probe.c`) |
 | `ov_touch.c` | MKW's own: the touch screen, read from `input/input_touch.c` (no touches while a menu or text entry is open) |
 | `ov_oe2.c` | MKW's own: the `nn::oe` that totk-pc-recomp does not replace (version 1.0.0, graphics scale, notifications) |

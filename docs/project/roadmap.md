@@ -29,7 +29,7 @@ what already shipped is in the [CHANGELOG](../../CHANGELOG.md).
 
 ## 5. Loading and the player's side
 
-- Less stutter after a race starts: texture deswizzle and format scans already run on workers; the many small uploads are left.
+- Less stutter after a race starts: texture deswizzle and format scans already run on workers; the many small uploads are left. The frames over 50 ms come at the same points of a course in every run: textures first needed all at once, and at a race's start the game comparing the course's paths on one thread.
 - A Linux package for non-rolling distributions and the launcher tested on more Windows machines.
 - Audio: a known SDK bug in splitters and cuts in the movies' audio (voice 0 being reset is fixed).
 
