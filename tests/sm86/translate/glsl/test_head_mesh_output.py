@@ -61,14 +61,14 @@ def control(verts, prims, threads=32):
 
 # The mesh shader's main() as C++: what it emits through the built-ins and the out_attr arrays, for 32 lanes run one
 # after another (its barriers separate the writes of shared memory from its reads: here all are made before).
+# No standard header: the runner's clang is older than its Microsoft C++ library accepts.
 RUN = """
-#include <cstring>
 using uint = unsigned;
 struct vec4 { float v[4]; };
 struct uvec4 { uint v[4]; uvec4(uint a, uint b, uint c, uint d) : v{a, b, c, d} {} };
 struct uvec3 { uint v[3]; uvec3(uint a = 0, uint b = 0, uint c = 0) : v{a, b, c} {} };
-static vec4 uintBitsToFloat(uvec4 u) { vec4 f; memcpy(&f, &u, 16); return f; }
-static uint bits(vec4 f, int k) { uint u; memcpy(&u, &f.v[k], 4); return u; }
+static vec4 uintBitsToFloat(uvec4 u) { vec4 f; __builtin_memcpy(&f, &u, 16); return f; }
+static uint bits(vec4 f, int k) { uint u; __builtin_memcpy(&u, &f.v[k], 4); return u; }
 static uint min(uint a, uint b) { return a < b ? a : b; }
 struct Vertex { vec4 gl_Position; };
 static Vertex gl_MeshVerticesEXT[256];
@@ -140,3 +140,14 @@ def test_mesh_shader_form_is_refused_past_the_vulkan_limits():
     sph = [0] * 20
     sph[13] = 0xF00F000
     assert mesh_output(["#version 460"], tuple(sph), control(256, 192), bytes(gsph)) is None
+
+
+@pytest.mark.parametrize(("components", "fits"), [(20, True), (24, False), (28, False)])
+def test_mesh_shader_form_keeps_to_the_shared_memory_limit(components, fits):
+    """256 vertices keep 1 KiB of shared memory per component, and 64 primitives 772 bytes more: 28 components are over
+    the 28672 bytes Vulkan guarantees alone, 24 with the 4096 of the task's payload, which count too."""
+    vm = ((1 << components) - 1) << 12
+    sph = [0] * 20
+    sph[13], sph[14] = vm & 0xFFFFFFFF, vm >> 32
+    out = mesh_output(["#version 460"], tuple(sph), control(256, 64), bytes(128))
+    assert (out is not None) == fits

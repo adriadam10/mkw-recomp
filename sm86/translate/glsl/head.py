@@ -340,6 +340,7 @@ def mesh_layout(sph: tuple[int, ...], ctl: bytes, gsph: bytes) -> MeshOutput:
 # What every device with VK_EXT_mesh_shader can output: the least the specification lets its limits be
 MESH_MAX_VERTICES = 256
 MESH_MAX_BYTES = 32768
+MESH_MAX_SHARED = 28672  # maxMeshPayloadAndSharedMemorySize: mv, mib and mprims with the task's payload
 
 
 def mesh_output(head: list[str], sph: tuple[int, ...], ctl: bytes, gsph: bytes) -> tuple[list[str], str] | None:
@@ -349,7 +350,9 @@ def mesh_output(head: list[str], sph: tuple[int, ...], ctl: bytes, gsph: bytes) 
     shader's limits: two of DecalTrail's programs, 192 primitives with values of their own, keep MESH_MAIN."""
     m = mesh_layout(sph, ctl, gsph)
     generics = len(m.values) // 4 - 1
-    if m.outverts > MESH_MAX_VERTICES or m.outverts * len(m.values) * 4 + m.prims * 12 > MESH_MAX_BYTES:
+    output = m.outverts * len(m.values) * 4 + m.prims * 12
+    shared = (m.words + 3 * m.prims + 1 + ThreadOps.TASK_WORDS) * 4
+    if m.outverts > MESH_MAX_VERTICES or output > MESH_MAX_BYTES or shared > MESH_MAX_SHARED:
         return None
     rows = [", ".join(m.values[k : k + 4]) for k in range(0, len(m.values), 4)]
     store = "\n".join(
