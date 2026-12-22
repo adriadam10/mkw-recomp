@@ -113,6 +113,7 @@ static int race_scene_course(void) { return race_scene_on(); }
 int main(int argc, char **argv) {
     if (argc != 8 && argc != 9) return 2;
     aspect_scale = strtof(argv[1], 0); aspect_out = aspect_scale * (16.0f / 9);
+    ui_projection_early = getenv("FITTED") != 0;
     snprintf((char *)pane + 0xb0, 24, "%s", argv[2]);
     snprintf((char *)parent + 0xb0, 24, "%s", argv[3]);
     int above = atoi(argv[4]);
@@ -232,6 +233,18 @@ def test_prompts_keep_their_corner_and_their_16x9_shape_on_taller_outputs(masks,
     *_, gx, px, tx, gy, ty = run(masks, scale, name, parent, 0, x, split=0, y=y)
     assert (gx, tx) == (1, pytest.approx(x))
     assert gy / scale == pytest.approx(1) and ty / scale == pytest.approx(y - 540 * (1 / scale - 1))
+
+
+# 1.8.0 and 1.9.0 (set uiproj): the projection is already fitted when the prompts are placed; fitting their matrix too
+# narrowed them twice (#718: the main menu's "Free Roam" at 0.76 of its width at 21:9)
+@pytest.mark.parametrize("scale", [21 / 9 / (16 / 9), 3840 / 1080 / (16 / 9), 2448 / 1848 / (16 / 9)])
+@pytest.mark.parametrize("name,parent,side,x,y", PROMPTS)
+def test_prompts_are_only_moved_under_a_fitted_projection(masks, monkeypatch, scale, name, parent, side, x, y):
+    monkeypatch.setenv("FITTED", "1")
+    *_, gx, px, tx, gy, ty = run(masks, scale, name, parent, 0, x, split=0, y=y)
+    assert (gx, gy) == (1, 1)
+    assert tx == pytest.approx(x + side * 960 * max(scale - 1, 0))
+    assert ty == pytest.approx(y - 540 * max(1 / scale - 1, 0))
 
 
 @pytest.mark.parametrize(

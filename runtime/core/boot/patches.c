@@ -676,6 +676,9 @@ static void ui_mask_place(int side, float *g, float w, float scale) {
 // panes of 1.8.0's layouts with those names and parents), are placed at (x + dx) / s with their x row divided by s,
 // which is where and as wide as the fitted projection shows them moved by dx = 960 (s - 1) to their side: the same
 // corner, the 16:9 shape. On a taller output the same on y. Their children follow through the matrix.
+// Where the DrawInfo writers are hooked (fitted: set uiproj, 1.8.0 and 1.9.0) the prompts get the fitted projection
+// like the rest, so they are only moved: divided by s as well they were narrowed twice, 0.76 of their width at 21:9
+// and short of the corner (the main menu's "Free Roam", the pause's "Photo Mode"; #718).
 static int ui_prompt(uint64_t pane, int *ax) {
     uint64_t parent = pane_parent(pane);
     if (!parent) return 0;
@@ -685,8 +688,11 @@ static int ui_prompt(uint64_t pane, int *ax) {
     return 0;
 }
 
-static void ui_prompt_place(float *g, int ax, float scale) {
-    if (scale > 1) {
+static void ui_prompt_place(float *g, int ax, float scale, int fitted) {
+    if (fitted) {
+        if (scale > 1) g[3] += (float)ax * 960.0f * (scale - 1);
+        else g[7] -= 540.0f * (1 / scale - 1);
+    } else if (scale > 1) {
         g[0] /= scale, g[1] /= scale, g[2] /= scale;
         g[3] = (g[3] + (float)ax * 960.0f * (scale - 1)) / scale;
     } else {   // both groups are at the bottom: dy = -540 (1 / s - 1)
@@ -1221,7 +1227,7 @@ static void host_pane_matrix(Cpu *c) {
         return;   // race HUD and prompts keep their per-player place
     }
     if (ui_prompt(pane, &ax)) {
-        ui_prompt_place(g, ax, aspect_scale);
+        ui_prompt_place(g, ax, aspect_scale, ui_projection_early);
     } else if (hud_edges()) {
         hud_dock(pane, g, layout, depth);
     }
