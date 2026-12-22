@@ -4,7 +4,11 @@
 // getenv for a setting: the environment variable when set, else the mkw.ini key (the name without "MKW_", any
 // case), else the device profile's default (cfg.c: the Steam Deck), else NULL. Same string semantics as getenv; the pointer stays valid for the process (a value cfg_set replaces
 // is kept). A name without the MKW_ prefix goes to getenv unchanged. Safe from any thread once cfg_init has returned.
+// Where a name is found is kept, so a call every frame costs a hash and a compare; the environment is read again only
+// after cfg_env_changed.
 const char *cfg_get(const char *name);
+// plat_setenv calls it: nothing else may change an MKW_ variable or Steam's while the game runs.
+void cfg_env_changed(void);
 
 // Reads mkw.ini once, before settings are read. The external game library needs the installation path before
 // mem_init can claim its address space. Logs the file, its key count, unknown keys and environment overrides.

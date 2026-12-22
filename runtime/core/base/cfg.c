@@ -27,6 +27,7 @@ typedef struct { char *key, *value; int dirty, removed; } CfgEntry;   // key upp
 static CfgEntry entries[CFG_MAX_KEYS];
 static int n_entries;
 static unsigned version;
+static unsigned names_gen;                      // bumped when a name may be found elsewhere: names_changed
 static PlatMutex set_lock = PLAT_MUTEX_INIT;   // cfg_set, cfg_reset, cfg_save
 static int save_ok = 1;                         // the last cfg_save_to wrote (or had nothing to write)
 
@@ -791,9 +792,14 @@ static int is_known(const char *key) {
     return 0;
 }
 
+// The environment or the list of keys changed (a new value of a key in the list needs no call): found_get looks again.
+static void names_changed(void) { __atomic_add_fetch(&names_gen, 1, __ATOMIC_RELEASE); }
+void cfg_env_changed(void) { names_changed(); }
+
 static void clear(void) {
     for (int i = 0; i < n_entries; i++) free(entries[i].key), free(entries[i].value);
     n_entries = 0;
+    names_changed();
 }
 
 static char *trim(char *s) {
@@ -833,6 +839,7 @@ static void add(char *key, char *value, int line) {
         }
     if (n_entries == CFG_MAX_KEYS) return;
     entries[n_entries++] = (CfgEntry){strdup(key), strdup(value), 0, 0};
+    names_changed();
 }
 
 static void load_entry(char *key, char *value, int line, void *ctx) {
@@ -904,6 +911,7 @@ int cfg_reload_key(const char *name) {
     if (i == n) {
         entries[n] = (CfgEntry){strdup(r.key), r.value, 0, 0};
         __atomic_store_n(&n_entries, n + 1, __ATOMIC_RELEASE);
+        names_changed();
         __atomic_add_fetch(&version, 1, __ATOMIC_RELEASE);
     } else {
         if (!entries[i].value || strcmp(entries[i].value, r.value)) {
@@ -951,31 +959,79 @@ static int on_steam_deck(void) {
            (!strcmp(product, "Jupiter") || !strcmp(product, "Galileo"));
 }
 
-static const char *raw_get(const char *name);
+// Started from Steam's Big Picture or Gaming Mode (cfg.h): fullscreen, as a console shows its game; Big Picture stayed
+// visible around a window before.
+static const struct { const char *key, *value; } CONSOLE[] = {{"FULLSCREEN", "1"}};
+
+// ---- where a name's value is, kept from its first lookup. Every cfg_get searched the environment, three more times for
+// an unset name (Steam's variables), then mkw.ini's keys, and cfg_value the table's rows too: 3,000 lookups a second in
+// a race, 1.1 % of the game's active CPU (24 karts, Ryzen 9 9950X3D, 21/12/2026).
+// A Found never changes once in the table, so readers take no lock: after names_changed its slot gets a new one, and the
+// old one stays for its readers (a few dozen changes a run, at start). The value of a key is read from entries each time.
+typedef struct {
+    const char *name;
+    const char *env;             // the environment's value, copied; NULL: not set there
+    const char *deck, *console;  // the device profile's default; Big Picture's, when started from it
+    const CfgMeta *meta;         // cfg_meta(name)
+    int entry;                   // index in entries, -1: no such key
+    unsigned gen;                // names_gen it was looked up at
+} Found;
+#define FOUND_N 2048   // a power of two, over three times the table's rows
+static Found *found[FOUND_N];
+
+static Found look_up(const char *name, unsigned gen) {
+    const char *key = name + PREFIX_LEN;
+    Found f = {.name = name, .env = getenv(name), .meta = cfg_meta(name), .entry = -1, .gen = gen};
+    int n = __atomic_load_n(&n_entries, __ATOMIC_ACQUIRE);
+    for (int i = 0; i < n && f.entry < 0; i++)
+        if (!strcasecmp(entries[i].key, key)) f.entry = i;
+    for (size_t i = 0; i < sizeof DECK / sizeof *DECK; i++)
+        if (!strcasecmp(DECK[i].key, key)) f.deck = DECK[i].value;
+    for (size_t i = 0; i < sizeof CONSOLE / sizeof *CONSOLE; i++)
+        if (!strcasecmp(CONSOLE[i].key, key) && cfg_steam_console()) f.console = CONSOLE[i].value;
+    return f;
+}
+
+// The Found of a name with the prefix; *tmp when it could not be kept (no memory, a full table, another thread first).
+static const Found *found_get(const char *name, Found *tmp) {
+    unsigned gen = __atomic_load_n(&names_gen, __ATOMIC_ACQUIRE);   // before looking: a change meanwhile makes it stale
+    unsigned h = 2166136261u;
+    for (const char *p = name + PREFIX_LEN; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+    for (unsigned i = 0; i < FOUND_N; i++) {
+        Found **slot = &found[(h + i) % FOUND_N], *old = __atomic_load_n(slot, __ATOMIC_ACQUIRE);
+        if (old && strcmp(old->name, name)) continue;
+        if (old && old->gen == gen) return old;
+        *tmp = look_up(name, gen);
+        Found *f = malloc(sizeof *f);
+        char *own = old ? NULL : strdup(name), *env = tmp->env ? strdup(tmp->env) : NULL;
+        if (f && (old || own) && (env || !tmp->env)) {
+            *f = *tmp;
+            f->name = old ? old->name : own, f->env = env;
+            if (__atomic_compare_exchange_n(slot, &old, f, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) return f;
+        }
+        free(f), free(own), free(env);
+        return tmp;
+    }
+    *tmp = look_up(name, gen);
+    return tmp;
+}
+
+// The environment's or mkw.ini's value, else NULL.
+static const char *found_set(const Found *f) {
+    return f->env ? f->env : f->entry >= 0 ? __atomic_load_n(&entries[f->entry].value, __ATOMIC_ACQUIRE) : NULL;
+}
 
 static int profile_of(void) {
     int p = __atomic_load_n(&profile, __ATOMIC_ACQUIRE);
     if (p >= 0) return p;
-    const char *set = raw_get(PREFIX "DEVICE_PROFILE");
+    Found tmp;
+    const char *set = found_set(found_get(PREFIX "DEVICE_PROFILE", &tmp));
     if (set && !strcmp(set, "deck")) p = 1;
     else if (set && *set && strcmp(set, "auto")) p = 0;
     else p = on_steam_deck();
     __atomic_store_n(&profile, p, __ATOMIC_RELEASE);
     return p;
 }
-
-static const char *raw_get(const char *name) {
-    const char *e = getenv(name);
-    if (e || strncmp(name, PREFIX, PREFIX_LEN)) return e;
-    int n = __atomic_load_n(&n_entries, __ATOMIC_ACQUIRE);
-    for (int i = 0; i < n; i++)
-        if (!strcasecmp(entries[i].key, name + PREFIX_LEN)) return __atomic_load_n(&entries[i].value, __ATOMIC_ACQUIRE);
-    return NULL;
-}
-
-// Started from Steam's Big Picture or Gaming Mode (cfg.h): fullscreen, as a console shows its game; Big Picture stayed
-// visible around a window before.
-static const struct { const char *key, *value; } CONSOLE[] = {{"FULLSCREEN", "1"}};
 
 int cfg_steam_started(void) {
     const char *id = getenv("SteamGameId"), *app = getenv("SteamAppId");
@@ -1015,22 +1071,25 @@ const char *cfg_video_failed(const char *err, char *out, int size) {
     return out;
 }
 
+// found_set, else the profile's default. profile_of only then: cfg_init reads the installation's folder, a set value,
+// before that folder's mkw.ini, which may set DEVICE_PROFILE.
+static const char *found_value(const Found *f) {
+    const char *v = found_set(f);
+    return v ? v : profile_of() ? f->deck : f->console;
+}
+
 const char *cfg_get(const char *name) {
-    const char *v = raw_get(name);
-    if (v || strncmp(name, PREFIX, PREFIX_LEN)) return v;
-    if (profile_of()) {
-        for (size_t i = 0; i < sizeof DECK / sizeof *DECK; i++)
-            if (!strcasecmp(DECK[i].key, name + PREFIX_LEN)) return DECK[i].value;
-    } else if (cfg_steam_console()) {
-        for (size_t i = 0; i < sizeof CONSOLE / sizeof *CONSOLE; i++)
-            if (!strcasecmp(CONSOLE[i].key, name + PREFIX_LEN)) return CONSOLE[i].value;
-    }
-    return NULL;
+    if (strncmp(name, PREFIX, PREFIX_LEN)) return getenv(name);
+    Found tmp;
+    return found_value(found_get(name, &tmp));
 }
 
 unsigned cfg_version(void) { return __atomic_load_n(&version, __ATOMIC_ACQUIRE); }
 
-int cfg_from_env(const char *name) { return getenv(name) != NULL; }
+int cfg_from_env(const char *name) {
+    Found tmp;
+    return (strncmp(name, PREFIX, PREFIX_LEN) ? getenv(name) : found_get(name, &tmp)->env) != NULL;
+}
 
 void cfg_set(const char *name, const char *value) {
     if (strncmp(name, PREFIX, PREFIX_LEN) || !value) return;
@@ -1049,6 +1108,7 @@ void cfg_set(const char *name, const char *value) {
     } else if (n < CFG_MAX_KEYS) {
         entries[n] = (CfgEntry){strdup(key), strdup(value), 1, 0};
         __atomic_store_n(&n_entries, n + 1, __ATOMIC_RELEASE);
+        names_changed();
     }
     __atomic_add_fetch(&version, 1, __ATOMIC_RELEASE);
     plat_mutex_unlock(&set_lock);
@@ -1069,6 +1129,7 @@ int cfg_reset(const char *const *keys, int n) {
             if (i == CFG_MAX_KEYS) continue;
             entries[i] = (CfgEntry){strdup(name), NULL, 0, 1};
             __atomic_store_n(&n_entries, i + 1, __ATOMIC_RELEASE);
+            names_changed();
         } else if (entries[i].value) {
             __atomic_store_n(&entries[i].value, NULL, __ATOMIC_RELEASE);   // the old string stays for readers
             entries[i].dirty = 0;
@@ -1115,9 +1176,11 @@ const CfgMeta *cfg_meta_at(int i) {
 }
 
 const char *cfg_value(const char *name) {
-    const char *e = cfg_get(name);
+    Found tmp;
+    const Found *f = strncmp(name, PREFIX, PREFIX_LEN) ? NULL : found_get(name, &tmp);
+    const char *e = f ? found_value(f) : getenv(name);
     if (e && *e) return e;
-    const CfgMeta *m = cfg_meta(name);
+    const CfgMeta *m = f ? f->meta : cfg_meta(name);
     if (!m) rt_fatal("cfg: %s has no row in the settings table", name);
     return m->def;
 }
@@ -1467,7 +1530,7 @@ int cfg_select_game_dir(const char *path) {
     if (cfg_save_to(launcher_ini)) return 1;
     // A failed selector write must not leak into the current installation on the next settings save.
     if (i < old_n) entries[i] = old;
-    else n_entries = old_n;
+    else n_entries = old_n, names_changed();
     return 0;
 }
 

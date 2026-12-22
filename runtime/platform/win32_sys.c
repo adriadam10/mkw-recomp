@@ -16,6 +16,7 @@
 #include <wchar.h>
 #include <wctype.h>
 
+#include "cfg.h"
 #include "platform.h"
 
 #include "renhdrum_host.h"
@@ -44,7 +45,11 @@ void plat_exit(int code) {
 
 // _putenv_s, not SetEnvironmentVariableA: the CRT's getenv (cfg.c) reads its own copy of the environment taken at start,
 // which only the CRT's functions update (both copies); an empty value removes the variable.
-int plat_setenv(const char *name, const char *value) { return _putenv_s(name, value ? value : "") == 0; }
+int plat_setenv(const char *name, const char *value) {
+    int ok = _putenv_s(name, value ? value : "") == 0;
+    cfg_env_changed();
+    return ok;
+}
 
 uint32_t plat_process_id(void) { return GetCurrentProcessId(); }
 

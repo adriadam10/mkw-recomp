@@ -36,6 +36,7 @@
 
 #include <SDL3/SDL_clipboard.h>
 
+#include "cfg.h"
 #include "platform.h"
 #include "linux_int.h"
 #include "wheel.h"
@@ -191,7 +192,9 @@ void plat_exit(int code) {
 }
 
 int plat_setenv(const char *name, const char *value) {
-    return (value && *value ? setenv(name, value, 1) : unsetenv(name)) == 0;   // empty removes, as _putenv_s on Windows
+    int ok = (value && *value ? setenv(name, value, 1) : unsetenv(name)) == 0;   // empty removes, as _putenv_s on Windows
+    cfg_env_changed();
+    return ok;
 }
 
 uint32_t plat_process_id(void) { return (uint32_t)getpid(); }
