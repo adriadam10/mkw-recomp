@@ -33,6 +33,7 @@
 #include "vk.h"
 #include "vk_exec.h"
 #include "vk_gpu_sim.h"
+#include "platform/avx512.h"
 #include "platform/platform.h"
 
 #include "vk_exec_internal.h"
@@ -454,7 +455,7 @@ VkRect2D vk_exec_scissor(const VkExec *ex) {
 // ---- the op loop
 
 static void set_rt(VkExec *ex, const p_set_rt *r) {
-    if (!memcmp(&ex->rt, r, sizeof *r)) return;   // the same targets again: the pass goes on
+    if (mem_same(&ex->rt, r, sizeof *r)) return;   // the same targets again: the pass goes on
     if (ex->pend_clr_mask) vk_exec_flush_clears(ex);
     vk_exec_pass_end(ex);
     ex->rt = *r;

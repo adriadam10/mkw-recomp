@@ -325,6 +325,7 @@ static const CfgRow rows[] = {
     K("AUDIO_PREFILL_MS"),
     K("AUDIO_RAW"),
     K("AUDIO_SKEW"),
+    K("AVX512"),
     K("BACKGROUND_WINDOW"),
     K("BATTERY_TEST"),
     K("BINDLESS"),

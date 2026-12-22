@@ -19,4 +19,5 @@
 | `win32_wer.c` | Windows: the newest crash record Windows Error Reporting kept of `mkw.exe` (Application log, event 1000), copied into the next start's log: a fast fail (0xC0000409) runs no handler of ours |
 | `win32_census.c` | Windows: the C heaps' totals and the census of committed private memory by allocation and heap block size (`MKW_PRIV_LOG`) |
 | `common.c`, `fp_x86.h` | Common parts, including absolute high-resolution pacing deadlines, and x86 floating point control |
+| `avx512.h`, `avx512.c` | AVX-512 versions of a few loops over data (equal blocks in the draw path, block-linear texture rows, the masks of the GPU's write-back), picked at start on a CPU with AVX-512 VBMI2 (Ice Lake, Zen 4 and newer); every other CPU keeps the AVX2 build's loops, with the same results. `MKW_AVX512=0` turns them off, `ab` alternates (`MKW_AB`); the log's `cpu: AVX-512 loops` line says which run. The lifted game code gained nothing from x86-64-v4 (the header's measurements) |
 | `mkw.rc`, `mkw.manifest` | `mkw.exe`'s manifest (UTF-8 code page, from totk-pc-recomp); `build.py --target windows` |

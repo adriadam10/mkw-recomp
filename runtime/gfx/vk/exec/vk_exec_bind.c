@@ -19,6 +19,7 @@
 #include "vk_exec.h"
 #include "vk_temporal.h"
 #include "vk_reuse.h"
+#include "platform/avx512.h"
 #include "platform/platform.h"
 
 #define MAX_BINDINGS 128
@@ -192,7 +193,7 @@ static VkDescriptorBufferInfo c0_info(VkExec *ex, int st) {
     // Fast path for VS/FS (k = 0, 1): avoid zeroing and comparing the ~2 KiB compute-only fields (ubo/tex/img/pc).
     const uint8_t *table = NULL;
     if (st == NVN_STAGE_VS || st == NVN_STAGE_FS) {
-        if (B.c0_valid[k] && B.c0_in[k].binst == c0_binst && !memcmp(B.c0_in[k].ssbo, ex->ssbo[st], sizeof ex->ssbo[st]))
+        if (B.c0_valid[k] && B.c0_in[k].binst == c0_binst && mem_same(B.c0_in[k].ssbo, ex->ssbo[st], sizeof ex->ssbo[st]))
             return (VkDescriptorBufferInfo){B.c0_buf[k], B.c0_off[k], VK_C0_BYTES};
         memcpy(B.c0_in[k].ssbo, ex->ssbo[st], sizeof ex->ssbo[st]);
         B.c0_in[k].binst = c0_binst;
@@ -210,7 +211,7 @@ static VkDescriptorBufferInfo c0_info(VkExec *ex, int st) {
         } else {
             in.binst = c0_binst;
         }
-        if (B.c0_valid[k] && !memcmp(&in, &B.c0_in[k], sizeof in))
+        if (B.c0_valid[k] && mem_same(&in, &B.c0_in[k], sizeof in))
             return (VkDescriptorBufferInfo){B.c0_buf[k], B.c0_off[k], VK_C0_BYTES};
         B.c0_in[k] = in;
     }
@@ -221,7 +222,7 @@ static VkDescriptorBufferInfo c0_info(VkExec *ex, int st) {
         if (n > NVN_C24_BYTES) n = NVN_C24_BYTES;
         if (0x10 + n <= VK_C0_BYTES) memcpy(tmp + 0x10, B.c0_in[k].pc, n);
     }
-    if (!B.c0_valid[k] || memcmp(tmp, B.c0[k], VK_C0_BYTES)) {
+    if (!B.c0_valid[k] || !mem_same(tmp, B.c0[k], VK_C0_BYTES)) {
         memcpy(scratch(ex, VK_C0_BYTES, &B.c0_buf[k], &B.c0_off[k]), tmp, VK_C0_BYTES);
         memcpy(B.c0[k], tmp, VK_C0_BYTES);
         B.c0_valid[k] = 1;
@@ -240,7 +241,7 @@ static int c24_on(void) {   // MKW_PUSH_CONST=0: c24 reads zeros, as before the 
 static VkDescriptorBufferInfo c24_info(VkExec *ex, int st) {
     int k = st == NVN_STAGE_VS ? 0 : st == NVN_STAGE_FS ? 1 : 2;
     const uint8_t *src = ex->c24[st == NVN_STAGE_CS];
-    if (!B.c24_valid[k] || memcmp(src, B.c24[k], NVN_C24_BYTES)) {
+    if (!B.c24_valid[k] || !mem_same(src, B.c24[k], NVN_C24_BYTES)) {
         memcpy(scratch(ex, NVN_C24_BYTES, &B.c24_buf[k], &B.c24_off[k]), src, NVN_C24_BYTES);
         memcpy(B.c24[k], src, NVN_C24_BYTES);
         B.c24_valid[k] = 1;
@@ -1158,7 +1159,7 @@ void bind_resources(VkExec *ex, const VkPipeInfo *info) {
         }
         if (s ? info->push1 : info->push) {
             uint32_t n = gfx && push_skip_on() ? dbytes : 0;
-            if (n && B.ds_pushed[s] && DS.pn[s] == n && !memcmp(DS.psig[s], ds, n)) {
+            if (n && B.ds_pushed[s] && DS.pn[s] == n && mem_same(DS.psig[s], ds, n)) {
                 if (vk_guard_on()) vk_guard_set_hit(ex->cb, info->bind_point, s, VK_NULL_HANDLE);
                 BS.push_skip++;
                 continue;
@@ -1179,7 +1180,7 @@ void bind_resources(VkExec *ex, const VkPipeInfo *info) {
         } else {
             VkDescriptorSetLayout sl = s ? info->set_layout1 : info->set_layout;
             VkDescriptorSet set = B.ds_last[s];
-            if (!set || B.ds_last_layout[s] != sl || DS.n[s] != dbytes || memcmp(DS.sig[s], ds, dbytes)) {
+            if (!set || B.ds_last_layout[s] != sl || DS.n[s] != dbytes || !mem_same(DS.sig[s], ds, dbytes)) {
                 DsCacheEnt *ce = NULL;
                 uint64_t h = 0;
                 int hit = 0;
@@ -1191,7 +1192,7 @@ void bind_resources(VkExec *ex, const VkPipeInfo *info) {
                     h = ds_hash(sl, ds, dbytes);
                     ce = &DS.cache[(h >> 16) & (DS_CACHE_N - 1)];
                     if (ce->gen == B.ds_cb_gen && ce->hash == h && ce->sl == sl && ce->n == dbytes &&
-                        !memcmp(ce->sig, ds, dbytes)) {
+                        mem_same(ce->sig, ds, dbytes)) {
                         set = ce->set;
                         hit = 1;
                     }

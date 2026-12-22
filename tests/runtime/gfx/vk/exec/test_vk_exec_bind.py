@@ -76,6 +76,7 @@ static int rt_knob(const char *name, const char *def) { (void)name, (void)def; r
 static int rt_ab(void) { return 0; }
 #define RT_KNOB_ON(mode) ((mode) == 2 ? rt_ab() : (mode) == 3 ? !rt_ab() : (mode))
 
+#define mem_same(a, b, n) (!memcmp(a, b, n))   // runtime/platform/avx512.h
 #include "banks.inc"
 
 static VkExec ex;

@@ -46,6 +46,7 @@
 #include "hacks.h"
 #include "host.h"
 #include "players.h"
+#include "platform/avx512.h"
 #include "platform/platform.h"
 #include "plugin/ui_ext.h"
 #include "sha256.h"
@@ -1064,6 +1065,7 @@ int main(int argc, char **argv) {
     setvbuf(stderr, NULL, _IONBF, 0);
     plat_crash_hook(crash_handler);
     parse_trace();
+    avx512_init();
     prof_start();
     // Timed guest waits (kernel.c block_inner) sleep in whole milliseconds; at the default 15.6 ms tick a 1 ms wait
     // costs a full tick. MKW_TIMER_1MS=0 keeps the default for comparison.

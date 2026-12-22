@@ -4,6 +4,7 @@
 #include <immintrin.h>
 #endif
 
+#include "platform/avx512.h"
 #include "vk_mem_internal.h"
 
 // ---------------------------------------------------------------- shadow merge by bytes (MKW_SHADOW_MERGE)
@@ -230,8 +231,11 @@ static inline void run_add(RunOut *o, uint64_t a, uint64_t b) {
 // ms a frame, the 4-64 KiB ones 88-90 -> 38-45 ms per 60 frames; the fence's waiters released 1.02 ms sooner after the
 // GPU, the frame -0.52 ms (there at the 60 fps cap: B's median 16.8-16.9 ms). Left: 1-4 MiB ranges the GPU did not
 // change, ~30 ms per 60 frames of memcmp at memory speed.
-static void merge_back_runs(uint64_t addr, uint64_t size, const uint8_t *s, const uint8_t *base, LazyBase *lazy, int cw,
-                            MergeStat *st) {
+// ne64: ne_mask of a whole 64-byte block; a constant in each of the two builds below, so inlined.
+typedef uint64_t (*NeMask64)(const uint8_t *, const uint8_t *);
+static inline __attribute__((always_inline)) void merge_runs(uint64_t addr, uint64_t size, const uint8_t *s,
+                                                             const uint8_t *base, LazyBase *lazy, int cw, MergeStat *st,
+                                                             NeMask64 ne64) {
     RunOut o = {.addr = addr, .thawed = addr, .s = s};
     uint64_t lo = ~0ull, hi = 0, gpu = 0;
     uint8_t g[4096];   // guest memory over [gx, pend), with cw
@@ -245,17 +249,17 @@ static void merge_back_runs(uint64_t addr, uint64_t size, const uint8_t *s, cons
             if (!r) { i = pend; continue; }
             if (r == 2) b = (const uint8_t *)((uintptr_t)tmp - i);
         }
-        if (!memcmp(s + i, b + i, pend - i)) { i = pend; continue; }
+        if (mem_same(s + i, b + i, pend - i)) { i = pend; continue; }
         uint64_t gx = pend;   // guest memory read from gx (none yet)
         for (uint64_t x = i; x < pend; x += 64) {
             uint64_t n = pend - x < 64 ? pend - x : 64;
-            uint64_t m = ne_mask(s + x, b + x, n);
+            uint64_t m = n == 64 ? ne64(s + x, b + x) : ne_mask(s + x, b + x, n);
             if (!m) continue;
             if (x + (uint64_t)__builtin_ctzll(m) < lo) lo = x + (uint64_t)__builtin_ctzll(m);
             hi = x + 64 - (uint64_t)__builtin_clzll(m), gpu += (uint64_t)__builtin_popcountll(m);
             if (cw) {
                 if (gx == pend) gx = x, mem_copy_out(g, addr + x, pend - x);
-                m &= ~ne_mask(g + (x - gx), b + x, n);   // the CPU's bytes stay
+                m &= ~(n == 64 ? ne64(g + (x - gx), b + x) : ne_mask(g + (x - gx), b + x, n));   // the CPU's bytes stay
             }
             while (m) {
                 unsigned a = (unsigned)__builtin_ctzll(m);
@@ -269,6 +273,19 @@ static void merge_back_runs(uint64_t addr, uint64_t size, const uint8_t *s, cons
     }
     run_flush(&o);
     *st = (MergeStat){lo, hi, gpu, o.copied};
+}
+
+static inline uint64_t ne_mask64(const uint8_t *a, const uint8_t *b) { return ne_mask(a, b, 64); }
+
+AVX512_FN static void merge_runs_avx512(uint64_t addr, uint64_t size, const uint8_t *s, const uint8_t *base, LazyBase *lazy,
+                                        int cw, MergeStat *st) {
+    merge_runs(addr, size, s, base, lazy, cw, st, avx512_ne64);
+}
+
+static void merge_back_runs(uint64_t addr, uint64_t size, const uint8_t *s, const uint8_t *base, LazyBase *lazy, int cw,
+                            MergeStat *st) {
+    if (rt_avx512) merge_runs_avx512(addr, size, s, base, lazy, cw, st);
+    else merge_runs(addr, size, s, base, lazy, cw, st, ne_mask64);
 }
 
 // MKW_WB_PAR (vk_wb_par.c): a large range in slices cut at multiples of SLICE of the guest address, each

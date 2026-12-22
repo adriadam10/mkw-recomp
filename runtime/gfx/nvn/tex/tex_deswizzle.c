@@ -12,6 +12,7 @@
 //   in x -> y -> z row-major order.
 // Level and layer start offsets and the block height and depth of a level come from nvn_tex.c; this file only does the
 // addressing inside a level and the copy.
+#include "platform/avx512.h"
 #include "tex.h"
 #include <string.h>
 
@@ -53,23 +54,32 @@ int nvn_deswizzle_geom(const nvn_texdesc *d, unsigned level, unsigned layer,
 // nvn_bl_offset per row instead of per 16 bytes: within a row, GOB column k starts k blocks further, and the four
 // 16-byte segments of a GOB row (x % 64 = 0, 16, 32, 48) sit at 0, 64, 256 and 320 of it (gob_off).
 // Linear rows [r0, r1), row r being block row r % rows of slice r / rows.
+// With AVX-512, four rows from a multiple of 4 at a time (avx512_bl4): row y + k is 16 k bytes into row y's segments.
 static void bl_copy_rows(uint8_t *bl, uint8_t *lin, size_t pitch, uint32_t row_bytes, uint32_t rows, unsigned th,
                          unsigned td, int to_linear, uint32_t r0, uint32_t r1) {
     static const uint32_t seg[4] = {0, 64, 256, 320};
     uint64_t block = 512ull << th << td;
-    for (uint32_t r = r0; r < r1; r++) {
-        uint32_t z = r / rows, y = r % rows;
-        uint8_t *row = lin + (size_t)r * pitch, *g = bl + nvn_bl_offset(0, y, z, row_bytes, rows, th, td);
-        uint32_t x = 0;
-        if (to_linear)
-            for (; x + 64 <= row_bytes; x += 64, g += block)
-                for (int s = 0; s < 4; s++) memcpy(row + x + 16 * s, g + seg[s], 16);
-        else
-            for (; x + 64 <= row_bytes; x += 64, g += block)
-                for (int s = 0; s < 4; s++) memcpy(g + seg[s], row + x + 16 * s, 16);
-        for (int s = 0; x < row_bytes; s++, x += 16) {   // a partial GOB at the row's end
-            uint32_t n = row_bytes - x < 16 ? row_bytes - x : 16;
-            if (to_linear) memcpy(row + x, g + seg[s], n); else memcpy(g + seg[s], row + x, n);
+    for (uint32_t r = r0; r < r1;) {
+        uint32_t z = r / rows, y = r % rows, n4 = 1, x0 = 0;
+        uint8_t *row = lin + (size_t)r * pitch, *g0 = bl + nvn_bl_offset(0, y, z, row_bytes, rows, th, td);
+        if (rt_avx512 && !(y & 3) && row_bytes >= 64 && r1 - r >= 4 && rows - y >= 4 && pitch >= row_bytes) {
+            n4 = 4, x0 = row_bytes & ~63u;
+            avx512_bl4(g0, row, pitch, block, x0 / 64, to_linear);
+            g0 += x0 / 64 * block;
+        }
+        for (uint32_t k = 0; k < n4; k++, r++, row += pitch) {
+            uint8_t *g = g0 + 16 * k;
+            uint32_t x = x0;
+            if (to_linear)
+                for (; x + 64 <= row_bytes; x += 64, g += block)
+                    for (int s = 0; s < 4; s++) memcpy(row + x + 16 * s, g + seg[s], 16);
+            else
+                for (; x + 64 <= row_bytes; x += 64, g += block)
+                    for (int s = 0; s < 4; s++) memcpy(g + seg[s], row + x + 16 * s, 16);
+            for (int s = 0; x < row_bytes; s++, x += 16) {   // a partial GOB at the row's end
+                uint32_t n = row_bytes - x < 16 ? row_bytes - x : 16;
+                if (to_linear) memcpy(row + x, g + seg[s], n); else memcpy(g + seg[s], row + x, n);
+            }
         }
     }
 }
@@ -115,6 +125,21 @@ static int move(const nvn_texdesc *d, unsigned level, unsigned layer, uint8_t *b
 
 uint64_t nvn_texels_box_bl;
 
+// Bytes [x, x + n) of row y of slice z of a level, between its block-linear bytes and q.
+static inline void bl_copy_span(uint8_t *bl, uint8_t *q, uint32_t x, uint32_t n, uint32_t y, uint32_t z, uint32_t row_bytes,
+                                uint32_t rows, unsigned th, unsigned td, int to_linear) {
+    for (uint32_t i = 0; i < n;) {
+        uint32_t xb = x + i, m = 16 - xb % 16;   // contiguous up to the end of its 16-byte segment
+        if (m > n - i) m = n - i;
+        uint8_t *p = bl + nvn_bl_offset(xb, y, z, row_bytes, rows, th, td);
+        if (m == 16) {   // of a size the compiler knows: no call for most segments
+            if (to_linear) memcpy(q + i, p, 16); else memcpy(p, q + i, 16);
+        } else if (to_linear) memcpy(q + i, p, m);
+        else memcpy(p, q + i, m);
+        i += m;
+    }
+}
+
 int nvn_texels_box(const nvn_texdesc *d, unsigned level, unsigned layer, uint32_t x, uint32_t y, uint32_t z, uint32_t wb,
                    uint32_t h, void *storage, void *rows, size_t pitch, int to_linear) {
     uint8_t *st = storage, *ln = rows;
@@ -135,14 +160,20 @@ int nvn_texels_box(const nvn_texdesc *d, unsigned level, unsigned layer, uint32_
     if (nvn_deswizzle_geom(d, level, layer, &row_bytes, &nrows, &slices, &base, &th, &td, &bpb)) return -1;
     if (x + (uint64_t)wb > row_bytes || y + (uint64_t)h > nrows || z >= slices) return -1;
     __atomic_fetch_add(&nvn_texels_box_bl, (uint64_t)wb * h, __ATOMIC_RELAXED);
-    for (uint32_t r = 0; r < h; r++) {
-        uint8_t *q = ln + r * pitch;
-        for (uint32_t i = 0; i < wb;) {
-            uint32_t xb = x + i, n = 16 - xb % 16;   // contiguous up to the end of its 16-byte segment
-            if (n > wb - i) n = wb - i;
-            uint8_t *p = st + base + nvn_bl_offset(xb, y + r, z, row_bytes, nrows, th, td);
-            if (to_linear) memcpy(q + i, p, n); else memcpy(p, q + i, n);
-            i += n;
+    st += base;
+    for (uint32_t r = 0; r < h;) {
+        uint32_t n = 1, a = wb, m = 0;   // bytes [a, a + m) of n rows: whole GOB columns, four rows at once (avx512_bl4)
+        if (rt_avx512 && !((y + r) & 3) && h - r >= 4 && pitch >= wb) {
+            uint32_t lead = (64 - x % 64) % 64;
+            if (lead + 64 <= wb) {
+                n = 4, a = lead, m = (wb - lead) & ~63u;
+                avx512_bl4(st + nvn_bl_offset(x + a, y + r, z, row_bytes, nrows, th, td), ln + r * pitch + a, pitch,
+                           512ull << th << td, m / 64, to_linear);
+            }
+        }
+        for (; n; n--, r++) {
+            bl_copy_span(st, ln + r * pitch, x, a, y + r, z, row_bytes, nrows, th, td, to_linear);
+            bl_copy_span(st, ln + r * pitch + a + m, x + a + m, wb - a - m, y + r, z, row_bytes, nrows, th, td, to_linear);
         }
     }
     return 0;

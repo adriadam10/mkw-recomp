@@ -54,6 +54,7 @@
 #include "gfx.h"
 #include "host.h"
 #include "nvn_hmap.h"
+#include "platform/avx512.h"
 #include "platform/platform.h"
 #include "tex.h"
 
@@ -557,7 +558,7 @@ const void *depth_clip_next(const VkPipelineViewportDepthClipControlCreateInfoEX
 
 Pipe *pipe_find(const void *key, size_t size, uint64_t h) {
     for (Pipe *p = pipes[h % PIPE_BUCKETS]; p; p = p->next)
-        if (p->hash == h && p->key_size == size && !memcmp(p->key, key, size)) return p;
+        if (p->hash == h && p->key_size == size && mem_same(p->key, key, size)) return p;
     return NULL;
 }
 
@@ -1171,12 +1172,12 @@ void vk_pipeline_set_dynamic(VkCommandBuffer cb, const VkPipeState *s, const VkP
     // vertex_input reads the vertex shader's inputs, vattr and vstream: equal ones give the same description; other
     // ones may too (another shader with the same inputs), compared on the descriptions themselves
     if (P.dyn_vi && s->vs &&
-        CHANGED(last->vs != s->vs || memcmp(s->vattr, last->vattr, sizeof s->vattr) ||
-                memcmp(s->vstream, last->vstream, sizeof s->vstream))) {
+        CHANGED(last->vs != s->vs || !mem_same(s->vattr, last->vattr, sizeof s->vattr) ||
+                !mem_same(s->vstream, last->vstream, sizeof s->vstream))) {
         VtxInput v, lv;
         vertex_input(s, &v);   // it clears *v first
         int same = 0;
-        if (last && last->vs) vertex_input(last, &lv), same = !memcmp(&v, &lv, sizeof v);
+        if (last && last->vs) vertex_input(last, &lv), same = mem_same(&v, &lv, sizeof v);
         if (!same) rec_vertex_input(P.set_vi, cb, v.n_bind, v.b, v.n_attr, v.a);
     }
     if (P.dyn_clamp && CHANGED((s->depth_clamp != 0) != (last->depth_clamp != 0)))
@@ -1194,7 +1195,7 @@ void vk_pipeline_set_dynamic(VkCommandBuffer cb, const VkPipeState *s, const VkP
         (s->fs == last->fs ||
          (s->fs && last->fs && gfx_shader_outputs(s->fs, NULL) == gfx_shader_outputs(last->fs, NULL))) &&
         s->color.blend_en == last->color.blend_en &&
-        !memcmp(s->blend, last->blend, (size_t)n * sizeof s->blend[0]) &&
+        mem_same(s->blend, last->blend, (size_t)n * sizeof s->blend[0]) &&
         !memcmp(&s->chmask, &last->chmask, sizeof s->chmask) &&
         !memcmp(s->color_fmt, last->color_fmt, (size_t)n * sizeof s->color_fmt[0]))
         return;

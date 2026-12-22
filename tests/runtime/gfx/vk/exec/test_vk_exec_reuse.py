@@ -203,6 +203,7 @@ void rec_win_emit(VkCommandBuffer cb, const RecWin *w, int from, int to) {
     printf("\n");
 }
 
+#define mem_same(a, b, n) (!memcmp(a, b, n))   // runtime/platform/avx512.h
 #include "reuse.inc"
 
 // ---- the replay

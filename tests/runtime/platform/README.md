@@ -6,6 +6,7 @@ Tests of [`runtime/platform/`](../../../runtime/platform/), mirrored from the so
 
 | File | What it checks |
 |---|---|
+| `test_avx512.py` | The AVX-512 loops of runtime/platform/avx512.h and their choice at run time (avx512.c), built from the real sources: |
 | `test_linux_fs.py` | Linux file system calls of runtime/platform/linux_fs.c under the save data and the spill file, cut from the real source and run on a folder of the test: |
 | `test_linux_mem_host_pages.c` | The program `test_linux_mem_host_pages.py` builds |
 | `test_linux_mem_host_pages.py` | Guest pages of 4 KiB on larger host pages (runtime/platform/linux_mem.c, built alone with test_linux_mem_host_pages.c): a guest protection on part of a host page never fails and never takes access from a neighbour, a decommitted guest page reads zero when committed again, and the write watch loses no written page. |

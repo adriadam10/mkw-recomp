@@ -31,6 +31,7 @@
 #include "vk_passhz.h"
 #include "vk_reuse.h"
 #include "vk_seg.h"
+#include "platform/avx512.h"
 #include "platform/platform.h"
 
 #define ONESHOT_WAIT_MS 30000u   // prepare_draw: how long a one-shot draw waits for its pipeline before it is skipped
@@ -537,7 +538,7 @@ static void memo_key(const VkExec *ex, MemoKey *k) {
 }
 
 static int memo_match(const VkExec *ex, const MemoKey *k) {
-    return k->prog == ex->prog && k->serial == ex->prog->serial && !memcmp(&k->pipe, &ex->pipe, sizeof k->pipe);
+    return k->prog == ex->prog && k->serial == ex->prog->serial && mem_same(&k->pipe, &ex->pipe, sizeof k->pipe);
 }
 
 static int shader_memo_on(void) {
@@ -786,7 +787,7 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
     VkPipeline p;
     const char *why = NULL;
     uint64_t w0 = 0;
-    if (pipe_memo_on() && PM.valid && !memcmp(&PM.s, &s, sizeof s)) {
+    if (pipe_memo_on() && PM.valid && mem_same(&PM.s, &s, sizeof s)) {
         info = PM.info, pending = 0;
         p = __atomic_load_n(&info->pipeline, __ATOMIC_ACQUIRE);
     } else {
@@ -851,7 +852,7 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
     bind_pipeline(ex, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
     recent_note(vs, fs);
     vk_crumb_draw(ex->cb, gfx_shader_key(vs), fs ? gfx_shader_key(fs) : NULL, (uint32_t)count);
-    if (!B.st_valid || memcmp(&B.st, &s, sizeof s)) {
+    if (!B.st_valid || !mem_same(&B.st, &s, sizeof s)) {
         // MKW_DYN_DIFF (default 1; "ab": in the B blocks): only the dynamic states whose value changed since they were
         // set in this command buffer, pipeline binds between them or not; 0: all of them after a bind or a change
         static int diff = -1;

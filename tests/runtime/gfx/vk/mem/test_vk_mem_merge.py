@@ -25,6 +25,7 @@ import srccut
 
 ROOT = Path(__file__).resolve().parents[5]
 SOURCE = ROOT / "runtime/gfx/vk/mem/vk_mem_merge.c"
+AVX512 = ROOT / "runtime/platform/avx512.h"
 
 HARNESS = r"""
 #include <stdarg.h>
@@ -72,6 +73,10 @@ static int lazy_page_base(LazyBase *b, uint64_t x, const uint8_t *s, uint64_t n,
     return c;
 }
 
+#include "avx512.h"
+#ifdef __x86_64__
+int rt_avx512;
+#endif
 #include "merge.inc"
 
 static uint64_t rng = 88172645463325252ull;
@@ -148,6 +153,12 @@ static int sliced(uint64_t off, uint64_t size, int sparse) {
 
 int main(int argc, char **argv) {
     const char *w = argv[1];
+#ifdef USE_AVX512
+    __builtin_cpu_init();
+    rt_avx512 = __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw") && __builtin_cpu_supports("avx512dq") &&
+                __builtin_cpu_supports("avx512vl");
+#endif
+    if (!strcmp(w, "avx512")) return printf("%d\n", rt_avx512), 0;
     if (!strcmp(w, "back")) {
         int impl = atoi(argv[2]), cw = atoi(argv[3]), lazy = atoi(argv[4]), bad = 0, n = 0;
         static const uint64_t sizes[] = {1, 63, 64, 65, 4095, 4096, 4097, 9000, 70000};
@@ -187,15 +198,22 @@ int main(int argc, char **argv) {
 """
 
 
-@pytest.fixture(scope="module", params=["plain", "avx2"])
+@pytest.fixture(scope="module", params=["plain", "avx2", "avx512"])
 def exe(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """Built twice: ne_mask's loop, and its AVX2 compare (the x86-64 build is x86-64-v3)."""
-    if request.param == "avx2" and platform.machine().lower() not in ("x86_64", "amd64"):
+    """Built three times: ne_mask's loop, its AVX2 compare (the x86-64 build is x86-64-v3), and that build with the
+    AVX-512 one of runtime/platform/avx512.h, as the runtime picks it on a CPU that has it."""
+    if request.param != "plain" and platform.machine().lower() not in ("x86_64", "amd64"):
         pytest.skip("AVX2 is x86-64's")
     text = SOURCE.read_text(encoding="utf-8")
     cut = text[text.index("static int cpu_wins(") :]
-    flags = ("-std=gnu11", "-O2") + (("-mavx2",) if request.param == "avx2" else ())
-    return srccut.build(tmp_path_factory.mktemp("merge"), HARNESS, {"merge.inc": cut}, flags=flags)
+    flags = ("-std=gnu11", "-O2") + (("-mavx2",) if request.param != "plain" else ())
+    if request.param == "avx512":
+        flags += ("-DUSE_AVX512",)
+    cuts = {"merge.inc": cut, "avx512.h": AVX512.read_text(encoding="utf-8")}
+    exe = srccut.build(tmp_path_factory.mktemp("merge"), HARNESS, cuts, flags=flags)
+    if request.param == "avx512" and run(exe, "avx512") != ["1"]:
+        pytest.skip("a CPU without AVX-512")
+    return exe
 
 
 def run(exe: Path, *args: str, **env: str) -> list[str]:

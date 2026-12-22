@@ -11,6 +11,7 @@
 #include "host.h"
 #include "perfmon.h"
 #include "prof.h"
+#include "platform/avx512.h"
 #include "platform/platform.h"
 
 volatile uint32_t prof_render_tid, prof_main_tid, prof_replay_tid;
@@ -292,6 +293,7 @@ void perf_present(uint64_t frame) {
     simtrace("pr", frame, 0, 0);
     ab_b += rt_ab();
     cpu_placement();
+    avx512_frame();
     if (__atomic_load_n(&overlay, __ATOMIC_RELAXED))   // the overlay's only cost while it is off: this branch
         perfmon_frame(now, d, frame_ns, rep, __atomic_load_n(&counts[PERF_CNT_TEX_UP], __ATOMIC_RELAXED));
     kern_core_diag_frame(frame, d);

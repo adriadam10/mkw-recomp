@@ -244,6 +244,7 @@ static void rec_write_mask(void *fn, VkCommandBuffer cb, uint32_t first, uint32_
     for (uint32_t i = 0; i < n; i++) wmask_last[i] = (int)wm[i];
 }
 
+#define mem_same(a, b, n) (!memcmp(a, b, n))   // runtime/platform/avx512.h
 #include "dyn.inc"
 
 int main(void) {

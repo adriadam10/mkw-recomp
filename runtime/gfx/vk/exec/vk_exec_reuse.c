@@ -27,6 +27,7 @@
 #include "cfg.h"
 #include "host.h"
 #include "tex.h"
+#include "platform/avx512.h"
 #include "platform/platform.h"
 #include "vk.h"
 #include "vk_draw_internal.h"
@@ -234,7 +235,7 @@ static uint32_t fb_key(const VkExec *ex) { (void)ex; return 0; }
 static struct { int valid; p_set_rt rt; uint8_t fix[FIX_BYTES]; uint64_t h; } KM;
 
 static uint64_t fixed_key(const VkExec *ex) {
-    if (KM.valid && !memcmp(KM.fix, ex->vp, FIX_BYTES) && !memcmp(&KM.rt, &ex->rt, sizeof ex->rt)) return KM.h;
+    if (KM.valid && mem_same(KM.fix, ex->vp, FIX_BYTES) && mem_same(&KM.rt, &ex->rt, sizeof ex->rt)) return KM.h;
     // The game's targets and fixed state, pools and pipeline inputs; the resolved targets and pass sizes follow from
     // them (and hold struct padding: every key differed, ru4).
     uint64_t h = rt_hash(&ex->rt);
