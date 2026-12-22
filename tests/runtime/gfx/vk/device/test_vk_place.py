@@ -11,6 +11,8 @@ on model CPUs (cores, L3 groups, fast and slow processors) that print each affin
 - MKW_REPLAY_L3 (an L3 of 4 cores or more and 4 or more outside it): one recording chunk thread on each core of the
   replay's L3 from the last down, one on the replay core's sibling, the rest of the chunks and the process outside it.
 - MKW_CHAIN_FAST (off by default, #1081): the frame's chain on the fast cores, the rest off the low-power E-cores.
+- MKW_REPLAY_PRIO (default 1 on Windows, 0 elsewhere): the replay thread, held to one processor, at PLAT_PRIO_HIGHEST;
+  never raised while it is not held to one, and back to normal when it cannot be pinned.
 - the placement is redone only when something changed; a replay thread that cannot be pinned puts everything back.
 
 Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_place.py
@@ -71,6 +73,8 @@ static uint64_t plat_thread_affinity(PlatThread *t, uint64_t mask) {
     printf("%s %llx\n", t ? t->name : "replay", (unsigned long long)mask);
     return t || !self_fails-- ? all_m : 0;
 }
+enum { PLAT_PRIO_NORMAL = 0, PLAT_PRIO_HIGHEST = 2 };
+static void plat_thread_priority(int prio) { printf("priority %d\n", prio); }
 static int vk_exec_par_threads(void) { return nt_chunks; }
 static void vk_exec_par_place(const uint64_t *masks, int n, int active) {
     if (!n) return;   // before the first submission: no chunk thread to place
@@ -157,8 +161,11 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def run(exe: Path, cores: str, l3: str = "", fast: str = "0", slow: str = "0", nt: int = 0, have: str = "",
         self_fails: int = 0, **knobs: str) -> list[list[str]]:
     """The affinity calls of the first placement, of a second with nothing changed, and of a third once "vk submit"
-    and "vk present" exist."""
+    and "vk present" exist. MKW_REPLAY_PRIO is off unless asked for ("default": left unset)."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("MKW_")}
+    knobs = {"REPLAY_PRIO": "0"} | knobs
+    if knobs["REPLAY_PRIO"] == "default":
+        del knobs["REPLAY_PRIO"]
     env.update({f"MKW_{k}": v for k, v in knobs.items()})
     r = subprocess.run(
         [str(exe), cores, l3, fast, slow, str(nt), have, str(self_fails)],
@@ -261,3 +268,27 @@ def test_replay_thread_not_pinned_puts_everything_back(exe: Path) -> None:
     first = run(exe, SMT6, self_fails=1, REPLAY_CORE="1")[0]
     others = bits(range(0, 5), range(6, 11))
     assert first == [f"process {others}", "replay 20", "process fff", "replay fff"]
+
+
+def test_replay_priority_raised_once_with_the_core(exe: Path) -> None:
+    first, again, helpers = run(exe, SMT6, REPLAY_CORE="1", REPLAY_PRIO="1")
+    others = bits(range(0, 5), range(6, 11))
+    assert first == [f"process {others}", "replay 20", "priority 2"]
+    assert again == []
+    assert helpers == [f"submit {others}", f"present {others}"]
+
+
+def test_replay_priority_by_default_on_windows_only(exe: Path) -> None:
+    first = run(exe, SMT6, REPLAY_CORE="1", REPLAY_PRIO="default")[0]
+    assert ("priority 2" in first) == (os.name == "nt")
+
+
+def test_replay_priority_only_when_held_to_one_processor(exe: Path) -> None:
+    assert run(exe, SMT6, REPLAY_CORE="0", REPLAY_PRIO="1") == [[], [], []]
+    chain = run(exe, PTL, fast=bits(range(4)), slow=bits(range(12, 16)), have="rcg", CHAIN_FAST="1", REPLAY_PRIO="1")
+    assert not [line for part in chain for line in part if line.startswith("priority")]
+
+
+def test_replay_priority_not_raised_when_the_pin_fails(exe: Path) -> None:
+    first = run(exe, SMT6, self_fails=1, REPLAY_CORE="1", REPLAY_PRIO="1")[0]
+    assert first[-2:] == ["process fff", "replay fff"]

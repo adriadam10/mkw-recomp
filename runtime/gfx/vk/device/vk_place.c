@@ -36,6 +36,17 @@
 // P-core 10 (0.1.23), 88 when the fallback below put it on an E-core, 3.4-6.5 with MKW_REPLAY_CORE=0 (the process
 // held off two P-cores in both), 0.21 on 0.1.20, which had no placement on Windows. Windows' scheduler places a hybrid
 // CPU's threads by their activity (the reason MKW_FAST_CORES is off there); a thread held to one core takes that away.
+// MKW_REPLAY_PRIO (default 1 on Windows, 0 elsewhere; "ab"; with MKW_REPLAY_CORE): the replay thread at
+// PLAT_PRIO_HIGHEST while it is held to its processor. The rest of the process is kept off that core, but other
+// programs are not: a recording of Windows' scheduler (wpr, Ryzen 9 5900X, 22/12/2026) shows it ready to run and waiting
+// 5.8 ms behind a browser's thread on its one processor, with 10 processors idle, in a 37 ms gap between two presents.
+// In-run A/Bs of a Shell Cup at 150cc, 1440 lines, the 60 fps cap (RTX 3080 Ti; presents over 25 ms apart from GO to the
+// goal, neighbours counted once), 12 busy/sleeping processes at normal priority (~6 cores) beside the game:
+//   the PC in use, a browser and other programs open: 48 -> 17 in 5.3 min a side, 72 -> 14 in 8 min
+//   nobody at the PC: 38 -> 36 in 26.5 min, so that load alone does not show it; which program does is not known
+// Letting it run on every processor instead (the chunks not placed) took the stutters away too, but cost 0.28 ms a
+// frame with nothing else running, with a preferred processor (SetThreadIdealProcessor) or without. Off on Linux until
+// measured there: most desktops give no right to raise a priority (platform.h), and the change is then skipped.
 // MKW_FAST_CORES (default 1 on Linux with a hybrid CPU and FAST_CORES_MIN fast processors to spare, else 0; "ab"): the
 // frame's threads (the game's, the recording chunks, the recorder, the completion and shadow threads, the render
 // thread) on the fastest cores only (plat_cpu_fast), the replay core aside; background work (pipeline builds,
@@ -108,7 +119,7 @@ static void chain_place(uint64_t mask) {
 // side. Two chips of 6 or 8 cores (a 12- or 16-core Zen 3 or later) meet that, unmeasured.
 void vk_replay_place(void) {
     static int mode = -1, fmode = 0, smode = 0, lmode = 0, lsib = 1, applied = 0, placed = 0, c = -1, nchunk = -1;
-    static int cmode = 0, cplaced = 0, tick = 0;
+    static int cmode = 0, cplaced = 0, tick = 0, pmode = 0, raised = 0;
     static uint64_t all, own, fast, first, l3, crest;
     if (mode < 0) {
         int cores = plat_cpu_cores(&all, &first);
@@ -144,6 +155,14 @@ void vk_replay_place(void) {
             if (lmode)
                 rt_log("vk: the recording on the %d cores of the replay thread's L3 (%#llx), the rest of the process on "
                        "the other %d%s (MKW_REPLAY_L3)", in, (unsigned long long)l3, out, lmode == 2 ? ", in the B blocks" : "");
+#if defined(_WIN32)
+            pmode = rt_knob("REPLAY_PRIO", "1");
+#else
+            pmode = rt_knob("REPLAY_PRIO", "0");
+#endif
+            if (pmode)
+                rt_log("vk: the replay thread at the highest priority on its processor%s (MKW_REPLAY_PRIO)",
+                       pmode == 2 ? " in the B blocks" : "");
             smode = rt_knob("SUBMIT_APART", "1");
             rt_log("vk: vk submit and vk present %s (MKW_SUBMIT_APART)",
                    smode == 2 ? "with the frame's threads in the B blocks, on the replay's processor in the A blocks"
@@ -182,7 +201,8 @@ void vk_replay_place(void) {
     }
     int on = RT_KNOB_ON(mode), fon = fmode ? RT_KNOB_ON(fmode) : 0, son = smode ? RT_KNOB_ON(smode) : 0,
         lon = on && lmode && RT_KNOB_ON(lmode), con = cmode ? RT_KNOB_ON(cmode) : 0,
-        state = on | fon << 1 | son << 2 | lon << 3 | con << 4,
+        pon = on && pmode && RT_KNOB_ON(pmode),
+        state = on | fon << 1 | son << 2 | lon << 3 | con << 4 | pon << 5,
         helpers = !!vk_sync_submit_thread() + !!vk_present_thread(), nt = vk_exec_par_threads(),
         chained = con ? helpers + !!vk_rec_thread() + !!vk_sync_completion_thread() + !!kern_guest_main_thread() : 0,
         refresh = con && ++tick % CHAIN_REFRESH == 0;
@@ -212,10 +232,11 @@ void vk_replay_place(void) {
             // The others are off the core by now: without the replay thread on it, it would be a core nobody uses.
             rt_log("vk: replay core: the replay thread could not be put on processor %d; every thread stays on the "
                    "frame's processors (MKW_REPLAY_CORE off)", c);
-            mode = 0, on = 0, state &= ~1, others = base;
+            mode = 0, on = 0, pon = 0, state &= ~(1 | 1 << 5), others = base;
             plat_process_affinity(base), plat_thread_affinity(NULL, base);
         }
     }
+    if (pon != raised) plat_thread_priority(pon ? PLAT_PRIO_HIGHEST : PLAT_PRIO_NORMAL), raised = pon;
     if (con) chain_place(fast);
     else if (mode) helpers_place(on && !son ? own : others);
     applied = state, placed = helpers, cplaced = chained;

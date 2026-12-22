@@ -616,6 +616,7 @@ static const CfgRow rows[] = {
     K("REPLAY_PAR_THREADS_B"),
     K("REPLAY_PAR_WARM"),
     K("REPLAY_PAR_WSHARE"),
+    K("REPLAY_PRIO"),
     K("REPLAY_WALK"),
     K("REPORT_AT_SUBMIT"),
     K("REPORT_GPU_END"),
