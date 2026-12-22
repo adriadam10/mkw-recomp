@@ -30,6 +30,7 @@ from glsl.head import (
     declarations,
     mesh_head,
     mesh_head_cs,
+    mesh_output,
     mesh_output_cs,
     task_head,
     task_head_cs,
@@ -535,12 +536,12 @@ def translate(
         head = task_head(head)
         tail_task = TASK_MAIN
     elif b.mesh:
-        head_cs, tail_cs = mesh_head_cs(head), MESH_MAIN_CS
+        head_cs, tail_cs, native = mesh_head_cs(head), MESH_MAIN_CS, None
         if mesh_control and sph:
             head_cs, tail_cs, layout = mesh_output_cs(head, sph.words, *mesh_control)
             b.reflection["mesh_output"] = layout
-        head = mesh_head(head)
-        tail_task = MESH_MAIN
+            native = mesh_output(head, sph.words, *mesh_control)
+        head, tail_task = native or (mesh_head(head), MESH_MAIN)
     else:
         tail_task = ""
     head = [*head, *gsearch]

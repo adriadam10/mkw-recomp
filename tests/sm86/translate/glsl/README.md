@@ -11,7 +11,7 @@ Tests of [`sm86/translate/glsl/`](../../../../sm86/translate/glsl/), mirrored fr
 | `test_common.py` | The GLSL helpers and tables of sm86/translate/glsl/common.py: LDSM and MOVM run as C++ on synthetic 32-, 64- and 128-lane subgroups, and the constants the runtime and the translator must agree on. |
 | `test_core.py` | The translator's core (sm86/translate/glsl/core.py) on instructions built by hand with the fields the decoder gives (no SASS assembler in the repo, no game programs): the pieces its fix commits changed. |
 | `test_first_store.py` | The first-invocation store split (sm86/translate/glsl/first_store.py) on the preamble shapes MKW's programs have. |
-| `test_head_mesh_output.py` | Check the mesh compute wrapper against synthetic multi-tile vertex and primitive attributes. |
+| `test_head_mesh_output.py` | Check both mesh wrappers, compute and mesh shader, against synthetic multi-tile vertex and primitive attributes. |
 | `test_int_hints.py` | The integer input and output hints (sm86/translate/glsl/int_hints.py) on the shapes of MKW's programs. |
 | `test_mem.py` | The translator's constant bank and shared memory reads (sm86/translate/glsl/mem.py) on instructions built by hand, the GLSL they give run as C++ with the helpers head.py declares for them: |
 | `test_thread_warp32.py` | Run the translator's GLSL warp helpers as C++ with synthetic 32/64/128-lane subgroups, without a GPU or game. |

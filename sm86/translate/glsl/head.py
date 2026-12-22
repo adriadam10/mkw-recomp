@@ -1,6 +1,8 @@
 """SM86 -> GLSL: the declarations before main() (version, extensions, helper functions, inputs and outputs,
 resource bindings and their reflection) and the task/mesh wrappers around the translated body."""
 
+from typing import NamedTuple
+
 from glsl.common import (HMMA_FN, LDSM_FN, LOP3_FN, MOVM_FN, NMINMAX_FN, PRMT_FN, SHFL_FN, SMEM_PORTABLE_WORDS,
                          SMEM_WRAP_SENTINEL, WARP_FN, Unsupported)  # fmt: skip
 from glsl.thread import ThreadOps
@@ -191,15 +193,19 @@ MESH_MAIN = (
 )
 
 
-def mesh_head(head: list[str]) -> list[str]:
+def mesh_head(
+    head: list[str], verts: int = 32, prims: int = 64, words: int = (4 + 4 * MESH_GENERICS) * 32,
+    generics: int = MESH_GENERICS,
+) -> list[str]:
     out = [head[0], "#extension GL_EXT_mesh_shader : require", *head[1:]]
-    out += ["layout(local_size_x = 32) in;", "layout(triangles, max_vertices = 32, max_primitives = 64) out;",
+    out += ["layout(local_size_x = 32) in;",
+            f"layout(triangles, max_vertices = {verts}, max_primitives = {prims}) out;",
             "#define WG_INDEX gl_WorkGroupID.x",
-            "const uint MESH_PRIMS = 64u;", f"const uint MV_WORDS = {(4 + 4 * MESH_GENERICS) * 32}u;",
+            f"const uint MESH_PRIMS = {prims}u;", f"const uint MV_WORDS = {words}u;",
             f"taskPayloadSharedEXT uint tp[{ThreadOps.TASK_WORDS}];", "shared uint mv[MV_WORDS];",
             "shared uint mib[MESH_PRIMS * 3u];", "shared uint mprims;"]  # fmt: skip
     out = [x for x in out if not x.startswith("layout(location") and "gl_ClipDistance" not in x]
-    return out + [f"layout(location = {g}) out vec4 out_attr{g}[];" for g in range(MESH_GENERICS)]
+    return out + [f"layout(location = {g}) out vec4 out_attr{g}[];" for g in range(generics)]
 
 
 def task_head(head: list[str]) -> list[str]:
@@ -288,7 +294,19 @@ def mesh_head_cs(head: list[str], words: int = MESH_VWORDS * 32, prims: int = 64
     return [x for x in out if not x.startswith("layout(location") and "gl_ClipDistance" not in x]
 
 
-def mesh_output_cs(head: list[str], sph: tuple[int, ...], ctl: bytes, gsph: bytes) -> tuple[list[str], str, str]:
+class MeshOutput(NamedTuple):
+    """What a mesh program writes and how to gather it, for both of its forms (mesh_output, mesh_output_cs)."""
+
+    threads: int
+    verts: int  # vertices the program writes
+    prims: int
+    words: int  # of shared memory
+    outverts: int  # vertices drawn: three a primitive when it has values of its own
+    values: list[str]  # each component of a drawn vertex, from the program's vertex v and primitive p
+    per_primitive: bool
+
+
+def mesh_layout(sph: tuple[int, ...], ctl: bytes, gsph: bytes) -> MeshOutput:
     """Unpack the ISBE output attribute regions in tiles of 32. The optional passthrough GS
     header selects per-primitive components, packed after all vertex tiles (Mesa NVK ISBE layout).
     A conventional triangle draw needs separate vertices where adjacent primitives have different flat data.
@@ -307,8 +325,7 @@ def mesh_output_cs(head: list[str], sph: tuple[int, ...], ctl: bytes, gsph: byte
     stride = ((vm | pm).bit_length() - 12 + 3) // 4 * 4
     vwords = ((verts + 31) // 32) * 32 * vm.bit_count()
     words = vwords + ((prims + 31) // 32) * 32 * pm.bit_count()
-    outverts = 3 * prims if pm else verts
-    stores = []
+    values = []
     for k in range(stride):
         bit = 1 << (12 + k)
         mask, idx, base = (pm, "p", vwords) if pm & bit else (vm, "v", 0)
@@ -316,9 +333,67 @@ def mesh_output_cs(head: list[str], sph: tuple[int, ...], ctl: bytes, gsph: byte
         if mask & bit:
             rank = (mask & (bit - 1)).bit_count()
             value = f"mv[{base + 32 * rank}u + ({idx} >> 5u) * {32 * mask.bit_count()}u + ({idx} & 31u)]"
-        stores.append(f"    mvo.d[dst + {k}u] = {value};")
-    store = "\n".join(stores)
-    if pm:
+        values.append(value)
+    return MeshOutput(threads, verts, prims, words, 3 * prims if pm else verts, values, bool(pm))
+
+
+# What every device with VK_EXT_mesh_shader can output: the least the specification lets its limits be
+MESH_MAX_VERTICES = 256
+MESH_MAX_BYTES = 32768
+
+
+def mesh_output(head: list[str], sph: tuple[int, ...], ctl: bytes, gsph: bytes) -> tuple[list[str], str] | None:
+    """The mesh shader form of mesh_output_cs. MESH_MAIN emits 32 vertices with the components in a row and nothing per
+    primitive, so on NVIDIA (the drivers that keep the mesh shaders native) the whirlpools of the sea, whose depth is a
+    value of the primitive, were never pressed into the water (#808). None when the output does not fit in a mesh
+    shader's limits: two of DecalTrail's programs, 192 primitives with values of their own, keep MESH_MAIN."""
+    m = mesh_layout(sph, ctl, gsph)
+    generics = len(m.values) // 4 - 1
+    if m.outverts > MESH_MAX_VERTICES or m.outverts * len(m.values) * 4 + m.prims * 12 > MESH_MAX_BYTES:
+        return None
+    rows = [", ".join(m.values[k : k + 4]) for k in range(0, len(m.values), 4)]
+    store = "\n".join(
+        [f"    gl_MeshVerticesEXT[dst].gl_Position = uintBitsToFloat(uvec4({rows[0]}));"]
+        + [f"    out_attr{g}[dst] = uintBitsToFloat(uvec4({rows[g + 1]}));" for g in range(generics)]
+    )
+    if m.per_primitive:
+        count = "3u * np"
+        write = """for (uint p = lane; p < np; p += 32u) {
+        for (uint k = 0u; k < 3u; k++) store_vertex(3u * p + k, mib[3u * p + k], p);
+        gl_PrimitiveTriangleIndicesEXT[p] = uvec3(3u * p, 3u * p + 1u, 3u * p + 2u);
+    }"""
+    else:
+        count = f"np == 0u ? 0u : {m.verts}u"
+        write = f"""for (uint v = lane; v < nv; v += 32u) store_vertex(v, v, 0u);
+    for (uint p = lane; p < np; p += 32u) {{
+        uvec3 i = uvec3(mib[3u * p], mib[3u * p + 1u], mib[3u * p + 2u]);
+        gl_PrimitiveTriangleIndicesEXT[p] = mix(uvec3(0u), i, lessThan(i, uvec3({m.verts}u)));
+    }}"""
+    tail = f"""void store_vertex(uint dst, uint v, uint p) {{
+    if (v >= {m.verts}u) v = 0u;
+{store}
+}}
+void main() {{
+    uint lane = gl_LocalInvocationIndex;
+    if (lane == 0u) mprims = 0u;
+{MESH_ZERO}    barrier();
+    if (lane < {m.threads}u) sm_main();
+    barrier();
+    uint np = min(mprims, MESH_PRIMS), nv = {count};
+    SetMeshOutputsEXT(nv, np);
+    {write}
+}}
+"""
+    return mesh_head(head, m.outverts, m.prims, m.words, generics), tail
+
+
+def mesh_output_cs(head: list[str], sph: tuple[int, ...], ctl: bytes, gsph: bytes) -> tuple[list[str], str, str]:
+    """The compute form: mesh_layout's vertices and indices stored in buffers for an indexed draw."""
+    m = mesh_layout(sph, ctl, gsph)
+    threads, verts, prims, words, outverts = m.threads, m.verts, m.prims, m.words, m.outverts
+    stride = len(m.values)
+    store = "\n".join(f"    mvo.d[dst + {k}u] = {value};" for k, value in enumerate(m.values))
+    if m.per_primitive:
         write = """for (uint p = lane; p < nprim; p += 32u) {
         for (uint k = 0u; k < 3u; k++) {
             uint corner = 3u * p + k, index = 0u;
