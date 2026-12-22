@@ -7,6 +7,8 @@ and checked byte by byte against a reference written here from the layout's desc
   the level x, then y, then z.
 - the copy to linear and back gives every byte of rows that are not a whole number of GOBs wide (the partial GOB at
   a row's end) and of levels whose height or depth is not a whole number of blocks.
+- a box of a level (bl_box: ReadTexels, WriteTexels, CopyTextureToTexture's small levels) has the same bytes as the
+  level's copy, whatever part of a GOB it starts and ends in, writes nothing outside, and goes back the same.
 
 Usage: uv run pytest tests/runtime/gfx/nvn/tex/test_tex_deswizzle.py
 """
@@ -50,6 +52,28 @@ int main(int argc, char **argv) {
     size_t wrong = 0;
     for (size_t i = 0; i < size; i++) wrong += back[i] && back[i] != bl[i];
     printf("back %zu\n", wrong);
+    // boxes against the level's own copy, both ways: every start and width near a segment's or a GOB's edge
+    static const uint32_t at[] = {0, 1, 15, 16, 47, 63, 64, 65, 100}, len[] = {1, 8, 16, 17, 64, 65, 80, 129, 200};
+    size_t box_bad = 0, boxes = 0, bp = 300;
+    uint8_t *box = malloc(bp * rows), *bl2 = malloc(size), *lin2 = malloc(pitch * rows * slices);
+    for (int i = 0; i < 81; i++) {
+        uint32_t x = at[i / 9], w = len[i % 9], y = (uint32_t)i % rows, h = rows - y, z = (uint32_t)i % slices;
+        if (x + w > row_bytes) continue;
+        boxes++, memset(box, 0xA5, bp * rows), memset(bl2, 0, size);
+        bl_box(bl, box, bp, x, y, z, w, h, row_bytes, rows, th, td, 1);
+        for (uint32_t r = 0; r < h; r++)
+            for (uint32_t c = 0; c < bp; c++)
+                box_bad += box[r * bp + c] != (c < w ? lin[((size_t)z * rows + y + r) * pitch + x + c] : 0xA5);
+        bl_box(bl2, box, bp, x, y, z, w, h, row_bytes, rows, th, td, 0);
+        memset(lin2, 0, pitch * rows * slices);
+        tex_bl_copy(bl2, lin2, pitch, row_bytes, rows, slices, th, td, 1);
+        for (uint32_t r = 0; r < rows * slices; r++)
+            for (uint32_t c = 0; c < row_bytes; c++) {
+                int in = r / rows == z && r % rows >= y && c >= x && c < x + w;
+                box_bad += lin2[(size_t)r * pitch + c] != (in ? lin[(size_t)r * pitch + c] : 0);
+            }
+    }
+    printf("box %zu of %zu\n", box_bad, boxes);
     // three offsets the reference also gives
     printf("off %llu %llu %llu\n", (unsigned long long)nvn_bl_offset(0, 0, 0, row_bytes, rows, th, td),
            (unsigned long long)nvn_bl_offset(row_bytes - 1, rows - 1, slices - 1, row_bytes, rows, th, td),
@@ -109,6 +133,8 @@ def test_deswizzle_matches_the_layout(exe: Path, row_bytes: int, rows: int, slic
         want = "".join(f"{pattern(offset(x, y, z, row_bytes, rows, th, td)):02x}" for x in range(row_bytes))
         assert line == want, (rr, line[:64], want[:64])
     assert lines[1 + rows * slices] == "back 0"  # the copy back puts every byte where it came from
+    bad, tried = lines[2 + rows * slices].removeprefix("box ").split(" of ")
+    assert bad == "0" and int(tried) >= (4 if row_bytes < 64 else 20)
     assert size % 512 == 0
     offs = list(map(int, lines[-1].split()[1:]))
     assert offs == [

@@ -520,6 +520,22 @@ counted:;
 // blocks, read from its storage, decoded and encoded straight into dst. MKW fills the small levels (5-11) of its sparse
 // terrain arrays this way, from small ASTC textures; skipped, those levels read zero and the race's bushes and cacti,
 // which take their colour from level 11, came out black (m16, 01/11/2026). 0 when it cannot (the caller skips).
+// Its blocks read into the staging, a big box split over the texture workers like an upload's deswizzle
+typedef struct { const tex_t *src; uint32_t level, layer, x, y, rb, rows, band; uint8_t *dst; int bad; } BoxJob;
+static void box_item(void *ctx, uint32_t i) {
+    BoxJob *J = ctx;
+    uint32_t r = i * J->band, h = J->rows - r < J->band ? J->rows - r : J->band;
+    if (nvn_texels_box(&J->src->d, J->level, J->layer, J->x, J->y + r, 0, J->rb, h, J->src->mem, J->dst + (size_t)r * J->rb,
+                       J->rb, 1))
+        __atomic_store_n(&J->bad, 1, __ATOMIC_RELAXED);
+}
+static int box_read(BoxJob J) {
+    J.band = (uint64_t)J.rb * J.rows < UP_PAR_MIN ? J.rows : UP_BAND / J.rb ? UP_BAND / J.rb : 1;
+    if (J.band >= J.rows) J.band = J.rows, box_item(&J, 0);
+    else tex_par_for((J.rows + J.band - 1) / J.band, box_item, &J);
+    return !J.bad;
+}
+
 int vk_texture_astc_copy(const tex_t *src, uint32_t level, uint32_t layer, uint32_t layers, uint32_t x, uint32_t y,
                          uint32_t w, uint32_t h, const VkTexImage *dst, VkImageAspectFlags aspect, uint32_t dlevel,
                          uint32_t dlayer, int32_t dx, int32_t dy, int bc7) {
@@ -536,8 +552,8 @@ int vk_texture_astc_copy(const tex_t *src, uint32_t level, uint32_t layer, uint3
     VkCommandBuffer cb = vk_upload_begin_staging(per * layers, &sb, (void **)&stg);
     int ok = 1;
     for (uint32_t l = 0; l < layers && ok; l++) {
-        ok = !nvn_texels_box(&src->d, level, layer + l, x / f.astc_bw * 16, y / f.astc_bh, 0, rb, rows, src->mem,
-                             stg + l * per, rb, 1);
+        ok = box_read((BoxJob){.src = src, .level = level, .layer = layer + l, .x = x / f.astc_bw * 16, .y = y / f.astc_bh,
+                               .rb = rb, .rows = rows, .dst = stg + l * per});
         ar[l] = (VkAstcRegion){.src = l * per, .w = w, .h = h, .slices = 1, .level = dlevel, .layer = dlayer + l,
                                .offset = {dx, dy, 0}, .lw = dst->width >> dlevel, .lh = dst->height >> dlevel};
     }
