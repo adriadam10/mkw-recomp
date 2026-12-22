@@ -269,7 +269,8 @@ static void dispatch_barrier(VkExec *ex) {
         if (mode) rt_log("vk: no barrier between consecutive dispatches%s (MKW_DISPATCH_NOBARRIER, a measurement)",
                          mode == 2 ? " in the B blocks" : "");
     }
-    if (mode && RT_KNOB_ON(mode) && !ex->in_pass && ex->last_dispatch == ex->recorded) return;
+    // a clear waiting for a pass (MKW_CLEAR_LOAD_OP) has recorded nothing yet: the dispatch may read what it clears
+    if (mode && RT_KNOB_ON(mode) && !ex->in_pass && !ex->pend_clr_mask && ex->last_dispatch == ex->recorded) return;
     vk_exec_barrier(ex);
 }
 
