@@ -739,10 +739,14 @@ static void drop_apply(uint64_t addr, uint64_t n, uint64_t pos) {
     if (U.on)
         for (int i = first_above(addr); i < U.nreg && U.reg[i].lo < addr + n; i++) {
             if (U.reg[i].drop_at == UINT64_MAX) U.drops++;
-            if (pos < U.reg[i].drop_at) __atomic_store_n(&U.reg[i].drop_at, pos, __ATOMIC_RELEASE), U.gen++, drops_here++;
+            // <=: the walk may have stamped this very write (vk_usnap_drop_pos), and the bindings made before it in this
+            // chunk still name the copy: the generation is what makes the next draw resolve them again (bind_sig)
+            if (pos <= U.reg[i].drop_at) __atomic_store_n(&U.reg[i].drop_at, pos, __ATOMIC_RELEASE), U.gen++, drops_here++;
         }
 }
 
+// MKW_PLAN_DROP: the walk stamps a write's position before the chunks after it are recorded, so none of them finds the
+// copy and has to be recorded again. The generation is left to the write itself (drop_apply).
 void vk_usnap_drop_pos(uint64_t addr, uint64_t n, uint64_t pos) {
     if (!U.mode || !U.on || !n) return;
     for (int i = first_above(addr); i < U.nreg && U.reg[i].lo < addr + n; i++) {
