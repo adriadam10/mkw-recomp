@@ -430,6 +430,9 @@ static void pad_adopt(void) {
 
 static SDL_Gamepad **pad_slot(int p) { return p ? &extra[p] : &pad; }
 
+// The player whose script lines each one gets: they follow the controller they press for (input_pads_trade)
+static volatile int32_t script_seat[INPUT_MAX_PLAYERS] = {0, 1, 2, 3, 4, 5, 6, 7};
+
 static int pad_p2_on(void) {
     const char *e = cfg_get("MKW_PAD_P2");
     return e && atoi(e) > 0;
@@ -472,6 +475,27 @@ int input_pad_swap(int a, int b) {
     if (ok) {
         pads_trade(a, b);
         if (pads_thread) snap_publish_locked(0);   // the next poll reads the players as they are now, not a sample from before
+    }
+    plat_mutex_unlock(&lock);
+    return ok;
+}
+
+// The game had two of its players trade controllers (nn::hid SwapNpadAssignment: at its title screen the controller that
+// starts the game becomes player 1's). The gamepads trade here, so that all the host does for player 1 stays with the
+// controller in their hands: the keyboard beside it, motion, the host's own buttons (22/12/2026: a Flydigi
+// Apex 5 listed after another XInput device played as player 1 without any of them). 0 and nothing done when either has
+// no gamepad, for player 1 with MKW_PAD_P2, and, with several people playing, while player 1 is on the keyboard: it is
+// they who change seats then, not the gamepad beside them. The caller changes who reads what itself in those cases.
+int input_pads_trade(int a, int b, int several) {
+    if (a == b || a < 0 || b < 0 || a >= INPUT_MAX_PLAYERS || b >= INPUT_MAX_PLAYERS) return 0;
+    int keys = several && (!a || !b) && plat_cas32(&last_device, 0, 0) == INPUT_DEVICE_KEYBOARD;
+    plat_mutex_lock(&lock);
+    int ok = state == 1 && !keys && a >= pad_first() && b >= pad_first() && *pad_slot(a) && *pad_slot(b);
+    if (ok) {
+        pads_trade(a, b);
+        int32_t seat = script_seat[a];
+        plat_xchg32(&script_seat[a], script_seat[b]), plat_xchg32(&script_seat[b], seat);
+        if (pads_thread) snap_publish_locked(0);   // as input_pad_swap
     }
     plat_mutex_unlock(&lock);
     return ok;
@@ -934,12 +958,20 @@ int input_pad_hack(int which) {
     return (hack_keys >> which) & 1;
 }
 
-static volatile int32_t g_plugin;   // a plugin's overlay has the input (input_plugin below): 0, 1 on, 2 waiting for the release
+// Each player has a flag of their own, [0] player 1's, as each lets go of their own buttons: a player the game does not read
+// never does, and in a race it reads only the controllers that play.
+static volatile int32_t g_plugin[INPUT_MAX_PLAYERS];   // a plugin's overlay has the input (input_plugin below): 0, 1 on, 2 waiting for the release
 // Text entry (swkbd_*.c): while it is open the game reads no input, as behind the keyboard applet; after it closes
 // the game reads none until every button and stick direction is released, so the press that closed it stays there.
 // g_block: 0 off, 1 text entry open, 2 closed, waiting for the release. The cursor is released while it is open.
-static volatile int32_t g_block;
-static volatile int32_t g_menu;   // the in-game menu, the same way (input_menu)
+static volatile int32_t g_block[INPUT_MAX_PLAYERS];
+static volatile int32_t g_menu[INPUT_MAX_PLAYERS];   // the in-game menu, the same way (input_menu)
+
+static void block_set(volatile int32_t f[INPUT_MAX_PLAYERS], int on) {
+    for (int p = 0; p < INPUT_MAX_PLAYERS; p++) plat_xchg32(&f[p], on ? 1 : 2);
+}
+
+static int blocked(int p) { return g_block[p] == 1 || g_menu[p] == 1 || g_plugin[p] == 1; }
 
 // The shake action (B_SHAKE, discussion #1203): by player, plat_now_ns when its key or button went down, 0 while up.
 // shake_take takes the bit from the buttons before anything else sees them, as the host's actions are.
@@ -960,6 +992,28 @@ int64_t input_shake_ns(int player) {
     uint64_t from = shake_state[player].from, now = plat_now_ns();
     plat_mutex_unlock(&shake_lock);
     return from ? (int64_t)(now > from ? now - from : 0) : -1;
+}
+
+// The controller's shortcuts, any player's: Minus and Plus or the Guide button open and close the menu, L3 and R3 step the
+// performance overlay (F10). They never reach the game. What to do once the locks are let go; glock held.
+enum { SHORT_MENU = 1, SHORT_OVERLAY = 2 };
+static int shortcuts(int player, uint64_t *b, int32_t st[4], int guide, int touch) {
+    static int combo_held[INPUT_MAX_PLAYERS], touch_held[INPUT_MAX_PLAYERS], overlay_held[INPUT_MAX_PLAYERS];
+    int does = input_menu_gate(&combo_held[player], menu_is_open(), b, st, guide) ? SHORT_MENU : 0;
+    // A press of the touchpad (DualShock 4, DualSense) opens or closes the menu too, whatever MKW_MENU_SHORTCUT says:
+    // the game has no touchpad (MKW-THWOMP caa4e748, MIT). MKW_MENU_TOUCHPAD=0 turns it off (discussion #1039)
+    if (!cfg_bool("MKW_MENU_TOUCHPAD")) touch = 0;
+    if (touch && !touch_held[player]) does |= SHORT_MENU;
+    touch_held[player] = touch;
+    if (input_overlay_gate(&overlay_held[player], b)) does |= SHORT_OVERLAY;
+    // A plugin's overlay has the input: the pad's shortcuts are its buttons (the chords stay held, so letting go
+    // after it closes toggles nothing); F1 on the keyboard still opens the menu
+    return g_plugin[0] == 1 ? 0 : does;
+}
+
+static void shortcuts_do(int does) {
+    if (does & SHORT_MENU) menu_toggle();
+    if (does & SHORT_OVERLAY) menu_perf_cycle();
 }
 
 static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry) {
@@ -1022,32 +1076,18 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
         if (kb && !pad_moved) plat_xchg32(&last_device, INPUT_DEVICE_KEYBOARD);
         else if (pad_moved && !kb) plat_xchg32(&last_device, INPUT_DEVICE_PAD);
     }
-    shake_take(0, &b, g_block == 1 || g_menu == 1 || g_plugin == 1, pad_shake != 0, key_shake != 0, s0.generation);
-    script_apply(&b, sl, sr, 0);
+    shake_take(0, &b, blocked(0), pad_shake != 0, key_shake != 0, s0.generation);
+    script_apply(&b, sl, sr, script_seat[0]);
     skip_input(&b);
     rec_apply(b, sl, sr);
-    // The menu shortcut (gamepad or keys) opens or closes the menu and never reaches the game
-    static int combo_held;
     int32_t st[4] = {sl[0], sl[1], sr[0], sr[1]};
     // A plugin's filter first (MkwPluginApi.input_filter): what it takes reaches neither the shortcut below nor the game
     plugins_input_filter(0, &b, st, &guide);
-    int toggle = input_menu_gate(&combo_held, menu_is_open(), &b, st, guide);
-    // A press of the touchpad (DualShock 4, DualSense) opens or closes the menu too, whatever MKW_MENU_SHORTCUT says:
-    // the game has no touchpad (MKW-THWOMP caa4e748, MIT). MKW_MENU_TOUCHPAD=0 turns it off (discussion #1039)
-    static int touch_held;
-    if (!cfg_bool("MKW_MENU_TOUCHPAD")) touch = 0;
-    if (touch && !touch_held) toggle = 1;
-    touch_held = touch;
-    static int overlay_held;   // L3+R3 step the performance overlay (F10)
-    int overlay = input_overlay_gate(&overlay_held, &b);
-    // A plugin's overlay has the input: the pad's shortcuts are its buttons (the chords stay held, so letting go
-    // after it closes toggles nothing); F1 on the keyboard still opens the menu
-    if (g_plugin == 1) toggle = overlay = 0;
+    int does = shortcuts(0, &b, st, guide, touch);
     sl[0] = st[0], sl[1] = st[1], sr[0] = st[2], sr[1] = st[3];
     plat_mutex_unlock(&glock);
     if (direct) plat_mutex_unlock(&lock);
-    if (toggle) menu_toggle();
-    if (overlay) menu_perf_cycle();
+    shortcuts_do(does);
     if (host_press && !menu_is_open()) menu_host_press(host_press);   // as their keys do with the menu shut
     stick_bits(&b, sl[0], sl[1], B_SL_LEFT);
     stick_bits(&b, sr[0], sr[1], B_SR_LEFT);
@@ -1056,26 +1096,26 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
 
 int input_cursor_allowed(void) {
     const char *in = cfg_get("MKW_INPUT");
-    return g_block != 1 && g_menu != 1 && g_plugin != 1 && mouse_sens_get() > 0 && kbm_get() &&
+    return !blocked(0) && mouse_sens_get() > 0 && kbm_get() &&
            !(in && !strcmp(in, "none")) && input_touch_mode() != 2;
 }
 
 int input_touch_mode(void) {
     touch_cfg();
     const char *in = cfg_get("MKW_INPUT");
-    if (!touch_on || g_block == 1 || g_menu == 1 || g_plugin == 1 || (in && !strcmp(in, "none"))) return 0;
+    if (!touch_on || blocked(0) || (in && !strcmp(in, "none"))) return 0;
     return mouse_touch_on && kbm_get() ? 2 : 1;
 }
 
 void input_block(int on) {
-    plat_xchg32(&g_block, on ? 1 : 2);
+    block_set(g_block, on);
     ikb_cursor_update();
 }
 
 // The in-game menu (ui/menu/menu.cpp) blocks the game's input the same way: g_menu 0 closed, 1 open, 2 closed, waiting for
 // the release. The cursor is released while it is open, for the menu's mouse.
 void input_menu(int open) {
-    plat_xchg32(&g_menu, open ? 1 : 2);
+    block_set(g_menu, open);
     if (!open) ikb_menu_closed();   // the capture before Esc comes back
     ikb_cursor_update();
 }
@@ -1083,7 +1123,7 @@ void input_menu(int open) {
 // A plugin's overlay with the input (MkwPluginApi.overlay_capture, plugin/plugin_overlay.cpp) blocks the game's input
 // as the menu does, and gives it back the same way (gate below).
 void input_plugin(int on) {
-    plat_xchg32(&g_plugin, on ? 1 : 2);
+    block_set(g_plugin, on);
     if (!on) ikb_menu_closed();
     ikb_cursor_update();
 }
@@ -1114,41 +1154,76 @@ static int gate(volatile int32_t *flag, wait_t *w, uint64_t *buttons, int32_t ax
     return 0;
 }
 
+// The three of them for one player; 1 while the player's whole input is blocked.
+static int gates(int p, uint64_t *buttons, int32_t axes[4]) {
+    static wait_t text_wait[INPUT_MAX_PLAYERS], menu_wait[INPUT_MAX_PLAYERS], plugin_wait[INPUT_MAX_PLAYERS];
+    int text = gate(&g_block[p], &text_wait[p], buttons, axes);
+    int menu = gate(&g_menu[p], &menu_wait[p], buttons, axes);
+    int plugin = gate(&g_plugin[p], &plugin_wait[p], buttons, axes);
+    if (!text && !menu && !plugin) return 0;
+    *buttons = 0;
+    axes[0] = axes[1] = axes[2] = axes[3] = 0;
+    return 1;
+}
+
 void input_poll(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry) {
-    static wait_t text_wait, menu_wait, plugin_wait;
     lat_input_read();   // MKW_LATENCY: the first read of each frame
     poll_merged(buttons, lx, ly, rx, ry);
     int32_t axes[4] = {*lx, *ly, *rx, *ry};
-    int text = gate(&g_block, &text_wait, buttons, axes);
-    int menu = gate(&g_menu, &menu_wait, buttons, axes);
-    int plugin = gate(&g_plugin, &plugin_wait, buttons, axes);
-    if (text || menu || plugin) {
-        *buttons = 0;
-        axes[0] = axes[1] = axes[2] = axes[3] = 0;
-    }
+    gates(0, buttons, axes);
     *lx = axes[0]; *ly = axes[1]; *rx = axes[2]; *ry = axes[3];
+}
+
+// The gamepad of a player from 2 on, 0 without one. who: the player a wheel plays for, -1 for the host UI's read.
+typedef struct { uint64_t b, generation; int32_t sl[2], sr[2]; int guide, touch; } PadIn;
+
+static int extra_read(int p, int who, PadIn *in) {
+    *in = (PadIn){0};
+    if (state != 1) return 0;
+    PadSnap s;
+    int ok = 0, direct = slot_begin(p, &s);
+    lock_timed(&glock, "a poll's wait for the game-side lock");
+    binds_refresh();
+    if (direct) {
+        pads_update();
+        SDL_Gamepad *g = extra[p];
+        if (g && SDL_GamepadConnected(g)) {
+            gamepad_read(g, who, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), extra_east_a[p]), &in->b, in->sl, in->sr);
+            in->guide = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_GUIDE);
+            in->touch = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_TOUCHPAD);
+            ok = 1;
+        }
+    } else if (s.on) {
+        snap_read(&s, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), s.east_a), &in->b, in->sl, in->sr);
+        in->guide = s.guide, in->touch = s.touch;
+        ok = 1;
+    }
+    in->generation = direct ? shake_generation(p) : s.generation;
+    plat_mutex_unlock(&glock);
+    if (direct) plat_mutex_unlock(&lock);
+    return ok;
+}
+
+// What the host's own menus and text entry read besides player 1's: every other gamepad. Which one is player 1's is the
+// order Windows lists them in, and a virtual or forgotten one can come before the one in the player's hands. The host's
+// buttons are player 1's; shaking is the pad's own.
+static int others_add(uint64_t *b, int32_t sl[2], int32_t sr[2]) {
+    int any = 0;
+    for (int p = 1; p < INPUT_MAX_PLAYERS; p++) {
+        PadIn in;
+        if (!extra_read(p, -1, &in)) continue;
+        any = 1, *b |= in.b & ~(INPUT_HOST_BITS | INPUT_SHAKE_BIT);
+        pick(&sl[0], &sl[1], in.sl[0], in.sl[1]);
+        pick(&sr[0], &sr[1], in.sr[0], in.sr[1]);
+    }
+    return any;
 }
 
 void input_poll_ui(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry) {
     poll_merged(buttons, lx, ly, rx, ry);
-    const char *p2_cfg = cfg_get("MKW_PAD_P2");
-    if (!p2_cfg || atoi(p2_cfg) <= 0 || state != 1) return;
-    uint64_t b2 = 0;
-    int32_t sl2[2] = {0, 0}, sr2[2] = {0, 0};
-    PadSnap s;
-    int direct = slot_begin(1, &s);
-    plat_mutex_lock(&glock);
-    if (direct) {
-        if (extra[1] && SDL_GamepadConnected(extra[1]))
-            gamepad_read(extra[1], -1, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), extra_east_a[1]), &b2, sl2, sr2);
-    } else if (s.on) {
-        snap_read(&s, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), s.east_a), &b2, sl2, sr2);
-    }
-    plat_mutex_unlock(&glock);
-    if (direct) plat_mutex_unlock(&lock);
-    *buttons |= b2 & ~(INPUT_HOST_BITS | INPUT_SHAKE_BIT);   // the host's buttons are player 1's; shaking is the pad's own
-    pick(lx, ly, sl2[0], sl2[1]);
-    pick(rx, ry, sr2[0], sr2[1]);
+    int32_t sl[2] = {*lx, *ly}, sr[2] = {*rx, *ry};
+    others_add(buttons, sl, sr);
+    *lx = sl[0], *ly = sl[1], *rx = sr[0], *ry = sr[1];
 }
 
 uint32_t input_player_mask(void) {
@@ -1171,40 +1246,27 @@ uint32_t input_player_mask(void) {
 }
 
 // Players 2-8: their gamepad and the script's lines for them. The text entry and the menu block them as they block
-// player 1, and only player 1's release ends that block.
+// player 1, each until they let go of their own buttons.
 void input_poll_player(int player, uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry) {
     if (player <= 0) { input_poll(buttons, lx, ly, rx, ry); return; }
-    uint64_t b = 0;
-    int32_t sl[2] = {0, 0}, sr[2] = {0, 0};
-    uint64_t generation = 0;
+    *buttons = 0, *lx = *ly = *rx = *ry = 0;
+    if (player >= INPUT_MAX_PLAYERS) return;
     ensure_started();
-    if (state == 1 && player < INPUT_MAX_PLAYERS) {
-        PadSnap s;
-        int direct = slot_begin(player, &s);
-        lock_timed(&glock, "a poll's wait for the game-side lock");
-        binds_refresh();
-        if (direct) {
-            pads_update();
-            SDL_Gamepad *g = extra[player];
-            if (g && SDL_GamepadConnected(g))
-                gamepad_read(g, player, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), extra_east_a[player]), &b, sl, sr);
-        } else if (s.on) {
-            snap_read(&s, input_pad_layout_pick(cfg_value("MKW_PAD_LAYOUT"), s.east_a), &b, sl, sr);
-        }
-        generation = direct ? shake_generation(player) : s.generation;
-        plat_mutex_unlock(&glock);
-        if (direct) plat_mutex_unlock(&lock);
-    }
-    b &= ~INPUT_HOST_BITS;   // the host's buttons are player 1's
-    shake_take(player, &b, g_block || g_menu || g_plugin, (b & INPUT_SHAKE_BIT) != 0, 0, generation);
-    script_apply(&b, sl, sr, player);
-    int32_t st[4] = {sl[0], sl[1], sr[0], sr[1]};
+    PadIn in;
+    extra_read(player, player, &in);
+    uint64_t b = in.b & ~INPUT_HOST_BITS;   // the host's buttons are player 1's
+    shake_take(player, &b, blocked(player), (b & INPUT_SHAKE_BIT) != 0, 0, in.generation);
+    script_apply(&b, in.sl, in.sr, script_seat[player]);
+    int32_t st[4] = {in.sl[0], in.sl[1], in.sr[0], in.sr[1]};
     plugins_input_filter(player, &b, st, NULL);
-    sl[0] = st[0], sl[1] = st[1], sr[0] = st[2], sr[1] = st[3];
-    stick_bits(&b, sl[0], sl[1], B_SL_LEFT);
-    stick_bits(&b, sr[0], sr[1], B_SR_LEFT);
-    if (g_block || g_menu || g_plugin) b = 0, sl[0] = sl[1] = sr[0] = sr[1] = 0;
-    *buttons = b; *lx = sl[0]; *ly = sl[1]; *rx = sr[0]; *ry = sr[1];
+    plat_mutex_lock(&glock);
+    int does = shortcuts(player, &b, st, in.guide, in.touch);
+    plat_mutex_unlock(&glock);
+    shortcuts_do(does);
+    stick_bits(&b, st[0], st[1], B_SL_LEFT);
+    stick_bits(&b, st[2], st[3], B_SR_LEFT);
+    gates(player, &b, st);
+    *buttons = b; *lx = st[0]; *ly = st[1]; *rx = st[2]; *ry = st[3];
 }
 
 int input_pad_read(uint64_t *buttons, int32_t *lx, int32_t *ly) {
@@ -1218,6 +1280,7 @@ int input_pad_read(uint64_t *buttons, int32_t *lx, int32_t *ly) {
     int ok = state == 1 && pad0_read(direct, &s, &b, sl, sr, NULL, NULL);
     plat_mutex_unlock(&glock);
     if (direct) plat_mutex_unlock(&lock);
+    ok |= others_add(&b, sl, sr);
     *buttons = b;
     *lx = sl[0];
     *ly = sl[1];
@@ -1285,14 +1348,17 @@ int input_capture(int reset, int *id) {
     for (int i = 1; i < KEY_COUNT; i++) k[i] = fg && ikb_down(i);
     int esc = fg && ikb_escape();
     ensure_started();
-    if (state == 1) {
+    for (int q = 0; state == 1 && q < INPUT_MAX_PLAYERS; q++) {   // any player's: the bindings are everyone's
+        uint8_t pd[PAD_COUNT] = {0};
         PadSnap s;
-        if (slot_begin(0, &s)) {
-            pad_physical(p);
+        if (slot_begin(q, &s)) {
+            if (!q) pad_physical(pd);
+            else if (extra[q] && SDL_GamepadConnected(extra[q])) gamepad_physical(extra[q], pd);
             plat_mutex_unlock(&lock);
         } else if (s.on) {
-            memcpy(p, s.pd, sizeof p);
+            memcpy(pd, s.pd, sizeof pd);
         }
+        for (int i = 0; i < PAD_COUNT; i++) p[i] |= pd[i];
     }
     int got = INPUT_CAPTURE_NONE;
     if (!reset) {

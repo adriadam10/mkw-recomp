@@ -7,6 +7,9 @@
 // Steam Input (#882): a fifth virtual gamepad with a DualSense's ids and a gyro, listed in SDL_GAMECONTROLLER_IGNORE_DEVICES
 // as Steam does, is no player's, and its motion feeds player 1, whose gamepad has none.
 // The touchpad's menu toggle follows MKW_MENU_TOUCHPAD (discussion #1039).
+// A player whose gamepad is not the first listed, with the game reading nobody else (22/12/2026): the menu, the text
+// entry and the remapping rows read it, its shortcut opens the menu, and its buttons work again after the menu closes; and
+// the game's own trade of two players' controllers (input_pads_trade).
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <stdint.h>
@@ -107,6 +110,46 @@ static void steam_hidden_check(int base) {
     SDL_DetachVirtualJoystick(id);
 }
 
+// Player p (from 1) plays alone: no other player is polled here, as in a race.
+static void second_pad_check(SDL_Joystick *j, int p) {
+    uint64_t b = 0;
+    int32_t x[4] = {0};
+    int id = 0;
+    input_capture(1, &id);
+    SDL_SetJoystickVirtualButton(j, SDL_GAMEPAD_BUTTON_SOUTH, true);
+    settle();
+    int read = input_pad_read(&b, &x[0], &x[1]);
+    CHECK(read && b, "the menu reads player %d's gamepad", p + 1);
+    CHECK(input_capture(0, &id) == INPUT_CAPTURE_PAD, "the remapping rows read it");
+    input_poll_ui(&b, &x[0], &x[1], &x[2], &x[3]);
+    CHECK(b != 0, "the text entry reads it");
+    CHECK(held(p) != 0, "a held button reaches the game");
+    input_menu(1);
+    CHECK(!held(p), "the open menu blocks it");
+    input_menu(0);
+    CHECK(!held(p), "the button held at the close stays ignored");
+    SDL_SetJoystickVirtualButton(j, SDL_GAMEPAD_BUTTON_SOUTH, false);
+    settle();
+    held(p);
+    SDL_SetJoystickVirtualButton(j, SDL_GAMEPAD_BUTTON_SOUTH, true);
+    settle();
+    CHECK(held(p) != 0, "after the release it works again though the game never reads player 1");
+    SDL_SetJoystickVirtualButton(j, SDL_GAMEPAD_BUTTON_SOUTH, false);
+    settle();
+    held(p);
+    for (int t = 0; t < 2; t++) {
+        SDL_SetJoystickVirtualButton(j, SDL_GAMEPAD_BUTTON_START, true);
+        SDL_SetJoystickVirtualButton(j, SDL_GAMEPAD_BUTTON_BACK, true);
+        settle();
+        uint64_t in = held(p);
+        CHECK(menu_is_open() == !t && !in, "its Minus and Plus %s the menu and stay out of the game", t ? "close" : "open");
+        SDL_SetJoystickVirtualButton(j, SDL_GAMEPAD_BUTTON_START, false);
+        SDL_SetJoystickVirtualButton(j, SDL_GAMEPAD_BUTTON_BACK, false);
+        settle();
+        held(p);
+    }
+}
+
 int probe_pads(void) {
     plat_setenv("MKW_VIRTUAL_PADS", "4");
     plat_setenv("MKW_PAD_P2", "0");
@@ -132,6 +175,14 @@ int probe_pads(void) {
     CHECK(input_pad_swap(base + 1, base + 3) && who(0, 0) == base + 3 && who(3, 0) == base + 1, "players %d and %d trade", base + 2, base + 4);
     CHECK(input_pad_swap(base + 1, base + 3) && input_pad_swap(base, base + 1), "traded back");
     for (int i = 0; i < PADS; i++) CHECK(who(i, 0) == base + i, "gamepad %d is player %d's again", i + 1, base + i + 1);
+    second_pad_check(vj[1], base + 1);
+    CHECK(input_pads_trade(base, base + 1, 0) && who(0, 0) == base + 1 && who(1, 0) == base, "the game has players %d and %d trade",
+          base + 1, base + 2);
+    CHECK(input_pads_trade(base, base + 1, 1) && who(0, 0) == base && who(1, 0) == base + 1, "and back, with several playing");
+    if (base + PADS < INPUT_MAX_PLAYERS)
+        CHECK(!input_pads_trade(base, base + PADS, 0) && who(0, 0) == base, "not with a player without a gamepad: the ids trade");
+    CHECK(!input_pads_trade(0, 0, 0) && !input_pads_trade(-1, 1, 0) && !input_pads_trade(0, INPUT_MAX_PLAYERS, 0),
+          "nor for bad indices");
     if (base + PADS < INPUT_MAX_PLAYERS) {
         CHECK(input_pad_swap(base + 1, base + PADS) && who(1, 0) == base + PADS, "a gamepad goes to a player without one");
         CHECK(!input_pad_can_move_up(base + 1), "no row to move for the player left without one");
@@ -199,6 +250,7 @@ int probe_pads(void) {
     }
     plat_setenv("MKW_PAD_P2", "1");
     CHECK(!input_pad_swap(0, 1) && !input_pad_can_move_up(1), "MKW_PAD_P2: player 1 keeps the keyboard");
+    CHECK(!input_pads_trade(0, 1, 0), "MKW_PAD_P2: also when the game has them trade");
     CHECK(input_pad_swap(1, 2) && input_pad_swap(1, 2), "MKW_PAD_P2: players 2 and 3 can trade");
     printf("probe-pads: %s\n", failures ? "FAILED" : "passed");
     return failures != 0;

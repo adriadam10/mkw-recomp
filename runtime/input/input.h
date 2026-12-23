@@ -7,7 +7,7 @@
 // Down=15) and the stick directions (StickLLeft..Down 16-19, StickRLeft..Down 20-23, derived from the sticks).
 // Sticks are -32767..32767, up is +y. MKW_INPUT=none reports no input. Callable from any thread.
 void input_poll(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry);
-// The same for host UI (the text entry): never blocked. input_block(1) while a text entry is open: input_poll then
+/// The same for host UI (the text entry), with every player's gamepad: never blocked. input_block(1) while a text entry is open: input_poll then
 // reports nothing; input_block(0) when it closes: nothing until all buttons and stick directions are released.
 void input_poll_ui(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry);
 void input_block(int on);
@@ -24,14 +24,18 @@ enum { INPUT_MAX_PLAYERS = 8 };
 // Players a and b (index 0-7) trade gamepads, live: either may have none. 0 and nothing done when neither has one, for a bad
 // index, and for player 1 with MKW_PAD_P2 (theirs is the keyboard). Until the game closes. Any thread.
 int input_pad_swap(int a, int b);
+// The same when the game itself has players a and b trade (nn::hid); several: two or more people play. 0: the caller
+// changes which player each controller id reads instead (one has no gamepad, or player 1 plays on the keyboard).
+int input_pads_trade(int a, int b, int several);
 // 1 when player p's gamepad could go to the player before (a row of the menu's Controls tab).
 int input_pad_can_move_up(int p);
 uint32_t input_player_mask(void);   // bit k: player k + 1 has a controller; bit 0 always (the keyboard)
 void input_poll_player(int player, uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry);
 // The in-game menu (ui/menu/menu.h): input_menu(1) when it opens (input_poll reports nothing, the cursor is released), (0) when
-// it closes (nothing until every button and stick direction is released). Independent of input_block.
+// it closes (each player's buttons held then stay ignored until released). Independent of input_block.
 void input_menu(int open);
-// The gamepad alone, for the menu: Switch button bits and the left stick (up +y). 0 without a connected gamepad.
+// The gamepads alone, every player's together, for the menu: Switch button bits and the left stick (up +y). 0 without a
+// connected gamepad (input_pad_read).
 // Minus+Plus combo (or the Guide button when MKW_MENU_SHORTCUT=guide) and the neutral pad while the menu is open
 // (input_map.c, window-system free): *held is the caller's memory of the combo, guide the Guide button held,
 // sticks are lx, ly, rx, ry. Returns 1 in the poll where the shortcut goes down (toggle the menu once).

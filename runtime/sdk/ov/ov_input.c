@@ -38,7 +38,7 @@ static PlatMutex lock = PLAT_MUTEX_INIT;
 static uint32_t styles = STYLE_FULL_KEY;
 static uint32_t supported = ~0u, disconnected;   // id bits: SetSupportedNpadIdType, DisconnectNpad
 static int enabled, multi;                      // multi: the applet handed out two or more players
-static int8_t assigned[8] = {0, 1, 2, 3, 4, 5, 6, 7};   // the player whose controller each id reads (SwapNpadAssignment)
+static int8_t assigned[8] = {0, 1, 2, 3, 4, 5, 6, 7};   // the player each id reads (ov_swap_assignment)
 static int64_t sample;
 
 // Player 1 on the handheld controller: handheld mode, until the applet hands out more than one player. Under lock.
@@ -140,10 +140,17 @@ static void ov_swap_assignment(Cpu *c) {
     uint32_t a = *need_id(c, 0, "SwapNpadAssignment"), b = *need_id(c, 1, "SwapNpadAssignment");
     if (a >= 8 || b >= 8) return;   // the handheld id has a single controller
     plat_mutex_lock(&lock);
-    int8_t t = assigned[a];
-    assigned[a] = assigned[b], assigned[b] = t;
+    int8_t pa = assigned[a], pb = assigned[b];
+    int several = multi;
     plat_mutex_unlock(&lock);
-    rt_log("hid: controller ids %u and %u swapped controllers", a, b);
+    // The players trade gamepads, so that player 1's stays the one the host looks at; else the ids trade players
+    int traded = input_pads_trade(pa, pb, several);
+    if (!traded) {
+        plat_mutex_lock(&lock);
+        assigned[a] = pb, assigned[b] = pa;
+        plat_mutex_unlock(&lock);
+    }
+    rt_log("hid: controller ids %u and %u swapped controllers%s", a, b, traded ? "" : " (the players keep their gamepads)");
 }
 
 // void DisconnectNpad(const NpadIdType &id) (handheld mode disconnects player 1's id 0): until the controller applet

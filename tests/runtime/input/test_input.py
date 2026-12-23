@@ -2,6 +2,10 @@
 
 - gate: after a menu, text entry or plugin overlay closes, only the buttons held at the first poll stay ignored, each
   until it is let go (#582: a stuck button or drifting stick kept every control dead after the menu closed).
+- gates: each player gets their input back by themselves, also when the game reads no other player (22/12/2026: only a
+  poll of player 1 ended the wait, and a race reads only the controllers that play).
+- input_pads_trade: when the game has two players trade controllers, the gamepads trade; not with one of them missing,
+  with MKW_PAD_P2 or, with several people playing, while player 1 is on the keyboard.
 - dead_zone_for / dead_zone_get: an Xbox controller gets Microsoft's dead zones (7849 and 8689 of 32767) unless the
   player set one (7e184017), Steam's virtual pad the default, a set value clamped to 0-40 % and read live.
 - stick: a round dead zone with the tilt past it rescaled to the whole range, y flipped to the game's.
@@ -41,11 +45,26 @@ static unsigned version = 1;
 static const char *cfg_get(const char *k) { (void)k; return set_dz; }
 static double cfg_double(const char *k) { (void)k; return set_dz ? atof(set_dz) : 8; }
 static unsigned cfg_version(void) { return version; }
-static int plat_cas32(volatile int32_t *p, int32_t want, int32_t old) {
-    if (*p != old) return 0;
-    *p = want;
-    return 1;
+static int32_t plat_cas32(volatile int32_t *p, int32_t want, int32_t old) {   // the value before
+    int32_t was = *p;
+    if (was == old) *p = want;
+    return was;
 }
+
+static int32_t plat_xchg32(volatile int32_t *p, int32_t v) { int32_t o = *p; *p = v; return o; }
+enum { INPUT_MAX_PLAYERS = 8 };
+static volatile int32_t g_block[INPUT_MAX_PLAYERS], g_menu[INPUT_MAX_PLAYERS], g_plugin[INPUT_MAX_PLAYERS];
+
+enum { INPUT_DEVICE_KEYBOARD = 1, INPUT_DEVICE_PAD = 2 };
+static volatile int32_t last_device;
+static int lock, state = 1, pads_thread, p2_on;
+static SDL_Gamepad *slots[INPUT_MAX_PLAYERS];
+static SDL_Gamepad **pad_slot(int p) { return &slots[p]; }
+static int pad_first(void) { return p2_on; }
+static void pads_trade(int a, int b) { SDL_Gamepad *g = slots[a]; slots[a] = slots[b], slots[b] = g; }
+static void snap_publish_locked(uint64_t want) { (void)want; }
+static void plat_mutex_lock(int *l) { assert(!*l), *l = 1; }
+static void plat_mutex_unlock(int *l) { assert(*l), *l = 0; }
 
 static float dead_zone = -1;
 static unsigned dead_zone_seen;
@@ -53,6 +72,8 @@ static unsigned dead_zone_seen;
 #include "stick.inc"
 #include "stick_bits.inc"
 #include "gate.inc"
+#include "block_set.inc"
+#include "trade.inc"
 
 #define NEAR(a, b) (fabsf((a) - (b)) < 1e-4f)
 
@@ -91,7 +112,7 @@ static void sticks(void) {
     assert(b == 0);
 }
 
-static void gates(void) {
+static void one_gate(void) {
     volatile int32_t flag = 1;
     wait_t w = {0};
     uint64_t b = 0x5;
@@ -112,10 +133,44 @@ static void gates(void) {
     assert(gate(&flag, &w, &b, ax) == 0 && b == 1ull << 0 && flag == 0);
 }
 
+static void one_plays(void) {   // the game reads player 2 and nobody else
+    uint64_t b = 2;
+    int32_t ax[4] = {0};
+    block_set(g_menu, 1);
+    assert(gates(1, &b, ax) && b == 0);
+    block_set(g_menu, 0);
+    b = 2;
+    assert(!gates(1, &b, ax) && b == 0);             // B closed the menu: not the game's
+    b = 0;
+    assert(!gates(1, &b, ax) && g_menu[1] == 0 && g_menu[0] == 2);
+    b = 2, ax[0] = 9;
+    assert(!gates(1, &b, ax) && b == 2 && ax[0] == 9);
+    b = 1;
+    assert(!gates(0, &b, ax) && b == 0);             // player 1's own wait goes on, for what they held
+}
+
+static void trades(void) {
+    SDL_Gamepad one = {0}, two = {0};
+    slots[0] = &one, slots[1] = &two;
+    assert(input_pads_trade(0, 1, 0) && slots[0] == &two && slots[1] == &one && script_seat[0] == 1 && script_seat[1] == 0);
+    assert(!input_pads_trade(0, 2, 0) && slots[0] == &two && script_seat[0] == 1);   // player 3 has none
+    last_device = INPUT_DEVICE_KEYBOARD;
+    assert(!input_pads_trade(1, 0, 1) && slots[0] == &two);                          // the keyboard's player changes seats
+    assert(input_pads_trade(1, 0, 0) && slots[0] == &one && script_seat[0] == 0);    // alone, both are theirs
+    last_device = INPUT_DEVICE_PAD;
+    assert(input_pads_trade(1, 0, 1) && slots[0] == &two);
+    p2_on = 1;
+    assert(!input_pads_trade(0, 1, 0) && slots[0] == &two);
+    p2_on = state = 0;
+    assert(!input_pads_trade(0, 1, 0) && !input_pads_trade(1, 1, 0) && !input_pads_trade(-1, 1, 0) && !input_pads_trade(1, 8, 0));
+}
+
 int main(void) {
+    one_plays();
+    trades();
     dead_zones();
     sticks();
-    gates();
+    one_gate();
     puts("ok");
     return 0;
 }
@@ -130,6 +185,9 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "stick.inc": srccut.function(SOURCE, "static void stick("),
         "stick_bits.inc": srccut.function(SOURCE, "static void stick_bits("),
         "gate.inc": srccut.between(SOURCE, "typedef struct { uint64_t held; int armed; } wait_t;", "void input_poll("),
+        "block_set.inc": srccut.function(SOURCE, "static void block_set("),
+        "trade.inc": srccut.between(SOURCE, "static volatile int32_t script_seat", "static int pad_p2_on(void)")
+        + srccut.function(SOURCE, "int input_pads_trade("),
     }
     return srccut.build(tmp_path_factory.mktemp("input"), HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
 
