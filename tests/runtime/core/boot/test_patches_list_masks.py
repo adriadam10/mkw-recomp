@@ -136,7 +136,8 @@ int main(int argc, char **argv) {
     float g[12]; memcpy(g, pane + 0x70, sizeof g);
     // then its draw: the projection the pane gets (x row), as host_ui_proj sets it up
     float info[32] = {0}, out[16] = {0};
-    info[4] = 1; info[9] = 16.0f / 9; info[19] = 1;
+    info[4] = ui_projection_early && aspect_scale > 1 ? 1 / aspect_scale : 1;   // FITTED: host_ui_set fitted it before
+    info[9] = 16.0f / 9; info[19] = 1;
     Cpu d = {0}; d.x[0] = (uint64_t)(uintptr_t)info; d.x[1] = (uint64_t)(uintptr_t)out;
     d.x[23] = (uint64_t)(uintptr_t)(pane + 0x70); d.x[22] = d.x[23] - 0x20;
     host_ui_proj(&d);
@@ -211,6 +212,32 @@ def test_other_panes_outputs_and_split_screens_are_left_alone(masks, scale, name
     assert gx == 1
     if scale > 1:
         assert px == pytest.approx(1 / scale)  # the ordinary narrowed projection
+
+
+# 1.8.0 and 1.9.0 (set uiproj): each mask shows a copy of the picture that the game cuts at the mask's canvas place over
+# the whole view, as it cuts the list's scissor: canvas x at x * s in the fitted 2D's units. x and width of 1.8.0's
+# masks: character and kart, one player and two (#561).
+FITTED_MASKS = [
+    ("P_Cap_00", -858.6, 100, 0), ("P_Cap_00", -878.1, 100, 0), ("P_Cap_01", 29, 100, 0),
+    ("P_Cap_00", -400, 80, 1), ("P_Cap_01", 400, 80, 1), ("P_Cap_00", -411, 40, 1), ("P_Cap_01", 412, 40, 1),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("scale", [21 / 9 / (16 / 9), 3840 / 1080 / (16 / 9)])
+@pytest.mark.parametrize("name,x,width,split", FITTED_MASKS)
+def test_masks_are_drawn_over_their_own_copy_under_a_fitted_projection(masks, monkeypatch, scale, name, x, width, split):
+    monkeypatch.setenv("FITTED", "1")
+    left, right, gx, px = run(masks, scale, name, "N_Root_02", 1, x, width, split)
+    assert (left, right) == pytest.approx(((x - width / 2) * scale, (x + width / 2) * scale), abs=0.05)
+    assert gx == 1  # the matrix the game cuts the copy by is the game's own
+
+
+@pytest.mark.parametrize("split", [0, 1])
+@pytest.mark.parametrize("scale", [1, 2448 / 1848 / (16 / 9)])
+def test_masks_keep_their_matrix_under_a_fitted_projection_when_not_wider(masks, monkeypatch, scale, split):
+    monkeypatch.setenv("FITTED", "1")
+    *_, gx, px, tx, gy, ty = run(masks, scale, "P_Cap_00", "N_Root_02", 1, -400, 80, split, y=-156)
+    assert (gx, tx, gy, ty) == (1, -400, 1, -156)
 
 
 # KeyAssign_00's two prompt groups: (pane, parent, side, rest x and y of their global translation in 1.8.0's layout)

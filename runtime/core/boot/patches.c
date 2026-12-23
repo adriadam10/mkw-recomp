@@ -617,6 +617,14 @@ static int ui_tall_backdrop(const Cpu *c) {
 // backdrop under itself. The outer mask, while it rests at the list's outer edge (-908.6 character, -928.1 kart; the
 // list's State animation carries it to -450), first reaches out to the screen edge, so the glass and the footer run
 // to x = 0 as the screen edge closes them at 16:9. Its inner side, at the list, does not move.
+// That holds for the legacy tables only. Where the DrawInfo writers are hooked (set uiproj, 1.8.0 and 1.9.0) a mask
+// shows a texture of its own: a copy of the picture, which the game cuts at the mask's canvas place over the whole
+// view (1.8.0 at 21:9, two players: 40 units are 35 of the half's 840 pixels; the fitted 2D draws them 27 wide). It
+// cuts the list's scissor, S_Scissor_00, the same way. The fitted projection drew the mask nearer the middle than
+// both: the cards ran past it up to the scissor, and it showed the backdrop of a place 1.31 times as far from the
+// middle (#561; at one player's inner edge, #718's cut cards). So there its matrix stays as the game built it and it
+// is only drawn with the widened projection, as the other captures are: over the place its copy was cut from, with its
+// outer side at the scissor, in each player's view alike.
 #define UI_MASK_REST 900.0f
 
 static const char *pane_name(uint64_t pane) { return (const char *)(uintptr_t)(pane + 0xb0); }
@@ -636,13 +644,13 @@ static int ui_list_mask(uint64_t pane) {
 // The masks placed by host_pane_matrix (add) and whether a drawn pane is one (query): by address and name, so a
 // freed pane's address taken by another pane is not drawn wide
 static int ui_mask_mark(uint64_t pane, int add) {
-    static struct { uint64_t pane; char name[24]; } set[8];
+    static struct { uint64_t pane; char name[24]; } set[32];   // two lists of two masks a player, four players twice
     static unsigned next;
     const char *name = pane_name(pane);
-    for (unsigned i = 0; i < 8; i++)
+    for (unsigned i = 0; i < 32; i++)
         if (set[i].pane == pane && !strncmp(set[i].name, name, 24)) return 1;
     if (!add) return 0;
-    unsigned at = next++ % 8;
+    unsigned at = next++ % 32;
     set[at].pane = pane;
     strncpy(set[at].name, name, 24);
     return 1;
@@ -1212,8 +1220,9 @@ static void host_pane_matrix(Cpu *c) {
     uint64_t at = split_at;
     int split = at && frame_step_ticks() + 1 - at < 30;
     int side = aspect_scale > 1 ? ui_list_mask(pane) : 0, ax;
-    if (side && !split) {
-        ui_mask_place(side, g, ((const float *)(uintptr_t)(pane + 0x50))[0], aspect_scale);
+    if (side && (ui_projection_early || !split)) {
+        if (!ui_projection_early)
+            ui_mask_place(side, g, ((const float *)(uintptr_t)(pane + 0x50))[0], aspect_scale);
         ui_mask_mark(pane, 1);
         return;
     }
@@ -1267,7 +1276,7 @@ static void host_ui_proj(Cpu *c) {
         else m[0] *= scale, m[3] *= scale;
     } else if (full == 0 && aspect_scale > 1 && c->x[22] == c->x[23] - 0x20 && pane_readable(c->x[23] - 0x70, 0xe0) &&
                ui_mask_mark(c->x[23] - 0x70, 0)) {
-        m[0] *= aspect_scale, m[3] *= aspect_scale;   // existing single-player mask compensation
+        m[0] *= aspect_scale, m[3] *= aspect_scale;   // a list's capture mask (ui_list_mask)
     }
     // Legacy tables only: the early writer fits each viewport once and needs no per-pane shift.
     // A split screen (uw14-split): each player's HUD is on its half of the canvas (its quarter with three or four,

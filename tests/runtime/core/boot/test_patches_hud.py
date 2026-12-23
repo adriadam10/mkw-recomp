@@ -346,6 +346,15 @@ def test_a_mask_away_from_the_outer_edge_is_not_extended(hud, scale):
     assert (gx * scale, gs * scale) == pytest.approx((-450, 1), abs=1e-3)
 
 
+@pytest.mark.parametrize("split,tx,w", [(0, -858.6, 100), (0, 29, 100), (1, -400, 80), (1, 400, 80)])
+@pytest.mark.parametrize("scale", [W21, W32])
+def test_masks_keep_the_games_matrix_under_a_fitted_projection(hud, monkeypatch, scale, split, tx, w):
+    # set uiproj: host_ui_proj alone places them, over the copy the game cut by this matrix (#561)
+    monkeypatch.setenv("EARLY_UI", "1")
+    tree = mask_tree("P_Cap_00" if tx < 0 else "P_Cap_01", tx, w, 710)
+    assert run(hud, "CharaSelect_00", tree, scale, "menu", split=split)[2] == pytest.approx((tx, 0, 1))
+
+
 @pytest.mark.parametrize("scale", [TALL, 1.0])
 def test_masks_keep_their_matrix_on_a_taller_or_16x9_output(hud, scale):
     assert run(hud, "CharaSelect_00", mask_tree("P_Cap_00", -858.6), scale, "menu")[2] == pytest.approx((-858.6, 0, 1))
