@@ -77,6 +77,13 @@ typedef struct {
     // lod_distance.c: the vtable slot of the levels of detail's preparation, once a frame, and the method in it; 0: the
     // detail distance is only what the RomFS overlay says at start
     uint64_t lod_prepare_slot, lod_prepare_fn;
+    // core/hacks/keep_players.c (MKW_KEEP_PLAYERS): the global holding the object with the local players' settings, the
+    // offset in it of their 8 bytes each, the setters (value, &player) of Smart Steering, Auto-Accelerate and Tilt
+    // Controls, and the message handlers of the two node classes with the page (vtable slot, method); 0: none
+    uint64_t players;
+    uint16_t players_at;
+    uint64_t players_set[3];
+    uint64_t setting_view_slot, setting_view_fn, parts_select_slot, parts_select_fn;
     RtRaceEvent race_events[RT_RACE_EVENTS];   // race_scene.c; none: 20 and 15 fps apply everywhere
     // sdk offsets: the NVN2 driver's proc table (tools/gpu/nvn2_procs.py TABLES, the same rows)
     uint64_t sdk_name_pool, sdk_name_offsets, sdk_pointers;

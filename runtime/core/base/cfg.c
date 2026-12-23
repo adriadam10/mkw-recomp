@@ -270,6 +270,7 @@ static const CfgRow rows[] = {
     S("SKIP_MOVIES", "hacks", "0", "0|1", LIVE),
     S("SEED", "hacks", "", NULL, RESTART),
     S("UNLOCK_ALL", "hacks", "0", "0|1", RESTART),
+    S("KEEP_PLAYERS", "hacks", "0", "0|1", RESTART),   // core/hacks/keep_players.c: players 2-4's settings, kept
     S("FREEZE_KEYS", "hacks", "0", "0|1", LIVE),
     // input/input_map.c input_hack_gate: the modifier of the controller's pairs for the keys above (with ZR, ZL, R);
     // they act only while turbo is hold/toggle or the freeze keys are on, so the console's pad is unchanged by default

@@ -17,6 +17,10 @@
 //   heap libraries: the game's (pead, its heaps' layout: name at +0x20, lock flag at +0xc8) and a middleware's sead
 //   (1.0.0 main+0x15511f4, 1.8.0 main+0x1699b30, layout 8 bytes longer: a SafeString name); the game's allocator
 //   reads a heap by the first layout (s255h/s255i: a sead heap given to it crashed in main+0x247320).
+// - players (23/12/2026): main+0x2514310 is the only function using the settings page's texts ("9222" Smart Steering,
+//   "9225" Tilt Controls, "9228" Auto-Accelerate); from it, the page's window, the function that fills its rows
+//   (main+0x242f310) and the one that writes them back (main+0x242f680), whose callers are the two node classes' message
+//   handlers. In the game, player 2's rows changed the bytes at players_at + 8 as read here.
 // - display size (16/11/2026): 1.8.0's render targets and window crop follow the display object's requested size
 //   at +0x10 (main+0x471c70 scales it into the targets, main+0x471700 makes it the crop that main+0x69d110 passes
 //   to nvnWindowSetCrop), not the output set's GraphicsSystem fields: with a 2448x1848 output the crop stayed
@@ -135,6 +139,13 @@ static const RtVersion versions[] = {
         .scene_ready_last = 0x4a8,
         .lod_prepare_slot = 0x359fd50,  // the twin of 1.9.0's below: the same code and slot (main+0xe669b0 sets the vtable)
         .lod_prepare_fn = 0x230c20,
+        .players = 0x37b3858,
+        .players_at = 0xba4,           // the page's rows write there (main+0x242f680) and read there (main+0x242f310)
+        .players_set = {0x8ff170, 0x8feab0, 0x8ffd50},
+        .setting_view_slot = 0x3542bd8,
+        .setting_view_fn = 0x9a1d60,
+        .parts_select_slot = 0x353dfa8,
+        .parts_select_fn = 0xa8ea50,
         .race_events = RACE_EVENTS(0x353f5c0, 0x35448c0, 0x354a5d8, 0x353b3a0, 0x353f180, 0x3539c68, 0x3539db8,
                                    0x3547698, 0x35492e8, 0x353ce78, 0x35409c8, 0x353df10, 0x3534d90, 0x353f420),
         .sdk_name_pool = 0xc26452,

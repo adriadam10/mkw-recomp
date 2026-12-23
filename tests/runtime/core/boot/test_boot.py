@@ -92,6 +92,7 @@ static void ldr_load(const char *p) { printf("ldr_load %s\n", p); }
 static void race_scene_init(uint64_t page) { printf("race_scene_init %#llx\n", (unsigned long long)page); }
 static void scene_order_init(uint64_t page) { printf("scene_order_init %#llx\n", (unsigned long long)page); }
 static void lod_distance_init(uint64_t page) { (void)page; }
+static void keep_players_init(void) { puts("keep_players_init"); }
 static void cb_loader_ready(Cpu *c) { (void)c; }
 static void cb_module_inits(Cpu *c) { (void)c; }
 static void cb_module_finis(Cpu *c) { (void)c; }
@@ -248,6 +249,7 @@ def test_boot_order(exe: Path) -> None:
     assert at("seqwatch_init") < at("race_scene_init 0x1000")  # ff023bf7: it reads seqwatch's slots
     load = next(i for i, s in enumerate(steps) if s.startswith("ldr_load"))
     assert load < at("scene_order_init 0x1000")  # it reads the slot the loader relocated
+    assert at("race_scene_init 0x1000") < at("keep_players_init") < at("hostfn_seal")  # both take the title menu's slot
     assert at("join prewarm") < at("vk_pipeline_autosave") < at("guest starts")  # #1071
     assert at("gfx_window_early") < at("guest starts")  # #36, #20: black before the game's first image
     assert "vk_pipeline_async_enable" in steps

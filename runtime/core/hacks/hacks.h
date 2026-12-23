@@ -35,6 +35,9 @@ void pause_poll(void);                   // freeze.c, once per present and while
 // ---- unlock everything (unlock.c): MKW_UNLOCK_ALL=1 edits Play/account.sav when the game opens it
 int unlock_save(uint8_t *save, uint64_t size);  // the changes made; 0 for a save of another layout
 
+// ---- players 2 to 4's settings page kept between starts (keep_players.c): MKW_KEEP_PLAYERS=1
+void keep_players_init(void);              // boot.c: after race_scene_init, before hostfn_seal
+
 // ---- Classic Grand Prix and VS (classic.c): MKW_CLASSIC_GP=1 / MKW_CLASSIC_VS=1, every race of a Grand Prix cup / of
 // VS is laps on one course
 void classic_seen(void *p, size_t n);      // ov_zstd.c: n bytes the host zstd decoder wrote (the archive, when it is)
