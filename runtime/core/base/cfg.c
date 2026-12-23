@@ -117,7 +117,8 @@ static const CfgRow rows[] = {
     S("QUALITY", "graphics", "console", "low|medium|console|high|ultra|custom", RESTART),   // the menu's presets; nothing reads it
     S("ANISO", "graphics", "game", "game|2|4|8|16", RESTART),
     S("TEX_QUALITY", "graphics", "full", "full|half|quarter", RESTART),
-    S("DETAIL_DISTANCE", "graphics", "2", "1|1.5|2|3|4", RESTART),
+    // half of it is the factor on the console's distances; live on 1.9.0 (core/boot/lod_distance.c), else at start
+    S("DETAIL_DISTANCE", "graphics", "2", "1|1.5|2|3|4|6|8", LIVE),
     S("SHADOW_SIZE", "graphics", "console", "console|1024|2048|3072|4096", RESTART),
     // Sound, Controls, Menu
     S("VOLUME", "audio", "100", "0..100", LIVE),

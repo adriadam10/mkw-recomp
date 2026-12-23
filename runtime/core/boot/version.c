@@ -196,6 +196,8 @@ static const RtVersion versions[] = {
         .scene_blocks = 0x3702040,      // GOT entry: main+0x16f290 reads the mask through it before it binds a block
         .scene_ready = 0x4ac,           // main+0x33b440 sets the bits, main+0xb3640 moves them to 0x4a8 and clears them
         .scene_ready_last = 0x4a8,
+        .lod_prepare_slot = 0x35d2308,  // +0x58 of its class's vtable (main+0xe92510 sets it)
+        .lod_prepare_fn = 0x22d4c0,
         .race_events = RACE_EVENTS(0x35715e8, 0x3576a70, 0x357c788, 0x356d3c8, 0x35711a8, 0x356bc90, 0x356bde0,
                                    0x3579848, 0x357b498, 0x356eea0, 0x3572b70, 0x356ff38, 0x3566db8, 0x3571448),
         .sdk_name_pool = 0xc26452,

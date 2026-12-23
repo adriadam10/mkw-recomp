@@ -503,12 +503,14 @@ static void tab_graphics(float scale) {
     }
     static const UiTextId texq[] = {UI_MENU_TEX_QUALITY_FULL, UI_MENU_TEX_QUALITY_HALF, UI_MENU_TEX_QUALITY_QUARTER};
     opt_choice("MKW_TEX_QUALITY", UI_MENU_TEX_QUALITY, texq, 3, UI_MENU_TEX_QUALITY_DESC);
-    {   // the game's LODDistanceRatio (sdk/fs/romfs_res.c), 2 on the console
-        static const char *const vals[] = {"1", "1.5", "2", "3", "4"};
-        const char *names[5] = {menu_text(UI_MENU_DETAIL_LOW), menu_text(UI_MENU_DETAIL_MEDIUM),
-                                menu_text(UI_MENU_DETAIL_CONSOLE), menu_text(UI_MENU_DETAIL_HIGH),
-                                menu_text(UI_MENU_DETAIL_ULTRA)};
-        opt_choice_list("MKW_DETAIL_DISTANCE", UI_MENU_DETAIL, vals, names, 5, UI_MENU_DETAIL_DESC);
+    {   // the game's own scale (core/boot/lod_distance.c, sdk/fs/romfs_res.c), 2 on the console: shown as a factor of it
+        static const char *const vals[] = {"1", "1.5", "2", "3", "4", "6", "8"};
+        static const UiTextId level[] = {UI_MENU_DETAIL_LOW, UI_MENU_DETAIL_MEDIUM, UI_MENU_DETAIL_CONSOLE,
+                                         UI_MENU_DETAIL_HIGH, UI_MENU_DETAIL_ULTRA};
+        char text[5][64];
+        const char *names[7] = {text[0], text[1], text[2], text[3], text[4], "3x", "4x"};
+        for (int i = 0; i < 5; i++) snprintf(text[i], sizeof text[i], "%s (%gx)", menu_text(level[i]), atof(vals[i]) / 2);
+        opt_choice_list("MKW_DETAIL_DISTANCE", UI_MENU_DETAIL, vals, names, 7, UI_MENU_DETAIL_DESC);
     }
     {   // the cascaded shadow map size (core/boot/patches.c, set shadow)
         static const char *const vals[] = {"console", "1024", "2048", "3072", "4096"};

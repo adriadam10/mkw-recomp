@@ -74,6 +74,9 @@ typedef struct {
     // with the views' scene blocks, and in it the mask of the blocks ready this frame and last frame's; 0: no wait
     uint64_t haze_map_slot, haze_map_fn, scene_blocks;
     uint16_t scene_ready, scene_ready_last;
+    // lod_distance.c: the vtable slot of the levels of detail's preparation, once a frame, and the method in it; 0: the
+    // detail distance is only what the RomFS overlay says at start
+    uint64_t lod_prepare_slot, lod_prepare_fn;
     RtRaceEvent race_events[RT_RACE_EVENTS];   // race_scene.c; none: 20 and 15 fps apply everywhere
     // sdk offsets: the NVN2 driver's proc table (tools/gpu/nvn2_procs.py TABLES, the same rows)
     uint64_t sdk_name_pool, sdk_name_offsets, sdk_pointers;

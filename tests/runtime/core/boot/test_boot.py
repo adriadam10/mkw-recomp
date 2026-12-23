@@ -91,6 +91,7 @@ STEP(plugins_started) STEP(vk_pipeline_prewarm) STEP(vk_pipeline_autosave) STEP(
 static void ldr_load(const char *p) { printf("ldr_load %s\n", p); }
 static void race_scene_init(uint64_t page) { printf("race_scene_init %#llx\n", (unsigned long long)page); }
 static void scene_order_init(uint64_t page) { printf("scene_order_init %#llx\n", (unsigned long long)page); }
+static void lod_distance_init(uint64_t page) { (void)page; }
 static void cb_loader_ready(Cpu *c) { (void)c; }
 static void cb_module_inits(Cpu *c) { (void)c; }
 static void cb_module_finis(Cpu *c) { (void)c; }

@@ -14,6 +14,7 @@ Tests of [`runtime/core/boot/`](../../../../runtime/core/boot/), mirrored from t
 | `test_gamelib_game_dir.c` | The program `test_gamelib_game_dir.py` builds |
 | `test_gamelib_game_dir.py` | Installation selection survives launcher restarts and isolates settings and prepared-library discovery. |
 | `test_gamelib_game_dir_windows.py` | Windows installation selection must leave room below MAX_PATH for prepared files and save/cache paths. |
+| `test_lod_distance.py` | MKW_DETAIL_DISTANCE multiplies the game's own distances (runtime/core/boot/lod_distance.c, whole, with a game made of a few words of memory): |
 | `test_main_crash.py` | The crash report of runtime/core/boot/main.c (crash_handler), cut from the real source: |
 | `test_patches_aspect.py` | Compile the production Window math without a game or GPU: pytest tests/runtime/core/boot/test_patches_aspect.py. |
 | `test_patches_display.py` | 1.8.0's display size (set display): the table's sites and the real hooks of patches.c, without an owned game. |

@@ -234,7 +234,7 @@ const char *romfs_resolution_overlay(void) {
     int lines = strcmp(v, "original") ? cfg_int_in("MKW_RESOLUTION", 0, 4320) : 0;   // the same bounds as patches.c
     if (lines < 0) lines = 0;
     // MKW_DETAIL_DISTANCE (Graphics tab): the game's LODDistanceRatio, 2 in 1.0.0; the
-    // console's value writes nothing
+    // console's value writes nothing. 1.9.0 no longer uses it: core/boot/lod_distance.c is what counts there
     float lod = (float)cfg_double("MKW_DETAIL_DISTANCE");
     if (lod == 2.0f) lod = 0;
     // With a temporal upscaler the screen keeps its lines (the console's 1440 docked, 1080 handheld, when the setting

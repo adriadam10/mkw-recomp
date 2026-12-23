@@ -233,8 +233,8 @@ msgstr ""
 
 msgctxt "UI_MENU_DETAIL_DESC"
 msgid ""
-"How far objects keep their detailed models before switching to simpler ones. Console is the "
-"Switch 2's. Impact on frame rate: low."
+"How far away objects appear and keep their detailed models and shadows. Higher: fewer of them pop "
+"into view. Console is the Switch 2's. Impact on frame rate: low."
 msgstr ""
 
 msgctxt "UI_MENU_DETAIL_LOW"
