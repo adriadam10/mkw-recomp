@@ -589,7 +589,8 @@ static int create_device(void) {
     if (fg_start)
         OPTIONAL_EXT(has_occupancy, VK_NV_COMPUTE_OCCUPANCY_PRIORITY_EXTENSION_NAME, occ,
                      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COMPUTE_OCCUPANCY_PRIORITY_FEATURES_NV);
-    free(ep);
+    const int offers_memreport = has_ext(ep, ne, VK_EXT_DEVICE_MEMORY_REPORT_EXTENSION_NAME);   // vk_memreport.c
+    free(ep);   // no has_ext below this line
 
     // The driver fills the chain with what it supports; the same chain then enables all of it (robustBufferAccess
     // stays on: guest shaders index constant buffers freely and out-of-range reads must stay harmless).
@@ -743,7 +744,7 @@ static int create_device(void) {
         qi[nqi++] = (VkDeviceQueueCreateInfo){.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
             .queueFamilyIndex = g_vk.clk_family, .queueCount = 1, .pQueuePriorities = &clk_prio};
     VkDeviceDeviceMemoryReportCreateInfoEXT *mr =
-        vk_memreport_setup(has_ext(ep, ne, VK_EXT_DEVICE_MEMORY_REPORT_EXTENSION_NAME), ext, &n_ext, &tail);
+        vk_memreport_setup(offers_memreport, ext, &n_ext, &tail);
     if (mr) mr->pNext = &c->f2;
     VkDeviceCreateInfo di = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = mr ? (void *)mr : (void *)&c->f2,
                              .queueCreateInfoCount = nqi,

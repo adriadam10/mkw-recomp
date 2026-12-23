@@ -4,11 +4,15 @@ the start rule holds (MKW_TEMPORAL fsr4 at the start, the library found) and the
 whatever the GPU has; MKW_FFX_COMPUTE_DERIV=0 keeps the derivatives off; the older rule (MKW_FFX_LIBRARY or
 MKW_FFX_FG_LIBRARY, source-provider experiments) still enables the derivatives on its own.
 
+And create_device does not touch its list of the driver's extensions once freed: the memory report's check read it there
+and the game crashed at some starts (thread "prewarm", ucrtbase's strcmp). Read in the source, as only a GPU runs it.
+
 Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_device.py
 """
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -61,3 +65,12 @@ def test_fsr4_device_exts(exe: Path, given: tuple[int, ...], enabled: tuple[int,
     r = srccut.run(exe, *map(str, given))
     assert r.returncode == 0, r.stderr
     assert r.stdout.split() == list(map(str, enabled))
+
+
+def test_the_extension_list_is_not_read_once_freed() -> None:
+    body = srccut.function(SOURCE, "static int create_device(")
+    assert body.count("free(ep);") == 1
+    used, after = body.split("free(ep);")
+    assert "has_ext(ep, ne," in used
+    late = [line.strip() for line in after.splitlines() if re.search(r"\bep\b", line.split("//")[0])]
+    assert late == [], "the driver's extension list is read after free(ep)"
