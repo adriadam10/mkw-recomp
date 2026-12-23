@@ -250,24 +250,45 @@ static int pad_is_open(SDL_JoystickID id) {
 // controllers too; scan_pads never makes one a player (Steam's virtual pad already is, with Steam's remapping, and the
 // controller would play twice), and motion_source reads player 1's gyro and accelerometer from the first of them that
 // has both. Only player 1: nothing tells which hidden controller is behind which virtual pad.
-enum { STEAM_HIDDEN_MAX = 64 };
+// Steam lists every type it reads, connected or not: 54 in 11 of 31 players' logs, and in the other 20 the 64 that were
+// kept before (review of #1336), where a controller turned on later was still two players.
+enum { STEAM_HIDDEN_MAX = 512 };
 static uint16_t steam_hidden[STEAM_HIDDEN_MAX][2];   // vendor, product
 static int steam_hidden_n;
 static SDL_Gamepad *motion_extra;    // the hidden controller opened for player 1's sensors only, NULL none
 static uint64_t next_motion_scan;
+
+static int steam_hidden_type(uint16_t v, uint16_t p) {
+    for (int i = 0; i < steam_hidden_n; i++)
+        if (steam_hidden[i][0] == v && steam_hidden[i][1] == p) return 1;
+    return 0;
+}
+
+// Adds a type to the list: 1 when it is new. A full list says so once: a type it leaves out can play twice.
+static int steam_hide(uint16_t v, uint16_t p) {
+    static int cut;
+    if (steam_hidden_type(v, p)) return 0;
+    if (steam_hidden_n == STEAM_HIDDEN_MAX) {
+        if (!cut) rt_log("input: Steam Input hides more than %d controller types: %04x:%04x and later ones are left out, "
+                         "and such a controller can be two players", STEAM_HIDDEN_MAX, v, p);
+        cut = 1;
+        return 0;
+    }
+    steam_hidden[steam_hidden_n][0] = v, steam_hidden[steam_hidden_n][1] = p;
+    steam_hidden_n++;
+    return 1;
+}
 
 // Before SDL_Init. The list is "0xVVVV/0xPPPP,..." (SDL's own format); the environment outranks a hint of normal
 // priority, so the empty one goes in with SDL_HINT_OVERRIDE.
 static void steam_reveal(void) {
     const char *e = getenv("SDL_GAMECONTROLLER_IGNORE_DEVICES");
     if (!e || !*e) return;
-    for (const char *s = e; *s && steam_hidden_n < STEAM_HIDDEN_MAX;) {
+    for (const char *s = e; *s;) {
         unsigned v, p;
         int used = 0;
         if (sscanf(s, " %x/%x%n", &v, &p, &used) == 2 && used > 0) {
-            steam_hidden[steam_hidden_n][0] = (uint16_t)v;
-            steam_hidden[steam_hidden_n][1] = (uint16_t)p;
-            steam_hidden_n++;
+            steam_hide((uint16_t)v, (uint16_t)p);
             s += used;
         }
         const char *c = strchr(s, ',');
@@ -312,9 +333,7 @@ static void raw_ids(SDL_JoystickID id, uint16_t *v, uint16_t *p) {
 static int steam_hidden_id(SDL_JoystickID id) {
     uint16_t v, p;
     raw_ids(id, &v, &p);
-    for (int i = 0; i < steam_hidden_n; i++)
-        if (steam_hidden[i][0] == v && steam_hidden[i][1] == p) return 1;
-    return 0;
+    return steam_hidden_type(v, p);
 }
 
 // Steam's virtual gamepad as SDL sees it on Linux: Valve's vendor id with product 0x11ff in the device's own ids
@@ -442,11 +461,7 @@ static int pad_infos(const SDL_JoystickID *ids, int n, PadInfo *in) {
         q->virt = q->vendor == STEAM_VENDOR && q->product == STEAM_VIRTUAL;
         q->for_vendor = SDL_GetGamepadVendorForID(ids[i]), q->for_product = SDL_GetGamepadProductForID(ids[i]);
         if (!q->virt || !steam_env() || (q->for_vendor == STEAM_VENDOR && q->for_product == STEAM_VIRTUAL)) continue;
-        int known = !q->for_vendor || steam_hidden_n == STEAM_HIDDEN_MAX;
-        for (int k = 0; k < steam_hidden_n; k++) known |= steam_hidden[k][0] == q->for_vendor && steam_hidden[k][1] == q->for_product;
-        if (known) continue;
-        steam_hidden[steam_hidden_n][0] = q->for_vendor, steam_hidden[steam_hidden_n][1] = q->for_product;
-        steam_hidden_n++;
+        if (!q->for_vendor || !steam_hide(q->for_vendor, q->for_product)) continue;
         rt_log("input: Steam Input plays for the %04x:%04x controllers too", q->for_vendor, q->for_product);
     }
     for (int i = 0; i < n; i++) in[i].hidden = !in[i].virt && steam_hidden_id(ids[i]);

@@ -3,6 +3,8 @@
 - pad_seats, pad_joins: the rules, for a game Steam starts and one started from the desktop.
 - scan_pads and waits_update, cut from the real source over a stand-in for SDL: a controller turned on after the game is
   one player, not two; its virtual gamepad takes its seat, before a friend's; two of one type; Steam showing none.
+- steam_reveal, steam_hide: Steam's list longer than the 64 types kept before (20 of 31 players' logs), its repeats, and
+  the log line of a list cut at the limit.
 
 Usage: uv run pytest tests/runtime/input/test_pad_seats.py
 """
@@ -64,7 +66,7 @@ typedef uint32_t SDL_JoystickID;
 typedef struct { SDL_JoystickID id; int listed, open; uint16_t v, d, fv, fd; uint32_t held; } SDL_Gamepad;
 typedef int SDL_GamepadButton;
 enum { SDL_GAMEPAD_BUTTON_GUIDE = 5, SDL_GAMEPAD_BUTTON_DPAD_RIGHT = 14 };
-enum { INPUT_MAX_PLAYERS = 8, STEAM_HIDDEN_MAX = 64 };
+enum { INPUT_MAX_PLAYERS = 8 };
 static SDL_Gamepad dev[8];   // id 1-8, in SDL's order
 static SDL_JoystickID *SDL_GetGamepads(int *n) {
     SDL_JoystickID *r = malloc(sizeof *r * 8);
@@ -82,8 +84,7 @@ static uint16_t SDL_GetGamepadVendorForID(SDL_JoystickID id) { return dev[id - 1
 static uint16_t SDL_GetGamepadProductForID(SDL_JoystickID id) { return dev[id - 1].fd ? dev[id - 1].fd : dev[id - 1].d; }
 static int SDL_GetGamepadButton(SDL_Gamepad *g, int b) { return g->held >> b & 1; }
 static void raw_ids(SDL_JoystickID id, uint16_t *v, uint16_t *d) { *v = dev[id - 1].v, *d = dev[id - 1].d; }
-static uint16_t steam_hidden[STEAM_HIDDEN_MAX][2];
-static int steam_hidden_n, steam = 1;
+static int steam = 1;
 static int steam_env(void) { return steam; }
 static SDL_Gamepad *pad, *extra[INPUT_MAX_PLAYERS];
 static int extra_rumble[INPUT_MAX_PLAYERS], sensor_ok[INPUT_MAX_PLAYERS];
@@ -91,7 +92,13 @@ static SDL_JoystickID sensor_pad[INPUT_MAX_PLAYERS];
 static uint64_t t = 1000000000;
 static uint64_t plat_now_ns(void) { return t; }
 static const char *cfg_get(const char *k) { (void)k; return NULL; }
-static void rt_log(const char *f, ...) { (void)f; }
+static int cuts;   // log lines about a list cut at the limit
+static void rt_log(const char *f, ...) { cuts += strstr(f, "left out") != NULL; }
+static char list[16384];   // Steam's variable
+#define getenv(k) (strcmp(k, "SDL_GAMECONTROLLER_IGNORE_DEVICES") ? NULL : list)
+#define SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES ""
+#define SDL_HINT_OVERRIDE 0
+#define SDL_SetHintWithPriority(k, v, p) ((void)0)
 static void pad_adopt(void) {}
 static void pad_lost(void) {}
 static void extra_adopt(int p) { (void)p; }
@@ -100,6 +107,7 @@ static void renhdrum_attach(SDL_Gamepad *g) { (void)g; }
 static void renhdrum_detach(SDL_Gamepad *g) { (void)g; }
 static void input_wheel_map(void) {}
 static void pad_p2_follow(void) {}
+#include "list.inc"
 #include "ids.inc"
 #include "seats.inc"
 static void pads_trade(int a, int b) { SDL_Gamepad *g = *pad_slot(a); *pad_slot(a) = *pad_slot(b), *pad_slot(b) = g; }
@@ -122,6 +130,9 @@ static void seats(const char *what) {
     printf("%s", what);
     for (int p = 0; p < 4; p++) printf(" %u", *pad_slot(p) ? SDL_GetGamepadID(*pad_slot(p)) : 0);
     puts("");
+}
+static void types(int n) {   // n types of no controller here, each one twice
+    for (int i = 0, at = 0; i < n * 2; i++) at += sprintf(list + at, "%s0x1234/0x%04x", i ? "," : "", i / 2 + 1);
 }
 #define VIRT 0x28de, 0x11ff
 #define XBOX 0x045e, 0x0b12
@@ -156,6 +167,20 @@ int main(int argc, char **argv) {
         press(1, 2), press(2, 1), seats("a copy's press");
         on(3, VIRT, 0, 0), run(1000), press(3, 0), seats("its own press");
         break;
+    case 4:   // a list of more than 64 types: its last one is hidden, and one turned on later is learned
+        types(100), strcat(list, ",0x045e/0x0b12"), steam_reveal();
+        printf("types %d cut %d\n", steam_hidden_n, cuts);
+        on(1, VIRT, XBOX), on(2, XBOX, 0, 0), run(1000), seats("the last of the list");
+        on(3, SONY, 0, 0), run(1000), on(4, VIRT, SONY), run(1000), seats("one turned on later");
+        break;
+    case 5:   // the list at our limit, then past it: said once
+        types(STEAM_HIDDEN_MAX), steam_reveal();
+        printf("full %d cut %d\n", steam_hidden_n == STEAM_HIDDEN_MAX, cuts);
+        steam_hidden_n = 0, types(STEAM_HIDDEN_MAX + 9), steam_reveal();
+        printf("full %d cut %d\n", steam_hidden_n == STEAM_HIDDEN_MAX, cuts);
+        on(1, VIRT, XBOX), run(2000);
+        printf("full %d cut %d\n", steam_hidden_n == STEAM_HIDDEN_MAX, cuts);
+        break;
     }
     int open = 0, seated = 0;
     for (int i = 0; i < 8; i++) open += dev[i].open;
@@ -182,11 +207,15 @@ def test_the_rules(tmp_path: Path) -> None:
              "and on again 8 4 0 0"]),
         (2, ["too soon 0 0 0 0", "its button 1 0 0 0", "Steam plays for it after all 2 0 0 0"]),
         (3, ["start 2 0 0 0", "a copy's press 2 0 0 0", "its own press 2 3 0 0"]),
+        (4, ["types 101 cut 0", "the last of the list 1 0 0 0", "one turned on later 1 4 0 0"]),
+        (5, ["full 1 cut 0", "full 1 cut 1", "full 1 cut 1"]),
     ],
 )
 def test_one_controller_is_one_player(tmp_path: Path, case: int, want: list[str]) -> None:
     cuts = {
         "pad_seats.h": (ROOT / "runtime/input/pad_seats.h").read_text(),
+        "list.inc": srccut.between(SOURCE, "enum { STEAM_HIDDEN_MAX", "static SDL_Gamepad *motion_extra;")
+        + "".join(srccut.function(SOURCE, h) for h in ("static int steam_hidden_type(", "static int steam_hide(", "static void steam_reveal(")),
         "ids.inc": "".join(srccut.function(SOURCE, f"static int {f}(") for f in ("pad_is_open", "steam_hidden_id", "steam_virtual")),
         "seats.inc": srccut.between(SOURCE, "// Under lock: the open gamepads that are no player's yet", "// Player 1's new gamepad: its rumble"),
     }
