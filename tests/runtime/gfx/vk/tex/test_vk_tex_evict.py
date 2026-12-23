@@ -13,6 +13,10 @@ table, the device's memory and the deferred destruction scripted (each destructi
   fence and the one already set, image first, then the fence set before (#7).
 - out of memory, evict_idle frees mirrored textures idle for more than 64 submissions, the GPU did not write and not
   released, then tries again; an entry the submission being recorded looked up waits for that submission.
+- vk_texture_trim (a pool chunk or a staging buffer found no memory) frees what comes back from its storage first:
+  released recreatable entries, then idle mirrors, and a released GPU-written one only when those were not enough. A
+  40 MiB request on a full 4 GB card dropped the released 96 MiB shadow map, the oldest; the game took it back a
+  moment later, it was made again in system memory and the race ran at 0.56x.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_evict.py
 """
@@ -116,11 +120,14 @@ static VkResult vma_image(VkCtx *c, const VkImageCreateInfo *ci, const VmaAlloca
     return ndestroyed >= room_after ? VK_SUCCESS : VK_ERROR_OUT_OF_DEVICE_MEMORY;
 }
 static VkCtx *vk_ctx(void) { static VkCtx c; return &c; }
+static int trylock_excl(void) { return 1; }
+static void unlock(void) {}
 
 #include "rel.inc"
 #include "destroy.inc"
 #include "evict.inc"
 #include "sweep.inc"
+#include "trim.inc"
 
 // entry n: size MiB at addr MiB, recreatable or GPU-written (fence), released in creation order when rel
 static Tex *add(int n, uint64_t at_mib, uint64_t size_mib, int gpu_fence, int rel) {
@@ -223,6 +230,13 @@ int main(int argc, char **argv) {
         VmaAllocation al;
         printf("result %d\n", evict_idle(&c, NULL, NULL, &img, &al));
     }
+    if (!strcmp(s, "trim")) {   // argv[2] MiB asked: a released shadow map (the oldest), released mirrors, live ones
+        add(0, 0, 96, 9, 1), add(1, 96, 16, 0, 1), add(2, 112, 16, 0, 1);
+        add(3, 128, 32, 0, 0);
+        add(4, 160, 32, 0, 0)->seen = submit_epoch - 64;   // not idle long enough
+        int r = vk_texture_trim(mib((uint64_t)atoll(argv[2])));
+        printf("result %d left %d %llu\n", r, nreleased, (unsigned long long)(released_bytes >> 20));
+    }
     if (!strcmp(s, "seen")) {   // released, looked up by the submission being recorded: waits for it
         Tex *e = add(0, 0, 300, 0, 1);
         e->seen = submit_epoch;
@@ -240,6 +254,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "rel.inc": srccut.between(SOURCE, "static Tex *rel_scan;", "void destroy_tex("),
         "destroy.inc": srccut.function(SOURCE, "void destroy_tex(") + srccut.function(SOURCE, "void destroy_idle("),
         "evict.inc": srccut.between(SOURCE, "#define EVICT_IDLE", "// vk_staging out of memory"),
+        "trim.inc": srccut.function(SOURCE, "int vk_texture_trim("),
         "sweep.inc": srccut.between(SOURCE, "#define RELEASED_MAX", "// Past the count or memory cap")
         + srccut.function(SOURCE, "int tex_recreatable(")
         + srccut.between(SOURCE, "#define WRITER_SPAN", "void sweep_released(void)")
@@ -320,6 +335,18 @@ def test_a_sparse_image_waits_for_its_binds_then_its_tail(exe: Path) -> None:
 def test_evict_idle_frees_idle_mirrors_only(exe: Path) -> None:
     # 0 (never seen since 1) and 5 (65 idle) go; 1 (64 idle), 2 (GPU-written), 3 (released), 4 (GPU-owned) stay
     assert out(exe, "evict") == ["destroy 0 idle", "destroy 5 idle", "result 0"]
+
+
+@pytest.mark.parametrize(
+    ("asked", "gone", "end"),
+    [
+        ("16", [1], "result 1 left 2 112"),  # released mirrors, oldest first, and only what was asked
+        ("40", [1, 2, 3], "result 1 left 1 96"),  # then the idle mirror: the shadow map stays
+        ("100", [1, 2, 3, 0], "result 1 left 0 0"),  # the shadow map last, when the rest was not enough
+    ],
+)
+def test_trim_drops_a_released_render_target_last(exe: Path, asked: str, gone: list[int], end: str) -> None:
+    assert out(exe, "trim", asked) == [f"destroy {n} idle" for n in gone] + [end]
 
 
 def test_an_entry_the_recording_submission_saw_waits_for_it(exe: Path) -> None:

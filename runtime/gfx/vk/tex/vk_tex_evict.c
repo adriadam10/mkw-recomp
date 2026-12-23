@@ -52,20 +52,27 @@ VkResult evict_idle(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCr
     return r;
 }
 
-// vk_staging out of memory: released entries, oldest first (as create_tex), then idle mirrored textures (evict_idle's
-// rule), worth at least bytes, when the texture lock is free or this thread's (a thread holding it may wait for the
-// upload lock the caller holds). 1 if any went. tt4 (09/11/2026) died on a staging buffer with 1 249 released entries
-// holding 946 MiB: the idle ones alone were looked at.
+// vk_staging out of memory, or a pool chunk: textures worth at least bytes, when the texture lock is free or this
+// thread's (a thread holding it may wait for the upload lock the caller holds). 1 if any went. tt4 (09/11/2026) died on
+// a staging buffer with 1 249 released entries holding 946 MiB: the idle ones alone were looked at.
+// What comes back from its storage goes first: released entries oldest first, then idle mirrored textures (evict_idle's
+// rule). A released entry the GPU wrote goes last: it has nothing to come back with, and the game takes its render
+// targets back at the next scene. On a card with 4 GB (an RTX 3080 Ti held to it, shadow maps of 4096, 23/12/2026) a
+// 16 MiB pool chunk dropped the released shadow map, 96 MiB and the oldest entry; the next scene made it again on the
+// full card, in system memory, and the race ran with 23-26 ms of GPU a frame instead of 6-9 (tf-4096-*: 3 runs of 4,
+// against none of 4 in this order).
 int vk_texture_trim(uint64_t bytes) {
     VkCtx *c = vk_ctx();
     if (!c || !trylock_excl()) return 0;
     uint64_t freed = 0;
     int dropped = 0;
-    while (rel_head && freed < bytes) {
+    for (Tex *e = rel_head, *next; e && freed < bytes; e = next) {
+        next = e->rel_next;
+        if (!tex_recreatable(e)) continue;
         VmaAllocationInfo vi = {0};
-        if (rel_head->alloc) vmaGetAllocationInfo(c->vma, rel_head->alloc, &vi);
+        if (e->alloc) vmaGetAllocationInfo(c->vma, e->alloc, &vi);
         freed += vi.size, dropped++;
-        destroy_idle(rel_head);
+        destroy_idle(e);
     }
     for (uint32_t i = 0; i < by_key.cap && freed < bytes; i++) {
         Tex *e = by_key.vals ? by_key.vals[i] : NULL;
@@ -77,6 +84,12 @@ int vk_texture_trim(uint64_t bytes) {
         freed += vi.size, n_evicted++, evicted_bytes += vi.size;
         destroy_idle(e);
         i--;   // the table shifted an entry into this slot
+    }
+    while (rel_head && freed < bytes) {
+        VmaAllocationInfo vi = {0};
+        if (rel_head->alloc) vmaGetAllocationInfo(c->vma, rel_head->alloc, &vi);
+        freed += vi.size, dropped++;
+        destroy_idle(rel_head);
     }
     unlock();
     return freed > 0 || dropped;
