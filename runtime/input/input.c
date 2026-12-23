@@ -20,6 +20,7 @@
 #include "input_map.h"
 #include "input_script.h"
 #include "input_wsys.h"
+#include "pad_seats.h"
 #include "switch2.h"
 #include "wheel.h"
 #include "nvn_api.h"
@@ -279,6 +280,29 @@ static void steam_reveal(void) {
            "motion is read from the controller itself", steam_hidden_n);
 }
 
+// SDL lists Steam's virtual gamepads only with this variable (SDL_ShouldIgnoreGamepad reads the environment, not the
+// hint). Steam sets it for the games it starts.
+static const char STEAM_ALLOW[] = "SDL_GAMECONTROLLER_ALLOW_STEAM_VIRTUAL_GAMEPAD";
+
+// Steam started the game: its virtual gamepads are the players' (pad_seats.h). The variable alone may be our own, kept
+// across the game's restarts.
+static int steam_env(void) {
+    const char *e = getenv(STEAM_ALLOW);
+    return e && *e && strcmp(e, "0") && cfg_steam_started();
+}
+
+// Before the game's threads and SDL's gamepads (main.c). In a game started from the desktop, a controller only Steam
+// reads (a Steam Deck's, a Steam Controller) was no gamepad at all. Listed now, the virtual ones wait for a button there:
+// most of them are the copy of a controller SDL lists too. Linux: elsewhere SDL does not tell them from others.
+// The start screen, which would take the copy as the first gamepad, goes without them.
+void input_steam_allow(int game) {
+#ifdef __linux__
+    if (!cfg_steam_started()) plat_setenv(STEAM_ALLOW, game ? "1" : "");   // Steam's own value stays
+#else
+    (void)game;
+#endif
+}
+
 // The ids the device itself reports: SDL_GetGamepadVendorForID gives a Steam virtual pad the ids of the controller
 // behind it, which would make it look like one Steam hid; the GUID keeps the device's own.
 static void raw_ids(SDL_JoystickID id, uint16_t *v, uint16_t *p) {
@@ -298,7 +322,7 @@ static int steam_hidden_id(SDL_JoystickID id) {
 static int steam_virtual(SDL_Gamepad *g) {
     uint16_t v, p;
     raw_ids(SDL_GetGamepadID(g), &v, &p);
-    return v == 0x28de && p == 0x11ff;
+    return v == STEAM_VENDOR && p == STEAM_VIRTUAL;
 }
 
 static int has_motion(SDL_Gamepad *g) {
@@ -363,41 +387,165 @@ static void extra_adopt(int p) {
     extra_east_a[p] = SDL_GetGamepadButtonLabel(g, SDL_GAMEPAD_BUTTON_EAST) == SDL_GAMEPAD_BUTTON_LABEL_A;
 }
 
+// Under lock: the open gamepads that are no player's yet and wait for a button (pad_seats.h).
+static struct { SDL_Gamepad *g; PadPress press; int virt; } waits[PAD_SEATS_MAX];
+static PadPress seat_press[INPUT_MAX_PLAYERS];
+
+static SDL_Gamepad **pad_slot(int p) { return p ? &extra[p] : &pad; }
+static void pads_trade(int a, int b);
+
+static int pad_waiting(SDL_JoystickID id) {
+    for (int i = 0; i < PAD_SEATS_MAX; i++)
+        if (waits[i].g && SDL_GetGamepadID(waits[i].g) == id) return 1;
+    return 0;
+}
+
+static void wait_end(int i) {
+    SDL_CloseGamepad(waits[i].g);
+    memset(&waits[i], 0, sizeof waits[i]);
+}
+
+// Close player p's gamepad.
+static void pad_unseat(int p) {
+    SDL_Gamepad **g = pad_slot(p);
+    if (!p) renhdrum_detach(*g);
+    SDL_CloseGamepad(*g);
+    *g = NULL, sensor_pad[p] = 0, sensor_ok[p] = 0;
+    shake_pad_lost(p);
+    if (!p) pad_lost();
+}
+
+// A gamepad for the first player without one (player 2 on with MKW_PAD_P2); 0 when every player has one.
+static int pad_seat(SDL_JoystickID id) {
+    const char *p2_cfg = cfg_get("MKW_PAD_P2");
+    int p = p2_cfg && atoi(p2_cfg) > 0 ? 1 : 0;
+    while (p < INPUT_MAX_PLAYERS && *pad_slot(p)) p++;
+    if (p == INPUT_MAX_PLAYERS) return 0;
+    SDL_Gamepad *g = SDL_OpenGamepad(id);
+    if (!g) return 1;
+    memset(&seat_press[p], 0, sizeof seat_press[p]);
+    if (!p) { pad = g; pad_adopt(); renhdrum_attach(pad); return 1; }
+    extra[p] = g;
+    extra_adopt(p);
+    rt_log("input: gamepad \"%s\" for player %d (%s)", SDL_GetGamepadName(g), p + 1,
+           extra_rumble[p] ? "rumble" : "no rumble");
+    return 1;
+}
+
+// What pad_seats.h asks of each gamepad SDL lists. A type a virtual gamepad stands for joins Steam's list: that list is
+// from when the game started, and a controller turned on later is not in it.
+static int pad_infos(const SDL_JoystickID *ids, int n, PadInfo *in) {
+    if (n > PAD_SEATS_MAX) n = PAD_SEATS_MAX;
+    for (int i = 0; i < n; i++) {
+        PadInfo *q = &in[i];
+        raw_ids(ids[i], &q->vendor, &q->product);
+        q->virt = q->vendor == STEAM_VENDOR && q->product == STEAM_VIRTUAL;
+        q->for_vendor = SDL_GetGamepadVendorForID(ids[i]), q->for_product = SDL_GetGamepadProductForID(ids[i]);
+        if (!q->virt || !steam_env() || (q->for_vendor == STEAM_VENDOR && q->for_product == STEAM_VIRTUAL)) continue;
+        int known = !q->for_vendor || steam_hidden_n == STEAM_HIDDEN_MAX;
+        for (int k = 0; k < steam_hidden_n; k++) known |= steam_hidden[k][0] == q->for_vendor && steam_hidden[k][1] == q->for_product;
+        if (known) continue;
+        steam_hidden[steam_hidden_n][0] = q->for_vendor, steam_hidden[steam_hidden_n][1] = q->for_product;
+        steam_hidden_n++;
+        rt_log("input: Steam Input plays for the %04x:%04x controllers too", q->for_vendor, q->for_product);
+    }
+    for (int i = 0; i < n; i++) in[i].hidden = !in[i].virt && steam_hidden_id(ids[i]);
+    return n;
+}
+
+// A player's own controller that Steam plays for now: the virtual gamepad takes its place, so that one controller is
+// not two players. It is still free, or already sits further down.
+static void pad_covered(int p, const SDL_JoystickID *ids, const PadInfo *in, int n) {
+    uint16_t v, d;
+    raw_ids(SDL_GetGamepadID(*pad_slot(p)), &v, &d);
+    rt_log("input: player %d's \"%s\" is played through Steam Input from now on", p + 1, SDL_GetGamepadName(*pad_slot(p)));
+    pad_unseat(p);
+    for (int i = 0; i < n; i++) {
+        if (!in[i].virt || in[i].for_vendor != v || in[i].for_product != d) continue;
+        if (!pad_is_open(ids[i])) return;   // the scan seats it next, on the first free player: this one or one before
+        for (int q = p + 1; q < INPUT_MAX_PLAYERS; q++)
+            if (extra[q] && SDL_GetGamepadID(extra[q]) == ids[i]) { pads_trade(p, q); return; }
+    }
+}
+
 // Close the gamepads that went away and open the new ones (player 1 first, then the first free player); logs each change.
 static void scan_pads(void) {
+    static uint64_t short_since;
     pad_p2_follow();
     if (pad && !SDL_GamepadConnected(pad)) {
-        renhdrum_detach(pad);
-        SDL_CloseGamepad(pad); pad = NULL; sensor_pad[0] = 0; sensor_ok[0] = 0;
-        shake_pad_lost(0);
-        pad_lost();
+        pad_unseat(0);
         rt_log("input: gamepad disconnected");
     }
     for (int p = 1; p < INPUT_MAX_PLAYERS; p++)
         if (extra[p] && !SDL_GamepadConnected(extra[p])) {
-            SDL_CloseGamepad(extra[p]); extra[p] = NULL; sensor_pad[p] = 0; sensor_ok[p] = 0;
-            shake_pad_lost(p);
+            pad_unseat(p);
             rt_log("input: gamepad of player %d disconnected", p + 1);
         }
+    for (int i = 0; i < PAD_SEATS_MAX; i++)
+        if (waits[i].g && !SDL_GamepadConnected(waits[i].g)) wait_end(i);
     input_wheel_map();
     int n = 0;
     SDL_JoystickID *ids = SDL_GetGamepads(&n);
-    const char *p2_cfg = cfg_get("MKW_PAD_P2");
-    int pad_p2 = p2_cfg && atoi(p2_cfg) > 0;
+    PadInfo in[PAD_SEATS_MAX];
+    uint8_t what[PAD_SEATS_MAX];
+    int known = ids ? pad_infos(ids, n, in) : 0;
+    uint64_t now = plat_now_ns();
+    if (!pad_seats_short(in, known)) short_since = 0;
+    else if (!short_since) short_since = now;
+    pad_seats(in, known, steam_env(), short_since && now - short_since >= PAD_SHORT_NS, what);
+    for (int i = 0; i < known && !short_since; i++)   // not before Steam shows one for each
+        for (int p = 0; p < INPUT_MAX_PLAYERS && what[i] == PAD_HIDDEN; p++)
+            if (*pad_slot(p) && SDL_GetGamepadID(*pad_slot(p)) == ids[i]) pad_covered(p, ids, in, known);
     for (int i = 0; ids && i < n; i++) {
-        if (pad_is_open(ids[i]) || steam_hidden_id(ids[i])) continue;   // Steam's virtual pad plays for it (#882)
-        int p = pad_p2 ? 1 : 0;
-        while (p < INPUT_MAX_PLAYERS && (p ? extra[p] != NULL : pad != NULL)) p++;
-        if (p == INPUT_MAX_PLAYERS) break;
-        SDL_Gamepad *g = SDL_OpenGamepad(ids[i]);
-        if (!g) continue;
-        if (!p) { pad = g; pad_adopt(); renhdrum_attach(pad); continue; }
-        extra[p] = g;
-        extra_adopt(p);
-        rt_log("input: gamepad \"%s\" for player %d (%s)", SDL_GetGamepadName(g), p + 1,
-               extra_rumble[p] ? "rumble" : "no rumble");
+        int w = i < known ? what[i] : PAD_PLAYS;
+        if (pad_is_open(ids[i])) continue;
+        if (w == PAD_PLAYS) {
+            for (int k = 0; k < PAD_SEATS_MAX; k++)
+                if (waits[k].g && SDL_GetGamepadID(waits[k].g) == ids[i]) wait_end(k);
+            if (!pad_seat(ids[i])) break;
+        } else if (w == PAD_WAITS && !pad_waiting(ids[i])) {
+            int k = 0;
+            while (k < PAD_SEATS_MAX && waits[k].g) k++;
+            if (k == PAD_SEATS_MAX || !(waits[k].g = SDL_OpenGamepad(ids[i]))) continue;
+            waits[k].virt = in[i].virt;
+            rt_log("input: \"%s\"%s joins as a player at its first button", SDL_GetGamepadName(waits[k].g),
+                   in[i].virt ? " (Steam's gamepad)" : "");
+        } else if (w == PAD_HIDDEN) {
+            for (int k = 0; k < PAD_SEATS_MAX; k++)
+                if (waits[k].g && SDL_GetGamepadID(waits[k].g) == ids[i]) wait_end(k);
+        }
     }
     SDL_free(ids);
+}
+
+// The face buttons, shoulders, Start, Back, sticks and D-pad held; not the guide button, which is Steam's.
+static uint32_t pad_buttons(SDL_Gamepad *g) {
+    uint32_t b = 0;
+    for (int i = 0; i <= SDL_GAMEPAD_BUTTON_DPAD_RIGHT; i++)
+        if (i != SDL_GAMEPAD_BUTTON_GUIDE && SDL_GetGamepadButton(g, (SDL_GamepadButton)i)) b |= 1u << i;
+    return b;
+}
+
+// Under lock, after SDL_UpdateGamepads: a waiting gamepad whose button no other gamepad pressed with it joins.
+static void waits_update(uint64_t now) {
+    int any = 0;
+    for (int i = 0; i < PAD_SEATS_MAX; i++) any |= waits[i].g != NULL;
+    if (!any) return;
+    uint64_t other[2] = {0, 0};   // the last press of a gamepad that is Steam's virtual one [1] or not [0]
+    for (int p = 0; p < INPUT_MAX_PLAYERS; p++) {
+        SDL_Gamepad *g = *pad_slot(p);
+        if (!g) continue;
+        pad_press(&seat_press[p], pad_buttons(g), now);
+        int v = steam_virtual(g);
+        if (seat_press[p].at > other[v]) other[v] = seat_press[p].at;
+    }
+    for (int i = 0; i < PAD_SEATS_MAX; i++)
+        if (waits[i].g) pad_press(&waits[i].press, pad_buttons(waits[i].g), now);
+    for (int i = 0; i < PAD_SEATS_MAX; i++) {
+        if (!waits[i].g || !pad_joins(&waits[i].press, other[!waits[i].virt], now)) continue;
+        SDL_JoystickID id = SDL_GetGamepadID(waits[i].g);
+        if (pad_seat(id)) wait_end(i);   // SDL counts the opens: the player's stays
+    }
 }
 
 // Player 1's new gamepad: its rumble, button labels and layout.
@@ -427,8 +575,6 @@ static void pad_adopt(void) {
     rt_log("input: stick dead zones %.1f %% left, %.1f %% right (%s)", dead_zone_for(pad, 0) * 100,
            dead_zone_for(pad, 1) * 100, set && *set ? "MKW_STICK_DEADZONE" : "this controller's default; MKW_STICK_DEADZONE sets one");
 }
-
-static SDL_Gamepad **pad_slot(int p) { return p ? &extra[p] : &pad; }
 
 static int pad_p2_on(void) {
     const char *e = cfg_get("MKW_PAD_P2");
@@ -629,6 +775,7 @@ static void pads_update(void) {
     uint64_t t1 = diag ? plat_now_ns() : 0;
     SDL_UpdateGamepads();
     if (diag) stall_note("SDL_UpdateGamepads (SDL's joystick lock, its drivers' Detect)", t1);
+    waits_update(t0);
 }
 
 // A poll takes one of this file's locks: with the diagnosis on, how long it waited for it.
