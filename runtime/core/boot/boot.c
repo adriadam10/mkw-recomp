@@ -412,6 +412,7 @@ void rt_boot(void) {
     rt_patches_init();
     seqwatch_init();
     if (rt_game()->npatch_sets) race_scene_init(rt_game()->patch_page);   // after seqwatch: it reads those slots
+    if (rt_game()->npatch_sets) scene_order_init(rt_game()->patch_page);
     impcensus_init();
     fncensus_init();
     cb_addr[0] = hostfn_register("<rtld loader_ready>", cb_loader_ready);

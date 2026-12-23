@@ -186,6 +186,11 @@ static const RtVersion versions[] = {
         .sin_table = 0x2d9f900,        // the RELATIVEs at main+0x37012c0 and main+0x3714f80; 1.8.0's bytes
         .atan_table = 0x2da0910,
         .camera_service = 0x37becf8,
+        .haze_map_slot = 0x35cbae8,     // +0x50 of its class's vtable, called at main+0x1b3aa4
+        .haze_map_fn = 0x324f40,
+        .scene_blocks = 0x3702040,      // GOT entry: main+0x16f290 reads the mask through it before it binds a block
+        .scene_ready = 0x4ac,           // main+0x33b440 sets the bits, main+0xb3640 moves them to 0x4a8 and clears them
+        .scene_ready_last = 0x4a8,
         .race_events = RACE_EVENTS(0x35715e8, 0x3576a70, 0x357c788, 0x356d3c8, 0x35711a8, 0x356bc90, 0x356bde0,
                                    0x3579848, 0x357b498, 0x356eea0, 0x3572b70, 0x356ff38, 0x3566db8, 0x3571448),
         .sdk_name_pool = 0xc26452,

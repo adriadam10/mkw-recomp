@@ -629,6 +629,7 @@ static const CfgRow rows[] = {
     K("RTKIT"),
     K("RTSTATS"),
     K("RUMBLE"),
+    K("SCENE_ORDER"),
     K("SCRATCH_MEM"),
     K("SCREEN_RAW"),
     K("SEC_AB"),

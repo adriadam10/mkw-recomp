@@ -70,6 +70,10 @@ typedef struct {
     uint16_t fpcam_kart_pos;
     // the camera blender's shakes (x0, x1): the function that adds them and the one that clears them
     uint64_t fpcam_shake_fn, fpcam_shake_clear;
+    // scene_order.c: the vtable slot of the haze density map's draw and the method in it; the global holding the object
+    // with the views' scene blocks, and in it the mask of the blocks ready this frame and last frame's; 0: no wait
+    uint64_t haze_map_slot, haze_map_fn, scene_blocks;
+    uint16_t scene_ready, scene_ready_last;
     RtRaceEvent race_events[RT_RACE_EVENTS];   // race_scene.c; none: 20 and 15 fps apply everywhere
     // sdk offsets: the NVN2 driver's proc table (tools/gpu/nvn2_procs.py TABLES, the same rows)
     uint64_t sdk_name_pool, sdk_name_offsets, sdk_pointers;
