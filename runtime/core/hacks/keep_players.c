@@ -137,13 +137,16 @@ static void host_title_start(Cpu *c) {
     rt_call(c, orig_title, 8, arg[0], arg[1], arg[2], arg[3], arg[4], arg[5], arg[6], arg[7]);
 }
 
-// The vtable slot's method becomes fn; 0 when it does not hold the method this version's row names.
-static int take_slot(uint64_t slot_off, uint64_t fn_off, const char *name, GuestFn fn, uint64_t *orig) {
+// The vtable slot's method becomes fn
+static void take_slot(uint64_t slot_off, const char *name, GuestFn fn, uint64_t *orig) {
     uint64_t *slot = (uint64_t *)(uintptr_t)rt_main_addr(slot_off);
-    if (fn_off && *slot != rt_main_addr(fn_off)) return 0;
     *orig = *slot;
     *slot = hostfn_register(name, fn);
-    return 1;
+}
+
+// Whether a slot holds the method this version's row names
+static int slot_holds(uint64_t slot_off, uint64_t fn_off) {
+    return *(const uint64_t *)(uintptr_t)rt_main_addr(slot_off) == rt_main_addr(fn_off);
 }
 
 // After race_scene_init (both take the title menu's start: this one calls that one) and before hostfn_seal
@@ -157,14 +160,15 @@ void keep_players_init(void) {
         rt_log("keep players: not known for game version %s: MKW_KEEP_PLAYERS has no effect", v->display);
         return;
     }
-    load();
-    if (!take_slot(v->setting_view_slot, v->setting_view_fn, "<keep players: settings page>", host_view_message,
-                   &orig_view) ||
-        !take_slot(v->parts_select_slot, v->parts_select_fn, "<keep players: character select>", host_parts_message,
-                   &orig_parts)) {
+    // Both page slots before any is taken: with one of them the feature would run in part after saying it does not. The
+    // title's holds race_scene.c's host function by now, so there is no method to compare it with.
+    if (!slot_holds(v->setting_view_slot, v->setting_view_fn) || !slot_holds(v->parts_select_slot, v->parts_select_fn)) {
         rt_log("keep players: the settings page is not where version %s has it: MKW_KEEP_PLAYERS has no effect",
                v->display);
         return;
     }
-    take_slot(title, 0, "<keep players: title menu>", host_title_start, &orig_title);
+    load();
+    take_slot(v->setting_view_slot, "<keep players: settings page>", host_view_message, &orig_view);
+    take_slot(v->parts_select_slot, "<keep players: character select>", host_parts_message, &orig_parts);
+    take_slot(title, "<keep players: title menu>", host_title_start, &orig_title);
 }

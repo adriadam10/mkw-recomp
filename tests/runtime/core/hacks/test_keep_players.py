@@ -5,7 +5,7 @@ setters and the vtable slots it takes (#1075: players 2 to 4 lost their Smart St
   title menu; player 1's bytes and the others' other rows are never touched.
 - what the game sets by itself outside the page is not kept, and a page closed without a change writes nothing.
 - a line of the file that is not valid is told and ignored, and the valid ones still count.
-- off, on a version without the addresses or with another method in a slot, no slot changes.
+- off, on a version without the addresses or with another method in either page slot, no slot changes: all or none.
 
 Usage: uv run pytest tests/runtime/core/hacks/test_keep_players.py
 """
@@ -123,7 +123,8 @@ int main(int argc, char **argv) {
     image[2] = FN_VIEW, image[3] = FN_PARTS, image[4 + 10] = FN_TITLE;
     if (!strcmp(s, "off")) on = 0;
     if (!strcmp(s, "unknown")) version.players = 0;
-    if (!strcmp(s, "moved")) image[2] = 999;
+    if (!strcmp(s, "view moved")) image[2] = 999;
+    if (!strcmp(s, "parts moved")) image[3] = 999;
     memcpy(object + 4, defaults, 32);   // the game's start
     keep_players_init();
     printf("slots %d %d %d\n", image[2] >= 2000, image[3] >= 2000, image[4 + 10] >= 2000);
@@ -199,7 +200,10 @@ def test_a_bad_line_is_told_and_ignored(exe: Path, tmp_path: Path, line: str) ->
     assert f"title {DEFAULTS} {DEFAULTS} 00100011 {DEFAULTS}" in got
 
 
-@pytest.mark.parametrize(("case", "told"), [("off", ""), ("unknown", "1.8.0"), ("moved", "not where")])
+@pytest.mark.parametrize(
+    ("case", "told"),
+    [("off", ""), ("unknown", "1.8.0"), ("view moved", "not where"), ("parts moved", "not where")],
+)
 def test_no_slot_changes_when_it_cannot_run(exe: Path, tmp_path: Path, case: str, told: str) -> None:
     got = out(exe, str(tmp_path), case)
     assert got[-1] == "slots 0 0 0"
