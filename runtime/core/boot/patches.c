@@ -1233,9 +1233,14 @@ static void host_pane_matrix(Cpu *c) {
     }
 }
 
+// Whether the pane is a layer of the world map (Map_00), which host_ui_proj leaves in the 2D's own scale. P_Map_00 is
+// not one: it shows the picture the game takes of those layers for the loading screen (C_Map_00, 1920x1080), already
+// drawn through the fitted projection, so it holds the wider view squeezed into 16:9 and must be drawn wide as the
+// other captures are. Kept at 16:9 it left bars at the sides, with the course icons off their places on it (#561).
 static int ui_map_content(const Cpu *c) {
     uint64_t pane = c->x[23] - 0x70;
     if (c->x[23] < 0x70 || c->x[22] != c->x[23] - 0x20 || !pane_readable(pane, 0xe0)) return 0;
+    if (!strncmp(pane_name(pane), "P_Map_00", 24)) return 0;
     int depth, layout = hud_layout_of(pane, &depth);
     return layout >= 0 && !strcmp(hud_layouts[layout].name, "Map_00");
 }

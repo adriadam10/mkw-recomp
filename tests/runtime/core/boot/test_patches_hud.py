@@ -494,3 +494,14 @@ def test_map_backdrop_exception_is_scoped_to_the_verified_layout(hud, monkeypatc
     tree = simple("P_Ground_00", "N_All_00", 350, 520, 1470, 1318)
     rows = run(hud, layout, tree, 2, cls="content", register=registered)
     assert rows == [(expected,)]
+
+
+@pytest.mark.parametrize("pane,parent,w,h,expected", [
+    ("P_Sea_00", "N_Map_01", 10000, 10000, 1), ("P_Map_00", "N_CaptureSize_00", 1920, 1080, 0),
+])
+def test_loading_screens_picture_of_the_map_is_drawn_wide(hud, monkeypatch, pane, parent, w, h, expected):
+    """#561: the loading screen's background is a 1920x1080 capture of the map, taken through the fitted projection. As
+    map content it stayed 16:9, squeezed between bars, and the course icons were off their places."""
+    monkeypatch.setenv("MAP_QUERY", "1")
+    rows = run(hud, "Map_00", simple(pane, parent, 0, 0, w, h), 2, cls="content")
+    assert rows == [(expected,)]
