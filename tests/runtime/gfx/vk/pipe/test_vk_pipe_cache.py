@@ -8,8 +8,8 @@ Vulkan pipeline cache and real files on disk:
 - in incremental mode, creations routed to P.cache (or P.delta_old after a compaction) that miss are persisted to
   pipeline-cache.bin instead of being discarded at exit and recompiled on every boot (#1121 on v0.1.25);
 - a cache file the driver no longer reads, and whose entries it does not replace either (NVIDIA 621.47 with another
-  compression dictionary, #1121), is given up and rebuilt from an empty cache, once; one that serves most creations is
-  kept;
+  compression dictionary, #1121), is given up and rebuilt from an empty cache; one that serves most creations is kept,
+  whatever the order of its misses, and a rebuilt one is not given up again before a run has read it;
 - autosave throttles repeated base-cache rewrites by autosave_wait_ms while keeping P.delta saves fast.
 
 Usage: uv run pytest tests/runtime/gfx/vk/pipe/test_vk_pipe_cache.py
@@ -119,7 +119,9 @@ static uint64_t g_now_ms = 100000;
 static int g_race_on = 0;
 static int g_fixed_driver = 0;
 static int g_unread_driver = 0;
+static int g_silent_driver = 0;
 static int g_hits = 0, g_misses = 0;
+static int g_indexed_write = 0;   // the last write of the cache file found an index beside it
 static int g_copy_calls = 0;
 static int g_writes_base = 0, g_writes_new = 0, g_writes_idx = 0;
 
@@ -173,7 +175,14 @@ static void *plat_file_read(const char *path, uint64_t *size) {
 static int plat_file_write_atomic(const char *path, const void *d, size_t n) {
     if (strstr(path, "-new.bin")) g_writes_new++;
     else if (strstr(path, ".idx")) g_writes_idx++;
-    else g_writes_base++;
+    else {
+        char idx[PLAT_PATH_MAX * 2];
+        snprintf(idx, sizeof idx, "%s/pipeline-cache.idx", g_game_dir);
+        FILE *i = fopen(idx, "rb");
+        g_indexed_write = i != NULL;
+        if (i) fclose(i);
+        g_writes_base++;
+    }
     FILE *f = fopen(path, "wb");
     if (!f) return 0;
     size_t w = fwrite(d, 1, n, f);
@@ -262,13 +271,13 @@ static void mock_build(uint64_t id) {
     if (!hit) mock_add_entry(pc, id, !pc->unread);
     *(hit ? &g_hits : &g_misses) += 1;
     VkPipelineCreationFeedback fb = {VK_PIPELINE_CREATION_FEEDBACK_VALID_BIT, 10};
-    if (hit) fb.flags |= VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT;
+    if (hit && !g_silent_driver) fb.flags |= VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT;
     cache_built(id, pc, &fb);
 }
 
 // Scripted driver commands via argv:
 //   DIR MODE CMD...
-// MODE: grow | fixed | unread
+// MODE: grow | fixed | unread | silent (reads its cache as grow does, but never reports a hit)
 // CMDs:
 //   load                 -> cache_load(&ctx)
 //   hit:ID               -> cache_for(ID), cache_built(ID, pc, valid+hit)
@@ -276,6 +285,7 @@ static void mock_build(uint64_t id) {
 //   miss_inplace:ID:VAL  -> cache_for(ID), mutate pc in-place with VAL, cache_built(ID, pc, valid+miss)
 //   miss_noop:ID         -> cache_for(ID), don't touch pc, cache_built(ID, pc, valid+miss)
 //   build:FROM:TO        -> mock_build of the ids 8 * FROM .. 8 * (TO - 1)
+//   miss:FROM:TO         -> the same ids missed, nothing stored
 //   save                 -> cache_save()
 //   compact              -> compact()
 //   tick:MS              -> g_now_ms += MS; autosave_once()
@@ -284,6 +294,7 @@ int main(int argc, char **argv) {
     snprintf(g_game_dir, sizeof g_game_dir, "%s", argv[1]);
     g_fixed_driver = strcmp(argv[2], "fixed") == 0;
     g_unread_driver = strcmp(argv[2], "unread") == 0;
+    g_silent_driver = strcmp(argv[2], "silent") == 0;
     P.ready = 1;
     P.device = ctx.device;
     for (int i = 3; i < argc; i++) {
@@ -320,6 +331,11 @@ int main(int argc, char **argv) {
             unsigned from = 0, to = 0;
             sscanf(cmd + 6, "%u:%u", &from, &to);
             for (unsigned j = from; j < to; j++) mock_build(8 * (uint64_t)j);
+        } else if (!strncmp(cmd, "miss:", 5)) {
+            unsigned from = 0, to = 0;
+            sscanf(cmd + 5, "%u:%u", &from, &to);
+            VkPipelineCreationFeedback fb = {VK_PIPELINE_CREATION_FEEDBACK_VALID_BIT, 10};
+            for (unsigned j = from; j < to; j++) cache_built(8 * (uint64_t)j, cache_for(8 * (uint64_t)j), &fb);
         } else if (!strcmp(cmd, "save")) {
             cache_save();
         } else if (!strcmp(cmd, "compact")) {
@@ -329,9 +345,9 @@ int main(int argc, char **argv) {
             autosave_once();
         } else if (!strcmp(cmd, "print")) {
             printf("inc=%d copies=%d wbase=%d wnew=%d widx=%d joined=%d base_sz=%zu new_sz=%zu "
-                   "hits=%d misses=%d\n",
+                   "hits=%d misses=%d idxw=%d\n",
                    incremental, g_copy_calls, g_writes_base, g_writes_new, g_writes_idx, g_threads_joined,
-                   P.cache ? P.cache->size : 0, P.delta ? P.delta->size : 0, g_hits, g_misses);
+                   P.cache ? P.cache->size : 0, P.delta ? P.delta->size : 0, g_hits, g_misses, g_indexed_write);
         }
     }
     cache_destroy();
@@ -464,34 +480,80 @@ def test_autosave_throttles_base_rewrites_after_initial_miss_save(exe: Path, tmp
     assert st["wbase"] == 2
 
 
-def test_a_file_the_driver_does_not_read_is_rebuilt_once(exe: Path, tmp_path: Path) -> None:
-    """#1121 on 0.1.26: each start missed the whole file and left it as it was, so the next start missed it again."""
-    run_session(exe, tmp_path, "grow", "load", "build:1:201", "save")
-    run_session(exe, tmp_path, "grow", "load", "build:1:211", "save")  # ten more, in the new pipelines' file
-    assert (tmp_path / "pipeline-cache-new.bin").exists()
+MIN = 2048  # GIVE_UP_MIN
 
-    st = run_session(exe, tmp_path, "unread", "load", "build:1:211", "save")
-    assert st["misses"] == 210 and st["wbase"] == 1 and st["widx"] == 1
+
+def index_version(game_dir: Path) -> int:
+    return int.from_bytes((game_dir / "pipeline-cache.idx").read_bytes()[8:12], "little")
+
+
+def test_a_file_the_driver_does_not_read_is_rebuilt(exe: Path, tmp_path: Path) -> None:
+    """#1121 on 0.1.26: each start missed the whole file and left it as it was, so the next start missed it again."""
+    run_session(exe, tmp_path, "grow", "load", "build:1:7001", "save")
+    run_session(exe, tmp_path, "grow", "load", "build:1:7011", "save")  # ten more, in the new pipelines' file
+    assert (tmp_path / "pipeline-cache-new.bin").exists() and index_version(tmp_path) == 1
+
+    st = run_session(exe, tmp_path, "unread", "load", "build:1:7011", "save")
+    assert (st["inc"], st["misses"], st["wbase"], st["widx"]) == (0, 7010, 1, 1)
     assert not (tmp_path / "pipeline-cache-new.bin").exists()  # as unread as the cache file
+    assert index_version(tmp_path) == 2
 
     # the next start misses only what was built before the file was given up, the one after nothing
-    st = run_session(exe, tmp_path, "grow", "load", "build:1:211", "save")
-    assert (st["inc"], st["hits"], st["misses"]) == (1, 210 - 64, 64)
-    st = run_session(exe, tmp_path, "grow", "load", "build:1:211", "save")
-    assert (st["hits"], st["misses"], st["wbase"]) == (210, 0, 0)
+    st = run_session(exe, tmp_path, "grow", "load", "build:1:7011", "save")
+    assert (st["inc"], st["hits"], st["misses"]) == (1, 7010 - MIN, MIN)
+    st = run_session(exe, tmp_path, "grow", "load", "build:1:7011", "save")
+    assert (st["hits"], st["misses"], st["wbase"]) == (7010, 0, 0)
 
 
-def test_a_file_that_serves_most_creations_is_kept(exe: Path, tmp_path: Path) -> None:
-    """AMD 26.11.2 stores no whole pipelines and misses a quarter of the creations at every start (#1121)."""
-    run_session(exe, tmp_path, "grow", "load", "build:1:201", "save")
+def test_a_rebuilt_file_is_given_up_again_only_after_a_run_read_it(exe: Path, tmp_path: Path) -> None:
+    run_session(exe, tmp_path, "grow", "load", "build:1:7001", "save")
+    assert run_session(exe, tmp_path, "unread", "load", "build:1:7001", "save")["inc"] == 0
+    st = run_session(exe, tmp_path, "unread", "load", "build:1:7001", "save")
+    assert st["inc"] == 1 and st["wbase"] == 0 and index_version(tmp_path) == 2
+
+    run_session(exe, tmp_path, "grow", "load", "build:1:7001", "save")
+    assert index_version(tmp_path) == 1  # read: the mark goes, the entries stay
+    st = run_session(exe, tmp_path, "grow", "load", "build:1:7001", "save")
+    assert (st["hits"], st["misses"]) == (7000, 0)
+    assert run_session(exe, tmp_path, "unread", "load", "build:1:7001", "save")["inc"] == 0
+
+
+def test_a_driver_that_reports_no_hits_gives_its_file_up_once(exe: Path, tmp_path: Path) -> None:
+    """The hit bit is a "should" in the specification: without it every start would drop the file and write it anew."""
+    run_session(exe, tmp_path, "silent", "load", "build:1:7001", "save")
+    starts = [run_session(exe, tmp_path, "silent", "load", "build:1:7001", "save") for _ in range(5)]
+    assert [st["inc"] for st in starts] == [0, 1, 1, 1, 1]
+    assert sum(st["wbase"] for st in starts) == 1
+
+
+def test_a_crash_between_the_rebuilt_file_and_its_index_loses_nothing(exe: Path, tmp_path: Path) -> None:
+    run_session(exe, tmp_path, "grow", "load", "build:1:7001", "save")
+    st = run_session(exe, tmp_path, "unread", "load", "build:1:7001", "save")
+    assert (st["wbase"], st["idxw"]) == (1, 0)  # the old index is gone before the new file is written
+    (tmp_path / "pipeline-cache.idx").unlink()  # the run ended there
+
+    st = run_session(exe, tmp_path, "grow", "load", "build:1:7001", "save")
+    assert (st["inc"], st["hits"], st["misses"], st["widx"]) == (0, 7000 - MIN, MIN, 1)
+    st = run_session(exe, tmp_path, "grow", "load", "build:1:7001", "save")
+    assert (st["inc"], st["hits"], st["misses"]) == (1, 7000, 0)
+
+
+def test_early_misses_do_not_give_a_useful_file_up(exe: Path, tmp_path: Path) -> None:
+    run_session(exe, tmp_path, "grow", "load", "build:1:4001", "save")
     before = (tmp_path / "pipeline-cache.bin").read_bytes()
-    misses = [f"miss_noop:{8 * i}" for i in range(1, 151)]
-    st = run_session(exe, tmp_path, "grow", "load", "build:1:201", *misses, "save")
-    assert st["inc"] == 1 and st["wbase"] == 0
+    st = run_session(exe, tmp_path, "grow", "load", "miss:1:1001", "build:1001:4001", "save")
+    assert st["inc"] == 1 and st["hits"] == 3000 and st["wbase"] == 0
     assert (tmp_path / "pipeline-cache.bin").read_bytes() == before
 
 
-def test_a_few_misses_do_not_give_the_file_up(exe: Path, tmp_path: Path) -> None:
-    run_session(exe, tmp_path, "grow", "load", "build:1:201", "save")
-    st = run_session(exe, tmp_path, "unread", "load", "build:1:64", "save")  # 63 creations, all missed
+def test_a_file_that_serves_half_of_the_creations_is_kept(exe: Path, tmp_path: Path) -> None:
+    """AMD misses whole pipelines at every start (#1121): one RX 6600 log ends at 3,974 hits of 7,540."""
+    run_session(exe, tmp_path, "grow", "load", "build:1:7541", "save")
+    st = run_session(exe, tmp_path, "grow", "load", "build:1:3975", "miss:3975:7541", "save")
+    assert st["inc"] == 1 and st["hits"] == 3974 and st["wbase"] == 0
+
+
+def test_too_few_creations_do_not_judge_the_file(exe: Path, tmp_path: Path) -> None:
+    run_session(exe, tmp_path, "grow", "load", "build:1:4001", "save")
+    st = run_session(exe, tmp_path, "unread", "load", f"build:1:{MIN}", "save")  # one short, all missed
     assert st["inc"] == 1 and st["wbase"] == 0
