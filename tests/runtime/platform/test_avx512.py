@@ -134,7 +134,7 @@ def choice(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "avx512.c": SOURCE.read_text(encoding="utf-8"),
         "host.h": HOST_H,
     }
-    return srccut.build(tmp_path_factory.mktemp("choice"), CHOICE, cuts)
+    return srccut.build(tmp_path_factory.mktemp("choice"), CHOICE, cuts, flags=("-std=gnu11", "-march=x86-64-v3"))
 
 
 @pytest.mark.parametrize(
@@ -155,11 +155,26 @@ def test_choice(choice: Path, cpu: str, knob: int, want: str) -> None:
     assert r.stdout.split() == want.split(), r.stderr
 
 
-@pytest.fixture(scope="module", params=["v2", "v3"])
-def loops(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> Path:
-    """For x86-64-v2 (the -noavx2 package) and x86-64-v3, as the runtime is."""
+NOAVX2 = r"""
+#include <stdio.h>
+#include "avx512.h"
+_Static_assert(rt_avx512 == 0, "the AVX-512 loops are compiled in");
+int main(void) { printf("%d %d %d\n", (int)rt_avx512, mem_same("abc", "abc", 3), mem_same("abc", "abd", 3)); return 0; }
+"""
+
+
+@pytest.fixture(scope="module")
+def loops(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """For x86-64-v3, as the runtime is; the -noavx2 package (v2) has none of them."""
     return srccut.build(tmp_path_factory.mktemp("loops"), LOOPS, {"avx512.h": HEADER.read_text(encoding="utf-8")},
-                        flags=("-std=gnu11", "-O2", f"-march=x86-64-{request.param}"))  # fmt: skip
+                        flags=("-std=gnu11", "-O2", "-march=x86-64-v3"))  # fmt: skip
+
+
+def test_the_noavx2_package_has_no_avx(tmp_path: Path) -> None:
+    """release.yml stops at any AVX instruction in that package's mkw: at x86-64-v2 the header gives the plain loops."""
+    exe = srccut.build(tmp_path, NOAVX2, {"avx512.h": HEADER.read_text(encoding="utf-8")},
+                       flags=("-std=gnu11", "-O2", "-march=x86-64-v2"))  # fmt: skip
+    assert srccut.run(exe).stdout.strip() == "0 1 0"
 
 
 def test_loops_match_the_plain_ones(loops: Path) -> None:

@@ -1,7 +1,7 @@
 // Whether the AVX-512 loops of avx512.h run (MKW_AVX512: 1 by default, 0 never, "ab" and "ba" by the A/B blocks).
 #include "avx512.h"
 
-#if defined(__x86_64__)
+#if defined(__x86_64__) && defined(__AVX2__)
 #include "host.h"
 
 int rt_avx512;

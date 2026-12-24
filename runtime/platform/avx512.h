@@ -13,7 +13,7 @@
 #include <stdint.h>
 #include <string.h>
 
-#if defined(__x86_64__)
+#if defined(__x86_64__) && defined(__AVX2__)
 #include <immintrin.h>
 
 extern int rt_avx512;       // 1: use them. 0 until avx512_init, and always on a CPU or OS without them
@@ -63,7 +63,7 @@ AVX512_FN static inline void avx512_bl4(uint8_t *bl, uint8_t *lin, size_t pitch,
     if (to_linear) avx512_bl4_way(bl, lin, pitch, block, gobs, 1);   // a loop per way: no choice at each column
     else avx512_bl4_way(bl, lin, pitch, block, gobs, 0);
 }
-#else   // AArch64: never reached
+#else   // AArch64, and the -noavx2 package, which must hold no AVX instruction (release.yml): never reached
 enum { rt_avx512 = 0 };
 #define AVX512_FN
 static inline void avx512_init(void) {}
