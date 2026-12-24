@@ -5,6 +5,9 @@ real source and built against a stand-in Vulkan (the names the cuts use, no head
   sparse terrain at the first race (4a5fa6a1); other GPUs keep them whole, 3D and multisampled images always.
 - tex_quality_drop: re-encoded ASTC textures of 1024-4095 texels lose MKW_TEX_DROP top levels (auto: from the GPU's
   type and VRAM), the menu's Texture quality 1 or 2 from any size, never below a 32-texel level (4cc60a2e).
+- vram_over: Texture quality Dynamic drops one top level from 1024-4095 texels once the allocations in the largest
+  device-local heap pass 85% of its budget, and stops below 80%; blocks and the driver's usage, which stay high after
+  textures are freed, do not count (#1308).
 - usage_ok: an image the driver refuses with its usages together is refused (#174, R8G8_UNORM with STORAGE and an
   sRGB twin in its view list on ANV), and one past the query's maxExtent / mips / layers / samples is refused before
   vkCreateImage fails (319006e2: the old check took the VkResult alone); the driver is asked once per kind of image,
@@ -75,8 +78,12 @@ typedef struct { VkExtent3D maxExtent; uint32_t maxMipLevels, maxArrayLayers; Vk
     VkImageFormatProperties;
 typedef struct { VkStructureType sType; void *pNext; VkImageFormatProperties imageFormatProperties; }
     VkImageFormatProperties2;
+#define VK_MAX_MEMORY_HEAPS 2
+typedef void *VmaAllocator;
+typedef struct { struct { uint64_t blockBytes, allocationBytes; } statistics; uint64_t usage, budget; } VmaBudget;
 typedef struct {
     void *phys;
+    VmaAllocator vma;
     struct { uint32_t vendorID; VkPhysicalDeviceType deviceType; } props;
     struct { uint32_t memoryHeapCount; struct { uint64_t size; VkMemoryHeapFlags flags; } memoryHeaps[2]; } mem_props;
 } VkCtx;
@@ -121,6 +128,14 @@ static uint32_t vk_default_tex_drop(int discrete, uint64_t vram_mib) {   // vk_d
     auto_discrete = discrete, auto_mib = (unsigned long long)vram_mib;
     return 1;
 }
+static uint64_t heap_allocs, heap_budget;   // the device-local heap's, as VMA reports them
+static void vmaGetHeapBudgets(VmaAllocator a, VmaBudget *b) {
+    (void)a;
+    b[0] = (VmaBudget){{64ull << 20, 64ull << 20}, 64ull << 20, 256ull << 20};
+    uint64_t kept = heap_budget / 100 * 98;   // what the freed textures leave behind: never falls (#1308)
+    b[1] = (VmaBudget){{kept, heap_allocs}, kept, heap_budget};
+}
+static int32_t plat_inc32(volatile int32_t *p) { return __atomic_add_fetch(p, 1, __ATOMIC_SEQ_CST); }
 static int queries;
 static VkResult vkGetPhysicalDeviceImageFormatProperties2(void *phys, const VkPhysicalDeviceImageFormatInfo2 *fi,
                                                           VkImageFormatProperties2 *p) {
@@ -133,6 +148,7 @@ static VkResult vkGetPhysicalDeviceImageFormatProperties2(void *phys, const VkPh
 }
 
 #include "tex_drop.inc"
+#include "vram_over.inc"
 #include "tex_quality_drop.inc"
 #include "usage_ok.inc"
 #include "numeric.inc"
@@ -211,6 +227,7 @@ int main(int argc, char **argv) {
     const char *e = getenv("TEST_VENDOR"), *d = getenv("TEST_DISCRETE"), *v = getenv("TEST_VRAM_MIB");
     ctx.props.vendorID = e ? (uint32_t)strtoul(e, 0, 0) : 0x1002;
     ctx.props.deviceType = d && atoi(d) ? VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU : VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
+    ctx.vma = &ctx;
     ctx.mem_props.memoryHeapCount = 2;
     ctx.mem_props.memoryHeaps[0].size = 256ull << 20, ctx.mem_props.memoryHeaps[0].flags = 0;
     ctx.mem_props.memoryHeaps[1].size = (v ? strtoull(v, 0, 10) : 2048) << 20;
@@ -223,6 +240,13 @@ int main(int argc, char **argv) {
         printf("%u\n", tex_quality_drop(&f, (uint32_t)atoi(argv[i]), (uint32_t)atoi(argv[i + 1]), (uint32_t)atoi(argv[i + 2])));
     }
     if (!strcmp(argv[1], "qdrop")) printf("auto %d %llu\n", auto_discrete, auto_mib);
+    // dyn BUDGET_MIB, then ALLOCATIONS_MIB W H LEVELS ASTC ...
+    for (int i = 3; i + 4 < argc + 1 && !strcmp(argv[1], "dyn"); i += 5) {
+        TexVkFormat f = {atoi(argv[i + 4])};
+        heap_budget = strtoull(argv[2], 0, 10) << 20, heap_allocs = strtoull(argv[i], 0, 10) << 20;
+        uint32_t w = (uint32_t)atoi(argv[i + 1]), h = (uint32_t)atoi(argv[i + 2]), levels = (uint32_t)atoi(argv[i + 3]);
+        printf("%u\n", tex_quality_drop(&f, w, h, levels));
+    }
     if (!strcmp(argv[1], "usage")) usage(), puts("ok");
     if (!strcmp(argv[1], "formats")) formats(), puts("ok");
     if (!strcmp(argv[1], "imgfmt")) imgfmt(), puts("ok");
@@ -232,6 +256,7 @@ int main(int argc, char **argv) {
 
 CUTS = {
     "tex_drop.inc": "static uint32_t tex_drop(",
+    "vram_over.inc": "static int vram_over(",
     "tex_quality_drop.inc": "static uint32_t tex_quality_drop(",
     "usage_ok.inc": "static int usage_ok(",
     "numeric.inc": "int vk_format_numeric(",
@@ -307,6 +332,33 @@ def test_tex_quality_drop_auto_asks_the_gpu(exe: Path) -> None:
     assert out == ["1", "auto 1 4096"]
     out = run(exe, ["qdrop", "2048", "2048", "12", "1"], MKW_TEX_DROP="auto", TEST_VRAM_MIB="512")
     assert out == ["1", "auto 0 512"]
+
+
+# (allocations in MiB, w, h, levels, astc_bc7), in order: one level less past 85%, whole again below 80%
+PRESSURE = [
+    (500, 2048, 2048, 12, 1),
+    (851, 2048, 2048, 12, 1),   # past 85%: one level less
+    (950, 512, 512, 10, 1),     # under 1024 texels: whole
+    (950, 4096, 4096, 13, 1),   # 4096 and up: whole (sparse copy sources)
+    (950, 2048, 2048, 12, 0),   # not re-encoded ASTC: whole
+    (820, 2048, 2048, 12, 1),   # between 80% and 85%: still one less
+    (799, 2048, 2048, 12, 1),   # below 80%: whole again
+    (849, 2048, 2048, 12, 1),   # and stays whole up to 85%
+    (950, 1024, 32, 11, 1),     # past 85% again, but a level of 32 texels stays
+    (950, 2048, 2048, 12, 1),
+]
+
+
+@pytest.mark.parametrize(("env", "budget", "expected"), [
+    ({"MKW_TEX_DROP": "0", "MKW_TEX_QUALITY": "dynamic"}, 1000, ["0", "1", "0", "0", "0", "1", "0", "0", "0", "1"]),
+    ({"MKW_TEX_DROP": "0"}, 1000, ["0"] * 10),                                  # Full: the budget is not followed
+    ({"MKW_TEX_DROP": "0", "MKW_TEX_QUALITY": "dynamic"}, 0, ["0"] * 10),       # no budget reported: whole
+    ({"MKW_TEX_DROP": "2", "MKW_TEX_QUALITY": "dynamic"}, 1000, ["2", "2", "0", "0", "0", "2", "2", "2", "0", "2"]),
+])  # fmt: skip
+def test_tex_quality_dynamic(exe: Path, env: dict[str, str], budget: int, expected: list[str]) -> None:
+    """Dynamic follows the largest device-local heap's budget (#1308): one top level less from 1024-4095 texels past
+    85% of it, whole again below 80%, never fewer than MKW_TEX_DROP already takes."""
+    assert run(exe, ["dyn", str(budget), *(str(x) for p in PRESSURE for x in p)], **env) == expected
 
 
 def test_usage_ok(exe: Path) -> None:

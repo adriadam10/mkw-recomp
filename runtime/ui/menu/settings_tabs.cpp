@@ -501,8 +501,9 @@ static void tab_graphics(float scale) {
         const char *names[5] = {menu_text(UI_MENU_ANISO_GAME), "2x", "4x", "8x", "16x"};
         opt_choice_list("MKW_ANISO", UI_MENU_ANISO, vals, names, 5, UI_MENU_ANISO_DESC);
     }
-    static const UiTextId texq[] = {UI_MENU_TEX_QUALITY_FULL, UI_MENU_TEX_QUALITY_HALF, UI_MENU_TEX_QUALITY_QUARTER};
-    opt_choice("MKW_TEX_QUALITY", UI_MENU_TEX_QUALITY, texq, 3, UI_MENU_TEX_QUALITY_DESC);
+    static const UiTextId texq[] = {UI_MENU_TEX_QUALITY_FULL, UI_MENU_TEX_QUALITY_HALF, UI_MENU_TEX_QUALITY_QUARTER,
+                                    UI_MENU_TEX_QUALITY_DYNAMIC};
+    opt_choice("MKW_TEX_QUALITY", UI_MENU_TEX_QUALITY, texq, 4, UI_MENU_TEX_QUALITY_DESC);
     {   // the game's own scale (core/boot/lod_distance.c, sdk/fs/romfs_res.c), 2 on the console: shown as a factor of it
         static const char *const vals[] = {"1", "1.5", "2", "3", "4", "6", "8"};
         static const UiTextId level[] = {UI_MENU_DETAIL_LOW, UI_MENU_DETAIL_MEDIUM, UI_MENU_DETAIL_CONSOLE,

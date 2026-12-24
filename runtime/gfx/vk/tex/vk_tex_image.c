@@ -46,8 +46,43 @@ static uint32_t tex_drop(VkImageType type, uint32_t w, uint32_t h, uint32_t leve
 // game data uploaded from the CPU and nothing renders into an ASTC texture, so the dropped levels are never written
 // (vk_exec_rt.c and vk_exec_xfer.c skip such writes and log them). The 4096+ ones stay whole: copy sources of the
 // sparse arrays, whose levels must line up (vk_exec_xfer.c).
+// MKW_TEX_QUALITY=dynamic (the menu's Texture quality, Dynamic): full textures that follow VRAM. Once the allocations
+// in the largest device-local heap pass 85% of its budget, the new re-encoded ones of 1024-4095 texels lose one top
+// level, until they fall below 80%. Allocations, not the driver's usage nor VMA's blocks: those keep the room a
+// texture taken out leaves, and stayed past 90% of the budget from before the title to the end of the session on the
+// card below. The eviction (vk_tex_pressure.c) stops at 80% too, so the way back is the purge after a race. The
+// textures made meanwhile keep their size; the full ones made before stay, and a copy of a level one made meanwhile
+// lacks into one made before goes from its storage (vk_exec_xfer.c astc_from_dropped). An RTX 3060 Laptop (6 GB) at
+// 1080 lines with Full, at its evictions and purges: allocations of 3 329-4 788 MiB, blocks of 4 417-4 902, usage of
+// 4 794-5 288, of a 4 926 MiB budget (22/12/2026). VMA keeps these counters itself and asks the driver every 30 allocations.
+static int vram_over(void) {
+    static volatile int32_t over, n_switch;
+    VkCtx *c = vk_ctx();
+    VmaBudget b[VK_MAX_MEMORY_HEAPS];
+    if (!c || !c->vma) return 0;
+    vmaGetHeapBudgets(c->vma, b);
+    uint32_t v = VK_MAX_MEMORY_HEAPS;
+    for (uint32_t i = 0; i < c->mem_props.memoryHeapCount && i < VK_MAX_MEMORY_HEAPS; i++)
+        if (c->mem_props.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT &&
+            (v == VK_MAX_MEMORY_HEAPS || c->mem_props.memoryHeaps[i].size > c->mem_props.memoryHeaps[v].size))
+            v = i;
+    if (v == VK_MAX_MEMORY_HEAPS || !b[v].budget) return 0;
+    uint64_t held = b[v].statistics.allocationBytes, percent = b[v].budget / 100;
+    int32_t was = __atomic_load_n(&over, __ATOMIC_RELAXED), now = was;
+    if (!was && held > percent * 85) now = 1;
+    else if (was && held < percent * 80) now = 0;
+    if (now != was && __atomic_compare_exchange_n(&over, &was, now, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
+        int32_t n = plat_inc32(&n_switch);
+        if (n <= 64 || !(n & (n - 1)))
+            rt_log("vk: VRAM allocations %llu of %llu MiB budget: new ASTC textures of 1024-4095 texels %s "
+                   "(MKW_TEX_QUALITY=dynamic, switch %d)", (unsigned long long)(held >> 20),
+                   (unsigned long long)(b[v].budget >> 20), now ? "lose their top level" : "whole again", n);
+    }
+    return now;
+}
+
 static uint32_t tex_quality_drop(const TexVkFormat *f, uint32_t w, uint32_t h, uint32_t levels) {
-    static int auto_drop = -1, menu_drop = -1;
+    static int auto_drop = -1, menu_drop = -1, follow_vram;
     if (auto_drop < 0) {
         const char *e = cfg_get("MKW_TEX_DROP");
         VkCtx *c = vk_ctx();
@@ -60,12 +95,15 @@ static uint32_t tex_quality_drop(const TexVkFormat *f, uint32_t w, uint32_t h, u
         const char *q = cfg_value("MKW_TEX_QUALITY");
         menu_drop = !strcmp(q, "quarter") ? 2 : !strcmp(q, "half") ? 1 : 0;
         auto_drop = a < 0 ? 0 : a > 2 ? 2 : a;
-        rt_log("vk: ASTC textures re-encoded: %d top level(s) dropped from 1024-4095 texels (MKW_TEX_DROP=%s, %llu MiB "
+        follow_vram = !strcmp(q, "dynamic");
+        rt_log("vk: ASTC textures re-encoded: %d top level(s) dropped from 1024-4095 texels (MKW_TEX_DROP=%s%s, %llu MiB "
                "of VRAM, %s), %d from 256 up (MKW_TEX_QUALITY=%s)", auto_drop, e && *e ? e : "auto",
+               follow_vram ? ", dynamic: by VRAM" : "",
                (unsigned long long)(vram >> 20), discrete ? "discrete" : "not discrete", menu_drop, q);
     }
     uint32_t side = w > h ? w : h, drop = side >= 1024 && side < 4096 ? (uint32_t)auto_drop : 0;
     if (!f->astc_bc7 || side >= 4096) return 0;
+    if (follow_vram && !drop && side >= 1024 && vram_over()) drop = 1;   // (never fewer than MKW_TEX_DROP takes)
     if ((uint32_t)menu_drop > drop) drop = (uint32_t)menu_drop;
     while (drop && (drop + 1 > levels || ((w < h ? w : h) >> drop) < 32)) drop--;   // a level of 32 texels or more stays
     return drop;

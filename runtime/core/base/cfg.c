@@ -116,7 +116,7 @@ static const CfgRow rows[] = {
     // Graphics: the console's look by default
     S("QUALITY", "graphics", "console", "low|medium|console|high|ultra|custom", RESTART),   // the menu's presets; nothing reads it
     S("ANISO", "graphics", "game", "game|2|4|8|16", RESTART),
-    S("TEX_QUALITY", "graphics", "full", "full|half|quarter", RESTART),
+    S("TEX_QUALITY", "graphics", "full", "full|half|quarter|dynamic", RESTART),
     // half of it is the factor on the console's distances; live on 1.8.0 and 1.9.0 (core/boot/lod_distance.c), else at start
     S("DETAIL_DISTANCE", "graphics", "2", "1|1.5|2|3|4|6|8", LIVE),
     S("SHADOW_SIZE", "graphics", "console", "console|1024|2048|3072|4096", RESTART),

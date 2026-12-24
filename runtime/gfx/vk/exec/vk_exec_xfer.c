@@ -626,6 +626,44 @@ static int astc_into_sparse(const p_copy_t2t *p) {
     return 1;
 }
 
+// Texture quality Dynamic (vk_tex_image.c tex_quality_drop): a re-encoded ASTC texture made while VRAM was full lacks
+// its top level, one made before has it. A copy of that level from the first into the second went nowhere (sub_resolve
+// skips a level the source lacks) and left the destination's level as it was (#1308). Re-encoded ASTC is game data the
+// CPU uploaded, so the level is still in the source's storage: its blocks are decoded and encoded into the destination,
+// as astc_into_sparse does. 0 when that is not the case: the copy goes on as before.
+static int astc_from_dropped(const p_copy_t2t *p) {
+    TexVkFormat fs, fd;
+    if (!p->src || !p->dst || !tex_vk_format(p->src->d.format, &fs) || !fs.astc_bc7 ||
+        !tex_vk_format(p->dst->d.format, &fd) || fd.astc_bw != fs.astc_bw || fd.astc_bh != fs.astc_bh ||
+        p->src->d.target == NVN_TEXTURE_TARGET_3D)
+        return 0;
+    uint32_t level = p->has_sv && p->sv.set_levels ? p->sv.base_level : 0;
+    uint32_t dlevel = p->has_dv && p->dv.set_levels ? p->dv.base_level : 0;
+    const VkTexImage *si = vk_texture_get(p->src), *di = vk_texture_get(p->dst);
+    if (!si || !di || level >= si->drop || dlevel < di->drop) return 0;   // the source has it, or neither side does
+    Sub d;
+    if (!sub_resolve(p->dst, &p->dv, p->has_dv, &p->dr, 1, &d, 1) ||
+        (d.img->format != VK_FORMAT_BC7_SRGB_BLOCK && d.img->format != VK_FORMAT_BC7_UNORM_BLOCK))
+        return 0;
+    uint32_t layer = (p->has_sv && p->sv.set_layers ? p->sv.min_layer : 0) + (uint32_t)p->sr.zoffset;
+    uint32_t lw = max1(p->src->d.width >> level), lh = max1(p->src->d.height >> level);
+    uint32_t x = (uint32_t)p->sr.xoffset, y = (uint32_t)p->sr.yoffset;
+    uint32_t w = p->sr.width > 0 ? (uint32_t)p->sr.width : lw - x;
+    uint32_t h = p->sr.height > 0 ? (uint32_t)p->sr.height : lh - y;
+    uint32_t n = p->sr.depth > 0 ? (uint32_t)p->sr.depth : 1, dl0 = d.layer0 + (uint32_t)d.z;
+    if (level >= p->src->d.levels || x + w > lw || y + h > lh || w != d.w || h != d.h) return 0;
+    int ok = vk_texture_astc_copy(p->src, level, layer, n, x, y, w, h, d.img, d.aspect, d.level, dl0, d.x, d.y, 1);
+    static volatile int32_t n_logged;
+    int32_t k = plat_inc32(&n_logged);
+    if (k <= 4 || (k & (k - 1)) == 0)
+        rt_log("vk: copy of level %u, which the source lacks (%u dropped), into a whole %ux%u texture: %s from the "
+               "source's storage (%d so far)", level, si->drop, di->width, di->height, ok ? "decoded" : "failed", k);
+    if (!ok) return 0;
+    vk_texture_gpu_written(p->dst);
+    vk_sparse_written(d.img->image, d.level, dl0, n, d.x, d.y, w, h);
+    return 1;
+}
+
 static void copy_t2t(VkExec *ex, const p_copy_t2t *p) {
     Sub s, d;
     static int trace = -1;
@@ -640,7 +678,7 @@ static void copy_t2t(VkExec *ex, const p_copy_t2t *p) {
                p->dst->d.height, p->dst->d.depth, p->dst->d.format, p->dr.xoffset, p->dr.yoffset, p->dr.zoffset,
                p->dr.width, p->dr.height, p->dr.depth, p->has_dv && p->dv.set_levels ? p->dv.base_level : -1,
                p->has_dv && p->dv.set_layers ? p->dv.min_layer : -1);
-    if (astc_into_sparse(p)) return;
+    if (astc_into_sparse(p) || astc_from_dropped(p)) return;
     if (!sub_resolve(p->src, &p->sv, p->has_sv, &p->sr, 1, &s, 1)) return;
     if (!sub_resolve(p->dst, &p->dv, p->has_dv, &p->dr, 1, &d, 1)) return;
     // ASTC decoded on upload (MKW fills its sparse ASTC arrays from 8192x8192 ASTC textures, run-sp1): a copy of the

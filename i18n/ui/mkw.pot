@@ -212,7 +212,8 @@ msgstr ""
 msgctxt "UI_MENU_TEX_QUALITY_DESC"
 msgid ""
 "Detail of the game's own textures. Half and Quarter skip their finest levels: less memory traffic "
-"on the graphics card, blurrier surfaces up close. Impact on frame rate: low."
+"on the graphics card, blurrier surfaces up close. Dynamic keeps them full and loads the new large ones at half "
+"while video memory is nearly full. Impact on frame rate: low."
 msgstr ""
 
 msgctxt "UI_MENU_TEX_QUALITY_FULL"
@@ -225,6 +226,10 @@ msgstr ""
 
 msgctxt "UI_MENU_TEX_QUALITY_QUARTER"
 msgid "Quarter"
+msgstr ""
+
+msgctxt "UI_MENU_TEX_QUALITY_DYNAMIC"
+msgid "Dynamic"
 msgstr ""
 
 msgctxt "UI_MENU_DETAIL"
