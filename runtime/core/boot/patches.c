@@ -1558,11 +1558,13 @@ static void fx_view(Cpu *c) {
 }
 
 // The copy lands in a GPU buffer: its pages are marked after its last write (mem_mark, MKW_PAGE_MARKS), as the game's own
-// memcpy would have marked them; without it the marks never sent the effects' view to the GPU.
+// memcpy would have marked them; without it the marks never sent the effects' view to the GPU. It returns the
+// destination as memcpy does: the second view's allocation leaves its own result in x0.
 static void host_fx_view(Cpu *c) {
     uint64_t dst = c->x[0], n = c->x[2];
     fx_view(c);
     mem_mark(dst, n);
+    c->x[0] = dst;
 }
 
 static int has_set(const RtGame *g, const char *name) {

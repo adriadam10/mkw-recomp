@@ -37,7 +37,7 @@ static int seqwatch_probe(void) { return 0; }
 static const char *cfg_get(const char *k) { (void)k; return NULL; }
 #define rt_log(...) ((void)0)
 static float aspect_scale, src[148], dst[148], second[148], at_mark[148];
-static int marks, full, wrong;
+static int marks, full, wrong, returned;   // returned: the last copy gave its destination back, as memcpy
 static uint64_t mark_at, mark_n, bound[5];
 static void mem_mark(uint64_t a, uint64_t n) {
     marks++, mark_at = a, mark_n = n;
@@ -74,6 +74,7 @@ static void view(uint64_t group, uint64_t binds) {
     ctx[1][0x780 / 8] = (uint64_t)(uintptr_t)dst, ctx[1][0x788 / 8] = 9;
     bound[0] = bound[4] = (uint64_t)(uintptr_t)dst;   // what the game binds after the copy
     host_fx_view(&c);
+    returned = c.x[0] == (uint64_t)(uintptr_t)dst;
 }
 // one set's draw, as main+0x17b5920 starts it: the x scale its shaders read, over the game's
 static float set(const char *name) {
@@ -105,6 +106,7 @@ int main(int argc, char **argv) {
     if (!strcmp(how, "full")) full = 1;
     if (!strcmp(how, "taken")) sys[HOOK / 8] = 0x500;
     view(7, strcmp(how, "unbound") != 0);
+    if (argc == 3) return printf("%d\n", returned), 0;
     for (int i = 3; i < argc; i++) {
         if (!strcmp(argv[i], "world")) view(2, 1);
         else if (!strcmp(argv[i], "twin")) ctx[1][0x780 / 8] = bound[0] = bound[4] = (uint64_t)(uintptr_t)src;
@@ -147,6 +149,14 @@ def test_without_a_second_view_the_group_is_widened_as_one(exe: Path, how: str) 
     """No memory left for it, the callback's slot used by the game, or a copy that binds nothing: the rainbow first."""
     r = srccut.run(exe, "2", how, RAINBOW, EMBERS)
     assert r.stdout.split()[:3] == ["2", "2", "0"], r.stderr
+
+
+@pytest.mark.parametrize("scale", ["1", "2"])
+@pytest.mark.parametrize("how", ["both", "full", "taken", "unbound"])
+def test_the_copy_returns_its_destination_as_memcpy(exe: Path, scale: str, how: str) -> None:
+    """The second view's allocation left its buffer in x0, or null when there was no memory for it."""
+    r = srccut.run(exe, scale, how)
+    assert r.stdout.split() == ["1"], r.stderr
 
 
 def test_nothing_changes_at_16_9(exe: Path) -> None:
