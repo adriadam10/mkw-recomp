@@ -1205,6 +1205,35 @@ static void ui_split_menu_place(uint64_t pane, float *g, int layout, int depth, 
     }
 }
 
+// The cup select's backdrops (MenuCupSelect_00) that end at the 16:9 picture's edge. The map under them is drawn over
+// the whole picture, so on a wider output each ended in a hard line down the screen, also in the blurred copy behind
+// the Grand Prix notice (#718).
+//   UI_CUP_LEFT: the left shade, P_BG_00 (1080x1080 at -422 under N_All_00, a gradient that is clear at its right edge),
+//     and the course box, P_Base_00 of the part L_Ticket_00 (1230 wide at -384, with its scales). Their left side
+//     reaches out to the screen edge as a list's outer mask does (ui_mask_place); their right side, at the map, stays.
+//     Drawn with the widened projection as the masks are, their own width stays under the canvas's; stretched in place
+//     they would be 2040 and 2190 units wide at 32:9, and the shade pass for a pane over the whole canvas
+//     (ui_full_screen), widened a second time.
+//   UI_CUP_BAND: the band under the cups, P_Base_00 of N_Btn_00: as wide as the picture, about its middle. With
+//     MKW_HUD_POSITION=edges its anchor does the same (HUD_WIDEN).
+// The cup select is one view for all the players: in a player's part of a split screen nothing is taken for it.
+enum { UI_CUP_LEFT = 1, UI_CUP_BAND };
+static int ui_cup_backdrop(uint64_t pane, uint64_t context) {
+    const char *name = pane_name(pane);
+    int shade = !strncmp(name, "P_BG_00", 24), base = !strncmp(name, "P_Base_00", 24);
+    uint64_t parent = shade || base ? pane_parent(pane) : 0;
+    if (!parent) return 0;
+    const char *up = pane_name(parent);
+    int box = base && !strncmp(up, "N_Open_01", 24), band = base && !strncmp(up, "N_Btn_00", 24);
+    if (!shade && !box && !band) return 0;
+    int depth, layout = hud_layout_of(pane, &depth);
+    if (layout < 0 || depth != (shade ? 2 : band ? 3 : 5) || strcmp(hud_layouts[layout].name, "MenuCupSelect_00"))
+        return 0;
+    float rect[4];
+    ui_context_rect(context, rect);
+    return rect[0] > 0 || rect[2] < 1280 ? 0 : band ? UI_CUP_BAND : UI_CUP_LEFT;
+}
+
 // In place of the calls of nn::ui2d's pane global-matrix builder (pane, draw info; version.c pane_matrix_fn):
 // the builder itself, then a list mask, a prompt or (MKW_HUD_POSITION=edges) a race HUD piece placed for an output
 // that is not 16:9. Children built after it multiply by its matrix.
@@ -1217,6 +1246,16 @@ static void host_pane_matrix(Cpu *c) {
     float *g = (float *)(uintptr_t)(pane + 0x70);
     int depth = 0, layout = hud_edges() || hud_probe_mode() ? hud_layout_of(pane, &depth) : -1;
     hud_probe(pane, g);
+    int cup = aspect_scale > 1 ? ui_cup_backdrop(pane, info) : 0;
+    if (cup == UI_CUP_LEFT) {
+        ui_mask_place(-1, g, ((const float *)(uintptr_t)(pane + 0x50))[0], aspect_scale);
+        ui_mask_mark(pane, 1);
+        return;
+    }
+    if (cup == UI_CUP_BAND) {
+        for (int i = 0; i < 3; i++) g[i] *= aspect_scale;
+        return;
+    }
     uint64_t at = split_at;
     int split = at && frame_step_ticks() + 1 - at < 30;
     int side = aspect_scale > 1 ? ui_list_mask(pane) : 0, ax;

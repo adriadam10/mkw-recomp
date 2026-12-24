@@ -288,6 +288,58 @@ def test_cup_select_band_docks_to_the_bottom_as_one_group_and_its_base_spans(hud
         assert -455 + dy - 201 / 2 <= -540 / TALL  # nothing of the backdrop shows below the band
 
 
+def backdrop_tree(name="P_BG_00", shade_parent=1):
+    """The cup select's backdrops: its left shade (row 2), the course box in the ticket (6) and the cups' band (8)."""
+    return [("RootPane", -1, 0, 0, 1920, 1080), ("N_All_00", 0, 0, 0, 30, 40),
+            (name, shade_parent, -422, 0, 1080, 1080), ("L_Ticket_00", 1, -427, 75, 1549, 1087.2),
+            ("N_All_00", 3, 0, 0, 30, 40), ("N_Open_01", 4, 0, 23, 30, 40), ("P_Base_00", 5, 43, 18, 1230, 841),
+            ("N_Btn_00", 1, 0, 0, 30, 40), ("P_Base_00", 7, 0, -455, 1920, 201)]  # fmt: skip
+
+
+SHADE, BOX, BAND = 2, 6, 8
+
+
+# #718: on a wider picture each of them ended at the 16:9 picture's edge, in a hard line down the screen
+@pytest.mark.parametrize("position", ["16:9", "edges"])
+@pytest.mark.parametrize("early", [False, True])  # a table without and with the uiproj set
+@pytest.mark.parametrize("scale", [W21, W32, 3])
+def test_cup_select_backdrops_reach_the_screen_edges(hud, monkeypatch, scale, early, position):
+    monkeypatch.setenv("HUD_POSITION", position)
+    if early:
+        monkeypatch.setenv("EARLY_UI", "1")
+    rows = run(hud, "MenuCupSelect_00", backdrop_tree(), scale, "menu")
+    for row, width, inner in ((SHADE, 1080, -422 + 540), (BOX, 1230, -384 + 615)):
+        x, _, gx = rows[row]
+        # drawn with the widened projection (ui_mask_mark): a canvas unit shows as scale units of the fitted canvas
+        left, right = ((x + side * gx * width / 2) * scale for side in (-1, 1))
+        assert left == pytest.approx(-960 * scale, abs=0.3) and right == pytest.approx(inner, abs=0.3)
+        assert gx * width < 1920 * 0.98  # not a pane over the whole canvas (ui_full_screen), widened again
+    assert rows[BAND] == pytest.approx((0, -455, scale), abs=1e-3)  # the fitted projection: its ends at +-960 scale
+
+
+@pytest.mark.parametrize(
+    "scale,layout,env",
+    [
+        (1, "MenuCupSelect_00", {}),  # 16:9
+        (TALL, "MenuCupSelect_00", {}),  # taller: ui_tall_backdrop's case
+        (W32, "Dialog_00", {}),  # another layout with the same names
+        (W32, "MenuCupSelect_00", {"EARLY_UI": "1", "VIEW_RECT": "0,0,640,720"}),  # a player's half
+    ],
+)
+def test_other_layouts_and_views_keep_their_backdrops(hud, monkeypatch, scale, layout, env):
+    for key, value in {"HUD_POSITION": "16:9", **env}.items():
+        monkeypatch.setenv(key, value)
+    rows = run(hud, layout, backdrop_tree(), scale, "menu")
+    assert rows[SHADE] == pytest.approx((-422, 0, 1)) and rows[BOX] == pytest.approx((-384, 116, 1))
+    assert rows[BAND] == pytest.approx((0, -455, 1))
+
+
+@pytest.mark.parametrize("tree", [backdrop_tree(shade_parent=0), backdrop_tree(name="P_BG_01")])  # depth, name
+def test_other_panes_of_the_cup_select_are_not_taken_for_its_shade(hud, monkeypatch, tree):
+    monkeypatch.setenv("HUD_POSITION", "16:9")
+    assert run(hud, "MenuCupSelect_00", tree, W32, "menu")[SHADE] == pytest.approx((-422, 0, 1))
+
+
 @pytest.mark.parametrize("scale", [W21, W32])
 def test_a_widened_container_of_bands_stretches_its_bands_too(hud, scale):
     tree = [("RootPane", -1, 0, 0, 1920, 1080), ("N_All_00", 0, 0, 0, 30, 40), ("N_Btn_00", 1, 0, 0, 30, 40),
