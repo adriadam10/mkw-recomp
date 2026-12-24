@@ -92,6 +92,15 @@ static StRig rig(float plane, float fill) {
 // The distance at the screen's plane (world units) without the automatic convergence, at MKW_STEREO_CONVERGENCE 100: a
 // little behind the kart in a race.
 #define CONVERGENCE 8.0f
+static _Alignas(8) StRig widest;   // the most of each, of the views drawn last (atomic); 0: none yet
+
+float vk_st_apart(float *conv) {
+    StRig r;
+    __atomic_load(&widest, &r, __ATOMIC_RELAXED);
+    if (!(r.far_ > 0)) r = rig(CONVERGENCE, 1);
+    *conv = r.conv;
+    return vk_st_mode() == VK_ST_OFF ? 0 : r.far_;
+}
 
 // ---- finding the stretch
 
@@ -188,6 +197,7 @@ const uint64_t *vk_st_plan(const VkExec *ex, const uint64_t *handles, int *n) {
         return handles;
     }
     S.on = 1;
+    stereo_cull_on();
     for (int i = 0; i < *n; i++)
         if (!handles[i]) return handles;   // (vk_exec_record names it)
     const p_set_rt *rt = &ex->rt;
@@ -409,6 +419,10 @@ void vk_st_scan_begin(const uint8_t *(*at)(uint64_t addr, uint64_t n)) {
     for (int v = 0; v < VK_ST_VIEWS; v++)
         if (!(stepped >> v & 1) || !follow) S.conv[v].seen = 0;
     S.conv0 = eyes[0].conv;
+    StRig most = {0, 0};
+    for (int v = 0; v < VK_ST_VIEWS; v++)
+        if (stepped >> v & 1) most.far_ = fmaxf(most.far_, eyes[v].far_), most.conv = fmaxf(most.conv, eyes[v].conv);
+    if (stepped) __atomic_store(&widest, &most, __ATOMIC_RELAXED);
     static int say = -1;
     if (say < 0) say = cfg_get("MKW_STEREO_LOG") && atoi(cfg_get("MKW_STEREO_LOG"));
     for (int v = 0; say && v < S.nview; v++) {

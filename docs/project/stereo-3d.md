@@ -28,7 +28,10 @@ the camera a second time (`runtime/gfx/vk/exec/vk_stereo.c`), first the whole le
 - The HUD and the menus have no camera, so they lie at the screen's plane.
 - Each eye has the resolution of the 2D picture. DLSS and FSR keep a history for each eye.
 - The game leaves out what is beyond the sides of its own camera's view, and each eye sees further to one side: up to
-  15 % of the picture's width can lack things there.
+  15 % of the picture's width would lack things there. `runtime/core/boot/stereo_cull.c` moves the sides out to
+  where either eye sees before the game tests its objects (1.9.0 only; the log says so on another version), from the
+  first picture in 3D on: without 3D the game's own function stays. No cost
+  measured (23/12/2026: 5.7 ms of GPU time with it and without, at 100 and at 300).
 - What is nearer than the camera's near distance is cut away. The camera keeps far enough from walls for that not to show,
   an eye beside it does not: solid things are not cut in 3D (`vk_st_keeps_near`), but for those with a depth offset (a
   road's painted lines), which would lie over the kart. An eye may still end up inside a wall at
@@ -81,7 +84,9 @@ against 3.6 ms in 2D (1.6 times), 78 fps against 98. Less than double, because s
   the 2D picture in both, and any difference is a pass that the right eye should have repeated. `MKW_CAP_SYNC=1` makes replays repeatable.
   (Split screen, 21/12/2026: a few hundred pixels of a player's view are 1 or 2 of 255 levels off.)
 - `MKW_STEREO_LOG=1` logs the convergence of each view, its far parallax and what the right eye repeats.
-- `MKW_STEREO_NEAR=0` leaves the cut at the near distance.
-- `tests/runtime/gfx/vk/exec/test_vk_stereo.py` (camera arithmetic, automatic convergence), `test_vk_stereo_dep.py` beside it
+- `MKW_STEREO_CULL=0` leaves the game's view volume, `MKW_STEREO_NEAR=0` the cut at the near distance. Standing still in Free
+  Roam at 300, a bush at the outer edge of one eye's picture comes and goes with the first.
+- `tests/runtime/core/boot/test_stereo_cull.py` (what either eye sees is inside the volume),
+  `tests/runtime/gfx/vk/exec/test_vk_stereo.py` (camera arithmetic, automatic convergence), `test_vk_stereo_dep.py` beside it
   (what the right eye repeats),
   `tests/runtime/gfx/nvn/host/test_gfx_eyes.py` (layouts).

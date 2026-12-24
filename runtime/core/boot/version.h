@@ -84,6 +84,9 @@ typedef struct {
     uint16_t players_at;
     uint64_t players_set[3];
     uint64_t setting_view_slot, setting_view_fn, parts_select_slot, parts_select_fn;
+    // stereo_cull.c: the vtable slot of the per-view call before the scene is culled and the method in it; the vtable of
+    // the view volumes; 0: the volume stays the game camera's
+    uint64_t cull_view_slot, cull_view_fn, view_volume_class;
     RtRaceEvent race_events[RT_RACE_EVENTS];   // race_scene.c; none: 20 and 15 fps apply everywhere
     // sdk offsets: the NVN2 driver's proc table (tools/gpu/nvn2_procs.py TABLES, the same rows)
     uint64_t sdk_name_pool, sdk_name_offsets, sdk_pointers;

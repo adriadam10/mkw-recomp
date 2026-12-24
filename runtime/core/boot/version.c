@@ -218,6 +218,9 @@ static const RtVersion versions[] = {
         .setting_view_fn = 0x9537b0,
         .parts_select_slot = 0x356ffd0,
         .parts_select_fn = 0xb35310,
+        .cull_view_slot = 0x36b3220,    // +0x48 of its class's vtable, called at main+0x17c440
+        .cull_view_fn = 0x270420,
+        .view_volume_class = 0x358eb78,
         .race_events = RACE_EVENTS(0x35715e8, 0x3576a70, 0x357c788, 0x356d3c8, 0x35711a8, 0x356bc90, 0x356bde0,
                                    0x3579848, 0x357b498, 0x356eea0, 0x3572b70, 0x356ff38, 0x3566db8, 0x3571448),
         .sdk_name_pool = 0xc26452,
