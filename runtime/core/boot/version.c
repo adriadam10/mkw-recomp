@@ -211,6 +211,13 @@ static const RtVersion versions[] = {
         .scene_ready_last = 0x4a8,
         .lod_prepare_slot = 0x35d2308,  // +0x58 of its class's vtable (main+0xe92510 sets it)
         .lod_prepare_fn = 0x22d4c0,
+        .players = 0x37e4f70,
+        .players_at = 0xbb4,           // 1.8.0's 0xba4; the setters and the page's functions are the same code
+        .players_set = {0xdadf00, 0xdad840, 0xdaeae0},
+        .setting_view_slot = 0x3574d88,
+        .setting_view_fn = 0x9537b0,
+        .parts_select_slot = 0x356ffd0,
+        .parts_select_fn = 0xb35310,
         .race_events = RACE_EVENTS(0x35715e8, 0x3576a70, 0x357c788, 0x356d3c8, 0x35711a8, 0x356bc90, 0x356bde0,
                                    0x3579848, 0x357b498, 0x356eea0, 0x3572b70, 0x356ff38, 0x3566db8, 0x3571448),
         .sdk_name_pool = 0xc26452,
