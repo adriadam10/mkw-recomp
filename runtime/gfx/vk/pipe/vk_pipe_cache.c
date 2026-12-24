@@ -15,6 +15,13 @@
 // outside races. A missing or foreign index (the first run with this code, another driver) runs as before, the whole
 // cache saved, and writes the index with it; the next run is incremental. A run killed before a save loses only what it
 // built since the last one: the key file has those pipelines, and the next boot's prewarm builds them again.
+//
+// A cache file the driver no longer reads is given up (#1121, cache_give_up). NVIDIA 621.47's entries are compressed
+// with a zstd dictionary the file holds one of, and a process reads those of one dictionary only: its own disk cache's
+// or, when that has none, the file's. The others miss, and the driver keeps them: what it compiles for their keys is
+// not stored, so the file stayed as it was and every start missed it again (RTX 4050, 24/12/2026: 1,727 hits of 16,278
+// creations; a file built anew had the same keys, no entry with the same bytes, and all hits). Only an empty cache
+// takes them.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,6 +72,9 @@ static uint64_t *ids;                      // the same entries in the order they
 static uint32_t ids_n, ids_cap, ids_saved;
 static int incremental;                    // 1: P.cache is frozen unless misses occur, and new creations go to P.delta
 static uint64_t fb_n[2], fb_hit[2];        // creations with feedback into P.cache / P.delta, and their cache hits
+#define GIVE_UP_MIN 64                     // creations sent to the cache file before it is judged
+static VkPipelineCache given_up[3];        // the caches of files given up: creations may still be inside them
+static int given_up_file;                  // the new pipelines' file is still there: deleted once the index is rewritten
 static uint64_t dirty[3], dirty_saved[3];  // misses (or unverified new builds) into P.cache / P.delta / P.delta_old
 
 static uint64_t cache_hash(const void *data, size_t size) {
@@ -193,12 +203,18 @@ uint64_t cache_id_cs(const GfxShader *cs, uint32_t first) { return mix(mix(FNV0 
 
 // ---- the creation sites' side
 
+// Most creations the index sends to the cache file miss it. Most, not some: AMD 26.11.2 (RX 6600) missed 4,568 of
+// 18,231 with a file its earlier run had saved, and the 13,663 others are worth keeping. Caller holds idx_lock.
+static int file_unread(void) {
+    return incremental && fb_n[0] >= GIVE_UP_MIN && fb_hit[0] * 2 < fb_n[0];
+}
+
 VkPipelineCache cache_for(uint64_t h) {
-    if (!incremental) return P.cache;
     uint64_t id = id_of(h);
     plat_mutex_lock(&idx_lock);
     uint64_t *s = tab_slot(id), e = s ? *s : 0;
-    VkPipelineCache c = !e ? P.delta : (e & TAG_MASK) == 0 ? P.cache : (e & TAG_MASK) == 1 ? P.delta : P.delta_old;
+    uint64_t tag = !incremental ? 0 : e ? e & TAG_MASK : 1;
+    VkPipelineCache c = tag == 0 ? P.cache : tag == 1 ? P.delta : P.delta_old;
     plat_mutex_unlock(&idx_lock);
     return c;
 }
@@ -210,10 +226,16 @@ const void *cache_feedback(VkPipelineCreationFeedbackCreateInfo *ci, VkPipelineC
     return ci;
 }
 
+static void cache_give_up(void);
+
 void cache_built(uint64_t h, VkPipelineCache used, const VkPipelineCreationFeedback *fb) {
     if (!used || !P.cache_path[0]) return;
     uint64_t id = id_of(h);
     plat_mutex_lock(&idx_lock);
+    if (used == given_up[0] || used == given_up[1] || used == given_up[2]) {   // no file will have it
+        plat_mutex_unlock(&idx_lock);
+        return;
+    }
     uint64_t tag = used == P.cache ? 0 : used == P.delta ? 1 : 2;
     uint64_t *s = tab_slot(id);
     int is_new = !s || !*s;
@@ -230,7 +252,9 @@ void cache_built(uint64_t h, VkPipelineCache used, const VkPipelineCreationFeedb
         miss = is_new;
     }
     if (miss) dirty[tag]++;
+    int give_up = file_unread();
     plat_mutex_unlock(&idx_lock);
+    if (give_up) cache_give_up();
 }
 
 // ---- load
@@ -337,6 +361,33 @@ void cache_load(VkCtx *c) {
 
 static PlatMutex save_lock = PLAT_MUTEX_INIT;   // one cache save at a time; shutdown takes it to destroy the caches
 
+// The cache file is not read by this driver any more (file_unread): this run goes on as one without an index, with an
+// empty cache that takes what it builds and replaces the file at the next save. What missed before is in no file: the
+// next start builds it once more, into the new pipelines.
+static void cache_give_up(void) {
+    plat_mutex_lock(&save_lock);   // not while a save copies P.cache; before idx_lock, as everywhere
+    VkPipelineCache fresh = P.cache ? cache_create(vk_ctx(), NULL, 0) : VK_NULL_HANDLE;
+    plat_mutex_lock(&idx_lock);
+    uint64_t n = fb_n[0], hit = fb_hit[0];
+    int go = fresh && file_unread();   // else another thread's creation did it
+    if (go) {
+        given_up[0] = P.cache, given_up[1] = P.delta, given_up[2] = P.delta_old;
+        P.cache = fresh, P.delta = P.delta_old = VK_NULL_HANDLE;
+        incremental = 0, given_up_file = 1;
+        memset(tab, 0, tab_cap * sizeof *tab);
+        tab_n = ids_n = ids_saved = 0;
+        memset(fb_n, 0, sizeof fb_n), memset(fb_hit, 0, sizeof fb_hit);
+        memset(dirty, 0, sizeof dirty), memset(dirty_saved, 0, sizeof dirty_saved);
+        base_written = new_written = 0, base_hash = new_hash = 0;
+    }
+    plat_mutex_unlock(&idx_lock);
+    if (go)
+        rt_log("vk_pipeline: the driver does not read the cache file any more (%llu hits of %llu creations): a new one "
+               "is built from here", (unsigned long long)hit, (unsigned long long)n);
+    else if (fresh) vkDestroyPipelineCache(P.device, fresh, NULL);
+    plat_mutex_unlock(&save_lock);
+}
+
 // pc into path when its size or content changed since *written/*written_hash; 1 when the file holds it.
 // Caller holds save_lock.
 static int cache_write(VkPipelineCache pc, const char *path, size_t *written, uint64_t *written_hash, int has_misses,
@@ -422,6 +473,7 @@ static void cache_save_ex(int save_delta, int save_base) {
             if (save_base && (d0 != s0 || d2 != s2)) save_base_cache(d0, d2);
         } else if (cache_write(P.cache, P.cache_path, &base_written, &base_hash, d0 != s0, "cache")) {
             int idx_ok = n != saved_n && idx_rewrite(n);
+            if (idx_ok && given_up_file) given_up_file = 0, plat_file_delete(new_path);
             plat_mutex_lock(&idx_lock);
             dirty_saved[0] = d0;
             if (idx_ok) ids_saved = n;
@@ -568,6 +620,8 @@ void cache_destroy(void) {
     for (int i = 0; i < 3; i++) {
         if (*all[i]) vkDestroyPipelineCache(P.device, *all[i], NULL);
         *all[i] = VK_NULL_HANDLE;
+        if (given_up[i]) vkDestroyPipelineCache(P.device, given_up[i], NULL);
+        given_up[i] = VK_NULL_HANDLE;
     }
     plat_mutex_unlock(&save_lock);
 }
