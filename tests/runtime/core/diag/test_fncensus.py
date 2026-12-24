@@ -3,7 +3,8 @@ the game:
 
 - a function called on every frame counts one frame hit per frame, however many calls a frame makes;
 - one called on a few frames counts those frames and its first and last; one never called prints 0;
-- a call to a function outside the list counts nothing, and the file is written by fncensus_write.
+- a call to a function outside the list counts nothing, and the file is written by fncensus_write;
+- `callers` tells apart the chains of return addresses, and with an address counts only the calls that return to it.
 
 Usage: uv run pytest tests/runtime/core/diag/test_fncensus.py
 """
@@ -36,7 +37,16 @@ static void rt_fnprof_set(int on) { (void)on; }
 static void rt_log(const char *f, ...) { (void)f; }
 static void rt_fatal(const char *f, ...) { (void)f; exit(2); }
 static int plat_file_replace(const char *a, const char *b) { return rename(a, b) == 0; }
+typedef struct { uint64_t x[31]; } Cpu;
+static Cpu cpu;
+static const Cpu *kern_cpu(void) { return &cpu; }
+#define LD64(a) (*(const uint64_t *)(uintptr_t)(a))
+typedef int PlatMutex;
+#define PLAT_MUTEX_INIT 0
+static void plat_mutex_lock(PlatMutex *m) { ++*m; }
+static void plat_mutex_unlock(PlatMutex *m) { --*m; }
 #include "fncensus.inc"
+#define B 0x7000000000ull
 
 int main(int argc, char **argv) {
     (void)argc;
@@ -44,11 +54,13 @@ int main(int argc, char **argv) {
     fncensus_init();
     for (uint64_t fr = 1; fr <= 10; fr++) {
         gfx_counters.frames = fr;
-        fncensus_hit(0x7000000100ull);   // every frame, three times
-        fncensus_hit(0x7000000100ull);
-        fncensus_hit(0x7000000100ull);
-        if (fr == 3 || fr == 7) fncensus_hit(0x7000000200ull);   // an event
-        fncensus_hit(0x7000000300ull);   // not listed
+        uint64_t rec[2][2] = {{(uint64_t)(uintptr_t)rec[1], B + 0x20}, {0, B + (fr & 1 ? 0x31 : 0x30)}};
+        cpu.x[29] = (uint64_t)(uintptr_t)rec[0];
+        fncensus_hit(B + 0x100, B + 0x10);   // every frame, three times
+        fncensus_hit(B + 0x100, B + 0x10);
+        fncensus_hit(B + 0x100, B + 0x14);
+        if (fr == 3 || fr == 7) fncensus_hit(B + 0x200, B + 0x10);   // an event
+        fncensus_hit(B + 0x300, B + 0x10);   // not listed
     }
     fncensus_write();
     return 0;
@@ -56,14 +68,30 @@ int main(int argc, char **argv) {
 """
 
 
-def test_calls_and_frames(tmp_path: Path) -> None:
+def census(tmp_path: Path, listed: str) -> Path:
     src = SOURCE.read_text()
     cut = src[src.index("#define HSIZE") :]
     exe = srccut.build(tmp_path, HARNESS, {"fncensus.inc": cut})
     lst = tmp_path / "list.txt"
-    lst.write_text("# candidates\nmain+0x100\tper step\nmain+0x200\nmain+0x400\n")
+    lst.write_text(listed)
     r = srccut.run(exe, str(lst))
     assert r.returncode == 0, r.stderr
+    return lst
+
+
+def test_callers(tmp_path: Path) -> None:
+    lst = census(tmp_path, "main+0x100 callers main+0x10\nmain+0x200 callers\n")
+    rows = [line.split("\t") for line in Path(f"{lst}.callers").read_text().splitlines()[1:]]
+    assert rows == [
+        ["main+0x100", "10", "5", "1", "9", "0x10 0x20 0x31"],  # two calls a frame, on the odd frames
+        ["main+0x100", "10", "5", "2", "10", "0x10 0x20 0x30"],  # none of the calls that return to 0x14
+        ["main+0x200", "2", "2", "3", "7", "0x10 0x20 0x31"],
+    ]
+
+
+def test_calls_and_frames(tmp_path: Path) -> None:
+    lst = census(tmp_path, "# candidates\nmain+0x100\tper step\nmain+0x200\nmain+0x400\n")
+    assert not Path(f"{lst}.callers").exists()
     rows = {line.split("\t")[0]: line.split("\t")[1:] for line in (tmp_path / "list.txt.out").read_text().splitlines()
             if not line.startswith("#")}
     assert rows == {"main+0x100": ["30", "10", "1", "10", "10"], "main+0x200": ["2", "2", "3", "7", "10"],

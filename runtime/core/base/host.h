@@ -292,7 +292,7 @@ void impcensus_hit(uint64_t addr, uint64_t lr);            // from fnprof_hit, w
 void impcensus_write(void);                                // the census file, at exit (prof_write)
 extern volatile int impcensus_on;
 void fncensus_init(void);                                  // MKW_FN_CENSUS=<list>: calls and frames of listed functions
-void fncensus_hit(uint64_t addr);                          // from fnprof_hit, while fncensus_on
+void fncensus_hit(uint64_t addr, uint64_t lr);             // from fnprof_hit, while fncensus_on
 void fncensus_write(void);                                 // <list>.out, every 600 frames and at exit (prof_write)
 extern volatile int fncensus_on;
 void hostfn_time_report(uint64_t frame);                   // MKW_HOST_TIME=1: host functions by time, every 600 presents

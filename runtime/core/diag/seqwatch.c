@@ -283,7 +283,7 @@ static void ui_name(const char *o, char *out, size_t cap) {
 
 void fnprof_hit(uint64_t addr, uint64_t lr, uint64_t x0) {
     if (impcensus_on) impcensus_hit(addr, lr);
-    if (fncensus_on) fncensus_hit(addr);
+    if (fncensus_on) fncensus_hit(addr, lr);
     if (!seq_on) return;
     int slot = lookup(addr);
     if (!slot || x0 < 0x1000) return;

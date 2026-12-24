@@ -10,6 +10,11 @@
 //
 //   <list>      one function per line, main+0xOFF (anything after a tab or space is ignored; # starts a comment)
 //   <list>.out  main+0xOFF, calls, frames with a call, first and last such frame, and the run's frames so far
+//
+// A line `main+0xOFF callers` also counts who calls it, and `main+0xOFF callers main+0xRET` only the calls that return
+// to RET: one branch of a function, told by the call it makes. <list>.callers has, per chain of return addresses, the
+// function, the calls, the frames with one, first and last such frame, and the chain, nearest first. Written for the
+// draws that find the frame's camera block not filled yet and bind a block of zeros (#1353 waits for one of them).
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
@@ -22,6 +27,9 @@
 
 #define HSIZE 32768   // power of two, at least twice the list (fps-libres lists 7 749 functions)
 #define WRITE_EVERY 600
+#define TRACED 16
+#define CHAINS 1024
+#define DEPTH 5
 
 static uint64_t keys[HSIZE];   // function address, 0 = free; filled at init, read-only afterwards
 static uint64_t calls[HSIZE], frames_hit[HSIZE], first_frame[HSIZE], last_frame[HSIZE];
@@ -29,6 +37,11 @@ static uint64_t lo = UINT64_MAX, hi, main_base, written_at;
 static int nkeys;
 static char out_path[1024];
 volatile int fncensus_on;
+
+static struct { uint64_t addr, ret; } traced[TRACED];   // ret 0: every call
+static int ntraced, nchains;
+static struct { uint64_t addr, lr[DEPTH], calls, frames, first, last; } chains[CHAINS];
+static PlatMutex chain_lock = PLAT_MUTEX_INIT;
 
 static uint32_t h(uint64_t a) { return (uint32_t)((a >> 2) * 0x9E3779B1u) & (HSIZE - 1); }
 
@@ -61,7 +74,13 @@ void fncensus_init(void) {
     char line[256];
     while (fgets(line, sizeof line, f)) {
         unsigned long long off;
-        if (line[0] != '#' && sscanf(line, "main+%llx", &off) == 1) add_key(main_base + off);
+        if (line[0] == '#' || sscanf(line, "main+%llx", &off) != 1) continue;
+        add_key(main_base + off);
+        unsigned long long ret = 0;
+        char word[16] = "";
+        if (sscanf(line, "%*s %15s main+%llx", word, &ret) < 1 || strcmp(word, "callers")) continue;
+        if (ntraced == TRACED) rt_fatal("fncensus: more than %d functions with callers", TRACED);
+        traced[ntraced].addr = main_base + off, traced[ntraced++].ret = ret ? main_base + ret : 0;
     }
     fclose(f);
     snprintf(out_path, sizeof out_path, "%s.out", p);
@@ -71,8 +90,51 @@ void fncensus_init(void) {
            out_path);
 }
 
+static void callers_write(void) {
+    char path[1100];
+    snprintf(path, sizeof path, "%.*s.callers", (int)strlen(out_path) - 4, out_path);
+    FILE *f = fopen(path, "w");
+    if (!f) { rt_log("fncensus: cannot write %s", path); return; }
+    fprintf(f, "# function\tcalls\tframes_hit\tfirst_frame\tlast_frame\treturn addresses, nearest first (%d chains%s)\n",
+            nchains, nchains == CHAINS ? ", full" : "");
+    plat_mutex_lock(&chain_lock);
+    for (int i = 0; i < nchains; i++) {
+        fprintf(f, "main+%#" PRIx64 "\t%" PRIu64 "\t%" PRIu64 "\t%" PRIu64 "\t%" PRIu64, chains[i].addr - main_base,
+                chains[i].calls, chains[i].frames, chains[i].first, chains[i].last);
+        for (int k = 0; k < DEPTH && chains[i].lr[k]; k++) fprintf(f, "%c%#" PRIx64, k ? ' ' : '\t', chains[i].lr[k] - main_base);
+        fputc('\n', f);
+    }
+    plat_mutex_unlock(&chain_lock);
+    fclose(f);
+}
+
+// At the entry of a listed function: lr and the frame records above it (x29: the caller's {next, return address})
+static void callers_hit(uint64_t addr, uint64_t lr, uint64_t frame) {
+    int k = 0;
+    while (k < ntraced && (traced[k].addr != addr || (traced[k].ret && traced[k].ret != lr))) k++;
+    if (k == ntraced) return;
+    uint64_t c[DEPTH] = {lr};
+    const Cpu *cpu = kern_cpu();
+    uint64_t fp = cpu ? cpu->x[29] : 0;
+    for (int d = 1; d < DEPTH && fp >= 0x10000 && !(fp & 7); d++) {
+        uint64_t next = LD64(fp);
+        c[d] = LD64(fp + 8);
+        fp = next > fp ? next : 0;   // the stack grows down: a record above is at a higher address
+    }
+    plat_mutex_lock(&chain_lock);
+    int i = 0;
+    while (i < nchains && (chains[i].addr != addr || memcmp(chains[i].lr, c, sizeof c))) i++;
+    if (i < CHAINS) {
+        if (i == nchains) nchains++, chains[i].addr = addr, memcpy(chains[i].lr, c, sizeof c), chains[i].first = frame;
+        if (!chains[i].calls++ || chains[i].last != frame) chains[i].frames++;
+        chains[i].last = frame;
+    }
+    plat_mutex_unlock(&chain_lock);
+}
+
 void fncensus_write(void) {
     if (!fncensus_on) return;
+    if (ntraced) callers_write();
     char tmp[1100];
     snprintf(tmp, sizeof tmp, "%s.tmp", out_path);
     FILE *f = fopen(tmp, "w");
@@ -90,11 +152,12 @@ void fncensus_write(void) {
     if (!plat_file_replace(tmp, out_path)) rt_log("fncensus: cannot replace %s", out_path);
 }
 
-void fncensus_hit(uint64_t addr) {
+void fncensus_hit(uint64_t addr, uint64_t lr) {
     if (addr - lo > hi - lo) return;
     int i = slot_of(addr);
     if (i < 0) return;
     uint64_t frame = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
+    if (ntraced) callers_hit(addr, lr, frame);
     if (__atomic_fetch_add(&calls[i], 1, __ATOMIC_RELAXED) == 0) first_frame[i] = frame;
     if (__atomic_exchange_n(&last_frame[i], frame, __ATOMIC_RELAXED) != frame)
         __atomic_fetch_add(&frames_hit[i], 1, __ATOMIC_RELAXED);
