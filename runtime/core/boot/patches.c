@@ -642,10 +642,14 @@ static int ui_list_mask(uint64_t pane) {
 }
 
 // The masks placed by host_pane_matrix (add) and whether a drawn pane is one (query): by address and name, so a
-// freed pane's address taken by another pane is not drawn wide
+// freed pane's address taken by another pane is not drawn wide. A pane built again and not placed (add -1: another
+// menu's of the same name, or the same one in a player's half) is no longer one.
 static int ui_mask_mark(uint64_t pane, int add) {
     static struct { uint64_t pane; char name[24]; } set[32];   // two lists of two masks a player, four players twice
     static unsigned next;
+    for (unsigned i = 0; add < 0 && i < sizeof set / sizeof *set; i++)
+        if (set[i].pane == pane) set[i].pane = 0;
+    if (add < 0) return 0;
     const char *name = pane_name(pane);
     for (unsigned i = 0; i < 32; i++)
         if (set[i].pane == pane && !strncmp(set[i].name, name, 24)) return 1;
@@ -934,8 +938,9 @@ static int hud_layout_find(uint64_t sig) {
     return -1;
 }
 
-// Roots seen, with their layout (-1: unknown, nothing moves)
+// Roots seen, with their layout (-1: unknown, nothing moves; HUD_STALE: built again since it was read)
 #define HUD_ROOTS 64
+#define HUD_STALE (-2)
 static struct { uint64_t root; int layout; } hud_roots[HUD_ROOTS];
 static unsigned hud_roots_next;
 static int hud_probe_mode(void) {
@@ -984,7 +989,7 @@ static int hud_layout_of_root(uint64_t root, int fresh) {
     unsigned at = HUD_ROOTS;
     for (unsigned i = 0; i < HUD_ROOTS; i++)
         if (hud_roots[i].root == root) {
-            if (!fresh) return hud_roots[i].layout;
+            if (!fresh && hud_roots[i].layout != HUD_STALE) return hud_roots[i].layout;
             at = i;
             break;
         }
@@ -994,6 +999,13 @@ static int hud_layout_of_root(uint64_t root, int fresh) {
     if (at == HUD_ROOTS) at = hud_roots_next++ % HUD_ROOTS;
     hud_roots[at].layout = layout, hud_roots[at].root = root;
     return layout;
+}
+
+// A root's matrix is built (its menu opens, or moves): the next question about its layout reads its tree again. The
+// game builds a menu at the addresses of a closed one, and only the screen-edge HUD asks for every root as it is built.
+static void hud_root_stale(uint64_t root) {
+    for (unsigned i = 0; i < HUD_ROOTS; i++)
+        if (hud_roots[i].root == root) hud_roots[i].layout = HUD_STALE;
 }
 
 // The layout of a pane's run-time tree, and the pane's depth below its RootPane
@@ -1244,6 +1256,7 @@ static void host_pane_matrix(Cpu *c) {
     rt_call(c, rt_main_addr(rt_version()->pane_matrix_fn), 2, pane, info);
     if (!(aspect_scale > 0) || aspect_scale == 1) return;
     float *g = (float *)(uintptr_t)(pane + 0x70);
+    if (!pane_parent(pane)) hud_root_stale(pane);
     int depth = 0, layout = hud_edges() || hud_probe_mode() ? hud_layout_of(pane, &depth) : -1;
     hud_probe(pane, g);
     int cup = aspect_scale > 1 ? ui_cup_backdrop(pane, info) : 0;
@@ -1253,6 +1266,7 @@ static void host_pane_matrix(Cpu *c) {
         return;
     }
     if (cup == UI_CUP_BAND) {
+        ui_mask_mark(pane, -1);
         for (int i = 0; i < 3; i++) g[i] *= aspect_scale;
         return;
     }
@@ -1265,6 +1279,7 @@ static void host_pane_matrix(Cpu *c) {
         ui_mask_mark(pane, 1);
         return;
     }
+    ui_mask_mark(pane, -1);
     if (split) {
         if (ui_projection_early) {
             if (layout < 0 && (!strncmp(pane_name(pane), "P_Base_2P", 9) ||

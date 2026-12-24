@@ -23,9 +23,10 @@ HARNESS = r"""
 static float aspect_scale;
 static int ui_projection_early;
 static unsigned char panes[12][0x100], context[16], view[0x60];
+static const char *then_rect;   // the view of the last builds (env THEN_RECT)
 static int ui_viewport_rect(uint64_t info, float rect[4]) {
     (void)info; rect[0] = rect[1] = 0; rect[2] = 1280; rect[3] = 720;
-    const char *r = getenv("VIEW_RECT");
+    const char *r = then_rect ? then_rect : getenv("VIEW_RECT");
     return r && sscanf(r, "%f,%f,%f,%f", rect, rect + 1, rect + 2, rect + 3) == 4;
 }
 static int pane_readable(uint64_t p, uint64_t n) {
@@ -95,7 +96,7 @@ def hud(tmp_path_factory):
     section = source[source.index("#define UI_MASK_REST") : source.index("static void host_ui_proj(Cpu *c)")]
     code = HARNESS + section
     code += r"""
-static void build(int i) { Cpu c = {0}; c.x[0] = P(i); if (getenv("VIEW_RECT")) c.x[1] = (uint64_t)(uintptr_t)context; host_pane_matrix(&c); }
+static void build(int i) { Cpu c = {0}; c.x[0] = P(i); if (then_rect || getenv("VIEW_RECT")) c.x[1] = (uint64_t)(uintptr_t)context; host_pane_matrix(&c); }
 static float *G(int i) { return (float *)(panes[i] + 0x70); }
 int main(int argc, char **argv) {
     if (!strcmp(argv[1], "sig")) {   // sig: the fixture "root > a > b > c" and "root > a > d" (twice)
@@ -113,10 +114,23 @@ int main(int argc, char **argv) {
     aspect_scale = strtof(argv[4], 0);
     if (atoi(argv[5])) split_at = 95;
     int n = 0;
-    for (int a = 6; a + 5 < argc; a += 6, n++)
-        make(n, argv[a], atoi(argv[a + 1]), strtof(argv[a + 2], 0), strtof(argv[a + 3], 0), strtof(argv[a + 4], 0),
-             strtof(argv[a + 5], 0));
-    for (int k = 0; k < 2; k++) for (int i = 0; i < n; i++) build(i);   // twice: no double move
+    // env REUSED=first|last: the panes' memory held another menu before, or holds another one after: the same tree
+    // with one more pane, so of another signature
+    const char *reused = getenv("REUSED");
+    for (int menu = reused ? 0 : 1; menu < 2; menu++) {
+        n = 0;
+        for (int a = 6; a + 5 < argc; a += 6, n++)
+            make(n, argv[a], atoi(argv[a + 1]), strtof(argv[a + 2], 0), strtof(argv[a + 3], 0), strtof(argv[a + 4], 0),
+                 strtof(argv[a + 5], 0));
+        if (reused && menu == !strcmp(reused, "last")) make(n, "N_Another_00", 0, 0, 0, 30, 40);
+        for (int k = 0; k < 2; k++) for (int i = 0; i < n; i++) build(i);   // twice: no double move
+    }
+    if (getenv("THEN_RECT")) {   // the same panes built again for another view; then whether each is drawn wide
+        then_rect = getenv("THEN_RECT");
+        for (int i = 0; i < n; i++) build(i);
+        for (int i = 0; i < n; i++) printf("%d %.3f %.4f\n", ui_mask_mark(P(i), 0), G(i)[3], G(i)[0]);
+        return 0;
+    }
     if (getenv("MAP_QUERY")) {
         Cpu c = {0}; c.x[23] = P(n - 2) + 0x70; c.x[22] = P(n - 2) + 0x50;
         if (getenv("BAD_PANE")) c.x[22]++;
@@ -332,6 +346,35 @@ def test_other_layouts_and_views_keep_their_backdrops(hud, monkeypatch, scale, l
     rows = run(hud, layout, backdrop_tree(), scale, "menu")
     assert rows[SHADE] == pytest.approx((-422, 0, 1)) and rows[BOX] == pytest.approx((-384, 116, 1))
     assert rows[BAND] == pytest.approx((0, -455, 1))
+
+
+# The game frees a menu's panes and builds the next menu's at the same addresses: what was known of the first (its
+# layout by its root, the panes drawn wide) must not be taken for the second
+@pytest.mark.parametrize("position", ["16:9", "edges"])
+def test_the_cup_select_at_another_menus_addresses_gets_its_backdrops(hud, monkeypatch, position):
+    monkeypatch.setenv("HUD_POSITION", position)
+    want = run(hud, "MenuCupSelect_00", backdrop_tree(), W32, "menu")
+    monkeypatch.setenv("REUSED", "first")
+    assert run(hud, "MenuCupSelect_00", backdrop_tree(), W32, "menu") == want and want[BAND][2] == W32
+
+
+@pytest.mark.parametrize("position", ["16:9", "edges"])
+def test_another_menu_at_the_cup_selects_addresses_keeps_its_panes(hud, monkeypatch, position):
+    monkeypatch.setenv("HUD_POSITION", position)
+    monkeypatch.setenv("REUSED", "last")
+    rows = run(hud, "MenuCupSelect_00", backdrop_tree(), W32, "menu")
+    assert rows[SHADE] == pytest.approx((-422, 0, 1)) and rows[BOX] == pytest.approx((-384, 116, 1))
+    assert rows[BAND] == pytest.approx((0, -455, 1))
+
+
+@pytest.mark.parametrize("rect,wide", [("0,0,1280,720", 1), ("0,0,640,720", 0)])
+def test_a_backdrop_built_again_for_a_players_half_is_no_longer_drawn_wide(hud, monkeypatch, rect, wide):
+    monkeypatch.setenv("HUD_POSITION", "16:9")
+    monkeypatch.setenv("EARLY_UI", "1")
+    monkeypatch.setenv("THEN_RECT", rect)
+    rows = run(hud, "MenuCupSelect_00", backdrop_tree(), W32, "menu")
+    assert [rows[i][0] for i in (SHADE, BOX, BAND)] == [wide, wide, 0]
+    assert (rows[SHADE][1:] == pytest.approx((-422, 1))) == (not wide)
 
 
 @pytest.mark.parametrize("tree", [backdrop_tree(shade_parent=0), backdrop_tree(name="P_BG_01")])  # depth, name
