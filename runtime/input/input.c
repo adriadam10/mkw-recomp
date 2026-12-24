@@ -994,6 +994,21 @@ int64_t input_shake_ns(int player) {
     return from ? (int64_t)(now > from ? now - from : 0) : -1;
 }
 
+// One controller can be two players: as itself and as the virtual one of the program that reads it (Steam Input,
+// DS4Windows). Its press comes from both, and the second one would close the menu the first one opened: a shortcut that
+// comes from another player this soon after is the same press.
+#define SHORT_TWIN_NS 150000000ull
+static int shortcut_once(int player, int does, uint64_t now) {   // glock held
+    static uint64_t at[2];
+    static int by[2];
+    for (int i = 0; i < 2; i++) {
+        if (!(does >> i & 1)) continue;
+        if (at[i] && by[i] != player && now - at[i] < SHORT_TWIN_NS) does &= ~(1 << i);
+        else at[i] = now, by[i] = player;
+    }
+    return does;
+}
+
 // The controller's shortcuts, any player's: Minus and Plus or the Guide button open and close the menu, L3 and R3 step the
 // performance overlay (F10). They never reach the game. What to do once the locks are let go; glock held.
 enum { SHORT_MENU = 1, SHORT_OVERLAY = 2 };
@@ -1008,7 +1023,7 @@ static int shortcuts(int player, uint64_t *b, int32_t st[4], int guide, int touc
     if (input_overlay_gate(&overlay_held[player], b)) does |= SHORT_OVERLAY;
     // A plugin's overlay has the input: the pad's shortcuts are its buttons (the chords stay held, so letting go
     // after it closes toggles nothing); F1 on the keyboard still opens the menu
-    return g_plugin[0] == 1 ? 0 : does;
+    return g_plugin[0] == 1 ? 0 : shortcut_once(player, does, plat_now_ns());
 }
 
 static void shortcuts_do(int does) {

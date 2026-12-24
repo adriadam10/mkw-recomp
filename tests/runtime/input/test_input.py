@@ -6,6 +6,7 @@
   poll of player 1 ended the wait, and a race reads only the controllers that play).
 - input_pads_trade: when the game has two players trade controllers, the gamepads trade; not with one of them missing,
   with MKW_PAD_P2 or, with several people playing, while player 1 is on the keyboard.
+- shortcut_once: one controller seen as two players (Steam Input, DS4Windows) opens the menu once, not open and shut.
 - dead_zone_for / dead_zone_get: an Xbox controller gets Microsoft's dead zones (7849 and 8689 of 32767) unless the
   player set one (7e184017), Steam's virtual pad the default, a set value clamped to 0-40 % and read live.
 - stick: a round dead zone with the tilt past it rescaled to the whole range, y flipped to the game's.
@@ -74,6 +75,7 @@ static unsigned dead_zone_seen;
 #include "gate.inc"
 #include "block_set.inc"
 #include "trade.inc"
+#include "twin.inc"
 
 #define NEAR(a, b) (fabsf((a) - (b)) < 1e-4f)
 
@@ -149,6 +151,14 @@ static void one_plays(void) {   // the game reads player 2 and nobody else
     assert(!gates(0, &b, ax) && b == 0);             // player 1's own wait goes on, for what they held
 }
 
+static void twins(void) {   // 1 the menu, 2 the overlay
+    const uint64_t ms = 1000000, t = 5000 * ms;
+    assert(shortcut_once(0, 1, t) == 1 && shortcut_once(2, 1, t + 3 * ms) == 0);   // one controller, two players
+    assert(shortcut_once(2, 2, t + 4 * ms) == 2);                                  // the other shortcut is its own
+    assert(shortcut_once(0, 1, t + 90 * ms) == 1);                                 // the same player again, fast
+    assert(shortcut_once(2, 1, t + 400 * ms) == 1 && shortcut_once(0, 0, t + 401 * ms) == 0);
+}
+
 static void trades(void) {
     SDL_Gamepad one = {0}, two = {0};
     slots[0] = &one, slots[1] = &two;
@@ -168,6 +178,7 @@ static void trades(void) {
 int main(void) {
     one_plays();
     trades();
+    twins();
     dead_zones();
     sticks();
     one_gate();
@@ -185,6 +196,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "stick.inc": srccut.function(SOURCE, "static void stick("),
         "stick_bits.inc": srccut.function(SOURCE, "static void stick_bits("),
         "gate.inc": srccut.between(SOURCE, "typedef struct { uint64_t held; int armed; } wait_t;", "void input_poll("),
+        "twin.inc": srccut.between(SOURCE, "#define SHORT_TWIN_NS", "// The controller's shortcuts, any player's:"),
         "block_set.inc": srccut.function(SOURCE, "static void block_set("),
         "trade.inc": srccut.between(SOURCE, "static volatile int32_t script_seat", "static int pad_p2_on(void)")
         + srccut.function(SOURCE, "int input_pads_trade("),
