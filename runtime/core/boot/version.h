@@ -46,6 +46,10 @@ typedef struct {
     uint8_t fx_group_frame;    // the frame record holding the draw group: 1 the view copy's, 2 its caller's
     uint8_t fx_group_word;     // the group's 8-byte word in that frame record (x29-relative)
     uint64_t fx_screen_group;  // the screen effects' value there (Knockout Tour's checkpoint rainbow)
+    uint64_t fx_view_alloc, fx_view_bind;   // nn::vfx2's allocator of a frame's uniform memory (context, &out, size) and
+                               // its bind (command buffer, slot, stage, &buffer, size), as the view copy calls them; 0:
+                               // one view for the whole group, the world's effects in it widened too (issue #718)
+    uint16_t fx_set_hook;      // nn::vfx2::System's field with the callback before each emitter set's draw
     uint64_t ui_focus_fn;      // a menu button taking the cursor (seqwatch.c, MKW_UI_FOCUS)
     uint64_t path_score, path_lists;   // the score of a segment against the course's paths, and the global holding the
                                        // object with their list (path_score.c, set paths; none in 1.0.0)

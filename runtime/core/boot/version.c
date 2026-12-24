@@ -113,6 +113,9 @@ static const RtVersion versions[] = {
         .fx_group_frame = 1,        // the group as a mask (w4 = 1 << w3) in w22 of main+0x139570, saved by
         .fx_group_word = 6,         // main+0x139aa0's prologue at [x29 + 0x30]
         .fx_screen_group = 0x80,    // wi425l: 1 << 7, the rainbow's group as in 1.0.0
+        .fx_view_alloc = 0x17dccc0,   // main+0x139aa0 calls both (not looked up yet in 1.0.0 and 1.9.0)
+        .fx_view_bind = 0x17dee40,
+        .fx_set_hook = 0x988,         // main+0x17b5920, one set's draw, calls it with {set, view} when not null
         .aspect_first_lr = 0x8a6d8,   // 1.0.0's 460d44 (its fdiv at 8a6d4)
         .fov_entry_x = 20,            // main+0x894a4, 1.0.0's 45fba4: fmul s8, s0, s14, entry in x20
         .fov_half_v = 14,

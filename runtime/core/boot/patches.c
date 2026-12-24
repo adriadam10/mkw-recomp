@@ -1451,9 +1451,84 @@ static void host_ui_rows2(Cpu *c) {
 // group (wi425i-j). MKW_FX_WIDE_LR=all
 // (diagnosis) widens every copy there; with MKW_PROBE, each copy in the window logs its site, slot, group, return
 // addresses and GPU buffer.
+//
+// The group also holds effects that are not a picture of the screen: a course's air (Drv_Env_*: Airship Fortress's
+// embers and ash, issue #718), particles in the world around the camera. The game's own view shows them in their shape
+// and over the whole wide picture, as it does the other courses' Drv_Env_* sets in group 2; with 16:9's x scale the
+// embers were streaks. One view serves every set of the group, so where the version's addresses are known
+// (fx_view_bind) the group gets both: the game's copy stays as it is, the widened one goes to a second buffer from the
+// same allocator, and the draw's callback before each emitter set (host_fx_set, in the system's field fx_set_hook, null
+// in this game) binds the one that set needs.
+#define FX_VIEW_BYTES 0x250   // sizeof ViewParam
+#define FX_VIEW_SLOT 5        // the uniform block the view copy's function binds it to, in stages 0 and 4
+#define FX_CTX_LIST 0x98      // nn::vfx2::System: its per-thread draw contexts
+#define FX_CTX_SIZE 0x828
+#define FX_CTX_VIEW 0x780     // the context's view buffer: {address, pool}, as the allocator writes it
 static int fx_wide_all = -1;
+static uint64_t fx_set_fn;    // host_fx_set's address for the game
+static _Thread_local struct {
+    int on, bound;            // the group being drawn has both views; the one bound: 0 the game's, 1 widened
+    uint64_t cmd, own;        // the command buffer; where the context keeps the game's view buffer
+    uint64_t view[2][2];
+} fx_two;
+
+static void fx_widen(float *vp) {
+    for (int i = 0; i < 4; i++) {
+        vp[16 + i] *= aspect_scale, vp[32 + i] *= aspect_scale;          // rows 4 and 8
+        vp[64 + 4 * i] /= aspect_scale, vp[80 + 4 * i] /= aspect_scale;  // column 0 of rows 16-19 and 20-23
+    }
+}
+
+// Whether an emitter set of the screen effects' group keeps the game's view: set + 0x10 is its handle, whose first
+// field is the set's block in the effect file, with the name at + 0x10.
+static int fx_set_in_world(uint64_t set) {
+    return !strncmp((const char *)(uintptr_t)(LD64(LD64(set + 0x10)) + 0x10), "Drv_Env_", 8);
+}
+
+// The draw's callback before each emitter set (x0: {set, ...}); what it returns says whether the set is drawn.
+static void host_fx_set(Cpu *c) {
+    uint64_t set = LD64(c->x[0]);
+    // another function that copies a view (the twins above) allocates a new buffer: this group is over
+    if (fx_two.on && memcmp((const void *)(uintptr_t)fx_two.own, fx_two.view[0], 16)) fx_two.on = 0;
+    int want = fx_two.on && !fx_set_in_world(set);
+    if (fx_two.on && want != fx_two.bound) {
+        c->sp -= 16;   // the buffer's description, where the game's code can read it
+        uint64_t at = c->sp;
+        memcpy((void *)(uintptr_t)at, fx_two.view[want], 16);
+        for (uint64_t stage = 0; stage <= 4; stage += 4)
+            rt_call(c, rt_main_addr(rt_version()->fx_view_bind), 5, fx_two.cmd, (uint64_t)FX_VIEW_SLOT, stage, at,
+                    (uint64_t)FX_VIEW_BYTES);
+        c->sp += 16;
+        fx_two.bound = want;
+    }
+    c->x[0] = 1;
+}
+
+// The second, widened view for the group about to be drawn. In the view copy's function x19 is the command buffer, x20
+// the system, x21 whether it binds the view, x24 the draw context's index. 0: not here, the group has one view.
+static int fx_view_second(Cpu *c, const float *vp) {
+    const RtVersion *v = rt_version();
+    if (!v->fx_view_bind || !fx_set_fn || !(c->x[21] & 1)) return 0;
+    uint64_t *hook = (uint64_t *)(uintptr_t)(c->x[20] + v->fx_set_hook);
+    if (*hook && *hook != fx_set_fn) return 0;
+    uint64_t ctx = LD64(c->x[20] + FX_CTX_LIST) + (uint64_t)((int64_t)(int32_t)c->x[24] * FX_CTX_SIZE);
+    c->sp -= 16;
+    uint64_t at = c->sp, wide = rt_call(c, rt_main_addr(v->fx_view_alloc), 3, ctx, at, (uint64_t)FX_VIEW_BYTES);
+    memcpy(fx_two.view[1], (const void *)(uintptr_t)at, 16);
+    c->sp += 16;
+    if (!wide) return 0;   // the frame's effect memory is full
+    memcpy((void *)(uintptr_t)wide, vp, FX_VIEW_BYTES);
+    fx_widen((float *)(uintptr_t)wide);
+    mem_mark(wide, FX_VIEW_BYTES);
+    fx_two.own = ctx + FX_CTX_VIEW;
+    memcpy(fx_two.view[0], (const void *)(uintptr_t)fx_two.own, 16);
+    fx_two.cmd = c->x[19], fx_two.bound = 0, fx_two.on = 1;
+    *hook = fx_set_fn;
+    return 1;
+}
 
 static void fx_view(Cpu *c) {
+    fx_two.on = 0;
     float *vp = (float *)(uintptr_t)c->x[0];
     memcpy(vp, (const void *)(uintptr_t)c->x[1], c->x[2]);
     if (aspect_scale <= 1) return;
@@ -1479,11 +1554,7 @@ static void fx_view(Cpu *c) {
                (unsigned long long)group, (unsigned long long)(lr1 - base), (unsigned long long)(lr2 - base),
                (unsigned long long)c->x[0], vp[16], wide ? " -> 16:9" : "");
     }
-    if (!wide) return;
-    for (int i = 0; i < 4; i++) {
-        vp[16 + i] *= aspect_scale, vp[32 + i] *= aspect_scale;          // rows 4 and 8
-        vp[64 + 4 * i] /= aspect_scale, vp[80 + 4 * i] /= aspect_scale;  // column 0 of rows 16-19 and 20-23
-    }
+    if (wide && (all || !fx_view_second(c, vp))) fx_widen(vp);
 }
 
 // The copy lands in a GPU buffer: its pages are marked after its last write (mem_mark, MKW_PAGE_MARKS), as the game's own
@@ -1683,6 +1754,7 @@ void rt_patch_hosts(void) {
     if (g->npatch_sets) rt_register_host(g->patch_page + UI_ROWS_HOST, host_ui_rows);
     if (g->npatch_sets) rt_register_host(g->patch_page + UI_ROWS2_HOST, host_ui_rows2);
     if (g->npatch_sets) rt_register_host(g->patch_page + FX_VIEW_HOST, host_fx_view);
+    if (rt_version()->fx_view_bind) fx_set_fn = hostfn_register("effects: a set's view", host_fx_set);
     if (g->npatch_sets) rt_register_host(g->patch_page + DISPLAY_SIZE_HOST, host_display_size);
     if (g->npatch_sets) rt_register_host(g->patch_page + DISPLAY_SET_HOST, host_display_set);
     if (g->npatch_sets) rt_register_host(g->patch_page + PANE_MATRIX_HOST, host_pane_matrix);
