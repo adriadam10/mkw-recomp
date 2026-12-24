@@ -20,12 +20,16 @@
 #include "gfx_wsys.h"
 #include "host.h"
 #include "vk.h"
+#include "vk_stereo.h"
 
 enum { NITS_SCRGB_ONE = 80, WHITE_DEFAULT = 203, PEAK_DEFAULT = 1000 };   // scRGB 1.0; BT.2408 paper white
 
 static volatile int32_t g_on;              // the swapchain is HDR10
 static volatile uint32_t g_peak, g_white;  // nits, as told to the game
 static char g_cfg[8];                      // the MKW_HDR the swapchain was made with
+
+// MKW_HDR as it counts: a 3D display's weaver takes 8-bit sRGB pictures (gfx_leia.h), so with it the output is SDR
+static const char *setting(void) { return vk_st_mode() == VK_ST_LEIA ? "off" : cfg_value("MKW_HDR"); }
 
 // Everything below that differs from the console's HDR (the player's peak and paper white, MKW_HDR_SYSTEM) is the
 // RenoDX tone mapper's (MKW_HDR_TONEMAP=psychov, gfx_shader.c): a player who keeps the game's curve gets the system's
@@ -88,15 +92,15 @@ int gfx_hdr_output(uint16_t *peak, uint16_t *white) {
 // tone mapper could not be picked before the game ran (28/11/2026, Windows with HDR on). Its window's display answers
 // as the game's will at Play, through the same query gfx_hdr_pick makes.
 int gfx_hdr_expected(void *sdl_window) {
-    if (!strcmp(cfg_value("MKW_HDR"), "off")) return 0;
+    if (!strcmp(setting(), "off")) return 0;
     float white, headroom;
     return wsys_hdr_of(sdl_window, &white, &headroom) != 0;
 }
 
-int gfx_hdr_cfg_changed(void) { return strcmp(cfg_value("MKW_HDR"), g_cfg) != 0; }
+int gfx_hdr_cfg_changed(void) { return strcmp(setting(), g_cfg) != 0; }
 
 int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR *out) {
-    snprintf(g_cfg, sizeof g_cfg, "%s", cfg_value("MKW_HDR"));
+    snprintf(g_cfg, sizeof g_cfg, "%s", setting());
     float white = 0, headroom = 0;
     int sys = wsys_hdr(&white, &headroom), found = 0;
     if (strcmp(g_cfg, "off") && sys != 0 && vk_ctx()->has_colorspace)
@@ -114,7 +118,7 @@ int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR 
     if (logged != found) {
         logged = found;
         if (found) rt_log("gfx: HDR10 output, peak %u nits, paper white %u (MKW_HDR %s)", p, w, g_cfg);
-        else if (!strcmp(g_cfg, "off")) rt_log("gfx: SDR output (MKW_HDR off)");
+        else if (!strcmp(g_cfg, "off")) rt_log("gfx: SDR output (%s)", vk_st_mode() == VK_ST_LEIA ? "MKW_STEREO leiasr" : "MKW_HDR off");
         else if (sys == 0) rt_log("gfx: SDR output: the display is not in HDR");
         else rt_log("gfx: SDR output: the display offers no HDR10 format (%u surface formats)%s", n,
                     vk_ctx()->has_colorspace ? "" : " (no VK_EXT_swapchain_colorspace)");

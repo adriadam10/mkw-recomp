@@ -860,7 +860,8 @@ msgctxt "UI_MENU_STEREO_DESC"
 msgid ""
 "Draws the game twice, from one camera for each eye. Side by side and over-under are for 3D TVs, "
 "projectors and headsets switched to the same mode; the full ones give each eye half of a window "
-"twice as wide or high. Takes about twice the graphics power. Applies at once."
+"twice as wide or high. 3D display (LeiaSR) is for screens that need no glasses, such as Acer "
+"SpatialLabs and Samsung Odyssey 3D. Takes about twice the graphics power. Applies at once."
 msgstr ""
 
 msgctxt "UI_MENU_STEREO_SBS"
@@ -877,6 +878,10 @@ msgstr ""
 
 msgctxt "UI_MENU_STEREO_OU_FULL"
 msgid "Over-under (full)"
+msgstr ""
+
+msgctxt "UI_MENU_STEREO_LEIA"
+msgid "3D display (LeiaSR)"
 msgstr ""
 
 msgctxt "UI_MENU_STEREO_STRENGTH"
@@ -929,12 +934,75 @@ msgid ""
 "Exchanges the two eyes' pictures: turn it on if near things look far away. Applies at once."
 msgstr ""
 
+msgctxt "UI_MENU_STEREO_ACT"
+msgid "Crosstalk reduction"
+msgstr ""
+
+msgctxt "UI_MENU_STEREO_ACT_DESC"
+msgid ""
+"How a 3D display without glasses removes the faint image that each eye sees of the other's "
+"picture. Automatic is the display's own setting; dynamic follows where your eyes are, static does "
+"not. Applies at once."
+msgstr ""
+
+msgctxt "UI_MENU_STEREO_ACT_STATIC"
+msgid "Static"
+msgstr ""
+
+msgctxt "UI_MENU_STEREO_ACT_DYNAMIC"
+msgid "Dynamic"
+msgstr ""
+
+msgctxt "UI_MENU_STEREO_CONTRAST"
+msgid "3D display contrast"
+msgstr ""
+
+msgctxt "UI_MENU_STEREO_CONTRAST_DESC"
+msgid ""
+"A little less than 100 % makes black slightly brighter, so that the faint double image can be "
+"removed in dark places too. Applies at once."
+msgstr ""
+
 msgctxt "UI_MENU_STEREO_NEEDS_ON"
 msgid "needs the 3D picture"
 msgstr ""
 
+msgctxt "UI_MENU_STEREO_LEIA_ONLY"
+msgid "only with 3D display (LeiaSR)"
+msgstr ""
+
 msgctxt "UI_MENU_STEREO_NO_FG"
 msgid "not with the 3D picture"
+msgstr ""
+
+msgctxt "UI_MENU_STEREO_NO_HDR"
+msgid "not with 3D display (LeiaSR)"
+msgstr ""
+
+msgctxt "UI_MENU_LEIA_STARTING"
+msgid "The 3D display is starting."
+msgstr ""
+
+msgctxt "UI_MENU_LEIA_WEAVING"
+msgid "The 3D display is in use."
+msgstr ""
+
+msgctxt "UI_MENU_LEIA_NO_RUNTIME"
+msgid ""
+"No usable LeiaSR runtime was found. It is installed with Acer SpatialLabs or Samsung Odyssey 3D "
+"Hub."
+msgstr ""
+
+msgctxt "UI_MENU_LEIA_NO_DISPLAY"
+msgid "The 3D display does not answer. Is it switched on?"
+msgstr ""
+
+msgctxt "UI_MENU_LEIA_ELSEWHERE"
+msgid "The window is not on the 3D display: the picture is flat."
+msgstr ""
+
+msgctxt "UI_MENU_LEIA_RESTART"
+msgid "The 3D display needs a restart of the game. The picture is flat until then."
 msgstr ""
 
 msgctxt "UI_MENU_SHARPNESS"

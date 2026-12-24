@@ -73,7 +73,7 @@ int vk_st_mode(void) {
     static int mode = -1;
     unsigned v = cfg_version();
     if (__atomic_load_n(&mode, __ATOMIC_RELAXED) >= 0 && __atomic_load_n(&ver, __ATOMIC_RELAXED) == v) return mode;
-    static const char *const names[] = {"off", "sbs", "sbs-full", "ou", "ou-full"};
+    static const char *const names[] = {"off", "sbs", "sbs-full", "ou", "ou-full", "leiasr"};
     const char *e = cfg_value("MKW_STEREO");
     int m = VK_ST_OFF;
     for (int i = 0; e && i < (int)(sizeof names / sizeof *names); i++)
@@ -84,9 +84,11 @@ int vk_st_mode(void) {
 }
 
 // The eyes for a view whose near things (the kart) are `plane` away (st_rig). MKW_STEREO_STRENGTH 50: a parallax of 2 % of
-// the width; MKW_STEREO_DEPTH 50: a depth of 1.
+// the width; MKW_STEREO_DEPTH 50: a depth of 1. A lenticular display lets a little of each eye's picture through to the
+// other, and that ghost is as far off as the parallax is wide: there the same settings give 60 % of it.
 static StRig rig(float plane, float fill) {
-    return st_rig((float)cfg_int("MKW_STEREO_STRENGTH") * 0.0004f, (float)cfg_int("MKW_STEREO_DEPTH") / 50, plane, fill, 0.15f);
+    float share = vk_st_mode() == VK_ST_LEIA ? 0.6f : 1;
+    return st_rig((float)cfg_int("MKW_STEREO_STRENGTH") * 0.0004f * share, (float)cfg_int("MKW_STEREO_DEPTH") / 50, plane, fill, 0.15f * share);
 }
 
 // The distance at the screen's plane (world units) without the automatic convergence, at MKW_STEREO_CONVERGENCE 100: a

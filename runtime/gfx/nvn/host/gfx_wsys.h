@@ -7,6 +7,7 @@
 int wsys_open(void);                       // makes the window (and its thread); 0 on failure. Once.
 VkSurfaceKHR wsys_surface(VkInstance inst);   // a new Vulkan surface of the window; VK_NULL_HANDLE on failure
 void wsys_client_size(int *w, int *h);     // the drawable area in pixels
+uintptr_t wsys_native(void);               // the window as the system has it: an HWND, an X11 window's id, else 0
 int wsys_minimized(void);                  // nothing to present into
 void wsys_resize(int w, int h);            // gfx_window_resize: the drawable area becomes w x h
 // The display's HDR: 1 on, 0 off, -1 unknown (the window system cannot tell); with it on, SDR white (scRGB, 1.0 = 80

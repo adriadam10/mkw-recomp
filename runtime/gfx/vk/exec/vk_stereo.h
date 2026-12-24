@@ -1,5 +1,5 @@
 // Stereoscopic 3D (vk_stereo.c, vk_stereo_pic.c, vk_stereo_cam.c): each game frame drawn from two cameras.
-// MKW_STEREO=off|sbs|sbs-full|ou|ou-full says how the two pictures reach the display.
+// MKW_STEREO=off|sbs|sbs-full|ou|ou-full|leiasr says how the two pictures reach the display.
 #pragma once
 #include <stdint.h>
 
@@ -8,7 +8,7 @@
 #include "vk_stereo_auto.h"
 #include "vk_stereo_cam.h"
 
-enum { VK_ST_OFF, VK_ST_SBS, VK_ST_SBS_FULL, VK_ST_OU, VK_ST_OU_FULL };
+enum { VK_ST_OFF, VK_ST_SBS, VK_ST_SBS_FULL, VK_ST_OU, VK_ST_OU_FULL, VK_ST_LEIA };
 int vk_st_mode(void);   // the setting now (VK_ST_*)
 
 // ---- the replay (vk_exec.c, vk_exec_par.c). VkExec.eye: 0 the game's camera, 1 the left eye, 2 the right one.

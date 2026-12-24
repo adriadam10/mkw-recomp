@@ -567,6 +567,16 @@ void wsys_client_size(int *w, int *h) {
     if (g_win) SDL_GetWindowSizeInPixels(g_win, w, h);
 }
 
+uintptr_t wsys_native(void) {
+    SDL_PropertiesID p = g_win ? SDL_GetWindowProperties(g_win) : 0;
+    if (!p) return 0;
+#ifdef _WIN32
+    return (uintptr_t)SDL_GetPointerProperty(p, SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
+#else
+    return (uintptr_t)SDL_GetNumberProperty(p, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+#endif
+}
+
 int wsys_hdr(float *sdr_white, float *headroom) { return wsys_hdr_of(g_win, sdr_white, headroom); }
 
 int wsys_hdr_of(void *window, float *sdr_white, float *headroom) {

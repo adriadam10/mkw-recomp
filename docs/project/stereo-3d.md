@@ -1,16 +1,19 @@
 # Stereoscopic 3D
 
 Optional, off by default. Settings in `mkw.ini` (section `[display]`), in the launcher's settings and in the F1 menu, at
-the end of the Screen tab. All of them change live.
+the end of the Screen tab. All of them change live, but for `leiasr` on Windows, which has to be the setting when the game
+starts: the menu says so when it is chosen later.
 
 | Setting | Values | What it does |
 |---|---|---|
-| `stereo` | `off`, `sbs`, `sbs-full`, `ou`, `ou-full` | How the two pictures reach the display. `sbs` and `ou` put them side by side or one over the other, each squeezed to half the screen, as 3D TVs and glasses take them; `-full` keeps each picture's own shape, for a window twice as wide or high. |
+| `stereo` | `off`, `sbs`, `sbs-full`, `ou`, `ou-full`, `leiasr` | How the two pictures reach the display. `sbs` and `ou` put them side by side or one over the other, each squeezed to half the screen, as 3D TVs and glasses take them; `-full` keeps each picture's own shape, for a window twice as wide or high. `leiasr`: glasses-free displays with eye tracking (below) |
 | `stereo_strength` | `0`..`300` | How strong all of it is, in front of the screen and behind: scales the parallax (how far apart a thing is in the two pictures) of every distance alike. 50 by default |
 | `stereo_depth` | `0`..`300` | How much depth the course has beside the kart (below). 100 by default; 50 has the kart at the screen's plane, 0 is a flat picture a little behind the screen |
 | `stereo_auto` | `1`, `0` | Automatic convergence (below). On by default |
 | `stereo_convergence` | `25`..`400` | In percent: which distance lies at the screen's plane. With automatic convergence it scales what that finds, else it scales a fixed 8 units |
 | `stereo_swap` | `0`, `1` | Swaps the eyes |
+| `stereo_act` | `auto`, `off`, `static`, `dynamic` | LeiaSR: the runtime's anti-crosstalk. `auto` leaves it as the display's own software has it |
+| `stereo_contrast` | `50`..`100` | LeiaSR: less contrast leaves the anti-crosstalk room to work in very bright and very dark places |
 
 ## How a frame is drawn
 
@@ -62,7 +65,7 @@ all that is beyond 20 units takes 15 %, though half of the picture is further th
 | depth 100 | 3.5 % | 7 % | 1 % out |
 | depth 200 | 6.5 % | 13 % | 3 % out |
 
-The far distance stops at 15 %. On a big screen the eyes cannot meet once the
+On a LeiaSR display it is 60 % of that. The far distance stops at 15 % (9 %). On a big screen the eyes cannot meet once the
 parallax is wider than they are apart (about 6.5 cm): distant things are then seen double, and the strength has to go down.
 
 **Automatic convergence.** A compute shader counts the left eye's depth buffer by distance, and `vk_stereo_auto.c` puts the
@@ -76,7 +79,30 @@ against 3.6 ms in 2D (1.6 times), 78 fps against 98. Less than double, because s
 
 **Turned off.** The eyes' pictures and what the upscalers kept for the right eye are freed once the GPU is done with them.
 
-**With other settings.** Frame generation is off in 3D. HDR works.
+**With other settings.** Frame generation is off in 3D. HDR works with every output but `leiasr`, whose runtime takes 8-bit
+pictures. Screenshots of a `leiasr` picture show the left eye.
+
+## Glasses-free displays (LeiaSR)
+
+Acer SpatialLabs and Samsung Odyssey 3D displays follow the viewer's eyes and need the two pictures woven into the pattern
+under their lens. The display's own software does that; it is not part of this game and is loaded only with
+`stereo = leiasr`. The game shows the 2D picture until it is ready, when it is missing, and when the window is on another
+display; the menu says which.
+
+- The weaver draws with Direct3D on Windows. Vulkan's extensions for sharing images with it are asked for only when the
+  game starts with `leiasr`. The two APIs wait for each other through one fence, and only for what the other has accepted:
+  when a submission fails on either side, the picture is flat and the weaver is made anew, three times at most.
+- **Windows**: found in `Program Files` under `LeiaSR`, `Acer\SpatialLabs`, `Samsung\Odyssey3D` or `Simulated Reality`,
+  else on `PATH` (`runtime/gfx/nvn/host/leia_win.c`). Tested with 1.34.10.
+- **Linux**: `libLeiaSR_runtime.so` from [LeiaInc/LeiaSR-Runtime](https://github.com/LeiaInc/LeiaSR-Runtime)
+  (`leia_linux.c`). **Not run on a display yet.** On Wayland only in full screen, as a window does not know its place there.
+
+**Crosstalk** (one eye seeing a little of the other's picture):
+
+- The pictures are woven in linear light, as light mixes on the panel. Of the measures here this one matters most.
+- The eyes' position is read as late as the runtime allows (late latching; the log says whether it is on).
+- The depth is 60 % of the other outputs' at the same setting, as a ghost's distance grows with it.
+- `stereo_act` and `stereo_contrast` give the player the runtime's own controls.
 
 ## Checks
 
@@ -89,4 +115,5 @@ against 3.6 ms in 2D (1.6 times), 78 fps against 98. Less than double, because s
 - `tests/runtime/core/boot/test_stereo_cull.py` (what either eye sees is inside the volume),
   `tests/runtime/gfx/vk/exec/test_vk_stereo.py` (camera arithmetic, automatic convergence), `test_vk_stereo_dep.py` beside it
   (what the right eye repeats),
-  `tests/runtime/gfx/nvn/host/test_gfx_eyes.py` (layouts).
+  `tests/runtime/gfx/nvn/host/test_gfx_eyes.py` (layouts), `test_gfx_leia.py` beside it (the order between Vulkan and
+  Direct3D).

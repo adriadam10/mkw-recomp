@@ -112,8 +112,11 @@ const char *gfx_window_present_mode(void);
 // game's rate now, without MKW_VRR: the menu's note
 int vk_fg_uneven(void);
 int vk_fg_wanted(void);   // frames are made: MKW_FRAMEGEN is not off, and the picture not in 3D
-// Stereoscopic 3D: MKW_STEREO now (EYES_*, gfx_eyes.h)
+// Stereoscopic 3D: MKW_STEREO now (EYES_*, gfx_eyes.h), and how the 3D display does with EYES_WEAVE (gfx_leia.c)
 int vk_st_mode(void);
+enum { LEIA_IDLE, LEIA_STARTING, LEIA_WEAVING, LEIA_NO_RUNTIME, LEIA_NO_DISPLAY, LEIA_ELSEWHERE,   // (not on that display)
+       LEIA_RESTART };                                                                              // (chosen after the start)
+int gfx_leia_state(void);
 // The notes under the upscaler, frame generation engine and Reflex rows for their values now: 0 none, 1 after a
 // restart, 2 not available on this PC (gfx/vk/exec/vk_temporal.c, gfx/vk/device/vk_reflex_frame.c)
 int vk_tmp_menu_state(const char *key);

@@ -1,12 +1,12 @@
 // The layouts of a stereoscopic picture (gfx_eyes.h): side by side and over-under, each squeezed to half the window as
-// 3D displays take them (the display stretches every half back over its whole surface), or with each eye's picture in its own
-// shape (full: a window twice as wide or high as the picture).
+// 3D displays take them (the display stretches every half back over its whole surface) or with each eye's picture in its own
+// shape (full: a window twice as wide or high as the picture), and the two pictures a lenticular display weaves.
 #include "gfx_eyes.h"
 
 #include <math.h>
 
 void gfx_eyes_layout(int mode, int w, int h, int swap, GfxEyes *e) {
-    *e = (GfxEyes){1, w, h, {{0, 0, w, h}, {0, 0, w, h}}};
+    *e = (GfxEyes){1, w, h, w, h, {{0, 0, w, h}, {0, 0, w, h}}};
     int hw = w / 2, hh = h / 2;
     switch (mode) {
     case EYES_SBS: case EYES_SBS_FULL:
@@ -20,6 +20,9 @@ void gfx_eyes_layout(int mode, int w, int h, int swap, GfxEyes *e) {
         e->n = 2;
         if (mode == EYES_OU_FULL) e->vh = hh;
         e->area[0][3] = e->area[1][3] = hh, e->area[1][1] = h - hh;
+        break;
+    case EYES_WEAVE:
+        e->n = 2, e->tw = 2 * w, e->area[1][0] = w;
         break;
     default: return;
     }

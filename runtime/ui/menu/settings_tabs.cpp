@@ -235,6 +235,7 @@ static void tab_screen(float scale) {
     {   // the game's own HDR picture on an HDR display (gfx/nvn/host/gfx_hdr.c), live
         static const char *const vals[] = {"auto", "off"};
         const char *names[2] = {menu_text(UI_MENU_FPS_AUTO), menu_text(UI_MENU_PERF_OFF)};
+        if (vk_st_mode() == EYES_WEAVE) opt_disable_next(UI_MENU_STEREO_NO_HDR);   // the weaver's pictures are SDR
         opt_choice_list("MKW_HDR", UI_MENU_HDR, vals, names, 2, UI_MENU_HDR_DESC);
     }
     hdr_rows();
@@ -242,22 +243,39 @@ static void tab_screen(float scale) {
     opt_end();
 }
 
-// Stereoscopic 3D, all live: how the two eyes' pictures are shown (gfx/nvn/host/gfx_eyes.h) and how the two cameras stand
-// (gfx/vk/exec/vk_stereo.h).
+// Stereoscopic 3D, all live: how the two eyes' pictures are shown (gfx/nvn/host/gfx_eyes.h), how the two cameras stand
+// (gfx/vk/exec/vk_stereo.h) and, for a display that needs no glasses, how its runtime reduces crosstalk (gfx_leia.h).
 static void stereo_rows(void) {
     opt_group(UI_MENU_GROUP_STEREO);
-    static const char *const vals[] = {"off", "sbs", "sbs-full", "ou", "ou-full"};
-    const char *names[5] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_STEREO_SBS), menu_text(UI_MENU_STEREO_SBS_FULL),
-                            menu_text(UI_MENU_STEREO_OU), menu_text(UI_MENU_STEREO_OU_FULL)};
-    opt_choice_list("MKW_STEREO", UI_MENU_STEREO, vals, names, 5, UI_MENU_STEREO_DESC);
-    const auto needs = [] {
-        if (!vk_st_mode()) opt_disable_next(UI_MENU_STEREO_NEEDS_ON);
+    static const char *const vals[] = {"off", "sbs", "sbs-full", "ou", "ou-full", "leiasr"};
+    const char *names[6] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_STEREO_SBS), menu_text(UI_MENU_STEREO_SBS_FULL),
+                            menu_text(UI_MENU_STEREO_OU), menu_text(UI_MENU_STEREO_OU_FULL), menu_text(UI_MENU_STEREO_LEIA)};
+    opt_choice_list("MKW_STEREO", UI_MENU_STEREO, vals, names, 6, UI_MENU_STEREO_DESC);
+    const int mode = vk_st_mode();
+    const bool leia = mode == EYES_WEAVE;
+    switch (leia ? gfx_leia_state() : LEIA_IDLE) {
+    case LEIA_STARTING: opt_text(UI_MENU_LEIA_STARTING); break;
+    case LEIA_WEAVING: opt_text(UI_MENU_LEIA_WEAVING); break;
+    case LEIA_NO_RUNTIME: opt_text(UI_MENU_LEIA_NO_RUNTIME, true); break;
+    case LEIA_NO_DISPLAY: opt_text(UI_MENU_LEIA_NO_DISPLAY, true); break;
+    case LEIA_ELSEWHERE: opt_text(UI_MENU_LEIA_ELSEWHERE, true); break;
+    case LEIA_RESTART: opt_text(UI_MENU_LEIA_RESTART, true); break;
+    default: break;
+    }
+    const auto needs = [&](bool display) {
+        if (!mode) opt_disable_next(UI_MENU_STEREO_NEEDS_ON);
+        else if (display && !leia) opt_disable_next(UI_MENU_STEREO_LEIA_ONLY);
     };
-    needs(), opt_slider("MKW_STEREO_STRENGTH", UI_MENU_STEREO_STRENGTH, 0, 300, UI_MENU_STEREO_STRENGTH_DESC, 5, "%.0f %%");
-    needs(), opt_slider("MKW_STEREO_DEPTH", UI_MENU_STEREO_DEPTH, 0, 300, UI_MENU_STEREO_DEPTH_DESC, 5, "%.0f %%");
-    needs(), opt_toggle("MKW_STEREO_AUTO", UI_MENU_STEREO_AUTO, UI_MENU_STEREO_AUTO_DESC);
-    needs(), opt_slider("MKW_STEREO_CONVERGENCE", UI_MENU_STEREO_CONVERGENCE, 25, 400, UI_MENU_STEREO_CONVERGENCE_DESC, 5, "%.0f %%");
-    needs(), opt_toggle("MKW_STEREO_SWAP", UI_MENU_STEREO_SWAP, UI_MENU_STEREO_SWAP_DESC);
+    needs(false), opt_slider("MKW_STEREO_STRENGTH", UI_MENU_STEREO_STRENGTH, 0, 300, UI_MENU_STEREO_STRENGTH_DESC, 5, "%.0f %%");
+    needs(false), opt_slider("MKW_STEREO_DEPTH", UI_MENU_STEREO_DEPTH, 0, 300, UI_MENU_STEREO_DEPTH_DESC, 5, "%.0f %%");
+    needs(false), opt_toggle("MKW_STEREO_AUTO", UI_MENU_STEREO_AUTO, UI_MENU_STEREO_AUTO_DESC);
+    needs(false), opt_slider("MKW_STEREO_CONVERGENCE", UI_MENU_STEREO_CONVERGENCE, 25, 400, UI_MENU_STEREO_CONVERGENCE_DESC, 5, "%.0f %%");
+    needs(false), opt_toggle("MKW_STEREO_SWAP", UI_MENU_STEREO_SWAP, UI_MENU_STEREO_SWAP_DESC);
+    static const char *const act[] = {"auto", "off", "static", "dynamic"};
+    const char *act_names[4] = {menu_text(UI_MENU_FPS_AUTO), menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_STEREO_ACT_STATIC),
+                                menu_text(UI_MENU_STEREO_ACT_DYNAMIC)};
+    needs(true), opt_choice_list("MKW_STEREO_ACT", UI_MENU_STEREO_ACT, act, act_names, 4, UI_MENU_STEREO_ACT_DESC);
+    needs(true), opt_slider("MKW_STEREO_CONTRAST", UI_MENU_STEREO_CONTRAST, 50, 100, UI_MENU_STEREO_CONTRAST_DESC, 1, "%.0f %%");
 }
 
 // The HDR rows after HDR: the tone mapper (gfx_shader.c; its programs come from tools/shaders/renodx.py, so without

@@ -72,15 +72,22 @@ typedef enum {
     UI_MENU_HDR_NEEDS_PSYCHOV,     // under peak and paper white while the tone mapper is the game's
     UI_MENU_HDR_PEAK, UI_MENU_HDR_PEAK_DESC, UI_MENU_HDR_WHITE, UI_MENU_HDR_WHITE_DESC,
     UI_MENU_HDR_NITS,   // a value of the two rows above: "%s nits"
-    // Stereoscopic 3D (gfx/vk/exec/vk_stereo.h)
+    // Stereoscopic 3D (gfx/vk/exec/vk_stereo.h, gfx/nvn/host/gfx_leia.h)
     UI_MENU_GROUP_STEREO,          // group heading
     UI_MENU_STEREO, UI_MENU_STEREO_DESC, UI_MENU_STEREO_SBS, UI_MENU_STEREO_SBS_FULL, UI_MENU_STEREO_OU,
-    UI_MENU_STEREO_OU_FULL,
+    UI_MENU_STEREO_OU_FULL, UI_MENU_STEREO_LEIA,
     UI_MENU_STEREO_STRENGTH, UI_MENU_STEREO_STRENGTH_DESC,
     UI_MENU_STEREO_DEPTH, UI_MENU_STEREO_DEPTH_DESC, UI_MENU_STEREO_AUTO, UI_MENU_STEREO_AUTO_DESC,
     UI_MENU_STEREO_CONVERGENCE, UI_MENU_STEREO_CONVERGENCE_DESC, UI_MENU_STEREO_SWAP, UI_MENU_STEREO_SWAP_DESC,
+    UI_MENU_STEREO_ACT, UI_MENU_STEREO_ACT_DESC, UI_MENU_STEREO_ACT_STATIC, UI_MENU_STEREO_ACT_DYNAMIC,
+    UI_MENU_STEREO_CONTRAST, UI_MENU_STEREO_CONTRAST_DESC,
     UI_MENU_STEREO_NEEDS_ON,       // under the rows above while the 3D picture is off
+    UI_MENU_STEREO_LEIA_ONLY,      // under crosstalk and contrast in another mode
     UI_MENU_STEREO_NO_FG,          // under Frame generation while the 3D picture is on
+    UI_MENU_STEREO_NO_HDR,         // under HDR while a 3D display is used
+    // under the 3D picture with a 3D display picked: how it goes
+    UI_MENU_LEIA_STARTING, UI_MENU_LEIA_WEAVING, UI_MENU_LEIA_NO_RUNTIME, UI_MENU_LEIA_NO_DISPLAY, UI_MENU_LEIA_ELSEWHERE,
+    UI_MENU_LEIA_RESTART,
     UI_MENU_SHARPNESS, UI_MENU_SHARPNESS_DESC,
     UI_MENU_SHARPNESS_FSR_ONLY,   // under Sharpness when the upscaler is not AMD FSR 1
     UI_MENU_GROUP_RESOLUTION, UI_MENU_GROUP_PERFORMANCE,   // the Graphics tab's group headings
