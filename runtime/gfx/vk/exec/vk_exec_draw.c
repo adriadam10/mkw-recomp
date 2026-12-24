@@ -28,6 +28,7 @@
 #include "vk.h"
 #include "vk_draw_internal.h"
 #include "vk_exec.h"
+#include "vk_stereo.h"
 #include "vk_passhz.h"
 #include "vk_reuse.h"
 #include "vk_seg.h"
@@ -761,6 +762,7 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
     s.depth_minus_w = (uint8_t)(nvn_depth_minus_w() != 0);
     s.y_flip = 1;
     s.prim_restart = (uint8_t)(restart != 0);
+    if (ex->eye && vk_st_keeps_near(&s)) s.depth_clamp = 1;
     const VkPipeInfo *info = NULL;
     int pending;
     // A draw of at most 6 vertices over half the render area or more (a full-screen triangle or quad, a tile) waits for

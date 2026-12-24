@@ -44,6 +44,10 @@ int gfx_window_shape(int *w, int *h);   // its width and lines; 0 unknown (w and
 // window before the first present. Any thread.
 void gfx_picture_rect(float out[4]);
 void gfx_canvas_rect(int pw, int ph, const int to[4], int out[4]);
+// Stereoscopic 3D (MKW_STEREO, gfx_eyes.h): a point of the window in pixels, to the window each eye sees, where the menu is
+void gfx_window_to_eye(float *x, float *y);
+void gfx_window_point(float *x, float *y);   // the same with fractions of the window and of the eye's
+int gfx_window_split(void);   // 1: the window shows the two eyes' pictures apart, each with its own mouse pointer
 
 // ---- prepared shaders (gfx_shader.c)
 enum { GFX_STAGE_VS, GFX_STAGE_TCS, GFX_STAGE_TES, GFX_STAGE_GS, GFX_STAGE_FS, GFX_STAGE_CS };

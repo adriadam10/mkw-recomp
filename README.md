@@ -120,6 +120,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
   resolution), NVIDIA Reflex and AMD Anti-Lag 2, in Graphics > Resolution; on Windows their libraries download from
   NVIDIA's and AMD's own releases when you pick them. FSR 4 on Linux takes a Vulkan build of AMD's library that you
   provide ([upscaling.md](docs/project/upscaling.md#fsr-4)).
+- **Stereoscopic 3D**: the race drawn from two cameras, side by side or over-under, with automatic convergence and separate
+  strength and depth. Off by default ([stereo-3d.md](docs/project/stereo-3d.md)).
 - **Frame generation**: frames made between the game's (30 fps shown at 60, or 240), by our own engine, DLSS or
   FSR 3.1. Smoother, not faster; fast motion and the minimap can smear.
 - **Frame rate**: 20 and 15 fps besides 60 and 30; Automatic drops to them when frames take too long, so a slow GPU

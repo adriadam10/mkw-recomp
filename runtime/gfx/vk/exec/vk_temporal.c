@@ -61,6 +61,7 @@
 #include "wheel.h"
 #include "vk_temporal.h"
 #include "vk_seg.h"
+#include "vk_stereo.h"
 
 // ---------------------------------------------------------------- settings
 
@@ -600,15 +601,18 @@ static struct {
     int draw_jit;                // the draw being recorded takes the jitter (vk_tmp_viewport)
     uint64_t jit_draws;
     // camera history
-    double last_vp[16];
-    int last_vp_ok;
-    int reset;                   // the next evaluation starts a new history
+    struct {
+        double vp[16];
+        int vp_ok;
+        int reset;               // the next evaluation starts a new history
+        uint64_t eval_ns, frame;
+    } last, last_other;          // of the eye being drawn (2D: the picture's), and of the other one
+    int right, left_done;        // this frame draws the right eye now, after an upscale of the left one's or without
     uint64_t use_fence;          // the last replay submission that used the upscaler's images (release_images)
-    uint64_t last_eval_ns;
     // stats, logged every 600 frames
     uint64_t evals, cams_miss, prev_match, prev_differ, fails, plain;
     uint64_t log_frame;
-} T = {.jsign = {1, 1}, .cfg_seen = ~0u, .reset = 1};
+} T = {.jsign = {1, 1}, .cfg_seen = ~0u, .last.reset = 1, .last_other.reset = 1};
 
 // T.use_fence raised to f: draws on several chunk threads reach it at once under the shared texture lock
 // (tex_info_full_shared -> vk_tmp_sampled), and a lost update would let release_images free R.big too early.
@@ -762,7 +766,7 @@ static void capture_camera(VkExec *ex) {
     plat_mutex_lock(&tlock);
     // the largest scene of the frame wins: reflections and the like draw smaller
     if (!T.cam_ok || ex->pass_w * ex->pass_h > T.depth.w * T.depth.h) {
-        memcpy(T.cam, b, sizeof T.cam);
+        vk_st_rows(b, sizeof T.cam, (uint8_t *)T.cam);
         T.cam_ok = 1, T.cam_addr = u->addr;
         T.depth = (Img){ex->depth.image, ex->depth.format, VK_IMAGE_ASPECT_DEPTH_BIT,
                         ex->depth.img ? ex->depth.img->usage : 0, ex->depth.width, ex->depth.height, NULL};
@@ -791,7 +795,7 @@ static int splits_views(int engine) { return engine == VK_TMP_DLSS || (FSR_SPLIT
 
 int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     int jit = 0;
-    if (vs && wheel_feel_wanted()) {   // a racing wheel's road feel (input/kart_feel.c): each scene camera's inverse view
+    if (vs && !T.right && wheel_feel_wanted()) {   // a racing wheel's road feel (input/kart_feel.c): each scene camera's inverse view
         // the submission's own copy from the next one on: guest memory may already hold the next frame's camera, and a
         // matrix of two frames reads as a hit or a camera cut (review of #966)
         vk_usnap_host_wanted = 1;
@@ -985,11 +989,13 @@ static struct {
     PFN_vkCmdPushDescriptorSetKHR push;
     Own outimg;
     Own big;                     // the screen target at the game output's size (the retarget, below)
-    Own prevc;                   // the last evaluation's scene colour (the kart's still test in tmp_mv.comp)
-    uint64_t prevc_frame;        // the frame it is of
+    Own prevc[2];                // the last evaluation's scene colour (the kart's still test in tmp_mv.comp); [1] the right eye's
+    uint64_t prevc_frame[2];     // the frame it is of
     Own mvs[3], zs[3];             // the motion vectors and depth of the last three evaluations (frame generation reads
                                   // a frame's after the replay has gone on to the next ones)
     Own split_mv, split_z;        // per-view scratch, not published to the frame-generation thread
+    Own right_z[2];               // the right eye's depth in this frame and the last one (its motion vectors: split_mv)
+    uint64_t right_frame[2];
 } R = {.ok = -1};
 
 #define FG_SLOTS 3
@@ -1466,9 +1472,9 @@ typedef struct {
 // another size than the screen target, and a feature for each kept the history of both (one feature made anew at
 // each switch waited for the GPU each time).
 #define FEATS 7   // the full-screen targets and four split-screen histories
-static Feat FC[FEATS];
+static Feat FC[2 * FEATS];   // the second half the right eye's
 static int fcur;
-static uint64_t fused[FEATS], ftick;
+static uint64_t fused[2 * FEATS], ftick;
 #define F (FC[fcur])
 
 static int perf_quality(uint32_t w, uint32_t ow) {   // NVSDK_NGX_PerfQuality_Value from the area's ratio
@@ -1507,17 +1513,18 @@ static int dlss_feature(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t sw,
     // mode, as below DLAA's band.
     if ((uint64_t)w * 2 < ow && perf_quality(mw, ow) != 3) mw = w, mh = h;
     ftick++;
-    for (int i = 0; i < FEATS; i++) {
+    int first = T.right ? FEATS : 0;
+    for (int i = first; i < first + FEATS; i++) {
         Feat *e = &FC[i];
         if (e->feat && e->view == view && e->ow == ow && e->oh == oh && w <= e->w && h <= e->h &&
             e->preset == T.preset && e->hdr == hdr) {
-            if (e->last_frame + 1 != T.frame) T.reset = 1;
+            if (e->last_frame + 1 != T.frame) T.last.reset = 1;
             fcur = i, fused[i] = ftick;
             return 1;
         }
     }
-    int pick = 0;
-    for (int i = 0; i < FEATS; i++) {
+    int pick = first;
+    for (int i = first; i < first + FEATS; i++) {
         if (!FC[i].feat) { pick = i; break; }
         if (fused[i] < fused[pick]) pick = i;
     }
@@ -1554,9 +1561,9 @@ static int dlss_feature(VkCommandBuffer cb, uint32_t w, uint32_t h, uint32_t sw,
     }
     F.w = w, F.h = h, F.ow = ow, F.oh = oh, F.q = q, F.preset = T.preset, F.hdr = hdr;
     F.view = view, F.last_frame = 0;
-    T.reset = 1;
-    rt_log("temporal: DLSS feature %ux%u -> %ux%u, quality %d, preset %d%s, view %u", w, h, ow, oh, q, T.preset,
-           hdr ? ", HDR" : "", view);
+    T.last.reset = 1;
+    rt_log("temporal: DLSS feature %ux%u -> %ux%u, quality %d, preset %d%s, view %u%s", w, h, ow, oh, q, T.preset,
+           hdr ? ", HDR" : "", view, T.right ? ", right eye" : "");
     return 1;
 }
 
@@ -1626,20 +1633,22 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
     rows4(T.cam, 3, vp);
     rows4(T.cam, 24, vpp);
     if (!inv4(vp, ivp)) return 0;
-    if (T.last_vp_ok) {
+    if (T.last.vp_ok) {
         double d = 0;
-        for (int i = 0; i < 16; i++) d += fabs(T.last_vp[i] - vpp[i]);
+        for (int i = 0; i < 16; i++) d += fabs(T.last.vp[i] - vpp[i]);
         if (d < 1e-3) T.prev_match++;
         else T.prev_differ++;
     }
-    memcpy(T.last_vp, vp, sizeof vp);
-    T.last_vp_ok = 1;
+    // an eye's camera moves with the convergence too (vk_stereo_auto.c), which the game's copy knows nothing of
+    if (vk_st_eye && T.last.vp_ok && T.last.frame + 1 == T.frame) memcpy(vpp, T.last.vp, sizeof vpp);
+    memcpy(T.last.vp, vp, sizeof vp);
+    T.last.vp_ok = 1, T.last.frame = T.frame;
     mul4(vpp, ivp, m);
     // camera cut: the previous matrices far from this frame's
     {
         double d = 0;
         for (int i = 12; i < 16; i++) d += fabs(vp[i] - vpp[i]);
-        if (d > 50.0) T.reset = 1;
+        if (d > 50.0) T.last.reset = 1;
     }
     float znear = T.cam[14 * 4 + 0], zfar = T.cam[14 * 4 + 1];
     float p11 = T.cam[8 * 4 + 1];   // projection [1][1]
@@ -1654,6 +1663,15 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
     use_fence_max(ex->fence);
     int slot = (int)(T.frame % FG_SLOTS);
     Own *MV = view ? &R.split_mv : &R.mvs[slot], *Z = view ? &R.split_z : &R.zs[slot];
+    // the last frame's depth (its R32 copy, kept for frame generation), for the still test by depth (tmp_mv.comp)
+    int ps = (slot + FG_SLOTS - 1) % FG_SLOTS, eye = T.right != 0;
+    const Own *ZP = &R.zs[ps];
+    uint64_t zp_frame = FS[ps].frame;
+    if (eye && !view) {
+        int s = (int)(T.frame & 1);
+        MV = &R.split_mv, Z = &R.right_z[s], ZP = &R.right_z[!s], zp_frame = R.right_frame[!s];
+        R.right_frame[s] = T.frame;
+    }
     if (!own_image_x(MV, w, h, VK_FORMAT_R16G16_SFLOAT, 1) || !own_image_x(Z, w, h, VK_FORMAT_R32_SFLOAT, 1)) {
         rec_resume(rec_saved);
         return 0;
@@ -1674,20 +1692,18 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
         }
         pc.kart[0] = T.kart ? 0.22f : 0.f, pc.kart[1] = 0.5f, pc.kart[2] = 0.78f, pc.kart[3] = kz;
         // the still test against the last frame's colour: that frame's, this size, no reset between
-        int pv = !view && R.prevc.img && R.prevc.w == w && R.prevc.h == h && R.prevc.fmt == color->format &&
-                 R.prevc_frame + 1 == T.frame && !T.reset && !cfg_get("MKW_TEMPORAL_KART_CIRCLE");
+        const Own *PC = &R.prevc[eye];
+        int pv = !view && PC->img && PC->w == w && PC->h == h && PC->fmt == color->format &&
+                 R.prevc_frame[eye] + 1 == T.frame && !T.last.reset && !cfg_get("MKW_TEMPORAL_KART_CIRCLE");
         pc.still[0] = pv ? 1.f : 0.f, pc.still[1] = 0.30f, pc.still[2] = 0.32f, pc.still[3] = 0.6f;
-        // the last frame's depth (its R32 copy, kept for frame generation): the still test by depth (tmp_mv.comp)
-        int ps = (slot + FG_SLOTS - 1) % FG_SLOTS;
-        const Own *ZP = &R.zs[ps];
-        int zv = !view && ZP->img && ZP->w == w && ZP->h == h && FS[ps].frame + 1 == T.frame && !T.reset &&
+        int zv = !view && ZP->img && ZP->w == w && ZP->h == h && zp_frame + 1 == T.frame && !T.last.reset &&
                  !(cfg_get("MKW_TEMPORAL_KART_DEPTH") && !strcmp(cfg_get("MKW_TEMPORAL_KART_DEPTH"), "0"));
         pc.zt[0] = zv ? 1.f : 0.f, pc.zt[1] = znear, pc.zt[2] = zfar, pc.zt[3] = 0.f;
         VkDescriptorImageInfo di0 = {R.samp, zview, VK_IMAGE_LAYOUT_GENERAL};
         VkDescriptorImageInfo di1 = {VK_NULL_HANDLE, MV->view, VK_IMAGE_LAYOUT_GENERAL};
         VkDescriptorImageInfo di2 = {VK_NULL_HANDLE, Z->view, VK_IMAGE_LAYOUT_GENERAL};
         VkDescriptorImageInfo di3 = {R.samp, cview, VK_IMAGE_LAYOUT_GENERAL};
-        VkDescriptorImageInfo di4 = {R.samp, pv ? R.prevc.view : cview, VK_IMAGE_LAYOUT_GENERAL};
+        VkDescriptorImageInfo di4 = {R.samp, pv ? PC->view : cview, VK_IMAGE_LAYOUT_GENERAL};
         VkDescriptorImageInfo di5 = {R.samp, zv ? ZP->view : zview, VK_IMAGE_LAYOUT_GENERAL};
         VkWriteDescriptorSet wr[6] = {
             {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = 0, .descriptorCount = 1,
@@ -1709,18 +1725,18 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
         barrier_all(cb);
     }
     // this frame's colour for the next one's still test (a copy: the game reuses its image)
-    if (!view && T.kart && (color->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) && own_image(&R.prevc, w, h, color->format)) {
+    if (!view && T.kart && (color->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) && own_image(&R.prevc[eye], w, h, color->format)) {
         VkImageCopy ic = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0},
                           {w, h, 1}};
-        vkCmdCopyImage(cb, color->image, VK_IMAGE_LAYOUT_GENERAL, R.prevc.img, VK_IMAGE_LAYOUT_GENERAL, 1, &ic);
+        vkCmdCopyImage(cb, color->image, VK_IMAGE_LAYOUT_GENERAL, R.prevc[eye].img, VK_IMAGE_LAYOUT_GENERAL, 1, &ic);
         barrier_all(cb);
-        R.prevc_frame = T.frame;
+        R.prevc_frame[eye] = T.frame;
     }
     int hdr = hdr_scene();
     uint64_t now = plat_now_ns();
-    float frame_ms = T.last_eval_ns && now > T.last_eval_ns ? (float)((now - T.last_eval_ns) / 1e6) : 16.7f;
-    if (frame_ms > 100.f) T.reset = 1, frame_ms = 16.7f;
-    T.last_eval_ns = now;
+    float frame_ms = T.last.eval_ns && now > T.last.eval_ns ? (float)((now - T.last.eval_ns) / 1e6) : 16.7f;
+    if (frame_ms > 100.f) T.last.reset = 1, frame_ms = 16.7f;
+    T.last.eval_ns = now;
     int ok = 0;
     // the upscaler writes an image of its own, blitted into the game's target (any format, any usage)
     VkFormat of = VK_FORMAT_R16G16B16A16_SFLOAT;
@@ -1729,7 +1745,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
         return 0;
     }
     float jx = T.debug == 3 ? 0.f : T.jx * T.jsign[0], jy = T.debug == 3 ? 0.f : T.jy * T.jsign[1];
-    int reset_was = T.reset;
+    int reset_was = T.last.reset;
     if (T.debug == 1 || T.debug == 2) {
         // the motion vectors (or the depth) scaled into the output, for a look: blit of the vector image
         VkImageBlit bl = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)w, (int32_t)h, 1}},
@@ -1760,7 +1776,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
                 p_setf(p, "Jitter.Offset.Y", jy);
                 p_setf(p, "MV.Scale.X", 1.0f);
                 p_setf(p, "MV.Scale.Y", 1.0f);
-                p_seti(p, "Reset", T.reset);
+                p_seti(p, "Reset", T.last.reset);
                 p_setu(p, "DLSS.Render.Subrect.Dimensions.Width", w);
                 p_setu(p, "DLSS.Render.Subrect.Dimensions.Height", h);
                 p_setf(p, "DLSS.Pre.Exposure", 1.0f);
@@ -1780,12 +1796,12 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
         // FSR 4 gets what FSR 3.1 gets: the same images, jitter, sharpness (and after it CAS and the retarget)
         VkTmpRes rc = {color->image, color->format, w, h}, rz = {Z->img, VK_FORMAT_R32_SFLOAT, w, h},
                  rm = {MV->img, VK_FORMAT_R16G16_SFLOAT, w, h}, ro = {R.outimg.img, of, uw, uh};
-        vk_tmp_ffx_view = view;
+        vk_tmp_ffx_view = view | (eye ? VK_TMP_RIGHT : 0);
         if (T.engine == VK_TMP_FSR4) {
-            ok = vk_tmp_fsr4_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.reset, frame_ms, znear, zfar, fov, hdr, T.sharp);
+            ok = vk_tmp_fsr4_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.last.reset, frame_ms, znear, zfar, fov, hdr, T.sharp);
             if (!ok) fsr4_failed();
         } else {
-            ok = vk_tmp_ffx_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.reset, frame_ms, znear, zfar, fov, hdr, T.sharp);
+            ok = vk_tmp_ffx_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.last.reset, frame_ms, znear, zfar, fov, hdr, T.sharp);
             if (!ok && T.fails++ < 4) rt_log("temporal: FSR 3.1 upscale failed");
         }
     }
@@ -1839,12 +1855,12 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
                        (unsigned long long)T.frame, (void *)dst);
         }
         barrier_all(cb);
-        T.reset = 0;
+        T.last.reset = 0;
         T.done = 1;
         T.evals++;
         T.jw = w, T.jh = h, T.jdepth = T.depth.image;
     }
-    if (ok && !view) {
+    if (ok && !view && !eye) {
         // Frame generation needs the full screen, not the motion vectors of one quadrant.
         fs_begin(&FS[slot]);
         FS[slot].mv = MV->img, FS[slot].mvv = MV->view, FS[slot].z = Z->img, FS[slot].zv = Z->view;
@@ -1886,7 +1902,8 @@ int vk_tmp_fg_inputs(uint64_t frame, VkTmpFgInputs *out) {   // the present thre
 static void release_images(void) {
     uint64_t f = __atomic_load_n(&T.use_fence, __ATOMIC_ACQUIRE);
     uint64_t bytes = 0;
-    Own *own[] = {&R.outimg, &R.big, &R.prevc, &R.casimg, &HL.snap, &R.split_mv, &R.split_z};
+    Own *own[] = {&R.outimg, &R.big, &R.prevc[0], &R.prevc[1], &R.casimg, &HL.snap, &R.split_mv, &R.split_z,
+                  &R.right_z[0], &R.right_z[1]};
     for (size_t i = 0; i < sizeof own / sizeof *own; i++) bytes += 4ull * own[i]->w * own[i]->h, own_retire(own[i], f, 0);
     for (int i = 0; i < FG_SLOTS; i++) {
         fs_begin(&FS[i]);
@@ -1898,7 +1915,7 @@ static void release_images(void) {
     hlp_publish(VK_NULL_HANDLE, VK_FORMAT_UNDEFINED, 0, 0, 0);
     if (HL.out) bytes += 4ull * HL.out_w * HL.out_h, gone_retire(HL.out, HL.out_mem, VK_NULL_HANDLE, f, 1);
     HL.out = VK_NULL_HANDLE, HL.out_frame = HL.snap_frame = 0, HL.dst = VK_NULL_HANDLE;
-    for (int i = 0; i < FEATS; i++)
+    for (int i = 0; i < 2 * FEATS; i++)
         if (FC[i].feat) {
             if (f) vk_completion_add(f, feat_release, FC[i].feat);
             else feat_release(FC[i].feat);
@@ -1908,11 +1925,45 @@ static void release_images(void) {
            (unsigned long long)(bytes >> 20));
 }
 
+// What a frame collects on its way to the upscale, and the screen target it left: none yet.
+static void picture_begins(void) {
+    plat_mutex_lock(&tlock);
+    T.cam_ok = 0, T.cam_addr = 0;
+    T.depth = (Img){0};
+    plat_mutex_unlock(&tlock);
+    T.pre = (Img){0};
+    T.smaa_out = VK_NULL_HANDLE;
+    RT.on = 0;
+    split_views = 0;
+}
+
+static void other_eye(void) {
+    __typeof__(T.last) l = T.last;
+    T.last = T.last_other, T.last_other = l;
+}
+
+void vk_tmp_right_eye(void) {
+    if (T.engine == VK_TMP_OFF || T.right) return;
+    T.right = 1, T.left_done = T.done, T.done = 0;
+    picture_begins();
+    other_eye();
+}
+
+void vk_tmp_one_eye(void) {
+    Own *own[] = {&R.prevc[1], &R.right_z[0], &R.right_z[1], &R.split_mv};
+    for (size_t i = 0; i < sizeof own / sizeof *own; i++) own_retire(own[i], tmp_fence, 0);
+    for (int i = FEATS; i < 2 * FEATS; i++)
+        if (FC[i].feat) vk_tmp_defer(feat_release, FC[i].feat), FC[i] = (Feat){0};
+    vk_tmp_ffx_one_eye();
+}
+
 void vk_tmp_present(uint64_t frame) {
     if (wheel_feel_wanted()) wheel_feel_frame();   // the frame's scene cameras to the wheel's road feel
     read_cfg();
+    if (!T.right || !T.done) (T.right ? &T.last : &T.last_other)->reset = 1;   // no upscale of the right eye's picture
+    if (T.right) other_eye(), T.right = 0, T.done = T.left_done;
     if (T.engine != VK_TMP_OFF || T.done) {
-        if (!T.done) T.reset = 1;   // a frame without the upscaler (a menu): the next one starts a new history
+        if (!T.done) T.last.reset = 1;   // a frame without the upscaler (a menu): the next one starts a new history
         next_jitter(T.jw, F.ow ? F.ow : T.jw);
     }
     if (frame >= T.log_frame + 600 && (T.evals || T.engine != VK_TMP_OFF)) {
@@ -1923,13 +1974,7 @@ void vk_tmp_present(uint64_t frame) {
                (unsigned long long)T.plain);
         T.log_frame = frame;
     }
-    plat_mutex_lock(&tlock);
-    T.cam_ok = 0, T.cam_addr = 0;
-    T.depth = (Img){0};
-    plat_mutex_unlock(&tlock);
-    T.pre = (Img){0};
-    T.smaa_out = VK_NULL_HANDLE;
-    RT.on = 0;
+    picture_begins();
     if (T.engine == VK_TMP_OFF && (R.outimg.img || R.big.img || R.mvs[0].img || HL.out || HL.snap.img))
         release_images();
     if (frame % 1800 == 0 && RT.frames)
@@ -1937,7 +1982,6 @@ void vk_tmp_present(uint64_t frame) {
                (unsigned long long)RT.frames, (unsigned long long)RT.swaps);
     if (!T.done) T.jdepth = VK_NULL_HANDLE;   // no upscale this frame: nothing to jitter for
     T.done = 0;
-    split_views = 0;
     T.frame = frame + 1;
 }
 
@@ -1953,12 +1997,12 @@ void vk_tmp_shutdown(void) {
     const VkCtx *c = vk_ctx();
     if (!c) return;
     vkDeviceWaitIdle(c->device);
-    for (int i = 0; i < FEATS; i++)
+    for (int i = 0; i < 2 * FEATS; i++)
         if (FC[i].feat && N.release) N.release(FC[i].feat), FC[i].feat = NULL;
     dlssg_release();
     vk_tmp_ffx_shutdown();
-    Own *o[] = {&R.mvs[0], &R.mvs[1], &R.mvs[2], &R.outimg, &R.zs[0], &R.zs[1], &R.zs[2], &R.big, &R.prevc, &R.casimg,
-                &HL.snap, &R.split_mv, &R.split_z};
+    Own *o[] = {&R.mvs[0], &R.mvs[1], &R.mvs[2], &R.outimg, &R.zs[0], &R.zs[1], &R.zs[2], &R.big, &R.prevc[0],
+                &R.prevc[1], &R.casimg, &HL.snap, &R.split_mv, &R.split_z, &R.right_z[0], &R.right_z[1]};
     if (HL.out) vmaDestroyImage(c->vma, HL.out, HL.out_mem), HL.out = VK_NULL_HANDLE;
     for (size_t i = 0; i < sizeof o / sizeof *o; i++)
         if (o[i]->img) vkDestroyImageView(c->device, o[i]->view, NULL), vmaDestroyImage(c->vma, o[i]->img, o[i]->mem), *o[i] = (Own){0};

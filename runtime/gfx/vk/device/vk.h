@@ -149,10 +149,11 @@ void vk_present_movie(int on);   // whether the pictures presented from now on h
 // vk_present_image split in two: vk_present_blit submits the blit and leaves the present waiting, vk_present_flip
 // queues it. The next blit or a swapchain rebuild queues a waiting present first.
 void vk_present_blit(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]);
-// FSR 1 on the present (vk_fsr.c): records EASU (+ RCAS) of src's crop rectangle {x, y, w, h} into the dw x dh
+void vk_present_blit_eyes(VkImage src, VkFormat fmt, int w, int h);   // the same of the eyes' pictures, layers 0 and 1 (GENERAL)
+// FSR 1 on the present (vk_fsr.c): records EASU (+ RCAS) of the crop rectangle of src's layer, {x, y, w, h} into the dw x dh
 // rectangle at {dx, dy} of dst, a swapchain image in TRANSFER_DST; src is in GENERAL and fmt its format. 0 = nothing
 // recorded (the setting says bilinear, no upscale is needed, or FSR is not available): the caller blits.
-int vk_fsr_record(VkCommandBuffer cb, unsigned slot, VkImage src, VkFormat fmt, int sw, int sh, const int crop[4],
+int vk_fsr_record(VkCommandBuffer cb, unsigned slot, VkImage src, uint32_t layer, VkFormat fmt, int sw, int sh, const int crop[4],
                   VkImage dst, int dx, int dy, uint32_t dw, uint32_t dh);
 void vk_fsr_release(void);   // before the device goes away
 // The F1 menu on an HDR10 swapchain (vk_hdr_ui.c): vk_hdr_ui_target is the RGBA8 image of w x h the menu draws into
@@ -323,6 +324,7 @@ void vk_usnap_begin(const uint64_t *handles, int n, uint64_t fence);
 void vk_usnap_join(void);   // MKW_USNAP_SPLIT: the whole snapshot of the submission in place (replay thread)
 void vk_usnap_end(uint64_t fence);
 int vk_usnap_find(uint64_t addr, uint64_t n, uint64_t align, VkDescriptorBufferInfo *out);
+void vk_usnap_mirror(uint64_t addr, VkDescriptorBufferInfo *io);   // 3D: from vk_usnap_find, for a program vk_st_mirrors names
 const uint8_t *vk_usnap_map(VkBuffer b);   // the host mapping of a snapshot arena vk_usnap_find hands out, else NULL
 int vk_usnap_find_buf(uint64_t addr, uint64_t n, uint64_t align, VkDescriptorBufferInfo *out);   // storage or vertex buffer
 uint64_t vk_usnap_ssbo_max(void);   // MKW_USNAP_SSBO: storage buffers up to this size in the uniform snapshot, 0 none
@@ -666,6 +668,11 @@ const VkTexImage *vk_texture_by_id(int id, view_t *view, int *has_view);
 VkFormat vk_srgb_twin(VkFormat f);                    // the sRGB / UNORM twin of an 8-bit colour format, else UNDEFINED
 int vk_format_numeric(VkFormat f);                    // GFX_TYPE_* its components read as in a shader
 void vk_sparse_granularity_texels(VkFormat f, uint32_t *gw, uint32_t *gh);   // a driver's imageGranularity as texels
+// The storage of a texture, with a key of its shape and its view's first level and layer: two textures of one key are one
+// image. Makes no image; 0 for a texture or slot without storage (vk_stereo_dep.c).
+typedef struct { uint64_t addr, size, key; uint32_t sub; } VkTexStorage;
+int vk_texture_storage(const tex_t *t, const view_t *view, VkTexStorage *out);
+int vk_texture_slot_storage(int id, VkTexStorage *out);
 uint32_t vk_texture_slot_format(int id, uint64_t *addr);   // NVN format the game registered in slot id (0: none)
 // The replay looks up many slots per draw: it takes the texture lock once around them (vk_texture_lock) and uses the
 // _locked lookups; vk_texture_slots_gen changes whenever a slot may resolve to another image or view.
@@ -975,6 +982,7 @@ VkPipeline vk_mesh_cs_compact_pipeline(VkPipelineLayout *layout);   // runtime/s
 // write masks and references; vertex buffers with vkCmdBindVertexBuffers2 (strides NULL when
 // vk_pipeline_vertex_input_dynamic(), else from VkPipeState.vstream).
 void vk_pipeline_set_dynamic(VkCommandBuffer cb, const VkPipeState *s, const VkPipeState *last);   // last: NULL sets all
+int vk_pipeline_clamp_dynamic(void);           // 1: a draw's depth clamp takes no pipeline of its own
 int vk_pipeline_vertex_input_dynamic(void);    // 1: vertex input is VK_EXT_vertex_input_dynamic_state
 // What the bound state says of the shader of stage (GFX_STAGE_VS: attr_type from the vertex attribute formats;
 // GFX_STAGE_FS: out_type from the colour target formats).

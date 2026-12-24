@@ -32,6 +32,7 @@ HARNESS = r"""
 #include <stdlib.h>
 #include <string.h>
 
+typedef struct { int hi; } VkExecPos;
 #include "defs.inc"
 
 #define RT_KNOB_ON(mode) ((mode) == 2 ? ab : (mode) == 3 ? !ab : (mode))

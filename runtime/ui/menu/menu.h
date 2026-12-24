@@ -81,6 +81,7 @@ void menu_prewarm_set_active(int active);
 int menu_prewarm_frame(const MenuTarget *t, MenuPrewarmPhase phase, uint32_t done, uint32_t total);
 // Records the frame menu_overlay_frame laid out into cb, which is inside dynamic rendering on the image.
 void menu_overlay_draw(VkCommandBuffer cb);
+void menu_overlay_draw_in(VkCommandBuffer cb, const int area[4], int tw, int th);   // 3D: scaled into a part of the tw x th target
 void menu_vk_release(void);               // before the device goes away (gfx_window_release_vk)
 // (plugin/plugin_overlay.cpp) the plugins' overlay textures and the game's picture for them, on the present path.
 // plugins_overlay_vk: menu_overlay_frame calls it once ImGui's Vulkan back end is up, before the layout: images and
@@ -110,6 +111,9 @@ const char *gfx_window_present_mode(void);
 // (gfx/vk/device/vk_framegen.c) a fixed frame generation factor does not split the screen's refreshes evenly at the
 // game's rate now, without MKW_VRR: the menu's note
 int vk_fg_uneven(void);
+int vk_fg_wanted(void);   // frames are made: MKW_FRAMEGEN is not off, and the picture not in 3D
+// Stereoscopic 3D: MKW_STEREO now (EYES_*, gfx_eyes.h)
+int vk_st_mode(void);
 // The notes under the upscaler, frame generation engine and Reflex rows for their values now: 0 none, 1 after a
 // restart, 2 not available on this PC (gfx/vk/exec/vk_temporal.c, gfx/vk/device/vk_reflex_frame.c)
 int vk_tmp_menu_state(const char *key);

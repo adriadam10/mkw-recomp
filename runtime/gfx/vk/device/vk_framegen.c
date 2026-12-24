@@ -39,6 +39,7 @@
 #include "fg_hud_spv.h"
 #include "fg_synth_spv.h"
 #include "hacks.h"
+#include "vk_stereo.h"
 #include "vk_temporal.h"
 #include "host.h"
 #include "platform/platform.h"
@@ -1034,7 +1035,7 @@ static int mult_choice(int *fallback) {
     *fallback = 0;
     if (!RT_KNOB_ON(bench)) return 0;
     const char *v = cfg_value("MKW_FRAMEGEN");
-    if (!strcmp(v, "off") || turbo_speed() > 1 || ov_movie_playing()) return 0;
+    if (!strcmp(v, "off") || vk_st_mode() || turbo_speed() > 1 || ov_movie_playing()) return 0;
     // MKW_FG_AB=ab (measuring): frame generation off in the MKW_AB blocks A, on in B, within one race
     static int ab = -1;
     if (ab < 0) ab = cfg_get("MKW_FG_AB") && !strcmp(cfg_get("MKW_FG_AB"), "ab");
@@ -1072,7 +1073,8 @@ static void fit_frame(uint64_t real) {
 
 static int mult_now(void) { int fallback; return mult_choice(&fallback); }
 
-int vk_fg_wanted(void) { return strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0; }
+// Not with stereoscopic 3D: the made frames would need both eyes' pictures, and the display has two pictures' work already
+int vk_fg_wanted(void) { return strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0 && !vk_st_mode(); }
 
 // The menu's note: the selected factor does not split this screen's refreshes evenly at the game's rate now.
 int vk_fg_uneven(void) {
