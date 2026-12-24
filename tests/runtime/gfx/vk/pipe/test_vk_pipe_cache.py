@@ -17,6 +17,7 @@ Usage: uv run pytest tests/runtime/gfx/vk/pipe/test_vk_pipe_cache.py
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -129,8 +130,22 @@ static VkCtx *vk_ctx(void) { return &ctx; }
 static const char *cfg_get(const char *k) { (void)k; return NULL; }
 static const char *cfg_game_dir(void) { return g_game_dir; }
 static uint64_t plat_now_ms(void) { return g_now_ms; }
-static void plat_mutex_lock(PlatMutex *m) { (void)m; }
-static void plat_mutex_unlock(PlatMutex *m) { (void)m; }
+static const PlatMutex *g_held[4];
+static int g_nheld = 0, g_unlocked = 0;   // g_unlocked: shared state touched without its lock (LOCKED, see guarded)
+static void plat_mutex_lock(PlatMutex *m) {
+    for (int i = 0; i < g_nheld; i++)
+        if (g_held[i] == m) abort();   // would hang
+    g_held[g_nheld++] = m;
+}
+static void plat_mutex_unlock(PlatMutex *m) {
+    if (!g_nheld || g_held[--g_nheld] != m) abort();
+}
+static int holds(const PlatMutex *m) {
+    for (int i = 0; i < g_nheld; i++)
+        if (g_held[i] == m) return 1;
+    return 0;
+}
+#define LOCKED(v) (*(g_unlocked += !holds(&save_lock), &(v)))
 static void plat_thread_background(void) {}
 static void plat_thread_priority(int p) { (void)p; }
 static void plat_sleep_ms(uint32_t ms) { (void)ms; }
@@ -345,9 +360,9 @@ int main(int argc, char **argv) {
             autosave_once();
         } else if (!strcmp(cmd, "print")) {
             printf("inc=%d copies=%d wbase=%d wnew=%d widx=%d joined=%d base_sz=%zu new_sz=%zu "
-                   "hits=%d misses=%d idxw=%d\n",
+                   "hits=%d misses=%d idxw=%d unlocked=%d\n",
                    incremental, g_copy_calls, g_writes_base, g_writes_new, g_writes_idx, g_threads_joined,
-                   P.cache ? P.cache->size : 0, P.delta ? P.delta->size : 0, g_hits, g_misses, g_indexed_write);
+                   P.cache ? P.cache->size : 0, P.delta ? P.delta->size : 0, g_hits, g_misses, g_indexed_write, g_unlocked);
         }
     }
     cache_destroy();
@@ -356,13 +371,23 @@ int main(int argc, char **argv) {
 """
 
 
+def guarded(body: str) -> str:
+    """The save side's uses of what cache_give_up changes on a creating thread, each checked to hold save_lock."""
+    for start, end in (("static void cache_save_ex(", "\n}\n"), ("static void autosave_once(", "\n}\n")):
+        at = body.index(start)
+        stop = body.index(end, at)
+        names = r"(?<!&)\b(P\.cache|incremental|given_up_file|base_written|new_written)\b"
+        body = body[:at] + re.sub(names, r"LOCKED(\1)", body[at:stop]) + body[stop:]
+    return body
+
+
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     body = SOURCE.read_text(encoding="utf-8").split('#include "vk_pipe_internal.h"', 1)[1]
     return srccut.build(
         tmp_path_factory.mktemp("pipe_cache"),
         HARNESS,
-        {"cache.inc": body},
+        {"cache.inc": guarded(body)},
         "pipe_cache",
         flags=("-std=gnu11", "-Wall", "-Werror"),
     )
@@ -480,6 +505,15 @@ def test_autosave_throttles_base_rewrites_after_initial_miss_save(exe: Path, tmp
     assert st["wbase"] == 2
 
 
+def test_the_saves_read_the_shared_state_under_its_lock(exe: Path, tmp_path: Path) -> None:
+    """cache_give_up replaces the caches on a creating thread while the autosave thread runs."""
+    run_session(exe, tmp_path, "grow", "load", "build:1:7001", "tick:1000", "save")
+    st = run_session(exe, tmp_path, "grow", "load", "build:1:7011", "tick:1000", "save")
+    assert (st["inc"], st["unlocked"]) == (1, 0)
+    st = run_session(exe, tmp_path, "unread", "load", "build:1:7011", "tick:1000", "tick:25000", "save")
+    assert (st["inc"], st["unlocked"]) == (0, 0)
+
+
 MIN = 2048  # GIVE_UP_MIN
 
 
@@ -536,6 +570,29 @@ def test_a_crash_between_the_rebuilt_file_and_its_index_loses_nothing(exe: Path,
     assert (st["inc"], st["hits"], st["misses"], st["widx"]) == (0, 7000 - MIN, MIN, 1)
     st = run_session(exe, tmp_path, "grow", "load", "build:1:7001", "save")
     assert (st["inc"], st["hits"], st["misses"]) == (1, 7000, 0)
+
+
+@pytest.mark.parametrize("after", [0, 1, MIN - 1])
+def test_a_run_that_ends_early_leaves_the_file_as_it_was(exe: Path, tmp_path: Path, after: int) -> None:
+    """The next to empty cache of a run that ended just after the give-up replaced thousands of entries."""
+    names = ("pipeline-cache.bin", "pipeline-cache-new.bin", "pipeline-cache.idx")
+    run_session(exe, tmp_path, "grow", "load", "build:1:7001", "save")
+    run_session(exe, tmp_path, "grow", "load", "build:1:7011", "save")
+    before = [(tmp_path / n).read_bytes() for n in names]
+    last = 1 + MIN + after
+    st = run_session(
+        exe, tmp_path, "grow", "load", f"miss:1:{MIN + 1}", f"build:{MIN + 1}:{last}", "tick:25000", "save"
+    )
+    assert st["inc"] == 0 and st["wbase"] == 0  # given up in memory only
+    assert [(tmp_path / n).read_bytes() for n in names] == before
+    st = run_session(exe, tmp_path, "grow", "load", "build:1:7011", "save")
+    assert (st["hits"], st["misses"]) == (7010, 0)
+
+
+def test_the_file_is_replaced_once_the_new_cache_has_enough(exe: Path, tmp_path: Path) -> None:
+    run_session(exe, tmp_path, "grow", "load", "build:1:7001", "save")
+    st = run_session(exe, tmp_path, "unread", "load", f"build:1:{2 * MIN + 1}", "save")
+    assert (st["inc"], st["wbase"], st["widx"]) == (0, 1, 1) and index_version(tmp_path) == 2
 
 
 def test_early_misses_do_not_give_a_useful_file_up(exe: Path, tmp_path: Path) -> None:

@@ -21,7 +21,8 @@
 // or, when that has none, the file's. The others miss, and the driver keeps them: what it compiles for their keys is
 // not stored, so the file stayed as it was and every start missed it again (RTX 4050, 24/12/2026: 1,727 hits of 16,278
 // creations; a file built anew had the same keys, no entry with the same bytes, and all hits). Only an empty cache
-// takes them. The file built that way is marked in the index and not given up again until a run read most of it: a
+// takes them. The old files stay until the new cache has enough to replace them (GIVE_UP_MIN entries): a run that ends
+// before leaves them as they were. The file built that way is marked in the index and not given up again until a run read most of it: a
 // driver that misses for another reason, or does not report its hits, loses its file once and not at every start.
 #include <stdio.h>
 #include <stdlib.h>
@@ -74,7 +75,8 @@ static uint64_t *ids;                      // the same entries in the order they
 static uint32_t ids_n, ids_cap, ids_saved;
 static int incremental;                    // 1: P.cache is frozen unless misses occur, and new creations go to P.delta
 static uint64_t fb_n[2], fb_hit[2];        // creations with feedback into P.cache / P.delta, and their cache hits
-#define GIVE_UP_MIN 2048                   // creations sent to the cache file before it is judged (file_unread)
+#define GIVE_UP_MIN 2048                   // creations sent to the cache file before it is judged (file_unread), and
+                                           // entries of the cache that replaces it before the file is dropped
 static int rebuilt;                        // the cache file is a give-up's and no run has read most of it yet
 static VkPipelineCache given_up[3];        // the caches of files given up: creations may still be inside them
 static int given_up_file;                  // its index and new pipelines' file still exist: the next save drops them
@@ -321,7 +323,7 @@ static VkPipelineCache cache_create(const VkCtx *c, const void *data, size_t siz
 // without that hash the first save of every run rewrote the whole 471 MB file, as NVIDIA 621.47 (RTX 4050 Laptop)
 // reports 5-7 creations a run as misses of a cache whose bytes do not change (12/12/2026). Whether AMD's cache changes
 // in place or drops the new entries is not measured yet; the save's line says which ("saved" or "content checked").
-// Set by cache_load before the autosave thread starts, then under save_lock.
+// Set by cache_load before the autosave thread starts, then read and written under save_lock (*_loaded: not written).
 static size_t base_written, new_written, base_loaded, new_loaded;
 static uint64_t base_hash, new_hash;
 
@@ -404,7 +406,8 @@ static void cache_give_up(void) {
     plat_mutex_unlock(&idx_lock);
     if (go)
         rt_log("vk_pipeline: the driver does not read the cache file any more (%llu hits of %llu creations): a new one "
-               "is built from here", (unsigned long long)hit, (unsigned long long)n);
+               "is built from here and replaces it once it has %d entries", (unsigned long long)hit,
+               (unsigned long long)n, GIVE_UP_MIN);
     else if (fresh) vkDestroyPipelineCache(P.device, fresh, NULL);
     plat_mutex_unlock(&save_lock);
 }
@@ -472,9 +475,12 @@ static int save_base_cache(uint64_t d0, uint64_t d2) {
 // under P.lock: the driver synchronises the caches, and holding P.lock through the copy and the file write (about 60 ms
 // on the 1.4.3 fight) stopped every pipeline lookup of the replay.
 static void cache_save_ex(int save_delta, int save_base) {
-    if (!P.ready || !P.cache || !P.cache_path[0]) return;
-    plat_mutex_lock(&save_lock);
-    if (P.cache) {   // else vk_pipeline_shutdown destroyed it
+    if (!P.ready || !P.cache_path[0]) return;
+    plat_mutex_lock(&save_lock);   // before P.cache is read: cache_give_up replaces it
+    plat_mutex_lock(&idx_lock);
+    int early = given_up_file && ids_n < GIVE_UP_MIN;   // next to nothing to replace a whole file with
+    plat_mutex_unlock(&idx_lock);
+    if (P.cache && !early) {   // no cache: vk_pipeline_shutdown destroyed it
         plat_mutex_lock(&idx_lock);
         uint32_t n = ids_n, saved_n = ids_saved;   // entries whose creations ended before the copy: the file has them all
         uint64_t fn[2] = {fb_n[0], fb_n[1]}, fh[2] = {fb_hit[0], fb_hit[1]};
@@ -508,7 +514,11 @@ static void cache_save_ex(int save_delta, int save_base) {
         int proved = ids_saved == n && file_proved();
         if (proved) rebuilt = 0;
         plat_mutex_unlock(&idx_lock);
-        if (proved && !idx_rewrite(n)) rebuilt = 1;   // asked again at the next save
+        if (proved && !idx_rewrite(n)) {   // asked again at the next save
+            plat_mutex_lock(&idx_lock);
+            rebuilt = 1;
+            plat_mutex_unlock(&idx_lock);
+        }
         if (fn[0] + fn[1])
             rt_log("vk_pipeline: cache hits of this run's creations: %llu of %llu in the cache file's, %llu of %llu "
                    "in the new pipelines'", (unsigned long long)fh[0], (unsigned long long)fn[0],
@@ -601,23 +611,32 @@ static void autosave_once(void) {
     // Not in a race (#533, perf-deck: 0.3-1.1 s hitches mid-race on the Deck): the copy holds the driver's cache lock,
     // which the replay's fast links wait on. The keys above still go every 2 s; the cache follows at the next menu.
     if (ivl <= 0 || race_scene_on()) return;
-    if (!compacted && incremental) {
+    // One picture of what cache_give_up changes on a creating thread. If it gives the file up right after, compact finds
+    // no P.delta and the save asks again under its lock.
+    plat_mutex_lock(&save_lock);
+    int inc = incremental;
+    plat_mutex_unlock(&save_lock);
+    if (!compacted && inc) {
         compacted = 1;
         if (new_loaded > (1u << 20) && new_loaded > base_loaded / COMPACT_DIVISOR) compact();
     }
+    plat_mutex_lock(&save_lock);
+    size_t base_size = base_written, new_size = new_written;
+    inc = incremental;
     plat_mutex_lock(&idx_lock);
     int delta_dirty = ids_n != ids_saved || dirty[1] != dirty_saved[1];
     int base_dirty = dirty[0] != dirty_saved[0] || dirty[2] != dirty_saved[2];
     plat_mutex_unlock(&idx_lock);
-    if (!incremental) {
+    plat_mutex_unlock(&save_lock);
+    if (!inc) {
         if (!delta_dirty && !base_dirty) return;
-        if (now - last_ms < autosave_wait_ms(base_written, (uint64_t)ivl)) return;
+        if (now - last_ms < autosave_wait_ms(base_size, (uint64_t)ivl)) return;
         last_ms = now;
         cache_save_ex(1, 1);
         return;
     }
-    int do_delta = delta_dirty && now - last_ms >= autosave_wait_ms(new_written, (uint64_t)ivl);
-    int do_base = base_dirty && (!last_base_ms || now - last_base_ms >= autosave_wait_ms(base_written, (uint64_t)ivl));
+    int do_delta = delta_dirty && now - last_ms >= autosave_wait_ms(new_size, (uint64_t)ivl);
+    int do_base = base_dirty && (!last_base_ms || now - last_base_ms >= autosave_wait_ms(base_size, (uint64_t)ivl));
     if (!do_delta && !do_base) return;
     if (do_delta) last_ms = now;
     if (do_base) last_base_ms = now;
