@@ -155,6 +155,12 @@ class Site:
 
     def performance(self) -> str:
         runs = self.data["runs"]
+        reports = self.data["reports"]
+        report_heads = "".join(
+            f'<th scope="col">{self.t(k)}</th>'
+            for k in ("perf.version", "perf.reviews", "perf.problems", "perf.sort.logs", "perf.speed", "perf.avg", "perf.low")
+        )
+        sent = self.t("perf.rel.lead", reviews=sum(r["reviews"] for r in reports), logs=sum(r["logs"] for r in reports))
         options = lambda values: "".join(f'<option value="{escape(str(v))}">{escape(str(v))}</option>' for v in values)
         systems = "".join(
             f'<option value="{o}">{self.t("perf.os." + o)}</option>' for o in ("windows", "linux", "steamdeck")
@@ -176,8 +182,13 @@ class Site:
   </div>
   <p class="legend"><span class="key-avg"></span>{self.t("perf.avg")}<span class="key-low"></span>{self.t("perf.low")}</p>
   <noscript><p><a href="{REPO}/blob/main/docs/project/performance.md">{self.t("run.all")}</a></p></noscript>
-  <div id="chart" dir="ltr" data-avg="{self.t("perf.avg")}" data-low="{self.t("perf.low")}" data-logs="{self.t("perf.sort.logs")}" data-speed="{self.t("perf.speed")}"></div>
+  <div id="chart" dir="ltr" data-reviews="{self.t("perf.reviews")}" data-problems="{self.t("perf.problems")}" data-avg="{self.t("perf.avg")}" data-low="{self.t("perf.low")}" data-logs="{self.t("perf.sort.logs")}" data-speed="{self.t("perf.speed")}"></div>
   <div id="card-table" class="scroll" tabindex="0" hidden></div>
+</section>
+<section class="band">
+  <div class="intro"><h2>{self.t("perf.rel.title")}</h2><p>{sent}</p></div>
+  <div class="scroll tall" tabindex="0"><table id="releases"><thead><tr>{report_heads}</tr></thead><tbody></tbody></table></div>
+  <p><a href="https://recomplauncher.com/game/mkw-recomp">recomplauncher.com</a></p>
 </section>
 <section class="band">
   <div class="intro"><h2>{self.t("perf.runs.title")}</h2><p>{self.t("perf.runs.lead")}</p></div>
@@ -192,6 +203,7 @@ class Site:
 </section>
 {data_script("cards", self.data["cards"])}
 {data_script("run-data", runs)}
+{data_script("release-data", reports)}
 """
         return self.page("performance", body, self.t("perf.title"), ("perf.js",))
 

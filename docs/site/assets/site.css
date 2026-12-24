@@ -267,7 +267,9 @@ th, td { text-align: start; padding: 8px 12px; border-bottom: 1px solid var(--li
 th { color: var(--heading); font-weight: 600; }
 .no-js .controls, .no-js #issue-state, .no-js .wide, .no-js .tall, .no-js .legend { display: none; }
 .tall th { position: sticky; top: 0; background: var(--panel); }
-.tall td { white-space: nowrap; }
+.tall td, .tall th { white-space: nowrap; }
+td.meter { min-width: 8rem; background: linear-gradient(var(--blue-hot), var(--blue-hot)) left bottom / var(--share) 3px no-repeat content-box; }
+[dir="rtl"] td.meter { background-position: right bottom; }
 th button { background: none; border: 0; color: inherit; padding: 0; font-weight: 600; }
 
 /* ---- long text ---- */

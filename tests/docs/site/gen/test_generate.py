@@ -86,6 +86,19 @@ def test_wiki_entries_about_game_files_are_not_published(tmp_path):
     assert "example.com" not in help_page
 
 
+def test_the_players_reports_are_on_the_performance_page_release_by_release(tmp_path):
+    out = tmp_path / "site"
+    generate.build(out, offline=True)
+
+    reports = sources.reports_by_release(ROOT)
+    newest_first = [[int(n) for n in r["version"].split(".")] for r in reports]
+    assert reports and newest_first == sorted(newest_first, reverse=True)
+    assert all(r["reviews"] >= r["logs"] for r in reports)
+    page = (out / "performance.html").read_text(encoding="utf-8")
+    assert 'id="release-data"' in page and 'id="releases"' in page
+    assert str(sum(r["reviews"] for r in reports)) in page and str(sum(r["logs"] for r in reports)) in page
+
+
 def test_a_folder_the_script_did_not_write_is_left_alone(tmp_path):
     (tmp_path / "keep.txt").write_text("mine", encoding="utf-8")
     with pytest.raises(SystemExit):

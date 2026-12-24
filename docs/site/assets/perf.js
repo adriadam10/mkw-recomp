@@ -11,6 +11,7 @@
     if (text != null) node.textContent = text;
     return node;
   };
+  const share = (v) => (v == null ? "–" : `${num(v)}%`);
   const chart = document.getElementById("chart"), tableBox = document.getElementById("card-table");
   const filter = document.getElementById("card-filter"), sort = document.getElementById("card-sort");
   const view = document.getElementById("card-view");
@@ -22,7 +23,7 @@
   document.body.append(tip);
 
   function show(row, card, x, y) {
-    tip.textContent = `${card.name}\n${names.avg}: ${num(card.fps)} fps\n${names.low}: ${num(card.low)} fps\n${names.speed}: ${times(card.speed)}\n${names.logs}: ${card.logs}`;
+    tip.textContent = `${card.name}\n${names.avg}: ${num(card.fps)} fps\n${names.low}: ${num(card.low)} fps\n${names.speed}: ${times(card.speed)}\n${names.logs}: ${card.logs}\n${names.reviews}: ${num(card.reviews)}\n${names.problems}: ${share(card.problems)}`;
     tip.hidden = false;
     tip.style.left = `${Math.min(x + 14, innerWidth - tip.offsetWidth - 8)}px`;
     tip.style.top = `${Math.min(y + 14, innerHeight - tip.offsetHeight - 8)}px`;
@@ -79,10 +80,10 @@
       chart.append(axis);
     }
     const table = el("table"), head = el("tr"), body = el("tbody");
-    for (const h of [document.querySelector("#runs th").textContent, names.avg, names.low, names.speed, names.logs]) head.append(el("th", "", h));
+    for (const h of [document.querySelector("#runs th").textContent, names.avg, names.low, names.speed, names.logs, names.reviews, names.problems]) head.append(el("th", "", h));
     for (const c of list) {
       const tr = el("tr");
-      for (const v of [c.name, num(c.fps), num(c.low), times(c.speed), c.logs]) tr.append(el("td", "", v));
+      for (const v of [c.name, num(c.fps), num(c.low), times(c.speed), c.logs, num(c.reviews), share(c.problems)]) tr.append(el("td", "", v));
       body.append(tr);
     }
     const thead = el("thead");
@@ -103,6 +104,16 @@
   sort.addEventListener("change", drawCards);
   addEventListener("scroll", () => { tip.hidden = true; }, { passive: true });
   drawCards();
+
+  // ---- the players' reports, release by release; the bar is the share that reported a problem
+  document.querySelector("#releases tbody").replaceChildren(...json("release-data").map((r) => {
+    const tr = el("tr");
+    const problems = el("td", "meter", share(r.problems));
+    problems.style.setProperty("--share", `${r.problems ?? 0}%`);
+    tr.append(el("td", "", r.version), el("td", "", num(r.reviews)), problems,
+      ...[num(r.logs), times(r.speed), num(r.fps), num(r.low)].map((c) => el("td", "", c)));
+    return tr;
+  }));
 
   // ---- the single runs
   const selects = { gpu: document.getElementById("f-gpu"), os: document.getElementById("f-os"), lines: document.getElementById("f-lines") };

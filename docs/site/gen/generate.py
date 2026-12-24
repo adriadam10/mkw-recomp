@@ -65,6 +65,7 @@ def build(out: Path, wiki: Path | None = None, offline: bool = True, url: str = 
         "cards": sources.cards(ROOT),
         "runs": sources.runs(ROOT),
         "releases": sources.releases_of_the_cards(ROOT),
+        "reports": sources.reports_by_release(ROOT),
         "faq": sources.wiki_entries(wiki, "FAQ"),
         "trouble": sources.wiki_entries(wiki, "Troubleshooting"),
         "mods": mods.load(SITE, offline),

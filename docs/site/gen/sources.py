@@ -142,6 +142,24 @@ def cards(root: Path) -> list[dict]:
     return out
 
 
+def reports_by_release(root: Path) -> list[dict]:
+    """RecompLauncher's aggregates of each release, the newest first."""
+    out = [
+        {
+            "version": row["name"],
+            "reviews": int(row["reviews"]),
+            "problems": _number(row["problems_pct"]),
+            "logs": int(row["runs"]),
+            "speed": _number(row["race_speed"]),
+            "fps": _number(row["fps_mean"]),
+            "low": _number(row["fps_low1"]),
+        }
+        for row in _tsv(root / "docs/project/performance-recomplauncher.tsv")
+        if row["group"] == "version"
+    ]
+    return sorted(out, key=lambda r: [int(n) for n in re.findall(r"\d+", r["version"])], reverse=True)
+
+
 def releases_of_the_cards(root: Path) -> tuple[str, str]:
     """The oldest and newest release the reviews' aggregates cover."""
     path = root / "docs/project/performance-recomplauncher.tsv"
