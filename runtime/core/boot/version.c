@@ -128,6 +128,11 @@ static const RtVersion versions[] = {
         .sin_table = 0x2d6d380,
         .atan_table = 0x2d6e390,
         .camera_service = 0x378ecb8,   // RELATIVE at main+0x36f4148; 9 functions load it
+        .haze_map_slot = 0x3599530,    // the twins of 1.9.0's below: the same code, class, slot and mask offsets
+        .haze_map_fn = 0x2f5060,
+        .scene_blocks = 0x36cf058,     // GOT entry, loaded at main+0x13a454
+        .scene_ready = 0x4ac,          // main+0x313320 sets the bits, main+0x10e860 moves them to 0x4a8
+        .scene_ready_last = 0x4a8,
         .race_events = RACE_EVENTS(0x353f5c0, 0x35448c0, 0x354a5d8, 0x353b3a0, 0x353f180, 0x3539c68, 0x3539db8,
                                    0x3547698, 0x35492e8, 0x353ce78, 0x35409c8, 0x353df10, 0x3534d90, 0x353f420),
         .sdk_name_pool = 0xc26452,
