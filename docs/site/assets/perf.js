@@ -1,0 +1,125 @@
+// The performance page: average and 1% low per graphics card (one axis, frames per second), and the single runs.
+(() => {
+  const json = (id) => JSON.parse(document.getElementById(id).textContent);
+  const cards = json("cards"), runs = json("run-data");
+  const locale = `${document.documentElement.lang}-u-nu-latn`;
+  const num = (v) => (v == null ? "–" : v.toLocaleString(locale));
+  const times = (v) => (v == null ? "–" : `${v.toLocaleString(locale, { minimumFractionDigits: 2 })}x`);
+  const el = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  };
+  const chart = document.getElementById("chart"), tableBox = document.getElementById("card-table");
+  const filter = document.getElementById("card-filter"), sort = document.getElementById("card-sort");
+  const view = document.getElementById("card-view");
+  const names = chart.dataset;
+  const top = Math.max(60, ...cards.map((c) => Math.max(c.fps || 0, c.low || 0)));
+  const at = (v) => `${(100 * v) / top}%`;
+  const tip = el("div", "tip");
+  tip.hidden = true;
+  document.body.append(tip);
+
+  function show(row, card, x, y) {
+    tip.textContent = `${card.name}\n${names.avg}: ${num(card.fps)} fps\n${names.low}: ${num(card.low)} fps\n${names.speed}: ${times(card.speed)}\n${names.logs}: ${card.logs}`;
+    tip.hidden = false;
+    tip.style.left = `${Math.min(x + 14, innerWidth - tip.offsetWidth - 8)}px`;
+    tip.style.top = `${Math.min(y + 14, innerHeight - tip.offsetHeight - 8)}px`;
+  }
+
+  function picked() {
+    const words = filter.value.toLowerCase().trim();
+    const key = sort.value;
+    return cards
+      .filter((c) => c.name.toLowerCase().includes(words))
+      .sort((a, b) => (key === "name" ? a.name.localeCompare(b.name, undefined, { numeric: true })
+        : (b[key] ?? -1) - (a[key] ?? -1) || a.name.localeCompare(b.name)));
+  }
+
+  function drawCards() {
+    const list = picked();
+    chart.replaceChildren();
+    for (const card of list) {
+      const row = el("div", "chart-row");
+      row.tabIndex = 0;
+      row.setAttribute("role", "img");
+      row.setAttribute("aria-label", `${card.name}: ${names.avg} ${card.fps} fps, ${names.low} ${card.low} fps`);
+      const track = el("div", "track");
+      for (const line of [30, 60]) {
+        const grid = el("span", "grid");
+        grid.style.left = at(line);
+        track.append(grid);
+      }
+      if (card.fps != null) {
+        const bar = el("span", "bar");
+        bar.style.width = at(card.fps);
+        track.append(bar);
+      }
+      if (card.low != null) {
+        const mark = el("span", "mark");
+        mark.style.left = at(card.low);
+        track.append(mark);
+      }
+      row.append(el("span", "name", card.name), track, el("span", "value", num(card.fps)));
+      row.addEventListener("pointermove", (e) => show(row, card, e.clientX, e.clientY));
+      row.addEventListener("focus", () => { const r = row.getBoundingClientRect(); show(row, card, r.left + 200, r.bottom); });
+      row.addEventListener("pointerleave", () => { tip.hidden = true; });
+      row.addEventListener("blur", () => { tip.hidden = true; });
+      chart.append(row);
+    }
+    if (list.length) {
+      const axis = el("div", "axis"), ticks = el("div");
+      for (const v of [0, 30, 60]) {
+        const t = el("span", "", `${v} fps`);
+        t.style.left = at(v);
+        ticks.append(t);
+      }
+      axis.append(ticks);
+      chart.append(axis);
+    }
+    const table = el("table"), head = el("tr"), body = el("tbody");
+    for (const h of [document.querySelector("#runs th").textContent, names.avg, names.low, names.speed, names.logs]) head.append(el("th", "", h));
+    for (const c of list) {
+      const tr = el("tr");
+      for (const v of [c.name, num(c.fps), num(c.low), times(c.speed), c.logs]) tr.append(el("td", "", v));
+      body.append(tr);
+    }
+    const thead = el("thead");
+    thead.append(head);
+    table.append(thead, body);
+    tableBox.replaceChildren(table);
+  }
+
+  view.addEventListener("click", () => {
+    const table = view.getAttribute("aria-pressed") !== "true";
+    view.setAttribute("aria-pressed", String(table));
+    view.textContent = table ? view.dataset.chart : view.dataset.table;
+    chart.hidden = table;
+    document.querySelector(".legend").hidden = table;
+    tableBox.hidden = !table;
+  });
+  filter.addEventListener("input", drawCards);
+  sort.addEventListener("change", drawCards);
+  addEventListener("scroll", () => { tip.hidden = true; }, { passive: true });
+  drawCards();
+
+  // ---- the single runs
+  const selects = { gpu: document.getElementById("f-gpu"), os: document.getElementById("f-os"), lines: document.getElementById("f-lines") };
+  const body = document.querySelector("#runs tbody"), count = document.getElementById("run-count");
+  const systems = Object.fromEntries([...selects.os.options].map((o) => [o.value, o.value ? o.textContent : ""]));
+
+  function drawRuns() {
+    const list = runs.filter((r) => Object.entries(selects).every(([k, s]) => !s.value || String(r[k]) === s.value));
+    body.replaceChildren(...list.map((r) => {
+      const tr = el("tr");
+      const cells = [r.gpu, systems[r.os] || r.os || "–", r.lines || "–", r.version,
+        times(r.speed), num(r.fps), num(r.low), r.cpu || "–"];
+      tr.append(...cells.map((c) => el("td", "", c)));
+      return tr;
+    }));
+    count.textContent = list.length ? count.dataset.template.replace("{n}", list.length) : count.dataset.none;
+  }
+  Object.values(selects).forEach((s) => s.addEventListener("change", drawRuns));
+  drawRuns();
+})();

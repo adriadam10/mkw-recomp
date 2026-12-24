@@ -1,0 +1,73 @@
+name: Website
+
+# docs/site/gen/generate.py to GitHub Pages: when what the site shows changes on main, when the wiki is edited, and
+# daily for the latest release (the reader's browser already shows a newer one in the meantime).
+# Needs Settings > Pages > Source: GitHub Actions, once. A fork also sets the repository variable PUBLISH_SITE to true
+# (Settings > Secrets and variables > Actions > Variables); the site then links to the fork's own Pages address.
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/site/**
+      - docs/images/logo.svg
+      - docs/project/roadmap.toml
+      - docs/project/performance*.tsv
+      - CHANGELOG.md
+      - .github/workflows/pages.yml
+  schedule:
+    - cron: "17 5 * * *"
+  gollum:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  build:
+    # a fork has no Pages to deploy to unless it asks for one
+    if: github.repository == 'adriadam10/mkw-recomp' || vars.PUBLISH_SITE == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Project data   # a fork's copy of these files goes stale: take the project's newest
+        if: github.repository != 'adriadam10/mkw-recomp'
+        run: |
+          git fetch --depth 1 https://github.com/adriadam10/mkw-recomp.git main
+          git checkout FETCH_HEAD -- CHANGELOG.md docs/project/roadmap.toml \
+            docs/project/performance.tsv docs/project/performance-recomplauncher.tsv
+      - id: pages
+        uses: actions/configure-pages@v6
+      - name: Wiki   # the project's own wiki: a fork has none
+        run: git clone -c core.symlinks=false --depth 1 https://github.com/adriadam10/mkw-recomp.wiki.git "$RUNNER_TEMP/wiki"
+      - name: Build
+        env:
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
+          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
+        run: uv run docs/site/gen/generate.py --wiki "$RUNNER_TEMP/wiki" --out "$RUNNER_TEMP/site" --url "$SITE_URL/"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
