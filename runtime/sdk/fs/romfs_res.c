@@ -28,6 +28,7 @@
 #include "ov.h"
 #include "platform/platform.h"
 #include "sha256.h"
+#include "version.h"
 
 #define ARCHIVE_DIR "System/GymlArchive/general_format.Product_"   // + the version and ".sarc.zs"
 #define MEMBER "Gyml/GamePerformanceGraphicsConfigGParam/30_Extendted.game__GamePerformanceGraphicsConfigGParam.bgyml"
@@ -229,14 +230,19 @@ static const char *write_overlay(int lines, uint32_t r3d, float lod) {
 static int g_lines;   // romfs_resolution_lines
 static int g_scene_pm = 1000;   // romfs_resolution_scene_permille
 
+// MKW_DETAIL_DISTANCE (Graphics tab) as the game's LODDistanceRatio, 2 in 1.0.0; 0: nothing to write, for the console's
+// value and for the versions whose distances core/boot/lod_distance.c sets while the game runs (1.8.0, 1.9.0): 1.9.0
+// reads this one and never uses it, and in one that did the setting would count twice
+static float detail_ratio(void) {
+    float lod = (float)cfg_double("MKW_DETAIL_DISTANCE");
+    return lod == 2.0f || rt_version()->lod_prepare_slot ? 0 : lod;
+}
+
 const char *romfs_resolution_overlay(void) {
     const char *v = cfg_value("MKW_RESOLUTION");
     int lines = strcmp(v, "original") ? cfg_int_in("MKW_RESOLUTION", 0, 4320) : 0;   // the same bounds as patches.c
     if (lines < 0) lines = 0;
-    // MKW_DETAIL_DISTANCE (Graphics tab): the game's LODDistanceRatio, 2 in 1.0.0; the
-    // console's value writes nothing. 1.9.0 no longer uses it: core/boot/lod_distance.c is what counts there
-    float lod = (float)cfg_double("MKW_DETAIL_DISTANCE");
-    if (lod == 2.0f) lod = 0;
+    float lod = detail_ratio();
     // With a temporal upscaler the screen keeps its lines (the console's 1440 docked, 1080 handheld, when the setting
     // is original) and the 3D scene renders at the quality's share of them: the game upscales from one to the other,
     // and the upscaler takes that pass over.

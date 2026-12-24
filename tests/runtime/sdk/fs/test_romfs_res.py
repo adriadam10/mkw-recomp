@@ -8,6 +8,8 @@ BYML built here:
 - sarc_find: a member's bytes by name, nothing for a missing one or a cut archive.
 - temporal_permille: the temporal upscalers' share of the screen's lines, 0 when off, not usable or in handheld mode, where
   the game has no upscale to replace (#1319).
+- detail_ratio: the detail distance goes into LODDistanceRatio only on a version whose distances are not set while the
+  game runs (core/boot/lod_distance.c), or it would count twice.
 
 Usage: uv run pytest tests/runtime/sdk/fs/test_romfs_res.py
 """
@@ -41,6 +43,13 @@ static const char *cfg_value(const char *k) {
 static int vk_tmp_engine_usable(void) { return getenv("TEST_NO_ENGINE") == NULL; }
 static void rt_log(const char *fmt, ...) { (void)fmt; }
 #define SCENE_SCALE 0.65
+typedef struct { uint64_t lod_prepare_slot; } RtVersion;
+static const RtVersion *rt_version(void) {
+    static RtVersion v;
+    v.lod_prepare_slot = getenv("TEST_LIVE_DISTANCE") ? 8 : 0;
+    return &v;
+}
+static double cfg_double(const char *k) { return atof(cfg_value(k)); }
 #include "pieces.inc"
 
 static uint8_t *slurp(const char *path, size_t *n) {
@@ -71,6 +80,7 @@ int main(int argc, char **argv) {
         printf("%zu %zu\n", at, len);
     }
     if (!strcmp(argv[1], "temporal")) printf("%d\n", temporal_permille());
+    if (!strcmp(argv[1], "ratio")) printf("%g\n", (double)detail_ratio());
     return 0;
 }
 """
@@ -79,6 +89,7 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     pieces = srccut.between(SOURCE, "static int temporal_permille(", "static void hex(")
+    pieces += srccut.function(SOURCE, "static float detail_ratio(")
     return srccut.build(tmp_path_factory.mktemp("romfs_res"), HARNESS, {"pieces.inc": pieces},
                         flags=("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function"))  # fmt: skip
 
@@ -187,3 +198,9 @@ def test_sarc_find(exe: Path, tmp_path: Path) -> None:
 ])  # fmt: skip
 def test_temporal_share(exe: Path, env: dict[str, str], pm: str) -> None:
     assert run(exe, "temporal", **env) == pm
+
+
+@pytest.mark.parametrize(("setting", "live", "want"), [("4", False, "4"), ("2", False, "0"), ("4", True, "0")])
+def test_the_detail_distance_is_written_only_without_the_live_one(exe: Path, setting: str, live: bool, want: str) -> None:
+    env = {"MKW_DETAIL_DISTANCE": setting} | ({"TEST_LIVE_DISTANCE": "1"} if live else {})
+    assert run(exe, "ratio", **env) == want

@@ -133,6 +133,8 @@ static const RtVersion versions[] = {
         .scene_blocks = 0x36cf058,     // GOT entry, loaded at main+0x13a454
         .scene_ready = 0x4ac,          // main+0x313320 sets the bits, main+0x10e860 moves them to 0x4a8
         .scene_ready_last = 0x4a8,
+        .lod_prepare_slot = 0x359fd50,  // the twin of 1.9.0's below: the same code and slot (main+0xe669b0 sets the vtable)
+        .lod_prepare_fn = 0x230c20,
         .race_events = RACE_EVENTS(0x353f5c0, 0x35448c0, 0x354a5d8, 0x353b3a0, 0x353f180, 0x3539c68, 0x3539db8,
                                    0x3547698, 0x35492e8, 0x353ce78, 0x35409c8, 0x353df10, 0x3534d90, 0x353f420),
         .sdk_name_pool = 0xc26452,

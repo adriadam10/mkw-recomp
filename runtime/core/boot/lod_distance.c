@@ -3,6 +3,7 @@
 //
 // 1.9.0 reads the console's LODDistanceRatio (2 in System/GymlArchive's general_format, what sdk/fs/romfs_res.c writes the
 // setting to) and never uses it: nothing reads it again (a hardware watch on it from the start into a race, 23/12/2026).
+// 1.8.0 has the same method in the same slot; whether it uses the ratio is not known, so with this hook it stays 2.
 // The factor that counts is a field of the object that prepares the models' levels of detail, 1 from its constructor on.
 // Once a frame its method copies it to a global, which multiplies every distance of the models' tables (visible, mesh,
 // far model, shadow), but those of the few models marked to ignore it. The hook is on that method's vtable slot, as in

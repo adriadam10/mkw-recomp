@@ -234,9 +234,9 @@ msgstr "细节距离"
 
 msgctxt "UI_MENU_DETAIL_DESC"
 msgid ""
-"How far objects keep their detailed models before switching to simpler ones. Console is the "
-"Switch 2's. Impact on frame rate: low."
-msgstr "物体在多远的距离内保持精细模型，超过后会切换为更简单的模型。「主机」为 Switch 2 的设定。对帧率的影响：小。"
+"How far away objects appear and keep their detailed models and shadows. Higher: fewer of them pop "
+"into view. Console is the Switch 2's. Impact on frame rate: low."
+msgstr "物体在多远处出现，并保持精细模型和阴影。越高，突然出现的物体越少。「主机」为 Switch 2 的设定。对帧率的影响：小。"
 
 msgctxt "UI_MENU_DETAIL_LOW"
 msgid "Low"
