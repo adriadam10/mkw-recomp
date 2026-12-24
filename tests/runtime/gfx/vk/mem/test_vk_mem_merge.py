@@ -74,7 +74,7 @@ static int lazy_page_base(LazyBase *b, uint64_t x, const uint8_t *s, uint64_t n,
 }
 
 #include "avx512.h"
-#ifdef __x86_64__
+#if defined(__x86_64__) && defined(__AVX2__)
 int rt_avx512;
 #endif
 #include "merge.inc"

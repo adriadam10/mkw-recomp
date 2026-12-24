@@ -15,6 +15,7 @@ Usage: uv run pytest tests/runtime/gfx/nvn/tex/test_tex_deswizzle.py
 
 from __future__ import annotations
 
+import platform
 from pathlib import Path
 
 import pytest
@@ -149,7 +150,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     box = "static uint64_t nvn_texels_box_bl;\n" + srccut.function(SOURCE, "static inline void bl_copy_span(")
     box += srccut.function(SOURCE, "int nvn_texels_box(")
     cuts = {"bl.inc": cut, "box.inc": box, "avx512.h": AVX512.read_text(encoding="utf-8")}
-    return srccut.build(tmp_path_factory.mktemp("bl"), HARNESS, cuts)
+    v3 = ("-march=x86-64-v3",) if platform.machine().lower() in ("x86_64", "amd64") else ()  # as the runtime is
+    return srccut.build(tmp_path_factory.mktemp("bl"), HARNESS, cuts, flags=("-std=gnu11", *v3))
 
 
 @pytest.mark.parametrize("simd", ["plain", "avx512"])
