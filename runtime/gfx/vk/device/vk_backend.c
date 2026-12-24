@@ -39,7 +39,7 @@
 
 #define WEAK __attribute__((weak))
 
-typedef struct { VkImage image; VkFormat format; int w, h, has_crop, crop[4]; uint64_t frame, at, queued, value, posted; } PresentJob;
+typedef struct { VkImage image; VkFormat format; int w, h, has_crop, crop[4], movie; uint64_t frame, at, queued, value, posted; } PresentJob;
 // How long the replay's submissions waited in vk_present_drain, for the present thread's periodic line.
 static uint64_t drain_ns, drain_max_ns;
 static uint32_t drain_calls, drain_long;   // drain_long: waits over 0.5 ms
@@ -356,6 +356,7 @@ static void present_main(void *arg) {
         vk_fg_game_frame = j.frame;   // DLSS-G and FSR 3.1 take that frame's depth and motion (vk_temporal.c)
         vk_fg_queued = j.queued;
         vk_fg_src_format = j.format;
+        vk_present_movie(j.movie);
         uint64_t b0 = kern_now_ns();
         int nf = vk_fg_frame(j.image, j.w, j.h, j.has_crop ? j.crop : NULL, j.at, fo, &fw, &fh, &step);
         uint64_t b1 = kern_now_ns();
@@ -483,7 +484,7 @@ void vk_present_drain(void) {
 
 // The present after the frame count: resolves the image and hands the blit to the present thread. queued: when the game
 // presented; value: the timeline value queued for this present (asynchronous replay), 0 for the next one (synchronous).
-static void present_image(const tex_t *t, const int crop[4], uint64_t at_ns, uint64_t queued, uint64_t frame,
+static void present_image(const tex_t *t, const int crop[4], int movie, uint64_t at_ns, uint64_t queued, uint64_t frame,
                           uint64_t value) {
     static volatile int32_t n_skipped;
     if (vk_pt_on()) vk_pt_frame(frame);
@@ -519,7 +520,7 @@ static void present_image(const tex_t *t, const int crop[4], uint64_t at_ns, uin
         rt_log("vk: present of NVN format %#x (Vulkan %d) from frame %llu", t->d.format, (int)img->format,
                (unsigned long long)frame);
     PresentJob j = {.image = img->image, .format = img->format, .w = (int)img->width, .h = (int)img->height, .frame = frame,
-                    .at = at_ns, .queued = queued, .value = value};
+                    .movie = movie, .at = at_ns, .queued = queued, .value = value};
     if (crop) {
         j.has_crop = 1;
         for (int i = 0; i < 4; i++) j.crop[i] = crop[i];
@@ -542,7 +543,7 @@ enum { RI_SUBMIT, RI_PRESENT, RI_RELEASE, RI_TEXREG, RI_SAMPREG };
 // A held submission (submit_held): its handles once held_fill gave them (ready, under rl). The replay thread frees it.
 typedef struct { int ready, n; uint64_t *h, submit_no; void *take; } Held;   // take: vk_usnap_take of its ops
 typedef struct {
-    int kind, n, has_crop, crop[4];
+    int kind, n, has_crop, crop[4], movie;   // movie: RI_PRESENT of a frame with a full-screen movie (ui_movie_take)
     uint64_t value, submit_no, at, queued;
     uint64_t *h;
     Held *held;         // RI_SUBMIT of a held submission: its handles come in there
@@ -726,7 +727,7 @@ static void replay_main(void *arg) {
             vk_pstate_frame();
             uint64_t frame = __atomic_add_fetch(&gfx_counters.frames, 1, __ATOMIC_RELAXED);
             vk_tex_timing_frame(frame);
-            present_image(it.tex, it.has_crop ? it.crop : NULL, it.at, it.queued, frame, it.value);
+            present_image(it.tex, it.has_crop ? it.crop : NULL, it.movie, it.at, it.queued, frame, it.value);
             vk_tl_present(it.value, frame);
         }
         if (w0) vk_tl_replay_time(it.kind == RI_SUBMIT ? VK_TL_SUBMIT : it.kind == RI_RELEASE ? VK_TL_RELEASE
@@ -848,6 +849,7 @@ void gfx_exit_log(void) {
 
 static void vk_be_present(const tex_t *t, const int crop[4], uint64_t at_ns) {
     vk_sync_start();
+    int movie = ui_movie_take();
     if (vk_glyphs_due()) {   // the button icons changed: their sheet goes up again, as a WriteTexels would
         replay_drain(DR_WRITE_TEXELS);
         vk_present_drain();
@@ -856,7 +858,7 @@ static void vk_be_present(const tex_t *t, const int crop[4], uint64_t at_ns) {
     if (!gfx_replay_async()) {
         uint64_t frame = __atomic_add_fetch(&gfx_counters.frames, 1, __ATOMIC_RELAXED);
         perf_present(frame);   // before vk_exec_frame_log, which resets the frame's exec counts the flight recorder reads
-        present_image(t, crop, at_ns, kern_now_ns(), frame, 0);
+        present_image(t, crop, movie, at_ns, kern_now_ns(), frame, 0);
         return;
     }
     // Held work goes before the present as it stands (nvn_qorder.c): on the console the present is the main queue's and
@@ -879,7 +881,7 @@ static void vk_be_present(const tex_t *t, const int crop[4], uint64_t at_ns) {
     uint64_t frame = ++game_frames;
     perf_present(frame);
     if (frame % 1800 == 0) replay_log(frame, 0);
-    ReplayItem it = {.kind = RI_PRESENT, .tex = t, .at = at_ns, .queued = kern_now_ns()};
+    ReplayItem it = {.kind = RI_PRESENT, .tex = t, .movie = movie, .at = at_ns, .queued = kern_now_ns()};
     if (crop) {
         it.has_crop = 1;
         for (int i = 0; i < 4; i++) it.crop[i] = crop[i];

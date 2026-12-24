@@ -106,6 +106,9 @@ static struct { uint64_t ui_text_lr; } version;
 static uint64_t rt_main_addr(uint64_t p) { return p; }
 static uint64_t frame_step_ticks(void) { return 1; }
 static int ov_movie_playing(void) { return movie; }
+static volatile int32_t ui_movie_drawn;
+static int ui_movie_pane(const Cpu *c) { (void)c; return getenv("MOVIE_PANE") != NULL; }
+static int plat_xchg32(volatile int32_t *p, int v) { int was = *p; *p = v; return was; }
 static int seqwatch_probe(void) { return 0; }
 #define rt_log(...) ((void)0)
 static unsigned char pane[0xe0];
@@ -141,6 +144,7 @@ int main(int argc, char **argv) {
     c.x[23] = (uint64_t)(uintptr_t)(pane + 0x70); c.x[22] = c.x[23] - 0x20;
     for (int i = 0; i < 1000; i++) host_ui_proj(&c);
     printf("%.9g %.9g %.9g %.9g\n", info[4], info[9], out[0], out[5]);
+    if (getenv("MOVIE_DRAWN")) printf("%d\n", ui_movie_drawn);
 }
 """
     root = tmp_path_factory.mktemp("projection-hook")
@@ -192,3 +196,25 @@ def test_actual_draw_hook_does_not_expand_masks_in_nontall_windows(projection_ho
 def test_movie_keeps_capture_masks_fitted(projection_hook):
     result = subprocess.check_output([str(projection_hook), "0.745", "100", "1080", "P_Cap_00", "1"], text=True)
     assert list(map(float, result.split())) == pytest.approx([1, 16 / 9 * 0.745, 1, 16 / 9 * 0.745])
+
+
+@pytest.mark.parametrize("scale", [0.745, 4 / 3, 2])
+@pytest.mark.parametrize("name", ["P_Capture_00", "P_pict_00"])
+def test_a_fade_over_the_canvas_covers_the_picture_while_a_movie_plays(projection_hook, scale, name):
+    """The frozen last picture of a movie, or the black of a fade, drawn while ov_movie_playing() still holds (#1093)."""
+    args = [str(projection_hook), str(scale), "1920", "1080", name, "1"]
+    _sx, _sy, dx, dy = map(float, subprocess.check_output(args, text=True).split())
+    assert (dx, dy) == pytest.approx((1, 16 / 9))
+
+
+@pytest.mark.parametrize("scale", [0.745, 4 / 3, 2])
+@pytest.mark.parametrize("playing", ["0", "1"])
+def test_the_movies_own_pane_keeps_16x9_as_long_as_it_is_drawn(projection_hook, monkeypatch, scale, playing):
+    monkeypatch.setenv("MOVIE_PANE", "1")
+    monkeypatch.setenv("MOVIE_DRAWN", "1")
+    args = [str(projection_hook), str(scale), "1920", "1080", "P_pict_00", playing]
+    _sx, _sy, dx, dy, drawn = map(float, subprocess.check_output(args, text=True).split())
+    assert (dx, dy) == pytest.approx((min(1, 1 / scale), 16 / 9 * min(1, scale)))
+    assert drawn == 1  # the present cuts this frame to the movie's 16:9
+    monkeypatch.delenv("MOVIE_PANE")
+    assert subprocess.check_output(args, text=True).split()[-1] == "0"  # and not one without the movie

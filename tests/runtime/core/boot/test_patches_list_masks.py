@@ -77,6 +77,7 @@ static struct { uint64_t ui_text_lr, pane_matrix_fn; } version = {0, 0x17f89f0};
 static uint64_t rt_main_addr(uint64_t p) { return p; }
 static uint64_t frame_step_ticks(void) { return tick; }
 static int ov_movie_playing(void) { return movie; }
+static int plat_xchg32(volatile int32_t *p, int v) { int was = *p; *p = v; return was; }
 static int seqwatch_probe(void) { return 0; }
 static void rt_log(const char *fmt, ...) { (void)fmt; }
 static unsigned char anc[4][0xe0], parent[0xe0], pane[0xe0], icon[0xe0];

@@ -969,6 +969,19 @@ static MenuPrewarmPhase menu_prewarm_phase(int phase) {
 // so MenuTarget.picture matches the game's canvas without reading a live game texture.
 static int g_last_cw, g_last_ch, g_last_fit_w;
 
+static int g_movie;   // the next pictures hold a full-screen movie (the present thread only)
+void vk_present_movie(int on) { g_movie = on; }
+
+// A full-screen movie (the cups') on an ultrawide output (MKW_ASPECT): its middle 16:9 between black bars, as the
+// console shows it; the 2D keeps the movie there (patches.c host_ui_proj). Only the frames that hold the movie: by the
+// time since its last frame, the scene that fades in after it was cut too, and widened with a jump (#1093).
+// 1: the columns {cx, cw} of a picture of ch lines were cut to it.
+static int movie_cut(int *cx, int *cw, int ch) {
+    if (g_aspect <= 0 || !g_movie || ch * 16 / 9 >= *cw) return 0;
+    *cx += (*cw - ch * 16 / 9) / 2, *cw = ch * 16 / 9;
+    return 1;
+}
+
 // defer: 0 present now, 1 leave the present waiting for vk_present_flip, 2 the same without queueing the presents
 // already waiting first (vk_present_blit_ahead). prewarm: non-NULL draws the boot prewarm progress card instead of the
 // in-game menu overlay (#1166). menu_only: 1 draws the native overlay without a new game image (MKW_MENU_FPS).
@@ -1042,10 +1055,7 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
     if (cy < 0) cy = 0;
     if (cx + cw > w) cw = w - cx;
     if (cy + ch > h) ch = h - cy;
-    // A full-screen movie (the cups') on an ultrawide output (MKW_ASPECT): its middle 16:9 between black bars, as the
-    // console shows it; the 2D keeps the movie there (patches.c host_ui_proj)
-    int movie = g_aspect && ov_movie_playing() && ch * 16 / 9 < cw;
-    if (movie) cx += (cw - ch * 16 / 9) / 2, cw = ch * 16 / 9;
+    int movie = movie_cut(&cx, &cw, ch);
     // The picture's shape is MKW_ASPECT's, not the crop's: 1.8.0 draws the tall Window's picture (a camera of 1.600 in
     // a 16:9 buffer) at 2560x1440 and crops to it, where 1.0.0 scales it to the whole 1280x800 output itself
     int fit_w = g_aspect && !movie ? (int)(ch * g_aspect + 0.5f) : cw;

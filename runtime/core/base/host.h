@@ -384,6 +384,7 @@ void ctl_init(void);                                       // MKW_CTL=<fifo>: co
 void ctl_run(char *line);                                  // one ctl command now (MKW_SEQ_CTL, seqwatch.c)
 void rt_shot_request(const char *path);                    // the next presented frame to path, full size (boot.c)
 void gfx_aspect_set(float a);  // gfx_present.c, from patches.c: MKW_ASPECT's width / height when wider than 16:9, else 0
+int ui_movie_take(void);     // patches.c: 1 when the frame the game now presents shows a full-screen movie (MKW_ASPECT)
 int ov_movie_playing(void);  // ov_codec.c: a full-screen movie (1280 wide or more) gave a frame in the last half second
 uint64_t frame_step_ticks(void);                           // game time since the first present in 60 Hz ticks (input scripts)
 int frame_logic_hz_set(void);                              // game.c: MKW_LOGIC_HZ as set at start (no time trial clamp)

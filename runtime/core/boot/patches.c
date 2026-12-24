@@ -1017,6 +1017,49 @@ static int hud_layout_of(uint64_t pane, int *depth) {
     return pane_parent(root) ? -1 : hud_layout_of_root(root, root == pane);
 }
 
+// Whether the pane is depth levels below the RootPane of that layout. Its signature is read each time, not from the
+// cache: a layout made later at a freed one's address must not pass for it. Callers check the pane's name first.
+static int ui_in_layout(uint64_t pane, int depth, const char *layout) {
+    for (; depth > 0 && pane; depth--) pane = pane_parent(pane);
+    if (!pane || pane_parent(pane)) return 0;
+    uint64_t sig = hud_layout_sig(pane);
+    int at = sig ? hud_layout_find(sig) : -1;
+    return at >= 0 && !strcmp(hud_layouts[at].name, layout);
+}
+
+// The bands of a cup's end (#1093), 1920 units wide in their layouts: at 21:9 they stopped at the middle 16:9 of a
+// scene that fills the picture. ParadeTelop_00, over the parade: a dark band at the top and one at the bottom, each
+// with a chequered end piece at one side. TrophyGetBg_00, the final standings: the paint stroke at the bottom, whose
+// texture is cut at its ends, a little past the canvas (the one at the top ends inside its texture, so it stays).
+// UI_END_WIDE is drawn as wide as the picture, UI_END_LEFT and UI_END_RIGHT keep their shape and go to their side.
+enum { UI_END_NONE, UI_END_WIDE, UI_END_LEFT, UI_END_RIGHT };
+static int ui_end_band(uint64_t pane) {
+    static const struct { const char *layout, *parent, *pane; int depth, how; } kBands[] = {
+        {"ParadeTelop_00", "N_band_00", "N_VRS_00", 3, UI_END_WIDE},
+        {"ParadeTelop_00", "N_band_00", "P_pict_00", 3, UI_END_WIDE},
+        {"ParadeTelop_00", "N_band_00", "P_Graphic_00", 3, UI_END_WIDE},
+        {"ParadeTelop_00", "N_band_00", "P_Belt_01", 3, UI_END_LEFT},
+        {"ParadeTelop_00", "N_band_01", "N_VRS_01", 3, UI_END_WIDE},
+        {"ParadeTelop_00", "N_band_01", "P_pict_05", 3, UI_END_WIDE},
+        {"ParadeTelop_00", "N_band_01", "P_Graphic_01", 3, UI_END_WIDE},
+        {"ParadeTelop_00", "N_band_01", "P_Belt_03", 3, UI_END_RIGHT},
+        {"TrophyGetBg_00", "N_null_01", "P_BandSdw_01", 4, UI_END_WIDE},
+        {"TrophyGetBg_00", "N_null_01", "P_Band_01", 4, UI_END_WIDE},
+        {"TrophyGetBg_00", "N_null_01", "P_Band_03", 4, UI_END_WIDE},
+    };
+    uint64_t parent = pane_parent(pane);
+    if (!parent) return UI_END_NONE;
+    for (size_t i = 0; i < sizeof kBands / sizeof *kBands; i++)
+        if (!strncmp(pane_name(parent), kBands[i].parent, 24) && !strncmp(pane_name(pane), kBands[i].pane, 24))
+            return ui_in_layout(pane, kBands[i].depth, kBands[i].layout) ? kBands[i].how : UI_END_NONE;
+    return UI_END_NONE;
+}
+
+static void ui_end_place(int how, float *g, float scale) {
+    if (how == UI_END_WIDE) g[0] *= scale, g[1] *= scale, g[2] *= scale, g[3] *= scale;
+    else g[3] += (how == UI_END_LEFT ? -960.0f : 960.0f) * (scale - 1);
+}
+
 // The anchors' layouts, resolved once, as the first row of their name: a layout can have a row per game version (its
 // 1.0.0 signature after its 1.8.0 one), and hud_canon maps every row to the first of its name
 #define HUD_NLAYOUTS (sizeof hud_layouts / sizeof *hud_layouts)
@@ -1289,6 +1332,11 @@ static void host_pane_matrix(Cpu *c) {
         }
         return;   // race HUD and prompts keep their per-player place
     }
+    int band = aspect_scale > 1 ? ui_end_band(pane) : UI_END_NONE;
+    if (band) {
+        ui_end_place(band, g, aspect_scale);
+        return;
+    }
     if (ui_prompt(pane, &ax)) {
         ui_prompt_place(g, ax, aspect_scale, ui_projection_early);
     } else if (hud_edges()) {
@@ -1308,6 +1356,23 @@ static int ui_map_content(const Cpu *c) {
     return layout >= 0 && !strcmp(hud_layouts[layout].name, "Map_00");
 }
 
+// The pane a full-screen movie is shown in (Movie_00's only one: the cups' openings and emblems, the credits). It is the
+// one full-canvas pane that keeps 16:9 on another output, with bars at the present, for as long as it is drawn: the
+// others drawn then or just after (the frozen last picture a fade shows, the black of a fade) cover the picture as
+// always. They were all held at 16:9 while ov_movie_playing(), half a second past the movie's last frame: the frozen
+// picture, a capture of the whole output, came out narrowed a second time over the next scene, and a black fade left
+// the scene's sides showing (#1093).
+static int ui_movie_pane(const Cpu *c) {
+    uint64_t pane = c->x[23] - 0x70;
+    return c->x[23] >= 0x70 && c->x[22] == c->x[23] - 0x20 && pane_readable(pane, 0xe0) &&
+           !strncmp(pane_name(pane), "P_pict_00", 24) && ui_in_layout(pane, 1, "Movie_00");
+}
+
+// Whether the frame now presented had that pane: only then the present cuts the picture to 16:9 (gfx_present.c). The
+// flag is taken when the game queues the frame, so the cut goes with the frame and ends with the movie.
+static volatile int32_t ui_movie_drawn;
+int ui_movie_take(void) { return plat_xchg32(&ui_movie_drawn, 0); }
+
 static void host_ui_proj(Cpu *c) {
     float *s = (float *)(uintptr_t)(c->x[0] + 0x10);
     float *m = (float *)(uintptr_t)c->x[1];
@@ -1324,7 +1389,9 @@ static void host_ui_proj(Cpu *c) {
     // World-map layers are pannable content, not full-screen effects. Expanding just the large sea/ground
     // panes makes them move twice as far as their location illustrations at 32:9 (#197).
     if (full == 1 && ui_map_content(c)) full = 0;
-    if ((full == 1 || ui_tall_backdrop(c)) && !ov_movie_playing()) {
+    int movie = full == 1 && ui_movie_pane(c);
+    if (movie) plat_xchg32(&ui_movie_drawn, 1);
+    if ((full == 1 && !movie) || (ui_tall_backdrop(c) && !ov_movie_playing())) {
         float scale = ui_projection_early ? ui_viewport_scale(c->x[0]) : aspect_scale;
         if (scale < 1) m[5] /= scale, m[7] /= scale;
         else m[0] *= scale, m[3] *= scale;

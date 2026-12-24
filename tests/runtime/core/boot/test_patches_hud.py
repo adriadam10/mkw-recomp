@@ -39,6 +39,7 @@ static int pane_readable(uint64_t p, uint64_t n) {
     return 0;
 }
 static volatile uint64_t split_at;
+static int plat_xchg32(volatile int32_t *p, int v) { int was = *p; *p = v; return was; }
 static int in_race = 1;
 static int race_scene_on(void) { return in_race && !(getenv("HUD_NOT_IN_RACE") && *getenv("HUD_NOT_IN_RACE")); }
 static int race_scene_course(void) { return race_scene_on(); }
@@ -99,6 +100,11 @@ def hud(tmp_path_factory):
 static void build(int i) { Cpu c = {0}; c.x[0] = P(i); if (then_rect || getenv("VIEW_RECT")) c.x[1] = (uint64_t)(uintptr_t)context; host_pane_matrix(&c); }
 static float *G(int i) { return (float *)(panes[i] + 0x70); }
 int main(int argc, char **argv) {
+    if (!strcmp(argv[1], "take")) {
+        ui_movie_drawn = 1;
+        int first = ui_movie_take();
+        printf("%d %d\n", first, ui_movie_take()); return 0;
+    }
     if (!strcmp(argv[1], "sig")) {   // sig: the fixture "root > a > b > c" and "root > a > d" (twice)
         make(0, "RootPane", -1, 0, 0, 1920, 1080); make(1, "N_All_00", 0, 0, 0, 30, 40);
         make(2, "L_Part_00", 1, 0, 0, 30, 40); make(3, "N_PartTop_00", 2, 0, 0, 30, 40);
@@ -130,6 +136,15 @@ int main(int argc, char **argv) {
         for (int i = 0; i < n; i++) build(i);
         for (int i = 0; i < n; i++) printf("%d %.3f %.4f\n", ui_mask_mark(P(i), 0), G(i)[3], G(i)[0]);
         return 0;
+    }
+    if (getenv("MOVIE_QUERY")) {   // the last pane; "reused": its layout was another one's when the root was first seen
+        Cpu c = {0}; c.x[23] = P(n - 1) + 0x70; c.x[22] = P(n - 1) + 0x50;
+        int depth, before = ui_movie_pane(&c);
+        if (!strcmp(getenv("MOVIE_QUERY"), "reused")) {
+            hud_layout_of(P(n - 1), &depth);
+            make(n, "N_New_00", 0, 0, 0, 30, 40);   // one pane more: another signature, the same root and names
+        }
+        printf("%d %d\n", before, ui_movie_pane(&c)); return 0;
     }
     if (getenv("MAP_QUERY")) {
         Cpu c = {0}; c.x[23] = P(n - 2) + 0x70; c.x[22] = P(n - 2) + 0x50;
@@ -176,7 +191,9 @@ def run(hud, layout, tree, scale, cls="hud", split=0, register=True):
 
 def anchor_depths():
     source = (ROOT / "runtime/core/boot/patches.c").read_text()
-    block = source[source.index("static const HudAnchor hud_anchors[] = {") : source.index("// The canvas offset of an anchor")]
+    block = source[
+        source.index("static const HudAnchor hud_anchors[] = {") : source.index("// The canvas offset of an anchor")
+    ]
     return {(m[0], m[1], m[2]): int(m[3]) for m in re.findall(r'\{"(\w+)", "(\w+)", "(\w+)", (\d+),', block)}
 
 
@@ -203,20 +220,28 @@ W32 = (5120 / 1440) / (16 / 9)
 
 def test_runtime_signature_matches_the_generator(hud):
     got = subprocess.check_output([str(hud), "sig"], text=True).strip()
-    text = "== L 1920x1080\npan RootPane <->\n  pan N_All_00 <RootPane>\n    pan L_Part_00 <N_All_00>\n" \
-           "      pan N_PartTop_00 <L_Part_00>\n        pan P_Deep_00 <N_PartTop_00>\n    pan P_Pic_00 <N_All_00>\n"
+    text = (
+        "== L 1920x1080\npan RootPane <->\n  pan N_All_00 <RootPane>\n    pan L_Part_00 <N_All_00>\n"
+        "      pan N_PartTop_00 <L_Part_00>\n        pan P_Deep_00 <N_PartTop_00>\n    pan P_Pic_00 <N_All_00>\n"
+    )
     want = hud_layouts.signature(hud_layouts.parse_tree(text), "L")
     assert int(got, 16) == want
-    deep = "== L 1920x1080\npan RootPane <->\n  pan N_All_00 <RootPane>\n    pan L_Part_00 <N_All_00>\n" \
-           "      pan N_PartTop_00 <L_Part_00>\n    pan P_Pic_00 <N_All_00>\n"
+    deep = (
+        "== L 1920x1080\npan RootPane <->\n  pan N_All_00 <RootPane>\n    pan L_Part_00 <N_All_00>\n"
+        "      pan N_PartTop_00 <L_Part_00>\n    pan P_Pic_00 <N_All_00>\n"
+    )
     assert want == hud_layouts.signature(hud_layouts.parse_tree(deep), "L")  # depth 4 is not part of it
 
 
 def test_generator_expands_part_panes_into_their_part_layouts_top_panes():
-    text = ("== Host 1920x1080\npan RootPane <->\n  pan N_All_00 <RootPane>\n    prt L_X_00 <N_All_00> part=Part\n"
-            "== Part 1920x1080\npan RootPane <->\n  pan N_PartTop_00 <RootPane>\n")
-    flat = "== L 1920x1080\npan RootPane <->\n  pan N_All_00 <RootPane>\n    pan L_X_00 <N_All_00>\n" \
-           "      pan N_PartTop_00 <L_X_00>\n"
+    text = (
+        "== Host 1920x1080\npan RootPane <->\n  pan N_All_00 <RootPane>\n    prt L_X_00 <N_All_00> part=Part\n"
+        "== Part 1920x1080\npan RootPane <->\n  pan N_PartTop_00 <RootPane>\n"
+    )
+    flat = (
+        "== L 1920x1080\npan RootPane <->\n  pan N_All_00 <RootPane>\n    pan L_X_00 <N_All_00>\n"
+        "      pan N_PartTop_00 <L_X_00>\n"
+    )
     t = hud_layouts.parse_tree(text)
     assert hud_layouts.signature(t, "Host") == hud_layouts.signature(hud_layouts.parse_tree(flat), "L")
 
@@ -296,7 +321,9 @@ def test_cup_select_band_docks_to_the_bottom_as_one_group_and_its_base_spans(hud
     dy = -DY if scale < 1 else 0
     assert btn[:2] == pytest.approx((0, dy), abs=1e-3)
     assert base == pytest.approx((0, -455 + dy, max(scale, 1)), abs=1e-3)  # the band, as wide as the picture
-    assert cup_row[:2] == pytest.approx((0, -390 + dy), abs=1e-3) and cup == pytest.approx((-742, -395 + dy, 1), abs=1e-3)
+    assert cup_row[:2] == pytest.approx((0, -390 + dy), abs=1e-3) and cup == pytest.approx(
+        (-742, -395 + dy, 1), abs=1e-3
+    )
     assert camera[:2] == pytest.approx((500, 119)) and ticket[:2] == pytest.approx((-427, 75))  # these stay
     if scale < 1:
         assert -455 + dy - 201 / 2 <= -540 / TALL  # nothing of the backdrop shows below the band
@@ -394,17 +421,23 @@ def test_a_widened_container_of_bands_stretches_its_bands_too(hud, scale):
 @pytest.mark.parametrize("cls", ["content", "part", "world", "split", "fullscreen"])
 def test_an_anchor_moves_nothing_in_a_layout_of_another_class(hud, cls):
     for scale in (TALL, W21, W32):
-        assert run(hud, "RaceInfo_1", simple("L_ItemSlot_00", "N_Root", -753, 400), scale, cls)[2][:2] == \
-            pytest.approx((-753, 400))
+        assert run(hud, "RaceInfo_1", simple("L_ItemSlot_00", "N_Root", -753, 400), scale, cls)[2][:2] == pytest.approx(
+            (-753, 400)
+        )
 
 
 @pytest.mark.parametrize(
     "layout,pane,parent",
-    [("RaceInfo_1", "L_ItemSlot_00", "N_ChangeLayout_00"), ("RaceInfo_1", "L_Rewind_00", "N_Root"),
-     ("MenuSurvivalSelect_00", "P_Cap_00", "N_Btn_00"), ("RaceInfo_1", "L_Name_00", "N_Root"),
-     ("MenuCupSelect_00", "N_CameraArea_00", "RootPane"), ("Vote_00", "N_OverlapAre_01", "RootPane"),
-     ("RaceInfo_2", "L_ItemSlot_00", "N_ChangeLayout_00"),
-     ("MenuCourseSelect_00", "N_Cap_01", "N_CourseSelect_00")],  # fmt: skip
+    [
+        ("RaceInfo_1", "L_ItemSlot_00", "N_ChangeLayout_00"),
+        ("RaceInfo_1", "L_Rewind_00", "N_Root"),
+        ("MenuSurvivalSelect_00", "P_Cap_00", "N_Btn_00"),
+        ("RaceInfo_1", "L_Name_00", "N_Root"),
+        ("MenuCupSelect_00", "N_CameraArea_00", "RootPane"),
+        ("Vote_00", "N_OverlapAre_01", "RootPane"),
+        ("RaceInfo_2", "L_ItemSlot_00", "N_ChangeLayout_00"),
+        ("MenuCourseSelect_00", "N_Cap_01", "N_CourseSelect_00"),
+    ],  # fmt: skip
 )
 def test_split_screen_other_panes_masks_and_code_read_panes_stay(hud, layout, pane, parent):
     for scale in (TALL, W21, W32):
@@ -456,7 +489,9 @@ def test_masks_keep_their_matrix_on_a_taller_or_16x9_output(hud, scale):
 
 
 @pytest.mark.parametrize("scale", [W21, W32, TALL])
-@pytest.mark.parametrize("pane,parent,tx,ax", [("L_Key_02", "N_LeftKey_00", -902.7, -1), ("A_Align_00", "N_Key_00", 909.5, 1)])
+@pytest.mark.parametrize(
+    "pane,parent,tx,ax", [("L_Key_02", "N_LeftKey_00", -902.7, -1), ("A_Align_00", "N_Key_00", 909.5, 1)]
+)
 def test_race_and_pause_prompts_keep_their_shape_in_their_corner(hud, scale, pane, parent, tx, ax):
     # KeyAssign_00 is drawn with the 16:9 projection over the whole picture: canvas x shows at x / 960 of the half
     # width. Squeezed, it shows where and as wide as the narrowed projection would show it docked (HUD_EDGE)
@@ -481,8 +516,9 @@ def test_an_unknown_layout_moves_nothing(hud):
 def test_the_same_names_in_another_layout_do_not_move(hud):
     # The 3a key-guide anchor (A_alignment_00 under N_Alll_00) belongs to Skip, not to a layout that happens to share it
     for scale in (TALL, W21):
-        assert run(hud, "Other", simple("A_alignment_00", "N_Alll_00", 910, -500, depth=3), scale)[-2][:2] == \
-            pytest.approx((910, -500))
+        assert run(hud, "Other", simple("A_alignment_00", "N_Alll_00", 910, -500, depth=3), scale)[-2][
+            :2
+        ] == pytest.approx((910, -500))
 
 
 @pytest.mark.parametrize("depth", [3, 7, 8])
@@ -495,12 +531,16 @@ def test_a_part_pane_with_an_anchors_names_at_another_depth_stays(hud, depth):
 
 def test_a_split_screen_moves_nothing(hud):
     for scale in (TALL, W21):
-        assert run(hud, "RaceInfo_1", simple("L_ItemSlot_00", "N_Root", -753, 400), scale, split=1)[2][:2] == \
-            pytest.approx((-753, 400))
+        assert run(hud, "RaceInfo_1", simple("L_ItemSlot_00", "N_Root", -753, 400), scale, split=1)[2][
+            :2
+        ] == pytest.approx((-753, 400))
 
 
 def test_16x9_offsets_nothing(hud):
-    for layout, pane, parent in (("RaceInfo_1", "L_ItemSlot_00", "N_Root"), ("NowLoading_04", "P_Footer_00", "N_Frame_00")):
+    for layout, pane, parent in (
+        ("RaceInfo_1", "L_ItemSlot_00", "N_Root"),
+        ("NowLoading_04", "P_Footer_00", "N_Frame_00"),
+    ):
         out = run(hud, layout, simple(pane, parent, -753, 400, layout=layout), 1.0)
         assert out[-2] == pytest.approx((-753, 400, 1)) and out[-1][:2] == pytest.approx((-743, 405))
 
@@ -587,10 +627,15 @@ def test_split_sort_prompt_uses_the_player_viewport(hud, monkeypatch, layout, pa
     assert rows[-2] == pytest.approx((918, -519, 1))
 
 
-@pytest.mark.parametrize("layout,registered,bad,expected", [
-    ("Map_00", True, False, 1), ("MapStageIllust_00", True, False, 0),
-    ("Map_00", False, False, 0), ("Map_00", True, True, 0),
-])
+@pytest.mark.parametrize(
+    "layout,registered,bad,expected",
+    [
+        ("Map_00", True, False, 1),
+        ("MapStageIllust_00", True, False, 0),
+        ("Map_00", False, False, 0),
+        ("Map_00", True, True, 0),
+    ],
+)
 def test_map_backdrop_exception_is_scoped_to_the_verified_layout(hud, monkeypatch, layout, registered, bad, expected):
     monkeypatch.setenv("MAP_QUERY", "1")
     if bad:
@@ -600,12 +645,91 @@ def test_map_backdrop_exception_is_scoped_to_the_verified_layout(hud, monkeypatc
     assert rows == [(expected,)]
 
 
-@pytest.mark.parametrize("pane,parent,w,h,expected", [
-    ("P_Sea_00", "N_Map_01", 10000, 10000, 1), ("P_Map_00", "N_CaptureSize_00", 1920, 1080, 0),
-])
+@pytest.mark.parametrize(
+    "pane,parent,w,h,expected",
+    [
+        ("P_Sea_00", "N_Map_01", 10000, 10000, 1),
+        ("P_Map_00", "N_CaptureSize_00", 1920, 1080, 0),
+    ],
+)
 def test_loading_screens_picture_of_the_map_is_drawn_wide(hud, monkeypatch, pane, parent, w, h, expected):
     """#561: the loading screen's background is a 1920x1080 capture of the map, taken through the fitted projection. As
     map content it stayed 16:9, squeezed between bars, and the course icons were off their places."""
     monkeypatch.setenv("MAP_QUERY", "1")
     rows = run(hud, "Map_00", simple(pane, parent, 0, 0, w, h), 2, cls="content")
     assert rows == [(expected,)]
+
+
+def parade_tree(band="N_band_00", bar="P_Graphic_00", belt="P_Belt_01", side=-1):
+    """ParadeTelop_00's top band (the bottom one: the other names, y -500 and the end piece at the right)."""
+    y = -500 * side
+    return [("RootPane", -1, 0, 0, 1920, 1080), ("N_All_00", 0, 0, 0, 30, 40), (band, 1, 0, 0, 30, 40),
+            (bar, 2, 0, y, 1920, 100), (belt, 2, 960 * side, y, 300, 100), ("L_ParadeWord_00", 1, 0, 4, 2598.9, 1289.2)]  # fmt: skip
+
+
+BANDS = [("N_band_00", "P_pict_00", "P_Belt_01", -1), ("N_band_00", "P_Graphic_00", "P_Belt_01", -1),
+         ("N_band_01", "P_pict_05", "P_Belt_03", 1), ("N_band_01", "P_Graphic_01", "P_Belt_03", 1)]  # fmt: skip
+
+
+@pytest.mark.parametrize("position", ["16:9", "edges"])
+@pytest.mark.parametrize("scale", [W21, W32])
+@pytest.mark.parametrize("band,bar,belt,side", BANDS)
+def test_the_parades_bands_reach_both_sides_and_their_end_piece_its_own(
+    hud, monkeypatch, position, scale, band, bar, belt, side
+):
+    monkeypatch.setenv("HUD_POSITION", position)
+    rows = run(hud, "ParadeTelop_00", parade_tree(band, bar, belt, side), scale, cls="content")
+    assert rows[3] == pytest.approx((0, -500 * side, scale), abs=0.01)
+    assert rows[4] == pytest.approx((960 * side * scale, -500 * side, 1), abs=0.01)  # its shape kept
+    assert rows[5] == pytest.approx((0, 4, 1), abs=0.01)  # the racers' names stay
+
+
+def trophy_tree(null="N_null_01", pane="P_Band_01"):
+    return [("RootPane", -1, 0, 0, 1920, 1080), ("N_All_00", 0, 0, 0, 30, 40), ("N_BandGP_00", 1, 0, 0, 30, 40),
+            (null, 2, 0, 0, 30, 40), (pane, 3, -10, -455, 2001.75, 245)]  # fmt: skip
+
+
+@pytest.mark.parametrize("scale", [W21, W32])
+@pytest.mark.parametrize("pane", ["P_BandSdw_01", "P_Band_01", "P_Band_03"])
+def test_the_final_standings_bottom_stroke_reaches_both_sides(hud, scale, pane):
+    x, y, sx = run(hud, "TrophyGetBg_00", trophy_tree(pane=pane), scale, cls="content")[-1]
+    assert y == pytest.approx(-455) and x - sx * 2001.75 / 2 < -960 * scale and x + sx * 2001.75 / 2 > 960 * scale
+
+
+@pytest.mark.parametrize("scale", [TALL, 1.0])
+def test_the_ceremonys_bands_stay_as_they_are_on_a_taller_or_16x9_output(hud, scale):
+    assert run(hud, "ParadeTelop_00", parade_tree(), scale, cls="content")[3:5] == [(0, 500, 1), (-960, 500, 1)]
+
+
+def test_the_ceremonys_names_in_other_layouts_and_its_top_stroke_stay(hud):
+    assert run(hud, "Other_00", parade_tree(), W32, cls="content")[3:5] == [(0, 500, 1), (-960, 500, 1)]
+    assert run(hud, "TrophyGetBg_00", trophy_tree("N_null_00", "P_Band_00"), W32, cls="content")[-1][2] == 1
+    assert run(hud, "ParadeTelop_00", parade_tree(), W32, cls="content", split=1)[3:5] == [(0, 500, 1), (-960, 500, 1)]
+
+
+def movie_query(hud, monkeypatch, layout, tree, how="1"):
+    monkeypatch.setenv("MOVIE_QUERY", how)
+    args = [str(hud), layout, str(CLASS["fullscreen"]), tree_sig(tree), str(W21), "0"]
+    for row in tree:
+        args += [str(x) for x in row]
+    return subprocess.check_output(args, text=True).split()
+
+
+MOVIE = [("RootPane", -1, 0, 0, 1920, 1080), ("P_pict_00", 0, 0, 0, 1920, 1080)]
+
+
+def test_only_the_movie_layouts_pane_is_the_movie(hud, monkeypatch):
+    assert movie_query(hud, monkeypatch, "Movie_00", MOVIE)[0] == "1"
+    assert movie_query(hud, monkeypatch, "PhotoFade_00", MOVIE)[0] == "0"
+    other = [MOVIE[0], ("P_Capture_00", 0, 0, 0, 1920, 1080)]
+    assert movie_query(hud, monkeypatch, "Movie_00", other)[0] == "0"
+    deep = [MOVIE[0], ("N_All_00", 0, 0, 0, 30, 40), ("P_pict_00", 1, 0, 0, 1920, 1080)]
+    assert movie_query(hud, monkeypatch, "Movie_00", deep)[0] == "0"
+
+
+def test_a_layout_made_at_the_movies_address_is_not_the_movie(hud, monkeypatch):
+    assert movie_query(hud, monkeypatch, "Movie_00", MOVIE, "reused") == ["1", "0"]
+
+
+def test_the_movie_flag_is_taken_once(hud):
+    assert subprocess.check_output([str(hud), "take"], text=True).split() == ["1", "0"]

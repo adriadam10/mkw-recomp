@@ -93,6 +93,8 @@ static void rt_restart_game(void) { step("rt_restart_game"); exit(0); }
 static _Noreturn void plat_exit(int code) { step("plat_exit"); exit(code); }
 
 #include "fit.inc"
+static float g_aspect;
+#include "movie.inc"
 #include "mode.inc"
 #include "clock.inc"
 #include "hold.inc"
@@ -111,6 +113,11 @@ int main(int argc, char **argv) {
         fit(1920, 1080, 1920, 1080);
         fit(1920, 1080, 1001, 1000);
         fit(0, 0, 640, 480);
+    } else if (!strcmp(argv[1], "movie")) {   // aspect, whether the frame holds a movie, the picture's size
+        g_aspect = strtof(argv[2], 0);
+        vk_present_movie(atoi(argv[3]));
+        int cx = 0, cw = atoi(argv[4]), cut = movie_cut(&cx, &cw, atoi(argv[5]));
+        printf("%d %d %d\n", cut, cx, cw);
     } else if (!strcmp(argv[1], "canvas")) {   // the 16:9 canvas of a picture placed at to
         int cases[][6] = {{1920, 1080, 0, 40, 1280, 720}, {2520, 1080, 0, 0, 2560, 1097},
                           {3840, 1080, 0, 0, 3840, 1080}, {1280, 960, 0, 0, 1280, 960}, {0, 0, 1, 2, 3, 4}};
@@ -159,6 +166,7 @@ int main(int argc, char **argv) {
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {
         "fit.inc": srccut.function(SOURCE, "void gfx_fit_rect(") + srccut.function(SOURCE, "void gfx_canvas_rect("),
+        "movie.inc": srccut.between(SOURCE, "static int g_movie;", "// defer: 0 present now"),
         "mode.inc": srccut.between(SOURCE, "static const char *g_present_got", "void gfx_swapchain_lock("),
         "clock.inc": srccut.function(SOURCE, "static int clock_has_vblanks(")
         + srccut.function(SOURCE, "uint64_t vk_present_flip_time("),
@@ -185,6 +193,17 @@ def test_canvas_rect(exe: Path) -> None:
     """The touch panel's 16:9 canvas: the whole of a 16:9 picture, the middle of a 21:9 or 32:9 one (host_ui_proj fits
     the 2D there), the middle band of a 4:3 one."""
     assert run(exe, "canvas") == ["0 40 1280 720", "305 0 1950 1097", "960 0 1920 1080", "0 120 1280 720", "1 2 3 4"]
+
+
+@pytest.mark.parametrize(("aspect", "movie", "size", "expected"), [
+    ("2.3333", "1", (1680, 720), "1 200 1280"),   # 21:9: the movie's middle 16:9
+    ("3.5556", "1", (2560, 720), "1 640 1280"),
+    ("2.3333", "0", (1680, 720), "0 0 1680"),     # the scene fading in right after a movie is shown whole (#1093)
+    ("1.7778", "1", (1280, 720), "0 0 1280"),
+    ("0", "1", (1680, 720), "0 0 1680"),          # no MKW_ASPECT: the picture as it is
+])  # fmt: skip
+def test_only_a_frame_with_the_movie_is_cut_to_16x9(exe: Path, aspect: str, movie: str, size: tuple[int, int], expected: str) -> None:
+    assert run(exe, "movie", aspect, movie, *map(str, size)) == [expected]
 
 
 IMM, MAIL, FIFO, RELAXED = "0", "1", "2", "3"
