@@ -6,7 +6,8 @@ is given:
 - up to three upscaling contexts are kept, one per output size, HDR state and provider version: a frame reuses one
   whose output matches and whose maximum render size holds its own (the game's dynamic resolution renders smaller), says
   when the context changed (the dispatch then resets the history), and a fourth size sends the least recently used one
-  to the completion thread (vk_tmp_defer) instead of destroying it under a submission still recording. A version is
+  to the completion thread (vk_tmp_defer) instead of destroying it under a submission still recording. In stereoscopic
+  3D the right eye has three of its own: the eyes by turns reset neither one's history. A version is
   pinned with ffxOverrideVersion after the backend description, and the log names the provider each context got.
 - the version pick, one test per row of the spec's table: the greatest (minor, patch) of the wanted major, as numbers,
   the first of equals; a name without N.N.N at its start is never picked. The library is asked for its list once per
@@ -184,6 +185,8 @@ static int plat_exe_path(char *out, size_t cap) { return snprintf(out, cap, "/no
 enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3, VK_TMP_FSR4 };
 static int engine_asked;
 static int vk_tmp_engine() { return engine_asked; }
+enum { VK_TMP_RIGHT = 8 };   // vk_temporal.h's
+static unsigned vk_tmp_ffx_view;
 extern "C" int vk_tmp_fsr4_library_path(char *out, size_t cap);
 #ifndef WITH_API
 extern "C" int vk_tmp_fsr4_library_path(char *out, size_t cap) { (void)out, (void)cap; return 0; }
@@ -322,6 +325,11 @@ int main(int argc, char **argv) {
         printf("deferred %d arg %llx\n", ndeferred, (unsigned long long)(intptr_t)((Doomed *)deferred_arg)->ctx);
         deferred_fn(deferred_arg);
         printf("destroyed %d\n", destroyed);
+    } else if (!strcmp(argv[1], "eyes")) {   // the left eye and the right one by turns
+        for (int i = 0; i < 4; i++) {
+            vk_tmp_ffx_view = i % 2 ? VK_TMP_RIGHT : 0;
+            frame(1280, 720, 1920, 1080, 0);
+        }
     } else if (!strcmp(argv[1], "refuse")) {
         frame(1280, 720, 1280, 720, 0);   // a good one first: a refused one must not leave it current
         refuse = 1;
@@ -619,6 +627,15 @@ def test_contexts_kept_per_output_and_hdr(exe: Path) -> None:
         "640x360->1280x720: ok 1 changed 1 slot 1 ctx 103 made 4",
         "deferred 1 arg 101",  # to the completion thread, not destroyed under the recording
         "destroyed 1",
+    ]
+
+
+def test_each_eye_goes_on_in_its_own_context(exe: Path) -> None:
+    assert run(exe, "eyes") == [
+        "1280x720->1920x1080: ok 1 changed 1 slot 0 ctx 100 made 1",
+        "1280x720->1920x1080: ok 1 changed 1 slot 3 ctx 101 made 2",
+        "1280x720->1920x1080: ok 1 changed 0 slot 0 ctx 100 made 2",
+        "1280x720->1920x1080: ok 1 changed 0 slot 3 ctx 101 made 2",
     ]
 
 

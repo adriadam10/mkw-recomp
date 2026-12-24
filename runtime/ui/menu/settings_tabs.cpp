@@ -24,6 +24,7 @@ extern "C" {
 #include "cfg.h"
 #include "fs.h"
 #include "gfx.h"
+#include "gfx_eyes.h"
 #include "hacks.h"
 #include "input.h"
 #include "input_map.h"
@@ -197,6 +198,7 @@ static const char *present_note(void) {
 
 // ---- the tabs
 static void hdr_rows(void);   // after the HDR row, below
+static void stereo_rows(void);
 
 // Turbo, its speed, Same randomness and Freeze greyed out while a plugin locks the hacks (core/hacks/lock.c)
 static void locked_next(void) {
@@ -236,7 +238,26 @@ static void tab_screen(float scale) {
         opt_choice_list("MKW_HDR", UI_MENU_HDR, vals, names, 2, UI_MENU_HDR_DESC);
     }
     hdr_rows();
+    stereo_rows();
     opt_end();
+}
+
+// Stereoscopic 3D, all live: how the two eyes' pictures are shown (gfx/nvn/host/gfx_eyes.h) and how the two cameras stand
+// (gfx/vk/exec/vk_stereo.h).
+static void stereo_rows(void) {
+    opt_group(UI_MENU_GROUP_STEREO);
+    static const char *const vals[] = {"off", "sbs", "sbs-full", "ou", "ou-full"};
+    const char *names[5] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_STEREO_SBS), menu_text(UI_MENU_STEREO_SBS_FULL),
+                            menu_text(UI_MENU_STEREO_OU), menu_text(UI_MENU_STEREO_OU_FULL)};
+    opt_choice_list("MKW_STEREO", UI_MENU_STEREO, vals, names, 5, UI_MENU_STEREO_DESC);
+    const auto needs = [] {
+        if (!vk_st_mode()) opt_disable_next(UI_MENU_STEREO_NEEDS_ON);
+    };
+    needs(), opt_slider("MKW_STEREO_STRENGTH", UI_MENU_STEREO_STRENGTH, 0, 300, UI_MENU_STEREO_STRENGTH_DESC, 5, "%.0f %%");
+    needs(), opt_slider("MKW_STEREO_DEPTH", UI_MENU_STEREO_DEPTH, 0, 300, UI_MENU_STEREO_DEPTH_DESC, 5, "%.0f %%");
+    needs(), opt_toggle("MKW_STEREO_AUTO", UI_MENU_STEREO_AUTO, UI_MENU_STEREO_AUTO_DESC);
+    needs(), opt_slider("MKW_STEREO_CONVERGENCE", UI_MENU_STEREO_CONVERGENCE, 25, 400, UI_MENU_STEREO_CONVERGENCE_DESC, 5, "%.0f %%");
+    needs(), opt_toggle("MKW_STEREO_SWAP", UI_MENU_STEREO_SWAP, UI_MENU_STEREO_SWAP_DESC);
 }
 
 // The HDR rows after HDR: the tone mapper (gfx_shader.c; its programs come from tools/shaders/renodx.py, so without
@@ -560,6 +581,7 @@ static void tab_graphics(float scale) {
     {   // frames made between the game's (gfx/vk/device/vk_framegen.c), live
         static const char *const vals[] = {"off", "auto", "2", "3", "4", "120"};
         const char *names[6] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_FPS_AUTO), "2x", "3x", "4x", "120 fps"};
+        if (vk_st_mode()) opt_disable_next(UI_MENU_STEREO_NO_FG);
         opt_choice_list("MKW_FRAMEGEN", UI_MENU_FRAMEGEN, vals, names, 6, UI_MENU_FRAMEGEN_DESC);
         if (vk_fg_uneven()) opt_text(UI_MENU_FRAMEGEN_UNEVEN, true);   // a fixed factor that judders on this screen
     }

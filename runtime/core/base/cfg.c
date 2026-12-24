@@ -91,6 +91,15 @@ static const CfgRow rows[] = {
     S("FPCAM_HEIGHT", "display", "125", "0..250", LIVE),
     S("FPCAM_AHEAD", "display", "-5", "-150..150", LIVE),
     S("FPCAM_PITCH", "display", "-18", "-45..20", LIVE),
+    // stereoscopic 3D (vk_stereo.c): how the two eyes' pictures reach the display, and how deep the picture is
+    S("STEREO", "display", "off", "off|sbs|sbs-full|ou|ou-full", LIVE),
+    // the strength scales the parallax of all that is seen; the depth, how much of it the course has beside the kart (st_rig)
+    S("STEREO_STRENGTH", "display", "50", "0..300", LIVE),
+    S("STEREO_DEPTH", "display", "100", "0..300", LIVE),
+    // the distance at the screen's plane in percent of the usual one: more brings the picture further out of the screen
+    S("STEREO_CONVERGENCE", "display", "100", "25..400", LIVE),
+    S("STEREO_AUTO", "display", "1", "0|1", LIVE),   // that distance follows what is seen (vk_stereo_auto.c)
+    S("STEREO_SWAP", "display", "0", "0|1", LIVE),   // the left eye's picture in the right eye's place
     // temporal upscaling in the place of the game's own (vk_temporal.c): the engine is live, the quality sets the
     // game's 3D resolution (romfs_res.c) and applies at the next start
     S("TEMPORAL", "display", "off", "off|dlss|fsr3|fsr4", LIVE),
@@ -341,6 +350,7 @@ static const CfgRow rows[] = {
     K("CAP_RECS"),
     K("CAP_SPAN_KIB"),
     K("CAP_SUBLIST"),
+    K("CAP_SYNC"),   // =1: a replay waits for the GPU after every submission, for pictures equal bit for bit
     K("CB_CENSUS"),
     K("CHAIN_FAST"),
     K("CLEAR_CENSUS"),
@@ -688,6 +698,9 @@ static const CfgRow rows[] = {
     K("SPLIT_US_B"),
     K("STANDIN_MAGENTA"),
     K("STEAM_X11"),
+    K("STEREO_LOG"),   // =1: each frame's convergence and the distances it was made from
+    K("STEREO_MIRROR"),   // =0: in 3D water mirrors from the eyes' own places (vk_stereo.c)
+    K("STEREO_NEAR"),   // =0: 3D cuts solid things at the camera's near distance (vk_stereo.c)
     K("SUBMIT_APART"),
     K("SUBMIT_CATCHUP"),
     K("SUBMIT_DATA"),

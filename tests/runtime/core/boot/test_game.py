@@ -66,6 +66,7 @@ static int ov_movie_playing(void) { return movie; }
 static int skip_opening_playing(void) { return opening; }
 static uint64_t kern_now_ns(void) { return now_ns; }
 static int64_t seqwatch_since_us(void) { return (int64_t)seq_us; }
+static int vk_fg_wanted(void) { return strcmp(ini_framegen, "off") != 0; }   // vk_framegen.c's, without 3D
 static int auto_interval(uint64_t obj) { (void)obj; return auto_iv; }   // fps_auto.c's controller, tested on its own
 
 #include "defines.inc"

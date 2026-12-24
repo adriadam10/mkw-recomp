@@ -49,6 +49,7 @@ static int vk_tmp_ffx_load(void) { return ffx_available; }
 static int vk_tmp_ngx_fg_max(void) { return ngx_generated; }
 static int turbo_speed(void) { return turbo; }
 static int ov_movie_playing(void) { return movie; }
+static int vk_st_mode(void) { return getenv("TEST_STEREO") != NULL; }
 // the selector's measuring gates (MKW_FG_BENCH, MKW_FG_AB=ab), at their defaults: bench on, no A/B
 #define RT_KNOB_ON(mode) ((mode) == 2 ? rt_ab() : (mode))
 static int rt_ab(void) { return 0; }
@@ -115,6 +116,7 @@ def selector(tmp_path_factory: pytest.TempPathFactory) -> Path:
             "-Wall",
             "-Wextra",
             "-Werror",
+            "-D_CRT_SECURE_NO_WARNINGS",  # the UCRT deprecates getenv (Windows CI)
             str(c),
             str(SRC.with_name("fg_fit.c")),
             "-I",
@@ -247,3 +249,10 @@ def test_auto_gives_way_to_the_game(
     args = [mode, iv, hz, 4, vrr, 0, 1, "flow", 0, 0, 0, level, late]
     out = subprocess.run([str(selector), *map(str, args)], capture_output=True, text=True, check=True)
     assert int(out.stdout.split()[0]) == expected
+
+
+def test_none_with_two_eyes(selector: Path) -> None:
+    args = [str(selector), "120", "1", "120", "4", "0", "0", "1", "flow", "0", "0", "0", "2", "0"]
+    for env, made in (({}, 2), ({"TEST_STEREO": "1"}, 0)):
+        out = subprocess.run(args, capture_output=True, text=True, check=True, env={**os.environ, **env})
+        assert int(out.stdout.split()[0]) == made

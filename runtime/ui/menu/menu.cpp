@@ -34,7 +34,9 @@ extern "C" {
 #include "fs.h"
 #include "hacks.h"
 #include "input.h"
+#include "gfx.h"
 #include "input_map.h"
+#include "input_wsys.h"
 #include "perfmon.h"
 #include "platform/platform.h"
 #include "sysinfo.h"
@@ -119,7 +121,12 @@ static void drain_events(ImGuiIO &io) {
         const Ev &e = q[i];
         switch (e.type) {
         case EV_KEY: io.AddKeyEvent((ImGuiKey)e.a, e.b != 0); break;
-        case EV_POS: io.AddMousePosEvent(e.x, e.y); break;
+        case EV_POS: {
+            float x = e.x, y = e.y;
+            gfx_window_to_eye(&x, &y);   // 3D: both halves of the window are the menu
+            io.AddMousePosEvent(x, y);
+            break;
+        }
         case EV_BUTTON: io.AddMouseButtonEvent(e.a, e.b != 0); break;
         case EV_WHEEL: io.AddMouseWheelEvent(e.x, e.y); break;
         case EV_FOCUS: io.AddFocusEvent(e.a != 0); break;
@@ -507,7 +514,7 @@ static void perf_tick(uint64_t now, uint64_t frame, const MenuTarget *t) {
         if (g_perf_win_ns >= 500000000ull) {
             double s = 1e9 / (double)g_perf_win_ns;
             g_perf_game_fps = (float)(g_perf_game * s), g_perf_shown_fps = (float)(g_perf_frames * s);
-            if (strcmp(cfg_value("MKW_FRAMEGEN"), "off"))
+            if (vk_fg_wanted())
                 snprintf(g_perf_text, sizeof g_perf_text, menu_text(UI_PERF_LINE_FPS_FG), g_perf_game * s, g_perf_frames * s);
             else
                 snprintf(g_perf_text, sizeof g_perf_text, menu_text(UI_PERF_LINE_FPS), g_perf_frames * s);
@@ -639,7 +646,7 @@ static void perf_full_draw(const MenuTarget *t, float scale) {
         // (the frame-generation line's format is as wide as its widest text: "%.0f/%.0f fps" against "888/888 fps")
         static const UiTextId labels0[] = {UI_MENU_OV_GPU, UI_MENU_OV_VRAM, UI_MENU_OV_CPU, UI_MENU_OV_RAM,
                                            UI_PERF_LINE_FPS_FG};
-        bool fg = strcmp(cfg_value("MKW_FRAMEGEN"), "off") && g_perf_shown_fps > 0;
+        bool fg = vk_fg_wanted() && g_perf_shown_fps > 0;
         perf_column("##c0", c0, 1, labels0, fg ? 5 : 4);
         perf_column("##c1", c1, 3);
         perf_column("##c2", c2, 3);
@@ -836,6 +843,11 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         ev_n = 0;
         plat_mutex_unlock(&ev_lock);
     }
+    static int split = -1;
+    if (split != gfx_window_split()) {   // 3D: the system's pointer is on one half only; both get a drawn one
+        split = gfx_window_split();
+        ikb_cursor_update();
+    }
     ImGui_ImplVulkan_NewFrame();
     ui_id_check("in-game menu");
     ImGui::NewFrame();
@@ -847,6 +859,14 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     perf_draw(t, scale);
     menu_notice_draw((float)t->width, scale);
     if (!native) text_entry_draw((float)t->width, (float)t->height, scale);   // the classic keypad
+    if (split && open && ImGui::IsMousePosValid()) {   // (the font atlas has no pointer shapes)
+        ImVec2 p = io.MousePos;
+        float s = 1.4f * scale;
+        const ImVec2 v[4] = {p, ImVec2(p.x, p.y + 17 * s), ImVec2(p.x + 4.2f * s, p.y + 13 * s), ImVec2(p.x + 12 * s, p.y + 12 * s)};
+        ImDrawList *l = ImGui::GetForegroundDrawList();
+        l->AddConcavePolyFilled(v, 4, IM_COL32(255, 255, 255, 255));
+        l->AddPolyline(v, 4, IM_COL32(0, 0, 0, 255), ImDrawFlags_Closed, 1.3f * s);
+    }
     ImGui::Render();
     plugins_overlay_submit();   // the plugins' drawings, under every list of ours
     if (open) g_save_pending = opt_save_tick(0);
@@ -935,6 +955,26 @@ extern "C" void menu_overlay_draw(VkCommandBuffer cb) {
         rt_log("menu: %.3f ms CPU per open frame (layout and recording, mean of 600)", g_cost_ns / 600 / 1e6);
         g_cost_ns = g_cost_frames = 0;
     }
+}
+
+// Stereoscopic 3D: the same drawing scaled into one eye's part of the target. The back end draws into the rectangle
+// (0, 0, DisplaySize * FramebufferScale) from DisplayPos on, so a shifted, scaled display of the target's size does it;
+// what the lists clip to is cut to the menu's own window first, or one eye's drawing would reach into the other's.
+extern "C" void menu_overlay_draw_in(VkCommandBuffer cb, const int area[4], int tw, int th) {
+    ImDrawData *d = ImGui::GetDrawData();
+    ImVec2 pos = d->DisplayPos, size = d->DisplaySize, fb = d->FramebufferScale;
+    if (size.x <= 0 || size.y <= 0) return;
+    for (ImDrawList *l : d->CmdLists)
+        for (ImDrawCmd &c : l->CmdBuffer) {
+            c.ClipRect.x = ImMax(c.ClipRect.x, pos.x), c.ClipRect.y = ImMax(c.ClipRect.y, pos.y);
+            c.ClipRect.z = ImMin(c.ClipRect.z, pos.x + size.x), c.ClipRect.w = ImMin(c.ClipRect.w, pos.y + size.y);
+        }
+    ImVec2 s((float)area[2] / size.x, (float)area[3] / size.y);
+    d->FramebufferScale = s;
+    d->DisplayPos = ImVec2(pos.x - (float)area[0] / s.x, pos.y - (float)area[1] / s.y);
+    d->DisplaySize = ImVec2(((float)tw + 0.01f) / s.x, ((float)th + 0.01f) / s.y);   // (+: the product is cut to an int)
+    menu_overlay_draw(cb);
+    d->DisplayPos = pos, d->DisplaySize = size, d->FramebufferScale = fb;
 }
 
 extern "C" int menu_fps_target(void) {

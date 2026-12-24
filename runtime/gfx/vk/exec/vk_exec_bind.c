@@ -15,6 +15,7 @@
 #include "tex.h"
 #include "vk.h"
 #include "vk_draw_internal.h"
+#include "vk_stereo.h"
 #include "vk_seg.h"
 #include "vk_exec.h"
 #include "vk_temporal.h"
@@ -274,6 +275,14 @@ static uint32_t c1_bytes(VkExec *ex, int st, const uint8_t **at) {
     return c1_size;
 }
 
+// Uniform slot `slot` as of the submit call, from the snapshot; 0: not there.
+static int ubo_snap(const VkExec *ex, int st, int slot, uint64_t max, uint64_t align, VkDescriptorBufferInfo *bi) {
+    const p_bind_buf *b = &ex->ubo[st][slot];
+    if (!b->size || !vk_usnap_find(b->addr, b->size < max ? b->size : max, align, bi)) return 0;
+    if (ex->eye && slot == VK_ST_CAM_SLOT && st == NVN_STAGE_FS && vk_st_mirrors(ex->prog)) vk_usnap_mirror(b->addr, bi);   // 3D
+    return 1;
+}
+
 static VkDescriptorBufferInfo ubo_info(VkExec *ex, int st, int slot) {
     ubo_kind = RUK_STABLE;
     if (!__atomic_load_n(&LIM.ubo_max, __ATOMIC_ACQUIRE)) limits_init();
@@ -288,7 +297,7 @@ static VkDescriptorBufferInfo ubo_info(VkExec *ex, int st, int slot) {
         return ubo_kind = RUK_C24, c24_info(ex, st);
     } else if (slot >= 3 && slot - 3 < 18) {
         const p_bind_buf *b = &ex->ubo[st][slot - 3];
-        if (b->size && vk_usnap_find(b->addr, b->size < max ? b->size : max, align, &bi)) {   // as of the submit call
+        if (ubo_snap(ex, st, slot - 3, max, align, &bi)) {
             count_use(VK_MCLS_SCRATCH, VK_MUSE_UBO, bi.range);
             ubo_kind = RUK_UBO;
             return bi;
@@ -346,6 +355,13 @@ static int ssbo_slot(const GfxShaderRes *r, int st, int *ubo) {
     return base >= 0 && off >= base && off < base + 0x100 && (off - base) % 16 == 0 ? (off - base) / 16 : -1;
 }
 
+int vk_exec_ssbo_at(const VkExec *ex, int st, const GfxShaderRes *r, p_bind_buf *out) {
+    int ubo, slot = ssbo_slot(r, st, &ubo);
+    if (slot < 0 || slot >= 16) return 0;
+    *out = ubo ? ex->ubo[st][slot] : ex->ssbo[st][slot];
+    return out->addr != 0;
+}
+
 // 1 when the shader loads the storage buffer's address from a user uniform block (cbuf_slot 3.., NVN uniform slot
 // cbuf_slot - 3, byte offset handle * 4). The Depths terrain reads its vertices through one, about 500 draws a frame;
 // with a zero buffer they collapse and the ground is missing. MacNativeGames resolves these the same way (NVN_RB_SBUFU,
@@ -396,6 +412,9 @@ static VkDescriptorBufferInfo ssbo_info(VkExec *ex, int st, const GfxShaderRes *
         // MKW_USNAP_SSBO: a small buffer the shader only reads, from the submission's snapshot (vk_usnap.c)
         if (!written && !ubo && b == &ex->ssbo[st][slot] && b->size && b->size <= vk_usnap_ssbo_max() &&
             vk_usnap_find_buf(b->addr - lead, b->size + lead, align, &bi))
+            return bi;
+        if (ex->eye && b->size && (ubo || (!written && vk_st_holds(b->addr, b->size))) &&   // 3D
+            vk_usnap_find(b->addr - lead, b->size + lead, align, &bi))
             return bi;
         if (bind_range(ex, b->addr - lead, size, align, max, ubo ? VK_MUSE_UBO : VK_MUSE_SSBO,
                        written, &bi)) {
@@ -1324,10 +1343,8 @@ int ru_bind_set(VkExec *ex, const VkPipeInfo *info, uint32_t s, VkDescSlot *ds, 
         case RUK_C24: ds[j].buffer = c24_info(ex, kst[j]); break;
         case RUK_SUP: ds[j].buffer = support_info(ex); break;
         case RUK_UBO: {
-            const p_bind_buf *b = &ex->ubo[kst[j]][kslot[j]];
             VkDescriptorBufferInfo bi;
-            if (!b->size || !vk_usnap_find(b->addr, b->size < LIM.ubo_max ? b->size : LIM.ubo_max, LIM.ubo_align, &bi))
-                return 0;
+            if (!ubo_snap(ex, kst[j], kslot[j], LIM.ubo_max, LIM.ubo_align, &bi)) return 0;
             ds[j].buffer = bi;
             break;
         }

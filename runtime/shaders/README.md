@@ -12,5 +12,6 @@ with `uv run tools/shaders/embed_spv.py runtime/shaders/<folder>/<name>.comp` (a
 | `ffx/` | AMD's FidelityFX headers that `fsr/` includes (MIT, `ffx/LICENSE.txt`) |
 | [framegen/](framegen/README.md) | Frame generation |
 | [temporal/](temporal/README.md) | The temporal upscalers' (DLSS, FSR 3.1) camera motion vectors and sharpening |
+| [stereo/](stereo/README.md) | Stereoscopic 3D: the depth buffer counted by distance |
 | [hdr/](hdr/README.md) | The F1 menu on an HDR10 display |
 | [diag/](diag/README.md) | Diagnostics and probes |

@@ -45,6 +45,9 @@ typedef struct {
 // The replay state. One instance lives for the run: NVN state is queue state and carries over from one submission to
 // the next, as in MacNativeGames' and LAS Recomp's replays. The "per command buffer" fields are reset by vk_exec_record.
 typedef struct VkExec {
+    int eye;                             // stereoscopic 3D (vk_stereo.h): 0 the game's camera, 1 the left eye, 2 the right
+    int eye_ahead;                       // the right eye before its cameras' passes
+    int st_node, st_open;                // the pass, dispatch or copy the walk is at, and a pass takes more draws (vk_stereo_dep.c)
     // ---- per command buffer
     VkCommandBuffer cb;                  // being recorded
     uint64_t fence;                      // timeline value the submission signals (vk_completion_add)
@@ -274,6 +277,16 @@ typedef struct {
     uint64_t cur;
 } VkExecQueues;
 int vk_exec_queue_swap(VkExecQueues *t, VkExec *ex, uint64_t id);
+// vk_exec_par.c: a place in a submission's ops. vk_exec_settle moves it to the next op that is not BEGIN, END, JUMP or
+// CALL; 0 past the submission's last op.
+typedef struct {
+    int hi, depth;   // handle and OP_CALL depth
+    const op_hdr *h;
+    const op_hdr *ret[VK_EXEC_CALL_DEPTH];
+} VkExecPos;
+int vk_exec_settle(VkExecPos *p, const uint64_t *handles, int n);
+// vk_exec_bind.c: the storage buffer of stage st's binding r as the game bound it; 0 when it has none
+int vk_exec_ssbo_at(const VkExec *ex, int st, const GfxShaderRes *r, p_bind_buf *out);
 // vk_exec_par.c: called by vk_exec_record before it walks; 1 when it recorded and submitted the submission's ops as
 // chunks (ex then holds the state after the last op and a new command buffer for the rest); 2 when it recorded them
 // serially itself (a serial head that the rest of the submission did not follow in chunks); 0: walk as usual. diag: a

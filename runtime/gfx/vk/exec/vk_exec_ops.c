@@ -16,6 +16,7 @@
 #include "vk.h"
 #include "vk_draw_internal.h"
 #include "vk_seg.h"
+#include "vk_stereo.h"
 #include "vk_exec.h"
 #include "vk_reuse.h"
 #include "platform/platform.h"

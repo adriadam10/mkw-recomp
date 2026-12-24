@@ -1,0 +1,24 @@
+#version 450
+// How far away the picture's parts are, for the automatic convergence of stereoscopic 3D (gfx/vk/exec/vk_stereo_depth.c):
+// 128x72 points of the left eye's finished depth buffer, counted by distance in steps of an eighth of a doubling. A point
+// near the middle of the picture, where the player looks, counts up to four times one at the edge.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D depth;
+layout(binding = 1, std430) buffer Bins { uint bin[]; } o;
+layout(push_constant) uniform P {
+    vec4 rect;   // the view's part of the target: x, y, w, h in pixels
+    vec2 proj;   // the projection's third row: ndc z = proj.y / distance - proj.x
+    uint base;   // the view's first counter
+} p;
+const uint BINS = 128;   // vk_stereo_auto.h ST_BINS: from a distance of 1/4 on
+
+void main() {
+    vec2 at = (vec2(gl_GlobalInvocationID.xy) + 0.5) / vec2(128, 72);
+    float d = texelFetch(depth, ivec2(p.rect.xy + at * p.rect.zw), 0).r;
+    vec2 c = (at - 0.5) * 2.0;
+    uint w = 1 + uint(3.99 * exp(-2.0 * dot(c, c)));
+    float s = 2.0 * d - 1.0 + p.proj.x;
+    uint b = BINS - 1;   // nothing drawn there
+    if (d < 1.0 && s * p.proj.y > 0.0) b = uint(clamp((log2(p.proj.y / s) + 2.0) * 8.0, 0.0, float(BINS - 2)));
+    atomicAdd(o.bin[p.base + b], w);
+}
