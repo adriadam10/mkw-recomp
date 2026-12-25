@@ -33,7 +33,8 @@ static uint8_t *const marks = (uint8_t *)(uintptr_t)RT_MARKS_BASE;
 #define MODE_CHECK 4
 static int mode;   // rt_knob's 0 the OS, 1 the marks, 2 ab, 3 ba; MODE_CHECK
 static uint8_t *missed_tab;   // check: a byte per page reported with no mark, until a GPU stamp or the next window
-static uint64_t chk_queries, chk_os_pages, chk_missed, chk_extra, chk_gpu_late, chk_late, chk_pinned;
+static uint8_t *seen_tab;     // check: a byte per page reported or marked once since the game was given it
+static uint64_t chk_queries, chk_os_pages, chk_missed, chk_extra, chk_gpu_late, chk_late, chk_pinned, chk_read;
 static int64_t chk_open;   // pages in missed_tab: no mark and no stamp came for them since (the whole run)
 static PlatMutex chk_lock = PLAT_MUTEX_INIT;
 // check: the query ranges with the most pages missed since the last log, and their lowest missed page (chk_lock)
@@ -73,7 +74,7 @@ void mem_marks_config(void) {
     const char *e = cfg_get("MKW_PAGE_MARKS");
     by_default = !e || !*e;
     mode = e && !strcmp(e, "check") ? MODE_CHECK : rt_knob("PAGE_MARKS", default_mode());
-    if (mode == MODE_CHECK) missed_tab = plat_mem_alloc_lazy(MARKS_SIZE);
+    if (mode == MODE_CHECK) missed_tab = plat_mem_alloc_lazy(MARKS_SIZE), seen_tab = plat_mem_alloc_lazy(MARKS_SIZE);
     static const char *const what[] = {"", "answer the write tracking", "answer in the B blocks", "answer in the A blocks",
                                        "checked against the OS"};
     if (mode) rt_log("mem: page marks %s (MKW_PAGE_MARKS)", what[mode]);
@@ -172,22 +173,48 @@ static void marked_later(const uint64_t *os, uint64_t n_os, const uint64_t *mk, 
     plat_mutex_unlock(&chk_lock);
 }
 
+// check: the game gave these pages back (UnmapPhysicalMemory, a smaller heap). They come back as zeros, and nothing the
+// GPU holds outlives them: the pools and textures over them went first. So their next first read is one again (zeros).
+void mem_marks_dropped(uint64_t addr, uint64_t n) {
+    if (mode != MODE_CHECK || !seen_tab || !n || addr >= RT_ADDRESS_LIMIT) return;
+    uint64_t last = addr + n - 1 < RT_ADDRESS_LIMIT ? addr + n - 1 : RT_ADDRESS_LIMIT - 1;
+    memset(seen_tab + addr / PAGE, 0, last / PAGE - addr / PAGE + 1);
+}
+
+// check: a page of zeros in its first report. Windows counts the first access to a committed page as a write, a read too
+// (GetWriteWatch, a probe on Windows 11: 512 of 512 pages only read), and the page still holds the zeros it was
+// committed with: no byte changed, so no mark is missing. Asked when it is reported, before the game writes it.
+static int zeros(uint64_t page) {
+    if (!plat_mem_readable(page, PAGE)) return 0;
+    const uint64_t *w = (const uint64_t *)(uintptr_t)page;
+    unsigned k = 0;
+    while (k < PAGE / 8 && !w[k]) k++;
+    return k == PAGE / 8;
+}
+
 static void check(uint64_t addr, uint64_t size, const uint64_t *os, uint64_t n_os, const uint64_t *mk, uint64_t n_mk) {
-    uint64_t missed = 0, opened = 0, matched = 0, first = ~0ull, j = 0, until = plat_now_ns() + LATE_NS;
+    uint64_t missed = 0, opened = 0, matched = 0, rd = 0, first = ~0ull, j = 0, until = plat_now_ns() + LATE_NS;
     marked_later(os, n_os, mk, n_mk);
     for (uint64_t k = 0; k < n_os; k++) {
         while (j < n_mk && mk[j] < os[k]) j++;
+        int seen = seen_tab ? __atomic_exchange_n(seen_tab + os[k] / PAGE, 1, __ATOMIC_RELAXED) : 1;
         if (j < n_mk && mk[j] == os[k]) matched++;
         if ((j < n_mk && mk[j] == os[k]) || !unmarked(os[k], until)) continue;
+        if (!seen && zeros(os[k])) { rd++; continue; }
         first = os[k] < first ? os[k] : first;
-        if (chk_missed + missed < 32)
-            rt_log("mem: page marks: %#llx written with no mark (query %#llx+%#llx)", (unsigned long long)os[k],
-                   (unsigned long long)addr, (unsigned long long)size);
+        if (chk_missed + missed < 32) {   // with its bytes now: later the game may have written it, with a mark
+            uint64_t w[2] = {0};
+            if (plat_mem_readable(os[k], PAGE)) memcpy(w, (const void *)(uintptr_t)os[k], sizeof w);
+            rt_log("mem: page marks: %#llx written with no mark (query %#llx+%#llx): %016llx %016llx%s",
+                   (unsigned long long)os[k], (unsigned long long)addr, (unsigned long long)size, (unsigned long long)w[0],
+                   (unsigned long long)w[1], !zeros(os[k]) ? "" : seen ? ", all zeros, seen before" : ", all zeros");
+        }
         if (missed_tab && !__atomic_exchange_n(missed_tab + os[k] / PAGE, 1, __ATOMIC_RELAXED)) opened++;
         missed++;
     }
+    for (uint64_t k = 0; seen_tab && k < n_mk; k++) seen_tab[mk[k] / PAGE] = 1;
     plat_mutex_lock(&chk_lock);
-    chk_queries++, chk_os_pages += n_os, chk_missed += missed, chk_extra += n_mk - matched;
+    chk_queries++, chk_os_pages += n_os, chk_missed += missed, chk_extra += n_mk - matched, chk_read += rd;
     chk_open += (int64_t)opened;
     if (missed) {
         int i = 0, low = 0;
@@ -236,10 +263,10 @@ void mem_marks_log(void) {
     plat_mutex_lock(&chk_lock);
     rt_log("mem: page marks check: %llu queries, %llu pages the OS reported, %llu of them with no mark (%llu of those "
            "then stamped as the GPU's writes at their fence, %llu marked later by the copy that wrote them), %llu marked the "
-           "OS did not report, %llu imported by the driver; %lld pages of the run still with no mark",
+           "OS did not report, %llu imported by the driver, %llu only read so far; %lld pages of the run still with no mark",
            (unsigned long long)chk_queries, (unsigned long long)chk_os_pages, (unsigned long long)chk_missed,
            (unsigned long long)chk_gpu_late, (unsigned long long)chk_late, (unsigned long long)chk_extra,
-           (unsigned long long)chk_pinned, (long long)chk_open);
+           (unsigned long long)chk_pinned, (unsigned long long)chk_read, (long long)chk_open);
     for (int i = 0; i < ntop; i++) {
         uint64_t still = 0, low = 0;
         for (uint64_t p = top[i].addr / PAGE; missed_tab && p < (top[i].addr + top[i].size) / PAGE; p++)
@@ -256,6 +283,6 @@ void mem_marks_log(void) {
                (unsigned long long)w[k], (unsigned long long)w[k + 1], (unsigned long long)w[k + 2],
                (unsigned long long)w[k + 3], k == PAGE / 8 - 4 ? " (a page of zeros)" : "");
     }
-    chk_queries = chk_os_pages = chk_missed = chk_extra = chk_gpu_late = chk_late = chk_pinned = 0, ntop = 0;
+    chk_queries = chk_os_pages = chk_missed = chk_extra = chk_gpu_late = chk_late = chk_pinned = chk_read = 0, ntop = 0;
     plat_mutex_unlock(&chk_lock);
 }

@@ -10,7 +10,8 @@ to reach the race, one retouch at a time. Here, in seconds:
 - mem_mark and marks_written cut out of runtime/core/memory/memory_marks.c (tests/_lib/srccut.py): ranges across
   pages, the address limit, pages in order, max, a reset that clears only what it reported, the eight-page skip.
 - every kernel write into the guest's memory (mem_io_begin .. mem_io_end) marks its pages.
-- MKW_PAGE_MARKS=check: a writer without a mark is counted, a store racing with the query is not.
+- MKW_PAGE_MARKS=check: a writer without a mark is counted; a store racing with the query is not, nor a page Windows
+  reports for its first read.
 - the marks answer by default on Linux x86-64 only, and not once a native plugin is loaded; a value set by hand stays.
 - a write not reported yet (memory_spill.c) is asked of the marks when they answer alone, else of the OS, whose bits then
   still matter: with the marks nothing resets the OS's, and every spill was refused.
@@ -290,9 +291,12 @@ CHECK = r"""
 #define plat_mutex_lock(m) ((void)0)
 #define plat_mutex_unlock(m) ((void)0)
 static uint8_t marks[64], written[64], touched[64];
-static uint8_t missed_pages[64], *missed_tab = missed_pages;
+static uint8_t missed_pages[64], *missed_tab = missed_pages, seen_pages[64], *seen_tab = seen_pages;
 static int mode = MODE_CHECK, ntop;
-static uint64_t chk_queries, chk_os_pages, chk_missed, chk_extra, chk_late, chk_pinned, now, late_page;
+static uint64_t chk_queries, chk_os_pages, chk_missed, chk_extra, chk_late, chk_pinned, chk_read, now, late_page;
+static uint64_t zero_page;
+static int zeros(uint64_t page) { return page == zero_page * PAGE; }
+#define plat_mem_readable(p, n) 0
 static int64_t chk_open;
 static struct { uint64_t addr, size, missed, first; } top[TOP_N];
 static void (*before_os)(void), (*after_os)(void);
@@ -351,6 +355,17 @@ int main(void) {
     EXPECT(query() == 2 && chk_open == open + 2);
     mem_marks_pinned(had, 50 * PAGE, 2 * PAGE);
     EXPECT(query() == 0 && chk_open == open);
+    open = chk_open, zero_page = 60;           /* Windows reports a page only read, still zeros */
+    store(60);
+    EXPECT(query() == 0 && chk_read == 1 && chk_open == open);
+    store(60);                                 /* zeros again later: someone cleared it with no mark */
+    EXPECT(query() == 1 && chk_read == 1 && chk_open == open + 1);
+    zero_page = 61, store(61), mem_mark(61 * PAGE, 1);   /* written with a mark, then cleared without one */
+    EXPECT(query() == 0);
+    store(61);
+    EXPECT(query() == 1 && chk_read == 1);
+    mem_marks_dropped(61 * PAGE, PAGE), store(61);   /* given back and mapped again: its first read is one more */
+    EXPECT(query() == 0 && chk_read == 2);
     mode = 1;                                  /* the marks answer: nothing to do */
     EXPECT(!mem_marks_pin(39 * PAGE, 4 * PAGE));
     printf(bad ? "bad\n" : "ok\n");
@@ -361,7 +376,7 @@ int main(void) {
 
 def test_check_mode_counts_only_writers_without_a_mark(tmp_path: Path) -> None:
     signatures = ("void mem_mark(", "static uint64_t marks_written(", "static int unmarked(", "static void marked_later(",
-                  "static void check(", "uint64_t *mem_marks_pin(", "void mem_marks_pinned(",
+                  "void mem_marks_dropped(", "static void check(", "uint64_t *mem_marks_pin(", "void mem_marks_pinned(",
                   "uint64_t mem_marks_written(")  # fmt: skip
     cut = "#define LATE_NS 1000000ull\n" + "".join(srccut.function(SOURCE, f) for f in signatures)
     exe = srccut.build(tmp_path, CHECK, {"check.inc": cut}, "check", ("-std=gnu11", "-Wall"))
@@ -379,7 +394,7 @@ CONFIG = r"""
 #define plat_mem_alloc_lazy(n) NULL
 static const char *value;
 static int mode;
-static uint8_t *missed_tab;
+static uint8_t *missed_tab, *seen_tab;
 static const char *cfg_get(const char *k) { return strcmp(k, "MKW_PAGE_MARKS") ? NULL : value; }
 #include "knob.inc"
 #include "config.inc"

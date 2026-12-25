@@ -13,6 +13,7 @@ int watched(uint64_t addr, uint64_t size);
 // Page marks (memory_marks.c, MKW_PAGE_MARKS)
 int mem_marks_init(void);     // the table at RT_MARKS_BASE; 0 when its addresses are taken
 void mem_marks_config(void);  // reads MKW_PAGE_MARKS (after cfg_init)
+void mem_marks_dropped(uint64_t addr, uint64_t n);   // check mode: pages the game gave back
 uint64_t mem_marks_written(uint64_t addr, uint64_t size, uint64_t *pages, uint64_t max, int reset);   // plat_mem_written's
 int mem_trap_init(void);                  // the trap map; 0 when traps are unavailable (Windows)
 int mem_watch_init(void);                 // the map for early-read watches (trapped 2) only: also on Windows
