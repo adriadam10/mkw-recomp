@@ -411,8 +411,14 @@ static SlotBlock *new_block(VkCtx *c, uint32_t type_bits, VkDeviceSize slot_size
 // They cost no memory of their own: blocks are never given back, and a slot that is needed takes the oldest parked
 // one's place before a new block is made (parked_take). Only while fewer than PARK_MIN are parked is a new block made
 // first, so that a page between two mappings is not the one taken: at most 443 other pages went in such a gap. Parked
-// slots are not live (n_slots): they take nothing from MKW_SPARSE_MIB. MKW_SPARSE_KEEP=0 (a measurement): all freed.
+// slots are not live (n_slots): they take nothing from MKW_SPARSE_MIB until a texture maps them again.
+// A large texture gets them back past the cap too, up to PARK_OVER more live slots: the 68-layer arrays fill the cap
+// first (1280 MiB on a 6 GB card), and held to it the terrain maps lost over 360 of the pages a race loads (Moo Moo
+// Meadows, 25/12/2026), the bare ground of #986 again. Without a limit each page filled through a small texture would
+// add a live slot for good. At most 1078 slots past the cap in about 100 logged runs.
+// MKW_SPARSE_KEEP=0 (a measurement): all freed.
 #define PARK_MIN 512   // 32 MiB
+#define PARK_OVER 2048 // 128 MiB
 static Slot *park_head, *park_tail;
 static int64_t n_parked;
 
@@ -478,12 +484,26 @@ static Lane *lane_get(const SparseImg *s, uint32_t layer, uint32_t l, uint32_t t
     return L;
 }
 
+static Slot *over_cap(void) {
+    if (++n_over <= 4 || !(n_over & (n_over - 1)))
+        rt_log("vk: sparse: tile slots over MKW_SPARSE_MIB (%lld MiB in blocks; %lld tiles left non-resident)",
+               (long long)(budget() >> 20), (long long)n_over);
+    return NULL;
+}
+
 // The slot of a physical page's block for an image, made (zeroed) on first use. NULL when it does not fit. L: the
 // lane the block is in and want the blocks left in its row, for a span of consecutive slots (NULL: first free).
 static Slot *slot_get(VkCtx *c, const SparseImg *s, uint64_t pa, uint32_t sub, Lane *L, uint32_t want) {
     SlotKey k = {pa, sub, (int32_t)s->fmt};
     Slot *sl = nvn_hm_get(&slots, &k);
+    // Small images are outside the cap: it is there for the 8192x8192x68 arrays, which fill it before the 512x512 ones
+    // the game makes later (foliage maps, r8sn) get a slot, and those read as zero drew the bushes black (01/11/2026).
+    // The live slots count too: a block opened past the cap for a small image is not for the arrays to fill (m3).
+    int big = s->size > SMALL_SPARSE;
+    uint64_t need = (uint64_t)(n_slots + 1) * s->slot_size;
+    int over = big && need > budget();
     if (sl) {
+        if (sl->parked && over && need - budget() > PARK_OVER * s->slot_size) return over_cap();
         if (sl->parked) unpark(sl);   // the page is mapped again: its texels with it
         return sl;
     }
@@ -499,19 +519,9 @@ static Slot *slot_get(VkCtx *c, const SparseImg *s, uint64_t pa, uint32_t sub, L
         b = blocks;
         while (b && (b->used == BLOCK_SLOTS || b->type_bits != s->type_bits)) b = b->next;
     }
-    // Small images are outside the cap: it is there for the 8192x8192x68 arrays, which fill it before the 512x512 ones
-    // the game makes later (foliage maps, r8sn) get a slot, and those read as zero drew the bushes black (01/11/2026).
-    // The live slots count too: a block opened past the cap for a small image is not for the arrays to fill (m3).
-    int big = s->size > SMALL_SPARSE;
-    int over = big && (uint64_t)(n_slots + 1) * s->slot_size > budget();
     int full = big && (uint64_t)(n_blocks + 1) * BLOCK_SLOTS * s->slot_size > budget();   // no new block for it
     if (!b && !over && (full || n_parked >= PARK_MIN)) b = parked_take(s->type_bits);
-    if (over || (!b && full)) {
-        if (++n_over <= 4 || !(n_over & (n_over - 1)))
-            rt_log("vk: sparse: tile slots over MKW_SPARSE_MIB (%lld MiB in blocks; %lld tiles left non-resident)",
-                   (long long)(budget() >> 20), (long long)n_over);
-        return NULL;
-    }
+    if (over || (!b && full)) return over_cap();
     if (!b && !(b = new_block(c, s->type_bits, s->slot_size)) && !(b = parked_take(s->type_bits))) {
         if (++n_failed <= 8 || !(n_failed & (n_failed - 1)))
             rt_log("vk: sparse: no memory for a tile slot (%lld failed, %lld slots live; blocks made in free space: "
