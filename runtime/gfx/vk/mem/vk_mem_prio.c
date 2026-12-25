@@ -5,6 +5,7 @@
 // whose contents are of one kind:
 // - the render target reserve's blocks, and a target too large for them in memory of its own: 0.9;
 // - the texture pool's blocks: 0.5 while one of its textures was used lately or it holds a mirror, 0.2 when neither;
+// - the blocks that go back when the budget falls (vk_tex_yield.c): 0.3 used, 0.2 not;
 // - VMA's shared blocks (mirrors, sparse tile slots, textures outside the pool, buffers, mixed together) stay at the
 //   Vulkan default 0.5: lowering one for its cold textures would push the hot mirrors and tiles beside them out too
 //   (vc-1080-3, 02/12/2026: the 4 terrain arrays held 1 678 MiB of tile slots in those blocks).
@@ -61,6 +62,7 @@ int vk_mem_prio_mode(void) {
 float vk_mem_prio_block(int place, int hot, int on) {
     if (place == TEX_PLACE_RT) return on ? 0.9f : 0.5f;
     if (place == TEX_PLACE_POOL && !hot) return on ? 0.2f : 0.5f;
+    if (place == TEX_PLACE_YIELD) return !on ? 0.5f : hot ? 0.3f : 0.2f;   // the first to leave on a full card
     return 0.5f;
 }
 

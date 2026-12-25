@@ -506,6 +506,10 @@ static void tex_pool_main(void *arg) {
         VmaPoolCreateInfo pi = {.memoryTypeIndex = type, .blockSize = TEX_POOL_BLOCK,
                                 .priority = 0.5f};   // vk_mem_prio.c: 0.2 once none of a block's textures is used
         uint64_t room = rt_room();   // set by rt_reserve_start above on a discrete GPU, 0 elsewhere
+        if (blocks > 4 && c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) {
+            blocks -= (int)(tex_yield_start(c, type) / TEX_POOL_BLOCK);   // out of this pool's share
+            vmaGetHeapBudgets(c->vma, vb);
+        }
         for (made = (int)vk_tex_pool_fit_blocks((uint32_t)blocks, hb->budget >> 20, (hb->usage >> 20) + room); made > 0;
              made--) {
             pi.minBlockCount = (size_t)made;
@@ -568,6 +572,7 @@ void vk_tex_pool_stop(void) {
     }
     VmaPool pool = __atomic_exchange_n(&tex_pool, NULL, __ATOMIC_ACQ_REL);
     if (pool) vmaDestroyPool(vk_ctx()->vma, pool);
+    tex_yield_stop(vk_ctx());
     rt_reserve_stop();
 }
 
@@ -621,6 +626,8 @@ static uint64_t rt_room(void) {
 
 static _Thread_local int tl_rt;             // create_tex_: the image being made is a GPU-only pool's render target
 static _Thread_local int tl_place;          // vma_image: TEX_PLACE_* of the image it just made
+static _Thread_local int tl_remake;         // create_tex_: the image can be made again from the game's memory
+static _Thread_local int tl_yblock;         // vma_image: with TEX_PLACE_YIELD, which block
 
 static VkDeviceSize image_bytes(VkCtx *c, const VkImageCreateInfo *ci);   // below vma_image
 
@@ -711,6 +718,19 @@ static void rt_reserve_stop(void) {
     plat_mutex_unlock(&rt_lock);
 }
 
+// A texture when a new block would pass the live budget (vk_tex_yield.c): the free space of VMA's blocks, then system
+// memory. A new block would make Windows move out one of its own choosing, a render target's among them.
+static VkResult image_past_budget(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *ai, VkImage *img,
+                                  VmaAllocation *alloc) {
+    VmaAllocationCreateInfo p = *ai;
+    p.flags |= VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT;
+    if (vmaCreateImage(c->vma, ci, &p, img, alloc, NULL) == VK_SUCCESS) return VK_SUCCESS;
+    p.flags = ai->flags, p.memoryTypeBits = 0;
+    for (uint32_t t = 0; t < c->mem_props.memoryTypeCount; t++)
+        if (!(c->mem_props.memoryTypes[t].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) p.memoryTypeBits |= 1u << t;
+    return vmaCreateImage(c->vma, ci, &p, img, alloc, NULL);
+}
+
 VkResult vma_image(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *ai, VkImage *img,
                    VmaAllocation *alloc) {
     VmaPool pool = __atomic_load_n(&tex_pool, __ATOMIC_ACQUIRE);
@@ -730,14 +750,29 @@ VkResult vma_image(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCre
             if (vmaCreateImage(c->vma, ci, &pd, img, alloc, NULL) == VK_SUCCESS) return VK_SUCCESS;
         }
     }
-    tl_place = TEX_PLACE_POOL;
-    if (pool && !ai->pool && vmaFindMemoryTypeIndexForImageInfo(c->vma, ci, ai, &type) == VK_SUCCESS &&
-        type == __atomic_load_n(&tex_pool_type, __ATOMIC_RELAXED)) {
-        VmaAllocationCreateInfo pa = *ai;
-        pa.pool = pool;
-        if (vmaCreateImage(c->vma, ci, &pa, img, alloc, NULL) == VK_SUCCESS) return VK_SUCCESS;
+    int follow = !tl_rt && !ai->pool && tex_yield_on(), room = 1;
+    if (follow && tl_remake && format_compressed(ci->format) && !(ci->flags & VK_IMAGE_CREATE_SPARSE_BINDING_BIT)) {
+        int at = tex_yield_image(c, ci, img, alloc);
+        if (at) {
+            tl_place = TEX_PLACE_YIELD, tl_yblock = at - 1;
+            return VK_SUCCESS;
+        }
     }
+    tl_place = TEX_PLACE_POOL;
+    int pooled = pool && !ai->pool && vmaFindMemoryTypeIndexForImageInfo(c->vma, ci, ai, &type) == VK_SUCCESS &&
+                 type == __atomic_load_n(&tex_pool_type, __ATOMIC_RELAXED);
+    VmaAllocationCreateInfo pa = *ai;
+    if (pooled) pa.pool = pool;
+    if (follow) {   // the room in the blocks there are, then a new block if the budget holds it
+        pa.flags |= VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT;
+        if (!pooled) tl_place = TEX_PLACE_DEFAULT;
+        if (vmaCreateImage(c->vma, ci, &pa, img, alloc, NULL) == VK_SUCCESS) return VK_SUCCESS;
+        pa.flags = ai->flags;
+        room = tex_yield_room(TEX_POOL_BLOCK);
+    }
+    if (pooled && room && vmaCreateImage(c->vma, ci, &pa, img, alloc, NULL) == VK_SUCCESS) return VK_SUCCESS;
     tl_place = TEX_PLACE_DEFAULT;
+    if (!room && image_past_budget(c, ci, ai, img, alloc) == VK_SUCCESS) return VK_SUCCESS;
     return vmaCreateImage(c->vma, ci, ai, img, alloc, NULL);
 }
 
@@ -1018,6 +1053,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
         VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
         tl_rt = nvn_gpu_only(k->addr) &&
                 (ci.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT));
+        tl_remake = tex_mirrored(t) && !(d->flags & NVN_TEXTURE_FLAGS_SPARSE);
         VkResult r = vma_image(c, &ci, &ai, &img, &e->alloc);
         // An image larger than every heap fails whatever is freed: no releases, evictions or GPU waits for it, only the
         // failure below (#1244: with sparse images off, an RX 580's 22.9 GB terrain array trimmed every texture and
@@ -1029,7 +1065,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
         uint64_t room = oom ? 2 * image_bytes(c, &ci) + (16ull << 20) : 0;
         if (oom && !tex_pf_thread) r = evict_released(c, &ci, &ai, &img, &e->alloc, room, 0);
         if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && tex_pf_thread) {   // the replay thread makes it at its first use
-            tl_rt = 0;
+            tl_rt = tl_remake = 0;
             free(e);
             return NULL;
         }
@@ -1054,7 +1090,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
                        d->format, w, h, depth, d->target, levels, layers);
                 if (nseen <= 4) vram_log_now();
             }
-            tl_rt = 0;
+            tl_rt = tl_remake = 0;
             plat_inc32(&n_failed);
             if (nvn_gpu_only(e->pub.addr) &&
                 (ci.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)))
@@ -1064,6 +1100,8 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
         }
     }
     tl_rt = 0;
+    tl_remake = 0;
+    e->yblock = (uint8_t)tl_yblock;
     e->place = e->alloc ? (uint8_t)tl_place : TEX_PLACE_DEFAULT;   // the last vma_image of this thread made e->alloc
     tt_end(TT_IMAGE, ti);
     if (e->alloc) {

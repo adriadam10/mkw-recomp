@@ -202,6 +202,7 @@ void tex_pressure(void) {
     VkCtx *c = vk_ctx();
     if (!c || !c->vma) return;
     tex_race_purge(c);
+    tex_yield_pass(c);
     uint32_t line = idle_line(c, &mode);
     if (!RT_KNOB_ON(mode) || submit_epoch % PRESSURE_EVERY || (int32_t)(submit_epoch - next_at) < 0) return;
     Heaps s = device_local(c);

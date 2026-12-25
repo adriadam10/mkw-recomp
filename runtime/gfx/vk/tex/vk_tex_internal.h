@@ -24,6 +24,7 @@ typedef struct Tex {
     TexVkFormat f;
     VmaAllocation alloc;          // own memory; NULL when bound into pool memory
     uint8_t place;                // TEX_PLACE_*: whose blocks alloc is in (vma_image), for the memory priorities
+    uint8_t yblock;               // TEX_PLACE_YIELD: which of vk_tex_yield.c's blocks
     VmaAllocation bound_to;       // the pool memory it is bound into
     uint32_t wgen;                // page generation of the last upload check
     uint64_t texpre_ticket;       // vk_texpre.c: the queued cache read that filled it (0 none), checked by make_fresh
@@ -210,6 +211,14 @@ void sweep_released(void);
 
 // vk_tex_pressure.c: idle recreatable textures out when VMA's blocks near the live VRAM budget (MKW_TEX_PRESSURE)
 void tex_pressure(void);   // each submit, the texture lock held
+
+// vk_tex_yield.c: texture blocks that go back to the driver when the VRAM budget falls (MKW_VRAM_FOLLOW)
+uint64_t tex_yield_start(VkCtx *c, uint32_t type);
+void tex_yield_stop(VkCtx *c);
+int tex_yield_on(void);
+int tex_yield_image(VkCtx *c, const VkImageCreateInfo *ci, VkImage *img, VmaAllocation *alloc);   // its block + 1, or 0
+int tex_yield_room(uint64_t bytes);   // a new block of that size stays inside the live budget
+void tex_yield_pass(VkCtx *c);        // each submit, the texture lock held
 
 // vk_tex_upload.c: uploads and the freshness checks
 void make_fresh(Tex *e);

@@ -791,6 +791,7 @@ static const CfgRow rows[] = {
     K("VK_SUBGROUP"),
     K("VK_SUBGROUP_PIN_STAGES"),
     K("VK_TEX_POOL_MIN"),
+    K("VRAM_FOLLOW"),
     K("VRAM_HEADROOM"),
     K("VRAM_LOG"),
     K("VRAM_MARGIN"),
