@@ -1,4 +1,5 @@
 // Windows implementation of platform.h, process, desktop and dynamic libraries (the parts: win32_int.h).
+#define _WIN32_WINNT 0x0A00   // Windows 10, as win32.c: PrefetchVirtualMemory
 #include <io.h>
 #include <stdio.h>
 #include <windows.h>
@@ -22,6 +23,8 @@
 #include "renhdrum_host.h"
 #include "wheel.h"
 #include "win32_int.h"
+
+void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));   // core/base/host.h
 
 // ---- process
 
@@ -690,6 +693,26 @@ void *plat_lib_open(const char *name) {
 }
 
 void *plat_lib_sym(void *lib, const char *name) { return lib ? (void *)GetProcAddress((HMODULE)lib, name) : NULL; }
+
+// The pages of a mapped image are not the file cache's: reading the file would not bring them in, PrefetchVirtualMemory
+// does. In pieces, so the disk serves the rest of the start in between.
+#define READ_AHEAD_PIECE (8u << 20)
+static void read_ahead_main(void *arg) {
+    MEMORY_BASIC_INFORMATION m;
+    if (!VirtualQuery(arg, &m, sizeof m) || m.Type != MEM_IMAGE) return;
+    const uint8_t *base = m.AllocationBase;
+    const IMAGE_NT_HEADERS *nt = (const void *)(base + ((const IMAGE_DOS_HEADER *)base)->e_lfanew);
+    size_t size = nt->OptionalHeader.SizeOfImage;
+    uint64_t t0 = GetTickCount64();
+    int failed = 0;
+    for (size_t at = 0; at < size; at += READ_AHEAD_PIECE) {
+        WIN32_MEMORY_RANGE_ENTRY r = {(void *)(base + at), size - at < READ_AHEAD_PIECE ? size - at : READ_AHEAD_PIECE};
+        failed += !PrefetchVirtualMemory(GetCurrentProcess(), 1, &r, 0);
+    }
+    rt_log("platform: %llu MiB of code read ahead in %llu ms%s", (unsigned long long)(size >> 20),
+           (unsigned long long)(GetTickCount64() - t0), failed ? " (refused in part)" : "");
+}
+void plat_lib_read_ahead(const void *code) { plat_thread_spawn(read_ahead_main, (void *)(uintptr_t)code, "read ahead", 0); }
 
 // No documented call holds the system's power mode for a process and drops it when the process ends; changing the
 // mode by hand would outlive a crash. The process opts out of power throttling (EcoQoS) instead (win32.c).

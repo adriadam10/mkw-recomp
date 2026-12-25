@@ -36,7 +36,13 @@ static const RtGame *load_library(const char **why) {
     if (!*why && !imports) *why = "built for another version of the runtime";   // a library that imports mkw.exe
     if (imports) *imports() = (RtImports)RT_IMPORTS_INIT;
 #endif
-    return *why ? NULL : g;
+    if (*why) return NULL;
+    // Read ahead, or each page of the 270 MB library comes from the disk the first time it is run, behind what a load
+    // reads: with nothing cached, game threads stood still for 100-500 ms at a time, five times a run. GTX 1050 Ti PC,
+    // SATA SSD, alternated: worst frame of the race load 702, 819 and 362 ms without it, 205 and 231 with it (25/12/2026).
+    plat_lib_read_ahead((const void *)(uintptr_t)entry);
+    plat_lib_read_ahead((const void *)(uintptr_t)load_library);
+    return g;
 }
 
 static const RtGame *found;

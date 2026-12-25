@@ -78,6 +78,7 @@ int plat_file_write_atomic(const char *path, const void *data, size_t size) {
 const RtGame *rt_game_builtin(void) { return NULL; }
 void *plat_lib_open(const char *path) { (void)path; return NULL; }
 void *plat_lib_sym(void *lib, const char *name) { (void)lib; (void)name; return NULL; }
+void plat_lib_read_ahead(const void *code) { (void)code; }
 #ifdef _WIN32   // what gamelib.c hands mkwgame.dll (cpu.h RtImports); never called here
 void rt_dispatch(Cpu *c) { (void)c; }
 void rt_sj_owner(Cpu *c, GuestFn body, uint64_t lo, uint64_t hi) { (void)c, (void)body, (void)lo, (void)hi; }

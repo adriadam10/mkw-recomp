@@ -558,6 +558,9 @@ int plat_url_scheme(const char *scheme, const char *label, const char *exe, cons
 // in the system directories only. NULL when missing.
 void *plat_lib_open(const char *name);
 void *plat_lib_sym(void *lib, const char *name);
+// Reads the file of the library (or executable) that holds code into memory, on a thread of its own: its pages come
+// from the disk now, in order, and not one by one the first time each is run. They stay reclaimable (file cache).
+void plat_lib_read_ahead(const void *code);
 
 // ---- power profile: the system's power profile ("performance", "power-saver") held while the process runs, released
 // when it ends (Linux: power-profiles-daemon's HoldProfile, linux_power.c). 1 when held; why gets the daemon and its

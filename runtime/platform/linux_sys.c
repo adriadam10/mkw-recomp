@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <link.h>
 #include <malloc.h>
 #include <linux/fs.h>
 #include <linux/futex.h>
@@ -460,6 +461,26 @@ int plat_open_url(const char *url) {
 
 void *plat_lib_open(const char *name) { return dlopen(name, RTLD_NOW | RTLD_LOCAL); }
 void *plat_lib_sym(void *lib, const char *name) { return lib ? dlsym(lib, name) : NULL; }
+
+// madvise only queues the reads, so the thread is over at once.
+static int read_ahead_object(struct dl_phdr_info *o, size_t size, void *arg) {
+    (void)size;
+    uintptr_t code = (uintptr_t)arg, page = (uintptr_t)sysconf(_SC_PAGESIZE);
+    int ours = 0;
+    for (int i = 0; i < o->dlpi_phnum; i++) {
+        const ElfW(Phdr) *p = &o->dlpi_phdr[i];
+        ours |= p->p_type == PT_LOAD && code - (o->dlpi_addr + p->p_vaddr) < p->p_memsz;
+    }
+    for (int i = 0; ours && i < o->dlpi_phnum; i++) {
+        const ElfW(Phdr) *p = &o->dlpi_phdr[i];
+        if (p->p_type != PT_LOAD || !p->p_filesz) continue;
+        uintptr_t a = (o->dlpi_addr + p->p_vaddr) & ~(page - 1), b = o->dlpi_addr + p->p_vaddr + p->p_filesz;
+        madvise((void *)a, b - a, MADV_WILLNEED);
+    }
+    return ours;
+}
+static void read_ahead_main(void *arg) { dl_iterate_phdr(read_ahead_object, arg); }
+void plat_lib_read_ahead(const void *code) { plat_thread_spawn(read_ahead_main, (void *)(uintptr_t)code, "read ahead", 0); }
 
 // ---- machine load: /proc/stat and /proc/self/stat for the CPU, hwmon for the temperature, the amdgpu sysfs files of
 // the render device for the GPU.
