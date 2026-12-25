@@ -301,7 +301,7 @@ static void shadow_set(const RtGame *g) {
 // follows the output (host_aspect/output_size); the 2D layouts fit without stretching (host_ui_proj).
 static float aspect_out;     // the output's width / height; 0: 16:9, the set off
 static float aspect_scale;   // aspect_out / (16 / 9)
-static int ui_projection_early;   // regenerated 1.8.0 DrawInfo writers (set uiproj)
+static int ui_projection_early;   // regenerated DrawInfo writers (set uiproj)
 
 static float aspect_of(void) {
     const char *a = cfg_value("MKW_ASPECT");
@@ -617,7 +617,7 @@ static int ui_tall_backdrop(const Cpu *c) {
 // backdrop under itself. The outer mask, while it rests at the list's outer edge (-908.6 character, -928.1 kart; the
 // list's State animation carries it to -450), first reaches out to the screen edge, so the glass and the footer run
 // to x = 0 as the screen edge closes them at 16:9. Its inner side, at the list, does not move.
-// That holds for the legacy tables only. Where the DrawInfo writers are hooked (set uiproj, 1.8.0 and 1.9.0) a mask
+// That holds for a table without the uiproj set only. Where the DrawInfo writers are hooked (set uiproj) a mask
 // shows a texture of its own: a copy of the picture, which the game cuts at the mask's canvas place over the whole
 // view (1.8.0 at 21:9, two players: 40 units are 35 of the half's 840 pixels; the fitted 2D draws them 27 wide). It
 // cuts the list's scissor, S_Scissor_00, the same way. The fitted projection drew the mask nearer the middle than
@@ -688,7 +688,7 @@ static void ui_mask_place(int side, float *g, float w, float scale) {
 // panes of 1.8.0's layouts with those names and parents), are placed at (x + dx) / s with their x row divided by s,
 // which is where and as wide as the fitted projection shows them moved by dx = 960 (s - 1) to their side: the same
 // corner, the 16:9 shape. On a taller output the same on y. Their children follow through the matrix.
-// Where the DrawInfo writers are hooked (fitted: set uiproj, 1.8.0 and 1.9.0) the prompts get the fitted projection
+// Where the DrawInfo writers are hooked (fitted: set uiproj) the prompts get the fitted projection
 // like the rest, so they are only moved: divided by s as well they were narrowed twice, 0.76 of their width at 21:9
 // and short of the corner (the main menu's "Free Roam", the pause's "Photo Mode"; #718).
 static int ui_prompt(uint64_t pane, int *ax) {

@@ -67,6 +67,7 @@ static const RtVersion versions[] = {
         .random_ctor_lr = 0x922088,
         .random_ctor2_lr = 0x15585a8,
         .ui_text_lr = 0x169aeb4,
+        .ui_renderer_vtable = 0x32d6300,   // 1.8.0's 36b1340: its destructor's twin (slot 2), the same member offsets
         .fx_group_lr = 0x14e328,    // main+0x14df10's bl to main+0xd58f8, which copies the view in main+0xd60a0
         .fx_group_frame = 2,        // main+0x14df10's w3 in x27, saved by main+0xd58f8's prologue at [x29 + 0x18]
         .fx_group_word = 3,

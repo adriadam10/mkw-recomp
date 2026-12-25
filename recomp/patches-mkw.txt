@@ -164,6 +164,20 @@ site aspect main b10f0 94577383 94cd7f40       # bl main+0x168defc -> bl host_pa
 site aspect main 1681be4 940030c6 94763c83     # same
 site aspect main 168eba0 97fffcd7 94760894     # same
 
+# DrawInfo's projection copy main+0x657b4 (1.8.0's 2f47f0, byte-identical): all nine BL callers, as in 1.8.0, to
+# host_ui_set (patch page + 0xd00), which fits the 2D to each player's own viewport (#197); the UI renderer's vtable is
+# version.c's ui_renderer_vtable.
+set uiproj MKW_UI_PROJ_PATCH 0
+site uiproj main 343f3c 97f4861e 94c33371    # 1.8.0's 9c3e0
+site uiproj main 6528c 9400014a 94ceae9d    # 1.8.0's 2f446c
+site uiproj main e348e8 97c8c3b3 94977106    # 1.8.0's 2f4dc8
+site uiproj main 76c320 97e3e525 94b29278    # 1.8.0's 2f5014
+site uiproj main 76be20 97e3e665 94b293b8    # 1.8.0's 2f8510
+site uiproj main 1681cd0 97a78eb9 94763c0c    # 1.8.0's 17ec9cc
+site uiproj main 1681d48 97a78e9b 94763bee    # 1.8.0's 17eca48
+site uiproj main 233981c 9774afe6 94435d39    # 1.8.0's 267ab88
+site uiproj main 23423c4 97748cfc 94433a4f    # 1.8.0's 2683eb8
+
 # LAN play (MKW_LAN=1): the title menu's fourth entry is Wireless Play (ldn, the console's radio, which a PC does not
 # have) or LAN Play, after L+R and a left stick click on it. The page keeps that choice in a byte at +0x77c: its setup
 # (main+0xbf1cf8) clears it, picks the entry's label from it (main+0xbf21a0: message 2104 or 2106 "LAN Play"), and the

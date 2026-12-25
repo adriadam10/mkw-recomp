@@ -16,12 +16,12 @@ sys.path.insert(0, str(ROOT / "recomp"))
 import patches  # noqa: E402
 
 
-# The patches file of each version with the set, its patch page and its DrawInfo projection copy (#561: 1.9.0 had none).
-VERSIONS = [("180", 0x37F0000, 0x2F47F0), ("190", 0x3820000, 0x324BB0)]
+# The patches file of each version with the set, its patch page and its DrawInfo projection copy (#561, #197).
+VERSIONS = [("", 0x3410000, 0x657B4), ("-180", 0x37F0000, 0x2F47F0), ("-190", 0x3820000, 0x324BB0)]
 
 
-@pytest.mark.parametrize("number,page,copy", VERSIONS)
-def test_projection_writers_are_guarded_and_use_an_unreserved_host_slot(number, page, copy):
+@pytest.mark.parametrize("suffix,page,copy", VERSIONS)
+def test_projection_writers_are_guarded_and_use_an_unreserved_host_slot(suffix, page, copy):
     source = (ROOT / "runtime/core/boot/patches.c").read_text()
     host = int(re.search(r"#define UI_SET_HOST (0x[0-9a-f]+)", source)[1], 16)
     for path in (ROOT / "runtime").rglob("*.c"):
@@ -29,7 +29,7 @@ def test_projection_writers_are_guarded_and_use_an_unreserved_host_slot(number, 
             continue
         assert not re.search(rf"#define \w+_HOST 0x{host:x}\b", path.read_text(encoding="utf-8"))
     table = patches.load(
-        ROOT / f"recomp/patches-mkw-{number}.txt",
+        ROOT / f"recomp/patches-mkw{suffix}.txt",
         [
             ("main", 0, page),
             ("subsdk0", 0x5000000, 0),
