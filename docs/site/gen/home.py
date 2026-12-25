@@ -83,12 +83,12 @@ def perks(site: Site) -> str:
 </section>"""
 
 
-def _row(name: str, fps: float, low: float | None, facts: dict, note: str = "") -> str:
+def _row(name: str, fps: float, low: float | None, facts: dict, note: str = "", single: bool = False) -> str:
     attrs = "".join(f' data-{k}="{escape(str(v))}"' for k, v in facts.items() if v is not None)
     mark = f'<b style="inset-inline-start:{min(low, 60) / 60:.1%}"></b>' if low is not None else ""
     tag = f"<small>{note}</small>" if note else ""
     low_attr = f' data-low="{low:g}"' if low is not None else ""
-    return (f'<button type="button" class="row{" single" if note else ""}" aria-pressed="false" data-name="{escape(name)}" '
+    return (f'<button type="button" class="row{" single" if single else ""}" aria-pressed="false" data-name="{escape(name)}" '
             f'data-fps="{fps:g}"{low_attr}{attrs}><span class="name">{escape(name)}{tag}</span>'
             f'<span class="track"><i style="--f:{min(fps / 60, 1):.3f}"></i>{mark}</span><span class="value">{fps:g}</span></button>')
 
@@ -98,13 +98,14 @@ def vendor_rows(site: Site, maker: str) -> tuple[str, int]:
     cards = sorted((c for c in site.data["cards"] if vendor(c["name"]) == maker and c["fps"] is not None),
                    key=lambda c: (-c["fps"], -(c["low"] or 0), c["name"]))
     rows = [_row(c["name"], c["fps"], c["low"],
-                 {"speed": c["speed"], "problems": c["problems"], "logs": c["logs"], "reviews": c["reviews"]})
+                 {"speed": c["speed"], "problems": c["problems"], "logs": c["logs"], "reviews": c["reviews"],
+                  "run-version": c.get("from")}, c.get("from", ""))
             for c in cards]
     singles = [r for r in site.data["runs"] if vendor(r["gpu"]) == maker and r["fps"] is not None]
     for r in singles[: max(0, ROWS - len(cards))]:
         rows.append(_row(r["gpu"], r["fps"], r["low"],
                          {"speed": r["speed"], "run-version": r["version"], "res": r["lines"] or None, "cpu": r["cpu"] or None},
-                         site.t("run.single")))
+                         site.t("run.single"), single=True))
     return "".join(rows), len(cards)
 
 
@@ -120,7 +121,7 @@ def speed(site: Site) -> str:
                       f"<h3>{maker}</h3>{rows}{few}</div>")
     facts = "".join(f'<div data-fact="{key}"><dt>{site.t(label)}</dt><dd></dd></div>'
                     for key, label in (("speed", "run.speed"), ("res", "perf.res"), ("version", "perf.version")))
-    first, last = site.data["releases"]
+    first, last = site.data["recent"][0], site.data["recent"][-1]
     return f"""<section class="band" id="speed">
   <div class="sec" data-rise><h2>{site.t("run.title")}</h2><p>{site.t("run.lead")}</p></div>
   <div class="speed" data-rise>

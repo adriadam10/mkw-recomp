@@ -6,7 +6,7 @@ The project's own documents: where it comes from, how fast it runs, what is next
 |---|---|
 | [research.md](research.md) | Initial research: the executable, Switch 2 hardware, every source used with its license, NVN2 against NVN1, shaders |
 | [performance.md](performance.md) | How fast the game runs on real machines: how the figures are read and a summary by GPU, generated from `performance.tsv` |
-| [performance-recomplauncher.tsv](performance-recomplauncher.tsv) | RecompLauncher reviews as aggregates only, per release and per GPU (reviews, share with problems, race speed and fps of the logged races), written by the maintainers' review tool |
+| [performance-recomplauncher.tsv](performance-recomplauncher.tsv) | RecompLauncher reviews as aggregates only, per release and per GPU, CPU, memory size and system (reviews, share with problems, race speed and fps of the logged races), each over all releases, each release (`-release`) and the last three (`-recent`, older where those have too few logs), written by the maintainers' review tool |
 | [performance.tsv](performance.tsv) | One row per measured run (version, machine, resolution, race speed, frame times, source report), made from the report's `mkw.log` by `tools/docs/perf_runs.py add N` |
 | [roadmap.md](roadmap.md), [roadmap.toml](roadmap.toml) | The open work in order of priority; the page is generated from the TOML (`tools/docs/roadmap.py`) |
 | [stereo-3d.md](stereo-3d.md) | Stereoscopic 3D: settings, how a frame is drawn from two cameras, automatic convergence, cost |

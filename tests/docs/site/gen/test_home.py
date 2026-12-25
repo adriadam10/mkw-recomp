@@ -16,7 +16,7 @@ import sources  # noqa: E402
 
 def make_site(cards: list[dict], runs: list[dict]) -> pages.Site:
     english = generate.load_strings()["en"]
-    data = {"cards": cards, "runs": runs, "releases": ("0.1.7", "0.1.26")}
+    data = {"cards": cards, "runs": runs, "recent": ["0.1.24", "0.1.25", "0.1.26"]}
     return pages.Site("en", english, english, {"en": "English"}, data, generate.URL, generate.BASE)
 
 
@@ -29,7 +29,7 @@ def run(gpu: str, fps: float) -> dict:
 
 
 def test_every_committed_card_has_a_maker():
-    assert [c["name"] for c in sources.cards(ROOT) if not home.vendor(c["name"])] == []
+    assert [c["name"] for c in sources.parts(ROOT)["gpu"]["recent"] if not home.vendor(c["name"])] == []
 
 
 def test_a_maker_with_few_cards_is_filled_with_single_runs():
@@ -38,6 +38,12 @@ def test_a_maker_with_few_cards_is_filled_with_single_runs():
     assert count == 1
     assert rows.count('class="row"') == 1 and rows.count('class="row single"') == 1
     assert "RTX 4090" not in rows
+
+
+def test_a_card_with_older_logs_says_their_releases_and_is_no_single_run():
+    rows, count = home.vendor_rows(make_site([card("RTX 3080", 58) | {"from": "0.1.23–0.1.26"}], []), "NVIDIA")
+    assert count == 1 and "single" not in rows
+    assert "<small>0.1.23–0.1.26</small>" in rows and 'data-run-version="0.1.23–0.1.26"' in rows
 
 
 def test_a_maker_with_many_cards_lists_them_fastest_first_and_no_runs():

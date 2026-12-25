@@ -166,12 +166,20 @@ class Site:
         )
         heads = "".join(
             f'<th scope="col">{self.t(k)}</th>'
-            for k in ("perf.gpu", "perf.os", "perf.res", "perf.version", "perf.speed", "perf.avg", "perf.low", "perf.cpu")
+            for k in ("perf.gpu", "perf.cpu", "perf.ram", "perf.os", "perf.res", "perf.version", "perf.speed",
+                      "perf.avg", "perf.low")
         )
+        recent = self.data["recent"]
+        latest = self.t("perf.recent", n=len(recent), a=recent[0], b=recent[-1])
+        by = "".join(f'<option value="{p}">{self.t("perf." + p)}</option>' for p in self.data["parts"])
+        numbered = sorted({r["version"] for r in runs if re.fullmatch(r"\d+(\.\d+)+", r["version"])},
+                          key=lambda v: [int(n) for n in v.split(".")], reverse=True)
         body = f"""{self.head(self.t("perf.title"), self.t("perf.lead"))}
 <section class="band">
-  <div class="intro"><h2>{self.t("perf.chart.title")}</h2><p>{self.t("perf.chart.note", a=self.data["releases"][0], b=self.data["releases"][1])}</p></div>
+  <div class="intro"><h2>{self.t("perf.chart.title")}</h2><p>{self.t("perf.chart.note")}</p></div>
   <div class="controls">
+    <label>{self.t("perf.by")}<select id="card-by">{by}</select></label>
+    <label>{self.t("perf.version")}<select id="card-release" data-few="{self.t("perf.few")}"><option value="recent">{latest}</option><option value="all">{self.t("perf.all")}</option>{options(r["version"] for r in reports)}</select></label>
     <label>{self.t("perf.filter")}<input type="search" id="card-filter" autocomplete="off"></label>
     <label>{self.t("perf.sort")}<select id="card-sort">
       <option value="fps">{self.t("perf.sort.fps")}</option><option value="low">{self.t("perf.sort.low")}</option>
@@ -181,7 +189,7 @@ class Site:
   </div>
   <p class="legend"><span class="key-avg"></span>{self.t("perf.avg")}<span class="key-low"></span>{self.t("perf.low")}</p>
   <noscript><p><a href="{REPO}/blob/main/docs/project/performance.md">{self.t("run.all")}</a></p></noscript>
-  <div id="chart" dir="ltr" data-reviews="{self.t("perf.reviews")}" data-problems="{self.t("perf.problems")}" data-avg="{self.t("perf.avg")}" data-low="{self.t("perf.low")}" data-logs="{self.t("perf.sort.logs")}" data-speed="{self.t("perf.speed")}"></div>
+  <div id="chart" dir="ltr" data-reviews="{self.t("perf.reviews")}" data-problems="{self.t("perf.problems")}" data-avg="{self.t("perf.avg")}" data-low="{self.t("perf.low")}" data-logs="{self.t("perf.sort.logs")}" data-speed="{self.t("perf.speed")}" data-releases="{self.t("perf.version")}" data-count="{self.t("perf.n")}"></div>
   <div id="card-table" class="scroll" tabindex="0" hidden></div>
 </section>
 <section class="band">
@@ -192,6 +200,7 @@ class Site:
 <section class="band">
   <div class="intro"><h2>{self.t("perf.runs.title")}</h2><p>{self.t("perf.runs.lead")}</p></div>
   <div class="controls">
+    <label>{self.t("perf.version")}<select id="f-version"><option value="recent">{latest}</option><option value="">{self.t("perf.all")}</option>{options(numbered)}</select></label>
     <label>{self.t("perf.gpu")}<select id="f-gpu"><option value="">{self.t("perf.any")}</option>{options(sorted({r["gpu"] for r in runs}))}</select></label>
     <label>{self.t("perf.os")}<select id="f-os"><option value="">{self.t("perf.any")}</option>{systems}</select></label>
     <label>{self.t("perf.res")}<select id="f-lines"><option value="">{self.t("perf.any")}</option>{options(sorted({r["lines"] for r in runs if r["lines"]}))}</select></label>
@@ -200,7 +209,8 @@ class Site:
   <div class="scroll tall" tabindex="0"><table id="runs"><thead><tr>{heads}</tr></thead><tbody></tbody></table></div>
   <p><a href="{REPO}/issues/new?template=performance.yml">{self.t("perf.add")}</a></p>
 </section>
-{data_script("cards", self.data["cards"])}
+{data_script("parts", self.data["parts"])}
+{data_script("recent", recent)}
 {data_script("run-data", runs)}
 {data_script("release-data", reports)}
 """

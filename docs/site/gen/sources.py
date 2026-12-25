@@ -25,6 +25,8 @@ API = "https://api.github.com/repos/adriadam10/mkw-recomp"
 ISSUE = re.compile(r"(?<![\w&/#])(discussion )?#(\d{1,5})\b")
 # what a wiki entry may not speak of to be shown: getting or preparing game files (the site never does)
 GAME_FILES = re.compile(r"\b(dump\w*|decrypt\w*|prod\.keys|title\.keys|exefs|romfs|nsp|nsz|xci|xcz)\b", re.I)
+PARTS = ("gpu", "cpu", "ram", "os")  # the groups of performance-recomplauncher.tsv the performance page can show
+RECENT = 3   # as many as its "-recent" rows are made of (the maintainers' review tool)
 # where a link of the wiki may lead; anyone with a GitHub account may be able to edit a wiki
 HOSTS = {"github.com", "discord.gg", "archive.org", "developer.nvidia.com", "gamebanana.com"}
 
@@ -124,47 +126,56 @@ def _tsv(path: Path) -> list[dict]:
         return list(csv.DictReader(f, delimiter="\t", quoting=csv.QUOTE_NONE))
 
 
-def cards(root: Path) -> list[dict]:
-    """Per graphics card aggregates of the RecompLauncher reviews and logs."""
-    out = []
+def _order(version: str) -> list[int]:
+    return [int(n) for n in re.findall(r"\d+", version)]
+
+
+def _figures(row: dict) -> dict:
+    return {
+        "reviews": int(row["reviews"]),
+        "problems": _number(row["problems_pct"]),
+        "logs": int(row["runs"]),
+        "speed": _number(row["race_speed"]),
+        "fps": _number(row["fps_mean"]),
+        "low": _number(row["fps_low1"]),
+    }
+
+
+def parts(root: Path) -> dict[str, dict[str, list[dict]]]:
+    """RecompLauncher's aggregates by part of the machine (PARTS), then by the logs they are over: "all" releases, the
+    "recent" ones, or one release. A recent row with logs older than those releases says in "from" which it has."""
+    recent = recent_releases(root)
+    out: dict[str, dict[str, list[dict]]] = {part: {"recent": [], "all": []} for part in PARTS}
     for row in _tsv(root / "docs/project/performance-recomplauncher.tsv"):
-        if row["group"] != "gpu":
+        part, _, kind = row["group"].partition("-")
+        if part not in PARTS:
             continue
-        out.append({
-            "name": row["name"],
-            "reviews": int(row["reviews"]),
-            "problems": _number(row["problems_pct"]),
-            "logs": int(row["runs"]),
-            "speed": _number(row["race_speed"]),
-            "fps": _number(row["fps_mean"]),
-            "low": _number(row["fps_low1"]),
-        })
+        item = {"name": row["name"], **_figures(row)}
+        if kind == "recent" and _order(row["releases"].split("-")[0]) < _order(recent[0]):
+            item["from"] = row["releases"].replace("-", "–")
+        out[part].setdefault(row["releases"] if kind == "release" else kind or "all", []).append(item)
     return out
 
 
 def reports_by_release(root: Path) -> list[dict]:
     """RecompLauncher's aggregates of each release, the newest first."""
     out = [
-        {
-            "version": row["name"],
-            "reviews": int(row["reviews"]),
-            "problems": _number(row["problems_pct"]),
-            "logs": int(row["runs"]),
-            "speed": _number(row["race_speed"]),
-            "fps": _number(row["fps_mean"]),
-            "low": _number(row["fps_low1"]),
-        }
+        {"version": row["name"], **_figures(row)}
         for row in _tsv(root / "docs/project/performance-recomplauncher.tsv")
         if row["group"] == "version"
     ]
-    return sorted(out, key=lambda r: [int(n) for n in re.findall(r"\d+", r["version"])], reverse=True)
+    return sorted(out, key=lambda r: _order(r["version"]), reverse=True)
 
 
-def releases_of_the_cards(root: Path) -> tuple[str, str]:
-    """The oldest and newest release the reviews' aggregates cover."""
-    path = root / "docs/project/performance-recomplauncher.tsv"
-    found = sorted((r["name"] for r in _tsv(path) if r["group"] == "version"), key=lambda v: [int(n) for n in re.findall(r"\d+", v)])
-    return (found[0], found[-1]) if found else ("", "")
+def recent_releases(root: Path) -> list[str]:
+    """The last RECENT releases with reviews, the oldest first: what the site shows unless another is chosen."""
+    return [r["version"] for r in reports_by_release(root)[:RECENT]][::-1]
+
+
+def _gigabytes(text: str) -> int | None:
+    """The memory in what a player wrote, "Ryzen 5800H, 16GB DDR4"."""
+    found = re.search(r"\b(\d+) ?GB\b", text or "", re.I)
+    return int(found[1]) if found else None
 
 
 def runs(root: Path) -> list[dict]:
@@ -175,7 +186,8 @@ def runs(root: Path) -> list[dict]:
             "version": row["version"],
             "os": row["os"],
             "gpu": gpu_name(row["gpu"]),
-            "cpu": (row["cpu"] or "").split(",")[0].removeprefix("CPU: "),
+            "cpu": re.split(r",| and ram\b", row["cpu"] or "", flags=re.I)[0].removeprefix("CPU: "),
+            "ram": _gigabytes(row["cpu"]),
             "lines": int(_number(row["lines"]) or 0),
             "speed": _number(row["race_speed"]),
             "fps": _number(row["fps_mean"]),

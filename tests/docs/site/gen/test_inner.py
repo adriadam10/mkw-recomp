@@ -324,9 +324,28 @@ def test_changelog_version_cannot_add_attributes(monkeypatch):
     assert '&quot;' in inner._anchor(entry["version"])
 
 
-def test_missing_card_versions(monkeypatch):
-    monkeypatch.setattr(sources, "_tsv", lambda path: [{"group": "gpu", "name": "GPU"}])
-    assert sources.releases_of_the_cards(ROOT) == ("", "")
+def _perf_row(group: str, name: str, releases: str = "", fps: str = "60") -> dict:
+    return {"group": group, "name": name, "releases": releases, "reviews": "9", "problems_pct": "5", "runs": "3",
+            "race_speed": "1.00", "fps_mean": fps, "fps_low1": ""}
+
+
+def test_the_parts_are_split_by_release_and_say_when_their_logs_are_older(monkeypatch):
+    # 25/12/2026: the first releases pulled every card's median down; the page now starts at the last three
+    rows = [_perf_row("version", f"0.1.{n}") for n in (9, 10, 11, 12)]
+    rows += [_perf_row("gpu", "A", "0.1.9-0.1.12", "40"), _perf_row("gpu-recent", "A", "0.1.10-0.1.12"),
+             _perf_row("gpu-recent", "B", "0.1.9-0.1.11", "50"), _perf_row("gpu-release", "A", "0.1.12", "59"),
+             _perf_row("cpu-recent", "C", "0.1.12")]
+    monkeypatch.setattr(sources, "_tsv", lambda path: rows)
+    assert sources.recent_releases(ROOT) == ["0.1.10", "0.1.11", "0.1.12"]
+    parts = sources.parts(ROOT)
+    assert [(c["name"], c["fps"], c.get("from")) for c in parts["gpu"]["recent"]] == [
+        ("A", 60, None), ("B", 50, "0.1.9–0.1.11")]
+    assert parts["gpu"]["all"][0]["fps"] == 40 and parts["gpu"]["0.1.12"][0]["fps"] == 59
+    assert set(parts["gpu"]) == {"recent", "all", "0.1.12"} and parts["cpu"]["recent"][0]["name"] == "C"
+
+
+def test_the_memory_of_a_run_comes_from_what_the_player_wrote():
+    assert sources._gigabytes("R5 5500 and ram 32gb") == 32 and sources._gigabytes("Core i5-12450H") is None
 
 
 @pytest.mark.parametrize("value", ["NaN", "Infinity", "-Infinity", "1e999"])

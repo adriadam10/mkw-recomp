@@ -58,13 +58,15 @@ def build(out: Path, wiki: Path | None = None, offline: bool = True, url: str = 
         raise SystemExit("site: GOOGLE_SITE_VERIFICATION is not a Search Console token")
     strings = load_strings()
     english = strings["en"]
+    parts = sources.parts(ROOT)
     data = {
         "release": sources.release(SITE, offline),
         "changelog": sources.changelog(ROOT),
         "roadmap": sources.roadmap(ROOT),
-        "cards": sources.cards(ROOT),
+        "parts": parts,
+        "cards": parts["gpu"]["recent"],
         "runs": sources.runs(ROOT),
-        "releases": sources.releases_of_the_cards(ROOT),
+        "recent": sources.recent_releases(ROOT),
         "reports": sources.reports_by_release(ROOT),
         "faq": sources.wiki_entries(wiki, "FAQ"),
         "trouble": sources.wiki_entries(wiki, "Troubleshooting"),

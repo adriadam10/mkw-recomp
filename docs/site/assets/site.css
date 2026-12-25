@@ -233,6 +233,7 @@ input, select { font: inherit; font-size: 1rem; color: var(--text); background: 
 .chart-row { display: grid; grid-template-columns: minmax(110px, 190px) minmax(0, 1fr) 40px; gap: 12px; align-items: center; padding: 3px 0; position: relative; }
 .chart-row:hover, .chart-row:focus-visible { background: var(--panel); }
 .chart-row .name { font-size: .875rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chart-row small { display: block; white-space: normal; line-height: 1.2; color: var(--dim); font-size: .75rem; }
 .chart-row .track { position: relative; height: 16px; }
 .chart-row .bar { position: absolute; left: 0; top: 2px; height: 12px; background: var(--blue-hot); border-radius: 0 4px 4px 0; }
 .chart-row .mark { position: absolute; top: -1px; width: 3px; height: 18px; background: var(--text); box-shadow: 0 0 0 2px var(--bg); margin-left: -1.5px; }
