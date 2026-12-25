@@ -292,7 +292,7 @@ CHECK = r"""
 static uint8_t marks[64], written[64], touched[64];
 static uint8_t missed_pages[64], *missed_tab = missed_pages;
 static int mode = MODE_CHECK, ntop;
-static uint64_t chk_queries, chk_os_pages, chk_missed, chk_extra, chk_late, now, late_page;
+static uint64_t chk_queries, chk_os_pages, chk_missed, chk_extra, chk_late, chk_pinned, now, late_page;
 static int64_t chk_open;
 static struct { uint64_t addr, size, missed, first; } top[TOP_N];
 static void (*before_os)(void), (*after_os)(void);
@@ -340,6 +340,19 @@ int main(void) {
     for (int i = 20; i < 24; i++) store((uint64_t)i), mem_mark((uint64_t)i * PAGE, 1);
     mem_marks_written(0, 64 * PAGE, got, 2, 1);   /* full: pages left past it keep their marks */
     EXPECT(query() == 0);
+    store(40);                                 /* a writer without a mark, then the driver imports pages 39-42 */
+    uint64_t *had = mem_marks_pin(39 * PAGE, 4 * PAGE);
+    for (int i = 39; i < 43; i++) store((uint64_t)i);
+    mem_marks_pinned(had, 39 * PAGE, 4 * PAGE);
+    EXPECT(chk_pinned == 3 && query() == 1 && missed_pages[40]);
+    int64_t open = chk_open;
+    had = mem_marks_pin(50 * PAGE, 2 * PAGE);  /* another thread's query while the driver imports */
+    store(50), store(51);
+    EXPECT(query() == 2 && chk_open == open + 2);
+    mem_marks_pinned(had, 50 * PAGE, 2 * PAGE);
+    EXPECT(query() == 0 && chk_open == open);
+    mode = 1;                                  /* the marks answer: nothing to do */
+    EXPECT(!mem_marks_pin(39 * PAGE, 4 * PAGE));
     printf(bad ? "bad\n" : "ok\n");
     return bad;
 }
@@ -348,7 +361,7 @@ int main(void) {
 
 def test_check_mode_counts_only_writers_without_a_mark(tmp_path: Path) -> None:
     signatures = ("void mem_mark(", "static uint64_t marks_written(", "static int unmarked(", "static void marked_later(",
-                  "static void check(",
+                  "static void check(", "uint64_t *mem_marks_pin(", "void mem_marks_pinned(",
                   "uint64_t mem_marks_written(")  # fmt: skip
     cut = "#define LATE_NS 1000000ull\n" + "".join(srccut.function(SOURCE, f) for f in signatures)
     exe = srccut.build(tmp_path, CHECK, {"check.inc": cut}, "check", ("-std=gnu11", "-Wall"))

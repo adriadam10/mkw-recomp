@@ -185,6 +185,8 @@ void mem_mark(uint64_t addr, uint64_t n);                  // host code wrote [a
                                                            // the lifted code's own stores mark themselves
 void mem_marks_covered(uint64_t addr, uint64_t n);         // a write the replay's generation table took: no mark
                                                            // (check mode marks it, to count only the others)
+uint64_t *mem_marks_pin(uint64_t addr, uint64_t n);        // check mode, before and after a driver imports guest pages
+void mem_marks_pinned(uint64_t *had, uint64_t addr, uint64_t n);   // (page aligned), which the OS counts as a write
 int mem_marks_pending(uint64_t addr, uint64_t n);          // 1: a write there is not reported yet (no reset)
 void mem_marks_plugin(void);                               // before a native plugin starts: it writes without marks
 void mem_marks_log(void);                                  // check mode: the misses since the last call
