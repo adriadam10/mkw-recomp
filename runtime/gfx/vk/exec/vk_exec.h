@@ -302,6 +302,7 @@ void vk_exec_par_log(void);
 // masks[t], applied by each thread at its next job; only the first `active` threads take chunks (0: all of them).
 // vk_exec_par_threads: how many chunk threads there are (0 before the first submission).
 void vk_exec_par_place(const uint64_t *masks, int n, int active);
+void vk_exec_par_priority(int prio);   // PLAT_PRIO_* of the chunk threads (vk_place.c, MKW_FRAME_PRIO), from their next job
 int vk_exec_par_threads(void);
 void vk_exec_draw_probe_log(void);   // MKW_DRAW_CACHE_PROBE (vk_exec_dcache.c)
 void vk_exec_draw_cache_log(void);   // MKW_DRAW_CACHE (vk_exec_dcache.c)

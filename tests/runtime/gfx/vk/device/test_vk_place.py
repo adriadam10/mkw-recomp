@@ -13,6 +13,8 @@ on model CPUs (cores, L3 groups, fast and slow processors) that print each affin
 - MKW_CHAIN_FAST (off by default, #1081): the frame's chain on the fast cores, the rest off the low-power E-cores.
 - MKW_REPLAY_PRIO (default 1 on Windows, 0 elsewhere): the replay thread, held to one processor, at PLAT_PRIO_HIGHEST;
   never raised while it is not held to one, and back to normal when it cannot be pinned.
+- MKW_FRAME_PRIO (default 1 on Windows with 4 processors or fewer, else 0): the replay and the chunk threads at
+  PLAT_PRIO_HIGHEST, nothing placed.
 - the placement is redone only when something changed; a replay thread that cannot be pinned puts everything back.
 
 Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_place.py
@@ -76,6 +78,7 @@ static uint64_t plat_thread_affinity(PlatThread *t, uint64_t mask) {
 enum { PLAT_PRIO_NORMAL = 0, PLAT_PRIO_HIGHEST = 2 };
 static void plat_thread_priority(int prio) { printf("priority %d\n", prio); }
 static int vk_exec_par_threads(void) { return nt_chunks; }
+static void vk_exec_par_priority(int prio) { printf("chunks priority %d\n", prio); }
 static void vk_exec_par_place(const uint64_t *masks, int n, int active) {
     if (!n) return;   // before the first submission: no chunk thread to place
     printf("chunks %d active %d:", n, active);
@@ -138,6 +141,9 @@ def bits(*ps: int | range) -> str:
 
 # 6 cores with SMT, siblings k and k+6 (as AMD's are on Linux), one L3
 SMT6 = core_masks(*((k, k + 6) for k in range(6)))
+# 4 and 5 cores without SMT, 2 with it
+PLAIN4, PLAIN5 = (core_masks(*((k,) for k in range(n))) for n in (4, 5))
+SMT2 = core_masks((0, 2), (1, 3))
 # 6 cores without SMT
 PLAIN6 = core_masks(*((k,) for k in range(6)))
 # i7-14700F: 8 P-cores with SMT (2k, 2k+1), 12 E-cores 16-27
@@ -292,3 +298,22 @@ def test_replay_priority_only_when_held_to_one_processor(exe: Path) -> None:
 def test_replay_priority_not_raised_when_the_pin_fails(exe: Path) -> None:
     first = run(exe, SMT6, self_fails=1, REPLAY_CORE="1", REPLAY_PRIO="1")[0]
     assert first[-2:] == ["process fff", "replay fff"]
+
+
+RAISED = ["chunks priority 2", "priority 2"]
+
+
+def test_frame_priority_by_default_with_few_processors_on_windows(exe: Path) -> None:
+    for cores in (PLAIN4, SMT2):
+        assert run(exe, cores) == [RAISED if os.name == "nt" else [], [], []]  # raised once, no thread placed
+    assert run(exe, PLAIN5) == [[], [], []]
+
+
+def test_frame_priority_by_knob(exe: Path) -> None:
+    assert run(exe, PLAIN4, FRAME_PRIO="0") == [[], [], []]
+    assert run(exe, PLAIN6, FRAME_PRIO="1") == [RAISED, [], []]
+
+
+def test_frame_priority_stays_when_the_pin_fails(exe: Path) -> None:
+    first = run(exe, SMT6, self_fails=1, REPLAY_CORE="1", REPLAY_PRIO="1", FRAME_PRIO="1")[0]
+    assert [line for line in first if "priority" in line] == RAISED

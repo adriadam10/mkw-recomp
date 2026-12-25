@@ -117,9 +117,44 @@ static void chain_place(uint64_t mask) {
 // chunk threads' work in a four-player frame 103 -> 58 ms (q6, q7: separate runs, 01/12/2026). Measured on that CPU
 // only. With 3 cores to an L3 (a 6-core Zen to Zen 2) the game would keep 3 cores: the default asks for 4 on each
 // side. Two chips of 6 or 8 cores (a 12- or 16-core Zen 3 or later) meet that, unmeasured.
+// MKW_FRAME_PRIO (default 1 on Windows with FRAME_PRIO_CPUS logical processors or fewer, 0 elsewhere; "ab"): the replay
+// thread and the chunk threads it waits for at PLAT_PRIO_HIGHEST, on any processor. With so few there is no core to set
+// aside, and the game's threads take a chunk thread's turn. In-run A/Bs, Windows, a Ryzen 9 5900X held to 4 cores without
+// SMT, races at 150cc, both sides with MKW_SLEEP_YIELD, stutters from GO to the goal: 299 -> 144 in 16 races on 0.1.26,
+// 139 -> 74 in 8 on d5703ae4 (after 0.1.27), fewer in 6 runs of 6, the 1% low 5-15 fps higher. On 0.1.26 with 24 processors
+// the 1% low fell 3 fps in one run of two, with 8 no loss but a gain in one run only: off there; 5 to 7 were not measured
+// (25/12/2026).
+#define FRAME_PRIO_CPUS 4
+static int prio_held;   // the replay thread is held to its processor with MKW_REPLAY_PRIO
+static void replay_prio(int up) {
+    static int raised;
+    if (up != raised) plat_thread_priority(up ? PLAT_PRIO_HIGHEST : PLAT_PRIO_NORMAL), raised = up;
+}
+static int frame_prio(uint64_t all) {
+    static int mode = -1, on;
+    if (mode < 0) {
+#if defined(_WIN32)
+        mode = rt_knob("FRAME_PRIO", __builtin_popcountll(all) <= FRAME_PRIO_CPUS ? "1" : "0");
+#else
+        (void)all;
+        mode = rt_knob("FRAME_PRIO", "0");
+#endif
+        if (mode)
+            rt_log("vk: the replay and the chunk threads at the highest priority%s (MKW_FRAME_PRIO)",
+                   mode == 2 ? " in the B blocks" : "");
+    }
+    int want = RT_KNOB_ON(mode);
+    if (want != on) {
+        vk_exec_par_priority(want ? PLAT_PRIO_HIGHEST : PLAT_PRIO_NORMAL);
+        on = want;
+        replay_prio(on || prio_held);
+    }
+    return on;
+}
+
 void vk_replay_place(void) {
     static int mode = -1, fmode = 0, smode = 0, lmode = 0, lsib = 1, applied = 0, placed = 0, c = -1, nchunk = -1;
-    static int cmode = 0, cplaced = 0, tick = 0, pmode = 0, raised = 0;
+    static int cmode = 0, cplaced = 0, tick = 0, pmode = 0;
     static uint64_t all, own, fast, first, l3, crest;
     if (mode < 0) {
         int cores = plat_cpu_cores(&all, &first);
@@ -199,6 +234,7 @@ void vk_replay_place(void) {
                        (unsigned long long)crest, cmode == 2 ? ", in the B blocks" : "");
         }
     }
+    int up = frame_prio(all);
     int on = RT_KNOB_ON(mode), fon = fmode ? RT_KNOB_ON(fmode) : 0, son = smode ? RT_KNOB_ON(smode) : 0,
         lon = on && lmode && RT_KNOB_ON(lmode), con = cmode ? RT_KNOB_ON(cmode) : 0,
         pon = on && pmode && RT_KNOB_ON(pmode),
@@ -236,7 +272,8 @@ void vk_replay_place(void) {
             plat_process_affinity(base), plat_thread_affinity(NULL, base);
         }
     }
-    if (pon != raised) plat_thread_priority(pon ? PLAT_PRIO_HIGHEST : PLAT_PRIO_NORMAL), raised = pon;
+    prio_held = pon;
+    replay_prio(up || pon);
     if (con) chain_place(fast);
     else if (mode) helpers_place(on && !son ? own : others);
     applied = state, placed = helpers, cplaced = chained;
