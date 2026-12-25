@@ -112,3 +112,14 @@ def test_cpu_change_runs_the_tests_citing_it(repo: Path, monkeypatch: pytest.Mon
 def test_fake_runtime_reads_the_need_only(repo: Path) -> None:
     touch(repo, "runtime/gfx/vk/a.c")
     assert check(repo, {"MKW_RUN_NEED": "perf: the whole frame end to end"}, checks=False) == []
+
+
+def test_a_new_date_on_the_same_content_is_no_change(repo: Path) -> None:
+    """A checkout or an undone edit dates the file anew (25/12/2026: a load refused for win32.c as it was)."""
+    env = {"MKW_RUN_NEED": "perf: the whole frame end to end"}
+    assert check(repo, env) == []  # the run whose sources are kept
+    os.utime(repo / "runtime/gfx/vk/a.c")
+    assert check(repo, env) == []
+    touch(repo, "runtime/gfx/vk/a.c")
+    assert "replay.sh" in check(repo, env)[0]
+    assert "replay.sh" in check(repo, env)[0]  # a refused run keeps nothing

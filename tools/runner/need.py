@@ -6,8 +6,9 @@ the race with turbo x4) checked page marks one retouch at a time. MKW_RUN_WHY ac
 it can:
 
 - MKW_RUN_NEED="KIND: reason" is required, KIND from KINDS below.
-- Runtime files edited since the last run (by mtime; without one, the working tree and HEAD's commit) that are all
-  back end (runtime/gfx, runtime/shaders) refuse the run: a capture replays them in seconds (tools/test/replay.sh).
+- Runtime files changed since the last run (by mtime, less those whose content is what the last run let through had,
+  build/run/sources.json: a checkout or an undone edit dates a file anew, 25/12/2026; without a run, the working tree
+  and HEAD's commit) that are all back end (runtime/gfx, runtime/shaders) refuse the run: a capture replays them in seconds (tools/test/replay.sh).
   Only `capture` (taking a new one, MKW_CAPTURE set) or `confirm` with a replay log newer than the change pass.
 - The tests of a changed runtime file (its mirror under tests/ or a test that cites it by path, tools/tests/affected.py)
   are run first (seconds); a failure refuses the run.
@@ -18,6 +19,8 @@ and tools/run/why.sh (`python3 tools/runner/need.py check NAME`, the reasons on 
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -77,6 +80,26 @@ def changed(root: Path, since: float | None) -> list[str]:
     return sorted(f for f in files if keep(f))
 
 
+def digest(path: Path) -> str:
+    return hashlib.sha1(path.read_bytes()).hexdigest()
+
+
+def same_as_last(run_dir: Path, root: Path, files: list[str]) -> set[str]:
+    """Those of the files whose content is the one the last run let through had."""
+    try:
+        seen = json.loads((run_dir / "sources.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    return {f for f in files if seen.get(f) == digest(root / f)}
+
+
+def remember(run_dir: Path, root: Path) -> None:
+    files = git("ls-files", "--cached", "--others", "--exclude-standard", "runtime", "recomp", root=root)
+    now = {f: digest(root / f) for f in files if f.endswith(SOURCES) and (root / f).is_file()}
+    run_dir.mkdir(parents=True, exist_ok=True)
+    (run_dir / "sources.json").write_text(json.dumps(now), encoding="utf-8")
+
+
 def newest(root: Path, files: list[str]) -> float:
     return max((root / f).stat().st_mtime for f in files)
 
@@ -112,8 +135,14 @@ def refusals(env: dict[str, str], run_dir: Path, name: str | None = None, root: 
     out = []
     if kind == "capture" and not env.get("MKW_CAPTURE"):
         out.append("MKW_RUN_NEED=capture without MKW_CAPTURE: a capture run sets where it writes")
-    files = changed(root, last_run_time(run_dir, name)) if checks else []
+    if not checks:
+        return out
+    files = changed(root, last_run_time(run_dir, name))
+    same = same_as_last(run_dir, root, files)
+    files = [f for f in files if f not in same]
     if not files:
+        if not out:
+            remember(run_dir, root)
         return out
     caps = " ".join(sorted(p.name for p in (root / "build/cap").glob("*") if p.is_dir())) or "none"
     if kind == "confirm" and not replayed_since(root, newest(root, files)):
@@ -126,6 +155,8 @@ def refusals(env: dict[str, str], run_dir: Path, name: str | None = None, root: 
     if not out and (cited := citing_tests(root, files)):
         if fail := run_tests(root, cited):
             out.append(f"the tests citing the changed files fail ({' '.join(cited)}); fix them before a run:\n{fail}")
+    if not out:
+        remember(run_dir, root)
     return out
 
 
