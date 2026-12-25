@@ -87,6 +87,9 @@ def test_log_wanted_only_from_bug_reports():
     pasted = "\n".join(f"[host] vk: line {i}" for i in range(5)) + "\nFATAL: rt_dispatch: no function at guest pc"
     assert classify.has_log(FORM.format(ver="v0.1.21", log=pasted))
     assert not classify.has_log(FORM.format(ver="v0.1.21", log="[host] one line only"))
+    # #1359: the log as a pastebin link
+    assert classify.has_log(FORM.format(ver="1.9.0", log="https://pastebin.com/KV0rdQTG"))
+    assert not classify.has_log(FORM.format(ver="1.9.0", log="https://pastebin.com/u/somebody"))
     assert classify.wants_log("black screen", FORM.format(ver="v0.1.7", log="There are no logs"), {"bug"})
     assert not classify.wants_log("perf: stutter", "slow", set())  # a bare title, not the performance form
     assert not classify.wants_log("ultrawide", "please", {"enhancement"})

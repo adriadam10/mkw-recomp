@@ -134,10 +134,12 @@ LOG_FILE = re.compile(r"https://github\.com/user-attachments/files/\d+/[^\s)\]\"
 
 
 def attached_logs(text: str) -> list[tuple[str, str]]:
-    """(file name, text) of the .log/.txt files attached in text (the first 4, up to 4 MiB each). A known error is
-    usually only in the log: #96 (11/11/2026) had "instruction pointer invalid" in mkw.1.log and nothing in its body."""
+    """(file name, text) of the .log/.txt files attached in text and its pastebin.com links (the first 4, up to 4 MiB
+    each). A known error is usually only in the log: #96 (11/11/2026) had "instruction pointer invalid" in mkw.1.log and
+    nothing in its body."""
     out = []
-    for url in list(dict.fromkeys(LOG_FILE.findall(text)))[:4]:
+    pastes = [f"https://pastebin.com/raw/{i}" for i in classify.PASTE.findall(text)]
+    for url in list(dict.fromkeys(LOG_FILE.findall(text) + pastes))[:4]:
         try:
             with urllib.request.urlopen(url, timeout=30) as r:
                 out.append((url.rsplit("/", 1)[-1], r.read(4 << 20).decode("utf-8", "replace")))

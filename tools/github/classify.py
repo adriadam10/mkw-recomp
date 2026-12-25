@@ -12,6 +12,8 @@ SIGNATURES = Path(__file__).with_name("signatures.toml")
 
 FENCE = re.compile(r"```.*?(?:```|\Z)", re.S)
 FILE_ATTACHMENT = re.compile(r"https://github\.com/user-attachments/files/\d+/")
+# A log left at pastebin.com (#1359: the bot asked for the log its author had linked); group 1 is the paste's id
+PASTE = re.compile(r"https?://pastebin\.com/(?:raw/)?([A-Za-z0-9]{8})\b")
 ANY_ATTACHMENT = re.compile(r"https://github\.com/user-attachments/")
 SEMVER = re.compile(r"\bv?(\d+\.\d+\.\d+)\b")
 COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
@@ -117,9 +119,9 @@ LOG_LINE = re.compile(r"^(?:\[host\] |FATAL: )", re.M)
 
 
 def has_log(body: str) -> bool:
-    """A log file attached, or pasted: as a fence of at least five lines (RecompLauncher pastes its tail), or as five
+    """A log file attached, linked at pastebin.com, or pasted: as a fence of at least five lines (RecompLauncher pastes its tail), or as five
     of the log's own lines without one (#1045: 250 lines pasted into the form's Log field, closed as "no log")."""
-    if FILE_ATTACHMENT.search(body or ""):
+    if FILE_ATTACHMENT.search(body or "") or PASTE.search(body or ""):
         return True
     if len(LOG_LINE.findall(body or "")) >= 5:
         return True

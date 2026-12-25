@@ -5,6 +5,7 @@ one decision a person would otherwise have to undo: who is left alone, what is c
 Usage: uv run pytest tests/tools/github/test_moderate.py
 """
 
+import io
 import sys
 from pathlib import Path
 
@@ -215,3 +216,16 @@ def test_our_answer_before_needs_logs_leaves_it_to_the_log_close() -> None:
     ours |= {"author_association": "OWNER", "created_at": "2025-12-30T00:00:00+00:00"}
     out = sweep("needs-logs", [ours])
     assert "mkw-bot:quiet" not in out and "no-reply" not in out
+
+
+def test_logs_at_pastebin_are_read_as_attached_ones(monkeypatch) -> None:
+    asked: list[str] = []
+
+    def urlopen(url: str, timeout: int) -> io.BytesIO:
+        asked.append(url)
+        return io.BytesIO(b"[host] log")
+
+    monkeypatch.setattr(moderate.urllib.request, "urlopen", urlopen)
+    text = "https://pastebin.com/KV0rdQTG and https://pastebin.com/raw/KV0rdQTG"  # #1359, twice the same paste
+    assert moderate.attached_logs(text) == [("KV0rdQTG", "[host] log")]
+    assert asked == ["https://pastebin.com/raw/KV0rdQTG"]
