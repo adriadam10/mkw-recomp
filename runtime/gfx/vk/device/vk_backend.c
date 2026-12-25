@@ -490,6 +490,7 @@ static void present_image(const tex_t *t, const int crop[4], int movie, uint64_t
     if (vk_pt_on()) vk_pt_frame(frame);
     vk_spec_frame(frame);
     vk_exec_present_note(frame);   // before vk_exec_frame_log, which resets the frame's draw counts
+    if (rt_trace & RT_TRACE_PRESENT) vk_present_tex_shown(t, frame);
     vk_tmp_present(frame);         // the temporal upscalers' frame boundary (vk_temporal.c)
     // the picture's size is the crop's: 1.8.0's output texture holds 1/0.65 of the lines (patches.c output_size) and
     // the present shows only the crop, so the texture's size retargeted DLSS into 5908x3324 for a 3840x2160 picture

@@ -845,6 +845,7 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
                (unsigned long long)__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1, count, ex->pass_w,
                ex->pass_h, tg);
     }
+    if (rt_trace & RT_TRACE_PRESENT) vk_present_tex_draw(ex->rt.n > 0 ? ex->rt.color[0] : NULL, pending || !p || !info);
     if (pending) return vk_exec_frame.skip[VK_SKIP_PIPE_WAIT]++, 0;   // a background worker is building it: the draw is skipped until it is ready
     if (!p || !info) return vk_exec_frame.skip[VK_SKIP_PIPE_FAILED]++, warn_once(W_PIPELINE, "a graphics pipeline could not be created: draws with it are skipped"), 0;
     PD_MARK(PD_PIPE);

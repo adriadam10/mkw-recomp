@@ -321,6 +321,7 @@ void vk_texture_gpu_written(const tex_t *t) {
                t->d.width, t->d.height, t->d.depth, t->d.format, (unsigned long long)off);
     }
     vk_exec_frame_written(t);
+    if (rt_trace & RT_TRACE_PRESENT) vk_present_tex_write(t);
     TexKey k;
     make_key(t, &k);
     lock_shared();

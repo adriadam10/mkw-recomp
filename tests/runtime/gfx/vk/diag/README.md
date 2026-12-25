@@ -9,4 +9,5 @@ Tests of [`runtime/gfx/vk/diag/`](../../../../../runtime/gfx/vk/diag/), mirrored
 | `test_vk_crumbs_idle.py` | Check the breadcrumb report's idle test on device-loss marker words. |
 | `test_vk_dump.py` | The readback allocator of the frame dump and MKW_RTSTATS (runtime/gfx/vk/diag/vk_dump.c dvma), cut from the source: |
 | `test_vk_dump_img.py` | The texel decoding of MKW_DUMP's images in runtime/gfx/vk/diag/vk_dump_img.c (decode, ufloat, sext), cut from the real source: what the dump's PNGs and statistics say a target holds, against the values Vulkan's formats define. |
+| `test_vk_present_tex.py` | runtime/gfx/vk/diag/vk_present_tex.c, compiled whole with stubs: MKW_TRACE=present says which display texture each present shows, and marks one shown again with nothing drawn into it since (#1165). |
 | `test_vk_rtstats.py` | The checking threads of runtime/gfx/vk/diag/vk_rtstats.c (MKW_RTSTATS), cut from the source with threads that run when joined, so the order is fixed: |
