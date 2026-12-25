@@ -306,6 +306,28 @@ def test_a_widened_headers_title_keeps_its_width_and_place(hud, scale):
     assert (tx, ty, ts) == pytest.approx((30, 468 + dy, 1), abs=1e-3)  # on the band, not stretched
 
 
+@pytest.mark.parametrize(
+    "layout,pane,parent,y",
+    [
+        ("CharacterSelectBG_00", "P_Base_00", "N_Screen_00", -472),
+        ("CharaSelect_00", "P_Base_02", "N_Base_00", -490),
+        ("MachineSelect_00", "P_Base_02", "N_Base_00", -490),
+        ("NowLoading_04", "P_Header_00", "N_Frame_00", 490),
+        ("TelopFooter_01", "P_Base_02", "N_State_01", -500),
+    ],
+)
+def test_the_menus_bands_span_a_wide_picture_with_the_hud_in_the_middle_too(hud, monkeypatch, layout, pane, parent, y):
+    monkeypatch.setenv("HUD_POSITION", "16:9")
+    tree = simple(pane, parent, 0, y, 1920, 100, layout=layout)
+    band, text = run(hud, layout, tree, W21, "menu")[-2:]
+    assert band == pytest.approx((0, y, W21), abs=1e-3) and text == pytest.approx((10, y + 5, 1), abs=1e-3)
+    band, text = run(hud, layout, tree, TALL, "menu")[-2:]  # taller: they keep their place, in the middle 16:9
+    assert band == pytest.approx((0, y, 1), abs=1e-3) and text == pytest.approx((10, y + 5, 1), abs=1e-3)
+    assert run(hud, "Dialog_00", tree, W21, "menu")[-2] == pytest.approx((0, y, 1), abs=1e-3)  # another layout's
+    monkeypatch.setenv("VIEW_RECT", "0,0,640,720")  # a player's half
+    assert run(hud, layout, tree, W21, "menu")[-2] == pytest.approx((0, y, 1), abs=1e-3)
+
+
 def cup_tree():
     return [("RootPane", -1, 0, 0, 1920, 1080), ("N_CameraArea_00", 0, 500, 119, 650, 650),
             ("N_All_00", 0, 0, 0, 30, 40), ("L_Ticket_00", 2, -427, 75, 1549, 1087.2),

@@ -659,6 +659,13 @@ static void ui_context_rect(uint64_t context, float rect[4]) {
 }
 
 
+// Whether a pane is laid out for the whole picture's width, not for a player's part of it
+static int ui_whole_view(uint64_t context) {
+    float rect[4];
+    ui_context_rect(context, rect);
+    return rect[0] <= 0 && rect[2] >= 1280;
+}
+
 // A left backdrop's global x row and translation (3x4 row-major g, width w; ui_cup_backdrop) for a wider output s: its
 // left side to the screen edge while it rests there, then divided by s
 static void ui_left_place(float *g, float w, float scale) {
@@ -717,7 +724,8 @@ static void ui_prompt_place(float *g, int ax, float scale) {
 //   HUD_EDGE: to the edge. An axis moves only while the pane rests in that edge's zone (|x| or |y| >= HUD_ZONE), so a
 //     pane an animation carries to the middle (the character select's key guide in its other state) is not pushed.
 //   HUD_BAND: a 1920-wide header or footer band: to its edge (same zone rule), and as wide as the picture on a wider
-//     one; its own children (a header's title) keep their width and place on the band.
+//     one; its own children (a header's title) keep their width and place on the band. The width, not the move, is
+//     also given with the HUD in the middle 16:9 (hud_band_fit).
 //   HUD_GROUP: a container at the canvas centre that holds only one edge's chrome (the cup select's button band):
 //     moved as one group whatever its own position, so it keeps its children's In/Out animations.
 //   HUD_WIDEN: as wide as the picture on a wider one, no move, children included (a band inside a moved group, or a
@@ -1091,6 +1099,19 @@ static int hud_band_child(uint64_t pane) {
     return 0;
 }
 
+// Whether the pane has the name and the parent of a band, before its layout is asked for (only the screen-edge HUD
+// asks for every pane's)
+static int hud_band_name(uint64_t pane) {
+    const char *name = pane_name(pane);
+    if (name[1] != '_' || !strchr("BHF", name[2])) return 0;   // P_Base, N_Base, P_Header, P_Footer
+    uint64_t parent = pane_parent(pane);
+    for (size_t i = 0; parent && i < sizeof hud_anchors / sizeof *hud_anchors; i++)
+        if ((hud_anchors[i].kind == HUD_BAND || hud_anchors[i].kind == HUD_WIDEN) &&
+            !strncmp(name, hud_anchors[i].pane, 24) && !strncmp(pane_name(parent), hud_anchors[i].parent, 24))
+            return 1;
+    return 0;
+}
+
 // The minimap as last built: its rect before the move and the move, for the map icons drawn over it.
 // sub: the rect is SubMonitor's (HUD_SUBMAP).
 static struct { float x0, y0, x1, y1, dx, dy; int valid, sub; } hud_map;
@@ -1183,6 +1204,23 @@ static int hud_edges(void) {
     return on;
 }
 
+// A menu's header or footer band as wide as a wider picture, with its children kept at their width and place, wherever
+// the HUD is: left in the middle 16:9 it ended in a hard cut at both sides (the one-player character and kart select).
+static int hud_band_fit(uint64_t pane, float *g, const HudAnchor *a) {
+    if (!(aspect_scale > 1)) return 0;
+    if (a && (a->kind == HUD_BAND || a->kind == HUD_WIDEN)) {
+        g[0] *= aspect_scale, g[1] *= aspect_scale, g[2] *= aspect_scale;
+        if (a->kind == HUD_BAND) hud_band_add(pane);
+        return 1;
+    }
+    if (a || !hud_band_child(pane)) return 0;
+    // undo the band's stretch (the child's x row was scaled by aspect_scale about the band)
+    const float *b = (const float *)(uintptr_t)(pane_parent(pane) + 0x70);
+    g[0] /= aspect_scale, g[1] /= aspect_scale, g[2] /= aspect_scale;
+    g[3] = b[3] + (g[3] - b[3]) / aspect_scale;
+    return 1;
+}
+
 // A pane of a hud or menu layout moved to its edge, a widened band's child kept at its width, or a map icon moved with
 // its map (g: its global matrix, 3x4 row-major; layout and depth: hud_layout_of)
 static void hud_dock(uint64_t pane, float *g, int layout, int depth) {
@@ -1200,16 +1238,9 @@ static void hud_dock(uint64_t pane, float *g, int layout, int depth) {
             hud_map.dx = dx, hud_map.dy = dy, hud_map.valid = 1;
             hud_map.sub = a->kind == HUD_SUBMAP;
         }
-        if ((a->kind == HUD_BAND || a->kind == HUD_WIDEN) && aspect_scale > 1) {
-            g[0] *= aspect_scale, g[1] *= aspect_scale, g[2] *= aspect_scale;
-            if (a->kind == HUD_BAND) hud_band_add(pane);
-        }
+        hud_band_fit(pane, g, a);
         hud_probe_dock(a, g, dx, dy);
-    } else if (aspect_scale > 1 && hud_band_child(pane)) {
-        // a widened band's child: undo the band's stretch (its x row was scaled by aspect_scale about the band)
-        const float *b = (const float *)(uintptr_t)(pane_parent(pane) + 0x70);
-        g[0] /= aspect_scale, g[1] /= aspect_scale, g[2] /= aspect_scale;
-        g[3] = b[3] + (g[3] - b[3]) / aspect_scale;
+    } else if (hud_band_fit(pane, g, NULL)) {
         return;
     } else if (hud_map_icon(pane, g, layout)) {
         dx = hud_map.dx, dy = hud_map.dy;
@@ -1261,9 +1292,7 @@ static int ui_cup_backdrop(uint64_t pane, uint64_t context) {
     int depth, layout = hud_layout_of(pane, &depth);
     if (layout < 0 || depth != (shade ? 2 : band ? 3 : 5) || strcmp(hud_layouts[layout].name, "MenuCupSelect_00"))
         return 0;
-    float rect[4];
-    ui_context_rect(context, rect);
-    return rect[0] > 0 || rect[2] < 1280 ? 0 : band ? UI_CUP_BAND : UI_CUP_LEFT;
+    return !ui_whole_view(context) ? 0 : band ? UI_CUP_BAND : UI_CUP_LEFT;
 }
 
 // In place of the calls of nn::ui2d's pane global-matrix builder (pane, draw info; version.c pane_matrix_fn):
@@ -1313,6 +1342,11 @@ static void host_pane_matrix(Cpu *c) {
         ui_prompt_place(g, ax, aspect_scale);
     } else if (hud_edges()) {
         hud_dock(pane, g, layout, depth);
+    } else if (aspect_scale > 1) {
+        int named = hud_band_name(pane);
+        if (!(named || hud_band_child(pane)) || !ui_whole_view(info)) return;
+        if (named && layout < 0) layout = hud_layout_of(pane, &depth);
+        hud_band_fit(pane, g, named ? hud_anchor_of(pane, layout, depth) : NULL);
     }
 }
 

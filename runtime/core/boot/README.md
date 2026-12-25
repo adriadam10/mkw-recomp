@@ -6,7 +6,8 @@ The game tables' `uiproj` set fits each DrawInfo at its projection writer using 
 viewport (#197). Two-player halves at 32:9 are already 16:9; shared UI and four-player quarters use their own
 aspects. All projection readers see the same fit. Game code generated before the set existed keeps 16:9.
 The pannable `Map_00` layers keep that fitted projection even when larger than the canvas: expanding them as
-backdrops makes the terrain slide faster than the location illustrations. Two-player character-selection footer
+backdrops makes the terrain slide faster than the location illustrations. The menus' header and footer bands span a
+wider picture with the HUD in the middle 16:9 too (`hud_band_fit`). Two-player character-selection footer
 bands fill their player halves; each player's Sort prompt keeps its distance to the corner of their view. The
 character and kart lists' capture masks are drawn as wide as the copy of the picture the game cuts for them, in each
 player's half too (#561).
