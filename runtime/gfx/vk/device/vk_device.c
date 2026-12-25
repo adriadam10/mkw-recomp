@@ -391,6 +391,22 @@ static int fsr4_device_exts(int wants, int ffx_library, int has_descriptor_buffe
     return wants != 0;
 }
 
+// The graphics pipeline library declined (vk_caps_gpl) after its feature and its two extensions went into the lists:
+// only those are taken out. What is added after them (Anti-Lag, present id and wait, frame generation's occupancy) was
+// what went instead while this cut the chain there and dropped the last two names, their has_* flags still set.
+// link: the pNext that points at the feature; tail: the chain's end, moved back when the feature was the last.
+static void gpl_drop(void **link, VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT *f, const char **ext,
+                     uint32_t *n_ext, void ***tail) {
+    *link = f->pNext;
+    if (*tail == &f->pNext) *tail = link;
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < *n_ext; i++)
+        if (strcmp(ext[i], VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME) &&
+            strcmp(ext[i], VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME))
+            ext[n++] = ext[i];
+    *n_ext = n;
+}
+
 static int create_device(void) {
     uint32_t ne = 0;
     vkEnumerateDeviceExtensionProperties(g_vk.phys, NULL, &ne, NULL);
@@ -555,7 +571,7 @@ static int create_device(void) {
         ext[n_ext++] = VK_KHR_PIPELINE_EXECUTABLE_PROPERTIES_EXTENSION_NAME;
         CHAIN(pexe, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PIPELINE_EXECUTABLE_PROPERTIES_FEATURES_KHR);
     }
-    // Graphics pipeline library: chained last so it can be dropped again when vk_caps_gpl declines it.
+    // Graphics pipeline library: gpl_drop takes it out again when vk_caps_gpl declines it.
     void **gpl_link = NULL;
     if (has_ext(ep, ne, VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME) && has_ext(ep, ne, VK_EXT_GRAPHICS_PIPELINE_LIBRARY_EXTENSION_NAME)) {
         ext[n_ext++] = VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME;
@@ -622,7 +638,8 @@ static int create_device(void) {
             .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_GRAPHICS_PIPELINE_LIBRARY_PROPERTIES_EXT};
         VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &gp};
         vkGetPhysicalDeviceProperties2(g_vk.phys, &p2);
-        if (!vk_caps_gpl(&c->gpl, &gp)) { *gpl_link = NULL; n_ext -= 2; }
+        const int mesh = g_vk.has_mesh && c->mesh.meshShader;
+        if (!vk_caps_gpl(&c->gpl, &gp, g_vk.props.driverVersion, mesh)) gpl_drop(gpl_link, &c->gpl, ext, &n_ext, &tail);
     }
     if (g_vk.has_mesh) {
         // Only the two stages: the other mesh features need multiview or fragment shading rate enabled with them.

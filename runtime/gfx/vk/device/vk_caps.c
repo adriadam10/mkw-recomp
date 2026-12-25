@@ -7,7 +7,7 @@
 //     storage offsets from the guest address rounded down to that alignment (Ryujinx's unaligned storage path), and
 //     vk_exec_bind.c ssbo_info binds the rounded-down address, so shader writes reach guest memory instead of a copy.
 //   - no graphics pipeline library with fast linking (MKW_GPL=0 forces it): vk_caps.gpl = 0, the extension stays
-//     disabled, and pipelines are built whole.
+//     disabled, and pipelines are built whole. Also by default on AMD's late 2025 Windows driver (gpl_driver_bad).
 //   - no 32-lane pin (no subgroupSizeControl, 32 outside min..max, or MKW_VK_SUBGROUP_PIN=0): stages run at the
 //     device's subgroupSize (SPIR-V 1.3 without a required size) while the shaders still assume 32 lanes (the setup
 //     translates them once). At 64 on RADV the race differs in 1 846 pixels of 3.7 M (sg-0, 10/11/2026).
@@ -30,6 +30,7 @@ VkCaps vk_caps = {.float64 = 1, .sg_size = 32};
 int vk_radv_gfx9;
 static int f64_supported;
 static VkBool32 gpl_lib, gpl_fast;   // the driver's graphicsPipelineLibrary (feature), ...FastLinking (property)
+static int gpl_bad;                  // off by default for this driver (gpl_driver_bad), not by MKW_GPL=0
 
 static uint32_t env_u32(const char *name, uint32_t def) {
     const char *e = cfg_get(name);
@@ -42,11 +43,21 @@ void vk_caps_features(VkPhysicalDeviceFeatures *f) {
     vk_caps.float64 = f->shaderFloat64;
 }
 
+// AMD's own driver at internal version 2.0.373 (Adrenalin 25.12.1, 25.20.x) crashes inside amdvlk64.dll when it links
+// pipeline libraries, at the title or before: RX 7700 XT (#1157, #1158), RX 9060 XT (#1153), Radeon 860M (#588, where
+// MKW_GPL=0 played whole races); #1379 has #1153's stack. The 26.x drivers link them. A GPU of that version without
+// mesh shaders (a Ryzen APU with Vega, #678) reached the races with the libraries on, so it keeps them.
+static int gpl_driver_bad(VkDriverId id, uint32_t version, int mesh) {
+    return id == VK_DRIVER_ID_AMD_PROPRIETARY && version == VK_MAKE_API_VERSION(0, 2, 0, 373) && mesh;
+}
+
 int vk_caps_gpl(const VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT *f,
-                const VkPhysicalDeviceGraphicsPipelineLibraryPropertiesEXT *p) {
+                const VkPhysicalDeviceGraphicsPipelineLibraryPropertiesEXT *p, uint32_t driver_version, int mesh) {
     gpl_lib = f->graphicsPipelineLibrary;
     gpl_fast = p->graphicsPipelineLibraryFastLinking;
-    vk_caps.gpl = gpl_lib && gpl_fast && cfg_bool("MKW_GPL");
+    const char *set = cfg_get("MKW_GPL");   // the player's own value wins over the driver's default
+    gpl_bad = !(set && *set) && gpl_driver_bad(vk_caps.driver_id, driver_version, mesh);
+    vk_caps.gpl = gpl_lib && gpl_fast && cfg_bool("MKW_GPL") && !gpl_bad;
     return vk_caps.gpl;
 }
 
@@ -136,7 +147,10 @@ void vk_caps_init(VkCtx *c) {
            depth_ok(p, VK_FORMAT_D24_UNORM_S8_UINT), depth_ok(p, VK_FORMAT_X8_D24_UNORM_PACK32), depth_ok(p, VK_FORMAT_D32_SFLOAT),
            depth_ok(p, VK_FORMAT_D32_SFLOAT_S8_UINT));
     rt_log("vk caps: gpl %s fast-link %s (graphicsPipelineLibrary %u%s)", vk_caps.gpl ? "yes" : "no",
-           gpl_fast ? "yes" : "no", (unsigned)gpl_lib, gpl_lib && gpl_fast && !vk_caps.gpl ? ", off by MKW_GPL=0" : "");
+           gpl_fast ? "yes" : "no", (unsigned)gpl_lib,
+           !gpl_lib || !gpl_fast || vk_caps.gpl ? ""
+           : gpl_bad ? ", off: this AMD driver crashes linking them, a 26.x one does not; MKW_GPL=1 forces them"
+                     : ", off by MKW_GPL=0");
     rt_log("vk caps: fallbacks: float64 %s, storage buffers %s %u, subgroup pin %u on stages %#x, device subgroup %u",
            vk_caps.float64 ? "native" : "softfloat64", vk_caps.sbuf_align ? "rounded down to" : "exact, alignment",
            (unsigned)l->minStorageBufferOffsetAlignment, want, (unsigned)vk_caps.sg_pin_stages, sg.subgroupSize);

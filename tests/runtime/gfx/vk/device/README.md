@@ -16,6 +16,7 @@ Tests of [`runtime/gfx/vk/device/`](../../../../../runtime/gfx/vk/device/), mirr
 | `test_vk_device_mem_limit_mib.py` | Check how MKW_GPU_MEM_LIMIT and MKW_VRAM_MARGIN are parsed. |
 | `test_vk_framegen.py` | Compile the production frame-generation rate selector with display/game stubs, without Vulkan or game files. |
 | `test_vk_fsr.py` | FSR's intermediate images (runtime/gfx/vk/device/vk_fsr.c ensure_images), cut from the source with Vulkan stood in: |
+| `test_vk_gpl.py` | When the graphics pipeline library is used (runtime/gfx/vk/device/vk_caps.c vk_caps_gpl) and how it is taken out of the device's lists when it is not (vk_device.c gpl_drop), both cut from the source: |
 | `test_vk_gpu_check.py` | The pipeline caches' device and driver key (runtime/gfx/vk/device/vk_gpu_check.c key_of, vk_gpu_key_of), cut from the source: "vendor:device:" and the driver's 32-hex-digit pipelineCacheUUID, so a driver update changes the key and the setup warms the pipelines again (e88abb3f, #1034, #1051: 133 s of compiling with nothing on screen), and the prewarm's stuck list keys on the same text (ae411b08, #1031). |
 | `test_vk_old_drivers.py` | The GPUs on a frozen Windows driver (runtime/gfx/vk/device/vk.h), cut from the source: |
 | `test_vk_place.py` | Where runtime/gfx/vk/device/vk_place.c puts the frame's threads (vk_replay_place), cut from the real source and run on model CPUs (cores, L3 groups, fast and slow processors) that print each affinity call: |

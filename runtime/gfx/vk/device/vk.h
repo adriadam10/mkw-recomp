@@ -140,9 +140,10 @@ static inline int vk_intel_frozen(const VkPhysicalDeviceProperties *p) {
 }
 void vk_caps_features(VkPhysicalDeviceFeatures *f);   // before vkCreateDevice (MKW_VK_NO_FLOAT64 clears shaderFloat64)
 // Before vkCreateDevice, with the driver's graphics pipeline library feature and properties: sets vk_caps.gpl,
-// 1 = enable the extensions (VK_KHR_pipeline_library, VK_EXT_graphics_pipeline_library) and the feature.
+// 1 = enable the extensions (VK_KHR_pipeline_library, VK_EXT_graphics_pipeline_library) and the feature. driver_version
+// and mesh (the GPU has mesh shaders): one AMD driver crashes with them. Reads vk_caps.driver_id.
 int vk_caps_gpl(const VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT *f,
-                const VkPhysicalDeviceGraphicsPipelineLibraryPropertiesEXT *p);
+                const VkPhysicalDeviceGraphicsPipelineLibraryPropertiesEXT *p, uint32_t driver_version, int mesh);
 void vk_caps_init(VkCtx *c);                          // after it: pretend limits, fallbacks, the boot report
 
 VkCtx *vk_ctx(void);                        // NULL until vk_init() succeeded
