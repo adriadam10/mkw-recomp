@@ -24,6 +24,8 @@
 enum { RING = 4096 };   // records kept: a loss is noticed within a few frames of the hang
 typedef struct {
     uint32_t id;
+    uint32_t past;        // marks made when its end was recorded: a pass ends after the marks of its draws
+    VkCommandBuffer cb;
     uint8_t kind, ncolor;
     uint64_t frame;
     uint32_t w, h, d;   // pass: render area and layers; dispatch: groups (0 indirect); upload: w its batch number
@@ -98,8 +100,8 @@ uint32_t vk_crumb_begin(VkCommandBuffer cb, int kind, uint32_t w, uint32_t h, ui
     uint32_t id = __atomic_add_fetch(&seq, 1, __ATOMIC_RELAXED);
     if (!id) id = __atomic_add_fetch(&seq, 1, __ATOMIC_RELAXED);   // 0 means no mark
     Mark *m = &ring[id % RING];
-    *m = (Mark){.id = id, .kind = (uint8_t)kind, .ncolor = (uint8_t)(ncolor > 8 ? 8 : ncolor), .w = w, .h = h, .d = d,
-                .depth = depth, .frame = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED)};
+    *m = (Mark){.id = id, .cb = cb, .kind = (uint8_t)kind, .ncolor = (uint8_t)(ncolor > 8 ? 8 : ncolor), .w = w,
+                .h = h, .d = d, .depth = depth, .frame = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED)};
     if (color) memcpy(m->color, color, sizeof *color * m->ncolor);
     mark(cb, kind == VK_CRUMB_UPLOAD ? 0 : 2, id);
     return id;
@@ -147,7 +149,9 @@ void vk_crumb_cs(uint32_t id, const uint8_t *cs) {
 }
 
 void vk_crumb_end(VkCommandBuffer cb, int kind, uint32_t id) {
-    if (active && cb && id) mark(cb, kind == VK_CRUMB_UPLOAD ? 1 : 3, id);
+    if (!active || !cb || !id) return;
+    if (ring[id % RING].id == id) ring[id % RING].past = __atomic_load_n(&seq, __ATOMIC_RELAXED);
+    mark(cb, kind == VK_CRUMB_UPLOAD ? 1 : 3, id);
 }
 
 static void describe(uint32_t id, char *o, size_t size) {
@@ -235,6 +239,21 @@ void vk_crumbs_report_hang(void) {
 // Both rings' newest started mark had also finished, and some mark was made: no marked work was running.
 static int crumbs_idle(const volatile uint32_t *w) { return w[0] == w[1] && w[2] == w[3] && (w[0] || w[2]); }
 
+// The first mark after `from` and up to `last` recorded into the command buffer of mark `id`; 0 when there is none. Ids
+// are taken by several threads at once (MKW_REPLAY_PAR), so only the marks of one command buffer run in id order.
+// Why: issue #1171's reports listed every id between the two ends as unfinished work, in three of them with the last
+// finished mark above the last started; marks of command buffers recorded meanwhile stood among them.
+static uint32_t next_in_cb(const Mark *r, uint32_t n, uint32_t id, uint32_t from, uint32_t last) {
+    const Mark *m = &r[id % n];
+    if (m->id != id) return 0;   // a later mark took its slot
+    for (uint32_t k = from + 1; k && k <= last && k - id < n; k++) {
+        const Mark *t = &r[k % n];
+        if (t->id == k && t->cb == m->cb && t->frame == m->frame &&
+            (t->kind == VK_CRUMB_UPLOAD) == (m->kind == VK_CRUMB_UPLOAD)) return k;
+    }
+    return 0;
+}
+
 static void marker_report(void) {
     static const char *const what[2] = {"upload batches", "replay passes and dispatches"};
     rt_log("vk: GPU breadcrumbs (%u marks made): the hang lies after the last finished mark and up to the last started",
@@ -245,13 +264,19 @@ static void marker_report(void) {
         describe(words[2 * k + 1], b, sizeof b);
         rt_log("vk:   %s: last started %s", what[k], a);
         rt_log("vk:   %s: last finished %s", what[k], b);
-        // every mark between them: the first not finished is the suspect (13/11/2026: 79 marks apart, only the two
-        // ends were named)
+        // The marks after the last finished one, in the order the GPU runs them: the first is the suspect (13/11/2026:
+        // 79 marks apart, only the two ends were named).
         uint32_t fin = words[2 * k + 1], st = words[2 * k];
-        for (uint32_t id = fin + 1; fin && id < st && id - fin <= 200; id++) {
+        if (!fin || fin == st || ring[fin % RING].id != fin) continue;
+        int same = ring[st % RING].id == st && ring[st % RING].cb == ring[fin % RING].cb && st > fin;
+        uint32_t last = same ? st : __atomic_load_n(&seq, __ATOMIC_RELAXED);
+        int n = 0;
+        uint32_t past = ring[fin % RING].past;
+        for (uint32_t id = past > fin ? past : fin; n < 200 && (id = next_in_cb(ring, RING, fin, id, last)); n++) {
             describe(id, a, sizeof a);
-            rt_log("vk:     between: %s", a);
+            rt_log("vk:     not finished, in order: %s", a);
         }
+        if (!same) rt_log("vk:     the last started mark is in another command buffer: the %d above end theirs", n);
     }
     // Why: issue #557 (GTX 1080) lost the device with both rings at started == finished, so the two lines above named
     // finished work as if it were the hang. Queue work without marks is left: sparse binds, the prologue, the present.
