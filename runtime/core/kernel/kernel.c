@@ -436,11 +436,30 @@ void kern_run_on_guest_main(void (*fn)(Cpu *c)) {
 // SDK's 20 us polling sleeps, main thread and job workers, about 1.5 per frame each, took 460-515 us). Sleeps up to
 // twice that spin on the clock instead (1 ms on Windows, 120 us on Linux); the virtual core is already given up.
 #define SLEEP_SPIN_NS (2 * PLAT_WAIT_LATE_NS)
+// Each look at the clock offers the processor to a ready thread (MKW_SLEEP_YIELD, default 1; 0: it keeps it; "ab"): with
+// 4 processors the game's threads kept 2.3 of them busy during the late frames, while the replay and the recording threads
+// waited for their turn. In-run A/B on Windows, a Ryzen 9 5900X held to 4 cores without SMT, stutters a minute from GO to
+// the goal: 94 -> 24 over 16 races on 0.1.26, 84 -> 15 over 8 on d5703ae4 (after 0.1.27), the 1% low 5-23 fps higher.
+// With 8 and 24 processors (0.1.26, 8 races each) 22 -> 26 and 17 -> 21 stutters, the 1% low 1-3 fps lower (24/12/2026).
+static int spin_yields(void) {
+    static int mode = -1;
+    int m = __atomic_load_n(&mode, __ATOMIC_RELAXED);
+    if (m < 0) {
+        m = rt_knob("SLEEP_YIELD", "1");
+        __atomic_store_n(&mode, m, __ATOMIC_RELAXED);
+    }
+    return RT_KNOB_ON(m);
+}
+
 void sleep_ns(RtThread *t, int64_t ns) {
     (void)t;
     if (ns <= SLEEP_SPIN_NS) {
         uint64_t end = kern_now_ns() + (uint64_t)ns;
-        while (kern_now_ns() < end) plat_pause();
+        int give = spin_yields();
+        while (kern_now_ns() < end) {
+            if (give) plat_yield();
+            else plat_pause();
+        }
         return;
     }
     plat_wait_ns((uint64_t)ns);
