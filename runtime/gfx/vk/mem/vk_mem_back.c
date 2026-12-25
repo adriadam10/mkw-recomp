@@ -182,6 +182,20 @@ int import_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     return 0;
 }
 
+// Mesa on Linux imports host memory as a kernel userptr, whose pages are looked up again for each submission after their
+// protection changed, and asked for writing: with one of them read-only the kernel refuses the whole submission
+// (-EPERM, hmm_vma_fault), RADV says "The CS has been rejected (-1)" and the run ends with "upload submit failed (-4)".
+// A pool imported because its copy did not fit was in a region frozen 60 submissions later (memory.c mem_freeze;
+// Radeon 660M, 25/12/2026, and the probe's frozen import, tex_probe.c). NVIDIA's own driver and Windows pin the pages
+// once, and there the freeze stays.
+static int import_needs_write(void) {
+#ifdef __linux__
+    return vk_caps.driver_id != VK_DRIVER_ID_NVIDIA_PROPRIETARY;
+#else
+    return 0;
+#endif
+}
+
 static int import_host(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     if (!c->has_emh) {
         rt_log("vk: pool %#llx+%#llx: no shadow and no VK_EXT_external_memory_host to import it", (unsigned long long)addr,
@@ -231,6 +245,7 @@ static int import_host(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     VkMemoryAllocateFlagsInfo fl;
     VkMemoryAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = vk_bda_chain(&im, &fl), .allocationSize = n,
                                .memoryTypeIndex = (uint32_t)type};
+    if (import_needs_write()) mem_freeze_hold(r->import_lo, n, 1), r->no_freeze = 1;   // before the driver takes them
     uint64_t *had = mem_marks_pin(r->import_lo, n);
     res = import_refused() ? VK_ERROR_INVALID_EXTERNAL_HANDLE : vkAllocateMemory(c->device, &ai, NULL, &r->mem);
     if (res == VK_SUCCESS) res = vkBindBufferMemory(c->device, r->buf, r->mem, 0);
@@ -241,6 +256,7 @@ static int import_host(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
         vkDestroyBuffer(c->device, r->buf, NULL);
         r->buf = VK_NULL_HANDLE;
         r->mem = VK_NULL_HANDLE;
+        if (r->no_freeze) mem_freeze_hold(r->import_lo, n, 0), r->no_freeze = 0;
         return 0;
     }
     plat_inc32(&n_imports);
@@ -431,6 +447,7 @@ void destroy_rec(VkCtx *c, PoolRec *r) {
     if (r->buf) vkDestroyBuffer(c->device, r->buf, NULL);
     if (r->zc) zc_release(r);
     if (r->mem) vkFreeMemory(c->device, r->mem, NULL);
+    if (r->no_freeze) mem_freeze_hold(r->import_lo, r->import_hi - r->import_lo, 0);
     for (uint32_t i = 0; i < r->nchunks; i++) {
         if (r->chunks[i].buf) vkDestroyBuffer(c->device, r->chunks[i].buf, NULL);
         if (r->chunks[i].alloc) vmaFreeMemory(c->vma, r->chunks[i].alloc);

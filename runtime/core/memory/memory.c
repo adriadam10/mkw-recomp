@@ -78,6 +78,7 @@ static int reserve_at(uint64_t at, uint64_t size, int watch) { return plat_mem_r
 #define FRZ_HOLD_MS 5000u
 static volatile uint8_t frz[RT_ADDRESS_LIMIT >> FRZ_SHIFT];
 static uint32_t thaw_ms[RT_ADDRESS_LIMIT >> FRZ_SHIFT];   // frz_lock: GetTickCount of the last thaw request, 0 never
+static uint16_t no_frz[RT_ADDRESS_LIMIT >> FRZ_SHIFT];    // frz_lock: mem_freeze_hold holds, 0 none
 static volatile int32_t nfrz;
 PlatMutex frz_lock = PLAT_MUTEX_INIT;   // memory_int.h
 static volatile int64_t frz_count[4];   // freezes; thaws by a write fault, by mem_thaw, by a mapping change
@@ -151,6 +152,7 @@ int mem_freeze(uint64_t a) {
     int ok = 0;
     plat_mutex_lock(&frz_lock);
     if (frz[r]) ok = 1;
+    else if (no_frz[r]) ok = 0;
     else if (thaw_ms[r] && (int32_t)((uint32_t)plat_now_ms() - thaw_ms[r]) < (int32_t)FRZ_HOLD_MS) ok = 0;   // |1 may be ahead
     else if (freeze_locked(r)) {
         __atomic_store_n(&frz[r], 1, __ATOMIC_RELEASE);
@@ -160,6 +162,17 @@ int mem_freeze(uint64_t a) {
     }
     plat_mutex_unlock(&frz_lock);
     return ok;
+}
+
+void mem_freeze_hold(uint64_t a, uint64_t n, int on) {
+    if (!n || a >= RT_ADDRESS_LIMIT) return;
+    uint64_t last = a + n - 1 < RT_ADDRESS_LIMIT ? a + n - 1 : RT_ADDRESS_LIMIT - 1;
+    plat_mutex_lock(&frz_lock);
+    for (uint64_t r = a >> FRZ_SHIFT; r <= last >> FRZ_SHIFT; r++) {
+        if (on) no_frz[r]++, thaw_locked(r, 3);
+        else no_frz[r]--;
+    }
+    plat_mutex_unlock(&frz_lock);
 }
 
 int mem_frozen(uint64_t a) { return a < RT_ADDRESS_LIMIT && __atomic_load_n(&frz[a >> FRZ_SHIFT], __ATOMIC_ACQUIRE); }

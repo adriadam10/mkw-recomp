@@ -29,6 +29,7 @@ typedef struct PoolRec {
     uint32_t flags;
     uint64_t lo, size;                 // GPU address range of the pool
     uint64_t import_lo, import_hi;     // POOL_IMPORT: the imported host range (aligned outwards)
+    int no_freeze;                     // its regions are held writable (mem_freeze_hold) while mem lives
     VkBuffer buf;
     VkDeviceMemory mem;                // POOL_IMPORT
     PhysChunk *chunks;                 // POOL_PHYS: size / phys_chunk() entries, made at first use (phys_back)

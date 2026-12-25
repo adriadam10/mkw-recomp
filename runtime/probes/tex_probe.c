@@ -889,6 +889,7 @@ typedef struct {
     VmaAllocation sa;
     uint32_t inflight;    // case D: freezes that landed while the GPU's copies ran
     uint64_t hold_ms;     // case A: how long mem_freeze refused the new pool's region
+    int copied;           // the pool is a shadow copy (MKW_SHADOW=1): nothing to check
 } FrozenImport;
 
 // A: the GPU reads a frozen region; B: it writes one (the freeze stays: DMA does not go through the page protection)
@@ -896,11 +897,14 @@ typedef struct {
 // write (LAS changed the protection at every upload); D: 200 freezes that land while 32 copies write (even cycles) or
 // read (odd ones) the region. Thaws come from faults (thaw_fault): mem_thaw would hold the region for FRZ_HOLD_MS.
 // Returns 1 at the first failure; test_freeze_import cleans up either way.
+// Mesa on Linux refuses a submission whose imported pages are read-only, so there the import holds its regions out of
+// the freeze (vk_mem_back.c import_needs_write): A and B run on the region the freeze refused, C and D do not apply.
 static int fi_run(FrozenImport *d) {
     VkCtx *c = vk_ctx();
     uint8_t *m = d->m;
     uint64_t a = d->a;
     GCHECK(vk_mem_resolve(a, FI_SIZE, &d->sp) && d->sp.buffer && d->sp.avail >= FI_SIZE, "frozen import: resolve of the region");
+    if (vk_mem_shadow_state(a) == 2) return d->copied = 1, 0;
     GCHECK(vk_mem_shadow_state(a) == 1, "frozen import: the region is not imported (backing %d): the GPU would not touch its pages",
            vk_mem_shadow_state(a));
     VkBuffer rb = d->sp.buffer;
@@ -915,7 +919,12 @@ static int fi_run(FrozenImport *d) {
     uint64_t t0 = plat_now_ms();
     while (!mem_freeze(a) && plat_now_ms() - t0 < 6000) plat_sleep_ms(20);
     d->hold_ms = plat_now_ms() - t0;
-    GCHECK(mem_frozen(a), "frozen import A: mem_freeze of the imported region at %#llx refused for %llu ms", (unsigned long long)a,
+    int held = 0;
+#ifdef __linux__
+    held = vk_caps.driver_id != VK_DRIVER_ID_NVIDIA_PROPRIETARY;
+    GCHECK(!held || !mem_frozen(a), "frozen import: the region was frozen, and Mesa refuses submissions with it");
+#endif
+    GCHECK(held || mem_frozen(a), "frozen import A: mem_freeze of the imported region at %#llx refused for %llu ms", (unsigned long long)a,
            (unsigned long long)d->hold_ms);
     copy_wait(rb, ro, d->sb, 0, FI_SIZE);
     vmaInvalidateAllocation(c->vma, d->sa, 0, VK_WHOLE_SIZE);
@@ -927,6 +936,7 @@ static int fi_run(FrozenImport *d) {
     copy_wait(d->sb, 0, rb, ro, FI_SIZE);
     vk_gpu_written(a, FI_SIZE);
     GCHECK(!memcmp(m, s, FI_SIZE), "frozen import B: the GPU's write into a frozen imported region differs");
+    if (held) return 0;
     GCHECK(mem_frozen(a), "frozen import B: the GPU's write thawed the region");
     uint64_t fz, ff, ft, fo;
     mem_freeze_stats(&fz, &ff, &ft, &fo);   // the counts since the last call: start from zero
@@ -992,6 +1002,15 @@ static int test_freeze_import(uint8_t *h) {
     if (d.s) vmaDestroyBuffer(c->vma, d.sb, d.sa);
     vk_pool_fini(&fp);    // thaws the region too (vk_memory.c)
     if (bad) return 1;
+    if (d.copied) {
+        printf("probe-vkmem: frozen import region: skipped (pools are shadow copies; MKW_SHADOW=0 imports them)\n");
+        return 0;
+    }
+    if (!d.inflight) {
+        g_gpu_checks += 4;
+        printf("probe-vkmem: imported region: kept out of the freeze (Mesa on Linux), GPU read and write equal\n");
+        return 0;
+    }
     g_gpu_checks += 8;
     printf("probe-vkmem: frozen import region: GPU read and write while read-only equal, 1000 freeze cycles equal, "
            "%u of 200 freezes during GPU work, all equal (the new pool's thaw hold lasted %llu ms)\n", d.inflight,
@@ -1136,6 +1155,7 @@ int probe_vkmem(void) {
     printf("probe-vkmem: cpu part passed (%u deswizzle cases, %u astc blocks, formats: %u mapped, %u supported by the GPU, "
            "%u unsupported by the GPU, %u unmapped, %u with a fallback)\n",
            g_cases, g_astc_blocks, n_mapped, n_supported, n_unsupported, n_unmapped, n_fallback);
+    mem_marks_plugin();   // the checks write the game's memory from the host, as a plugin: no marks (MKW_PAGE_MARKS)
     int bad = test_gpu();
     vk_mem_shutdown();
     vk_shutdown();
