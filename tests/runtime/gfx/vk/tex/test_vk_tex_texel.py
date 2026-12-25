@@ -87,7 +87,10 @@ typedef struct Tex {
     int uploaded, released;
     uint8_t st_bound;
     uint64_t wr_fence;
+    struct { uint64_t addr; } key;
+    uint8_t outrun;
 } Tex;
+static inline void tex_gen_bump(uint64_t a) { (void)a; }
 typedef struct { unsigned level, layer0; int nz, is3d, bw, bh, bpb; size_t wb, hb, row, img, x0, y0; } Region;
 typedef struct { VkBuffer sb; VmaAllocation sa; uint8_t *stg; size_t slice, ib; uint32_t w; int rgb, fmt; } TexRead;
 typedef struct { VkFormat format; uint32_t levels, layers; uint64_t bytes[16]; } VkTexDecoded;

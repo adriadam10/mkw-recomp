@@ -15,7 +15,7 @@ sparse and precomputed BC7.
 | `vk_tex_water.c` | The game's water textures, recognized by content: they keep the game's own filtering when `MKW_ANISO` raises the rest (#1314) |
 | `vk_tex_dup.c` | Census of textures uploaded with the same texels as an earlier one (`MKW_TEX_DUP`, diagnosis, off: it hashes each first upload's storage), printed with the `mem: vram` line: what sharing one image between them would save |
 | `vk_tex_alias.c` | Storage aliases (`MKW_TEX_ALIAS`) and GPU writes to mirrored textures |
-| `vk_tex_slots.c` | Texture and sampler descriptor slots, and the VkSamplers |
+| `vk_tex_slots.c` | Texture and sampler descriptor slots (which image at its address a slot shows), and the VkSamplers |
 | `vk_tex_twin.c` | Depth twins: a D32_SFLOAT copy of an R32_SFLOAT texture a shader samples with a depth compare (Vulkan compares only on depth formats), refreshed by each upload of its entry |
 | `vk_tex_texel.c` | ReadTexels / WriteTexels |
 | `vk_tex_wb.c` | CPU reads of what the GPU wrote: mirrored textures written back to their storage (at an invalidate, memcpy or ReadTexels, and the small ones at their fence) |

@@ -283,6 +283,7 @@ static void gpu_written_locked(Tex *e) {
     e->pub.gpu_owned = 1;
     uint64_t f = vk_exec_recording_fence();
     if (f > e->wr_fence) e->wr_fence = f;
+    if (e->outrun) e->outrun = 0, tex_gen_bump(e->key.addr);
     if (!e->pub.mirrored) return;
     e->gpu_dirty = 1;
     storage_rewritten(e, 0, &e->gpu_gen);   // CPU writes up to here are older than this one
@@ -326,7 +327,7 @@ void vk_texture_gpu_written(const tex_t *t) {
     make_key(t, &k);
     lock_shared();
     Tex *e = nvn_hm_get(&by_key, &k);
-    if (e && !e->pf && !e->released && !e->texpre_ticket && !e->pub.mirrored && e->pub.gpu_owned &&
+    if (e && !e->pf && !e->released && !e->outrun && !e->texpre_ticket && !e->pub.mirrored && e->pub.gpu_owned &&
         !memcmp(&e->t, t, sizeof *t)) {
         uint64_t f = vk_exec_recording_fence();
         uint64_t cur = __atomic_load_n(&e->wr_fence, __ATOMIC_RELAXED);

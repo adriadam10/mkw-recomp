@@ -91,6 +91,7 @@ typedef struct Tex {
     VmaAllocation bound_to;
     uint32_t wgen, n_up, gpu_gen, seen;
     uint64_t texpre_ticket, gpu_seq, gpu_fence, wr_fence;
+    uint8_t outrun;
     int uploaded, released;
     struct Tex *next_at;
     uint8_t gpu_dirty, pf, *gpu_base;
@@ -196,7 +197,8 @@ static void destroy_tex(Tex *e) { printf("destroy_tex %d\n", e->id); unlink_tex(
 enum { PERF_CNT_TEX_NEW, PERF_CNT_TEX_ALIAS };
 static void perf_count(int c) { (void)c; }
 static uint64_t gfx_frame_next(void) { return 0; }
-static void tex_gen_bump(uint64_t a) { (void)a; }
+static int gen_bumps;
+static void tex_gen_bump(uint64_t a) { (void)a, gen_bumps++; }
 static void tex_pf_first_use(Tex *e, uint32_t n) { (void)e, (void)n; }
 static void rel_unlink(Tex *e) { (void)e; }
 static int nreleased, tex_alias = -1, n_alias_copied, n_alias_upload, n_alias_uninit;
@@ -380,11 +382,13 @@ int main(int argc, char **argv) {
         if (!strcmp(w, "big")) e->t.L.size = 1 << 20, e->pub.addr = GUEST;
         if (!strcmp(w, "plain")) e->pub.mirrored = 0;
         if (!strcmp(w, "failed-read")) e->texpre_ticket = 9, pre_failed = 1;
+        if (!strcmp(w, "outrun")) e->outrun = 1, e->pub.mirrored = 0;
         e->wr_fence = 50;
         gpu_written_locked(e);
         printf("gpu_owned %d dirty %d wr_fence %llu gpu_fence %llu seq %llu base %d small_pending %d ticket %llu\n",
                e->pub.gpu_owned, e->gpu_dirty, (unsigned long long)e->wr_fence, (unsigned long long)e->gpu_fence,
                (unsigned long long)e->gpu_seq, e->gpu_base != NULL, small_pending, (unsigned long long)e->texpre_ticket);
+        if (!strcmp(w, "outrun")) printf("outrun %d bumps %d\n", e->outrun, gen_bumps);
     }
     if (!strcmp(s, "compute")) {   // stores into slot 1; ids out of range or empty do nothing
         slot[1] = mk(1, 1, GUEST + 0x100, 128);
@@ -673,3 +677,7 @@ def test_released_alias_without_a_full_copy_does_not_claim_ownership(exe: Path, 
     assert "init 10" in lines
     assert "B owned 0 dirty 0 gen 0 seq 0 fence 0 copies 0" in lines
     assert "destroy_idle 1" in lines
+
+
+def test_a_write_makes_the_slots_that_showed_a_released_image_resolve_again(exe: Path) -> None:
+    assert out(exe, "written", "outrun")[-1] == "outrun 0 bumps 1"

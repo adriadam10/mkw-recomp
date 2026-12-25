@@ -8,6 +8,8 @@ sources with the texture hash tables scripted:
   and video frames to an RGBA8 (0x25) descriptor at the same address shares one UNORM VkImage regardless of which
   descriptor is created first; sampling through either slot resolves that image with its own UNORM / sRGB format view,
   and storage usage + copy format compatibility stay identical in both creation orders.
+- a slot whose target the game finalized shows it while nothing at its address was drawn later, not an older live
+  target there (the loading screen's map, #996).
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_texture.py
 """
@@ -109,6 +111,8 @@ typedef struct Tex {
     tex_t t;
     uint32_t wgen, n_up, seen;
     int uploaded, released;
+    uint64_t wr_fence;
+    uint8_t outrun;
     uint8_t pf;
     struct Tex *next_at;
     int id;
@@ -303,6 +307,26 @@ int main(int argc, char **argv) {
                (int)e1->pub.format, !!(e1->pub.usage & VK_IMAGE_USAGE_STORAGE_BIT), e1->pub.format == ed->pub.format);
         printf("slot_srgb same %d hv %d set_fmt %d fmt %#x\n", rs == e1, hvs, vs.set_format, vs.format);
         printf("slot_unorm same %d hv %d set_fmt %d fmt %#x\n", ru == e1, hvu, vu.set_format, vu.format);
+    } else if (!strcmp(s, "finalized")) {
+        // The loading screen's map (#996): drawn into an RGBA8 target the game finalizes and samples, beside a live
+        // target of another format at the same address. Lines: map drawn last; the live one drawn last; in the same submission;
+        // the live one filled by the CPU; the map never drawn; the slot's descriptor another swizzle of the map's.
+        const struct { uint64_t map, live; int cpu, one; } c[] = {
+            {9, 5, 0, 0}, {9, 12, 0, 0}, {9, 9, 0, 0}, {9, 0, 1, 0}, {0, 5, 0, 0}, {9, 5, 0, 1}};
+        for (int i = 0; i < 6; i++) {
+            reset();
+            tex_t map = mk_tex(0x800e46f800ull, 0x25, NVN_TEXTURE_FLAGS_COMPRESSIBLE, 1920, 1080, 1);
+            tex_t live = mk_tex(0x800e46f800ull, 0x6D, NVN_TEXTURE_FLAGS_COMPRESSIBLE, 1920, 1080, 1);
+            Tex *b = entry_of(&live), *a = entry_of(&map);
+            a->released = 1, a->wr_fence = c[i].map, a->pub.gpu_owned = c[i].map != 0;
+            b->wr_fence = c[i].live, b->pub.gpu_owned = !c[i].cpu, b->pub.mirrored = c[i].cpu;
+            TexSlot sl = {.used = 1, .t = map};
+            if (c[i].one) sl.t.d.swizzle_a = NVN_TEXTURE_SWIZZLE_ONE;
+            view_t v;
+            int hv;
+            printf("%s", slot_resolve(&sl, &v, &hv) == a ? "map" : "live");
+            printf(" outrun %d\n", b->outrun);
+        }
     } else if (!strcmp(s, "swizzle")) {
         tex_t a = mk_tex(0x80004000ull, 0x38, 0, 640, 360, 1);
         tex_t b = mk_tex(0x80004000ull, 0x25, 0, 640, 360, 1);
@@ -322,7 +346,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "twin.inc": srccut.function(IMAGE, "VkFormat vk_srgb_twin("),
         "key.inc": srccut.between(TEXTURE, "#define KEY_FREE_FLAGS", "// MNG nvn_mtl.m tex_mirrored:"),
         "entry.inc": srccut.function(ALIAS, "Tex *entry_of("),
-        "slot.inc": srccut.function(SLOTS, "static Tex *slot_resolve("),
+        "slot.inc": srccut.function(SLOTS, "static Tex *released_newest(")
+        + srccut.function(SLOTS, "static Tex *slot_resolve("),
     }
     flags = ("-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function")
     return srccut.build(tmp_path_factory.mktemp("vk_texture"), HARNESS, cuts, flags=flags)
@@ -355,6 +380,17 @@ def test_television_both_orders_share_one_unorm_image_with_storage_and_copies(ex
     ]
     assert out(exe, "tv_srgb_first") == want
     assert out(exe, "tv_unorm_first") == want
+
+
+def test_a_finalized_target_drawn_last_is_what_its_slot_shows(exe: Path) -> None:
+    assert out(exe, "finalized") == [
+        "map outrun 1",
+        "live outrun 0",
+        "live outrun 0",
+        "live outrun 0",
+        "live outrun 0",
+        "map outrun 1",
+    ]
 
 
 def test_same_but_swizzle_matches_across_srgb_twin(exe: Path) -> None:

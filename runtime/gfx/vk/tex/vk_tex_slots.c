@@ -116,6 +116,25 @@ void vk_texture_register(int id, const tex_t *t, const view_t *v) {
     unlock_slots();
 }
 
+// The released image a slot's descriptor k still shows: the console samples the memory, so what was drawn there last,
+// and finalizing a texture leaves its slot readable. The game draws the loading screen's map once into an RGBA8 target,
+// finalizes it and samples it for the whole screen; in the second Grand Prix's load the slot followed a live
+// R11G11B10F target of the same address instead, and its older picture was shown behind the routes (#996). NULL when a
+// live one was drawn as late or later, or takes its texels from the CPU's storage.
+static Tex *released_newest(const TexKey *k) {
+    Tex *head = nvn_hm_get(&by_addr, &k->addr), *best = NULL;
+    for (Tex *p = head; p; p = p->next_at)
+        if (p->released && p->pub.gpu_owned && (!best || p->wr_fence > best->wr_fence) &&
+            (!memcmp(&p->key, k, sizeof *k) || same_but_swizzle(&p->key, k)))
+            best = p;
+    if (!best) return NULL;
+    for (Tex *p = head; p; p = p->next_at)
+        if (!p->released && ((p->pub.mirrored && !p->pub.gpu_owned) || p->wr_fence >= best->wr_fence)) return NULL;
+    for (Tex *p = head; p; p = p->next_at)
+        if (!p->released) p->outrun = 1;
+    return best;
+}
+
 // The entry slot s resolves to, and the view and has_view a caller gets with it (the slot's, with the descriptor's
 // swizzle when the entry is another descriptor at the same storage). NULL when the slot names no texture.
 static Tex *slot_resolve(TexSlot *s, view_t *view, int *has_view) {
@@ -135,7 +154,9 @@ static Tex *slot_resolve(TexSlot *s, view_t *view, int *has_view) {
             if (!any) any = p;
             if (same_but_swizzle(&p->key, &k)) { e = p; break; }
         }
-        if (!e) e = any ? any : own;
+        if (any) own = released_newest(&k);
+        if (any && own) e = own;
+        else if (!e) e = any ? any : own;
     }
     if (!e) e = s->t.mem ? entry_of(&s->t) : NULL;
     // A followed texture is another descriptor at the same storage: its image holds the content, but sampling takes the

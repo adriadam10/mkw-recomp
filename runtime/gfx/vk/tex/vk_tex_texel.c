@@ -420,6 +420,7 @@ void vk_texture_storage_bound_locked(const VkTexImage *img) {
                    "render targets; %d render targets made with storage usage)", img->width, img->height, img->depth,
                    (int)img->format, (unsigned)img->usage, n, st_bound_rt, vk_tex_storage_rt_made);
     }
+    if (e->outrun) e->outrun = 0, tex_gen_bump(e->key.addr);
     uint64_t f = vk_exec_recording_fence();
     uint64_t cur = __atomic_load_n(&e->wr_fence, __ATOMIC_RELAXED);
     while (f > cur && !__atomic_compare_exchange_n(&e->wr_fence, &cur, f, 1, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
@@ -427,7 +428,7 @@ void vk_texture_storage_bound_locked(const VkTexImage *img) {
 
 int vk_texture_storage_bound_shared(const VkTexImage *img) {
     Tex *e = (Tex *)img;
-    if (!__atomic_load_n(&e->st_bound, __ATOMIC_ACQUIRE)) return 0;
+    if (!__atomic_load_n(&e->st_bound, __ATOMIC_ACQUIRE) || e->outrun) return 0;
     uint64_t f = vk_exec_recording_fence();
     uint64_t cur = __atomic_load_n(&e->wr_fence, __ATOMIC_RELAXED);
     while (f > cur && !__atomic_compare_exchange_n(&e->wr_fence, &cur, f, 1, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
