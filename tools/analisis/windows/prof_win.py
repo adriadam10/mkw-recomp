@@ -3,8 +3,9 @@
 and per function. Functions of mkw.exe and mkwgame.dll are named with llvm-symbolizer (llvm-mingw of build/win) from the
 binaries of build/dist/windows; other modules (the NVIDIA driver, ntdll, kernel32) are summed by module.
 Slow-frame dumps (MKW_PROFILE_SLOW=<ms>: PROFILE.f<frame>, `tstack` lines with the thread) are summed per thread
-instead: for each thread its samples, the functions it was in (leaf) and the first frame of ours under a driver or
-system call, over every dump given.
+instead: main, render and replay first, then the threads that ran most; for each its samples, how many were not a wait,
+the functions it was in (leaf), the first frame of ours under a driver or system call and the game's functions of its
+commonest chains (f_<guest address>), over every dump given.
 
 Usage: uv run tools/analisis/windows/prof_win.py PROFILE [--top 40] [--bin-dir build/dist/windows]
        uv run tools/analisis/windows/prof_win.py PROFILE.f* [--top 8]
@@ -21,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[3]
 ROLES = {1: "main", 2: "render", 3: "replay", 4: "vk chunks", 5: "guest", 6: "vk", 7: "MKW_PROFILE_HANDLE", 0: "other"}
 SYMBOLIZER = ROOT / "build/win/llvm-mingw/bin/llvm-symbolizer"
 OBJDUMP = ROOT / "build/win/llvm-mingw/bin/llvm-objdump"
+NM = ROOT / "build/win/llvm-mingw/bin/llvm-nm"
+WAITS = ("[ntdll.dll]", "[win32u.dll]")  # where a blocked thread's leaf is
 
 
 def image_base(path: Path) -> int:
@@ -41,7 +44,22 @@ def symbolize(path: Path, addrs: list[int]) -> dict[int, str]:
         input="".join(f"0x{a:x}\n" for a in addrs), capture_output=True, text=True, check=True,
     ).stdout.split("\n")
     # GNU style: two lines per address (function, file:line)
-    return {a: res[2 * i] for i, a in enumerate(addrs)}
+    out = {a: res[2 * i] for i, a in enumerate(addrs)}
+    if "??" in out.values():  # mkwgame.dll has a symbol table and no debug info, which the symbolizer needs
+        table = functions(path)
+        starts = [s for s, _ in table]
+        for a, name in out.items():
+            # a return address may be the next function's first byte (a call that does not return)
+            if name == "??" and (i := bisect.bisect_right(starts, a - 1)):
+                out[a] = table[i - 1][1]
+    return out
+
+
+def functions(path: Path) -> list[tuple[int, str]]:
+    """The functions of a binary's symbol table by address (mkwgame.dll: f_<guest address>)."""
+    out = subprocess.run([NM, "--defined-only", path], capture_output=True, text=True, check=True).stdout
+    rows = (line.split() for line in out.splitlines())
+    return sorted((int(r[0], 16), r[2]) for r in rows if len(r) == 3 and r[1] in "tT")
 
 
 class Names:
@@ -105,20 +123,28 @@ def per_thread(paths: list[Path], bin_dir: Path, top: int) -> None:
     names.resolve({r for _, st in stacks for r in st})
     leaf: dict[int, Counter[str]] = {}
     ours: dict[int, Counter[str]] = {}
+    guest: dict[int, Counter[str]] = {}  # the game's functions of each chain, the innermost first
     for tid, st in stacks:
         if not st:
             continue
         leaf.setdefault(tid, Counter())[names.cache[st[0]]] += 1
         first = next((r for r in st if names.ours(r)), None)
         ours.setdefault(tid, Counter())[names.cache[first] if first else "-"] += 1
+        chain = " < ".join(n for r in st if (n := names.cache[r]).startswith("f_"))
+        guest.setdefault(tid, Counter())
+        if chain:
+            guest[tid][chain] += 1
     print(f"{len(paths)} dumps, frames of {min(frames):.0f}-{max(frames):.0f} ms (mean {sum(frames) / len(frames):.0f})")
-    for tid, c in sorted(leaf.items(), key=lambda kv: -sum(kv[1].values()))[:10]:
+    running = {tid: sum(k for name, k in c.items() if name not in WAITS) for tid, c in leaf.items()}
+    for tid, c in sorted(leaf.items(), key=lambda kv: (kv[0] not in roles, -running[kv[0]]))[:10]:
         n = sum(c.values())
-        print(f"\nthread {tid} {roles.get(tid, '')}: {n} samples ({n / len(paths):.0f} per dump)")
+        print(f"\nthread {tid} {roles.get(tid, '')}: {n} samples ({n / len(paths):.0f} per dump), {running[tid]} running")
         for name, k in c.most_common(top):
             print(f"  leaf {100 * k / n:5.1f}%  {name[:120]}")
         for name, k in ours[tid].most_common(top):
             print(f"  ours {100 * k / n:5.1f}%  {name[:120]}")
+        for chain, k in guest[tid].most_common(min(top, 3)):
+            print(f"  game {100 * k / n:5.1f}%  {chain[:200]}")
 
 
 def modules_seen(modules: list[tuple[int, int, str]], w: list[str]) -> bool:

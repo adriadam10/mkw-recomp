@@ -7,3 +7,4 @@ Tests of [`tools/analisis/`](../../../tools/analisis/), mirrored from the source
 | File | What it checks |
 |---|---|
 | [bin/](bin/) | Tests of `tools/analisis/bin/` |
+| [windows/](windows/) | Tests of `tools/analisis/windows/` |
