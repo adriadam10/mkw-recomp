@@ -42,7 +42,7 @@ jobs:
       - name: VMA header
         run: |
           mkdir -p scratchpad/vma
-          curl -sSfL -o scratchpad/vma/vk_mem_alloc.h "$VMA_URL"
+          curl -sSfL --retry 5 --retry-all-errors -o scratchpad/vma/vk_mem_alloc.h "$VMA_URL"
           echo "$VMA_SHA256  scratchpad/vma/vk_mem_alloc.h" | sha256sum -c -
       - uses: actions/cache@v6
         with:
@@ -95,7 +95,7 @@ jobs:
       - name: VMA header
         run: |
           mkdir -p scratchpad/vma
-          curl -sSfL -o scratchpad/vma/vk_mem_alloc.h "$VMA_URL"
+          curl -sSfL --retry 5 --retry-all-errors -o scratchpad/vma/vk_mem_alloc.h "$VMA_URL"
           echo "$VMA_SHA256  scratchpad/vma/vk_mem_alloc.h" | sha256sum -c -
       - uses: actions/cache@v6
         with:
