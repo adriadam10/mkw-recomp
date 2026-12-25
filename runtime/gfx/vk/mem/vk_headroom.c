@@ -12,8 +12,10 @@
 // texture went. The previous anchor is freed then, which gives its room to the render thread, so at most one anchor
 // per memory type is held back.
 // Under VRAM pressure no headroom is kept: the spare block counts against the budget that decides whether a pool gets
-// its VRAM mirror (vk_memory.c), so while use plus two blocks passes 85% of the budget the anchor goes and nothing new
-// is allocated.
+// its VRAM mirror (vk_memory.c), so a new one is allocated only while use plus two blocks stays under 85% of the budget.
+// The one already held is part of that use, so it stays until the use itself passes the 85%: judged by the same two
+// blocks it went at the next check, its block was deleted, and there was room for a new one again (a Steam Deck on
+// 0.1.27: ~240 blocks of 256 MiB made in ten minutes, 24/12/2026).
 // MKW_VRAM_HEADROOM=0 turns it off.
 
 #include "cfg.h"
@@ -56,9 +58,14 @@ const VmaDeviceMemoryCallbacks *vk_headroom_callbacks(void) {
     return H.on ? &cb : NULL;
 }
 
+// VMA's own block size for the type (CalcPreferredBlockSize), from its heap sizes: MKW_GPU_MEM_LIMIT caps them. With
+// the device's, the 256 MiB BAR heap of an AMD integrated GPU capped to 233 MiB asked for 16 MiB where half a block is
+// 14.6: VMA gave each one dedicated memory, no room for anyone, and every check made another (24/12/2026).
 static VkDeviceSize block_size(const VkCtx *c, uint32_t type) {
-    VkDeviceSize heap = c->mem_props.memoryHeaps[c->mem_props.memoryTypes[type].heapIndex].size;
-    return heap <= HR_SMALL_HEAP ? heap / 8 : 256ull << 20;   // VMA's default preferredLargeHeapBlockSize
+    const VkPhysicalDeviceMemoryProperties *mp;
+    vmaGetMemoryProperties(c->vma, &mp);
+    VkDeviceSize heap = mp->memoryHeaps[mp->memoryTypes[type].heapIndex].size;
+    return heap <= HR_SMALL_HEAP ? (heap / 8 + 31) & ~31ull : 256ull << 20;   // VMA's default preferredLargeHeapBlockSize
 }
 
 // VRAM near its budget: what VMA cannot place there spills into system memory, a host-visible type on AMD and Intel,
@@ -90,11 +97,12 @@ static VkDeviceSize anchor_size(const VkCtx *c, uint32_t type, VkDeviceSize bloc
     return small ? block / 16 : block / 2;
 }
 
-static int room(const VkCtx *c, uint32_t type, VkDeviceSize block) {
+// Whether `more` bytes on top of the heap's use stay under 85 % of its budget.
+static int room(const VkCtx *c, uint32_t type, VkDeviceSize more) {
     VmaBudget b[VK_MAX_MEMORY_HEAPS];
     vmaGetHeapBudgets(c->vma, b);
     const VmaBudget *h = &b[c->mem_props.memoryTypes[type].heapIndex];
-    return h->budget && h->usage + 2 * block <= h->budget / 100 * 85;
+    return h->budget && h->usage + more <= h->budget / 100 * 85;
 }
 
 static void drop_anchor(const VkCtx *c, uint32_t type) {
@@ -102,31 +110,42 @@ static void drop_anchor(const VkCtx *c, uint32_t type) {
     H.anchor[type] = NULL;
 }
 
-static void top_up(const VkCtx *c, uint32_t type) {
+// 0: checking this type again is no use until another thread allocates device memory of it.
+static int top_up(const VkCtx *c, uint32_t type) {
     VkDeviceSize block = block_size(c, type);
-    if (!room(c, type, block)) {
+    int grow = room(c, type, 2 * block);
+    if (!grow && (!H.anchor[type] || !room(c, type, 0))) {
         drop_anchor(c, type);
-        return;
+        return 1;
     }
     VkMemoryRequirements req = {.size = anchor_size(c, type, block), .alignment = 256, .memoryTypeBits = 1u << type};
-    VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_UNKNOWN};
+    VmaAllocationCreateInfo ai = {.flags = grow ? 0 : VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT,
+                                  .usage = VMA_MEMORY_USAGE_UNKNOWN};
     VmaAllocation a;
     int64_t before = H.made;
-    if (vmaAllocateMemory(c->vma, &req, &ai, &a, NULL) != VK_SUCCESS) return;
+    if (vmaAllocateMemory(c->vma, &req, &ai, &a, NULL) != VK_SUCCESS) {
+        if (!grow) drop_anchor(c, type);   // the spare block is in use and no other may come: the anchor's room to them
+        return 1;
+    }
     if (H.made == before) {   // there was room
         vmaFreeMemory(c->vma, a);
-        return;
+        return 1;
+    }
+    VmaAllocationInfo2 info;
+    vmaGetAllocationInfo2(c->vma, a, &info);
+    if (info.dedicatedMemory) {   // VMA could not make a block: this memory has room for nobody else
+        vmaFreeMemory(c->vma, a);
+        return 0;
     }
     drop_anchor(c, type);
     H.anchor[type] = a;
     static volatile int32_t logged;
-    VmaAllocationInfo2 info;
-    vmaGetAllocationInfo2(c->vma, a, &info);
-    if (plat_inc32(&logged) <= 32)
-        rt_log("vk: headroom: a %.0f MiB %s of memory type %u allocated ahead (anchor %.0f MiB; %lld so far; %lld "
+    int32_t k = plat_inc32(&logged);
+    if (k <= 32 || !(k & (k - 1)))
+        rt_log("vk: headroom: a %.0f MiB block of memory type %u allocated ahead (anchor %.0f MiB; %lld so far; %lld "
                "allocations of 32 MiB or more on other threads)", (double)info.blockSize / 1048576.0,
-               info.dedicatedMemory ? "dedicated allocation" : "block", type, (double)req.size / 1048576.0,
-               (long long)H.made, (long long)H.other);
+               type, (double)req.size / 1048576.0, (long long)H.made, (long long)H.other);
+    return 1;
 }
 
 static void headroom_main(void *arg) {
@@ -142,7 +161,7 @@ static void headroom_main(void *arg) {
         plat_mutex_lock(&H.lock);
         const VkCtx *c = H.stop ? NULL : vk_ctx();
         for (uint32_t t = 0; c && t < c->mem_props.memoryTypeCount && t < 64; t++)
-            if (watch >> t & 1) top_up(c, t);
+            if (watch >> t & 1 && !top_up(c, t)) watch &= ~(1ull << t);
         if (plat_xchg32(&H.drop, 0) && c)   // after the top-ups: a block they made goes too
             for (uint32_t t = 0; t < 64; t++) drop_anchor(c, t);
         int stop = H.stop;

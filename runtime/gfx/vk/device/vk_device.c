@@ -54,7 +54,8 @@ static VKAPI_ATTR VkResult VKAPI_CALL timed_alloc(VkDevice d, const VkMemoryAllo
     uint64_t t0 = plat_now_ns();
     VkResult r = vkAllocateMemory(d, info, cb, mem);
     int64_t dt = (int64_t)(plat_now_ns() - t0);
-    int64_t all = plat_add64(&ns_all, dt), bytes = plat_add64(&bytes_all, (int64_t)info->allocationSize);
+    // (a refused one is tried again smaller or elsewhere: no bytes of it, or a full heap's log read 888 TB, RL134406)
+    int64_t all = plat_add64(&ns_all, dt), bytes = plat_add64(&bytes_all, r == VK_SUCCESS ? (int64_t)info->allocationSize : 0);
     if (dt >= 5000000) {
         int64_t k = plat_inc64(&n_slow);
         char name[32] = "";
