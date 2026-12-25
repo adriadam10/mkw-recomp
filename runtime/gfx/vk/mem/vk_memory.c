@@ -163,6 +163,24 @@ int vk_pool_needs_drain(const pool_t *p) {
     return need;
 }
 
+// The upload batches and the submission that may name a finalized pool's storage are done: the completion thread frees
+// it (the driver's free is not the caller's to pay: a submission or another thread's finalize collects these).
+static void pool_done(void *arg) {
+    mirror_retire_due(arg);
+    vk_completion_add(0, mirror_retire, arg);
+}
+
+// The storage of a finalized pool goes once submission `fence` and every upload batch recorded so far are done, with
+// no wait here: six of the game's job workers at once waited for the GPU to finish a course's texture uploads, one
+// finalize after another, and its main thread for them (profile of a load, GTX 1050 Ti, 25/12/2026). That wait is
+// gone from the profile; the ~200 ms frames after "OK" are not, the workers then wait for something else.
+static void pool_retire_after(PoolRec *r, uint64_t fence) {
+    mirror_retiring(r);
+    uint64_t prev = vk_mem_defer_fence(fence);
+    vk_defer_call(pool_done, r);
+    vk_mem_defer_fence(prev);
+}
+
 void vk_pool_fini(pool_t *p) {
     VkCtx *c = vk_ctx();
     if (!c) return;
@@ -202,7 +220,7 @@ void vk_pool_fini(pool_t *p) {
         vkQueueWaitIdle(c->gfx_queue);
         vk_queue_unlock();
     } else if (r->used && r->kind != POOL_VIRT) {
-        vk_upload_flush(1);
+        vk_upload_flush(0);   // sent, so the storage does not wait for the next submission too
     }
     vk_mem_collect();
     // A mirrored pool's record and buffers outlive the submission being recorded, whose sync copies and write-backs may
@@ -210,7 +228,7 @@ void vk_pool_fini(pool_t *p) {
     // A shadow or physical pool's storage goes once the GPU is done with what was submitted: the game used the pool last
     // before its wait, so neither the submission being recorded nor a queued one names it. Waiting for the next
     // submission instead held freed storage while loading, and a staging buffer found the host heap full (rt-b0).
-    if (r->mbuf) mirror_retiring(r), vk_completion_add(vk_sync_issued() + 1, mirror_retire, r);
+    if (r->mbuf) pool_retire_after(r, vk_sync_issued() + 1);
     else if (r->used && !guest_storage && r->kind != POOL_VIRT) {
         if (vk_guard_on()) {
             uint64_t part, f = vk_sync_issued_pair(&part);
@@ -219,9 +237,9 @@ void vk_pool_fini(pool_t *p) {
                 if (r->chunks[i].alloc)
                     vk_guard_tie("physical pool chunk", (uint64_t)(uintptr_t)r->chunks[i].buf, r->lo + i * phys_chunk(),
                                  r->chunks[i].use, part);
-            mirror_retiring(r), vk_completion_add(f, mirror_retire, r);
+            pool_retire_after(r, f);
         } else {
-            mirror_retiring(r), vk_completion_add(vk_sync_issued(), mirror_retire, r);
+            pool_retire_after(r, vk_sync_issued());
         }
     }
     else destroy_rec(c, r);

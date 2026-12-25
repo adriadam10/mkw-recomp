@@ -355,12 +355,27 @@ int retiring_count(void) {
     return n;
 }
 
+static int32_t retire_due;   // retiring pools the GPU is done with, not freed yet
+
+void mirror_retire_due(PoolRec *r) {
+    r->due = 1;
+    __atomic_add_fetch(&retire_due, 1, __ATOMIC_ACQ_REL);
+}
+
+// An allocation that failed waited for the GPU and tries again: what that wait made free goes first. Bounded: the
+// completion thread may be behind a submission still being recorded.
+void mirror_retire_wait(void) {
+    for (int i = 0; i < 50 && __atomic_load_n(&retire_due, __ATOMIC_ACQUIRE) > 0; i++) plat_sleep_ns(1000000);
+}
+
 void mirror_retire(void *arg) {
+    int due = ((PoolRec *)arg)->due;
     plat_mutex_lock(&retire_lock);
     for (int i = 0; i < nretiring; i++)
         if (retiring[i] == arg) { retiring[i] = retiring[--nretiring]; break; }
     plat_mutex_unlock(&retire_lock);
     destroy_rec(vk_ctx(), arg);
+    if (due) __atomic_sub_fetch(&retire_due, 1, __ATOMIC_ACQ_REL);
 }
 
 // vk_mem_shutdown, pool_lock held, after the indexed pools went: mirrors went with their pools; finalized pools whose

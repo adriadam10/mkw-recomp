@@ -200,6 +200,7 @@ static void wait_and_collect(VkCtx *c) {
     retire(c, 1);
     collect_locked(c);
     plat_rmutex_unlock(&cmd_lock);
+    mirror_retire_wait();
 }
 
 // NULL when out of memory and fatal is 0.
