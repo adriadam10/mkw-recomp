@@ -36,7 +36,7 @@ ROOT = SITE.parents[1]
 URL = "https://adriadam10.github.io/mkw-recomp/"
 BASE = urlsplit(URL).path
 # the order of the language menu
-ORDER = ["en", "es", "pt-BR", "pt-PT", "de", "fr", "it", "ja", "ko", "zh-CN", "vi", "hi", "ar"]
+ORDER = ["en", "es"]
 
 
 def load_strings() -> dict[str, dict]:

@@ -24,8 +24,7 @@
       tab.tabIndex = i === 0 ? 0 : -1;
       tab.addEventListener("click", () => choose(tab, true));
       tab.addEventListener("keydown", (e) => {
-        const rtl = document.documentElement.dir === "rtl";
-        const step = { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 }[e.key];
+        const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
         if (!step) return;
         e.preventDefault();
         const next = tabs[(i + step + tabs.length) % tabs.length];

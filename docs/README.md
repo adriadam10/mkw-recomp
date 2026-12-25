@@ -2,7 +2,7 @@
 
 | Folder | What it holds |
 |---|---|
-| [site/](site/README.md) | The project's website (GitHub Pages): its generator, texts in 13 languages and screenshots |
+| [site/](site/README.md) | The project's website (GitHub Pages): its generator, texts in English and Spanish and screenshots |
 | [project/](project/README.md) | The project's own documents: research and sources, measured performance, the roadmap, the release notes' template |
 | [i18n/](i18n/README.md) | The README in other languages (Simplified Chinese, Spanish, Arabic, Hindi, Brazilian and European Portuguese, German, Vietnamese), built by `tools/docs/i18n_readme.py` |
 | [images/](images/README.md) | The logo and the screenshots of the start screen for the README |

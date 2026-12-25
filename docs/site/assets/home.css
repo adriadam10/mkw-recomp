@@ -20,7 +20,6 @@
 .get > div:hover .size, .get > div:focus-within .size { opacity: 1; transform: none; }
 .fine.plain { font-style: normal; }
 .fine { color: var(--heading); font-size: .95rem; font-style: italic; margin: 0 0 .35rem; max-width: none; animation: rise .7s .45s var(--ease) backwards; }
-:lang(zh-CN) .fine, :lang(ar) .fine, :lang(hi) .fine { font-style: normal; }
 .fine a { margin-inline-start: 1em; white-space: nowrap; }
 time, .size { direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
 .cue { display: grid; justify-items: center; gap: .2rem; margin-top: 1.5rem; color: var(--heading); text-decoration: none; font-style: var(--lean); font-weight: 700; font-size: .95rem; }
@@ -226,7 +225,6 @@ html:not(.no-js) .rows { height: 23.5rem; overflow-y: auto; scrollbar-width: thi
 /* a chequered flag flying in from the far corner */
 .join::after { content: ""; position: absolute; z-index: -1; inset-block: -30%; inset-inline-end: -4%; width: 55%; background: repeating-conic-gradient(#ffffff2e 0 25%, transparent 0 50%) 0 0 / 4.5rem 4.5rem; transform: skewX(-12deg) rotate(-4deg);
   -webkit-mask-image: linear-gradient(to left, #000, transparent); mask-image: linear-gradient(to left, #000, transparent); }
-[dir="rtl"] .join::after { -webkit-mask-image: linear-gradient(to right, #000, transparent); mask-image: linear-gradient(to right, #000, transparent); }
 .join h2 { margin-bottom: .3em; max-width: 18ch; }
 .join p { margin: 0; }
 .join .btn.ghost { color: #fff; }

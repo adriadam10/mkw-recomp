@@ -69,7 +69,7 @@ def test_the_home_page_has_its_sections_and_an_icon_on_each_download(tmp_path):
 def test_no_hand_typed_list_of_problems_that_could_go_stale(tmp_path):
     out = tmp_path / "site"
     generate.build(out, offline=True)
-    for name in ("index.html", "issues.html", "ja/index.html", "ja/issues.html"):
+    for name in ("index.html", "issues.html", "es/index.html", "es/issues.html"):
         assert 'class="ticks"' not in (out / name).read_text(encoding="utf-8"), name
 
 
@@ -83,5 +83,5 @@ def test_a_run_row_carries_nothing_the_release_update_rewrites():
 def test_the_footer_says_who_made_the_site_in_every_language(tmp_path):
     out = tmp_path / "site"
     generate.build(out, offline=True)
-    for page in ("index.html", "ar/index.html", "ja/download.html"):
+    for page in ("index.html", "es/index.html", "es/download.html"):
         assert "Louis Di Biasi" in (out / page).read_text(encoding="utf-8"), page

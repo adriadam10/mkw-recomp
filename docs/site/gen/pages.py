@@ -71,7 +71,6 @@ class Site:
             description = escape(unescape(re.sub(r"<[^>]+>", "", lead[1])).strip())
         description = description or self.t("meta.description")
         title = f"{title} | mkw-recomp" if title else self.t("meta.title")
-        rtl = ' dir="rtl"' if self.lang == "ar" else ""
         here = "" if name in ("home", "404") else href(name)
         alternates = "" if name in ("404", "wiki") else "".join(
             f'<link rel="alternate" hreflang="{code}" href="{self.url}{"" if code == "en" else code + "/"}{here}">'
@@ -87,7 +86,7 @@ class Site:
         sheets = "".join(f'<link rel="stylesheet" href="{root}assets/{s}">' for s in ("site.css", *styles))
         extra = "".join(f'<script src="{root}assets/{s}" defer></script>' for s in ("site.js", *scripts))
         return f"""<!doctype html>
-<html lang="{self.lang}"{rtl} class="no-js">
+<html lang="{self.lang}" class="no-js">
 <head>
 <meta charset="utf-8">
 <script>document.documentElement.classList.remove("no-js")</script>

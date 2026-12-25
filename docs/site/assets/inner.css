@@ -48,7 +48,6 @@ main details[open] > summary .i-down { transform: rotate(180deg); }
 .sums ul { list-style: none; margin: 0; padding: 0; }
 .sums li { display: grid; grid-template-columns: minmax(0, 24rem) minmax(0, 1fr); gap: .3rem 2rem; align-items: center; padding: .6rem 0; border-top: 1px solid var(--line); }
 .sums .file { font-size: .9rem; overflow-wrap: anywhere; }
-[dir="rtl"] .sums .file { text-align: right; }
 .sums .sha { min-width: 0; }
 .sums .sha code { min-width: 0; overflow-wrap: anywhere; }
 .run { margin-top: 1.5rem; }
