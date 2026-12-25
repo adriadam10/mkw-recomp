@@ -37,7 +37,7 @@ def repo(tmp_path: Path) -> Path:
     for p in root.rglob("*"):
         if p.is_file():
             os.utime(p, (old, old))
-    last = root / "build/run/before.json"   # an earlier run, after the base and before the edits
+    last = root / "build/run/before.json"  # an earlier run, after the base and before the edits
     last.write_text("{}")
     os.utime(last, (old + 50, old + 50))
     return root
@@ -66,6 +66,13 @@ def test_back_end_only_change_goes_to_a_replay(repo: Path) -> None:
     touch(repo, "runtime/gfx/vk/a.c")
     no = check(repo, {"MKW_RUN_NEED": "perf: the whole frame end to end"})
     assert len(no) == 1 and "replay.sh" in no[0] and "runtime/gfx/vk/a.c" in no[0]
+
+
+def test_a_run_elsewhere_counts_by_its_start(repo: Path) -> None:
+    """A Windows run leaves NAME.started here, no NAME.json (25/12/2026: refused after every back-end commit)."""
+    touch(repo, "runtime/gfx/vk/a.c")
+    (repo / "build/run/wpt4.started").touch()
+    assert check(repo, {"MKW_RUN_NEED": "perf: the whole frame end to end"}) == []
 
 
 def test_confirm_needs_a_replay_newer_than_the_change(repo: Path) -> None:

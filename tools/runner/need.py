@@ -58,8 +58,9 @@ def git(*args: str, root: Path = ROOT) -> list[str]:
 
 
 def last_run_time(run_dir: Path, name: str | None) -> float | None:
-    """Start of the newest earlier run: its NAME.json's mtime (written when it starts and when it ends)."""
-    times = [p.stat().st_mtime for p in run_dir.glob("*.json") if p.stem != name]
+    """Start of the newest earlier run: its NAME.json's mtime (written when it starts and when it ends), or its
+    NAME.started's (a run on another machine, whose launcher only marks the start)."""
+    times = [p.stat().st_mtime for ext in ("json", "started") for p in run_dir.glob(f"*.{ext}") if p.stem != name]
     return max(times) if times else None
 
 
