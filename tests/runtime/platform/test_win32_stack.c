@@ -21,6 +21,7 @@ void rt_log(const char *fmt, ...) {
 static char *ballast[4096];
 static int nballast;
 static HANDLE full;
+static int guarded, offset;
 
 static LONG CALLBACK report(EXCEPTION_POINTERS *ep) {   // as crash_veh: last, and it needs stack
     if (ep->ExceptionRecord->ExceptionCode != EXCEPTION_STACK_OVERFLOW) return EXCEPTION_CONTINUE_SEARCH;
@@ -31,15 +32,20 @@ static LONG CALLBACK report(EXCEPTION_POINTERS *ep) {   // as crash_veh: last, a
     ExitProcess(71);
 }
 
+// Frames of nearly a page: the stack runs out with little of its last page left, too little for Windows to report an
+// exception on (its record of the registers alone takes 2-3 KiB, more with AVX-512: the CI's machines differ).
 static __attribute__((noinline)) int deep(int n) {
-    volatile char b[2000];
+    volatile char b[3600];
     b[0] = (char)n;
     return n <= 0 ? b[0] : deep(n - 1) + b[0];
 }
 
 static DWORD WINAPI worker(LPVOID forever) {
+    if (guarded) win32_stack_thread();
     WaitForSingleObject(full, INFINITE);
-    deep(forever ? 1 << 30 : 1000);   // 2 MB of stack, or all of it
+    volatile char *shift = __builtin_alloca(offset);   // where in its page the stack runs out
+    shift[0] = 0;
+    deep(forever ? 1 << 30 : 600);   // 2 MB of stack, or all of it
     printf("done\n");
     fflush(stdout);
     return 0;
@@ -57,6 +63,8 @@ int main(int argc, char **argv) {
     const char *mode = argc > 1 ? argv[1] : "gives";
     printf("start\n");
     fflush(stdout);
+    offset = argc > 2 ? atoi(argv[2]) : 16;
+    guarded = strcmp(mode, "without") != 0;
     if (strcmp(mode, "without")) win32_stack_init();
     AddVectoredExceptionHandler(0, report);
     SetErrorMode(SEM_NOGPFAULTERRORBOX | SEM_FAILCRITICALERRORS);

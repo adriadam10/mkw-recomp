@@ -36,6 +36,7 @@ struct PlatThread {
 
 static DWORD WINAPI thread_main(LPVOID p) {
     PlatThread *t = p;
+    win32_stack_thread();
     t->fn(t->arg);
     return 0;
 }
@@ -326,6 +327,7 @@ void plat_fiber_unself(void) {
 
 static void WINAPI fiber_start(void *p) {
     PlatFiber *f = p;
+    win32_stack_thread();
     f->fn(f->arg);
 }
 

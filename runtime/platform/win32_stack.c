@@ -16,6 +16,10 @@ void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));   // co
 #define ROOM 0x10000u        // committed at once below the stack; under twice this left of the reservation, it is used up
 #define SPARE (1u << 20)     // committed at the start, given back for the ROOM of a report when no memory came
 #define STACK_WAIT_MS 5000   // as COMMIT_WAIT_MS
+// Kept committed below each stack of ours, for the exception itself: Windows writes the thread's registers on the stack
+// before any handler runs, and with less of the last page left than they take the process ended there (an access
+// violation with nothing in the log, on some of the CI's machines and not on others, 25/12/2026).
+#define GUARANTEE 0x8000u
 
 static void *volatile spare;
 static volatile LONG waits;
@@ -57,7 +61,13 @@ static LONG CALLBACK stack_veh(EXCEPTION_POINTERS *ep) {
     return EXCEPTION_CONTINUE_EXECUTION;
 }
 
+void win32_stack_thread(void) {
+    ULONG n = GUARANTEE;
+    SetThreadStackGuarantee(&n);
+}
+
 void win32_stack_init(void) {
+    win32_stack_thread();
     static volatile LONG done;
     if (InterlockedExchange(&done, 1)) return;
     spare = VirtualAlloc(NULL, SPARE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);

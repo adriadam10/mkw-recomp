@@ -8,6 +8,7 @@
 
 int widen(const char *s, wchar_t *w, int cap);   // win32_fs.c: UTF-8 to UTF-16; 0 (and an empty w) when it fails
 
-void win32_stack_init(void);   // win32_stack.c: a stack that cannot grow waits for memory
+void win32_stack_init(void);     // win32_stack.c: a stack that cannot grow waits for memory
+void win32_stack_thread(void);   // the same: called by each thread and fiber of ours as it starts
 
 static inline uint64_t ft64(FILETIME f) { return (uint64_t)f.dwHighDateTime << 32 | f.dwLowDateTime; }
