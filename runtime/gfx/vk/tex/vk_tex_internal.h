@@ -117,7 +117,6 @@ void vk_tex_dup_note(const Tex *e);   // vk_tex_dup.c: a first upload's storage,
 // vk_tex_mips.c (MKW_TEX_MIP_CENSUS): an image being made, its top levels' bytes; the totals at the end
 void vk_tex_mip_note(const nvn_texdesc *d, VkImageType type, uint32_t w, uint32_t h, uint32_t depth_layers,
                      uint32_t levels, uint32_t samples, int depth_stencil);
-void vk_tex_mip_log(void);
 void log_limited(volatile int32_t *n, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 void barrier(VkCommandBuffer cb, VkPipelineStageFlags2 src, VkAccessFlags2 sa, VkPipelineStageFlags2 dst,
              VkAccessFlags2 da);
