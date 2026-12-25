@@ -19,7 +19,24 @@ HARNESS = r"""
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <vulkan/vulkan.h>
+// what the file uses of Vulkan: the CI has no headers
+typedef struct VkImage_T *VkImage;
+typedef struct VkBuffer_T *VkBuffer;
+typedef struct VkCommandBuffer_T *VkCommandBuffer;
+typedef uint64_t VkDeviceSize;
+typedef enum { VK_SUCCESS } VkResult;
+typedef enum { VK_FORMAT_UNDEFINED, VK_FORMAT_R8_UNORM = 9 } VkFormat;
+enum { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
+enum { VK_BUFFER_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+       VK_PIPELINE_STAGE_2_COPY_BIT, VK_PIPELINE_STAGE_2_HOST_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
+       VK_ACCESS_2_TRANSFER_READ_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_ACCESS_2_HOST_READ_BIT };
+#define VK_WHOLE_SIZE (~0ull)
+typedef struct { uint32_t width, height, depth; } VkExtent3D;
+typedef struct { uint32_t aspectMask, mipLevel, baseArrayLayer, layerCount; } VkImageSubresourceLayers;
+typedef struct { VkDeviceSize bufferOffset; VkImageSubresourceLayers imageSubresource; VkExtent3D imageExtent; } VkBufferImageCopy;
+typedef struct { int sType; VkDeviceSize size; uint32_t usage; } VkBufferCreateInfo;
+typedef struct { int sType; uint64_t srcStageMask, srcAccessMask, dstStageMask, dstAccessMask; } VkMemoryBarrier2;
+typedef struct { int sType; uint32_t memoryBarrierCount; const VkMemoryBarrier2 *pMemoryBarriers; } VkDependencyInfo;
 typedef struct { int unused; } view_t;
 typedef struct { VkImage image; VkFormat format; uint32_t width, height, layers, levels; uint64_t addr; } VkTexImage;
 typedef struct { VkImage image; VkFormat format; uint32_t level, base_layer, width, height; const VkTexImage *img; } VkExecTarget;
