@@ -228,6 +228,8 @@ void vk_rtstats_init(void);                                   // reads the envir
 void vk_rtstats_every(uint32_t n);                            // turns it on, one frame in n (--probe-vkexec)
 void vk_rtstats_pass_end(VkExec *ex);                         // after vkCmdEndRendering
 void vk_rtstats_dispatch(VkExec *ex, const VkPipeInfo *info); // after a dispatch
+// The player's kart shadow followed in the log (diag/vk_kart_shadow.c, #1165).
+void vk_kart_shadow_pass(VkExec *ex);                         // after vkCmdEndRendering of a whole pass
 void vk_rtstats_flush(void);           // waits for every submission and for the checks of their copies
 void vk_rtstats_shutdown(void);        // after completion callbacks stop: joins scan workers
 uint64_t vk_rtstats_hits(int rule);    // targets that broke the rule so far, logged or not

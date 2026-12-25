@@ -388,6 +388,7 @@ void vk_exec_pass_end(VkExec *ex) {
     vk_ind_read_pass_end(ex);
     if (vk_dump_armed) vk_dump_pass_end(ex);
     if (vk_rtstats_on && !split_ending) vk_rtstats_pass_end(ex);
+    if (!split_ending) vk_kart_shadow_pass(ex);
     uint64_t stamp = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1;
     for (int i = 0; i < 8; i++)
         if (ex->color[i].image) {

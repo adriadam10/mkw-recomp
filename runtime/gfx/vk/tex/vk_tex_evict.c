@@ -194,6 +194,7 @@ void destroy_tex(Tex *e) {
     if (e->released) nreleased--, rel_unlink(e);
     vk_mem_defer_use(e->use);   // MKW_GPU_GUARD: the image and its views
     vk_exec_image_gone(e->pub.image);
+    vk_kart_shadow_image(&e->pub, 0);
     tex_twin_destroy(e);
     // A sparse image also waits for its binds: they are queue operations the parts sent do not cover (vk_sparse.c). Its
     // private mip tail goes with it, after vkDestroyImage and behind the same fence: freed at the next submission

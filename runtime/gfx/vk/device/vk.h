@@ -724,6 +724,7 @@ int vk_texture_checked(int id, uint32_t ep);   // unlocked: slot id's check in s
 uint64_t vk_texture_slot_token(int id);
 uint32_t vk_sampler_gen(void);                      // changes whenever a sampler slot is registered
 void vk_texture_gpu_written(const tex_t *t);        // rendered or copied into by the GPU: no re-upload from storage
+void vk_kart_shadow_image(const VkTexImage *t, int made);   // an image made or destroyed (diag/vk_kart_shadow.c)
 // MKW_TRACE=present (vk_present_tex.c): a pass or copy into t, a draw into it (or one left out), and t presented
 void vk_present_tex_write(const tex_t *t);
 void vk_present_tex_draw(const tex_t *t, int skipped);

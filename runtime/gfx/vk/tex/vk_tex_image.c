@@ -773,6 +773,7 @@ Tex *create_tex(const tex_t *t, const TexKey *k, int defer_init) {
     uint64_t t0 = tt_begin();
     Tex *e = create_tex_(t, k, defer_init);
     tt_end(TT_CREATE, t0);
+    if (e) vk_kart_shadow_image(&e->pub, 1);
     return e;
 }
 
