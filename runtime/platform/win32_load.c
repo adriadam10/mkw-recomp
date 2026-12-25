@@ -166,6 +166,15 @@ void plat_load_close(PlatLoad *l) {
     free(l);
 }
 
+// The machine's share of time not idle, in percent: at least this process's own. Windows keeps idle time apart from the
+// clocks of the whole, and on a virtual machine it can grow by more than they do, which wrapped below 0 (Windows CI,
+// 24/12/2026).
+static float busy_pct(uint64_t total, uint64_t idle, uint64_t proc) {
+    uint64_t busy = idle < total ? total - idle : 0;
+    if (busy < proc) busy = proc < total ? proc : total;
+    return 100.0f * (float)busy / (float)total;
+}
+
 void plat_cpu_load(PlatLoad *l, float *total_pct, float *proc_pct, float *temp_c) {
     *total_pct = *proc_pct = *temp_c = -1;
     if (!l) return;
@@ -174,7 +183,7 @@ void plat_cpu_load(PlatLoad *l, float *total_pct, float *proc_pct, float *temp_c
         uint64_t i = ft64(idle), k = ft64(kern), u = ft64(user), p = ft64(pk) + ft64(pu);
         uint64_t total = (k - l->kernel) + (u - l->user);   // kernel time includes idle time
         if (l->kernel && total) {
-            *total_pct = 100.0f * (float)(total - (i - l->idle)) / (float)total;
+            *total_pct = busy_pct(total, i - l->idle, p - l->proc);
             *proc_pct = 100.0f * (float)(p - l->proc) / (float)total;
         }
         l->idle = i, l->kernel = k, l->user = u, l->proc = p;

@@ -5,6 +5,7 @@ Wine): what the log's `cpu:` line (runtime/core/diag/cpuload.c) reads.
   longer than the field is cut and ended.
 - plat_threads_cpu_ns_named: the sum for a name, -1 for one no thread has.
 - plat_load_open_cpu: plat_cpu_load gives both percentages from its second call on, and no temperature.
+- busy_pct (any system): the share not idle; the process's own when idle grew by more than the whole.
 
 Usage: uv run pytest tests/runtime/platform/test_win32_load.py
 """
@@ -83,6 +84,23 @@ int main(void) {
 """
 
 
+BUSY = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include "busy.inc"
+int main(void) {   // whole, idle, this process's own
+    printf("%.0f %.0f %.0f %.0f\n", busy_pct(1000, 400, 100), busy_pct(1000, 1001, 250), busy_pct(1000, 0, 0),
+           busy_pct(1000, 1500, 1200));
+    return 0;
+}
+"""
+
+
+def test_idle_time_over_the_whole_is_not_a_wrapped_number(tmp_path: Path) -> None:
+    exe = srccut.build(tmp_path, BUSY, {"busy.inc": srccut.function(SOURCE, "static float busy_pct(")})
+    assert srccut.run(exe).stdout.split() == ["60", "25", "100", "100"]
+
+
 @pytest.fixture(scope="module")
 def out(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     wine = shutil.which("wine")
@@ -90,7 +108,7 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
         pytest.skip("Win32 calls: Windows, or llvm-mingw (tools/build/windeps.py) and Wine")
     cut = srccut.between(SOURCE, "struct PlatLoad {", "static uint8_t g_luid") + "".join(
         srccut.function(SOURCE, head)
-        for head in ("PlatLoad *plat_load_open_cpu(", "void plat_cpu_load(", "int plat_threads_cpu(",
+        for head in ("static float busy_pct(", "PlatLoad *plat_load_open_cpu(", "void plat_cpu_load(", "int plat_threads_cpu(",
                      "int64_t plat_threads_cpu_ns_named(")  # fmt: skip
     )
     exe = srccut.build(tmp_path_factory.mktemp("load"), HARNESS, {"load.inc": cut},
