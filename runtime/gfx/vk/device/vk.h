@@ -848,7 +848,10 @@ VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra);
 // MKW_PASS_TIMING (vk_passtime.c): GPU timestamps around render passes, summed by pass size.
 int vk_pt_on(void);
 void vk_pt_mark(VkCommandBuffer cb, uint32_t key);   // outside a pass; key: w << 16 | h of the pass beginning, else 0
+int vk_pt_op(uint32_t op);                           // the op being replayed (a mark with key 0 counts for it); 1: mark it
 void vk_pt_submit_begin(VkCommandBuffer cb);
+void vk_pt_part_end(VkCommandBuffer cb);             // around a split of the submission: the GPU's wait between parts
+void vk_pt_part_begin(VkCommandBuffer cb);
 void vk_pt_submit_end(VkCommandBuffer cb, uint64_t fence);
 void vk_pt_frame(uint64_t frame);                    // at a present: the log line every 600
 void vk_pt_flush(uint64_t frame, uint64_t frames);   // the line now, over that many frames (end of a replay)

@@ -532,7 +532,9 @@ static void maybe_split(VkExec *ex) {
     int reopen = ex->in_pass;
     if (reopen) split_ending = 1, vk_exec_pass_end(ex), split_ending = 0, n_in_pass++;
     vk_sync_split_cover(x_pos);   // MKW_EARLY_PART: the ops up to this one are in the part
+    if (pt_on > 0) vk_pt_part_end(ex->cb);
     ex->cb = vk_sync_split();
+    if (pt_on > 0) vk_pt_part_begin(ex->cb);
     part_start = ex->recorded, part_first = 0;
     part_t0 = kern_now_ns();
     ex->dirty = VK_EXEC_DIRTY_ALL;
@@ -721,7 +723,7 @@ static void queue_switch(VkExec *ex, uint64_t id) {
 int vk_exec_op(VkExec *ex, const op_hdr *h) {
     const void *a = nvn_op_payload(h);
     x_pos++;
-    int ptm = pt_on > 0 && !ex->in_pass;   // MKW_PASS_TIMING: the op's GPU time, outside passes
+    int ptm = pt_on > 0 && vk_pt_op(h->op) && !ex->in_pass;   // MKW_PASS_TIMING: the op's GPU time, outside passes
     if (ptm) vk_pt_mark(ex->cb, 1u << 30 | h->op);
     int drew = 0;
     if (vk_st_planned()) {   // 3D: what the left eye's walk did may serve both

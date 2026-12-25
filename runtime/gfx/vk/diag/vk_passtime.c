@@ -1,8 +1,11 @@
 // MKW_PASS_TIMING=1: where the GPU's time goes, by render pass size and compute program. The replay writes a GPU
 // timestamp before each pass begins and after it ends, around each dispatch and at the start of each submission; the
 // interval up to the next timestamp of the same submission counts for the pass's WxH or the dispatch's program, the
-// rest (copies, barriers and the idle wait for the next part of the submission) as "outside". A log line every 600 presents gives ms per frame for the
-// largest groups. A measurement: two timestamps and a query reset per pass. Off, its only cost is a branch.
+// rest as "outside". A log line every 600 presents gives ms per frame for the largest groups, and a second one splits
+// "outside": the GPU idle until the replay sends the submission's next part (its CPU time, not GPU work), what a part
+// records before its first op, and what follows a pass or an op, by the op being replayed (an op that ends a pass
+// records its own barriers and copies after that mark). A measurement: two timestamps and a query reset per pass and
+// per op that records commands. Off, its only cost is a branch.
 //
 // MKW_PASS_TIMING=draw also marks each draw and dispatch, inside passes too, and sums the interval up to the next mark
 // by program pair (vertex or first mesh stage, fragment; compute alone): the log names the 40 costliest by their cache
@@ -20,7 +23,10 @@
 #include "platform/platform.h"
 
 #define PT_N 65536    // query ring: ~300 marks a race frame (~3 300 marking draws), read long before it comes back
-#define PT_KEYS 256
+#define PT_KEYS 512
+#define PT_AFTER (1u << 30 | 1u << 17)   // | op: outside passes, after a mark with key 0
+#define PT_WAIT (PT_AFTER | 1u << 16)    // from a part's end to the start of the submission's next one
+#define PT_START (PT_WAIT | 1)           // from a part's start to its first mark
 #define PT_PAIRS 8192
 
 static int pt_on = -1;
@@ -28,6 +34,7 @@ static VkQueryPool pt_pool;
 static double pt_period;   // ns per tick
 static uint64_t pt_mask;
 static uint32_t pt_next, pt_first;   // replay thread: next query, first query of the submission being recorded
+static uint32_t pt_op;               // replay thread: the op being replayed
 static uint32_t pt_key[PT_N];        // replay thread writes, completion thread reads after the fence
 static PlatMutex pt_lock = PLAT_MUTEX_INIT;   // below
 static struct { uint32_t key; uint64_t ns, n; } pt_sum[PT_KEYS];
@@ -69,12 +76,26 @@ int vk_pt_on(void) {
 
 int vk_pt_enabled(void) { return pt_on > 0; }
 
-// Outside a render pass. key: w << 16 | h of the pass beginning, 0 for anything else.
+// The op about to be replayed; 1 when it gets marks around it. Not the ones that only set state: they record nothing,
+// and their ~7 000 marks a race frame were 4 of the 19 ms the GPU was busy on a GTX 1050 Ti (0.57 us each).
+int vk_pt_op(uint32_t op) {
+    pt_op = op;
+    switch (op) {
+    case OP_SET_RT: case OP_VIEWPORTS: case OP_SCISSOR: case OP_DEPTH_RANGE: case OP_BIND_PROGRAM: case OP_BIND_STATE:
+    case OP_BIND_VATTR: case OP_BIND_VSTREAM: case OP_BIND_VBUF: case OP_BIND_UBO: case OP_BIND_SSBO: case OP_BIND_TEX:
+    case OP_BIND_SAMP: case OP_BIND_IMG: case OP_PUSH_CONST: case OP_STENCIL: case OP_POLY_OFFSET: case OP_BLEND_COLOR:
+    case OP_SET_TEX_POOL: case OP_SET_SAMP_POOL: case OP_COPY_STRIDE: case OP_DEPTH_CLAMP: case OP_RASTER_DISCARD:
+    case OP_PRIM_RESTART: case OP_ALPHA_REF: return 0;
+    default: return 1;
+    }
+}
+
+// Outside a render pass. key: w << 16 | h of the pass beginning, 0 for anything else (counted for the current op).
 void vk_pt_mark(VkCommandBuffer cb, uint32_t key) {
     uint32_t q = pt_next++ % PT_N;
     if (!pt_host_reset) vkCmdResetQueryPool(cb, pt_pool, q, 1);
     vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, pt_pool, q);
-    pt_key[q] = key;
+    pt_key[q] = key ? key : PT_AFTER | pt_op;
     pt_dkey[q] = 0;
 }
 
@@ -135,8 +156,12 @@ static void pt_read(void *arg) {   // completion thread, after the submission's 
 
 void vk_pt_submit_begin(VkCommandBuffer cb) {
     pt_first = pt_next;
-    vk_pt_mark(cb, 0);
+    vk_pt_mark(cb, PT_START);
 }
+
+// Around a split of the submission (maybe_split), outside passes: the last mark of a part and the first of the next.
+void vk_pt_part_end(VkCommandBuffer cb) { vk_pt_mark(cb, PT_WAIT); }
+void vk_pt_part_begin(VkCommandBuffer cb) { vk_pt_mark(cb, PT_START); }
 
 // At the end of a submission's recording, before its last part is ended: the closing mark and the read at its fence.
 void vk_pt_submit_end(VkCommandBuffer cb, uint64_t fence) {
@@ -204,6 +229,8 @@ void vk_pt_flush(uint64_t frame, uint64_t frames) {
     if (vk_pt_enabled() && frames) pt_log(frame, frames);
 }
 
+static int pt_outside(uint32_t key) { return !(key >> 31) && (key & PT_AFTER) == PT_AFTER; }
+
 static void pt_log(uint64_t frame, uint64_t frames) {
     typeof(pt_sum) s;
     plat_mutex_lock(&pt_lock);
@@ -213,12 +240,15 @@ static void pt_log(uint64_t frame, uint64_t frames) {
     qsort(s, PT_KEYS, sizeof s[0], by_ns);
     char buf[2000];
     int k = 0;
-    double all = 0, cs = 0, ncs = 0;
+    double all = 0, cs = 0, ncs = 0, out = 0;
     for (int i = 0; i < PT_KEYS && s[i].n; i++) {
         all += (double)s[i].ns;
         if (s[i].key >> 31) cs += (double)s[i].ns, ncs += (double)s[i].n;
+        else if (pt_outside(s[i].key)) out += (double)s[i].ns;
     }
-    for (int i = 0; i < 22 && s[i].n && k < (int)sizeof buf - 64; i++) {
+    for (int i = 0, shown = 0; i < PT_KEYS && shown < 21 && s[i].n && k < (int)sizeof buf - 64; i++) {
+        if (pt_outside(s[i].key)) continue;
+        shown++;
         if (s[i].key >> 31) k += snprintf(buf + k, sizeof buf - (size_t)k, "; compute %u %.2f (%.1f)", s[i].key & 0x7fffffff,
                                           s[i].ns / 1e6 / frames, (double)s[i].n / frames);
         else if (s[i].key >> 29 == 1) k += snprintf(buf + k, sizeof buf - (size_t)k, "; depth clear %s %ux%u %.2f (%.1f)",
@@ -226,11 +256,19 @@ static void pt_log(uint64_t frame, uint64_t frames) {
                                                     (s[i].key & 0x3fff) << 4, s[i].ns / 1e6 / frames, (double)s[i].n / frames);
         else if (s[i].key >> 30) k += snprintf(buf + k, sizeof buf - (size_t)k, "; op %s %.2f (%.1f)",
                                                nvn_op_name(s[i].key & 0xffff), s[i].ns / 1e6 / frames, (double)s[i].n / frames);
-        else if (s[i].key) k += snprintf(buf + k, sizeof buf - (size_t)k, "; %ux%u %.2f (%.1f passes)", s[i].key >> 16,
-                                         s[i].key & 0xffff, s[i].ns / 1e6 / frames, (double)s[i].n / frames);
-        else k += snprintf(buf + k, sizeof buf - (size_t)k, "; outside %.2f", s[i].ns / 1e6 / frames);
+        else k += snprintf(buf + k, sizeof buf - (size_t)k, "; %ux%u %.2f (%.1f passes)", s[i].key >> 16,
+                           s[i].key & 0xffff, s[i].ns / 1e6 / frames, (double)s[i].n / frames);
     }
     rt_log("vk: GPU ms per frame by pass size and compute program at frame %llu (all %.2f; compute %.2f in %.1f "
-           "dispatches)%s", (unsigned long long)frame, all / 1e6 / frames, cs / 1e6 / frames, ncs / frames, buf);
+           "dispatches); outside %.2f%s", (unsigned long long)frame, all / 1e6 / frames, cs / 1e6 / frames, ncs / frames,
+           out / 1e6 / frames, buf);
+    k = 0, buf[0] = 0;
+    for (int i = 0, shown = 0; i < PT_KEYS && shown < 16 && s[i].n && k < (int)sizeof buf - 64; i++) {
+        if (!pt_outside(s[i].key)) continue;
+        const char *what = s[i].key == PT_WAIT ? "idle until the next part" : s[i].key == PT_START ? "part start" : NULL;
+        k += snprintf(buf + k, sizeof buf - (size_t)k, "%s%s%s %.2f (%.1f)", shown++ ? "; " : "", what ? "" : "after ",
+                      what ? what : nvn_op_name(s[i].key & 0xffff), s[i].ns / 1e6 / frames, (double)s[i].n / frames);
+    }
+    rt_log("vk: GPU ms per frame outside passes and programs at frame %llu: %s", (unsigned long long)frame, buf);
     if (pt_draws) pt_pairs_log(frame, frames);
 }
