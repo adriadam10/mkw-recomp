@@ -193,6 +193,9 @@ output width), at most 0.75 of a level finer), so the ground, the signs and the 
 frame shows. Shadow maps, cube maps, the water and the HUD keep the game's levels. Past 0.75 the finer normal maps gave
 glints that the bloom spread. `MKW_TEMPORAL_MIP=0` takes it off.
 
+The screens with a model or two (the character and vehicle select) are drawn without the jitter: the model moves with no
+motion vectors of its own, and it shook with it.
+
 The player's kart moves with the camera, so camera motion is wrong for it: near pixels in the kart's part of the screen
 that match the last frame's picture better standing still than moved with the camera get no motion (a circle around
 the kart's place on the first frame; `MKW_TEMPORAL_KART_CIRCLE=1` keeps the circle).

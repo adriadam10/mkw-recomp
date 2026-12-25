@@ -608,6 +608,7 @@ static struct {
     uint64_t jit_draws;
     uint32_t mip_w, mip_ow;      // the last upscale's widths, scene and output
     float mip;                   // the bias in use (vk_sampler_scene_bias)
+    uint32_t scene_draws;        // the scene's draws of this frame so far
     int draw_scene;              // the draw being recorded is the scene's (vk_tmp_scene_draw)
     // camera history
     struct {
@@ -737,7 +738,12 @@ void vk_tmp_viewport(const VkExec *ex, VkViewport *v) {
     v->y += T.jy;   // the y-flipped viewport (record_fixed): its origin is the bottom row; moving it down moves the picture down
 }
 
-static void next_jitter(uint32_t rw, uint32_t ow) {
+// Not on the screens that show a model or two (the character and vehicle select: 18-27 scene draws a frame, against
+// about 1000 on a course). The camera stands still there and the model moves with no motion vectors of its own, so the
+// upscaler drops its history, and half of each frame's offset showed: the character shook (#1008).
+#define MODEL_DRAWS 200
+
+static void next_jitter(uint32_t rw, uint32_t ow, uint32_t draws) {
     float ratio = rw ? (float)ow / (float)rw : 1.f;
     uint32_t phases = (uint32_t)ceilf(8.f * ratio * ratio);
     if (phases < 8) phases = 8;
@@ -745,6 +751,7 @@ static void next_jitter(uint32_t rw, uint32_t ow) {
     T.jidx = T.jidx % phases + 1;
     T.jx = halton(T.jidx, 2) - 0.5f;
     T.jy = halton(T.jidx, 3) - 0.5f;
+    if (draws < MODEL_DRAWS) T.jx = T.jy = 0;
 }
 
 int vk_tmp_scene_draw(void) { return T.draw_scene && T.mip != 0; }
@@ -839,7 +846,7 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
         scene = cam && T.jdepth && scene_pass(ex) && ex->pass_w == T.jw && ex->pass_h == T.jh;
         jit = scene && T.debug != 3;
     }
-    T.draw_scene = scene;
+    T.draw_scene = scene, T.scene_draws += (uint32_t)scene;
     {
         static int on = -1, n;
         if (on < 0) on = cfg_get("MKW_TEMPORAL_TRACE") ? atoi(cfg_get("MKW_TEMPORAL_TRACE")) : 0;
@@ -1992,9 +1999,9 @@ void vk_tmp_present(uint64_t frame) {
     if (T.right) other_eye(), T.right = 0, T.done = T.left_done;
     if (T.engine != VK_TMP_OFF || T.done) {
         if (!T.done) T.last.reset = 1;   // a frame without the upscaler (a menu): the next one starts a new history
-        next_jitter(T.jw, F.ow ? F.ow : T.jw);
+        next_jitter(T.jw, F.ow ? F.ow : T.jw, T.scene_draws);
     }
-    T.draw_scene = 0;
+    T.draw_scene = 0, T.scene_draws = 0;
     float mip = T.engine == VK_TMP_OFF || T.no_mip ? 0 : T.done ? mip_bias(T.mip_w, T.mip_ow) : T.mip;
     if (mip != T.mip) {
         T.mip = mip;

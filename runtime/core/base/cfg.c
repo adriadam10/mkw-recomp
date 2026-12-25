@@ -713,6 +713,7 @@ static const CfgRow rows[] = {
     K("TEMPORAL_JSIGN"),
     K("TEMPORAL_KART_CIRCLE"),
     K("TEMPORAL_KART_DEPTH"),
+    K("TEMPORAL_MIP"),
     K("TEMPORAL_NGX"),
     K("TEMPORAL_RETARGET"),
     K("TEMPORAL_SIZES"),

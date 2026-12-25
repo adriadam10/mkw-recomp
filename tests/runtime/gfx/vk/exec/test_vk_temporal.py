@@ -16,6 +16,7 @@ source (functions, and the sections of run_upscaler and dlss_feature between the
   place, else off; and FSR 4 failing at run time (read_cfg, fsr4_failed): FSR 3.1 from the next frame, said once, kept
   through other settings' changes, undone when MKW_TEMPORAL changes.
 - mip_bias: the scene's textures take the output's mip levels, in eighths, nothing at native, 0.75 at most (#1008).
+- next_jitter: no jitter on a screen with a model or two, eight different offsets on a course (#1008).
 - use_fence_max: T.use_fence raised from several threads at once keeps the largest fence (#1227's shared texture lock
   lets chunk threads reach vk_tmp_sampled together).
 
@@ -540,3 +541,27 @@ def test_the_scene_textures_take_the_mip_levels_of_the_output(tmp_path: Path) ->
     }
     got = {k: float(srccut.run(exe, str(k[0]), str(k[1])).stdout) for k in want}
     assert got == want
+
+
+# next_jitter: "DRAWS" to eight frames' offsets.
+JITTER = r"""
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+static struct { uint32_t jidx; float jx, jy; } T;
+#include "jitter.inc"
+int main(int argc, char **argv) {
+    (void)argc;
+    for (int i = 0; i < 8; i++) next_jitter(1280, 1920, (uint32_t)atoi(argv[1])), printf("%.3f %.3f\n", T.jx, T.jy);
+    return 0;
+}
+"""
+
+
+def test_no_jitter_on_the_screens_of_one_model(tmp_path: Path) -> None:
+    # #1008: the character select shook with the jitter, up to 0.27 px of it in the picture (18 scene draws a frame)
+    cut = srccut.function(SOURCE, "static float halton(") + srccut.between(SOURCE, "#define MODEL_DRAWS", "\n") + "\n"
+    exe = srccut.build(tmp_path, JITTER, {"jitter.inc": cut + srccut.function(SOURCE, "static void next_jitter(")})
+    assert set(srccut.run(exe, "18").stdout.splitlines()) == {"0.000 0.000"}
+    assert len(set(srccut.run(exe, "1000").stdout.splitlines())) == 8
