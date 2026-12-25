@@ -166,11 +166,21 @@ class AluOps:
             return f"(~{e})"
         return f"(0u - {e})" if i.v(f"{name}@negate", 0) else e
 
+    def wide_u(self, i: Insn, slot: str, sh: str = "") -> str:
+        """Operand slot (shifted by sh) as a 64-bit term of a sum whose carry is read: -x is ~x + 1, so x - 0 carries,
+        as a 64-bit subtraction needs (Mesa NAK OpIAdd3 and OpLea fold, MIT)."""
+        if self.i_negated(i, slot):
+            return f"(uint64_t(~({self.src_u(i, slot)}{sh})) + 1ul)"
+        return f"uint64_t({self.neg_u(i, slot)}{sh})"
+
+    def i_negated(self, i: Insn, slot: str) -> bool:
+        return bool(i.v(f"{self.operand(i, slot)}@negate", 0))
+
     def iadd3(self, i: Insn) -> str:
-        """IADD3 a + b + c in 64 bits: Pu/Pv are the carries out of bit 31 and 32; .X adds the carries in Pp, Pq
-        (the high half of a 64-bit add). Negated operands are two's complement words (their carry is the word's)."""
+        """IADD3 a + b + c in 64 bits: Pu and Pv say whether the sum reaches 1 << 32 and 2 << 32, the two carries .X
+        adds back from Pp, Pq (the high half of a 64-bit add; Mesa NAK OpIAdd3 fold, MIT)."""
         u = "U" if i.has("URd") else ""
-        terms = [f"uint64_t({self.neg_u(i, s)})" for s in "abc"]
+        terms = [self.wide_u(i, s) for s in "abc"]
         if i.has("X") and i.sym("X") == "X":
             for k in ("Pp", "Pq"):
                 terms.append(f"uint64_t({pred(i.v(f'{u}{k}', PT), i.v(f'{u}{k}@not', 0), bool(u))} ? 1u : 0u)")
@@ -181,9 +191,9 @@ class AluOps:
         out = [f"uint64_t s3 = {' + '.join(terms)};", self.dst(i, "uint(s3)")]
         pre = "up" if u else "p"
         if pu != PT:
-            out.append(f"{pre}{pu} = ((s3 >> 32) & 1ul) != 0ul;")
+            out.append(f"{pre}{pu} = (s3 >> 32) != 0ul;")
         if pv != PT:
-            out.append(f"{pre}{pv} = ((s3 >> 33) & 1ul) != 0ul;")
+            out.append(f"{pre}{pv} = (s3 >> 33) != 0ul;")
         return "{ " + " ".join(out) + " }"
 
     def uiadd3(self, i: Insn) -> str:
@@ -361,9 +371,8 @@ class AluOps:
         if i.v("Pu", PT) != PT:
             if i.sym("hilo") == "HI":
                 raise Unsupported(f"{i.cls} HI with carry out")
-            a, b = self.neg_u(i, "a"), self.neg_u(i, "b")
             pu = i.v("Pu")
-            return (f"{{ uint64_t s3 = uint64_t({a} << {s}u) + uint64_t({b}); {self.dst(i, 'uint(s3)')} "
+            return (f"{{ uint64_t s3 = {self.wide_u(i, 'a', f' << {s}u')} + {self.wide_u(i, 'b')}; {self.dst(i, 'uint(s3)')} "
                     f"p{pu} = (s3 >> 32) != 0ul; }}")  # fmt: skip
         a, b = self.neg_u(i, "a"), self.neg_u(i, "b")
         if i.sym("hilo") == "HI":
@@ -387,9 +396,12 @@ class AluOps:
             op = {"PAND": "&&", "POR": "||", "PXOR": "!="}.get(i.sym("pop"))
             if op is None:
                 raise Unsupported(f"{i.cls}: pop {i.sym('pop')}")
-            sp = pred(i.v(f"{u}Pp"), i.v(f"{u}Pp@not"))
+            # ULOP3's predicates are the uniform ones: written to p{pu}, the feature bits 25 particle VS and 21 of
+            # DrivePassShaderDefault's programs test this way were always false, and another predicate was lost
+            # (tools/shaders/alu_diff.py, 26/12/2026)
+            sp = pred(i.v(f"{u}Pp"), i.v(f"{u}Pp@not"), bool(u))
             tmp = f"lr{i.pc}"
-            res = f"uint {tmp} = {e}; p{pu} = ({tmp} != 0u) {op} {sp};"
+            res = f"uint {tmp} = {e}; {'up' if u else 'p'}{pu} = ({tmp} != 0u) {op} {sp};"
             if u:
                 n = i.v("URd")
                 if n != URZ:
