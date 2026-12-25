@@ -659,7 +659,7 @@ void fs_trace(const char *what, const char *path) {
     static double t0;
     if (!(rt_trace & RT_TRACE_FS)) return;
     if (!t0) t0 = now_s();
-    rt_log("fs %8.3f %s %s", now_s() - t0, what, path ? path : "(null)");
+    rt_log("fs %8.3f t%u %s %s", now_s() - t0, plat_thread_id(), what, path ? path : "(null)");
 }
 
 uint64_t romfs_file_count(void) { return file_count; }
@@ -816,7 +816,14 @@ static uint32_t read_bytes(uint64_t *out, uint64_t h, int64_t offset, void *buff
 // The read, and where it landed tagged with the file's sound category (audio_tags.c: music, effects and voices get
 // their own volume); a read of any other file clears the tags it overwrites.
 uint32_t romfs_read(uint64_t *out, uint64_t h, int64_t offset, void *buffer, uint64_t size) {
+    double t = rt_trace & RT_TRACE_FS ? now_s() : 0;
     uint32_t r = read_bytes(out, h, offset, buffer, size);
+    if (t && !r) {   // which thread read what, and for how long: a load waits its turn or waits for the disk
+        uint64_t i = handles[h - ROMFS_HANDLE_BASE];
+        char what[64];
+        snprintf(what, sizeof what, "read %llu bytes in %.2f ms", (unsigned long long)*out, (now_s() - t) * 1e3);
+        fs_trace(what, i && i <= file_count ? entry_name(entry(i - 1)) : "(added file)");
+    }
     if (!r && *out) audio_tag_write((uintptr_t)buffer, *out, handle_cat[h - ROMFS_HANDLE_BASE]);
     return r;
 }

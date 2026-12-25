@@ -62,7 +62,9 @@ def windows_harness() -> str:
         COMMON
         + "enum { PLAT_FS_OK, PLAT_FS_FILE, PLAT_FS_DIR };\n"
         + "typedef struct { const char *dir, *name; int kind; } Row;\n"
-        + "static const Row rows[] = {" + ", ".join(rows) + "};\n"
+        + "static const Row rows[] = {"
+        + ", ".join(rows)
+        + "};\n"
         + "static int plat_fs_list(const char *dir, int (*cb)(const char *, int, uint64_t, void *), void *ctx) {\n"
         + "    for (size_t i = 0; i < sizeof rows / sizeof *rows; i++)\n"
         + "        if (!strcmp(rows[i].dir, dir) && !cb(rows[i].name, rows[i].kind, 1, ctx)) break;\n"
@@ -140,3 +142,58 @@ def test_a_read_of_a_file_held_in_memory_marks_its_pages(tmp_path: Path) -> None
     cut = {"read.inc": srccut.function(SOURCE, "static uint32_t read_bytes(")}
     out = srccut.run(srccut.build(tmp_path, MEMORY_READ, cut, name="m"))
     assert out.stdout.split() == ["0", "0x2f00", "1", "0x2f00", "1"], out.stdout + out.stderr
+
+
+TRACE = r"""
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#define ROMFS_HANDLE_BASE 100
+enum { RT_TRACE_FS = 8 };
+typedef struct { int i; } Entry;
+static unsigned rt_trace;
+static uint64_t handles[4] = {0, 1, 9}, file_count = 5;
+static uint8_t handle_cat[4];
+static double clock_s = 1;
+static double now_s(void) { return clock_s; }
+static unsigned plat_thread_id(void) { return 77; }
+static Entry entry(uint64_t i) { return (Entry){(int)i}; }
+static const char *entry_name(Entry e) { return e.i ? "?" : "Gyml/A.bgyml"; }
+static void audio_tag_write(uintptr_t p, uint64_t n, uint8_t cat) { (void)p, (void)n, (void)cat; }
+static void rt_log(const char *fmt, ...) {
+    va_list a;
+    va_start(a, fmt);
+    vprintf(fmt, a);
+    va_end(a);
+    printf("\n");
+}
+static uint32_t read_bytes(uint64_t *out, uint64_t h, int64_t offset, void *buffer, uint64_t size) {
+    (void)offset, (void)buffer;
+    clock_s += 0.0125;
+    *out = size;
+    return h == 103;   // an invalid handle
+}
+#include "trace.inc"
+#include "romread.inc"
+int main(void) {
+    uint64_t n;
+    romfs_read(&n, 101, 0, NULL, 640);
+    rt_trace = RT_TRACE_FS;
+    romfs_read(&n, 101, 0, NULL, 640);
+    romfs_read(&n, 102, 0, NULL, 20);   // a file an overlay adds: past the index
+    romfs_read(&n, 103, 0, NULL, 20);
+    return 0;
+}
+"""
+
+
+def test_the_trace_says_which_thread_read_and_for_how_long(tmp_path: Path) -> None:
+    cut = {
+        "trace.inc": srccut.function(SOURCE, "void fs_trace("),
+        "romread.inc": srccut.function(SOURCE, "uint32_t romfs_read("),
+    }
+    out = srccut.run(srccut.build(tmp_path, TRACE, cut, name="tr"))
+    assert out.stdout.splitlines() == [
+        "fs    0.000 t77 read 640 bytes in 12.50 ms Gyml/A.bgyml",
+        "fs    0.012 t77 read 20 bytes in 12.50 ms (added file)",
+    ], out.stdout + out.stderr

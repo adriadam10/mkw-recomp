@@ -57,7 +57,7 @@ uint8_t *romfs_read_top(const char *path, uint64_t *size);   // through the over
 int romfs_original_sha(const char *path, char hex[65]);      // the RomFS's own file's SHA-256; 0 when it has none
 size_t romfs_overlay_count(void);
 const char *romfs_overlay(size_t k, const char **file, uint64_t *size, int *is_added);   // RomFS path of overlay k
-void fs_trace(const char *what, const char *path);         // MKW_TRACE=fs: one line per open
+void fs_trace(const char *what, const char *path);         // MKW_TRACE=fs: a line per open and per read, with its thread
 
 // ---- fs_host.c
 void fs_host_set_profile(const char *dir);                 // profile directory; before the first storage mount only
