@@ -17,7 +17,6 @@ def gate(tmp_path_factory):
 #include "core/boot/gamelib.h"
 static int width, height;
 static float aspect_out, aspect_scale;
-static int ui_projection_early;
 static struct { int number; const char *display; uint64_t aspect_first_lr; } version = {100, "1.0.0", 0x460d44};
 #define rt_version() (&version)
 static const char *cfg_value(const char *key) { (void)key; return "window"; }
@@ -32,10 +31,14 @@ int main(int argc, char **argv) {
     version.number = atoi(argv[4]);
     version.aspect_first_lr = version.number == 100 ? 0x460d44 : version.number == 180 ? 0x8a6d8 : 0;   // version.c
     width = atoi(argv[1]); height = atoi(argv[2]);
-    RtPatchSet sets[] = {{"aspect", "MKW_ASPECT_PATCH", 0}, {"vertplus", "MKW_VERTPLUS_PATCH", 0}};
+    RtPatchSet sets[] = {{"aspect", "MKW_ASPECT_PATCH", 0}, {"vertplus", "MKW_VERTPLUS_PATCH", 0},
+                         {"uiproj", "MKW_UI_PROJ_PATCH", 0}};
     uint8_t on[RT_MAX_PATCH_SETS] = {0};
-    if (atoi(argv[3]) == 2) sets[0].name = "other";
-    RtGame g = {.patch_sets = sets, .npatch_sets = atoi(argv[3]) ? 2 : 1, .patch_on = on};
+    int have = atoi(argv[3]);   // 0: no vertplus, 1: all, 2: no aspect, 3: no uiproj
+    if (have == 2) sets[0].name = "other";
+    if (have == 3) sets[2].name = "other";
+    if (!have) sets[1].name = "other";
+    RtGame g = {.patch_sets = sets, .npatch_sets = 3, .patch_on = on};
     aspect_set(&g);
     printf("%.9g %u %u\n", aspect_out, on[0], on[1]);
 }
@@ -70,6 +73,8 @@ int main(int argc, char **argv) {
         (2560, 1080, 1, 100, [2560 / 1080, 1, 0]),
         (2560, 1080, 0, 100, [2560 / 1080, 1, 0]),
         (2448, 1848, 2, 100, [0, 0, 0]),
+        (2560, 1080, 3, 100, [0, 0, 0]),  # game code from before the uiproj set: 16:9, not a stretched 2D
+        (2448, 1848, 3, 180, [0, 0, 0]),
         (2448, 1848, 1, 180, [2448 / 1848, 1, 1]),
         (2448, 1848, 0, 180, [0, 0, 0]),
         (2448, 1848, 1, 999, [0, 0, 0]),

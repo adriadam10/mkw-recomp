@@ -21,7 +21,6 @@ HARNESS = r"""
 #include <stdarg.h>
 #include "cpu/cpu.h"
 static float aspect_scale;
-static int ui_projection_early;
 static unsigned char panes[12][0x100], context[16], view[0x60];
 static const char *then_rect;   // the view of the last builds (env THEN_RECT)
 static int ui_viewport_rect(uint64_t info, float rect[4]) {
@@ -94,7 +93,7 @@ static void make(int i, const char *name, int parent, float tx, float ty, float 
 @pytest.fixture(scope="module")
 def hud(tmp_path_factory):
     source = (ROOT / "runtime/core/boot/patches.c").read_text()
-    section = source[source.index("#define UI_MASK_REST") : source.index("static void host_ui_proj(Cpu *c)")]
+    section = source[source.index("#define UI_LEFT_REST") : source.index("static void host_ui_proj(Cpu *c)")]
     code = HARNESS + section
     code += r"""
 static void build(int i) { Cpu c = {0}; c.x[0] = P(i); if (then_rect || getenv("VIEW_RECT")) c.x[1] = (uint64_t)(uintptr_t)context; host_pane_matrix(&c); }
@@ -116,7 +115,6 @@ int main(int argc, char **argv) {
     hud_layouts[0].name = argv[1]; hud_layouts[0].cls = atoi(argv[2]); hud_layouts[0].sig = strtoull(argv[3], 0, 16);
     hud_layouts[1].name = "Other"; hud_layouts[1].cls = HUD_CLASS_HUD; hud_layouts[1].sig = 1;
     *(uint64_t *)(context + 8) = (uint64_t)(uintptr_t)(view + 0x50);
-    ui_projection_early = getenv("EARLY_UI") != NULL;
     aspect_scale = strtof(argv[4], 0);
     if (atoi(argv[5])) split_at = 95;
     int n = 0;
@@ -342,12 +340,9 @@ SHADE, BOX, BAND = 2, 6, 8
 
 # #718: on a wider picture each of them ended at the 16:9 picture's edge, in a hard line down the screen
 @pytest.mark.parametrize("position", ["16:9", "edges"])
-@pytest.mark.parametrize("early", [False, True])  # a table without and with the uiproj set
 @pytest.mark.parametrize("scale", [W21, W32, 3])
-def test_cup_select_backdrops_reach_the_screen_edges(hud, monkeypatch, scale, early, position):
+def test_cup_select_backdrops_reach_the_screen_edges(hud, monkeypatch, scale, position):
     monkeypatch.setenv("HUD_POSITION", position)
-    if early:
-        monkeypatch.setenv("EARLY_UI", "1")
     rows = run(hud, "MenuCupSelect_00", backdrop_tree(), scale, "menu")
     for row, width, inner in ((SHADE, 1080, -422 + 540), (BOX, 1230, -384 + 615)):
         x, _, gx = rows[row]
@@ -364,7 +359,7 @@ def test_cup_select_backdrops_reach_the_screen_edges(hud, monkeypatch, scale, ea
         (1, "MenuCupSelect_00", {}),  # 16:9
         (TALL, "MenuCupSelect_00", {}),  # taller: ui_tall_backdrop's case
         (W32, "Dialog_00", {}),  # another layout with the same names
-        (W32, "MenuCupSelect_00", {"EARLY_UI": "1", "VIEW_RECT": "0,0,640,720"}),  # a player's half
+        (W32, "MenuCupSelect_00", {"VIEW_RECT": "0,0,640,720"}),  # a player's half
     ],
 )
 def test_other_layouts_and_views_keep_their_backdrops(hud, monkeypatch, scale, layout, env):
@@ -397,7 +392,6 @@ def test_another_menu_at_the_cup_selects_addresses_keeps_its_panes(hud, monkeypa
 @pytest.mark.parametrize("rect,wide", [("0,0,1280,720", 1), ("0,0,640,720", 0)])
 def test_a_backdrop_built_again_for_a_players_half_is_no_longer_drawn_wide(hud, monkeypatch, rect, wide):
     monkeypatch.setenv("HUD_POSITION", "16:9")
-    monkeypatch.setenv("EARLY_UI", "1")
     monkeypatch.setenv("THEN_RECT", rect)
     rows = run(hud, "MenuCupSelect_00", backdrop_tree(), W32, "menu")
     assert [rows[i][0] for i in (SHADE, BOX, BAND)] == [wide, wide, 0]
@@ -449,36 +443,10 @@ def mask_tree(pane, tx, w=100, h=1080):
     return [("RootPane", -1, 0, 0, 1920, 1080), ("N_Root_02", 0, 0, 0, 30, 40), (pane, 1, tx, 0, w, h)]
 
 
-@pytest.mark.parametrize("scale", [W21, W32])
-@pytest.mark.parametrize("layout,tx", [("CharaSelect_00", -858.6), ("MachineSelect_00", -878.1)])
-def test_the_lists_outer_mask_reaches_the_screen_edge_and_keeps_its_inner_side(hud, scale, layout, tx):
-    gx, _, gs = run(hud, layout, mask_tree("P_Cap_00", tx), scale, "menu")[2]
-    # host_ui_proj draws it with the projection widened by s: on the canvas of the narrowed picture it spans
-    left, right = (gx - gs * 50) * scale, (gx + gs * 50) * scale
-    assert (left, right) == pytest.approx((-960 * scale, tx + 50), abs=1e-2)
-    # and it takes the backdrop at u = (x + 960) / 1920 from that place: the backdrop, drawn wide, shows u there
-    for x_vertex, x_screen in ((gx - gs * 50, left), (gx + gs * 50, right)):
-        assert (x_vertex + 960) / 1920 == pytest.approx((x_screen + 960 * scale) / (1920 * scale), abs=1e-6)
-
-
-@pytest.mark.parametrize("scale", [W21, W32])
-def test_the_lists_inner_mask_stays_in_place_and_samples_under_itself(hud, scale):
-    gx, _, gs = run(hud, "CharaSelect_00", mask_tree("P_Cap_01", 29), scale, "menu")[2]
-    assert (gx * scale, gs * scale) == pytest.approx((29, 1), abs=1e-3)
-
-
-@pytest.mark.parametrize("scale", [W21, W32])
-def test_a_mask_away_from_the_outer_edge_is_not_extended(hud, scale):
-    # CharaSelect_00_State carries the outer mask to -450 (40 wide) with the list in the middle
-    gx, _, gs = run(hud, "CharaSelect_00", mask_tree("P_Cap_00", -450, 40, 710), scale, "menu")[2]
-    assert (gx * scale, gs * scale) == pytest.approx((-450, 1), abs=1e-3)
-
-
 @pytest.mark.parametrize("split,tx,w", [(0, -858.6, 100), (0, 29, 100), (1, -400, 80), (1, 400, 80)])
 @pytest.mark.parametrize("scale", [W21, W32])
-def test_masks_keep_the_games_matrix_under_a_fitted_projection(hud, monkeypatch, scale, split, tx, w):
-    # set uiproj: host_ui_proj alone places them, over the copy the game cut by this matrix (#561)
-    monkeypatch.setenv("EARLY_UI", "1")
+def test_masks_keep_the_games_matrix_on_a_wider_output(hud, scale, split, tx, w):
+    # host_ui_proj alone places them, over the copy the game cut by this matrix (#561)
     tree = mask_tree("P_Cap_00" if tx < 0 else "P_Cap_01", tx, w, 710)
     assert run(hud, "CharaSelect_00", tree, scale, "menu", split=split)[2] == pytest.approx((tx, 0, 1))
 
@@ -493,18 +461,17 @@ def test_masks_keep_their_matrix_on_a_taller_or_16x9_output(hud, scale):
     "pane,parent,tx,ax", [("L_Key_02", "N_LeftKey_00", -902.7, -1), ("A_Align_00", "N_Key_00", 909.5, 1)]
 )
 def test_race_and_pause_prompts_keep_their_shape_in_their_corner(hud, scale, pane, parent, tx, ax):
-    # KeyAssign_00 is drawn with the 16:9 projection over the whole picture: canvas x shows at x / 960 of the half
-    # width. Squeezed, it shows where and as wide as the narrowed projection would show it docked (HUD_EDGE)
+    # KeyAssign_00 gets the fitted projection, which shows canvas x at x / (960 s) of the half width: moved to its side
+    # it is in its corner, in its own shape (HUD_EDGE)
     (gx, gy, gs), (cx, cy, _) = run(hud, "KeyAssign_00", simple(pane, parent, tx, -500, layout="KeyAssign_00"), scale,
                                     "menu")[-2:]  # fmt: skip
+    assert gs == 1 and (cx - gx, cy - gy) == pytest.approx((10, 5), abs=1e-3)  # its children move with it
     if scale > 1:
-        assert (gx / 960, gs) == pytest.approx(((tx + ax * 960 * (scale - 1)) / (960 * scale), 1 / scale), abs=1e-5)
-        assert gy == pytest.approx(-500)
-        assert abs(gx) < 960  # on screen, in its corner
-        assert (cx - gx, cy - gy) == pytest.approx((10 / scale, 5), abs=1e-4)  # its children, squeezed with it
+        assert (gx, gy) == pytest.approx((tx + ax * 960 * (scale - 1), -500), abs=1e-2)
+        assert abs(gx) < 960 * scale  # on screen, in its corner
     else:
-        assert gy / 540 == pytest.approx((-500 - 540 * (1 / scale - 1)) * scale / 540, abs=1e-5)
-        assert gx == pytest.approx(tx) and abs(gy) < 540
+        assert (gx, gy) == pytest.approx((tx, -500 - 540 * (1 / scale - 1)), abs=1e-2)
+        assert abs(gy) < 540 / scale
 
 
 def test_an_unknown_layout_moves_nothing(hud):
@@ -612,7 +579,6 @@ def test_the_default_position_moves_nothing(hud, monkeypatch, position):
 
 @pytest.mark.parametrize("pane,x", [("P_Base_2P1_00", -480), ("P_Base_2P2_00", 480)])
 def test_split_character_footer_spans_its_player_half(hud, monkeypatch, pane, x):
-    monkeypatch.setenv("EARLY_UI", "1")
     tree = simple(pane, "N_Screen_00", x, -537, 960, 120)
     rows = run(hud, "CharacterSelectBG_00", tree, 2, cls="menu", split=1)
     assert rows[-2] == pytest.approx((x * 2, -537, 2))
@@ -626,7 +592,6 @@ def test_split_character_footer_spans_its_player_half(hud, monkeypatch, pane, x)
 @pytest.mark.parametrize("layout,parent", [("CharaSelect_00", "N_Ready_01"), ("MachineSelect_00", "N_Ready_00")])
 @pytest.mark.parametrize("rect,y", [("0,0,640,720", -519), ("640,0,1280,720", -519), ("640,360,1280,720", -254)])
 def test_split_sort_prompt_keeps_its_distance_to_the_players_corner(hud, monkeypatch, scale, layout, parent, rect, y):
-    monkeypatch.setenv("EARLY_UI", "1")
     monkeypatch.setenv("VIEW_RECT", rect)
     rows = run(hud, layout, simple("A_alignment_00", parent, 438, y, layout=layout), scale, cls="menu", split=1)
     assert rows[-2] == pytest.approx((480 * max(scale, 1) - 42, y, 1), abs=0.001)

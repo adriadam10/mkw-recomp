@@ -64,8 +64,7 @@ def projection(tmp_path_factory):
 #include <string.h>
 #include "cpu/cpu.h"
 static float aspect_scale, aspect_out;
-static int ui_projection_early = 1, full;
-static uint64_t split_at = 2;
+static int full;
 static unsigned char info[0x440], layer[0x20], render[0x50];
 static struct { uint64_t ui_renderer_vtable; } version = {0x36b1340};
 #define rt_version() (&version)

@@ -2,9 +2,9 @@
 
 Boot: the program entry point, the game code tables, module loading, patches and the game clock.
 
-On 1.8.0, regenerated game tables with `uiproj` fit each DrawInfo at its projection writer using its rendering
+The game tables' `uiproj` set fits each DrawInfo at its projection writer using its rendering
 viewport (#197). Two-player halves at 32:9 are already 16:9; shared UI and four-player quarters use their own
-aspects. All projection readers see the same fit. Older tables keep the existing draw-time hooks.
+aspects. All projection readers see the same fit. Game code generated before the set existed keeps 16:9.
 The pannable `Map_00` layers keep that fitted projection even when larger than the canvas: expanding them as
 backdrops makes the terrain slide faster than the location illustrations. Two-player character-selection footer
 bands fill their player halves; each player's Sort prompt keeps its distance to the corner of their view. The

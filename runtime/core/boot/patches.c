@@ -35,13 +35,13 @@
 #define CAMERA_FOV_HOST 0xf30    // race camera FOV before its caches and projection/frustum updates
 #define ASPECT_HOST 0xf80        // patch page offset of host_aspect (set aspect)
 #define UI_PROJ_HOST 0xf70       // patch page offset of host_ui_proj (set aspect)
-#define UI_ROWS_HOST 0xf60       // patch page offset of host_ui_rows (set aspect)
+#define UI_ROWS_HOST 0xf60       // patch page offset of host_ui_rows (older game code)
 #define CAMERA_EVENT_HOST 0xf50  // patch page offset of host_camera_event (set camera, 1.8.0)
 #define ROT_CURVE_HOST 0xcc0     // patch page offsets of curve_thin.c's (set curves, 1.8.0 and 1.9.0): host_rot_curve,
 #define VALUE_CURVE_HOST 0xcb0   // host_value_curve
 #define POINT_CURVE_HOST 0xca0   // and host_point_curve
 #define PATH_SCORE_HOST 0xcd0    // patch page offset of host_path_score (path_score.c, set paths, 1.8.0 and 1.9.0)
-#define UI_ROWS2_HOST 0xf40      // patch page offset of host_ui_rows2 (set aspect, 1.8.0)
+#define UI_ROWS2_HOST 0xf40      // patch page offset of host_ui_rows2 (older game code)
 #define FX_VIEW_HOST 0xf20       // patch page offset of host_fx_view (set aspect)
 #define DISPLAY_SIZE_HOST 0xf10  // patch page offset of host_display_size (set display, 1.8.0)
 #define DISPLAY_SET_HOST 0xf00   // patch page offset of host_display_set (set display, 1.8.0)
@@ -301,8 +301,6 @@ static void shadow_set(const RtGame *g) {
 // follows the output (host_aspect/output_size); the 2D layouts fit without stretching (host_ui_proj).
 static float aspect_out;     // the output's width / height; 0: 16:9, the set off
 static float aspect_scale;   // aspect_out / (16 / 9)
-static int ui_projection_early;   // regenerated DrawInfo writers (set uiproj)
-
 static float aspect_of(void) {
     const char *a = cfg_value("MKW_ASPECT");
     int w = 16, h = 9;
@@ -609,23 +607,14 @@ static int ui_tall_backdrop(const Cpu *c) {
 // The character and kart lists' capture masks on a wider output. CharaSelect_00 and MachineSelect_00 hold P_Cap_00 and
 // P_Cap_01 (100 units wide) under N_Root_02, at the list's outer and inner edge (1.8.0's layouts: the only P_Cap_* with
 // that parent). They cover the list's edges with the screen's own backdrop, so the cards fade under the glass. A mask
-// takes that backdrop at texture coordinates from its own canvas place, u = (x + 960) / 1920, while the backdrop is
-// drawn wide and the mask narrowed: at 21:9 the outer mask, drawn at x / 1.33, showed the backdrop of x, a column 300
-// pixels to its left, with a hard seam through the cards and the footer (hiding P_Cap_00 removed the seam; stretching
-// it to the edge smeared the footer, as its u stayed on the canvas). So the mask's canvas place is divided by s and
-// host_ui_proj draws it with the widened projection: it shows on screen exactly where it was, and it samples the
-// backdrop under itself. The outer mask, while it rests at the list's outer edge (-908.6 character, -928.1 kart; the
-// list's State animation carries it to -450), first reaches out to the screen edge, so the glass and the footer run
-// to x = 0 as the screen edge closes them at 16:9. Its inner side, at the list, does not move.
-// That holds for a table without the uiproj set only. Where the DrawInfo writers are hooked (set uiproj) a mask
 // shows a texture of its own: a copy of the picture, which the game cuts at the mask's canvas place over the whole
 // view (1.8.0 at 21:9, two players: 40 units are 35 of the half's 840 pixels; the fitted 2D draws them 27 wide). It
 // cuts the list's scissor, S_Scissor_00, the same way. The fitted projection drew the mask nearer the middle than
 // both: the cards ran past it up to the scissor, and it showed the backdrop of a place 1.31 times as far from the
-// middle (#561; at one player's inner edge, #718's cut cards). So there its matrix stays as the game built it and it
-// is only drawn with the widened projection, as the other captures are: over the place its copy was cut from, with its
-// outer side at the scissor, in each player's view alike.
-#define UI_MASK_REST 900.0f
+// middle (#561; at one player's inner edge, #718's cut cards). So its matrix stays as the game built it and it is only
+// drawn with the widened projection (host_ui_proj), as the other captures are: over the place its copy was cut from,
+// with its outer side at the scissor, in each player's view alike.
+#define UI_LEFT_REST 900.0f
 
 static const char *pane_name(uint64_t pane) { return (const char *)(uintptr_t)(pane + 0xb0); }
 static uint64_t pane_parent(uint64_t pane) { return *(const uint64_t *)(uintptr_t)(pane + 0x18); }
@@ -663,34 +652,30 @@ static int ui_mask_mark(uint64_t pane, int add) {
 // The pane calculation context points to DrawInfo's view matrix at +8.
 static void ui_context_rect(uint64_t context, float rect[4]) {
     rect[0] = rect[1] = 0, rect[2] = 1280, rect[3] = 720;
-    if (ui_projection_early && context && pane_readable(context + 8, 8)) {
+    if (context && pane_readable(context + 8, 8)) {
         uint64_t view = *(const uint64_t *)(uintptr_t)(context + 8);
         if (view >= 0x50 && pane_readable(view - 0x50, 8)) ui_viewport_rect(view - 0x50, rect);
     }
 }
 
 
-// A mask's global x row and translation (3x4 row-major g, width w) for a wider output s: the outer side to the screen
-// edge while it rests there, then divided by s
-static void ui_mask_place(int side, float *g, float w, float scale) {
+// A left backdrop's global x row and translation (3x4 row-major g, width w; ui_cup_backdrop) for a wider output s: its
+// left side to the screen edge while it rests there, then divided by s
+static void ui_left_place(float *g, float w, float scale) {
     float hw = g[0] * w / 2, l = g[3] - hw, r = g[3] + hw;
-    if (side < 0 && l <= -UI_MASK_REST) l = -960.0f * scale;
+    if (l <= -UI_LEFT_REST) l = -960.0f * scale;
     if (w > 0) g[0] = (r - l) / w;
     g[3] = (l + r) / 2;
     g[0] /= scale, g[1] /= scale, g[2] /= scale, g[3] /= scale;
 }
 
 // The race and pause prompts (KeyAssign_00: "Photo Mode", "Settings", the controller guide) on an output that is not
-// 16:9. The game draws them with the 16:9 projection over the whole picture, not the fitted one, so they sit at the
-// display's corners as on the console, but their shape is stretched by the output's aspect over 16:9 (s): the "Photo
-// Mode" box's width over its height is 7.9 at 16:9, 10.5 at 21:9 and 16.3 at 32:9, and squashed on a taller output.
-// Their two groups, L_Key_02 under N_LeftKey_00 (bottom left) and A_Align_00 under N_Key_00 (bottom right; the only
-// panes of 1.8.0's layouts with those names and parents), are placed at (x + dx) / s with their x row divided by s,
-// which is where and as wide as the fitted projection shows them moved by dx = 960 (s - 1) to their side: the same
-// corner, the 16:9 shape. On a taller output the same on y. Their children follow through the matrix.
-// Where the DrawInfo writers are hooked (fitted: set uiproj) the prompts get the fitted projection
-// like the rest, so they are only moved: divided by s as well they were narrowed twice, 0.76 of their width at 21:9
-// and short of the corner (the main menu's "Free Roam", the pause's "Photo Mode"; #718).
+// 16:9. On the console they sit at the display's corners. Their two groups, L_Key_02 under N_LeftKey_00 (bottom left)
+// and A_Align_00 under N_Key_00 (bottom right; the only panes of 1.8.0's layouts with those names and parents), get the
+// fitted projection like the rest, so they are only moved to their side, by 960 (s - 1) with s the output's aspect over
+// 16:9: the same corner, the 16:9 shape. On a taller output the same on y. Their children follow through the matrix.
+// Divided by s as well they were narrowed twice, 0.76 of their width at 21:9 and short of the corner (the main menu's
+// "Free Roam", the pause's "Photo Mode"; #718).
 static int ui_prompt(uint64_t pane, int *ax) {
     uint64_t parent = pane_parent(pane);
     if (!parent) return 0;
@@ -700,17 +685,9 @@ static int ui_prompt(uint64_t pane, int *ax) {
     return 0;
 }
 
-static void ui_prompt_place(float *g, int ax, float scale, int fitted) {
-    if (fitted) {
-        if (scale > 1) g[3] += (float)ax * 960.0f * (scale - 1);
-        else g[7] -= 540.0f * (1 / scale - 1);
-    } else if (scale > 1) {
-        g[0] /= scale, g[1] /= scale, g[2] /= scale;
-        g[3] = (g[3] + (float)ax * 960.0f * (scale - 1)) / scale;
-    } else {   // both groups are at the bottom: dy = -540 (1 / s - 1)
-        g[4] *= scale, g[5] *= scale, g[6] *= scale;
-        g[7] = (g[7] - 540.0f * (1 / scale - 1)) * scale;
-    }
+static void ui_prompt_place(float *g, int ax, float scale) {
+    if (scale > 1) g[3] += (float)ax * 960.0f * (scale - 1);
+    else g[7] -= 540.0f * (1 / scale - 1);   // both groups are at the bottom
 }
 
 // ---- The HUD and the menus' chrome at the screen edges (MKW_HUD_POSITION=edges, opt-in; 1.0.0 and 1.8.0)
@@ -1265,7 +1242,7 @@ static void ui_split_menu_place(uint64_t pane, float *g, int layout, int depth, 
 // the Grand Prix notice (#718).
 //   UI_CUP_LEFT: the left shade, P_BG_00 (1080x1080 at -422 under N_All_00, a gradient that is clear at its right edge),
 //     and the course box, P_Base_00 of the part L_Ticket_00 (1230 wide at -384, with its scales). Their left side
-//     reaches out to the screen edge as a list's outer mask does (ui_mask_place); their right side, at the map, stays.
+//     reaches out to the screen edge (ui_left_place); their right side, at the map, stays.
 //     Drawn with the widened projection as the masks are, their own width stays under the canvas's; stretched in place
 //     they would be 2040 and 2190 units wide at 32:9, and the shade pass for a pane over the whole canvas
 //     (ui_full_screen), widened a second time.
@@ -1304,7 +1281,7 @@ static void host_pane_matrix(Cpu *c) {
     hud_probe(pane, g);
     int cup = aspect_scale > 1 ? ui_cup_backdrop(pane, info) : 0;
     if (cup == UI_CUP_LEFT) {
-        ui_mask_place(-1, g, ((const float *)(uintptr_t)(pane + 0x50))[0], aspect_scale);
+        ui_left_place(g, ((const float *)(uintptr_t)(pane + 0x50))[0], aspect_scale);
         ui_mask_mark(pane, 1);
         return;
     }
@@ -1316,20 +1293,15 @@ static void host_pane_matrix(Cpu *c) {
     uint64_t at = split_at;
     int split = at && frame_step_ticks() + 1 - at < 30;
     int side = aspect_scale > 1 ? ui_list_mask(pane) : 0, ax;
-    if (side && (ui_projection_early || !split)) {
-        if (!ui_projection_early)
-            ui_mask_place(side, g, ((const float *)(uintptr_t)(pane + 0x50))[0], aspect_scale);
+    if (side) {
         ui_mask_mark(pane, 1);
         return;
     }
     ui_mask_mark(pane, -1);
     if (split) {
-        if (ui_projection_early) {
-            if (layout < 0 && (!strncmp(pane_name(pane), "P_Base_2P", 9) ||
-                               !strcmp(pane_name(pane), "A_alignment_00")))
-                layout = hud_layout_of(pane, &depth);
-            ui_split_menu_place(pane, g, layout, depth, info);
-        }
+        if (layout < 0 && (!strncmp(pane_name(pane), "P_Base_2P", 9) || !strcmp(pane_name(pane), "A_alignment_00")))
+            layout = hud_layout_of(pane, &depth);
+        ui_split_menu_place(pane, g, layout, depth, info);
         return;   // race HUD and prompts keep their per-player place
     }
     int band = aspect_scale > 1 ? ui_end_band(pane) : UI_END_NONE;
@@ -1338,7 +1310,7 @@ static void host_pane_matrix(Cpu *c) {
         return;
     }
     if (ui_prompt(pane, &ax)) {
-        ui_prompt_place(g, ax, aspect_scale, ui_projection_early);
+        ui_prompt_place(g, ax, aspect_scale);
     } else if (hud_edges()) {
         hud_dock(pane, g, layout, depth);
     }
@@ -1377,11 +1349,6 @@ static void host_ui_proj(Cpu *c) {
     float *s = (float *)(uintptr_t)(c->x[0] + 0x10);
     float *m = (float *)(uintptr_t)c->x[1];
     memcpy(m, s, 16 * sizeof *m);
-    int on = !ui_projection_early && is_16x9(m);
-    // Narrowed in DrawInfo too, so its other readers see it: the labels drawn through a texture (the main menu's, the
-    // cup select's) had their place stretched with their shape right (uw8-menu). Narrowed, it no longer passes
-    // is_16x9: a second call leaves it.
-    if (on) aspect_ui_fit(m, aspect_scale), memcpy(s, m, 16 * sizeof *m);
     // A pane over the whole canvas (fades, blurred backdrops, the cup map: uw11-menu showed the race loading at the
     // sides of a fade) is drawn wide again, to the edges of the picture; a movie's stays 16:9 (bars at the present)
     float tx;
@@ -1392,49 +1359,29 @@ static void host_ui_proj(Cpu *c) {
     int movie = full == 1 && ui_movie_pane(c);
     if (movie) plat_xchg32(&ui_movie_drawn, 1);
     if ((full == 1 && !movie) || (ui_tall_backdrop(c) && !ov_movie_playing())) {
-        float scale = ui_projection_early ? ui_viewport_scale(c->x[0]) : aspect_scale;
+        float scale = ui_viewport_scale(c->x[0]);
         if (scale < 1) m[5] /= scale, m[7] /= scale;
         else m[0] *= scale, m[3] *= scale;
     } else if (full == 0 && aspect_scale > 1 && c->x[22] == c->x[23] - 0x20 && pane_readable(c->x[23] - 0x70, 0xe0) &&
                ui_mask_mark(c->x[23] - 0x70, 0)) {
         m[0] *= aspect_scale, m[3] *= aspect_scale;   // a list's capture mask (ui_list_mask)
     }
-    // Legacy tables only: the early writer fits each viewport once and needs no per-pane shift.
-    // A split screen (uw14-split): each player's HUD is on its half of the canvas (its quarter with three or four,
-    // left or right all the same), now in the middle of the picture; moved to the middle of its half of the picture,
-    // with its shape. In NDC, x' = x + d with d = +-0.5 *
-    // (1 - 1 / aspect_scale), added as d times the w row
-    uint64_t at = split_at;
-    int moved = !ui_projection_early && aspect_scale > 1 && full == 0 && at &&
-                frame_step_ticks() + 1 - at < 30 && (tx > 1 || tx < -1);
-    if (moved) {
-        float d = (tx > 0 ? 0.5f : -0.5f) * (1 - 1 / aspect_scale);
-        for (int i = 0; i < 4; i++) m[i] += d * m[12 + i];
-    }
     if (seqwatch_probe())   // MKW_PROBE: every 2D projection setup in its window (the split HUD's digits, uw18-uw20)
-        rt_log("patches: probe ui2d frame %llu di %#llx x %g -> %g lr main+%#llx full %d tx %g moved %d",
+        rt_log("patches: probe ui2d frame %llu di %#llx x %g -> %g lr main+%#llx full %d tx %g",
                (unsigned long long)frame_step_ticks(), (unsigned long long)c->x[0], s[0], m[0],
-               (unsigned long long)(c->x[30] - 0x7000000000ull), full, full == -1 ? 0 : tx, moved);
+               (unsigned long long)(c->x[30] - 0x7000000000ull), full, full == -1 ? 0 : tx);
 }
 
-// In place of ldp q2, q3, [x20, #0x10] at main+0x168a624: a pane drawn through a view-projection product made on the
-// CPU (the cup select's labels and side panel stayed stretched in uw7-menu) reads DrawInfo's projection itself, not
-// through the getter. The same two rows, the x row narrowed as host_ui_proj does.
+// Loads of DrawInfo's projection rows that game code generated before 25/12/2026 calls here to narrow; host_ui_set has
+// already fitted them, so they are the instruction they replaced: ldp q2, q3, [x20, #0x10] (1.0.0) and ldp q0, q4,
+// [x21, #0x10] (1.8.0, 1.9.0). The tables no longer name them.
 static void host_ui_rows(Cpu *c) {
-    float m[16];
-    memcpy(m, (const void *)(uintptr_t)(c->x[20] + 0x10), sizeof m);
-    int on = !ui_projection_early && is_16x9(m);
-    if (on) aspect_ui_fit(m, aspect_scale);
-    memcpy(&c->v[2], m, 16), memcpy(&c->v[3], m + 4, 16);
+    memcpy(&c->v[2], (const void *)(uintptr_t)(c->x[20] + 0x10), 16);
+    memcpy(&c->v[3], (const void *)(uintptr_t)(c->x[20] + 0x20), 16);
 }
-
-// 1.8.0's same load, ldp q0, q4, [x21, #0x10] at main+0x17f5084 (its compiler moved DrawInfo to x21 and the rows to
-// q0 and q4; q2 was loaded just before, so host_ui_rows would overwrite it).
 static void host_ui_rows2(Cpu *c) {
-    float m[16];
-    memcpy(m, (const void *)(uintptr_t)(c->x[21] + 0x10), sizeof m);
-    if (!ui_projection_early && is_16x9(m)) aspect_ui_fit(m, aspect_scale);
-    memcpy(&c->v[0], m, 16), memcpy(&c->v[4], m + 4, 16);
+    memcpy(&c->v[0], (const void *)(uintptr_t)(c->x[21] + 0x10), 16);
+    memcpy(&c->v[4], (const void *)(uintptr_t)(c->x[21] + 0x20), 16);
 }
 
 // The screen effects (issue #425: Knockout Tour's checkpoint rainbow, Drv_SurvivalScreenEffect) are a frame mesh and
@@ -1581,17 +1528,20 @@ static void aspect_set(const RtGame *g) {
         rt_log("patches: tall Window needs regenerated game code with the vertplus FOV set; keeping 16:9");
         aspect_out = 0;
     }
+    if (aspect_out > 0 && !has_set(g, "uiproj")) {
+        rt_log("patches: MKW_ASPECT needs regenerated game code with the uiproj set (prepare the game again); keeping 16:9");
+        aspect_out = 0;
+    }
     if (!aspect_out && strcmp(cfg_value("MKW_ASPECT"), "16:9") && !has_set(g, "aspect"))
         rt_log("patches: MKW_ASPECT %s has no effect on game version %s (no aspect set)", cfg_value("MKW_ASPECT"),
                rt_version()->display);
     aspect_scale = aspect_out / (16.0f / 9);
-    ui_projection_early = aspect_out != 0 && has_set(g, "uiproj");
     gfx_aspect_set(aspect_out);
     for (int i = 0; i < g->npatch_sets; i++) {
         if (!strcmp(g->patch_sets[i].name, "aspect")) g->patch_on[i] = aspect_out != 0;
         if (!strcmp(g->patch_sets[i].name, "vertplus"))
             g->patch_on[i] = aspect_out > 0 && aspect_scale < 1;
-        if (!strcmp(g->patch_sets[i].name, "uiproj")) g->patch_on[i] = ui_projection_early;
+        if (!strcmp(g->patch_sets[i].name, "uiproj")) g->patch_on[i] = aspect_out != 0;
         if (!strcmp(g->patch_sets[i].name, "display")) g->patch_on[i] = aspect_out != 0;   // 1.8.0's table only
     }
     if (aspect_out) rt_log("patches: camera aspect %.3f, x%.3f over 16:9 (MKW_ASPECT %s)", aspect_out, aspect_scale,

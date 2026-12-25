@@ -96,15 +96,12 @@ def projection_hook(tmp_path_factory):
 #include <string.h>
 #include "cpu/cpu.h"
 static float aspect_scale, aspect_out;
-static int ui_projection_early;
 static int ui_map_content(const Cpu *c) { (void)c; return 0; }
 static float ui_viewport_scale(uint64_t info) { (void)info; return aspect_scale; }
-static uint64_t split_at;
 static int movie;
 static struct { uint64_t ui_text_lr; } version;
 #define rt_version() (&version)
 static uint64_t rt_main_addr(uint64_t p) { return p; }
-static uint64_t frame_step_ticks(void) { return 1; }
 static int ov_movie_playing(void) { return movie; }
 static volatile int32_t ui_movie_drawn;
 static int ui_movie_pane(const Cpu *c) { (void)c; return getenv("MOVIE_PANE") != NULL; }
@@ -119,9 +116,7 @@ static int pane_readable(uint64_t p, uint64_t n) {
     code += "\n".join(
         function(source, name)
         for name in (
-            "is_16x9",
             "ui_full_screen",
-            "aspect_ui_fit",
             "ui_tall_backdrop",
             "pane_name",
             "ui_mask_mark",
@@ -139,7 +134,8 @@ int main(int argc, char **argv) {
     float matrix[12] = {1,0,0,0, 0,1,0,0, 0,0,1,0};
     memcpy(pane + 0x70, matrix, sizeof matrix);
     float info[32] = {0}, out[16] = {0};
-    info[4] = 1; info[9] = 16.0f / 9;
+    // host_ui_set has fitted it to the output
+    info[4] = aspect_scale > 1 ? 1 / aspect_scale : 1; info[9] = 16.0f / 9 * (aspect_scale < 1 ? aspect_scale : 1);
     Cpu c = {0}; c.x[0] = (uint64_t)(uintptr_t)info; c.x[1] = (uint64_t)(uintptr_t)out;
     c.x[23] = (uint64_t)(uintptr_t)(pane + 0x70); c.x[22] = c.x[23] - 0x20;
     for (int i = 0; i < 1000; i++) host_ui_proj(&c);

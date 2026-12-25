@@ -66,9 +66,7 @@ def masks(tmp_path_factory):
 #include <string.h>
 #include "cpu/cpu.h"
 static float aspect_scale, aspect_out;
-static int ui_projection_early;
 static int ui_viewport_rect(uint64_t info, float rect[4]) { (void)info; rect[0]=rect[1]=0; rect[2]=1280; rect[3]=720; return 0; }
-static int ui_projection_early;
 static float ui_viewport_scale(uint64_t info) { (void)info; return aspect_scale; }
 static uint64_t split_at, tick = 100;
 static int movie;
@@ -103,7 +101,7 @@ static int race_scene_course(void) { return race_scene_on(); }
     # inline here; build.py writes it to build/obj/rt/hud_layouts.h for the runtime
     code += hud_layouts.header_text().replace("#pragma once\n", "")
     code += "static const char *cfg_get(const char *key) { (void)key; return NULL; }\n"
-    code += source[source.index("#define UI_MASK_REST") : source.index("static void host_ui_proj(Cpu *c)")]
+    code += source[source.index("#define UI_LEFT_REST") : source.index("static void host_ui_proj(Cpu *c)")]
     code += "\n".join(
         function(source, name)
         for name in ("is_16x9", "ui_full_screen", "aspect_ui_fit", "ui_tall_backdrop", "host_ui_proj")
@@ -114,7 +112,6 @@ static int race_scene_course(void) { return race_scene_on(); }
 int main(int argc, char **argv) {
     if (argc != 8 && argc != 9) return 2;
     aspect_scale = strtof(argv[1], 0); aspect_out = aspect_scale * (16.0f / 9);
-    ui_projection_early = getenv("FITTED") != 0;
     snprintf((char *)pane + 0xb0, 24, "%s", argv[2]);
     snprintf((char *)parent + 0xb0, 24, "%s", argv[3]);
     int above = atoi(argv[4]);
@@ -137,7 +134,7 @@ int main(int argc, char **argv) {
     float g[12]; memcpy(g, pane + 0x70, sizeof g);
     // then its draw: the projection the pane gets (x row), as host_ui_proj sets it up
     float info[32] = {0}, out[16] = {0};
-    info[4] = ui_projection_early && aspect_scale > 1 ? 1 / aspect_scale : 1;   // FITTED: host_ui_set fitted it before
+    info[4] = aspect_scale > 1 ? 1 / aspect_scale : 1;   // host_ui_set fitted it before
     info[9] = 16.0f / 9; info[19] = 1;
     Cpu d = {0}; d.x[0] = (uint64_t)(uintptr_t)info; d.x[1] = (uint64_t)(uintptr_t)out;
     d.x[23] = (uint64_t)(uintptr_t)(pane + 0x70); d.x[22] = d.x[23] - 0x20;
@@ -179,55 +176,36 @@ def run(exe, scale, name, parent, depth_ok, x, width=100, split=0, y=None):
     return list(map(float, out.split()))[:4] if y is None else list(map(float, out.split()))
 
 
-@pytest.mark.parametrize("scale", [2560 / 1080 / (16 / 9), 3840 / 1080 / (16 / 9)])
-@pytest.mark.parametrize("x", [-858.6, -878.1])  # character and kart: the outer mask at rest
-def test_outer_mask_reaches_the_screen_edge_and_keeps_its_inner_side(masks, scale, x):
-    left, right, gx, px = run(masks, scale, "P_Cap_00", "N_Root_02", 1, x)
-    # on screen, in units of the narrowed canvas: from the picture's left edge to where its inner side was
-    assert left == pytest.approx(-960 * scale, abs=0.05) and right == pytest.approx(x + 50, abs=0.05)
-    assert px == pytest.approx(1)  # drawn with the wide projection: it samples the backdrop under itself
-
-
-@pytest.mark.parametrize("scale", [2560 / 1080 / (16 / 9), 3840 / 1080 / (16 / 9)])
-@pytest.mark.parametrize("name,x", [("P_Cap_01", 29), ("P_Cap_00", -450)])  # inner mask; outer one mid-animation
-def test_other_masks_stay_where_they_were_on_screen(masks, scale, name, x):
-    left, right, gx, px = run(masks, scale, name, "N_Root_02", 1, x)
-    assert (left, right) == pytest.approx((x - 50, x + 50), abs=0.05)
-    assert px == pytest.approx(1) and gx == pytest.approx(1 / scale)
-
-
 @pytest.mark.parametrize(
-    "scale,name,parent,depth_ok,split",
+    "scale,name,parent,depth_ok",
     [
-        (1, "P_Cap_00", "N_Root_02", 1, 0),  # 16:9
-        (2448 / 1848 / (16 / 9), "P_Cap_00", "N_Root_02", 1, 0),  # taller: ui_tall_backdrop's case
-        (1.333, "P_Cap_00", "N_Cup_00", 1, 0),  # another layout's mask
-        (1.333, "P_Cap_00", "N_Root_02", 0, 0),  # N_Root_02 not under a root
-        (1.333, "P_Cap_02", "N_Root_02", 1, 0),
-        (1.333, "P_Base_00", "N_Root_02", 1, 0),
-        (1.333, "P_Cap_00", "N_Root_02", 1, 1),  # a split screen
+        (1, "P_Cap_00", "N_Root_02", 1),  # 16:9
+        (2448 / 1848 / (16 / 9), "P_Cap_00", "N_Root_02", 1),  # taller: ui_tall_backdrop's case
+        (1.333, "P_Cap_00", "N_Cup_00", 1),  # another layout's mask
+        (1.333, "P_Cap_00", "N_Root_02", 0),  # N_Root_02 not under a root
+        (1.333, "P_Cap_02", "N_Root_02", 1),
+        (1.333, "P_Base_00", "N_Root_02", 1),
     ],
 )
-def test_other_panes_outputs_and_split_screens_are_left_alone(masks, scale, name, parent, depth_ok, split):
-    left, right, gx, px = run(masks, scale, name, parent, depth_ok, -858.6, split=split)
+def test_other_panes_and_outputs_are_left_alone(masks, scale, name, parent, depth_ok):
+    left, right, gx, px = run(masks, scale, name, parent, depth_ok, -858.6)
     assert gx == 1
     if scale > 1:
         assert px == pytest.approx(1 / scale)  # the ordinary narrowed projection
 
 
-# 1.8.0 and 1.9.0 (set uiproj): each mask shows a copy of the picture that the game cuts at the mask's canvas place over
+# Each mask shows a copy of the picture that the game cuts at the mask's canvas place over
 # the whole view, as it cuts the list's scissor: canvas x at x * s in the fitted 2D's units. x and width of 1.8.0's
 # masks: character and kart, one player and two (#561).
-FITTED_MASKS = [
+MASKS = [
     ("P_Cap_00", -858.6, 100, 0), ("P_Cap_00", -878.1, 100, 0), ("P_Cap_01", 29, 100, 0),
     ("P_Cap_00", -400, 80, 1), ("P_Cap_01", 400, 80, 1), ("P_Cap_00", -411, 40, 1), ("P_Cap_01", 412, 40, 1),
 ]  # fmt: skip
 
 
 @pytest.mark.parametrize("scale", [21 / 9 / (16 / 9), 3840 / 1080 / (16 / 9)])
-@pytest.mark.parametrize("name,x,width,split", FITTED_MASKS)
-def test_masks_are_drawn_over_their_own_copy_under_a_fitted_projection(masks, monkeypatch, scale, name, x, width, split):
-    monkeypatch.setenv("FITTED", "1")
+@pytest.mark.parametrize("name,x,width,split", MASKS)
+def test_masks_are_drawn_over_their_own_copy(masks, scale, name, x, width, split):
     left, right, gx, px = run(masks, scale, name, "N_Root_02", 1, x, width, split)
     assert (left, right) == pytest.approx(((x - width / 2) * scale, (x + width / 2) * scale), abs=0.05)
     assert gx == 1  # the matrix the game cuts the copy by is the game's own
@@ -235,8 +213,7 @@ def test_masks_are_drawn_over_their_own_copy_under_a_fitted_projection(masks, mo
 
 @pytest.mark.parametrize("split", [0, 1])
 @pytest.mark.parametrize("scale", [1, 2448 / 1848 / (16 / 9)])
-def test_masks_keep_their_matrix_under_a_fitted_projection_when_not_wider(masks, monkeypatch, scale, split):
-    monkeypatch.setenv("FITTED", "1")
+def test_masks_keep_their_matrix_when_not_wider(masks, scale, split):
     *_, gx, px, tx, gy, ty = run(masks, scale, "P_Cap_00", "N_Root_02", 1, -400, 80, split, y=-156)
     assert (gx, tx, gy, ty) == (1, -400, 1, -156)
 
@@ -245,30 +222,11 @@ def test_masks_keep_their_matrix_under_a_fitted_projection_when_not_wider(masks,
 PROMPTS = [("L_Key_02", "N_LeftKey_00", -1, -902.75, -500.0), ("A_Align_00", "N_Key_00", 1, 909.55, -500.0)]
 
 
-@pytest.mark.parametrize("scale", [2560 / 1080 / (16 / 9), 3840 / 1080 / (16 / 9)])
-@pytest.mark.parametrize("name,parent,side,x,y", PROMPTS)
-def test_prompts_keep_their_corner_and_their_16x9_shape_on_wider_outputs(masks, scale, name, parent, side, x, y):
-    *_, gx, px, tx, gy, ty = run(masks, scale, name, parent, 0, x, split=0, y=y)
-    # drawn over the whole picture by the 16:9 projection: canvas x shows at x * s in fitted units, so the group shows
-    # at its own x moved to its side (x + 960 (s - 1)) and one unit wide per unit
-    assert gx * scale == pytest.approx(1) and tx * scale == pytest.approx(x + side * 960 * (scale - 1))
-    assert (gy, ty) == (1, y)
-
-
-@pytest.mark.parametrize("name,parent,side,x,y", PROMPTS)
-def test_prompts_keep_their_corner_and_their_16x9_shape_on_taller_outputs(masks, name, parent, side, x, y):
-    scale = 2448 / 1848 / (16 / 9)
-    *_, gx, px, tx, gy, ty = run(masks, scale, name, parent, 0, x, split=0, y=y)
-    assert (gx, tx) == (1, pytest.approx(x))
-    assert gy / scale == pytest.approx(1) and ty / scale == pytest.approx(y - 540 * (1 / scale - 1))
-
-
-# 1.8.0 and 1.9.0 (set uiproj): the projection is already fitted when the prompts are placed; fitting their matrix too
+# The projection is already fitted when the prompts are placed; fitting their matrix too
 # narrowed them twice (#718: the main menu's "Free Roam" at 0.76 of its width at 21:9)
 @pytest.mark.parametrize("scale", [21 / 9 / (16 / 9), 3840 / 1080 / (16 / 9), 2448 / 1848 / (16 / 9)])
 @pytest.mark.parametrize("name,parent,side,x,y", PROMPTS)
-def test_prompts_are_only_moved_under_a_fitted_projection(masks, monkeypatch, scale, name, parent, side, x, y):
-    monkeypatch.setenv("FITTED", "1")
+def test_prompts_are_only_moved(masks, scale, name, parent, side, x, y):
     *_, gx, px, tx, gy, ty = run(masks, scale, name, parent, 0, x, split=0, y=y)
     assert (gx, gy) == (1, 1)
     assert tx == pytest.approx(x + side * 960 * max(scale - 1, 0))
