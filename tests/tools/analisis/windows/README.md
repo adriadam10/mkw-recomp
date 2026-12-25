@@ -6,4 +6,5 @@ Tests of [`tools/analisis/windows/`](../../../../tools/analisis/windows/), mirro
 
 | File | What it checks |
 |---|---|
+| `test_prof_chain.py` | tools/analisis/windows/prof_chain.py on a small dump, with llvm's tools faked: only the threads inside the function asked for, the running ones first, and main+0x addresses taken as the game's function names. |
 | `test_prof_win_slow.py` | The slow-frame report of tools/analisis/windows/prof_win.py on a small dump, with llvm's tools faked: the game's functions named from mkwgame.dll's symbol table (it has no debug info: the symbolizer answers ??), the threads that run before the ones that wait, and each thread's commonest chain of the game's functions. |
