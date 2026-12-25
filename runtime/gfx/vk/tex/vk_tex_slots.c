@@ -603,8 +603,10 @@ static VkSampler make_sampler(VkCtx *c, const samp_par *d, int raise) {
     si.mipLodBias = fmaxf(-lim, fminf(lim, d->lod_bias));
     // MKW_ANISO=N (Graphics tab; "game" by default): at least N-times anisotropic
     // filtering on mipmapped samplers with linear filtering, on top of what the game asks. Not for the water's
-    // textures (vk_tex_water.c), which show their repetition with it (#1314).
-    float aniso = d->aniso, aniso_min = raise ? vk_tex_aniso_min() : 0;
+    // textures (vk_tex_water.c), which show their repetition with it (#1314). Nor for the shadow maps (a compare
+    // sampler): the coordinates jump where one cascade or tile ends and the next begins, and a stretched footprint
+    // reads across the jump, a lit line through the shadow (#1331: a white grid on the far ground).
+    float aniso = d->aniso, aniso_min = raise && !d->cmp_mode ? vk_tex_aniso_min() : 0;
     if (mf >= NVN_MIN_FILTER_NEAREST_MIPMAP_NEAREST && si.minFilter == VK_FILTER_LINEAR && aniso < aniso_min) aniso = aniso_min;
     if (aniso > 1) {
         si.anisotropyEnable = VK_TRUE;

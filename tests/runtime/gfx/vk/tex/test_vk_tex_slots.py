@@ -6,8 +6,8 @@ from the real source with NVN's enums from runtime/gfx/nvn/procs/nvn.h and Vulka
 - wrap modes: clamp and clamp to edge to edge; the mirror clamps to mirror clamp to edge only where the device has it
   (mirrored repeat otherwise); the border modes to the border, the three standard colours by name and any other as a
   custom colour only with customBorderColorWithoutFormat (transparent black otherwise).
-- MKW_ANISO raises the anisotropy of linear mipmapped samplers only, capped at the device's limit; a compare sampler
-  maps its function and takes no min/max reduction.
+- MKW_ANISO raises the anisotropy of linear mipmapped samplers only, capped at the device's limit, and never a compare
+  sampler's (the shadow maps'); a compare sampler maps its function and takes no min/max reduction.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_slots.py
 """
@@ -164,6 +164,9 @@ def test_anisotropy(exe: Path) -> None:
     # the water's textures (vk_tex_water.c): what the game asks, whatever the setting (#1314)
     assert sampler(exe, "5,1,1,1,1,0,0,0", aniso="16", raised=0)["aniso"] == "0 0"
     assert sampler(exe, "5,1,1,1,1,0,0,0", "0,1001,0,4", aniso="16", raised=0)["aniso"] == "1 4"
+    # the shadow maps' (compare on): what the game asks, whatever the setting (#1331)
+    assert sampler(exe, "5,1,5,5,7,1,4,0", "0,15,0,1", aniso="16")["aniso"] == "0 0"
+    assert sampler(exe, "5,1,5,5,7,1,4,0", "0,15,0,4", aniso="16")["aniso"] == "1 4"
 
 
 def test_compare_and_reduction(exe: Path) -> None:
