@@ -904,6 +904,96 @@ msgctxt "UI_MENU_HDR_NITS"
 msgid "%s nits"
 msgstr "%s니트"
 
+msgctxt "UI_MENU_GROUP_STEREO"
+msgid "Stereoscopic 3D"
+msgstr "입체 3D"
+
+msgctxt "UI_MENU_STEREO"
+msgid "3D picture"
+msgstr "3D 화면"
+
+msgctxt "UI_MENU_STEREO_DESC"
+msgid ""
+"Draws the game twice, from one camera for each eye. Side by side and over-under are for 3D TVs, "
+"projectors and headsets switched to the same mode; the full ones give each eye half of a window "
+"twice as wide or high. Takes about twice the graphics power. Applies at once."
+msgstr ""
+"눈마다 카메라 하나씩, 게임을 두 번 그립니다. 좌우 배열과 상하 배열은 같은 모드로 맞춘 3D TV, 프로젝터, 헤드셋용이며, 전체 방식은 두 배로 넓거나 높은 창의 "
+"절반씩을 각 눈에 줍니다. 그래픽 성능이 약 두 배 필요합니다. 바로 적용됩니다."
+
+msgctxt "UI_MENU_STEREO_SBS"
+msgid "Side by side"
+msgstr "좌우 배열"
+
+msgctxt "UI_MENU_STEREO_SBS_FULL"
+msgid "Side by side (full)"
+msgstr "좌우 배열(전체)"
+
+msgctxt "UI_MENU_STEREO_OU"
+msgid "Over-under"
+msgstr "상하 배열"
+
+msgctxt "UI_MENU_STEREO_OU_FULL"
+msgid "Over-under (full)"
+msgstr "상하 배열(전체)"
+
+msgctxt "UI_MENU_STEREO_STRENGTH"
+msgid "3D strength"
+msgstr "3D 세기"
+
+msgctxt "UI_MENU_STEREO_STRENGTH_DESC"
+msgid ""
+"How strong the whole 3D effect is, in front of the screen and behind it. Lower it if 3D tires "
+"your eyes or if things show a faint double. Applies at once."
+msgstr "화면 앞과 뒤를 포함한 전체 3D 효과의 세기입니다. 눈이 피로하거나 사물이 희미하게 겹쳐 보이면 낮추세요. 바로 적용됩니다."
+
+msgctxt "UI_MENU_STEREO_DEPTH"
+msgid "3D depth"
+msgstr "3D 깊이"
+
+msgctxt "UI_MENU_STEREO_DEPTH_DESC"
+msgid ""
+"How much depth the course has behind and around your kart. More spreads the road, the buildings "
+"and the scenery further apart, and brings your kart a little out of the screen. Applies at once."
+msgstr "카트 뒤와 주변 코스의 깊이입니다. 높이면 도로, 건물, 풍경의 간격이 벌어지고 카트가 화면 밖으로 조금 나옵니다. 바로 적용됩니다."
+
+msgctxt "UI_MENU_STEREO_AUTO"
+msgid "Auto-convergence"
+msgstr "자동 수렴"
+
+msgctxt "UI_MENU_STEREO_AUTO_DESC"
+msgid ""
+"Keeps the things nearest to the camera level with the screen, in races, close-ups and cutscenes "
+"alike, and adapts at once when the camera cuts. Off keeps one fixed distance there. Applies at "
+"once."
+msgstr "레이스, 클로즈업, 컷신에서 카메라에 가장 가까운 사물을 화면 위치에 맞추고, 카메라가 바뀌면 바로 맞춥니다. 끄면 거리가 고정됩니다. 바로 적용됩니다."
+
+msgctxt "UI_MENU_STEREO_CONVERGENCE"
+msgid "Convergence"
+msgstr "수렴"
+
+msgctxt "UI_MENU_STEREO_CONVERGENCE_DESC"
+msgid ""
+"The distance that appears level with the screen. More brings the picture out of the screen, less "
+"moves it behind. With auto-convergence it adjusts the distance found. Applies at once."
+msgstr "화면 위치에 보이는 거리입니다. 높이면 화면 밖으로 나오고, 낮추면 뒤로 들어갑니다. 자동 수렴에서는 찾은 거리를 조정합니다. 바로 적용됩니다."
+
+msgctxt "UI_MENU_STEREO_SWAP"
+msgid "Swap eyes"
+msgstr "양쪽 눈 바꾸기"
+
+msgctxt "UI_MENU_STEREO_SWAP_DESC"
+msgid "Exchanges the two eyes' pictures: turn it on if near things look far away. Applies at once."
+msgstr "두 눈의 화면을 서로 바꿉니다. 가까운 사물이 멀어 보이면 켜세요. 바로 적용됩니다."
+
+msgctxt "UI_MENU_STEREO_NEEDS_ON"
+msgid "needs the 3D picture"
+msgstr "3D 화면이 필요함"
+
+msgctxt "UI_MENU_STEREO_NO_FG"
+msgid "not with the 3D picture"
+msgstr "3D 화면과 함께 쓸 수 없음"
+
 msgctxt "UI_MENU_SHARPNESS"
 msgid "FSR sharpness"
 msgstr "FSR 선명도"
