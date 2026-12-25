@@ -1253,10 +1253,10 @@ static void ui_split_menu_place(uint64_t pane, float *g, int layout, int depth, 
                !strcmp(name, "A_alignment_00") && hud_anchor_of(pane, layout, depth)) {
         float rect[4];
         ui_context_rect(context, rect);
-        float fw = (rect[2] - rect[0]) / 1280, fh = (rect[3] - rect[1]) / 720;
-        float scale = aspect_scale * fw / fh;
-        g[3] += 960 * (fmaxf(scale, 1) - fw);
-        g[7] -= 540 * (fmaxf(1 / scale, 1) - fh);
+        // A player's canvas is their view's share of the 1920x1080 one, so a half's and a quarter's right side is 480
+        // from its middle at 16:9; a wider output adds to the width alone (630 at 21:9). The prompt was sent to 918, and
+        // 283 further down, out of the view, except in a half at 32:9 (#561).
+        if (aspect_scale > 1) g[3] += 960 * (rect[2] - rect[0]) / 1280 * (aspect_scale - 1);
     }
 }
 
