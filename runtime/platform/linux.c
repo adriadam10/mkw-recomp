@@ -460,6 +460,8 @@ int plat_intr_stop(PlatIntr *t, uint64_t *rip, uint64_t *rsp) {
     return 1;
 }
 
+int plat_intr_doing(PlatIntr *t, char *out, size_t cap) { return (void)t, (void)out, (void)cap, 0; }
+
 int plat_intr_resume(PlatIntr *t, uint64_t to) {
     t->to = to;
     __atomic_store_n(&t->state, INTR_GO, __ATOMIC_RELEASE);

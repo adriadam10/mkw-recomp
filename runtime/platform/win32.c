@@ -306,6 +306,56 @@ int plat_intr_resume(PlatIntr *t, uint64_t to) {
     return ok;
 }
 
+// SystemProcessInformation (Geoff Chappell, KSYSTEM_THREAD_INFORMATION): a process's threads follow its 0x100 bytes.
+typedef struct {
+    LARGE_INTEGER kernel, user, created;
+    ULONG wait_time;
+    PVOID start;
+    HANDLE pid, tid;
+    LONG priority, base;
+    ULONG switches, state, reason;
+} SysThread;
+typedef struct { ULONG next, threads; } SysProcess;   // and more, the pid at 0x50
+#define SYS_PROCESS_BYTES 0x100
+#define SYS_PROCESS_PID 0x50
+
+static const char *wait_name(ULONG reason) {   // KWAIT_REASON; from 7 on, the same waits inside the kernel
+    switch (reason) {
+    case 0: case 7: return "inside the kernel or a driver (a file or a page being read, among others)";
+    case 37: return "for another thread (a lock of ours or the C library's)";
+    case 1: case 8: return "for a free page of memory";
+    case 2: case 9: return "for a page from the disk";
+    case 5: case 12: return "suspended";
+    case 18: return "for the process's address space (WrVirtualMemory)";
+    case 22: case 23: case 24: case 25: case 30: case 31: return "for a lock of the kernel";
+    default: return "";
+    }
+}
+
+int plat_intr_doing(PlatIntr *t, char *out, size_t cap) {
+    typedef LONG(NTAPI * Query)(int, void *, ULONG, ULONG *);
+    Query query = (Query)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation");
+    HANDLE tid = (HANDLE)(uintptr_t)GetThreadId(t->h), pid = (HANDLE)(uintptr_t)GetCurrentProcessId();
+    ULONG size = 4u << 20;
+    uint8_t *buf = query ? malloc(size) : NULL;
+    int found = 0;
+    if (buf && query(5, buf, size, &size) >= 0) {
+        const uint8_t *p = buf;
+        while (*(const HANDLE *)(p + SYS_PROCESS_PID) != pid && ((const SysProcess *)p)->next)
+            p += ((const SysProcess *)p)->next;
+        const SysThread *th = (const SysThread *)(p + SYS_PROCESS_BYTES);
+        for (ULONG i = 0; i < ((const SysProcess *)p)->threads && !found; i++) {
+            if (th[i].tid != tid) continue;
+            found = 1;
+            if (th[i].state == 5) snprintf(out, cap, "waiting, reason %lu %s", th[i].reason, wait_name(th[i].reason));
+            else snprintf(out, cap, "%s, priority %ld", th[i].state == 2 ? "running" : th[i].state == 1 || th[i].state == 7
+                          ? "ready, no processor for it" : "about to run", th[i].priority);
+        }
+    }
+    free(buf);
+    return found;
+}
+
 // ---- fibers: Windows fibers with FIBER_FLAG_FLOAT_SWITCH (the MXCSR and x87 control word switch with them).
 struct PlatFiber {
     void *h;

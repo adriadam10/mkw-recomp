@@ -70,6 +70,9 @@ int plat_intr_stop(PlatIntr *t, uint64_t *rip, uint64_t *rsp);
 // Lets a stopped t go on: at to when to is nonzero, else where it stopped. 0 when the redirection failed (t then goes
 // on where it stopped).
 int plat_intr_resume(PlatIntr *t, uint64_t to);
+// What the system has t, not stopped, doing now: running, ready with no processor, or waiting and for what. 0 when it
+// does not say (Linux). Milliseconds: every thread of the system is listed.
+int plat_intr_doing(PlatIntr *t, char *out, size_t cap);
 
 // Fibers: execution contexts with stacks of their own that threads switch between; a fiber may resume on another
 // thread. Each switch keeps the callee-saved registers and the floating-point control state.

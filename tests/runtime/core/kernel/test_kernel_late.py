@@ -37,6 +37,13 @@ static RtThread *g_core_owner[NCORE];
 static uintptr_t g_gen_lo = 0x10000, g_gen_hi = 0x40000;
 static int plat_intr_stop(PlatIntr *t, uint64_t *rip, uint64_t *rsp) { return *rip = t->rip, *rsp = 0, t->stops; }
 static int plat_intr_resume(PlatIntr *t, uint64_t to) { return t->resumed += to == 0, 1; }
+static uint64_t clock_ns = 1000000;
+static uint64_t kern_now_ns(void) { return clock_ns; }
+static const char *does = "waiting, reason 9 for a page from the disk";
+static int plat_intr_doing(PlatIntr *t, char *out, size_t cap) {
+    (void)t;
+    return does && snprintf(out, cap, "%s", does) > 0;
+}
 static const char *rt_guest_name(uint64_t pc, char *buf, int size) {
     snprintf(buf, (size_t)size, "%#llx (main+%#llx)", (unsigned long long)pc, (unsigned long long)(pc - 0x7000000000ull));
     return buf;
@@ -74,6 +81,10 @@ int main(void) {
     late_frames = 1;
     for (uint32_t i = 1; i <= SITES + 5; i++) site_add(i * 4, 3000000);
     late_report();
+    here_frame = 12;   // core 0's thread at one instruction for 100 ms, core 4's moving
+    for (int i = 0; i < 50; i++) in[4].rip = 0x11000 + 4 * (unsigned)i, clock_ns += 2000000, late_sample(at);
+    in[0].rip = 0x15020, does = NULL;   // and at another, where the system does not say
+    for (int i = 0; i < 50; i++) in[4].rip = 0x11000 + 4 * (unsigned)i, clock_ns += 2000000, late_sample(at);
     return 0;
 }
 """
@@ -90,7 +101,10 @@ def test_samples_and_report(tmp_path: Path) -> None:
         "one, ms (frames, most in one at frame): main+0x513500 45 (2, 40 at 7), main+0x100 20 (1, 20 at 7), "
         "main+0x2183410 9 (1, 9 at 9)"
     )
-    assert len(lines) == 5
+    assert lines[5:] == [
+        "late: frame 12: a thread stood 40 ms at one instruction of main+0x513500: waiting, reason 9 for a page from the disk",
+        "late: frame 12: a thread stood 40 ms at one instruction of main+0x513500: the system does not say",
+    ]
     assert lines[4].startswith("late: 1 late frames;") and lines[4].endswith("(more functions than the table holds)")
 
 

@@ -110,6 +110,29 @@ static void late_report(void) {
     alone_ns = several_ns = none_ns = late_frames = missed_ns = 0;
 }
 
+// A thread at one same instruction for STOOD_NS is not computing: the log says once per stop what the system has it
+// doing (a page from the disk, no processor). The Windows PC's race loads had stops of 100 to 800 ms like that in
+// another function each time (25/12/2026), which the counts above take for the function's own work: pages of the game
+// code read from the disk (gamelib.c), 9 of 13 inside the kernel, 4 for another thread and none for a processor.
+#define STOOD_NS 40000000ull
+#define STOOD_LINES 40
+static struct { const RtThread *t; uint64_t rip, since; } stood[NCORE];
+
+static void late_stood(int c, RtThread *o, uint64_t rip, uint32_t fn) {
+    static int lines;
+    uint64_t now = kern_now_ns();
+    if (stood[c].t != o || stood[c].rip != rip) {
+        stood[c].t = o, stood[c].rip = rip, stood[c].since = now;
+        return;
+    }
+    if (!stood[c].since || now - stood[c].since < STOOD_NS || lines >= STOOD_LINES) return;
+    char doing[128];
+    if (!plat_intr_doing(o->hthr, doing, sizeof doing)) snprintf(doing, sizeof doing, "the system does not say");
+    rt_log("late: frame %u: a thread stood %.0f ms at one instruction of main+%#x: %s", here_frame,
+           (now - stood[c].since) / 1e6, fn, doing);
+    stood[c].since = 0, lines++;
+}
+
 // The functions the threads on the virtual cores are in now, in at[]; how many are in game code. Holding G.
 static int late_sample(uint32_t *at) {
     int n = 0;
@@ -119,7 +142,9 @@ static int late_sample(uint32_t *at) {
         if (!o || !o->hthr || o->ap_pending || __atomic_load_n(&o->host_depth, __ATOMIC_RELAXED) > 0) continue;
         if (!plat_intr_stop(o->hthr, &rip, &rsp)) continue;
         plat_intr_resume(o->hthr, 0);
-        if (rip >= g_gen_lo && rip <= g_gen_hi) at[n++] = fn_at(rip);
+        if (rip < g_gen_lo || rip > g_gen_hi) continue;
+        at[n++] = fn_at(rip);
+        late_stood(c, o, rip, at[n - 1]);
     }
     return n;
 }
