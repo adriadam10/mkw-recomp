@@ -307,6 +307,7 @@ def test_frame_priority_by_default_with_few_processors_on_windows(exe: Path) -> 
     for cores in (PLAIN4, SMT2):
         assert run(exe, cores) == [RAISED if os.name == "nt" else [], [], []]  # raised once, no thread placed
     assert run(exe, PLAIN5) == [[], [], []]
+    assert run(exe, "0") == [[], [], []]  # over 64 processors Windows gives no mask
 
 
 def test_frame_priority_by_knob(exe: Path) -> None:

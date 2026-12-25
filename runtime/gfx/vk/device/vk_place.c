@@ -134,7 +134,8 @@ static int frame_prio(uint64_t all) {
     static int mode = -1, on;
     if (mode < 0) {
 #if defined(_WIN32)
-        mode = rt_knob("FRAME_PRIO", __builtin_popcountll(all) <= FRAME_PRIO_CPUS ? "1" : "0");
+        // all is 0 when the process spans processor groups: Windows gives no mask over 64 processors
+        mode = rt_knob("FRAME_PRIO", all && __builtin_popcountll(all) <= FRAME_PRIO_CPUS ? "1" : "0");
 #else
         (void)all;
         mode = rt_knob("FRAME_PRIO", "0");
