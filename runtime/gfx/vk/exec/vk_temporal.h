@@ -36,6 +36,7 @@ void vk_tmp_shutdown(void);   // before the device goes
 int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs);
 int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs);
 void vk_tmp_viewport(const VkExec *ex, VkViewport *v);
+int vk_tmp_scene_draw(void);   // 1 while the draw being recorded is the scene's and its textures take the mip bias
 // 1 while the upscaler is on: its hooks follow the frame's draws in order (the camera, the jitter, the SMAA blend before
 // the upscale dispatch, the last pass after it), so MKW_REPLAY_PAR records the submission serially (vk_exec_par.c).
 int vk_tmp_in_order(void);

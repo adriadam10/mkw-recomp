@@ -432,7 +432,7 @@ static VkDescriptorBufferInfo ssbo_info(VkExec *ex, int st, const GfxShaderRes *
 
 // ---- textures
 
-// Sampled-texture descriptors per (handle, resource type, separate), kept while nothing they derive from changed: the
+// Sampled-texture descriptors per (handle, resource type, separate, vk_tmp_scene_draw), kept while nothing they derive from changed: the
 // slot's resolution and texture entry (slot_still) and the samplers (vk_sampler_gen); the layout is set again on every
 // hit from the images in the feedback layout (in_fbl of the image kept with it). The first binding of a slot in a submission (vk_texture_epoch) still makes the slot lookup
 // for its storage check; a re-upload writes the same image, so the descriptor stays. Draws bind the same textures
@@ -447,7 +447,7 @@ typedef struct {
     uint64_t h, tok;
     uint32_t gen, epoch, sgen;
     uint16_t type;
-    uint8_t separate, valid;
+    uint8_t separate, scene, valid;
     VkImage image;
     VkDescriptorImageInfo out;
 } TexMemo;
@@ -497,8 +497,9 @@ static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage,
     }
     uint64_t th = pd_on ? plat_cycles() : 0;
     uint32_t gen = vk_texture_slots_gen(), ep = vk_texture_epoch(), sg = vk_sampler_gen();   // before any lookup
-    typeof(TD[0]) *m = &TD[(h * 0x9E3779B97F4A7C15ull ^ (uint64_t)r->type << 7 ^ (uint64_t)separate) >> 51];
-    if (m->valid && m->h == h && m->type == r->type && m->separate == separate && m->sgen == sg &&
+    int scene = vk_tmp_scene_draw();   // the sampler's mip bias
+    typeof(TD[0]) *m = &TD[((h ^ (uint64_t)scene << 40) * 0x9E3779B97F4A7C15ull ^ (uint64_t)r->type << 7 ^ (uint64_t)separate) >> 51];
+    if (m->valid && m->h == h && m->type == r->type && m->separate == separate && m->scene == scene && m->sgen == sg &&
         slot_still(&m->gen, m->tok, h, gen) && !vk_tmp_memo_skip(m->image)) {
         td_stat[0]++;
         if (m->epoch != ep) {   // the slot's first binding in this submission: only its storage check is due
@@ -539,7 +540,7 @@ static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage,
     if (ru_cap) ru_note_tex(h, image, 0);
     if (pd_on) td_stat[4] += plat_cycles() - t0;
     *m = (typeof(*m)){.h = h, .tok = tok, .gen = gen, .epoch = ep, .sgen = sg, .type = r->type,
-                      .separate = (uint8_t)separate, .valid = !vk_tmp_memo_skip(image), .image = image, .out = *out};
+                      .separate = (uint8_t)separate, .scene = (uint8_t)scene, .valid = !vk_tmp_memo_skip(image), .image = image, .out = *out};
 }
 
 // What support_fill reads: viewport size, point size and the alpha test's reference (0 with the test off, so a
@@ -634,6 +635,7 @@ static int push_skip_on(void) {   // MKW_PUSH_SKIP=0: every graphics draw pushes
 // - the info (bindings, layouts), the program and its serial (the compiler-constant range of UBO slot 1);
 // - vk_texture_slots_gen, vk_texture_epoch (a slot's image, view and once-per-submit storage check), vk_sampler_gen;
 // - vk_mem_gen (buffer and offset of a span, mirror creation and per-submission sync);
+// - whether the draw is of the scene an upscaler enlarges (vk_tmp_scene_draw: its samplers' mip bias);
 // - the images in the feedback layout (the sampled layout);
 // - per binding: the support inputs, c0's storage table and base instance, the bound uniform and storage ranges, the
 //   texture and image handles (RsList; compared only when a bind op ran since the last draw, bind_gen);
@@ -746,7 +748,7 @@ static int bind_sig(const VkExec *ex, const VkPipeInfo *info) {
     PUT((uintptr_t)ex->prog);
     PUT(ex->prog->serial);
     PUT((uint64_t)vk_texture_slots_gen() << 32 | vk_texture_epoch());
-    PUT((uint64_t)vk_sampler_gen() << 32 | (uint32_t)ex->nfbl);
+    PUT((uint64_t)vk_sampler_gen() << 32 | (uint32_t)vk_tmp_scene_draw() << 16 | (uint32_t)ex->nfbl);
     PUT(vk_mem_gen() + vk_usnap_gen());   // both only grow
     for (int i = 0; i < ex->nfbl && i < 9; i++) PUT((uintptr_t)ex->fbl_img[i]);
     if (l->sup) {
@@ -790,7 +792,7 @@ static int bind_sig(const VkExec *ex, const VkPipeInfo *info) {
 static uint64_t xb_key(const VkExec *ex, const VkPipeInfo *info) {
     const RsList *l = rs_list(ex, info);
     if (!l->ok || ex->nfbl) return 0;
-    uint64_t h = (uint64_t)(uintptr_t)info * 0x9E3779B97F4A7C15ull;
+    uint64_t h = ((uint64_t)(uintptr_t)info ^ (uint64_t)vk_tmp_scene_draw()) * 0x9E3779B97F4A7C15ull;
 #define MIX(v) (h = (h ^ (uint64_t)(v)) * 0xBF58476D1CE4E5B9ull, h ^= h >> 31)
     const uint8_t *e = (const uint8_t *)ex;
     for (uint32_t i = 0; i < l->n; i++) {

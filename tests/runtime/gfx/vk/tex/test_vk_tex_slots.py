@@ -8,6 +8,8 @@ from the real source with NVN's enums from runtime/gfx/nvn/procs/nvn.h and Vulka
   custom colour only with customBorderColorWithoutFormat (transparent black otherwise).
 - MKW_ANISO raises the anisotropy of linear mipmapped samplers only, capped at the device's limit, and never a compare
   sampler's (the shadow maps'); a compare sampler maps its function and takes no min/max reduction.
+- the scene's samplers under a temporal upscaler (vk_sampler_scene_*): the bias is added to the game's on mipmapped
+  samplers without a compare, and a new bias drops the kept ones once.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_slots.py
 """
@@ -205,7 +207,7 @@ typedef struct {
     view_t v;
     tex_t t;
 } TexSlot;
-typedef struct { int p; VkSampler s, sp, sg; uint8_t used; } SampSlot;
+typedef struct { int p; VkSampler s, sp, sg, ss; uint8_t used; } SampSlot;
 
 static TexSlot tslot_buf[4];
 static TexSlot *tslots = tslot_buf;
@@ -384,3 +386,51 @@ def rw_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_shared_slot_and_sampler_fast_paths(rw_exe: Path) -> None:
     r = srccut.run(rw_exe)
     assert r.returncode == 0, f"rc={r.returncode} stdout={r.stdout} stderr={r.stderr}"
+
+
+# The scene's samplers (vk_sampler_scene_*) over a sampler_for that only says which bias it was asked for.
+SCENE = r"""
+#include <stdint.h>
+#include <stdio.h>
+typedef uint64_t VkSampler;
+typedef struct { int x; } VkCtx;
+#define VK_NULL_HANDLE ((VkSampler)0)
+#include "nvn_enums.inc"
+typedef struct { uint8_t minf, cmp_mode; float lod_bias; } samp_par;
+typedef struct { samp_par p; VkSampler s, sp, sg, ss; uint8_t used; } SampSlot;
+static SampSlot buf[4], *sslots = buf;
+static int nsslots = 4;
+static uint32_t samp_gen;
+static void lock_slots(void) {}
+static void unlock_slots(void) {}
+static VkCtx *vk_ctx(void) { static VkCtx c; return &c; }
+static VkSampler sampler_for(VkCtx *c, const samp_par *s, int raise) {
+    (void)c;
+    return (VkSampler)(1000 + (int)(s->lod_bias * 100)) * (raise ? 1 : 0);
+}
+#include "scene.inc"
+int main(void) {
+    buf[0] = (SampSlot){.p = {NVN_MIN_FILTER_LINEAR_MIPMAP_LINEAR, 0, 0.5f}, .used = 1};
+    buf[1] = (SampSlot){.p = {NVN_MIN_FILTER_LINEAR_MIPMAP_LINEAR, 1, 0}, .used = 1};   // a shadow map's
+    buf[2] = (SampSlot){.p = {NVN_MIN_FILTER_LINEAR, 0, 0}, .used = 1};
+    for (int k = 0; k < 3; k++) {
+        VkSampler v = 7;
+        vk_sampler_scene_bias(k ? -1.f : 0.f);
+        printf("%u %d", samp_gen, vk_sampler_scene_by_id_shared(0, &v));
+        for (int i = 0; i < 4; i++) printf(" %d", (int)vk_sampler_scene_by_id_locked(i));
+        printf(" %d\n", vk_sampler_scene_by_id_shared(0, &v));
+    }
+    return 0;
+}
+"""
+
+
+def test_the_scene_samplers_take_the_bias_on_top_of_the_games(tmp_path: Path) -> None:
+    enums = srccut.between(NVN, "typedef enum {\n    NVN_MIN_FILTER_NEAREST", "} NVNminFilter;") + "} NVNminFilter;\n"
+    cut = srccut.between(SOURCE, "static float scene_bias;", "int vk_sampler_game_by_id_shared(")
+    exe = srccut.build(tmp_path, SCENE, {"nvn_enums.inc": enums, "scene.inc": cut})
+    assert srccut.run(exe).stdout.splitlines() == [
+        "0 0 1050 1000 1000 0 1",
+        "1 0 950 1000 1000 0 1",  # a new bias: every kept sampler and descriptor is asked for again
+        "1 1 950 1000 1000 0 1",  # the same one: nothing changes
+    ]

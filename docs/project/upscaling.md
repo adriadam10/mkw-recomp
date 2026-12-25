@@ -188,6 +188,11 @@ frame to the presenter, 41.3 ms off and 42.9 ms on. Each change
 took at its next frame and the frame interval did not move. The Windows build finds the extension and its entry
 point under GE-Proton 11-3 and Wine 11.0 on the same card (the device's start only: no frame was run there).
 
+Below native, the scene's draws choose their textures' mip levels for the output's size (a bias of log2(3D width /
+output width), at most 0.75 of a level finer), so the ground, the signs and the karts' decals keep the detail a native
+frame shows. Shadow maps, cube maps, the water and the HUD keep the game's levels. Past 0.75 the finer normal maps gave
+glints that the bloom spread. `MKW_TEMPORAL_MIP=0` takes it off.
+
 The player's kart moves with the camera, so camera motion is wrong for it: near pixels in the kart's part of the screen
 that match the last frame's picture better standing still than moved with the camera get no motion (a circle around
 the kart's place on the first frame; `MKW_TEMPORAL_KART_CIRCLE=1` keeps the circle).
@@ -197,7 +202,7 @@ Generation), NGX loads the App's model with its render preset 3 and the made fra
 game frames, whatever depth, motion vectors or camera they are given (measured with `MKW_FG_DUMP`). With the override off,
 the `nvngx_dlssg.dll` next to `mkw.exe` interpolates properly. `MKW_NGX_LOG=1` logs which model was loaded.
 
-Diagnostics: `MKW_TEMPORAL_DEBUG=mv|nojitter`, `MKW_TEMPORAL_JSIGN`, `MKW_TEMPORAL_TRACE=<frame>`, `MKW_TEMPORAL_KART=0`,
+Diagnostics: `MKW_TEMPORAL_DEBUG=mv|nojitter`, `MKW_TEMPORAL_JSIGN`, `MKW_TEMPORAL_TRACE=<frame>`, `MKW_TEMPORAL_KART=0`, `MKW_TEMPORAL_MIP=0` (the game's own mip levels),
 `MKW_NGX_LOG=1|2` (NGX's own log lines in ours), `MKW_DLSSG_EXP=<mask>` (vk_temporal.c vk_tmp_dlssg), `MKW_FG_DUMP`.
 
 ## Frame-generation diagnostics under development

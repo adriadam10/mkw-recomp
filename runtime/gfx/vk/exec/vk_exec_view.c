@@ -464,6 +464,10 @@ void vk_exec_image_gone(VkImage image) {
     plat_mutex_unlock(&view_lock);
 }
 
+// A material's texture (2D, no compare) in a draw of the scene an upscaler enlarges: mip levels of the output's size.
+// Not the cube maps: the roughness picks their level, not the distance.
+static int scene_tex(const GfxShaderRes *r) { return (r->type & 0xff) != 5 && !(r->type & 0x400) && vk_tmp_scene_draw(); }
+
 void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate,
                           VkDescriptorImageInfo *out, VkImage *image) {
     int ms = (r->type & 0x200) != 0;
@@ -492,7 +496,8 @@ void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, i
             int point = img && (img->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) && !(r->type & 0x400) &&
                         vk_exec_view_aspect(img, &v, hv) != VK_IMAGE_ASPECT_STENCIL_BIT;
             samp = point ? vk_sampler_point_by_id_locked(sid) :
-                   img && img->water ? vk_sampler_game_by_id_locked(sid) : vk_sampler_by_id_locked(sid);
+                   img && img->water ? vk_sampler_game_by_id_locked(sid) :
+                   scene_tex(r) ? vk_sampler_scene_by_id_locked(sid) : vk_sampler_by_id_locked(sid);
         }
     }
     if (!view) {
@@ -524,7 +529,8 @@ int tex_info_full_shared(VkExec *ex, const GfxShaderRes *r, uint64_t h, int stor
             int point = img && (img->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) && !(r->type & 0x400) &&
                         vk_exec_view_aspect(img, &v, hv) != VK_IMAGE_ASPECT_STENCIL_BIT;
             int ok = point ? vk_sampler_point_by_id_shared(sid, &samp) :
-                     img && img->water ? vk_sampler_game_by_id_shared(sid, &samp) : vk_sampler_by_id_shared(sid, &samp);
+                     img && img->water ? vk_sampler_game_by_id_shared(sid, &samp) :
+                     scene_tex(r) ? vk_sampler_scene_by_id_shared(sid, &samp) : vk_sampler_by_id_shared(sid, &samp);
             if (!ok) return 0;
         }
         if (img) view = get_view(ex, img, &v, hv, r->type, storage, r->format), *image = img->image;

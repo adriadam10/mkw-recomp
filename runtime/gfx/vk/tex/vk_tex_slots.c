@@ -663,7 +663,7 @@ void vk_sampler_register(int id, const samp_par *s) {
         return;
     }
     sslots[id].p = *s;
-    sslots[id].s = sslots[id].sp = sslots[id].sg = VK_NULL_HANDLE;
+    sslots[id].s = sslots[id].sp = sslots[id].sg = sslots[id].ss = VK_NULL_HANDLE;
     sslots[id].used = 1;
     __atomic_fetch_add(&samp_gen, 1, __ATOMIC_RELEASE);
     unlock_slots();
@@ -727,6 +727,37 @@ VkSampler vk_sampler_game_by_id_locked(int id) {
     SampSlot *s = &sslots[id];
     if (!s->sg) s->sg = sampler_for(c, &s->p, 0);
     return s->sg;
+}
+
+static float scene_bias;   // under slots_lock
+
+void vk_sampler_scene_bias(float bias) {
+    lock_slots();
+    if (bias != scene_bias) {
+        scene_bias = bias;
+        for (int i = 0; i < nsslots; i++) sslots[i].ss = VK_NULL_HANDLE;
+        __atomic_fetch_add(&samp_gen, 1, __ATOMIC_RELEASE);
+    }
+    unlock_slots();
+}
+
+VkSampler vk_sampler_scene_by_id_locked(int id) {
+    VkCtx *c = vk_ctx();
+    if (!c || id < 0 || id >= nsslots || !sslots[id].used) return VK_NULL_HANDLE;
+    SampSlot *s = &sslots[id];
+    if (!s->ss) {
+        samp_par k = s->p;
+        if (k.minf >= NVN_MIN_FILTER_NEAREST_MIPMAP_NEAREST && !k.cmp_mode) k.lod_bias += scene_bias;
+        s->ss = sampler_for(c, &k, 1);
+    }
+    return s->ss;
+}
+
+int vk_sampler_scene_by_id_shared(int id, VkSampler *out) {
+    if (id < 0 || id >= nsslots || !sslots[id].used) { *out = VK_NULL_HANDLE; return 1; }
+    if (!sslots[id].ss) return 0;
+    *out = sslots[id].ss;
+    return 1;
 }
 
 int vk_sampler_game_by_id_shared(int id, VkSampler *out) {

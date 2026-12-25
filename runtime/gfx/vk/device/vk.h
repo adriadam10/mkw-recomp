@@ -708,6 +708,11 @@ int vk_sampler_point_by_id_shared(int id, VkSampler *out);
 // The slot's sampler as the game asks for it, without MKW_ANISO: for the water's textures (VkTexImage.water).
 VkSampler vk_sampler_game_by_id_locked(int id);
 int vk_sampler_game_by_id_shared(int id, VkSampler *out);
+// The slot's sampler for the scene's draws while a temporal upscaler enlarges them (vk_tmp_scene_draw): its mip levels
+// are chosen vk_sampler_scene_bias (<= 0, set between frames) finer, as the output's resolution would.
+VkSampler vk_sampler_scene_by_id_locked(int id);
+int vk_sampler_scene_by_id_shared(int id, VkSampler *out);
+void vk_sampler_scene_bias(float bias);
 uint32_t vk_texture_slots_gen(void);
 extern uint64_t vk_tex_reg_all, vk_tex_reg_same;   // texture registrations, and those repeating the slot (diagnosis)
 int vk_texture_checked(int id, uint32_t ep);   // unlocked: slot id's check in submit ep still stands (vk_tex_slots.c)

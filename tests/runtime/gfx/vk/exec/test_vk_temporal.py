@@ -15,6 +15,7 @@ source (functions, and the sections of run_upscaler and dlss_feature between the
   engine that runs for the one asked (engine_in_use, one test per row): FSR 4 where it can run, else FSR 3.1 in its
   place, else off; and FSR 4 failing at run time (read_cfg, fsr4_failed): FSR 3.1 from the next frame, said once, kept
   through other settings' changes, undone when MKW_TEMPORAL changes.
+- mip_bias: the scene's textures take the output's mip levels, in eighths, nothing at native, 0.75 at most (#1008).
 - use_fence_max: T.use_fence raised from several threads at once keeps the largest fence (#1227's shared texture lock
   lets chunk threads reach vk_tmp_sampled together).
 
@@ -62,7 +63,7 @@ MACHINE = r"""
 #include <stdlib.h>
 #include <string.h>
 static struct {
-    int engine, asked, fsr4_failed, warned_scene, kart, debug, preset;
+    int engine, asked, fsr4_failed, warned_scene, kart, no_mip, debug, preset;
     unsigned cfg_seen;
     float jsign[2], sharp, cas;
 } T = {.cfg_seen = ~0u};
@@ -505,3 +506,37 @@ def test_use_fence_keeps_the_largest_across_threads(tmp_path: Path) -> None:
     for site in ("vk_tmp_sampled", "int vk_tmp_target("):
         head = "void vk_tmp_sampled(" if site == "vk_tmp_sampled" else site
         assert "use_fence_max(" in srccut.function(SOURCE, head), site  # no plain read-modify-write left
+
+
+# mip_bias: "W OW" to the bias of the scene's textures.
+MIP = r"""
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "mip.inc"
+int main(int argc, char **argv) {
+    (void)argc;
+    printf("%.3f\n", mip_bias((uint32_t)atoi(argv[1]), (uint32_t)atoi(argv[2])));
+    return 0;
+}
+"""
+
+
+def test_the_scene_textures_take_the_mip_levels_of_the_output(tmp_path: Path) -> None:
+    # #1008: DLSS and FSR below native kept the texture detail of the render size
+    cut = srccut.between(SOURCE, "#define MIP_MIN", "\n") + "\n" + srccut.function(SOURCE, "static float mip_bias(")
+    exe = srccut.build(tmp_path, MIP, {"mip.inc": cut})
+    # past -0.75 a glint came up on the start arch (the normal maps' highlights, spread by the bloom)
+    want = {
+        (1920, 1920): 0,  # DLAA: the game's own levels
+        (2560, 1920): 0,  # a smaller window
+        (0, 1920): 0,
+        (1280, 1920): -0.625,  # quality, 2/3
+        (1279, 1920): -0.625,  # dynamic resolution by a few pixels: the same samplers
+        (1114, 1920): -0.75,  # balanced, 0.58
+        (960, 1920): -0.75,  # performance: the finest
+        (640, 1920): -0.75,
+    }
+    got = {k: float(srccut.run(exe, str(k[0]), str(k[1])).stdout) for k in want}
+    assert got == want

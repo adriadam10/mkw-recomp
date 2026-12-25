@@ -14,6 +14,11 @@
 // Jitter: the draws that read the scene's camera block (below) and draw into last frame's scene depth get a sub-pixel
 // offset of their viewport (vk_tmp_viewport), a Halton (2, 3) sequence of 8 x the area ratio phases.
 //
+// Mip bias: the same draws choose their textures' mip levels for the size the upscaler makes, log2(scene / output)
+// finer (mip_bias, vk_sampler_scene_bias), as AMD's and NVIDIA's guides ask: without it the picture had the detail of
+// the smaller size (#1008). The guides' further -1 is left out: this gives the texels a native frame samples, down to
+// MIP_MIN.
+//
 // Motion vectors: the scene's camera block (vertex c4, 0x980 bytes) holds this frame's and the previous frame's
 // matrices: rows 0-2 view, 3-6 view-projection, 7-10 projection, 11-13 inverse view, 14 near and far, 18 the render
 // size, and rows 21-31 the previous frame's view, view-projection and projection. shaders/temporal/tmp_mv.comp reprojects every
@@ -576,6 +581,7 @@ static struct {
     int fsr4_failed;             // FSR 4 did not run on a frame: FSR 3.1 in its place until MKW_TEMPORAL changes
     int kart;                    // MKW_TEMPORAL_KART
     int debug;                   // MKW_TEMPORAL_DEBUG: 1 motion vectors, 2 depth, 3 jitter off
+    int no_mip;                  // MKW_TEMPORAL_MIP=0: no mip bias (to compare)
     float jsign[2];              // MKW_TEMPORAL_JSIGN: the jitter handed to the upscaler, x and y signs
     float sharp;                 // MKW_TEMPORAL_SHARPNESS / 100
     float cas;                   // MKW_CAS on: MKW_CAS_SHARPNESS / 100, else -1
@@ -600,6 +606,9 @@ static struct {
     uint32_t jw, jh;
     int draw_jit;                // the draw being recorded takes the jitter (vk_tmp_viewport)
     uint64_t jit_draws;
+    uint32_t mip_w, mip_ow;      // the last upscale's widths, scene and output
+    float mip;                   // the bias in use (vk_sampler_scene_bias)
+    int draw_scene;              // the draw being recorded is the scene's (vk_tmp_scene_draw)
     // camera history
     struct {
         double vp[16];
@@ -693,6 +702,7 @@ static void read_cfg(void) {
     T.kart = cfg_bool("MKW_TEMPORAL_KART");
     const char *d = cfg_get("MKW_TEMPORAL_DEBUG");
     T.debug = !d ? 0 : !strcmp(d, "mv") ? 1 : !strcmp(d, "depth") ? 2 : !strcmp(d, "nojitter") ? 3 : 0;
+    T.no_mip = cfg_get("MKW_TEMPORAL_MIP") && !strcmp(cfg_get("MKW_TEMPORAL_MIP"), "0");
     const char *js = cfg_get("MKW_TEMPORAL_JSIGN");   // "xy", "-xy", "x-y", "-x-y"
     T.jsign[0] = js && js[0] == '-' ? -1.f : 1.f;
     T.jsign[1] = js && strstr(js, "-y") ? -1.f : 1.f;
@@ -735,6 +745,20 @@ static void next_jitter(uint32_t rw, uint32_t ow) {
     T.jidx = T.jidx % phases + 1;
     T.jx = halton(T.jidx, 2) - 0.5f;
     T.jy = halton(T.jidx, 3) - 0.5f;
+}
+
+int vk_tmp_scene_draw(void) { return T.draw_scene && T.mip != 0; }
+
+// The finest: past it, the normal and material maps (linear BC7) turn single pixels of the small scene into highlights
+// that the bloom spreads before the upscaler can average them. Measured on a start line, 1280x720 to 2560x1440 (the
+// full bias is -1): a glint on the arch at -1, none from -0.25 to -0.75, which keeps 72 % of the ground's added detail.
+#define MIP_MIN -0.75f
+
+// In eighths: the game's dynamic resolution moves the width by a few pixels, and every new value makes new samplers.
+static float mip_bias(uint32_t w, uint32_t ow) {
+    if (!w || ow <= w) return 0;
+    float b = roundf(log2f((float)w / (float)ow) * 8.f) / 8.f;
+    return b < MIP_MIN ? MIP_MIN : b;
 }
 
 // ---------------------------------------------------------------- per draw
@@ -794,7 +818,7 @@ unsigned vk_tmp_ffx_view;
 static int splits_views(int engine) { return engine == VK_TMP_DLSS || (FSR_SPLIT && engine == VK_TMP_FSR3); }
 
 int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
-    int jit = 0;
+    int jit = 0, scene = 0;
     if (vs && !T.right && wheel_feel_wanted()) {   // a racing wheel's road feel (input/kart_feel.c): each scene camera's inverse view
         // the submission's own copy from the next one on: guest memory may already hold the next frame's camera, and a
         // matrix of two frames reads as a hit or a camera cut (review of #966)
@@ -812,8 +836,10 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
         if (cam && scene_pass(ex)) capture_camera(ex);
         // the scene's depth alternates between two images from frame to frame (traced 15/11/2026): a draw with the
         // camera into a depth of last frame's scene size is the scene's
-        jit = cam && T.debug != 3 && T.jdepth && scene_pass(ex) && ex->pass_w == T.jw && ex->pass_h == T.jh;
+        scene = cam && T.jdepth && scene_pass(ex) && ex->pass_w == T.jw && ex->pass_h == T.jh;
+        jit = scene && T.debug != 3;
     }
+    T.draw_scene = scene;
     {
         static int on = -1, n;
         if (on < 0) on = cfg_get("MKW_TEMPORAL_TRACE") ? atoi(cfg_get("MKW_TEMPORAL_TRACE")) : 0;
@@ -911,6 +937,7 @@ static int plain_scale_view(VkExec *ex, const Img *in, const Img *out, unsigned 
 static int plain_scale(VkExec *ex, const Img *in, const Img *out) { return plain_scale_view(ex, in, out, 0); }
 
 int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
+    T.draw_scene = 0;
     if (!T.smaa_out) return 0;
     // the game's upscale: the first dispatch after the SMAA blend that reads the blend's output (tex slot 0) and writes
     // a larger image (img slot 1). Its program changes with the ratio (5d920a71d444c084 at 1.25x, cc1d4db34f244182 at
@@ -1615,6 +1642,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
     uint32_t w = color->w, h = color->h, ow = out->w, oh = out->h;
     int big = !view && retarget_wanted(out->w, out->h);
     if (big) ow = RT.ow, oh = RT.oh;
+    T.mip_w = w, T.mip_ow = ow;
     // The upscaler's own picture (uw x uh), blitted into ow x oh below. Above 16:9 the game draws a wider camera into
     // its 16:9 targets (retarget_wanted), so the scene (1120x630) is narrower than the output (2520x1080) by more than
     // it is shorter. DLSS keeps one ratio for both sides: the feature that output gives, 1462x630, has no room for a
@@ -1965,6 +1993,13 @@ void vk_tmp_present(uint64_t frame) {
     if (T.engine != VK_TMP_OFF || T.done) {
         if (!T.done) T.last.reset = 1;   // a frame without the upscaler (a menu): the next one starts a new history
         next_jitter(T.jw, F.ow ? F.ow : T.jw);
+    }
+    T.draw_scene = 0;
+    float mip = T.engine == VK_TMP_OFF || T.no_mip ? 0 : T.done ? mip_bias(T.mip_w, T.mip_ow) : T.mip;
+    if (mip != T.mip) {
+        T.mip = mip;
+        vk_sampler_scene_bias(mip);
+        rt_log("temporal: the scene's textures with a mip bias of %.3f (%u -> %u)", mip, T.mip_w, T.mip_ow);
     }
     if (frame >= T.log_frame + 600 && (T.evals || T.engine != VK_TMP_OFF)) {
         rt_log("temporal: %llu evaluations, jittered draws %llu, frames without a camera at the upscale %llu, the game's "
