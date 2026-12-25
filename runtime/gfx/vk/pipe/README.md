@@ -21,3 +21,7 @@ is part of the pipeline key instead of dynamic state. Dynamic coverage produced 
 disabled; static coverage preserves the requested on/off state and restores the character-select cards and fades.
 `MKW_VK_DYN_A2C=0` selects static coverage, `1` selects dynamic coverage for driver comparisons. Other devices keep
 the dynamic path when supported.
+
+The feedback-loop flag of a draw that samples its own attachment is dynamic state too where the driver has
+`VK_EXT_attachment_feedback_loop_dynamic_state`: in the pipeline it kept those draws from the prewarm's libraries, and a
+new install left them out until each pipeline was compiled. `MKW_VK_DYN_FEEDBACK=0` puts it back in the pipeline.

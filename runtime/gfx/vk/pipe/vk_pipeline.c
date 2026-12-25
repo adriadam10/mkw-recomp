@@ -190,6 +190,12 @@ int ensure_init(void) {
             rt_log("vk_pipeline: alpha-to-coverage baked into pipelines (%s)",
                    da && *da ? "MKW_VK_DYN_A2C=0" : "AMD Ellesmere Windows driver");
     }
+    // A pipeline with the feedback flag cannot be linked from the prewarm's libraries (gpl_link): on a new install the
+    // draws that sample their own depth target, ~3 % of the game's pipelines, were left out while each was compiled in
+    // the race (388 draws in a cup on a GTX 1050 Ti). Set per draw, they share the others' pipelines.
+    // MKW_VK_DYN_FEEDBACK=0 keeps the flag in the pipeline.
+    const char *df = cfg_get("MKW_VK_DYN_FEEDBACK");
+    P.dyn_fbl = c->has_dyn_feedback && !(df && !strcmp(df, "0")) && PROC(set_fbl, "vkCmdSetAttachmentFeedbackLoopEnableEXT");
 #undef PROC
     static const VkDynamicState core[] = {
         VK_DYNAMIC_STATE_VIEWPORT_WITH_COUNT, VK_DYNAMIC_STATE_SCISSOR_WITH_COUNT, VK_DYNAMIC_STATE_DEPTH_BIAS,
@@ -208,10 +214,11 @@ int ensure_init(void) {
     if (P.dyn_blend_eq) P.dyn[P.n_dyn++] = VK_DYNAMIC_STATE_COLOR_BLEND_EQUATION_EXT;
     if (P.dyn_wmask) P.dyn[P.n_dyn++] = VK_DYNAMIC_STATE_COLOR_WRITE_MASK_EXT;
     if (P.dyn_a2c) P.dyn[P.n_dyn++] = VK_DYNAMIC_STATE_ALPHA_TO_COVERAGE_ENABLE_EXT;
+    if (P.dyn_fbl) P.dyn[P.n_dyn++] = VK_DYNAMIC_STATE_ATTACHMENT_FEEDBACK_LOOP_ENABLE_EXT;
     cache_load(c);
     rt_log("vk_pipeline: max push descriptors %u; dynamic vertex input %d, depth clamp %d, polygon mode %d, blend enable %d, "
-           "blend equation %d, write mask %d, alpha to coverage %d; cache %s",
-           P.max_push, P.dyn_vi, P.dyn_clamp, P.dyn_poly, P.dyn_blend_en, P.dyn_blend_eq, P.dyn_wmask, P.dyn_a2c,
+           "blend equation %d, write mask %d, alpha to coverage %d, feedback loop %d; cache %s",
+           P.max_push, P.dyn_vi, P.dyn_clamp, P.dyn_poly, P.dyn_blend_en, P.dyn_blend_eq, P.dyn_wmask, P.dyn_a2c, P.dyn_fbl,
            P.cache_path[0] ? P.cache_path : "<memory only>");
     keys_open();
     plat_xchg32(&P.ready, 1);
@@ -649,7 +656,7 @@ void gkey_fill(const VkPipeState *s, GKey *k) {
     k->topo_class = k->meshp ? 2 : (uint8_t)topology_class(vk_pipeline_topology(s->prim));
     k->minus_w = s->depth_minus_w != 0;
     k->dsb = s->fs && P.f_dual_src && uses_src1(s);
-    k->fbl = s->fs ? s->feedback : 0;
+    if (!P.dyn_fbl) k->fbl = s->fs ? s->feedback : 0;
     if (s->fs && s->color.alpha_func && s->color.alpha_func != NVN_ALPHA_FUNC_ALWAYS)
         k->alpha_func = (uint8_t)(s->color.alpha_func - NVN_ALPHA_FUNC_NEVER + VK_COMPARE_OP_NEVER + 1);
     if (!P.dyn_clamp) k->clamp = s->depth_clamp && P.f_depth_clamp;
@@ -1131,6 +1138,12 @@ static unsigned offset_enabled(const poly_st *pl) {
     return pl->offset_en >> mode & 1;
 }
 
+// VkPipeState.feedback as the aspects of vkCmdSetAttachmentFeedbackLoopEnableEXT.
+static VkImageAspectFlags feedback_aspects(const VkPipeState *s) {
+    unsigned f = s->fs ? s->feedback : 0;
+    return (f & 1 ? VK_IMAGE_ASPECT_COLOR_BIT : 0u) | (f & 2 ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT : 0u);
+}
+
 // last: the state this command buffer's dynamic state was set from (vk_exec_draw.c keeps it across pipeline binds, as
 // every graphics pipeline lists the same dynamic states, P.dyn); each vkCmdSet* is recorded only when its value
 // differs from what last gave. NULL: all of them. A race frame on the Steam Deck (1.8.0 Grand Prix, 2 659 draws) made
@@ -1184,6 +1197,8 @@ void vk_pipeline_set_dynamic(VkCommandBuffer cb, const VkPipeState *s, const VkP
     if (P.dyn_poly && CHANGED(pl->mode != lp->mode)) rec_polygon_mode(P.set_poly, cb, polygon_mode(pl->mode));
     if (P.dyn_a2c && CHANGED((s->ms.a2c != 0) != (last->ms.a2c != 0)))
         rec_bool((PFN_vkCmdSetDepthClampEnableEXT)P.set_a2c, cb, s->ms.a2c != 0);   // the same signature
+    if (P.dyn_fbl && CHANGED(feedback_aspects(s) != feedback_aspects(last)))
+        rec_bool((PFN_vkCmdSetDepthClampEnableEXT)P.set_fbl, cb, feedback_aspects(s));   // the same signature: a uint32_t
     int n = target_count(s);
     if (!n) return;
     // the last state's targets: a target it did not have was never set, so a count above its own sets them all.

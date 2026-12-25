@@ -362,6 +362,7 @@ typedef struct {
     VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT gpl;
     VkPhysicalDeviceUnifiedImageLayoutsFeaturesKHR unified;
     VkPhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT fbl;
+    VkPhysicalDeviceAttachmentFeedbackLoopDynamicStateFeaturesEXT fbl_dyn;
     VkPhysicalDeviceDynamicRenderingLocalReadFeaturesKHR lr;
     VkPhysicalDeviceMapMemoryPlacedFeaturesEXT placed;
     VkPhysicalDevicePipelineExecutablePropertiesFeaturesKHR pexe;
@@ -480,6 +481,9 @@ static int create_device(void) {
         ext[n_ext++] = VK_KHR_DYNAMIC_RENDERING_LOCAL_READ_EXTENSION_NAME;
         CHAIN(fbl, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_FEATURES_EXT);
         CHAIN(lr, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DYNAMIC_RENDERING_LOCAL_READ_FEATURES_KHR);
+        // the feedback flag set per draw instead of in the pipeline (vk_pipeline.c P.dyn_fbl)
+        OPTIONAL_EXT(has_dyn_feedback, VK_EXT_ATTACHMENT_FEEDBACK_LOOP_DYNAMIC_STATE_EXTENSION_NAME, fbl_dyn,
+                     VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ATTACHMENT_FEEDBACK_LOOP_DYNAMIC_STATE_FEATURES_EXT);
     }
     // Placed maps (vk_memory.c placed_pool): MKW_VK_PLACED=1 only, an experiment. The write watch (userfaultfd,
     // PAGEMAP_SCAN) does not see writes into the driver's mapping, so every page there counts as written and its
@@ -676,6 +680,7 @@ static int create_device(void) {
                g_vk.feedback == VK_FEEDBACK_LAYOUT ? "feedback layout + by-region barrier"
                : g_vk.feedback == VK_FEEDBACK_RESTART ? "pass restart + full barrier" : "off (MKW_FEEDBACK=0)",
                has_fbl && c->fbl.attachmentFeedbackLoopLayout, has_lr && c->lr.dynamicRenderingLocalRead);
+        if (g_vk.feedback != VK_FEEDBACK_LAYOUT || !c->fbl_dyn.attachmentFeedbackLoopDynamicState) g_vk.has_dyn_feedback = 0;
     }
     if (g_vk.has_unified_layouts && !c->unified.unifiedImageLayouts) g_vk.has_unified_layouts = 0;
     {

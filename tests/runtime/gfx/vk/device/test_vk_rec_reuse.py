@@ -10,7 +10,7 @@
   relative to their packet) and not when another value is.
 - a capture is refused for a new part, a fallback call, a packet that is not bound state or a draw (a barrier, a
   pass), a window not ending in a draw, more than 16 vertex buffers or 8 targets, too many slot writes or packets,
-  and a command buffer not recorded through the ring; a third command through rec_bool stops.
+  and a command buffer not recorded through the ring; a fourth command through rec_bool stops.
 
 Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_rec_reuse.py
 """
@@ -142,6 +142,7 @@ static void blend_enable(uint32_t first, uint32_t n) {
 static void clamp_a(VkCommandBuffer cb, VkBool32 v) { (void)cb, (void)v; }
 static void clamp_b(VkCommandBuffer cb, VkBool32 v) { (void)cb, (void)v; }
 static void clamp_c(VkCommandBuffer cb, VkBool32 v) { (void)cb, (void)v; }
+static void clamp_d(VkCommandBuffer cb, VkBool32 v) { (void)cb, (void)v; }
 static void boolc(PFN_vkCmdSetDepthClampEnableEXT fn) {
     A_Bool *a = rec_put(R_Bool, sizeof *a);
     a->fn = fn, a->v = 1;
@@ -267,10 +268,10 @@ int main(int argc, char **argv) {
         int b = rec_cap_begin(&cbs[1], &w);
         printf("another command buffer: begin %d\n", b);
     } else if (!strcmp(t, "bool")) {
-        boolc(clamp_a), boolc(clamp_b), boolc(clamp_a);
-        printf("two commands\n");
+        boolc(clamp_a), boolc(clamp_b), boolc(clamp_a), boolc(clamp_c);
+        printf("three commands\n");
         fflush(stdout);
-        boolc(clamp_c);
+        boolc(clamp_d);
     }
     return 0;
 }
@@ -343,7 +344,7 @@ def test_refused_windows(exe: Path) -> None:
     ]  # fmt: skip
 
 
-def test_a_third_bool_command_stops(exe: Path) -> None:
+def test_a_fourth_bool_command_stops(exe: Path) -> None:
     r = srccut.run(exe, "bool")
     assert r.returncode == 3
-    assert r.stdout.splitlines() == ["two commands", "fatal: vk_rec_reuse: a third command through rec_bool"]
+    assert r.stdout.splitlines() == ["three commands", "fatal: vk_rec_reuse: a fourth command through rec_bool"]

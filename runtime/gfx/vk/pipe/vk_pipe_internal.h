@@ -28,7 +28,7 @@ typedef struct {
     int gpl;                           // draws whose pipeline is building get a fast-linked one (vk_caps.gpl)
     struct { uint64_t links, wlinks, dlinks, requeued, link_fail, defer, lib_n[4], lib_fail, swaps, slow; double link_ms, link_max, lib_ms[4], lib_max[4], dlink_ms, dlink_max; } g;
     int vs_outs_all;                   // MKW_VS_OUTS: 0 union of paired fragment inputs, 1 (all) all 32 output locations
-    int dyn_vi, dyn_clamp, dyn_poly, dyn_blend_en, dyn_blend_eq, dyn_wmask, dyn_a2c;
+    int dyn_vi, dyn_clamp, dyn_poly, dyn_blend_en, dyn_blend_eq, dyn_wmask, dyn_a2c, dyn_fbl;
     int f_logic_op, f_depth_clamp, f_fill_non_solid, f_dual_src;
     int pv_last;                       // provokingVertexLast enabled: NVN's default is the last vertex
     VkShaderStageFlags sg32_stages;    // stages that accept requiredSubgroupSize = 32 (0: not available)
@@ -43,6 +43,7 @@ typedef struct {
     PFN_vkCmdSetVertexInputEXT set_vi;
     PFN_vkCmdSetDepthClampEnableEXT set_clamp;
     PFN_vkCmdSetPolygonModeEXT set_poly;
+    PFN_vkCmdSetAttachmentFeedbackLoopEnableEXT set_fbl;
     PFN_vkCmdSetColorBlendEnableEXT set_blend_en;
     PFN_vkCmdSetColorBlendEquationEXT set_blend_eq;
     PFN_vkCmdSetColorWriteMaskEXT set_wmask;

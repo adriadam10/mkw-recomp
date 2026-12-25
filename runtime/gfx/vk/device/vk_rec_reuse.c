@@ -15,13 +15,15 @@
 #include "vk_rec_int.h"
 #include "vk_rec_reuse.h"
 
+#define BOOL_FNS 3
+
 enum {
     SL_PIPE = 0,                 // +0 graphics, +1 compute
     SL_VB = 2,                   // +binding (17: the replay's 16 and the stand-in, vk_exec_cb.c)
     SL_IB = SL_VB + 17,
     SL_OP = SL_IB + 1,           // +packet op: the single-valued dynamic states (R_ ops below 64)
-    SL_BOOL = SL_OP + 64,        // +0/+1: the two commands rec_bool serves (depth clamp, alpha to coverage)
-    SL_BLEND_EN = SL_BOOL + 2,   // +target (8)
+    SL_BOOL = SL_OP + 64,        // +0..2: the commands rec_bool serves (depth clamp, alpha to coverage, feedback loop)
+    SL_BLEND_EN = SL_BOOL + BOOL_FNS,   // +target (8)
     SL_BLEND_EQ = SL_BLEND_EN + 8,
     SL_WMASK = SL_BLEND_EQ + 8,
     SL_RENDER = SL_WMASK + 8,    // the open pass (BeginRendering), 0 none
@@ -34,7 +36,7 @@ _Static_assert(REC_WHY_OP + R_UpdTpl < 128, "a refusal by op fits vk_exec_reuse.
 
 int rec_slots_on;
 static uint64_t slot[REC_SLOTS];
-static void *bool_fn[2];
+static void *bool_fn[BOOL_FNS];
 static int emitting;             // rec_win_emit: slots are set from the window's pairs, not hashed again
 static struct {
     int on, bad, why;            // why: the last capture's refusal (rec_cap_why)
@@ -106,10 +108,10 @@ static void rec_slot_op(uint32_t op, const uint64_t *p, uint32_t words) {
     case R_BindIndexBuffer: set_slot(SL_IB, hpacket(op, p, words)); break;
     case R_Bool: {
         const A_Bool *a = (const void *)p;
-        int k = bool_fn[0] == (void *)a->fn ? 0 : bool_fn[1] == (void *)a->fn ? 1 : -1;
-        if (k < 0 && !bool_fn[0]) bool_fn[0] = (void *)a->fn, k = 0;
-        else if (k < 0 && !bool_fn[1]) bool_fn[1] = (void *)a->fn, k = 1;
-        if (k < 0) rt_fatal("vk_rec_reuse: a third command through rec_bool");
+        int k = 0;
+        while (k < BOOL_FNS && bool_fn[k] && bool_fn[k] != (void *)a->fn) k++;
+        if (k == BOOL_FNS) rt_fatal("vk_rec_reuse: a fourth command through rec_bool");
+        bool_fn[k] = (void *)a->fn;
         set_slot(SL_BOOL + k, hpacket(op, p, words));
         break;
     }

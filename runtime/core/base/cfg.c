@@ -775,6 +775,7 @@ static const CfgRow rows[] = {
     K("USNAP_VBUF"),
     K("VIRTUAL_PADS"),
     K("VK_CS_SUBGROUP"),
+    K("VK_DYN_FEEDBACK"),
     K("VK_FORMAT_LIST"),
     K("VK_FORMAT_LIST_STORAGE"),
     K("VK_MEM_PRIORITY"),

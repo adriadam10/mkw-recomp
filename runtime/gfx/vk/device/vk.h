@@ -82,6 +82,7 @@ typedef struct VkCtx {
         has_placed,                         // VK_EXT_map_memory_placed with unmap-reserve: pools as driver memory
         has_colorspace,                     // VK_EXT_swapchain_colorspace (instance): HDR10 swapchains (gfx_hdr.c)
         has_hdr_metadata,                   // VK_EXT_hdr_metadata: the HDR10 swapchain's mastering metadata
+        has_dyn_feedback,                   // VK_EXT_attachment_feedback_loop_dynamic_state, with VK_FEEDBACK_LAYOUT
         has_unified_layouts;                // VK_KHR_unified_image_layouts: GENERAL as fast as the optimal layouts
                                             // mapped at their guest address (vk_memory.c placed_pool)
     // Feedback loops (maxwell.md 1.9, vk_exec_draw.c feedback_prepare): a draw samples a target of its open pass that

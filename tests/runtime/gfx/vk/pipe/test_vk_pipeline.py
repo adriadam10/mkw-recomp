@@ -10,7 +10,8 @@
   topology fixes.
 - vk_pipeline_set_dynamic: skips blend/mask array construction when target count, blend state, channel masks, colour
   formats, and fragment-shader output map are unchanged, while still updating write masks when a new fragment shader
-  has a different output map or target count grows.
+  has a different output map or target count grows; with a dynamic feedback flag it sets a draw's aspects when they
+  change (a pipeline holding the flag has no prewarmed libraries: such draws were missing on a new install).
 
 Usage: uv run pytest tests/runtime/gfx/vk/pipe/test_vk_pipeline.py
 """
@@ -163,7 +164,8 @@ DYN_HARNESS = r"""
 #include <string.h>
 
 typedef void *VkCommandBuffer;
-typedef uint32_t VkBool32, VkCullModeFlags, VkColorComponentFlags, VkFormat;
+typedef uint32_t VkBool32, VkCullModeFlags, VkColorComponentFlags, VkFormat, VkImageAspectFlags;
+enum { VK_IMAGE_ASPECT_COLOR_BIT = 1, VK_IMAGE_ASPECT_DEPTH_BIT = 2, VK_IMAGE_ASPECT_STENCIL_BIT = 4 };
 typedef int VkFrontFace, VkPrimitiveTopology, VkCompareOp, VkStencilOp, VkPolygonMode, VkBlendFactor, VkBlendOp;
 typedef struct { VkBlendFactor a, b; VkBlendOp c; VkBlendFactor d, e; VkBlendOp f; } VkColorBlendEquationEXT;
 typedef void (*PFN_vkCmdSetDepthClampEnableEXT)(VkCommandBuffer, VkBool32);
@@ -189,14 +191,14 @@ typedef struct {
     chmask_st chmask;
     ms_st ms;
     uint32_t color_fmt[8];
-    int prim, raster_discard, prim_restart, depth_clamp;
+    int prim, raster_discard, prim_restart, depth_clamp, feedback;
     int vattr[16], vstream[16];
 } VkPipeState;
 typedef struct { int n_bind, b, n_attr, a; } VtxInput;
 
 static struct {
-    int dyn_vi, dyn_clamp, dyn_poly, dyn_a2c, dyn_blend_en, dyn_blend_eq, dyn_wmask, f_dual_src;
-    void *set_vi, *set_clamp, *set_poly, *set_a2c, *set_blend_en, *set_blend_eq, *set_wmask;
+    int dyn_vi, dyn_clamp, dyn_poly, dyn_a2c, dyn_blend_en, dyn_blend_eq, dyn_wmask, dyn_fbl, f_dual_src;
+    void *set_vi, *set_clamp, *set_poly, *set_a2c, *set_blend_en, *set_blend_eq, *set_wmask, *set_fbl;
 } P = {.dyn_blend_en = 1, .dyn_blend_eq = 1, .dyn_wmask = 1};
 
 static int blend_en_calls, blend_eq_calls, wmask_calls, wmask_last[8];
@@ -228,7 +230,12 @@ static void vkCmdSetPrimitiveRestartEnable(VkCommandBuffer cb, VkBool32 e) { (vo
 static void rec_vertex_input(void *fn, VkCommandBuffer cb, int nb, int b, int na, int a) {
     (void)fn, (void)cb, (void)nb, (void)b, (void)na, (void)a;
 }
-static void rec_bool(PFN_vkCmdSetDepthClampEnableEXT fn, VkCommandBuffer cb, VkBool32 e) { (void)fn, (void)cb, (void)e; }
+static int bool_calls;
+static uint32_t bool_last;
+static void rec_bool(PFN_vkCmdSetDepthClampEnableEXT fn, VkCommandBuffer cb, VkBool32 e) {
+    (void)fn, (void)cb;
+    bool_calls++, bool_last = e;
+}
 static void rec_polygon_mode(void *fn, VkCommandBuffer cb, VkPolygonMode m) { (void)fn, (void)cb, (void)m; }
 static void rec_blend_enable(void *fn, VkCommandBuffer cb, uint32_t first, uint32_t n, const VkBool32 *en) {
     (void)fn, (void)cb, (void)first, (void)n, (void)en;
@@ -277,6 +284,24 @@ int main(void) {
     vk_pipeline_set_dynamic(NULL, &b, &a);
     assert(blend_en_calls == 2 && blend_eq_calls == 2 && wmask_calls == 3);
 
+    // 6. The feedback flag: nothing without the dynamic state; with it, set first, then only when it changes
+    VkPipeState f = a, g = a;
+    f.feedback = 2;
+    vk_pipeline_set_dynamic(NULL, &f, NULL);
+    assert(bool_calls == 0);
+    P.dyn_fbl = 1;
+    vk_pipeline_set_dynamic(NULL, &a, NULL);
+    assert(bool_calls == 1 && bool_last == 0);
+    vk_pipeline_set_dynamic(NULL, &f, &a);
+    assert(bool_calls == 2 && bool_last == 6);
+    g.feedback = 2;
+    vk_pipeline_set_dynamic(NULL, &g, &f);
+    assert(bool_calls == 2);
+    g.fs = NULL;   // no fragment stage: nothing sampled
+    g.color_fmt[0] = g.color_fmt[1] = 0;
+    vk_pipeline_set_dynamic(NULL, &g, &f);
+    assert(bool_calls == 3 && bool_last == 0);
+
     puts("ok");
     return 0;
 }
@@ -294,6 +319,7 @@ def dyn_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
             "static uint32_t target_wmask(",
             "static void blend_arrays(",
             "static unsigned offset_enabled(",
+            "static VkImageAspectFlags feedback_aspects(",
             "void vk_pipeline_set_dynamic(",
         )
     )
