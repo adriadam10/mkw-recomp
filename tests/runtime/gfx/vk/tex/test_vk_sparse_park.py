@@ -106,7 +106,8 @@ int main(int argc, char **argv) {
         printf("%s\n", state(map(&large, 1)));
     } else if (!strcmp(t, "unwritten")) {
         slot_unref(map(&small, 1)), fence();
-        printf("%s live %d written %d\n", state(map(&large, 1)), (int)n_slots, (int)n_written);
+        const Slot *a = map(&large, 1);   // first: the order printf's arguments are evaluated in is the compiler's
+        printf("%s live %d written %d\n", state(a), (int)n_slots, (int)n_written);
     } else if (!strcmp(t, "blocks")) {   // n pages written and let go, one after the other
         for (int i = 0; i < n; i++) fill((uint64_t)i), fence();
         printf("blocks %d live %d written %d\n", (int)n_blocks, (int)n_slots, (int)n_written);
