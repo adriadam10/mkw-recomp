@@ -136,7 +136,10 @@ static uint32_t wait_woken(RtThread *t, int64_t ns, PlatMutex *m, RtThread **lis
         if ((uint64_t)ns > UINT64_MAX - now) forever = 1;
         else deadline = now + (uint64_t)ns;
     }
-    if (!t->woke) simtrace("gwb", t->handle, 0, 0);   // MKW_SIMTRACE: guest thread a blocks on a guest object
+    if (!t->woke) {
+        simtrace("gwb", t->handle, 0, 0);   // MKW_SIMTRACE: guest thread a blocks on a guest object
+        if (rt_trace & RT_TRACE_SCHED) t->blk_at = kern_now_ns();
+    }
     while (!t->woke) {
         if (forever) {
             plat_cond_wait(&t->cv, m);
@@ -161,7 +164,13 @@ static uint32_t wait_woken(RtThread *t, int64_t ns, PlatMutex *m, RtThread **lis
         t->lw_ns += d;
         t->lw_n++;
         if (d > t->lw_max) t->lw_max = d;
-        t->wake_at = 0;
+        // how long the wait lasted until its signal: a short spin before sleeping (DKB 4230e4df's idea) would only
+        // save the wake of the waits signalled within it
+        if (t->blk_at && t->wake_at > t->blk_at) {
+            uint64_t w = t->wake_at - t->blk_at;
+            t->wd[w < 20000 ? 0 : w < 100000 ? 1 : w < 1000000 ? 2 : 3]++;
+        }
+        t->wake_at = t->blk_at = 0;
     }
     return t->wres;
 }

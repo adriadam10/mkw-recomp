@@ -88,6 +88,7 @@ struct RtThread {
     uint32_t waker;            // the thread whose signal ended the last wait (0: a host thread or a timeout)
     uint64_t wake_at, grant_at;   // when a wait was signalled and a core granted, until the thread runs again
     uint64_t lw_ns, lw_n, lw_max, lg_ns, lg_n, lg_max, sl_n, sl_req, sl_act;   // those latencies; SleepThread asked/took
+    uint64_t blk_at, wd[4];    // MKW_TRACE=sched: when the wait began; waits signalled within 20 us, 100 us, 1 ms, later
     uint64_t sp_n, sp_ho, sp_site;   // spin wait passes and core handoffs, the last loop head (the thread writes them)
     RtThread *target;          // as a core waiter: the owner core_kick asked to give its core up for it (holding G)
     // MKW_ASYNC_PREEMPT (holding G)

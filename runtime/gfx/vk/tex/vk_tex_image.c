@@ -561,6 +561,7 @@ void vk_tex_pool_start(void) {
 // still be allocating the minimum blocks when a short probe shuts down, so join it before taking the pool away.
 void vk_tex_pool_stop(void) {
     vk_tex_dup_log();   // MKW_TEX_DUP once more at the end: a replay presents too few frames for the vram line
+    vk_tex_mip_log();   // MKW_TEX_MIP_CENSUS
     if (tex_pool_thread) {
         plat_thread_join(tex_pool_thread);
         tex_pool_thread = NULL;
@@ -877,6 +878,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     VkFormatFeatureFlags ff = features_of(f.vk);
     VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     int ds = f.depth || f.stencil;
+    vk_tex_mip_note(d, type, w, h, depth * layers, levels, samples, ds);
     if (ds && (ff & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)) usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
     if (!ds && (ff & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT)) usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     // Storage usage whenever the format allows it, not only for IMAGE descriptors: one image serves every descriptor

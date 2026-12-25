@@ -367,6 +367,7 @@ void kern_sched_report(uint64_t frame) {
         uint32_t h;
         int prio, render;
         uint64_t mask, entry, ns[S_N], nblk, npre, cpu, lw_ns, lw_n, lw_max, lg_ns, lg_n, lg_max, sl_n, sl_req, sl_act;
+        uint64_t wd[4];
         uint64_t sp_n, sp_ho, sp_site;
     } Row;
     Row rows[REP_N + 1];
@@ -418,6 +419,7 @@ void kern_sched_report(uint64_t frame) {
         r->nblk = t->nblk;
         r->npre = t->npre;
         r->lw_ns = t->lw_ns, r->lw_n = t->lw_n, r->lw_max = t->lw_max;
+        memcpy(r->wd, t->wd, sizeof r->wd);
         r->lg_ns = t->lg_ns, r->lg_n = t->lg_n, r->lg_max = t->lg_max;
         r->sl_n = t->sl_n, r->sl_req = t->sl_req, r->sl_act = t->sl_act;
         r->sp_n = t->sp_n, r->sp_ho = t->sp_ho, r->sp_site = t->sp_site;
@@ -444,6 +446,7 @@ void kern_sched_report(uint64_t frame) {
         memset(t->st_ns, 0, sizeof t->st_ns);
         t->nblk = t->npre = 0;
         t->lw_ns = t->lw_n = t->lw_max = t->lg_ns = t->lg_n = t->lg_max = t->sl_n = t->sl_req = t->sl_act = 0;
+        memset(t->wd, 0, sizeof t->wd);
         t->sp_n = t->sp_ho = 0;   // racy against the thread's own increments: a few passes may be lost
     }
     memset(g_rw, 0, sizeof g_rw);
@@ -468,10 +471,12 @@ void kern_sched_report(uint64_t frame) {
                r->h, r->prio, (unsigned long long)r->mask, s, 100.0 * r->cpu / span, (unsigned long long)r->nblk,
                (unsigned long long)r->npre, r->entry ? d : "main");
         rt_log("sched:   %#x wake to run avg %.1f us max %.0f us (%llu), core grant to run avg %.1f us max %.0f us "
-               "(%llu), sleep %llu asked avg %.1f us took avg %.1f us", r->h, r->lw_n ? r->lw_ns / 1e3 / r->lw_n : 0.0,
+               "(%llu), sleep %llu asked avg %.1f us took avg %.1f us; waits signalled within 20 us %llu, 100 us %llu, "
+               "1 ms %llu, later %llu", r->h, r->lw_n ? r->lw_ns / 1e3 / r->lw_n : 0.0,
                r->lw_max / 1e3, (unsigned long long)r->lw_n, r->lg_n ? r->lg_ns / 1e3 / r->lg_n : 0.0, r->lg_max / 1e3,
                (unsigned long long)r->lg_n, (unsigned long long)r->sl_n, r->sl_n ? r->sl_req / 1e3 / r->sl_n : 0.0,
-               r->sl_n ? r->sl_act / 1e3 / r->sl_n : 0.0);
+               r->sl_n ? r->sl_act / 1e3 / r->sl_n : 0.0, (unsigned long long)r->wd[0], (unsigned long long)r->wd[1],
+               (unsigned long long)r->wd[2], (unsigned long long)r->wd[3]);
         if (r->sp_n) {
             ldr_describe(r->sp_site, d, sizeof d);
             rt_log("sched:   %#x spin wait passes %llu, core handoffs %llu, last at %s", r->h,

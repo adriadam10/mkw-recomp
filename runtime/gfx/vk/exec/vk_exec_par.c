@@ -91,7 +91,7 @@ typedef struct {
 enum { WHY_REPORT, WHY_RESET, WHY_COND, WHY_QUEUE, WHY_FEW, WHY_BUSY, WHY_TEMPORAL, WHY_N };
 
 static struct {
-    int mode, walk_diag, threads, chunk_draws, first_draws, reverse, warm, depth_off;
+    int mode, walk_diag, threads, chunk_draws, chunk_draws_b, first_draws, reverse, warm, depth_off;
     int order[MAX_CHUNKS], norder;   // MKW_REPLAY_PAR_ORDER=a,b,c...: the first chunks taken in that order
     int cut, cut_op;                 // MKW_REPLAY_PAR_CUT, MKW_REPLAY_PAR_CUT_OP
     int oplog[2];                    // MKW_REPLAY_PAR_OPLOG
@@ -1204,6 +1204,12 @@ static void setup(void) {
     P.walk_diag = e && atoi(e) > 0;
     e = cfg_get("MKW_REPLAY_PAR_DRAWS");
     P.chunk_draws = e && atoi(e) > 0 ? atoi(e) : 384;
+    // MKW_REPLAY_PAR_DRAWS_B=N (with MKW_AB, a measurement): N draws a chunk in the B blocks. Why: on a Radeon 660M
+    // two 384-draw chunks of ~14 us a draw (5-5.5 ms each, the others 0.2-2 ms) are what the heavy part of the
+    // frame's GPU work waits for (pt9, hd660tl), and each cut inside a pass costs GPU time, so only an A/B decides.
+    e = cfg_get("MKW_REPLAY_PAR_DRAWS_B");
+    P.chunk_draws_b = e && atoi(e) > 0 ? atoi(e) : 0;
+    if (P.chunk_draws_b) rt_log("vk: replay chunks: %d draws a chunk in the A blocks, %d in the B blocks (MKW_REPLAY_PAR_DRAWS_B)", P.chunk_draws, P.chunk_draws_b);
     // MKW_REPLAY_PAR_WARM (120): submissions replayed serially first, so the lazily set up switches and caches settle.
     // mkw --replay sets 0: a capture holds 12-16 submissions, and with 120 none was ever recorded in chunks.
     e = cfg_get("MKW_REPLAY_PAR_WARM");
@@ -1386,7 +1392,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
         P.qleft = nq;
     }
     P.t_walk = kern_now_ns(), P.wdraws = 0;
-    int r = plan(ex, handles, n, P.chunk_draws);
+    int r = plan(ex, handles, n, P.chunk_draws_b && rt_ab() ? P.chunk_draws_b : P.chunk_draws);
     P.plan_ns += kern_now_ns() - P.t_walk;
     if (r == 2) return P.n_serial[WHY_FEW]++, 2;   // the head took it all
     if (!r || P.nch < 2) {
