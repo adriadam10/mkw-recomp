@@ -48,6 +48,7 @@
 #include "vk_exec.h"
 #include "vk_temporal.h"
 #include "vk_seg.h"
+#include "vk_stereo.h"
 #include "platform/platform.h"
 #define XXH_INLINE_ALL
 #include <xxhash.h>
@@ -59,11 +60,7 @@
 #define COST_NB 512      // buckets (16,384 draws; a race submission has 2,100-3,100, ~10,500 with 4 players)
 #define COST_SLOTS 4     // profiles, for submissions of different sizes in one frame
 
-typedef struct {
-    int hi, depth;   // handle and OP_CALL depth
-    const op_hdr *h;
-    const op_hdr *ret[VK_EXEC_CALL_DEPTH];
-} Pos;
+typedef VkExecPos Pos;
 
 typedef struct {
     Pos pos;              // first op
@@ -195,7 +192,7 @@ static int is_draw(uint32_t op) {
 }
 
 // Moves p to the next op that is not BEGIN, END, JUMP or CALL; 0 past the submission's last op.
-static int settle(Pos *p, const uint64_t *handles, int n) {
+int vk_exec_settle(Pos *p, const uint64_t *handles, int n) {
     for (;;) {
         const op_hdr *h = p->h;
         if (h->size < sizeof *h || (h->size & 7) || h->op >= OP_COUNT_) {
@@ -225,15 +222,15 @@ static inline int settle_fast(Pos *p, const uint64_t *handles, int n) {
     const op_hdr *h = p->h;
     if (__builtin_expect(h->op > OP_CALL && h->op < OP_COUNT_ && h->size >= sizeof *h && !(h->size & 7), 1))
         return 1;
-    return settle(p, handles, n);
+    return vk_exec_settle(p, handles, n);
 }
 
-// Safe only after prescan() has already walked the exact same submission stream through settle_fast()/settle(),
+// Safe only after prescan() has already walked the exact same submission stream through settle_fast()/vk_exec_settle(),
 // which validated every op's opcode range, header size, and 8-byte alignment (and would have fataled otherwise).
-// Only OP_END / OP_CALL (both <= OP_CALL) still need settle() to step across handles or call returns.
+// Only OP_END / OP_CALL (both <= OP_CALL) still need vk_exec_settle() to step across handles or call returns.
 static inline int settle_trusted(Pos *p, const uint64_t *handles, int n) {
     if (__builtin_expect(p->h->op > OP_CALL, 1)) return 1;
-    return settle(p, handles, n);
+    return vk_exec_settle(p, handles, n);
 }
 
 // MKW_EARLY_WALK (default 1; "ab"): MKW_EARLY_PART's walk of what the submission writes (vk_exec_early.c) on its own
@@ -258,7 +255,7 @@ static void early_walk(void *u) {
         plat_mutex_unlock(&EW.m);
         Pos p = {0, 0, nvn_op_first(EW.handles[0]), {0}};
         uint64_t pos = 0;
-        while (settle(&p, EW.handles, EW.n)) {
+        while (vk_exec_settle(&p, EW.handles, EW.n)) {
             const op_hdr *h = p.h;
             p.h = nvn_op_next(h);
             vk_exec_early_op(h, ++pos);
@@ -439,7 +436,7 @@ static void chunk_add(const Pos *p, const VkExec *st) {
 // the rest did not go in chunks (nothing was handed out, and the replay state is the one at chunk 0's start).
 static void serial_rest(void) {
     Pos p = P.ch[0].pos;
-    while (settle(&p, P.handles, P.n)) {
+    while (vk_exec_settle(&p, P.handles, P.n)) {
         const op_hdr *h = p.h;
         p.h = nvn_op_next(h);
         if (vk_exec_op(P.ex, h)) vk_exec_drew(P.ex);
@@ -673,7 +670,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
     int draws = 0, in_chunk = 0;
     int head = P.head_now, ew = P.ew_now, pipe = P.pipe_now;
     int cut = P.cut, cut_op = P.cut_op, oplog1 = P.oplog[1];
-    int trusted = pipe && !head;
+    int trusted = pipe && !head, eyes = vk_st_planned();
     int inpass_mult = RT_KNOB_ON(P.inpass_one) ? 1 : 2;
     uint64_t ops = 0;
     while (trusted ? settle_trusted(&p, handles, n) : settle_fast(&p, handles, n)) {
@@ -822,19 +819,23 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
         case OP_COPY_B2B: {
             const p_copy_b2b *cb = a;
             plan_drop(cb->dst, cb->size, ops + 1);
+            if (eyes) vk_st_note(w, op, a);
             break;
         }
         case OP_CLEAR_BUF: {
             const p_clear_buf *cb = a;
             plan_drop(cb->addr, cb->size, ops + 1);
+            if (eyes) vk_st_note(w, op, a);
             break;
         }
-        case OP_BARRIER: case OP_CLEAR_COLOR: case OP_WAIT_EVENT: case OP_SIGNAL_EVENT:
-        case OP_COPY_B2T: case OP_COPY_T2B: case OP_COPY_T2T: case OP_CLEAR_TEX:
+        case OP_BARRIER: case OP_WAIT_EVENT: case OP_SIGNAL_EVENT: case OP_COPY_T2B: case OP_STEREO: break;
+        case OP_CLEAR_COLOR: case OP_COPY_B2T: case OP_COPY_T2T: case OP_CLEAR_TEX:
+            if (eyes) vk_st_note(w, op, a);
             break;
         // ---- Draws and dispatches
         case OP_DRAW: case OP_DRAW_IDX: case OP_DRAW_IDX_IND: case OP_DISPATCH: case OP_DISPATCH_IND: case OP_DRAW_MESH: {
             draws++, P.wdraws = draws;
+            if (eyes) vk_st_note(w, op, a);
             if (P.plan_drop_now && w->prog && (op == OP_DISPATCH || op == OP_DISPATCH_IND || !w->render_disabled)) {
                 if (w->prog->serial != pd_ser) {
                     pd_ser = w->prog->serial, pd_any = 0;
@@ -861,7 +862,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
             if (P.cost_now) P.cost_run += cost_at(draws - 1);   // MKW_REPLAY_PAR_COST (past the head only)
             int due = 0, by_cost = 0;
             if (!head && !cut_op && !cut) {
-                due = ++in_chunk >= inpass_mult * chunk_size(P.nch - 1, C);
+                due = (in_chunk += w->eye != 2 || vk_st_repeats(w)) >= inpass_mult * chunk_size(P.nch - 1, C);
                 if (!due) due = by_cost = cost_due();
             }
             if (due && P.dc_img && P.inpass) P.n_dchold++;
@@ -873,6 +874,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
             break;
         }
         case OP_SET_RT:
+            if (eyes) vk_st_note(w, op, a);
             if (memcmp(&w->rt, a, sizeof w->rt)) {
                 uint64_t rt0 = (rt_trace & RT_TRACE_PERF) ? kern_now_ns() : 0;
                 const p_set_rt *r = a;
@@ -901,8 +903,10 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
                     if (w->rt.color[i]) vk_texture_get(w->rt.color[i]);
                 if (rt1) P.set_rt_ns += kern_now_ns() - rt1;
             }
+            if (eyes) vk_st_begins(w, &P.wq, a);   // 3D: an eye's part from here on
             break;
         case OP_CLEAR_DS:
+            if (eyes) vk_st_note(w, op, a);
             // The game clears its shadow map layer by layer, a pass between (e1: 2 of 3 layers still cleared one at a
             // time with cuts only kept off where the depth image stays): no cut until each layer had its clear.
             if (P.wdimg && P.wdlayers >= 2 && !P.depth_off) {
@@ -1018,7 +1022,7 @@ static int seg_anchor(const op_hdr *h) {
 // the position after it in *end.
 static int seg_gather(Pos p, uint64_t left, const op_hdr **ops, int *ndraws, Pos *end) {
     int n = 0, draws = 0, nlast = 0;
-    while (left-- && n < SEG_OPS && settle(&p, P.handles, P.n)) {
+    while (left-- && n < SEG_OPS && vk_exec_settle(&p, P.handles, P.n)) {
         const op_hdr *h = p.h;
         if (!vk_exec_seg_op(h->op)) break;
         if ((h->op == OP_DRAW || h->op == OP_DRAW_IDX) && draws >= SEG_MIN_CUT && seg_anchor(h)) break;
@@ -1059,7 +1063,7 @@ static void chunk_record(int k, int t, int again) {
     Pos p = c->pos;
     int seg = vk_exec_seg_mode(), seg_wait = 0;   // MKW_SEG: ops left of a stretch found not to be a segment
     const op_hdr *seg_next = NULL;                // MKW_SEG: where the last segment ended: the next one may begin there
-    while (ops-- && settle(&p, P.handles, P.n)) {
+    while (ops-- && vk_exec_settle(&p, P.handles, P.n)) {
         const op_hdr *h = p.h;
         if (seg_wait) {
             seg_wait--;

@@ -473,6 +473,8 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
         if rel == Path("third_party/bc7enc/bc7enc.cpp"):
             # The vendored encoder retains helpers for modes this implementation does not use.
             lines.append("  cxxflags = -Wno-unused-function")
+        if rel == Path("gfx/nvn/host/leia_win.c"):
+            lines.append("  rtflags = $rtflags -fms-extensions")  # __try: the LeiaSR runtime throws C++ exceptions
     if target.windres:  # windres writes no depfile: the manifest and the icon it embeds are listed by hand
         rc = RUNTIME / "platform/mkw.rc"
         ico = out / "rt/platform/mkw.ico"  # drawn by tools/build/icon.py, never committed

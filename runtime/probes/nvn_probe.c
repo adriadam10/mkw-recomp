@@ -714,8 +714,8 @@ static void parse_all(uint64_t h) {
     CHECK(bytes == nvn_handle_bytes(h), "the copy holds %llu bytes, the walk %llu", (unsigned long long)nvn_handle_bytes(h),
           (unsigned long long)bytes);
     int missing = 0;
-    for (uint32_t k = OP_SIGNAL_EVENT; k < OP_COUNT_; k++)   // (OP_QUEUE: only in nvn_qorder.c's streams)
-        if (!kinds[k] && k != OP_QUEUE) missing++, printf("  op kind not recorded: %s\n", nvn_op_name(k));
+    for (uint32_t k = OP_SIGNAL_EVENT; k < OP_COUNT_; k++)   // (OP_QUEUE: only in nvn_qorder.c's streams, OP_STEREO: vk_stereo.c's)
+        if (!kinds[k] && k != OP_QUEUE && k != OP_STEREO) missing++, printf("  op kind not recorded: %s\n", nvn_op_name(k));
     CHECK(!missing, "%d op kinds were not recorded", missing);
     n_ops = OP_COUNT_ - OP_SIGNAL_EVENT - 1;
 }

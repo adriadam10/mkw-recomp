@@ -17,6 +17,7 @@
 #include "vk_rec.h"
 #include "vk_exec.h"
 #include "vk_reuse.h"
+#include "vk_stereo.h"
 
 // One tex_t copy per serial, as the front end's pins (nvn_api_cmd.c cmd_tex_pin): the payloads of a run keep pointing
 // at the same copy.
@@ -196,6 +197,12 @@ int cap_replay_main(int argc, char **argv) {
         switch (h.type) {
         case CAP_MEM: {
             uint64_t a[2];
+            // MKW_CAP_SYNC=1 (to compare pictures bit for bit): the GPU has done the submissions before their memory
+            // changes. The game waits for its fences there; a slower frame, as with 3D, read some of the next one's.
+            static int sync = -1;
+            static uint64_t synced;
+            if (sync < 0) sync = cfg_get("MKW_CAP_SYNC") && atoi(cfg_get("MKW_CAP_SYNC"));
+            if (sync && synced != submits) synced = submits, b->finish();
             cap_in_read(in, a, sizeof a);
             cap_in_read(in, buf, a[1]);
             cap_mem_restore(buf, a[0], a[1]);
@@ -371,6 +378,8 @@ int cap_replay_main(int argc, char **argv) {
                      (unsigned long long)(m.first_frame + presents - 1));
             save_png(b, t, png);
             rt_log("cap: present %llu -> %s", (unsigned long long)(m.first_frame + presents - 1), png);
+            snprintf(png + strlen(png) - 4, 8, "-3d.png");   // both eyes' pictures (MKW_STEREO), left and right
+            if (vk_st_save_png(t, png)) rt_log("cap: present %llu, both eyes -> %s", (unsigned long long)(m.first_frame + presents - 1), png);
             break;
         }
         case CAP_WTEX: {

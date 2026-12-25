@@ -40,6 +40,7 @@
 #include "vk_rec_diff.h"
 #include "vk_reuse.h"
 #include "vk_seg.h"
+#include "vk_stereo.h"
 // Task/mesh draws (VK_EXT_mesh_shader): drawn by default since mesh1 (01/11/2026: 40 s of race without a hang; with
 // them the grid's racers show and the cars stop flickering, live23/24). MKW_MESH=0 counts them without drawing.
 static int mesh_on(void) {
@@ -453,7 +454,17 @@ VkRect2D vk_exec_scissor(const VkExec *ex) {
 
 // ---- the op loop
 
+static VkExecQueues QS;   // the serial replay's queue states (queue_switch)
+
 static void set_rt(VkExec *ex, const p_set_rt *r) {
+    if (vk_st_planned()) {
+        if (ex->pend_clr_mask) vk_exec_flush_clears(ex);   // clears waiting for a pass are of the eye before
+        if (vk_st_begins(ex, vk_exec_in_chunk() ? NULL : &QS, r)) {   // 3D: the left eye from here on
+            vk_exec_pass_end(ex);
+            vk_exec_draw_new_cb();
+            vk_st_eye = ex->eye;
+        }
+    }
     if (!memcmp(&ex->rt, r, sizeof *r)) return;   // the same targets again: the pass goes on
     if (ex->pend_clr_mask) vk_exec_flush_clears(ex);
     vk_exec_pass_end(ex);
@@ -645,8 +656,6 @@ int vk_exec_state_op(VkExec *ex, uint32_t op, const void *a) {
 // the other had set). A queue first seen in the submission starts from the state the replay is at, as every
 // submission does. The switch ends the pass and puts a full barrier between the two queues' work: the wait it stands
 // for orders the other queue's writes before what follows.
-static VkExecQueues QS;
-
 // MKW_QORDER_LOG=N (diagnosis): the first N queue switches, each with what the queue before it ran since its turn
 // began (draws, dispatches, ops), to tell which stages the queues pass each other.
 static void queue_switch_log(uint64_t id) {
@@ -666,6 +675,13 @@ static void queue_switch_log(uint64_t id) {
 int vk_exec_queue_swap(VkExecQueues *t, VkExec *ex, uint64_t id) {
     if (id == t->cur) return 0;
     int from = -1, to = -1;
+    VkExec keep = *ex;
+    if (id == VK_ST_QUEUE) {   // 3D: back to where the camera's part of the frame began, for the right eye
+        vk_st_right_eye(ex, t);
+        if (t == &QS) vk_tmp_right_eye();   // the replay itself, not the walk that plans its chunks
+        keep.eye = ex->eye, keep.eye_ahead = ex->eye_ahead, keep.st_node = ex->st_node, keep.st_open = ex->st_open;
+        goto loaded;
+    }
     for (int i = 0; i < t->n; i++) {
         if (t->q[i].id == t->cur) from = i;
         if (t->q[i].id == id) to = i;
@@ -674,9 +690,10 @@ int vk_exec_queue_swap(VkExecQueues *t, VkExec *ex, uint64_t id) {
     if (from >= 0) t->q[from].st = *ex;
     t->cur = id;
     if (to < 0) return 1;   // a queue first seen goes on from ex
-    VkExec keep = *ex;
     *ex = t->q[to].st;
+loaded:
     // What belongs to the command buffer being recorded, not to the queue: kept.
+    ex->eye = keep.eye, ex->eye_ahead = keep.eye_ahead, ex->st_node = keep.st_node, ex->st_open = keep.st_open;
     ex->cb = keep.cb, ex->fence = keep.fence, ex->recorded = keep.recorded, ex->in_pass = 0;
     ex->views = keep.views, ex->nviews = keep.nviews, ex->cap_views = keep.cap_views;
     ex->barrier_at = keep.barrier_at, ex->last_dispatch = keep.last_dispatch, ex->clear_run_at = keep.clear_run_at;
@@ -695,6 +712,7 @@ static void queue_switch(VkExec *ex, uint64_t id) {
     vk_exec_pass_end(ex);
     vk_exec_barrier(ex);
     if (vk_exec_queue_swap(&QS, ex, id) < 2) return;
+    vk_st_eye = ex->eye;
     dc_drop("a queue switch");
     vk_exec_draw_new_cb();
 }
@@ -706,6 +724,10 @@ int vk_exec_op(VkExec *ex, const op_hdr *h) {
     int ptm = pt_on > 0 && !ex->in_pass;   // MKW_PASS_TIMING: the op's GPU time, outside passes
     if (ptm) vk_pt_mark(ex->cb, 1u << 30 | h->op);
     int drew = 0;
+    if (vk_st_planned()) {   // 3D: what the left eye's walk did may serve both
+        vk_st_note(ex, h->op, a);
+        if (ex->eye == 2 && vk_st_skips(ex, h->op)) return 0;
+    }
     switch (h->op) {
     case OP_SET_RT: set_rt(ex, a); break;
     case OP_CLEAR_COLOR: clear_color(ex, a); break;
@@ -737,6 +759,7 @@ int vk_exec_op(VkExec *ex, const op_hdr *h) {
         vk_exec_op_draw(ex, h->op, a);
         break;
     case OP_QUEUE: queue_switch(ex, ((const p_queue *)a)->id); break;
+    case OP_STEREO: vk_st_left_done(ex); break;
     case OP_COPY_B2B: case OP_COPY_B2T: case OP_COPY_T2B: case OP_COPY_T2T: case OP_CLEAR_TEX:
         if (h->op != OP_CLEAR_TEX) vk_exec_frame.copies++;
         if (vk_dump_armed) vk_dump_copy(ex, h->op, a);
@@ -831,6 +854,7 @@ void vk_exec_chunk_begin(VkExec *ex, const VkImage *seen_depth, int nseen) {
     ex->nfbl = 0, ex->fbl_mask = 0, ex->fb_dirty = 0, ex->fb_fs = NULL, ex->dopt_img = VK_NULL_HANDLE;
     dc_drop("a chunk"), DC.seen = seen_depth, DC.nseen = nseen;
     x_cur = ex;
+    vk_st_eye = ex->eye;
     vk_exec_draw_thread();
     vk_exec_draw_new_cb();
     vk_exec_sec_chunk(1);
@@ -845,6 +869,7 @@ void vk_exec_chunk_end(VkExec *ex) {
     free(ex->views);
     ex->views = NULL, ex->cap_views = 0;
     x_cur = x_here_ex;   // the replay thread goes back to X (vk_exec_record), a chunk thread to none
+    vk_st_eye = x_here_ex ? x_here_ex->eye : 0;
     DC.seen = NULL, DC.nseen = 0, dc_drop("a chunk");
 }
 
@@ -932,7 +957,10 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     if (n && rec_diff_on > 0) rec_diff_begin();
     if (n) ru_submission(ex);
     if (sd_t0) sd_b = kern_now_ns();
-    if (n) vk_mem_mirror_begin(), simtrace("m0", fence, 0, 0), vk_usnap_begin(handles, n, fence);
+    const uint64_t *game = handles;   // the game's recordings; with 3D the replay follows more (vk_stereo.c)
+    int ngame = n;
+    handles = vk_st_plan(ex, handles, &n);
+    if (n) vk_mem_mirror_begin(), simtrace("m0", fence, 0, 0), vk_usnap_begin(game, ngame, fence);
     if (n) simtrace("ub", fence, 0, 0);   // MKW_SIMTRACE: the mirror and uniform snapshot of the submit are made
     if (sd_t0) sd_b = kern_now_ns() - sd_b;
     if (pt_on < 0) pt_on = vk_pt_on();
@@ -951,6 +979,7 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     b0 = op_timing > 0 ? plat_cycles() : 0;
     if (ex->pend_clr_mask) vk_exec_flush_clears(ex);
     vk_exec_pass_end(ex);
+    vk_st_end(ex);   // 3D: the right eye's picture
     x_cur = x_here_ex = NULL;
     if (ex->recorded) vk_exec_barrier(ex);   // later submissions see this one's writes
     if (pt_on > 0 && n) vk_pt_submit_end(ex->cb, fence), ex->recorded++;

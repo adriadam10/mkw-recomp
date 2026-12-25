@@ -13,6 +13,7 @@
 #include "host.h"
 #include "vk_antilag.h"
 #include "vk_reflex_frame.h"
+#include "vk_stereo.h"
 #include "vk_temporal.h"
 #include "vk.h"
 #include "vk_defaults.h"
@@ -452,7 +453,7 @@ static int create_device(void) {
     // Frame generation's optional device pieces (optical flow, occupancy priority, a second queue) only when it is
     // asked for at start: a device every player creates keeps main's extensions (PR 462 review). Turned on later in
     // the menu, frame generation works without them (the flow engine's own optical flow, one queue).
-    const int fg_start = vk_fg_wanted();
+    const int fg_start = strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0;   // (also with 3D on, which can go off while playing)
     const char *nvof = cfg_get("MKW_FG_NVOF");   // =1 asks for it without frame generation (--probe-oflow)
     if ((fg_start || (nvof && !strcmp(nvof, "1"))) && rt_knob("FG_NVOF", "1")) {
         OPTIONAL_EXT(has_oflow, VK_NV_OPTICAL_FLOW_EXTENSION_NAME, oflow, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_OPTICAL_FLOW_FEATURES_NV);
@@ -496,7 +497,13 @@ static int create_device(void) {
         ext[n_ext++] = VK_KHR_MAP_MEMORY_2_EXTENSION_NAME;
         CHAIN(placed, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAP_MEMORY_PLACED_FEATURES_EXT);
     }
-#ifndef _WIN32
+#ifdef _WIN32
+    if (vk_st_mode() == VK_ST_LEIA) {   // only a 3D display's weaver needs them: chosen later, it asks for a restart
+        int both = has_ext(ep, ne, "VK_KHR_external_memory_win32") && has_ext(ep, ne, "VK_KHR_external_semaphore_win32");
+        g_vk.has_d3d_share = both ? 1 : -1;   // (their names are in vulkan_win32.h, which needs windows.h)
+        if (both) ext[n_ext++] = "VK_KHR_external_memory_win32", ext[n_ext++] = "VK_KHR_external_semaphore_win32";
+    }
+#else
     if (has_ext(ep, ne, VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME) &&   // zero-copy pools (vk_mem_zc.c)
         has_ext(ep, ne, VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME)) {
         g_vk.has_dma_buf = 1;
@@ -887,7 +894,7 @@ static void destroy_all(void) {
     vk_al_shutdown();
     vk_pstate_shutdown();
     if (g_vk.device) vkDeviceWaitIdle(g_vk.device);
-    if (g_vk.device) vk_astc_release(), vk_crumbs_release(), vk_tmp_shutdown();
+    if (g_vk.device) vk_astc_release(), vk_crumbs_release(), vk_tmp_shutdown(), vk_st_shutdown();
     if (g_vk.timeline) vkDestroySemaphore(g_vk.device, g_vk.timeline, NULL);
     vk_headroom_stop();
     vk_sparse_shutdown();   // before the texture pool: tile blocks may be in its free space (vk_sparse.c)

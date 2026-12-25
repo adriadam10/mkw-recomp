@@ -5,6 +5,7 @@ real source with a replay state of the fields it names:
   with what the other had set); a queue first seen goes on from the current state; what belongs to the command buffer
   being recorded (buffer, fence, counters, views, clears ahead) is kept, the pass is closed and everything is marked
   dirty. Past 4 queues a new one is not saved. #449: the swap is one function the serial replay and the chunks share.
+- VK_ST_QUEUE (stereoscopic 3D): the state kept for the right eye comes back, the command buffer's own part kept.
 - queue_switch: ends the pass and puts a barrier before the swap; only a return to a known queue starts a new command
   buffer state (draw cache dropped).
 
@@ -38,9 +39,17 @@ typedef struct {
     const void *fb_fs;
     uint64_t tex_serial, fs_tex_serial, pass_serial;
     unsigned dirty, rt_resolved;
+    int eye, eye_ahead, st_node, st_open;    // stereoscopic 3D
 } VkExec;
 
 #include "queues.inc"
+
+#define VK_ST_QUEUE UINT64_MAX
+static VkExec kept;          // vk_stereo.c's: where the cameras' part of the frame began
+static VkExecQueues kept_q;
+static void vk_st_right_eye(VkExec *w, VkExecQueues *t) { *w = kept, *t = kept_q, w->eye = 2, w->eye_ahead = 1; }
+int vk_st_eye;
+static void vk_tmp_right_eye(void) { printf("upscaler: right eye\n"); }
 
 static void vk_exec_pass_end(VkExec *ex) { ex->in_pass = 0; printf("pass end\n"); }
 static void vk_exec_barrier(VkExec *ex) { (void)ex; printf("barrier\n"); }
@@ -75,6 +84,17 @@ int main(int argc, char **argv) {
         printf("%d\n", vk_exec_queue_swap(&t, &ex, 0xA));   // A again: nothing
         printf("%d\n", vk_exec_queue_swap(&t, &ex, 0xB));
         show(&ex);
+    }
+    if (!strcmp(s, "eye")) {
+        vk_exec_queue_swap(&QS, &ex, 0xA);
+        ex.prog = 2, ex.blend = 2;
+        kept = ex, kept_q = QS;                             // the left eye begins
+        vk_exec_queue_swap(&QS, &ex, 0xB);
+        ex.prog = 3, ex.eye = 1;
+        ex.cb = 7, ex.fence = 8, ex.recorded = 9, ex.views = 5, ex.clr[0] = 6, ex.fbl_img[0] = 4, ex.dirty = 0;
+        vk_exec_queue_swap(&QS, &ex, VK_ST_QUEUE);
+        show(&ex);
+        printf("eye %d ahead %d queue %llx of %d\n", ex.eye, ex.eye_ahead, (unsigned long long)QS.cur, QS.n);
     }
     if (!strcmp(s, "full")) {   // queues 1..6: the table keeps 4
         for (int q = 1; q <= 6; q++) vk_exec_queue_swap(&t, &ex, (uint64_t)q), ex.prog = q * 10;   // its state
@@ -127,6 +147,14 @@ def test_each_queue_goes_on_with_its_own_state(exe: Path) -> None:
     assert lines[4] == "0"
     assert lines[5] == "2"
     assert lines[6].startswith("prog 3 blend 2 cb 7 fence 8 recorded 9 ")
+
+
+def test_the_right_eye_starts_where_the_left_one_did(exe: Path) -> None:
+    lines = out(exe, "eye")
+    assert lines[-3] == "upscaler: right eye"
+    assert lines[-2].startswith("prog 2 blend 2 cb 7 fence 8 recorded 9 in_pass 0 views 5 clr 6 fbl 4 ")
+    assert lines[-2].endswith("dirty 0xff")
+    assert lines[-1] == "eye 2 ahead 1 queue a of 0"  # A was not left before the left eye began: nothing saved yet
 
 
 def test_past_four_queues_a_new_one_is_not_saved(exe: Path) -> None:

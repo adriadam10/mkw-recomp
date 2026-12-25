@@ -342,6 +342,28 @@ uint32_t vk_texture_precheck_batch(const uint32_t *tids, int n) {
     return checked;
 }
 
+int vk_texture_storage(const tex_t *t, const view_t *v, VkTexStorage *o) {
+    const nvn_texdesc *d = &t->d;
+    o->addr = (uint64_t)(uintptr_t)t->mem, o->size = t->L.size;
+    o->key = (uint64_t)d->width | (uint64_t)d->height << 16 | (uint64_t)d->depth << 32 | (uint64_t)d->format << 48;
+    o->sub = v ? (v->set_levels ? v->base_level : 0u) | (v->set_layers ? (uint32_t)v->min_layer : 0u) << 8 : 0;
+    return o->addr && o->size;
+}
+
+int vk_texture_slot_storage(int id, VkTexStorage *o) {
+    int ok = 0;
+    lock_slots_shared();
+    if (id >= 0 && id < ntslots) {
+        PlatMutex *st = slot_stripe(id);
+        plat_mutex_lock_shared(st);
+        const TexSlot *s = &tslots[id];
+        ok = s->used && vk_texture_storage(&s->t, s->has_view ? &s->v : NULL, o);
+        plat_mutex_unlock_shared(st);
+    }
+    unlock_slots_shared();
+    return ok;
+}
+
 // The NVN format and address the game registered in slot id (the dump compares them with the image the slot resolves
 // to: a slot may resolve to an image another texture at that address made, in its own format). 0 if not registered.
 uint32_t vk_texture_slot_format(int id, uint64_t *addr) {

@@ -30,3 +30,4 @@ Tests of [`runtime/core/boot/`](../../../../runtime/core/boot/), mirrored from t
 | `test_patches_vertplus_gate.py` | Old generated game tables must not silently enable a tall crop with a newer runtime. |
 | `test_path_score.py` | The score of a stretch of the course against its paths, on the host (runtime/core/boot/path_score.c, patch set paths), cut from the real source and run over a made-up course. |
 | `test_scene_order.py` | The haze map's draw waits for the main view's scene block (runtime/core/boot/scene_order.c, whole, with a game made of a few words of memory and a clock that each wait moves on): |
+| `test_stereo_cull.py` | In 3D the game's view volume reaches as far as either eye sees (runtime/core/boot/stereo_cull.c, whole, with a view made as the game makes it): |

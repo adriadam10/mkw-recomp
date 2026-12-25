@@ -23,6 +23,8 @@
 #include "flight.h"
 #include "fs.h"
 #include "gfx.h"
+#include "gfx_eyes.h"
+#include "gfx_leia.h"
 #include "gfx_wsys.h"
 #include "hacks.h"
 #include "host.h"
@@ -30,6 +32,7 @@
 #include "plugin.h"
 #include "ui/menu/menu.h"
 #include "vk.h"
+#include "vk_stereo.h"
 #include "platform/platform.h"
 
 #define FRAMES (2 * VK_FG_MAX)   // slots made: frame generation blits VK_FG_MAX at once, and reusing a slot waits for
@@ -114,6 +117,7 @@ static _Noreturn void window_end(int then) {
     fs_save_flush();
     vk_pipeline_prewarm_abandon();   // clean close mid-prewarm: not a driver crash (#1166)
     vk_pipeline_save();
+    gfx_leia_quit();   // a 3D display back to 2D; after the saves: it waits for the display maker's software
     prof_write();   // plat_exit runs no atexit handlers
     rt_log_sync();  // the process ends with the GPU still busy: a reset there must not take the log with it (#1205)
     if (then == END_TO_START) rt_back_to_start();
@@ -710,7 +714,8 @@ static void sync_barrier(VkCommandBuffer cb, VkImage img, VkImageLayout from, Vk
     VkImageMemoryBarrier2 b = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2, .srcStageMask = s0, .srcAccessMask = a0,
                                .dstStageMask = s1, .dstAccessMask = a1, .oldLayout = from, .newLayout = to,
                                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-                               .image = img, .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+                               .image = img,   // (every layer: the eyes' pictures have one each)
+                               .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, VK_REMAINING_ARRAY_LAYERS}};
     VkDependencyInfo d = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b};
     vkCmdPipelineBarrier2(cb, &d);
 }
@@ -796,14 +801,14 @@ static int ensure_thumbs(void) {
 }
 
 // dst (TRANSFER_SRC, the swapchain image just written) -> thumbnail image -> ring slot of g_th_frame.
-static void record_thumb(VkCommandBuffer cb, VkImage dst, unsigned fence_slot) {
+static void record_thumb(VkCommandBuffer cb, VkImage dst, const int at[4], unsigned fence_slot) {
     uint64_t f = g_th_frame;
     unsigned ring = (unsigned)(f % (uint64_t)g_th_n);
     g_th_tag[ring] = 0;   // under g_pl: vk_thumbs_read no longer hands this slot out
     sync_barrier(cb, g_th_img, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT,
                  0, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     VkImageBlit region = {
-        .srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .srcOffsets = {{0, 0, 0}, {(int)g_sc_ext.width, (int)g_sc_ext.height, 1}},
+        .srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .srcOffsets = {{at[0], at[1], 0}, {at[0] + at[2], at[1] + at[3], 1}},
         .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstOffsets = {{0, 0, 0}, {FLIGHT_THUMB_W, FLIGHT_THUMB_H, 1}}};
     vkCmdBlitImage(cb, dst, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_th_img, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region,
                    VK_FILTER_LINEAR);
@@ -969,6 +974,29 @@ static MenuPrewarmPhase menu_prewarm_phase(int phase) {
 // so MenuTarget.picture matches the game's canvas without reading a live game texture.
 static int g_last_cw, g_last_ch, g_last_fit_w;
 
+// Stereoscopic 3D: how the last present laid the eyes out, for the mouse (gfx_window_to_eye). mode | width << 8 | height << 32
+static uint64_t g_eyes_at;
+
+void gfx_window_to_eye(float *x, float *y) {
+    uint64_t v = __atomic_load_n(&g_eyes_at, __ATOMIC_RELAXED);
+    int mode = (int)(v & 0xff), w = (int)(v >> 8 & 0xffffff), h = (int)(v >> 32);
+    if (!mode || w <= 0 || h <= 0) return;
+    GfxEyes e;
+    gfx_eyes_layout(mode, w, h, 0, &e);
+    float nx = *x / (float)w, ny = *y / (float)h;
+    gfx_eyes_point(mode, &nx, &ny);
+    *x = nx * (float)e.vw, *y = ny * (float)e.vh;
+}
+
+void gfx_window_point(float *x, float *y) {
+    gfx_eyes_point((int)(__atomic_load_n(&g_eyes_at, __ATOMIC_RELAXED) & 0xff), x, y);
+}
+
+int gfx_window_split(void) {
+    int mode = (int)(__atomic_load_n(&g_eyes_at, __ATOMIC_RELAXED) & 0xff);
+    return mode != EYES_ONE && mode != EYES_WEAVE;
+}
+
 static int g_movie;   // the next pictures hold a full-screen movie (the present thread only)
 void vk_present_movie(int on) { g_movie = on; }
 
@@ -982,11 +1010,12 @@ static int movie_cut(int *cx, int *cw, int ch) {
     return 1;
 }
 
+// layers: 2 when src holds the two eyes' pictures, one a layer (vk_stereo_pic.c); a 3D display shows any other in both.
 // defer: 0 present now, 1 leave the present waiting for vk_present_flip, 2 the same without queueing the presents
 // already waiting first (vk_present_blit_ahead). prewarm: non-NULL draws the boot prewarm progress card instead of the
 // in-game menu overlay (#1166). menu_only: 1 draws the native overlay without a new game image (MKW_MENU_FPS).
-static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4], int defer,
-                         const PrewarmView *prewarm, int menu_only) {
+static int present_image(VkImage src, int layers, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4],
+                         int defer, const PrewarmView *prewarm, int menu_only) {
     int ok = 0;
     int general = layout == VK_IMAGE_LAYOUT_GENERAL;
     gfx_window_start();
@@ -1065,20 +1094,39 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
         cw = g_last_cw, ch = g_last_ch, fit_w = g_last_fit_w;
     }
     window_settings_live();
-    int to[4];   // where the picture goes in the swapchain image: {x, y, w, h}
-    gfx_fit_rect(fit_w, ch, (int)g_sc_vis.width, (int)g_sc_vis.height, to);
+    int mode = vk_st_mode();
+    // A lenticular display: both pictures go into an image of the weaver's instead of the window's, and what it makes of
+    // them into the window. Until it is ready, or away from that display, the left eye's picture alone.
+    GfxLeiaViews weave = {0};
+    if (mode != EYES_WEAVE) gfx_leia_idle();
+    else if (!gfx_leia_ready(g_sc_fmt, g_sc_vis.width, g_sc_vis.height, &weave)) mode = EYES_ONE;
+    GfxEyes eyes;
+    gfx_eyes_layout(mode, (int)g_sc_vis.width, (int)g_sc_vis.height, cfg_bool("MKW_STEREO_SWAP"), &eyes);
+    __atomic_store_n(&g_eyes_at, eyes.n < 2 ? 0 : (uint64_t)mode | (uint64_t)g_sc_vis.width << 8 | (uint64_t)g_sc_vis.height << 32,
+                     __ATOMIC_RELAXED);
+    int to[4];   // where the picture goes in the window (in 3D the window an eye sees): {x, y, w, h}
+    gfx_fit_rect(fit_w, ch, eyes.vw, eyes.vh, to);
     int canvas[4];
     gfx_canvas_rect(fit_w, ch, to, canvas);
-    picture_rect_publish(canvas, (int)g_sc_vis.width, (int)g_sc_vis.height);
+    picture_rect_publish(canvas, eyes.vw, eyes.vh);
+    int at[2][4];   // and in the swapchain image, for each eye
+    for (int e = 0; e < 2; e++) gfx_eyes_rect(&eyes, e, to, at[e]);
+    VkImage dst = weave.image ? weave.image : g_sc_img[idx];   // what is drawn into, and its size
+    VkImageView dst_view = weave.image ? weave.view : g_sc_view[idx];
+    VkExtent2D dst_ext = weave.image ? (VkExtent2D){(uint32_t)eyes.tw, (uint32_t)eyes.th} : g_sc_ext;
+    // what a screenshot shows: the window, and of two pictures to be woven the left eye's
+    int shot[4] = {0, 0, (int)g_sc_ext.width, (int)g_sc_ext.height};
+    if (weave.image) memcpy(shot, eyes.area[0], sizeof shot);
     // The menu overlay: laid out before recording (its first frame starts the ImGui back end and uploads the font)
     const char *menu_shot = NULL;
     MenuTarget mt = {c->instance, c->phys, c->device, c->gfx_family, c->gfx_queue,
-                     g_sc_hdr ? VK_FORMAT_R8G8B8A8_UNORM : g_sc_fmt, g_sc_ext.width,
-                     g_sc_ext.height, cw, ch, g_scaler, {to[0], to[1], to[2], to[3]}, g_sc_hdr, c->vma, menu_only};
+                     g_sc_hdr ? VK_FORMAT_R8G8B8A8_UNORM : g_sc_fmt,
+                     eyes.n > 1 ? (uint32_t)eyes.vw : g_sc_ext.width,
+                     eyes.n > 1 ? (uint32_t)eyes.vh : g_sc_ext.height, cw, ch, g_scaler, {to[0], to[1], to[2], to[3]}, g_sc_hdr, c->vma, menu_only};
     int overlay = 0;
     if (prewarm)
-        overlay = g_sc_view[idx] && menu_prewarm_frame(&mt, prewarm->phase, prewarm->done, prewarm->total);
-    else if ((src || menu_only) && g_sc_view[idx])
+        overlay = dst_view && menu_prewarm_frame(&mt, prewarm->phase, prewarm->done, prewarm->total);
+    else if ((src || menu_only) && dst_view)
         overlay = menu_overlay_frame(__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED), &mt, &menu_shot);
     if (src && !menu_shot && __atomic_exchange_n(&g_screen_on, 0, __ATOMIC_ACQ_REL)) menu_shot = g_screen_path;
     int plugin_shot = plugins_frame_wanted();   // MkwPluginApi.frame_capture: this frame, as the player sees it
@@ -1093,14 +1141,14 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
     // The plugins' overlay textures (plugin/plugin_overlay.cpp): pixels staged since the last present go into their
     // images here, before the overlay's pass samples them; with none pending, two loads
     plugins_overlay_record(cb, g_frame, (uint32_t)g_frames);
-    VkImage dst = g_sc_img[idx];
     // #43 and #50 (RADV) hung on this thread's submission with every earlier mark finished: this one says whether the
     // GPU reached it and got through the swapchain image's transition and clear
-    uint32_t prep = vk_crumb_op(cb, "present: swapchain image transition", g_sc_ext.width, g_sc_ext.height);
+    uint32_t prep = vk_crumb_op(cb, "present: swapchain image transition", dst_ext.width, dst_ext.height);
     sync_barrier(cb, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
                  VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     const int rect[4] = {cx, cy, cw, ch};
-    if (!src || to[2] != (int)g_sc_ext.width || to[3] != (int)g_sc_ext.height) {   // black bars, or all black
+    if (!src || to[2] != eyes.vw || to[3] != eyes.vh || g_sc_vis.width != g_sc_ext.width || g_sc_vis.height != g_sc_ext.height ||
+        (eyes.n > 1 && (g_sc_vis.width | g_sc_vis.height) & 1)) {   // black bars, or all black
         VkClearColorValue black = {.float32 = {0, 0, 0, 1}};
         VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         vkCmdClearColorImage(cb, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &all);
@@ -1111,23 +1159,32 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
     vk_crumb_end(cb, VK_CRUMB_OP, prep);
     // FSR (MKW_UPSCALER) when the picture's rectangle is larger than the crop; else the bilinear blit
     uint32_t crumb = src ? vk_crumb_op(cb, "present scaling", (uint32_t)to[2], (uint32_t)to[3]) : 0;
-    int fsr = src && general && vk_fsr_record(cb, slot, src, fmt, w, h, rect, dst, to[0], to[1], (uint32_t)to[2], (uint32_t)to[3]);
-    g_scaler = fsr ? 2 : cw != to[2] || ch != to[3];
+    int fsr = 0;
+    for (int e = 0; src && general && e < eyes.n; e++) {
+        const int *a = at[e];
+        if (!vk_fsr_record(cb, slot, src, layers > 1 ? (uint32_t)e : 0, fmt, w, h, rect, dst, a[0], a[1], (uint32_t)a[2],
+                           (uint32_t)a[3])) break;
+        fsr = 1;
+    }
+    g_scaler = fsr ? 2 : cw != at[0][2] || ch != at[0][3];
     if (src && !fsr) {
         if (general)   // a GENERAL source (vk_texture.c images): earlier submissions' writes become visible to the blit here
             sync_barrier(cb, src, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                          VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-        VkImageBlit region = {
-            .srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .srcOffsets = {{cx, cy, 0}, {cx + cw, cy + ch, 1}},
-            .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstOffsets = {{to[0], to[1], 0}, {to[0] + to[2], to[1] + to[3], 1}}};
+        VkImageBlit region[2];
+        for (int e = 0; e < eyes.n; e++)
+            region[e] = (VkImageBlit){
+                .srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, layers > 1 ? (uint32_t)e : 0, 1},
+                .srcOffsets = {{cx, cy, 0}, {cx + cw, cy + ch, 1}}, .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                .dstOffsets = {{at[e][0], at[e][1], 0}, {at[e][0] + at[e][2], at[e][1] + at[e][3], 1}}};
         vkCmdBlitImage(cb, src, general ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst,
-                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region, VK_FILTER_LINEAR);
+                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (uint32_t)eyes.n, region, VK_FILTER_LINEAR);
         if (general)   // later submissions that write the source wait for the blit's read
             sync_barrier(cb, src, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
                          VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0);
     }
     vk_crumb_end(cb, VK_CRUMB_OP, crumb);
-    uint32_t tail = vk_crumb_op(cb, "present: overlay and hand-off to the display", g_sc_ext.width, g_sc_ext.height);
+    uint32_t tail = vk_crumb_op(cb, "present: overlay and hand-off to the display", dst_ext.width, dst_ext.height);
     // last: the image's layout, and the stage and access of its last write, as each step leaves it
     VkImageLayout last = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     VkPipelineStageFlags2 last_stage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
@@ -1146,7 +1203,7 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
                      VK_ACCESS_2_TRANSFER_WRITE_BIT);
         VkImageBlit pic_region = {
             .srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-            .srcOffsets = {{to[0], to[1], 0}, {to[0] + to[2], to[1] + to[3], 1}},
+            .srcOffsets = {{at[0][0], at[0][1], 0}, {at[0][0] + at[0][2], at[0][1] + at[0][3], 1}},   // (3D: the left eye's)
             .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .dstOffsets = {{0, 0, 0}, {(int)pic_w, (int)pic_h, 1}}};
         vkCmdBlitImage(cb, dst, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, pic, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
                        &pic_region, VK_FILTER_LINEAR);
@@ -1166,14 +1223,15 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
                      VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
                      VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
         VkRenderingAttachmentInfo ca = {.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO,
-                                        .imageView = menu_view ? menu_view : g_sc_view[idx],
+                                        .imageView = menu_view ? menu_view : dst_view,
                                         .imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
                                         .loadOp = menu_view ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD,
                                         .storeOp = VK_ATTACHMENT_STORE_OP_STORE};
-        VkRenderingInfo ri = {.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{0, 0}, g_sc_ext}, .layerCount = 1,
+        VkRenderingInfo ri = {.sType = VK_STRUCTURE_TYPE_RENDERING_INFO, .renderArea = {{0, 0}, dst_ext}, .layerCount = 1,
                               .colorAttachmentCount = 1, .pColorAttachments = &ca};
         vkCmdBeginRendering(cb, &ri);
-        menu_overlay_draw(cb);
+        if (eyes.n < 2) menu_overlay_draw(cb);
+        else for (int e = 0; e < 2; e++) menu_overlay_draw_in(cb, eyes.area[e], (int)dst_ext.width, (int)dst_ext.height);
         vkCmdEndRendering(cb);
         if (menu_view) vk_hdr_ui_compose(cb, g_sc_view[idx], g_sc_fmt, g_sc_ext.width, g_sc_ext.height);
         last = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -1183,8 +1241,8 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
     if (cap) {
         sync_barrier(cb, dst, last, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, last_stage, last_write,
                      VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-        VkBufferImageCopy bc = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-                                .imageExtent = {g_sc_ext.width, g_sc_ext.height, 1}};
+        VkBufferImageCopy bc = {.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, .imageOffset = {shot[0], shot[1], 0},
+                                .imageExtent = {(uint32_t)shot[2], (uint32_t)shot[3], 1}};
         vkCmdCopyImageToBuffer(cb, dst, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_cap_buf, 1, &bc);
         last = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         last_stage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
@@ -1197,10 +1255,11 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
         last = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         last_stage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
         last_write = 0;
-        record_thumb(cb, dst, slot);
+        record_thumb(cb, dst, shot, slot);
     }
     vk_crumb_end(cb, VK_CRUMB_OP, tail);
-    sync_barrier(cb, dst, last, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, last_stage, last_write, VK_PIPELINE_STAGE_2_NONE, 0);
+    if (weave.image) gfx_leia_views_done(cb, last, last_stage, last_write);
+    else sync_barrier(cb, dst, last, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, last_stage, last_write, VK_PIPELINE_STAGE_2_NONE, 0);
     vkEndCommandBuffer(cb);
 
     VkSemaphoreSubmitInfo wait = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = g_acquire[slot],
@@ -1212,9 +1271,13 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
                         .commandBufferInfoCount = 1, .pCommandBufferInfos = &cbi, .signalSemaphoreInfoCount = 1,
                         .pSignalSemaphoreInfos = &sig};
     VkQueue bq = g_blit_q ? g_blit_q : c->gfx_queue;
-    vk_queue_lock();
-    r = vkQueueSubmit2(bq, 1, &si, g_fence[slot]);
-    vk_queue_unlock();
+    if (weave.image) {
+        r = gfx_leia_submit(&(GfxLeiaSubmit){bq, slot, cb, g_sc_img[idx], g_acquire[slot], g_render_done[idx], g_fence[slot]});
+    } else {
+        vk_queue_lock();
+        r = vkQueueSubmit2(bq, 1, &si, g_fence[slot]);
+        vk_queue_unlock();
+    }
     if (r == VK_SUCCESS) {
         ok = 1;
         g_flip_on[g_flip_n] = bq;
@@ -1237,8 +1300,8 @@ static int present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w,
     if (cap) {
         vkWaitForFences(c->device, 1, &g_fence[slot], VK_TRUE, 5000000000ull);
         vmaInvalidateAllocation(c->vma, g_cap_alloc, 0, VK_WHOLE_SIZE);
-        g_cap_w = (int)g_sc_ext.width;
-        g_cap_h = (int)g_sc_ext.height;
+        g_cap_w = shot[2];
+        g_cap_h = shot[3];
         g_cap_valid = 1;
         if (menu_shot) save_capture(menu_shot);
         if (plugin_shot) {
@@ -1259,7 +1322,7 @@ void gfx_window_prewarm(int phase, uint32_t done, uint32_t total) {
     if (gpu && !strcmp(gpu, "null")) return;
     menu_prewarm_set_active(1);
     PrewarmView pv = {menu_prewarm_phase(phase), done, total};
-    present_image(VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_UNDEFINED, 0, 0, NULL, 0, &pv, 0);
+    present_image(VK_NULL_HANDLE, 1, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_UNDEFINED, 0, 0, NULL, 0, &pv, 0);
 }
 
 // The window at boot, black until the game's first image: a first frame that waits for its pipelines left players with
@@ -1268,23 +1331,27 @@ void gfx_window_early(void) {
     menu_prewarm_set_active(0);
     const char *gpu = cfg_get("MKW_GPU");
     if (gpu && !strcmp(gpu, "null")) return;
-    present_image(VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_UNDEFINED, 0, 0, NULL, 0, NULL, 0);
+    present_image(VK_NULL_HANDLE, 1, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_UNDEFINED, 0, 0, NULL, 0, NULL, 0);
 }
 
 void vk_present_image(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]) {
-    present_image(src, layout, fmt, w, h, crop, 0, NULL, 0);
+    present_image(src, 1, layout, fmt, w, h, crop, 0, NULL, 0);
 }
 
 void vk_present_blit(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]) {
-    present_image(src, layout, fmt, w, h, crop, 1, NULL, 0);
+    present_image(src, 1, layout, fmt, w, h, crop, 1, NULL, 0);
+}
+
+void vk_present_blit_eyes(VkImage src, VkFormat fmt, int w, int h) {
+    present_image(src, 2, VK_IMAGE_LAYOUT_GENERAL, fmt, w, h, NULL, 1, NULL, 0);
 }
 
 void vk_present_blit_ahead(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]) {
-    present_image(src, layout, fmt, w, h, crop, 2, NULL, 0);
+    present_image(src, 1, layout, fmt, w, h, crop, 2, NULL, 0);
 }
 
 int vk_present_menu_redraw(void) {
-    return present_image(VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_UNDEFINED, 0, 0, NULL, 0, NULL, 1);
+    return present_image(VK_NULL_HANDLE, 1, VK_IMAGE_LAYOUT_UNDEFINED, VK_FORMAT_UNDEFINED, 0, 0, NULL, 0, NULL, 1);
 }
 
 int vk_present_ahead_max(void) { return __atomic_load_n(&g_ahead, __ATOMIC_RELAXED); }
@@ -1328,6 +1395,7 @@ void gfx_window_release_vk(void) {
         vk_fsr_release();
         vk_hdr_ui_release();
         vk_fg_release();
+        gfx_leia_release();
         free_capture();
         free_thumbs();
         for (int i = 0; i < FRAMES; i++) {

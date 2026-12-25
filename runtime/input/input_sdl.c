@@ -19,6 +19,7 @@
 #include "input_touch.h"
 #include "input_wsys.h"
 #include "platform/platform.h"
+#include "ui/menu/menu.h"
 
 static SDL_Window *win;
 static volatile uint8_t key_held[KEY_COUNT];
@@ -133,6 +134,9 @@ static void cursor_apply(void) {
     if (!win) return;
     int want = focused && !(cur_rel & CUR_REL) && !cur_suspend && input_cursor_allowed() &&
                !(SDL_GetWindowFlags(win) & SDL_WINDOW_MINIMIZED);
+    static int hidden;   // side-by-side 3D: the menu draws a pointer for each eye (menu.cpp)
+    int hide = gfx_window_split() && menu_is_open();
+    if (hide != hidden) hidden = hide, hide ? SDL_HideCursor() : SDL_ShowCursor();
     if (want == captured) return;
     if (!SDL_SetWindowRelativeMouseMode(win, want)) {
         rt_log("input: relative mouse mode %s failed (%s)", want ? "on" : "off", SDL_GetError());
@@ -243,6 +247,7 @@ static int mouse_finger;
 static void touch_at(uint64_t id, float nx, float ny, int first) {
     float pic[4], px, py;
     gfx_picture_rect(pic);
+    gfx_window_point(&nx, &ny);   // 3D: a touch on either half
     if (input_touch_panel(nx, ny, pic, &px, &py)) input_touch_event(id, 1, px, py);
     else if (first) input_touch_event(id, 0, 0, 0);
 }

@@ -87,6 +87,7 @@ static void fs_save_flush(void) { step("fs_save_flush"); }
 static void vk_pipeline_prewarm_abandon(void) { step("vk_pipeline_prewarm_abandon"); }
 static void vk_pipeline_save(void) { step("vk_pipeline_save"); }
 static void prof_write(void) { step("prof_write"); }
+static void gfx_leia_quit(void) { step("gfx_leia_quit"); }
 static void rt_log_sync(void) { step("rt_log_sync"); }
 static void rt_back_to_start(void) { step("rt_back_to_start"); exit(0); }
 static void rt_restart_game(void) { step("rt_restart_game"); exit(0); }
@@ -243,6 +244,7 @@ def test_log_on_disk_before_the_end(exe: Path, how: str, last: str) -> None:
         "fs_save_flush",
         "vk_pipeline_prewarm_abandon",
         "vk_pipeline_save",
+        "gfx_leia_quit",
         "prof_write",
         "rt_log_sync",
         last,

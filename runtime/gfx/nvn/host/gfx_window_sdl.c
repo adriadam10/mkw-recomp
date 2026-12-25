@@ -21,11 +21,13 @@
 
 #include "cfg.h"
 #include "gfx.h"
+#include "gfx_eyes.h"
 #include "gfx_wsys.h"
 #include "input.h"
 #include "input_sdl.h"
 #include "ui/menu/menu.h"
 #include "vk.h"
+#include "vk_stereo.h"
 #include "platform/platform.h"
 
 static SDL_Window *g_win;
@@ -295,7 +297,16 @@ int gfx_window_fullscreen_modes(char (*vals)[24], int max) {
 
 // The lines of the picture the window will show, for the game's output size before the window exists
 // (patches.c): the monitor's in fullscreen (its desktop mode, in pixels), else MKW_WINDOW_SIZE's. 0 when unknown.
+// With 3D that gives each eye half of the window in its own shape (MKW_STEREO sbs-full, ou-full), that half.
+static int window_shape(int *w, int *h);
 int gfx_window_shape(int *w, int *h) {
+    if (!window_shape(w, h)) return 0;
+    GfxEyes e;
+    gfx_eyes_layout(vk_st_mode(), *w, *h, 0, &e);
+    *w = e.vw, *h = e.vh;
+    return 1;
+}
+static int window_shape(int *w, int *h) {
     if (!gfx_cfg_fullscreen()) {
         gfx_cfg_window_size(w, h);
         return *h > 0;
@@ -554,6 +565,16 @@ VkSurfaceKHR wsys_surface(VkInstance inst) {
 void wsys_client_size(int *w, int *h) {
     *w = *h = 0;
     if (g_win) SDL_GetWindowSizeInPixels(g_win, w, h);
+}
+
+uintptr_t wsys_native(void) {
+    SDL_PropertiesID p = g_win ? SDL_GetWindowProperties(g_win) : 0;
+    if (!p) return 0;
+#ifdef _WIN32
+    return (uintptr_t)SDL_GetPointerProperty(p, SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
+#else
+    return (uintptr_t)SDL_GetNumberProperty(p, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+#endif
 }
 
 int wsys_hdr(float *sdr_white, float *headroom) { return wsys_hdr_of(g_win, sdr_white, headroom); }
