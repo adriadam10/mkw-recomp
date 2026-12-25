@@ -293,6 +293,19 @@ wiki = "amd-on-windows-crash-in-amdvlk64dll-at-the-title-with-a-2025-driver-rx-7
 all = ["(LLPC)\" (id 1, version 2.0.373", "FATAL:", "amdvlk64.dll+"]
 what = "AMD's 2025 Windows driver with the LLPC compiler (internal version 2.0.373) crashes in amdvlk64.dll while it builds a pipeline at the title; 26.x drivers start"
 
+# The same crash in RecompLauncher's report, which carries only the log's end and so no driver version (#1379, #1153)
+[[signature]]
+issue = 1157
+wiki = "amd-on-windows-crash-in-amdvlk64dll-at-the-title-with-a-2025-driver-rx-7000--rx-9000"
+all = ["amdvlk64.dll+0x2fa622", "amdvlk64.dll+0x1e3963", "FATAL:"]
+what = "AMD's 2025 Windows driver with the LLPC compiler (internal version 2.0.373) crashes in amdvlk64.dll while it links a pipeline at the title; 26.x drivers start"
+
+[[signature]]
+issue = 1254
+wiki = "intel-iris-xe-gpu-lost-at-the-start-with-a-2023-driver"
+all = ["Iris(R) Xe", "version 101.45", "upload submit failed (-4)"]
+what = "Iris Xe with a 2023 Intel driver (101.45xx) loses the GPU before the game can be played; 101.70xx and later play"
+
 [[signature]]
 issue = 1221
 all = ["RomFS overlay", "which the RomFS lacks"]

@@ -139,6 +139,25 @@ def test_a_missing_libvpx_is_a_duplicate_of_its_issue_until_the_release_that_fix
     assert classify.known_error(839, report.replace("libvpx.so.6", "libSDL3.so.0"), "v0.1.17", SIGS) is None
 
 
+def test_driver_crashes_told_by_their_own_lines():
+    # RecompLauncher's report has only the end of the log: no driver version, but the driver's own frames (#1379)
+    tail = (
+        "FATAL: access violation (0xc0000005) at host 00007FFCE68AFB90 (amdvlk64.dll+0xe8fb90), reading address 0x1e2c\n"
+        "  host stack: amdvlk64.dll+0xe8fb90 <- amdvlk64.dll+0xeb073c <- amdvlk64.dll+0xe3afc0 <- amdvlk64.dll+0x2fa622"
+        " <- amdvlk64.dll+0x1e3963 <- amdvlk64.dll+0x26478c\n"
+    )
+    assert classify.known_error(1379, tail, "v0.1.27", SIGS).issue == 1157
+    other = tail.replace("0x2fa622", "0x4883f2")  # #1253's crash in the same file is another one
+    assert classify.known_error(1253, other, "v0.1.27", SIGS) is None
+    # Iris Xe on a 2023 driver (#926, #1254) and not on one that plays and is lost later (#1337)
+    iris = (
+        '[host] vk caps: Intel(R) Iris(R) Xe Graphics, vendor 0x8086 device 0x46a6, driver Intel Corporation "Intel '
+        'driver" (id 5, version 101.4502, raw 0x195196), api 1.3.250\nFATAL: vk: upload submit failed (-4)\n'
+    )
+    assert classify.known_error(926, iris, "v0.1.25", SIGS).issue == 1254
+    assert classify.known_error(1337, iris.replace("101.4502", "101.7088"), "v0.1.26", SIGS) is None
+
+
 def test_every_signature_links_its_wiki_section():
     # the bot's duplicate reply sends the player to what they can do (wiki Troubleshooting, one section per row)
     for s in SIGS:
