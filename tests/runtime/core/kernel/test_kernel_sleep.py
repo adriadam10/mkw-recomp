@@ -1,7 +1,8 @@
 """The guest's short sleeps (runtime/core/kernel/kernel.c sleep_ns), cut from the real source over a made-up clock:
 
 - up to twice the OS timer's lateness a sleep watches the clock and never ends early; a longer one waits on the timer.
-- at each look it offers its processor to a ready thread; with MKW_SLEEP_YIELD=0 it keeps it.
+- at each look it offers its processor to a ready thread on Windows with 4 processors or fewer; elsewhere, or with
+  MKW_SLEEP_YIELD=0, it keeps it.
 
 Usage: uv run pytest tests/runtime/core/kernel/test_kernel_sleep.py
 """
@@ -28,6 +29,8 @@ typedef struct RtThread RtThread;
 static uint64_t now = 1000, waited;
 static int pauses, yields;
 static const char *set;
+static uint32_t cpus;
+static uint32_t plat_cpu_count(void) { return cpus; }
 static uint64_t kern_now_ns(void) { return now; }
 static void plat_pause(void) { pauses++, now += 1000; }
 static void plat_yield(void) { yields++, now += 1000; }
@@ -39,7 +42,8 @@ static int rt_knob(const char *name, const char *def) {
 #include "sleep.inc"
 
 int main(int argc, char **argv) {
-    set = argc > 1 ? argv[1] : NULL;
+    cpus = (uint32_t)atoi(argv[1]);
+    set = argc > 2 ? argv[2] : NULL;
     uint64_t t0 = now;
     sleep_ns(NULL, 20000);
     printf("%d pauses, %d yields, %d ns, ", pauses, yields, (int)(now - t0));
@@ -55,14 +59,31 @@ int main(int argc, char **argv) {
 
 
 @pytest.fixture(scope="module")
-def exe(tmp_path_factory):
+def exes(tmp_path_factory):
     cut = srccut.between(SOURCE, "#define SLEEP_SPIN_NS", "// ---- handles and events for host services")
-    return srccut.build(tmp_path_factory.mktemp("sleep"), HARNESS, {"sleep.inc": cut})
+    return {
+        windows: srccut.build(
+            tmp_path_factory.mktemp("sleep"),
+            HARNESS,
+            {"sleep.inc": cut.replace("defined(_WIN32)", "1" if windows else "0")},
+        )
+        for windows in (True, False)
+    }
 
 
-@pytest.mark.parametrize(("args", "gives"), [([], True), (["1"], True), (["0"], False)])
-def test_short_sleep(exe, args, gives):
+@pytest.mark.parametrize(
+    ("windows", "args", "gives"),
+    [
+        (True, ["4"], True),
+        (True, ["5"], False),
+        (False, ["4"], False),
+        (True, ["24", "1"], True),
+        (False, ["24", "1"], True),
+        (True, ["4", "0"], False),
+    ],
+)
+def test_short_sleep(exes, windows, args, gives):
     looks = "0 pauses, 20 yields" if gives else "20 pauses, 0 yields"
-    r = srccut.run(exe, *args)
+    r = srccut.run(exes[windows], *args)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == f"{looks}, 20000 ns, 1000 looks, 0 looks and 1000001 ns on the timer"
