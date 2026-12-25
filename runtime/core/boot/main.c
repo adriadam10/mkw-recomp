@@ -45,6 +45,7 @@
 #include "gamelib.h"
 #include "hacks.h"
 #include "host.h"
+#include "input/input.h"
 #include "players.h"
 #include "platform/platform.h"
 #include "plugin/ui_ext.h"
@@ -982,6 +983,7 @@ void launcher_refresh_romfs(void) {
 }
 
 static int run_launcher(int argc, char **argv) {
+    input_steam_allow(0);   // a restart from the game keeps its environment
     cfg_init();   // mkw.ini: the settings pages read and write it
     // logs/launcher.log, with the crash handler: a start screen that stopped before its window showed left nothing on
     // disk, as the game's mkw.log only opens in the game's own process (#634, 19/11/2026: "didnt find any log"). Its
@@ -1060,6 +1062,7 @@ int main(int argc, char **argv) {
     if (pt && !strcmp(pt, "1")) prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
 #endif
     mem_init();   // first: claim the guest address space before anything else can land there; reads mkw.ini
+    input_steam_allow(1);   // before any thread: it sets a variable
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
     plat_crash_hook(crash_handler);

@@ -17,6 +17,9 @@ void input_block(int on);
 // (sdl-gamecontrollerdb.txt), and each wheel left one by position, so SDL_GetGamepads lists it. Same thread as the
 // other SDL gamepad calls.
 void input_wheel_hint(void);
+// Before the threads and SDL's gamepad init: Steam's virtual gamepads listed in a game not started by Steam too (game 1), or
+// not (0, the start screen).
+void input_steam_allow(int game);
 void input_wheel_map(void);
 // Local multiplayer, players 1-8 (player index 0-7). Player 1 is input_poll: the keyboard, the first gamepad and the
 // script. Each other player is one more gamepad, in connection order, plus the script's "p<N>" lines; MKW_VIRTUAL_PADS=N

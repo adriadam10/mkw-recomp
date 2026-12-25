@@ -6,6 +6,8 @@
 // changes it. Gamepads connected to the machine come first and only shift the players checked.
 // Steam Input (#882): a fifth virtual gamepad with a DualSense's ids and a gyro, listed in SDL_GAMECONTROLLER_IGNORE_DEVICES
 // as Steam does, is no player's, and its motion feeds player 1, whose gamepad has none.
+// A game not started by Steam (pad_seats.h): Steam's virtual gamepad is no player until a button of its own; a press that another
+// gamepad makes with it is a copy's.
 // The touchpad's menu toggle follows MKW_MENU_TOUCHPAD (discussion #1039).
 // A player whose gamepad is not the first listed, with the game reading nobody else (22/12/2026): the menu, the text
 // entry and the remapping rows read it, its shortcut opens the menu, and its buttons work again after the menu closes; and
@@ -150,6 +152,42 @@ static void second_pad_check(SDL_Joystick *j, int p) {
     }
 }
 
+static void press(SDL_Joystick *a, SDL_Joystick *b, int down) {
+    uint64_t v;
+    int32_t x[4];
+    SDL_SetJoystickVirtualButton(a, SDL_GAMEPAD_BUTTON_EAST, down != 0);
+    if (b) SDL_SetJoystickVirtualButton(b, SDL_GAMEPAD_BUTTON_EAST, down != 0);
+    for (int i = 0; i < 10; i++) plat_wait_ns(20000000), input_poll(&v, &x[0], &x[1], &x[2], &x[3]);
+}
+
+static void steam_virtual_check(int base) {
+    SDL_VirtualJoystickDesc d;
+    SDL_INIT_INTERFACE(&d);
+    d.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    d.vendor_id = 0x28de;
+    d.product_id = 0x11ff;
+    d.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    d.name = "Steam's gamepad";
+    SDL_JoystickID id = SDL_AttachVirtualJoystick(&d);
+    SDL_Joystick *j = id ? SDL_OpenJoystick(id) : NULL;
+    CHECK(j != NULL, "outside Steam: its virtual gamepad is listed (%s)", j ? "attached" : SDL_GetError());
+    if (!j) return;
+    uint32_t before = input_player_mask(), next = 1u << (base + PADS);
+    input_hotplug();
+    settle();
+    CHECK(input_player_mask() == before, "outside Steam: it is no player before a button");
+    press(j, vj[1], 1), press(j, vj[1], 0);
+    CHECK(input_player_mask() == before, "outside Steam: nor for a press another gamepad made too");
+    press(j, NULL, 1), press(j, NULL, 0);
+    CHECK(input_player_mask() == (before | next), "outside Steam: it joins at a button of its own, as player %d", base + PADS + 1);
+    SDL_CloseJoystick(j);
+    SDL_DetachVirtualJoystick(id);
+    input_hotplug();
+    settle();
+    CHECK(input_player_mask() == before, "outside Steam: and leaves when it goes");
+}
+
 int probe_pads(void) {
     plat_setenv("MKW_VIRTUAL_PADS", "4");
     plat_setenv("MKW_PAD_P2", "0");
@@ -159,6 +197,9 @@ int probe_pads(void) {
     int n = 0, k = 0, base = 0;
     SDL_JoystickID *ids = SDL_GetGamepads(&n);
     for (int i = 0; i < n; i++) {
+        Uint16 v, d;
+        SDL_GetJoystickGUIDInfo(SDL_GetGamepadGUIDForID(ids[i]), &v, &d, NULL, NULL);
+        if (v == 0x28de && d == 0x11ff && !cfg_steam_started()) continue;   // Steam's virtual gamepad waits: no player's
         if (SDL_IsJoystickVirtual(ids[i]) && k < PADS) vj[k++] = SDL_OpenJoystick(ids[i]);
         else if (!k) base++;
     }
@@ -238,6 +279,7 @@ int probe_pads(void) {
         plat_setenv("MKW_MENU_TOUCHPAD", "1");
     }
     steam_hidden_check(base);
+    if (base + PADS < INPUT_MAX_PLAYERS && !cfg_steam_started()) steam_virtual_check(base);
     if (!base && PADS < INPUT_MAX_PLAYERS) {
         // The Controls row turns MKW_PAD_P2 on and off while the game runs: the open gamepad follows at the next scan
         plat_setenv("MKW_PAD_P2", "1");
