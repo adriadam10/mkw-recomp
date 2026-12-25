@@ -132,6 +132,13 @@ output or a mean far from the input's. Run it with `MKW_TEMPORAL=fsr4` so the de
 `MKW_FSR4_PROBE_OUT=<file.ppm>` writes the picture. On the RX 7900 XTX it passed with both builds: output mean 0.4982
 against the input's 0.5000, mean error against the pattern 0.0019, no non-finite value.
 
+## FXAA
+
+`fxaa = on` (`[display]`, Graphics in the menu, live) is not an upscaler: it runs a fast approximate anti-aliasing over
+the tonemapped race before the game's SMAA blend reads it, so it adds to the game's own anti-aliasing and leaves the
+HUD alone (`runtime/gfx/vk/exec/vk_fxaa.c`). With `temporal` on it does nothing: the upscaler takes that blend over.
+Two-player split screen has no SMAA pass, so it stays as the game draws it.
+
 ## With everything off
 
 Nothing of this changes the game: the device is made with the same extensions and one queue, the game's tick is the

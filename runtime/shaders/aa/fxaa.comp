@@ -1,0 +1,81 @@
+#version 450
+// Fast approximate anti-aliasing of the tonemapped race, after the algorithm Timothy Lottes published as FXAA 3.11
+// (NVIDIA); written here, no code taken. It runs over the picture the game's SMAA blend is about to read
+// (gfx/vk/exec/vk_fxaa.c, MKW_FXAA), so it adds to the game's own anti-aliasing and the HUD, drawn later, is untouched.
+// Where the local contrast is high enough it finds whether the edge runs across or down the pixel, walks along it both
+// ways until the luma of the pair it follows changes, and samples toward the neighbour across the edge by how close the
+// pixel is to the nearer end. Single-pixel detail gets a blend by the 3x3 neighbourhood's contrast instead.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(binding = 0) uniform sampler2D src;                        // bilinear
+layout(binding = 1, rgba16f) uniform writeonly image2D dst;       // the size of src or larger: only src's part is written
+
+const float EDGE_MIN = 0.0312;   // darker contrasts than this are left as they are
+const float EDGE_REL = 0.125;    // and contrasts below this share of the local peak
+const float SUBPIX = 0.75;       // how much of the single-pixel blend is applied
+const int STEPS = 10;
+const float STEP[STEPS] = float[](1.0, 1.0, 1.0, 1.0, 1.5, 2.0, 2.0, 2.0, 4.0, 8.0);
+
+vec2 texel;
+
+float luma(vec3 c) { return sqrt(clamp(dot(c, vec3(0.299, 0.587, 0.114)), 0.0, 1.0)); }
+float lumaAt(vec2 uv) { return luma(textureLod(src, uv, 0.0).rgb); }
+
+void main() {
+    ivec2 px = ivec2(gl_GlobalInvocationID.xy);
+    ivec2 size = textureSize(src, 0);
+    if (px.x >= size.x || px.y >= size.y) return;
+    texel = 1.0 / vec2(size);
+    vec2 uv = (vec2(px) + 0.5) * texel;
+    vec4 centre = textureLod(src, uv, 0.0);
+    float m = luma(centre.rgb);
+    float n = lumaAt(uv + vec2(0.0, -texel.y)), s = lumaAt(uv + vec2(0.0, texel.y));
+    float w = lumaAt(uv + vec2(-texel.x, 0.0)), e = lumaAt(uv + vec2(texel.x, 0.0));
+    float hi = max(m, max(max(n, s), max(w, e))), lo = min(m, min(min(n, s), min(w, e)));
+    float range = hi - lo;
+    if (range < max(EDGE_MIN, hi * EDGE_REL)) {
+        imageStore(dst, px, centre);
+        return;
+    }
+    float nw = lumaAt(uv - texel), se = lumaAt(uv + texel);
+    float ne = lumaAt(uv + vec2(texel.x, -texel.y)), sw = lumaAt(uv + vec2(-texel.x, texel.y));
+
+    // single-pixel detail: how far the pixel is from the average of its neighbourhood
+    float avg = (2.0 * (n + s + w + e) + nw + ne + sw + se) / 12.0;
+    float sub = smoothstep(0.0, 1.0, clamp(abs(avg - m) / range, 0.0, 1.0));
+    sub = sub * sub * SUBPIX;
+
+    float across = abs(nw - 2.0 * w + sw) + 2.0 * abs(n - 2.0 * m + s) + abs(ne - 2.0 * e + se);
+    float down = abs(nw - 2.0 * n + ne) + 2.0 * abs(w - 2.0 * m + e) + abs(sw - 2.0 * s + se);
+    bool horizontal = across >= down;   // the edge runs left to right: its neighbour across is above or below
+    float l1 = horizontal ? n : w, l2 = horizontal ? s : e;
+    bool first = abs(l1 - m) >= abs(l2 - m);
+    float grad = 0.25 * max(abs(l1 - m), abs(l2 - m));
+    float side = horizontal ? texel.y : texel.x;
+    if (first) side = -side;
+    float edge = 0.5 * ((first ? l1 : l2) + m);   // the luma on the edge itself
+
+    vec2 on = uv + (horizontal ? vec2(0.0, 0.5 * side) : vec2(0.5 * side, 0.0));
+    vec2 along = horizontal ? vec2(texel.x, 0.0) : vec2(0.0, texel.y);
+    vec2 a = on, b = on;
+    float da = 0.0, db = 0.0;
+    bool enda = false, endb = false;
+    for (int i = 0; i < STEPS && !(enda && endb); i++) {
+        if (!enda) {
+            a -= along * STEP[i];
+            da = lumaAt(a) - edge;
+            enda = abs(da) >= grad;
+        }
+        if (!endb) {
+            b += along * STEP[i];
+            db = lumaAt(b) - edge;
+            endb = abs(db) >= grad;
+        }
+    }
+    float la = horizontal ? uv.x - a.x : uv.y - a.y;
+    float lb = horizontal ? b.x - uv.x : b.y - uv.y;
+    // only when the nearer end turns the other way from the pixel: else the pixel is on the far side of the step
+    bool turns = ((la < lb ? da : db) < 0.0) != (m - edge < 0.0);
+    float offset = max(turns ? 0.5 - min(la, lb) / (la + lb) : 0.0, sub);
+    vec2 at = uv + (horizontal ? vec2(0.0, offset * side) : vec2(offset * side, 0.0));
+    imageStore(dst, px, vec4(textureLod(src, at, 0.0).rgb, centre.a));
+}

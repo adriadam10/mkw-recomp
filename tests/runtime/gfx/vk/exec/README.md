@@ -23,6 +23,7 @@ Tests of [`runtime/gfx/vk/exec/`](../../../../../runtime/gfx/vk/exec/), mirrored
 | `test_vk_exec_rt.py` | The target history of runtime/gfx/vk/exec/vk_exec_rt.c (tfr_note, tfr_recent), cut from the source: whether a draw's target was rendered recently enough that skipping the draw while its pipeline builds costs nothing. |
 | `test_vk_exec_view.py` | Sampled and storage image views of runtime/gfx/vk/exec/vk_exec_view.c (get_view), cut from the real source with vkCreateImageView printing the view it is asked for (format, type, levels, layers, the usage it narrows to): |
 | `test_vk_exec_xfer.py` | Texture copy regions of runtime/gfx/vk/exec/vk_exec_xfer.c, cut from the real source with the texture formats and images scripted: |
+| `test_vk_fxaa.py` | MKW_FXAA's pass (runtime/gfx/vk/exec/vk_fxaa.c vk_fxaa_apply) is called by a draw whose render pass is already open: it ends that pass to run a compute shader and must begin it again. |
 | `test_vk_mesh_cs.py` | Which form task/mesh draws take (runtime/gfx/vk/exec/vk_mesh_cs.c vk_mesh_cs_on), cut from the source with the device's driver and features given on the command line: |
 | `test_vk_stereo.py` | The arithmetic of stereoscopic 3D, both files whole: runtime/gfx/vk/exec/vk_stereo_cam.c and vk_stereo_auto.c. |
 | `test_vk_stereo_dep.py` | What the right eye draws again (runtime/gfx/vk/exec/vk_stereo_dep.c), its table and its answer cut from the source and fed frames made by hand: |

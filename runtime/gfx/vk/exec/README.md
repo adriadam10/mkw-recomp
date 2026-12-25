@@ -34,6 +34,7 @@ and dispatches, descriptors, and their parallel recording.
 | `vk_stereo_dep.c` | Which passes, dispatches and copies the right eye repeats: those that read what differs between the eyes |
 | `vk_stereo_pic.c` | The two eyes' finished pictures, for the present and for tests |
 | `vk_stereo_auto.h`, `vk_stereo_auto.c`, `vk_stereo_depth.c` | `MKW_STEREO_AUTO`: the convergence from the depth buffer's distances (counted by `shaders/stereo/st_depth.comp`), and what it does at a camera cut; how far apart the eyes stand for `MKW_STEREO_STRENGTH` and `MKW_STEREO_DEPTH` |
+| `vk_fxaa.h`, `vk_fxaa.c` | `MKW_FXAA=on`: `shaders/aa/fxaa.comp` over the tonemapped race, written back before the game's SMAA blend samples it (hooked from `vk_tmp_draw`; not with an upscaler on, nor in two-player split screen, where the game draws neither) |
 
 At 1080p DLSS Quality, the 3- and 4-player upscales share a 1920×1080 image but write one 960×540 quadrant at a time.
 DLSS evaluates each 640×360 view with a separate history and writes only its quadrant, without retargeting the shared image.

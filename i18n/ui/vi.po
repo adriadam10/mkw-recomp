@@ -844,6 +844,22 @@ msgctxt "UI_MENU_CAS_SHARPNESS_DESC"
 msgid "How strongly CAS sharpens: 0 is the lightest touch, 100 the strongest."
 msgstr "CAS làm sắc nét mạnh đến mức nào: 0 là nhẹ nhất, 100 là mạnh nhất."
 
+msgctxt "UI_MENU_FXAA"
+msgid "FXAA"
+msgstr "FXAA"
+
+msgctxt "UI_MENU_FXAA_DESC"
+msgid ""
+"Smooths the jagged edges of the race, on top of the game's own anti-aliasing. The picture gets a "
+"little softer; the HUD stays as it is."
+msgstr ""
+"Làm mịn các cạnh răng cưa trong cuộc đua, cộng thêm vào khử răng cưa sẵn có của trò chơi. Hình "
+"ảnh mềm hơn một chút; HUD giữ nguyên."
+
+msgctxt "UI_MENU_FXAA_UPSCALER"
+msgid "Not used while AI upscaling is on: it smooths the edges itself."
+msgstr "Không dùng khi đang bật nâng cấp độ phân giải bằng AI: tính năng đó tự làm mịn cạnh."
+
 msgctxt "UI_MENU_GRAPHICS"
 msgid "Picture"
 msgstr "Hình ảnh"

@@ -62,6 +62,7 @@
 #include "vk.h"
 #include "vk_draw_internal.h"
 #include "vk_exec.h"
+#include "vk_fxaa.h"
 #include "vk_rec.h"
 #include "wheel.h"
 #include "vk_temporal.h"
@@ -651,6 +652,7 @@ static uint64_t prog_key(const GfxShader *s) {
 }
 
 // 0 not an SMAA pass, else 1 the edges, 2 the weights, 3 the blend
+static VkImageView game_view(const Img *i, VkImageAspectFlags aspect);
 static int smaa_pass(const GfxShader *fs) {
     uint64_t k = prog_key(fs);
     if (k == KEY_SMAA_BLEND) return 3;
@@ -864,7 +866,9 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     if (jit) T.jit_draws++;
     // the SMAA blend is followed also with the upscaler off: the game's own upscale after it draws black in this port
     // (vanilla runs with 3D lines below the screen's, 15/11/2026), and vk_tmp_dispatch then scales it itself
-    if (!fs || (T.done && !split_views) || (T.engine == VK_TMP_OFF && romfs_resolution_scene_permille() >= 1000)) return 1;
+    int fxaa = T.engine == VK_TMP_OFF && vk_fxaa_on();   // the upscalers smooth the edges themselves
+    if (!fs || (T.done && !split_views) || (T.engine == VK_TMP_OFF && !fxaa && romfs_resolution_scene_permille() >= 1000))
+        return 1;
     int smaa = smaa_pass(fs);
     if (smaa) trace_hash("fs-smaa", prog_key(fs), ex);
     if (smaa != 3) return 1;
@@ -890,6 +894,8 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     }
     T.pre = pre;
     T.smaa_out = ex->color[0].image;   // the upscale dispatch reads it (vk_tmp_dispatch)
+    if (fxaa)
+        vk_fxaa_apply(ex, pre.image, game_view(&pre, VK_IMAGE_ASPECT_COLOR_BIT), pre.format, pre.usage, pre.w, pre.h);
     if (T.engine == VK_TMP_OFF) return 1;
     if (!ex->color[0].image || ex->color[0].width != pre.w || ex->color[0].height != pre.h) return 1;
     if (!T.cam_ok || T.done || split_views) return 1;

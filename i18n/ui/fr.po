@@ -861,6 +861,22 @@ msgctxt "UI_MENU_CAS_SHARPNESS_DESC"
 msgid "How strongly CAS sharpens: 0 is the lightest touch, 100 the strongest."
 msgstr "La force de l'accentuation CAS : 0 est la plus légère, 100 la plus forte."
 
+msgctxt "UI_MENU_FXAA"
+msgid "FXAA"
+msgstr "FXAA"
+
+msgctxt "UI_MENU_FXAA_DESC"
+msgid ""
+"Smooths the jagged edges of the race, on top of the game's own anti-aliasing. The picture gets a "
+"little softer; the HUD stays as it is."
+msgstr ""
+"Lisse les bords crénelés de la course, en plus de l'anticrénelage du jeu. L'image devient un peu "
+"plus douce ; l'interface reste telle quelle."
+
+msgctxt "UI_MENU_FXAA_UPSCALER"
+msgid "Not used while AI upscaling is on: it smooths the edges itself."
+msgstr "Inutilisé quand la mise à l'échelle par IA est activée : elle lisse elle-même les bords."
+
 msgctxt "UI_MENU_GRAPHICS"
 msgid "Picture"
 msgstr "Image"

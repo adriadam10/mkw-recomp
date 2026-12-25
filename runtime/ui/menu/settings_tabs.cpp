@@ -553,6 +553,12 @@ static void tab_graphics(float scale) {
     opt_choice("MKW_UPSCALER", UI_MENU_UPSCALER, up, 2, UI_MENU_UPSCALER_DESC);
     if (strcmp(cfg_value("MKW_UPSCALER"), "fsr")) opt_disable_next(UI_MENU_SHARPNESS_FSR_ONLY);   // FSR's own pass
     opt_slider("MKW_SHARPNESS", UI_MENU_SHARPNESS, 0, 100, UI_MENU_SHARPNESS_DESC, 5, "%.0f %%");
+    {   // the pass before the game's SMAA blend (vk_fxaa.c), live; the upscalers take that blend over
+        static const char *const xv[] = {"off", "on"};
+        const char *xn[2] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_ON)};
+        if (strcmp(cfg_value("MKW_TEMPORAL"), "off")) opt_disable_next(UI_MENU_FXAA_UPSCALER);
+        opt_choice_list("MKW_FXAA", UI_MENU_FXAA, xv, xn, 2, UI_MENU_FXAA_DESC);
+    }
     {   // the upscaler: the engine live, the quality at the next start
         row_temporal();
         static const char *const qv[] = {"native", "quality", "balanced", "performance", "ultra"};

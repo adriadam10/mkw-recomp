@@ -759,6 +759,20 @@ msgctxt "UI_MENU_CAS_SHARPNESS_DESC"
 msgid "How strongly CAS sharpens: 0 is the lightest touch, 100 the strongest."
 msgstr "CAS 的锐化强度：0 最轻，100 最强。"
 
+msgctxt "UI_MENU_FXAA"
+msgid "FXAA"
+msgstr "FXAA"
+
+msgctxt "UI_MENU_FXAA_DESC"
+msgid ""
+"Smooths the jagged edges of the race, on top of the game's own anti-aliasing. The picture gets a "
+"little softer; the HUD stays as it is."
+msgstr "在游戏自带抗锯齿的基础上，平滑比赛画面的锯齿边缘。画面会略微变柔；界面信息保持不变。"
+
+msgctxt "UI_MENU_FXAA_UPSCALER"
+msgid "Not used while AI upscaling is on: it smooths the edges itself."
+msgstr "开启 AI 超分辨率时不使用：它自己会平滑边缘。"
+
 msgctxt "UI_MENU_GRAPHICS"
 msgid "Picture"
 msgstr "画面"
