@@ -618,13 +618,18 @@ def test_split_character_footer_spans_its_player_half(hud, monkeypatch, pane, x)
     assert rows[-2] == pytest.approx((x * 2, -537, 2))
 
 
+# Each player's canvas is their view's share of the 1920x1080 one: to a side of its middle 480 at 16:9 and 630 at 21:9,
+# for a half and for a quarter (1.8.0's projections at 21:9: 1303.68 / 2.06933 and 651.838 / 1.03466; the prompt's rest
+# places are 1.8.0's too). It keeps its 16:9 distance to its corner; in a half at 21:9 it was sent to 918, -802 (#561).
+# On a taller output the game's canvas for a player stays as at 16:9 (1303.68 / 2.71599 at 4:3).
+@pytest.mark.parametrize("scale", [21 / 9 / (16 / 9), 2, TALL])
 @pytest.mark.parametrize("layout,parent", [("CharaSelect_00", "N_Ready_01"), ("MachineSelect_00", "N_Ready_00")])
-def test_split_sort_prompt_uses_the_player_viewport(hud, monkeypatch, layout, parent):
+@pytest.mark.parametrize("rect,y", [("0,0,640,720", -519), ("640,0,1280,720", -519), ("640,360,1280,720", -254)])
+def test_split_sort_prompt_keeps_its_distance_to_the_players_corner(hud, monkeypatch, scale, layout, parent, rect, y):
     monkeypatch.setenv("EARLY_UI", "1")
-    monkeypatch.setenv("VIEW_RECT", "0,0,640,720")
-    tree = simple("A_alignment_00", parent, 438, -519, layout=layout)
-    rows = run(hud, layout, tree, 2, cls="menu", split=1)
-    assert rows[-2] == pytest.approx((918, -519, 1))
+    monkeypatch.setenv("VIEW_RECT", rect)
+    rows = run(hud, layout, simple("A_alignment_00", parent, 438, y, layout=layout), scale, cls="menu", split=1)
+    assert rows[-2] == pytest.approx((480 * max(scale, 1) - 42, y, 1), abs=0.001)
 
 
 @pytest.mark.parametrize(

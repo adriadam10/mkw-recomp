@@ -7,8 +7,9 @@ viewport (#197). Two-player halves at 32:9 are already 16:9; shared UI and four-
 aspects. All projection readers see the same fit. Older tables keep the existing draw-time hooks.
 The pannable `Map_00` layers keep that fitted projection even when larger than the canvas: expanding them as
 backdrops makes the terrain slide faster than the location illustrations. Two-player character-selection footer
-bands fill their player halves, with Sort prompts at the outer edges. The character and kart lists' capture masks
-are drawn as wide as the copy of the picture the game cuts for them, in each player's half too (#561).
+bands fill their player halves; each player's Sort prompt keeps its distance to the corner of their view. The
+character and kart lists' capture masks are drawn as wide as the copy of the picture the game cuts for them, in each
+player's half too (#561).
 
 | File | What it is |
 |---|---|
