@@ -16,7 +16,7 @@ Pipelines: creation and cache, pipeline library, key file and prewarm, SPIR-V re
 | `vk_spirv_depth.c` | NVN's -1..1 depth as a rewrite of the vertex or mesh shader, where the device has no `VK_EXT_depth_clip_control` (declared in `vk_spirv_patch.h`) |
 | `vk_spec.c` | MKW's own: shader variants with the stable words of the constant bank fixed (`MKW_SPEC`, off); `MKW_CB_CENSUS` census |
 
-On Windows with AMD's proprietary driver and Ellesmere (PCI device `0x67df`, tested on RX 570), alpha-to-coverage
+On Windows with AMD's proprietary driver and a Polaris card (`vk_amd_polaris`, tested on RX 570), alpha-to-coverage
 is part of the pipeline key instead of dynamic state. Dynamic coverage produced stippled UI even with coverage
 disabled; static coverage preserves the requested on/off state and restores the character-select cards and fades.
 `MKW_VK_DYN_A2C=0` selects static coverage, `1` selects dynamic coverage for driver comparisons. Other devices keep

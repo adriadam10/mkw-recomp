@@ -125,6 +125,18 @@ typedef struct {
     VkDriverId driver_id;              // VkPhysicalDeviceDriverProperties.driverID
 } VkCaps;
 extern VkCaps vk_caps;
+
+// AMD's Polaris cards (RX 460 to 590, RX 550 and the RX 580 2048SP), which its Windows driver keeps on one frozen branch.
+static inline int vk_amd_polaris(const VkPhysicalDeviceProperties *p) {
+    uint32_t d = p->deviceID;
+    return p->vendorID == 0x1002 && ((d >= 0x67c0 && d <= 0x67ff) || d == 0x6fdf || (d >= 0x6980 && d <= 0x699f));
+}
+
+// Intel's frozen Windows driver for its older integrated GPUs (UHD 630, Ice Lake: Vulkan 1.3.215 and older). It draws
+// nothing with dynamic vertex input (vk_pipeline.c) and falls over inside its own DLL in AMD's FSR 3.1 (vk_tmp_ffx.cpp).
+static inline int vk_intel_frozen(const VkPhysicalDeviceProperties *p) {
+    return p->vendorID == 0x8086 && p->apiVersion <= VK_MAKE_API_VERSION(0, 1, 3, 215);
+}
 void vk_caps_features(VkPhysicalDeviceFeatures *f);   // before vkCreateDevice (MKW_VK_NO_FLOAT64 clears shaderFloat64)
 // Before vkCreateDevice, with the driver's graphics pipeline library feature and properties: sets vk_caps.gpl,
 // 1 = enable the extensions (VK_KHR_pipeline_library, VK_EXT_graphics_pipeline_library) and the feature.
@@ -698,6 +710,10 @@ int vk_texture_checked(int id, uint32_t ep);   // unlocked: slot id's check in s
 uint64_t vk_texture_slot_token(int id);
 uint32_t vk_sampler_gen(void);                      // changes whenever a sampler slot is registered
 void vk_texture_gpu_written(const tex_t *t);        // rendered or copied into by the GPU: no re-upload from storage
+// MKW_TRACE=present (vk_present_tex.c): a pass or copy into t, a draw into it (or one left out), and t presented
+void vk_present_tex_write(const tex_t *t);
+void vk_present_tex_draw(const tex_t *t, int skipped);
+void vk_present_tex_shown(const tex_t *t, uint64_t frame);   // the replay thread
 void vk_texture_compute_written(int id);          // a compute dispatch wrote slot id as a storage image: the same,
 // so a linear collision height map reaches its storage at the fence (MKW wave riding, #410)
 // runtime/gfx/cap: of the live image of t, if any (none is made): VK_TEXCAP_GPU its content is what the GPU wrote,

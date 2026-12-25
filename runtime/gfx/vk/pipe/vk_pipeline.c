@@ -160,11 +160,10 @@ int ensure_init(void) {
     } else {
         rt_log("vk_pipeline: descriptor update templates unavailable: sets are written with write structs");
     }
-    // MKW_VK_DYN_VERTEX=0/1 forces dynamic vertex input off or on. Default off on Intel's frozen Windows driver for its
-    // older integrated GPUs (UHD 630, Ice Lake: Vulkan 1.3.215 and older), which draws nothing with it; LAS Recomp
-    // turns it off there for the same reason.
+    // MKW_VK_DYN_VERTEX=0/1 forces dynamic vertex input off or on. Default off on Intel's frozen Windows driver
+    // (vk_intel_frozen), which draws nothing with it; LAS Recomp turns it off there for the same reason.
     const char *dv = cfg_get("MKW_VK_DYN_VERTEX");   // no fixed default: it depends on the GPU, see above
-    int intel_legacy = c->props.vendorID == 0x8086 && c->props.apiVersion <= VK_MAKE_API_VERSION(0, 1, 3, 215);
+    int intel_legacy = vk_intel_frozen(&c->props);
     int dv_on = dv && *dv ? strcmp(dv, "0") != 0 : !intel_legacy;
     P.dyn_vi = dv_on && c->has_vertex_input_dynamic_state && PROC(set_vi, "vkCmdSetVertexInputEXT");
     if (!dv_on && c->has_vertex_input_dynamic_state)
@@ -175,8 +174,8 @@ int ensure_init(void) {
     // MKW_VK_DYN_A2C=0/1 selects static/dynamic explicitly, including testing a newer driver.
     int legacy_a2c = 0;
 #ifdef _WIN32
-    legacy_a2c = c->props.vendorID == 0x1002 && c->props.deviceID == 0x67df &&
-                 vk_caps.driver_id == VK_DRIVER_ID_AMD_PROPRIETARY;
+    // The whole family runs that driver: the RX 580 2048SP (0x6fdf, the same 2.0.279) has the mesh too (#1045)
+    legacy_a2c = vk_amd_polaris(&c->props) && vk_caps.driver_id == VK_DRIVER_ID_AMD_PROPRIETARY;
 #endif
     const char *da = cfg_get("MKW_VK_DYN_A2C");
     int da_on = da && *da ? strcmp(da, "0") != 0 : !legacy_a2c;

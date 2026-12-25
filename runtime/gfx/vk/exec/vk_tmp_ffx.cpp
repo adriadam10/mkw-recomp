@@ -655,6 +655,12 @@ extern "C" int vk_tmp_ffx_load(void) {
     static const char *const names[] = {"amd_fidelityfx_loader_vk.dll", "amd_fidelityfx_vk.dll"};
     HMODULE m = nullptr;
     const char *override = cfg_get("MKW_FFX_LIBRARY");
+    if (vk_intel_frozen(&vk_ctx()->props) && !(override && *override)) {
+        // Five of five starts of an HD 630 (driver 101.2140) ended in igvk64.dll+0x5784a8 at FSR's first dispatch
+        // (#1371, 24/12/2026), and Intel makes no newer driver for it: the game's own upscale stays
+        rt_log("ffx: Intel's older Windows driver crashes in FSR 3.1: unavailable, the game's own upscale stays");
+        return 0;
+    }
     if (override && *override) {
         // Isolated source-provider experiments must not replace the player's signed DLLs. Explicit override uses
         // the current backend descriptor; an invalid path fails visibly instead of silently testing the stock DLL.
