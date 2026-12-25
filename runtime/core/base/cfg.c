@@ -666,6 +666,7 @@ static const CfgRow rows[] = {
     K("SKIP_PROGRAMS"),
     K("SPARSE_FREE"),
     K("SPARSE_IMAGES"),
+    K("SPARSE_KEEP"),
     K("SPARSE_MERGE"),
     K("SPARSE_MIB"),
     K("SPARSE_NO_BUFFER"),

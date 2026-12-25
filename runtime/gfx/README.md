@@ -23,6 +23,7 @@ MKW's own environment variables:
 | `MKW_ASTC_BC7=0` | ASTC of 256x256 or more stays RGBA8 (by default it is recompressed to BC7 on the GPU) |
 | `MKW_PHYS_LAZY=0` | Physical pools get memory at `MapVirtual`, not at the GPU's first use (4 MiB chunks) |
 | `MKW_SPARSE_IMAGES=0` | Sparse textures without a Vulkan sparse image: a whole image, like the ones that cannot be sparse (depth on RADV) |
+| `MKW_SPARSE_KEEP=0` | A written sparse tile is freed as soon as no texture maps it, as before the fix of #986 (default 1: kept until its place is needed) |
 | `MKW_SPARSE_MIB=<MiB>` | Cap on the sparse tile memory (768 by default, 0 without a cap); what does not fit reads as zero |
 | `MKW_SPEC=1` / `ab` | Specialized variants (`vk_spec.c`): after 120 frames, the constant bank words that did not change are fixed in a copy of the SPIR-V; a draw uses the variant when its values match and its pipeline is ready, the generic one otherwise. `MKW_SPEC_MAX` (512) caps how many |
 | `MKW_CB_CENSUS=<file>` | Every 120 frames, per shader: fixed bank words that are stable, changing and unreadable, with the stable values (for `tools/shaders/spec_ceiling.py`) |
