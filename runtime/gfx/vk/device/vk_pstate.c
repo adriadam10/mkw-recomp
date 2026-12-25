@@ -1,5 +1,5 @@
-// MKW_GPU_CLOCKS (auto|peak|standard|adaptive|off|ab; default auto: peak on a discrete AMD GPU on Linux, standard on
-// the Steam Deck; on Windows a discrete AMD GPU gets the clock keeper at the end of this file; off elsewhere;
+// MKW_GPU_CLOCKS (auto|peak|standard|adaptive|off|ab; default auto: peak on a discrete AMD GPU on Linux but the RX 9000,
+// standard on the Steam Deck; on Windows a discrete AMD GPU gets the clock keeper at the end of this file; off elsewhere;
 // adaptive, Linux only: the standard pstate, the peak while the render thread waits for the GPU, vk_pstate_adapt.h; not
 // a default anywhere yet: on the Radeon 660M the peak cost the frame 1.9 ms even with the GPU waited for, gc-ab3
 // below, and it is unmeasured on the Deck in this game): on Linux the
@@ -29,6 +29,10 @@
 // which costs the CPU its clock within the 15 W). 2 players handheld at MKW_FPS=60, game 1.8.0 at 720 lines, separate
 // runs in turn (auto, standard, auto, standard; 19/11/2026): 38.5 / 38.4 against 36.4 / 36.2 ms a frame (means),
 // 37.8 / 37.1 against 35.5 / 35.0 (medians). A SteamOS per-game GPU clock (a manual level) is left alone, as above.
+//
+// Off by default on RDNA 4 (RX 9000, RADV GFX12xx): it needs no help there and pays for the pin. An RX 9070 XT at
+// 2560x1440 after the same Grand Prix race, 60 fps both times (#700, LACT): held at the peak, 139 W and "100 %" busy in
+// every tool with 5.2 ms of work a frame; left to amdgpu, 57 W and 33 %, its clock at 2006 MHz.
 //
 // Only from amdgpu's automatic level: the kernel counts a manual or high level (sysfs power_dpm_force_performance_level,
 // set by LACT, CoreCtrl or SteamOS's GPU clock slider) as no stable pstate, and when our context ends it puts back
@@ -170,8 +174,9 @@ static void apply(int want) {
     S.set = want;
 }
 
-static int mode_from_cfg(const char *e, int discrete, int deck) {
-    if (!e || !*e || !strcmp(e, "auto")) return discrete ? PSTATE_PEAK : deck ? PSTATE_STANDARD : PSTATE_NONE;
+static int mode_from_cfg(const char *e, int discrete, int deck, int rdna4) {
+    if (!e || !*e || !strcmp(e, "auto"))
+        return rdna4 ? PSTATE_NONE : discrete ? PSTATE_PEAK : deck ? PSTATE_STANDARD : PSTATE_NONE;
     if (!strcmp(e, "peak") || !strcmp(e, "1")) return PSTATE_PEAK;
     if (!strcmp(e, "standard")) return PSTATE_STANDARD;
     if (!strcmp(e, "ab")) return MODE_AB;
@@ -241,7 +246,8 @@ void vk_pstate_init(VkPhysicalDevice phys) {
     const char *e = cfg_get("MKW_GPU_CLOCKS");
     int discrete = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
     int deck = strstr(p.deviceName, "VANGOGH") != NULL;   // the Steam Deck's APU, as RADV names it
-    S.mode = mode_from_cfg(e, discrete, deck);
+    int rdna4 = strstr(p.deviceName, "GFX12") != NULL;               // "AMD Radeon RX 9070 XT (RADV GFX1201)"
+    S.mode = mode_from_cfg(e, discrete, deck, rdna4);
     char slot[32] = "", node[64], level[32];
     if (has_pci_bus_info(phys)) {
         VkPhysicalDevicePCIBusInfoPropertiesEXT pci = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PCI_BUS_INFO_PROPERTIES_EXT};
@@ -253,7 +259,8 @@ void vk_pstate_init(VkPhysicalDevice phys) {
     if (have_node) power_init(node);
     if (S.mode == PSTATE_NONE) {
         rt_log("vk: GPU clocks chosen by amdgpu (MKW_GPU_CLOCKS=%s%s)", e && *e ? e : "auto",
-               discrete ? "" : ": off on an integrated GPU, whose CPU loses power to it");
+               rdna4 ? ": it keeps an RX 9000 fast enough by itself" : discrete ? ""
+                     : ": off on an integrated GPU, whose CPU loses power to it");
         return;
     }
     if (!have_node) { rt_log("vk: GPU clocks: no render node for this GPU; amdgpu chooses them"); return; }
