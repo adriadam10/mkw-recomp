@@ -8,5 +8,6 @@ Tests of [`runtime/core/kernel/`](../../../../runtime/core/kernel/), mirrored fr
 |---|---|
 | `test_kernel_late.py` | The log's `late:` lines (runtime/core/kernel/kernel_late.c): which of the game's functions a late frame was in, the sampling and the report cut from the source over made-up threads. |
 | `test_kernel_preempt.py` | Priority inheritance fast path (runtime/core/kernel/kernel_preempt.c eff_prio) and W_LOCK waiter counting (runtime/core/kernel/kernel.c), cut from the real sources: |
+| `test_kernel_sleep.py` | The guest's short sleeps (runtime/core/kernel/kernel.c sleep_ns), cut from the real source over a made-up clock: |
 | `test_kernel_svc.py` | Thread SVCs of runtime/core/kernel/kernel_svc.c, cut from the real source with the thread table stubbed, against Atmosphère's kern_svc_thread.cpp and kern_k_thread_context.cpp: |
 | `test_svc.py` | The SVC hot path and per-thread SVC counter (runtime/core/kernel/svc.c rt_svc, rt_stats), cut from the source: |
