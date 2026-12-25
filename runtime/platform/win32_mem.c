@@ -54,6 +54,28 @@ void *plat_mem_alloc_lazy(size_t n) {
 }
 
 void rt_fatal(const char *fmt, ...) __attribute__((noreturn, format(printf, 1, 2)));   // cpu/dispatch.c
+void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));               // core/base/host.h
+
+// MEM_COMMIT, waiting while Windows is out of commit (RAM plus the page file). A page file Windows manages grows when it is
+// nearly full, but the call that found it full is refused at once and only a later one gets the memory: ending the game at
+// the first refusal closed runs that had memory a moment later (#467 #745 #1066). Firefox waits the same way since 105
+// (hacks.mozilla.org, "Improving Firefox stability with this one weird trick", 11/2022). Up to COMMIT_WAIT_MS, the thread
+// stopped meanwhile; without a page file nothing changes but those seconds. Any other error is refused at once.
+#define COMMIT_WAIT_MS 5000
+static int commit_wait(uint64_t addr, size_t n) {
+    static volatile int32_t said;
+    for (int ms = 0;; ms += 50) {
+        if (VirtualAlloc((void *)(uintptr_t)addr, n, MEM_COMMIT, PAGE_READWRITE)) {
+            if (ms && plat_inc32(&said) <= 16)
+                rt_log("platform: Windows was out of memory for %d ms, then gave %#llx+%#llx: the page file grew or a program "
+                       "closed", ms, (unsigned long long)addr, (unsigned long long)n);
+            return 1;
+        }
+        DWORD e = GetLastError();
+        if ((e != ERROR_COMMITMENT_LIMIT && e != ERROR_NOT_ENOUGH_MEMORY) || ms >= COMMIT_WAIT_MS) return SetLastError(e), 0;
+        Sleep(50);
+    }
+}
 
 // fault_veh: a fault in a lazy allocation commits its 64 KiB (the reservation is 64 KiB aligned, its end page aligned).
 // A commit that fails (out of commit: RAM plus page file) stops the run with the address and the table in the log;
@@ -63,7 +85,7 @@ static int lazy_table_fault(uintptr_t a) {
         uintptr_t hi = lz[i].hi, lo = lz[i].lo;
         if (!hi || a < lo || a >= hi) continue;
         uintptr_t c = lo + ((a - lo) & ~(LZ_CHUNK - 1)), e = c + LZ_CHUNK < hi ? c + LZ_CHUNK : hi;
-        if (VirtualAlloc((void *)c, e - c, MEM_COMMIT, PAGE_READWRITE)) return 1;
+        if (commit_wait(c, e - c)) return 1;
         rt_fatal("platform: lazy table %d (%#llx+%#llx): commit of %#llx+%#llx for an access at %#llx failed (error %lu)",
                  i, (unsigned long long)lo, (unsigned long long)(hi - lo), (unsigned long long)c,
                  (unsigned long long)(e - c), (unsigned long long)a, GetLastError());
@@ -71,9 +93,7 @@ static int lazy_table_fault(uintptr_t a) {
     return 0;
 }
 
-int plat_mem_commit(uint64_t addr, size_t n) {
-    return VirtualAlloc((void *)(uintptr_t)addr, n, MEM_COMMIT, PAGE_READWRITE) != NULL;
-}
+int plat_mem_commit(uint64_t addr, size_t n) { return commit_wait(addr, n); }
 
 // Decommitted pages come back zeroed when committed again.
 int plat_mem_decommit(uint64_t addr, uint64_t n) { return VirtualFree((void *)(uintptr_t)addr, n, MEM_DECOMMIT) != 0; }
