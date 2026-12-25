@@ -123,3 +123,4 @@ def test_a_new_date_on_the_same_content_is_no_change(repo: Path) -> None:
     touch(repo, "runtime/gfx/vk/a.c")
     assert "replay.sh" in check(repo, env)[0]
     assert "replay.sh" in check(repo, env)[0]  # a refused run keeps nothing
+    assert need.last_run_time(repo / "build/run", "now") < time.time() - 40  # its note of the sources is not a run
