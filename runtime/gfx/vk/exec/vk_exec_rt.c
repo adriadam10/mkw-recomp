@@ -271,8 +271,17 @@ void views_release(VkExec *ex) {
 // draw and the frame waited 35-97 ms for a pipeline when its layer came up (13/11/2026, RTX 5070 Ti: 4 such waits in
 // 20 minutes after the load), though skipping it only leaves that layer 12 frames behind. Volumes and LUTs drawn once,
 // and what a load draws after a long gap, are further back and still wait.
+// Nor is a target recent before ESTABLISHED_FRAMES frames rendered it with no longer gap: what the game makes once over
+// a few frames was a one-shot target only in the first. #1165 (Arc, empty pipeline cache): the last pass of such a
+// target was skipped in its second frame ("seen 115/0" at 116, a 6144x6144 map) and it stayed wrong for the session.
 #define RECENT_FRAMES 16
-typedef struct { VkImage image; uint32_t level, layer; uint64_t last, prev; } TargetFrames;
+#define ESTABLISHED_FRAMES 4
+typedef struct {
+    VkImage image;
+    uint32_t level, layer;
+    uint64_t last, prev;
+    uint32_t n;   // frames that rendered it, none more than RECENT_FRAMES after the one before
+} TargetFrames;
 static TargetFrames tfr[1024];
 static PlatMutex tfr_lock = PLAT_MUTEX_INIT;   // chunks end passes on several threads (MKW_REPLAY_PAR)
 
@@ -289,8 +298,11 @@ static int tfr_match(const TargetFrames *e, const VkExecTarget *t) {
 void tfr_note(const VkExecTarget *t, uint64_t stamp) {
     TargetFrames *e = tfr_slot(t);
     plat_mutex_lock(&tfr_lock);
-    if (!tfr_match(e, t)) *e = (TargetFrames){t->image, t->level, t->base_layer, 0, 0};
-    if (e->last != stamp) e->prev = e->last, e->last = stamp;
+    if (!tfr_match(e, t)) *e = (TargetFrames){t->image, t->level, t->base_layer, 0, 0, 0};
+    if (e->last != stamp) {
+        if (stamp - e->last > RECENT_FRAMES) e->n = 0;
+        e->prev = e->last, e->last = stamp, e->n++;
+    }
     plat_mutex_unlock(&tfr_lock);
 }
 
@@ -299,7 +311,8 @@ int tfr_recent(const VkExecTarget *t, uint64_t stamp) {
     TargetFrames e = *tfr_slot(t);
     plat_mutex_unlock_shared(&tfr_lock);
     uint64_t before = e.last == stamp ? e.prev : e.last;   // the last frame before this one that rendered it
-    return tfr_match(&e, t) && before && before < stamp && stamp - before <= RECENT_FRAMES;
+    return tfr_match(&e, t) && before && before < stamp && stamp - before <= RECENT_FRAMES &&
+           e.n - (e.last == stamp) >= ESTABLISHED_FRAMES;
 }
 
 int vk_exec_targets_recent(VkExec *ex, int any) {
