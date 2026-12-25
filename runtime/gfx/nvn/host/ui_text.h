@@ -72,6 +72,15 @@ typedef enum {
     UI_MENU_HDR_NEEDS_PSYCHOV,     // under peak and paper white while the tone mapper is the game's
     UI_MENU_HDR_PEAK, UI_MENU_HDR_PEAK_DESC, UI_MENU_HDR_WHITE, UI_MENU_HDR_WHITE_DESC,
     UI_MENU_HDR_NITS,   // a value of the two rows above: "%s nits"
+    // Stereoscopic 3D (gfx/vk/exec/vk_stereo.h)
+    UI_MENU_GROUP_STEREO,          // group heading
+    UI_MENU_STEREO, UI_MENU_STEREO_DESC, UI_MENU_STEREO_SBS, UI_MENU_STEREO_SBS_FULL, UI_MENU_STEREO_OU,
+    UI_MENU_STEREO_OU_FULL,
+    UI_MENU_STEREO_STRENGTH, UI_MENU_STEREO_STRENGTH_DESC,
+    UI_MENU_STEREO_DEPTH, UI_MENU_STEREO_DEPTH_DESC, UI_MENU_STEREO_AUTO, UI_MENU_STEREO_AUTO_DESC,
+    UI_MENU_STEREO_CONVERGENCE, UI_MENU_STEREO_CONVERGENCE_DESC, UI_MENU_STEREO_SWAP, UI_MENU_STEREO_SWAP_DESC,
+    UI_MENU_STEREO_NEEDS_ON,       // under the rows above while the 3D picture is off
+    UI_MENU_STEREO_NO_FG,          // under Frame generation while the 3D picture is on
     UI_MENU_SHARPNESS, UI_MENU_SHARPNESS_DESC,
     UI_MENU_SHARPNESS_FSR_ONLY,   // under Sharpness when the upscaler is not AMD FSR 1
     UI_MENU_GROUP_RESOLUTION, UI_MENU_GROUP_PERFORMANCE,   // the Graphics tab's group headings

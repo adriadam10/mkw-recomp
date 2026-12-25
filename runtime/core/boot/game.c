@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "vk.h"
 #include "vk_antilag.h"
 #include "vk_reflex_frame.h"
 #include "cfg.h"
@@ -269,7 +270,7 @@ static int auto_interval(uint64_t obj) {
 // got interval 1 at 120 Hz, 1/120 s of game time, and the game ran at half speed; the controller's interval always.
 static int auto_want(uint64_t obj) {
     int iv = auto_interval(obj);
-    if (strcmp(cfg_value("MKW_FRAMEGEN"), "off") || frame_logic_hz() != 60) return iv;
+    if (vk_fg_wanted() || frame_logic_hz() != 60) return iv;
     return iv > OUT_OF_RACE_MAX && race_scene_on() ? iv : 0;
 }
 

@@ -867,6 +867,95 @@ msgctxt "UI_MENU_HDR_NITS"
 msgid "%s nits"
 msgstr "%s 尼特"
 
+msgctxt "UI_MENU_GROUP_STEREO"
+msgid "Stereoscopic 3D"
+msgstr "立体3D"
+
+msgctxt "UI_MENU_STEREO"
+msgid "3D picture"
+msgstr "3D画面"
+
+msgctxt "UI_MENU_STEREO_DESC"
+msgid ""
+"Draws the game twice, from one camera for each eye. Side by side and over-under are for 3D TVs, "
+"projectors and headsets switched to the same mode; the full ones give each eye half of a window "
+"twice as wide or high. Takes about twice the graphics power. Applies at once."
+msgstr ""
+"用每只眼睛各一台摄像机把游戏绘制两次。左右并排和上下并排适用于切换到相同模式的3D电视、投影仪和头戴设备；全尺寸模式让每只眼睛各占两倍宽或两倍高窗口的一半。大约需要两倍的显卡性能。立即生效。"
+
+msgctxt "UI_MENU_STEREO_SBS"
+msgid "Side by side"
+msgstr "左右并排"
+
+msgctxt "UI_MENU_STEREO_SBS_FULL"
+msgid "Side by side (full)"
+msgstr "左右并排（全尺寸）"
+
+msgctxt "UI_MENU_STEREO_OU"
+msgid "Over-under"
+msgstr "上下并排"
+
+msgctxt "UI_MENU_STEREO_OU_FULL"
+msgid "Over-under (full)"
+msgstr "上下并排（全尺寸）"
+
+msgctxt "UI_MENU_STEREO_STRENGTH"
+msgid "3D strength"
+msgstr "3D强度"
+
+msgctxt "UI_MENU_STEREO_STRENGTH_DESC"
+msgid ""
+"How strong the whole 3D effect is, in front of the screen and behind it. Lower it if 3D tires "
+"your eyes or if things show a faint double. Applies at once."
+msgstr "整个3D效果的强弱，包括屏幕前和屏幕后。如果眼睛疲劳或物体出现轻微重影，请调低。立即生效。"
+
+msgctxt "UI_MENU_STEREO_DEPTH"
+msgid "3D depth"
+msgstr "3D深度"
+
+msgctxt "UI_MENU_STEREO_DEPTH_DESC"
+msgid ""
+"How much depth the course has behind and around your kart. More spreads the road, the buildings "
+"and the scenery further apart, and brings your kart a little out of the screen. Applies at once."
+msgstr "赛道在卡丁车后方和周围的纵深。调高会让道路、建筑和风景拉得更开，并让卡丁车略微伸出屏幕。立即生效。"
+
+msgctxt "UI_MENU_STEREO_AUTO"
+msgid "Auto-convergence"
+msgstr "自动会聚"
+
+msgctxt "UI_MENU_STEREO_AUTO_DESC"
+msgid ""
+"Keeps the things nearest to the camera level with the screen, in races, close-ups and cutscenes "
+"alike, and adapts at once when the camera cuts. Off keeps one fixed distance there. Applies at "
+"once."
+msgstr "在比赛、特写和过场动画中，让离镜头最近的物体保持在屏幕平面上，并在镜头切换时立即适应。关闭后使用固定距离。立即生效。"
+
+msgctxt "UI_MENU_STEREO_CONVERGENCE"
+msgid "Convergence"
+msgstr "会聚"
+
+msgctxt "UI_MENU_STEREO_CONVERGENCE_DESC"
+msgid ""
+"The distance that appears level with the screen. More brings the picture out of the screen, less "
+"moves it behind. With auto-convergence it adjusts the distance found. Applies at once."
+msgstr "看起来位于屏幕平面上的距离。调高会让画面伸出屏幕，调低会让画面移到屏幕后。启用自动会聚时，用来微调求得的距离。立即生效。"
+
+msgctxt "UI_MENU_STEREO_SWAP"
+msgid "Swap eyes"
+msgstr "交换左右眼"
+
+msgctxt "UI_MENU_STEREO_SWAP_DESC"
+msgid "Exchanges the two eyes' pictures: turn it on if near things look far away. Applies at once."
+msgstr "交换两只眼睛的画面：如果近处的物体看起来很远，请打开。立即生效。"
+
+msgctxt "UI_MENU_STEREO_NEEDS_ON"
+msgid "needs the 3D picture"
+msgstr "需要3D画面"
+
+msgctxt "UI_MENU_STEREO_NO_FG"
+msgid "not with the 3D picture"
+msgstr "不能与3D画面同时使用"
+
 msgctxt "UI_MENU_SHARPNESS"
 msgid "FSR sharpness"
 msgstr "FSR 锐度"

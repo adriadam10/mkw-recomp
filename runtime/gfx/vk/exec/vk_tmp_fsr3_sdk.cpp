@@ -60,11 +60,11 @@ FfxErrorCode ffxSetFrameGenerationConfigToSwapchainVK(FfxFrameGenerationConfig c
 namespace {
 
 // Per split-screen view: a view's history is its own, so the views of one size do not share a context. The
-// full screen and four views, plus one to spare for a size change.
-#define NCTX 6
+// full screen and four views, plus one to spare for a size change; as many for the right eye (stereoscopic 3D).
+#define NCTX 12
 
 struct Ctx {
-    unsigned view;   // vk_tmp_ffx_view at its creation: 0 the full screen, 1-4 a split-screen view
+    unsigned view;   // vk_tmp_ffx_view at its creation: 0 the full screen, 1-4 a split-screen view, + VK_TMP_RIGHT
     FfxFsr3UpscalerContext ctx;
     FfxInterface iface;
     FfxUInt32 shared_ctx;
@@ -75,7 +75,7 @@ struct Ctx {
 };
 struct {
     Ctx *c[NCTX];
-    int cur;
+    int cur[2];   // each eye's last one
     int failed;
     uint64_t tick;
 } U;
@@ -170,11 +170,12 @@ Ctx *ctx_make(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh) {
 
 Ctx *context_for(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh, unsigned view, int *changed) {
     U.tick++;
+    int *cur = &U.cur[view & VK_TMP_RIGHT ? 1 : 0];
     for (int i = 0; i < NCTX; i++) {
         Ctx *x = U.c[i];
         if (x && x->rw == rw && x->rh == rh && x->ow == ow && x->oh == oh && x->view == view) {
-            *changed = i != U.cur;
-            U.cur = i, x->used = U.tick;
+            *changed = i != *cur;
+            *cur = i, x->used = U.tick;
             return x;
         }
     }
@@ -191,7 +192,7 @@ Ctx *context_for(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh, unsigned vi
     Ctx *x = ctx_make(rw, rh, ow, oh);
     if (!x) { U.failed++; return nullptr; }
     x->view = view;
-    U.c[pick] = x, U.cur = pick, x->used = U.tick, *changed = 1;
+    U.c[pick] = x, *cur = pick, x->used = U.tick, *changed = 1;
     return x;
 }
 
@@ -257,6 +258,11 @@ extern "C" int vk_tmp_fsr3_sdk_upscale(VkCommandBuffer cb, const VkTmpRes *color
         return 0;
     }
     return 1;
+}
+
+extern "C" void vk_tmp_fsr3_sdk_one_eye(void) {   // 3D was turned off
+    for (auto &x : U.c)
+        if (x && x->view & VK_TMP_RIGHT) vk_tmp_defer(ctx_free, x), x = nullptr;
 }
 
 extern "C" void vk_tmp_fsr3_sdk_shutdown(void) {

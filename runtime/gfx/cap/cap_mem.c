@@ -202,7 +202,11 @@ void cap_mem_commit(uint64_t addr, uint64_t len) {
     addr = align_dn(addr, PAGE);
     for (uint64_t a = addr, end; a < lim; a = end) {
         int st = plat_mem_state(a, lim, &end);
-        if (st == PLAT_MEM_FREE) rt_fatal("cap: guest page %#llx is not reserved here", (unsigned long long)a);
+        if (st == PLAT_MEM_FREE) {   // the storage the runtime gave a GPU-only pool (MemoryPoolInitialize): the host's memory
+            uint64_t at = align_dn(a, 0x10000);
+            if (!plat_mem_reserve(at, end - at, 0)) rt_fatal("cap: guest page %#llx is not reserved here", (unsigned long long)a);
+            st = PLAT_MEM_RESERVED;
+        }
         if (st == PLAT_MEM_RESERVED && !plat_mem_commit(a, end - a))
             rt_fatal("cap: cannot commit %#llx+%#llx", (unsigned long long)a, (unsigned long long)(end - a));
         if (st == PLAT_PROT_NONE || st == PLAT_PROT_READ) plat_mem_protect(a, end - a, PLAT_PROT_RW);

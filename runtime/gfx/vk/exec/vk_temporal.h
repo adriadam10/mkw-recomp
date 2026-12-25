@@ -39,6 +39,8 @@ void vk_tmp_viewport(const VkExec *ex, VkViewport *v);
 // 1 while the upscaler is on: its hooks follow the frame's draws in order (the camera, the jitter, the SMAA blend before
 // the upscale dispatch, the last pass after it), so MKW_REPLAY_PAR records the submission serially (vk_exec_par.c).
 int vk_tmp_in_order(void);
+void vk_tmp_right_eye(void);   // stereoscopic 3D (vk_stereo.c): the frame's scene is drawn once more, for the right eye
+void vk_tmp_one_eye(void);     // 3D was turned off: what the right eye's upscales kept goes when the GPU is done with it
 void vk_tmp_present(uint64_t frame);   // the replay thread, at each game present
 // the size of the picture that present shows (the game output's crop) and of the texture holding it; the last pass
 // that draws the HUD writes the whole texture, so the hudless capture matches it by the texture's size (#975)
@@ -94,7 +96,9 @@ typedef struct {
     uint32_t w, h;
 } VkTmpRes;
 // One FSR 3.1 upscale into out; 0 on failure (logged once).
-extern unsigned vk_tmp_ffx_view;   // the split-screen view of the next vk_tmp_ffx_upscale (0 full screen)
+// the split-screen view of the next vk_tmp_ffx_upscale (0 full screen), and VK_TMP_RIGHT with it for the right eye's
+extern unsigned vk_tmp_ffx_view;
+enum { VK_TMP_RIGHT = 8 };
 int vk_tmp_ffx_upscale(VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRes *depth, const VkTmpRes *mv,
                        const VkTmpRes *out, float jx, float jy, int reset, float frame_ms, float znear, float zfar,
                        float fov_y, int hdr, float sharpness);
@@ -112,5 +116,6 @@ int vk_tmp_fsr4_upscale(VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRe
                         const VkTmpRes *out, float jx, float jy, int reset, float frame_ms, float znear, float zfar,
                         float fov_y, int hdr, float sharpness);
 void vk_tmp_ffx_shutdown(void);
+void vk_tmp_ffx_one_eye(void);   // the right eye's contexts go
 // fn(arg) once the GPU is done with the submission being recorded (at once outside a recording)
 void vk_tmp_defer(void (*fn)(void *), void *arg);

@@ -494,6 +494,7 @@ void vertex_input(const VkPipeState *s, VtxInput *v) {
             .stride = 0, .inputRate = VK_VERTEX_INPUT_RATE_VERTEX, .divisor = 1};
 }
 
+int vk_pipeline_clamp_dynamic(void) { return ensure_init() && P.dyn_clamp; }
 int vk_pipeline_vertex_input_dynamic(void) { return ensure_init() && P.dyn_vi; }
 
 PFN_vkCmdPushDescriptorSetKHR vk_pipeline_push_fn(void) { return ensure_init() ? P.push : NULL; }

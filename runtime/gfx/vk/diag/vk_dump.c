@@ -223,6 +223,26 @@ static const char *wrap_name(int w) {
     return w >= 0 && w < 8 ? n[w] : "?";
 }
 
+// MKW_DUMP_UBO=2: each listed block's bytes once per address and size, to ubo.bin: address, size (64 bits each), bytes.
+static void ubo_bytes(uint64_t addr, uint64_t n) {
+    static struct { uint64_t addr, n; } seen[1 << 14];
+    static FILE *f;
+    if (!f) {
+        char path[600];
+        snprintf(path, sizeof path, "%s/ubo.bin", dump_dir);
+        if (!(f = fopen(path, "wb"))) return;
+    }
+    uint32_t k = (uint32_t)(addr * 0x9E3779B97F4A7C15ull >> 50);
+    for (int i = 0; i < 64; i++, k = (k + 1) & ((1 << 14) - 1)) {
+        if (seen[k].addr == addr && seen[k].n == n) return;
+        if (seen[k].addr) continue;
+        seen[k].addr = addr, seen[k].n = n;
+        uint64_t h[2] = {addr, n};
+        fwrite(h, sizeof h, 1, f), fwrite((const void *)(uintptr_t)addr, 1, n, f), fflush(f);
+        return;
+    }
+}
+
 static uint64_t handle_of(const VkExec *ex, int st, int slot, int img) {
     if (img) return slot >= 0 && slot < 32 ? ex->img[st][slot] : 0;
     return slot >= 0 && slot < 128 ? ex->tex[st][slot] : 0;
@@ -250,6 +270,7 @@ static void describe_bindings(Str *b, const VkExec *ex, const VkPipeInfo *info) 
             sp(b, "    %s ubo c%d addr %#llx size %#llx", stn[st], r->slot, (unsigned long long)u->addr, (unsigned long long)u->size);
             if (u->addr && vk_mem_resolve(u->addr, 1, &ms)) {
                 uint64_t n = u->size && u->size < ms.avail ? u->size : ms.avail;
+                if (dump_ubo > 1) ubo_bytes(u->addr, n);
                 const float *f = (const float *)(uintptr_t)u->addr;
                 for (uint64_t k = 0; k < 32 && (k + 1) * 16 <= n; k++)
                     sp(b, "%s[%llu] %g %g %g %g", k % 4 ? " " : "\n      ", (unsigned long long)k, f[4 * k], f[4 * k + 1],
@@ -759,7 +780,7 @@ void vk_dump_init(void) {
     const char *sr = cfg_get("MKW_DUMP_SKIP_RUNS");
     skip_runs = sr && *sr && *sr != '0';
     const char *du = cfg_get("MKW_DUMP_UBO");
-    dump_ubo = du && *du && *du != '0';
+    dump_ubo = du ? atoi(du) : 0;
     const char *d = cfg_get("MKW_DUMP_DIR");
     open_dir(d && *d ? d : "dump");
     char path[600];

@@ -66,6 +66,8 @@ static void cfg_set(const char *k, const char *v) {
     version++;
 }
 
+static int vk_fg_wanted(void) { return strcmp(framegen, "off") != 0; }   // vk_framegen.c's, without 3D
+
 // perfmon: the lows and the mode, printed when they change
 static int lows;
 static void perf_lows_reset(void) { printf("lows reset\n"); }

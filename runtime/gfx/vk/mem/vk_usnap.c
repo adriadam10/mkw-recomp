@@ -27,6 +27,7 @@
 #include "vk.h"
 #include "platform/platform.h"
 #include "tex.h"
+#include "vk_stereo.h"
 #include "vk_usnap_int.h"
 
 #define ARENA_MIN (4u << 20)
@@ -55,6 +56,9 @@ static struct {
     uint8_t *host;              // the same bytes in cached host memory (vk_usnap_peek), with MKW_SPEC or MKW_CB_CENSUS
     uint64_t chost;
     int host_on;                // this submission filled host
+    uint64_t eye_off;           // 3D: the left eye's copy of the bytes lies that far in the arena, the right one's twice
+    uint64_t mirror[VK_ST_MIRRORS];   // the camera blocks water has its own copies of, after the eyes' copies
+    int nmirror;
     RngVec col;                 // collected ranges
     Reg *reg;                   // merged, sorted by lo, disjoint
     int nreg, creg;
@@ -458,6 +462,66 @@ static int slice_cut(void) {
     return ns;
 }
 
+// First region of reg[0..nreg) whose end is above a.
+static int first_in(const Reg *reg, int nreg, uint64_t a) {
+    int lo = 0, hi = nreg;
+    while (lo < hi) {
+        int m = (lo + hi) / 2;
+        if (reg[m].hi <= a) lo = m + 1;
+        else hi = m;
+    }
+    return lo;
+}
+
+// 3D (vk_stereo.c): the bytes three times over, as the game wrote them and with each eye's camera. The camera is looked
+// for in the cached copy, by slices once all of it is there.
+static const uint8_t *host_at(uint64_t addr, uint64_t n) {
+    int i = first_in(U.reg, U.nreg, addr);
+    return i < U.nreg && addr >= U.reg[i].lo && addr + n <= U.reg[i].hi ? U.host + U.reg[i].off + (addr - U.reg[i].lo) : NULL;
+}
+static void host_slice(void *ctx, uint32_t k) {   // ctx: the take, or NULL
+    for (int i = (int)SL[k].base; i < (int)SL[k].base + SL[k].n; i++) {
+        uint64_t n = U.reg[i].hi - U.reg[i].lo;
+        const uint8_t *took = ctx ? usnap_take_bytes(ctx, U.reg[i].lo, U.reg[i].hi) : NULL;
+        if (took) memcpy(U.host + U.reg[i].off, took, n);
+        else mem_copy_out(U.host + U.reg[i].off, U.reg[i].lo, n);
+    }
+}
+static void eyes_slice(void *ctx, uint32_t k) {
+    (void)ctx;
+    uint8_t *map = U.arena->map;
+    for (int i = (int)SL[k].base; i < (int)SL[k].base + SL[k].n; i++) {
+        uint64_t n = U.reg[i].hi - U.reg[i].lo, off = U.reg[i].off;
+        memcpy(map + off, U.host + off, n);
+        vk_st_scan((int)k, U.host + off, U.reg[i].lo, n, map + U.eye_off + off, map + 2 * U.eye_off + off);
+    }
+}
+enum { MIRROR_SIZE = (ST_CAM_BYTES + 255) & ~255 };   // (256: the most a uniform offset has to be a multiple of)
+_Static_assert(sizeof(float) * (ST_CAM_BYTES / 4) == ST_CAM_BYTES, "a camera's block in floats");
+static void snap_mirrors(void) {
+    float eye[2][ST_CAM_BYTES / 4];
+    uint8_t *to = U.arena->map + 3 * U.eye_off;
+    for (U.nmirror = 0; U.nmirror < VK_ST_MIRRORS && vk_st_mirror_block(U.nmirror, &U.mirror[U.nmirror], eye[0], eye[1]); U.nmirror++)
+        for (int k = 0; k < 2; k++, to += MIRROR_SIZE) memcpy(to, eye[k], ST_CAM_BYTES);
+}
+
+void vk_usnap_mirror(uint64_t addr, VkDescriptorBufferInfo *io) {
+    if (!vk_st_eye || !U.arena || io->buffer != U.arena->buf || io->range > MIRROR_SIZE) return;
+    for (int i = 0; i < U.nmirror; i++)
+        if (U.mirror[i] == addr) io->offset = 3 * U.eye_off + (uint64_t)(2 * i + vk_st_eye - 1) * MIRROR_SIZE;
+}
+
+static void snap_eyes(int ns, UsnapTake *take) {
+    if (ns > 1) tex_par_for((uint32_t)ns, host_slice, take);
+    else host_slice(take, 0);
+    vk_st_scan_begin(host_at);
+    if (ns > 1) tex_par_for((uint32_t)ns, eyes_slice, NULL);
+    else eyes_slice(NULL, 0);
+    vk_st_scan_end(ns);
+    snap_mirrors();
+}
+_Static_assert(SLICES <= VK_ST_SLICES, "a list of the eyes' rows per slice");
+
 // ---- two batches (MKW_USNAP_SPLIT, default 1; 0: the whole snapshot before anything is recorded, to measure)
 // The GPU gets nothing of a submission until the snapshot is made (1.1 ms of a big 2-player race submission after the
 // split merge above, ab-first): first the ranges of its first HEAD_DRAWS draws (the serial head records ~270 before
@@ -575,7 +639,7 @@ void vk_usnap_begin(const uint64_t *handles, int n, uint64_t fence) {
     }
     static int split = -1;
     if (split < 0) split = rt_knob("USNAP_SPLIT", "1");
-    if (RT_KNOB_ON(split) && !take && !(vk_spec_mode() || vk_spec_census_on() || vk_usnap_host_wanted) &&
+    if (RT_KNOB_ON(split) && !take && !(vk_spec_mode() || vk_spec_census_on() || vk_usnap_host_wanted) && !vk_st_planned() &&
         snap_head(handles, n)) {
         if (!P2.started) {
             plat_cond_init(&P2.cv);
@@ -599,6 +663,8 @@ static int snap_full(const uint64_t *handles, int n, uint64_t fence, UsnapTake *
     U.col.n = 0;
     for (int i = 0; i < n; i++)
         if (handles[i]) usnap_collect(&U.col, nvn_op_first(handles[i]), 0);
+    uint64_t sa, sn;
+    for (int i = 0; vk_st_planned() && vk_st_buffer(i, &sa, &sn); i++) collect_add(&U.col, sa, sn);
     simtrace("u1", fence, (uint64_t)U.col.n, 0);   // MKW_SIMTRACE: the submission's uniform ranges collected
     usnap_sort(&U.col);
     wr_prune();
@@ -618,7 +684,11 @@ static int snap_full(const uint64_t *handles, int n, uint64_t fence, UsnapTake *
     }
     uint64_t t_walk = kern_now_ns() - t0;
     simtrace("u3", fence, (uint64_t)U.nreg, total);   // merged and resolved
-    if (!U.nreg || !(U.arena = arena_get(total))) {
+    int eyes = vk_st_planned();
+    if (eyes) total = (total + 255) & ~255ull;   // (what lies behind the eyes' copies begins at a uniform block's offset)
+    uint64_t all = eyes ? 3 * total + 2 * VK_ST_MIRRORS * MIRROR_SIZE : total;
+    U.nmirror = 0;
+    if (!U.nreg || !(U.arena = arena_get(all))) {
         usnap_take_free(take);
         return 0;
     }
@@ -629,12 +699,14 @@ static int snap_full(const uint64_t *handles, int n, uint64_t fence, UsnapTake *
         rt_log("vk_usnap: storage addresses in uniform blocks from the snapshot %s (MKW_UBO_PTR_SNAP)",
                ubo_ptr_snap == 2 ? "in the B blocks" : ubo_ptr_snap ? "on" : "off");
     }
-    U.host_on = vk_spec_mode() || vk_spec_census_on() || vk_usnap_host_wanted;
+    U.host_on = vk_spec_mode() || vk_spec_census_on() || vk_usnap_host_wanted || eyes;
+    U.eye_off = eyes ? total : 0;
     if (U.host_on && U.chost < total) {
         free(U.host);
         U.chost = total * 2;
         if (!(U.host = malloc(U.chost))) rt_fatal("vk_usnap: out of memory");
     }
+    if (eyes) snap_eyes(ns, take), usnap_take_free(take), take = NULL;
     if (!take && !U.host_on) {   // the bytes straight from guest memory: by slices, as merged
         if (ns > 1) tex_par_for((uint32_t)ns, copy_slice, U.arena->map);
         else copy_slice(U.arena->map, 0);
@@ -648,7 +720,7 @@ static int snap_full(const uint64_t *handles, int n, uint64_t fence, UsnapTake *
         usnap_take_free(take);
         take = NULL;
     }
-    for (int i = 0; (take || U.host_on) && i < U.nreg; i++) {
+    for (int i = 0; (take || U.host_on) && !eyes && i < U.nreg; i++) {
         const void *src = (const void *)(uintptr_t)U.reg[i].lo;
         uint64_t n = U.reg[i].hi - U.reg[i].lo;
         const uint8_t *took = take ? usnap_take_bytes(take, U.reg[i].lo, U.reg[i].hi) : NULL;
@@ -666,7 +738,7 @@ static int snap_full(const uint64_t *handles, int n, uint64_t fence, UsnapTake *
         else memcpy(U.arena->map + U.reg[i].off, src, n);
     }
     usnap_take_free(take);
-    vmaFlushAllocation(vk_ctx()->vma, U.arena->alloc, 0, total);   // a no-op on coherent memory
+    vmaFlushAllocation(vk_ctx()->vma, U.arena->alloc, 0, all);   // a no-op on coherent memory
     U.subs++, U.regions += (uint64_t)U.nreg, U.bytes += total, U.copy_ns += kern_now_ns() - t0, U.walk_ns += t_walk;
     return 1;
 }
@@ -696,16 +768,6 @@ void vk_usnap_end(uint64_t fence) {
 
 void vk_usnap_join(void) { p2_join(); }
 
-// First region of reg[0..nreg) whose end is above a.
-static int first_in(const Reg *reg, int nreg, uint64_t a) {
-    int lo = 0, hi = nreg;
-    while (lo < hi) {
-        int m = (lo + hi) / 2;
-        if (reg[m].hi <= a) lo = m + 1;
-        else hi = m;
-    }
-    return lo;
-}
 static int first_above(uint64_t a) { return first_in(U.reg, U.nreg, a); }
 
 // MKW_COUNT_LOCAL (vk_mem_log.c): a hit is counted by its thread and added to U.hits when the thread's chunk
@@ -751,7 +813,7 @@ int vk_usnap_find(uint64_t addr, uint64_t n, uint64_t align, VkDescriptorBufferI
     if (i >= U.nreg) return 0;
     const Reg *r = &U.reg[i];
     if (__atomic_load_n(&r->drop_at, __ATOMIC_ACQUIRE) <= vk_exec_op_pos() || addr < r->lo || addr + n > r->hi) return 0;
-    uint64_t off = r->off + (addr - r->lo);
+    uint64_t off = r->off + (addr - r->lo) + (uint64_t)vk_st_eye * U.eye_off;
     if (off % align) return 0;
     *out = (VkDescriptorBufferInfo){U.arena->buf, off, n};
     hit_count();
@@ -836,7 +898,7 @@ void vk_usnap_drop(uint64_t addr, uint64_t n) {
     plat_mutex_unlock(&drop_lock);
 }
 
-uint64_t vk_usnap_gen(void) { return U.gen; }
+uint64_t vk_usnap_gen(void) { return U.gen * 4 + (uint64_t)vk_st_eye; }
 
 // The arenas back on the free list (vk_exec_draw_shutdown: the device is idle, every completion ran).
 void vk_usnap_summary(void) { summary(1); }

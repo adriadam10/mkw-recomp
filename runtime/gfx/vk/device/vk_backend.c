@@ -30,6 +30,7 @@
 #include "prof.h"
 #include "vk_antilag.h"
 #include "vk_reflex_frame.h"
+#include "vk_stereo.h"
 #include "vk_temporal.h"
 #include "vk.h"
 #include "vk_exec.h"
@@ -39,7 +40,8 @@
 
 #define WEAK __attribute__((weak))
 
-typedef struct { VkImage image; VkFormat format; int w, h, has_crop, crop[4], movie; uint64_t frame, at, queued, value, posted; } PresentJob;
+typedef struct { VkImage image; VkFormat format; int w, h, has_crop, crop[4], movie; uint64_t frame, at, queued, value, posted;
+                 int eyes; VkStPicture two; } PresentJob;   // eyes: 3D, the present shows two
 // How long the replay's submissions waited in vk_present_drain, for the present thread's periodic line.
 static uint64_t drain_ns, drain_max_ns;
 static uint32_t drain_calls, drain_long;   // drain_long: waits over 0.5 ms
@@ -365,7 +367,8 @@ static void present_main(void *arg) {
         if (nf) vk_present_queue(vk_fg_queue());   // the frames were written there: blitted and presented there
         for (int k = 0; k < nf; k++) vk_present_blit_ahead(fo[k], VK_IMAGE_LAYOUT_GENERAL, vk_fg_out_format, fw, fh, NULL);
         vk_present_queue(VK_NULL_HANDLE);
-        if (!nf) vk_present_blit(j.image, VK_IMAGE_LAYOUT_GENERAL, j.format, j.w, j.h, j.has_crop ? j.crop : NULL);
+        if (!nf && j.eyes) vk_present_blit_eyes(j.two.image, j.two.format, (int)j.two.w, (int)j.two.h);
+        else if (!nf) vk_present_blit(j.image, VK_IMAGE_LAYOUT_GENERAL, j.format, j.w, j.h, j.has_crop ? j.crop : NULL);
         uint64_t f = vk_sync_submit(NULL, 0);   // a timeline value after the blit: deferred destruction waits for the blit too
         {   // how long each present job held the replay's next submission (vk_present_drain): frame generation, blits
             static double fg_sum, bl_sum, mx, wk_sum, wk_mx;
@@ -498,6 +501,7 @@ static void present_image(const tex_t *t, const int crop[4], int movie, uint64_t
     if (t && crop && crop[2] > 0 && crop[3] > 0)
         vk_tmp_present_size((uint32_t)crop[2], (uint32_t)crop[3], t->d.width, t->d.height);
     else if (t) vk_tmp_present_size(t->d.width, t->d.height, t->d.width, t->d.height);
+    if (t) vk_st_crop(crop, t->d.width, t->d.height);   // 3D: the part of the next frames' picture to keep per eye
     vk_rfx_submitted(frame);       // Reflex: the frame's work is recorded (vk_reflex_frame.c)
     vk_exec_frame_log(t, frame);
     vk_mem_census(frame);
@@ -526,6 +530,7 @@ static void present_image(const tex_t *t, const int crop[4], int movie, uint64_t
         j.has_crop = 1;
         for (int i = 0; i < 4; i++) j.crop[i] = crop[i];
     }
+    j.eyes = vk_st_picture(img->image, &j.two);
     vk_upload_flush(0);   // an upload vk_texture_get just recorded goes before the blit
     plat_mutex_lock(&pl);
     if (!present_thread && !(present_thread = plat_thread_new(present_main, NULL, "vk present")))
