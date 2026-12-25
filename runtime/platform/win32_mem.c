@@ -389,6 +389,7 @@ static void crt_invalid_parameter(const wchar_t *expr, const wchar_t *fn, const 
 
 void plat_crash_hook(void (*fn)(const PlatCrash *c)) {
     crash_fn = fn;
+    win32_stack_init();
     AddVectoredExceptionHandler(0, crash_veh);
     SetUnhandledExceptionFilter(unhandled_crash_filter);
     _set_invalid_parameter_handler(crt_invalid_parameter);
