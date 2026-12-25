@@ -197,7 +197,7 @@ void vk_texture_report(uint64_t addr) {
 // its view formats; without a list every render target was uncompressed. smo-recomp perf/dcc-format-list (Radeon 660M,
 // RADV): GPU ms per frame median 14.92 -> 13.97. A colour render target lists its own format and its sRGB / UNORM twin,
 // and without a twin is not mutable; a target view of another format then uses the image's own (vk_texture_view_format).
-// MKW_VK_FORMAT_LIST=0 / 1: off / on; by default on with an integrated GPU.
+// MKW_VK_FORMAT_LIST=0 / 1: off / on; its default, at format_list_on.
 VkFormat vk_srgb_twin(VkFormat f) {
     static const VkFormat pairs[][2] = {
         {VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_SRGB}, {VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_B8G8R8A8_SRGB},
@@ -232,18 +232,36 @@ static int list_storage(void) {
     return on;
 }
 
-// MKW_VK_FORMAT_LIST (default: integrated GPUs and every AMD GPU): render targets list their view formats. RADV keeps
-// an image with MUTABLE_FORMAT and no list of formats without DCC before GFX11 (Mesa radv_image.c
+// MKW_VK_FORMAT_LIST (default: RADV and integrated GPUs, never AMD's own driver): render targets list their view
+// formats. RADV keeps an image with MUTABLE_FORMAT and no list of formats without DCC before GFX11 (Mesa radv_image.c
 // radv_are_formats_dcc_compatible, read 06/12/2026), so a discrete RX 5000/6000 rendered its targets uncompressed.
+// That is RADV's reason alone. v0.1.24 turned the list on for discrete GPUs on AMD's Windows driver too, where it was
+// never measured, and there the waves stopped pushing the karts (#1213, two RX 6600: same PC and driver, 0.1.23 with it
+// off has them, 0.1.24 to 0.1.26 with it on do not): the game reads the water's height back from an RGBA16_SNORM image
+// a compute pass writes.
+static int format_list_default(void) {
+    return vk_caps.driver_id == VK_DRIVER_ID_MESA_RADV ||
+           (vk_caps.driver_id != VK_DRIVER_ID_AMD_PROPRIETARY &&
+            vk_ctx()->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU);
+}
+
 static int format_list_on(void) {
     static int on = -1;
     if (on < 0) {
         const char *e = cfg_get("MKW_VK_FORMAT_LIST");
-        const VkPhysicalDeviceProperties *p = &vk_ctx()->props;
-        on = e && *e ? atoi(e) != 0 : p->deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU || p->vendorID == 0x1002;
+        on = e && *e ? atoi(e) != 0 : format_list_default();
         rt_log("vk: render targets list their view formats (DCC): %s", on ? "on" : "off");
     }
     return on;
+}
+
+// Whether an image lists its view formats. foreign: something views it in a format outside the list, its own and its
+// twin: block views, and an ASTC image the decoder fills through R32_UINT (vk_astc.c store_view). Those listed RGBA8
+// and its sRGB twin alone, an invalid view (VUID-VkImageViewCreateInfo-pNext-01585, 40 in 70 frames of a four-player
+// race): a driver that compresses the image by its list may then read what the view wrote as compressed.
+static int lists_formats(VkImageUsageFlags usage, VkImageCreateFlags flags, int foreign) {
+    return (usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) && (!(usage & VK_IMAGE_USAGE_STORAGE_BIT) || list_storage()) &&
+           !foreign && (flags & VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT) && format_list_on();
 }
 
 VkFormat vk_texture_view_format(const VkTexImage *img, VkFormat want) {
@@ -936,8 +954,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     // Storage images list too (MKW_VK_FORMAT_LIST_STORAGE, default 1): without a list RADV keeps them without DCC. Race,
     // runs alternated: GPU 19.71 / 20.25 -> 19.13 / 18.96 ms (dc-a*, dc-b*). They lose the R32_UINT view of 32-bit
     // texels for image atomics (vk_exec_view.c get_view warns once; none in those runs).
-    int list = (usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) && (!(usage & VK_IMAGE_USAGE_STORAGE_BIT) || list_storage()) &&
-               !block_views && (ci.flags & VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT) && format_list_on();
+    int list = lists_formats(usage, ci.flags, block_views || astc_store);
     if (list && listed[1]) ci.pNext = &fl;
     else if (list) ci.flags &= ~(VkImageCreateFlags)VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
     // Storage refused only because a format of the view list lacks it (R8G8's sRGB twin on ANV, #174): EXTENDED_USAGE

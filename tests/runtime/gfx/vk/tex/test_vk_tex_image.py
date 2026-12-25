@@ -14,6 +14,8 @@ real source and built against a stand-in Vulkan (the names the cuts use, no head
   not once per shape.
 - vk_format_numeric: compute images with an integer format are read as integer images (4d8830fb).
 - vk_srgb_twin and vk_texture_view_format: a listed render target is viewed in its own format or its twin only.
+- lists_formats: an image viewed in a format outside its list (block views, the ASTC decoder's R32_UINT) has no list.
+- format_list_default: the list is for RADV and integrated GPUs, not for AMD's own driver (#1213, waves with no push).
 - image_format: folded sRGB / UNORM twins create their VkImage in the key's UNORM format (RGBA8_SRGB -> R8G8B8A8_UNORM,
   RGBX8_SRGB -> RGBX8), while compressed sRGB formats (BC7_SRGB) keep their own format.
 - image_never_fits: an image larger than every heap fails without the out-of-memory relief (#1244: an RX 580's 22.9 GB
@@ -406,3 +408,81 @@ def test_image_never_fits(tmp_path: Path, need: int, heaps: list[int], expected:
     cut = {"never_fits.inc": srccut.function(SOURCE, "static int image_never_fits(")}
     exe = srccut.build(tmp_path, NEVER_FITS, cut, flags=("-std=gnu11", "-Wall", "-Werror"))
     assert srccut.run(exe, str(need), *(str(h) for h in heaps)).stdout.strip() == expected
+
+
+LISTS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+typedef uint32_t VkImageUsageFlags, VkImageCreateFlags;
+enum { VK_IMAGE_USAGE_STORAGE_BIT = 8, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT = 0x10,
+       VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT = 8 };
+static int list_storage(void) { return 1; }
+static int format_list_on(void) { return 1; }
+#include "lists.inc"
+int main(int argc, char **argv) {
+    (void)argc;
+    VkImageUsageFlags usage = (VkImageUsageFlags)strtoul(argv[1], NULL, 0);
+    struct { VkImageCreateFlags flags; } ci = {(VkImageCreateFlags)strtoul(argv[2], NULL, 0)};
+    int block_views = atoi(argv[3]), astc_store = atoi(argv[4]);
+    (void)astc_store;
+#include "call.inc"
+    printf("%d\n", list);
+    return 0;
+}
+"""
+
+
+@pytest.mark.parametrize(("usage", "flags", "block_views", "astc_store", "expected"), [
+    (0x10, 8, 0, 0, "1"),   # a render target
+    (0x18, 8, 0, 0, "1"),   # with storage too
+    (0x18, 8, 0, 1, "0"),   # RGBA8 the ASTC decoder writes through an R32_UINT view: not in the list
+    (0x18, 8, 1, 0, "0"),   # views of its blocks
+    (0x10, 0, 0, 0, "0"),   # one format only
+    (0x08, 8, 0, 0, "0"),   # not a render target
+])  # fmt: skip
+def test_only_images_viewed_in_their_own_formats_list_them(
+    tmp_path: Path, usage: int, flags: int, block_views: int, astc_store: int, expected: str
+) -> None:
+    """A view in a format the image does not list is invalid (VUID-VkImageViewCreateInfo-pNext-01585): 40 of them in 70
+    frames of a four-player race, on the small ASTC textures kept as RGBA8."""
+    call = next(ln for ln in SOURCE.read_text().splitlines(keepends=True) if ln.startswith("    int list = "))
+    cuts = {"lists.inc": srccut.function(SOURCE, "static int lists_formats("), "call.inc": call}
+    exe = srccut.build(tmp_path, LISTS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
+    args = (hex(usage), hex(flags), str(block_views), str(astc_store))
+    assert srccut.run(exe, *args).stdout.strip() == expected
+
+
+LIST_DEFAULT = r"""
+#include <stdio.h>
+#include <stdlib.h>
+enum { VK_DRIVER_ID_AMD_PROPRIETARY = 1, VK_DRIVER_ID_MESA_RADV = 3, VK_DRIVER_ID_NVIDIA_PROPRIETARY = 4,
+       VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA = 6 };
+enum { VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU = 1, VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU = 2 };
+static struct { int driver_id; } vk_caps;
+static struct { struct { int deviceType; unsigned vendorID; } props; } ctx;
+#define vk_ctx() (&ctx)
+#include "list_default.inc"
+int main(int argc, char **argv) {
+    (void)argc;
+    vk_caps.driver_id = atoi(argv[1]), ctx.props.deviceType = atoi(argv[2]);
+    printf("%d\n", format_list_default());
+    return 0;
+}
+"""
+
+
+@pytest.mark.parametrize(("driver", "device", "expected"), [
+    (3, 2, "1"),   # RADV, discrete: DCC on RX 5000/6000
+    (3, 1, "1"),   # RADV, integrated
+    (1, 2, "0"),   # AMD's Windows driver, discrete: #1213
+    (1, 1, "0"),   # and integrated
+    (4, 2, "0"),   # NVIDIA
+    (6, 1, "1"),   # Intel's ANV, integrated
+])  # fmt: skip
+def test_format_list_by_driver(tmp_path: Path, driver: int, device: int, expected: str) -> None:
+    """v0.1.24 listed the formats on every AMD GPU for a reason read in RADV's source, and on AMD's Windows driver the
+    waves stopped pushing the karts (#1213)."""
+    cut = {"list_default.inc": srccut.function(SOURCE, "static int format_list_default(")}
+    exe = srccut.build(tmp_path, LIST_DEFAULT, cut, flags=("-std=gnu11", "-Wall", "-Werror"))
+    assert srccut.run(exe, str(driver), str(device)).stdout.strip() == expected
