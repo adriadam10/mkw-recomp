@@ -484,6 +484,7 @@ static const CfgRow rows[] = {
     K("GPU_NAME"),
     K("GPU_SIM"),
     K("GUEST_PRIO"),
+    K("HALF_RATE_SHADING"),   // =1: Steam's Half Rate Shading on a Steam Deck (cfg_driver_env)
     K("HDR_FAKE"),
     K("HDR_FORCE"),
     K("HL_TRACE"),
@@ -1072,6 +1073,27 @@ const char *cfg_steam_video_driver(void) {
                *gs = getenv("GAMESCOPE_WAYLAND_DISPLAY"), *off = cfg_get("MKW_STEAM_X11");
     if ((own && *own) || (gs && *gs) || (off && !strcmp(off, "0")) || !cfg_steam_started()) return NULL;
     return wl && *wl && x && *x ? "x11" : NULL;
+#endif
+}
+
+// Vulkan's driver reads its variables when it loads: called before anything asks it. SteamOS' Gaming Mode sets
+// RADV_FORCE_VRS_CONFIG_FILE for what it starts, the file it writes the menu's Half Rate Shading to ("1x1" when off).
+// While that file exists RADV puts forced VRS into the key of every pipeline on the Deck's GPU (radv_device.c,
+// radv_pipeline_graphics.c, Mesa main of 25/12/2026), so nothing the setup's warm step built from the desktop is found
+// from Gaming Mode: Longshot measured 25-30 minutes of compiling against 22 s on a Deck OLED. Out of the environment,
+// unless MKW_HALF_RATE_SHADING=1 keeps the menu's setting working at that cost.
+void cfg_driver_env(void) {
+#ifndef _WIN32
+    const char *file = getenv("RADV_FORCE_VRS_CONFIG_FILE");
+    if (!file || !*file || !plat_file_exists(file)) return;
+    const char *keep = cfg_get("MKW_HALF_RATE_SHADING");
+    if (keep && !strcmp(keep, "1")) {
+        rt_log("cfg: Steam's Half Rate Shading kept (MKW_HALF_RATE_SHADING=1): Gaming Mode builds its own pipelines");
+        return;
+    }
+    unsetenv("RADV_FORCE_VRS_CONFIG_FILE");   // not one of the settings' own: plat_setenv's reread is not needed
+    rt_log("cfg: Steam's Half Rate Shading left out, so the pipelines built from the desktop are found in Gaming Mode "
+           "(MKW_HALF_RATE_SHADING=1 keeps it)");
 #endif
 }
 

@@ -983,6 +983,7 @@ void launcher_refresh_romfs(void) {
 
 static int run_launcher(int argc, char **argv) {
     cfg_init();   // mkw.ini: the settings pages read and write it
+    cfg_driver_env();
     // logs/launcher.log, with the crash handler: a start screen that stopped before its window showed left nothing on
     // disk, as the game's mkw.log only opens in the game's own process (#634, 19/11/2026: "didnt find any log"). Its
     // own name leaves mkw.log for the last-run notice. Keep the default local so relaunches cannot inherit it.
@@ -1060,6 +1061,7 @@ int main(int argc, char **argv) {
     if (pt && !strcmp(pt, "1")) prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
 #endif
     mem_init();   // first: claim the guest address space before anything else can land there; reads mkw.ini
+    cfg_driver_env();
     setvbuf(stdout, NULL, _IONBF, 0);
     setvbuf(stderr, NULL, _IONBF, 0);
     plat_crash_hook(crash_handler);

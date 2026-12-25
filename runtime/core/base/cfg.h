@@ -100,6 +100,9 @@ int cfg_bool(const char *name);
 int cfg_steam_started(void);
 int cfg_steam_console(void);
 const char *cfg_steam_video_driver(void);
+// Takes out of the environment what makes the GPU driver build every pipeline again (SteamOS' Half Rate Shading file).
+// Before anything loads Vulkan or starts a thread, after mkw.ini is read.
+void cfg_driver_env(void);
 // SDL's video could not start, err its reason: the sentence for the player into out, with what picks the driver and the
 // display (SDL_VIDEO_DRIVER, WAYLAND_DISPLAY, DISPLAY). Returns out.
 const char *cfg_video_failed(const char *err, char *out, int size);
