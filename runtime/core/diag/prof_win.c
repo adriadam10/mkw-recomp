@@ -126,6 +126,25 @@ static void count_stack(const uint64_t *rip, uint32_t depth) {
     stacks_dropped++;
 }
 
+// Whether rip is in a loaded module, which then stays loaded for good. The sampled thread runs again while its copy is
+// unwound, so a DLL freed meanwhile (the drivers probed at boot) took its unwind tables away under RtlVirtualUnwind: an
+// access violation in ntdll at boot (wload1, 25/12/2026).
+static struct { uintptr_t lo, hi; } pins[512];
+static int n_pins;
+static int pin_module(uint64_t rip) {
+    for (int i = 0; i < n_pins; i++)
+        if (rip >= pins[i].lo && rip < pins[i].hi) return 1;
+    HMODULE m;
+    MODULEINFO mi;
+    if (n_pins == (int)(sizeof pins / sizeof *pins) ||
+        !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)(uintptr_t)rip, &m) ||
+        !GetModuleInformation(GetCurrentProcess(), m, &mi, sizeof mi))
+        return 0;
+    pins[n_pins].lo = (uintptr_t)mi.lpBaseOfDll;
+    pins[n_pins++].hi = (uintptr_t)mi.lpBaseOfDll + mi.SizeOfImage;
+    return 1;
+}
+
 // Unwinds the stack copied to stk_buf from real address lo (n bytes). Registers that point into the copied range are
 // moved into the copy, so frame-pointer frames read the copy too. Returns the number of frames.
 static uint32_t unwind_copy(CONTEXT *c, uintptr_t lo, size_t n, uint64_t *rip) {
@@ -142,6 +161,7 @@ static uint32_t unwind_copy(CONTEXT *c, uintptr_t lo, size_t n, uint64_t *rip) {
         for (unsigned i = 0; i < sizeof regs / sizeof *regs; i++)
             if (*regs[i] >= lo && *regs[i] < lo + n) *regs[i] = *regs[i] - lo + buf;
         rip[d++] = c->Rip;
+        if (!pin_module(c->Rip)) break;   // its tables may go away while they are read
         DWORD64 base;
         PRUNTIME_FUNCTION f = RtlLookupFunctionEntry(c->Rip, &base, NULL);
         if (f) {

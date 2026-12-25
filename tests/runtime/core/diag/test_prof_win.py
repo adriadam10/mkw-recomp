@@ -107,7 +107,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     state += srccut.between(SOURCE, "static uint64_t frame_lo, frame_hi;", "#define SLOW_RING")
     state += srccut.between(SOURCE, "static uint64_t slow_ns;", "static void count_rip(")
     state = state.replace("typedef struct { DWORD tid; HANDLE h;", "typedef struct { DWORD tid; void *h;")
-    count = srccut.between(SOURCE, "static void count_rip(", "// Unwinds the stack copied")
+    count = srccut.between(SOURCE, "static void count_rip(", "// Whether rip is in a loaded module")
     frame = srccut.function(SOURCE, "void prof_sampler_frame(")
     parse = srccut.between(SOURCE, "    double wl, wh;", "    MODULEINFO mi;")
     cuts = {"state.inc": state, "count.inc": count, "frame.inc": frame, "parse.inc": parse}
@@ -183,3 +183,43 @@ def test_slow_dumps_inside_the_world_clock_window(exe: Path) -> None:
 def test_no_window_dumps_every_slow_present(exe: Path) -> None:
     out = run(exe, "window", "", "1:0:10", "2:0:60", "done", "3:0:49", "4:0:50")
     assert out[1:] == ["frame 2 dump 2 from 80 ms before", "frame 4 dump 4 from 70 ms before", "writes 0"]
+
+
+PIN_HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+typedef void *HMODULE;
+typedef const uint16_t *LPCWSTR;
+typedef struct { void *lpBaseOfDll; uint32_t SizeOfImage; } MODULEINFO;
+#define GET_MODULE_HANDLE_EX_FLAG_PIN 1
+#define GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS 4
+static int asked, flags_seen;
+static void *GetCurrentProcess(void) { return 0; }
+static int GetModuleHandleExW(uint32_t flags, LPCWSTR at, HMODULE *m) {   // one module, at 0x10000-0x14000
+    asked++, flags_seen = (int)flags;
+    if ((uintptr_t)at < 0x10000 || (uintptr_t)at >= 0x14000) return 0;
+    *m = (void *)0x10000;
+    return 1;
+}
+static int GetModuleInformation(void *p, HMODULE m, MODULEINFO *mi, uint32_t n) {
+    (void)p, (void)n;
+    mi->lpBaseOfDll = m, mi->SizeOfImage = 0x4000;
+    return 1;
+}
+#include "pin.inc"
+int main(void) {
+    int first = pin_module(0x10010), again = pin_module(0x13fff);
+    printf("%d %d asked %d flags %d\n", first, again, asked, flags_seen);
+    int past = pin_module(0x14000), before = pin_module(0xffff);
+    printf("%d %d asked %d\n", past, before, asked);
+    return 0;
+}
+"""
+
+
+def test_a_module_is_pinned_before_its_unwind_tables_are_read(tmp_path: Path) -> None:
+    pin = srccut.between(SOURCE, "static struct { uintptr_t lo, hi; } pins[", "// Unwinds the stack copied")
+    exe = srccut.build(tmp_path, PIN_HARNESS, {"pin.inc": pin})
+    assert run(exe) == ["1 1 asked 1 flags 5", "0 0 asked 3"]
+    unwind = srccut.function(SOURCE, "static uint32_t unwind_copy(")
+    assert unwind.index("pin_module(c->Rip)") < unwind.index("RtlLookupFunctionEntry(")
