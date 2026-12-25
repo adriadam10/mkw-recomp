@@ -789,6 +789,7 @@ static uint32_t read_bytes(uint64_t *out, uint64_t h, int64_t offset, void *buff
     if (mem) {
         mem_thaw((uintptr_t)buffer, n);
         memcpy(buffer, mem + offset, n);
+        mem_mark((uintptr_t)buffer, n);   // no kernel write here, whose mem_io_end marks (memory_marks.c)
         *out = n;
         return 0;
     }

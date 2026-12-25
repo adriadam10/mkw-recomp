@@ -92,3 +92,51 @@ def test_windows_walk_leaves_dot_files_out(tmp_path: Path) -> None:
     r = srccut.run(srccut.build(tmp_path, windows_harness(), {"cut.c": cut()}, name="w"), "R")
     assert r.returncode == 0, r.stdout + r.stderr
     assert sorted(r.stdout.splitlines()) == sorted(GAME)
+
+
+MEMORY_READ = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#define FS_R_INVALID 1
+#define READ_CHUNK 0x100000
+#define ROMFS_HANDLE_BASE 1
+#define rt_fatal(...) ((void)0)
+#define rt_log(...) ((void)0)
+typedef struct PlatFile PlatFile;
+typedef struct { const char *name; } PackEntry;
+typedef struct Pack Pack;
+static Pack *package;
+static const PackEntry *package_rows;
+static uint64_t handles[1];
+static uint8_t file[0x3000], guest[0x3000];
+static uint64_t marked_at, marked_n;
+static int copied;
+static void mem_thaw(uint64_t a, uint64_t n) { (void)a, (void)n; }
+static void mem_mark(uint64_t a, uint64_t n) { marked_at = a, marked_n = n, copied = guest[0] == file[0x100]; }
+static void mem_io_begin(uint64_t a, uint64_t n) { (void)a, (void)n; }
+static void mem_io_end(uint64_t a, uint64_t n) { mem_mark(a, n); }
+static int pack_read_at(Pack *p, const PackEntry *e, uint64_t o, void *b, uint64_t n) { return (void)p, (void)e, (void)o, (void)b, (void)n, 0; }
+static int64_t read_at(PlatFile *f, void *b, uint32_t n, uint64_t o) { return (void)f, (void)b, (void)n, (void)o, -1; }
+static int handle_source(uint64_t h, PlatFile **f, uint64_t *base, uint8_t **mem, uint64_t *size) {
+    (void)h, *f = NULL, *base = 0, *mem = file, *size = sizeof file;
+    return 1;
+}
+#include "read.inc"
+int main(void) {
+    memset(file, 7, sizeof file);
+    uint64_t got = 0;
+    uint32_t r = read_bytes(&got, 1, 0x100, guest, 0x5000);
+    printf("%u %#llx %d %#llx %d\n", r, (unsigned long long)got, marked_at == (uintptr_t)guest,
+           (unsigned long long)marked_n, copied);
+    return 0;
+}
+"""
+
+
+def test_a_read_of_a_file_held_in_memory_marks_its_pages(tmp_path: Path) -> None:
+    """A .nup's compressed files are decoded at open and read with a memcpy: it marked no page, so with the page marks
+    answering (Linux by default) the GPU's copy of what the game read into was never seen to change."""
+    cut = {"read.inc": srccut.function(SOURCE, "static uint32_t read_bytes(")}
+    out = srccut.run(srccut.build(tmp_path, MEMORY_READ, cut, name="m"))
+    assert out.stdout.split() == ["0", "0x2f00", "1", "0x2f00", "1"], out.stdout + out.stderr
