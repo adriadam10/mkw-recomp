@@ -19,3 +19,5 @@ if grep -q -E '[ñÑáéíóúÁÉÍÓÚ¿¡]' <<<"$subject" || (($(count "$word
 fi
 # A fix or feature in the code brings its test under tests/, or a "No-test: <why>" line (tools/tests/notest.py).
 uv run --quiet tools/tests/notest.py --message "$1"
+# In a maintainer's clone, where the change was seen working: a "Seen: ..." line.
+[ ! -f dev/tools/seen.py ] || uv run --quiet dev/tools/seen.py --message "$1"

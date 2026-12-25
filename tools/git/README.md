@@ -2,7 +2,7 @@
 
 | File | What it does |
 |---|---|
-| `commit-msg` | Rejects a commit message in Spanish (this repo's commits go in English): accents or a common Spanish word in the subject, or Spanish words over 8% of the body outside quoted lines; and a `fix`/`feat` that changes code without a test or a `No-test: <why>` line (`tools/tests/notest.py`) |
+| `commit-msg` | Rejects a commit message in Spanish (this repo's commits go in English): accents or a common Spanish word in the subject, or Spanish words over 8% of the body outside quoted lines; and a `fix`/`feat` that changes code without a test or a `No-test: <why>` line (`tools/tests/notest.py`); in a clone with the maintainer's tools, also a `Seen:` line, where the change was seen working |
 | `cfg_rows.py` | Every name read with `cfg_value`/`cfg_int`/`cfg_double`/`cfg_bool` has its row in `runtime/core/base/cfg.c` (without it the game stops when reading it unset), and every row has a reader in `runtime/`; called by `pre-commit` |
 | `mover.py` | Spreads the files of a folder into subfolders (`git mv` from a map) and rewrites the full paths that cite them across the repo; dry run by default, `--apply` to do it |
 | `pre-push` | Rejects pushing a release tag `vX.Y.Z` whose commit's `CHANGELOG.md` section `tools/build/notes.py` would refuse (no summary, `### Changes` or `### Tested`: `TODO` until the setup check), the check `release.yml`'s publish job makes after building every package |
