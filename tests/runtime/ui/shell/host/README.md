@@ -7,4 +7,5 @@ Tests of [`runtime/ui/shell/host/`](../../../../../runtime/ui/shell/host/), mirr
 | File | What it checks |
 |---|---|
 | `test_shell_host.py` | The start screen's style at each font rebuild (runtime/ui/shell/host/shell_host.cpp BuildFonts), the lines cut from the source with a model of ImGui's style: ScaleAllSizes truncates each size (ImTrunc), and NewFrame asserts once WindowBorderHoverPadding is 0. |
+| `test_shell_input.py` | The start screen's controller axes (runtime/ui/shell/host/shell_input.h AxisGate), cut from the source: |
 | `test_shell_launch.py` | The start screen's first decision of runtime/ui/shell/host/shell_launch.cpp (LaunchInit), cut from the real source with the setup's record scripted: |

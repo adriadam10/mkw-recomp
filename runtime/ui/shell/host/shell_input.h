@@ -11,6 +11,17 @@
 
 namespace shell {
 
+// A pad's axes, each counted once it was seen at rest since the pad was opened. One that rests at an end (a trigger or a
+// sensor mapped as the right stick) is otherwise a stick held up: the page crept to its top for good, whatever the
+// mouse did (#1138).
+struct AxisGate {
+    uint32_t rested = 0;
+    float Take(int axis, float v) {
+        if (v * v < 0.04f) rested |= 1u << axis;
+        return rested >> axis & 1 ? v : 0;
+    }
+};
+
 class InputMap {
   public:
     // gamepads false: the keyboard, the mouse and a finger only, and no setting of SDL's touched. For the in-game
@@ -38,6 +49,7 @@ class InputMap {
     SDL_Gamepad *pads_[kPads] = {};
     bool east_a_[kPads] = {};
     bool nintendo_[kPads] = {}; // the pad confirms with its east button (Take)
+    AxisGate gate_[kPads];
     int last_pad_ = -1;         // the pad that pressed a button last
     uint32_t key_pressed_ = 0, key_held_ = 0; // buttons from keys
     uint32_t pad_held_ = 0;                   // buttons the pads held last frame

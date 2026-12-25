@@ -69,6 +69,7 @@ void InputMap::Pads() {
     SDL_JoystickID *ids = SDL_GetGamepads(&n);
     for (int i = 0; ids && i < n && i < kPads; i++) {
         pads_[i] = SDL_OpenGamepad(ids[i]);
+        gate_[i] = AxisGate();
         east_a_[i] = pads_[i] && SDL_GetGamepadButtonLabel(pads_[i], SDL_GAMEPAD_BUTTON_EAST) == SDL_GAMEPAD_BUTTON_LABEL_A;
     }
     SDL_free(ids);
@@ -176,7 +177,8 @@ kit::Input InputMap::Take(bool typing) {
         if (on(SDL_GAMEPAD_BUTTON_START)) held |= Bit(Pad::Start);
         if (on(SDL_GAMEPAD_BUTTON_BACK)) held |= Bit(Pad::Select);
         if ((held & ~before) & ~pad_held_) last_pad_ = i; // a new press on this pad: the glyphs follow it
-        const float lx = Axis(g, SDL_GAMEPAD_AXIS_LEFTX), ly = -Axis(g, SDL_GAMEPAD_AXIS_LEFTY), ry = -Axis(g, SDL_GAMEPAD_AXIS_RIGHTY);
+        const auto axis = [&](SDL_GamepadAxis a) { return gate_[i].Take(a, Axis(g, a)); };
+        const float lx = axis(SDL_GAMEPAD_AXIS_LEFTX), ly = -axis(SDL_GAMEPAD_AXIS_LEFTY), ry = -axis(SDL_GAMEPAD_AXIS_RIGHTY);
         if (lx * lx + ly * ly > sx * sx + sy * sy) sx = lx, sy = ly;
         if (ry * ry > scroll * scroll) scroll = ry;
     }

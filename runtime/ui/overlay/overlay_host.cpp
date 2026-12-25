@@ -75,6 +75,7 @@ struct Host {
     std::mutex input_lock;
     std::unique_ptr<shell::InputMap> input; // under input_lock
     uint32_t pad_held = 0;                // the controller's buttons at the last frame
+    shell::AxisGate gate;                 // its sticks: an axis held since before the opening moves nothing
     bool open_seen = false;               // the menu's state at the last frame
     bool popup_opens = false;             // overlay_popup_opens opened the menu: its next Frame is for the popup
     bool showing = false;                 // the view drew something then
@@ -230,9 +231,10 @@ kit::Input TakeInput(bool active, bool opened, bool typing) {
     in.pressed |= pressed;
     in.held |= held;
     if (pressed) in.from_keyboard = false;
-    const auto axis = [](int32_t v) { return std::fmax(-1.0f, std::fmin(1.0f, static_cast<float>(v) / 32767.0f)); };
-    in.stick_x = axis(sticks[0]), in.stick_y = axis(sticks[1]);
-    const float scroll = axis(sticks[3]);
+    if (opened) H.gate = shell::AxisGate();
+    const auto axis = [&](int i) { return H.gate.Take(i, std::fmax(-1.0f, std::fmin(1.0f, static_cast<float>(sticks[i]) / 32767.0f))); };
+    in.stick_x = axis(0), in.stick_y = axis(1);
+    const float scroll = axis(3);
     in.scroll_y = scroll * scroll > 0.04f ? scroll : 0; // a stick at rest is not at 0
     return in;
 }
