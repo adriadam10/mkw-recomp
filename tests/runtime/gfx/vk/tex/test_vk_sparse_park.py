@@ -118,6 +118,13 @@ int main(int argc, char **argv) {
         printf("%s zeroed %d", state(a), nfills);
         for (int i = 1; i < n; i++) a = map(&large, 1000 + (uint64_t)i);
         printf(", last %s blocks %d live %d\n", state(a), (int)n_blocks, (int)n_slots);
+    } else if (!strcmp(t, "cap_back")) {   // n pages, each filled, let go and mapped into the large texture
+        Slot *a = NULL;
+        for (int i = 0; i < n; i++) fill((uint64_t)i), fence(), a = map(&large, (uint64_t)i);
+        printf("last %s blocks %d live %d", state(a), (int)n_blocks, (int)n_slots);
+        printf(", small %s", state(map(&small, (uint64_t)n - 1)));
+        slot_unref(map(&large, 0)), slot_unref(hm_get(&(SlotKey){0, 0, 70})), fence();   // the large one lets page 0 go
+        printf(", other large %s\n", state(map(&large, 0)));
     } else {   // no memory for another block: the oldest tile let go gives its place, the newest stays
         for (int i = 0; i < 256; i++) fill((uint64_t)i), fence();
         vram_full = 1;
@@ -137,6 +144,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
             "#define SMALL_SPARSE", "#undef SMALL_SPARSE\n#define SMALL_SPARSE"
         ),
         "cut.c": srccut.between(SOURCE, "#define PARK_MIN", "// The slot of a physical page's block")
+        + srccut.function(SOURCE, "static Slot *over_cap(")
         + srccut.function(SOURCE, "static Slot *slot_get(")
         + srccut.function(SOURCE, "static void slot_unref(")
         + srccut.function(SOURCE, "static void slot_reap("),
@@ -170,6 +178,19 @@ def test_the_tiles_kept_take_two_blocks_at_most(exe: Path) -> None:
 def test_the_cap_counts_only_tiles_a_texture_maps(exe: Path) -> None:
     assert play(exe, "cap", cap=16, n=256) == "empty zeroed 1, last empty blocks 1 live 256"
     assert play(exe, "cap", cap=16, n=257) == "empty zeroed 1, last refused blocks 1 live 256"
+
+
+def test_kept_tiles_go_back_to_a_large_texture_a_fixed_number_past_the_cap(exe: Path) -> None:
+    # 16 MiB are 256 tiles, and 2048 more may be taken back: the terrain maps when the arrays have filled the cap
+    assert play(exe, "cap_back", cap=16, n=2304).startswith("last texels blocks 9 live 2304,")
+    # then the large texture is refused; the tile stays, and a small texture still gets it
+    assert (
+        play(exe, "cap_back", cap=16, n=2305) == "last refused blocks 10 live 2304, small texels, other large refused"
+    )
+    # however many pages go through: the 9 blocks and the 512 tiles kept, not a block more for every 256 pages
+    assert play(exe, "cap_back", cap=16, n=3000).startswith("last refused blocks 11 live 2304, small texels")
+    assert play(exe, "cap_back", cap=16, n=9000).startswith("last refused blocks 11 live 2304, small texels")
+    assert play(exe, "cap_back", cap=1280, n=3000).startswith("last texels blocks 12 live 3000,")
 
 
 def test_with_the_memory_full_the_oldest_tile_gives_its_place(exe: Path) -> None:
