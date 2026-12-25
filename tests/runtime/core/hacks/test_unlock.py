@@ -7,7 +7,7 @@ drivers, two vehicles and a sticker to own:
   select plays the cup's opening animation, which faults on NVIDIA cards).
 - a 1.0.0 save found by size finds OpenInGP at its 1.0.0 offset (b4791564).
 - owned items stay once, new ones get the game's new state and, for drivers, their bit; the Mirror Ints of Grand Prix
-  and Knockout Tour are set (#505).
+  and Knockout Tour are set, and 1.9.0's Int for its new rallies (#505).
 - a save of another layout is left as it is.
 
 Usage: uv run pytest tests/runtime/core/hacks/test_unlock.py
@@ -66,17 +66,19 @@ int main(int argc, char **argv) {
         for (int i = 0; i < N_ARR; i++, e += 8) w32(b, e, hash[i]), w32(b, e + 4, at[i] - 4);
         w32(b, e, 0x2F65471C), w32(b, e + 4, 0), e += 8;
         w32(b, e, 0x6264592B), w32(b, e + 4, 0), e += 8;
+        w32(b, e, 0x9C48801A), w32(b, e + 4, 0), e += 8;   // 1.9.0 only
         w32(b, 8, e);
     }
     if (!strcmp(mode, "other")) w32(b, at[CP] - 4, 10);   // 10 cups: not a layout it knows
     w32(b, at[DL], 12), w32(b, at[DS], 3), w32(b, at[DM], 1);   // driver 12 already owned, in slot 0
     int total = unlock_save(b, n);
     uint32_t mirror = table ? r32(b, 0x20 + 8 * N_ARR + 4) : 0, knockout = table ? r32(b, 0x20 + 8 * N_ARR + 12) : 0;
-    printf("%d drivers %u %u %u %u states %u %u %u mask %u vehicles %u %u %u sticker %u %u cup %u gp %x mirror %u %u\n",
+    uint32_t rallies = table ? r32(b, 0x20 + 8 * N_ARR + 20) : 0;
+    printf("%d drivers %u %u %u %u states %u %u %u mask %u vehicles %u %u %u sticker %u %u cup %u gp %x mirror %u %u rallies %u\n",
            total, r32(b, at[DL]), r32(b, at[DL] + 4), r32(b, at[DL] + 8), r32(b, at[DL] + 12), r32(b, at[DS]),
            r32(b, at[DS] + 4), r32(b, at[DS] + 8), r32(b, at[DM]), r32(b, at[VL]), r32(b, at[VL] + 4),
            r32(b, at[VS] + 4), r32(b, at[SL]), r32(b, at[SS]), r32(b, at[CP] + 4 * 15), r32(b, at[OG]), mirror,
-           knockout);
+           knockout, rallies);
     free(b);
     return 0;
 }
@@ -112,8 +114,8 @@ def test_a_save_with_its_key_table_is_edited_where_the_table_says(exe: Path) -> 
     assert f["states"] == [3, 3, 3] and f["mask"] == [0b111]
     assert f["vehicles"] == [21, 22, 3] and f["sticker"] == [31, 1]
     assert f["cup"] == [2]
-    assert f["mirror"] == [1, 1]
-    assert f["total"] == [2 + 2 + 1 + 1 + 1 + 2]  # items, the cup, its OpenInGP bit and both Mirrors
+    assert f["mirror"] == [1, 1] and f["rallies"] == [1]
+    assert f["total"] == [2 + 2 + 1 + 1 + 1 + 3]  # items, the cup, its OpenInGP bit, both Mirrors and the rallies
 
 
 def test_the_special_cup_is_open_in_grand_prix(exe: Path) -> None:
