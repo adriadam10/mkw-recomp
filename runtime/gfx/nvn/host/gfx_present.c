@@ -23,6 +23,7 @@
 #include "flight.h"
 #include "fs.h"
 #include "gfx.h"
+#include "gfx_acquire.h"
 #include "gfx_eyes.h"
 #include "gfx_wsys.h"
 #include "hacks.h"
@@ -1042,7 +1043,7 @@ static int present_image(VkImage src, int layers, VkImageLayout layout, VkFormat
     last_q = this_q;
     uint32_t idx = 0;
     uint64_t a0 = kern_now_ns();
-    VkResult r = vkAcquireNextImageKHR(c->device, g_sc, 1000000000ull, g_acquire[slot], VK_NULL_HANDLE, &idx);
+    VkResult r = vkAcquireNextImageKHR(c->device, g_sc, gfx_acquire_wait(g_capture), g_acquire[slot], VK_NULL_HANDLE, &idx);
     {
         static double as, am;
         static unsigned an;
@@ -1057,17 +1058,11 @@ static int present_image(VkImage src, int layers, VkImageLayout layout, VkFormat
     if (r == VK_ERROR_OUT_OF_DATE_KHR) {
         plat_xchg32(&g_dirty, 1);
         if (!create_swapchain()) goto out;
+        a0 = kern_now_ns();
         r = vkAcquireNextImageKHR(c->device, g_sc, 1000000000ull, g_acquire[slot], VK_NULL_HANDLE, &idx);
     }
-    static int acquire_fails;   // in a row: a timeout or a failure that keeps coming means the swapchain went bad
-    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) {             // lost, not ready: skip the frame
-        if (++acquire_fails == 3) {
-            rt_log("gfx: three acquires failed in a row (%d): making the swapchain again", (int)r);
-            plat_xchg32(&g_dirty, 1);
-        }
-        goto out;
-    }
-    acquire_fails = 0;
+    if (gfx_acquire_done((int)r, a0, kern_now_ns())) plat_xchg32(&g_dirty, 1);
+    if (r != VK_SUCCESS && r != VK_SUBOPTIMAL_KHR) goto out;   // lost, not ready: skip the frame
     if (r == VK_SUBOPTIMAL_KHR) plat_xchg32(&g_dirty, 1);
     vkResetFences(c->device, 1, &g_fence[slot]);
     if (g_th_pending[slot]) {   // that fence has signalled: the thumbnail its submission wrote is complete
