@@ -8,7 +8,7 @@ Tests of [`runtime/gfx/nvn/host/`](../../../../../runtime/gfx/nvn/host/), mirror
 |---|---|
 | `test_gfx_acquire.py` | How long a present waits for a swapchain image (runtime/gfx/nvn/host/gfx_acquire.c), the whole file run against a simulated display and a game that presents every 33 ms unless an acquire holds it: |
 | `test_gfx_eyes.py` | Where the two pictures of stereoscopic 3D go in the window (runtime/gfx/nvn/host/gfx_eyes.c, the whole file): |
-| `test_gfx_hdr.py` | Whether the start screen offers HDR (runtime/gfx/nvn/host/gfx_hdr.c gfx_hdr_expected), cut from the source with the window system's answer stood in: |
+| `test_gfx_hdr.py` | HDR10 or SDR (runtime/gfx/nvn/host/gfx_hdr.c gfx_hdr_expected and gfx_hdr_pick), cut from the source with the window system's answer stood in: |
 | `test_gfx_null.py` | The null back end's counter reports (runtime/gfx/nvn/host/gfx_null.c null_report), cut from the source: |
 | `test_gfx_present.py` | The present path's decisions in runtime/gfx/nvn/host/gfx_present.c, cut from the real source and built without a window or a GPU: |
 | `test_gfx_rdx.c` | The program `test_gfx_rdx.py` builds |

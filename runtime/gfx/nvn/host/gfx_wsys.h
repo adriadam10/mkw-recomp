@@ -9,7 +9,7 @@ VkSurfaceKHR wsys_surface(VkInstance inst);   // a new Vulkan surface of the win
 void wsys_client_size(int *w, int *h);     // the drawable area in pixels
 int wsys_minimized(void);                  // nothing to present into
 void wsys_resize(int w, int h);            // gfx_window_resize: the drawable area becomes w x h
-// The display's HDR: 1 on, 0 off, -1 unknown (the window system cannot tell); with it on, SDR white (scRGB, 1.0 = 80
+// The display's HDR: 1 on, 0 off, -1 unknown (the window system cannot tell); on or off, SDR white (scRGB, 1.0 = 80
 // nits) and the headroom over it, 0 when unknown.
 int wsys_hdr(float *sdr_white, float *headroom);
 // The same for another SDL window (an SDL_Window *): the start screen's, before the game's window exists.

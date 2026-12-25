@@ -95,16 +95,23 @@ int gfx_hdr_expected(void *sdl_window) {
 
 int gfx_hdr_cfg_changed(void) { return strcmp(cfg_value("MKW_HDR"), g_cfg) != 0; }
 
+static const VkSurfaceFormatKHR *hdr10_format(const VkSurfaceFormatKHR *fmts, uint32_t n) {
+    for (int pass = 0; pass < 2; pass++)   // A2B10G10R10 first, as the game's RGB10A2 window
+        for (uint32_t i = 0; i < n; i++)
+            if (fmts[i].colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT &&
+                fmts[i].format == (pass ? VK_FORMAT_A2R10G10B10_UNORM_PACK32 : VK_FORMAT_A2B10G10R10_UNORM_PACK32))
+                return &fmts[i];
+    return NULL;
+}
+
 int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR *out) {
     snprintf(g_cfg, sizeof g_cfg, "%s", cfg_value("MKW_HDR"));
     float white = 0, headroom = 0;
     int sys = wsys_hdr(&white, &headroom), found = 0;
-    if (strcmp(g_cfg, "off") && sys != 0 && vk_ctx()->has_colorspace)
-        for (int pass = 0; pass < 2 && !found; pass++)   // A2B10G10R10 first, as the game's RGB10A2 window
-            for (uint32_t i = 0; i < n && !found; i++)
-                if (fmts[i].colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT &&
-                    fmts[i].format == (pass ? VK_FORMAT_A2R10G10B10_UNORM_PACK32 : VK_FORMAT_A2B10G10R10_UNORM_PACK32))
-                    *out = fmts[i], found = 1;
+    const float sdr_white = white, sdr_headroom = headroom;
+    if (sys == 0) white = headroom = 0;   // the window's values on an SDR display are only for the log
+    const VkSurfaceFormatKHR *hdr10 = vk_ctx()->has_colorspace ? hdr10_format(fmts, n) : NULL;
+    if (strcmp(g_cfg, "off") && sys != 0 && hdr10) *out = *hdr10, found = 1;
     uint32_t w = white > 0 ? (uint32_t)(white * NITS_SCRGB_ONE + 0.5f) : WHITE_DEFAULT;
     uint32_t p = white > 0 && headroom > 1 ? (uint32_t)(white * headroom * NITS_SCRGB_ONE + 0.5f) : PEAK_DEFAULT;
     if (p > 10000) p = 10000;
@@ -115,7 +122,9 @@ int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR 
         logged = found;
         if (found) rt_log("gfx: HDR10 output, peak %u nits, paper white %u (MKW_HDR %s)", p, w, g_cfg);
         else if (!strcmp(g_cfg, "off")) rt_log("gfx: SDR output (MKW_HDR off)");
-        else if (sys == 0) rt_log("gfx: SDR output: the display is not in HDR");
+        else if (sys == 0)   // labwc's HDR output with SDL calling its window SDR (#1240): what SDL read, what the surface has
+            rt_log("gfx: SDR output: the display is not in HDR (SDL: white %.2f, headroom %.2f; %s HDR10 format among %u)",
+                   sdr_white, sdr_headroom, hdr10 ? "an" : "no", n);
         else rt_log("gfx: SDR output: the display offers no HDR10 format (%u surface formats)%s", n,
                     vk_ctx()->has_colorspace ? "" : " (no VK_EXT_swapchain_colorspace)");
     }
