@@ -100,6 +100,8 @@ bool OpenWindow() {
     if (drv) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, drv);
     input_wheel_hint();
     SteamKeyboard();
+    // one line before each step that asks a driver, as the classic start screen's: a stuck start's log ends there
+    rt_log("launcher: opening: the screen");
     bool video = SDL_Init(SDL_INIT_VIDEO);
     if (!video && drv) { // the driver asked for Steam's sake: without it
         rt_log("launcher: SDL's %s driver does not start (%s): SDL's own choice", drv, SDL_GetError());
@@ -113,7 +115,11 @@ bool OpenWindow() {
     }
     // the haptic subsystem first, or SDL never lists a DirectInput wheel's force feedback in this process (input.c);
     // without controllers the start screen still opens, for the mouse and the keyboard
-    if (cfg_bool("MKW_WHEEL") && cfg_bool("MKW_WHEEL_FFB_ON")) SDL_InitSubSystem(SDL_INIT_HAPTIC);
+    if (cfg_bool("MKW_WHEEL") && cfg_bool("MKW_WHEEL_FFB_ON")) {
+        rt_log("launcher: opening: force feedback devices (MKW_WHEEL=0 skips them)");
+        SDL_InitSubSystem(SDL_INIT_HAPTIC);
+    }
+    rt_log("launcher: opening: controllers");
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) rt_log("launcher: SDL gamepad init failed: %s", SDL_GetError());
     float ds = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (!(ds > 0)) ds = 1;
@@ -127,6 +133,7 @@ bool OpenWindow() {
         const float fit = SDL_min(0.9f * static_cast<float>(usable.w) / static_cast<float>(w), 0.9f * static_cast<float>(usable.h) / static_cast<float>(h));
         if (fit < 1) w = static_cast<int>(static_cast<float>(w) * fit), h = static_cast<int>(static_cast<float>(h) * fit);
     }
+    rt_log("launcher: opening: the window");
     H.win = SDL_CreateWindow("Mario Kart World", w, h, flags);
     if (H.win) app_icon_set(H.win);
     settings_hdr_window(H.win); // the Screen tab's HDR rows ask this window's display

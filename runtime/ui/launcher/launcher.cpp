@@ -2108,6 +2108,9 @@ static bool open_window(void) {
     if (drv) SDL_SetHint(SDL_HINT_VIDEO_DRIVER, drv);
     input_wheel_hint();
     steam_keyboard();
+    // One line before each step that asks a driver: a start stuck in one of them leaves a log that ends there (Discord
+    // help, 24/12/2026: launcher.log ended before the window and mkw.exe outlived End task, nothing said which device)
+    rt_log("launcher: opening: the screen");
     bool video = SDL_Init(SDL_INIT_VIDEO);
     if (!video && drv) {   // the driver asked for Steam's sake: without it
         rt_log("launcher: SDL's %s driver does not start (%s): SDL's own choice", drv, SDL_GetError());
@@ -2121,7 +2124,11 @@ static bool open_window(void) {
     }
     // Apart from the video: without controllers the start screen still opens, for the mouse and the keyboard
     // the haptic subsystem first, or SDL never lists a DirectInput wheel's force feedback in this process (input.c)
-    if (cfg_bool("MKW_WHEEL") && cfg_bool("MKW_WHEEL_FFB_ON")) SDL_InitSubSystem(SDL_INIT_HAPTIC);
+    if (cfg_bool("MKW_WHEEL") && cfg_bool("MKW_WHEEL_FFB_ON")) {
+        rt_log("launcher: opening: force feedback devices (MKW_WHEEL=0 skips them)");
+        SDL_InitSubSystem(SDL_INIT_HAPTIC);
+    }
+    rt_log("launcher: opening: controllers");
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) rt_log("launcher: SDL gamepad init failed: %s", SDL_GetError());
     float ds = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (!(ds > 0)) ds = 1;
@@ -2138,6 +2145,7 @@ static bool open_window(void) {
         float fit = SDL_min(0.9f * usable.w / w, 0.9f * usable.h / h);
         if (fit < 1) w = (int)(w * fit), h = (int)(h * fit);
     }
+    rt_log("launcher: opening: the window");
     L.win = SDL_CreateWindow("Mario Kart World", w, h, f);
     if (L.win) app_icon_set(L.win);
     settings_hdr_window(L.win);   // the Screen tab's HDR rows ask this window's display
@@ -2290,6 +2298,7 @@ static int no_window(void) {
 }
 
 extern "C" int launcher_run(void) {
+    rt_log("launcher: starting");
     L.result = -1;
     L.focus_main = 1;
     exe_dir(L.exe_dir, sizeof L.exe_dir);
