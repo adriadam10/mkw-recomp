@@ -178,7 +178,7 @@ void nvn_pool_flushed(const pool_t *p, uint64_t off, uint64_t size);
 // NVN2 (nvn2.c)
 int nvn_prog_set_shaders(prog_t *o, int n, const NVNshaderData *sd);   // nvnProgramSetShaders' body (nvn_api_obj.c)
 void nvn2_note_generated(const Cpu *c, int n, const NVNshaderData *sd);   // MKW_SPIRV_DUMP: stack of generated programs
-void nvn2_write_watch_arm(void);   // MKW_WRITE_WATCH: re-arms the watched pages (every present)
+void nvn2_write_watch_arm(uint64_t lo, uint64_t hi);   // MKW_WRITE_WATCH: the pages of a commit, or 0, 0 at a present
 void nvn2_note_label(const prog_t *o, const char *label);                 // MKW_SPIRV_DUMP: and their debug label
 uint64_t nvn2_sdk_proc(const char *name);    // the driver's own function for an NVN2 proc, or 0
 int nvn2_use_sdk_proc(const char *name);     // 1 when that function is a pure accessor the game may call directly

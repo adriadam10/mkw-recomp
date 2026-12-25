@@ -364,8 +364,10 @@ void mem_untrap(uint64_t a, uint64_t n) {
 static struct { uint64_t lo, hi; } io[IO_N];
 static int io_lost;   // reads in flight past IO_N: no range is swapped while there are any
 
+void nvn2_write_watch_kernel(uint64_t a, uint64_t n);   // gfx/nvn/procs/nvn2.c
 void mem_io_begin(uint64_t a, uint64_t n) {
     mem_commit_range(a, n);
+    nvn2_write_watch_kernel(a, n);
     plat_mutex_lock(&frz_lock);
     thaw_range_locked(a, n, 2);
     int i = 0;
@@ -530,6 +532,7 @@ static void owned_commit_locked(uint64_t a, uint64_t n) {
 
 // The platform's lazy hook (plat_mem_lazy_hook), for reads and writes (write: 1 for a write): 1 when the page at a was
 // owned and is now committed, so the access is retried.
+void nvn2_write_watch_arm(uint64_t lo, uint64_t hi);   // gfx/nvn/procs/nvn2.c
 static int lazy_fault(uint64_t a, int write) {
     if (!lazy || !watched(a, 1)) return 0;
     uint64_t end, p = a & ~(PAGE - 1);
@@ -544,6 +547,8 @@ static int lazy_fault(uint64_t a, int write) {
     owned_commit_locked(a & ~(LAZY_CHUNK - 1), LAZY_CHUNK);
     st = plat_mem_state(p, p + PAGE, &end);
     plat_mutex_unlock(&lock);
+    uint64_t chunk = a & ~(LAZY_CHUNK - 1);
+    nvn2_write_watch_arm(chunk, chunk + LAZY_CHUNK);   // MKW_WRITE_WATCH: the first write to a page committed here is seen too
     return st >= PLAT_PROT_NONE;   // not the game's page: still reserved, the fault goes on to the crash handler
 }
 

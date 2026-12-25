@@ -98,32 +98,76 @@ static void gen_watch_start(uint64_t code) {
 
 // MKW_WRITE_WATCH=<addr>:<bytes> (diagnosis): who writes that guest range (the race's uniform rows holding NaN, run-race33).
 // Its pages are made read-only at every present (nvn2_write_watch_arm); the first writes to each page in a frame log the
-// address and host instruction (addr2line on build/mkw names the lifted function) and make the page writable again.
+// address, the host instruction and the word at its stack top as module+offset (tools/run/sym.py; that word is the caller
+// of a leaf, as memcpy) and make the page writable again.
+// first:<addr>:<bytes>[,<addr>:<bytes>...]: only the first write to each page once the lazy commit gives it (Windows), for
+// the pages filled while loading, without the busy ones filling the log.
 // A page the runtime also write-tracks loses that tracking while watched: for diagnosis only.
-static uint64_t ww_lo, ww_hi;
+#define WW_MAX 16
+static uint64_t ww_lo[WW_MAX], ww_hi[WW_MAX];
+static int ww_n, ww_first;
 static volatile int32_t ww_logged;
 static int write_watch_fault(uint64_t addr, uint64_t rip) {
-    if (addr < (ww_lo & ~0xfffull) || addr >= ww_hi) return gw_hi ? gen_watch_fault(addr, rip) : 0;
+    int w = 0;
+    while (w < ww_n && (addr < (ww_lo[w] & ~0xfffull) || addr >= ww_hi[w])) w++;
+    if (w == ww_n) return gw_hi ? gen_watch_fault(addr, rip) : 0;
     if (plat_inc32(&ww_logged) <= 4000) {
-        char line[160];
-        int k = snprintf(line, sizeof line, "[host] write watch: frame %llu write at %#llx (+%#llx) from host rip %#llx\n",
-                         (unsigned long long)gfx_counters.frames, (unsigned long long)addr,
-                         (unsigned long long)(addr - ww_lo), (unsigned long long)rip);
+        char line[320], pm[64] = "?", rm[64] = "?";
+        uintptr_t pb = 0, rb = 0, ret = (uintptr_t)plat_fault_ret;
+        plat_module_of((uintptr_t)rip, pm, sizeof pm, &pb);
+        plat_module_of(ret, rm, sizeof rm, &rb);
+        int k = snprintf(line, sizeof line, "[host] write watch: frame %llu write at %#llx (+%#llx) from %s+%#llx, stack "
+                         "top %s+%#llx\n", (unsigned long long)gfx_counters.frames, (unsigned long long)addr,
+                         (unsigned long long)(addr - ww_lo[w]), pm, (unsigned long long)(rip - pb), rm,
+                         (unsigned long long)(ret - rb));
         if (k > 0) (void)!write(2, line, (size_t)k);
     }
     return plat_mem_protect(addr & ~0xfffull, 0x1000, PLAT_PROT_RW);
 }
 
-void nvn2_write_watch_arm(void) {
+static void write_watch_read(const char *e) {
+    unsigned long long a, n;
+    int used;
+    ww_first = !strncmp(e, "first:", 6);
+    if (ww_first) e += 6;
+    while (ww_n < WW_MAX && sscanf(e, "%llx:%llx%n", &a, &n, &used) == 2 && n) {
+        ww_lo[ww_n] = a, ww_hi[ww_n++] = a + n;
+        rt_log("nvn2: write watch over %#llx-%#llx%s", a, a + n, ww_first ? ", first writes" : "");
+        e += used;
+        if (*e++ != ',') break;
+    }
+}
+
+// The kernel is about to write [a, a + n) (a file read, mem_io_begin): it would refuse a watched page instead of
+// faulting (pmww3 25/12/2026: "RomFS: read ... refused", the game's end). Logged and made writable first.
+void nvn2_write_watch_kernel(uint64_t a, uint64_t n) {
+    for (int w = 0; w < ww_n; w++) {
+        uint64_t lo = ww_lo[w] & ~0xfffull, hi = (ww_hi[w] + 0xfff) & ~0xfffull, end;
+        lo = a > lo ? a & ~0xfffull : lo, hi = a + n < hi ? (a + n + 0xfff) & ~0xfffull : hi;
+        if (lo >= hi) continue;
+        rt_log("write watch: frame %llu kernel write at %#llx+%#llx", (unsigned long long)gfx_counters.frames,
+               (unsigned long long)a, (unsigned long long)n);
+        for (; lo < hi; lo = end)
+            if (plat_mem_state(lo, hi, &end) == PLAT_PROT_READ) plat_mem_protect(lo, end - lo, PLAT_PROT_RW);
+    }
+}
+
+// [lo, hi): pages just committed; 0, 0 at a present, for every watched range.
+void nvn2_write_watch_arm(uint64_t lo, uint64_t hi) {
     static int state = -1;   // -1 unread, 0 off, 1 on
     if (state < 0) {
         const char *e = cfg_get("MKW_WRITE_WATCH");
-        unsigned long long a = 0, n = 0;
-        state = e && sscanf(e, "%llx:%llx", &a, &n) == 2 && n;
-        if (state) ww_lo = a, ww_hi = a + n, plat_mem_watch_hook(write_watch_fault);
-        if (state) rt_log("nvn2: write watch over %#llx-%#llx", a, a + n);
+        if (e) write_watch_read(e);
+        state = ww_n > 0;
+        if (state) plat_mem_watch_hook(write_watch_fault);
     }
-    if (state) plat_mem_protect(ww_lo & ~0xfffull, ((ww_hi + 0xfff) & ~0xfffull) - (ww_lo & ~0xfffull), PLAT_PROT_READ);
+    if (!state || (ww_first && !hi)) return;
+    for (int w = 0; w < ww_n; w++) {
+        uint64_t a = ww_lo[w] & ~0xfffull, b = (ww_hi[w] + 0xfff) & ~0xfffull;
+        if (hi) a = a > lo ? a : lo, b = b < hi ? b : hi;
+        for (uint64_t end; a < b; a = end)   // only the committed read-write runs: a hole would refuse the whole range
+            if (plat_mem_state(a, b, &end) == PLAT_PROT_RW) plat_mem_protect(a, end - a, PLAT_PROT_READ);
+    }
 }
 
 void nvn2_note_generated(const Cpu *c, int n, const NVNshaderData *sd) {

@@ -474,7 +474,9 @@ NVN_API(nvnProgramSetShadersExt) {
 }
 
 // ---------- State objects: packed in place (nvn_obj.h)
-#define ST(T, c) ((T *)arg_p(c, 0))
+// Every use below writes the object. It lives in the game's memory and the GPU never reads it, so its page needs no mark;
+// MKW_PAGE_MARKS=check is told, or it counts the page as written by nobody it knows (200 pages of a Grand Prix's load).
+#define ST(T, c) (mem_marks_covered(arg_x(c, 0), sizeof(T)), (T *)arg_p(c, 0))
 NVN_API(nvnBlendStateSetDefaults) {
     *ST(blend_st, c) = (blend_st){0, NVN_BLEND_FUNC_ONE, NVN_BLEND_FUNC_ZERO, NVN_BLEND_FUNC_ONE, NVN_BLEND_FUNC_ZERO,
                                   NVN_BLEND_EQUATION_ADD, NVN_BLEND_EQUATION_ADD};
@@ -511,8 +513,9 @@ NVN_API(nvnChannelMaskStateSetChannelMask) {
     o->mask = (o->mask & ~(0xfu << (4 * i))) | m << (4 * i);
 }
 NVN_API(nvnMultisampleStateSetDefaults) {
-    memset(arg_p(c, 0), 0, sizeof(ms_st));
-    ST(ms_st, c)->enable = 1;
+    ms_st *o = ST(ms_st, c);
+    memset(o, 0, sizeof *o);
+    o->enable = 1;
 }
 NVN_API(nvnMultisampleStateSetMultisampleEnable) { ST(ms_st, c)->enable = nvn_arg_bool(c, 1) != 0; }
 NVN_API(nvnMultisampleStateSetSamples) { ST(ms_st, c)->samples = (uint8_t)arg_x(c, 1); }
@@ -827,5 +830,5 @@ NVN_API(nvnQueuePresentTexture) {
     frame_step_present(slot, o->interval);   // game.c: the game clock counts presents
     rt_frame_presented(t, o->presents);
     freeze_present();   // core/hacks/freeze.c: the game waits here while frozen
-    nvn2_write_watch_arm();   // MKW_WRITE_WATCH diagnosis
+    nvn2_write_watch_arm(0, 0);   // MKW_WRITE_WATCH diagnosis
 }

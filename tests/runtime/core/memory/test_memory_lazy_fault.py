@@ -25,6 +25,7 @@ typedef int PlatMutex;
 static int lazy = 1, states[2], nstate, commits;   // plat_mem_state's answers: at the first look, after the commit
 static PlatMutex lock;
 static int watched(uint64_t a, uint64_t n) { (void)a, (void)n; return 1; }
+static void nvn2_write_watch_arm(uint64_t lo, uint64_t hi) { (void)lo, (void)hi; }
 static void plat_mutex_lock(PlatMutex *m) { (void)m; }
 static void plat_mutex_unlock(PlatMutex *m) { (void)m; }
 static void owned_commit_locked(uint64_t a, uint64_t n) { (void)a, (void)n; commits++; }

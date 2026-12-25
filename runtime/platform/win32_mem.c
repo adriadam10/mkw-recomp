@@ -180,7 +180,13 @@ static LONG CALLBACK fault_veh(EXCEPTION_POINTERS *ep) {
     if (kind > 1) return EXCEPTION_CONTINUE_SEARCH;
     if (lazy_table_fault((uintptr_t)addr)) return EXCEPTION_CONTINUE_EXECUTION;
     if (lazy_hook && lazy_hook(addr, kind == 1)) return EXCEPTION_CONTINUE_EXECUTION;
-    if (kind == 1 && watch_fn && watch_fn(addr, (uint64_t)ep->ContextRecord->Rip)) return EXCEPTION_CONTINUE_EXECUTION;
+    if (kind == 1 && watch_fn) {
+        uint64_t outer = plat_fault_ret;
+        plat_fault_ret = *(const uint64_t *)(uintptr_t)ep->ContextRecord->Rsp;
+        int ok = watch_fn(addr, (uint64_t)ep->ContextRecord->Rip);
+        plat_fault_ret = outer;
+        if (ok) return EXCEPTION_CONTINUE_EXECUTION;
+    }
     if (!fault_hook) return EXCEPTION_CONTINUE_SEARCH;
     int w = plat_fault_write;
     uint64_t pc = plat_fault_pc, ret = plat_fault_ret;   // a fault inside the hook (a nested one) keeps the outer's

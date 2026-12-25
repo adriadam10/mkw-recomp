@@ -78,3 +78,50 @@ def test_the_interval_logs_its_first_16_changes(exe: Path, calls: int, logged: i
     head, last = r.stdout.splitlines()
     assert r.returncode == 0 and head == f"{logged} 0 {1 if calls % 2 == 0 else 2}"  # abb6f092
     assert last.endswith("speed lines") == (logged == 16)
+
+
+STATE = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef struct { uint64_t x[31]; } Cpu;
+static uint64_t arg_x(const Cpu *c, int i) { return c->x[i]; }
+static void *arg_p(const Cpu *c, int i) { return (void *)(uintptr_t)c->x[i]; }
+#define NVN_API(n) static void n(Cpu *c)
+static uint64_t at, bytes;
+static void mem_marks_covered(uint64_t addr, uint64_t n) { at = addr, bytes = n; }
+#include "types.inc"
+#include "state.inc"
+
+int main(void) {
+    uint64_t obj[2] = {~0ull, ~0ull};
+    Cpu c = {{(uint64_t)(uintptr_t)obj}};
+#define SEEN(f, T) (at = bytes = 0, f(&c), printf("%d", at == c.x[0] && bytes == sizeof(T)))
+    SEEN(nvnMultisampleStateSetDefaults, ms_st);
+    SEEN(nvnVertexAttribStateSetDefaults, va_st);
+    SEEN(nvnVertexStreamStateSetDefaults, vs_st);
+    SEEN(nvnVertexStreamStateSetStride, vs_st);
+    return 0;
+}
+"""
+
+
+def test_the_page_mark_check_is_told_of_the_state_objects(tmp_path: Path) -> None:
+    # vertex state arrays filled while a race loads were 200 pages "written with no mark" (MKW_PAGE_MARKS=check)
+    names = (
+        "MultisampleStateSetDefaults",
+        "VertexAttribStateSetDefaults",
+        "VertexStreamStateSetDefaults",
+        "VertexStreamStateSetStride",
+    )
+    macro = next(line for line in SOURCE.read_text().splitlines() if line.startswith("#define ST(T, c)"))
+    types = [
+        line.split("FITS(")[0]
+        for line in (SOURCE.parent / "nvn_obj.h").read_text().splitlines()
+        if line.startswith("typedef struct {") and any(f"}} {t};" in line for t in ("ms_st", "va_st", "vs_st"))
+    ]
+    assert len(types) == 3
+    cut = macro + "\n" + "\n".join(srccut.function(SOURCE, f"NVN_API(nvn{n})") for n in names)
+    exe = srccut.build(tmp_path, STATE, {"types.inc": "\n".join(types), "state.inc": cut}, "state")
+    assert srccut.run(exe).stdout == "1111"

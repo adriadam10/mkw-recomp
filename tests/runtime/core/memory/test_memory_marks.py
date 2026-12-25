@@ -11,8 +11,8 @@ to reach the race, one retouch at a time. Here, in seconds:
   pages, the address limit, pages in order, max, a reset that clears only what it reported, the eight-page skip.
 - every kernel write into the guest's memory (mem_io_begin .. mem_io_end) marks its pages.
 - MKW_PAGE_MARKS=check: a writer without a mark is counted; a store racing with the query is not, nor a page Windows
-  reports for its first read.
-- the marks answer by default on Linux x86-64 only, and not once a native plugin is loaded; a value set by hand stays.
+  reports for its first read, nor one with no access (a thread stack's source, copied out).
+- the marks answer by default on x86-64 only (Linux and Windows), and not once a native plugin is loaded; a value set by hand stays.
 - a write not reported yet (memory_spill.c) is asked of the marks when they answer alone, else of the OS, whose bits then
   still matter: with the marks nothing resets the OS's, and every spill was refused.
 Not covered: host code that writes the guest's memory without mem_mark (the writers check mode still finds in the load).
@@ -208,6 +208,7 @@ MARKS = r"""
 #define PAGE 0x1000ull
 #define RT_ADDRESS_LIMIT (64 * PAGE)
 static uint8_t marks[64];
+#define mem_mark mark_pages                    /* what mem_mark does outside check mode */
 #include "marks.inc"
 static uint64_t got[64];
 static int bad;
@@ -237,7 +238,7 @@ int main(void) {
 
 
 def test_marks_table_reader(tmp_path: Path) -> None:
-    cut = srccut.function(SOURCE, "void mem_mark(") + srccut.function(SOURCE, "static uint64_t marks_written(")
+    cut = srccut.function(SOURCE, "static void mark_pages(") + srccut.function(SOURCE, "static uint64_t marks_written(")
     exe = srccut.build(tmp_path, MARKS, {"marks.inc": cut}, "marks", ("-std=gnu11", "-Wall", "-Werror"))
     out = srccut.run(exe)
     assert out.returncode == 0 and out.stdout.strip().endswith("ok"), out.stdout + out.stderr
@@ -252,6 +253,8 @@ IO = r"""
 #define plat_mutex_lock(m) ((void)0)
 #define plat_mutex_unlock(m) ((void)0)
 #define mem_commit_range(a, n) ((void)0)
+#define nvn2_write_watch_kernel nvn2_ww_kernel   /* the cut declares it */
+static void nvn2_ww_kernel(uint64_t a, uint64_t n) { (void)a, (void)n; }
 #define thaw_range_locked(a, n, why) ((void)0)
 static uint64_t mark_lo, mark_hi;
 static void mem_mark(uint64_t a, uint64_t n) { mark_lo = a, mark_hi = a + n; }
@@ -292,11 +295,16 @@ CHECK = r"""
 #define plat_mutex_unlock(m) ((void)0)
 static uint8_t marks[64], written[64], touched[64];
 static uint8_t missed_pages[64], *missed_tab = missed_pages, seen_pages[64], *seen_tab = seen_pages;
+static uint32_t *mark_ms, *os_ms;
 static int mode = MODE_CHECK, ntop;
 static uint64_t chk_queries, chk_os_pages, chk_missed, chk_extra, chk_late, chk_pinned, chk_read, now, late_page;
 static uint64_t zero_page;
 static int zeros(uint64_t page) { return page == zero_page * PAGE; }
-#define plat_mem_readable(p, n) 0
+static uint64_t shut_page;
+#define plat_mem_readable(p, n) ((p) != shut_page * PAGE || !shut_page)
+/* the pages have no bytes here: the check's log line copies none */
+static void copy(void *d, const void *s, size_t n) { if ((uintptr_t)s >= 64 * PAGE) memcpy(d, s, n); }
+#define memcpy copy
 static int64_t chk_open;
 static struct { uint64_t addr, size, missed, first; } top[TOP_N];
 static void (*before_os)(void), (*after_os)(void);
@@ -366,6 +374,20 @@ int main(void) {
     EXPECT(query() == 1 && chk_read == 1);
     mem_marks_dropped(61 * PAGE, PAGE), store(61);   /* given back and mapped again: its first read is one more */
     EXPECT(query() == 0 && chk_read == 2);
+    open = chk_open, chk_late = 0;             /* a long copy seen by a peek, which leaves the OS's bits */
+    store(44), store(45), store(46);
+    mem_marks_written(0, 64 * PAGE, got, 64, 0);
+    EXPECT(chk_open == open + 3);
+    mem_mark(44 * PAGE, 2 * PAGE);             /* closed at its end, whether or not a query comes again */
+    EXPECT(chk_open == open + 1 && chk_late == 2 && missed_pages[46]);
+    mem_mark(46 * PAGE, 8);                    /* a small host write is not the copy that wrote the page */
+    EXPECT(chk_open == open + 1 && chk_late == 2);
+    query();
+    EXPECT(missed_pages[46]);                  /* a mark that came later does not hide the writer that had none */
+    shut_page = 47, store(47), chk_read = 0;   /* a stack's source: read to copy it, then no access */
+    EXPECT(query() == 0 && chk_read == 1 && !missed_pages[47]);
+    shut_page = 0, store(47);                  /* open again and written with no mark: a writer */
+    EXPECT(query() == 1 && missed_pages[47]);
     mode = 1;                                  /* the marks answer: nothing to do */
     EXPECT(!mem_marks_pin(39 * PAGE, 4 * PAGE));
     printf(bad ? "bad\n" : "ok\n");
@@ -375,7 +397,8 @@ int main(void) {
 
 
 def test_check_mode_counts_only_writers_without_a_mark(tmp_path: Path) -> None:
-    signatures = ("void mem_mark(", "static uint64_t marks_written(", "static int unmarked(", "static void marked_later(",
+    signatures = ("static void mark_pages(", "static uint64_t close_missed(", "void mem_mark(",
+                  "static uint64_t marks_written(", "static int unmarked(", "static void marked_later(",
                   "void mem_marks_dropped(", "static void check(", "uint64_t *mem_marks_pin(", "void mem_marks_pinned(",
                   "uint64_t mem_marks_written(")  # fmt: skip
     cut = "#define LATE_NS 1000000ull\n" + "".join(srccut.function(SOURCE, f) for f in signatures)
@@ -395,6 +418,7 @@ CONFIG = r"""
 static const char *value;
 static int mode;
 static uint8_t *missed_tab, *seen_tab;
+static uint32_t *mark_ms, *os_ms;
 static const char *cfg_get(const char *k) { return strcmp(k, "MKW_PAGE_MARKS") ? NULL : value; }
 #include "knob.inc"
 #include "config.inc"
@@ -412,18 +436,19 @@ int main(void) {
 """
 
 
-@pytest.mark.parametrize("host", ["linux x86", "linux arm", "windows"])
+@pytest.mark.parametrize("host", ["linux x86", "linux arm", "windows x86", "windows arm"])
 def test_the_default_by_host_and_with_a_plugin(tmp_path: Path, host: str) -> None:
     cut = "".join(
         srccut.function(SOURCE, f)
         for f in ("static const char *default_mode(", "void mem_marks_plugin(", "void mem_marks_config(")
     )
     cut = cut.replace("void mem_marks_plugin(", "static int by_default;\nvoid mem_marks_plugin(", 1)
-    for macro, on in (("__linux__", host.startswith("linux")), ("__x86_64__", host != "linux arm")):
+    oses = (("__linux__", host.startswith("linux")), ("_WIN32", host.startswith("windows")))
+    for macro, on in (*oses, ("__x86_64__", host.endswith("x86"))):
         cut = cut.replace(f"defined({macro})", "1" if on else "0")
     knob = srccut.function(ROOT / "runtime/core/diag/perf.c", "int rt_knob(")
     out = srccut.run(srccut.build(tmp_path, CONFIG, {"config.inc": cut, "knob.inc": knob}))
-    default = "10 10" if host == "linux x86" else "00 00"
+    default = "10 10" if host.endswith("x86") else "00 00"
     assert out.stdout.strip() == f"{default} 00 11 22 44", out.stderr
 
 
