@@ -303,22 +303,32 @@ def test_region_of_sizes_rows_in_whole_blocks_and_refuses_bad_ones(exe: Path) ->
 @pytest.mark.parametrize(
     ("mode", "kind", "lines"),
     [
-        # a mirrored texture the GPU has not written: its storage
+        # a mirrored texture the GPU has not written: its storage; the game's rows read into are marked as written
         (
             "read",
             "storage",
-            ["storage read level 0 layer 0 at 32,4,0 64 bytes x 2 rows pitch 64", "wt_n 0 first byte 0"],
+            ["storage read level 0 layer 0 at 32,4,0 64 bytes x 2 rows pitch 64", "marked 128", "wt_n 0 first byte 0"],
         ),
         # the GPU's render is in the image: read back from it through staging
         (
             "read",
             "gpu",
-            ["staging 128", "image read level 0 layer 0+1 at 8,4,0 16x2x1 from 0", "wt_n 0 first byte 0x5a"],
+            [
+                "staging 128",
+                "image read level 0 layer 0+1 at 8,4,0 16x2x1 from 0",
+                "marked 128",
+                "wt_n 0 first byte 0x5a",
+            ],
         ),
         (
             "read",
             "image",
-            ["staging 128", "image read level 0 layer 0+1 at 8,4,0 16x2x1 from 0", "wt_n 0 first byte 0x5a"],
+            [
+                "staging 128",
+                "image read level 0 layer 0+1 at 8,4,0 16x2x1 from 0",
+                "marked 128",
+                "wt_n 0 first byte 0x5a",
+            ],
         ),
         # written to the storage (marked), and counted against the last upload
         (
@@ -382,7 +392,7 @@ def test_dropped_levels_shift_the_image_level(exe: Path) -> None:
         "result 1",
     ]
     assert out(exe, "edge", "0", "0", "4", "4", "1", "2") == ["result 1"]
-    assert out(exe, "edge", "0", "0", "4", "4", "1", "2", "read") == ["first byte 0"]
+    assert out(exe, "edge", "0", "0", "4", "4", "1", "2", "read") == ["marked 16", "first byte 0"]
     assert out(exe, "edge", "0", "0", "4", "4", "11", "2") == ["result 0"]
 
 

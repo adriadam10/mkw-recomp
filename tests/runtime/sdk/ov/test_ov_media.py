@@ -58,6 +58,10 @@ static void audio_tag_copy(uintptr_t dst, uintptr_t src, uint64_t n) {
     tag_calls++, tag_dst = dst, tag_src = src, tag_n = n;
 }
 
+static uint64_t pcm_marked;   // bytes of the game's PCM buffer marked as written (MKW_PAGE_MARKS)
+static uintptr_t pcm_at;
+static void mem_mark(uint64_t a, uint64_t n) { if (a == pcm_at) pcm_marked = n; }
+
 #include "ov_decode.inc"
 
 static int fails;
@@ -72,7 +76,7 @@ int main(void) {
     c.x[0] = 0x1234;
     c.x[1] = (uintptr_t)&consumed;
     c.x[2] = (uintptr_t)&samples;
-    c.x[3] = (uintptr_t)out;
+    c.x[3] = pcm_at = (uintptr_t)out;
     c.x[4] = sizeof out;
     c.x[5] = (uintptr_t)in;
     c.x[6] = sizeof in;
@@ -80,7 +84,7 @@ int main(void) {
     // stereo 960-sample decode tags out (960 * 2 * 2 = 3840 bytes) from in
     fake_dec.channels = 2, fake_got = 960, tag_calls = 0;
     ov_decode(&c);
-    CHECK(c.x[0] == 0 && consumed == 24 && samples == 960);
+    CHECK(c.x[0] == 0 && consumed == 24 && samples == 960 && pcm_marked == 960u * 2u * 2u);
     CHECK(tag_calls == 1 && tag_dst == (uintptr_t)out && tag_src == (uintptr_t)in && tag_n == 960u * 2u * 2u);
 
     // mono 960-sample decode tags 1920 bytes

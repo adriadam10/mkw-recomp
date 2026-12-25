@@ -60,6 +60,8 @@ static uint32_t host_path_kind(const char *p, char *out, size_t cap, int *kind) 
     snprintf(out, cap, "%s", p);
     return 0;
 }
+static uint64_t marked_at, marked_n;   // the game's pages written (MKW_PAGE_MARKS)
+static void mem_mark(uint64_t a, uint64_t n) { marked_at = a, marked_n = n; }
 #include "cut.c"
 int main(int argc, char **argv) {
     for (int a = 1; a < argc; a++) {
@@ -67,6 +69,7 @@ int main(int argc, char **argv) {
         static DirectoryEntry e[8];
         int64_t n = 0;
         if (open_directory(&h, argv[a], 3) || read_directory(&n, e, h, 8)) return 2;
+        if (marked_at != (uintptr_t)e || marked_n != (uint64_t)n * sizeof *e) return 4;   // the entries, all of them
         printf("%s", argv[a]);
         for (int i = 0; i < n; i++) printf(" %s%s", e[i].name, e[i].type == FS_ENTRY_DIRECTORY ? "/" : "");
         printf("\n");

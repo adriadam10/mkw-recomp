@@ -526,6 +526,7 @@ uint32_t nvn2_native_image_create(int w, int h, void **pixels, int *row_bytes) {
     pimage_t *o = &pimg[i];
     o->w = w, o->h = h, o->stride = stride, o->size = size, o->mem = mem;
     memset(o->mem, 0, (size_t)o->size);
+    mem_mark((uint64_t)(uintptr_t)o->mem, o->size);   // guest memory written on the host (MKW_PAGE_MARKS)
     __atomic_store_n(&o->ready, 1, __ATOMIC_RELEASE);
     if (pixels) *pixels = o->mem;
     if (row_bytes) *row_bytes = (int)o->stride;
