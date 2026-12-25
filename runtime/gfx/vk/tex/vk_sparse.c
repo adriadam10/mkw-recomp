@@ -12,7 +12,8 @@
 // Memory: one 64 KiB slot per (physical page, Vulkan block inside it, format), so virtual pages mapped to the same
 // physical page share their texels, as on the console (the game maps a whole layer to one page as a stand-in). ASTC is
 // decoded (BC7 or RGBA8): one ASTC 8x8 page of 512x512 texels is 4 BC7 blocks or 16 RGBA8 blocks, each a slot of its
-// own. Slots come zeroed from 16 MiB blocks and are freed once no binding names them and the GPU is past the unbind.
+// own. Slots come zeroed from 16 MiB blocks. Once no binding names one and the GPU is past the unbind, it is freed if
+// nothing wrote it, else parked with its texels (park).
 // The private mip tail's memory is handed to the caller by vk_sparse_destroy and freed behind the image's own fence,
 // after the image (destroy_tex): freed at the next submission, it could go while the image's opaque mip-tail bind still
 // named it, and the next vkDestroyImage walked the freed VkDeviceMemory.
@@ -62,6 +63,8 @@ typedef struct Slot {
     int32_t refs;                 // block bindings that name it
     int32_t reaps;                // frees queued behind a submission (slot_reap)
     int32_t written;              // a copy or a pass wrote into it (vk_sparse_written)
+    int32_t parked;               // in the parked list: no binding names it, its texels stay (park)
+    struct Slot *pprev, *pnext;
 } Slot;
 
 typedef struct SparseImg {
@@ -399,6 +402,62 @@ static SlotBlock *new_block(VkCtx *c, uint32_t type_bits, VkDeviceSize slot_size
     return b;
 }
 
+// Written slots no binding names, the oldest first, with their texels. The texels belong to the physical page, not to
+// a mapping: MKW fills each terrain page (height map, plant masks) through a 512x512 texture, unmaps it there, maps the
+// same page into the course's 8192x8192 or 16384x16384 textures 1-2 ms later and never copies it again. Freed at the
+// first fence after the unmap, as before 25/12/2026, the page was empty in the big texture whenever a submission ended
+// in between: 19-31 % of the pages a course loads. A height of 0 culled every grass tile there and a mask of 0 placed
+// no plant, for the whole race (#986, Moo Moo Meadows without grass and yellow flowers).
+// They cost no memory of their own: blocks are never given back, and a slot that is needed takes the oldest parked
+// one's place before a new block is made (parked_take). Only while fewer than PARK_MIN are parked is a new block made
+// first, so that a page between two mappings is not the one taken: at most 443 other pages went in such a gap. Parked
+// slots are not live (n_slots): they take nothing from MKW_SPARSE_MIB. MKW_SPARSE_KEEP=0 (a measurement): all freed.
+#define PARK_MIN 512   // 32 MiB
+static Slot *park_head, *park_tail;
+static int64_t n_parked;
+
+static int keep_on(void) {
+    static int v = -1;
+    if (v < 0) v = rt_knob("SPARSE_KEEP", "1");
+    return RT_KNOB_ON(v);
+}
+
+// A slot out of the table, its place free for another; n_slots is the caller's.
+static void slot_free(Slot *sl) {
+    nvn_hm_del(&slots, &sl->key);
+    sl->blk->busy[sl->idx] = 2, sl->blk->used--;
+    n_written -= sl->written;
+    free(sl);
+}
+
+static void park(Slot *sl) {
+    sl->parked = 1, sl->pnext = NULL, sl->pprev = park_tail;
+    if (park_tail) park_tail->pnext = sl;
+    else park_head = sl;
+    park_tail = sl;
+    n_parked++, n_slots--;
+}
+
+static void unpark(Slot *sl) {
+    if (sl->pprev) sl->pprev->pnext = sl->pnext;
+    else park_head = sl->pnext;
+    if (sl->pnext) sl->pnext->pprev = sl->pprev;
+    else park_tail = sl->pprev;
+    sl->parked = 0, sl->pprev = sl->pnext = NULL;
+    n_parked--, n_slots++;
+}
+
+// Frees the oldest parked slot in memory of types type_bits. Returns its block, which has room then; NULL: none.
+static SlotBlock *parked_take(uint32_t type_bits) {
+    Slot *sl = park_head;
+    while (sl && sl->blk->type_bits != type_bits) sl = sl->pnext;
+    if (!sl) return NULL;
+    SlotBlock *b = sl->blk;
+    unpark(sl), n_slots--;
+    slot_free(sl);
+    return b;
+}
+
 // The slot of a physical page's block for an image, made (zeroed) on first use. NULL when it does not fit.
 // A lane: one row of Vulkan blocks of a level (layer, level, row of NVN tiles ty, row sy inside the tile) being bound
 // left to right (bind_page runs x first). Its slots come in order from one span of a block, so the row binds as one
@@ -424,7 +483,10 @@ static Lane *lane_get(const SparseImg *s, uint32_t layer, uint32_t l, uint32_t t
 static Slot *slot_get(VkCtx *c, const SparseImg *s, uint64_t pa, uint32_t sub, Lane *L, uint32_t want) {
     SlotKey k = {pa, sub, (int32_t)s->fmt};
     Slot *sl = nvn_hm_get(&slots, &k);
-    if (sl) return sl;
+    if (sl) {
+        if (sl->parked) unpark(sl);   // the page is mapped again: its texels with it
+        return sl;
+    }
     SlotBlock *b = NULL;
     uint32_t i = 0;
     int lane_ok = L && L->b && L->next < L->end && L->b->busy[L->next] != 1;
@@ -441,14 +503,16 @@ static Slot *slot_get(VkCtx *c, const SparseImg *s, uint64_t pa, uint32_t sub, L
     // the game makes later (foliage maps, r8sn) get a slot, and those read as zero drew the bushes black (01/11/2026).
     // The live slots count too: a block opened past the cap for a small image is not for the arrays to fill (m3).
     int big = s->size > SMALL_SPARSE;
-    if (big && ((uint64_t)(n_slots + 1) * s->slot_size > budget() ||
-                (!b && (uint64_t)(n_blocks + 1) * BLOCK_SLOTS * s->slot_size > budget()))) {
+    int over = big && (uint64_t)(n_slots + 1) * s->slot_size > budget();
+    int full = big && (uint64_t)(n_blocks + 1) * BLOCK_SLOTS * s->slot_size > budget();   // no new block for it
+    if (!b && !over && (full || n_parked >= PARK_MIN)) b = parked_take(s->type_bits);
+    if (over || (!b && full)) {
         if (++n_over <= 4 || !(n_over & (n_over - 1)))
             rt_log("vk: sparse: tile slots over MKW_SPARSE_MIB (%lld MiB in blocks; %lld tiles left non-resident)",
                    (long long)(budget() >> 20), (long long)n_over);
         return NULL;
     }
-    if (!b && !(b = new_block(c, s->type_bits, s->slot_size))) {
+    if (!b && !(b = new_block(c, s->type_bits, s->slot_size)) && !(b = parked_take(s->type_bits))) {
         if (++n_failed <= 8 || !(n_failed & (n_failed - 1)))
             rt_log("vk: sparse: no memory for a tile slot (%lld failed, %lld slots live; blocks made in free space: "
                    "VMA's %lld, the texture pool's %lld)", (long long)n_failed, (long long)n_slots, (long long)n_free_vma,
@@ -521,16 +585,14 @@ static void slot_unref(Slot *sl) {
     sl->reaps++;
 }
 
-// Completion thread, once the submission after the unbind is done: frees the slot unless a binding named it again.
+// Completion thread, once the submission after the unbind is done: parks the slot, or frees it if nothing wrote it,
+// unless a binding named it again.
 static void slot_reap(void *arg) {
     Slot *sl = arg;
     plat_mutex_lock(&sp_lock);
     if (!--sl->reaps && !sl->refs) {
-        nvn_hm_del(&slots, &sl->key);
-        sl->blk->busy[sl->idx] = 2, sl->blk->used--;
-        n_slots--;
-        n_written -= sl->written;
-        free(sl);
+        if (sl->written && keep_on()) park(sl);
+        else n_slots--, slot_free(sl);
     }
     plat_mutex_unlock(&sp_lock);
 }
@@ -1233,6 +1295,7 @@ void vk_sparse_shutdown(void) {
     for (uint32_t i = 0; i < slots.cap; i++) free(slots.vals ? slots.vals[i] : NULL);
     free(slots.keys), free(slots.vals);
     slots = (nvn_hmap){.klen = sizeof(SlotKey)};
+    park_head = park_tail = NULL, n_parked = 0;
     for (uint32_t i = 0; i < cap_pending.cap; i++) free(cap_pending.vals ? cap_pending.vals[i] : NULL);
     free(cap_pending.keys), free(cap_pending.vals);
     cap_pending = (nvn_hmap){.klen = sizeof(SlotKey)};
