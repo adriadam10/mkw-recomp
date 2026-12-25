@@ -461,6 +461,7 @@ static const CfgRow rows[] = {
     K("FN_WATCH"),
     K("FPS_AUTO_LOSS"),
     K("FRAMES"),
+    K("FRAME_PRIO"),
     K("FRAME_TRACE"),
     K("FREEZE_IDLE"),
     K("FSR3_DEBUG"),
