@@ -40,7 +40,11 @@ static const Array cup_progress = {0x55A6E00E, 0xF5B0};
 static const Array cup_open_in_gp = {0x9A164573, 0x72C};   // in 1.0.0's table too (50 slots, a 1.0.0 save)
 // Mirror (#292): the class list (main+0x213ec60) offers it when this saved Int is above 0 (main+0x2136688), which the
 // game sets after its "Mirror unlocked" notice (main+0x21366b8). An Int's value sits in its table entry, not behind it.
-#define MIRROR_OPEN_KEY 0x2F65471Cu
+// 0x6264592B is the Int beside it in the save's schema, set by the same two callers (main+0x21366d0): Knockout Tour's
+// Mirror (#505).
+static const struct { uint32_t key; const char *name; } mirrors[] = {
+    {0x2F65471C, "mirror"}, {0x6264592B, "Knockout mirror"},
+};
 
 typedef struct { uint32_t list, state, mask, cap; } Located;
 
@@ -104,12 +108,12 @@ int unlock_save(uint8_t *b, uint64_t n) {
         rt_log("unlock: account.sav (%llu bytes) is not a layout this knows: left as it is", (unsigned long long)n);
         return 0;
     }
-    char note[160];
+    char note[240];
     int pos = 0, total = 0;
     for (size_t k = 0; k < sizeof cats / sizeof *cats; k++) {
         int a = own_all(b, &cats[k], &at[k]);
         total += a;
-        pos += snprintf(note + pos, sizeof note - (size_t)pos, "%s%s +%d", k ? "," : "", cats[k].name, a);
+        pos += snprintf(note + pos, sizeof note - (size_t)pos, "%s%s +%d", k ? ", " : "", cats[k].name, a);
     }
     uint32_t sc = progress + 4 * SPECIAL_CUP_SLOT;
     if (!rd(b, sc)) wr(b, sc, 2), total++;
@@ -117,13 +121,16 @@ int unlock_save(uint8_t *b, uint64_t n) {
     uint32_t special_bit = 1u << SPECIAL_CUP_SLOT;
     if (flags && flag_slots > SPECIAL_CUP_SLOT && !(rd(b, flags) & special_bit))
         wr(b, flags, rd(b, flags) | special_bit), total++;
-    int mirror = 0;
-    for (uint32_t e = KEY_TABLE, end = rd(b, 8); e + 8 <= end && e + 8 <= n; e += 8)
-        if (rd(b, e) == MIRROR_OPEN_KEY) {
-            mirror = 1;
-            if (!rd(b, e + 4)) wr(b, e + 4, 1), total++;
-            break;
-        }
-    rt_log("unlock: %s, Special Cup open, mirror %s (MKW_UNLOCK_ALL)", note, mirror ? "open" : "not in this save");
+    for (size_t m = 0; m < sizeof mirrors / sizeof *mirrors; m++) {
+        int found = 0;
+        for (uint32_t e = KEY_TABLE, end = rd(b, 8); e + 8 <= end && e + 8 <= n && !found; e += 8)
+            if (rd(b, e) == mirrors[m].key) {
+                found = 1;
+                if (!rd(b, e + 4)) wr(b, e + 4, 1), total++;
+            }
+        pos += snprintf(note + pos, sizeof note - (size_t)pos, ", %s %s", mirrors[m].name,
+                        found ? "open" : "not in this save");
+    }
+    rt_log("unlock: %s, Special Cup open (MKW_UNLOCK_ALL)", note);
     return total;
 }
