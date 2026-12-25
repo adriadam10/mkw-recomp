@@ -11,6 +11,14 @@
 #include "platform/platform.h"
 
 
+uint32_t *gfx_shader_int_rebuild(const GfxShader *v, uint64_t *words) {
+    const GfxShader *s = v->int_of;
+    const char *why = NULL;
+    const uint32_t *w = gfx_shader_spirv(s, NULL);
+    return v->int_sc ? spirv_int_io(w, s->words, (uint32_t)v->int_um, (uint32_t)v->int_sm, (uint32_t)v->int_sc, words)
+                     : spirv_int_images(w, s->words, v->int_um, v->int_sm, words, &why);
+}
+
 // The variant of s with the Input (out 0) or Output (out 1) Locations in um / sm as uint / int vectors, or s.
 static const GfxShader *int_io_variant(GfxShader *s, uint32_t um, uint32_t sm, int out) {
     if (!um && !sm) return s;
@@ -35,6 +43,7 @@ static const GfxShader *int_io_variant(GfxShader *s, uint32_t um, uint32_t sm, i
     memcpy(v->reflection, s->reflection, s->reflection_size), v->reflection[s->reflection_size] = 0;
     v->reflection_size = s->reflection_size;
     gfx_shader_reflect(v);
+    gfx_shader_int_from(v, s, um, sm, out ? 3 : 1);
     for (int l = 0; l < 32; l++)
         if ((um | sm) >> l & 1) (out ? v->out : v->in)[l].type = um >> l & 1 ? GFX_TYPE_UINT : GFX_TYPE_SINT;
     const char *dd = cfg_get("MKW_SPIRV_INT_DUMP");   // the variants for spirv-val
@@ -126,6 +135,7 @@ static const GfxShader *int_image_variant(GfxShader *s, const GfxShaderAnswers *
     v->reflection_size = s->reflection_size;
     memcpy(v->cs_table, s->cs_table, sizeof v->cs_table), v->cs_known = s->cs_known;   // reflect places the resources by it
     gfx_shader_reflect(v);
+    gfx_shader_int_from(v, s, a->img_uint, a->img_sint, 0);
     const char *dd = cfg_get("MKW_SPIRV_INT_DUMP");   // the variants for spirv-val
     if (dd && *dd) {
         char path[PATH_CAP + 96], hex[65];

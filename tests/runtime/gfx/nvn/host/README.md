@@ -15,6 +15,7 @@ Tests of [`runtime/gfx/nvn/host/`](../../../../../runtime/gfx/nvn/host/), mirror
 | `test_gfx_rdx.py` | The RenoDX tone mapper without the game or a GPU: tools/shaders/renodx.py's edit of a final tone curve program (spirv-cross shaped GLSL made here, with the HDR mode test, the three-channel shoulder and the target written per channel) and the runtime's constant patch (runtime/gfx/nvn/host/gfx_rdx.c, built with test_gfx_rdx.c) on synthetic SPIR-V. |
 | `test_gfx_shader.py` | The checks of runtime/gfx/nvn/host/gfx_shader.c on the prepared shader cache, cut from the real source: |
 | `test_gfx_shader_refl.py` | The reflection of a prepared shader (runtime/gfx/nvn/host/gfx_shader_refl.c gfx_shader_reflect), cut from the source with its JSON readers and fed .res.json texts; the resource lists, specialization and SPIR-V scan stubbed: |
+| `test_gfx_shader_release.py` | SPIR-V released after the prewarm (runtime/gfx/nvn/host/gfx_shader.c gfx_shader_spirv_release, gfx_shader_int.c gfx_shader_int_rebuild), cut from the real sources with the file reads and the retyping stubbed: |
 | `test_gfx_spirv_img.c` | The program `test_gfx_spirv_img.py` builds |
 | `test_gfx_spirv_img.py` | Integer-image shader variants: synthetic SPIR-V, production C, no game or GPU. |
 | `test_gfx_spirv_io.py` | Integer vertex inputs and fragment outputs (runtime/gfx/nvn/host/gfx_spirv_io.c spirv_int_io), cut from the source and run on SPIR-V written by hand; spirv-val checks the result where it is on PATH: |

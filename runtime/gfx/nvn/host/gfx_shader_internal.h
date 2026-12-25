@@ -33,6 +33,9 @@ struct GfxShader {
     uint32_t int_inputs;                                   // "int_inputs" (glsl/int_hints.py): Locations used as integers
     uint32_t raw_outputs;                                  // "raw_outputs": outputs that only move flat inputs' bits
     const struct GfxShader *variant_of;                    // gfx_shader_variant: the generic shader; NULL for one
+    const struct GfxShader *int_of;                        // integer variant: its program, and what was retyped, to make
+    uint64_t int_um, int_sm;                               // its SPIR-V again (gfx_shader_int_rebuild)
+    int int_sc;                                            // spirv_int_io's storage class; 0: spirv_int_images
     struct GfxShader *cs_variant;                          // task/mesh: the compute form (gfx_shader_cs_variant)
     int cs_of_mesh;                                        // this is the compute form of a task or mesh program
     int bindless;                                          // "bindless" (glsl/bindless.py): banks and buffers by row
@@ -43,8 +46,9 @@ struct GfxShader {
 
 #define PATH_CAP 1024                                      // bytes of a UTF-8 path
 
-// GfxShader.spirv_state. A prepared shader read from its file starts PREPARED; the first read of its SPIR-V outside
-// the prewarm keeps it, and gfx_shader_spirv_release frees the rest, read again from the file if a draw asks later.
+// GfxShader.spirv_state. A prepared shader read from its file, or an integer variant the prewarm made, starts PREPARED;
+// the first read of its SPIR-V outside the prewarm keeps it, and gfx_shader_spirv_release frees the rest, read again
+// from the file (a variant's made again from its program's) if a draw asks later.
 enum { SPIRV_KEPT, SPIRV_PREPARED, SPIRV_RELEASED };
 
 // Parses s->reflection (.res.json) and scans s->spirv into the reflection fields, once before s enters the cache.
@@ -54,6 +58,11 @@ void gfx_shader_reflect(GfxShader *s);
 GfxShader *gfx_shader_find(const uint8_t key[32]);
 GfxShader *gfx_shader_insert(GfxShader *s);
 void gfx_shader_key_hex(const uint8_t key[32], char out[65]);
+
+// Integer variants: _from notes what v was made of (before its insert), so that _rebuild makes the same SPIR-V again
+// (malloc'd, NULL if it cannot) after a release.
+void gfx_shader_int_from(GfxShader *v, const GfxShader *s, uint64_t um, uint64_t sm, int sc);
+uint32_t *gfx_shader_int_rebuild(const GfxShader *v, uint64_t *words);
 
 // spirv/shaders.pack (gfx_shader_pack.c): opened once with the prepared folder; a program's file of kind 0 .spv,
 // 1 .res.json, 2 .cs.spv. read returns 0 when the loose file is to be read instead.

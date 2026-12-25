@@ -369,11 +369,23 @@ void gfx_shader_spirv_quiet(int on) { spirv_quiet = on; }
 
 void gfx_shader_spirv_keep(const GfxShader *s) { plat_cas32(&((GfxShader *)s)->spirv_state, SPIRV_KEPT, SPIRV_PREPARED); }
 
+// A variant the prewarm makes is released with the programs it reads: ~1,900 of them held 118 MiB of the C heap for
+// the session (ram9/ram10, 19/11/2026). The race capture after the whole prewarm, without -> with: 340 -> 435 MiB
+// released, resident 441 -> 342 MiB after it, the same picture (ri2, 26/12/2026).
+void gfx_shader_int_from(GfxShader *v, const GfxShader *s, uint64_t um, uint64_t sm, int sc) {
+    v->int_of = s, v->int_um = um, v->int_sm = sm, v->int_sc = sc;
+    if (!spirv_quiet) return;   // a draw's: KEPT, as calloc leaves it
+    v->spirv_state = SPIRV_PREPARED;
+    if (v->stage != GFX_STAGE_VS && __atomic_load_n(&hash_at_load, __ATOMIC_RELAXED))   // as prepared_load
+        v->spirv_fnv = fnv1a((const uint8_t *)v->spirv, v->words * 4);
+}
+
 // The file is read outside spirv_lock, which a read back then holds only to put the bytes in place: a drawing thread's
 // does not wait for the workers' preads.
 static void spirv_reload(GfxShader *s) {
     uint64_t n = 0;
-    uint8_t *spv = prepared_spv(s->key, &n, 0);
+    uint8_t *spv = s->int_of ? (uint8_t *)gfx_shader_int_rebuild(s, &n) : prepared_spv(s->key, &n, 0);
+    if (s->int_of) n *= 4;   // words
     char hex[65];
     gfx_shader_key_hex(s->key, hex);
     if (!spv || n != s->words * 4)
@@ -473,12 +485,15 @@ uint64_t gfx_shader_spirv_release(void) {
     plat_mutex_lock(&spirv_lock);
     plat_mutex_lock_shared(&cache_lock);
     for (int b = 0; b < BUCKETS; b++)
-        for (GfxShader *s = buckets[b]; s && r->n < cap; s = s->next)
+        for (GfxShader *s = buckets[b]; s && r->n < cap; s = s->next) {
+            // a variant of a program kept after a stall (gfx_shader_spirv_keep): a build may still read it quietly
+            if (s->int_of && __atomic_load_n(&s->int_of->spirv_state, __ATOMIC_RELAXED) == SPIRV_KEPT) continue;
             if (plat_cas32(&s->spirv_state, SPIRV_RELEASED, SPIRV_PREPARED) == SPIRV_PREPARED) {
                 r->bytes += s->words * 4;
                 r->p[r->n++] = s->spirv;
                 s->spirv = NULL;
             }
+        }
     plat_mutex_unlock_shared(&cache_lock);
     plat_mutex_unlock(&spirv_lock);
     uint64_t bytes = r->bytes;
