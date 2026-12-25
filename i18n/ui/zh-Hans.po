@@ -795,6 +795,10 @@ msgctxt "UI_MENU_UPSCALER_BILINEAR"
 msgid "Bilinear"
 msgstr "双线性"
 
+msgctxt "UI_MENU_UPSCALER_NEAREST"
+msgid "Nearest (square pixels)"
+msgstr "最近邻（方块像素）"
+
 msgctxt "UI_MENU_PICTURE_FIT"
 msgid "Picture shape"
 msgstr "画面形状"

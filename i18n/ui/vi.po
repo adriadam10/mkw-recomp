@@ -884,6 +884,10 @@ msgctxt "UI_MENU_UPSCALER_BILINEAR"
 msgid "Bilinear"
 msgstr "Song tuyến"
 
+msgctxt "UI_MENU_UPSCALER_NEAREST"
+msgid "Nearest (square pixels)"
+msgstr "Lân cận gần nhất (điểm ảnh vuông)"
+
 msgctxt "UI_MENU_PICTURE_FIT"
 msgid "Picture shape"
 msgstr "Hình dạng hình ảnh"

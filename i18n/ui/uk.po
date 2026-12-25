@@ -887,6 +887,10 @@ msgctxt "UI_MENU_UPSCALER_BILINEAR"
 msgid "Bilinear"
 msgstr "Білінійне"
 
+msgctxt "UI_MENU_UPSCALER_NEAREST"
+msgid "Nearest (square pixels)"
+msgstr "Найближчий (квадратні пікселі)"
+
 msgctxt "UI_MENU_PICTURE_FIT"
 msgid "Picture shape"
 msgstr "Форма зображення"

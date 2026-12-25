@@ -880,6 +880,10 @@ msgctxt "UI_MENU_UPSCALER_BILINEAR"
 msgid "Bilinear"
 msgstr "बाइलीनियर"
 
+msgctxt "UI_MENU_UPSCALER_NEAREST"
+msgid "Nearest (square pixels)"
+msgstr "निकटतम (चौकोर पिक्सेल)"
+
 msgctxt "UI_MENU_PICTURE_FIT"
 msgid "Picture shape"
 msgstr "तस्वीर का आकार"

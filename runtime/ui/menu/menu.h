@@ -53,7 +53,7 @@ typedef struct {
     VkFormat format;                      // of the swapchain image, a colour attachment
     uint32_t width, height;
     int image_w, image_h;                 // the game image this present shows (its crop)
-    int scaler;                           // how the last present scaled it to the window: 0 not, 1 bilinear blit, 2 FSR 1
+    int scaler;                           // how the last present scaled it to the window: 0 not, 1 bilinear blit, 2 FSR 1, 3 nearest blit
     int picture[4];                       // where the game's picture is in the swapchain image: x, y, w, h (bars around it)
     int hdr;                              // an HDR10 swapchain: the overlay is drawn in sRGB and composed (vk_hdr_ui.c)
     struct VmaAllocator_T *vma;           // the device's allocator (a VmaAllocator), for the plugins' overlay textures

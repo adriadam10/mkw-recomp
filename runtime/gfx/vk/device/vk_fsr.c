@@ -1,7 +1,7 @@
 // AMD FidelityFX Super Resolution 1 on the present path (gfx_present.c present_image): when the window is larger than
 // the game's output, EASU scales the game's crop rectangle to the swapchain size and RCAS sharpens it, in place of the
-// bilinear vkCmdBlitImage. MKW_UPSCALER=fsr|bilinear picks it, MKW_SHARPNESS (0..100, 0 = no RCAS pass) sets RCAS;
-// both apply at the next frame.
+// bilinear vkCmdBlitImage. MKW_UPSCALER=fsr|bilinear|nearest picks it (nearest: the blit without filtering,
+// vk_blit_filter), MKW_SHARPNESS (0..100, 0 = no RCAS pass) sets RCAS; both apply at the next frame.
 //
 // Per frame: EASU reads the source through a view of its own format (the same colour conversion the blit does) and
 // writes an RGBA16F image of the swapchain size; RCAS reads that and writes a second one; a 1:1 blit converts the
@@ -153,6 +153,12 @@ static void bind_pass(VkCommandBuffer cb, VkPipeline p, VkImageView in, VkImageV
     vkCmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, p);
     rec_push(F.push, cb, VK_PIPELINE_BIND_POINT_COMPUTE, F.layout, 0, 2, w);
     vkCmdPushConstants(cb, F.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 32, pc);
+}
+
+// The filter of the present's blit, taken when FSR is not: MKW_UPSCALER=nearest keeps the game's pixels as squares, only
+// where the picture grows on both axes (dropping lines of a picture made smaller would lose thin ones and shimmer).
+VkFilter vk_blit_filter(int cw, int ch, int dw, int dh) {
+    return dw >= cw && dh >= ch && !strcmp(cfg_value("MKW_UPSCALER"), "nearest") ? VK_FILTER_NEAREST : VK_FILTER_LINEAR;
 }
 
 int vk_fsr_record(VkCommandBuffer cb, unsigned slot, VkImage src, uint32_t layer, VkFormat fmt, int sw, int sh, const int crop[4],

@@ -67,7 +67,7 @@ static const CfgRow rows[] = {
     // Off, frame generation's Automatic uses only the factors that split the refreshes evenly (vk_framegen.c fits)
     S("VRR", "display", "0", "0|1", LIVE),
     // bilinear by default (Adrià 15/11/2026): FSR 1 only when the player picks it or Auto-set does
-    S("UPSCALER", "display", "bilinear", "fsr|bilinear", LIVE),
+    S("UPSCALER", "display", "bilinear", "fsr|bilinear|nearest", LIVE),
     S("SHARPNESS", "display", "80", "0..100", LIVE),
     S("PICTURE_FIT", "display", "keep", "keep|stretch", LIVE),
     S("HDR", "display", "auto", "auto|off", LIVE),   // auto: HDR when the display is (hdr6c, 12/11/2026)

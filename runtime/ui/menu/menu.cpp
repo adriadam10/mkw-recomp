@@ -603,7 +603,8 @@ static void perf_picture(const MenuTarget *t, const ImVec4 &c) {
         int s = cfg_int("MKW_SHARPNESS");
         snprintf(v[3], sizeof v[3], menu_text(UI_MENU_OV_FMT_FSR), s < 0 ? 0 : s > 100 ? 100 : s);
     } else {
-        snprintf(v[3], sizeof v[3], "%s", menu_text(t->scaler ? UI_MENU_OV_SCALE_BILINEAR : UI_MENU_OV_SCALE_NONE));
+        snprintf(v[3], sizeof v[3], "%s", menu_text(t->scaler == 3 ? UI_MENU_UPSCALER_NEAREST
+                                                    : t->scaler ? UI_MENU_OV_SCALE_BILINEAR : UI_MENU_OV_SCALE_NONE));
     }
     const char *pm = settings_present_name(gfx_window_present_mode());
     snprintf(v[4], sizeof v[4], "%s", pm ? pm : menu_text(UI_MENU_OV_NONE));

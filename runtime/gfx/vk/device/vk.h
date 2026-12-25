@@ -170,6 +170,7 @@ void vk_present_blit_eyes(VkImage src, VkFormat fmt, int w, int h);   // the sam
 int vk_fsr_record(VkCommandBuffer cb, unsigned slot, VkImage src, uint32_t layer, VkFormat fmt, int sw, int sh, const int crop[4],
                   VkImage dst, int dx, int dy, uint32_t dw, uint32_t dh);
 void vk_fsr_release(void);   // before the device goes away
+VkFilter vk_blit_filter(int cw, int ch, int dw, int dh);   // the present's blit of a cw x ch crop to dw x dh (MKW_UPSCALER)
 // The F1 menu on an HDR10 swapchain (vk_hdr_ui.c): vk_hdr_ui_target is the RGBA8 image of w x h the menu draws into
 // (COLOR_ATTACHMENT_OPTIMAL, to be cleared to 0; VK_NULL_HANDLE when it cannot be made), vk_hdr_ui_compose blends it
 // onto dst_view, a swapchain image of format fmt in COLOR_ATTACHMENT_OPTIMAL, at the system's paper white.

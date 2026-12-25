@@ -358,7 +358,7 @@ static VkExtent2D g_sc_ext;
 // window (#140, ROG Ally on Windows at 1280x720 with a 1920x1080 panel: AMD's driver gave a 1920x1080 surface for the
 // 1280x720 window and Windows showed its top-left 1280x720, so the picture fitted to 1920x1080 was cut off).
 static VkExtent2D g_sc_vis;
-static int g_scaler;                        // the last present: 0 the game image 1:1, 1 scaled by the blit, 2 by FSR
+static int g_scaler;                        // the last present: 0 the game image 1:1, 1 scaled by the blit, 2 by FSR, 3 by the nearest blit
 static uint32_t g_sc_n;
 static VkImage g_sc_img[MAX_IMAGES];
 static VkImageView g_sc_view[MAX_IMAGES];   // colour attachment views for the menu overlay
@@ -1139,7 +1139,7 @@ static int present_image(VkImage src, int layers, VkImageLayout layout, VkFormat
                      VK_ACCESS_2_TRANSFER_WRITE_BIT);
     }
     vk_crumb_end(cb, VK_CRUMB_OP, prep);
-    // FSR (MKW_UPSCALER) when the picture's rectangle is larger than the crop; else the bilinear blit
+    // FSR (MKW_UPSCALER) when the picture's rectangle is larger than the crop; else the blit, bilinear or nearest
     uint32_t crumb = src ? vk_crumb_op(cb, "present scaling", (uint32_t)to[2], (uint32_t)to[3]) : 0;
     int fsr = 0;
     for (int e = 0; src && general && e < eyes.n; e++) {
@@ -1148,7 +1148,8 @@ static int present_image(VkImage src, int layers, VkImageLayout layout, VkFormat
                            (uint32_t)a[3])) break;
         fsr = 1;
     }
-    g_scaler = fsr ? 2 : cw != at[0][2] || ch != at[0][3];
+    const VkFilter filter = vk_blit_filter(cw, ch, at[0][2], at[0][3]);
+    g_scaler = fsr ? 2 : cw == at[0][2] && ch == at[0][3] ? 0 : filter == VK_FILTER_NEAREST ? 3 : 1;
     if (src && !fsr) {
         if (general)   // a GENERAL source (vk_texture.c images): earlier submissions' writes become visible to the blit here
             sync_barrier(cb, src, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
@@ -1160,7 +1161,7 @@ static int present_image(VkImage src, int layers, VkImageLayout layout, VkFormat
                 .srcOffsets = {{cx, cy, 0}, {cx + cw, cy + ch, 1}}, .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
                 .dstOffsets = {{at[e][0], at[e][1], 0}, {at[e][0] + at[e][2], at[e][1] + at[e][3], 1}}};
         vkCmdBlitImage(cb, src, general ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dst,
-                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (uint32_t)eyes.n, region, VK_FILTER_LINEAR);
+                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, (uint32_t)eyes.n, region, filter);
         if (general)   // later submissions that write the source wait for the blit's read
             sync_barrier(cb, src, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
                          VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0);
