@@ -62,7 +62,8 @@ def package_key(pkg: Path) -> str | None:
 def verify_package(runtime: Path, pkg: Path) -> None:
     """Every file of a packed dump read back and each .zs decompressed, by the runtime (mkw --verify,
     runtime/sdk/fs/pack_verify.c). Why: the file count let damaged copies through, and they crashed far from the cause:
-    a .nup entry that does not decompress when a course loads (#684), a damaged Product_180.sarc.zs after Play (#404)."""
+    a .nup entry that does not decompress when a course loads (#684), a damaged Product_180.sarc.zs after Play (#404).
+    pkg a loose romfs/ folder: only the .zs files the game reads before the title, 65 MB, so at every setup."""
     exe = runtime_exe(runtime)
     p = subprocess.Popen([str(exe), "--verify", str(pkg)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                          encoding="utf-8", errors="replace")  # fmt: skip

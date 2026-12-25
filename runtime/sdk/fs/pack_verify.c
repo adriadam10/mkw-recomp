@@ -1,4 +1,4 @@
-// mkw --verify PACKAGE: every file of a packed dump (.nup or .nx, pack.h) read back whole, and each of the game's own
+// mkw --verify PACKAGE|ROMFS: every file of a packed dump (.nup or .nx, pack.h) read back whole, and each of the game's own
 // zstd files in it (`*.zs`) decompressed and checked against its frame (size, and checksum when it has one). Prints
 // "verify: N files, B bytes, K damaged in S s", a "damaged: NAME (why)" line for each bad one (the first 50), and
 // "progress DONE TOTAL" (bytes) about every 1 % for the setup's bar; exits 1 when any is damaged.
@@ -6,6 +6,9 @@
 // the game when a course loads (#684, `TerrainArc/.../65000000BC.water.extm`), and a damaged
 // `general_format.Product_180.sarc.zs` crashes after Play at main+0xb879f0 (#404). The setup checked only the file
 // count (gamesource.py), so these passed.
+// ROMFS, the romfs/ folder of a loose copy: only the .zs files of LOOSE_DIRS, which the game reads before the title (27
+// in 1.8.0): #404's copy was a loose one. Its 206 000 files read whole would take minutes on a hard disk. Mals, read
+// then too, has no .zs (plain .msarc).
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -79,11 +82,52 @@ static void worker(void *arg) {
     }
 }
 
+static const char *const LOOSE_DIRS[] = {"System", "Shader", "Effect"};
+
+typedef struct { const char *top, *rel; uint64_t files, bytes, bad; } Loose;
+
+static int loose_entry(const PlatDirEntry *e, void *ctx) {   // every .zs under top/rel; hidden files are not the game's
+    Loose *l = ctx;
+    if (e->hidden || (!e->dir && !ends_zs(e->name))) return 1;
+    char rel[1024], path[4096];
+    snprintf(rel, sizeof rel, "%s/%s", l->rel, e->name);
+    snprintf(path, sizeof path, "%s/%s", l->top, rel);
+    if (e->dir) {
+        const char *up = l->rel;
+        l->rel = rel;
+        plat_dir_list(path, loose_entry, l);
+        l->rel = up;
+        return 1;
+    }
+    uint64_t size = 0;
+    uint8_t *data = plat_file_read(path, &size);
+    const char *why = !data ? "does not read back" : zs_check(data, size);
+    free(data);
+    l->files++, l->bytes += size;
+    if (why && l->bad++ < MAX_LISTED) printf("damaged: romfs/%s (%s)\n", rel, why);
+    return 1;
+}
+
+static int verify_loose(const char *romfs) {
+    Loose l = {.top = romfs};
+    double t0 = (double)plat_now_ms();
+    for (size_t i = 0; i < sizeof LOOSE_DIRS / sizeof *LOOSE_DIRS; i++) {
+        char dir[4096];
+        snprintf(dir, sizeof dir, "%s/%s", romfs, LOOSE_DIRS[i]);
+        l.rel = LOOSE_DIRS[i];
+        plat_dir_list(dir, loose_entry, &l);
+    }
+    printf("verify: %" PRIu64 " files, %" PRIu64 " bytes, %" PRIu64 " damaged in %.1f s\n", l.files, l.bytes, l.bad,
+           ((double)plat_now_ms() - t0) / 1e3);
+    return l.bad ? 1 : 0;
+}
+
 int pack_verify_main(int argc, char **argv) {
     if (argc < 1) {
-        fprintf(stderr, "usage: mkw --verify PACKAGE\n");
+        fprintf(stderr, "usage: mkw --verify PACKAGE|ROMFS\n");
         return 2;
     }
+    if (plat_dir_exists(argv[0])) return verify_loose(argv[0]);
     static Job j;
     j.p = pack_open(argv[0]);
     if (!j.p) {

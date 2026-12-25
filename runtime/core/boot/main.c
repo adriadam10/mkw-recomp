@@ -1051,7 +1051,8 @@ int main(int argc, char **argv) {
     // --unpack PACKAGE DEST [PREFIX...]: a packed dump's files written out (sdk/fs/pack_unpack.c), for the setup; first,
     // as the setup runs it before the game code exists (no address space, launcher or log file needed)
     if (argc >= 2 && !strcmp(argv[1], "--unpack")) return pack_unpack_main(argc - 2, argv + 2);
-    // --verify PACKAGE: every file of a packed dump read back and its .zs files decompressed (sdk/fs/pack_verify.c)
+    // --verify PACKAGE|ROMFS: every file of a packed dump read back and its .zs files decompressed, or those a loose
+    // copy's game reads first (sdk/fs/pack_verify.c)
     if (argc >= 2 && !strcmp(argv[1], "--verify")) return pack_verify_main(argc - 2, argv + 2);
     if (want_launcher(argc, argv)) return run_launcher(argc, argv);
     wait_restarted_from();   // before the address space, the profile's lock and the GPU are claimed

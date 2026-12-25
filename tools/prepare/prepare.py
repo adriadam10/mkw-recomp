@@ -436,6 +436,8 @@ def main() -> None:
         if (vkey := package_key(romfs_src)) and state["done"].get("verify") != vkey:
             verify_package(runtime, romfs_src)
             state["done"]["verify"] = vkey
+        elif not vkey:  # loose: what the game reads first, under a second, with no key to tell a replaced file by
+            verify_package(runtime, romfs_src)
         romfs = game / "romfs" if args.romfs == "copy" else romfs_src
         # The version (from exefs/main's build id) says which game a step built from; the folder only matters to the
         # steps that copy from it or point mkw.ini at it. With the folder in every key, moving or renaming it redid

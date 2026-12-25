@@ -29,6 +29,14 @@ import spec  # noqa: E402
 import update  # noqa: E402
 from nupkit import layered_nup  # noqa: E402
 
+
+@pytest.fixture(autouse=True)
+def copies_checked(monkeypatch: pytest.MonkeyPatch) -> list[Path]:
+    """prepare's read of the copy (mkw --verify) noted instead of run: these tests have no runtime."""
+    seen: list[Path] = []
+    monkeypatch.setattr(prepare, "verify_package", lambda _runtime, copy: seen.append(copy))
+    return seen
+
 ODD = "Recomp C ñ"  # a space and an accent, as the players' folders have
 
 
@@ -581,6 +589,14 @@ def test_verify_package(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, damaged
         gamesource.verify_package(tmp_path, package)
     assert gamesource.package_key(package).startswith(f"{package} 4 ")
     assert gamesource.package_key(tmp_path) is None
+
+
+def test_a_loose_copy_is_checked_at_every_setup(loose_romfs_setup, copies_checked: list[Path]) -> None:
+    # #404's damaged Product_180.sarc.zs was a loose copy's, which only had its files counted
+    _, run = loose_romfs_setup
+    run("1.0.0")
+    run("1.0.0")
+    assert [p.name for p in copies_checked] == ["romfs", "romfs"]
 
 
 def test_find_game_packages(tmp_path: Path) -> None:
