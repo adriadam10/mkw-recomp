@@ -230,6 +230,7 @@ void vk_fg_release(void);   // before the device goes away
 // rebuild do. Recursive.
 void vk_queue_lock(void);
 void vk_queue_unlock(void);
+int vk_submit_again(VkResult r, int *ms);   // 1: refused for lack of memory, waited a little: submit again (vk_submit_retry.c)
 void vk_sync_parts_flush(void);   // queue lock held: the parts waiting for the submit thread to the queue (vk_sync.c)
 struct PlatThread *vk_sync_submit_thread(void);   // the thread "vk submit" once started, else NULL (vk_sync.c)
 struct PlatThread *vk_present_thread(void);       // the thread "vk present" once started, else NULL (vk_backend.c)

@@ -362,7 +362,10 @@ uint64_t vk_upload_flush(int wait) {
                                             .signalSemaphoreValueCount = 1, .pSignalSemaphoreValues = &so.signal};
         if (so.ssem) si.pNext = &tl, si.signalSemaphoreCount = 1, si.pSignalSemaphores = &so.ssem;
         if (so.ssem && so.wait) si.waitSemaphoreCount = 1, si.pWaitSemaphores = &so.wsem, si.pWaitDstStageMask = &ws;
-        VkResult r = vkQueueSubmit(c->gfx_queue, 1, &si, open_b.fence);
+        VkResult r;
+        int ms = 0;
+        do r = vkQueueSubmit(c->gfx_queue, 1, &si, open_b.fence);
+        while (vk_submit_again(r, &ms));
         vk_queue_unlock();
         if (r == VK_ERROR_DEVICE_LOST) vk_exec_recent_log();
         if (r != VK_SUCCESS) rt_fatal("vk: upload submit failed (%d)", (int)r);
