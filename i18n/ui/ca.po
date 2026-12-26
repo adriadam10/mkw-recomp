@@ -248,6 +248,18 @@ msgstr ""
 "Tots els pilots i vestits, vehicles i adhesius, la Copa Especial i el Mirall. Passa a la teva "
 "partida desada quan el joc desa: apagar-ho no els torna a bloquejar."
 
+msgctxt "UI_MENU_KEEP_PLAYERS"
+msgid "Remember players 2 to 4"
+msgstr "Recorda els jugadors 2 a 4"
+
+msgctxt "UI_MENU_KEEP_PLAYERS_DESC"
+msgid ""
+"The game keeps Smart Steering, Auto-Accelerate and Tilt Controls for player 1 only. With this, "
+"players 2 to 4 get theirs back at the next start too. Your save is not touched."
+msgstr ""
+"El joc només desa Volant intel·ligent, Autoacceleració i Giroscopi del jugador 1. Amb això, els "
+"jugadors 2 a 4 també recuperen els seus a l'inici següent. La teva partida desada no es toca."
+
 msgctxt "UI_MENU_QUICK_RACE"
 msgid "Straight to"
 msgstr "Directe a"

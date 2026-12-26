@@ -230,6 +230,18 @@ msgid ""
 "when the game saves: turning it off does not lock them again."
 msgstr "모든 드라이버와 코스튬, 탈것, 스티커, 스페셜 컵, 미러가 열립니다. 게임이 저장될 때 세이브에 기록되므로, 끄더라도 다시 잠기지 않습니다."
 
+msgctxt "UI_MENU_KEEP_PLAYERS"
+msgid "Remember players 2 to 4"
+msgstr "플레이어 2~4 설정 기억"
+
+msgctxt "UI_MENU_KEEP_PLAYERS_DESC"
+msgid ""
+"The game keeps Smart Steering, Auto-Accelerate and Tilt Controls for player 1 only. With this, "
+"players 2 to 4 get theirs back at the next start too. Your save is not touched."
+msgstr ""
+"게임은 핸들 어시스트, 자동 액셀, 자이로를 플레이어 1의 것만 기억합니다. 이 기능을 켜면 플레이어 2~4도 다음에 시작할 때 자신의 설정을 되찾습니다. 저장 데이터는 "
+"바꾸지 않습니다."
+
 msgctxt "UI_MENU_QUICK_RACE"
 msgid "Straight to"
 msgstr "바로 시작"

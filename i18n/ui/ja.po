@@ -229,6 +229,17 @@ msgid ""
 "when the game saves: turning it off does not lock them again."
 msgstr "すべてのドライバーとコスチューム、マシン、ステッカー、スペシャルカップ、そしてミラーを解放します。ゲームがセーブするときにセーブデータに反映され、OFFにしても元には戻りません。"
 
+msgctxt "UI_MENU_KEEP_PLAYERS"
+msgid "Remember players 2 to 4"
+msgstr "プレイヤー2～4の設定を記憶"
+
+msgctxt "UI_MENU_KEEP_PLAYERS_DESC"
+msgid ""
+"The game keeps Smart Steering, Auto-Accelerate and Tilt Controls for player 1 only. With this, "
+"players 2 to 4 get theirs back at the next start too. Your save is not touched."
+msgstr ""
+"ゲームが「ハンドルアシスト」「オートアクセル」「ジャイロ」を記憶するのはプレイヤー1だけです。オンにすると、プレイヤー2～4の設定も次回の起動時に元に戻ります。セーブデータは変更しません。"
+
 msgctxt "UI_MENU_QUICK_RACE"
 msgid "Straight to"
 msgstr "すぐに開始"

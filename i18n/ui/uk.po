@@ -248,6 +248,18 @@ msgstr ""
 "Усі гонщики й костюми, транспорт і наліпки, Особливий кубок і Дзеркало. Потрапляє у твій "
 "збережений прогрес, коли гра зберігається: вимкнення не блокує їх знову."
 
+msgctxt "UI_MENU_KEEP_PLAYERS"
+msgid "Remember players 2 to 4"
+msgstr "Запам'ятовувати гравців 2–4"
+
+msgctxt "UI_MENU_KEEP_PLAYERS_DESC"
+msgid ""
+"The game keeps Smart Steering, Auto-Accelerate and Tilt Controls for player 1 only. With this, "
+"players 2 to 4 get theirs back at the next start too. Your save is not touched."
+msgstr ""
+"Гра зберігає «Смарт-керування», «Автоприскорення» та «Керув. рухом» лише для гравця 1. З цим "
+"гравці 2–4 теж отримають свої під час наступного запуску. Ваше збереження не змінюється."
+
 msgctxt "UI_MENU_QUICK_RACE"
 msgid "Straight to"
 msgstr "Одразу до"

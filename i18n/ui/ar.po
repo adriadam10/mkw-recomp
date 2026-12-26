@@ -244,6 +244,18 @@ msgstr ""
 "كل السائقين والأزياء والمركبات والملصقات، والكأس الخاص والوضع المعكوس. يحفظ في ملف حفظك عند حفظ "
 "اللعبة: إيقافه لا يقفلها من جديد."
 
+msgctxt "UI_MENU_KEEP_PLAYERS"
+msgid "Remember players 2 to 4"
+msgstr "تذكّر اللاعبين 2 إلى 4"
+
+msgctxt "UI_MENU_KEEP_PLAYERS_DESC"
+msgid ""
+"The game keeps Smart Steering, Auto-Accelerate and Tilt Controls for player 1 only. With this, "
+"players 2 to 4 get theirs back at the next start too. Your save is not touched."
+msgstr ""
+"تحفظ اللعبة التوجيه الذكي والتسارع التلقائي والتحكم بالإمالة للاعب 1 فقط. مع هذا الخيار يستعيد "
+"اللاعبون 2 إلى 4 اختياراتهم أيضًا عند التشغيل التالي. لا يُمَسّ ملف حفظك."
+
 msgctxt "UI_MENU_QUICK_RACE"
 msgid "Straight to"
 msgstr "الانتقال مباشرة إلى"

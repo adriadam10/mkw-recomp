@@ -227,6 +227,16 @@ msgid ""
 "when the game saves: turning it off does not lock them again."
 msgstr "解锁所有角色和服装、载具、贴纸、特别杯以及镜像。游戏存档时会写入存档，关闭后也不会再次锁定。"
 
+msgctxt "UI_MENU_KEEP_PLAYERS"
+msgid "Remember players 2 to 4"
+msgstr "记住玩家2至4的设置"
+
+msgctxt "UI_MENU_KEEP_PLAYERS_DESC"
+msgid ""
+"The game keeps Smart Steering, Auto-Accelerate and Tilt Controls for player 1 only. With this, "
+"players 2 to 4 get theirs back at the next start too. Your save is not touched."
+msgstr "游戏只会保存玩家1的智能驾驶、自动加速和陀螺仪设置。开启后，玩家2至4在下次启动时也会恢复各自的设置。不会改动你的存档。"
+
 msgctxt "UI_MENU_QUICK_RACE"
 msgid "Straight to"
 msgstr "直接进入"

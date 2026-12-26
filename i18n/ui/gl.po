@@ -248,6 +248,18 @@ msgstr ""
 "Todos os pilotos e traxes, vehículos e adhesivos, a Copa Especial e Espello. Pasa á túa partida "
 "gardada cando o xogo garda: apagalo non os volve bloquear."
 
+msgctxt "UI_MENU_KEEP_PLAYERS"
+msgid "Remember players 2 to 4"
+msgstr "Lembrar os xogadores 2 a 4"
+
+msgctxt "UI_MENU_KEEP_PLAYERS_DESC"
+msgid ""
+"The game keeps Smart Steering, Auto-Accelerate and Tilt Controls for player 1 only. With this, "
+"players 2 to 4 get theirs back at the next start too. Your save is not touched."
+msgstr ""
+"O xogo só garda Volante intelixente, Autoaceleración e Xiroscopio do xogador 1. Con isto, os "
+"xogadores 2 a 4 tamén recuperan os seus no seguinte inicio. A túa partida gardada non se toca."
+
 msgctxt "UI_MENU_QUICK_RACE"
 msgid "Straight to"
 msgstr "Directo a"

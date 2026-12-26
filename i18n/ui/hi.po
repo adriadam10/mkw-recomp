@@ -245,6 +245,18 @@ msgstr ""
 "हर ड्राइवर और आउटफ़िट, वाहन और स्टिकर, स्पेशल कप और मिरर। गेम सेव होने पर यह आपके सेव में चला "
 "जाता है: इसे बंद करने से ये दोबारा लॉक नहीं होते।"
 
+msgctxt "UI_MENU_KEEP_PLAYERS"
+msgid "Remember players 2 to 4"
+msgstr "खिलाड़ी 2 से 4 को याद रखें"
+
+msgctxt "UI_MENU_KEEP_PLAYERS_DESC"
+msgid ""
+"The game keeps Smart Steering, Auto-Accelerate and Tilt Controls for player 1 only. With this, "
+"players 2 to 4 get theirs back at the next start too. Your save is not touched."
+msgstr ""
+"गेम स्मार्ट स्टीयरिंग, ऑटो-एक्सीलरेट और झुकाव नियंत्रण केवल खिलाड़ी 1 के लिए याद रखता है। इससे "
+"खिलाड़ी 2 से 4 को भी अगली बार शुरू करने पर अपनी सेटिंग वापस मिलती है। आपकी सेव फ़ाइल नहीं बदलती।"
+
 msgctxt "UI_MENU_QUICK_RACE"
 msgid "Straight to"
 msgstr "सीधे यहाँ"
