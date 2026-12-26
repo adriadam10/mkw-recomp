@@ -39,6 +39,31 @@ void vr_view_cover(const float fov[2][4], float *half_w, float *half_h) {
     }
 }
 
+void vr_view_given(VrGiven *g, const float pk[9]) {
+    int k = g->n < 2 ? g->n++ : 1;
+    float d[3] = {pk[3] - pk[0], pk[4] - pk[1], pk[5] - pk[2]}, l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    for (int i = 0; i < 3; i++) g->eye[k][i] = pk[i], g->look[k][i] = l > 0 ? d[i] / l : 0;
+}
+
+static float apart(const float a[3], const float b[3]) {
+    float s = 0;
+    for (int i = 0; i < 3; i++) s += (a[i] - b[i]) * (a[i] - b[i]);
+    return sqrtf(s);
+}
+
+int vr_view_drawn(const VrGiven *g, int n, const float eye[3], const float look[3], float *off) {
+    int best = -1;
+    *off = INFINITY;
+    for (int i = 0; i < n; i++) {
+        if (!g[i].at) continue;
+        for (int k = 0; k < g[i].n; k++) {
+            float d = apart(eye, g[i].eye[k]) + apart(look, g[i].look[k]);
+            if (d < *off || (d == *off && g[i].at > g[best].at)) *off = d, best = i;
+        }
+    }
+    return *off <= VR_GIVEN_OFF ? best : -1;
+}
+
 int vr_view_shows(VrDark *d, int kind, uint64_t now_ns) {
     if (!kind) return 1;
     if (d->kind && d->kind != kind) d->since = now_ns;

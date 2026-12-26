@@ -184,16 +184,48 @@ int vk_st_holds(uint64_t addr, uint64_t size) {
     return 0;
 }
 
+// The frame has one picture. canvas: in VR, where it is one of the game's own cameras, for the headset's screen. The images stay
+// then: made again at each cut, in the middle of a load, there was no memory left for them (the 660M, 26/12/2026)
+static void one_eye(const tex_t *canvas) {
+    vk_st_hud_plan_begin(), S.nbox = S.nview = 0;
+    if (canvas) vk_st_pic_gone(canvas);
+    if (!S.on) return;
+    S.on = 0, vk_tmp_one_eye();
+    if (!canvas) vk_st_pics_drop(), vk_st_hud_drop();
+}
+
+// The scene's camera says which of the player's heads the frame was simulated for. The uniform snapshot is not made yet, but
+// it copies this same memory right after the plan.
+static float head_eyes(const tex_t *canvas) {
+    StCam c;
+    const VkTexImage *to = canvas ? vk_texture_get(canvas) : NULL;
+    if (!to) return 0;
+    for (int i = 0; i < S.ncam; i++) {
+        if (!S.cam[i].main || !st_cam_read((const float *)(uintptr_t)S.cam[i].addr, &c)) continue;
+        const float eye[3] = {c.m[0].iv[0][3], c.m[0].iv[1][3], c.m[0].iv[2][3]};
+        const float look[3] = {-c.m[0].iv[0][2], -c.m[0].iv[1][2], -c.m[0].iv[2][2]};
+        return vr_head_drawn(to->image, __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1, eye, look, 1 / c.m[0].p[1][1]);
+    }
+    return 0;
+}
+
+// Whether the submission is drawn from two eyes. scene: it has a scene; last: its last colour target. A frame has submissions
+// without the scene, and they may come after it: only a scene seen by another camera of the game's ends the headset's two pictures
+static int two_eyes(int mode, int scene, const tex_t *last) {
+    if (!scene) {
+        if (last) vk_st_pic_gone(last);
+        return 0;
+    }
+    if (mode == VK_ST_VR && !(S.head = head_eyes(last))) return one_eye(last), 0;
+    return S.on = 1;
+}
+
 const uint64_t *vk_st_plan(const VkExec *ex, const uint64_t *handles, int *n) {
     S.planned = 0, S.first = S.start = NULL, S.canvas = NULL, S.nsnap = 0, S.nview = 0, S.nbox = 0;
     if (!*n) return handles;
     const int mode = vk_st_mode();
-    S.head = mode == VK_ST_VR ? vr_head_eyes(__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1) : 0;
-    if (!mode || (mode == VK_ST_VR && !(S.head > 0))) {   // (VR outside a race: one picture, on the headset's screen)
-        if (S.on) S.on = 0, vk_st_pics_drop(), vk_st_hud_drop(), vk_tmp_one_eye();
-        return handles;
-    }
-    S.on = 1;
+    S.head = 0;
+    if (!mode) return one_eye(NULL), handles;
     vk_st_hud_plan_begin();
     for (int i = 0; i < *n; i++)
         if (!handles[i]) return handles;   // (vk_exec_record names it)
@@ -277,10 +309,7 @@ const uint64_t *vk_st_plan(const VkExec *ex, const uint64_t *handles, int *n) {
         }
         p.h = nvn_op_next(h);
     }
-    if (!start_depth) {
-        if (last) vk_st_pic_gone(last);
-        return handles;
-    }
+    if (!two_eyes(mode, start_depth != NULL, last)) return handles;
     if (mirrored != S.mirrored) rt_log("vk_stereo: the picture is %s", mirrored ? "mirrored: the eyes change places" : "no longer mirrored");
     S.mirrored = mirrored;
     S.canvas = last, S.first = nvn_op_payload(start.h), S.start = start_at;

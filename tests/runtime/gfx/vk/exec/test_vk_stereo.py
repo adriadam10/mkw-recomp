@@ -22,6 +22,10 @@
   test, those with a depth offset (a road's painted lines, which came to lie over the kart) and everything while it is off
   are cut as in 2D (vk_st_keeps_near of vk_stereo.c)
 
+- with a headset a submission without a scene leaves the eyes' pictures as they are, and a scene that the head's camera did
+  not draw takes them off the screen without giving up their images (two_eyes of vk_stereo.c)
+- without memory for a texture's two pictures those of the oldest other one in the same shape serve (borrow of vk_stereo_pic.c)
+
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_stereo.py
 """
 
@@ -412,6 +416,70 @@ int main(void) {
 def test_solid_draws_are_not_cut_near(tmp_path: Path) -> None:
     cut = srccut.function(EXEC / "vk_stereo.c", "int vk_st_keeps_near(")
     assert out(srccut.build(tmp_path, NEAR, {"near.inc": cut})) == list("110000000000")
+
+
+TWO_EYES = r"""
+#include <stdint.h>
+#include <stdio.h>
+typedef struct { int id; } tex_t;
+enum { VK_ST_OFF, VK_ST_SBS, VK_ST_VR = 5 };
+static struct { int nbox, nview, on; float head; } S;
+static float head;   /* what the headset knows of the scene's camera */
+static int drops, gone;
+static float head_eyes(const tex_t *t) { (void)t; return head; }
+static void vk_st_hud_plan_begin(void) {}
+static void vk_st_pics_drop(void) { drops++; }
+static void vk_st_hud_drop(void) {}
+static void vk_tmp_one_eye(void) {}
+static void vk_st_pic_gone(const tex_t *t) { gone += t->id; }
+#include "two.inc"
+static void step(int mode, int scene, const tex_t *last) {
+    int two = two_eyes(mode, scene, last);
+    printf("%d%d%d ", two, drops, gone);
+}
+int main(void) {
+    static const tex_t canvas = {1};
+    head = 0.03f;
+    step(VK_ST_VR, 1, &canvas);    /* a race's frame */
+    step(VK_ST_VR, 0, NULL);       /* the simulations after it */
+    step(VK_ST_VR, 0, &canvas);    /* a picture without a scene: a menu */
+    head = 0;
+    step(VK_ST_VR, 1, &canvas);    /* the flyover: a camera of the game's */
+    step(VK_ST_SBS, 1, &canvas);   /* without a headset, any scene */
+    one_eye(NULL);                 /* 3D turned off */
+    printf("%d", drops);
+    return 0;
+}
+"""
+
+
+def test_two_eyes_until_another_camera(tmp_path: Path) -> None:
+    """1.8.0, 26/12/2026: the submissions after the scene's dropped the eyes' pictures, and the headset went dark in the race."""
+    cut = "\n".join(srccut.function(EXEC / "vk_stereo.c", n) for n in ("static void one_eye(", "static int two_eyes("))
+    assert out(srccut.build(tmp_path, TWO_EYES, {"two.inc": cut})) == ["100", "000", "001", "002", "102", "1"]
+
+
+BORROW = r"""
+#include <stdint.h>
+#include <stdio.h>
+typedef struct { int image, format; } VkTexImage;
+enum { PICS = 4 };
+static struct Pic { int canvas, img, fmt; uint32_t w, h; int eyes; uint64_t used; } pic[PICS] = {
+    {1, 11, 7, 1280, 720, 3, 5}, {2, 12, 7, 1280, 720, 3, 4}, {3, 13, 7, 640, 720, 3, 1}, {4, 0, 7, 1280, 720, 0, 0}};
+#include "borrow.inc"
+int main(void) {
+    const VkTexImage t = {9, 7}, other = {9, 8};
+    struct Pic *p = borrow(&t, 1280, 720);
+    printf("%d %d %d ", p->img, p->canvas, p->eyes);
+    printf("%d %d", borrow(&other, 1280, 720) != NULL, borrow(&t, 1920, 1080) != NULL);
+    return 0;
+}
+"""
+
+
+def test_pictures_borrowed_without_memory(tmp_path: Path) -> None:
+    cut = srccut.function(EXEC / "vk_stereo_pic.c", "static struct Pic *borrow(")
+    assert out(srccut.build(tmp_path, BORROW, {"borrow.inc": cut})) == ["12", "9", "0", "0", "0"]
 
 
 def test_automatic_convergence(exe: Path) -> None:

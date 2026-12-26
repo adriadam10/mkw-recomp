@@ -6,6 +6,9 @@
 - between the flat screen and the view around the player it is dark for a quarter of a second, but not before the first of
   them, and nothing to show for a moment is no change
 - the field that covers both eyes is the widest side's, as each eye's field is wider outwards
+- a picture's head is told by the camera it was drawn with (either of the two views asked for in a frame), not by a number:
+  the closest view, the latest of equal ones, and none for a camera of the game's own, however near (1.8.0, 26/12/2026: it
+  goes to the race's from 0.2 off; told by the number, 424 of 435 pictures had another than their simulation)
 - a headset's lines per eye become the Resolution setting's nearest below them, never under 720 nor over 2880
 
 Usage: uv run pytest tests/runtime/vr/test_vr_view.py
@@ -37,6 +40,15 @@ int main(int argc, char **argv) {
     } else if (argc == 17) {   // kind and milliseconds, eight times
         VrDark d = {0};
         for (int i = 0; i < 16; i += 2) printf("%d ", vr_view_shows(&d, (int)a[i], (uint64_t)a[i + 1] * 1000000 + 1));
+    } else if (argc == 5) {   // the camera's eye x and look angle; how far ahead the second views are; views asked
+        VrGiven g[4] = {0};
+        for (int i = 0; i < 3; i++) {   // heads 1 to 3 on a kart going 0.5 a frame; the last two views are equal
+            float at = 10 + 0.5f * (i < 2 ? i : 1), pk[9] = {at, 2, 3, at, 2, 11, 0, 1, 0};
+            for (int k = 0; k < (int)a[3]; k++) vr_view_given(&g[i + 1], pk), pk[0] += a[2], pk[3] += a[2];
+            g[i + 1].at = 7 + (uint64_t)i;
+        }
+        float off, eye[3] = {a[0], 2, 3}, look[3] = {sinf(a[1]), 0, cosf(a[1])};
+        printf("%d", vr_view_drawn(g, 4, eye, look, &off));
     } else if (argc == 2) printf("%d", vr_view_lines((uint32_t)a[0]));
     else {
         const float f[2][4] = {{a[0], a[1], a[2], a[3]}, {a[4], a[5], a[6], a[7]}};
@@ -63,8 +75,14 @@ def turn(axis: str, degrees: float) -> tuple[float, ...]:
     return tuple(math.sin(h) if a == axis else 0.0 for a in "xyz") + (math.cos(h),)
 
 
-def view(exe: Path, look: tuple[float, ...], rot: tuple[float, ...] = REST, pos: tuple[float, ...] = (0, 0, 0),
-         scale: float = 1, up: tuple[float, ...] = (0, 1, 0)) -> tuple[list[float], list[float], list[float]]:
+def view(
+    exe: Path,
+    look: tuple[float, ...],
+    rot: tuple[float, ...] = REST,
+    pos: tuple[float, ...] = (0, 0, 0),
+    scale: float = 1,
+    up: tuple[float, ...] = (0, 1, 0),
+) -> tuple[list[float], list[float], list[float]]:
     """The eye, the unit look and the up of a view from (10, 20, 30) towards look."""
     eye = (10, 20, 30)
     at = [e + d for e, d in zip(eye, look, strict=True)]
@@ -114,6 +132,23 @@ def test_covers_both_eyes(exe: Path) -> None:
     assert abs(w - math.tan(math.radians(52))) < 1e-4 and abs(h - math.tan(math.radians(50))) < 1e-4
 
 
-@pytest.mark.parametrize(("asked", "lines"), [(0, 0), (600, 720), (1200, 1080), (2208, 2160), (2160, 2160), (4100, 2880)])
+@pytest.mark.parametrize(
+    ("asked", "lines"), [(0, 0), (600, 720), (1200, 1080), (2208, 2160), (2160, 2160), (4100, 2880)]
+)
 def test_lines_for_a_headset(exe: Path, asked: int, lines: int) -> None:
     assert srccut.run(exe, str(asked)).stdout == str(lines)
+
+
+@pytest.mark.parametrize(
+    ("eye", "turned", "ahead", "asked", "head"),
+    [
+        (10, 0, 0, 1, 1),  # an earlier frame's, although two heads were given since
+        (10.004, 0.004, 0, 1, 1),
+        (10.5, 0, 0, 1, 3),  # two alike (the kart stands still): the latest
+        (14.5, 0, 4, 2, 3),  # the second view of a frame
+        (10.5, 0.5, 0, 1, -1),  # there, but looking elsewhere
+        (10.2, 0, 0, 1, -1),  # the game's own camera, on its way to the race's
+    ],
+)
+def test_head_told_by_the_camera(exe: Path, eye: float, turned: float, ahead: float, asked: int, head: int) -> None:
+    assert srccut.run(exe, *(str(x) for x in (eye, turned, ahead, asked))).stdout == str(head)

@@ -20,6 +20,7 @@
 #include "openxr_platform.h"
 
 #include "cfg.h"
+#include "gfx/nvn/host/gfx.h"
 #include "gfx/vk/device/vk.h"
 #include "host.h"
 #include "platform/platform.h"
@@ -28,6 +29,7 @@
 #define SCREEN_WIDE 3.0f   // its width at MKW_VR_SCREEN=100: 62 degrees, a seat in the middle of a cinema
 #define IMAGES 8
 #define HEADS 16           // frames of the game on their way to the headset, with room to spare
+#define CANVASES 4         // the textures the game presents take turns: three at most
 #define WORLD_SCALE 1.0f   // the game's units in a metre: a hypothesis, to be measured against a kart
 
 // Every OpenXR function used here, got from the runtime
@@ -54,7 +56,7 @@ typedef struct {
 } Screen;
 
 // The head as a frame of the game was drawn for it, and the field it was drawn with
-typedef struct { uint64_t frame; VrPose pose; float half_eyes, half_h; } Head;
+typedef struct { uint64_t frame; VrPose pose; float half_eyes, half_h; } Head;   // frame 0: none
 
 static struct {
     int opened, on;     // vr_open ran; a headset is there
@@ -75,6 +77,11 @@ static struct {
     Head at;            // under lock: the head s's picture was drawn for; frame 0: it goes on the screen
     PlatMutex head_lock;
     Head now, sent[HEADS];   // the latest head, and those the game was given
+    VrGiven given[HEADS];    // the views they made of the race's camera
+    struct { VkImage canvas; uint64_t at; Head h; } drawn[CANVASES];   // the one the scene in each presented texture was drawn with
+    unsigned nsent;
+    uint64_t found, renumbered, strange;   // for the log (log_heads)
+    float off, strange_off;
     uint64_t sent_ns;
     float half_w;
     Head next;          // the present's: the picture about to be made
@@ -304,17 +311,20 @@ int vr_page_shown(void) {
 
 int vr_immersive(void) { return V.immersive && vr_on(); }
 
-int vr_head_view(uint64_t frame, float pk[9]) {
+int vr_head_view(int again, float pk[9]) {
     if (!vr_immersive() || !__atomic_load_n(&V.running, __ATOMIC_ACQUIRE)) return 0;
     plat_mutex_lock(&V.head_lock);
-    Head *h = &V.sent[frame % HEADS];   // both calls of a frame (fpcam.c) get the same head
-    if (h->frame != frame && V.now.frame) *h = V.now, h->frame = frame;
-    Head use = *h;
-    V.sent_ns = kern_now_ns();
+    int have = V.now.frame != 0;
+    if (have) {
+        if (!again || !V.nsent) V.sent[++V.nsent % HEADS] = V.now, V.given[V.nsent % HEADS] = (VrGiven){0};
+        unsigned i = V.nsent % HEADS;
+        vr_view_packet(&V.sent[i].pose, WORLD_SCALE, pk);
+        vr_view_given(&V.given[i], pk);
+        V.sent[i].frame = gfx_frame_next();   // (only told in the log: vr_head_drawn)
+        V.given[i].at = V.nsent, V.sent_ns = kern_now_ns();
+    }
     plat_mutex_unlock(&V.head_lock);
-    if (use.frame != frame) return 0;
-    vr_view_packet(&use.pose, WORLD_SCALE, pk);
-    return 1;
+    return have;
 }
 
 float vr_head_half_h(void) {
@@ -325,24 +335,44 @@ float vr_head_half_h(void) {
     return h;
 }
 
-static Head head_of(uint64_t frame) {
+float vr_head_drawn(VkImage canvas, uint64_t frame, const float eye[3], const float look[3], float half_h) {
+    if (!vr_immersive()) return 0;
+    float off;
     plat_mutex_lock(&V.head_lock);
-    Head h = V.sent[frame % HEADS];
+    int i = vr_view_drawn(V.given, HEADS, eye, look, &off);
+    Head h = {0};
+    if (i >= 0) {
+        V.found++, V.renumbered += V.sent[i].frame != frame, V.off = fmaxf(V.off, off);
+        h = V.sent[i], h.frame = frame, h.half_h = half_h;
+        int to = 0;
+        for (int k = 0; k < CANVASES; k++) {
+            if (V.drawn[k].canvas == canvas) { to = k; break; }
+            if (V.drawn[k].at < V.drawn[to].at) to = k;   // the oldest
+        }
+        V.drawn[to].canvas = canvas, V.drawn[to].at = V.found, V.drawn[to].h = h;
+    } else if (off < INFINITY) V.strange++, V.strange_off = off;
     plat_mutex_unlock(&V.head_lock);
-    if (h.frame != frame) h.frame = 0;
-    return h;
+    return h.half_eyes * WORLD_SCALE;
 }
 
-float vr_head_eyes(uint64_t frame) {
+int vr_picture_of(VkImage canvas) {
     if (!vr_immersive()) return 0;
-    Head h = head_of(frame);
-    return h.frame ? h.half_eyes * WORLD_SCALE : 0;
-}
-
-int vr_picture_of(uint64_t frame) {
-    if (!vr_immersive()) return 0;
-    V.next = head_of(frame);
+    plat_mutex_lock(&V.head_lock);
+    V.next.frame = 0;
+    for (int k = 0; k < CANVASES; k++)
+        if (V.drawn[k].at && V.drawn[k].canvas == canvas) V.next = V.drawn[k].h;
+    plat_mutex_unlock(&V.head_lock);
     return V.next.frame != 0;
+}
+
+static void log_heads(void) {
+    plat_mutex_lock(&V.head_lock);
+    uint64_t f = V.found, r = V.renumbered, s = V.strange;
+    float off = V.off, so = V.strange_off;
+    plat_mutex_unlock(&V.head_lock);
+    if (f + s)
+        rt_log("vr: %llu scenes drawn from the head's view (%llu presented under another number than simulated, camera at most %.4f "
+               "off), %llu from another (the last %.2f off)", (unsigned long long)f, (unsigned long long)r, off, (unsigned long long)s, so);
 }
 
 // The picture around the player: each eye's, from where the head was when the game drew it. The headset makes up for the turn since.
@@ -394,10 +424,12 @@ static int frame(void) {
     vk_queue_unlock();
     plat_mutex_unlock(&V.lock);
     if (XR_FAILED(r)) return lost("the headset refuses a frame", r), 0;
-    if (++V.frames % 3600 == 0)
+    if (++V.frames % 3600 == 0) {
+        log_heads();
         rt_log("vr: %llu frames shown, %llu pictures of the game, %llu not taken (no image free)", (unsigned long long)V.frames,
                (unsigned long long)__atomic_load_n(&V.pictures, __ATOMIC_RELAXED),
                (unsigned long long)__atomic_load_n(&V.busy, __ATOMIC_RELAXED));
+    }
     return 1;
 }
 
@@ -550,6 +582,7 @@ void vr_stop(void) {
     plat_mutex_lock(&V.lock);
     screen_drop(&V.s), screen_drop(&V.hud);
     plat_mutex_unlock(&V.lock);
+    log_heads();
     rt_log("vr: closed after %llu frames in the headset and %llu pictures of the game (%llu not taken)", (unsigned long long)V.frames,
            (unsigned long long)V.pictures, (unsigned long long)V.busy);
     if (V.session) X.DestroySession(V.session), V.session = XR_NULL_HANDLE;

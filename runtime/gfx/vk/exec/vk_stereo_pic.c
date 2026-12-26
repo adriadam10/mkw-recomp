@@ -43,6 +43,16 @@ static struct Pic *find(VkImage canvas) {
     return NULL;
 }
 
+// Another texture's pictures in the same shape, when there is no memory for new ones: the presents before this submission have
+// taken theirs (vk_present_drain). NULL: there are none
+static struct Pic *borrow(const VkTexImage *t, uint32_t w, uint32_t h) {
+    struct Pic *p = NULL;
+    for (int i = 0; i < PICS; i++)
+        if (pic[i].img && pic[i].w == w && pic[i].h == h && pic[i].fmt == t->format && (!p || pic[i].used < p->used)) p = &pic[i];
+    if (p) p->canvas = t->image, p->eyes = 0;
+    return p;
+}
+
 static struct Pic *make(const VkTexImage *t, uint32_t w, uint32_t h) {
     struct Pic *p = find(t->image);
     if (p && p->w == w && p->h == h && p->fmt == t->format) return p;
@@ -59,9 +69,10 @@ static struct Pic *make(const VkTexImage *t, uint32_t w, uint32_t h) {
     VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
     VkResult r = vmaCreateImage(c->vma, &ci, &ai, &p->img, &p->alloc, NULL);
     if (r != VK_SUCCESS) {
+        memset(p, 0, sizeof *p);
+        if ((p = borrow(t, w, h))) return p;
         static int told;
         if (!told++) rt_log("vk_stereo: no image of %ux%u for the eyes' pictures (%d): 3D is not shown", w, h, (int)r);
-        memset(p, 0, sizeof *p);
         return NULL;
     }
     p->canvas = t->image, p->fmt = t->format, p->w = w, p->h = h, p->fresh = 1;

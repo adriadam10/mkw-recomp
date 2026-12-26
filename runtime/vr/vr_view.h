@@ -17,6 +17,20 @@ void vr_view_cover(const float fov[2][4], float *half_w, float *half_h);
 // more (each eye's picture covers both eyes' fields, so it is already wider than the headset's own). 0: it asks for none
 int vr_view_lines(uint32_t want);
 
+// Which of the views the head gave the game a picture was drawn with, told by its camera: the game may simulate a frame before
+// it presents the last one, so its number when the head is asked for is not always the number its picture has.
+typedef struct {
+    uint64_t at;         // the order they were given in, from 1; 0: none
+    float eye[2][3], look[2][3];   // the chase camera asks twice a frame (its smoothed eye, its view); look: unit length
+    int n;               // how many of the two it asked
+} VrGiven;
+void vr_view_given(VrGiven *g, const float pk[9]);   // one more view, a packet as vr_view_packet leaves it
+// World units (and radians) between a view and the camera drawn with it, at most. The game draws with the view it was given to
+// the last digit, or with another camera (0.2 off at the nearest, where it moves from one to the other; 1.8.0, 26/12/2026)
+#define VR_GIVEN_OFF 0.02f
+// The closest of the n to a camera at eye looking along look (unit length), the latest of equal ones; -1: none is. off: how far
+int vr_view_drawn(const VrGiven *g, int n, const float eye[3], const float look[3], float *off);
+
 // Between the flat screen and the view around the player the headset is dark for VR_DARK_NS, for the one not to jump into the
 // other before the player's eyes. kind: what there is to show, 1 or 2, 0 nothing. 1: show it now
 #define VR_DARK_NS 250000000ull

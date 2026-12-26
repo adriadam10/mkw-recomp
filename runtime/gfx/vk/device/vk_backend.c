@@ -369,7 +369,7 @@ static void present_main(void *arg) {
         if (nf) vk_present_queue(vk_fg_queue());   // the frames were written there: blitted and presented there
         for (int k = 0; k < nf; k++) vk_present_blit_ahead(fo[k], VK_IMAGE_LAYOUT_GENERAL, vk_fg_out_format, fw, fh, NULL);
         vk_present_queue(VK_NULL_HANDLE);
-        vr_picture_of(j.frame);
+        vr_picture_of(j.image);
         const VkPresentApart apart = {{j.scene.image, j.scene.format, j.scene.w, j.scene.h}, {j.hud.image, j.hud.format, j.hud.w, j.hud.h}};
         vk_present_apart(j.apart ? &apart : NULL);
         if (!nf && j.eyes) vk_present_blit_eyes(j.two.image, j.two.format, (int)j.two.w, (int)j.two.h);

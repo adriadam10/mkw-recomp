@@ -90,7 +90,7 @@ static uint64_t owner_of(Cpu *c, uint32_t player) {
 
 // The VR headset's immersive view (MKW_VR, runtime/vr): the head turns the view of the only player, from the chase camera's
 // eye or the seat's. In split screen the game stays on the headset's screen.
-static void vr_view(uint32_t player, uint64_t pk) {
+static void vr_view(uint32_t player, int again, uint64_t pk) {
     static uint64_t split_ns;
     if (!vr_immersive()) return;
     uint64_t now = kern_now_ns();
@@ -98,7 +98,7 @@ static void vr_view(uint32_t player, uint64_t pk) {
     if (player || (split_ns && now - split_ns < 1000000000ull)) return;
     float p[9];   // (the packet is on the caller's stack, which mem_guest_readable never answers for)
     memcpy(p, (const void *)(uintptr_t)pk, sizeof p);
-    if (!vr_head_view(gfx_frame_next(), p)) return;
+    if (!vr_head_view(again, p)) return;
     static int said;
     if (!said++) rt_log("fpcam: the headset turns the race's camera");
     memcpy((void *)(uintptr_t)pk, p, sizeof p);
@@ -128,12 +128,12 @@ static void host_fpcam_view(Cpu *c) {
         if (n < 4 || n % 1200 == 0)
             rt_log("fpcam: player %u mode %d kart (%.2f %.2f %.2f) fwd (%.2f %.2f %.2f) game eye (%.2f %.2f %.2f) "
                    "eye (%.2f %.2f %.2f) at (%.2f %.2f %.2f)",
-                   (unsigned)c->x[1], mem_guest_readable(c->x[2], 4) ? *(int *)(uintptr_t)c->x[2] : -1, pos[0],
+                   (unsigned)c->x[1], *(const int *)(uintptr_t)c->x[2], pos[0],
                    pos[1], pos[2], rot[6], rot[7], rot[8], game_eye[0], game_eye[1], game_eye[2], p[0], p[1], p[2],
                    p[3], p[4], p[5]);
         memcpy((void *)(uintptr_t)pk, p, sizeof p);
     }
-    vr_view((uint32_t)c->x[1], pk);
+    vr_view((uint32_t)c->x[1], *(const int *)(uintptr_t)c->x[2] == 1, pk);   // (on the caller's stack too)
     rt_call(c, rt_main_addr(ver->fpcam_set_view), 4, c->x[0], c->x[1], c->x[2], pk);
 }
 

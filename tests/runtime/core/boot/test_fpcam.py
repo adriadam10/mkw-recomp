@@ -154,18 +154,17 @@ static float pk[9];
 __attribute__((unused)) static int mem_guest_readable(uint64_t a, uint64_t n) { (void)a, (void)n; return 0; }
 static int vr_immersive(void) { return 1; }
 static uint64_t kern_now_ns(void) { return now; }
-static uint64_t gfx_frame_next(void) { return 7; }
-static int vr_head_view(uint64_t frame, float p[9]) { p[0] = (float)frame; return 1; }
+static int vr_head_view(int again, float p[9]) { p[0] = again ? 8 : 7; return 1; }
 #include "vr.inc"
-static float call(uint32_t player) {
+static float call(uint32_t player, int again) {
     pk[0] = 1;
-    vr_view(player, (uint64_t)(uintptr_t)pk);
+    vr_view(player, again, (uint64_t)(uintptr_t)pk);
     return pk[0];
 }
 int main(void) {
-    float a = call(0), b = call(1), c = call(0);
+    float a = call(0, 0), b = call(1, 0), c = call(0, 0);
     now += 2000000000ull;
-    float d = call(0);
+    float d = call(0, 1);
     printf("%g %g %g %g\n", a, b, c, d);
 }
 """
@@ -176,7 +175,7 @@ def test_head_turns_the_only_players_view(tmp_path):
     camera until a second without one."""
     cut = srccut.function(SOURCE, "static void vr_view(")
     exe = srccut.build(tmp_path, VR_HARNESS, {"vr.inc": cut}, flags=("-std=gnu11", "-Wall", "-Wextra", "-Werror"))
-    assert srccut.run(exe).stdout.split() == ["7", "1", "1", "7"]
+    assert srccut.run(exe).stdout.split() == ["7", "1", "1", "8"]
 
 
 def test_seat_ahead_and_tilted_down(packet):
