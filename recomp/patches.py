@@ -3,7 +3,9 @@
 Lifted code cannot be byte-patched when the game runs, so a patch is applied when the C is generated. A patch file
 (gen.py --patches) has two kinds of lines; `#` starts a comment, fields are separated by whitespace:
 
-  set  <name> <env> <default>               a patch set: a run-time switch <env>=0/1, <default> when it is unset
+  set  <name> <env> <default>               a patch set: a run-time switch <env>=0/1, <default> when it is unset. A new
+                                            one goes at the end: its position is the number in the generated C
+                                            (tests/recomp/test_patches_order.py)
   site <set> <module> <address> <original> <replacement> [<replacement> ...]
 
   spin <module> <head> <back-edge> [<back-edge> ...]

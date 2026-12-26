@@ -146,6 +146,18 @@ msgctxt "UI_MENU_HACK_PAD_LSTICK"
 msgid "Left stick click + ZR, ZL, R"
 msgstr "نقر العصا اليسرى + ZR, ZL, R"
 
+msgctxt "UI_MENU_HIDE_FREE_MAP"
+msgid "Hide the Free Roam minimap"
+msgstr "إخفاء الخريطة المصغّرة في التجول الحر"
+
+msgctxt "UI_MENU_HIDE_FREE_MAP_DESC"
+msgid ""
+"Free Roam's round minimap is a second view of the world, drawn every frame. Without it the "
+"graphics card has less to do."
+msgstr ""
+"الخريطة المستديرة في التجول الحر هي عرض ثانٍ للعالم يُرسم في كل إطار. بدونها يقل العمل على معالج "
+"الرسوميات."
+
 msgctxt "UI_MENU_UNLOCK_ALL"
 msgid "Unlock everything"
 msgstr "فتح كل شيء"

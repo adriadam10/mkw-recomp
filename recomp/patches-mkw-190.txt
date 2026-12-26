@@ -208,12 +208,6 @@ site fpcam main 31fbbc 94000535 94d4044d   # bl main+0x321090 (mode 0) -> bl hos
 site fpcam main 31fbd8 9400052e 94d40446   # same (mode 1); 1.0.0's 2e0a98; 1.8.0's 2efc54
 site fpcam main 4cef30 949267e8 94cd476c   # bl main+0x2968ed0 (shakes) -> bl host_fpcam_shake (patch page + 0xce0); 1.0.0's 496c20; 1.8.0's 4ec4d0
 
-# The photo mode's pointer (MKW_MOUSE_POINTER, core/boot/photo_pointer.c): both calls of the function that moves it by
-# the pad, main+0x29705e0 (1.8.0's 293eba0), take the PC's mouse first. 1.0.0 has no such pointer.
-set pointer MKW_POINTER_PATCH 1
-site pointer main 29700b0 9400014c 943ac2f4   # bl main+0x29705e0 -> bl host_photo_pointer (patch page + 0xc80); 1.8.0's 293e670
-site pointer main 3af584 94970417 94d1c5bf   # same, in main+0x3aeff0; 1.8.0's 402254
-
 # The picture's size: 1.8.0 sizes its render targets and the window crop from the display object's requested size at
 # +0x10 (version.c display_store), not from the output set's, so a taller or wider output alone keeps a 16:9 picture
 # that the present stretches. Its only writers take the output's shape (patches.c host_display_size/host_display_set):
@@ -1017,3 +1011,15 @@ site curves main 2572ffc 977e766d 944ab72d   # same
 site curves main 29da094 976cda47 94391b07   # same
 site curves main 29da1cc 976cd9f9 94391ab9   # same
 site curves main 511d2c 940000c9 94cc3bdd   # bl main+0x512050 -> host_point_curve (patch page + 0xca0)
+
+# The photo mode's pointer (MKW_MOUSE_POINTER, core/boot/photo_pointer.c): both calls of the function that moves it by
+# the pad, main+0x29705e0 (1.8.0's 293eba0), take the PC's mouse first. 1.0.0 has no such pointer.
+set pointer MKW_POINTER_PATCH 1
+site pointer main 29700b0 9400014c 943ac2f4   # bl main+0x29705e0 -> bl host_photo_pointer (patch page + 0xc80); 1.8.0's 293e670
+site pointer main 3af584 94970417 94d1c5bf   # same, in main+0x3aeff0; 1.8.0's 402254
+
+# Free roam's round minimap (SubMonitor, #1033) is a second camera's view of the world, drawn every frame. Its manager's
+# step (main+0x991d10) takes a request {int views, bool set; int second, bool set} and draws the second view when `second`
+# is 1; the set reads 0 there, the value the game itself asks for when it closes the map.
+set submap MKW_HIDE_FREE_MAP 0
+site submap main 991fc8 b940094a 2a1f03ea   # ldr w10, [x10, #8] -> mov w10, wzr

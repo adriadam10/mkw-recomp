@@ -144,6 +144,18 @@ msgctxt "UI_MENU_HACK_PAD_LSTICK"
 msgid "Left stick click + ZR, ZL, R"
 msgstr "กดสติ๊กซ้าย + ZR, ZL, R"
 
+msgctxt "UI_MENU_HIDE_FREE_MAP"
+msgid "Hide the Free Roam minimap"
+msgstr "ซ่อนแผนที่ย่อของโหมดท่องโลกอิสระ"
+
+msgctxt "UI_MENU_HIDE_FREE_MAP_DESC"
+msgid ""
+"Free Roam's round minimap is a second view of the world, drawn every frame. Without it the "
+"graphics card has less to do."
+msgstr ""
+"แผนที่ย่อทรงกลมในโหมดท่องโลกอิสระคือมุมมองที่สองของโลกซึ่งวาดทุกเฟรม เมื่อซ่อนไว้ "
+"การ์ดจอจะทำงานน้อยลง"
+
 msgctxt "UI_MENU_UNLOCK_ALL"
 msgid "Unlock everything"
 msgstr "ปลดล็อกทั้งหมด"

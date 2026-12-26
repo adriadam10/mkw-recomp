@@ -141,6 +141,16 @@ msgctxt "UI_MENU_HACK_PAD_LSTICK"
 msgid "Left stick click + ZR, ZL, R"
 msgstr "左スティック押し込み + ZR, ZL, R"
 
+msgctxt "UI_MENU_HIDE_FREE_MAP"
+msgid "Hide the Free Roam minimap"
+msgstr "フリーランのミニマップを隠す"
+
+msgctxt "UI_MENU_HIDE_FREE_MAP_DESC"
+msgid ""
+"Free Roam's round minimap is a second view of the world, drawn every frame. Without it the "
+"graphics card has less to do."
+msgstr "フリーランの丸いミニマップは、毎フレーム描画される世界の2つ目の視点です。隠すとGPUの負荷が減ります。"
+
 msgctxt "UI_MENU_UNLOCK_ALL"
 msgid "Unlock everything"
 msgstr "すべて解放"

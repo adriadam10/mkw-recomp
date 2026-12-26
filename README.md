@@ -151,7 +151,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
 - **Pause**: F5 pauses and resumes the game at any moment, as the console's HOME button does (picture and music stop
   where they are). While the game uses the network, as in a LAN race, it runs on out of focus and silent instead, as on
   the console.
-- **Hacks**: turbo (F2), skip movies, unlock everything, fixed randomness, straight to time trial or free roam.
+- **Hacks**: turbo (F2), skip movies, unlock everything, fixed randomness, straight to time trial or free roam, Free
+  Roam without its minimap (a second view of the world, for a slow graphics card).
 - **Languages**: menus in 25 languages; the game also in Catalan, Galician, Basque, Turkish, Vietnamese, Ukrainian,
   Indonesian, Arabic and Hindi.
 - **Tools**: performance overlay and a one-click system info for bug reports. The start screen's Tools page backs up

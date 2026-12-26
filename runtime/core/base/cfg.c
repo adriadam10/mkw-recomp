@@ -281,6 +281,7 @@ static const CfgRow rows[] = {
     S("TURBO_SPEED", "hacks", "4", "2..8", LIVE),
     S("SKIP_MOVIES", "hacks", "0", "0|1", LIVE),
     S("SEED", "hacks", "", NULL, RESTART),
+    S("HIDE_FREE_MAP", "hacks", "0", "0|1", RESTART),   // set submap (recomp/patches-mkw*.txt): free roam's second view, #1033
     S("UNLOCK_ALL", "hacks", "0", "0|1", RESTART),
     S("KEEP_PLAYERS", "hacks", "0", "0|1", RESTART),   // core/hacks/keep_players.c: players 2-4's settings, kept
     S("FREEZE_KEYS", "hacks", "0", "0|1", LIVE),

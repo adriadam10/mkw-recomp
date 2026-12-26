@@ -147,6 +147,18 @@ msgctxt "UI_MENU_HACK_PAD_LSTICK"
 msgid "Left stick click + ZR, ZL, R"
 msgstr "बायाँ स्टिक क्लिक + ZR, ZL, R"
 
+msgctxt "UI_MENU_HIDE_FREE_MAP"
+msgid "Hide the Free Roam minimap"
+msgstr "फ़्री रोम का मिनीमैप छिपाएँ"
+
+msgctxt "UI_MENU_HIDE_FREE_MAP_DESC"
+msgid ""
+"Free Roam's round minimap is a second view of the world, drawn every frame. Without it the "
+"graphics card has less to do."
+msgstr ""
+"फ़्री रोम का गोल मिनीमैप दुनिया का दूसरा दृश्य है, जो हर फ़्रेम में बनता है। इसके बिना ग्राफ़िक्स "
+"कार्ड का काम कम होता है।"
+
 msgctxt "UI_MENU_UNLOCK_ALL"
 msgid "Unlock everything"
 msgstr "सब अनलॉक करें"
