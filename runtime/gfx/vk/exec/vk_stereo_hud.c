@@ -14,6 +14,7 @@
 
 #include "cfg.h"
 #include "host.h"
+#include "platform/platform.h"
 #include "vk_exec_internal.h"
 #include "vr/vr.h"
 
@@ -23,14 +24,16 @@ static struct Set {
     VkImage canvas;     // the presented texture these belong to, as vk_stereo_pic.c's
     Own scene, hud;     // a layer for each eye; one
     int have;           // 1 the left scene, 2 the right one and the HUD
-    uint64_t used;
+    uint64_t frame;     // H.frame of what it holds
 } set[SETS];
-static uint64_t tick;
+// The two eyes are recorded by different threads, in any order: the set's images are made under it by whoever comes first
+static PlatMutex set_lock = PLAT_MUTEX_INIT;
 static struct {
     struct { const void *at; const tex_t *tex; } run[RUNS];   // the submission's last single colour targets
     unsigned n;
     const void *at;     // the OP_SET_RT the HUD begins at; NULL: not told apart in this frame
     const tex_t *tex, *canvas;
+    uint64_t frame;     // submissions with a scene so far
 } H;
 
 static int wanted(void) {
@@ -49,6 +52,7 @@ void vk_st_hud_plan_rt(const p_set_rt *r) {
 }
 
 void vk_st_hud_plan_end(const tex_t *canvas) {
+    H.frame++;
     if (!canvas || !wanted()) return;
     unsigned lo = H.n > RUNS ? H.n - RUNS : 0, i = H.n;
     while (i > lo && H.run[(i - 1) % RUNS].tex == canvas) i--;
@@ -103,13 +107,31 @@ static int own_make(Own *o, VkFormat fmt, uint32_t w, uint32_t h, uint32_t layer
     return 1;
 }
 
-static struct Set *set_of(VkImage canvas, int make) {
-    struct Set *s = NULL;
+static struct Set *set_find(VkImage canvas) {
     for (int i = 0; i < SETS; i++) if (set[i].canvas == canvas) return &set[i];
-    if (!make) return NULL;
-    for (int i = 0; i < SETS; i++) if (!s || set[i].used < s->used) s = &set[i];   // a free one, or the oldest
-    own_drop(&s->scene), own_drop(&s->hud);
-    *s = (struct Set){.canvas = canvas};
+    return NULL;
+}
+
+static struct Set *set_make(VkImage canvas) {   // under set_lock: the canvas's, for this frame
+    struct Set *s = set_find(canvas);
+    if (!s) {
+        for (int i = 0; i < SETS; i++) if (!s || set[i].frame < s->frame) s = &set[i];   // a free one, or the oldest
+        own_drop(&s->scene), own_drop(&s->hud);
+        *s = (struct Set){.canvas = canvas};
+    }
+    if (s->frame != H.frame) s->frame = H.frame, s->have = 0;
+    return s;
+}
+
+// The set for the HUD drawn into t, with the image of the HUD made; NULL: t cannot be copied, or there is no memory
+static struct Set *set_for(const VkExecTarget *t, int scene) {
+    const VkTexImage *cv = vk_texture_get(H.canvas);
+    if (!cv || !t->image || t->level || t->base_layer || t->is3d || t->blocks || t->samples > 1) return NULL;
+    plat_mutex_lock(&set_lock);
+    struct Set *s = set_make(cv->image);
+    if (!own_make(&s->hud, VK_FORMAT_R16G16B16A16_SFLOAT, t->width, t->height, 1)) s = NULL;
+    else if (scene) own_make(&s->scene, t->format, t->width, t->height, 2);
+    plat_mutex_unlock(&set_lock);
     return s;
 }
 
@@ -139,18 +161,17 @@ int vk_st_hud_begins(VkExec *ex, const p_set_rt *r) {
     ex->rt = *r, ex->rt_resolved = 0, ex->hud = 0;
     resolve_rt(ex);
     const VkExecTarget t = ex->color[0];
-    const VkTexImage *cv = vk_texture_get(H.canvas);
-    struct Set *s = cv && t.image && !t.level && !t.base_layer && !t.is3d && !t.blocks && t.samples <= 1 ? set_of(cv->image, 1) : NULL;
+    struct Set *s = set_for(&t, 1);
     int right = ex->eye == 2;
-    if (s && !right) s->have = 0;
-    if (!s || !own_make(&s->scene, t.format, t.width, t.height, 2) ||
-        !own_make(&s->hud, VK_FORMAT_R16G16B16A16_SFLOAT, t.width, t.height, 1) || (right && s->have != 1))
-        return 1;   // (without them the HUD goes on in the scene)
+    if (!s) return 1;   // (without it the HUD goes on in the scene)
     vk_exec_barrier(ex);
-    ready(ex, &s->scene), ready(ex, &s->hud);
-    VkImageCopy c = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
-                     .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, right ? 1u : 0u, 1}, .extent = {t.width, t.height, 1}};
-    vkCmdCopyImage(ex->cb, t.image, VK_IMAGE_LAYOUT_GENERAL, s->scene.img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+    // Each image's first use on the GPU, whatever the order of recording: the left eye's commands run before the right one's
+    ready(ex, right ? &s->hud : &s->scene);
+    if (s->scene.img) {
+        VkImageCopy c = {.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
+                         .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, right ? 1u : 0u, 1}, .extent = {t.width, t.height, 1}};
+        vkCmdCopyImage(ex->cb, t.image, VK_IMAGE_LAYOUT_GENERAL, s->scene.img, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+    }
     if (right) {
         const VkClearColorValue none = {{0, 0, 0, 0}};
         const VkImageSubresourceRange all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
@@ -158,7 +179,9 @@ int vk_st_hud_begins(VkExec *ex, const p_set_rt *r) {
     }
     ex->recorded += 2;
     vk_exec_barrier(ex);
-    s->have |= right ? 2 : 1, s->used = ++tick;
+    plat_mutex_lock(&set_lock);
+    if (s->scene.img) s->have |= right ? 2 : 1;
+    plat_mutex_unlock(&set_lock);
     ex->hud = 1, ex->rt_resolved = 0;
     return 1;
 }
@@ -168,9 +191,9 @@ int vk_st_hud_apart(const VkExec *ex) {
 }
 
 void vk_st_hud_target(const VkExec *ex, VkExecTarget *t) {
-    const VkTexImage *cv = vk_st_hud_apart(ex) ? vk_texture_get(H.canvas) : NULL;
-    const struct Set *s = cv ? set_of(cv->image, 0) : NULL;
-    if (!s || s->have != 3 || !t->image || t->width != s->hud.w || t->height != s->hud.h) return;
+    // (a chunk of the HUD may be recorded before the one it begins in: the image is made here then)
+    const struct Set *s = vk_st_hud_apart(ex) ? set_for(t, 0) : NULL;
+    if (!s) return;
     t->image = s->hud.img, t->img = NULL;   // (view_of makes the view)
     t->format = VK_FORMAT_R16G16B16A16_SFLOAT, t->nvn_format = NVN_FORMAT_RGBA16F;
 }
@@ -185,8 +208,8 @@ void vk_st_hud_blend(blend_st *b) {
 }
 
 int vk_st_hud_pictures(VkImage canvas, VkStPicture *scene, VkStPicture *hud) {
-    const struct Set *s = wanted() ? set_of(canvas, 0) : NULL;
-    if (!s || !canvas || s->have != 3) return 0;
+    const struct Set *s = wanted() && canvas ? set_find(canvas) : NULL;
+    if (!s || s->have != 3 || s->frame != H.frame) return 0;   // (an older frame's: this one's HUD was not told apart)
     *scene = (VkStPicture){s->scene.img, s->scene.fmt, s->scene.w, s->scene.h};
     *hud = (VkStPicture){s->hud.img, s->hud.fmt, s->hud.w, s->hud.h};
     return 1;

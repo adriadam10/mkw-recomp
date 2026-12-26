@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # A race seen through a VR headset nobody wears: Monado's simulated one, whose head sways, on an X server nobody sees. For what a
 # replay does not run (the head turns the game's camera), with pictures of both eyes and of the game's window every few seconds.
-# Usage: tools/test/vr_race.sh NAME [MKW_X=Y...]   (a time trial on the spot; MKW_VR=immersive unless given)
+# Usage: tools/test/vr_race.sh NAME [MKW_X=Y...]   (a time trial on the spot, or RACE_GP=1: a Grand
+# Prix that drives itself; MKW_VR=immersive unless given)
 # MONADO: its prefix, as in vr_monado.sh. RACE_SECS (40): the run's length from the course's load on; SHOT_AFTER (10): seconds from
 # there to the first picture, past the game's own camera round the start; SHOTS (7).
 # Leaves scratchpad/NAME/head<n>.png and win<n>.png, and what tools/run/race.sh leaves (build/run/NAME.log, .json).
@@ -45,6 +46,7 @@ shot() { # FILE PATTERN
 ) &
 shots=$!
 status=0
-env "$@" RACE_TT=1 RACE_SECS="${RACE_SECS:-40}" tools/run/race.sh "$name" || status=$?
+[ -n "${RACE_GP:-}" ] || export RACE_TT=1
+env "$@" RACE_SECS="${RACE_SECS:-40}" tools/run/race.sh "$name" || status=$?
 grep -E "\bvr:|fpcam: the headset|vk_stereo: (a scene|the HUD|the picture)|FATAL" "build/run/$name.log" | cut -c1-220 || true
 exit $status

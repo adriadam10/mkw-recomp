@@ -6,6 +6,8 @@
   window's picture
 - the HUD's blending over an empty picture: its colours multiplied by its alpha, laid over a scene, give what the game's
   own blending gives, for draws over it, glows and draws that replace it
+- its images are made under a lock and come out the same in whatever order the eyes' threads record: a Grand Prix's first frame
+  ended in vmaCreateImage with both eyes making the same one (26/12/2026)
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_stereo_hud.py
 """
@@ -35,6 +37,7 @@ static struct {
     unsigned n;
     const void *at;
     const tex_t *tex, *canvas;
+    uint64_t frame;
 } H;
 #include "plan.inc"
 int main(int argc, char **argv) {   /* the texture of each target in turn; the last one is presented */
@@ -69,6 +72,92 @@ int main(int argc, char **argv) {   /* scene, then for each draw its two factors
     printf("%.9f %.9f\n", c + (1 - a) * scene, want);
 }
 """
+
+
+RECORD = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef uintptr_t VkImage, VmaAllocation, VkCommandBuffer;
+typedef int VkFormat, VkResult;
+typedef struct { int id; } tex_t;
+typedef struct { VkImage image; } VkTexImage;
+typedef struct { int n; const tex_t *color[8]; } p_set_rt;
+typedef struct { VkImage image; VkFormat format; uint32_t level, base_layer, width, height, samples; uint8_t is3d, blocks; int nvn_format;
+                 const VkTexImage *img; } VkExecTarget;
+typedef struct { VkCommandBuffer cb; int eye, hud, pend_clr_mask, rt_resolved, recorded; p_set_rt rt; VkExecTarget color[8]; } VkExec;
+typedef struct { int color, planes, one, base, count; } VkImageSubresourceRange;
+typedef struct { struct { float float32[4]; } f; } VkClearColorValue;
+typedef struct { struct { int a, l, b, n; } srcSubresource, dstSubresource; struct { uint32_t w, h, d; } extent; } VkImageCopy;
+typedef struct { VkImage image; VkFormat format; uint32_t w, h; } VkStPicture;
+typedef struct { VkImage img; VmaAllocation alloc; VkFormat fmt; uint32_t w, h, layers; int fresh; } Own;
+typedef int PlatMutex;
+enum { SETS = 6, VK_IMAGE_ASPECT_COLOR_BIT = 1, VK_IMAGE_LAYOUT_GENERAL = 1, VK_FORMAT_R16G16B16A16_SFLOAT = 97, NVN_FORMAT_RGBA16F = 3 };
+static struct Set { VkImage canvas; Own scene, hud; int have; uint64_t frame; } set[SETS];
+static PlatMutex set_lock;
+static struct { const void *at; const tex_t *tex, *canvas; uint64_t frame; } H;
+static VkTexImage canvas = {7};
+static int made, unlocked;
+static void plat_mutex_lock(PlatMutex *m) { ++*m; }
+static void plat_mutex_unlock(PlatMutex *m) { --*m; }
+static const VkTexImage *vk_texture_get(const tex_t *t) { (void)t; return &canvas; }
+static void own_drop(Own *o) { memset(o, 0, sizeof *o); }
+static int own_make(Own *o, VkFormat fmt, uint32_t w, uint32_t h, uint32_t layers) {
+    if (!set_lock) unlocked++;
+    if (o->img && o->fmt == fmt && o->w == w && o->h == h) return 1;
+    *o = (Own){.img = (VkImage)(100 + ++made), .fmt = fmt, .w = w, .h = h, .layers = layers, .fresh = 1};
+    return 1;
+}
+static void ready(VkExec *ex, Own *o) { if (o->fresh) printf("%s:%s ", ex->eye == 2 ? "right" : "left", o->layers == 2 ? "scene" : "hud"); o->fresh = 0; }
+static int wanted(void) { return 1; }
+static void vk_exec_flush_clears(VkExec *ex) { (void)ex; }
+static void vk_exec_pass_end(VkExec *ex) { (void)ex; }
+static void vk_exec_barrier(VkExec *ex) { (void)ex; }
+static void resolve_rt(VkExec *ex) { ex->color[0] = (VkExecTarget){.image = 50, .format = 122, .width = 64, .height = 32, .samples = 1}; }
+#define vkCmdCopyImage(...) ((void)c)
+#define vkCmdClearColorImage(...) ((void)none, (void)all)
+#include "set.inc"
+#include "walk.inc"
+int main(int argc, char **argv) {   /* the order of recording: l and r an eye's beginning, h a later chunk of the right eye's HUD, n a frame */
+    static tex_t scene;
+    p_set_rt r = {.n = 1, .color = {&scene}};
+    H.at = &r, H.tex = &scene, H.canvas = &scene, H.frame = 1;
+    (void)argc;
+    for (const char *c = argv[1]; *c; c++) {
+        VkExec ex = {.eye = *c == 'l' ? 1 : 2, .rt = r};
+        if (*c == 'n') { H.frame++; continue; }
+        if (*c != 'h') { vk_st_hud_begins(&ex, &r); continue; }
+        ex.hud = 1;
+        resolve_rt(&ex);
+        vk_st_hud_target(&ex, &ex.color[0]);
+        printf("%s ", ex.color[0].image == set[0].hud.img ? "apart" : "scene");
+    }
+    VkStPicture a, b;
+    printf("| made %d unlocked %d shown %d\n", made, unlocked, vk_st_hud_pictures(canvas.image, &a, &b));
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def record(tmp_path_factory):
+    cuts = {"set.inc": srccut.between(SOURCE, "static struct Set *set_find(", "static void ready("),
+            "walk.inc": srccut.between(SOURCE, "int vk_st_hud_begins(", "// What a draw leaves")
+            + srccut.function(SOURCE, "int vk_st_hud_pictures(")}
+    exe = srccut.build(tmp_path_factory.mktemp("record"), RECORD, cuts, flags=("-std=gnu11", "-Wall"))
+    return lambda order: srccut.run(exe, order).stdout.strip()
+
+
+@pytest.mark.parametrize("order", ["lrh", "rlh", "hrl", "hlr"])
+def test_the_images_do_not_depend_on_which_eye_is_recorded_first(record, order):
+    done, _, end = record(order).partition("| ")
+    assert end == "made 2 unlocked 0 shown 1"
+    assert sorted(done.split()) == ["apart", "left:scene", "right:hud"], "each image's first barrier in the commands that run first"
+
+
+def test_an_older_frames_panel_is_not_shown(record):
+    assert record("lrn").endswith("shown 0")
+    assert record("lrnlr").endswith("made 2 unlocked 0 shown 1")
 
 
 @pytest.fixture(scope="module")

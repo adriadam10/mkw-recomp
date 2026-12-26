@@ -710,6 +710,7 @@ static const CfgRow rows[] = {
     K("SPLIT_US_B"),
     K("STANDIN_MAGENTA"),
     K("STEAM_X11"),
+    K("STEREO_HUD"),   // =1: a race's HUD apart from its scene without a headset, for a replay (vk_stereo_hud.c)
     K("STEREO_LOG"),   // =1: each frame's convergence and the distances it was made from
     K("STEREO_MIRROR"),   // =0: in 3D water mirrors from the eyes' own places (vk_stereo.c)
     K("STEREO_NEAR"),   // =0: 3D cuts solid things at the camera's near distance (vk_stereo.c)
