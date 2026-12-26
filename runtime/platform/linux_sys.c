@@ -192,6 +192,12 @@ void plat_exit(int code) {
     _exit(code);
 }
 
+void plat_exit_now(int code) {
+    fflush(stdout);
+    fflush(stderr);
+    _exit(code);
+}
+
 int plat_setenv(const char *name, const char *value) {
     int ok = (value && *value ? setenv(name, value, 1) : unsetenv(name)) == 0;   // empty removes, as _putenv_s on Windows
     cfg_env_changed();

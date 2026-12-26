@@ -359,6 +359,7 @@ void plat_aligned_free(void *p);
 
 // ---- process
 _Noreturn void plat_exit(int code);       // ends the process at once: other threads stop, no atexit handlers run
+_Noreturn void plat_exit_now(int code);   // the same after a fatal error: nothing but the flushed output, no DLL's say
 int plat_setenv(const char *name, const char *value);    // value NULL or "" removes it; 1 on success
 uint32_t plat_process_id(void);
 // CPU time of the process since it started (user and kernel), and wall time since it started, in ns; 0 when unknown.

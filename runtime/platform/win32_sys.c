@@ -35,12 +35,25 @@ void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));   // co
 extern int __llvm_profile_write_file(void);
 #endif
 
+// After a fatal error: TerminateProcess, not ExitProcess. ExitProcess stops the other threads wherever they are and then
+// runs every DLL's detach code; a thread stopped inside the GPU driver, or holding one of its locks, leaves that code
+// waiting for ever (Microsoft's ExitProcess page warns of it), and with the device lost the driver's threads are in
+// the middle of something. The dead game then holds profile/instance.lock, and the next start says "already running
+// from this folder" (seen after a lost device on an Arc 140V, #925). _Exit is no better: the UCRT's calls ExitProcess.
+void plat_exit_now(int code) {
+    fflush(stdout);
+    fflush(stderr);
+    TerminateProcess(GetCurrentProcess(), (UINT)code);
+    ExitProcess((UINT)code);   // not reached; the declaration says this does not return
+}
+
 void plat_exit(int code) {
     renhdrum_shutdown();   // RenHDrum's worker and the DualSense's haptics stream must stop before ExitProcess (no atexit runs)
     wheel_ffb_shutdown();  // and a racing wheel's forces: a wheel left under force pulls on after the game (wheel_ffb.c)
 #ifdef MKW_PGO_GEN
     __llvm_profile_write_file();
 #endif
+    if (code == 70 || code == 71) plat_exit_now(code);   // after a fatal error or a crash
     fflush(stdout);
     fflush(stderr);
     ExitProcess((UINT)code);

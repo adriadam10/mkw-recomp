@@ -66,6 +66,7 @@ static void host_fn(Cpu *c) { printf("host %#llx\n", (unsigned long long)c->pc);
 static void fast_entry(Cpu *c) { printf("fast %#llx\n", (unsigned long long)c->pc); }
 static void ovr_fn(Cpu *c) { printf("ovr %#llx\n", (unsigned long long)c->pc); }
 
+static _Noreturn void plat_exit_now(int code) { fflush(stdout), fflush(stderr), _Exit(code); }
 #include "dispatch.inc"
 
 int main(int argc, char **argv) {
