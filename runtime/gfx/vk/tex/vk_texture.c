@@ -212,7 +212,7 @@ void vk_texture_mem_blocks(VkMemBlockFn fn, void *arg, uint32_t cold_submits) {
     if (tab) memset(tab, 0, sizeof *tab * n_tab);
     for (uint32_t i = 0; i < by_key.cap; i++) {
         const Tex *e = by_key.vals[i];
-        if (!e || !e->alloc || e->place == TEX_PLACE_DEFAULT) continue;
+        if (!e || !e->alloc || e->place == TEX_PLACE_DEFAULT || e->place == TEX_PLACE_PAST) continue;
         if (2 * (used + 1) > n_tab) {   // grow to keep the table at most half full; re-insert what is there
             uint32_t n2 = n_tab ? n_tab * 2 : 256;
             VkMemBlock *t2 = calloc(n2, sizeof *t2);

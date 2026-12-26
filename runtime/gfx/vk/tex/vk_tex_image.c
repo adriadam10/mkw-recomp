@@ -574,6 +574,7 @@ void vk_tex_pool_stop(void) {
     VmaPool pool = __atomic_exchange_n(&tex_pool, NULL, __ATOMIC_ACQ_REL);
     if (pool) vmaDestroyPool(vk_ctx()->vma, pool);
     tex_yield_stop(vk_ctx());
+    tex_past_stop();
     rt_reserve_stop();
 }
 
@@ -827,6 +828,36 @@ static int image_format(const tex_t *t, const TexKey *k, TexVkFormat *f) {
     return tex_vk_format(k->d.format, f);
 }
 
+// vma_image was out of memory for an image that a heap could hold: room bytes are made for it, what costs least first.
+// Released entries kept for a re-use go, oldest first (run115: 1 230 of them held 596 MiB while new textures failed),
+// then the idle ones. What went may still wait for the open upload batch or the GPU: past the cap there is a place for
+// the image meanwhile (vk_tex_past.c), before a released render target goes and before the GPU is waited for (tt6a,
+// 09/11/2026: 23 images not made at the time trial's load right after 256 evictions). What went for one image holds
+// OOM_SPARE more than it needs: the next ones of the same submission use that up past the cap before anything else goes
+// (past2, 26/12/2026: 128 images of one frame, 33 MiB in all, each evicting for itself, 205 ms).
+#define OOM_SPARE (16ull << 20)
+static VkResult image_after_oom(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *ai, uint64_t size,
+                                VkImage *img, VmaAllocation *alloc) {
+    static uint64_t spare;   // under the texture lock, as the evictions
+    static uint32_t spare_epoch;
+    const uint64_t room = 2 * size + OOM_SPARE;
+    if (spare_epoch != submit_epoch) spare = 0;
+    if (size && size <= spare && tex_past_image(c, ci, img, alloc) == VK_SUCCESS) {
+        spare -= size, tl_place = TEX_PLACE_PAST;
+        return VK_SUCCESS;
+    }
+    VkResult r = evict_released(c, ci, ai, img, alloc, room, 0);
+    if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY) r = evict_idle(c, ci, ai, img, alloc);
+    if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && (r = tex_past_image(c, ci, img, alloc)) == VK_SUCCESS)
+        spare = OOM_SPARE, spare_epoch = submit_epoch, tl_place = TEX_PLACE_PAST;
+    if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY) r = evict_released(c, ci, ai, img, alloc, room, 1);
+    if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
+        vk_mem_relieve(room, "an image");
+        r = vma_image(c, ci, ai, img, alloc);
+    }
+    return r;
+}
+
 static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     static volatile int32_t n_unmapped, n_unsupported, n_unbound;
     VkCtx *c = vk_ctx();
@@ -1059,24 +1090,13 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
         // failure below (#1244: with sparse images off, an RX 580's 22.9 GB terrain array trimmed every texture and
         // waited for the GPU each frame, 3 fps in races).
         int never = r == VK_ERROR_OUT_OF_DEVICE_MEMORY && image_never_fits(image_bytes(c, &ci), &c->mem_props);
-        // Out of memory: released entries kept for a re-use go first, oldest first, then the retry (run115: 1 230
-        // released entries held 596 MiB while new textures failed); a render target among them only after the idle ones.
-        int oom = r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never;
-        uint64_t room = oom ? 2 * image_bytes(c, &ci) + (16ull << 20) : 0;
-        if (oom && !tex_pf_thread) r = evict_released(c, &ci, &ai, &img, &e->alloc, room, 0);
         if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && tex_pf_thread) {   // the replay thread makes it at its first use
             tl_rt = tl_remake = 0;
             free(e);
             return NULL;
         }
-        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never) r = evict_idle(c, &ci, &ai, &img, &e->alloc);
-        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never) r = evict_released(c, &ci, &ai, &img, &e->alloc, room, 1);
-        // Last: what the releases and evictions above left waiting for the open upload batch or the GPU (tt6a,
-        // 09/11/2026: 23 images not made at the time trial's load right after 256 evictions).
-        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never) {
-            vk_mem_relieve(room, "an image");
-            r = vma_image(c, &ci, &ai, &img, &e->alloc);
-        }
+        if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && !never)
+            r = image_after_oom(c, &ci, &ai, image_bytes(c, &ci), &img, &e->alloc);
         if (r != VK_SUCCESS) {
             // Once per shape, up to 64: one texture retried every frame used up the shared limit (run107: a 8192x8192x68
             // array 16 times) and hid the render targets that failed after it.

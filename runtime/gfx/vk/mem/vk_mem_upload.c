@@ -103,7 +103,7 @@ static void collect_locked(VkCtx *c) {
                           d->handle, 0, d->use);
         switch (d->kind) {
         case DEAD_IMAGE: vkDestroyImage(c->device, (VkImage)(uintptr_t)d->handle, NULL); break;
-        case DEAD_IMAGE_VMA: vmaDestroyImage(c->vma, (VkImage)(uintptr_t)d->handle, d->alloc); break;
+        case DEAD_IMAGE_VMA: vmaDestroyImage(d->vma ? d->vma : c->vma, (VkImage)(uintptr_t)d->handle, d->alloc); break;
         case DEAD_VIEW: vkDestroyImageView(c->device, (VkImageView)(uintptr_t)d->handle, NULL); break;
         case DEAD_BUFFER_VMA: vmaDestroyBuffer(d->vma ? d->vma : c->vma, (VkBuffer)(uintptr_t)d->handle, d->alloc); break;
         case DEAD_CALL: ((void (*)(void *))(uintptr_t)d->handle)((void *)d->alloc); break;
@@ -394,7 +394,7 @@ uint64_t vk_upload_flush(int wait) {
     return seq;
 }
 
-static _Thread_local VmaAllocator defer_vma;   // vk_defer_buffer_in: the allocator of the buffer being deferred
+static _Thread_local VmaAllocator defer_vma;   // vk_defer_buffer_in, vk_defer_image_in: the object's own allocator
 // What a recording thread destroys may be named by the part it has not sent yet, or by a chunk not sent yet: it waits
 // for the whole submission. A texture released or idle in it (vk_mem_defer_idle) waits only for the parts already sent:
 // 07/11/2026, tying those to the submission too left the race's load (ht1) out of memory with 852-5 250 of them pending,
@@ -438,6 +438,11 @@ int dead_pending(void) {
 
 void vk_defer_image(VkImage img, VmaAllocation alloc) {
     if (img) defer(alloc ? DEAD_IMAGE_VMA : DEAD_IMAGE, (uint64_t)(uintptr_t)img, alloc);
+}
+void vk_defer_image_in(VmaAllocator vma, VkImage img, VmaAllocation alloc) {
+    defer_vma = vma;
+    vk_defer_image(img, alloc);
+    defer_vma = NULL;
 }
 void vk_defer_view(VkImageView view) { if (view) defer(DEAD_VIEW, (uint64_t)(uintptr_t)view, NULL); }
 void vk_defer_buffer(VkBuffer buf, VmaAllocation alloc) {

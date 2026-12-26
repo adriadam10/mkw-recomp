@@ -114,6 +114,7 @@ static void vk_defer_image(VkImage img, VmaAllocation a) {
     printf("destroy %d%s%s", ((Tex *)img)->id, idle ? " idle" : "", fence ? "" : "\n");
     if (fence) printf(" fence %llu\n", (unsigned long long)fence);
 }
+static void tex_defer_image(const Tex *e) { vk_defer_image(e->pub.image, e->alloc); }
 static void vk_defer_call(void (*fn)(void *), void *arg) { (void)fn, (void)arg; printf("tail fence %llu\n", (unsigned long long)fence); }
 static int room_after;   // vma_image succeeds once this many entries went
 static void vk_mem_collect(void) {}
@@ -378,11 +379,9 @@ def test_a_new_image_drops_a_released_render_target_last(exe: Path, needed: str,
 
 
 def test_create_tex_drops_in_that_order() -> None:
-    body = srccut.function(
-        SOURCE.with_name("vk_tex_image.c"), "static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {"
-    )
-    calls = ["room, 0)", "= evict_idle(", "room, 1)", "vk_mem_relieve("]
-    assert [body.count(c) for c in calls] == [1] * 4
+    body = srccut.function(SOURCE.with_name("vk_tex_image.c"), "static VkResult image_after_oom(")
+    calls = ["room, 0)", "= evict_idle(", "= tex_past_image(", "room, 1)", "vk_mem_relieve("]
+    assert [body.count(c) for c in calls] == [1] * 5
     assert sorted(calls, key=body.index) == calls
     assert "rel_head" not in body
 

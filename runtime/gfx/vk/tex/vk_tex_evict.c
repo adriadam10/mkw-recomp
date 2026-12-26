@@ -205,7 +205,7 @@ void destroy_tex(Tex *e) {
     VmaAllocation tail = NULL;
     uint64_t binds = e->sparse ? vk_sparse_destroy(e->pub.image, &tail) : 0, prev = 0;
     if (binds || tail) prev = vk_mem_defer_fence(0), vk_mem_defer_fence(prev > binds ? prev : binds);
-    vk_defer_image(e->pub.image, e->alloc);
+    tex_defer_image(e);
     if (tail) vk_defer_call(vk_sparse_tail_free, tail);
     if (binds || tail) vk_mem_defer_fence(prev);
     vk_mem_defer_use(0);
