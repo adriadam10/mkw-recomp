@@ -117,3 +117,52 @@ def test_a_page_freed_during_the_scan_is_left_out(exe: Path, hole: str, pages: s
     r = srccut.run(exe, "scan", hole)
     assert r.returncode == 0, r.stderr
     assert r.stdout.strip() == pages
+
+
+FIRST = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct { uint32_t id, dest; int inter; char name[96]; } ClassicCourse;
+static const char *cfg_get(const char *k) { return getenv(k); }
+#define rt_log(...) printf("not a course\n")
+#include "first.inc"
+
+int main(void) {
+    static ClassicCourse c[2];
+    const char *n[2] = {"Race_FirstCircuit_A_00", "Race_Cinema_A_00"};
+    for (int i = 0; i < 2; i++) c[i].id = murmur3(n[i], strlen(n[i]));
+    uint32_t id = gp_first_course(c, 2);
+    printf("%d\n", !id ? -1 : id == c[1].id ? 1 : 0);
+    return 0;
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("want", "says"),
+    [(None, "-1"), ("", "-1"), ("Race_Cinema_A_00", "1"), ("Race_Nowhere", "not a course\n-1")],
+)
+def test_mkw_gp_course(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch, want: str | None, says: str
+) -> None:
+    heads = (
+        "static uint32_t murmur3(",
+        "static const ClassicCourse *classic_course(",
+        "static uint32_t gp_first_course(",
+    )
+    cut = "\n".join(
+        [
+            srccut.between(SOURCE, "static uint32_t u32(", "static uint32_t u24("),
+            *(srccut.function(SOURCE, h) for h in heads),
+        ]
+    )
+    exe = srccut.build(tmp_path_factory.mktemp("first"), FIRST, {"first.inc": cut}, flags=("-std=gnu11",))
+    if want is None:
+        monkeypatch.delenv("MKW_GP_COURSE", raising=False)
+    else:
+        monkeypatch.setenv("MKW_GP_COURSE", want)
+    r = srccut.run(exe)
+    assert r.returncode == 0 and r.stdout.strip() == says, r.stderr

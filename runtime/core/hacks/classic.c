@@ -161,6 +161,18 @@ static const ClassicCourse *classic_dest(const ClassicCourse *c, int nc, const C
     return to && !to->inter ? to : NULL;
 }
 
+// MKW_GP_COURSE=<course file name, Race_Cinema_A_00> (diagnosis, default the cup's own): the first race of every Grand
+// Prix cup is on that course, so MKW_QUICK_RACE=gp reaches it and drives on it by itself. Its id, 0 when it is unset or
+// not a course of this archive.
+static uint32_t gp_first_course(const ClassicCourse *c, int nc) {
+    const char *want = cfg_get("MKW_GP_COURSE");
+    if (!want || !*want) return 0;
+    uint32_t id = murmur3(want, strlen(want));
+    if (classic_course(c, nc, id)) return id;
+    rt_log("grand prix: MKW_GP_COURSE=%s is not a course of this game", want);
+    return 0;
+}
+
 // The intermissions in s (the decompressed archive, n bytes) and their destinations' courses, into rec
 // (CLASSIC_SLOTS entries): their number. Those of the Grand Prix cups (MKW_CLASSIC_GP) and every area's routes to its
 // neighbours (CourseAreaGParam CourseEx, MKW_CLASSIC_VS: a VS race after the first drives the route from the course
@@ -218,11 +230,17 @@ static int classic_patch(uint8_t *s, size_t n, ClassicSlot *rec, const int write
         for (int j = 0; j < ncups && !in_gp; j++) in_gp = strlen(cups[j]) == sl && !strncmp(cups[j], st, sl);
         if (!in_gp) continue;
         uint8_t *list = byml_get(b, len, u32(b + 12), "CourseList"), t;
+        uint32_t first = gp_first_course(course, ncourse);
         for (uint32_t j = 0;; j++) {
             uint32_t at = byml_elem(b, len, list, j, &t);
             if (!at) break;
             uint8_t *id = t == 0xC1 ? byml_get(b, len, u32(b + at), "CourseId") : NULL;
             if (!id || (id[3] != 0xD3 && id[3] != 0xD1)) continue;
+            if (!j && first) {
+                memcpy(id + 4, &first, 4);
+                rt_log("grand prix: %.*s starts on %s (MKW_GP_COURSE)", (int)sl, st, cfg_get("MKW_GP_COURSE"));
+                continue;
+            }
             const ClassicCourse *from = classic_course(course, ncourse, u32(id + 4));
             if (!from || !from->inter) continue;
             const ClassicCourse *to = classic_dest(course, ncourse, area, narea, from->id);
