@@ -101,6 +101,17 @@ int tex_tt_on;
 int64_t tex_lead_n[TT_LEADS], tex_lead_bytes[TT_LEADS];
 uint64_t *tex_reg_ns;
 
+// MKW_TEX_TIMING: an image made, for the totals of vk_tex_timing_frame; one that took 20 ms or more has its own line
+static int64_t tt_made_n[3], tt_made_ns[3];   // textures, render targets in memory of their own, sparse
+void tex_tt_made(const Tex *e, int sparse, uint64_t ns, uint32_t w, uint32_t h, uint32_t layers, uint32_t levels) {
+    int k = sparse ? 2 : e->place == TEX_PLACE_RT ? 1 : 0;
+    __atomic_add_fetch(&tt_made_n[k], 1, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&tt_made_ns[k], (int64_t)ns, __ATOMIC_RELAXED);
+    if (ns >= 20000000)
+        rt_log("vk: tex timing: image %ux%u layers %u levels %u fmt %#x (%s) took %.1f ms", w, h, layers, levels,
+               e->key.d.format, sparse ? "sparse" : !e->alloc ? "pool memory" : k ? "target" : "own memory", ns / 1e6);
+}
+
 // MKW_TEX_TIMING: the game thread's registration time of a slot (vk_backend.c), for the lead before its first upload
 void vk_tex_reg_note(int id) {
     if (!tex_tt_on || id < 0 || id >= (1 << 20)) return;
@@ -324,8 +335,15 @@ void vk_texture_shutdown(void) {
 // presented; logged past 5 ms, then started over.
 void vk_tex_timing_frame(uint64_t frame) {
     if (!tex_tt_on) return;
+    static int64_t create_ns, upload_ns;   // since the start, the frames under 5 ms too
     int64_t v[TT_N];
     for (int i = 0; i < TT_N; i++) v[i] = __atomic_exchange_n(&tex_tt[i], 0, __ATOMIC_RELAXED);
+    create_ns += v[TT_CREATE], upload_ns += v[TT_UPLOAD];
+    if (frame % 600 == 0)
+        rt_log("vk: tex timing totals at frame %llu: create %.0f ms, upload %.0f ms; images made: %lld textures %.0f ms, "
+               "%lld targets in own memory %.0f ms, %lld sparse %.0f ms", (unsigned long long)frame, create_ns / 1e6,
+               upload_ns / 1e6, (long long)tt_made_n[0], tt_made_ns[0] / 1e6, (long long)tt_made_n[1],
+               tt_made_ns[1] / 1e6, (long long)tt_made_n[2], tt_made_ns[2] / 1e6);
     int64_t ln[TT_LEADS], lb[TT_LEADS];
     for (int i = 0; i < TT_LEADS; i++)
         ln[i] = __atomic_exchange_n(&tex_lead_n[i], 0, __ATOMIC_RELAXED),

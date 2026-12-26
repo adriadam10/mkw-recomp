@@ -180,6 +180,7 @@ void tex_pf_init_first(Tex *e);   // under tex_lock, before anything records GPU
 enum { TT_CREATE, TT_ALPHA, TT_IMAGE, TT_UPLOAD, TT_STAGE, TT_DESW, TT_ASTC, TT_FLUSH, TT_ASTC_CPU, TT_ASTC_REC, TT_ASTC_REG, TT_ASTC_CALLS, TT_AX_IN, TT_AX_DEC, TT_AX_ENC, TT_AX_IMG, TT_AX_SLICES, TT_AX_TEXELS, TT_N };
 extern int64_t tex_tt[TT_N];
 extern int tex_tt_on;
+void tex_tt_made(const Tex *e, int sparse, uint64_t ns, uint32_t w, uint32_t h, uint32_t layers, uint32_t levels);
 #define TT_LEADS 6
 extern int64_t tex_lead_n[TT_LEADS], tex_lead_bytes[TT_LEADS];
 extern uint64_t *tex_reg_ns;   // per slot: when the game registered it (MKW_TEX_TIMING)

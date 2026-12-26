@@ -39,7 +39,7 @@ static PlatMutex g_lock = PLAT_MUTEX_INIT;
 
 // VMA's vkAllocateMemory, timed: a new VkDeviceMemory costs the calling thread 8-19 ms or more (the kernel clears its
 // pages; vk_headroom.c), and the title's sparse arrays ask for ~1 GB in one frame. A slow one (5 ms or more) is logged
-// with its thread, the first 8 and then every power of two.
+// with its thread, the first 8 and then every power of two (all of them with MKW_TEX_TIMING).
 static VKAPI_ATTR VkResult VKAPI_CALL timed_alloc(VkDevice d, const VkMemoryAllocateInfo *info,
                                                   const VkAllocationCallbacks *cb, VkDeviceMemory *mem) {
     static int64_t n_slow, ns_all, bytes_all;
@@ -63,7 +63,7 @@ static VKAPI_ATTR VkResult VKAPI_CALL timed_alloc(VkDevice d, const VkMemoryAllo
 #ifndef _WIN32
         pthread_getname_np(pthread_self(), name, sizeof name);
 #endif
-        if (k <= 8 || !(k & (k - 1)))
+        if (k <= 8 || !(k & (k - 1)) || rt_knob("TEX_TIMING", "0"))
             rt_log("vk: vkAllocateMemory of %.1f MiB (type %u) took %.1f ms on thread %u %s (%lld slow; %.0f ms for "
                    "%.0f MiB in all so far)", info->allocationSize / 1048576.0, info->memoryTypeIndex, dt / 1e6,
                    plat_thread_id(), name, (long long)k, all / 1e6, bytes / 1048576.0);

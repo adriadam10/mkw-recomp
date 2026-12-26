@@ -464,7 +464,9 @@ void vk_tex_pool_start(void) {
     if (!c) return;
     int discrete = c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
     // A value set by hand makes the pool on any GPU: the discrete GPUs' memory paths tried on an integrated one (the
-    // AMD discrete device losses of issues #4 and #5 happened with it, on a path no integrated GPU runs).
+    // AMD discrete device losses of issues #4 and #5 happened with it, on a path no integrated GPU runs). By default an
+    // integrated GPU makes none: on a Radeon 660M the replay thread's slow allocations took 605-789 ms of a Grand
+    // Prix with 2 or 4 blocks and the target reserve made at start, 649 ms without (c2p*, c2long, 26/12/2026).
     if (!discrete && !(e && *e)) return;
     VkDeviceSize vram = 0;
     for (uint32_t h = 0; h < c->mem_props.memoryHeapCount; h++)
@@ -1041,6 +1043,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     e->yblock = (uint8_t)tl_yblock;
     e->place = e->alloc ? (uint8_t)tl_place : TEX_PLACE_DEFAULT;   // the last vma_image of this thread made e->alloc
     tt_end(TT_IMAGE, ti);
+    if (ti) tex_tt_made(e, sr > 0, plat_now_ns() - ti, w, h, layers, levels);
     if (e->alloc) {
         VmaAllocationInfo vi;
         vmaGetAllocationInfo(c->vma, e->alloc, &vi);
