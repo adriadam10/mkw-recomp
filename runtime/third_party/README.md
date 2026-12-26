@@ -9,3 +9,4 @@
 | `dr_libs/` | `dr_mp3.h` v0.7.4 from [dr_libs](https://github.com/mackron/dr_libs) @ aec2dd20 (MIT-0 or public domain, its license at the end of the file), unchanged: decodes the MP3 previews of GameBanana's sounds (`ui/pages/get_mods/get_mods_audio.cpp`) |
 | `bc7enc/` | `bc7enc.cpp` from [bc7enc_rdo](https://github.com/richgel999/bc7enc_rdo) @ b9438627 (MIT), unchanged; `bc7enc_c.cpp` calls it from C (`vk_texpre.c`) |
 | `ffx_sdk/` | The API headers of AMD's FidelityFX SDK 2.4.0 (MIT, its `LICENSE.txt` beside them), unchanged: FSR 3.1 upscaling and frame generation through AMD's DLLs (`gfx/vk/exec/vk_tmp_ffx.cpp`) |
+| `openxr/` | The API headers of [OpenXR](https://github.com/KhronosGroup/OpenXR-SDK) 1.1.60 (`openxr.h`, `openxr_platform.h`, `openxr_platform_defines.h`, `openxr_loader_negotiation.h`; Apache-2.0 or MIT, taken as MIT, `LICENSE.txt` beside them), unchanged: `runtime/vr`. Its loader library is not used |

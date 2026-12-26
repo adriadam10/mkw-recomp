@@ -19,6 +19,7 @@ def fov_hook(tmp_path_factory):
 #include <string.h>
 #include "cpu/cpu.h"
 static float aspect_scale;
+static float vr_head_half_h(void) { return getenv("VR") ? strtof(getenv("VR"), 0) : 0; }
 static struct { int number; uint8_t fov_entry_x, fov_half_v; } version = {100, 24, 13};
 #define rt_version() (&version)
 """
@@ -90,6 +91,14 @@ def test_late_race_fov_write_preserves_horizontal_view(fov_hook, angle, v180):
 def test_other_projections_keep_the_original_fov(fov_hook, scale, aspect):
     result = subprocess.check_output([str(fov_hook), str(scale), "1.0", str(aspect)], text=True)
     assert list(map(float, result.split())) == [1, 0.5]
+
+
+@pytest.mark.parametrize("scale,aspect", [(1, 16 / 9), (0.745, 1.3247)])
+def test_a_headsets_view_has_its_own_angle(fov_hook, scale, aspect):
+    env = {**os.environ, "VR": "1.19"}
+    result = subprocess.check_output([str(fov_hook), str(scale), "1.0", str(aspect)], text=True, env=env)
+    angle, half = map(float, result.split())
+    assert math.tan(half) == pytest.approx(1.19) and angle == pytest.approx(2 * half)
 
 
 @pytest.mark.parametrize("lines,w,h,expected", [(1080, 0, 0, [1920, 1450]), (1440, 2448, 1848, [2448, 1848])])

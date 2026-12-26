@@ -137,9 +137,43 @@ int main(void) {
 def test_owner_from_x8_then_kept_per_player(tmp_path):
     """x19 (the camera) is a C local of the lifted caller, not in Cpu: fpcam1 (07/12/2026) read a stale x19 and kept
     the chase view. The owner comes from x8 at the first call and is kept for the second."""
-    cut = srccut.between(SOURCE, "#define PLAYERS", "static void host_fpcam_view")
+    cut = srccut.between(SOURCE, "#define PLAYERS", "// The VR headset's immersive view")
     exe = srccut.build(tmp_path, OWNER_HARNESS, {"owner.inc": cut}, flags=("-std=gnu11", "-Wall", "-Wextra", "-Werror"))
     assert srccut.run(exe).stdout.split() == ["1", "1", "1"]
+
+
+VR_HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+static uint64_t now = 5000000000ull;
+static float pk[9];
+static int mem_guest_readable(uint64_t a, uint64_t n) { (void)a, (void)n; return 1; }
+static int vr_immersive(void) { return 1; }
+static uint64_t kern_now_ns(void) { return now; }
+static uint64_t gfx_frame_next(void) { return 7; }
+static int vr_head_view(uint64_t frame, float p[9]) { p[0] = (float)frame; return 1; }
+#include "vr.inc"
+static float call(uint32_t player) {
+    pk[0] = 1;
+    vr_view(player, (uint64_t)(uintptr_t)pk);
+    return pk[0];
+}
+int main(void) {
+    float a = call(0), b = call(1), c = call(0);
+    now += 2000000000ull;
+    float d = call(0);
+    printf("%g %g %g %g\n", a, b, c, d);
+}
+"""
+
+
+def test_head_turns_the_only_players_view(tmp_path):
+    """In split screen no view follows the head (several pictures around one player): from the second player's first
+    camera until a second without one."""
+    cut = srccut.function(SOURCE, "static void vr_view(")
+    exe = srccut.build(tmp_path, VR_HARNESS, {"vr.inc": cut}, flags=("-std=gnu11", "-Wall", "-Wextra", "-Werror"))
+    assert srccut.run(exe).stdout.split() == ["7", "1", "1", "7"]
 
 
 def test_seat_ahead_and_tilted_down(packet):

@@ -25,6 +25,7 @@
 #include "hud_layouts.h"
 #include "host.h"
 #include "version.h"
+#include "vr/vr.h"
 #include "vk.h"
 
 #define OUTPUT_SIZE 0xfd0   // patch page offset of the output size (recomp/patches-mkw.txt, set output)
@@ -358,6 +359,12 @@ static void host_camera_fov(Cpu *c) {
     if (aspect_scale > 0 && aspect_scale < 1 &&
         fabsf(a - (16.0f / 9) * aspect_scale) < 0.008f) {
         angle = aspect_fov_angle(angle, aspect_scale);
+        c->v[0] = 0;
+        memcpy(&c->v[0], &angle, sizeof angle);
+    }
+    float vr = vr_head_half_h();   // a VR headset's immersive view: as high as the eyes see
+    if (vr > 0) {
+        angle = 2.0f * atanf(vr);
         c->v[0] = 0;
         memcpy(&c->v[0], &angle, sizeof angle);
     }
@@ -1607,7 +1614,7 @@ static void aspect_set(const RtGame *g) {
     for (int i = 0; i < g->npatch_sets; i++) {
         if (!strcmp(g->patch_sets[i].name, "aspect")) g->patch_on[i] = aspect_out != 0;
         if (!strcmp(g->patch_sets[i].name, "vertplus"))
-            g->patch_on[i] = aspect_out > 0 && aspect_scale < 1;
+            g->patch_on[i] = (aspect_out > 0 && aspect_scale < 1) || vr_immersive_asked();   // (a headset's own angle)
         if (!strcmp(g->patch_sets[i].name, "uiproj")) g->patch_on[i] = aspect_out != 0;
         if (!strcmp(g->patch_sets[i].name, "display")) g->patch_on[i] = aspect_out != 0;   // 1.8.0's table only
     }

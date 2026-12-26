@@ -8,7 +8,8 @@
 #include "vk_stereo_auto.h"
 #include "vk_stereo_cam.h"
 
-enum { VK_ST_OFF, VK_ST_SBS, VK_ST_SBS_FULL, VK_ST_OU, VK_ST_OU_FULL };
+enum { VK_ST_OFF, VK_ST_SBS, VK_ST_SBS_FULL, VK_ST_OU, VK_ST_OU_FULL,
+       VK_ST_VR };   // a VR headset's own eyes (vr/vr.h, vr_head_eyes); the window shows the left one's picture
 int vk_st_mode(void);   // the setting now (VK_ST_*)
 
 // ---- the replay (vk_exec.c, vk_exec_par.c). VkExec.eye: 0 the game's camera, 1 the left eye, 2 the right one.

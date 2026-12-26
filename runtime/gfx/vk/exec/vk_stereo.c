@@ -24,6 +24,7 @@
 #include "platform/platform.h"
 #include "vk_draw_internal.h"
 #include "vk_temporal.h"
+#include "vr/vr.h"
 
 _Thread_local int vk_st_eye;
 
@@ -64,11 +65,13 @@ static struct {
     uint64_t rec[8 + 3 * (VK_EXEC_CALL_DEPTH + 1) * 2];   // our recordings
     uint64_t frames, seen;
     int on;                         // the last submission found 3D on
+    float head;                     // half the distance between the player's eyes, in a VR headset's frame; else 0
 } S;
 
 // ---- settings
 
 int vk_st_mode(void) {
+    if (vr_immersive()) return VK_ST_VR;
     static unsigned ver;
     static int mode = -1;
     unsigned v = cfg_version();
@@ -183,7 +186,9 @@ int vk_st_holds(uint64_t addr, uint64_t size) {
 const uint64_t *vk_st_plan(const VkExec *ex, const uint64_t *handles, int *n) {
     S.planned = 0, S.first = S.start = NULL, S.canvas = NULL, S.nsnap = 0, S.nview = 0, S.nbox = 0;
     if (!*n) return handles;
-    if (!vk_st_mode()) {
+    const int mode = vk_st_mode();
+    S.head = mode == VK_ST_VR ? vr_head_eyes(__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1) : 0;
+    if (!mode || (mode == VK_ST_VR && !(S.head > 0))) {   // (VR outside a race: one picture, on the headset's screen)
         if (S.on) S.on = 0, vk_st_pics_drop(), vk_tmp_one_eye();
         return handles;
     }
@@ -426,7 +431,9 @@ void vk_st_scan_begin(const uint8_t *(*at)(uint64_t addr, uint64_t n)) {
         for (int j = 0; j < S.ncam && v < 0; j++)   // the same view with other planes (a half-size pass)
             if (S.ok[j] && S.cam[j].main && !memcmp(S.c[i].m[0].v, S.c[j].m[0].v, sizeof S.c[i].m[0].v)) v = S.cam[j].view;
         if (v < 0) { S.ok[i] = 0; continue; }
-        for (int k = 0; k < 2; k++) S.e[i][k] = st_eye(&S.c[i], S.mirrored ? 2 - k : k + 1, eyes[v].far_ * ease[v], eyes[v].conv);
+        for (int k = 0; k < 2; k++)   // a headset's eyes look straight ahead side by side: nothing is shifted
+            S.e[i][k] = S.head > 0 ? (StEye){k != S.mirrored ? S.head : -S.head, 0}
+                                   : st_eye(&S.c[i], S.mirrored ? 2 - k : k + 1, eyes[v].far_ * ease[v], eyes[v].conv);
         int same = 0;
         for (int j = 0; j < i && !same; j++) same = S.ok[j] && !memcmp(&S.c[i], &S.c[j], sizeof S.c[i]);
         if (!same) st_pats_add(&S.pats, &S.c[i], S.e[i]);

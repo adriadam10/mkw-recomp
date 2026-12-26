@@ -1,0 +1,47 @@
+// The picture in a VR headset through OpenXR (MKW_VR, runtime/vr/README.md). Off, or with no headset at the start,
+// every function here is a check of one variable and the game plays in its window as always.
+#pragma once
+#include <stdint.h>
+#include <vulkan/vulkan.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// ---- while Vulkan starts (vk_device.c), in this order. OpenXR names the extensions and the GPU its headset is on.
+int vr_open(void);   // reads MKW_VR and looks for the runtime and its headset, once: 1 when the game shall use it
+void vr_instance_exts(const char **ext, uint32_t *n, uint32_t max);
+VkPhysicalDevice vr_gpu(VkInstance inst);   // VK_NULL_HANDLE: no headset, or its runtime does not say
+void vr_device_exts(VkPhysicalDevice pd, const char **ext, uint32_t *n, uint32_t max);
+void vr_start(void);   // the device is there: the session and its thread
+void vr_stop(void);    // before the device goes away
+
+int vr_on(void);   // a headset was found at the start and has not been lost
+
+// ---- the immersive view (MKW_VR=immersive): in a race the head turns the game's camera, and each eye gets its own picture
+int vr_immersive_asked(void);   // MKW_VR says so: known before Vulkan starts, when the game's code is patched
+int vr_immersive(void);         // and the headset is there
+// Game thread: the race camera's view {eye, at, up} of the frame about to be simulated, as the head has it now; 0: the
+// game's stays (no head seen yet).
+int vr_head_view(uint64_t frame, float pk[9]);
+// The tangent of half the height of that view, which covers both eyes'; 0 while the game has other cameras: its own angle
+float vr_head_half_h(void);
+// The renderer: half the distance between the eyes in that frame's world units; 0: not a frame of vr_head_view's
+float vr_head_eyes(uint64_t frame);
+
+// ---- a frame of the game (gfx_present.c, under its lock)
+// frame: whose picture comes next. 1: one of vr_head_view's, shown around the player (layers 2, each eye's own)
+int vr_picture_of(uint64_t frame);
+typedef struct {
+    VkImage image;          // the headset's: a layer per eye, or one for both
+    uint32_t w, h, layers;
+} VrPicture;
+// The headset's next image, for a picture of w x h texels per eye shown in the shape aspect (width by height), of the
+// window's format. 0: none now (no session running, its images all in use), and this frame is not shown there.
+int vr_picture_begin(VkFormat window, uint32_t w, uint32_t h, uint32_t layers, float aspect, VrPicture *out);
+// The copy into it is submitted (under vr_picture_begin's return of 1, always called)
+void vr_picture_end(void);
+
+#ifdef __cplusplus
+}
+#endif

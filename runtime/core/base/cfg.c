@@ -798,11 +798,13 @@ static const CfgRow rows[] = {
     K("VK_SUBGROUP"),
     K("VK_SUBGROUP_PIN_STAGES"),
     K("VK_TEX_POOL_MIN"),
+    K("VR"),   // =theater: the picture on a big screen in a VR headset too (runtime/vr, in the works)
     K("VRAM_FOLLOW"),
     K("VRAM_HEADROOM"),
     K("VRAM_LOG"),
     K("VRAM_MARGIN"),
     K("VRAM_USED"),
+    K("VR_SCREEN"),   // MKW_VR's screen's width in percent of a cinema's from the middle seats, 40..250
     K("VSYNC_LOCK"),
     K("VS_OUTS"),
     K("WAIT_NS"),

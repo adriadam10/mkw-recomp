@@ -17,3 +17,4 @@ Tests of [`runtime/`](../../runtime/), mirrored from the source tree ([tests/REA
 | [shaders/](shaders/) | Tests of `runtime/shaders/` |
 | [third_party/](third_party/) | Tests of `runtime/third_party/` |
 | [ui/](ui/) | Tests of `runtime/ui/` |
+| [vr/](vr/) | Tests of `runtime/vr/` |

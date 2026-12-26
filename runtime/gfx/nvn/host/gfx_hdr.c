@@ -19,6 +19,7 @@
 #include "gfx.h"
 #include "gfx_wsys.h"
 #include "host.h"
+#include "vr/vr.h"
 #include "vk.h"
 
 enum { NITS_SCRGB_ONE = 80, WHITE_DEFAULT = 203, PEAK_DEFAULT = 1000 };   // scRGB 1.0; BT.2408 paper white
@@ -111,7 +112,8 @@ int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR 
     const float sdr_white = white, sdr_headroom = headroom;
     if (sys == 0) white = headroom = 0;   // the window's values on an SDR display are only for the log
     const VkSurfaceFormatKHR *hdr10 = vk_ctx()->has_colorspace ? hdr10_format(fmts, n) : NULL;
-    if (strcmp(g_cfg, "off") && sys != 0 && hdr10) *out = *hdr10, found = 1;
+    int vr = vr_on();   // the headset takes the window's picture as it is, and it has no HDR10
+    if (strcmp(g_cfg, "off") && sys != 0 && hdr10 && !vr) *out = *hdr10, found = 1;
     uint32_t w = white > 0 ? (uint32_t)(white * NITS_SCRGB_ONE + 0.5f) : WHITE_DEFAULT;
     uint32_t p = white > 0 && headroom > 1 ? (uint32_t)(white * headroom * NITS_SCRGB_ONE + 0.5f) : PEAK_DEFAULT;
     if (p > 10000) p = 10000;
@@ -122,6 +124,7 @@ int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR 
         logged = found;
         if (found) rt_log("gfx: HDR10 output, peak %u nits, paper white %u (MKW_HDR %s)", p, w, g_cfg);
         else if (!strcmp(g_cfg, "off")) rt_log("gfx: SDR output (MKW_HDR off)");
+        else if (vr) rt_log("gfx: SDR output: the picture goes to a VR headset too (MKW_VR)");
         else if (sys == 0)   // labwc's HDR output with SDL calling its window SDR (#1240): what SDL read, what the surface has
             rt_log("gfx: SDR output: the display is not in HDR (SDL: white %.2f, headroom %.2f; %s HDR10 format among %u)",
                    sdr_white, sdr_headroom, hdr10 ? "an" : "no", n);

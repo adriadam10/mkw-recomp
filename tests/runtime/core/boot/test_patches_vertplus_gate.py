@@ -22,6 +22,7 @@ static struct { int number; const char *display; uint64_t aspect_first_lr; } ver
 static const char *cfg_value(const char *key) { (void)key; return "window"; }
 static void gfx_window_shape(int *w, int *h) { *w = width; *h = height; }
 static void gfx_aspect_set(float a) { (void)a; }
+static int vr_immersive_asked(void) { return 0; }
 static void rt_log(const char *fmt, ...) { (void)fmt; }
 """
     code += "\n".join(function(source, name) for name in ("aspect_of", "has_set", "aspect_set"))

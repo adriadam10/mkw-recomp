@@ -6,6 +6,7 @@ system's answer stood in:
 - the swapchain takes an HDR10 format of the surface unless the display is not in HDR or MKW_HDR is off, A2B10G10R10
   before A2R10G10B10. Not in HDR, the log says what SDL read and whether the surface had an HDR10 format, which tells a
   compositor that calls the window SDR (labwc, #1240) from an SDR display; the numbers do not become the game's white.
+- SDR while the picture goes to a VR headset too, which takes the window's picture as it is.
 
 Usage: uv run pytest tests/runtime/gfx/nvn/host/test_gfx_hdr.py
 """
@@ -66,6 +67,7 @@ static char g_cfg[8];
 static const char *hdr_cfg;
 static const char *cfg_value(const char *k) { (void)k; return hdr_cfg; }
 static void remember_system(void) {}
+static int vr_on(void) { return getenv("TEST_VR") != NULL; }
 static int sys;
 static int wsys_hdr(float *white, float *headroom) {
     *white = sys < 0 ? 0 : sys ? 2.5f : 1, *headroom = sys < 0 ? 0 : sys ? 4 : 1;
@@ -118,6 +120,12 @@ def test_sdr_says_what_sdl_read_and_what_the_surface_has(pick: Path) -> None:
     r = srccut.run(pick, "auto", "0", "64")
     assert "not in HDR (SDL: white 1.00, headroom 1.00; an HDR10 format among 2)" in r.stdout  # #1240
     assert "no HDR10 format among 1" in srccut.run(pick, "auto", "0").stdout
+
+
+def test_sdr_with_a_vr_headset(pick: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TEST_VR", "1")
+    r = srccut.run(pick, "auto", "1", "64")
+    assert r.stdout.splitlines()[-1].startswith("0 format 44") and "VR headset" in r.stdout
 
 
 @pytest.fixture(scope="module")

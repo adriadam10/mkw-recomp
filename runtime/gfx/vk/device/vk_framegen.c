@@ -43,6 +43,7 @@
 #include "vk_temporal.h"
 #include "host.h"
 #include "platform/platform.h"
+#include "vr/vr.h"
 #include "ui/menu/menu.h"
 
 #define SLOTS 4
@@ -1044,7 +1045,7 @@ static int mult_choice(int *fallback) {
     *fallback = 0;
     if (!RT_KNOB_ON(bench)) return 0;
     const char *v = cfg_value("MKW_FRAMEGEN");
-    if (!strcmp(v, "off") || vk_st_mode() || turbo_speed() > 1 || ov_movie_playing()) return 0;
+    if (!strcmp(v, "off") || vk_st_mode() || vr_on() || turbo_speed() > 1 || ov_movie_playing()) return 0;
     // MKW_FG_AB=ab (measuring): frame generation off in the MKW_AB blocks A, on in B, within one race
     static int ab = -1;
     if (ab < 0) ab = cfg_get("MKW_FG_AB") && !strcmp(cfg_get("MKW_FG_AB"), "ab");
@@ -1083,7 +1084,7 @@ static void fit_frame(uint64_t real) {
 static int mult_now(void) { int fallback; return mult_choice(&fallback); }
 
 // Not with stereoscopic 3D: the made frames would need both eyes' pictures, and the display has two pictures' work already
-int vk_fg_wanted(void) { return strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0 && !vk_st_mode(); }
+int vk_fg_wanted(void) { return strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0 && !vk_st_mode() && !vr_on(); }
 
 // The menu's note: frames are asked for and none are made, for want of GPU memory (ensure_images tries again).
 int vk_fg_nomem(void) { return vk_fg_wanted() && __atomic_load_n(&F.nomem_w, __ATOMIC_RELAXED) != 0; }

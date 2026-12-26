@@ -19,6 +19,7 @@
 #include "vk_defaults.h"
 #include "vk_gpu_check.h"
 #include "platform/platform.h"
+#include "vr/vr.h"
 
 #ifndef VK_KHR_unified_image_layouts   // older Vulkan headers (the CI's Linux sysroot): what MKW_DEPTH_LAYOUT asks
 #define VK_KHR_unified_image_layouts 1
@@ -114,7 +115,7 @@ static int layer_present(const char *name) {
 }
 
 static int create_instance(void) {
-    const char *ext[24];
+    const char *ext[40];
     uint32_t n_ext = (uint32_t)gfx_window_vk_extensions(ext, 7);
     uint32_t ni = 0;   // HDR10 swapchains (gfx_hdr.c) need the colour spaces of VK_EXT_swapchain_colorspace
     vkEnumerateInstanceExtensionProperties(NULL, &ni, NULL);
@@ -131,6 +132,7 @@ static int create_instance(void) {
     }
     if (validate || vk_addr_report_wanted()) ext[n_ext++] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
     vk_tmp_instance_exts(ext, &n_ext, 24);   // NGX's (vk_temporal.c)
+    if (vr_open()) vr_instance_exts(ext, &n_ext, sizeof ext / sizeof *ext);
     VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "MKW Recomp",
                              .pEngineName = "MKW Recomp", .apiVersion = VK_API_VERSION_1_3};
     VkInstanceCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, .pApplicationInfo = &app,
@@ -286,6 +288,7 @@ static int pick_device(void) {
     const char *name;
     int want = gpu_want(&name);
     int best = -1, best_score = -1;
+    const VkPhysicalDevice headset = vr_gpu(g_vk.instance);   // the VR headset's GPU before any other, setting or not
     for (uint32_t i = 0; i < n; i++) {
         VkPhysicalDeviceProperties p;
         vkGetPhysicalDeviceProperties(pd[i], &p);
@@ -303,7 +306,7 @@ static int pick_device(void) {
         uint32_t fam = find_gfx_family(pd[i], qp, nq);
         free(qp);
         if (fam == UINT32_MAX) { rt_log("vk: gpu %u skipped: no graphics+compute+present queue family", i); continue; }
-        int score = gpu_score(&p, i, want);
+        int score = headset && pd[i] == headset ? INT32_MAX : gpu_score(&p, i, want);
         if (score > best_score) { best_score = score; best = (int)i; }
     }
     if (best < 0) {
@@ -778,6 +781,8 @@ static int create_device(void) {
     VkDeviceCreateInfo di = {.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, .pNext = mr ? (void *)mr : (void *)&c->f2,
                              .queueCreateInfoCount = nqi,
                              .pQueueCreateInfos = qi, .enabledExtensionCount = n_ext, .ppEnabledExtensionNames = ext};
+    vr_device_exts(g_vk.phys, ext, &n_ext, sizeof ext / sizeof *ext);
+    di.enabledExtensionCount = n_ext;
     vk_guard_gpu_ok();
     vk_addr_report_start(g_vk.instance, c->abr.reportAddressBinding);
     VkResult r = vkCreateDevice(g_vk.phys, &di, NULL, &g_vk.device);
@@ -912,6 +917,7 @@ volatile uint64_t vk_destroy_gen;   // vk_destroy_count.h
 static long g_errors_total;     // outlives the device so the probe can print it after vk_shutdown
 
 static void destroy_all(void) {
+    vr_stop();
     gfx_window_release_vk();
     vk_rfx_shutdown();
     vk_al_shutdown();
@@ -943,7 +949,7 @@ int vk_init(void) {
         memset(&g_vk, 0, sizeof g_vk);
         if (create_instance() && pick_device() && create_device())
             g_ready = 1, vk_crumbs_init(), vk_headroom_start(), vk_tex_pool_start(), vk_mem_prio_start(), vk_tmp_device_init(),
-            vk_rfx_init(g_vk.low_latency2_spec), vk_al_init(), vk_pstate_init(g_vk.phys);
+            vk_rfx_init(g_vk.low_latency2_spec), vk_al_init(), vk_pstate_init(g_vk.phys), vr_start();
         else destroy_all();
     }
     int ok = g_ready;

@@ -54,6 +54,7 @@ static int vk_tmp_ngx_fg_max(void) { return ngx_generated; }
 static int turbo_speed(void) { return turbo; }
 static int ov_movie_playing(void) { return movie; }
 static int vk_st_mode(void) { return getenv("TEST_STEREO") != NULL; }
+static int vr_on(void) { return getenv("TEST_VR") != NULL; }
 // the selector's measuring gates (MKW_FG_BENCH, MKW_FG_AB=ab), at their defaults: bench on, no A/B
 #define RT_KNOB_ON(mode) ((mode) == 2 ? rt_ab() : (mode))
 static int rt_ab(void) { return 0; }
@@ -255,9 +256,9 @@ def test_auto_gives_way_to_the_game(
     assert int(out.stdout.split()[0]) == expected
 
 
-def test_none_with_two_eyes(selector: Path) -> None:
+def test_none_with_two_eyes_or_a_headset(selector: Path) -> None:
     args = [str(selector), "120", "1", "120", "4", "0", "0", "1", "flow", "0", "0", "0", "2", "0"]
-    for env, made in (({}, 2), ({"TEST_STEREO": "1"}, 0)):
+    for env, made in (({}, 2), ({"TEST_STEREO": "1"}, 0), ({"TEST_VR": "1"}, 0)):
         out = subprocess.run(args, capture_output=True, text=True, check=True, env={**os.environ, **env})
         assert int(out.stdout.split()[0]) == made
 

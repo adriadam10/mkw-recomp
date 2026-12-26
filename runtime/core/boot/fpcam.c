@@ -19,8 +19,10 @@
 
 #include "cfg.h"
 #include "fpcam.h"
+#include "gfx/nvn/host/gfx.h"
 #include "host.h"
 #include "version.h"
+#include "vr/vr.h"
 
 #define FPCAM_HOST 0xcf0         // patch page offset of host_fpcam_view (set fpcam)
 #define FPCAM_SHAKE_HOST 0xce0   // patch page offset of host_fpcam_shake (set fpcam)
@@ -74,6 +76,19 @@ static uint64_t owner_of(Cpu *c, uint32_t player) {
     return player < PLAYERS ? __atomic_load_n(&owners[player], __ATOMIC_RELAXED) : 0;
 }
 
+// The VR headset's immersive view (MKW_VR, runtime/vr): the head turns the view of the only player, from the chase camera's
+// eye or the seat's. In split screen the game stays on the headset's screen.
+static void vr_view(uint32_t player, uint64_t pk) {
+    static uint64_t split_ns;
+    if (!vr_immersive()) return;
+    uint64_t now = kern_now_ns();
+    if (player) split_ns = now;
+    if (player || (split_ns && now - split_ns < 1000000000ull) || !mem_guest_readable(pk, 36)) return;
+    float p[9];
+    memcpy(p, (const void *)(uintptr_t)pk, sizeof p);
+    if (vr_head_view(gfx_frame_next(), p)) memcpy((void *)(uintptr_t)pk, p, sizeof p);
+}
+
 static void host_fpcam_view(Cpu *c) {
     const RtVersion *ver = rt_version();
     uint64_t pk = c->x[3], owner = owner_of(c, (uint32_t)c->x[1]), kart = 0;
@@ -102,6 +117,7 @@ static void host_fpcam_view(Cpu *c) {
                    p[3], p[4], p[5]);
         memcpy((void *)(uintptr_t)pk, p, sizeof p);
     }
+    vr_view((uint32_t)c->x[1], pk);
     rt_call(c, rt_main_addr(ver->fpcam_set_view), 4, c->x[0], c->x[1], c->x[2], pk);
 }
 
@@ -109,7 +125,7 @@ static void host_fpcam_view(Cpu *c) {
 // in first person they are cleared, as the game does in its own states without them, unless MKW_FPCAM_SHAKE is on
 static void host_fpcam_shake(Cpu *c) {
     const RtVersion *ver = rt_version();
-    int clear = fpcam_on() && !cfg_int("MKW_FPCAM_SHAKE");
+    int clear = (fpcam_on() || vr_immersive()) && !cfg_int("MKW_FPCAM_SHAKE");
     rt_call(c, rt_main_addr(clear ? ver->fpcam_shake_clear : ver->fpcam_shake_fn), 2, c->x[0], c->x[1]);
 }
 
