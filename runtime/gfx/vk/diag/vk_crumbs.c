@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "cfg.h"
 #include "host.h"
 #include "nvn_api.h"
 #include "vk.h"
@@ -45,11 +46,25 @@ static Mark ring[RING];
 static uint32_t seq;   // marks made; several replay threads (MKW_REPLAY_PAR) take ids at once
 static int mode;       // rt_knob: 1 on, 2 "ab" (on in the B blocks, for its A/B)
 static int draws;      // MKW_GPU_CRUMBS_DRAW
+static int listing;    // MKW_GPU_CRUMBS_DRAW=list: every mark also goes to the log as it is recorded (crumb_list)
+
+static void describe(uint32_t id, char *o, size_t size);
+
+// MKW_GPU_CRUMBS_DRAW=list: the order the marks were recorded in, with their programs, from a replay without a hang. Why:
+// a player's report names only the last finished mark; which work follows it on that GPU is read here on another.
+static void crumb_list(int kind, uint32_t id) {
+    if (!listing || !id || kind == VK_CRUMB_UPLOAD) return;
+    char a[256];
+    describe(id, a, sizeof a);
+    rt_log("vk: crumb %s", a);
+}
 
 void vk_crumbs_init(void) {
     VkCtx *c = vk_ctx();
     mode = rt_knob("GPU_CRUMBS", "1");
     draws = rt_knob("GPU_CRUMBS_DRAW", "0");
+    const char *list = cfg_get("MKW_GPU_CRUMBS_DRAW");
+    listing = list && !strcmp(list, "list");
     if (!c || !mode) return;
     if (c->has_nv_checkpoints) {
         set_checkpoint = (PFN_vkCmdSetCheckpointNV)vkGetDeviceProcAddr(c->device, "vkCmdSetCheckpointNV");
@@ -129,6 +144,8 @@ void vk_crumb_draw_ind(uint64_t ind, uint64_t count, uint32_t max) {
     if (m->id == prev) m->ind = ind, m->ind_count = count, m->h = max;
 }
 
+int vk_crumb_draws(void) { return draws; }
+
 void vk_crumb_draw(VkCommandBuffer cb, const uint8_t *vs, const uint8_t *fs, uint32_t count) {
     static _Thread_local VkCommandBuffer prev_cb;
     if (!draws) return;
@@ -140,6 +157,7 @@ void vk_crumb_draw(VkCommandBuffer cb, const uint8_t *vs, const uint8_t *fs, uin
         if ((m->has_fs = fs != NULL)) memcpy(m->key[1], fs, 32);
         m->w = count;   // vertices; 0x7fffffff: indirect
     }
+    crumb_list(VK_CRUMB_DRAW, id);
     prev = id, prev_cb = cb;
 }
 
@@ -150,6 +168,7 @@ void vk_crumb_cs(uint32_t id, const uint8_t *cs) {
 
 void vk_crumb_end(VkCommandBuffer cb, int kind, uint32_t id) {
     if (!active || !cb || !id) return;
+    if (kind != VK_CRUMB_DRAW) crumb_list(kind, id);   // at its end: a dispatch's program is known by then
     if (ring[id % RING].id == id) ring[id % RING].past = __atomic_load_n(&seq, __ATOMIC_RELAXED);
     mark(cb, kind == VK_CRUMB_UPLOAD ? 1 : 3, id);
 }

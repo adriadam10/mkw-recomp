@@ -464,6 +464,19 @@ static int bind_handles(uint64_t *dst, int cap, const p_bind_handles *b) {
 #define MESH_CS_PER_TASK 32
 #define MESH_CS_TASK_REC 1025   // words a task record: the payload, then its mesh count (head.py TASK_REC)
 
+// One of those dispatches: args NULL for x workgroups, else indirect from args + off; cs NULL is the compaction. With
+// MKW_GPU_CRUMBS_DRAW it has its own breadcrumbs; without, only the draw's (op_draw_mesh_cs): each one marked took a
+// race frame from 400 marks to 691.
+static void mesh_dispatch(VkExec *ex, const GfxShader *cs, uint32_t x, VkBuffer args, VkDeviceSize off) {
+    uint32_t crumb = !vk_crumb_draws() ? 0
+                     : cs ? vk_crumb_begin(ex->cb, VK_CRUMB_DISPATCH, x, args ? 0 : 1, args ? 0 : 1, 0, NULL, 0)
+                          : vk_crumb_op(ex->cb, "mesh compaction dispatch", x, 0);
+    if (crumb && cs) vk_crumb_cs(crumb, gfx_shader_key(cs));
+    if (args) vkCmdDispatchIndirect(ex->cb, args, off);
+    else vkCmdDispatch(ex->cb, x, 1, 1);
+    vk_crumb_end(ex->cb, cs ? VK_CRUMB_DISPATCH : VK_CRUMB_OP, crumb);
+}
+
 static void op_draw_mesh_cs(VkExec *ex, const p_draw_mesh *d) {
     if (d->count <= 0) return;
     int present;
@@ -501,25 +514,30 @@ static void op_draw_mesh_cs(VkExec *ex, const p_draw_mesh *d) {
     cb_res(ex);
     dummies_init();
     dispatch_barrier(ex);   // ends the pass; earlier writes are visible to the passes
+    // The draw's compute passes under one mark, named by the mesh program. Why: six Gen9 reports (#1278 #1193 #1002
+    // #635, two in #1254) ended in a run of passes whose draws are these, and with no mark on the dispatches between
+    // the passes none could say whether one of them hung.
+    uint32_t crumb = vk_crumb_begin(ex->cb, VK_CRUMB_DISPATCH, (uint32_t)d->count, 1, 1, 0, NULL, 0);
+    vk_crumb_cs(crumb, gfx_shader_key(mcs));
     if (task) {
         bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, tp);
         bind_resources(ex, ti);
         vkCmdPushConstants(ex->cb, ti->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, &pc);
-        vkCmdDispatch(ex->cb, (uint32_t)d->count, 1, 1);
+        mesh_dispatch(ex, tcs, (uint32_t)d->count, VK_NULL_HANDLE, 0);
         ex->recorded += 2;
         vk_exec_barrier(ex);
         struct { VkDeviceAddress trec, map, args; uint32_t tasks, prims; } cpc = {pc.trec, pc.map, aa, (uint32_t)d->count, out.primitives};
         bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, cp);
         vkCmdPushConstants(ex->cb, cl, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof cpc, &cpc);
-        vkCmdDispatch(ex->cb, 1, 1, 1);
+        mesh_dispatch(ex, NULL, 1, VK_NULL_HANDLE, 0);
         ex->recorded += 2;
         vk_exec_barrier(ex);   // the map and the indirect arguments
     }
     bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, mp);
     bind_resources(ex, mi);
     vkCmdPushConstants(ex->cb, mi->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, &pc);
-    if (task) vkCmdDispatchIndirect(ex->cb, ab, ao);
-    else vkCmdDispatch(ex->cb, groups, 1, 1);
+    mesh_dispatch(ex, mcs, task ? 0 : groups, ab, ao);
+    vk_crumb_end(ex->cb, VK_CRUMB_DISPATCH, crumb);
     ex->recorded += 2;
     ex->last_dispatch = ex->recorded;
     vk_exec_barrier(ex);   // the vertices and triangles are read as vertex and index buffers

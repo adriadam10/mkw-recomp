@@ -93,7 +93,7 @@ int vk_exec_seg_mode(void) {
         const char *e = cfg_get("MKW_SEG"), *cr = cfg_get("MKW_GPU_CRUMBS_DRAW");
         int m = e && !strcmp(e, "check") ? 2 : e && atoi(e) > 0;
         if (m && !vk_bindless_on()) rt_log("vk: MKW_SEG needs MKW_BINDLESS=1: off"), m = 0;
-        if (m && cr && atoi(cr)) rt_log("vk: MKW_SEG is off with MKW_GPU_CRUMBS_DRAW (marks per draw)"), m = 0;
+        if (m && cr && *cr && strcmp(cr, "0")) rt_log("vk: MKW_SEG is off with MKW_GPU_CRUMBS_DRAW (marks per draw)"), m = 0;
         if (m) rt_log("vk: MKW_SEG: chunk draws in reusable segments of %d%s", SEG_DRAWS, m == 2 ? ", each hit checked" : "");
         __atomic_store_n(&seg_mode, m, __ATOMIC_RELEASE);
     }

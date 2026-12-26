@@ -675,8 +675,9 @@ void vk_crumb_end(VkCommandBuffer cb, int kind, uint32_t id);
 // static string, and its w x h. End it with vk_crumb_end(cb, VK_CRUMB_OP, id).
 uint32_t vk_crumb_op(VkCommandBuffer cb, const char *what, uint32_t w, uint32_t h);
 // MKW_GPU_CRUMBS_DRAW=1 (off by default: two marks per draw): each draw marked with its program keys (fs NULL for
-// none), so a loss names the program, not only the pass.
+// none), so a loss names the program, not only the pass. =list also logs every mark as it is recorded.
 void vk_crumb_draw(VkCommandBuffer cb, const uint8_t *vs, const uint8_t *fs, uint32_t count);
+int vk_crumb_draws(void);   // that setting is on
 void vk_crumb_draw_ind(uint64_t ind, uint64_t count, uint32_t max);   // that draw was indirect: its arguments' guest addresses
 void vk_crumb_cs(uint32_t id, const uint8_t *cs);   // a dispatch mark's compute program key
 void vk_crumbs_report(void);     // at a device loss (vk_exec_recent_log), once
