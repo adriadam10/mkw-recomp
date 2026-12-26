@@ -134,19 +134,22 @@ static void placed_release(VkCtx *c, PoolRec *r) {
 }
 
 static int import_host(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size);
+static int import_needs_write(void);
 
 // MKW_IMPORT_FAIL=N (a test): every Nth host memory import is refused as if the driver had, to check the shadow
 // fallback below on pools the driver would take (with MKW_SHADOW=0, the import mode Windows runs in).
-static int import_refused(void) {
-    static int every = -1;
-    static int32_t n;
-    if (every < 0) {
-        const char *e = cfg_get("MKW_IMPORT_FAIL");
-        every = e && *e ? atoi(e) : 0;
-        if (every > 0) rt_log("vk: every %d host memory imports refused (MKW_IMPORT_FAIL, a test)", every);
+// MKW_SHADOW_FAIL=N (a test): every Nth shadow copy is refused as if it were over the memory cap.
+typedef struct { const char *name; int32_t every, n, read; } Refusal;
+static int refused(Refusal *t) {
+    if (!__atomic_load_n(&t->read, __ATOMIC_ACQUIRE)) {
+        const char *e = cfg_get(t->name);
+        t->every = e && *e ? atoi(e) : 0;
+        if (t->every > 0) rt_log("vk: 1 of every %d refused (%s, a test)", t->every, t->name);
+        __atomic_store_n(&t->read, 1, __ATOMIC_RELEASE);
     }
-    return every > 0 && plat_inc32(&n) % every == 0;
+    return t->every > 0 && plat_inc32(&t->n) % t->every == 0;
 }
+static Refusal import_fail = {.name = "MKW_IMPORT_FAIL"}, shadow_fail = {.name = "MKW_SHADOW_FAIL"};
 
 // CPU-visible storage: the guest pages themselves become the buffer's memory (VK_EXT_external_memory_host), or a
 // shadow copy of them (vk_mem_shadow.c).
@@ -157,7 +160,8 @@ int import_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     // is imported instead: the other paths check each pool's smap, so imported and shadowed pools mix.
     // (Importing every CPU_NO_ACCESS pool too was tried, run82-run86: the pinned pages count in the process's memory
     // and it died sooner, frame 97-103 against 130.)
-    if (shadow_on && shadow_pool(c, r, addr, size)) return 1;
+    if (shadow_on && !refused(&shadow_fail) && shadow_pool(c, r, addr, size)) return 1;
+    if (shadow_on && import_needs_write() && shadow_pool_past_cap(c, r, addr, size)) return 1;
     if (import_host(c, r, addr, size)) return 1;
     // In import mode (Windows), a pool the driver refuses to import gets a shadow copy instead, and the shadow syncs and
     // write-backs start running for it (shadow_live). Without it the pool had no GPU storage: its addresses resolved as
@@ -247,7 +251,7 @@ static int import_host(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
                                .memoryTypeIndex = (uint32_t)type};
     if (import_needs_write()) mem_freeze_hold(r->import_lo, n, 1), r->no_freeze = 1;   // before the driver takes them
     uint64_t *had = mem_marks_pin(r->import_lo, n);
-    res = import_refused() ? VK_ERROR_INVALID_EXTERNAL_HANDLE : vkAllocateMemory(c->device, &ai, NULL, &r->mem);
+    res = refused(&import_fail) ? VK_ERROR_INVALID_EXTERNAL_HANDLE : vkAllocateMemory(c->device, &ai, NULL, &r->mem);
     if (res == VK_SUCCESS) res = vkBindBufferMemory(c->device, r->buf, r->mem, 0);
     mem_marks_pinned(had, r->import_lo, n);
     if (res != VK_SUCCESS) {
@@ -447,6 +451,7 @@ void destroy_rec(VkCtx *c, PoolRec *r) {
     if (r->buf) vkDestroyBuffer(c->device, r->buf, NULL);
     if (r->zc) zc_release(r);
     if (r->mem) vkFreeMemory(c->device, r->mem, NULL);
+    if (r->smem) shadow_past_release(c, r);
     if (r->no_freeze) mem_freeze_hold(r->import_lo, r->import_hi - r->import_lo, 0);
     for (uint32_t i = 0; i < r->nchunks; i++) {
         if (r->chunks[i].buf) vkDestroyBuffer(c->device, r->chunks[i].buf, NULL);

@@ -60,6 +60,7 @@ typedef struct PoolRec {
     int mm_idx;                        // its place in the merge sets' arrays (-1: copied whole)
     // Shadow storage (POOL_IMPORT in shadow mode, "shadow storage" below): buf is a host-visible copy of the guest pages.
     VmaAllocation salloc;
+    VkDeviceMemory smem;               // instead of salloc: its own allocation, past the cap (vk_mem_shadow_past.c)
     uint8_t *smap;                     // its mapping; offsets as in buf (from import_lo)
     uint8_t snc;                       // salloc is not coherent (or MKW_SHADOW_CACHED=1): shadow_flush, shadow_inval
     uint32_t sgen;                     // gen_lock: every page write stamped up to this generation is in the shadow
@@ -149,6 +150,10 @@ extern int shadow_on, read_traps, wb_defer;
 extern int shadow_live;   // the shadow machinery runs: shadow_on, or a pool that took a shadow when its import failed
 extern int64_t s_live_n, s_live_bytes;
 int shadow_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size);
+void shadow_fill(PoolRec *r);
+// vk_mem_shadow_past.c: a shadow over the memory cap, where importing the pool can lose the GPU
+int shadow_pool_past_cap(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size);
+void shadow_past_release(VkCtx *c, PoolRec *r);
 void shadow_touch(PoolRec *r);
 void shadow_forget(PoolRec *r);
 // vk_mem_shadow_nc.c: shadow storage on cached memory that may not be coherent (#283)

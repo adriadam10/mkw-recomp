@@ -103,7 +103,12 @@ int main(int argc, char **argv) {
 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cuts = {"shadow_pool.inc": srccut.function(SOURCE, "int shadow_pool(")}
+    fill = "void shadow_fill(PoolRec *r);\n"
+    cuts = {
+        "shadow_pool.inc": fill
+        + srccut.function(SOURCE, "int shadow_pool(")
+        + srccut.function(SOURCE, "void shadow_fill(")
+    }
     return srccut.build(tmp_path_factory.mktemp("shadow"), HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
 
 

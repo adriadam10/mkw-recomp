@@ -83,6 +83,13 @@ int shadow_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     }
     r->smap = info.pMappedData;
     shadow_alloc_note(c, r);
+    shadow_fill(r);
+    return 1;
+}
+
+// A shadow just allocated (r->buf, r->smap) takes the pool's bytes and counts as live.
+void shadow_fill(PoolRec *r) {
+    uint64_t n = r->import_hi - r->import_lo;
     gen_lock_x();
     r->sgen = gen_now;   // the copy below holds every write stamped so far; later stamps are copied again
     plat_mutex_unlock(&gen_lock);
@@ -93,7 +100,6 @@ int shadow_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     s_live_n++, s_live_bytes += (int64_t)n;
     plat_mutex_unlock(&shadow_lock);
     plat_inc32(&n_imports);
-    return 1;
 }
 
 // A pool already synced for the submission being recorded is not synced again at its later parts: the CPU writes the
