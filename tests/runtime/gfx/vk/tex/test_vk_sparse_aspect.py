@@ -16,7 +16,11 @@ SOURCE = Path(__file__).resolve().parents[5] / "runtime/gfx/vk/tex/vk_sparse.c"
 
 HARNESS = r"""
 #include <stdio.h>
-#include <vulkan/vulkan_core.h>
+// vulkan_core.h's values: the CI's machines have no Vulkan headers
+typedef unsigned VkImageAspectFlags;
+typedef enum { VK_FORMAT_D16_UNORM = 124, VK_FORMAT_X8_D24_UNORM_PACK32 = 125, VK_FORMAT_D32_SFLOAT = 126,
+               VK_FORMAT_D24_UNORM_S8_UINT = 129, VK_FORMAT_BC7_UNORM_BLOCK = 145 } VkFormat;
+enum { VK_IMAGE_ASPECT_COLOR_BIT = 1, VK_IMAGE_ASPECT_DEPTH_BIT = 2, VK_IMAGE_ASPECT_STENCIL_BIT = 4 };
 #include "aspect.inc"
 int main(void) {
     printf("%u %u %u %u %u\n", sparse_aspect(VK_FORMAT_D16_UNORM, VK_IMAGE_ASPECT_COLOR_BIT),
