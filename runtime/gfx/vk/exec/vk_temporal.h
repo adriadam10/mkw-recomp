@@ -1,5 +1,5 @@
-// Temporal upscaling (vk_temporal.c): NVIDIA DLSS Super Resolution, AMD FSR 3.1 and AMD FSR 4 in the place of MKW's own
-// upscale pass, with jitter, camera motion vectors and the game's depth. MKW_TEMPORAL=off|dlss|fsr3|fsr4 (live),
+// Temporal upscaling (vk_temporal.c): NVIDIA DLSS Super Resolution, AMD FSR 3.1, AMD FSR 4 and Intel XeSS in the place of
+// MKW's own upscale pass, with jitter, camera motion vectors and the game's depth. MKW_TEMPORAL=off|dlss|fsr3|fsr4|xess (live),
 // MKW_TEMPORAL_QUALITY=native|quality|balanced|performance|ultra (the 3D resolution: applies at the next start).
 #pragma once
 #include <stddef.h>
@@ -9,7 +9,7 @@
 #include "vk.h"
 #include "vk_exec.h"
 
-enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3, VK_TMP_FSR4 };   // FSR4 appended: the others keep their numbers
+enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3, VK_TMP_FSR4, VK_TMP_XESS };   // appended: the others keep their numbers
 
 int vk_tmp_engine(void);   // the engine the setting asks for now (VK_TMP_*)
 // The share of the screen's lines the 3D scene renders at for MKW_TEMPORAL_QUALITY, in thousandths; 1000 for native,
@@ -118,5 +118,20 @@ int vk_tmp_fsr4_upscale(VkCommandBuffer cb, const VkTmpRes *color, const VkTmpRe
                         float fov_y, int hdr, float sharpness);
 void vk_tmp_ffx_shutdown(void);
 void vk_tmp_ffx_one_eye(void);   // the right eye's contexts go
+
+// Intel XeSS (vk_tmp_xess.c), Windows. vk_tmp_xess_library: libxess.dll loads (no device needed). The three device ones
+// add what it asks for to vk_device.c's lists when MKW_TEMPORAL=xess at the start (chain: the device's features, tail:
+// its end); vk_tmp_xess_load: it can run here (*why, may be NULL: "next start" when only the start is missing).
+// vk_tmp_xess_upscale: depth and mv at the colour's size, every picture in GENERAL with its view; 0 when it did not run.
+int vk_tmp_xess_library(void);
+void vk_tmp_xess_instance_exts(const char **ext, uint32_t *n, uint32_t max);
+void vk_tmp_xess_device_exts(VkInstance inst, VkPhysicalDevice phys, const char **ext, uint32_t *n, uint32_t max);
+void vk_tmp_xess_features(VkInstance inst, VkPhysicalDevice phys, void *chain, void ***tail);
+int vk_tmp_xess_load(const char **why);
+int vk_tmp_xess_upscale(VkCommandBuffer cb, const VkTmpPic *color, const VkTmpPic *depth, const VkTmpPic *mv,
+                        const VkTmpPic *out, float jx, float jy, int reset, int hdr, int right_eye);
+void vk_tmp_xess_one_eye(void);   // the right eye's contexts go
+void vk_tmp_xess_off(void);       // another engine or none: every context goes
+void vk_tmp_xess_shutdown(void);
 // fn(arg) once the GPU is done with the submission being recorded (at once outside a recording)
 void vk_tmp_defer(void (*fn)(void *), void *arg);

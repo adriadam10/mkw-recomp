@@ -27,7 +27,7 @@ STUBS = r"""
 #include <stdlib.h>
 #include <string.h>
 #define VK_FG_MAX 4
-enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3, VK_TMP_FSR4 };
+enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR3, VK_TMP_FSR4, VK_TMP_XESS };
 static const char *setting;
 static const char *engine;
 static int temporal, ffx_available, ngx_generated;

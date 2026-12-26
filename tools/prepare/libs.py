@@ -1,11 +1,11 @@
-"""Optional third-party libraries (DLSS, FSR 3.1, RenHDrum) fetched from their official sources when the player turns
-their option on, each checked against the size and sha256 pinned in libs.tsv and put beside the program; and the
+"""Optional third-party libraries (DLSS, FSR 3.1, XeSS, RenHDrum) fetched from their official sources when the player
+turns their option on, each checked against the size and sha256 pinned in libs.tsv and put beside the program; and the
 community's gamepad mappings (SDL_GameControllerDB, zlib), which prepare.py fetches at every setup (refresh).
 
 Why: players had to find these files and copy them by hand, and kept asking how (Discord, #788, #803). None of them is
 in our package: NVIDIA's DLSS licence forbids distributing its files on their own, so each player's launcher downloads
-them from NVIDIA's, AMD's or RenHDrum's own release. A file already there is kept, whatever its version: a player may
-have put a newer DLSS there on purpose. The gamepad mappings are ours to update: refresh fetches them again when the
+them from NVIDIA's, AMD's, Intel's or RenHDrum's own release. A file already there is kept, whatever its version: a
+player may have put a newer DLSS there on purpose. The gamepad mappings are ours to update: refresh fetches them again when the
 pin changes. SDL knows no mapping for many controllers that arrive as plain joysticks (an 8BitDo Ultimate 2dc8:3012
 and a Legion Go S in RecompLauncher's reviews, a GameSir in #1187), and the community's file has most of them.
 
@@ -17,7 +17,7 @@ Exit codes: 0 done, 1 failed.
 
 Usage: python -I libs.py missing --features dlss,fsr3 --dir DIR [--os linux|windows]
        python -I libs.py fetch --features dlss,fsr3 --dir DIR [--os linux|windows]
-Features: dlss, dlssg, fsr3, fsr3fg, renhdrum, gamepads (the rows of libs.tsv for that system; none is not an error).
+Features: dlss, dlssg, fsr3, fsr3fg, xess, renhdrum, gamepads (the rows of libs.tsv for that system; none is no error).
 """
 
 import argparse

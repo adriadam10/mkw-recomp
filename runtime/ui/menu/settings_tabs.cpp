@@ -421,6 +421,7 @@ static void libs_wanted(char *want, size_t cap, bool nv, const char *t, bool fg,
     if (fg && nv && !strcmp(e, "dlss")) add("dlssg");
     if (!windows) return;
     if (!strcmp(t, "fsr3") || !strcmp(t, "fsr4")) add("fsr3");
+    if (!strcmp(t, "xess")) add("xess");
     if (fg && !strcmp(e, "fsr3")) add("fsr3,fsr3fg");
     if (renhdrum) add("renhdrum");
 }
@@ -465,16 +466,17 @@ static void libs_note(const char *feature, const char *name, int state) {
 // The note under the upscaler row for the engine t picked: its library's download, or what vk_tmp_menu_state says
 // (state, engine_note). FSR 4 on Windows shows the download of FSR 3.1's files under its own name. no_library: Linux's
 // FSR 4 without its library, which AMD does not publish: where one goes, read at the next start.
-static void temporal_note(const char *t, const char *const names[4], int state, bool no_library) {
-    bool fsr4 = !strcmp(t, "fsr4"), dlss = !strcmp(t, "dlss");
+static void temporal_note(const char *t, const char *const names[5], int state, bool no_library) {
+    bool fsr4 = !strcmp(t, "fsr4"), dlss = !strcmp(t, "dlss"), xess = !strcmp(t, "xess");
     if (fsr4 && no_library) {
         opt_text(UI_MENU_FSR4_LINUX_LIBRARY, true);
         return;
     }
-    libs_note(dlss ? "dlss" : "fsr3", names[dlss ? 1 : fsr4 ? 3 : 2], state);
+    libs_note(dlss ? "dlss" : xess ? "xess" : "fsr3", names[dlss ? 1 : fsr4 ? 3 : xess ? 4 : 2], state);
 }
 
-// DLSS, FSR 3.1 or FSR 4 in the place of the game's upscale (gfx/vk/exec/vk_temporal.c), live
+// DLSS, FSR 3.1, FSR 4 or XeSS in the place of the game's upscale (gfx/vk/exec/vk_temporal.c), live. XeSS only on
+// Windows: Intel publishes no other library.
 #ifndef _WIN32
 // Whether fsr4's library is nowhere it is looked for (Linux), looked up again only when a setting changes: the row
 // asked on every frame of the open menu, one or two access() calls each (review of #1173). Picking fsr4 or setting
@@ -493,9 +495,14 @@ static bool fsr4_library_missing(void) {
 #endif
 
 static void row_temporal(void) {
-    static const char *const vals[] = {"off", "dlss", "fsr3", "fsr4"};
-    const char *names[4] = {menu_text(UI_MENU_PERF_OFF), "NVIDIA DLSS", "AMD FSR 3.1", "AMD FSR 4"};
-    opt_choice_list("MKW_TEMPORAL", UI_MENU_TEMPORAL, vals, names, 4, UI_MENU_TEMPORAL_DESC);
+    static const char *const vals[] = {"off", "dlss", "fsr3", "fsr4", "xess"};
+    const char *names[5] = {menu_text(UI_MENU_PERF_OFF), "NVIDIA DLSS", "AMD FSR 3.1", "AMD FSR 4", "Intel XeSS"};
+#ifdef _WIN32
+    const int shown = 5;
+#else
+    const int shown = 4;
+#endif
+    opt_choice_list("MKW_TEMPORAL", UI_MENU_TEMPORAL, vals, names, shown, UI_MENU_TEMPORAL_DESC);
     libs_sync();
     const char *t = cfg_value("MKW_TEMPORAL");
     bool no_library = false;   // Windows: FSR 4 is in AMD's own library, fetched with FSR 3.1's files
@@ -506,9 +513,10 @@ static void row_temporal(void) {
 }
 
 // The quality row's 100 % entry for the upscaler t picked, by the name its maker gives the mode: NVIDIA's DLAA; AMD's
-// "Native AA" for FSR 3.1 and FSR 4 (FSR's quality modes, AMD's documentation). No engine picked: the text it had.
+// "Native AA" for FSR 3.1 and FSR 4 (FSR's quality modes, AMD's documentation), which says what XeSS's "AA" is too. No
+// engine picked: the text it had.
 static UiTextId native_quality_label(const char *t) {
-    return !strcmp(t, "fsr3") || !strcmp(t, "fsr4") ? UI_MENU_TQ_NATIVE_AA : UI_MENU_TQ_NATIVE;
+    return !strcmp(t, "fsr3") || !strcmp(t, "fsr4") || !strcmp(t, "xess") ? UI_MENU_TQ_NATIVE_AA : UI_MENU_TQ_NATIVE;
 }
 
 static void tab_graphics(float scale) {

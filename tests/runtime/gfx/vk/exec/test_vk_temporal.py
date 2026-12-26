@@ -64,7 +64,7 @@ MACHINE = r"""
 #include <stdlib.h>
 #include <string.h>
 static struct {
-    int engine, asked, fsr4_failed, warned_scene, kart, no_mip, debug, preset;
+    int engine, asked, fsr4_failed, xess_failed, warned_scene, kart, no_mip, debug, preset;
     unsigned cfg_seen;
     float jsign[2], sharp, cas;
 } T = {.cfg_seen = ~0u};
@@ -73,8 +73,11 @@ static int version, ffx_ok = 1, fsr4_ok = 1, fsr4_loads, vk_usnap_host_wanted;
 static const char *temporal = "off";
 static unsigned cfg_version(void) { return (unsigned)version; }
 static int vk_tmp_engine(void) {
-    return !strcmp(temporal, "dlss") ? 1 : !strcmp(temporal, "fsr3") ? 2 : !strcmp(temporal, "fsr4") ? 3 : 0;
+    return !strcmp(temporal, "dlss") ? 1 : !strcmp(temporal, "fsr3") ? 2 : !strcmp(temporal, "fsr4") ? 3
+           : !strcmp(temporal, "xess") ? 4 : 0;
 }
+static int vk_tmp_xess_load(const char **why) { (void)why; return 1; }
+static void vk_tmp_xess_off(void) { printf("xess contexts gone\n"); }
 static int vk_tmp_ffx_load(void) { return ffx_ok; }
 static int vk_tmp_fsr4_load(const char **why) { (void)why; fsr4_loads++; return fsr4_ok; }
 static int romfs_resolution_scene_permille(void) { return 667; }
@@ -94,8 +97,8 @@ static void rt_log(const char *fmt, ...) {
 #include "machine.inc"
 int main(int argc, char **argv) {
     (void)vk_usnap_host_wanted;   // read_cfg sets it; read here so clang's -Wunused-but-set-global passes
-    if (argc == 6 && !strcmp(argv[1], "engine")) {
-        printf("%d\n", engine_in_use(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), atoi(argv[5])));
+    if (argc >= 6 && !strcmp(argv[1], "engine")) {
+        printf("%d\n", engine_in_use(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), argc > 6 && atoi(argv[6])));
         return 0;
     }
     for (int i = 1; i < argc; i++) {
@@ -105,6 +108,8 @@ int main(int argc, char **argv) {
             printf("engine %d\n", T.engine);
         } else if (!strcmp(s, "fail")) {
             fsr4_failed();
+        } else if (!strcmp(s, "xessfail")) {
+            xess_failed();
         } else if (!strcmp(s, "other")) {
             version++;
         } else if (!strcmp(s, "noffx")) {
@@ -125,7 +130,7 @@ HARNESS = r"""
 #include <string.h>
 
 typedef struct { uint32_t w, h; } Img;
-enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR };
+enum { VK_TMP_OFF, VK_TMP_DLSS, VK_TMP_FSR, VK_TMP_XESS };
 static struct { int engine; } T;
 static int permille;
 static int romfs_resolution_scene_permille(void) { return permille; }
@@ -237,6 +242,7 @@ def engine(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("dlss", 1),
         ("fsr3", 2),
         ("fsr4", 3),  # appended: the others keep their numbers
+        ("xess", 4),
         ("fsr5", 0),  # a text the setting does not list: off, as cfg_value hands it over unchecked
     ],
 )
@@ -244,22 +250,23 @@ def test_the_settings_text_to_the_engine(engine: Path, value: str, number: int) 
     assert out(engine, value) == str(number)
 
 
-def test_the_setting_lists_fsr4() -> None:
+def test_the_setting_lists_every_engine() -> None:
     # the row of runtime/core/base/cfg.c: the console's default (off), live like the other engines
     row = re.search(r'S\("TEMPORAL", "display", "([^"]*)", "([^"]*)", (\w+)\)', CFG.read_text(encoding="utf-8"))
-    assert row and row.groups() == ("off", "off|dlss|fsr3|fsr4", "LIVE")
+    assert row and row.groups() == ("off", "off|dlss|fsr3|fsr4|xess", "LIVE")
 
 
 @pytest.fixture(scope="module")
 def machine(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cut = srccut.between(HEADER, "enum { VK_TMP_OFF", "\n") + "\n"
-    for head in ("static int engine_in_use(", "static void fsr4_failed(void) {", "static void read_cfg(void) {"):
+    heads = ("static int engine_in_use(", "static void fsr4_failed(void) {", "static void xess_failed(void) {")
+    for head in (*heads, "static void read_cfg(void) {"):
         cut += srccut.function(SOURCE, head)
     flags = ("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function")
     return srccut.build(tmp_path_factory.mktemp("vk_tmp_machine"), MACHINE, {"machine.inc": cut}, flags=flags)
 
 
-# engine_in_use(asked, dlss_ok, fsr3_ok, fsr4_ok), one row each: 0 off, 1 DLSS, 2 FSR 3.1, 3 FSR 4
+# engine_in_use(asked, dlss_ok, fsr3_ok, fsr4_ok, xess_ok), one row each: 0 off, 1 DLSS, 2 FSR 3.1, 3 FSR 4, 4 XeSS
 @pytest.mark.parametrize(
     ("args", "engine"),
     [
@@ -273,6 +280,8 @@ def machine(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ((1, 1, 1, 1), 1),  # DLSS as before
         ((1, 0, 1, 1), 0),
         ((0, 1, 1, 1), 0),
+        ((4, 0, 0, 0, 1), 4),
+        ((4, 1, 1, 1, 0), 0),  # XeSS that cannot run: off, no other engine's library was asked for
     ],
 )
 def test_the_engine_in_use(machine: Path, args: tuple[int, ...], engine: int) -> None:
@@ -300,6 +309,25 @@ def test_fsr4_failing_at_run_time_falls_back_until_the_setting_changes(machine: 
         line("FSR 4", "fsr4"),
         "engine 3",
         "fsr4 asked 2 times",
+    ]
+
+
+def test_xess_failing_at_run_time_leaves_the_games_upscale_until_the_setting_changes(machine: Path) -> None:
+    steps = ("xess", "frame", "xessfail", "frame", "xessfail", "other", "frame", "fsr3", "frame", "xess", "frame")
+    assert out(machine, *steps).splitlines()[:-1] == [
+        line("XeSS", "xess"),
+        "engine 4",
+        "log xess: XeSS did not run: the game's own upscale until MKW_TEMPORAL changes",
+        "engine 0",
+        "log temporal: WARNING: the 3D scene renders at 667/1000 of the screen's lines for an upscaler that is not "
+        "available; the game's own upscale stretches it (set MKW_TEMPORAL=off and restart)",
+        line("off", "xess"),
+        "engine 0",
+        "xess contexts gone",
+        line("FSR 3.1", "fsr3"),
+        "engine 2",
+        line("XeSS", "xess"),
+        "engine 4",
     ]
 
 
@@ -333,6 +361,8 @@ static const char *cfg_value(const char *key) {
 static int vk_tmp_ffx_load(void) { return ffx_ok; }
 static int vk_tmp_fsr4_load(const char **why) { if (why) *why = fsr4_why; return fsr4_ok; }
 static int vk_tmp_fsr4_library_path(char *out, size_t cap) { if (cap) *out = 0; return lib_found; }
+static int vk_tmp_xess_load(const char **why) { if (why) *why = fsr4_why; return fsr4_ok; }
+static int vk_tmp_xess_library(void) { return lib_found; }
 typedef struct { struct { uint32_t vendorID; } props; } VkCtx;
 static const VkCtx amd = {{0x1002}};
 static const VkCtx *vk_ctx(void) { return has_device ? &amd : NULL; }
@@ -401,6 +431,21 @@ def test_the_menus_note_for_fsr4(
     assert out(state, "menu", "fsr4", ffx, fsr4, why, device, library) == str(note)
 
 
+# the same machine for xess: FSR4 is whether XeSS can run, LIBRARY whether libxess.dll loads
+@pytest.mark.parametrize(
+    ("xess", "why", "device", "library", "note"),
+    [
+        (1, "-", 1, 1, 0),
+        (0, "next start", 1, 1, 1),  # picked after the start, as DLSS
+        (0, "unavailable", 1, 1, 2),
+        (0, "no device yet", 0, 1, 0),  # the start screen
+        (0, "no device yet", 0, 0, 2),
+    ],
+)
+def test_the_menus_note_for_xess(state: Path, xess: int, why: str, device: int, library: int, note: int) -> None:
+    assert out(state, "menu", "xess", 0, xess, why, device, library) == str(note)
+
+
 @pytest.mark.parametrize(("device", "note"), [(0, 0), (1, 2)])
 def test_the_menus_note_for_dlss(state: Path, device: int, note: int) -> None:
     # #1261: before the device (the start screen) NGX is never loaded, so no "after a restart" there; a device that is
@@ -408,7 +453,7 @@ def test_the_menus_note_for_dlss(state: Path, device: int, note: int) -> None:
     assert out(state, "menu", "dlss", 0, 0, "-", device, 0) == str(note)
 
 
-@pytest.mark.parametrize(("value", "note"), [("fsr4", 4), ("fsr3", 4), ("dlss", 4), ("off", 0)])
+@pytest.mark.parametrize(("value", "note"), [("fsr4", 4), ("fsr3", 4), ("xess", 4), ("dlss", 4), ("off", 0)])
 def test_the_menus_note_in_handheld_mode(state: Path, monkeypatch: pytest.MonkeyPatch, value: str, note: int) -> None:
     # #1319: the game has no upscale to replace in handheld mode, so FSR 4 on a card that runs it did nothing
     monkeypatch.setenv("TEST_MODE", "handheld")
@@ -428,6 +473,8 @@ def test_the_menus_note_in_handheld_mode(state: Path, monkeypatch: pytest.Monkey
         ("fsr3", 0, 1, 0),  # FSR 4's library is of no use to fsr3
         ("fsr3", 1, 0, 1),
         ("off", 1, 1, 0),
+        ("xess", 1, 0, 0),  # FSR 3.1 does not take its place
+        ("xess", 0, 1, 1),
     ],
 )
 def test_the_scene_is_scaled_for_fsr4_when_something_can_upscale_it(

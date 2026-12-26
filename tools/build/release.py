@@ -54,9 +54,11 @@ LICENSES = {"SDL3": "usr/local/share/doc/SDL3/LICENSE.txt", "libopus": "usr/shar
             "libvpx": "usr/share/doc/libvpx6/copyright", "zstd": "usr/local/share/doc/zstd/LICENSE"}  # fmt: skip
 GAME_MARKER = "MKW_RECOMP_" + "GENERATED_FROM_GAME_CODE"
 # The licences of code built into the runtime and of the libraries the settings download (libs.tsv), in licenses/ of
-# both packages: FidelityFX (its shader in the runtime, FSR 3.1's DLLs), RenHDrum (its C bridge, its DLL) and the
-# notice naming each downloaded library, NVIDIA DLSS's attribution included (its SDK licence, RTX supplement 7.1b).
+# both packages: FidelityFX (its shader in the runtime, FSR 3.1's DLLs), RenHDrum (its C bridge, its DLL), XeSS
+# (its headers) and the notice naming each downloaded library, NVIDIA DLSS's attribution included (its SDK licence, RTX
+# supplement 7.1b).
 THIRD_PARTY = {"FidelityFX-LICENSE.txt": "runtime/third_party/ffx_sdk/LICENSE.txt",
+               "Intel-XeSS-LICENSE.txt": "runtime/third_party/xess/LICENSE.txt",
                "RenHDrum-LICENSE-MIT": "runtime/input/renhdrum_LICENSE-MIT",
                "NotoSansArabic-OFL.txt": "runtime/ui/fonts/LICENSE-NotoSansArabic.txt",
                "NotoSansDevanagari-OFL.txt": "runtime/ui/fonts/LICENSE-NotoSansDevanagari.txt",

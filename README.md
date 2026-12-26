@@ -115,9 +115,9 @@ Beyond the console, all optional and off (or at the console's value) by default:
   borderless or exclusive fullscreen in any 16:9 mode of the display (**Fullscreen mode**, in the Screen tab).
 - **Your own pictures** (controller-first start screen): a profile picture and a picture for the Play tile for each
   profile, any PNG, JPG or BMP of yours, in Profiles.
-- **DLSS, FSR 3.1 and FSR 4**: NVIDIA DLSS and AMD FSR 3.1 or FSR 4 upscaling (or DLAA / Native AA at full
-  resolution), NVIDIA Reflex and AMD Anti-Lag 2, in Graphics > Resolution; on Windows their libraries download from
-  NVIDIA's and AMD's own releases when you pick them. FSR 4 on Linux takes a Vulkan build of AMD's library that you
+- **DLSS, FSR 3.1, FSR 4 and XeSS**: NVIDIA DLSS, AMD FSR 3.1 or FSR 4, or Intel XeSS (Windows) upscaling (or DLAA /
+  Native AA at full resolution), NVIDIA Reflex and AMD Anti-Lag 2, in Graphics > Resolution; on Windows their libraries
+  download from NVIDIA's, AMD's and Intel's own releases when you pick them. FSR 4 on Linux takes a Vulkan build of AMD's library that you
   provide ([upscaling.md](docs/project/upscaling.md#fsr-4)).
 - **Stereoscopic 3D**: the race drawn from two cameras, side by side or over-under, with automatic convergence and separate
   strength and depth. Off by default ([stereo-3d.md](docs/project/stereo-3d.md)).

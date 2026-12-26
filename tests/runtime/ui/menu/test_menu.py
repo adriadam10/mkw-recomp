@@ -191,13 +191,13 @@ def test_failed_overlay_vulkan_calls_are_logged_twenty_times(exe: Path) -> None:
     assert lines[-1] == "log: menu: Vulkan call of the overlay failed: -2 (20 logged)"
 
 
-# The engine that made the frame, as vk_temporal.c publishes it (VK_TMP_DLSS 1, VK_TMP_FSR3 2, VK_TMP_FSR4 3): where
+# The engine that made the frame, as vk_temporal.c publishes it (VK_TMP_DLSS 1, VK_TMP_FSR3 2, VK_TMP_FSR4 3, VK_TMP_XESS 4): where
 # FSR 4 could not run, FSR 3.1 made the frame and is named.
 NAMES = r"""
 #include <stdio.h>
 #include "names.inc"
 int main() {
-    for (int up = 1; up <= 3; up++) printf("%d %s\n", up, upscale_engine_name(up));
+    for (int up = 1; up <= 4; up++) printf("%d %s\n", up, upscale_engine_name(up));
     return 0;
 }
 """
@@ -211,7 +211,7 @@ def names_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_the_overlay_names_the_upscaler_that_ran(names_exe: Path) -> None:
-    assert out(names_exe) == ["1 DLSS", "2 FSR 3.1", "3 FSR 4"]
+    assert out(names_exe) == ["1 DLSS", "2 FSR 3.1", "3 FSR 4", "4 XeSS"]
 
 
 # Independent menu refresh rate (MKW_MENU_FPS=game|30|60): target rate parsing and active gating against menu test

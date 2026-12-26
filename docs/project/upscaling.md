@@ -1,4 +1,4 @@
-# DLSS, FSR 3.1, FSR 4, frame generation and Reflex
+# DLSS, FSR 3.1, FSR 4, XeSS, frame generation and Reflex
 
 Optional, off by default. Settings in `mkw.ini` (section `[display]`) or the F1 menu's Screen tab. DLSS, DLSS Frame
 Generation and Reflex need NVIDIA's driver pieces loaded when the game starts: turned on from off in the menu, they
@@ -7,7 +7,7 @@ run them; the game's own picture and pacing stay).
 
 | Setting | Values | What it does |
 |---|---|---|
-| `temporal` | `off`, `dlss`, `fsr3`, `fsr4` | NVIDIA DLSS Super Resolution (RTX GPUs; `nvngx_dlss.dll`), AMD FSR 3.1 (any GPU; on Windows `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`, or the older `amd_fidelityfx_vk.dll`; built in on Linux) or AMD FSR 4 (Radeon GPUs; [below](#fsr-4)) in the place of the game's own upscale. FSR 3.1 and FSR 4 live (FSR 4 on Linux at the next start when the game started without it); DLSS at the next start when the game started without it. Without a usable engine the game keeps its own resolution and the log says why |
+| `temporal` | `off`, `dlss`, `fsr3`, `fsr4`, `xess` | NVIDIA DLSS Super Resolution (RTX GPUs; `nvngx_dlss.dll`), AMD FSR 3.1 (any GPU; on Windows `amd_fidelityfx_loader_vk.dll` and `amd_fidelityfx_upscaler_vk.dll`, or the older `amd_fidelityfx_vk.dll`; built in on Linux) AMD FSR 4 (Radeon GPUs; [below](#fsr-4)) or Intel XeSS (Windows; [below](#xess)) in the place of the game's own upscale. FSR 3.1 and FSR 4 live (FSR 4 on Linux at the next start when the game started without it); DLSS and XeSS at the next start when the game started without them. Without a usable engine the game keeps its own resolution and the log says why |
 | `temporal_quality` | `native`, `quality`, `balanced`, `performance`, `ultra` | The share of the screen's lines the race renders at (100, 67, 58, 50, 33 %). The game renders at most 1440 lines. At the next start |
 | `dlss_preset` | `default`, `j`, `k`, `l`, `m` | DLSS's model. Live |
 | `temporal_sharpness` | `0`..`100` | FSR 3.1's and FSR 4's sharpening. Live |
@@ -131,6 +131,26 @@ output or a mean far from the input's. Run it with `MKW_TEMPORAL=fsr4` so the de
 `MKW_TEMPORAL=fsr3` the same frames go through FSR 3.1 as `fsr3` runs it;
 `MKW_FSR4_PROBE_OUT=<file.ppm>` writes the picture. On the RX 7900 XTX it passed with both builds: output mean 0.4982
 against the input's 0.5000, mean error against the pattern 0.0019, no non-finite value.
+
+## XeSS
+
+`temporal = xess` runs Intel XeSS Super Resolution (`vk_tmp_xess.c`) with what FSR 3.1 gets: the same images, jitter,
+quality shares, CAS and retarget. It takes any GPU: Intel's Arc through its matrix units, others with integer dot
+products. Windows only: Intel publishes no Linux library, and the menu shows the row's entry on Windows alone. Picking
+it downloads `libxess.dll` (78 MB) from Intel's repository next to `mkw.exe`.
+
+The device has to be made for it (`VK_EXT_mutable_descriptor_type`), so it comes at the next start when the game started
+without it, as DLSS. Where it cannot run, the game's own upscale stays and an `xess:` line says why. In 3-4 player split
+screen each view keeps the game's upscale: a context holds the history of one picture.
+
+Its quality settings each take a range of input sizes. The runtime picks the first whose range holds the scene's size and
+keeps it while it does, so the game's dynamic resolution seldom changes it; a change makes a context (~0.1 s on a Radeon
+660M) and starts a new history.
+
+`MKW_TEMPORAL=xess mkw.exe --probe-fsr4` runs it without the game. Under Wine 11.23 on a Radeon 660M (RADV), 1280x720 to
+2560x1440 (26/12/2026): mean error against the pattern 0.0008 (FSR 3.1 0.0016; 0.004 to 0.007 with the jitter's signs
+changed), 20 ms a frame against FSR 3.1's 12 to 13, copies of the inputs included. Not seen yet: the game itself with it,
+Windows' own drivers, an Arc, HDR.
 
 ## FXAA
 

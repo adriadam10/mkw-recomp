@@ -17,6 +17,13 @@ AMD FidelityFX Super Resolution 3.1
   Copyright (c) Advanced Micro Devices, Inc. MIT license: FidelityFX-LICENSE.txt in this folder (the same text also
   covers the FidelityFX shader code built into the program).
 
+Intel XeSS
+  Intel XeSS Super Resolution (libxess.dll from the XeSS SDK 3.0.2). Copyright (C) 2025 Intel Corporation. Licensed
+  under the Intel Simplified Software License (Version October 2022):
+  https://github.com/intel/xess/blob/de0fb9c1c510661c571164e1418ceca8101dab69/LICENSE.txt
+  Its API headers, compiled into the program: Copyright (c) 2026 Intel Corporation, MIT license, Intel-XeSS-LICENSE.txt
+  in this folder.
+
 RenHDrum
   HD vibration for DualSense and other controllers (renhdrum.dll 0.5.0, https://github.com/trzz1214/RenHDrum).
   MIT license: RenHDrum-LICENSE-MIT in this folder (it also covers RenHDrum's C bridge built into the program).

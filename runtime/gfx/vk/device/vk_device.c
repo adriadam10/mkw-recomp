@@ -775,6 +775,7 @@ static int create_device(void) {
     if (g_vk.clk_family != VK_QUEUE_FAMILY_IGNORED)
         qi[nqi++] = (VkDeviceQueueCreateInfo){.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
             .queueFamilyIndex = g_vk.clk_family, .queueCount = 1, .pQueuePriorities = &clk_prio};
+    vk_tmp_xess_features(g_vk.instance, g_vk.phys, &c->f2, &tail);
     VkDeviceDeviceMemoryReportCreateInfoEXT *mr =
         vk_memreport_setup(offers_memreport, ext, &n_ext, &tail);
     if (mr) mr->pNext = &c->f2;

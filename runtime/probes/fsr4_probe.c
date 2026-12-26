@@ -10,6 +10,9 @@
 // picture. Explicit CPU waits: this checks the library's contract, not frame pacing.
 // With MKW_TEMPORAL=fsr3 the same frames go through vk_tmp_ffx_upscale instead, FSR 3.1 as fsr3 runs it (on Windows
 // pinned to the library's newest 3.x), so the pin is checked where no Radeon driver offers a 4.x (Wine, another GPU).
+// MKW_TEMPORAL_JSIGN gives the upscaler the jitter with other signs, as in the game: the error grows when they are wrong.
+// It also prints how long the GPU took for the frames after the first ones (submit to fence, nothing else running).
+// With MKW_TEMPORAL=xess they go through vk_tmp_xess_upscale, Intel XeSS (Windows, or Wine: libxess.dll beside mkw.exe).
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -17,6 +20,7 @@
 #include <string.h>
 #include "cfg.h"
 #include "host.h"
+#include "platform/platform.h"
 #include "vk.h"
 #include "vk_rec.h"
 #include "vk_temporal.h"
@@ -100,7 +104,10 @@ int probe_fsr4(void) {
     printf("probe-fsr4: %s, Vulkan validation %d\n", c->props.deviceName, c->validation);
     const char *why = NULL;
     const int fsr3 = vk_tmp_engine() == VK_TMP_FSR3;   // the fsr3 path instead, on the same frames
-    if (fsr3) {
+    const int xess = vk_tmp_engine() == VK_TMP_XESS;
+    if (xess) {
+        if (!vk_tmp_xess_load(&why)) FAIL("XeSS is not available here: %s (the xess lines above say why)", why);
+    } else if (fsr3) {
         if (!vk_tmp_ffx_load()) FAIL("FSR 3.1 is not available here (the ffx lines above say why)");
     } else if (!vk_tmp_fsr4_load(&why))
         FAIL("FSR 4 is not available here: %s (the ffx[fsr4] lines above say why)", why);
@@ -127,6 +134,7 @@ int probe_fsr4(void) {
                                  VK_FORMAT_R16G16B16A16_SFLOAT};
     const uint32_t ws[4] = {RW, RW, RW, OW}, hs[4] = {RH, RH, RH, OH};
     VkImage images[4];
+    VkImageView views[4];   // XeSS takes them
     VmaAllocation allocations[4];
     for (int i = 0; i < 4; i++) {
         VkImageCreateInfo im = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D,
@@ -136,6 +144,10 @@ int probe_fsr4(void) {
                                          VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT};
         VmaAllocationCreateInfo device = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
         CHECK(vmaCreateImage(c->vma, &im, &device, &images[i], &allocations[i], NULL) == VK_SUCCESS);
+        VkImageViewCreateInfo vi = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = images[i],
+                                    .viewType = VK_IMAGE_VIEW_TYPE_2D, .format = formats[i],
+                                    .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1}};
+        CHECK(vkCreateImageView(c->device, &vi, NULL, &views[i]) == VK_SUCCESS);
     }
     VkCommandPool pool;
     VkCommandPoolCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
@@ -150,8 +162,10 @@ int probe_fsr4(void) {
     VkFenceCreateInfo fi = {.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
     CHECK(vkCreateFence(c->device, &fi, NULL, &fence) == VK_SUCCESS);
 
-    double in_mean = 0;
+    double in_mean = 0, gpu_ms = 0;
     float jx = 0, jy = 0;
+    const char *js = cfg_get("MKW_TEMPORAL_JSIGN");   // "-xy", "x-y", "-x-y"
+    const float sx_sign = js && js[0] == '-' ? -1.f : 1.f, sy_sign = js && strstr(js, "-y") ? -1.f : 1.f;
     for (int f = 0; f < FRAMES; f++) {
         // the runtime's jitter (vk_temporal.c next_jitter: 8 phases at least, 32 for a 2x upscale)
         uint32_t phases = (uint32_t)ceilf(8.f * 4.f), idx = (uint32_t)f % phases + 1;
@@ -203,9 +217,17 @@ int probe_fsr4(void) {
         barrier(cb);
         VkTmpRes rc = {images[0], formats[0], RW, RH}, rz = {images[1], formats[1], RW, RH},
                  rm = {images[2], formats[2], RW, RH}, ro = {images[3], formats[3], OW, OH};
-        if (!(fsr3 ? vk_tmp_ffx_upscale : vk_tmp_fsr4_upscale)(cb, &rc, &rz, &rm, &ro, jx, jy, !f, 1000.f / 60, .1f,
-                                                               1000.f, 1.0472f, 0, 0.f))
-            FAIL("frame %d: the upscale did not run (a context or dispatch error: the ffx lines above)", f);
+        jx *= sx_sign, jy *= sy_sign;
+        int ran;
+        if (xess) {
+            VkTmpPic p[4];
+            for (int i = 0; i < 4; i++) p[i] = (VkTmpPic){images[i], views[i], formats[i], ws[i], hs[i]};
+            ran = vk_tmp_xess_upscale(cb, &p[0], &p[1], &p[2], &p[3], jx, jy, !f, 0, 0);
+        } else {
+            ran = (fsr3 ? vk_tmp_ffx_upscale : vk_tmp_fsr4_upscale)(cb, &rc, &rz, &rm, &ro, jx, jy, !f, 1000.f / 60, .1f,
+                                                                    1000.f, 1.0472f, 0, 0.f);
+        }
+        if (!ran) FAIL("frame %d: the upscale did not run (a context or dispatch error: the ffx or xess lines above)", f);
         barrier(cb);
         if (f == FRAMES - 1) {
             VkBufferImageCopy cp = {.bufferOffset = in_b, .imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1},
@@ -220,7 +242,9 @@ int probe_fsr4(void) {
                                    .pMemoryBarriers = &read};
             vkCmdPipelineBarrier2(cb, &di);
         }
+        uint64_t t0 = plat_now_ns();
         if (!submit_wait(c, cb, fence)) FAIL("frame %d: the submission failed or did not finish in 10 s", f);
+        if (f >= 4 && f < FRAMES - 1) gpu_ms += (double)(plat_now_ns() - t0) / 1e6 / (FRAMES - 5);   // the last one reads back
     }
     CHECK(vmaInvalidateAllocation(c->vma, memory, in_b, out_b) == VK_SUCCESS);
 
@@ -246,8 +270,8 @@ int probe_fsr4(void) {
     mean /= 3.0 * OW * OH - (double)bad;
     err /= n_err ? (double)n_err : 1;
     printf("probe-fsr4: %dx%d -> %dx%d, %d frames: output mean %.4f (input %.4f), range %.4f..%.4f, "
-           "mean error against the pattern %.4f, non-finite values %ld, validation errors %ld\n",
-           RW, RH, OW, OH, FRAMES, mean, in_mean, lo, hi, err, bad, vk_validation_errors_total());
+           "mean error against the pattern %.5f, non-finite values %ld, validation errors %ld, %.2f ms a frame\n",
+           RW, RH, OW, OH, FRAMES, mean, in_mean, lo, hi, err, bad, vk_validation_errors_total(), gpu_ms);
     // MKW_FSR4_PROBE_OUT=<file.ppm>: --probe-fsr4 writes its last output there, to look at
     const char *path = cfg_get("MKW_FSR4_PROBE_OUT");
     if (path && *path) {
@@ -263,6 +287,8 @@ int probe_fsr4(void) {
         printf("probe-fsr4: the output is in %s\n", path);
     }
     vk_tmp_ffx_shutdown();
+    vk_tmp_xess_shutdown();
+    for (int i = 0; i < 4; i++) vkDestroyImageView(c->device, views[i], NULL);
     vkDestroyFence(c->device, fence, NULL);
     vkDestroyCommandPool(c->device, pool, NULL);
     for (int i = 0; i < 4; i++) vmaDestroyImage(c->vma, images[i], allocations[i]);
@@ -272,6 +298,6 @@ int probe_fsr4(void) {
     if (!(hi > lo)) FAIL("the output is one single value (%.4f)", lo);
     if (fabs(mean - in_mean) > .1) FAIL("the output's mean %.4f is far from the input's %.4f", mean, in_mean);
     if (vk_validation_errors_total()) FAIL("%ld Vulkan validation errors", vk_validation_errors_total());
-    printf("probe-fsr4: passed%s\n", fsr3 ? " (FSR 3.1, MKW_TEMPORAL=fsr3)" : "");
+    printf("probe-fsr4: passed%s\n", fsr3 ? " (FSR 3.1, MKW_TEMPORAL=fsr3)" : xess ? " (XeSS, MKW_TEMPORAL=xess)" : "");
     return 0;
 }

@@ -1,5 +1,6 @@
-// Temporal upscaling: NVIDIA DLSS Super Resolution (MKW_TEMPORAL=dlss), AMD FSR 3.1 (=fsr3) and AMD FSR 4 (=fsr4,
-// vk_tmp_ffx.cpp; FSR 3.1 in its place where it cannot run) in the place of the game's own upscale pass.
+// Temporal upscaling: NVIDIA DLSS Super Resolution (MKW_TEMPORAL=dlss), AMD FSR 3.1 (=fsr3), AMD FSR 4 (=fsr4,
+// vk_tmp_ffx.cpp; FSR 3.1 in its place where it cannot run) and Intel XeSS (=xess, vk_tmp_xess.c) in the place of the
+// game's own upscale pass.
 //
 // Where it runs (measured with MKW_DUMP in races, 15/11/2026). MKW renders its 3D scene and its screen (HUD, menus) at
 // two resolutions of its own, from GamePerformanceGraphicsConfigGParam (romfs_res.c): with the 3D lines below the
@@ -82,6 +83,7 @@ int vk_tmp_engine(void) {
     return !strcmp(v, "dlss")   ? VK_TMP_DLSS
            : !strcmp(v, "fsr3") ? VK_TMP_FSR3
            : !strcmp(v, "fsr4") ? VK_TMP_FSR4
+           : !strcmp(v, "xess") ? VK_TMP_XESS
                                 : VK_TMP_OFF;
 }
 
@@ -320,6 +322,7 @@ int vk_tmp_engine_usable(void) {
         char path[4096];
         return vk_tmp_ffx_load() || vk_tmp_fsr4_library_path(path, sizeof path);
     }
+    if (e == VK_TMP_XESS) return vk_tmp_xess_library();
     if (e != VK_TMP_DLSS || !core_load()) return 0;
 #ifdef _WIN32
     char path[MAX_PATH];
@@ -357,7 +360,8 @@ int vk_tmp_engine_usable(void) {
 // no upscale to replace, and frame generation takes its depth and motion vectors there: #1319).
 int vk_tmp_menu_state(const char *key) {
     const char *v = cfg_value(key);
-    if ((!strcmp(v, "fsr3") || !strcmp(v, "fsr4") || !strcmp(v, "dlss")) && !strcmp(cfg_value("MKW_OPERATION_MODE"), "handheld"))
+    if ((!strcmp(v, "fsr3") || !strcmp(v, "fsr4") || !strcmp(v, "xess") || !strcmp(v, "dlss")) &&
+        !strcmp(cfg_value("MKW_OPERATION_MODE"), "handheld"))
         return 4;
     int fg = !strcmp(key, "MKW_FG_ENGINE");
     if (!strcmp(v, "fsr3")) return vk_tmp_ffx_load() ? 0 : 2;
@@ -373,6 +377,12 @@ int vk_tmp_menu_state(const char *key) {
 #endif
         }
         return why && !strcmp(why, "next start") ? 1 : 2;   // Linux, chosen after the start: as DLSS
+    }
+    if (!strcmp(v, "xess")) {
+        const char *why = NULL;
+        if (vk_tmp_xess_load(&why)) return 0;
+        if (!vk_ctx()) return vk_tmp_xess_library() ? 0 : 2;   // the start screen: the device will be made for it
+        return why && !strcmp(why, "next start") ? 1 : 2;
     }
     if (strcmp(v, "dlss")) return 0;
     const VkCtx *c = vk_ctx();
@@ -405,6 +415,7 @@ static char fg_names[16][VK_MAX_EXTENSION_NAME_SIZE];   // kept: NGX's list may 
 static int fg_nnames;
 
 void vk_tmp_instance_exts(const char **ext, uint32_t *n, uint32_t max) {
+    vk_tmp_xess_instance_exts(ext, n, max);
     unsigned ni = 0, nd = 0;
     const char **ie = NULL, **de = NULL;
     if (!core_load() || !NGX_OK(N.req_ext(&ni, &ie, &nd, &de))) return;
@@ -430,6 +441,7 @@ void vk_tmp_instance_exts(const char **ext, uint32_t *n, uint32_t max) {
 static char fgd_names[16][VK_MAX_EXTENSION_NAME_SIZE];
 void vk_tmp_device_exts(VkInstance inst, VkPhysicalDevice phys, const VkExtensionProperties *have, uint32_t nhave,
                         const char **ext, uint32_t *n, uint32_t max) {
+    vk_tmp_xess_device_exts(inst, phys, ext, n, max);
     unsigned ni = 0, nd = 0;
     const char **ie = NULL, **de = NULL;
     if (!core_load() || !NGX_OK(N.req_ext(&ni, &ie, &nd, &de))) return;
@@ -580,6 +592,7 @@ static struct {
     int engine;                  // this frame's engine (read at the present before it)
     int asked;                   // the engine MKW_TEMPORAL asked for at the last read_cfg
     int fsr4_failed;             // FSR 4 did not run on a frame: FSR 3.1 in its place until MKW_TEMPORAL changes
+    int xess_failed;             // XeSS did not: the game's own upscale until then
     int kart;                    // MKW_TEMPORAL_KART
     int debug;                   // MKW_TEMPORAL_DEBUG: 1 motion vectors, 2 depth, 3 jitter off
     int no_mip;                  // MKW_TEMPORAL_MIP=0: no mip bias (to compare)
@@ -664,8 +677,10 @@ static int smaa_pass(const GfxShader *fs) {
 
 // The engine that runs for the one the setting asks: DLSS or FSR 3.1 when it came up, else off; FSR 4 when it can run
 // here, else FSR 3.1 in its place (AMD's API on Windows, the compiled-in SDK on Linux: the same inputs), else off.
-static int engine_in_use(int asked, int dlss_ok, int fsr3_ok, int fsr4_ok) {
+// XeSS when it can run, else off.
+static int engine_in_use(int asked, int dlss_ok, int fsr3_ok, int fsr4_ok, int xess_ok) {
     if (asked == VK_TMP_DLSS) return dlss_ok ? VK_TMP_DLSS : VK_TMP_OFF;
+    if (asked == VK_TMP_XESS) return xess_ok ? VK_TMP_XESS : VK_TMP_OFF;
     if (asked == VK_TMP_FSR4 && fsr4_ok) return VK_TMP_FSR4;
     if (asked == VK_TMP_FSR3 || asked == VK_TMP_FSR4) return fsr3_ok ? VK_TMP_FSR3 : VK_TMP_OFF;
     return VK_TMP_OFF;
@@ -677,9 +692,16 @@ static int engine_in_use(int asked, int dlss_ok, int fsr3_ok, int fsr4_ok) {
 static void fsr4_failed(void) {
     if (T.fsr4_failed) return;
     T.fsr4_failed = 1;
-    T.engine = engine_in_use(VK_TMP_FSR4, 0, vk_tmp_ffx_load(), 0);
+    T.engine = engine_in_use(VK_TMP_FSR4, 0, vk_tmp_ffx_load(), 0, 0);
     rt_log("ffx[fsr4]: FSR 4 did not run: %s until MKW_TEMPORAL changes",
            T.engine == VK_TMP_FSR3 ? "FSR 3.1 in its place" : "the game's own upscale");
+}
+
+// The same for XeSS: a refused context is made again, slowly, at every try
+static void xess_failed(void) {
+    if (T.xess_failed) return;
+    T.xess_failed = 1, T.engine = VK_TMP_OFF;
+    rt_log("xess: XeSS did not run: the game's own upscale until MKW_TEMPORAL changes");
 }
 
 static void read_cfg(void) {
@@ -687,11 +709,15 @@ static void read_cfg(void) {
     if (v == T.cfg_seen) return;
     T.cfg_seen = v;
     int asked = vk_tmp_engine();
-    // another value of MKW_TEMPORAL undoes FSR 4's fallback (fsr4_failed); another setting (a slider) keeps it
-    if (asked != T.asked) T.asked = asked, T.fsr4_failed = 0;
+    // another value of MKW_TEMPORAL undoes FSR 4's fallback (fsr4_failed, xess_failed); another setting (a slider) keeps it
+    if (asked != T.asked) {
+        if (T.asked == VK_TMP_XESS) vk_tmp_xess_off();
+        T.asked = asked, T.fsr4_failed = T.xess_failed = 0;
+    }
     int fsr = asked == VK_TMP_FSR3 || asked == VK_TMP_FSR4;   // AMD's library is loaded only for them
     T.engine = engine_in_use(asked, N.dlss, fsr && vk_tmp_ffx_load(),
-                             asked == VK_TMP_FSR4 && !T.fsr4_failed && vk_tmp_fsr4_load(NULL));
+                             asked == VK_TMP_FSR4 && !T.fsr4_failed && vk_tmp_fsr4_load(NULL),
+                             asked == VK_TMP_XESS && !T.xess_failed && vk_tmp_xess_load(NULL));
     // the camera block from each submission's own copy (vk_usnap_peek): a host copy of every uniform snapshot, off in
     // main, so only once an engine runs (it stays on after)
     if (T.engine != VK_TMP_OFF) vk_usnap_host_wanted = 1;
@@ -717,6 +743,7 @@ static void read_cfg(void) {
            T.engine == VK_TMP_DLSS   ? "DLSS"
            : T.engine == VK_TMP_FSR3 ? "FSR 3.1"
            : T.engine == VK_TMP_FSR4 ? "FSR 4"
+           : T.engine == VK_TMP_XESS ? "XeSS"
                                      : "off",
            cfg_value("MKW_TEMPORAL"),
            cfg_value("MKW_TEMPORAL_QUALITY"), vk_tmp_scene_permille(), T.kart ? ", kart kept still" : "",
@@ -823,7 +850,7 @@ unsigned vk_tmp_ffx_view;
 // Whether the engine keeps a history per split-screen view. One that does not leaves a 3-4 player view to the game's
 // own upscale: run on a quadrant it drew it over the whole screen and mixed the views' histories, and its jitter shook
 // the karts (#1145, #1222: Windows, FSR 3.1; clean with `temporal = off`). FSR 4 keeps its contexts by size, as AMD's
-// Windows DLL does.
+// Windows DLL does, and so does XeSS.
 static int splits_views(int engine) { return engine == VK_TMP_DLSS || (FSR_SPLIT && engine == VK_TMP_FSR3); }
 
 int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
@@ -983,7 +1010,7 @@ int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
         // no T.done this frame: vk_tmp_present resets the history and drops the jitter of the frames after
         static int told;
         if (!told++) rt_log("temporal: split screen of 3-4 players: the game's own upscale in each view, %s keeps one history",
-                            T.engine == VK_TMP_FSR4 ? "FSR 4" : "FSR 3.1 on Windows");
+                            T.engine == VK_TMP_FSR4 ? "FSR 4" : T.engine == VK_TMP_XESS ? "XeSS" : "FSR 3.1 on Windows");
         return 0;
     }
     if (split) out = quarter;
@@ -1666,9 +1693,10 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
     // 1120-wide subrectangle, and every evaluation failed (bad00005, #893). It upscales to the scene's shape at the
     // output's height (1920x1080, the pair 16:9 runs), and the blit stretches the rest as the game's last pass does.
     // Within 3% it is the same shape: the game's dynamic resolution rounds its sizes (832x464 of 1280x720, 0.9%), and a
-    // picture size that moved with it would make a feature for each.
+    // picture size that moved with it would make a feature for each. XeSS asks for the output's shape too (Intel's
+    // xessGetOptimalInputResolution).
     uint32_t uw = ow, uh = oh;
-    if (T.engine == VK_TMP_DLSS) {
+    if (T.engine == VK_TMP_DLSS || T.engine == VK_TMP_XESS) {
         uint64_t sa = (uint64_t)w * oh, oa = (uint64_t)ow * h;   // the scene's and the output's shapes, cross-multiplied
         if (sa * 100 < oa * 97) uw = (uint32_t)((sa + h / 2) / h);
         else if (oa * 100 < sa * 97) uh = (uint32_t)((oa + w / 2) / w);
@@ -1849,6 +1877,11 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
             ok = vk_tmp_ffx_upscale(cb, &rc, &rz, &rm, &ro, jx, jy, T.last.reset, frame_ms, znear, zfar, fov, hdr, T.sharp);
             if (!ok && T.fails++ < 4) rt_log("temporal: FSR 3.1 upscale failed");
         }
+    } else if (T.engine == VK_TMP_XESS) {
+        VkTmpPic pc = {color->image, cview, color->format, w, h}, pz = {Z->img, Z->view, VK_FORMAT_R32_SFLOAT, w, h},
+                 pm = {MV->img, MV->view, VK_FORMAT_R16G16_SFLOAT, w, h}, po = {R.outimg.img, R.outimg.view, of, uw, uh};
+        ok = vk_tmp_xess_upscale(cb, &pc, &pz, &pm, &po, jx, jy, T.last.reset, hdr, eye);
+        if (!ok) xess_failed();
     }
     VkImage pic = R.outimg.img;   // what goes to the screen target: the upscaler's picture, or CAS's of it
     if (ok && T.cas >= 0.f && T.debug != 1 && cas_init() && own_image(&R.casimg, uw, uh, of) &&
@@ -2000,6 +2033,7 @@ void vk_tmp_one_eye(void) {
     for (int i = FEATS; i < 2 * FEATS; i++)
         if (FC[i].feat) vk_tmp_defer(feat_release, FC[i].feat), FC[i] = (Feat){0};
     vk_tmp_ffx_one_eye();
+    vk_tmp_xess_one_eye();
 }
 
 void vk_tmp_present(uint64_t frame) {
@@ -2053,6 +2087,7 @@ void vk_tmp_shutdown(void) {
         if (FC[i].feat && N.release) N.release(FC[i].feat), FC[i].feat = NULL;
     dlssg_release();
     vk_tmp_ffx_shutdown();
+    vk_tmp_xess_shutdown();
     Own *o[] = {&R.mvs[0], &R.mvs[1], &R.mvs[2], &R.outimg, &R.zs[0], &R.zs[1], &R.zs[2], &R.big, &R.prevc[0],
                 &R.prevc[1], &R.casimg, &HL.snap, &R.split_mv, &R.split_z, &R.right_z[0], &R.right_z[1]};
     if (HL.out) vmaDestroyImage(c->vma, HL.out, HL.out_mem), HL.out = VK_NULL_HANDLE;
