@@ -7,6 +7,7 @@ Tests of [`runtime/gfx/vk/diag/`](../../../../../runtime/gfx/vk/diag/), mirrored
 | File | What it checks |
 |---|---|
 | `test_vk_crumbs_idle.py` | Check the breadcrumb report's idle test on device-loss marker words. |
+| `test_vk_crumbs_list.py` | MKW_GPU_CRUMBS_DRAW=list (runtime/gfx/vk/diag/vk_crumbs.c crumb_list), cut from the source: every mark but the upload batches goes to the log when listing is on, and none when it is off. |
 | `test_vk_crumbs_order.py` | The breadcrumb report's order of the unfinished marks (runtime/gfx/vk/diag/vk_crumbs.c next_in_cb), cut from the source: only marks of the last finished one's command buffer, after its end, whatever ids other threads took meanwhile. |
 | `test_vk_dump.py` | The readback allocator of the frame dump and MKW_RTSTATS (runtime/gfx/vk/diag/vk_dump.c dvma), cut from the source: |
 | `test_vk_dump_img.py` | The texel decoding of MKW_DUMP's images in runtime/gfx/vk/diag/vk_dump_img.c (decode, ufloat, sext), cut from the real source: what the dump's PNGs and statistics say a target holds, against the values Vulkan's formats define. |
