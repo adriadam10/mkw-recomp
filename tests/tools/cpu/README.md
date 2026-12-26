@@ -6,6 +6,7 @@ Tests of [`tools/cpu/`](../../../tools/cpu/), mirrored from the source tree ([te
 
 | File | What it checks |
 |---|---|
+| `test_fn_diff.py` | tools/cpu/fn_diff.py and its driver (fn_diff.c) on made-up code (the game's is not in the repository): Arm words in an image and a C function for each, some of them wrong on purpose. |
 | `test_lift_diff.py` | The lifter's newer instruction classes against Unicorn (tools/cpu/lift_diff.py, 300 random cases): every case runs, none differs. |
 | `test_lifted_fn.py` | tools/cpu/lifted_fn.py: a lifted function with all it calls, out of generated C (made up here; the game's is not in the repository). |
 | `test_memop.py` | tools/cpu/memop.py, the AArch64 word helpers of the lifter's differential tests: |

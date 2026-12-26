@@ -81,8 +81,8 @@ jobs:
         run: uv run tools/git/cfg_rows.py
       - name: Tests without the game or a GPU
         run: uv run pytest tests -q
-      - name: The lifter's newer instruction classes against Unicorn (tests/tools/cpu/test_lift_diff.py)
-        run: uv run --with unicorn pytest tests/tools/cpu/test_lift_diff.py -q -n 0
+      - name: The lifter's newer instruction classes against Unicorn, and the tool that compares whole functions
+        run: uv run --with unicorn pytest tests/tools/cpu/test_lift_diff.py tests/tools/cpu/test_fn_diff.py -q -n 0
       - name: Menu texts compile (the C build.py makes from i18n/ui/*.po)
         run: |
           uv run tools/i18n/catalog.py gen "$RUNNER_TEMP/i18n"
