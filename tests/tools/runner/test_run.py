@@ -266,6 +266,22 @@ def test_shot_without_ffmpeg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     assert ctl.wait_shot(shot, timeout=1) == f"ctl: wrote {shot}"
 
 
+def test_shot_does_not_answer_with_an_earlier_picture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The game writes the picture some frames later: a file already at that path was taken for it (ptr190b, 26/12)."""
+    shot = tmp_path / "s.png"
+    shot.write_bytes(b"old")
+    monkeypatch.setattr(ctl, "log_size", lambda run: 0)
+    monkeypatch.setattr(ctl, "send_raw", lambda run, line: None)
+    monkeypatch.setattr(ctl, "wait_line", lambda *a: "ctl: shot queued")
+
+    def game(path: Path) -> str:
+        assert not path.exists()
+        return "new"
+
+    monkeypatch.setattr(ctl, "wait_shot", game)
+    assert ctl.send(Run("s1"), ["screen", str(shot)]) == "ctl: shot queued\nnew"
+
+
 def test_mkw_ini_is_not_inherited_unseen(tmp_path: Path) -> None:
     (tmp_path / "mkw.ini").write_text("[display]\nframegen = auto\nfps = auto\n; note\n[launcher]\nmods = x\n")
     binary = tmp_path / "mkw"

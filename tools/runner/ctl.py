@@ -66,6 +66,8 @@ def send(run: Run, args: list[str], timeout: float = 10.0) -> str:
     args = list(args)
     if args[:1] in (["shot"], ["screen"], ["dump"]) and len(args) > 1:
         args[1] = str(Path(args[1]).absolute())
+        if args[0] != "dump":   # an earlier picture there would pass for this one (ptr190b, 26/12/2026)
+            Path(args[1]).unlink(missing_ok=True)
     if args[:1] == ["mem"] and len(args) > 3:
         args[3] = str(Path(args[3]).absolute())
     before = log_size(run)
