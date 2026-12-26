@@ -27,7 +27,16 @@ void hos_log(const char *fmt, ...) {
 
 int64_t hos_now_ns(void) { return (int64_t)plat_now_ns(); }
 
-int hos_sdl_init(uint32_t subsystems) { return SDL_InitSubSystem(subsystems) ? 0 : -1; }
+// One reference a subsystem for the whole run. The bridge asks for SDL's audio at every try to open a DualSense's audio
+// device, each 5 s while the pad shows none, and SDL counts its callers in 8 bits (SDL.c SDL_SubsystemRefCount): after
+// ~21 minutes the count wrapped to 0 and the next call started SDL's audio over, freeing the game's output stream.
+int hos_sdl_init(uint32_t subsystems) {
+    static uint32_t held;   // the bridge's supervisor thread alone calls this
+    uint32_t want = subsystems & ~held;
+    if (want && !SDL_InitSubSystem(want)) return -1;
+    held |= want;
+    return 0;
+}
 
 void renhdrum_start(void) {
     if (!cfg_bool("MKW_RENHDRUM")) return;
