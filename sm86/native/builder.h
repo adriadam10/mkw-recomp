@@ -25,7 +25,7 @@ typedef struct {
     unsigned char regs[512], uregs[128], cbufs[32], cbufs_w[32], in_attrs[64], out_attrs[64], fold_new[512];
     StFold fold[512];
     int ur_ssbo[128], ur_derived[128], reg_ssbo[512];
-    StMap textures, images, txq_tex, ssbos, ssbos_written, spec;
+    StMap textures, images, txq_tex, txq_levels, txq_guess, ssbos, ssbos_written, spec;
     unsigned uses_lop3 : 1, uses_subgroup : 1, uses_shfl : 1, uses_shared : 1, uses_prmt : 1, uses_arith : 1,
         uses_nminmax : 1;
     unsigned uses_shadow_lod : 1, uses_demote : 1, task : 1, mesh : 1, zombie : 1, predicated : 1, uses_ldsm : 1,

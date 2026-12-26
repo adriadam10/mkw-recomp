@@ -8,6 +8,7 @@ GLSL they give run as C++ over edge values:
 - HADD2.SAT saturates with nclamp, which takes a NaN to 0 (3cd0d744).
 - ULOP3 writes and reads uniform predicates: its result went to p4 instead of up4, so the feature bits 25 particle VS and
   21 programs of the drive pass test were always off.
+- a clamped 64-bit SHF by 64 or more gives 0, or the sign when it shifts right a signed value: GLSL leaves it undefined.
 - the carries of IADD3 and LEA are those of the 64-bit sum with -x as ~x + 1: x - 0 carries, 2 << 32 sets both.
 
 alu.py is loaded from its file (SOURCE), so a copy of it with a fix undone (tools/tests/undo_fix.py) is what runs.
@@ -189,3 +190,64 @@ def carry_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_carries_are_those_of_a_64_bit_sum(carry_exe: Path, which: str, words: tuple[int, ...], want: str) -> None:
     r = srccut.run(carry_exe, which, *(str(w) for w in words))
     assert r.returncode == 0 and r.stdout.strip() == want, r.stdout + r.stderr
+
+
+SHF = {
+    (d, fmt): "".join(
+        glsl(ins("SHF", 0x10, Rd=rd, Ra=2, Rb=4, Rc=3, fmt=fmt, dir=d, cw="C", hilo=hilo)) + "\n"
+        for rd, hilo in ((0, "LO"), (1, "HI"))
+    )
+    for d in "LR"
+    for fmt in ("U64", "S64")
+}
+SHF_HARNESS = r"""
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+using uint = uint32_t;
+using std::min;
+
+int main(int argc, char **argv) {   // L|R U|S VALUE AMOUNT: the 64-bit result, -fsanitize stops a shift by 64
+    const uint64_t v = strtoull(argv[3], NULL, 0);
+    uint r0 = 0, r1 = 0, r2 = (uint)v, r3 = (uint)(v >> 32), r4 = (uint)strtoul(argv[4], NULL, 0);
+    if (argv[1][0] == 'L' && argv[2][0] == 'U') {
+#include "L_U64.inc"
+    } else if (argv[1][0] == 'L') {
+#include "L_S64.inc"
+    } else if (argv[2][0] == 'U') {
+#include "R_U64.inc"
+    } else {
+#include "R_S64.inc"
+    }
+    (void)argc;
+    printf("%llx\n", (unsigned long long)((uint64_t)r1 << 32 | r0));
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def shf_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cuts = {f"{d}_{fmt}.inc": v.replace("0ul", "uint64_t(0)") for (d, fmt), v in SHF.items()}
+    return srccut.build(tmp_path_factory.mktemp("shf"), SHF_HARNESS, cuts, flags=("-x", "c++", "-std=c++17"))
+
+
+@pytest.mark.parametrize("amount", [0, 1, 33, 63, 64, 65, 0xFFFFFFFF])
+@pytest.mark.parametrize("value", [0x8000000000000001, 0x7FFFFFFF00000003])
+def test_a_clamped_64_bit_shift_past_the_word(shf_exe: Path, value: int, amount: int) -> None:
+    signed = value - (1 << 64) if value >> 63 else value
+    past = amount >= 64
+    want = {
+        ("L", "U"): 0 if past else value << amount,
+        ("L", "S"): 0 if past else value << amount,
+        ("R", "U"): 0 if past else value >> amount,
+        ("R", "S"): signed >> min(amount, 63),
+    }
+    for (d, s), w in want.items():
+        r = srccut.run(shf_exe, d, s, hex(value), hex(amount))
+        assert r.returncode == 0 and int(r.stdout, 16) == w & (1 << 64) - 1, (d, s, r.stdout, r.stderr)
+
+
+def test_a_64_bit_shift_never_reaches_glsl_with_64() -> None:
+    assert all("min(r4, 64u)" not in v for v in SHF.values())

@@ -14,4 +14,5 @@ Tests of [`sm86/translate/glsl/`](../../../../sm86/translate/glsl/), mirrored fr
 | `test_head_mesh_output.py` | Check both mesh wrappers, compute and mesh shader, against synthetic multi-tile vertex and primitive attributes. |
 | `test_int_hints.py` | The integer input and output hints (sm86/translate/glsl/int_hints.py) on the shapes of MKW's programs. |
 | `test_mem.py` | The translator's constant bank and shared memory reads (sm86/translate/glsl/mem.py) on instructions built by hand, the GLSL they give run as C++ with the helpers head.py declares for them: |
+| `test_tex.py` | TXQ, the size and level count of a texture (sm86/translate/glsl/tex.py, head.py), on instructions built by hand: |
 | `test_thread_warp32.py` | Run the translator's GLSL warp helpers as C++ with synthetic 32/64/128-lane subgroups, without a GPU or game. |

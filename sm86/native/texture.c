@@ -22,7 +22,10 @@ static Dim dimension(const char *s) {
     return (Dim){0};
 }
 static void texel_sampler(StBuilder *b, int bank, int idx, const char *type) {
-    if (!st_map_find(&b->textures, bank, idx))
+    if (st_map_find(&b->txq_guess, bank, idx)) {
+        st_map_delete(&b->txq_guess, bank, idx);
+        st_map_set(b->c, &b->textures, bank, idx, type, 0);
+    } else if (!st_map_find(&b->textures, bank, idx))
         st_map_set(b->c, &b->textures, bank, idx, type, 0);
 }
 static StLines tex_outs(StBuilder *b, const StInsn *i) {
@@ -122,6 +125,7 @@ static const char *texture(StBuilder *b, const StInsn *i) {
         st_line(b->c, &coords, float_reg(b, regs[8]));
     const char *vec = coords.n == 1 ? coords.v[0] : F("vec%zu(%s)", coords.n, st_join(b->c, &coords, ", "));
     st_map_set(b->c, &b->textures, bank, idx, F("sampler%s%s", d.name, dc ? "Shadow" : ""), 0);
+    st_map_delete(&b->txq_guess, bank, idx);
     if (dc && EQ(lod, "LL"))
         b->uses_shadow_lod = 1;
     const char *call;
@@ -223,11 +227,16 @@ static const char *txq(StBuilder *b, const StInsn *i) {
     if (!EQ(S("query"), "TEX_HEADER_DIMENSION"))
         st_fail(b->c, "TXQ %s", S("query"));
     int bank = (int)V("bank5"), idx = (int)V("tsPtrIdx");
-    texel_sampler(b, bank, idx, "sampler2D");
+    if (!st_map_find(&b->textures, bank, idx)) {
+        st_map_set(b->c, &b->textures, bank, idx, "sampler2D", 0);
+        st_map_set(b->c, &b->txq_guess, bank, idx, NULL, 0);
+    }
     st_map_set(b->c, &b->txq_tex, bank, idx, NULL, 0);
     const char *size = F("txqsz_%d_%d(int(%s))", bank, idx, st_src(b, i, 'a'));
     long long rd = V("Rd"), rd2 = V("Rd2"), dests[4] = {rd, rd != 255 ? rd + 1 : 255, rd2, rd2 != 255 ? rd2 + 1 : 255};
     long long mask = D("wmsk", 15);
+    if (mask & 8)
+        st_map_set(b->c, &b->txq_levels, bank, idx, NULL, 0);
     StLines out = {0};
     int comp = 0;
     for (int k = 0; k < 4; k++)
@@ -237,7 +246,7 @@ static const char *txq(StBuilder *b, const StInsn *i) {
                 continue;
             b->regs[n] = 1;
             st_line(b->c, &out,
-                    F("r%lld = %s;", n, k < 3 ? F("uint(sz[%d])", k) : F("uint(textureQueryLevels(t%d_%d))", bank, idx)));
+                    F("r%lld = %s;", n, k < 3 ? F("uint(sz[%d])", k) : F("uint(txqlv_%d_%d())", bank, idx)));
         }
     return out.n ? F("{ ivec3 sz = %s; %s }", size, st_join(b->c, &out, " ")) : "";
 }

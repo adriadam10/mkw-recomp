@@ -258,6 +258,7 @@ const char st_TASK_MAIN[] =
 const char st_TASK_MAIN_CS[] =
 "void main() {\n"
 "    if (gl_LocalInvocationIndex == 0u) task_count = 0u;\n"
+"    for (uint k = gl_LocalInvocationIndex; k < 1024u; k += 32u) tp[k] = 0u;\n"
 "    barrier();\n"
 "    sm_main();\n"
 "    barrier();\n"

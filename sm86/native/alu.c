@@ -154,7 +154,13 @@ static const char *shf(StBuilder *b, const StInsn *i, int u) {
     const char *y = st_src(b, i, 'b'), *amt = clamp ? F("min(%s, %du)", y, lim) : F("(%s & %du)", y, lim - 1),
                *z = st_src(b, i, 'c'), *x = st_src(b, i, 'a');
     const char *v = F("((uint64_t(%s) << 32) | uint64_t(%s))", z, x), *sh = EQ(S("dir"), "L") ? "<<" : ">>";
-    v = arith ? F("uint64_t(int64_t(%s) %s %s)", v, sh, amt) : F("(%s %s %s)", v, sh, amt);
+    if (wide && clamp && arith && EQ(sh, ">>"))
+        v = F("uint64_t(int64_t(%s) >> min(%s, 63u))", v, y);
+    else if (wide && clamp) {
+        const char *shifted = arith ? F("uint64_t(int64_t(%s) %s %s)", v, sh, y) : F("(%s %s %s)", v, sh, y);
+        v = F("(%s >= 64u ? 0ul : %s)", y, shifted);
+    } else
+        v = arith ? F("uint64_t(int64_t(%s) %s %s)", v, sh, amt) : F("(%s %s %s)", v, sh, amt);
     const char *e = EQ(S("hilo"), "HI") ? F("uint(%s >> 32)", v) : F("uint(%s)", v);
     if (u) {
         long long n = V("URd");

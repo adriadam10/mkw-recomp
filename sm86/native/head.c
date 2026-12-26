@@ -155,11 +155,17 @@ StLines st_declarations(StBuilder *b) {
         StEntry *texture = st_map_find(&b->textures, e.a, e.b);
         const char *kind = st_replace(b->c, texture->text, "Shadow", "");
         int n = EQ(kind, "sampler1D") ? 1
-                : EQ(kind, "sampler3D") || EQ(kind, "sampler2DArray") || EQ(kind, "samplerCubeArray") ? 3
-                                                                                                    : 2;
-        const char *sz = F("textureSize(t%d_%d, l)", e.a, e.b);
+                : EQ(kind, "sampler3D") || EQ(kind, "sampler2DArray") || EQ(kind, "samplerCubeArray") ||
+                        EQ(kind, "sampler2DMSArray")
+                    ? 3
+                    : 2,
+            ms = strstr(kind, "MS") != NULL;
+        const char *sz = ms ? F("textureSize(t%d_%d)", e.a, e.b) : F("textureSize(t%d_%d, l)", e.a, e.b);
         const char *v = n == 3 ? sz : n == 2 ? F("ivec3(%s, 1)", sz) : F("ivec3(%s, 1, 1)", sz);
         st_line(b->c, &head, F("ivec3 txqsz_%d_%d(int l) { return %s; }", e.a, e.b, v));
+        if (st_map_find(&b->txq_levels, e.a, e.b))
+            st_line(b->c, &head,
+                    F("int txqlv_%d_%d() { return %s; }", e.a, e.b, ms ? "1" : F("textureQueryLevels(t%d_%d)", e.a, e.b)));
     }
     /* head.py:150 deliberately uses insertion order for spec declarations and allocated identifiers. */
     for (size_t k = 0; k < b->spec.n; k++) {
