@@ -617,7 +617,8 @@ static struct {
     uint32_t jidx;
     float jx, jy;                // this frame's offset in render pixels (x right, y down)
     VkImage jdepth;              // last frame's scene depth: draws into it with the camera take the jitter
-    uint32_t jw, jh;
+    uint32_t jw, jh;             // the last upscale's sizes: the scene's, and the width it was upscaled to
+    uint32_t jow;
     int draw_jit;                // the draw being recorded takes the jitter (vk_tmp_viewport)
     uint64_t jit_draws;
     uint32_t mip_w, mip_ow;      // the last upscale's widths, scene and output
@@ -1936,7 +1937,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
         T.last.reset = 0;
         T.done = 1;
         T.evals++;
-        T.jw = w, T.jh = h, T.jdepth = T.depth.image;
+        T.jw = w, T.jh = h, T.jow = uw, T.jdepth = T.depth.image;
     }
     if (ok && !view && !eye) {
         // Frame generation needs the full screen, not the motion vectors of one quadrant.
@@ -2043,7 +2044,7 @@ void vk_tmp_present(uint64_t frame) {
     if (T.right) other_eye(), T.right = 0, T.done = T.left_done;
     if (T.engine != VK_TMP_OFF || T.done) {
         if (!T.done) T.last.reset = 1;   // a frame without the upscaler (a menu): the next one starts a new history
-        next_jitter(T.jw, F.ow ? F.ow : T.jw, T.scene_draws);
+        next_jitter(T.jw, T.jow, T.scene_draws);
     }
     T.draw_scene = 0, T.scene_draws = 0;
     float mip = T.engine == VK_TMP_OFF || T.no_mip ? 0 : T.done ? mip_bias(T.mip_w, T.mip_ow) : T.mip;

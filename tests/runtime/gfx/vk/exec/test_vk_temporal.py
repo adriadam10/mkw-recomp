@@ -16,7 +16,8 @@ source (functions, and the sections of run_upscaler and dlss_feature between the
   place, else off; and FSR 4 failing at run time (read_cfg, fsr4_failed): FSR 3.1 from the next frame, said once, kept
   through other settings' changes, undone when MKW_TEMPORAL changes.
 - mip_bias: the scene's textures take the output's mip levels, in eighths, nothing at native, 0.75 at most (#1008).
-- next_jitter: no jitter on a screen with a model or two, eight different offsets on a course (#1008).
+- next_jitter: no jitter on a screen with a model or two, different offsets on a course (#1008), 8 x the area ratio of
+  them before they repeat, whatever the engine (FSR and XeSS had 8 at every ratio: only DLSS's output width was read).
 - use_fence_max: T.use_fence raised from several threads at once keeps the largest fence (#1227's shared texture lock
   lets chunk threads reach vk_tmp_sampled together).
 
@@ -612,6 +613,48 @@ def test_no_jitter_on_the_screens_of_one_model(tmp_path: Path) -> None:
     exe = srccut.build(tmp_path, JITTER, {"jitter.inc": cut + srccut.function(SOURCE, "static void next_jitter(")})
     assert set(srccut.run(exe, "18").stdout.splitlines()) == {"0.000 0.000"}
     assert len(set(srccut.run(exe, "1000").stdout.splitlines())) == 8
+
+
+# The present's call after an upscale of any engine: "RENDER OUTPUT" widths to 70 frames' offsets.
+PHASES = r"""
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+static struct { uint32_t jidx, jw, jh, jow, scene_draws; float jx, jy; void *jdepth; struct { void *image; } depth; } T;
+static struct { uint32_t ow; } F;   /* the DLSS feature: none with another engine */
+#include "jitter.inc"
+int main(int argc, char **argv) {
+    (void)argc, (void)F;
+    uint32_t w = (uint32_t)atoi(argv[1]), h = w * 9 / 16, uw = (uint32_t)atoi(argv[2]);
+    T.scene_draws = 1000;
+#include "upscaled.inc"
+    for (int i = 0; i < 70; i++) {
+#include "present.inc"
+        printf("%.4f %.4f\n", T.jx, T.jy);
+    }
+    return 0;
+}
+"""
+
+
+def test_jitter_phases_follow_the_upscale_of_every_engine(tmp_path: Path) -> None:
+    text = SOURCE.read_text()
+    cut = srccut.function(SOURCE, "static float halton(") + srccut.between(SOURCE, "#define MODEL_DRAWS", "\n") + "\n"
+    exe = srccut.build(
+        tmp_path,
+        PHASES,
+        {
+            "jitter.inc": cut + srccut.function(SOURCE, "static void next_jitter("),
+            "upscaled.inc": next(ln for ln in text.splitlines() if ln.strip().startswith("T.jw = w,")) + "\n",
+            "present.inc": next(ln for ln in text.splitlines() if ln.strip().startswith("next_jitter(T.jw")) + "\n",
+        },
+    )
+    # quality, performance, native, and a ratio past the 64 kept
+    for sizes, phases in {(1280, 1920): 18, (1280, 2560): 32, (1920, 1920): 8, (640, 2560): 64}.items():
+        offsets = srccut.run(exe, *map(str, sizes)).stdout.splitlines()
+        assert len(set(offsets)) == phases, sizes
+        assert offsets[phases:] == offsets[: 70 - phases], sizes
 
 
 REFUSED = r"""
