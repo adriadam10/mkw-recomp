@@ -11,6 +11,8 @@
 // MKW_MEM_SPILL_MIB_S (default 32; 0 no limit): the sweep spills at most that many MiB a second. At a race's
 // start it found 40-120 MiB at once, and spilling them in one go held frz_lock and pool_lock through the game's first
 // race frames: a 58-108 ms frame, growing with the amount (Steam Machine, 4 players). Spread out, each step waits its turn.
+// MKW_MEM_SPILL_FREE_MIB (default 4096; 0 always spills): no sweep while the PC has more RAM than that available. A PC
+// with RAM to spare wrote 700 MiB to its disk and read part of it back for nothing (62 GiB of RAM, 0.1.27).
 #include <stdlib.h>
 #include <string.h>
 
@@ -48,6 +50,15 @@ static uint64_t spill_step(const pool_t *key, uint64_t lo, uint64_t hi) {
     return done;
 }
 
+// The PC has RAM to spare: more than MKW_MEM_SPILL_FREE_MIB available, and FREE_BACK_MIB over it to stop once it
+// spills (what a sweep gives back is less). Not when the system does not say.
+#define FREE_BACK_MIB 1024
+static int ram_to_spare(uint32_t free_mib, int spared) {
+    float used, total, proc;
+    plat_mem_info(&used, &total, &proc);
+    return free_mib && total > 0 && total - used > (float)free_mib + (spared ? 0 : FREE_BACK_MIB);
+}
+
 static void sweep_main(void *arg) {
     (void)arg;
     typedef struct { const pool_t *key; uint64_t lo, hi; } Cand;
@@ -55,10 +66,17 @@ static void sweep_main(void *arg) {
     int cap = 0;
     int64_t last[5] = {0};
     uint32_t sweep_ms = knob_ms("MKW_MEM_SPILL_SWEEP_MS", 5000), age_ms = knob_ms("MKW_MEM_SPILL_AGE_MS", 10000);
-    uint32_t mib_s = knob_ms("MKW_MEM_SPILL_MIB_S", 32);
+    uint32_t mib_s = knob_ms("MKW_MEM_SPILL_MIB_S", 32), free_mib = knob_ms("MKW_MEM_SPILL_FREE_MIB", 4096);
+    int spared = 1;
     __atomic_store_n(&spill_any, (int)knob_ms("MKW_MEM_SPILL_ANY", 0) != 0, __ATOMIC_RELAXED);
     for (;;) {
         plat_sleep_ms(sweep_ms);
+        int spare = ram_to_spare(free_mib, spared);
+        if (spare != spared && free_mib)
+            rt_log(spare ? "mem: spill: over %u MiB of RAM available again, nothing more spilled (MKW_MEM_SPILL_FREE_MIB)"
+                         : "mem: spill: less than %u MiB of RAM available, spilling (MKW_MEM_SPILL_FREE_MIB)", free_mib);
+        spared = spare;
+        if (spare) continue;
         uint32_t now = plat_now_ms();
         int n = 0;
         plat_mutex_lock_shared(&pool_lock);

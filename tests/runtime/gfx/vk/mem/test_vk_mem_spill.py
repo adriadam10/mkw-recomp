@@ -5,6 +5,8 @@ a scripted pool index, clock and memory_spill.c:
   they are MKW_MEM_SPILL_AGE_MS old: the game's first frames with them upload their textures.
 - a pool goes in 2 MiB steps, the last one cut at its end; a step is skipped when its pool went or was replaced, or a
   zero-copy mapping uses its pages.
+- nothing spills while the PC has more than MKW_MEM_SPILL_FREE_MIB of RAM available (62 GiB of RAM, 700 MiB written to
+  the disk for nothing); 0 always spills, and so does a system that does not say.
 - MKW_MEM_SPILL_MIB_S paces the steps (#1047: 40-120 MiB at once held the locks through the race's first frames, a
   58-108 ms frame): at 32 MiB/s a 2 MiB step is followed by ~62 ms; 0 spills at once.
 
@@ -13,7 +15,9 @@ Usage: uv run pytest tests/runtime/gfx/vk/mem/test_vk_mem_spill.py
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+import subprocess
 
 import pytest
 
@@ -46,11 +50,16 @@ static const pidx_ent *pidx_find(void *idx, uintptr_t a, int x) {
 }
 static const char *knob[4];   // SWEEP_MS, AGE_MS, MIB_S, ANY
 static const char *cfg_get(const char *k) {
+    if (strstr(k, "FREE_MIB")) return getenv("FREE_MIB");
     return strstr(k, "SWEEP") ? knob[0] : strstr(k, "AGE") ? knob[1] : strstr(k, "MIB_S") ? knob[2] : knob[3];
 }
 static uint64_t clock_ns;
 static uint64_t plat_now_ns(void) { return clock_ns; }
 static uint32_t plat_now_ms(void) { return (uint32_t)(clock_ns / 1000000); }
+static void plat_mem_info(float *used, float *total, float *proc) {
+    const char *t = getenv("TOTAL_MIB");
+    *proc = -1, *total = t ? (float)atof(t) : -1, *used = t ? 4096 : -1;
+}
 static int sweeps;
 static jmp_buf done;
 static void plat_sleep_ms(uint32_t ms) {
@@ -100,8 +109,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return srccut.build(tmp_path_factory.mktemp("spill"), HARNESS, {"spill.inc": cut})
 
 
-def run(exe: Path, *args: str) -> list[str]:
-    r = srccut.run(exe, *args)
+def run(exe: Path, *args: str, **env: str) -> list[str]:
+    r = subprocess.run([str(exe), *args], capture_output=True, text=True, timeout=60, env={**os.environ, **env})
     assert r.returncode == 0, r.stdout + r.stderr
     return r.stdout.splitlines()
 
@@ -113,6 +122,12 @@ def test_old_no_access_pools_in_paced_steps(exe: Path) -> None:
         "spill 0x10400000+0x100000 at 21125 ms",
         "replaced 0",
     ]
+
+
+def test_nothing_spills_with_ram_to_spare(exe: Path) -> None:
+    assert run(exe, "32", "0", TOTAL_MIB="8193") == ["replaced 0"]  # 4097 MiB available
+    assert len(run(exe, "32", "0", TOTAL_MIB="8192")) == 4
+    assert len(run(exe, "32", "0", TOTAL_MIB="65536", FREE_MIB="0")) == 4
 
 
 def test_unpaced_any_pool_and_zero_copy(exe: Path) -> None:

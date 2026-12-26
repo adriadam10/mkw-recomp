@@ -530,6 +530,7 @@ static const CfgRow rows[] = {
     K("MEM_SPILL"),
     K("MEM_SPILL_AGE_MS"),
     K("MEM_SPILL_ANY"),
+    K("MEM_SPILL_FREE_MIB"),
     K("MEM_SPILL_MIB_S"),
     K("MEM_SPILL_SWEEP_MS"),
     K("MENU_TEST"),
