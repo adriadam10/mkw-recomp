@@ -1425,6 +1425,18 @@ msgstr ""
 "Die linke Maustaste berührt den Bildschirm dort, wo der Zeiger ist. Die Mauskamera ist aus, "
 "solange dies an ist."
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "Maus bewegt den Sticker-Zeiger"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+"Im Fotomodus bewegt die Maus den Zeiger des Spiels, um Sticker zu platzieren, und die linke Taste "
+"ist A. Aus: Sie bewegt ihn wie der rechte Stick. Spiel 1.8.0 oder neuer."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Maus-Kameraempfindl."

@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "fpcam.h"
+#include "photo_pointer.h"
 #include "gamelib.h"
 #include "gfx.h"
 #include "hacks.h"
@@ -1752,6 +1753,7 @@ void rt_patch_hosts(void) {
     if (g->npatch_sets) scene_order_host(g->patch_page);
     if (g->npatch_sets) lod_distance_host(g->patch_page);
     if (g->npatch_sets) fpcam_host(g->patch_page);
+    if (g->npatch_sets) photo_pointer_host(g->patch_page);
     if (g->npatch_sets) graphchk_hosts(g->patch_page);
     if (g->npatch_sets) rt_register_host(g->patch_page + CAMERA_EVENT_HOST, host_camera_event);
     if (rt_version()->camera_service) {

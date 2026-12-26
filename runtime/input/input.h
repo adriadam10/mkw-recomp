@@ -74,8 +74,13 @@ int input_pad_label(int pad);
 // start (a held key counts once released and pressed again) and returns NONE; then it returns KEY or PAD with *id the
 // key or pad id (input_map.h) pressed since the last call, or CANCEL for Esc. Keys count only while the game window is in front.
 enum { INPUT_CAPTURE_NONE, INPUT_CAPTURE_KEY, INPUT_CAPTURE_PAD, INPUT_CAPTURE_CANCEL };
+// The mouse's motion since the last call for a pointer of the game's own (core/boot/photo_pointer.c), in counts times
+// MKW_MOUSE_SENS, y down; 0 when it did not move. Asked for every frame such a pointer is on screen: meanwhile the
+// mouse camera gets none, the left button is A and the right one does what the left one is bound to. Any thread.
+int input_pointer_motion(float *dx, float *dy);
 struct InputMap;   // input_map.h
 void input_map_snapshot(struct InputMap *m);
+void input_pointer_map(struct InputMap *m);   // a snapshot with those two buttons changed, while such a pointer is on screen
 int input_capture(int reset, int *id);
 // The character on a punctuation key (KEY_MINUS..KEY_GRAVE) in the keyboard layout in use, 0 for another key.
 uint32_t input_key_char(int key);

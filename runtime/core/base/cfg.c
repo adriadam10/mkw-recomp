@@ -156,6 +156,7 @@ static const CfgRow rows[] = {
     S("MOUSE_SENS", "input", "1", "0..10", LIVE),
     S("TOUCH", "input", "1", "0|1", LIVE),         // a touch screen is the console's (input/input_touch.c)
     S("MOUSE_TOUCH", "input", "0", "0|1", LIVE),   // the left mouse button is a finger; no mouse camera then
+    S("MOUSE_POINTER", "input", "1", "0|1", LIVE),   // the mouse moves the photo mode's pointer (core/boot/photo_pointer.c)
     S("STICK_DEADZONE", "input", "8", "0..40", LIVE),
     // Racing wheels (input/wheel.c, wheel_ffb.c). Steering: the range the wheel's driver reports lock to lock, the
     // lock that gives the game full steering (180: a kart's quick steering, 90 degrees each way; 270 felt far too slow on a

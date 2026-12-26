@@ -28,6 +28,7 @@ Default keyboard (`input_map.c`, changeable in the `.ini`):
 |---|---|---|
 | WASD | left stick | steering, menus |
 | Mouse, arrows | right stick | camera; world map zoom |
+| Mouse, left, right button while the game shows its own pointer (photo mode's stickers) | the pointer, A, what the left button is bound to | place the stickers (`MKW_MOUSE_POINTER`) |
 | Space, Enter, E | A | accelerate, accept |
 | Left Shift, Backspace | B | brake, back |
 | F, X | ZR | drift |

@@ -1407,6 +1407,18 @@ msgid ""
 "is on."
 msgstr "Farenin sol tuşu ekrana imlecin olduğu yerden dokunur. Bu açıkken fare kamerası kapalıdır."
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "Fare çıkartma imlecini hareket ettirir"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+"Fotoğraf modunda fare, çıkartma yerleştirmek için oyunun imlecini hareket ettirir ve sol düğme A "
+"olur. Kapalıyken sağ çubuk gibi hareket ettirir. Oyun 1.8.0 veya üstü."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Fare kamera hassasiyeti"

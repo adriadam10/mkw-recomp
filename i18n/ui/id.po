@@ -1411,6 +1411,18 @@ msgid ""
 "is on."
 msgstr "Tombol kiri mouse menyentuh layar di posisi kursor. Kamera mouse mati selama ini aktif."
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "Mouse menggerakkan penunjuk stiker"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+"Di mode foto, mouse menggerakkan penunjuk game untuk menempatkan stiker dan tombol kiri adalah A. "
+"Jika mati, mouse menggerakkannya seperti stik kanan. Game 1.8.0 atau lebih baru."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Sensitivitas kamera mouse"

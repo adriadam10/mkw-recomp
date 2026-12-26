@@ -1401,6 +1401,18 @@ msgid ""
 msgstr ""
 "माउस का बायाँ बटन वहाँ स्क्रीन छूता है जहाँ कर्सर है। यह चालू रहने तक माउस कैमरा बंद रहता है।"
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "माउस स्टिकर का पॉइंटर चलाता है"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+"फ़ोटो मोड में माउस स्टिकर लगाने के लिए गेम का पॉइंटर चलाता है और बायाँ बटन A है। बंद होने पर यह "
+"उसे दाईं स्टिक की तरह चलाता है। गेम 1.8.0 या नया।"
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "माउस कैमरा संवेदनशीलता"

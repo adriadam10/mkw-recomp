@@ -1232,6 +1232,14 @@ msgctxt "UI_MENU_MOUSE_TOUCH_DESC"
 msgid "The left mouse button touches the screen where the cursor is. The mouse camera is off while this is on."
 msgstr ""
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr ""
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid "In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr ""

@@ -1293,6 +1293,16 @@ msgid ""
 "is on."
 msgstr "マウスの左ボタンでカーソルの位置をタッチします。オンの間はマウスカメラが無効になります。"
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "マウスでステッカーのポインターを動かす"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr "フォトモードで、マウスがゲームのポインターを動かしてステッカーを配置し、左ボタンはAになります。オフの場合は右スティックと同じ動きになります。ゲーム1.8.0以降。"
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "マウスのカメラ感度"

@@ -1412,6 +1412,18 @@ msgstr ""
 "O botón esquerdo do rato toca a pantalla onde está o cursor. A cámara co rato apágase mentres "
 "isto estea activado."
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "O rato move o punteiro dos adhesivos"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+"No modo foto, o rato move o punteiro do xogo para colocar adhesivos e o botón esquerdo é A. "
+"Desactivado, móveo como o faría o stick dereito. Xogo 1.8.0 ou posterior."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Sensibilidade da cámara co rato"

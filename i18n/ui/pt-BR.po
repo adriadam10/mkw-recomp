@@ -1413,6 +1413,18 @@ msgstr ""
 "O botão esquerdo do mouse toca a tela onde está o cursor. A câmera com o mouse fica desligada "
 "enquanto isto estiver ativo."
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "O mouse move o ponteiro dos adesivos"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+"No modo foto, o mouse move o ponteiro do jogo para colocar adesivos e o botão esquerdo é A. "
+"Desativado, move como o analógico direito faria. Jogo 1.8.0 ou mais recente."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Sensibilidade da câmera com mouse"

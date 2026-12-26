@@ -1422,6 +1422,18 @@ msgstr ""
 "Il tasto sinistro del mouse tocca lo schermo dove si trova il cursore. La telecamera con il mouse "
 "è disattivata finché questa opzione è attiva."
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "Il mouse muove il puntatore degli adesivi"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+"In modalità foto, il mouse muove il puntatore del gioco per posizionare gli adesivi e il tasto "
+"sinistro è A. Se disattivato, lo muove come farebbe la levetta destra. Gioco 1.8.0 o successivo."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Sensibilità visuale mouse"

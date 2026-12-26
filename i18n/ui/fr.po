@@ -1433,6 +1433,18 @@ msgstr ""
 "Le bouton gauche de la souris touche l'écran là où se trouve le curseur. La caméra à la souris "
 "est désactivée tant que ceci est activé."
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "La souris déplace le pointeur des autocollants"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+"En mode photo, la souris déplace le pointeur du jeu pour placer des autocollants et le bouton "
+"gauche est A. Désactivé, elle le déplace comme le ferait le stick droit. Jeu 1.8.0 ou plus récent."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Sensibilité de la caméra à la souris"

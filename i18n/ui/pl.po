@@ -1410,6 +1410,18 @@ msgstr ""
 "Lewy przycisk myszy dotyka ekranu w miejscu kursora. Kamera sterowana myszą jest wyłączona, "
 "dopóki ta opcja jest włączona."
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "Mysz porusza wskaźnikiem naklejek"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+"W trybie fotograficznym mysz porusza wskaźnikiem gry, by umieszczać naklejki, a lewy przycisk to "
+"A. Po wyłączeniu porusza nim jak prawa gałka. Gra 1.8.0 lub nowsza."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Czułość kamery myszą"

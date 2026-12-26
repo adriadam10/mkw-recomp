@@ -33,8 +33,9 @@
 // "<frame> TOUCH <x> <y> [hold] [x2 y2]": a finger on the touch screen at panel pixels x, y (1920x1080, input_touch.h)
 // for the hold, then lifted (player 1's lines only); with x2 y2 it slides in a straight line to them over the hold (a
 // sticker dragged in the photo mode).
+// "<frame> MOUSE <dx> <dy>": that much mouse motion, once, for the photo mode's pointer (input_pointer_motion).
 #define PULSE_TICKS 6
-enum { SCRIPT_TOUCH = 3 };
+enum { SCRIPT_TOUCH = 3, SCRIPT_MOUSE };
 typedef struct {
     uint64_t at, hold, every;
     int bit, stick, timed, player, touching;
@@ -90,6 +91,13 @@ static int script_parse(char *line, int ln, ScriptEv *out) {
         if (n >= 3 && c > 0) e.hold = (uint64_t)(c * unit + 0.5);
         if (n == 5) snprintf(e.text, sizeof e.text, "%sTOUCH %d %d to %d %d", who, e.x, e.y, e.x2, e.y2);
         else snprintf(e.text, sizeof e.text, "%sTOUCH %d %d", who, e.x, e.y);
+    } else if (!strcmp(name, "MOUSE")) {
+        if (sscanf(line + off, "%ld %ld", &a, &b) < 2) {
+            rt_log("input: script line %d: MOUSE needs dx dy", ln);
+            return -1;
+        }
+        e.stick = SCRIPT_MOUSE, e.x = (int32_t)a, e.y = (int32_t)b;
+        snprintf(e.text, sizeof e.text, "%sMOUSE %d %d", who, e.x, e.y);
     } else {
         for (size_t i = 0; i < sizeof script_buttons / sizeof *script_buttons; i++)
             if (!strcmp(name, script_buttons[i].name)) e.bit = script_buttons[i].bit;
@@ -226,6 +234,23 @@ static void script_touch(ScriptEv *e, int i, uint64_t now, uint64_t fr) {
     if (on && !e->logged++) rt_log("input: script frame %llu: %s", (unsigned long long)fr, e->text);
 }
 
+// A MOUSE line: its motion added once at its frame, for whoever asks next
+static float mouse_x, mouse_y;   // script_lock
+static void script_mouse(ScriptEv *e, uint64_t now, uint64_t fr) {
+    if (now < e->at || e->logged) return;
+    e->logged = 1;
+    mouse_x += (float)e->x, mouse_y += (float)e->y;
+    rt_log("input: script frame %llu: %s", (unsigned long long)fr, e->text);
+}
+
+int script_mouse_take(float *dx, float *dy) {
+    plat_mutex_lock(&script_lock);
+    *dx = mouse_x, *dy = mouse_y;
+    mouse_x = mouse_y = 0;
+    plat_mutex_unlock(&script_lock);
+    return *dx || *dy;
+}
+
 static void script_apply_locked(uint64_t *b, int32_t sl[2], int32_t sr[2], int player) {
     if (!script_n || seqwatch_hold()) return;   // MKW_SEQ_HOLD: e.g. no presses during the cup movie
     if (hacks_locked()) return;   // a plugin's lock (core/hacks/lock.c): no scripted input, nor MKW_CTL's
@@ -237,6 +262,10 @@ static void script_apply_locked(uint64_t *b, int32_t sl[2], int32_t sr[2], int p
         uint64_t now = e->timed ? (uint64_t)w : tick;
         if (e->stick == SCRIPT_TOUCH) {
             script_touch(e, i, now, fr);
+            continue;
+        }
+        if (e->stick == SCRIPT_MOUSE) {
+            script_mouse(e, now, fr);
             continue;
         }
         if (now < e->at || (now >= e->at + e->hold && (e->logged || !e->timed))) continue;

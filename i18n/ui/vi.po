@@ -1404,6 +1404,18 @@ msgid ""
 msgstr ""
 "Nút chuột trái chạm vào màn hình tại vị trí con trỏ. Camera bằng chuột tắt khi tùy chọn này bật."
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "Chuột di chuyển con trỏ nhãn dán"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+"Trong chế độ chụp ảnh, chuột di chuyển con trỏ của game để đặt nhãn dán và nút trái là A. Khi "
+"tắt, chuột di chuyển nó như cần điều khiển phải. Game 1.8.0 trở lên."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Độ nhạy camera của chuột"
@@ -2256,7 +2268,7 @@ msgstr "Lái như cần trái. Cần trái của tay cầm cũng luôn hoạt đ
 msgctxt "UI_BIND_DESC_CAMERA"
 msgid ""
 "Turns the camera like the right stick. The mouse and the controller's right stick always work too."
-msgstr "Xoay camera như cần phải. Chuột và cần phải của tay cầm cũng luôn hoạt động."
+msgstr "Xoay camera như cần điều khiển phải. Chuột và cần phải của tay cầm cũng luôn hoạt động."
 
 msgctxt "UI_BIND_DESC_MUTE"
 msgid ""

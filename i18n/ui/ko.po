@@ -1315,6 +1315,16 @@ msgid ""
 "is on."
 msgstr "마우스 왼쪽 버튼이 커서 위치의 화면을 터치합니다. 켜져 있는 동안 마우스 카메라는 꺼집니다."
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "마우스로 스티커 포인터 움직이기"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr "포토 모드에서 마우스로 게임의 포인터를 움직여 스티커를 놓고, 왼쪽 버튼은 A가 됩니다. 끄면 오른쪽 스틱처럼 움직입니다. 게임 1.8.0 이상."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "마우스 카메라 감도"

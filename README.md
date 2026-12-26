@@ -138,6 +138,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
   its height, forward offset and tilt are live sliders in the Screen tab.
 - **Touch screen**: a PC's touch screen (Steam Deck, laptops) works as the console's; **Settings → Controls → Mouse as
   touch screen** makes the left mouse button touch it instead.
+- **Stickers with the mouse**: in photo mode the mouse moves the game's pointer, as a Joy-Con 2 used as a mouse does on
+  the console; the left button is A and the right one opens the stickers (game 1.8.0 and 1.9.0; **Settings → Controls**).
 - **Controls**: every key and button rebindable, mouse camera, Nintendo, Xbox or PlayStation icons, motion steering,
   vibration, local multiplayer with one controller each. Switch 2 controllers work over Bluetooth and, on Linux, USB
   (Windows USB: see below). Gyro from a Cemuhook / DSU server (DS4Windows, BetterJoy) is supported, and a **Shake

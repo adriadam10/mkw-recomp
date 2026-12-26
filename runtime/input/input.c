@@ -159,8 +159,60 @@ static void touch_cfg(void) {
     mouse_touch_on = cfg_int("MKW_MOUSE_TOUCH") != 0;
 }
 
+// The game's own pointer (core/boot/photo_pointer.c, the photo mode's stickers): while the game asks for the mouse's
+// motion every frame, that motion is the pointer's and not the camera's, the left button is A and the right one does
+// what the left one is bound to (Y by default, the stickers' menu, which no other key has).
+#define POINTER_KEEP_NS 100000000ull   // asked for within this long: the pointer is on screen
+static uint64_t pointer_ns;
+
+static int pointer_active(void) {
+    uint64_t at = __atomic_load_n(&pointer_ns, __ATOMIC_RELAXED);
+    return at && plat_now_ns() - at < POINTER_KEEP_NS;
+}
+
+// The keyboard and mouse table as the pointer changes it, for the button icons; a copy, not the one in effect
+void input_pointer_map(InputMap *m) {
+    if (!pointer_active()) return;
+    int l = -1, r = -1;
+    for (int i = 0; i < m->nkeys; i++) {
+        if (m->keys[i].key == KEY_MOUSE_L) l = i;
+        if (m->keys[i].key == KEY_MOUSE_R) r = i;
+    }
+    if (l < 0 || m->keys[l].action == B_A) return;
+    if (r < 0 && m->nkeys < INPUT_BINDING_MAX) m->keys[r = m->nkeys++].key = KEY_MOUSE_R;
+    if (r >= 0) m->keys[r].action = m->keys[l].action;
+    m->keys[l].action = B_A;
+}
+
+// The same for the keys held: returns the buttons to add. Under `glock`.
+static uint64_t pointer_buttons(uint8_t down[KEY_COUNT]) {
+    if (!pointer_active()) return 0;
+    uint64_t b = down[KEY_MOUSE_L] ? 1ull << B_A : 0;
+    int l = -1;
+    for (int i = 0; i < input_map.nkeys; i++)
+        if (input_map.keys[i].key == KEY_MOUSE_L) l = input_map.keys[i].action;
+    if (l < 0 || l == B_A) return b;
+    down[KEY_MOUSE_L] = down[KEY_MOUSE_R];
+    down[KEY_MOUSE_R] = 0;
+    return b;
+}
+
+int input_pointer_motion(float *dx, float *dy) {
+    int32_t x = 0, y = 0;
+    float s = mouse_sens_get();
+    __atomic_store_n(&pointer_ns, plat_now_ns(), __ATOMIC_RELAXED);
+    if (ikb_captured()) ikb_mouse_take(&x, &y);
+    int moved = script_mouse_take(dx, dy);
+    *dx += (float)x * s, *dy += (float)y * s;
+    return x || y || moved;
+}
+
 // The mouse camera as a right-stick sample, held for the whole presented frame. Under `lock`.
 static void mouse_camera(int32_t out[2]) {
+    if (pointer_active()) {
+        out[0] = out[1] = 0;
+        return;
+    }
     static uint64_t frame = ~0ull, t0;
     static int32_t held[2];
     uint64_t now = plat_now_ns();
@@ -1072,7 +1124,8 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
                 if (!cap || mouse_ignore[k]) down[k] = 0;
             }
             was_captured = cap;
-            kb = input_map_buttons(down);
+            uint64_t pointer = pointer_buttons(down);   // before the map: it changes what is held
+            kb = input_map_buttons(down) | pointer;
             b |= kb;
             key_shake = kb & INPUT_SHAKE_BIT;
             int32_t k[2];

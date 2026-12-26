@@ -1269,6 +1269,16 @@ msgid ""
 "is on."
 msgstr "滑鼠左鍵會在游標所在位置觸控螢幕。開啟時滑鼠鏡頭關閉。"
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "用滑鼠移動貼紙指標"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr "在拍照模式中，滑鼠移動遊戲的指標來放置貼紙，左鍵為 A。關閉時，滑鼠會像右搖桿一樣移動它。遊戲 1.8.0 或更新版本。"
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "滑鼠鏡頭靈敏度"

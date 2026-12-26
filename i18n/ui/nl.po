@@ -1423,6 +1423,18 @@ msgstr ""
 "De linkermuisknop raakt het scherm aan waar de cursor staat. De muiscamera staat uit zolang dit "
 "aan staat."
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "Muis beweegt de stickeraanwijzer"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+"In de fotomodus beweegt de muis de aanwijzer van het spel om stickers te plaatsen en is de "
+"linkerknop A. Uit: hij beweegt zoals met de rechterstick. Spel 1.8.0 of nieuwer."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Muisgevoeligheid camera"

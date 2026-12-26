@@ -89,6 +89,7 @@ uint32_t glyphs_generation(void) {
     int kind = glyphs_kind();
     InputMap m;
     input_map_snapshot(&m);
+    input_pointer_map(&m);
     uint32_t h = 2166136261u ^ (uint32_t)kind;
     if (kind == GLYPHS_KEYBOARD)
         for (int a = 0; a < ACTION_COUNT; a++) h = (h ^ (uint32_t)key_of(&m, a)) * 16777619u;
@@ -267,6 +268,7 @@ int glyphs_apply(uint64_t addr, int format, uint32_t w, uint32_t h, uint8_t *lin
     for (uint32_t y = 0; y < SHEET; y++) memcpy(lin + (size_t)y * row, g_orig + (size_t)y * SHEET * 4, SHEET * 4);
     int kind = glyphs_kind();
     input_map_snapshot(&g_map);
+    input_pointer_map(&g_map);
     static GlyphCanvas cv;
     static const GlyphLook look = {{245, 245, 245}, {120, 120, 120}, {0, 0, 0}, 0.3f, 4};
     uint8_t cell[CELL * CELL * 4];

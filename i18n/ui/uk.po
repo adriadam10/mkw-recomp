@@ -1412,6 +1412,18 @@ msgid ""
 msgstr ""
 "Ліва кнопка миші торкається екрана там, де курсор. Поки це ввімкнено, камера мишею вимкнена."
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "Миша рухає вказівник наліпок"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+"У фоторежимі миша рухає вказівник гри, щоб розміщувати наліпки, а ліва кнопка — це A. Якщо "
+"вимкнено, миша рухає його, як правий стик. Гра 1.8.0 або новіша."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Чутливість камери для миші"

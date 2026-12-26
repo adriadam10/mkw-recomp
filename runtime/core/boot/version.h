@@ -74,6 +74,9 @@ typedef struct {
     uint16_t fpcam_kart_pos;
     // the camera blender's shakes (x0, x1): the function that adds them and the one that clears them
     uint64_t fpcam_shake_fn, fpcam_shake_clear;
+    // set pointer (core/boot/photo_pointer.c, MKW_MOUSE_POINTER): what moves the photo mode's pointer by the pad
+    // (pointer object); 0: the version has no such pointer (1.0.0)
+    uint64_t pointer_pad_fn;
     // scene_order.c: the vtable slot of the haze density map's draw and the method in it; the global holding the object
     // with the views' scene blocks, and in it the mask of the blocks ready this frame and last frame's; 0: no wait
     uint64_t haze_map_slot, haze_map_fn, scene_blocks;

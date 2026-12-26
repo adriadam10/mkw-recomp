@@ -1420,6 +1420,18 @@ msgstr ""
 "El botó esquerre del ratolí toca la pantalla on és el cursor. La càmera amb el ratolí s'apaga "
 "mentre això estigui activat."
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "El ratolí mou el punter dels adhesius"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+"En el mode foto, el ratolí mou el punter del joc per posar adhesius i el botó esquerre és A. "
+"Desactivat, el mou com ho faria l'estic dret. Joc 1.8.0 o posterior."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Sensibilitat de la càmera amb ratolí"

@@ -1432,6 +1432,18 @@ msgstr ""
 "Saguaren ezkerreko botoiak kurtsorea dagoen lekuan ukitzen du pantaila. Saguaren kamera itzalita "
 "dago hau aktibatuta dagoen bitartean."
 
+msgctxt "UI_MENU_MOUSE_POINTER"
+msgid "Mouse moves the sticker pointer"
+msgstr "Saguak eranskailuen erakuslea mugitzen du"
+
+msgctxt "UI_MENU_MOUSE_POINTER_DESC"
+msgid ""
+"In photo mode, the mouse moves the game's pointer to place stickers and the left button is A. "
+"Off, it moves it as the right stick would. Game 1.8.0 and later."
+msgstr ""
+"Argazki moduan, saguak jokoaren erakuslea mugitzen du eranskailuak jartzeko, eta ezkerreko botoia "
+"A da. Desaktibatuta, eskuineko stickak bezala mugitzen du. Jokoaren 1.8.0 bertsioa edo berriagoa."
+
 msgctxt "UI_MENU_MOUSE_SENS"
 msgid "Mouse camera sensitivity"
 msgstr "Saguaren kamera-sentsibilitatea"
