@@ -109,7 +109,7 @@ typedef struct SparseImg {
 
 static PlatMutex sp_lock = PLAT_MUTEX_INIT;
 typedef struct { VkBuffer buf; VkDeviceSize off, size; uint8_t *texels; } SlotFill;   // NULL texels: zeros
-static SlotFill *fills;   // sp_lock: queued by slot_get, recorded by fills_drain
+static SlotFill *fills;   // sp_lock: queued by fill_queue, recorded by fills_drain
 static int nfills, cfills;
 static SparseImg *images;
 static nvn_hmap slots = {.klen = sizeof(SlotKey)};
@@ -347,6 +347,14 @@ static const VkMemoryBarrier2 fill_mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRI
 static const VkDependencyInfo fill_dep = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1,
                                           .pMemoryBarriers = &fill_mb};
 
+// sp_lock held: a fill for fills_drain to record once it is let go. vk_upload_begin takes cmd_lock, and sp_lock ->
+// cmd_lock closed a cycle with cmd_lock -> queue lock (vk_upload_flush) and queue lock -> sp_lock (vk_sparse_order): #968,
+// three threads stopped in the menu after a race (RX 9070 XT).
+static void fill_queue(SlotFill f) {
+    if (nfills == cfills) grow((void **)&fills, &cfills, sizeof *fills);
+    fills[nfills++] = f;
+}
+
 static SlotBlock *new_block(VkCtx *c, uint32_t type_bits, VkDeviceSize slot_size) {
     SlotBlock *b = calloc(1, sizeof *b);
     if (!b) rt_fatal("vk: out of memory (sparse block)");
@@ -418,12 +426,9 @@ static SlotBlock *new_block(VkCtx *c, uint32_t type_bits, VkDeviceSize slot_size
     b->mem = info.deviceMemory, b->base = info.offset, b->type_bits = type_bits, b->slot_size = slot_size;
     n_blocks++;
     b->next = blocks, blocks = b;
-    if (b->buf) {   // pool memory starts zeroed: the whole block once, instead of a fill and a barrier per slot (12 288
-        VkCommandBuffer cb = vk_upload_begin();   // of them in the logo's 1 s frame, merge-on2 14/11/2026)
-        vkCmdFillBuffer(cb, b->buf, 0, VK_WHOLE_SIZE, 0);
-        vkCmdPipelineBarrier2(cb, &fill_dep);
-        vk_upload_end();
-    }
+    // Pool memory starts zeroed: the whole block once, instead of a fill and a barrier per slot (12 288 of them in the
+    // logo's 1 s frame, merge-on2 14/11/2026). Queued ahead of any fill of its slots; recorded by fills_drain.
+    if (b->buf) fill_queue((SlotFill){b->buf, 0, VK_WHOLE_SIZE, NULL});
     return b;
 }
 
@@ -576,20 +581,20 @@ static Slot *slot_get(VkCtx *c, const SparseImg *s, uint64_t pa, uint32_t sub, L
     // made (a slot no binding names is freed once the GPU is past it, which depends on timing, and may come back).
     uint8_t *saved = cap_pending.n ? nvn_hm_get(&cap_pending, &k) : NULL;
     if (!reused && !saved) return sl;   // zero from the block's fill (new_block)
-    // Recorded by fills_drain once sp_lock is let go: vk_upload_begin takes cmd_lock, and sp_lock -> cmd_lock closed a
-    // cycle with cmd_lock -> queue lock (vk_upload_flush) and queue lock -> sp_lock (vk_sparse_order): #968, three threads
-    // stopped in the menu after a race (RX 9070 XT).
-    if (nfills == cfills) grow((void **)&fills, &cfills, sizeof *fills);
     uint8_t *copy = NULL;
     if (saved && (copy = malloc(s->slot_size))) memcpy(copy, saved, s->slot_size);
-    fills[nfills++] = (SlotFill){b->buf, (VkDeviceSize)i * s->slot_size, s->slot_size, copy};
+    fill_queue((SlotFill){b->buf, (VkDeviceSize)i * s->slot_size, s->slot_size, copy});
     if (copy) sl->written = 1;
     return sl;
 }
 
-// The slot fills slot_get queued (zeros for a reused slot, a capture's texels), recorded after sp_lock is let go; the
-// caller returns to the game after this, so the game's next submission comes after the fill's upload batch.
+// The fills queued (a new block's, zeros for a reused slot, a capture's texels), recorded after sp_lock is let go; the
+// caller returns to the game after this, so the game's next submission comes after the fills' upload batch. cmd_lock
+// (vk_upload_begin) is taken before the list and kept until all are recorded: another thread may take a slot of a new
+// block as soon as sp_lock is free, and what it writes there comes after the block's fill, which it either finds in the
+// list or waits for on cmd_lock.
 static void fills_drain(void) {
+    vk_upload_begin();
     plat_mutex_lock(&sp_lock);
     SlotFill *f = fills;
     int n = nfills;
@@ -610,6 +615,7 @@ static void fills_drain(void) {
         vkCmdPipelineBarrier2(cb, &fill_dep);
         vk_upload_end();
     }
+    vk_upload_end();
     free(f);
 }
 
@@ -1278,45 +1284,51 @@ VkSparseOrder vk_sparse_order(uint64_t fence, int binds) {
 }
 
 // Pending binds out ahead of an upload batch sent on its own (vk_upload_flush), which may copy into tiles mapped since
-// the last submission. Not under cmd_lock: slot_get and vk_sparse_dump record uploads with sp_lock held. Under the
-// queue lock, as vk_sync.c: taking it sends the parts that already hold an order value, so the bind (which waits for
-// the newest value) never goes to the queue ahead of the submission that signals it. Without it the queue waited for
-// itself and the game froze after the cup's video (mem1, 24/11/2026: every thread waiting, no CPU).
-static _Thread_local int sp_dumping;
+// the last submission. Under the queue lock, as vk_sync.c: taking it sends the parts that already hold an order value,
+// so the bind (which waits for the newest value) never goes to the queue ahead of the submission that signals it.
+// Without it the queue waited for itself and the game froze after the cup's video (mem1, 24/11/2026: every thread
+// waiting, no CPU).
 void vk_sparse_binds_now(void) {
-    if (sp_dumping || !(__atomic_load_n(&ndirty, __ATOMIC_RELAXED) || __atomic_load_n(&ntail_pending, __ATOMIC_RELAXED)))
-        return;
+    if (!(__atomic_load_n(&ndirty, __ATOMIC_RELAXED) || __atomic_load_n(&ntail_pending, __ATOMIC_RELAXED))) return;
     vk_queue_lock();
     vk_sparse_order(0, 2);
     vk_queue_unlock();
 }
 
 // ---- runtime/gfx/cap: the written slots out (key and texels), and back in as the slots are made again
+// The list under sp_lock, the copies with it let go (fills_drain takes it under cmd_lock). No slot changes hands
+// meanwhile: that takes a submission (slot_reap), and the capture's lock holds the game's.
 uint64_t vk_sparse_dump(void (*emit)(const void *key, uint32_t klen, const void *p, uint64_t n, void *ctx), void *ctx) {
     vk_sync_fence_wait(vk_sync_issued(), UINT64_MAX);
     vk_upload_flush(1);
+    typedef struct { SlotKey key; VkBuffer buf; VkDeviceSize off, size; } Out;
+    Out *o = NULL;
+    int no = 0, co = 0;
     plat_mutex_lock(&sp_lock);
-    sp_dumping = 1;   // its flushes copy out of the blocks' buffers, no image binds needed (and sp_lock is held)
-    uint64_t bytes = 0;
     for (uint32_t i = 0; i < slots.cap; i++) {
-        Slot *sl = slots.vals ? slots.vals[i] : NULL;
+        const Slot *sl = slots.vals ? slots.vals[i] : NULL;
         if (!sl || !sl->written || !sl->blk->buf) continue;
-        VkDeviceSize n = sl->blk->slot_size;
+        if (no == co) grow((void **)&o, &co, sizeof *o);
+        o[no++] = (Out){sl->key, sl->blk->buf, (VkDeviceSize)sl->idx * sl->blk->slot_size, sl->blk->slot_size};
+    }
+    plat_mutex_unlock(&sp_lock);
+    uint64_t bytes = 0;
+    for (int i = 0; i < no; i++) {
+        VkDeviceSize n = o[i].size;
         VkBuffer sb;
         VmaAllocation sa;
         uint8_t *map = vk_staging(n, &sb, &sa);
         VkCommandBuffer cb = vk_upload_begin();
-        VkBufferCopy cp = {(VkDeviceSize)sl->idx * n, 0, n};
-        vkCmdCopyBuffer(cb, sl->blk->buf, sb, 1, &cp);
+        VkBufferCopy cp = {o[i].off, 0, n};
+        vkCmdCopyBuffer(cb, o[i].buf, sb, 1, &cp);
         vk_upload_end();
         vk_upload_flush(1);
         vmaInvalidateAllocation(vk_ctx()->vma, sa, 0, VK_WHOLE_SIZE);
-        emit(&sl->key, sizeof sl->key, map, n, ctx);
+        emit(&o[i].key, sizeof o[i].key, map, n, ctx);
         vmaDestroyBuffer(vk_ctx()->vma, sb, sa);
         bytes += n;
     }
-    sp_dumping = 0;
-    plat_mutex_unlock(&sp_lock);
+    free(o);
     return bytes;
 }
 

@@ -342,8 +342,8 @@ uint64_t vk_upload_flush(int wait) {
     // The sparse binds still pending first, as a frame part does (vk_sync.c): a copy in this batch into a tile mapped
     // since the last submission (WriteTexels) landed on unbound memory and was lost (probe-vkmem's sparse tile,
     // 24/11/2026). Before cmd_lock, and not when this thread already holds it (vk_mem_relieve, a flush inside
-    // vk_upload_begin): the binds take sp_lock, and slot_get takes cmd_lock under sp_lock, so taking sp_lock
-    // under cmd_lock would invert that order.
+    // vk_upload_begin): sp_lock -> cmd_lock, the inverse, was slot_get's order when this was written (73968b7f). Nothing
+    // records an upload under sp_lock any more (vk_sparse.c fills_drain).
     if (__atomic_load_n(&cmd_lock.owner, __ATOMIC_RELAXED) != plat_thread_id()) vk_sparse_binds_now();
     plat_rmutex_lock(&cmd_lock);
     VkCtx *c = vk_ctx();
