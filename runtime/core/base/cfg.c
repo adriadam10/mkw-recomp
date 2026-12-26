@@ -636,6 +636,7 @@ static const CfgRow rows[] = {
     K("REPLAY_PAR_ORDER"),
     K("REPLAY_PAR_PIPE"),
     K("REPLAY_PAR_PRECHECK"),
+    K("REPLAY_PAR_SCAN"),   // =0: the walk before the chunks on the replay thread, after the serial head (vk_exec_par.c)
     K("REPLAY_PAR_THREADS"),
     K("REPLAY_PAR_THREADS_B"),
     K("REPLAY_PAR_WARM"),
