@@ -149,6 +149,8 @@ static const CfgRow rows[] = {
     S("RUMBLE_STRENGTH", "input", "130", "0..300", LIVE),
     S("RUMBLE_CURVE", "input", "0.6", "0.2..1.5", LIVE),
     S("RUMBLE_TRIGGERS", "input", "0", "0|1", LIVE),
+    S("TRIGGER_FORCE", "input", "0", "0..100", LIVE),   // player 1's DualSense triggers push back with the race (drive_triggers.h)
+    S("TRIGGER_THRESHOLD", "input", "50", "1..95", LIVE),   // % of an analog trigger's travel that counts as ZL or ZR
     S("RENHDRUM", "input", "0", "0|1", RESTART),   // Windows: renhdrum.dll beside the exe plays player 1's gamepad (renhdrum_host.h)
     S("PAD_LAYOUT", "input", "auto", "auto|nintendo|xbox", LIVE),
     S("PAD_P2", "input", "0", "0|1", LIVE),
@@ -334,6 +336,7 @@ static const CfgRow rows[] = {
     K("ACQUIRE_HIRES"),
     K("ADDR_QUEUES"),
     K("ADDR_REPORT"),
+    K("ALPHA_CACHE"),
     K("APP_POOL"),
     K("ASSUME_FOCUS"),
     K("ASTC_BC1"),

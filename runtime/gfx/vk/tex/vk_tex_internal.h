@@ -212,6 +212,10 @@ void sweep_released(void);
 // vk_tex_pressure.c: idle recreatable textures out when VMA's blocks near the live VRAM budget (MKW_TEX_PRESSURE)
 void tex_pressure(void);   // each submit, the texture lock held
 
+// vk_tex_alpha.c: whether an ASTC texture has any alpha, the answer kept across launches (MKW_ALPHA_CACHE)
+int tex_astc_no_alpha(const uint8_t *p, uint64_t size, int bw, int bh);
+void tex_alpha_counts(int64_t *hits, int64_t *misses, int64_t *unstable);
+void tex_alpha_stop(void);
 // vk_tex_past.c: images past an integrated GPU's memory cap instead of a wait for the GPU (MKW_TEX_PAST_MIB)
 VkResult tex_past_image(VkCtx *c, const VkImageCreateInfo *ci, VkImage *img, VmaAllocation *alloc);
 void tex_defer_image(const Tex *e);   // its image and memory, once nothing uses them
