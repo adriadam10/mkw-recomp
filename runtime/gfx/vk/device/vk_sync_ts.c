@@ -51,6 +51,22 @@ static void ts_setup(VkCtx *c) {
 
 typedef struct { uint32_t pair; uint64_t fence; } TsRead;
 
+// Completion thread: the ticks of [s, e] that no earlier pair counted. The pairs come in submission order but for a
+// part's prologue (the copies into the VRAM mirrors): it runs before its part and its pair is read after it, so its
+// time lies before the interval counted last. Clipped at ts_last_end only, it counted as an idle GPU.
+static uint64_t ts_uncounted(uint64_t s, uint64_t e) {
+    static uint64_t prev_end, last_start;   // where the counted time ended before the last interval, and its start
+    if (e > ts_last_end) {
+        uint64_t from = s > ts_last_end ? s : ts_last_end;
+        prev_end = ts_last_end, last_start = from, ts_last_end = e;
+        return e - from;
+    }
+    uint64_t from = s > prev_end ? s : prev_end, to = e < last_start ? e : last_start;
+    if (to <= from) return 0;
+    last_start = from;
+    return to - from;
+}
+
 static void ts_read_cb(void *arg) {   // completion thread, in submission order
     TsRead *t = arg;
     VkCtx *c = vk_ctx();
@@ -58,13 +74,11 @@ static void ts_read_cb(void *arg) {   // completion thread, in submission order
     if (vkGetQueryPoolResults(c->device, ts_pool, 2 * t->pair, 2, sizeof v, v, sizeof v[0], VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
         uint64_t s = v[0] & ts_mask, e = v[1] & ts_mask;
         if (e >= s) {
-            uint64_t from = s > ts_last_end ? s : ts_last_end;
-            if (e > from) {
-                int64_t ns = (int64_t)((double)(e - from) * ts_period);
+            int64_t ns = (int64_t)((double)ts_uncounted(s, e) * ts_period);
+            if (ns > 0) {
                 plat_add64(&ts_busy_ns, ns);
                 perf_gpu_busy((uint64_t)ns);
             }
-            if (e > ts_last_end) ts_last_end = e;
             vk_tl_gpu(t->fence, s, e);
             plat_inc64(&ts_parts);
         } else plat_inc64(&ts_missed);   // the counter wrapped

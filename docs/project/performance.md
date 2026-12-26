@@ -63,6 +63,7 @@ Medians of the runs of each GPU, all versions together (the TSV has each run wit
 | RTX 5080 Laptop | 1 | 0.1.17 | 0.87x | 60 | 58 | 2160p |
 | RTX 5090 | 1 | 0.1.26 |  | 43 | 13 | 2160p |
 | RX 5500 XT | 1 | 0.1.8 |  | 18 |  | 1080p |
+| RX 6600 | 1 | 0.1.25 | 0.97x | 42 | 29 | 1080p |
 | RX 6800 XT | 1 | 0.1.21 | 1.00x | 60 | 55 | 0p |
 | RX 6800M | 1 | 0.1.10 |  | 57 | 29 | 1080p |
 | RX 7900 XTX | 1 | 0.1.8 |  | 60 |  | 2160p |

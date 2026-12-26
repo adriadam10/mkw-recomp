@@ -73,6 +73,7 @@ pre-release	windows	GTX 1050 Ti 4 GB		Core i5-8400, 16 GB	1080				1			22				race
 0.1.23	linux	AMD Radeon RX 9060 XT (RADV GFX1200)	14984						1	1500	1.00	59.7	44.9	12	34.6	race	#600	
 0.1.25	windows	NVIDIA GeForce RTX 2080			1080	720	dlss	on				27.0	6.4	457	17.7		#1121	
 0.1.25	windows	NVIDIA GeForce RTX 3060 Laptop GPU		Ryzen 5800H, 16GB DDR4	1080	1662				675	0.98	55.6	19.9	47	17.8	race	#1146	
+0.1.25	windows	AMD Radeon RX 6600	7378	ryzen 5 5600g + 32gb on dual channel 3200mhz	1080	1080				405	0.97	41.9	28.6	983	58.5	race	#1229	
 0.1.25	linux	NVIDIA GeForce RTX 3060			1440	960	dlss		1	847	0.90	60.0	58.0	1	9.2	race	#600	
 0.1.25	windows	NVIDIA GeForce RTX 4070 SUPER			2160	3324				1540	1.00	54.3	13.5	138	38.8	race	#481	
 0.1.25	windows	NVIDIA GeForce RTX 5070								550	1.00	59.9	51.9	2	11.9	race	#1146	
