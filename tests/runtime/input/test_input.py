@@ -9,6 +9,8 @@
 - shortcut_once: one controller seen as two players (Steam Input, DS4Windows) opens the menu once, not open and shut.
 - dead_zone_for / dead_zone_get: an Xbox controller gets Microsoft's dead zones (7849 and 8689 of 32767) unless the
   player set one (7e184017), Steam's virtual pad the default, a set value clamped to 0-40 % and read live.
+- trigger_on: how far a trigger is pulled to be ZL or ZR: 16384 of 32767 by default as it always was, MKW_TRIGGER_THRESHOLD
+  in % read live and held to 1-95.
 - stick: a round dead zone with the tilt past it rescaled to the whole range, y flipped to the game's.
 - stick_bits: the stick directions as buttons past half tilt.
 
@@ -44,7 +46,8 @@ static uint16_t SDL_GetGamepadVendor(SDL_Gamepad *g) { return g->vendor; }
 static const char *set_dz;
 static unsigned version = 1;
 static const char *cfg_get(const char *k) { (void)k; return set_dz; }
-static double cfg_double(const char *k) { (void)k; return set_dz ? atof(set_dz) : 8; }
+static double set_trigger = 50;
+static double cfg_double(const char *k) { return strstr(k, "TRIGGER") ? set_trigger : set_dz ? atof(set_dz) : 8; }
 static unsigned cfg_version(void) { return version; }
 static int32_t plat_cas32(volatile int32_t *p, int32_t want, int32_t old) {   // the value before
     int32_t was = *p;
@@ -175,6 +178,18 @@ static void trades(void) {
     assert(!input_pads_trade(0, 1, 0) && !input_pads_trade(1, 1, 0) && !input_pads_trade(-1, 1, 0) && !input_pads_trade(1, 8, 0));
 }
 
+static void triggers(void) {
+    assert(trigger_on() == 16384);
+    set_trigger = 10;
+    assert(trigger_on() == 16384);   // the same settings version: the value read before
+    version++;
+    assert(trigger_on() == 3276);
+    set_trigger = 100, version++;
+    assert(trigger_on() < STICK_MAX);
+    set_trigger = 0, version++;
+    assert(trigger_on() > 0);
+}
+
 int main(void) {
     one_plays();
     trades();
@@ -182,6 +197,7 @@ int main(void) {
     dead_zones();
     sticks();
     one_gate();
+    triggers();
     puts("ok");
     return 0;
 }
@@ -192,7 +208,8 @@ int main(void) {
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {
         "dead_zone.inc": srccut.function(SOURCE, "static float dead_zone_get(")
-        + srccut.function(SOURCE, "static float dead_zone_for("),
+        + srccut.function(SOURCE, "static float dead_zone_for(")
+        + srccut.function(SOURCE, "static int trigger_on("),
         "stick.inc": srccut.function(SOURCE, "static void stick("),
         "stick_bits.inc": srccut.function(SOURCE, "static void stick_bits("),
         "gate.inc": srccut.between(SOURCE, "typedef struct { uint64_t held; int armed; } wait_t;", "void input_poll("),

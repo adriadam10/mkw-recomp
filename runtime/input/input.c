@@ -13,6 +13,7 @@
 #include <SDL3/SDL.h>
 
 #include "cfg.h"
+#include "drive_triggers.h"
 #include "dsu.h"
 #include "hacks.h"
 #include "host.h"
@@ -32,7 +33,7 @@
 #include "linux_power.h"
 #endif
 
-enum { STICK_MAX = 32767, STICK_DIR = 16384, TRIGGER_ON = 16384, RESCAN_MS = 1000 };
+enum { STICK_MAX = 32767, STICK_DIR = 16384, RESCAN_MS = 1000 };
 
 static PlatMutex lock = PLAT_MUTEX_INIT;
 static int state;                    // 0 not started, 1 running, -1 disabled or SDL failed
@@ -89,6 +90,9 @@ typedef struct {
     float dz[2];              // dead_zone_for: left, right
 } PadSnap;
 static volatile int32_t pads_thread;   // 1 once the pads' thread runs
+static volatile int32_t pad_ds5;       // player 1's gamepad is a DualSense (force triggers), any thread
+static uint8_t force_out[DS5_EFFECTS];   // snap_lock: what its triggers do now, sent when force_new
+static int force_new;                    // snap_lock
 static volatile int32_t pads_stop;     // input_pads_stop: the pads' thread returns at its next wake
 static volatile int32_t pads_again;    // stopped by input_pads_stop: the next poll starts it again
 static PlatThread *pads_handle;
@@ -250,6 +254,21 @@ static float dead_zone_get(void) {
     return dead_zone;
 }
 
+// How far an analog trigger is pulled before it counts as ZL or ZR (SDL's axis, 0..32767): MKW_TRIGGER_THRESHOLD in % of
+// its travel, live. Nintendo's own triggers are buttons; 50 is where the port always had it.
+static int trigger_on(void) {
+    static volatile int32_t at;          // 0: not read yet
+    static volatile uint32_t seen;
+    unsigned ver = cfg_version();
+    int32_t v = __atomic_load_n(&at, __ATOMIC_RELAXED);
+    if (v && ver == __atomic_load_n(&seen, __ATOMIC_RELAXED)) return v;
+    double pc = cfg_double("MKW_TRIGGER_THRESHOLD");
+    v = (int32_t)((pc < 1 ? 1 : pc > 95 ? 95 : pc) * 327.68);
+    __atomic_store_n(&at, v, __ATOMIC_RELAXED);
+    __atomic_store_n(&seen, ver, __ATOMIC_RELAXED);
+    return v;
+}
+
 // The dead zone of a gamepad's stick (right: the right one). MKW_STICK_DEADZONE when the player set it; else, for an
 // Xbox controller, Microsoft's own values for its sticks (XINPUT_GAMEPAD_LEFT_THUMB_DEADZONE 7849 and _RIGHT_ 8689 of
 // 32767: 24 % and 26.5 %), which do not come back to the centre as a Nintendo stick does. An Xbox Elite Series 2 on
@@ -403,6 +422,7 @@ static void pad_p2_follow(void);
 
 // Player 1 has no gamepad any more: what the menu shows of it.
 static void pad_lost(void) {
+    plat_xchg32(&pad_ds5, 0);
     plat_xchg32(&pad_layout_shown, -1);
     plat_xchg32(&pad_dz_shown, -1);
     for (int i = 0; i < 4; i++) plat_xchg32(&pad_labels[i], PAD_LABEL_NONE);
@@ -468,6 +488,7 @@ static void pad_adopt(void) {
                                             : lb == SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE ? PAD_LABEL_TRIANGLE
                                                                                       : PAD_LABEL_NONE);
     }
+    plat_xchg32(&pad_ds5, SDL_GetGamepadType(pad) == SDL_GAMEPAD_TYPE_PS5);
     plat_xchg32(&pad_layout_reset, 1);   // the layout is the game side's (glock): its next poll picks again
     uint16_t rv, rp;
     raw_ids(SDL_GetGamepadID(pad), &rv, &rp);
@@ -738,8 +759,8 @@ void input_hotplug(void) {
 // A gamepad's inputs by position (pd[PAD_*] != 0 held).
 static void gamepad_physical(SDL_Gamepad *g, uint8_t pd[PAD_COUNT]) {
     for (int p = PAD_SOUTH; p < PAD_ZL; p++) pd[p] = SDL_GetGamepadButton(g, pad_sdl[p]);
-    pd[PAD_ZL] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > TRIGGER_ON;
-    pd[PAD_ZR] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > TRIGGER_ON;
+    pd[PAD_ZL] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > trigger_on();
+    pd[PAD_ZR] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > trigger_on();
 }
 
 // A gamepad's buttons (Switch bits after the layout and the MKW_BIND_* lines) and sticks. A racing wheel (wheel.h) then
@@ -816,8 +837,12 @@ static void snap_publish_locked(uint64_t want) {
     static PadSnap out[INPUT_MAX_PLAYERS];   // `lock`
     static volatile int32_t n_late;
     RumbleReq rq[INPUT_MAX_PLAYERS];
+    uint8_t force[DS5_EFFECTS];
     snap_collect(out);
     plat_mutex_lock(&snap_lock);
+    int force_send = force_new;
+    force_new = 0;
+    memcpy(force, force_out, sizeof force);
     memcpy(rq, rumble_q, sizeof rq);
     memset(rumble_q, 0, sizeof rumble_q);
     rumble_waiting = 0;
@@ -830,6 +855,7 @@ static void snap_publish_locked(uint64_t want) {
     if (late && plat_inc32(&n_late) <= 64)
         rt_log("input: the gamepads were not read for %.0f ms (SDL was listing devices, or the pads' thread did not run): "
                "the game went on with the sample it had", (now - late) / 1e6);
+    if (force_send && pad && out[0].on && pad_ds5) SDL_SendGamepadEffect(pad, force, sizeof force);
     for (int p = 0; p < INPUT_MAX_PLAYERS; p++) {
         SDL_Gamepad *g = p ? extra[p] : pad;
         if (!rq[p].pending || !g || !out[p].on || !out[p].rumble) continue;
@@ -1196,6 +1222,78 @@ void input_plugin(int on) {
     ikb_cursor_update();
 }
 
+// MKW_TRIGGER_FORCE in 0..1, and only while player 1 holds a DualSense that RenHDrum does not play: 0 otherwise. Cheap:
+// asked for every draw (kart_feel.c wheel_feel_wanted), which then reads the game's camera.
+static float trigger_force(void) {
+    static volatile uint32_t seen;
+    static volatile int32_t pc = -1;
+    if (!pad_ds5) return 0;
+    unsigned ver = cfg_version();
+    if (pc < 0 || ver != seen) {
+        double v = cfg_double("MKW_TRIGGER_FORCE");
+        plat_xchg32(&pc, (int32_t)(v < 0 ? 0 : v > 100 ? 100 : v));
+        __atomic_store_n(&seen, ver, __ATOMIC_RELAXED);
+    }
+    return pc > 0 && !renhdrum_claims() ? (float)pc / 100 : 0;
+}
+
+int input_triggers_wanted(void) { return trigger_force() > 0; }
+
+// The triggers bound to the game's buttons in `mask` (Switch bits), as DRIVE_LEFT | DRIVE_RIGHT. glock held.
+static int triggers_bound(uint64_t mask) {
+    int layout = pad_layout < 0 ? PAD_LAYOUT_NINTENDO : pad_layout, on = 0;
+    for (int i = 0; i < input_map.npads[layout]; i++) {
+        PadBinding b = input_map.pads[layout][i];
+        if (mask >> b.action & 1) on |= b.pad == PAD_ZL ? DRIVE_LEFT : b.pad == PAD_ZR ? DRIVE_RIGHT : 0;
+    }
+    return on;
+}
+
+// Player 1's force triggers (drive_triggers.h) from what the game was just given: `b` its buttons, lx the left stick's x,
+// blocked while a menu, a text entry or a plugin has the input. A pause has no kart camera (kart_feel_poll), whose one
+// reader a wheel's force feedback is when there is one. Sent only when it changed, by whoever holds the gamepads.
+static void drive_triggers(uint64_t b, int32_t lx, int blocked) {
+    static volatile int32_t busy;
+    static uint64_t fed_at;
+    static DriveState s;
+    static uint8_t sent[DS5_EFFECTS];
+    static int playing;   // a trigger was left with an effect
+    float force = trigger_force();
+    if ((force <= 0 && !playing) || plat_cas32(&busy, 1, 0)) return;
+    uint64_t now = plat_now_ns();
+    if (now - fed_at >= 8000000ull) {   // 125 times a second at most: the game may poll more than once a frame
+        fed_at = now;
+        WheelFeel f = {0};
+        DriveIn in = {.accel = b >> B_A & 1, .brake = b >> B_B & 1, .drift = (b >> B_R | b >> B_ZR) & 1,
+                      .steer = (float)lx / STICK_MAX};
+        in.driving = force > 0 && !blocked && !wheel_owns_rumble(0) && kart_feel_poll(0, &f);
+        in.speed = f.speed, in.air = f.air;
+        plat_mutex_lock(&glock);
+        in.accel_on = triggers_bound(1ull << B_A), in.brake_on = triggers_bound(1ull << B_B);
+        in.drift_on = triggers_bound(1ull << B_R | 1ull << B_ZR);
+        plat_mutex_unlock(&glock);
+        drive_triggers_step(&s, &in);
+        uint8_t fx[DS5_EFFECTS];
+        drive_triggers_ds5(&s, force, fx);
+        playing = s.side[0].what || s.side[1].what;
+        if (memcmp(fx, sent, sizeof fx)) {
+            memcpy(sent, fx, sizeof sent);
+            if (thread_on()) {
+                plat_mutex_lock(&snap_lock);
+                memcpy(force_out, fx, sizeof force_out), force_new = 1;
+                rumble_waiting = 1;
+                plat_cond_signal(&snap_req);
+                plat_mutex_unlock(&snap_lock);
+            } else {
+                plat_mutex_lock(&lock);
+                if (state == 1 && pad && pad_ds5) SDL_SendGamepadEffect(pad, fx, sizeof fx);
+                plat_mutex_unlock(&lock);
+            }
+        }
+    }
+    plat_xchg32(&busy, 0);
+}
+
 // What one flag (g_block, g_menu, g_plugin) does to the game's input. State 1 (open): everything is zeroed, 1 returned. State 2
 // (closed, waiting for the release): only the buttons held at the first poll after the close stay ignored, each until it
 // is let go (and a stick whose direction is among them stays at rest), so the press that closed it does not reach the
@@ -1238,8 +1336,9 @@ void input_poll(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_
     lat_input_read();   // MKW_LATENCY: the first read of each frame
     poll_merged(buttons, lx, ly, rx, ry);
     int32_t axes[4] = {*lx, *ly, *rx, *ry};
-    gates(0, buttons, axes);
+    int blocked = gates(0, buttons, axes);
     *lx = axes[0]; *ly = axes[1]; *rx = axes[2]; *ry = axes[3];
+    drive_triggers(*buttons, *lx, blocked);
 }
 
 // The gamepad of a player from 2 on, 0 without one. who: the player a wheel plays for, -1 for the host UI's read.

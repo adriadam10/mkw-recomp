@@ -1276,6 +1276,23 @@ msgctxt "UI_MENU_RUMBLE_TRIGGERS_DESC"
 msgid "Vibrates the triggers of an Xbox controller too."
 msgstr "同時讓 Xbox 控制器的扳機震動。"
 
+msgctxt "UI_MENU_TRIGGER_FORCE"
+msgid "Trigger resistance (DualSense)"
+msgstr "扳機阻力（DualSense）"
+
+msgctxt "UI_MENU_TRIGGER_FORCE_DESC"
+msgid ""
+"The triggers push back as you accelerate and brake, and shake in a drift. Player 1's controller."
+msgstr "加速和煞車時扳機會變重，甩尾時會震動。適用於玩家1的控制器。"
+
+msgctxt "UI_MENU_TRIGGER_THRESHOLD"
+msgid "Trigger press point"
+msgstr "扳機觸發點"
+
+msgctxt "UI_MENU_TRIGGER_THRESHOLD_DESC"
+msgid "How far ZL and ZR have to be pulled to count as pressed."
+msgstr "ZL和ZR要按下多深才算按下。"
+
 msgctxt "UI_MENU_RENHDRUM"
 msgid "HD vibration (RenHDrum)"
 msgstr "HD 震動（RenHDrum）"

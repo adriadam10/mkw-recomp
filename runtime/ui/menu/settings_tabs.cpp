@@ -713,6 +713,7 @@ static void tab_controls(float scale) {
     opt_slider("MKW_RUMBLE_STRENGTH", UI_MENU_RUMBLE_STRENGTH, 0, 300, UI_MENU_RUMBLE_STRENGTH_DESC, 10, "%.0f %%");
     opt_slider("MKW_RUMBLE_CURVE", UI_MENU_RUMBLE_CURVE, 0.2f, 1.5f, UI_MENU_RUMBLE_CURVE_DESC, 0.05f, "%.2f");
     opt_toggle("MKW_RUMBLE_TRIGGERS", UI_MENU_RUMBLE_TRIGGERS, UI_MENU_RUMBLE_TRIGGERS_DESC);
+    opt_slider("MKW_TRIGGER_FORCE", UI_MENU_TRIGGER_FORCE, 0, 100, UI_MENU_TRIGGER_FORCE_DESC, 10, "%.0f %%");   // input.c
 #ifdef _WIN32   // RenHDrum (input/renhdrum_host_win.c) has a Windows DLL only
     opt_toggle("MKW_RENHDRUM", UI_MENU_RENHDRUM, UI_MENU_RENHDRUM_DESC);
     libs_sync();
@@ -724,6 +725,7 @@ static void tab_controls(float scale) {
     opt_toggle("MKW_JOYCON_COMBINE", UI_MENU_JOYCON_COMBINE, UI_MENU_JOYCON_COMBINE_DESC);   // gfx_window_sdl.c, at the next start
     opt_toggle("MKW_PAD_P2", UI_MENU_PAD_P2, UI_MENU_PAD_P2_DESC);   // input.c, live
     opt_slider("MKW_STICK_DEADZONE", UI_MENU_STICK_DEADZONE, 0, 40, UI_MENU_STICK_DEADZONE_DESC, 1, "%.0f %%");   // input.c
+    opt_slider("MKW_TRIGGER_THRESHOLD", UI_MENU_TRIGGER_THRESHOLD, 5, 95, UI_MENU_TRIGGER_THRESHOLD_DESC, 5, "%.0f %%");   // input.c
     opt_toggle("MKW_KEYBOARD_MOUSE", UI_MENU_KEYBOARD_MOUSE, UI_MENU_KEYBOARD_MOUSE_DESC);   // input.c, live
     opt_slider("MKW_MOUSE_SENS", UI_MENU_MOUSE_SENS, 0, 10, UI_MENU_MOUSE_SENS_DESC, 0.1f, "%.1f");
     opt_toggle("MKW_TOUCH", UI_MENU_TOUCH, UI_MENU_TOUCH_DESC);   // input/input_touch.c, live

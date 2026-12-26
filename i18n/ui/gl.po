@@ -1417,6 +1417,24 @@ msgctxt "UI_MENU_RUMBLE_TRIGGERS_DESC"
 msgid "Vibrates the triggers of an Xbox controller too."
 msgstr "Fai vibrar tamén os gatillos dun mando de Xbox."
 
+msgctxt "UI_MENU_TRIGGER_FORCE"
+msgid "Trigger resistance (DualSense)"
+msgstr "Resistencia dos gatillos (DualSense)"
+
+msgctxt "UI_MENU_TRIGGER_FORCE_DESC"
+msgid ""
+"The triggers push back as you accelerate and brake, and shake in a drift. Player 1's controller."
+msgstr ""
+"Os gatillos fan resistencia ao acelerar e frear, e tremen nas derrapaxes. Mando do xogador 1."
+
+msgctxt "UI_MENU_TRIGGER_THRESHOLD"
+msgid "Trigger press point"
+msgstr "Punto de pulsación dos gatillos"
+
+msgctxt "UI_MENU_TRIGGER_THRESHOLD_DESC"
+msgid "How far ZL and ZR have to be pulled to count as pressed."
+msgstr "Canto hai que apertar ZL e ZR para que conten como pulsados."
+
 msgctxt "UI_MENU_RENHDRUM"
 msgid "HD vibration (RenHDrum)"
 msgstr "Vibración HD (RenHDrum)"

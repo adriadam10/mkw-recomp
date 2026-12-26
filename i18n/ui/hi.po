@@ -1407,6 +1407,25 @@ msgctxt "UI_MENU_RUMBLE_TRIGGERS_DESC"
 msgid "Vibrates the triggers of an Xbox controller too."
 msgstr "Xbox कंट्रोलर के ट्रिगर भी वाइब्रेट कराता है।"
 
+msgctxt "UI_MENU_TRIGGER_FORCE"
+msgid "Trigger resistance (DualSense)"
+msgstr "ट्रिगर का प्रतिरोध (DualSense)"
+
+msgctxt "UI_MENU_TRIGGER_FORCE_DESC"
+msgid ""
+"The triggers push back as you accelerate and brake, and shake in a drift. Player 1's controller."
+msgstr ""
+"गति बढ़ाने और ब्रेक लगाने पर ट्रिगर भारी हो जाते हैं और ड्रिफ्ट में हिलते हैं। खिलाड़ी 1 का "
+"कंट्रोलर।"
+
+msgctxt "UI_MENU_TRIGGER_THRESHOLD"
+msgid "Trigger press point"
+msgstr "ट्रिगर दबने की गहराई"
+
+msgctxt "UI_MENU_TRIGGER_THRESHOLD_DESC"
+msgid "How far ZL and ZR have to be pulled to count as pressed."
+msgstr "ZL और ZR को कितना दबाने पर उन्हें दबा हुआ माना जाए।"
+
 msgctxt "UI_MENU_RENHDRUM"
 msgid "HD vibration (RenHDrum)"
 msgstr "HD वाइब्रेशन (RenHDrum)"

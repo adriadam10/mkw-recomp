@@ -1392,6 +1392,23 @@ msgctxt "UI_MENU_RUMBLE_TRIGGERS_DESC"
 msgid "Vibrates the triggers of an Xbox controller too."
 msgstr "يهز أيضا زنادي ذراع Xbox."
 
+msgctxt "UI_MENU_TRIGGER_FORCE"
+msgid "Trigger resistance (DualSense)"
+msgstr "مقاومة الزنادين (DualSense)"
+
+msgctxt "UI_MENU_TRIGGER_FORCE_DESC"
+msgid ""
+"The triggers push back as you accelerate and brake, and shake in a drift. Player 1's controller."
+msgstr "يقاوم الزنادان عند التسارع والكبح ويهتزان أثناء الانجراف. وحدة تحكم اللاعب 1."
+
+msgctxt "UI_MENU_TRIGGER_THRESHOLD"
+msgid "Trigger press point"
+msgstr "نقطة استجابة الزنادين"
+
+msgctxt "UI_MENU_TRIGGER_THRESHOLD_DESC"
+msgid "How far ZL and ZR have to be pulled to count as pressed."
+msgstr "المدى الذي يجب سحب ZL وZR إليه ليُحسبا مضغوطين."
+
 msgctxt "UI_MENU_RENHDRUM"
 msgid "HD vibration (RenHDrum)"
 msgstr "اهتزاز HD (RenHDrum)"

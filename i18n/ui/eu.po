@@ -1438,6 +1438,25 @@ msgctxt "UI_MENU_RUMBLE_TRIGGERS_DESC"
 msgid "Vibrates the triggers of an Xbox controller too."
 msgstr "Xbox agintearen aktibagailuak ere dardaratzen ditu."
 
+msgctxt "UI_MENU_TRIGGER_FORCE"
+msgid "Trigger resistance (DualSense)"
+msgstr "Katuen erresistentzia (DualSense)"
+
+msgctxt "UI_MENU_TRIGGER_FORCE_DESC"
+msgid ""
+"The triggers push back as you accelerate and brake, and shake in a drift. Player 1's controller."
+msgstr ""
+"Katuek erresistentzia egiten dute azeleratzean eta balaztatzean, eta dardara egiten dute "
+"derrapeetan. 1. jokalariaren agintea."
+
+msgctxt "UI_MENU_TRIGGER_THRESHOLD"
+msgid "Trigger press point"
+msgstr "Katuen sakatze-puntua"
+
+msgctxt "UI_MENU_TRIGGER_THRESHOLD_DESC"
+msgid "How far ZL and ZR have to be pulled to count as pressed."
+msgstr "ZL eta ZR zenbat sakatu behar diren sakatutzat hartzeko."
+
 msgctxt "UI_MENU_RENHDRUM"
 msgid "HD vibration (RenHDrum)"
 msgstr "HD bibrazioa (RenHDrum)"

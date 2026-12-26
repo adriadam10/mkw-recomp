@@ -1321,6 +1321,23 @@ msgctxt "UI_MENU_RUMBLE_TRIGGERS_DESC"
 msgid "Vibrates the triggers of an Xbox controller too."
 msgstr "Xbox 컨트롤러의 트리거도 진동시킵니다."
 
+msgctxt "UI_MENU_TRIGGER_FORCE"
+msgid "Trigger resistance (DualSense)"
+msgstr "트리거 저항(DualSense)"
+
+msgctxt "UI_MENU_TRIGGER_FORCE_DESC"
+msgid ""
+"The triggers push back as you accelerate and brake, and shake in a drift. Player 1's controller."
+msgstr "가속과 브레이크 때 트리거가 무거워지고 드리프트 중에는 떨립니다. 플레이어 1의 컨트롤러에 적용됩니다."
+
+msgctxt "UI_MENU_TRIGGER_THRESHOLD"
+msgid "Trigger press point"
+msgstr "트리거 입력 지점"
+
+msgctxt "UI_MENU_TRIGGER_THRESHOLD_DESC"
+msgid "How far ZL and ZR have to be pulled to count as pressed."
+msgstr "ZL과 ZR을 얼마나 당겨야 누른 것으로 인식할지 정합니다."
+
 msgctxt "UI_MENU_RENHDRUM"
 msgid "HD vibration (RenHDrum)"
 msgstr "HD 진동 (RenHDrum)"

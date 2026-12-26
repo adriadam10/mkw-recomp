@@ -8,7 +8,8 @@
 // camera per player, drawn in player order at the same size, so the largest ones of a frame in the order they first
 // appear are players 1, 2, ... (reflections, shadows and the minimap draw smaller). Copying them costs the replay
 // thread 48 bytes per camera and only while wheel_feel_wanted(); the derivatives are made on the force feedback's
-// thread (kart_feel_poll), which owns the history.
+// thread (kart_feel_poll), which owns the history; player 1's force triggers (input.c drive_triggers) are the reader
+// while no wheel of theirs has force feedback.
 //
 // What comes out (WheelFeel, wheel.h): speed against the highest speed seen lately (the world's units are the game's
 // own; a decaying peak keeps 0..1 meaningful across classes, 50cc to 200cc), the yaw rate, a jolt (a landing from the
@@ -35,7 +36,7 @@ static int ncams;
 // Published per player at each frame's end; seq tells the poller a new one came
 static struct { float m[12]; uint64_t at, seq; } pub[INPUT_MAX_PLAYERS];
 
-int wheel_feel_wanted(void) { return wheel_owns_rumble_any(); }
+int wheel_feel_wanted(void) { return wheel_owns_rumble_any() || input_triggers_wanted(); }
 
 void wheel_feel_camera(uintptr_t key, const float inv_view[12], uint32_t w, uint32_t h) {
     plat_mutex_lock(&clock_);

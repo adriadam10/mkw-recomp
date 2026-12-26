@@ -145,7 +145,9 @@ Beyond the console, all optional and off (or at the console's value) by default:
 - **Controls**: every key and button rebindable, mouse camera, Nintendo, Xbox or PlayStation icons, motion steering,
   vibration, local multiplayer with one controller each. Switch 2 controllers work over Bluetooth and, on Linux, USB
   (Windows USB: see below). Gyro from a Cemuhook / DSU server (DS4Windows, BetterJoy) is supported, and a **Shake
-  Controller** key or button (Settings → Controls) shakes a controller that has no motion sensor. With a racing
+  Controller** key or button (Settings → Controls) shakes a controller that has no motion sensor. **Trigger resistance
+  (DualSense)** makes player 1's triggers push back as you accelerate and brake and shake in a drift (off by default),
+  and **Trigger press point** sets how far ZL and ZR are pulled to count as pressed. With a racing
   wheel connected, open **Settings → Controls** in the classic interface. Under **Racing wheel**, choose
   **Calibrate pedals, paddles and buttons**. A `gamecontrollerdb.txt` in the game folder is optional for custom SDL
   mappings. **Settings → Controls → Esc opens the menu** off leaves the menu to F1 alone, for front ends such as

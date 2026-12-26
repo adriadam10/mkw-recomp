@@ -1386,6 +1386,23 @@ msgctxt "UI_MENU_RUMBLE_TRIGGERS_DESC"
 msgid "Vibrates the triggers of an Xbox controller too."
 msgstr "สั่นที่ทริกเกอร์ของจอย Xbox ด้วย"
 
+msgctxt "UI_MENU_TRIGGER_FORCE"
+msgid "Trigger resistance (DualSense)"
+msgstr "แรงต้านของไก (DualSense)"
+
+msgctxt "UI_MENU_TRIGGER_FORCE_DESC"
+msgid ""
+"The triggers push back as you accelerate and brake, and shake in a drift. Player 1's controller."
+msgstr "ไกจะต้านนิ้วเมื่อเร่งและเบรก และสั่นเมื่อดริฟต์ คอนโทรลเลอร์ของผู้เล่น 1"
+
+msgctxt "UI_MENU_TRIGGER_THRESHOLD"
+msgid "Trigger press point"
+msgstr "จุดที่ไกทำงาน"
+
+msgctxt "UI_MENU_TRIGGER_THRESHOLD_DESC"
+msgid "How far ZL and ZR have to be pulled to count as pressed."
+msgstr "ต้องกด ZL และ ZR ลึกแค่ไหนจึงจะนับว่ากดแล้ว"
+
 msgctxt "UI_MENU_RENHDRUM"
 msgid "HD vibration (RenHDrum)"
 msgstr "การสั่น HD (RenHDrum)"
