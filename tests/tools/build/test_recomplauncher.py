@@ -60,3 +60,18 @@ def test_mods_folder_button(windows):
     assert manifest["folders"]["mods"] == [{"path": "{data}/mods"}]
     button = next(a for a in manifest["actions"] if a["id"] == "mods")
     assert button["open"] == "mods" and button["label"] == "Open Mods Folder"
+
+
+@pytest.mark.parametrize("windows", [True, False])
+def test_play_opens_the_game(windows):
+    # "opens": "game" is only true while the start screen is skipped (launcher.cpp, console_start)
+    start = json.loads(release.launcher_manifest("0.0.0", windows=windows))["start"]
+    assert start["opens"] == "game"
+    assert start["env"]["MKW_START_SCREEN"] == "skip"
+
+
+def test_glibc_is_the_one_releases_are_checked_against():
+    manifest = json.loads(release.launcher_manifest("0.0.0", windows=False))
+    glibc = tuple(int(v) for v in manifest["system"]["linux"]["glibc"].split("."))
+    source = (ROOT / "tools/build/release.py").read_text()
+    assert f"newest > {glibc}" in source

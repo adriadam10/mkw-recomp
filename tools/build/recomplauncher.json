@@ -13,7 +13,8 @@
   ],
   "start": {
     "program": ["mkw.exe"],
-    "env": { "MKW_START_SCREEN": "skip" }
+    "env": { "MKW_START_SCREEN": "skip" },
+    "opens": "game"
   },
   "prepare": {
     "program": ["setup/python/python.exe"],
@@ -129,5 +130,16 @@
       ],
       "defaults": { "hdr": "auto" }
     }
-  ]
+  ],
+  "system": {
+    "windows": { "version": "10", "graphics": { "vulkan": "1.3" } },
+    "linux": { "glibc": "2.31", "graphics": { "vulkan": "1.3" } },
+    "minimum": {
+      "os": "Windows 10/11 x64, or Linux with glibc 2.31 or newer (Debian 11, Ubuntu 20.04, SteamOS and later)",
+      "cpu": "x86-64 CPU with AVX2 (without it: the -windows-x64-noavx2.zip or -x86_64-noavx2.AppImage package, SSE4.2; or, on Linux, AArch64 with ARMv8.2: LSE, FP16, RCpc, DotProd, CRC32)",
+      "gpu": "Vulkan 1.3 (VK_EXT_mesh_shader recommended)",
+      "storage": "About 30 GB free"
+    },
+    "recommended": { "ram": "16 GB" }
+  }
 }
