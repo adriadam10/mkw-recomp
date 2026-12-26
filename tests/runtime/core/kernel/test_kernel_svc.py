@@ -167,3 +167,73 @@ def test_create_thread_clones_fpcr(tmp_path: Path) -> None:
                        flags=("-std=gnu11", "-Wall", "-Werror"))  # fmt: skip
     r = srccut.run(exe)
     assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
+
+
+SIGNAL = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#define R_OK 0u
+#define KERN_R_INVALID_ENUM 0xF001u   // kernel.h
+#define KERN_R_BAD_STATE 0xFA01u
+#include "consts.inc"
+enum { W_NONE, W_ADDRESS };
+typedef int PlatMutex;
+typedef struct RtThread { struct RtThread *next; int wkind; uint64_t waddr; } RtThread;
+typedef struct { PlatMutex *m; RtThread **list; } AddrQueue;
+static PlatMutex m;
+static RtThread *head;
+static AddrQueue addr_queue(uint64_t a) { (void)a; return (AddrQueue){&m, &head}; }
+static void plat_mutex_lock(PlatMutex *p) { (void)p; }
+static void plat_mutex_unlock(PlatMutex *p) { (void)p; }
+static int32_t word;
+static int cas32(uint64_t a, uint32_t *e, uint32_t v) {
+    (void)a;
+    if ((uint32_t)word != *e) return 0;
+    word = (int32_t)v;
+    return 1;
+}
+static RtThread *pick_in(RtThread *l, int k, uint64_t a) { return l && l->wkind == k && l->waddr == a ? l : NULL; }
+static void wake_in(RtThread **l, RtThread *w, int r) { (void)r; *l = w->next; }
+
+static int svc(uint32_t imm, uint64_t *x) {
+    switch (imm) {
+#include "cases.inc"
+    }
+    return 0;
+}
+
+static int signal2(int waiters, int count) {   // SignalAndModifyByWaitingCountIfEqual of 10: the value it leaves
+    RtThread t[3];
+    head = NULL;
+    for (int i = 0; i < waiters; i++) t[i] = (RtThread){head, W_ADDRESS, 0x100}, head = &t[i];
+    word = 10;
+    uint64_t x[8] = {0x100, 2, 10, (uint64_t)(int64_t)count};
+    svc(0x35, x);
+    assert(x[0] == R_OK);
+    return word;
+}
+
+int main(void) {
+    assert(signal2(0, -1) == 11 && signal2(0, 1) == 11);   // nobody waits
+    assert(signal2(1, -1) == 8 && signal2(3, 0) == 8);     // everyone woken by a count of 0 or less
+    assert(signal2(1, 1) == 9 && signal2(3, 3) == 9);      // a positive count that wakes them all
+    assert(signal2(3, 1) == 10);                           // some stay
+    puts("ok");
+    return 0;
+}
+"""
+
+
+def test_signal_by_waiting_count(tmp_path: Path) -> None:
+    """SignalToAddress type 2 leaves the value Horizon does since 7.0.0 (Atmosphère's KAddressArbiter): 2 less when a
+    count of 0 or less wakes the waiters; it was 1 less, the rule of the firmware before."""
+    consts = "".join(
+        srccut.between(KERNEL_INT, f"#define {n} ", "\n") + "\n" for n in ("R_BAD_STATE", "R_INVALID_ENUM")
+    )
+    cases = srccut.between(SOURCE, "    case 0x35: {   // SignalToAddress", "    case 0x45: {")
+    exe = srccut.build(tmp_path, SIGNAL, {"consts.inc": consts, "cases.inc": cases}, name="signal",
+                       flags=("-std=gnu11", "-Wall", "-Werror"))  # fmt: skip
+    r = srccut.run(exe)
+    assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr

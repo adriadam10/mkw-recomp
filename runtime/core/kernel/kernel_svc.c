@@ -378,7 +378,7 @@ int kern_svc(Cpu *c, uint32_t imm) {
         if (type != 0) {
             int32_t nv = val + 1;
             if (type == 2) {
-                if (cnt <= 0) nv = nw > 0 ? val - 1 : val + 1;
+                if (cnt <= 0) nv = nw > 0 ? val - 2 : val + 1;   // - 2 since 7.0.0 (- 1 before): KAddressArbiter
                 else nv = nw == 0 ? val + 1 : nw <= cnt ? val - 1 : val;
             }
             uint32_t e = (uint32_t)val;
