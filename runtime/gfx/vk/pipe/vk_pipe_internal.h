@@ -9,6 +9,18 @@
 #include "vk_exec.h"
 #include "platform/platform.h"
 
+// MKW_VRS (exec/vk_vrs.c): the pipeline may be drawn in a pass with a shading rate attachment, and shades at its rate;
+// in one without, every pixel. *i must outlive pi. Nothing while it is off.
+static inline void pipeline_rate(VkGraphicsPipelineCreateInfo *pi, VkPipelineFragmentShadingRateStateCreateInfoKHR *i) {
+    if (!vk_ctx()->vrs_tile) return;
+    *i = (VkPipelineFragmentShadingRateStateCreateInfoKHR){
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_FRAGMENT_SHADING_RATE_STATE_CREATE_INFO_KHR, .pNext = pi->pNext,
+        .fragmentSize = {1, 1},
+        .combinerOps = {VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR, VK_FRAGMENT_SHADING_RATE_COMBINER_OP_REPLACE_KHR}};
+    pi->pNext = i;
+    pi->flags |= VK_PIPELINE_CREATE_RENDERING_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR;
+}
+
 #define MAX_BINDINGS 128
 #define PIPE_BUCKETS 4096
 #define LAYOUT_BUCKETS 256

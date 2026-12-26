@@ -59,6 +59,9 @@ typedef struct { VkStructureType sType; const void *pNext; VkImageView imageView
 typedef struct { VkStructureType sType; const void *pNext; uint32_t flags; VkRect2D renderArea; uint32_t layerCount,
                  viewMask, colorAttachmentCount; const VkRenderingAttachmentInfo *pColorAttachments;
                  const VkRenderingAttachmentInfo *pDepthAttachment, *pStencilAttachment; } VkRenderingInfo;
+#define VK_STRUCTURE_TYPE_RENDERING_FRAGMENT_SHADING_RATE_ATTACHMENT_INFO_KHR 1000044006
+typedef struct { VkStructureType sType; const void *pNext; VkImageView imageView; VkImageLayout imageLayout;
+                 struct { uint32_t width, height; } shadingRateAttachmentTexelSize; } VkRenderingFragmentShadingRateAttachmentInfoKHR;
 typedef struct { VkBuffer buffer; VkDeviceSize offset, range; } VkDescriptorBufferInfo;
 typedef struct { VkSampler sampler; VkImageView imageView; VkImageLayout imageLayout; } VkDescriptorImageInfo;
 typedef struct { VkStructureType sType; const void *pNext; VkDescriptorSet dstSet; uint32_t dstBinding, dstArrayElement,

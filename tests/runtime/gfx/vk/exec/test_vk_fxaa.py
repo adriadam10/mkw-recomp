@@ -17,5 +17,6 @@ SOURCE = Path(__file__).resolve().parents[5] / "runtime/gfx/vk/exec/vk_fxaa.c"
 
 def test_the_callers_pass_is_open_again() -> None:
     body = srccut.function(SOURCE, "int vk_fxaa_apply(")
-    assert body.index("vk_exec_pass_end(ex);") < body.index("vkCmdDispatch(") < body.index("vk_exec_pass_begin(ex);")
-    assert body.index("ex->dirty = VK_EXEC_DIRTY_ALL;") < body.index("vk_exec_pass_begin(ex);")
+    assert body.index("vk_exec_pass_end(ex);") < body.index("vk_picpass_run(") < body.index("vk_exec_pass_begin(ex);")
+    run = srccut.function(SOURCE.with_name("vk_picpass.c"), "void vk_picpass_run(")
+    assert "vkCmdDispatch(" in run and "ex->dirty = VK_EXEC_DIRTY_ALL;" in run

@@ -361,6 +361,7 @@ typedef struct {
     VkPhysicalDeviceFaultFeaturesEXT fault;
     VkPhysicalDeviceAddressBindingReportFeaturesEXT abr;
     VkPhysicalDeviceMeshShaderFeaturesEXT mesh;
+    VkPhysicalDeviceFragmentShadingRateFeaturesKHR vrs;
     VkPhysicalDeviceDynamicRenderingUnusedAttachmentsFeaturesEXT unused;
     VkPhysicalDeviceFragmentShaderInterlockFeaturesEXT fsi;
     VkPhysicalDeviceGraphicsPipelineLibraryFeaturesEXT gpl;
@@ -486,6 +487,13 @@ static int create_device(void) {
     }
     // Task and mesh programs; without it their draws are skipped.
     OPTIONAL_EXT(has_mesh, VK_EXT_MESH_SHADER_EXTENSION_NAME, mesh, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT);
+    // variable rate shading (exec/vk_vrs.c), only when it is wanted: enabled, every pipeline carries its state
+    if (strcmp(cfg_value("MKW_VRS"), "off")) {
+        if (has_ext(ep, ne, VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME)) {
+            ext[n_ext++] = VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME;
+            CHAIN(vrs, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR);
+        } else rt_log("vk: variable rate shading: not supported by this GPU or driver (MKW_VRS)");
+    }
     // A pipeline built for fewer colour targets than its pass has (depth-only draws in MKW's 6-target G-buffer pass:
     // run99 validation, VUID-vkCmdDraw-dynamicRenderingUnusedAttachments-08910).
     OPTIONAL_EXT(has_unused_attachments, VK_EXT_DYNAMIC_RENDERING_UNUSED_ATTACHMENTS_EXTENSION_NAME, unused,
@@ -648,6 +656,18 @@ static int create_device(void) {
         vkGetPhysicalDeviceProperties2(g_vk.phys, &p2);
         const int mesh = g_vk.has_mesh && c->mesh.meshShader;
         if (!vk_caps_gpl(&c->gpl, &gp, g_vk.props.driverVersion, mesh)) gpl_drop(gpl_link, &c->gpl, ext, &n_ext, &tail);
+    }
+    if (c->vrs.sType) {
+        VkPhysicalDeviceFragmentShadingRatePropertiesKHR rp = {
+            .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_PROPERTIES_KHR};
+        VkPhysicalDeviceProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, .pNext = &rp};
+        vkGetPhysicalDeviceProperties2(g_vk.phys, &p2);
+        const uint32_t tile = rp.minFragmentShadingRateAttachmentTexelSize.width;
+        c->vrs.primitiveFragmentShadingRate = VK_FALSE;
+        if (c->vrs.pipelineFragmentShadingRate && c->vrs.attachmentFragmentShadingRate && (tile == 8 || tile == 16) &&
+            rp.minFragmentShadingRateAttachmentTexelSize.height == tile)   // vrs_mask.comp's two tile sizes
+            g_vk.vrs_tile = tile;
+        rt_log("vk: variable rate shading: %s, tiles of %u pixels", g_vk.vrs_tile ? "on" : "no attachment this can use", tile);
     }
     if (g_vk.has_mesh) {
         // Only the two stages: the other mesh features need multiview or fragment shading rate enabled with them.

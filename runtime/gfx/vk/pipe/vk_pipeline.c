@@ -811,6 +811,8 @@ static VkPipeline create_mesh(const VkPipeState *s, const GKey *k, const Layout 
     VkPipelineCreationFeedbackCreateInfo fci;
     VkPipelineCreationFeedback fb;
     pi.pNext = cache_feedback(&fci, &fb, pi.pNext);
+    VkPipelineFragmentShadingRateStateCreateInfoKHR rate;
+    pipeline_rate(&pi, &rate);
     uint64_t cid = cache_id_gkey(k);
     VkPipelineCache pc = cache_for(cid);
     uint64_t p0 = perf_begin();
@@ -1085,6 +1087,8 @@ VkPipeline create_graphics(const VkPipeState *s, const GKey *k, const Layout *l,
     VkPipelineCreationFeedbackCreateInfo fci;
     VkPipelineCreationFeedback fb;
     pi.pNext = cache_feedback(&fci, &fb, pi.pNext);
+    VkPipelineFragmentShadingRateStateCreateInfoKHR rate;
+    pipeline_rate(&pi, &rate);
     uint64_t cid = cache_id_gkey(k);
     VkPipelineCache pc = cache_for(cid);
     uint64_t p0 = perf_begin();

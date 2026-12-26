@@ -67,6 +67,7 @@ typedef enum {
     UI_MENU_CAS_SHARPNESS, UI_MENU_CAS_SHARPNESS_DESC,
     UI_MENU_FXAA, UI_MENU_FXAA_DESC,             // values: off, on
     UI_MENU_FXAA_UPSCALER,                       // note under the FXAA row while an AI upscaler is on
+    UI_MENU_VRS, UI_MENU_VRS_DESC,               // values: off, UI_MENU_TQ_QUALITY, UI_MENU_TQ_PERFORMANCE
     UI_MENU_GRAPHICS,         // group heading over the picture rows
     UI_MENU_UPSCALER, UI_MENU_UPSCALER_DESC, UI_MENU_UPSCALER_FSR, UI_MENU_UPSCALER_BILINEAR,
     UI_MENU_UPSCALER_NEAREST,

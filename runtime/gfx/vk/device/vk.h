@@ -85,6 +85,7 @@ typedef struct VkCtx {
         has_dyn_feedback,                   // VK_EXT_attachment_feedback_loop_dynamic_state, with VK_FEEDBACK_LAYOUT
         has_unified_layouts;                // VK_KHR_unified_image_layouts: GENERAL as fast as the optimal layouts
                                             // mapped at their guest address (vk_memory.c placed_pool)
+    uint32_t vrs_tile;                      // MKW_VRS on: pixels a side of a shading rate attachment's texel; 0: off
     // Feedback loops (maxwell.md 1.9, vk_exec_draw.c feedback_prepare): a draw samples a target of its open pass that
     // an earlier draw of the pass wrote. MKW_FEEDBACK=0: VK_FEEDBACK_OFF (sampled in GENERAL without a barrier, the
     // old behaviour); VK_FEEDBACK_LAYOUT with VK_EXT_attachment_feedback_loop_layout and dynamicRenderingLocalRead

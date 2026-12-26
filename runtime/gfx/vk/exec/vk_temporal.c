@@ -64,6 +64,7 @@
 #include "vk_draw_internal.h"
 #include "vk_exec.h"
 #include "vk_fxaa.h"
+#include "vk_vrs.h"
 #include "vk_rec.h"
 #include "wheel.h"
 #include "vk_temporal.h"
@@ -895,7 +896,9 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     // the SMAA blend is followed also with the upscaler off: the game's own upscale after it draws black in this port
     // (vanilla runs with 3D lines below the screen's, 15/11/2026), and vk_tmp_dispatch then scales it itself
     int fxaa = T.engine == VK_TMP_OFF && vk_fxaa_on();   // the upscalers smooth the edges themselves
-    if (!fs || (T.done && !split_views) || (T.engine == VK_TMP_OFF && !fxaa && romfs_resolution_scene_permille() >= 1000))
+    int vrs = vk_ctx()->vrs_tile != 0;
+    if (!fs || (T.done && !split_views) ||
+        (T.engine == VK_TMP_OFF && !fxaa && !vrs && romfs_resolution_scene_permille() >= 1000))
         return 1;
     int smaa = smaa_pass(fs);
     if (smaa) trace_hash("fs-smaa", prog_key(fs), ex);
@@ -922,6 +925,7 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     }
     T.pre = pre;
     T.smaa_out = ex->color[0].image;   // the upscale dispatch reads it (vk_tmp_dispatch)
+    if (vrs) vk_vrs_mask(ex, game_view(&pre, VK_IMAGE_ASPECT_COLOR_BIT), pre.w, pre.h);
     if (fxaa)
         vk_fxaa_apply(ex, pre.image, game_view(&pre, VK_IMAGE_ASPECT_COLOR_BIT), pre.format, pre.usage, pre.w, pre.h);
     if (T.engine == VK_TMP_OFF) return 1;
@@ -2038,6 +2042,7 @@ void vk_tmp_one_eye(void) {
 }
 
 void vk_tmp_present(uint64_t frame) {
+    vk_vrs_present();
     if (wheel_feel_wanted()) wheel_feel_frame();   // the frame's scene cameras to the wheel's road feel
     read_cfg();
     if (!T.right || !T.done) (T.right ? &T.last : &T.last_other)->reset = 1;   // no upscale of the right eye's picture

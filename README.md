@@ -133,6 +133,9 @@ Beyond the console, all optional and off (or at the console's value) by default:
   distance (up to 4x the console's, live), shadow quality.
 - **FXAA**: an extra smoothing of the race's jagged edges on top of the game's own anti-aliasing, for a GPU with no
   room for a higher resolution; in Graphics, live.
+- **Variable rate shading**: the flat parts of the race (sky, ground) shaded in less detail and every edge kept, for a few
+  tenths of a millisecond less of GPU time a frame. Off by default; in Graphics, from the next start. Needs an NVIDIA RTX 20,
+  AMD RX 6000, Intel Arc or newer.
 - **Sound**: 5.1 surround; separate Music, Sound effects and Voices volumes in the Sound tab, up to 200 %, applied live; the title
   screen's music original or random among the menu themes at each start.
 - **First-person camera**: a race camera from the driver's seat, switched with P (or a controller or wheel button);

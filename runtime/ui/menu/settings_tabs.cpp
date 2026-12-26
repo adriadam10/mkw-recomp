@@ -585,6 +585,11 @@ static void tab_graphics(float scale) {
     static const UiTextId mode[] = {UI_MENU_MODE_DOCKED, UI_MENU_MODE_HANDHELD};
     opt_choice("MKW_OPERATION_MODE", UI_MENU_OPERATION_MODE, mode, 2, UI_MENU_OPERATION_MODE_DESC);
     opt_group(UI_MENU_GROUP_PERFORMANCE);
+    {   // variable rate shading (gfx/vk/exec/vk_vrs.c), read at start
+        static const char *const vals[] = {"off", "quality", "performance"};
+        const char *names[3] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_TQ_QUALITY), menu_text(UI_MENU_TQ_PERFORMANCE)};
+        opt_choice_list("MKW_VRS", UI_MENU_VRS, vals, names, 3, UI_MENU_VRS_DESC);
+    }
     {   // the game's present interval (core/boot/game.c), live; "game" (its own 1-2 choice) is for A/B only
         static const char *const vals[] = {"auto", "60", "30", "20", "15"};
         const char *names[5] = {menu_text(UI_MENU_FPS_AUTO), "60", "30", "20", "15"};

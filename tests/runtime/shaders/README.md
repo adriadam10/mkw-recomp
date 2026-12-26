@@ -7,3 +7,4 @@ Tests of [`runtime/shaders/`](../../../runtime/shaders/), mirrored from the sour
 | File | What it checks |
 |---|---|
 | [aa/](aa/) | Tests of `runtime/shaders/aa/` |
+| [vrs/](vrs/) | Tests of `runtime/shaders/vrs/` |

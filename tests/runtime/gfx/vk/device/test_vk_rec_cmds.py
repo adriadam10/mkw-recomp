@@ -210,6 +210,13 @@ int main(int argc, char **argv) {
         r = (const void *)pk;
         done("pass without stencil"), arr("depth", r->pDepthAttachment, &depth, sizeof depth);
         arr("stencil", r->pStencilAttachment, NULL, 0), printf("\n");
+        VkRenderingFragmentShadingRateAttachmentInfoKHR rate = {
+            VK_STRUCTURE_TYPE_RENDERING_FRAGMENT_SHADING_RATE_ATTACHMENT_INFO_KHR, NULL, H(55), 1, {8, 8}};
+        ri.pNext = &rate;   // MKW_VRS: the one chained struct the ring copies
+        rc_vkCmdBeginRendering(cb, &ri);
+        r = (const void *)pk;
+        done("pass with a shading rate"), arr("colors", r->pColorAttachments, colors, sizeof colors);
+        arr("depth", r->pDepthAttachment, &depth, sizeof depth), arr("rate", r->pNext, &rate, sizeof rate), printf("\n");
 
         push_writes();
         rec_push(f_push, cb, 0, H(9), 2, 2, writes);
@@ -268,6 +275,9 @@ int main(int argc, char **argv) {
         stencil.pNext = &next;
         rc_vkCmdBeginRendering(cb, &ri);
         stencil.pNext = NULL;
+        VkRenderingFragmentShadingRateAttachmentInfoKHR other = {1, NULL, H(55), 1, {8, 8}};
+        ri.pNext = &other;   // a struct that is not the shading rate's
+        rc_vkCmdBeginRendering(cb, &ri);
         push_writes();
         writes[1].pNext = &next;
         rec_push(f_push, cb, 0, H(9), 2, 2, writes);
@@ -334,13 +344,14 @@ def test_each_array_lies_whole_inside_its_packet(exe: Path) -> None:
         "barrier: memory ok buffer ok image ok",
         "pass: colors ok depth ok stencil ok",
         "pass without stencil: depth ok stencil null",
+        "pass with a shading rate: colors ok depth ok rate ok",
         "push: w set w0 buffers ok w0 images null w1 images ok w1 buffers null set 2",
         "push template: data ok",
         "update template: data ok",
         "vertex input: b ok v ok",
         "blend equation: v ok first 1 n 2",
         "mesh: 4 5 6",
-        "packets 19 fallbacks 0",
+        "packets 20 fallbacks 0",
     ]
 
 
@@ -354,8 +365,8 @@ def test_another_command_buffer_gets_the_driver_call(exe: Path) -> None:
 
 def test_a_pnext_chain_falls_back(exe: Path) -> None:
     assert run(exe, "chained") == [
-        "fallback", "direct PipelineBarrier2", "fallback", "direct BeginRendering", "fallback", "direct push",
-        "packets 0 fallbacks 3",
+        "fallback", "direct PipelineBarrier2", "fallback", "direct BeginRendering", "fallback", "direct BeginRendering",
+        "fallback", "direct push", "packets 0 fallbacks 4",
     ]  # fmt: skip
 
 

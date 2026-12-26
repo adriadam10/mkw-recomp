@@ -113,6 +113,8 @@ static const CfgRow rows[] = {
     S("CAS", "display", "off", "off|on", LIVE),
     // FXAA over the race before the game's SMAA blend (vk_fxaa.c): adds to the game's own anti-aliasing
     S("FXAA", "display", "off", "off|on", LIVE),
+    // variable rate shading of the race by the contrast of the frame before (vk_vrs.c)
+    S("VRS", "display", "off", "off|quality|performance", RESTART),
     S("CAS_SHARPNESS", "display", "50", "0..100", LIVE),
     S("TEMPORAL_KART", "display", "1", "0|1", LIVE),
     S("DLSS_PRESET", "display", "default", "default|j|k|l|m", LIVE),

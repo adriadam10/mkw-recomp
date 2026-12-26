@@ -159,6 +159,15 @@ the tonemapped race before the game's SMAA blend reads it, so it adds to the gam
 HUD alone (`runtime/gfx/vk/exec/vk_fxaa.c`). With `temporal` on it does nothing: the upscaler takes that blend over.
 Two-player split screen has no SMAA pass, so it stays as the game draws it.
 
+## Variable rate shading
+
+`vrs = quality|performance` (`[display]`, Graphics in the menu, at the next start; off by default) is not an upscaler
+either: where the game's SMAA blend reads the tonemapped race, `runtime/shaders/vrs/vrs_mask.comp` marks the tiles (8 or 16
+pixels a side, the GPU's own size) whose steps between neighbouring pixels are too small to be seen, and the next frame's
+race passes shade those one pixel in two or four (`runtime/gfx/vk/exec/vk_vrs.c`, `VK_KHR_fragment_shading_rate`). Edges
+of geometry keep every pixel, and the HUD's pass takes no mask. Split screen gets none: its views share one size. The
+steps allowed are 5 % of the brightness around them (quality) and 10 % (performance).
+
 ## With everything off
 
 Nothing of this changes the game: the device is made with the same extensions and one queue, the game's tick is the

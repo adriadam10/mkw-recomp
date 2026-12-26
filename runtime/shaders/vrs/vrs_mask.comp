@@ -1,0 +1,58 @@
+// MKW_VRS: how coarsely each tile of the next frame's race may be shaded, from this frame's tonemapped picture. A tile
+// (the GPU's shading rate texel, 8 or 16 pixels) shades two pixels at once along an axis whose steps between
+// neighbours are too small against the brightness around them to be seen: the criterion of Yang et al., "Visually
+// Lossless Content and Motion Adaptive Shading in Games" (2019). The tile goes in blocks of 4x4 and the busiest one
+// decides, so one thin line keeps its tile whole.
+#version 460
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D src;
+layout(set = 0, binding = 1, r8ui) uniform uimage2D rate;
+layout(push_constant) uniform Push {
+    int w, h;      // the picture
+    int tile;
+    float limit;   // the largest step (RMS of a block) taken as invisible, a share of the block's brightness
+    int fresh;     // the image holds no rates of the frame before
+};
+
+const int BLOCK = 4, MAX_BLOCKS = 4;   // a tile of 16
+const float DARK = 0.05;   // no step is visible in the darkest parts below this share of white
+const float KEEP = 1.3;    // a tile already coarse stays so up to a slightly larger step: no flicker at the limit
+
+float luma(int x, int y) {
+    vec3 c = texelFetch(src, ivec2(clamp(x, 0, w - 1), clamp(y, 0, h - 1)), 0).rgb;
+    return dot(clamp(c, vec3(0.0), vec3(1.0)), vec3(0.2126, 0.7152, 0.0722));
+}
+
+void main() {
+    ivec2 t = ivec2(gl_GlobalInvocationID.xy);
+    int n = tile / BLOCK, x0 = t.x * tile, y0 = t.y * tile, side = n * BLOCK;
+    uint before = fresh != 0 ? 0u : imageLoad(rate, t).r;
+    float up[MAX_BLOCKS * BLOCK + 1];   // a row, and the pixel after it
+    for (int x = 0; x <= side; x++) up[x] = luma(x0 + x, y0);
+    float worst_x = 0.0, worst_y = 0.0;   // squared step over squared brightness, the busiest block's
+    for (int by = 0; by < n; by++) {
+        float dx[MAX_BLOCKS], dy[MAX_BLOCKS], sum[MAX_BLOCKS];
+        for (int b = 0; b < n; b++) dx[b] = 0.0, dy[b] = 0.0, sum[b] = 0.0;
+        for (int y = 0; y < BLOCK; y++) {
+            for (int x = 0; x < side; x++) {
+                int b = x / BLOCK;
+                float here = up[x], below = luma(x0 + x, y0 + by * BLOCK + y + 1);
+                dx[b] += (up[x + 1] - here) * (up[x + 1] - here);
+                dy[b] += (below - here) * (below - here);
+                sum[b] += here;
+                up[x] = below;
+            }
+            up[side] = luma(x0 + side, y0 + by * BLOCK + y + 1);
+        }
+        for (int b = 0; b < n; b++) {
+            float m = sum[b] / float(BLOCK * BLOCK) + DARK;
+            worst_x = max(worst_x, dx[b] / (float(BLOCK * BLOCK) * m * m));
+            worst_y = max(worst_y, dy[b] / (float(BLOCK * BLOCK) * m * m));
+        }
+    }
+    // VK_KHR_fragment_shading_rate's texel: log2 of the height in bits 0-1, of the width in bits 2-3
+    float lx = limit * ((before & 4u) != 0u ? KEEP : 1.0), ly = limit * ((before & 1u) != 0u ? KEEP : 1.0);
+    uint r = (worst_x < lx * lx ? 4u : 0u) | (worst_y < ly * ly ? 1u : 0u);
+    imageStore(rate, t, uvec4(r));
+}
