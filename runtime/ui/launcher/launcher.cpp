@@ -2408,6 +2408,9 @@ extern "C" int launcher_run(void) {
                 break;
             }
         }
+        // in the background nothing moves that anyone watches: ten frames a second, at once when an event comes
+        if (frame > 1 && !L.shot_at && !getenv("MKW_LAUNCHER_SHOT_EVERY") && !(SDL_GetWindowFlags(L.win) & SDL_WINDOW_INPUT_FOCUS))
+            SDL_WaitEventTimeout(nullptr, 100);
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == L.picked_event) {

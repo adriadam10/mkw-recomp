@@ -380,6 +380,8 @@ int shell_run(void) {
     for (long frame = 1; view.Ended() == End::None; frame++) {
         if (LaunchTick()) view.EndWith(End::Play); // the setup Play waited for is done
         const bool browsing = browse_active() != 0; // before the page: opens the browser a failed system dialog asked for
+        // in the background nothing moves that anyone watches: ten frames a second, at once when an event comes
+        if (frame > 1 && !H.shot_at && !(SDL_GetWindowFlags(H.win) & SDL_WINDOW_INPUT_FOCUS)) SDL_WaitEventTimeout(nullptr, 100);
         SDL_Event e;
         while (SDL_PollEvent(&e)) {
             if (e.type == SDL_EVENT_QUIT) view.EndWith(End::Quit);
