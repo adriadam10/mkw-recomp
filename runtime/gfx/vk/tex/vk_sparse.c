@@ -856,6 +856,14 @@ void vk_sparse_granularity_texels(VkFormat f, uint32_t *gw, uint32_t *gh) {
     *gw *= bw, *gh *= bh;
 }
 
+// The aspect of the tiles, in the binds and the copies: the format's, not the driver's word for it. lavapipe (Mesa
+// 26.3) reports COLOR for D16, which is not a valid bind of the 512x512x101 shadow array nor a valid copy into it.
+// Formats with depth and stencil keep the driver's: each aspect has its own properties there.
+static VkImageAspectFlags sparse_aspect(VkFormat f, VkImageAspectFlags driver) {
+    int depth = f == VK_FORMAT_D16_UNORM || f == VK_FORMAT_X8_D24_UNORM_PACK32 || f == VK_FORMAT_D32_SFLOAT;
+    return depth ? VK_IMAGE_ASPECT_DEPTH_BIT : driver;
+}
+
 int vk_sparse_create(const VkImageCreateInfo *ci0, const nvn_texdesc *d, uint64_t addr, uint64_t size, VkImage *out,
                      VkSparseTail *tail, uint32_t *levels, uint32_t *layers) {
     VkCtx *c = vk_ctx();
@@ -888,7 +896,7 @@ int vk_sparse_create(const VkImageCreateInfo *ci0, const nvn_texdesc *d, uint64_
     nvn_sparse_tile_layout(d, lay);
     SparseImg *s = calloc(1, sizeof *s);
     if (!s) rt_fatal("vk: out of memory (sparse image)");
-    s->addr = addr, s->size = size, s->fmt = ci.format, s->aspect = fp[0].aspectMask;
+    s->addr = addr, s->size = size, s->fmt = ci.format, s->aspect = sparse_aspect(ci.format, fp[0].aspectMask);
     s->w = ci.extent.width, s->h = ci.extent.height;
     s->ntw = (uint32_t)lay[1], s->nth = (uint32_t)lay[2];
     s->gw = fp[0].imageGranularity.width, s->gh = fp[0].imageGranularity.height;
