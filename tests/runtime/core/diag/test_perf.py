@@ -4,6 +4,8 @@
   world clock only our scripts start never ran on a release, so every frame was A (4764d50c, #590).
 - MKW_AB=S gives A B B A blocks of S seconds, MKW_AB_INVERT=1 B A A B; before the clock, A; MKW_AB unset, always A.
 - rt_knob: "ab" 2, "ba" 3, "0" 0, anything else 1, empty or unset its default.
+- cpu_placement (MKW_ONE_PER_CORE): off, it never sets the process's processors (it set them all at the first present,
+  over a replay thread already held to its own); on, one per core once; "ab", at each change of block.
 
 Usage: uv run pytest tests/runtime/core/diag/test_perf.py
 """
@@ -31,11 +33,16 @@ HARNESS = r"""
 static const char *ab, *invert, *knob;
 static int64_t ab_clock = -1;
 static const char *cfg_get(const char *k) {
-    return !strcmp(k, "MKW_AB") ? ab : !strcmp(k, "MKW_AB_INVERT") ? invert : !strcmp(k, "MKW_TEST") ? knob : NULL;
+    return !strcmp(k, "MKW_AB") ? ab : !strcmp(k, "MKW_AB_INVERT") ? invert
+           : !strcmp(k, "MKW_TEST") || !strcmp(k, "MKW_ONE_PER_CORE") ? knob : NULL;
 }
 static int64_t frame_ab_clock_us(void) { return ab_clock; }
 static int64_t frame_step_world_us(void) { return -1; }   // a release: MKW_SEQ_UNTIL unset, never started
 static void rt_log(const char *fmt, ...) { (void)fmt; }
+
+#define RT_KNOB_ON(mode) ((mode) == 2 ? rt_ab() : (mode) == 3 ? !rt_ab() : (mode))
+static int plat_cpu_cores(uint64_t *all, uint64_t *one) { return *all = 0xff, *one = 0x55, 4; }
+static int plat_process_affinity(uint64_t mask) { return printf("%llx,", (unsigned long long)mask); }
 
 #include "ab.inc"
 
@@ -46,6 +53,13 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 6; i++) knob = v[i], printf("%d", rt_knob("TEST", "1"));
         knob = NULL;
         printf(" %d %d\n", rt_knob("TEST", "0"), rt_knob("TEST", "ab"));
+        return 0;
+    }
+    if (!strcmp(argv[1], "cores")) {   // MKW_ONE_PER_CORE: 4 s of presents with a 1 s A/B period
+        knob = *argv[2] ? argv[2] : NULL, ab = "1", invert = "0";
+        printf("set:");
+        for (int t = 0; t < 8; t++) ab_clock = t * 500000, cpu_placement();
+        printf("\n");
         return 0;
     }
     ab = *argv[1] ? argv[1] : NULL, invert = argv[2];
@@ -60,7 +74,8 @@ int main(int argc, char **argv) {
 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cuts = {"ab.inc": srccut.function(SOURCE, "int rt_ab(") + srccut.function(SOURCE, "int rt_knob(")}
+    names = ("int rt_ab(", "int rt_knob(", "static void cpu_placement(")
+    cuts = {"ab.inc": "".join(srccut.function(SOURCE, name) for name in names)}
     return srccut.build(tmp_path_factory.mktemp("perf"), HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
 
 
@@ -80,3 +95,8 @@ def test_ab_blocks_follow_the_ab_clock(exe: Path, ab: str, invert: str, want: li
 
 def test_knob_values(exe: Path) -> None:
     assert out(exe, "knob") == ["230111", "0", "2"]  # empty or unset: the default
+
+
+@pytest.mark.parametrize(("knob", "want"), [("", "set:"), ("0", "set:"), ("1", "set:55,"), ("ab", "set:ff,55,ff,")])
+def test_one_per_core_off_leaves_the_processors_alone(exe: Path, knob: str, want: str) -> None:
+    assert out(exe, "cores", knob) == [want]

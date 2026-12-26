@@ -257,8 +257,13 @@ int rt_knob(const char *name, const char *def) {
 
 // MKW_ONE_PER_CORE=1: the process keeps the first logical processor of each physical core, so busy threads (the
 // render thread, the guest cores, the job workers) never share a core's execution units with another; "ab" switches
-// it with the A/B blocks. Off by default until measured here; Savage Wind Recomp
-// reported +4-10% from the same rule on an 8-core SMT CPU.
+// it with the A/B blocks. Savage Wind Recomp reported +4-10% from the same rule on an 8-core SMT CPU. Off by default:
+// in players' in-run A/Bs and their inverted twins (#972, 0.1.19 and 0.1.20) it cost the render thread 1 ms a frame
+// (+6 %) with two players on a Ryzen 7 5800X3D, where the recording chunks and the guest cores want the siblings; with
+// one player there it saved 1.4 ms of the render thread and nothing of the frame, held at 60 fps; on 12 cores (5900X,
+// one plain run) it did nothing.
+// Off, the process's processors are left alone: setting them all at the first present undid a replay thread already
+// held to its own (vk_place.c).
 static void cpu_placement(void) {
     static int mode = -1, applied = -1;
     static uint64_t all, one;
@@ -271,6 +276,7 @@ static void cpu_placement(void) {
         else
             mode = 0;
     }
+    if (!mode) return;
     int on = RT_KNOB_ON(mode);
     if (on == applied) return;
     applied = on;
