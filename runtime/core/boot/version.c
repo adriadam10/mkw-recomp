@@ -75,6 +75,7 @@ static const RtVersion versions[] = {
         .fx_view_alloc = 0x1672748,   // main+0xd60a0 calls both, with 1.8.0's arguments and registers
         .fx_view_bind = 0x16743b8,
         .fx_set_hook = 0x988,         // main+0xd5e80 loads it for main+0x164c9e0, one set's draw
+        .render_sizes_next = 0xc10870,   // main+0xc0ff60's last call (its return object), at main+0xc10410
         .aspect_first_lr = 0x460d44,
         .fov_entry_x = 24,   // main+0x45fba4: fmul s8, s0, s13, entry in x24
         .fov_half_v = 13,

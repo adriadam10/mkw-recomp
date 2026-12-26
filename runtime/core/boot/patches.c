@@ -46,6 +46,7 @@
 #define FX_VIEW_HOST 0xf20       // patch page offset of host_fx_view (set aspect)
 #define DISPLAY_SIZE_HOST 0xf10  // patch page offset of host_display_size (set display, 1.8.0)
 #define DISPLAY_SET_HOST 0xf00   // patch page offset of host_display_set (set display, 1.8.0)
+#define RENDER_SIZES_HOST 0xc60  // patch page offset of host_render_sizes (set rendersize, 1.0.0)
 #define UI_SET_HOST 0xd00        // DrawInfo writer; 0xd10 is the motion-budget hook
 #define LOGIC_HZ_HOST 0xde0      // patch page offset of host_logic_step (set logichz)
 #define LOGIC_IV_HOST 0xdd0      // patch page offset of host_logic_copy (set logichz)
@@ -87,6 +88,7 @@ static uint32_t shadow_size;
 // scene's targets grow over 1440 lines (1.8.0's 2160 layer makes them 3840x2160 and the game's pool runs out with the
 // console's map too: #255, s255c), and MKW_RB_EXTRA_MIB more.
 static uint32_t rb_extra_mib, scene_lines;
+static float scene_widen = 1;   // how much wider than 16:9 1.0.0 makes the scene's targets (set rendersize)
 static uint64_t rb_obj;   // the render-buffer allocator (host_shadow_pool)
 static int rb_pool_done, rb_pool_ok;
 static int shadow_second_pool(Cpu *c);
@@ -111,6 +113,11 @@ static uint64_t second_pool_bytes(void) {
         b += ((uint64_t)PHOTO_MIB_1440 << 20) * lines * lines / (1440ull * 1440) + map_bytes(shadow_size ? shadow_size : 3072);
     if (scene_lines > 1440)
         b += ((250ull << 20) - map_bytes(3072)) * ((uint64_t)scene_lines * scene_lines - 1440ull * 1440) / (1440ull * 1440);
+    // 1.0.0 with wider targets (host_render_sizes): the same pool, their columns more. It keeps them at 1440 lines.
+    if (scene_widen > 1) {
+        double at = lines < 1440 ? (double)(lines * lines) / (1440.0 * 1440.0) : 1.0;
+        if (at * scene_widen > 1) b += (uint64_t)((double)((250ull << 20) - map_bytes(3072)) * (at * scene_widen - 1));
+    }
     return (b + 0xffff) & ~0xffffull;
 }
 
@@ -406,6 +413,31 @@ static void host_display_set(Cpu *c) {
     uint64_t *at = (uint64_t *)(uintptr_t)(display + 0x10 + 8 * slot), wh = *at, fitted = display_fit(wh);
     *at = fitted;
     display_note(wh, fitted);
+}
+
+// 1.0.0's graphics settings (main+0xc0ff60) read the GParam's lines for the 3D scene and the screen, for one, two and
+// four players at each of the two quality levels, and give each the columns of 16:9 in code (lines / 9 * 16): on a wider
+// output the scene was drawn at 1280x720 and stretched to 1680x720 (#388). In place of its last call, once the twelve
+// sizes are written and before anything reads them: the output's columns for the same lines, then the call.
+#define RENDER_SIZES_AT 0x2d8   // twelve {uint32 width, height} in the settings object
+#define RENDER_SIZES 12
+static void render_sizes_widen(uint32_t (*wh)[2]) {
+    if (!(aspect_scale > 1)) return;
+    for (int i = 0; i < RENDER_SIZES; i++) {
+        uint32_t w = wh[i][0], h = wh[i][1];
+        if (!w || !h || fabsf((float)w / (float)h - 16.0f / 9) > 0.03f) continue;   // lines / 9 rounds down: 1408x800
+        wh[i][0] = ((uint32_t)((float)h * aspect_out + 0.5f) + 1) & ~1u;   // as output_size: the screen's is the output's
+    }
+}
+
+static void host_render_sizes(Cpu *c) {
+    uint32_t (*wh)[2] = (uint32_t (*)[2])(uintptr_t)(*(uint64_t *)(uintptr_t)c->x[0] + RENDER_SIZES_AT);   // x0: &settings
+    uint32_t w = wh[1][0], h = wh[1][1];
+    render_sizes_widen(wh);
+    static int logged;
+    if (wh[1][0] != w && !logged++)
+        rt_log("patches: 3D scene %ux%u made %ux%u, screen %ux%u (MKW_ASPECT)", w, h, wh[1][0], wh[1][1], wh[0][0], wh[0][1]);
+    rt_call(c, rt_main_addr(rt_version()->render_sizes_next), 1, c->x[0]);
 }
 
 // In place of fdiv s0, s0, s1 (recomp/patches-mkw.txt): the camera's aspect, fitted.
@@ -1583,6 +1615,16 @@ static void aspect_set(const RtGame *g) {
                            cfg_value("MKW_ASPECT"));
 }
 
+// The rendersize set (1.0.0): on above 16:9; MKW_RENDER_SIZE_PATCH=0 keeps the 3D scene at 16:9's columns, stretched.
+static void render_size_set(const RtGame *g) {
+    const char *off = cfg_get("MKW_RENDER_SIZE_PATCH");
+    for (int i = 0; i < g->npatch_sets; i++) {
+        if (strcmp(g->patch_sets[i].name, "rendersize")) continue;
+        g->patch_on[i] = aspect_scale > 1 && !(off && !strcmp(off, "0"));
+        if (g->patch_on[i]) scene_widen = aspect_scale;
+    }
+}
+
 // The output set: with MKW_RESOLUTION not original, that resolution's lines at 16:9 (720: 1280x720) in place of the
 // output the game fixes in code (1.0.0 2560x1440, 1.8.0 3840x2160: RtVersion.output_lines); with original, the lines
 // the picture gets in the window when fewer than that
@@ -1683,6 +1725,7 @@ void rt_patches_init(void) {
     }
     rt_log("patches: %s (page %#llx)", list, (unsigned long long)g->patch_page);
     aspect_set(g);
+    render_size_set(g);
     output_size(g);
     shadow_set(g);
     seed_set(g);
@@ -1744,6 +1787,7 @@ void rt_patch_hosts(void) {
     if (rt_version()->fx_view_bind) fx_set_fn = hostfn_register("effects: a set's view", host_fx_set);
     if (g->npatch_sets) rt_register_host(g->patch_page + DISPLAY_SIZE_HOST, host_display_size);
     if (g->npatch_sets) rt_register_host(g->patch_page + DISPLAY_SET_HOST, host_display_set);
+    if (rt_version()->render_sizes_next) rt_register_host(g->patch_page + RENDER_SIZES_HOST, host_render_sizes);
     if (g->npatch_sets) rt_register_host(g->patch_page + PANE_MATRIX_HOST, host_pane_matrix);
     if (g->npatch_sets) rt_register_host(g->patch_page + LOGIC_HZ_HOST, host_logic_step);
     if (g->npatch_sets) rt_register_host(g->patch_page + LOGIC_IV_HOST, host_logic_copy);

@@ -65,6 +65,7 @@ typedef struct {
     // (display, const size *, slot); 0 where the version has none (1.0.0 scales its picture to the whole output)
     uint64_t display_store, display_set_fn;
     uint8_t display_value_reg, display_base_reg;
+    uint64_t render_sizes_next;   // set rendersize (1.0.0): the call its hook replaces, the graphics settings' last
     uint64_t pane_matrix_fn;   // nn::ui2d's pane global-matrix builder (pane, draw info) (set aspect, host_pane_matrix);
                                // 0: its callers are not in the version's table
     // set fpcam (core/boot/fpcam.c, MKW_FPCAM): the camera manager's view setter (manager, player, &mode, {eye, at,

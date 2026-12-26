@@ -303,3 +303,10 @@ site uiproj main 23423c4 97748cfc 94433a4f    # 1.8.0's 2683eb8
 # is 1; the set reads 0 there, the value the game itself asks for when it closes the map.
 set submap MKW_HIDE_FREE_MAP 0
 site submap main 5893d8 b940094a 2a1f03ea   # ldr w10, [x10, #8] -> mov w10, wzr
+
+# The 3D scene's size on a wide output (#388): main+0xc0ff60, the graphics settings, gives the GParam's lines 16:9's
+# columns (lines / 9 * 16) for the twelve sizes at [settings + 0x2d8], the scene's and the screen's. Its last call comes
+# after the writes: host_render_sizes (patches.c) widens them and makes it. On with a MKW_ASPECT wider than 16:9; 1.8.0
+# and 1.9.0 take the shape at the display's size instead (set display).
+set rendersize MKW_RENDER_SIZE_PATCH 0
+site rendersize main c10410 94000118 94a00214   # bl main+0xc10870 -> bl host_render_sizes (patch page + 0xc60)
