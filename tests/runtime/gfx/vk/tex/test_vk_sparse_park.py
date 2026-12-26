@@ -144,6 +144,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
             "#define SMALL_SPARSE", "#undef SMALL_SPARSE\n#define SMALL_SPARSE"
         ),
         "cut.c": srccut.between(SOURCE, "#define PARK_MIN", "// The slot of a physical page's block")
+        + srccut.function(SOURCE, "static void fill_queue(")
         + srccut.function(SOURCE, "static Slot *over_cap(")
         + srccut.function(SOURCE, "static Slot *slot_get(")
         + srccut.function(SOURCE, "static void slot_unref(")
