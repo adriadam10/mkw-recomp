@@ -8,6 +8,8 @@ Tests of [`runtime/audio/`](../../../runtime/audio/), mirrored from the source t
 |---|---|
 | `test_audio_mixer_adpcm.c` | The program `test_audio_mixer_adpcm.py` builds |
 | `test_audio_mixer_adpcm.py` | DSP-ADPCM voices (runtime/audio/audio_mixer.c, its "voice decoding" section) against an exact decode of the same random buffers (tests/runtime/audio/test_audio_mixer_adpcm.c), built with the C compiler at hand. |
+| `test_audio_mixer_ceiling.py` | The output's ceiling (output_ceiling of runtime/audio/audio_mixer.c), cut out of the source (discussion #834: volumes over 100 %): with every volume at 100 % or less it is the plain clamp the console's output has, sample for sample; with one over, no sample leaves -1..1, a loud passage keeps its shape instead of being cut flat, both channels keep their balance, and the gain comes back once it is over. |
+| `test_audio_mixer_depth.py` | The order the submixes are folded in (mix_depths of runtime/audio/audio_mixer.c), cut out of the source: a mix that sends through a splitter comes before every mix the splitter sends to, as one with a plain destination does, whatever their numbers; unused splitter destinations do not count, and a loop in the graph ends. |
 | `test_audio_reverb.py` | Reverb3d 5.1 center write in runtime/audio/audio_reverb.c, cut from the real source. |
 | `test_audio_reverb_early.py` | Reverb3d surround early reflections route each delay tap to its channel and LFE. |
 | `test_audio_tags.py` | Music, effects and voices told apart by the sound file a voice's samples were read from (runtime/audio/audio_tags.c), cut out of the source with stubbed settings and locks (discussion #834: separate music and effects volumes): |

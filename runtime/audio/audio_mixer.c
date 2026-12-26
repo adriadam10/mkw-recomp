@@ -693,13 +693,28 @@ static void accumulate(Mixer *m, int buffer, const float *src, float vol, int fr
     float *d = mixbuf(m, buffer); for (int k = 0; k < frames; k++) d[k] += src[k] * vol;
 }
 static int mix_valid(AudioRenderer *r, int32_t id) { return id >= 0 && id <= r->param.submix_count && r->mixes[id].in_use; }
-static int mix_depth(AudioRenderer *r, int id) {
-    int d = 0;
-    for (int guard = 0; id > 0 && guard < 64; guard++, d++) {
-        if (!mix_valid(r, r->mixes[id].dest_mix_id)) return d + 1;
-        id = r->mixes[id].dest_mix_id;
+// How many mixes each submix is away from the final one, the longest way: through its own destination or, with a
+// splitter, through every mix the splitter sends to. Without counting those, such a mix could be
+// folded into one already mixed, and its sound was lost.
+static void mix_depths(AudioRenderer *r, int *depth, int count) {
+    const Mixer *m = r->mixer;
+    for (int i = 0; i < count; i++) depth[i] = i > 0;
+    for (int pass = 0, moved = 1; moved && pass < 64; pass++) {   // 64: a loop in the graph ends
+        moved = 0;
+        for (int i = 1; i < count; i++) {
+            const AudrenMixIn *x = &r->mixes[i];
+            int far = 0;
+            if (!x->in_use) continue;
+            if (x->dest_splitter_id != SPLITTER_UNUSED && x->dest_splitter_id < (uint32_t)m->nsplit) {
+                const SplitInfo *s = &m->split[x->dest_splitter_id];
+                for (int k = 0; k < s->ndest; k++) {
+                    const SplitDest *d = &m->dest[s->ids[k]];
+                    if (d->used && mix_valid(r, d->dest) && d->dest < count && depth[d->dest] > far) far = depth[d->dest];
+                }
+            } else if (mix_valid(r, x->dest_mix_id) && x->dest_mix_id < count) far = depth[x->dest_mix_id];
+            if (depth[i] < far + 1) depth[i] = far + 1, moved = 1;
+        }
     }
-    return d;
 }
 
 /* Guest custom effects exchange int32 samples in two rings. Each ring has CPU and DSP
@@ -964,8 +979,9 @@ void audio_mixer_render(AudioRenderer *r, double seconds) {
         }
     }
     /* submixes: deepest first, so every mix is complete before it is folded into its destination */
-    int order[256], n = 0, depth[256];
-    for (int i = 1; i < mc && n < 256; i++) if (r->mixes[i].in_use) { depth[n] = mix_depth(r, i); order[n++] = i; }
+    int order[256], n = 0, depth[256], all[256];
+    mix_depths(r, all, mc < 256 ? mc : 256);
+    for (int i = 1; i < mc && n < 256; i++) if (r->mixes[i].in_use) { depth[n] = all[i]; order[n++] = i; }
     for (int a = 0; a < n; a++) for (int b = a + 1; b < n; b++) if (depth[b] > depth[a]) { int t = order[a]; order[a] = order[b]; order[b] = t; t = depth[a]; depth[a] = depth[b]; depth[b] = t; }
     for (int a = 0; a < n; a++) {
         mix_effects(r, order[a]);
