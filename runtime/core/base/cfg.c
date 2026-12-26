@@ -681,6 +681,7 @@ static const CfgRow rows[] = {
     K("SIMTRACE"),
     K("SKIP_PROGRAMS"),
     K("SLEEP_YIELD"),
+    K("SPARSE_DROP"),
     K("SPARSE_FREE"),
     K("SPARSE_IMAGES"),
     K("SPARSE_KEEP"),

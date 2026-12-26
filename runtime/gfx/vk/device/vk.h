@@ -649,6 +649,7 @@ typedef struct {
     VkFormat twin;                 // its sRGB / UNORM twin, the only other format a view of it may have (listed)
     uint8_t drop;                  // NVN levels left out at the top (vk_tex_image.c tex_drop): image level = NVN level - drop;
                                    // copies, uploads and render targets of a dropped level are skipped
+    uint8_t sparse_drop;           // top levels of a sparse array without tiles (vk_sparse_drop): sampled views start below
     uint8_t fb_learned;            // a draw sampled it while it was a written attachment of the open pass: its passes
                                    // attach it in ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT (vk_exec.c vk_exec_pass_begin)
     uint8_t depth_sampled;         // a draw sampled it while its pass had it as depth in the optimal layout: its
@@ -694,6 +695,7 @@ const VkTexImage *vk_texture_get(const tex_t *t);   // created and made current;
 const VkTexImage *vk_texture_by_id(int id, view_t *view, int *has_view);
 VkFormat vk_srgb_twin(VkFormat f);                    // the sRGB / UNORM twin of an 8-bit colour format, else UNDEFINED
 int vk_format_numeric(VkFormat f);                    // GFX_TYPE_* its components read as in a shader
+uint32_t vk_sparse_drop(uint32_t w, uint32_t h, uint32_t levels);   // top levels of a sparse image without slots
 void vk_sparse_granularity_texels(VkFormat f, uint32_t *gw, uint32_t *gh);   // a driver's imageGranularity as texels
 // The storage of a texture, with a key of its shape and its view's first level and layer: two textures of one key are one
 // image. Makes no image; 0 for a texture or slot without storage (vk_stereo_dep.c).

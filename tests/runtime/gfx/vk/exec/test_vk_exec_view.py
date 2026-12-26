@@ -7,6 +7,7 @@ vkCreateImageView printing the view it is asked for (format, type, levels, layer
   unless the image lists its view formats (4d8830fb); a sampled view in the sRGB twin of the image's format samples
   through it (the cup movies' grey); a view in another format narrows its usage, so it does not inherit the image's
   STORAGE usage that RGBA8_SRGB lacks on RADV (6b8e8ea3).
+- a sampled view of a terrain array starts below the levels that get no tiles (vk_sparse_drop).
 - storage views: one level, a cube as a 2D array, none on an image without STORAGE usage or multisampled.
 - MKW_TEX_QUALITY=half starts sampled views of the game's textures a level down, counting levels dropped at creation,
   never on a render target or a view that narrowed its levels.
@@ -63,7 +64,7 @@ enum { NVN_TEXTURE_SWIZZLE_ZERO, NVN_TEXTURE_SWIZZLE_ONE, NVN_TEXTURE_SWIZZLE_R,
 enum { NVN_TEXTURE_DEPTH_STENCIL_MODE_DEPTH, NVN_TEXTURE_DEPTH_STENCIL_MODE_STENCIL };
 typedef struct {
     VkImage image; VkFormat format; VkImageType type; VkImageViewType view_type; VkImageUsageFlags usage;
-    uint32_t samples, levels, layers, width, height, drop, aspect;
+    uint32_t samples, levels, layers, width, height, drop, sparse_drop, aspect;
     uint8_t swz[4], chan[4], alpha_one, listed, block_views, astc_store;
 } VkTexImage;
 typedef struct {
@@ -115,7 +116,7 @@ int main(int argc, char **argv) {
     (void)argc;
     // a 512x512 RGBA8 2D image of 10 levels, sampled and storage
     VkTexImage img = {1, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_TYPE_2D, VK_IMAGE_VIEW_TYPE_2D,
-                      VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, 1, 10, 1, 512, 512, 0,
+                      VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT, 1, 10, 1, 512, 512, 0, 0,
                       VK_IMAGE_ASPECT_COLOR_BIT, {2, 3, 4, 5}, {0}, 0, 0, 0, 0};
     view_t v = {0};
     int hv = 0, storage = 0, both = 0;
@@ -124,6 +125,7 @@ int main(int argc, char **argv) {
     for (int i = 2; argv[1][0] && i < argc; i++) {
         const char *a = argv[i];
         if (!strncmp(a, "drop=", 5)) img.drop = (uint32_t)atoi(a + 5), img.levels = 10 - img.drop;
+        else if (!strncmp(a, "sparse=", 7)) img.sparse_drop = (uint32_t)atoi(a + 7);
         else if (!strncmp(a, "levels=", 7)) hv = 1, v.set_levels = 1, sscanf(a + 7, "%u+%u", &v.base_level, &v.nlevels);
         else if (!strcmp(a, "storage")) storage = 1;
         else if (!strcmp(a, "both")) both = 1, img.levels = 1, img.astc_store = 1;
@@ -214,6 +216,23 @@ def test_storage_views(exe: Path) -> None:
     assert view(exe, "storage", "cube") == f"view format {RGBA8} type 5 levels 0+1 layers 0+6 usage image's"
     assert view(exe, "storage", "no-storage-usage") == "none"
     assert view(exe, "storage", "ms") == "none"
+
+
+@pytest.mark.parametrize(
+    ("args", "quality", "levels"),
+    [
+        (("sparse=1",), "full", "1+9"),
+        (("sparse=1", "levels=0+4"), "full", "1+3"),
+        (("sparse=2", "levels=1+1"), "full", "1+1"),  # a view of one level keeps it
+        (("sparse=1", "levels=3+2"), "full", "3+2"),
+        (("sparse=1", "storage"), "full", "0+1"),
+        (("sparse=1",), "half", "1+9"),  # the level the quality skips is the one without tiles
+    ],
+)
+def test_a_sampled_view_starts_below_the_levels_without_tiles(
+    exe: Path, args: tuple[str, ...], quality: str, levels: str
+) -> None:
+    assert f"levels {levels} " in view(exe, *args, quality=quality)
 
 
 @pytest.mark.parametrize(

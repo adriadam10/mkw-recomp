@@ -1120,6 +1120,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     p->aspect = aspect_of(&f);
     p->width = w, p->height = h, p->depth = depth, p->levels = image_levels, p->layers = image_layers, p->samples = samples;
     p->drop = (uint8_t)drop;
+    p->sparse_drop = e->sparse ? (uint8_t)vk_sparse_drop(w, h, image_levels) : 0;
     p->view_type = type == VK_IMAGE_TYPE_1D ? (d->target == NVN_TEXTURE_TARGET_1D_ARRAY ? VK_IMAGE_VIEW_TYPE_1D_ARRAY : VK_IMAGE_VIEW_TYPE_1D)
                  : type == VK_IMAGE_TYPE_3D ? VK_IMAGE_VIEW_TYPE_3D
                  : d->target == NVN_TEXTURE_TARGET_CUBEMAP && (flags & VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) ? VK_IMAGE_VIEW_TYPE_CUBE

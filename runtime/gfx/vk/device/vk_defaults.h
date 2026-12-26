@@ -6,6 +6,7 @@
 #include <stdint.h>
 
 uint64_t vk_default_sparse_mib(int discrete, int amd, uint64_t vram_mib, uint64_t cap_mib);   // MKW_SPARSE_MIB unset
+uint32_t vk_default_sparse_drop(uint64_t cap_mib);   // MKW_SPARSE_DROP=auto, from the cap in use (0: none)
 uint64_t vk_default_mem_limit_mib(uint64_t ram_mib, uint64_t carveout_mib);   // MKW_GPU_MEM_LIMIT unset, integrated
 uint32_t vk_default_tex_pool_blocks(int discrete, uint64_t vram_mib);  // MKW_VK_TEX_POOL_MIN unset
 uint32_t vk_tex_pool_fit_blocks(uint32_t want, uint64_t budget_mib, uint64_t usage_mib);   // ... that the budget holds

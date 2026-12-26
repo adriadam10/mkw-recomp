@@ -44,6 +44,8 @@ int main(int argc, char **argv) {
     }
     if (argc == 4 && !strcmp(argv[1], "drop"))
         return printf("%u\n", vk_default_tex_drop(atoi(argv[2]), strtoull(argv[3], 0, 10))) < 0;
+    if (argc == 3 && !strcmp(argv[1], "sparsedrop"))
+        return printf("%u\n", vk_default_sparse_drop(strtoull(argv[2], 0, 10))) < 0;
     if (argc == 3 && !strcmp(argv[1], "block"))
         return printf("%llu\n", (unsigned long long)vk_default_rt_block_mib(atoi(argv[2]))) < 0;
     if (argc == 5 && !strcmp(argv[1], "poolfit"))
@@ -210,3 +212,23 @@ def test_a_texture_level_goes_only_on_small_discrete_cards(
     out = subprocess.run([str(defaults), "drop", str(discrete), str(vram)], capture_output=True, text=True, check=True)
     # the console's textures everywhere but on a dedicated card of 4 GB or less (w1091d: 854 MiB of textures in RAM)
     assert int(out.stdout) == (1 if discrete and vram < 5120 else 0), name
+
+
+@pytest.mark.parametrize(
+    ("name", "cap", "levels"),
+    [
+        ("2 GB card", 256, 2),
+        ("4 GB card, the 660M", 768, 1),
+        ("6 GB card", 1280, 1),
+        ("16 GB Iris Xe", 1536, 1),
+        ("8 GB card, old quarter", 1792, 0),
+        ("16 GB card", 3072, 0),
+        ("no cap", 0, 0),
+    ],
+)
+def test_the_terrain_goes_without_top_levels_only_where_it_does_not_fit(
+    defaults: Path, name: str, cap: int, levels: int
+) -> None:
+    # players' logs of 0.1.23-0.1.27: the cap ran out in 66 of 67 at 768 MiB, 45 of 45 at 1280 and 1 of 484 from 1792 up
+    out = subprocess.run([str(defaults), "sparsedrop", str(cap)], capture_output=True, text=True, check=True)
+    assert int(out.stdout) == levels, name

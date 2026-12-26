@@ -40,6 +40,7 @@
 #define PAGE NVN_VPOOL_PAGE
 #define BLOCK_SLOTS 256   // 16 MiB of 64 KiB slots
 #define SMALL_SPARSE (4u << 20)   // storage of an image that gets slots past MKW_SPARSE_MIB
+#define DROP_SIDE 4096            // an array of this side or more may go without its top levels (vk_sparse_drop)
 
 typedef struct SlotBlock {
     VkBuffer buf;                 // over the whole block, for the zero fill; none when no memory type serves both (#215)
@@ -259,6 +260,30 @@ static void va_hint(void) {
         rt_log("vk: sparse: the GPU's address space is full; on an older AMD GPU the amdgpu kernel module sizes it "
                "from the RAM: `options amdgpu vm_size=1024` in /etc/modprobe.d/ (and a reboot) raises it");
 #endif
+}
+
+// MKW_SPARSE_DROP=auto|0|1|2: top levels of the terrain arrays that get no slots; their sampled views start below
+// (VkTexImage.sparse_drop). A tile past the cap reads as zero, and the one missing may be of any level: at 768 MiB the
+// road of the capture boosky is dark, and lit with one level out; a Grand Prix goes from 16,384 tiles left out to none.
+// Taken only where the arrays do not fit the cap (vk_default_sparse_drop).
+static uint32_t drop_levels(void) {
+    static int v = -1;
+    if (v < 0) {
+        const char *e = cfg_get("MKW_SPARSE_DROP");
+        int set = e && e[0] >= '0' && e[0] <= '2' && !e[1];
+        uint64_t cap = budget();
+        v = set ? e[0] - '0' : (int)vk_default_sparse_drop(cap == UINT64_MAX ? 0 : cap >> 20);
+        rt_log("vk: sparse: terrain arrays without their %d top level(s) (MKW_SPARSE_DROP%s)", v,
+               set ? "" : " auto, from the tile cap");
+    }
+    return (uint32_t)v;
+}
+
+// Only the 8192x8192 arrays: the other big one (D16 512x512x101) is not what fills the cap.
+uint32_t vk_sparse_drop(uint32_t w, uint32_t h, uint32_t levels) {
+    if (w < DROP_SIDE || h < DROP_SIDE || levels < 2) return 0;
+    uint32_t n = drop_levels();
+    return n < levels ? n : levels - 1;
 }
 
 static int on(void) {
@@ -675,6 +700,7 @@ static void bind_page(VkCtx *c, SparseImg *s, uint64_t p) {
     if (layer >= s->layers) return;   // the mip tails: never mapped by MKW
     while (l + 1 < s->nnvn && rel >= s->tile0[l + 1]) l++;
     if (l >= s->nlev) return;         // inside the Vulkan mip tail
+    if (l < vk_sparse_drop(s->w, s->h, s->nlev)) return;   // no slots: no view samples it
     uint32_t t = rel - s->tile0[l], tx = t % s->tiles_x[l], ty = t / s->tiles_x[l];
     uint32_t lw = s->w >> l ? s->w >> l : 1, lh = s->h >> l ? s->h >> l : 1;
     uint64_t pa = 0;

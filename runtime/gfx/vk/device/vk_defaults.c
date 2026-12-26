@@ -25,6 +25,12 @@ uint64_t vk_default_sparse_mib(int discrete, int amd, uint64_t vram_mib, uint64_
     return mib < floor ? floor : mib > 3072 ? 3072 : mib;
 }
 
+// Top levels the 8192x8192 terrain arrays go without (vk_sparse.c), so that what is left fits the cap: a level 0 is three
+// quarters of its chain. In the players' logs of 0.1.23-0.1.27 the cap ran out in 66 of 67 at 768 MiB (4 GB cards), in 45
+// of 45 at 1,280 (6 GB), in 2 of 3 at 1,536, and in 1 of 484 from 1,792 up, which is what the whole arrays take; without
+// level 0, ~450 MiB. No cap (0): none.
+uint32_t vk_default_sparse_drop(uint64_t cap_mib) { return !cap_mib || cap_mib >= 1792 ? 0 : cap_mib >= 512 ? 1 : 2; }
+
 // What VMA may allocate on an integrated GPU (vk_device.c), system RAM outside the process's cgroup: 4096 at least
 // (3072 makes the race black, sp-v0), else 40% of the RAM in 256 MiB steps (a quarter left a 16 GB Iris Xe at 4096,
 // which ran out at a time trial's three ~8K textures; 6144 went through, #174), plus the GPU's carve-out,

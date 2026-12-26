@@ -349,6 +349,10 @@ static VkImageView get_view(VkExec *ex, const VkTexImage *img, const view_t *v, 
         while (s && (nl <= s || (side >> s) < 32)) s--;
         l0 += s, nl -= s;
     }
+    if (!storage && l0 < img->sparse_drop) {   // levels without tiles (vk_sparse.c): they would read as zero
+        uint32_t s = img->sparse_drop - l0 < nl ? img->sparse_drop - l0 : nl - 1;
+        l0 += s, nl -= s;
+    }
     uint32_t y0 = 0, ny = 1;
     if (vt != VK_IMAGE_VIEW_TYPE_3D) {
         y0 = hv && v->set_layers ? v->min_layer : 0;
