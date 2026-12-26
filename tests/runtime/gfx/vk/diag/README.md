@@ -6,6 +6,7 @@ Tests of [`runtime/gfx/vk/diag/`](../../../../../runtime/gfx/vk/diag/), mirrored
 
 | File | What it checks |
 |---|---|
+| `test_vk_addr_report.py` | MKW_ADDR_REPORT (runtime/gfx/vk/diag/vk_addr_report.c), its ring and search cut from the source: a device fault's address names the objects whose range meets its page, the newest first, says when one was unbound before the fault, and says so when no object was there. |
 | `test_vk_crumbs_idle.py` | Check the breadcrumb report's idle test on device-loss marker words. |
 | `test_vk_crumbs_list.py` | MKW_GPU_CRUMBS_DRAW=list (runtime/gfx/vk/diag/vk_crumbs.c crumb_list), cut from the source: every mark but the upload batches goes to the log when listing is on, and none when it is off. |
 | `test_vk_crumbs_order.py` | The breadcrumb report's order of the unfinished marks (runtime/gfx/vk/diag/vk_crumbs.c next_in_cb), cut from the source: only marks of the last finished one's command buffer, after its end, whatever ids other threads took meanwhile. |

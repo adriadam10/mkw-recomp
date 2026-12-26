@@ -678,6 +678,12 @@ uint32_t vk_crumb_op(VkCommandBuffer cb, const char *what, uint32_t w, uint32_t 
 // none), so a loss names the program, not only the pass. =list also logs every mark as it is recorded.
 void vk_crumb_draw(VkCommandBuffer cb, const uint8_t *vs, const uint8_t *fs, uint32_t count);
 int vk_crumb_draws(void);   // that setting is on
+// MKW_ADDR_REPORT=1 (diag/vk_addr_report.c): the driver's binds and unbinds of GPU addresses kept, so a device fault's
+// address names its object. start: before vkCreateDevice, on when the device has the feature.
+int vk_addr_report_wanted(void);
+void vk_addr_report_start(VkInstance instance, int on);
+void vk_addr_report_stop(VkInstance instance);
+void vk_addr_report_fault(uint64_t addr, uint64_t precision);
 void vk_crumb_draw_ind(uint64_t ind, uint64_t count, uint32_t max);   // that draw was indirect: its arguments' guest addresses
 void vk_crumb_cs(uint32_t id, const uint8_t *cs);   // a dispatch mark's compute program key
 void vk_crumbs_report(void);     // at a device loss (vk_exec_recent_log), once

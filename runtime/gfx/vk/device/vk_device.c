@@ -129,7 +129,7 @@ static int create_instance(void) {
         rt_log("vk: MKW_VK_VALIDATION set but %s is not installed; continuing without", layers[0]);
         validate = 0;
     }
-    if (validate) ext[n_ext++] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
+    if (validate || vk_addr_report_wanted()) ext[n_ext++] = VK_EXT_DEBUG_UTILS_EXTENSION_NAME;
     vk_tmp_instance_exts(ext, &n_ext, 24);   // NGX's (vk_temporal.c)
     VkApplicationInfo app = {.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO, .pApplicationName = "MKW Recomp",
                              .pEngineName = "MKW Recomp", .apiVersion = VK_API_VERSION_1_3};
@@ -356,6 +356,7 @@ typedef struct {
     VkPhysicalDeviceProvokingVertexFeaturesEXT pv;
     VkPhysicalDeviceRobustness2FeaturesEXT rob2;
     VkPhysicalDeviceFaultFeaturesEXT fault;
+    VkPhysicalDeviceAddressBindingReportFeaturesEXT abr;
     VkPhysicalDeviceMeshShaderFeaturesEXT mesh;
     VkPhysicalDeviceDynamicRenderingUnusedAttachmentsFeaturesEXT unused;
     VkPhysicalDeviceFragmentShaderInterlockFeaturesEXT fsi;
@@ -468,6 +469,10 @@ static int create_device(void) {
     OPTIONAL_EXT(has_provoking_vertex, VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME, pv, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROVOKING_VERTEX_FEATURES_EXT);
     OPTIONAL_EXT(has_robustness2, VK_EXT_ROBUSTNESS_2_EXTENSION_NAME, rob2, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_EXT);
     OPTIONAL_EXT(has_device_fault, VK_EXT_DEVICE_FAULT_EXTENSION_NAME, fault, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FAULT_FEATURES_EXT);
+    if (vk_addr_report_wanted() && has_ext(ep, ne, VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME)) {
+        ext[n_ext++] = VK_EXT_DEVICE_ADDRESS_BINDING_REPORT_EXTENSION_NAME;
+        CHAIN(abr, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ADDRESS_BINDING_REPORT_FEATURES_EXT);
+    }
     // Frame generation's optional device pieces (optical flow, occupancy priority, a second queue) only when it is
     // asked for at start: a device every player creates keeps main's extensions (PR 462 review). Turned on later in
     // the menu, frame generation works without them (the flow engine's own optical flow, one queue).
@@ -774,6 +779,7 @@ static int create_device(void) {
                              .queueCreateInfoCount = nqi,
                              .pQueueCreateInfos = qi, .enabledExtensionCount = n_ext, .ppEnabledExtensionNames = ext};
     vk_guard_gpu_ok();
+    vk_addr_report_start(g_vk.instance, c->abr.reportAddressBinding);
     VkResult r = vkCreateDevice(g_vk.phys, &di, NULL, &g_vk.device);
     free(c);
     if (r != VK_SUCCESS) { rt_log("vk: vkCreateDevice failed (%d)", (int)r); return 0; }
@@ -918,6 +924,7 @@ static void destroy_all(void) {
     vk_tex_pool_stop();
     if (g_vk.vma) vmaDestroyAllocator(g_vk.vma);
     if (g_vk.device) vkDestroyDevice(g_vk.device, NULL);
+    vk_addr_report_stop(g_vk.instance);
     if (g_vk.messenger) {
         PFN_vkDestroyDebugUtilsMessengerEXT f =
             (PFN_vkDestroyDebugUtilsMessengerEXT)vkGetInstanceProcAddr(g_vk.instance, "vkDestroyDebugUtilsMessengerEXT");

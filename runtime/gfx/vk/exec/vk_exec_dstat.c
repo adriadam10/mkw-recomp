@@ -72,10 +72,13 @@ static void fault_log(void) {
     static const char *const kind[] = {"none", "read invalid", "write invalid", "execute invalid", "instruction pointer unknown",
                                        "instruction pointer invalid", "instruction pointer fault"};
     rt_log("vk: device fault: %s; %u addresses, %u vendor records", info.description, n.addressInfoCount, n.vendorInfoCount);
-    for (uint32_t i = 0; i < n.addressInfoCount; i++)
+    for (uint32_t i = 0; i < n.addressInfoCount; i++) {
         rt_log("vk: device fault: %s at %#llx (precision %#llx)",
                addr[i].addressType < sizeof kind / sizeof *kind ? kind[addr[i].addressType] : "?",
                (unsigned long long)addr[i].reportedAddress, (unsigned long long)addr[i].addressPrecision);
+        if (addr[i].addressType < VK_DEVICE_FAULT_ADDRESS_TYPE_INSTRUCTION_POINTER_UNKNOWN_EXT)   // not a shader's pc
+            vk_addr_report_fault(addr[i].reportedAddress, addr[i].addressPrecision);
+    }
     for (uint32_t i = 0; i < n.vendorInfoCount; i++)
         rt_log("vk: device fault: vendor %s, code %#llx, data %#llx", vendor[i].description,
                (unsigned long long)vendor[i].vendorFaultCode, (unsigned long long)vendor[i].vendorFaultData);

@@ -326,6 +326,7 @@ static const CfgRow rows[] = {
     K("ACQUIRE_GPU"),
     K("ACQUIRE_HIRES"),
     K("ADDR_QUEUES"),
+    K("ADDR_REPORT"),
     K("APP_POOL"),
     K("ASSUME_FOCUS"),
     K("ASTC_BC1"),
