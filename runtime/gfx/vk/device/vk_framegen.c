@@ -112,7 +112,8 @@ static struct {
     int mv_w, mv_h;
     int w, h, fresh, cur, have_prev;
     VkImage compare_native;   // diagnostic pair for this call's dump: FSR made frame plus native synthesis
-    int nomem_w, nomem_h;   // the size whose images did not fit: not tried again until the size changes
+    int nomem_w, nomem_h;   // the size whose images did not fit (0: they fit), tried again at nomem_until
+    uint64_t nomem_until;
     float lambda, bias;
     float last_jx, last_jy;
     int have_jitter;
@@ -319,16 +320,22 @@ static int ensure_hudless(VkCtx *c) {
 // The vector grid: one per 16x16 pixels, a texel of the sixteenth level
 static uint32_t grid(int n) { return ((uint32_t)n + 15) / 16; }
 
+// A size whose images did not fit is tried again this often. It used to wait for the size to change: turned on while a
+// race held the memory (1050 Ti, 2731 of 2947 MiB, 15/11/2026) it stayed off for the rest of the session.
+#define NOMEM_RETRY_NS 10000000000ull
+
 static int ensure_images(VkCtx *c, int w, int h) {
     if (F.pic[0].img && F.w == w && F.h == h) return 1;
-    // A failed size is not tried every present: each try waits for the whole device (below) and frees what it made
-    if (F.nomem_w == w && F.nomem_h == h) return 0;
+    int again = F.nomem_w == w && F.nomem_h == h;
+    if (again && plat_now_ns() < F.nomem_until) return 0;
     // A size change: earlier presents may still read the old images (vkDeviceWaitIdle holds the queue lock, as
-    // vk_fsr.c ensure_images)
-    vk_queue_lock();
-    vkDeviceWaitIdle(c->device);
-    vk_queue_unlock();
-    free_images(c);
+    // vk_fsr.c ensure_images). After a failure there are none, and a new try does not stop the GPU.
+    if (F.pic[0].img) {
+        vk_queue_lock();
+        vkDeviceWaitIdle(c->device);
+        vk_queue_unlock();
+        free_images(c);
+    }
     const VkImageUsageFlags XS = VK_IMAGE_USAGE_TRANSFER_SRC_BIT, XD = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     uint32_t qw = ((uint32_t)w + 3) / 4, qh = ((uint32_t)h + 3) / 4, gw = grid(w), gh = grid(h);
     int ok = 1;
@@ -343,11 +350,13 @@ static int ensure_images(VkCtx *c, int w, int h) {
         ok = ok && make_img(c, &F.made[i], (uint32_t)w, (uint32_t)h, VK_FORMAT_R8G8B8A8_UNORM, XS);
     // (the pictures without the HUD, hl and hlp, only for DLSS-G's and FSR 3.1's: ensure_hudless)
     if (!ok) {
-        rt_log("vk: frame generation: no memory for its %dx%d images; off until the size changes", w, h);
+        if (!again) rt_log("vk: frame generation: no memory for its %dx%d images; tried again every 10 s", w, h);
         free_images(c);
-        F.nomem_w = w, F.nomem_h = h;
+        F.nomem_h = h, F.nomem_until = plat_now_ns() + NOMEM_RETRY_NS;
+        __atomic_store_n(&F.nomem_w, w, __ATOMIC_RELAXED);
         return 0;
     }
+    __atomic_store_n(&F.nomem_w, 0, __ATOMIC_RELAXED);
     F.w = w, F.h = h, F.fresh = 1, F.cur = 0;
     rt_log("vk: frame generation: %dx%d pictures, %ux%u vectors", w, h, gw, gh);
     return 1;
@@ -1075,6 +1084,9 @@ static int mult_now(void) { int fallback; return mult_choice(&fallback); }
 
 // Not with stereoscopic 3D: the made frames would need both eyes' pictures, and the display has two pictures' work already
 int vk_fg_wanted(void) { return strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0 && !vk_st_mode(); }
+
+// The menu's note: frames are asked for and none are made, for want of GPU memory (ensure_images tries again).
+int vk_fg_nomem(void) { return vk_fg_wanted() && __atomic_load_n(&F.nomem_w, __ATOMIC_RELAXED) != 0; }
 
 // The menu's note: the selected factor does not split this screen's refreshes evenly at the game's rate now.
 int vk_fg_uneven(void) {

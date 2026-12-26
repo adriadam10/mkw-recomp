@@ -593,6 +593,12 @@ msgid ""
 "motion judders. Automatic avoids it."
 msgstr "現在のゲームのフレームレートでは、この倍率は画面のリフレッシュレートを均等に割り切れず、動きがカクつきます。「自動」なら避けられます。"
 
+msgctxt "UI_MENU_FRAMEGEN_NOMEM"
+msgid ""
+"No frames are made: there is not enough free memory on your graphics card. It tries again every "
+"few seconds; a lower internal resolution frees memory."
+msgstr "グラフィックカードの空きメモリが足りないため、フレームを生成していません。数秒ごとに再試行します。内部解像度を下げるとメモリが空きます。"
+
 msgctxt "UI_MENU_VRAM_FULL"
 msgid ""
 "Your graphics card's memory is full, so the game slows down. A lower internal resolution needs "

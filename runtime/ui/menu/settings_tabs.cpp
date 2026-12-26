@@ -589,7 +589,8 @@ static void tab_graphics(float scale) {
         const char *names[6] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_FPS_AUTO), "2x", "3x", "4x", "120 fps"};
         if (vk_st_mode()) opt_disable_next(UI_MENU_STEREO_NO_FG);
         opt_choice_list("MKW_FRAMEGEN", UI_MENU_FRAMEGEN, vals, names, 6, UI_MENU_FRAMEGEN_DESC);
-        if (vk_fg_uneven()) opt_text(UI_MENU_FRAMEGEN_UNEVEN, true);   // a fixed factor that judders on this screen
+        if (vk_fg_nomem()) opt_text(UI_MENU_FRAMEGEN_NOMEM, true);
+        else if (vk_fg_uneven()) opt_text(UI_MENU_FRAMEGEN_UNEVEN, true);   // a fixed factor that judders on this screen
     }
     {   // who makes those frames (gfx/vk/device/vk_framegen.c, gfx/vk/exec/vk_temporal.c), live
         static const char *const vals[] = {"flow", "dlss", "fsr3"};

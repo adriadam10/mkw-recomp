@@ -606,6 +606,12 @@ msgid ""
 "motion judders. Automatic avoids it."
 msgstr "지금 게임 프레임 속도에서는 이 배율이 화면 주사율을 균등하게 나누지 못해 움직임이 끊깁니다. 자동은 이를 피합니다."
 
+msgctxt "UI_MENU_FRAMEGEN_NOMEM"
+msgid ""
+"No frames are made: there is not enough free memory on your graphics card. It tries again every "
+"few seconds; a lower internal resolution frees memory."
+msgstr "그래픽 카드의 여유 메모리가 부족하여 프레임을 생성하지 않습니다. 몇 초마다 다시 시도합니다. 내부 해상도를 낮추면 메모리가 확보됩니다."
+
 msgctxt "UI_MENU_VRAM_FULL"
 msgid ""
 "Your graphics card's memory is full, so the game slows down. A lower internal resolution needs "

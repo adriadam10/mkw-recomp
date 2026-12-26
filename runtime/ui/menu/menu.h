@@ -111,6 +111,7 @@ const char *gfx_window_present_mode(void);
 // (gfx/vk/device/vk_framegen.c) a fixed frame generation factor does not split the screen's refreshes evenly at the
 // game's rate now, without MKW_VRR: the menu's note
 int vk_fg_uneven(void);
+int vk_fg_nomem(void);    // frame generation is on and its images do not fit in the GPU's memory: the menu's note
 int vk_fg_wanted(void);   // frames are made: MKW_FRAMEGEN is not off, and the picture not in 3D
 // Stereoscopic 3D: MKW_STEREO now (EYES_*, gfx_eyes.h)
 int vk_st_mode(void);

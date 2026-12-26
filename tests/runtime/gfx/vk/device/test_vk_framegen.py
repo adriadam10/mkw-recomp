@@ -2,6 +2,8 @@
 
 Why: a 120 fps output target must adapt between 60x2 and 30x4, respect display, swapchain and vendor-provider
 limits, retain the full native fallback, and preserve the existing automatic modes, movie bypass and refresh warning.
+Images that did not fit in the GPU's memory are tried again every 10 s, without stopping the GPU, and the menu says so
+meanwhile (they waited for the size to change: off for the whole session on a 1050 Ti, 15/11/2026).
 Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_framegen.py (or uv run --with ziglang pytest tests/test_framegen.py without a C compiler).
 """
 
@@ -12,6 +14,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
+
+import srccut
 
 ROOT = Path(__file__).resolve().parents[5]
 SRC = ROOT / "runtime/gfx/vk/device/vk_framegen.c"
@@ -32,7 +36,7 @@ static double hz;
 #include "fg_fit.h"
 static struct {
     uint64_t interval, asked, frames, made_total, fit_made;
-    int auto_m, fit_idle;
+    int auto_m, fit_idle, nomem_w;
     FgFit fit;
     double gen_ms;
 } F;
@@ -256,3 +260,71 @@ def test_none_with_two_eyes(selector: Path) -> None:
     for env, made in (({}, 2), ({"TEST_STEREO": "1"}, 0)):
         out = subprocess.run(args, capture_output=True, text=True, check=True, env={**os.environ, **env})
         assert int(out.stdout.split()[0]) == made
+
+
+NOMEM = r"""
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#define VK_FG_MAX 4
+#define VK_IMAGE_USAGE_TRANSFER_SRC_BIT 1
+#define VK_IMAGE_USAGE_TRANSFER_DST_BIT 2
+enum { VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16_SFLOAT, VK_FORMAT_R16G16_SFLOAT };
+typedef int VkFormat, VkImageUsageFlags;
+typedef struct { int device; } VkCtx;
+typedef struct { int img; } Img;
+static struct {
+    Img pic[2], lf[2], lq[2], le[2], fl[6], made[3];
+    int w, h, fresh, cur, nomem_w, nomem_h;
+    uint64_t nomem_until;
+} F;
+static uint64_t now;
+static int room, waits, logs, wanted = 1;
+static uint64_t plat_now_ns(void) { return now; }
+static void rt_log(const char *fmt, ...) { (void)fmt; logs++; }
+static void vk_queue_lock(void) {}
+static void vk_queue_unlock(void) {}
+static void vkDeviceWaitIdle(int d) { (void)d; waits++; }
+static int vk_fg_wanted(void) { return wanted; }
+static void free_images(VkCtx *c) {
+    (void)c;
+    memset(F.pic, 0, sizeof F.pic), memset(F.made, 0, sizeof F.made);
+}
+static int make_img(VkCtx *c, Img *m, uint32_t w, uint32_t h, VkFormat f, VkImageUsageFlags u) {
+    (void)c, (void)w, (void)h, (void)f, (void)u;
+    return room && (m->img = 1);
+}
+static uint32_t grid(int n) { return ((uint32_t)n + 15) / 16; }
+
+#include "nomem.inc"
+
+static void at(double s, int w) {
+    VkCtx c = {0};
+    now = (uint64_t)(s * 1e9);
+    int ok = ensure_images(&c, w, 720);
+    printf("%d%d%d%d ", ok, vk_fg_nomem(), waits, logs);
+}
+
+int main(void) {
+    at(1, 1280);              // no memory: said once, the menu's note on
+    at(5, 1280);              // not tried yet
+    at(12, 1280);             // tried, still none: no second line, the GPU never stopped
+    room = 1, at(13, 1280);   // room now, but the next try is at 22 s
+    at(23, 1280);             // made: the note goes
+    room = 0, at(24, 1920);   // another size: the old images wait for the GPU, then no memory
+    room = 1, at(25, 1280);   // back to a size not in question: made at once
+    wanted = 0, room = 0, at(26, 1920);   // turned off: no note
+    return 0;
+}
+"""
+
+
+def test_images_that_did_not_fit_are_tried_again(tmp_path: Path) -> None:
+    cut = srccut.between(SRC, "#define NOMEM_RETRY_NS", "// FSR describes motion vectors at its render size")
+    cut += srccut.function(SRC, "int vk_fg_nomem(void)")
+    exe = srccut.build(tmp_path, NOMEM, {"nomem.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror"))
+    r = srccut.run(exe)
+    assert r.returncode == 0, r.stderr
+    # made, note, waits for the GPU, log lines
+    assert r.stdout.split() == ["0101", "0101", "0101", "0101", "1002", "0113", "1014", "0025"]

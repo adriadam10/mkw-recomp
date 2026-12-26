@@ -574,6 +574,12 @@ msgid ""
 "motion judders. Automatic avoids it."
 msgstr ""
 
+msgctxt "UI_MENU_FRAMEGEN_NOMEM"
+msgid ""
+"No frames are made: there is not enough free memory on your graphics card. It tries again every few "
+"seconds; a lower internal resolution frees memory."
+msgstr ""
+
 msgctxt "UI_MENU_VRAM_FULL"
 msgid "Your graphics card's memory is full, so the game slows down. A lower internal resolution needs less."
 msgstr ""

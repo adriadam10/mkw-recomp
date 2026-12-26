@@ -579,6 +579,12 @@ msgid ""
 "motion judders. Automatic avoids it."
 msgstr "按游戏当前的帧率，这个倍数无法均匀整除屏幕刷新率：画面会顿挫。“自动”可以避免。"
 
+msgctxt "UI_MENU_FRAMEGEN_NOMEM"
+msgid ""
+"No frames are made: there is not enough free memory on your graphics card. It tries again every "
+"few seconds; a lower internal resolution frees memory."
+msgstr "未生成任何帧：显卡的可用显存不足。每隔几秒会重试一次；较低的内部分辨率可释放显存。"
+
 msgctxt "UI_MENU_VRAM_FULL"
 msgid ""
 "Your graphics card's memory is full, so the game slows down. A lower internal resolution needs "
