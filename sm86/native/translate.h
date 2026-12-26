@@ -21,9 +21,15 @@ typedef struct {
     char *glsl, *reflection, *compute_glsl, *error;
     size_t arena_bytes;
 } Sm86Output;
+/* What native.py calls. A DLL linked by Microsoft's linker exports only what is marked (zig's exported everything). */
+#ifdef _WIN32
+#define SM86_EXPORT __declspec(dllexport)
+#else
+#define SM86_EXPORT
+#endif
 /* 1 on success, 0 on failure. Buffers are NUL-terminated, independently owned and never alias inputs. */
-int sm86_translate(const Sm86Input *, Sm86Output *);
-void sm86_output_free(Sm86Output *);
+SM86_EXPORT int sm86_translate(const Sm86Input *, Sm86Output *);
+SM86_EXPORT void sm86_output_free(Sm86Output *);
 /* json.dumps(reflection, indent=1) of a compact reflection; malloc'd, NULL when out of memory. */
 char *sm86_reflection_json(const char *compact);
 const char *sm86_mesh_vertex_source(void);
