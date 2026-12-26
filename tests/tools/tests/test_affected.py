@@ -96,3 +96,11 @@ def test_both_pytest_runs_get_that_environment() -> None:
     assert len(runs) == 2
     assert all("env=" in ln for ln in runs)
     assert text.count("without_git_location(") >= 3  # its definition and one use for each run
+
+
+def test_a_source_that_reads_a_setting_brings_the_settings_table_test(affected: ModuleType, tmp_path: Path) -> None:
+    for name, text in {"tests/runtime/core/base/test_cfg.py": "", "runtime/a/reads.c": 'cfg_get("MKW_NEW")', "runtime/a/not.c": "int x;"}.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    assert affected.tests_for(tmp_path, ["runtime/a/reads.c"]) == ["tests/runtime/core/base/test_cfg.py"]
+    assert affected.tests_for(tmp_path, ["runtime/a/not.c"]) == []

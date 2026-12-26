@@ -47,9 +47,22 @@ def citing(root: Path, files: list[str]) -> list[Path]:
     return out
 
 
+CFG_TEST = "tests/runtime/core/base/test_cfg.py"
+
+
+def reads_settings(root: Path, f: str) -> bool:
+    """A runtime source that names a setting: its row in cfg.c is checked by CFG_TEST, which reads every source."""
+    p = root / f
+    return f.startswith("runtime/") and p.suffix in (".c", ".cpp") and p.is_file() and (
+        '"MKW_' in p.read_text(encoding="utf-8", errors="replace"))
+
+
 def tests_for(root: Path, files: list[str]) -> list[str]:
     """Repo-relative test files that check the files, sorted, each once."""
     found = set(citing(root, files))
+    # (26/12/2026: two pushes in one night left the CI red for a name without a row)
+    if (root / CFG_TEST).is_file() and any(reads_settings(root, f) for f in files):
+        found.add(root / CFG_TEST)
     for f in files:
         found.update(mirrored(root, f))
         p = Path(f)
