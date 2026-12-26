@@ -357,7 +357,7 @@ static void completion_main(void *arg) {
             plat_mutex_unlock(&st_lock);
             vk_tl_reached(was, reached, 1);
             if (vk_tl_on() > 0) cb_log(reached - was);
-            vk_mem_collect();
+            vk_mem_collect_try();
             plat_mutex_lock(&st_lock);
         }
     }

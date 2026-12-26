@@ -277,6 +277,7 @@ void vk_pool_census_log(void);   // vk_memory.c: the live pool records by state 
 void vk_mem_grow(void **arr, int *cap, size_t elem);
 int dead_pending(void);
 uint64_t upload_batches(void);
+int vk_upload_held(void);   // this thread is inside a vk_upload_begin
 // vk_mem_uptime.c: MKW_UPLOAD_TIME, the GPU time of each upload batch
 int vk_uptime_begin(VkCommandBuffer cb);
 void vk_uptime_call(int slot, void *at);

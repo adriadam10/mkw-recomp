@@ -230,7 +230,10 @@ void vram_log(uint64_t frame) {
                                     vb[h].statistics.blockBytes / 1048576.0, vb[h].usage / 1048576.0);
     }
     VkTexCensus t;
-    vk_texture_census(&t);
+    // Inside an upload (staging out of memory) tex_lock is only tried: vk_texture_range_gone holds it and wants cmd_lock
+    // for what it defers.
+    if (!vk_texture_census(&t, !vk_upload_held()))
+        rt_log("mem: vram: textures not counted (0 in the lines below): another thread holds their lock");
     const double M = 1048576.0;
     rt_log("mem: vram frame %llu: vma %llu blocks %.0f MiB, %llu allocations %.0f MiB; textures live %llu (own memory %llu, "
            "%.0f MiB), released %llu (own memory %llu, %.0f MiB); mirrors %lld %.0f MiB; releases pending %d; vma/driver usage%s; "

@@ -255,10 +255,11 @@ void vk_texture_mem_blocks(VkMemBlockFn fn, void *arg, uint32_t cold_submits) {
     unlock();
 }
 
-void vk_texture_census(VkTexCensus *s) {
+int vk_texture_census(VkTexCensus *s, int wait) {
     VkCtx *c = vk_ctx();
     memset(s, 0, sizeof *s);
-    lock();
+    if (wait) lock();
+    else if (!trylock_excl()) return 0;
     s->epoch = submit_epoch;
     static VkImage tiles[512];   // (locked) the sparse images, by how long ago they were looked up
     int n = 0, hot[3] = {0};
@@ -314,6 +315,7 @@ void vk_texture_census(VkTexCensus *s) {
         }
     }
     unlock();
+    return 1;
 }
 
 void vk_texture_shutdown(void) {
