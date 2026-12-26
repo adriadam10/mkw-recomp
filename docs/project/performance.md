@@ -39,6 +39,7 @@ Medians of the runs of each GPU, all versions together (the TSV has each run wit
 | RTX 3050 Laptop | 3 | 0.1.7 to 0.1.18 |  | 34 | 30 | 720p, 1080p |
 | RTX 4070 SUPER | 3 | 0.1.6 to 0.1.25 | 1.00x | 54 | 21 | 1440p, 2160p |
 | RX 5700 XT | 3 | 0.1.16 to 0.1.23 | 0.73x | 60 | 41 |  |
+| RX 580 2048SP | 3 | 0.1.13 to 0.1.27 | 0.95x | 26 | 5 | 720p, 900p, 1440p |
 | RX 9060 XT | 3 | 0.1.23 to 0.1.26-dirty | 1.00x | 60 | 53 | 1080p |
 | Intel Iris Xe Graphics | 2 | 0.1.12 to 0.1.18 | 0.99x | 25 | 17 | 540p |
 | RTX 2070 SUPER | 2 | 0.1.8 to 0.1.23 | 0.98x | 44 | 51 | 540p, 1440p |
@@ -46,7 +47,6 @@ Medians of the runs of each GPU, all versions together (the TSV has each run wit
 | RTX 3080 | 2 | 0.1.23 to 0.1.26 | 0.93x | 55 | 41 | 1440p |
 | RTX 5060 Laptop | 2 | 0.1.20 to 0.1.21 | 0.98x | 55 | 35 | 1080p |
 | RTX 5070 Ti | 2 | 0.1.21 to 0.1.23 | 0.99x | 60 | 47 | 2160p |
-| RX 580 2048SP | 2 | 0.1.13 to 0.1.27 | 0.96x | 32 | 18 | 900p, 1440p |
 | RX 6700 XT | 2 | 0.1.23 to source 0081969 | 1.00x | 59 |  | 1440p |
 | GTX 1050 Ti | 1 | pre-release |  | 22 |  | 1080p |
 | GTX 1650 | 1 | 0.1.18 | 0.84x | 15 | 6 | 720p |

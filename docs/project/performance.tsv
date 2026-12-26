@@ -92,6 +92,7 @@ pre-release	windows	GTX 1050 Ti 4 GB		Core i5-8400, 16 GB	1080				1			22				race
 0.1.26	windows	NVIDIA GeForce RTX 5090			2160	1441	dlss					43.4	13.1	425	48.5		#1324	
 0.1.26	windows	NVIDIA GeForce RTX 5070							1	675	1.00	60.0	40.4	1	1.9	race	#1146	
 0.1.26	windows	AMD Radeon RX 9060 XT	15419	ryzen 7 7700x3d						110	1.00	60.0	58.0	1	54.1	race	#1295	
+0.1.27	windows	AMD Radeon RX 580 2048SP		ryzen 5500  16gb ram	720	1108	fsr3.1			372	0.92	25.8	3.9	82	3.4	race	#1375	MKW_FPS 30
 0.1.27	windows	AMD Radeon RX 580 2048SP		ryzen 5500  16gb ram	900	1385				115	0.97	45.5	31.2	70	43.4	race	#1375	
 source e693271	linux	RX 9070 XT		Ryzen 7 7800X3D	720				1			60				race	#97	driver Mesa 26.2.5 RADV; 60 fps (16.7 ms; no log attached)
 source 3a028ed	linux	RTX 3090		Core Ultra 7 270K Plus, 125 GB	1080				2			57.7				race	#591	driver NVIDIA 595.91.07; 57.7 fps (17.3 ms median of seven 60 s windows), 1% low 20.7-26.0 ms; streamed with Sunshine
