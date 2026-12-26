@@ -72,6 +72,7 @@ static PlatOnce tex_once;
 static void tex_init(void *p) { (void)p; }
 static uint32_t submit_epoch = 9;
 #include "locks.c"
+static void tile_census(VkTexCensus *s) { (void)s; }
 #include "census.c"
     s->live = 5;   // the count itself
     unlock();
