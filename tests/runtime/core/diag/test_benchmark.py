@@ -62,7 +62,11 @@ static void gfx_window_request_to_start(void) { to_start++; }
 static void gfx_window_request_close(void) { closed++; }
 static const char *cfg_game_dir(void) { return folder; }
 static const char *cfg_get(const char *k) { const char *v = getenv(k); return v && *v ? v : NULL; }
+#ifdef _WIN32
+static int plat_setenv(const char *k, const char *v) { return !_putenv_s(k, v); }   // (an empty value removes it)
+#else
 static int plat_setenv(const char *k, const char *v) { return *v ? !setenv(k, v, 1) : !unsetenv(k); }
+#endif
 static int sysinfo_text(char *b, size_t n) { return snprintf(b, n, "GPU: a GPU\n"); }
 static void rt_log(const char *f, ...) { va_list a; va_start(a, f); vfprintf(stderr, f, a); va_end(a); fputc('\n', stderr); }
 static int plat_file_write_atomic(const char *p, const void *d, size_t n) {
