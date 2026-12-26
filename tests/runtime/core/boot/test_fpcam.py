@@ -148,7 +148,10 @@ VR_HARNESS = r"""
 #include <string.h>
 static uint64_t now = 5000000000ull;
 static float pk[9];
-static int mem_guest_readable(uint64_t a, uint64_t n) { (void)a, (void)n; return 1; }
+#define rt_log(...) ((void)0)
+/* as the real one: 1 for the heap and the alias region only, and the packet is on the caller's stack (26/12/2026: a
+   test of it here kept the headset from ever turning the camera) */
+__attribute__((unused)) static int mem_guest_readable(uint64_t a, uint64_t n) { (void)a, (void)n; return 0; }
 static int vr_immersive(void) { return 1; }
 static uint64_t kern_now_ns(void) { return now; }
 static uint64_t gfx_frame_next(void) { return 7; }

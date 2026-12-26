@@ -83,10 +83,13 @@ static void vr_view(uint32_t player, uint64_t pk) {
     if (!vr_immersive()) return;
     uint64_t now = kern_now_ns();
     if (player) split_ns = now;
-    if (player || (split_ns && now - split_ns < 1000000000ull) || !mem_guest_readable(pk, 36)) return;
-    float p[9];
+    if (player || (split_ns && now - split_ns < 1000000000ull)) return;
+    float p[9];   // (the packet is on the caller's stack, which mem_guest_readable never answers for)
     memcpy(p, (const void *)(uintptr_t)pk, sizeof p);
-    if (vr_head_view(gfx_frame_next(), p)) memcpy((void *)(uintptr_t)pk, p, sizeof p);
+    if (!vr_head_view(gfx_frame_next(), p)) return;
+    static int said;
+    if (!said++) rt_log("fpcam: the headset turns the race's camera");
+    memcpy((void *)(uintptr_t)pk, p, sizeof p);
 }
 
 static void host_fpcam_view(Cpu *c) {
