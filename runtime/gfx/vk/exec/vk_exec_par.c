@@ -1169,14 +1169,20 @@ void vk_exec_par_priority(int prio) { __atomic_store_n(&thread_prio, prio, __ATO
 
 int vk_exec_par_threads(void) { return P.subs ? P.threads : 0; }
 
-// A thread late from the previous job takes nothing of the next one: its generation no longer matches.
+// A thread late from the previous job takes nothing of the next one: an index is claimed only while P.next still holds
+// the thread's own generation. Added to it blindly and compared after, a late thread used up an index of the next job
+// that nobody then recorded, and send_ready waited for it for good (04/12/2026: a capture's replay with a thread made
+// late had no end after 240 s).
 static void take_chunks(int t, uint32_t gen) {
     int active = __atomic_load_n(&place_active, __ATOMIC_RELAXED);
     if (t && active && t > active) return;   // MKW_REPLAY_L3: more threads than it has cores for
     for (;;) {
-        uint64_t v = __atomic_fetch_add(&P.next, 1, __ATOMIC_ACQ_REL);
+        uint64_t v = __atomic_load_n(&P.next, __ATOMIC_ACQUIRE);
+        do
+            if ((uint32_t)(v >> 32) != gen) return;
+        while (!__atomic_compare_exchange_n(&P.next, &v, v + 1, 1, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
         int k = (int)(uint32_t)v;
-        if ((uint32_t)(v >> 32) != gen || !chunk_wait(k, gen)) return;
+        if (!chunk_wait(k, gen)) return;
         k = P.reverse ? P.nch - 1 - k : k < P.norder && P.order[k] < P.nch ? P.order[k] : k;
         chunk_record(k, t, 0);
         plat_mutex_lock(&P.lock);   // the replay thread may wait for this chunk to send it (send_ready)
