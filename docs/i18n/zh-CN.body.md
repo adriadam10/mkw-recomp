@@ -1,4 +1,4 @@
-将《马力欧赛车 世界》（*Mario Kart World*，Nintendo Switch 2，1.0.0 和 1.8.0 版）静态重编译为 Linux 和 Windows 上的原生
+将《马力欧赛车 世界》（*Mario Kart World*，Nintendo Switch 2，1.0.0、1.8.0 和 1.9.0 版）静态重编译为 Linux 和 Windows 上的原生
 PC 程序。你需要自己的游戏副本，并从你自己的主机中导出：本仓库及其发布版本中不包含任何游戏内容。
 
 **这是重编译，不是模拟器。** 游戏的 AArch64 代码会被预先翻译成 C，再针对 PC 的 CPU（x86-64，或 Linux 上的 AArch64）编译；
@@ -19,19 +19,7 @@ PC 程序。你需要自己的游戏副本，并从你自己的主机中导出�
 
 ## 路线图
 
-主要的待办工作，按优先顺序；详情见 [docs/project/roadmap.md](docs/project/roadmap.md)。
-
-- **比赛 60 fps。** 目前比赛的每一帧是串行的：游戏完成它的帧（约 3 ms\*），然后 Vulkan 后端录制游戏的大批提交
-  （约 19 ms\*），然后 GPU 执行（约 10 ms\*），之后下一帧才开始。
-  录制处于关键路径上，因此工作重点是用更少的 CPU 完成录制：只在变化时设置动态状态、跨帧的绘制缓存、并行录制，以及更快的
-  游戏线程。
-- **与主机一致的画面**：着色器翻译器的最后几个错误、赛车阴影、push constants、Vulkan 验证零错误。
-- **所有菜单**都与主机对照检查：接下来是模式、角色和车辆选择。
-- **不再出现 GPU 卡死**、更少的显存占用，然后是无卡顿的加载，以及面向非滚动更新发行版的 Linux 包。
-- **1.8.0 与 1.0.0 持平**：它的超宽屏比例、阴影贴图尺寸和固定随机种子
-  （[#19](https://github.com/adriadam10/mkw-recomp/issues/19)）。
-
-\* 测量于 2026/11/09，我们的测试机：Radeon 660M APU（Ryzen 5 7535HS），Linux，720p 内部分辨率。
+当前的优先事项、已完成的里程碑和未完成的工作见[路线图](docs/project/roadmap.md)。
 
 <a id="performance"></a>
 
@@ -58,7 +46,7 @@ PC 程序。你需要自己的游戏副本，并从你自己的主机中导出�
 
 ![游戏文件页面，设置程序在这里读取玩家的游戏导出](docs/images/launcher-files.png)
 
-1. 从你的 Switch 2 导出《马力欧赛车 世界》1.0.0 或 1.8.0（`exefs/` 和 `romfs/`，已解密；1.8.0 需将更新合并进本体的
+1. 从你的 Switch 2 导出《马力欧赛车 世界》1.0.0、1.8.0 或 1.9.0（`exefs/` 和 `romfs/`，已解密；1.8.0 和 1.9.0 需将更新合并进本体的
    RomFS），或将同一导出打包成单个 `.nup` 或 `.nx` 文件。
 2. 从[发布](https://github.com/adriadam10/mkw-recomp/releases)下载适合你系统的启动器：Linux 下载 `.AppImage`（ARM 上用
    `-aarch64`；默认游戏文件夹是 `~/.local/share/mkw-recomp`；需要 glibc 2.31 或更新：Debian 11、Ubuntu 20.04、SteamOS
@@ -71,7 +59,7 @@ PC 程序。你需要自己的游戏副本，并从你自己的主机中导出�
 4. 有新版本时，启动界面会提示（**更新到 vX**）：它会下载、校验、替换程序，并只重新设置有变化的部分。
    **设置 → 菜单 → 检查更新** 可以关闭此检查。
 
-要求：支持 AVX2 的 x86-64 CPU（或 Linux 上支持 ARMv8.2 的 AArch64：LSE、FP16、RCpc、DotProd、CRC32），支持 Vulkan 1.3 的
+要求：支持 AVX2 的 x86-64 CPU（不支持 AVX2 时：使用 `-windows-x64-noavx2.zip` 或 `-x86_64-noavx2.AppImage` 包，需要 SSE4.2；或 Linux 上支持 ARMv8.2 的 AArch64：LSE、FP16、RCpc、DotProd、CRC32），支持 Vulkan 1.3 的
 GPU（推荐 `VK_EXT_mesh_shader`；没有它时，task 和 mesh 着色器会以 compute 方式运行），建议 16 GB 内存。在 Linux 的 Docker 或
 Podman 容器中，需要在其 seccomp 配置中允许 `userfaultfd`（Docker 默认拒绝）：否则移植版无法得知游戏的哪部分内存发生了变化，
 运行速度会慢好几倍。
@@ -80,19 +68,31 @@ Podman 容器中，需要在其 seccomp 配置中允许 `userfaultfd`（Docker �
 
 超出主机的部分，全部可选，默认关闭（或与主机相同）：
 
-- **显示**：高于或低于主机的内部分辨率、21:9、32:9 和 48:9（比赛时两侧显示更多）、AMD FSR 1 缩放、HDR 屏幕上的 HDR、垂直同步、
-  mailbox 或 immediate 呈现模式。
-- **插帧**：在游戏的帧之间生成额外的帧（30 fps 的比赛以 60 显示，或在 240 Hz 屏幕上以 240 显示）。更流畅，但不更快：画面
-  最多晚一帧，快速运动和小地图可能出现拖影。
-- **画质**：纹理过滤和纹理质量、细节距离和阴影质量，可高于或低于主机。
-- **声音**：5.1 环绕声。
-- **操作**：所有按键和按钮都可重新绑定，鼠标控制视角，任天堂、Xbox 或 PlayStation 按钮图标，体感转向，振动强度；本地多人
-  游戏，每人一个手柄。Switch 2 的手柄（Pro 手柄、Joy-Con、GameCube 手柄）可通过蓝牙使用，在 Linux 上也可通过 USB；在
-  Windows 上，USB 需要一次性的驱动步骤，见下文。
-- **修改项（hacks）**：加速（按住或切换 F2）、跳过视频、全部解锁、每次相同的随机性、直接进入计时赛或自由漫游。
-- **语言**：菜单支持 20 种语言；游戏本身另外支持加泰罗尼亚语、加利西亚语和巴斯克语。
-- **游戏文件**：选择安装文件夹；导出可以是文件夹，也可以是单个 `.nup` 或 `.nx` 文件，原地使用；可从启动界面更新。
-- **性能叠加层**（FPS，或完整的 CPU、GPU 和内存信息），以及一键获取系统信息用于错误报告。
+- **显示**：任意内部分辨率、21:9、32:9 和 48:9（比赛时两侧显示更多）、AMD FSR 1 或最近邻（方形像素）缩放、HDR、垂直同步、mailbox 或
+  immediate 呈现模式；无边框或独占全屏。
+- **DLSS、FSR 3.1 和 FSR 4**：NVIDIA DLSS 和 AMD FSR 3.1 或 FSR 4 超分辨率（或全分辨率下的 DLAA / 原生抗锯齿）、NVIDIA Reflex 和
+  AMD Anti-Lag 2；在 Windows 上，选择它们时会从 NVIDIA 和 AMD 自己的发布页下载相应的库。在 Linux 上，FSR 4 需要你自行提供
+  AMD 库的 Vulkan 版本（[upscaling.md](docs/project/upscaling.md#fsr-4)）。
+- **立体 3D**：用两个摄像机绘制比赛，左右并排或上下排列，强度和深度可调（[stereo-3d.md](docs/project/stereo-3d.md)）。
+- **插帧**：在游戏的帧之间生成额外的帧（30 fps 以 60 或 240 显示），可用我们自己的引擎、DLSS 或 FSR 3.1。更流畅，但不更快：
+  快速运动和小地图可能出现拖影。
+- **帧率**：除 60 和 30 外，还有 20 和 15 fps；“自动”会在帧耗时过长时降到这些帧率，让较慢的显卡也能保持比赛的真实速度。
+  **低延迟**（默认开启）让每一帧在显卡允许的范围内尽可能晚地开始。
+- **画质**：纹理过滤和纹理质量、细节距离（最高为主机的 4 倍）、阴影质量，以及用于额外平滑的 FXAA。
+- **声音**：5.1 环绕声；音乐、音效和语音的独立音量，最高 200%。
+- **第一人称视角**：从驾驶座观看比赛；用 P 键或手柄、方向盘上的按钮切换。
+- **触摸屏和鼠标**：电脑的触摸屏（Steam Deck、笔记本）与主机的触摸屏作用相同，也可用鼠标代替手指；在拍照模式中，鼠标可移动贴纸
+  指针（游戏 1.8.0 和 1.9.0）。
+- **操作**：所有按键和按钮都可重新绑定，鼠标控制视角，任天堂、Xbox 或 PlayStation 按钮图标，体感转向（也支持 Cemuhook / DSU
+  服务器），可用一个按键摇动没有体感的手柄，振动，支持方向盘和踏板校准；本地多人游戏，每人一个手柄。Switch 2 的手柄（Pro 手柄、
+  Joy-Con、GameCube 手柄）可通过蓝牙使用，在 Linux 上也可通过 USB；在 Windows 上，USB 需要一次性的驱动步骤，见下文。
+- **暂停**：F5 可随时暂停和继续游戏，与主机的 HOME 键相同。
+- **修改项（hacks）**：加速（F2）、跳过视频、全部解锁、每次相同的随机性、直接进入计时赛或自由漫游，以及不带小地图的自由漫游
+  （适合较慢的显卡）。
+- **语言**：菜单支持 25 种语言；游戏本身另外支持加泰罗尼亚语、加利西亚语、巴斯克语、土耳其语、越南语、乌克兰语、印度尼西亚语、
+  阿拉伯语和印地语。
+- **你的图片和存档**：每个配置文件可使用自己的头像和封面图；可备份存档，并从模拟器或主机备份工具导入存档。
+- **工具**：性能叠加层，以及一键获取系统信息用于错误报告。
 
 ### 在 Windows 上通过 USB 使用 Switch 2 手柄
 
@@ -131,7 +131,7 @@ Linux，需要 `uv`、`clang`、`lld`、`ninja`、SDL3、Opus、libvpx、zstd、
 `MKW_GAME=<dir>`，然后在仓库根目录执行：
 
 ```sh
-uv run python recomp/gen.py --exefs game/exefs --out build/generated --jobs 8 --patches recomp/patches-mkw.txt  # 1.8.0: patches-mkw-180.txt
+uv run python recomp/gen.py --exefs game/exefs --jobs 8  # --out/--patches default to the dump's version (1.8.0: build/generated-180)
 uv run tools/shaders/extract.py && uv run tools/shaders/translate.py
 uv run tools/build/build.py              # build/mkw; --target windows builds mkw.exe with llvm-mingw
 build/mkw

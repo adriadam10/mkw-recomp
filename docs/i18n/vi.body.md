@@ -1,4 +1,4 @@
-*Mario Kart World* (Switch 2, các phiên bản 1.0.0 và 1.8.0) được chuyển thành một chương trình nguyên bản (native) cho
+*Mario Kart World* (Switch 2, các phiên bản 1.0.0, 1.8.0 và 1.9.0) được chuyển thành một chương trình nguyên bản (native) cho
 Linux và Windows. Bạn cần bản game của chính mình, được dump từ chính máy console của bạn: không có chút gì của game
 trong kho này hay trong các bản phát hành của nó.
 
@@ -21,15 +21,7 @@ Còn sớm, và đang tiến triển nhanh (12/11/2026):
 
 ## Lộ trình
 
-Các công việc còn mở, theo thứ tự (chi tiết: [docs/project/roadmap.md](docs/project/roadmap.md)):
-
-- **60 fps trong các cuộc đua**: việc ghi lại khung hình của game cho Vulkan nằm trên đường tới hạn (critical path),
-  nên nó cần ít CPU hơn.
-- **Hình ảnh như trên console**: các lỗi shader cuối cùng và bóng của kart.
-- **Mọi menu đều được kiểm chứng** với console.
-- **Không còn treo GPU**, ít bộ nhớ GPU hơn, nạp không giật, một gói Linux cho các bản phân phối không phải rolling.
-- **1.8.0 ngang bằng 1.0.0**: ultrawide, kích thước shadow map, seed cố định
-  ([#19](https://github.com/adriadam10/mkw-recomp/issues/19)).
+Các ưu tiên hiện tại, những gì đã xong và việc còn lại nằm trong [lộ trình](docs/project/roadmap.md).
 
 ## Chơi game
 
@@ -41,7 +33,7 @@ Các công việc còn mở, theo thứ tự (chi tiết: [docs/project/roadmap.
 
 ![Trang Game files, nơi phần thiết lập nhận bản dump của người chơi](docs/images/launcher-files.png)
 
-1. Dump Mario Kart World 1.0.0 hoặc 1.8.0 từ Switch 2 của bạn (`exefs/` và `romfs/`, đã giải mã; với 1.8.0 là bản cập
+1. Dump Mario Kart World 1.0.0, 1.8.0 hoặc 1.9.0 từ Switch 2 của bạn (`exefs/` và `romfs/`, đã giải mã; với 1.8.0 và 1.9.0 là bản cập
    nhật đã gộp vào RomFS của bản gốc), hoặc cùng bản dump đó đóng gói thành một tệp `.nup` hoặc `.nx`.
 2. Tải launcher từ [Releases](https://github.com/adriadam10/mkw-recomp/releases): bản `.AppImage` trên Linux
    (`-aarch64` trên ARM; glibc 2.31 trở lên: Debian 11, Ubuntu 20.04, SteamOS và mới hơn) hoặc bản `.zip` trên Windows,
@@ -62,7 +54,7 @@ vào thư viện).
 
 <a href="https://recomplauncher.com/game/mkw-recomp"><img src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" alt="Get it on RecompLauncher" height="56"></a>
 
-Yêu cầu: CPU x86-64 có AVX2 (hoặc, trên Linux, AArch64 với ARMv8.2: LSE, FP16, RCpc, DotProd, CRC32), một GPU có
+Yêu cầu: CPU x86-64 có AVX2 (nếu không có: gói `-windows-x64-noavx2.zip` hoặc `-x86_64-noavx2.AppImage`, SSE4.2; hoặc, trên Linux, AArch64 với ARMv8.2: LSE, FP16, RCpc, DotProd, CRC32), một GPU có
 Vulkan 1.3 (khuyến nghị `VK_EXT_mesh_shader`), khuyến nghị 16 GB RAM. Trong một container Docker hoặc Podman trên
 Linux, hãy cho phép `userfaultfd` trong profile seccomp (mặc định của Docker từ chối nó), nếu không nó sẽ chạy chậm
 hơn nhiều lần.
@@ -74,26 +66,39 @@ hơn nhiều lần.
 
 Vượt ngoài console, tất cả đều tùy chọn và mặc định tắt (hoặc ở giá trị của console):
 
-- **Hiển thị**: bất kỳ độ phân giải nội bộ nào, 21:9 / 32:9 / 48:9, phóng tỉ lệ AMD FSR 1, HDR, VSync, trình bày kiểu
-  mailbox hoặc immediate.
-- **Tạo khung hình**: các khung hình được tạo ra giữa các khung của game (30 fps được chiếu ở 60, hoặc 240). Mượt hơn,
-  không nhanh hơn; chuyển động nhanh và bản đồ nhỏ (minimap) có thể bị nhòe.
+- **Hiển thị**: bất kỳ độ phân giải nội bộ nào, 21:9 / 32:9 / 48:9, phóng tỉ lệ AMD FSR 1 hoặc điểm gần nhất (pixel vuông), HDR,
+  VSync, trình bày kiểu mailbox hoặc immediate; toàn màn hình không viền hoặc độc quyền.
+- **DLSS, FSR 3.1 và FSR 4**: nâng độ phân giải bằng NVIDIA DLSS và AMD FSR 3.1 hoặc FSR 4 (hoặc DLAA / khử răng cưa gốc ở độ phân
+  giải đầy đủ), NVIDIA Reflex và AMD Anti-Lag 2; trên Windows, các thư viện được tải từ chính bản phát hành của NVIDIA và AMD khi
+  bạn chọn chúng. Trên Linux, FSR 4 dùng một bản dựng Vulkan của thư viện AMD do bạn cung cấp
+  ([upscaling.md](docs/project/upscaling.md#fsr-4)).
+- **3D lập thể**: cuộc đua được vẽ từ hai camera, cạnh nhau hoặc chồng lên nhau, với cường độ và độ sâu chỉnh được
+  ([stereo-3d.md](docs/project/stereo-3d.md)).
+- **Tạo khung hình**: các khung hình được tạo ra giữa các khung của game (30 fps được chiếu ở 60, hoặc 240), bằng công cụ của chính
+  chúng tôi, DLSS hoặc FSR 3.1. Mượt hơn, không nhanh hơn; chuyển động nhanh và bản đồ nhỏ (minimap) có thể bị nhòe.
 - **Tỉ lệ khung hình**: 20 và 15 fps bên cạnh 60 và 30; chế độ Automatic tự hạ xuống các mức đó khi khung hình mất quá
   lâu, để một GPU chậm vẫn giữ cuộc đua ở tốc độ thật. **Độ trễ thấp** (mặc định bật) bắt đầu mỗi khung hình muộn nhất
   mà GPU cho phép.
-- **Đồ họa**: lọc texture và chất lượng texture, khoảng cách chi tiết, chất lượng bóng.
-- **Âm thanh**: âm thanh vòm 5.1.
+- **Đồ họa**: lọc texture và chất lượng texture, khoảng cách chi tiết (tới 4 lần của console), chất lượng bóng, và FXAA để làm mịn
+  thêm.
+- **Âm thanh**: âm thanh vòm 5.1; âm lượng riêng cho nhạc, hiệu ứng và giọng nói, tới 200 %.
+- **Camera góc nhìn thứ nhất**: cuộc đua nhìn từ ghế lái; chuyển bằng phím P hoặc một nút trên tay cầm hay vô lăng.
+- **Màn hình cảm ứng và chuột**: màn hình cảm ứng của PC (Steam Deck, laptop) hoạt động như của console, và chuột có thể thay cho
+  ngón tay; trong chế độ chụp ảnh, chuột di chuyển con trỏ của các nhãn dán (game 1.8.0 và 1.9.0).
 - **Điều khiển**: mọi phím và nút đều gán lại được, camera bằng chuột, các biểu tượng Nintendo, Xbox hoặc PlayStation,
   lái bằng chuyển động, rung, chơi nhiều người tại chỗ với mỗi người một tay cầm. Tay cầm Switch 2 hoạt động qua
   Bluetooth và, trên Linux, qua USB (USB trên Windows: xem bên dưới). Con quay hồi chuyển (gyro) từ một máy chủ
-  Cemuhook / DSU (DS4Windows, BetterJoy) được hỗ trợ. Vô lăng đua xe hoạt động như một tay cầm (vô lăng và các nút đầu
-  tiên); với bàn đạp, hãy đặt một tệp `gamecontrollerdb.txt` trong thư mục game.
+  Cemuhook / DSU (DS4Windows, BetterJoy) được hỗ trợ, cùng một phím để lắc tay cầm không có cảm biến chuyển động. Vô lăng đua xe
+  được hỗ trợ, có hiệu chỉnh bàn đạp.
 - **Tạm dừng**: F5 tạm dừng và tiếp tục game bất cứ lúc nào, như nút HOME của console (hình ảnh và nhạc dừng lại tại
   chỗ). Khi game đang dùng mạng, như trong một cuộc đua LAN, thay vào đó nó vẫn chạy khi mất tiêu điểm và im lặng, như
   trên console.
 - **Hacks**: turbo (F2), bỏ qua các đoạn phim, mở khóa mọi thứ, ngẫu nhiên cố định, đi thẳng vào đua tính giờ hoặc
-  chạy tự do.
-- **Ngôn ngữ**: các menu bằng 25 ngôn ngữ; game còn có thêm tiếng Catalan, Galicia, Basque, Thổ Nhĩ Kỳ, Việt, Ukraina, Indonesia, Ả Rập và Hindi.
+  chạy tự do, và chạy tự do không có bản đồ nhỏ (cho card đồ họa chậm).
+- **Ngôn ngữ**: các menu bằng 25 ngôn ngữ; game còn có thêm tiếng Catalan, Galicia, Basque, Thổ Nhĩ Kỳ, Việt, Ukraina, Indonesia,
+  Ả Rập và Hindi.
+- **Ảnh và dữ liệu lưu của bạn**: ảnh đại diện và ảnh bìa riêng cho mỗi hồ sơ; sao lưu dữ liệu lưu và nhập từ một trình giả lập hoặc
+  công cụ sao lưu của console.
 - **Công cụ**: lớp phủ hiệu năng và thông tin hệ thống bằng một cú nhấp cho các báo cáo lỗi.
 
 ### Tay cầm Switch 2 qua USB trên Windows

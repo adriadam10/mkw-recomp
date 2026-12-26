@@ -1,4 +1,4 @@
-<!-- translated from README.md 88ec50eb5e1e body 2249ef685824 -->
+<!-- translated from README.md 8b2855a0cfe2 body 5c17558c7141 -->
 
 <p align="center"><img src="../images/logo.svg" width="128" alt="mkw-recomp logo"></p>
 
@@ -42,7 +42,7 @@
 </p>
 <!-- i18n-bar:end -->
 
-Una recompilación estática de *Mario Kart World* (Nintendo Switch 2, versiones 1.0.0 y 1.8.0) en un programa nativo
+Una recompilación estática de *Mario Kart World* (Nintendo Switch 2, versiones 1.0.0, 1.8.0 y 1.9.0) en un programa nativo
 de PC para Linux y Windows. Necesita tu propia copia del juego, volcada de tu propia consola: nada del juego está en
 este repositorio ni en sus versiones publicadas.
 
@@ -66,23 +66,7 @@ Temprano, y avanzando rápido. A 12/11/2026:
 
 ## Hoja de ruta
 
-El trabajo pendiente principal, por orden; los detalles están en [docs/project/roadmap.md](../../docs/project/roadmap.md).
-
-- **60 fps en carrera.** Hoy un fotograma de carrera es una cadena en serie: el juego termina su fotograma (~3 ms\*),
-  luego el back end de Vulkan graba el gran envío del juego (~19 ms\*), luego la GPU lo ejecuta (~10 ms\*), y solo
-  entonces empieza el siguiente fotograma.
-  Grabar está en el camino crítico, así que el trabajo es grabar con menos CPU: estado dinámico solo cuando cambia,
-  cachés de dibujos entre fotogramas, grabación en paralelo y un hilo del juego más rápido.
-- **La imagen como en la consola**: los últimos fallos del traductor de shaders, la sombra del kart, los push
-  constants, cero errores de validación de Vulkan.
-- **Todos los menús comprobados** contra la consola: los siguientes, modo y selección de personaje y de vehículo.
-- **Sin cuelgues de GPU** y menos memoria de GPU; después, cargas sin tirones y un paquete de Linux para distribuciones
-  que no son de actualización continua.
-- **La 1.8.0 a la par de la 1.0.0**: su aspecto ultrapanorámico, el tamaño del mapa de sombras y la semilla fija
-  ([#19](https://github.com/adriadam10/mkw-recomp/issues/19)).
-
-\* Medido el 09/11/2026 en nuestra máquina de pruebas: APU Radeon 660M (Ryzen 5 7535HS), Linux, resolución interna
-720p.
+Las prioridades actuales, lo ya hecho y lo pendiente están en la [hoja de ruta](../../docs/project/roadmap.md).
 
 <a id="performance"></a>
 
@@ -112,7 +96,7 @@ tiempo real.
 
 ![La página Ficheros del juego, donde la preparación toma el volcado del jugador](../../docs/images/launcher-files.png)
 
-1. Vuelca Mario Kart World 1.0.0 o 1.8.0 de tu Switch 2 (`exefs/` y `romfs/`, descifrados; la 1.8.0 con la
+1. Vuelca Mario Kart World 1.0.0, 1.8.0 o 1.9.0 de tu Switch 2 (`exefs/` y `romfs/`, descifrados; la 1.8.0 y la 1.9.0 con la
    actualización integrada en la RomFS del juego base), o ese mismo volcado empaquetado en un único archivo `.nup` o
    `.nx`.
 2. Descarga el lanzador para tu sistema desde [Versiones](https://github.com/adriadam10/mkw-recomp/releases): en Linux
@@ -130,7 +114,7 @@ tiempo real.
    sustituye el programa y vuelve a preparar solo lo que cambió. **Configuración → Menú → Buscar actualizaciones** lo
    desactiva.
 
-Requisitos: CPU x86-64 con AVX2 (o, en Linux, AArch64 con ARMv8.2: LSE, FP16, RCpc, DotProd, CRC32), una GPU con
+Requisitos: CPU x86-64 con AVX2 (sin él: el paquete `-windows-x64-noavx2.zip` o `-x86_64-noavx2.AppImage`, SSE4.2; o, en Linux, AArch64 con ARMv8.2: LSE, FP16, RCpc, DotProd, CRC32), una GPU con
 Vulkan 1.3 (se recomienda `VK_EXT_mesh_shader`; sin ella, los task y mesh shaders se ejecutan como compute) y 16 GB de
 RAM recomendados. En un contenedor Docker o Podman en Linux, permite `userfaultfd` en su perfil seccomp (el de Docker
 lo rechaza por defecto): sin él, el port no sabe qué memoria del juego cambió y va varias veces más lento.
@@ -139,25 +123,38 @@ lo rechaza por defecto): sin él, el port no sabe qué memoria del juego cambió
 
 Más allá de la consola, todas opcionales y desactivadas (o al valor de la consola) por defecto:
 
-- **Pantalla**: resolución interna por encima o por debajo de la de la consola, 21:9, 32:9 y 48:9 (las carreras muestran más
-  a los lados), escalado AMD FSR 1, HDR en pantallas HDR, VSync, presentación mailbox o inmediata.
-- **Generación de fotogramas**: fotogramas intercalados entre los del juego (una carrera a 30 fps mostrada a 60, o a
-  240 en una pantalla de 240 Hz). Más fluido, no más rápido: la imagen llega hasta un fotograma más tarde, y el
-  movimiento rápido y el minimapa pueden emborronarse.
-- **Gráficos**: filtrado y calidad de texturas, distancia de detalle y calidad de sombras por encima o por debajo de
-  las de la consola.
-- **Sonido**: sonido envolvente 5.1.
+- **Pantalla**: cualquier resolución interna, 21:9, 32:9 y 48:9 (las carreras muestran más a los lados), escalado AMD FSR 1 o al
+  más cercano (píxeles cuadrados), HDR, VSync, presentación mailbox o inmediata; pantalla completa sin bordes o exclusiva.
+- **DLSS, FSR 3.1 y FSR 4**: escalado NVIDIA DLSS y AMD FSR 3.1 o FSR 4 (o DLAA / AA nativo a resolución completa), NVIDIA
+  Reflex y AMD Anti-Lag 2; en Windows, sus bibliotecas se descargan de las versiones publicadas por NVIDIA y AMD cuando las
+  eliges. En Linux, FSR 4 usa una compilación para Vulkan de la biblioteca de AMD que pones tú
+  ([upscaling.md](../../docs/project/upscaling.md#fsr-4)).
+- **3D estereoscópico**: la carrera dibujada desde dos cámaras, una al lado de la otra o una encima de la otra, con intensidad y
+  profundidad ajustables ([stereo-3d.md](../../docs/project/stereo-3d.md)).
+- **Generación de fotogramas**: fotogramas intercalados entre los del juego (30 fps mostrados a 60, o a 240), con nuestro propio
+  motor, DLSS o FSR 3.1. Más fluido, no más rápido: el movimiento rápido y el minimapa pueden emborronarse.
+- **Fotogramas por segundo**: 20 y 15 fps además de 60 y 30; Automático baja a ellos cuando los fotogramas tardan demasiado, y
+  así una GPU lenta mantiene la carrera a velocidad real. La **baja latencia** (activada por defecto) empieza cada fotograma
+  tan tarde como la GPU permite.
+- **Gráficos**: filtrado y calidad de texturas, distancia de detalle (hasta 4 veces la de la consola), calidad de sombras y FXAA
+  como suavizado extra.
+- **Sonido**: sonido envolvente 5.1; volúmenes separados de música, efectos y voces, hasta el 200 %.
+- **Cámara en primera persona**: la carrera desde el asiento del piloto; se activa con P o con un botón del mando o del volante.
+- **Pantalla táctil y ratón**: la pantalla táctil de un PC (Steam Deck, portátiles) funciona como la de la consola, y el ratón
+  puede hacer de dedo; en el modo foto, el ratón mueve el puntero de las pegatinas (juego 1.8.0 y 1.9.0).
 - **Controles**: todas las teclas y botones reasignables, cámara con el ratón, iconos de botones de Nintendo, Xbox o
-  PlayStation, dirección por movimiento, intensidad de la vibración; multijugador local con un mando cada uno.
-  Los mandos de Switch 2 (Pro Controller, Joy-Con, GameCube) funcionan por Bluetooth y, en Linux, por USB; en Windows
-  el USB necesita un paso único con el controlador, más abajo.
-- **Hacks**: turbo (mantener o alternar F2), saltar vídeos, desbloquearlo todo, la misma aleatoriedad cada vez,
-  directo a contrarreloj o a modo libre.
-- **Idiomas**: los menús en 20 idiomas; el propio juego también en catalán, gallego, euskera y turco.
-- **Ficheros del juego**: elegir la carpeta de instalación; un volcado en carpetas o en un único archivo `.nup` o
-  `.nx`, usado donde está; actualizaciones desde la pantalla de inicio.
-- **Superposición de rendimiento** (FPS, o CPU, GPU y memoria al completo) e información del sistema en un clic para
-  los informes de fallos.
+  PlayStation, dirección por movimiento (también desde un servidor Cemuhook / DSU), una tecla para sacudir un mando sin sensor
+  de movimiento, vibración, volantes con calibración de pedales; multijugador local con un mando cada uno. Los mandos de
+  Switch 2 (Pro Controller, Joy-Con, GameCube) funcionan por Bluetooth y, en Linux, por USB; en Windows el USB necesita un paso
+  único con el controlador, más abajo.
+- **Pausa**: F5 detiene y reanuda el juego en cualquier momento, como el botón HOME de la consola.
+- **Hacks**: turbo (F2), saltar vídeos, desbloquearlo todo, la misma aleatoriedad cada vez, directo a contrarreloj o a modo
+  libre, y el modo libre sin su minimapa (para una tarjeta gráfica lenta).
+- **Idiomas**: los menús en 25 idiomas; el propio juego también en catalán, gallego, euskera, turco, vietnamita, ucraniano,
+  indonesio, árabe e hindi.
+- **Tus imágenes y tus partidas**: una foto y una portada propias para cada perfil; copia de seguridad de las partidas
+  guardadas e importación desde un emulador o una herramienta de copias de la consola.
+- **Herramientas**: superposición de rendimiento e información del sistema en un clic para los informes de fallos.
 
 ### Mandos de Switch 2 por USB en Windows
 
@@ -211,7 +208,7 @@ Linux, con `uv`, `clang`, `lld`, `ninja`, SDL3, Opus, libvpx, zstd, xxHash, las 
 define `MKW_GAME=<dir>`, y desde la raíz del repositorio:
 
 ```sh
-uv run python recomp/gen.py --exefs game/exefs --out build/generated --jobs 8 --patches recomp/patches-mkw.txt  # 1.8.0: patches-mkw-180.txt
+uv run python recomp/gen.py --exefs game/exefs --jobs 8  # --out/--patches default to the dump's version (1.8.0: build/generated-180)
 uv run tools/shaders/extract.py && uv run tools/shaders/translate.py
 uv run tools/build/build.py              # build/mkw; --target windows compila mkw.exe con llvm-mingw
 build/mkw
