@@ -1,11 +1,13 @@
-"""The shaders step of prepare.py: the SM86 spec built here from NVIDIA's nvdisasm, then the game's shaders extracted
-from the RomFS and translated to SPIR-V; and the step's key.
+"""The shaders step of prepare.py: the C translator compiled here (or, if it cannot be, the SM86 spec the Python one
+needs, built from NVIDIA's nvdisasm), then the game's shaders extracted from the RomFS and translated to SPIR-V; and the
+step's key.
 
 Why apart: prepare.py holds the order of the steps and their keys; this step drives its own tools. Not run on its own.
 """
 
 import hashlib
 import json
+import subprocess
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -36,12 +38,13 @@ def shipped(files: list[Path]) -> list[Path]:
 
 
 def translator_key() -> str:
-    """The shader step's key: every file the translation's output depends on (the translator, the decoder, extract.py
+    """The shader step's key: every file the translation's output depends on (the translators, the decoder, extract.py
     and translate.py), as translate.py's translator_hash minus the spec, which this step builds. With translate.py
     alone, an update that changed only sm86/translate kept the old SPIR-V (#26: 0.1.7's translator fixes and the
     position default never reached a set-up game)."""
     h = hashlib.sha256()
     files = sorted((ROOT / "sm86/translate").rglob("*.py")) + sorted((ROOT / "sm86/decode").rglob("*.py"))
+    files += sorted(f for f in (ROOT / "sm86/native").glob("*") if f.suffix in (".c", ".h", ".py"))
     for f in shipped([*files, ROOT / "tools/shaders/extract.py", ROOT / "tools/shaders/translate.py"]):
         h.update(f.read_bytes())
     return h.hexdigest()[:16]
@@ -104,6 +107,19 @@ def sm86_spec(game: Path, work: Path, cc: list[str]) -> Path:
     return game / "sm86/instructions.json"
 
 
+def native_translator(game: Path, cc: list[str]) -> Path | None:
+    """The C translator (sm86/native) compiled by the package's compiler, or None when that fails: translate.py then
+    uses the Python one, which gives the same shaders but needs the spec, NVIDIA's download with it."""
+    sys.path.insert(0, str(ROOT / "sm86/native"))
+    import native_build  # noqa: PLC0415 - sm86/native is not a package
+
+    try:
+        return native_build.library(cc, game / "sm86/native", crt_spec(game, cc))
+    except (OSError, subprocess.CalledProcessError) as e:
+        print(f"shaders: no C translator ({str(e)[:300]}): the Python one", file=sys.stderr)
+        return None
+
+
 def spec_command(game: Path, work: Path, cc: list[str], crt: Path | None) -> list[str]:
     """spec.py's command line; the compiler goes as JSON, whose paths may have spaces (issue #29)."""
     return [sys.executable, str(ROOT / "sm86/spec/spec.py"), "--out", str(game / "sm86"), "--cache",
@@ -155,7 +171,8 @@ def shaders(
     workers, and setup-next/spirv's links); jobs is asked then, from the memory free at that moment."""
     dest = dest or game
     dest.mkdir(parents=True, exist_ok=True)
-    spec = sm86_spec(game, work, cc)
+    native = native_translator(game, cc)
+    translator = ["--native", str(native)] if native else ["--spec", str(sm86_spec(game, work, cc))]
     sh = work / "shaders"
     run([sys.executable, str(ROOT / "tools/shaders/extract.py"), "--romfs", str(romfs), "--exefs", str(exefs),
          "--out", str(sh)])  # fmt: skip
@@ -174,7 +191,7 @@ def shaders(
         try:
             run([sys.executable, str(ROOT / "tools/shaders/translate.py"), "--shaders", str(sh),
                  "--out", str(dest / "spirv"), "--glslc", glslc, "--no-validate", "--progress", "--jobs", str(n),
-                 "--spec", str(spec), *base], env=tool_env(glslc), progress_prefix="progress",
+                 *translator, *base], env=tool_env(glslc), progress_prefix="progress",
                 on_progress=on_progress)  # fmt: skip
             break
         except Failed as e:

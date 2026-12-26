@@ -1272,3 +1272,32 @@ def test_ensure_pairs(tmp_path: Path, monkeypatch, version: int, index: bool, ru
     monkeypatch.setattr(shaderstep, "run", lambda cmd, **_: calls.append(Path(cmd[1]).name))
     shaderstep.ensure_pairs(tmp_path / "exefs", tmp_path / "romfs", work, dest)
     assert shaderstep.PAIRS_VERSION == 3 and calls == runs
+
+
+def shaders_step(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, native: Path | None) -> list[str]:
+    """translate.py's command line of a shaders step whose tools do nothing, with that C translator."""
+    import shaderstep  # noqa: PLC0415
+
+    ran: list[list[str]] = []
+    monkeypatch.setattr(shaderstep, "native_translator", lambda _game, _cc: native)
+    monkeypatch.setattr(shaderstep, "sm86_spec", lambda game, _work, _cc: game / "spec.json")
+    monkeypatch.setattr(shaderstep, "run", lambda cmd, **_: ran.append(cmd))
+    shaderstep.shaders(tmp_path, tmp_path, tmp_path, tmp_path, "glslc", lambda: 1, ["cc"])
+    return next(c for c in ran if c[1].endswith("translate.py"))
+
+
+def test_shaders_step_uses_the_c_translator_and_builds_no_spec(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cmd = shaders_step(tmp_path, monkeypatch, tmp_path / "sm86.so")
+    assert cmd[cmd.index("--native") + 1] == str(tmp_path / "sm86.so") and "--spec" not in cmd
+    cmd = shaders_step(tmp_path, monkeypatch, None)
+    assert cmd[cmd.index("--spec") + 1] == str(tmp_path / "spec.json") and "--native" not in cmd
+
+
+def test_a_compiler_that_fails_leaves_the_python_translator(tmp_path: Path) -> None:
+    import shaderstep  # noqa: PLC0415
+
+    assert shaderstep.native_translator(tmp_path, [str(tmp_path / "no-compiler")]) is None
+    failing = [sys.executable, "-c", "raise SystemExit(1)"]
+    assert shaderstep.native_translator(tmp_path, failing) is None

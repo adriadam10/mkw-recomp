@@ -1,4 +1,4 @@
-<!-- translated from README.md 8b2855a0cfe2 body 2b210416b44f -->
+<!-- translated from README.md c539391d0d68 body c78b7a921a41 -->
 
 <p align="center"><img src="../images/logo.svg" width="128" alt="mkw-recomp logo"></p>
 
@@ -107,8 +107,7 @@ real.
    pasta** ou **Escolher ficheiro .nup ou .nx**) e carregue em **Preparar**. O launcher lembra-se da pasta de
    instalação; é aí que ficam o jogo compilado, os ficheiros preparados, os jogos guardados, as definições e as caches.
    Escolher outra pasta deixa os ficheiros existentes onde estão.
-   A primeira preparação demora algum tempo (compila o jogo inteiro e transfere o `nvdisasm` e o `ptxas` da NVIDIA,
-   84 MB em Linux e 126 MB em Windows, para descrever a codificação dos shaders na sua máquina); depois, **Jogar**.
+   A primeira preparação demora algum tempo (compila o jogo inteiro); depois, **Jogar**.
 4. Quando sai uma versão nova, o ecrã inicial propõe-na (**Atualizar para vX**): transfere-a, verifica-a, substitui o
    programa e volta a preparar só o que mudou. **Definições → Menu → Procurar atualizações** desativa essa verificação.
 

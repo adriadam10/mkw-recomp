@@ -64,8 +64,7 @@ tiempo real.
    carpeta** o **Elegir archivo .nup o .nx**) y pulsa **Preparar**. El lanzador recuerda la carpeta de instalación; ahí
    viven el juego compilado, los ficheros preparados, las partidas guardadas, los ajustes y las cachés. Elegir otra
    carpeta deja los ficheros existentes donde están.
-   La primera preparación tarda un rato (compila el juego entero y descarga `nvdisasm` y `ptxas` de NVIDIA, 84 MB en
-   Linux y 126 MB en Windows, para describir la codificación de los shaders en tu máquina); después, **Jugar**.
+   La primera preparación tarda un rato (compila el juego entero); después, **Jugar**.
 4. Cuando sale una versión nueva, la pantalla de inicio la ofrece (**Actualizar a vX**): la descarga, la comprueba,
    sustituye el programa y vuelve a preparar solo lo que cambió. **Configuración → Menú → Buscar actualizaciones** lo
    desactiva.

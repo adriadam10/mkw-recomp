@@ -66,8 +66,7 @@ macht sie aber nicht kürzer. 16,7 ms sind 60 fps; Bildrate auf Automatisch (wie
    Dump (**Ordner wählen** oder **.nup- oder .nx-Datei wählen**) und drücke **Einrichten**. Der Launcher merkt sich den
    Installationsordner; das kompilierte Spiel, vorbereitete Dateien, Spielstände, Einstellungen und Caches liegen dort.
    Wählst du einen anderen Ordner, bleiben vorhandene Dateien, wo sie sind. Die erste Einrichtung dauert eine Weile
-   (sie kompiliert das ganze Spiel und lädt NVIDIAs `nvdisasm` und `ptxas` herunter, 84 MB unter Linux und 126 MB unter
-   Windows, um die Shader-Kodierung auf deinem Rechner zu beschreiben); danach **Spielen**.
+   (sie kompiliert das ganze Spiel); danach **Spielen**.
 4. Wenn ein neueres Release erscheint, bietet der Startbildschirm es an (**Update to vX**): er lädt es herunter, prüft
    es, ersetzt das Programm und richtet nur neu ein, was sich geändert hat. **Einstellungen → Menü → Nach Updates
    suchen** schaltet die Prüfung ab.

@@ -81,8 +81,7 @@ See the [project roadmap](docs/project/roadmap.md) for the current priorities, c
    unpacked into a folder. About 30 GB free.
 3. Run it (`chmod +x` the AppImage first), open **Game files**, optionally **Choose game folder** (default on Linux:
    `~/.local/share/mkw-recomp`, or the folder you unpacked the AppImage into with `--appimage-extract`), point it at your
-   dump and press **Set up**. The first setup takes a while: it compiles
-   the whole game and downloads NVIDIA's `nvdisasm` and `ptxas` (84 MB on Linux, 126 MB on Windows). Then **Play**.
+   dump and press **Set up**. The first setup takes a while: it compiles the whole game. Then **Play**.
 4. New releases are offered on the start screen (**Update to vX**); **Settings → Menu → Check for updates** turns that off.
 
 The launcher checks public releases anonymously. If GitHub limits requests from your network, **Check now**
@@ -211,8 +210,9 @@ build/mkw
 ```
 
 Shortcuts: `make build`, `make appimage` (`make help` lists them all). On Windows itself, from a packed dump, or on
-AArch64: see [tools/build/README.md](tools/build/README.md). Translating the shaders needs the SM86 encoding
-specification, generated from NVIDIA's `nvdisasm` (not shipped): [tools/shaders/README.md](tools/shaders/README.md).
+AArch64: see [tools/build/README.md](tools/build/README.md). `translate.py` needs the SM86 encoding specification,
+generated from NVIDIA's `nvdisasm` (not shipped), or `--native` with the C translator
+([sm86/native/](sm86/native/README.md)): [tools/shaders/README.md](tools/shaders/README.md).
 Everything generated goes to `build/`, never to git.
 
 | Folder | Contents |

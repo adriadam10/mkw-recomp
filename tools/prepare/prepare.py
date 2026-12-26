@@ -13,8 +13,9 @@ Steps, into --game (by default the folder of mkw / mkw.exe):
   romfs     romfs/ copied (23 GB), or --romfs link: its path written to mkw.ini (romfs = ...)
   generate  recomp/gen.py: the game code as C, in <game>/setup-work
   compile   that C with the package's zig (or clang) into mkwgame.so / mkwgame.dll
-  shaders   the SM86 spec built here from NVIDIA's nvdisasm (sm86/spec/spec.py, into sm86/; never shipped), then
-            tools/shaders/extract.py and translate.py into spirv/
+  shaders   the C translator compiled (sm86/native, into sm86/native/; if it cannot be, the SM86 spec the Python one
+            needs, built from NVIDIA's nvdisasm by sm86/spec/spec.py), then tools/shaders/extract.py and translate.py
+            into spirv/
   warm      mkw --prewarm, without the game: the shader libraries of every program pair of the copy into the driver's
             pipeline cache for the first start
   cleanup   setup-work removed but its obj/, zig-cache/ and shaders/: the next update compiles only the chunks whose C

@@ -1,4 +1,4 @@
-<!-- translated from README.md 8b2855a0cfe2 body e2b922c01a9b -->
+<!-- translated from README.md c539391d0d68 body 182e7f4fd9b9 -->
 
 <p align="center"><img src="../images/logo.svg" width="128" alt="mkw-recomp logo"></p>
 
@@ -84,8 +84,8 @@ Các ưu tiên hiện tại, những gì đã xong và việc còn lại nằm t
    giải nén vào một thư mục. Cần khoảng 30 GB trống.
 3. Chạy nó (trước đó `chmod +x` cho AppImage), mở **Game files**, nếu muốn thì **Choose game folder** (mặc định trên
    Linux: `~/.local/share/mkw-recomp`, hoặc thư mục bạn đã giải nén AppImage vào bằng `--appimage-extract`), chỉ nó
-   đến bản dump của bạn và nhấn **Set up**. Lần thiết lập đầu tiên mất một lúc: nó biên dịch toàn bộ game và tải xuống
-   `nvdisasm` và `ptxas` của NVIDIA (84 MB trên Linux, 126 MB trên Windows). Sau đó nhấn **Play**.
+   đến bản dump của bạn và nhấn **Set up**. Lần thiết lập đầu tiên mất một lúc: nó biên dịch toàn bộ game.
+   Sau đó nhấn **Play**.
 4. Các bản phát hành mới được chào trên màn hình bắt đầu (**Update to vX**); **Cài đặt → Menu → Kiểm tra cập nhật** sẽ
    tắt điều đó.
 

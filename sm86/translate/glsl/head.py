@@ -337,6 +337,78 @@ def mesh_layout(sph: tuple[int, ...], ctl: bytes, gsph: bytes) -> MeshOutput:
     return MeshOutput(threads, verts, prims, words, 3 * prims if pm else verts, values, bool(pm))
 
 
+# The texts of mesh_output and mesh_output_cs, @NAME@ filled in per program (fill): constants of their own so the C
+# translator has the same bytes (sm86/native/emit_constants.py).
+MESH_WRITE_PRIMITIVE = """for (uint p = lane; p < np; p += 32u) {
+        for (uint k = 0u; k < 3u; k++) store_vertex(3u * p + k, mib[3u * p + k], p);
+        gl_PrimitiveTriangleIndicesEXT[p] = uvec3(3u * p, 3u * p + 1u, 3u * p + 2u);
+    }"""
+MESH_WRITE_VERTEX = """for (uint v = lane; v < nv; v += 32u) store_vertex(v, v, 0u);
+    for (uint p = lane; p < np; p += 32u) {
+        uvec3 i = uvec3(mib[3u * p], mib[3u * p + 1u], mib[3u * p + 2u]);
+        gl_PrimitiveTriangleIndicesEXT[p] = mix(uvec3(0u), i, lessThan(i, uvec3(@VERTS@u)));
+    }"""
+MESH_OUTPUT_MAIN = f"""void store_vertex(uint dst, uint v, uint p) {{
+    if (v >= @VERTS@u) v = 0u;
+@STORE@
+}}
+void main() {{
+    uint lane = gl_LocalInvocationIndex;
+    if (lane == 0u) mprims = 0u;
+{MESH_ZERO}    barrier();
+    if (lane < @THREADS@u) sm_main();
+    barrier();
+    uint np = min(mprims, MESH_PRIMS), nv = @COUNT@;
+    SetMeshOutputsEXT(nv, np);
+    @WRITE@
+}}
+"""
+MESH_WRITE_PRIMITIVE_CS = """for (uint p = lane; p < nprim; p += 32u) {
+        for (uint k = 0u; k < 3u; k++) {
+            uint corner = 3u * p + k, index = 0u;
+            if (p < np && corner < nv) {
+                index = corner;
+                store_vertex((g * nv + corner) * stride, mib[corner], p);
+            }
+            mto.d[g * nprim * 3u + corner] = g * nv + index;
+        }
+    }"""
+MESH_WRITE_VERTEX_CS = """for (uint v = lane; v < nv; v += 32u) store_vertex((g * nv + v) * stride, v, 0u);
+    for (uint p = lane; p < nprim; p += 32u)
+        for (uint k = 0u; k < 3u; k++) {
+            uint i = 3u * p + k;
+            mto.d[g * nprim * 3u + i] = g * nv + (p < np && mib[i] < nv ? mib[i] : 0u);
+        }"""
+MESH_OUTPUT_MAIN_CS = f"""void store_vertex(uint dst, uint v, uint p) {{
+    if (v >= @VERTS@u) v = 0u;
+@STORE@
+}}
+void main() {{
+    uint g = gl_WorkGroupID.x, lane = gl_LocalInvocationIndex;
+    if (lane == 0u) mprims = 0u;
+{MESH_ZERO}    if (HAS_TASK) {{
+        uint task = mmap.d[g] >> 5u;
+        for (uint k = lane; k < {TASK_REC - 1}u; k += 32u) tp[k] = trec.d[task * {TASK_REC}u + k];
+    }}
+    barrier();
+    if (lane < @THREADS@u) sm_main();
+    barrier();
+    // The previous host sent zero in the padding word and allocated 32 vertices and 64 triangles.
+    bool current = mp.output_layout == 1u;
+    uint nv = current ? @OUTVERTS@u : 32u, nprim = current ? @PRIMS@u : 64u;
+    uint stride = current ? @STRIDE@u : {MESH_VWORDS}u, np = min(mprims, MESH_PRIMS);
+    @WRITE@
+}}
+"""
+
+
+def fill(text: str, write: str, **values: str | int) -> str:
+    text = text.replace("@WRITE@", write)
+    for name, value in values.items():
+        text = text.replace(f"@{name}@", str(value))
+    return text
+
+
 # What every device with VK_EXT_mesh_shader can output: the least the specification lets its limits be
 MESH_MAX_VERTICES = 256
 MESH_MAX_BYTES = 32768
@@ -359,82 +431,18 @@ def mesh_output(head: list[str], sph: tuple[int, ...], ctl: bytes, gsph: bytes) 
         [f"    gl_MeshVerticesEXT[dst].gl_Position = uintBitsToFloat(uvec4({rows[0]}));"]
         + [f"    out_attr{g}[dst] = uintBitsToFloat(uvec4({rows[g + 1]}));" for g in range(generics)]
     )
-    if m.per_primitive:
-        count = "3u * np"
-        write = """for (uint p = lane; p < np; p += 32u) {
-        for (uint k = 0u; k < 3u; k++) store_vertex(3u * p + k, mib[3u * p + k], p);
-        gl_PrimitiveTriangleIndicesEXT[p] = uvec3(3u * p, 3u * p + 1u, 3u * p + 2u);
-    }"""
-    else:
-        count = f"np == 0u ? 0u : {m.verts}u"
-        write = f"""for (uint v = lane; v < nv; v += 32u) store_vertex(v, v, 0u);
-    for (uint p = lane; p < np; p += 32u) {{
-        uvec3 i = uvec3(mib[3u * p], mib[3u * p + 1u], mib[3u * p + 2u]);
-        gl_PrimitiveTriangleIndicesEXT[p] = mix(uvec3(0u), i, lessThan(i, uvec3({m.verts}u)));
-    }}"""
-    tail = f"""void store_vertex(uint dst, uint v, uint p) {{
-    if (v >= {m.verts}u) v = 0u;
-{store}
-}}
-void main() {{
-    uint lane = gl_LocalInvocationIndex;
-    if (lane == 0u) mprims = 0u;
-{MESH_ZERO}    barrier();
-    if (lane < {m.threads}u) sm_main();
-    barrier();
-    uint np = min(mprims, MESH_PRIMS), nv = {count};
-    SetMeshOutputsEXT(nv, np);
-    {write}
-}}
-"""
+    tail = fill(MESH_OUTPUT_MAIN, MESH_WRITE_PRIMITIVE if m.per_primitive else MESH_WRITE_VERTEX, STORE=store,
+                COUNT="3u * np" if m.per_primitive else "np == 0u ? 0u : @VERTS@u", VERTS=m.verts, THREADS=m.threads)
     return mesh_head(head, m.outverts, m.prims, m.words, generics), tail
 
 
 def mesh_output_cs(head: list[str], sph: tuple[int, ...], ctl: bytes, gsph: bytes) -> tuple[list[str], str, str]:
     """The compute form: mesh_layout's vertices and indices stored in buffers for an indexed draw."""
     m = mesh_layout(sph, ctl, gsph)
-    threads, verts, prims, words, outverts = m.threads, m.verts, m.prims, m.words, m.outverts
-    stride = len(m.values)
+    prims, words, outverts, stride = m.prims, m.words, m.outverts, len(m.values)
     store = "\n".join(f"    mvo.d[dst + {k}u] = {value};" for k, value in enumerate(m.values))
-    if m.per_primitive:
-        write = """for (uint p = lane; p < nprim; p += 32u) {
-        for (uint k = 0u; k < 3u; k++) {
-            uint corner = 3u * p + k, index = 0u;
-            if (p < np && corner < nv) {
-                index = corner;
-                store_vertex((g * nv + corner) * stride, mib[corner], p);
-            }
-            mto.d[g * nprim * 3u + corner] = g * nv + index;
-        }
-    }"""
-    else:
-        write = """for (uint v = lane; v < nv; v += 32u) store_vertex((g * nv + v) * stride, v, 0u);
-    for (uint p = lane; p < nprim; p += 32u)
-        for (uint k = 0u; k < 3u; k++) {
-            uint i = 3u * p + k;
-            mto.d[g * nprim * 3u + i] = g * nv + (p < np && mib[i] < nv ? mib[i] : 0u);
-        }"""
-    tail = f"""void store_vertex(uint dst, uint v, uint p) {{
-    if (v >= {verts}u) v = 0u;
-{store}
-}}
-void main() {{
-    uint g = gl_WorkGroupID.x, lane = gl_LocalInvocationIndex;
-    if (lane == 0u) mprims = 0u;
-{MESH_ZERO}    if (HAS_TASK) {{
-        uint task = mmap.d[g] >> 5u;
-        for (uint k = lane; k < {TASK_REC - 1}u; k += 32u) tp[k] = trec.d[task * {TASK_REC}u + k];
-    }}
-    barrier();
-    if (lane < {threads}u) sm_main();
-    barrier();
-    // The previous host sent zero in the padding word and allocated 32 vertices and 64 triangles.
-    bool current = mp.output_layout == 1u;
-    uint nv = current ? {outverts}u : 32u, nprim = current ? {prims}u : 64u;
-    uint stride = current ? {stride}u : {MESH_VWORDS}u, np = min(mprims, MESH_PRIMS);
-    {write}
-}}
-"""
+    tail = fill(MESH_OUTPUT_MAIN_CS, MESH_WRITE_PRIMITIVE_CS if m.per_primitive else MESH_WRITE_VERTEX_CS, STORE=store,
+                VERTS=m.verts, THREADS=m.threads, OUTVERTS=outverts, PRIMS=prims, STRIDE=stride)
     return mesh_head_cs(head, words, prims), tail, f"{outverts},{prims},{stride}"
 
 
