@@ -194,6 +194,9 @@ static void defer_flush(defer_list *d) {
 // Freed once gfx_replayed_submits() reaches their used_at. Empty with synchronous replay.
 static copy_prefix **zombies;
 static uint32_t nzombies, cap_zombies, z_count;
+// Set while cmd_copies_refs reads the copies it listed without copy_lock: none is freed meanwhile, those released wait
+// as zombies. Set under copy_lock shared, read under it exclusive.
+static int refs_hold;
 static uint64_t z_min_used = UINT64_MAX, z_min_used_val = UINT64_MAX;
 
 static void zombie_add(copy_prefix *pf) {   // copy_lock held
@@ -292,6 +295,7 @@ void nvn_copy_explain(const void *addr) {   // before a fatal: no lock, the proc
 }
 
 static void zombie_sweep(uint64_t replayed, defer_list *d) {   // copy_lock held
+    if (__atomic_load_n(&refs_hold, __ATOMIC_ACQUIRE)) return;
     uint64_t keep = copy_keep(), min_u = UINT64_MAX;
     for (uint32_t i = 0; i < nzombies;) {
         if (replayed >= keep && zombies[i]->used_at <= replayed - keep) {
@@ -327,17 +331,17 @@ size_t nvn_cmd_census(char *out, size_t cap) {
     uint64_t zb = 0, n = ncopies, b = copy_bytes, nz = nzombies, made = copies_made, nn = n_noctl, nb = noctl_bytes;
     for (uint32_t i = 0; i < nzombies; i++) zb += zombies[i]->bytes;
     plat_mutex_unlock_shared(&copy_lock);
-    uint64_t np = cmd_pin_count();
+    uint64_t pf_n, np = cmd_pin_count(&pf_n);
     plat_mutex_lock(&block_lock);
     uint64_t kn = (uint64_t)nblocks, kb = block_bytes, kh = block_hits, km = block_made;
     plat_mutex_unlock(&block_lock);
     int k = snprintf(out, cap, "recording copies %llu live %.1f MiB (%llu made), released and still read %llu %.1f MiB, "
-                     "clones made %llu, texture pins %llu (%.1f MiB), made with no memory to release them by %llu %.1f MiB, "
+                     "clones made %llu, texture pins %llu (%.1f MiB; %llu swept), made with no memory to release them by %llu %.1f MiB, "
                      "large blocks kept for reuse %llu %.1f MiB (%llu reused, %llu made; MKW_COPY_CACHE)",
                      (unsigned long long)n, b / 1048576.0,
                      (unsigned long long)made, (unsigned long long)nz, zb / 1048576.0,
                      (unsigned long long)__atomic_load_n(&n_clones, __ATOMIC_RELAXED), (unsigned long long)np,
-                     np * sizeof(tex_t) / 1048576.0, (unsigned long long)nn, nb / 1048576.0, (unsigned long long)kn,
+                     np * sizeof(tex_t) / 1048576.0, (unsigned long long)pf_n, (unsigned long long)nn, nb / 1048576.0, (unsigned long long)kn,
                      kb / 1048576.0, (unsigned long long)kh, (unsigned long long)km);
     return k > 0 ? (size_t)k : 0;
 }
@@ -568,7 +572,8 @@ void cmd_copies_release(int by_command, uintptr_t lo, uintptr_t hi) {
                 ncopies--;
                 copy_bytes -= pf->bytes;
                 pf->magic = 0;
-                if (replayed < keep || pf->used_at > replayed - keep) zombie_add(pf);   // a queued submission still reads it
+                if (replayed < keep || pf->used_at > replayed - keep ||   // a queued submission still reads it
+                    __atomic_load_n(&refs_hold, __ATOMIC_ACQUIRE)) zombie_add(pf);
                 else copy_free_defer(pf, replayed, 1, &d);
                 b->v[i] = b->v[--b->n];
             }
@@ -585,6 +590,30 @@ void cmd_copies_release(int by_command, uintptr_t lo, uintptr_t hi) {
     defer_flush(&d);
 }
 
+
+// The texture pins' sweep (nvn_cmd_pins.c; its thread only). Walking ~50,000 copies under copy_lock held the recording
+// threads up for ms at the end of each recording (Pit Stop 4df5f371), so only their addresses are listed under it.
+void cmd_copies_refs(void (*walk)(const uint8_t *p, size_t n)) {
+    static copy_prefix **list;
+    static size_t cap;
+    size_t n = 0;
+    plat_mutex_lock_shared(&copy_lock);
+    while (copy_live.n + (size_t)nzombies > cap) {   // room made without the lock
+        size_t want = (copy_live.n + (size_t)nzombies) * 5 / 4 + 256;
+        plat_mutex_unlock_shared(&copy_lock);
+        free(list);
+        if (!(list = malloc(want * sizeof *list))) rt_fatal("nvn: out of memory (list of %zu recording copies)", want);
+        cap = want;
+        plat_mutex_lock_shared(&copy_lock);
+    }
+    __atomic_store_n(&refs_hold, 1, __ATOMIC_RELEASE);
+    for (uint32_t i = 0; i < copy_live.cap; i++)
+        if (copy_live.slots[i].val) list[n++] = copy_live.slots[i].val;
+    for (uint32_t i = 0; i < nzombies; i++) list[n++] = zombies[i];
+    plat_mutex_unlock_shared(&copy_lock);
+    for (size_t i = 0; i < n; i++) walk((const uint8_t *)(list[i] + 1), (size_t)list[i]->bytes);
+    __atomic_store_n(&refs_hold, 0, __ATOMIC_RELEASE);
+}
 
 uint64_t cmd_submit_next(void) { return __atomic_add_fetch(&nsubmits, 1, __ATOMIC_RELAXED); }
 

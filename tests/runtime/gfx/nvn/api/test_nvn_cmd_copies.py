@@ -83,7 +83,7 @@ static uint64_t gfx_replayed_submits(void) {
     replayed_calls++;
     return replayed_now;
 }
-static uint64_t cmd_pin_count(void) { return 0; }
+static uint64_t cmd_pin_count(uint64_t *freed) { return *freed = 0; }
 typedef struct { int x; } tex_t;
 typedef struct { uint32_t op, size; } op_hdr;
 enum { OP_END, OP_JUMP, OP_BEGIN, OP_CALL, OP_DRAW, OP_COUNT_ };
@@ -679,7 +679,7 @@ static uint64_t replayed_now = 0;
 static uint64_t gfx_replayed_submits(void) {
     return __atomic_load_n(&replayed_now, __ATOMIC_ACQUIRE);
 }
-static uint64_t cmd_pin_count(void) { return 0; }
+static uint64_t cmd_pin_count(uint64_t *freed) { return *freed = 0; }
 typedef struct { int x; } tex_t;
 typedef struct { uint32_t op, size; } op_hdr;
 enum { OP_END, OP_JUMP, OP_BEGIN, OP_CALL, OP_DRAW, OP_COUNT_ };
@@ -762,7 +762,26 @@ static void run_submit(void) {
     }
 }
 
+// The texture pins' sweep reading every copy without copy_lock while the others release and free them.
+static int stop_refs;
+static uint64_t walked, bad_walk;
+static void walk_copy(const uint8_t *p, size_t n) {
+    op_hdr h, e;
+    memcpy(&h, p, sizeof h), memcpy(&e, p + n - 8, sizeof e);
+    if (h.op != OP_BEGIN || h.size != 8 || e.op != OP_END || e.size != 8) bad_walk++;
+    walked++;
+}
+static void run_refs(void) {
+    do cmd_copies_refs(walk_copy);
+    while (!__atomic_load_n(&stop_refs, __ATOMIC_ACQUIRE));
+}
+
 #ifdef _WIN32
+static DWORD WINAPI refs_entry(LPVOID arg) {
+    (void)arg;
+    run_refs();
+    return 0;
+}
 static DWORD WINAPI worker_entry(LPVOID arg) {
     run_worker((int)(intptr_t)arg);
     return 0;
@@ -773,6 +792,11 @@ static DWORD WINAPI submit_entry(LPVOID arg) {
     return 0;
 }
 #else
+static void *refs_entry(void *arg) {
+    (void)arg;
+    run_refs();
+    return NULL;
+}
 static void *worker_entry(void *arg) {
     run_worker((int)(intptr_t)arg);
     return NULL;
@@ -792,20 +816,31 @@ int main(void) {
         if (!wt[i]) abort();
     }
     st = CreateThread(NULL, 0, submit_entry, NULL, 0, NULL);
-    if (!st) abort();
+    HANDLE rt = CreateThread(NULL, 0, refs_entry, NULL, 0, NULL);
+    if (!st || !rt) abort();
     WaitForMultipleObjects(N_WORKERS, wt, TRUE, INFINITE);
     WaitForSingleObject(st, INFINITE);
     for (int i = 0; i < N_WORKERS; i++) CloseHandle(wt[i]);
     CloseHandle(st);
+    __atomic_store_n(&stop_refs, 1, __ATOMIC_RELEASE);
+    WaitForSingleObject(rt, INFINITE);
+    CloseHandle(rt);
 #else
     pthread_t wt[N_WORKERS], st;
     for (int i = 0; i < N_WORKERS; i++) {
         if (pthread_create(&wt[i], NULL, worker_entry, (void *)(intptr_t)i) != 0) abort();
     }
-    if (pthread_create(&st, NULL, submit_entry, NULL) != 0) abort();
+    pthread_t rt;
+    if (pthread_create(&st, NULL, submit_entry, NULL) != 0 || pthread_create(&rt, NULL, refs_entry, NULL) != 0) abort();
     for (int i = 0; i < N_WORKERS; i++) pthread_join(wt[i], NULL);
     pthread_join(st, NULL);
+    __atomic_store_n(&stop_refs, 1, __ATOMIC_RELEASE);
+    pthread_join(rt, NULL);
 #endif
+    if (!walked || bad_walk) {
+        printf("bad walks %llu of %llu\n", (unsigned long long)bad_walk, (unsigned long long)walked);
+        return 1;
+    }
 
     uint64_t final_rep = cmd_submit_next() + 10;
     __atomic_store_n(&replayed_now, final_rep, __ATOMIC_RELEASE);

@@ -10,6 +10,7 @@ Tests of [`runtime/gfx/nvn/api/`](../../../../../runtime/gfx/nvn/api/), mirrored
 | `test_nvn_api_core.py` | Memory pools and device properties of runtime/gfx/nvn/api/nvn_api_core.c, cut from the source with the back end, the pool index and the platform's memory stubbed to count: |
 | `test_nvn_api_obj.py` | The window's present interval of runtime/gfx/nvn/api/nvn_api_obj.c, cut from the source with the log counted: |
 | `test_nvn_cmd_copies.py` | The recording copies of runtime/gfx/nvn/api/nvn_cmd_copies.c, cut from the real source (with its real nvn_hmap.h) and driven through their entry points with a fake replay counter: |
+| `test_nvn_cmd_pins.py` | The texture pins recordings point at and their sweep (the whole of runtime/gfx/nvn/api/nvn_cmd_pins.c, with the recording copies and the replay's state played by the harness): a texture has one pin per initialization; two sweeps with no reference free it, and none before; a pin named by a live copy (render target, copy or clear), held by the replay's state or taken by a recording since the first of the two sweeps stays; a texture initialized again every frame no longer adds a pin that lives for the run. |
 | `test_nvn_dstk.py` | Draw call stacks (runtime/gfx/nvn/api/nvn_dstk.c, ctl "drawstacks N"), the whole file built with a model guest stack: |
 | `test_nvn_ext.py` | The device's timestamps (runtime/gfx/nvn/api/nvn_ext.c), cut from the source: |
 | `test_nvn_qorder.py` | The queue event ordering of runtime/gfx/nvn/api/nvn_qorder.c, cut from the real source: |

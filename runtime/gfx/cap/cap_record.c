@@ -345,32 +345,6 @@ static void w_program_release(const prog_t *p) {
     in->program_release(p);
 }
 
-// The pinned tex_t pointers of a payload (host heap: written out by value).
-static int tex_fields(const op_hdr *h, uint32_t off[9]) {
-    const uint8_t *p = (const uint8_t *)nvn_op_payload(h);
-    uint32_t base = (uint32_t)sizeof *h;
-    int n = 0;
-    switch (h->op) {
-    case OP_SET_RT:
-        for (int i = 0; i < 8; i++)
-            if (((const p_set_rt *)p)->color[i]) off[n++] = base + (uint32_t)offsetof(p_set_rt, color[i]);
-        if (((const p_set_rt *)p)->depth) off[n++] = base + (uint32_t)offsetof(p_set_rt, depth);
-        break;
-    case OP_COPY_B2T:
-    case OP_COPY_T2B:
-        if (((const p_copy_b2t *)p)->tex) off[n++] = base + (uint32_t)offsetof(p_copy_b2t, tex);
-        break;
-    case OP_COPY_T2T:
-        if (((const p_copy_t2t *)p)->src) off[n++] = base + (uint32_t)offsetof(p_copy_t2t, src);
-        if (((const p_copy_t2t *)p)->dst) off[n++] = base + (uint32_t)offsetof(p_copy_t2t, dst);
-        break;
-    case OP_CLEAR_TEX:
-        if (((const p_clear_tex *)p)->tex) off[n++] = base + (uint32_t)offsetof(p_clear_tex, tex);
-        break;
-    }
-    return n;
-}
-
 static void write_handle(uint64_t handle) {
     const op_hdr *h0 = nvn_op_first(handle), *h = h0;
     static uint32_t *offs;
@@ -379,7 +353,7 @@ static void write_handle(uint64_t handle) {
     int nfix = 0;
     for (;; h = nvn_op_next(h)) {
         uint32_t off[9];
-        int k = tex_fields(h, off);
+        int k = nvn_op_tex_fields(h, off);
         offs = grow(offs, &cap_offs, nfix + k + 1, sizeof *offs);
         ptrs = grow(ptrs, &cap_ptrs, nfix + k + 1, sizeof *ptrs);
         for (int i = 0; i < k; i++) {
@@ -403,7 +377,7 @@ static uint64_t handle_record_bytes(uint64_t handle) {
     uint64_t nfix = 0;
     for (;; h = nvn_op_next(h)) {
         uint32_t off[9];
-        nfix += (uint64_t)tex_fields(h, off);
+        nfix += (uint64_t)nvn_op_tex_fields(h, off);
         if (h->op == OP_END) break;
     }
     uint64_t bytes = (uint64_t)((const uint8_t *)nvn_op_next(h) - (const uint8_t *)h0);

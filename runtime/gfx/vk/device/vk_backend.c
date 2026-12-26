@@ -618,7 +618,9 @@ static uint64_t submit_sync(const uint64_t *handles, int n) {
     vk_sync_start();
     vk_present_drain();
     vk_texture_new_submit();
-    return vk_sync_submit(handles, n);
+    uint64_t f = vk_sync_submit(handles, n);
+    nvn_pin_sweep_point();
+    return f;
 }
 
 // The replay reached a held submission: its handles come when the other queue's submit that its waits need does

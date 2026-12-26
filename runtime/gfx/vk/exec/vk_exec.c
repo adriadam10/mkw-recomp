@@ -91,6 +91,13 @@ static int spec_ceil(int n) {
 #define CALL_DEPTH VK_EXEC_CALL_DEPTH
 
 static VkExec X;
+
+// Between submissions, on the replaying thread: the queue states, the chunks' and the 3D eyes' copies are per
+// submission, so X alone carries pins over.
+void vk_exec_pin_refs(void (*mark)(const void *)) {
+    for (int i = 0; i < 8; i++) mark(X.color[i].tex), mark(X.rt.color[i]);
+    mark(X.depth.tex), mark(X.rt.depth);
+}
 static int x_ready;
 // The replay state this thread records with: X inside vk_exec_record, a chunk's copy on MKW_REPLAY_PAR's threads
 // (vk_exec_inline_begin, vk_exec_recording_fence); NULL elsewhere.

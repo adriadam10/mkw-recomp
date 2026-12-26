@@ -5,7 +5,7 @@
 // games/totk/third_party/d2r_gfx/gfx/nvn/hle_nvn.c @ b75be8cf (MIT, Copyright (c) 2026 jhaizhou; origin d2r-mobile),
 // lines 647-1062, 1261-1286, 1486-1760 and 1975-1990, and the *Deferred and memory-callback entry points of
 // mkw_nvn_ext.c in the same directory. Metal, mach, the translation thread, Apple diagnostics, the per-frame
-// statistics and the long-session sweeps (copy marks in control memory, texture pin sweep) dropped.
+// statistics and the sweep of recording copies by marks in control memory dropped; texture pins in nvn_cmd_pins.c.
 //
 // Records are written into a growable host buffer per command buffer, never into the game's command memory: games hand
 // the same command memory to several command buffers recording at once (budgeted for real NVN encodings), and our
@@ -117,43 +117,6 @@ void cmd_copy_view(view_t *dst, uint8_t *has, const NVNtextureView *v) {
     if (s->set_swizzle) memcpy(dst->swz, s->swz, sizeof dst->swz);
     if (s->set_dsmode) dst->dsmode = s->dsmode;
 }
-
-// ---------- texture pins
-// Recordings refer to textures by pointer, but the game may finalize or reuse an NVNtexture after recording and before
-// the submit (NVN itself captured only GPU state). Records therefore point at an immutable host copy per texture
-// initialization (tex_t.serial). The copies are kept for the whole run (MacNativeGames sweeps them for long sessions).
-static PlatMutex pin_lock = PLAT_MUTEX_INIT;
-static nvn_hmap64 pins;                     // serial -> tex_t copy
-
-const tex_t *cmd_tex_pin(const NVNtexture *nt) {
-    const tex_t *t = (const tex_t *)nt;
-    if (!t) return NULL;
-    uint64_t serial = t->serial;
-    if (!serial) rt_fatal("nvn: a recording references the uninitialized texture object %p", (const void *)t);
-    plat_mutex_lock_shared(&pin_lock);
-    const tex_t *r = nvn_hm64_get(&pins, serial);
-    plat_mutex_unlock_shared(&pin_lock);
-    if (r) return r;
-    plat_mutex_lock(&pin_lock);
-    r = nvn_hm64_get(&pins, serial);
-    if (!r) {
-        tex_t *copy = malloc(sizeof *copy);
-        if (!copy) rt_fatal("nvn: texture pin copy");
-        *copy = *t;
-        nvn_hm64_put(&pins, serial, copy);
-        r = copy;
-    }
-    plat_mutex_unlock(&pin_lock);
-    return r;
-}
-
-uint64_t cmd_pin_count(void) {
-    plat_mutex_lock_shared(&pin_lock);
-    uint64_t n = pins.n;
-    plat_mutex_unlock_shared(&pin_lock);
-    return n;
-}
-
 
 // ---------- CommandBuffer: object and memory
 // NVNboolean nvnCommandBufferInitialize(NVNcommandBuffer *cmd, NVNdevice *device): the inline fast-path fields are kept
