@@ -21,6 +21,7 @@
 #include "fpcam.h"
 #include "gfx/nvn/host/gfx.h"
 #include "host.h"
+#include "platform/platform.h"
 #include "version.h"
 #include "vr/vr.h"
 
@@ -29,6 +30,8 @@
 
 // How far ahead of the eye the look-at point goes
 #define LOOK_AHEAD 8.0f
+// The driver's head and hat around the eye; the kart's front and the hands are further
+#define NEAR_CM 45.0f
 
 void fpcam_packet(const float rot[9], const float pos[3], const FpcamSeat *seat, float pk[9]) {
     const float *up = rot + 3, *fwd = rot + 6;
@@ -45,6 +48,8 @@ void fpcam_packet(const float rot[9], const float pos[3], const FpcamSeat *seat,
 
 static unsigned seen_version = ~0u;
 static int on;
+static float near_cut;       // MKW_FPCAM_NEAR, metres
+static uint64_t seated_ns;   // the last view from the seat
 static FpcamSeat seat = {1.25f, -0.05f, -18.0f};   // cfg.c's defaults; settings() reads the live values
 
 // MKW_FPCAM and the seat (MKW_FPCAM_HEIGHT and MKW_FPCAM_AHEAD in cm, MKW_FPCAM_PITCH in degrees), read again when a
@@ -54,6 +59,8 @@ static void settings(void) {
     if (v == __atomic_load_n(&seen_version, __ATOMIC_RELAXED)) return;
     seat = (FpcamSeat){(float)atof(cfg_value("MKW_FPCAM_HEIGHT")) / 100, (float)atof(cfg_value("MKW_FPCAM_AHEAD")) / 100,
                        (float)atof(cfg_value("MKW_FPCAM_PITCH"))};
+    const char *cut = cfg_get("MKW_FPCAM_NEAR");
+    near_cut = (cut ? (float)atof(cut) : NEAR_CM) / 100;
     __atomic_store_n(&on, cfg_int("MKW_FPCAM") != 0, __ATOMIC_RELAXED);
     __atomic_store_n(&seen_version, v, __ATOMIC_RELAXED);
 }
@@ -61,6 +68,11 @@ static void settings(void) {
 int fpcam_on(void) {
     settings();
     return __atomic_load_n(&on, __ATOMIC_RELAXED);
+}
+
+float fpcam_near(void) {
+    uint64_t at = __atomic_load_n(&seated_ns, __ATOMIC_RELAXED);
+    return fpcam_on() && at && plat_now_ns() - at < 200000000 ? near_cut : 0;
 }
 
 #define PLAYERS 8
@@ -109,6 +121,7 @@ static void host_fpcam_view(Cpu *c) {
         float game_eye[3] = {p[0], p[1], p[2]};
         FpcamSeat s = seat;
         fpcam_packet(rot, pos, &s, p);
+        __atomic_store_n(&seated_ns, plat_now_ns(), __ATOMIC_RELAXED);
         // What it evaluated: the first calls and one in 1200 (about every 10 s at 60 fps with the two calls)
         static uint32_t calls;
         uint32_t n = __atomic_fetch_add(&calls, 1, __ATOMIC_RELAXED);

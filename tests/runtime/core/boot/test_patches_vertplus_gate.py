@@ -22,7 +22,6 @@ static struct { int number; const char *display; uint64_t aspect_first_lr; } ver
 static const char *cfg_value(const char *key) { (void)key; return "window"; }
 static void gfx_window_shape(int *w, int *h) { *w = width; *h = height; }
 static void gfx_aspect_set(float a) { (void)a; }
-static int vr_immersive_asked(void) { return 0; }
 static void rt_log(const char *fmt, ...) { (void)fmt; }
 """
     code += "\n".join(function(source, name) for name in ("aspect_of", "has_set", "aspect_set"))
@@ -70,16 +69,16 @@ int main(int argc, char **argv) {
     [
         (2448, 1848, 0, 100, [0, 0, 0]),
         (2448, 1848, 1, 100, [2448 / 1848, 1, 1]),
-        (1920, 1080, 1, 100, [0, 0, 0]),
-        (2560, 1080, 1, 100, [2560 / 1080, 1, 0]),
+        (1920, 1080, 1, 100, [0, 0, 1]),  # the FOV set is always on: it is also the first-person view's near distance
+        (2560, 1080, 1, 100, [2560 / 1080, 1, 1]),
         (2560, 1080, 0, 100, [2560 / 1080, 1, 0]),
-        (2448, 1848, 2, 100, [0, 0, 0]),
-        (2560, 1080, 3, 100, [0, 0, 0]),  # game code from before the uiproj set: 16:9, not a stretched 2D
-        (2448, 1848, 3, 180, [0, 0, 0]),
+        (2448, 1848, 2, 100, [0, 0, 1]),
+        (2560, 1080, 3, 100, [0, 0, 1]),  # game code from before the uiproj set: 16:9, not a stretched 2D
+        (2448, 1848, 3, 180, [0, 0, 1]),
         (2448, 1848, 1, 180, [2448 / 1848, 1, 1]),
         (2448, 1848, 0, 180, [0, 0, 0]),
-        (2448, 1848, 1, 999, [0, 0, 0]),
-        (2560, 1080, 1, 180, [2560 / 1080, 1, 0]),
+        (2448, 1848, 1, 999, [0, 0, 1]),
+        (2560, 1080, 1, 180, [2560 / 1080, 1, 1]),
     ],
 )
 def test_tall_requires_the_matching_generated_fov_patch(gate, width, height, has_fov_patch, version, expected):

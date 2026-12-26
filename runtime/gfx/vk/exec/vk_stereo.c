@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "cfg.h"
+#include "core/boot/fpcam.h"
 #include "host.h"
 #include "platform/platform.h"
 #include "vk_draw_internal.h"
@@ -399,7 +400,8 @@ void vk_st_scan_begin(const uint8_t *(*at)(uint64_t addr, uint64_t n)) {
     S.conv_ns = now;
     static int near_knob = -1;   // MKW_STEREO_NEAR=0: solid things are cut at the camera's near distance, as in 2D
     if (near_knob < 0) near_knob = rt_knob("STEREO_NEAR", "1");
-    S.near_on = cfg_int("MKW_STEREO_STRENGTH") > 0 && RT_KNOB_ON(near_knob) && vk_pipeline_clamp_dynamic();
+    S.near_on = cfg_int("MKW_STEREO_STRENGTH") > 0 && RT_KNOB_ON(near_knob) && vk_pipeline_clamp_dynamic() &&
+                !(fpcam_near() > 0);   // (from the driver's seat what is that near is the driver's own head)
     for (int i = 0; i < VK_ST_VIEWS; i++) eyes[i] = rig(CONVERGENCE * scale, 1), ease[i] = 1;
     for (int i = 0; i < S.ncam; i++) {
         const uint8_t *b = at(S.cam[i].addr, ST_CAM_BYTES);

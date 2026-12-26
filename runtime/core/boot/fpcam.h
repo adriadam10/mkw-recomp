@@ -11,4 +11,7 @@ typedef struct { float up, ahead, pitch; } FpcamSeat;
 // looks backwards from the seat.
 void fpcam_packet(const float rot[9], const float pos[3], const FpcamSeat *seat, float pk[9]);
 int fpcam_on(void);                      // MKW_FPCAM is on (live)
+// What is nearer than this to the eye is not drawn (metres, MKW_FPCAM_NEAR) while the race is seen from the seat: the driver's
+// own head is around it. 0: the game's own camera
+float fpcam_near(void);
 void fpcam_host(uint64_t patch_page);    // register the set fpcam host function (patches.c)

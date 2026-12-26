@@ -20,6 +20,7 @@ def fov_hook(tmp_path_factory):
 #include "cpu/cpu.h"
 static float aspect_scale;
 static float vr_head_half_h(void) { return getenv("VR") ? strtof(getenv("VR"), 0) : 0; }
+static float fpcam_near(void) { return getenv("SEAT") ? strtof(getenv("SEAT"), 0) : 0; }
 static struct { int number; uint8_t fov_entry_x, fov_half_v; } version = {100, 24, 13};
 #define rt_version() (&version)
 """
@@ -41,6 +42,7 @@ int main(int argc, char **argv) {
     float requested = strtof(argv[2], 0), half = 0.5f;
     float projection[64] = {0};
     projection[0xb0 / 4] = strtof(argv[3], 0);
+    projection[0x98 / 4] = 0.1f;
     Cpu c = {0};
     c.x[version.fov_entry_x] = (uint64_t)(uintptr_t)projection;
     // Each frame's camera update supplies its fresh requested FOV after setting aspect.
@@ -50,6 +52,7 @@ int main(int argc, char **argv) {
     }
     float angle, tangent_arg;
     memcpy(&angle, &c.v[0], 4); memcpy(&tangent_arg, &c.v[8], 4);
+    if (getenv("SEAT")) printf("%.9g ", projection[0x98 / 4]);
     printf("%.9g %.9g\n", angle, tangent_arg);
 }
 """
@@ -99,6 +102,13 @@ def test_a_headsets_view_has_its_own_angle(fov_hook, scale, aspect):
     result = subprocess.check_output([str(fov_hook), str(scale), "1.0", str(aspect)], text=True, env=env)
     angle, half = map(float, result.split())
     assert math.tan(half) == pytest.approx(1.19) and angle == pytest.approx(2 * half)
+
+
+@pytest.mark.parametrize("seat,near", [("0", 0.1), ("0.45", 0.45), ("0.05", 0.1)])
+def test_the_drivers_seat_does_not_draw_the_head_around_the_eye(fov_hook, seat, near):
+    """The driver's hat covered a whole eye of a headset, and the picture without one (26/12/2026)."""
+    out = subprocess.check_output([str(fov_hook), "1", "1.0", str(16 / 9)], text=True, env={**os.environ, "SEAT": seat})
+    assert list(map(float, out.split())) == pytest.approx([near, 1, 0.5])
 
 
 @pytest.mark.parametrize("lines,w,h,expected", [(1080, 0, 0, [1920, 1450]), (1440, 2448, 1848, [2448, 1848])])

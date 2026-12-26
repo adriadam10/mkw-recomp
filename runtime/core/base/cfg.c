@@ -464,6 +464,7 @@ static const CfgRow rows[] = {
     K("FLIGHT_THUMBS"),
     K("FN_CENSUS"),
     K("FN_WATCH"),
+    K("FPCAM_NEAR"),   // first person: nothing nearer than this to the eye is drawn, cm (45): the driver's own head (fpcam.c)
     K("FPS_AUTO_LOSS"),
     K("FRAMES"),
     K("FRAME_PRIO"),

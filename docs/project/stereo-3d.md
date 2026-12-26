@@ -32,7 +32,8 @@ the camera a second time (`runtime/gfx/vk/exec/vk_stereo.c`), first the whole le
 - What is nearer than the camera's near distance is cut away. The camera keeps far enough from walls for that not to show,
   an eye beside it does not: solid things are not cut in 3D (`vk_st_keeps_near`), but for those with a depth offset (a
   road's painted lines), which would lie over the kart. An eye may still end up inside a wall at
-  a high depth without automatic convergence; it then sees the wall's inside.
+  a high depth without automatic convergence; it then sees the wall's inside. From the driver's seat (`MKW_FPCAM`) the cut stays:
+  what is that near is the driver's own head.
 - Water mirrors its surroundings from a cube map, by the direction from the eye, and a wave turns that direction by twice its
   own slope: with the eyes as far apart as a high strength puts them, water near the kart showed each eye another part of
   the sky, which cannot be joined (Free Roam in the lake of Faraway Oasis at a strength of 100, 23/12/2026: a third of its

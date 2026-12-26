@@ -351,11 +351,14 @@ static float aspect_fov_angle(float angle, float scale) {
     return 2.0f * atanf(tanf(angle * 0.5f) / scale);
 }
 
+// The entry's near distance, [entry+0x98], was stored just before in the three versions; nothing has read it yet.
 static void host_camera_fov(Cpu *c) {
     float angle, half;
     memcpy(&angle, &c->v[0], sizeof angle);
     memcpy(&half, &c->v[rt_version()->fov_half_v], sizeof half);
     float a = *(float *)(uintptr_t)(c->x[rt_version()->fov_entry_x] + 0xb0);
+    float *near_at = (float *)(uintptr_t)(c->x[rt_version()->fov_entry_x] + 0x98), seat = fpcam_near();
+    if (seat > *near_at) *near_at = seat;
     if (aspect_scale > 0 && aspect_scale < 1 &&
         fabsf(a - (16.0f / 9) * aspect_scale) < 0.008f) {
         angle = aspect_fov_angle(angle, aspect_scale);
@@ -1613,8 +1616,7 @@ static void aspect_set(const RtGame *g) {
     gfx_aspect_set(aspect_out);
     for (int i = 0; i < g->npatch_sets; i++) {
         if (!strcmp(g->patch_sets[i].name, "aspect")) g->patch_on[i] = aspect_out != 0;
-        if (!strcmp(g->patch_sets[i].name, "vertplus"))
-            g->patch_on[i] = (aspect_out > 0 && aspect_scale < 1) || vr_immersive_asked();   // (a headset's own angle)
+        if (!strcmp(g->patch_sets[i].name, "vertplus")) g->patch_on[i] = 1;   // (also a headset's angle and fpcam's near distance, live)
         if (!strcmp(g->patch_sets[i].name, "uiproj")) g->patch_on[i] = aspect_out != 0;
         if (!strcmp(g->patch_sets[i].name, "display")) g->patch_on[i] = aspect_out != 0;   // 1.8.0's table only
     }
