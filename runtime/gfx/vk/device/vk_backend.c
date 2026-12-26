@@ -83,7 +83,8 @@ static int64_t ready_slack(uint64_t at, uint64_t value) {
 // game frame went over 20 ms in 4 % of the race against none with frame generation off (ab-hl0, base-fgoff,
 // 15/11/2026). The swapchain keeps VK_FG_MAX images past its minimum with frame generation (gfx_present.c): two game
 // frames of 2x fit, and the present thread waits for flips only when the next frame's would not.
-typedef struct { int nf; uint64_t first, step, frame, queued, slot, value; } FlipJob;   // slot: display time; value: the blits' timeline value
+// slot: display time; value: the blits' timeline value; ready: the game's picture alone, at present_ready's time
+typedef struct { int nf, ready; uint64_t first, step, frame, queued, slot, value; } FlipJob;
 static PlatMutex fl_m = PLAT_MUTEX_INIT;
 static PlatCond fl_cv = PLAT_COND_INIT;
 static FlipJob fl_q[4];
@@ -173,6 +174,54 @@ static void trace_made(uint64_t frame, int k, uint64_t t, uint64_t last, uint64_
                target && t > target ? (t - target) / 1e6 : 0.0);
 }
 
+// MKW_PRESENT_READY (1 on, the default; 0 off; ab: with the MKW_AB blocks): with an immediate present, the game frame's
+// host present waits for its blit on the GPU and goes at present_ready_at's time (vk_present_ready.h): the picture shows
+// when the GPU executes the present, so one made at the slot while the GPU was still on the frame showed at the GPU's
+// varying end. Why: in 147 players' logs with immediate, 35 % of the frames were not finished at their slot (the
+// MKW_LOW_LATENCY line, against 26 % with FIFO and mailbox, 13/12/2026). Other present modes keep a queue of finished
+// frames on the vblanks: nothing changes there. Cost (pready1, A/B in a Grand Prix on the Radeon 660M, GPU-bound at
+// ~31 ms a frame): +0.3 +- 0.3 ms a frame without the load blocks; in B 1 118 of 1 118 presents a minute waited for the
+// GPU (9.5 ms mean) and 289-332 were held to space them (5-8 ms mean). Returns when the present can go.
+// Waited on the present thread, the next frame's job stayed untaken meanwhile, and the replay's submission after it waited
+// for that (vk_present_drain): over 1 ms in 6.5 % of the race's frames against 1.0 % with 0, p99 12 against 1 ms (pready1).
+// So the flip thread waits (present_ready_apart), with one more swapchain image for the next frame's blit
+// (present_spare_images); MKW_FG_FLIP_THREAD=0 waits here as before. A/B of the two (paprt1, the same race): frames with
+// over 1 ms of it 5.6 -> 1.5 %, p99 12.1 -> 1.6 ms, -0.47 +- 0.20 ms a frame of that wait; the frame -0.1 +- 1.1 ms.
+static int present_ready_on(void) {
+    static int mode = -1;
+    if (mode < 0) mode = rt_knob("PRESENT_READY", "1");
+    return RT_KNOB_ON(mode) && !strcmp(gfx_window_present_mode(), "immediate");
+}
+
+static void present_ready(uint64_t at, uint64_t value) {
+    static uint64_t last, last_at, t_log;
+    static unsigned n, waited, held;
+    static double waited_ms, held_ms;
+    if (!present_ready_on()) {
+        last = 0;
+        return;
+    }
+    uint64_t w0 = kern_now_ns();
+    if (vk_sync_fence_done() < value) {
+        vk_sync_fence_wait(value, 200000000ull);   // a lost frame's blit still presents, 200 ms late
+        waited++, waited_ms += (kern_now_ns() - w0) / 1e6;
+    }
+    uint64_t done = kern_now_ns(), t = present_ready_at(at, done, last, last_at && at > last_at ? at - last_at : 0);
+    if (t > done) {
+        if (t > at) held++, held_ms += (t - (done > at ? done : at)) / 1e6;
+        wait_until(t);
+    }
+    last = t > done ? t : done, last_at = at;
+    n++;
+    if (done - t_log >= 60000000000ull) {   // a line a minute
+        if (t_log && n)
+            rt_log("present: immediate: %u presents, %u waited for the GPU past their slot (%.2f ms mean), %u held to "
+                   "space them from the one before (%.2f ms mean) (MKW_PRESENT_READY)",
+                   n, waited, waited ? waited_ms / waited : 0.0, held, held ? held_ms / held : 0.0);
+        t_log = done, n = waited = held = 0, waited_ms = held_ms = 0;
+    }
+}
+
 static void flip_main(void *arg) {
     (void)arg;
     plat_mutex_lock(&fl_m);
@@ -190,7 +239,7 @@ static void flip_main(void *arg) {
         static unsigned jobs, flips, held;  // flip_pace_free's holds over 600 game frames
         if (on_clock < 0) on_clock = !(cfg_get("MKW_FG_VBLANK") && !strcmp(cfg_get("MKW_FG_VBLANK"), "0"));
         FlipPace pace = {.first = f.first, .step = f.step, .last = last_flip, .clock = on_clock};
-        uint64_t at0 = flip_pace_next(&pace, 0, t0, 1);
+        uint64_t at0 = f.ready ? f.first : flip_pace_next(&pace, 0, t0, 1);   // (present_ready spaces its own)
         // The first picture's wait is ready_slack's (it also measures MKW_LOW_LATENCY's slack), so flip_pace_next's
         // late test is for the pictures after it (flip_pace_picture)
         frame_jit_slack(f.slot, ready_slack(at0 ? at0 : f.first, f.value));   // MKW_LOW_LATENCY (core/boot/frame_jit.c)
@@ -210,8 +259,9 @@ static void flip_main(void *arg) {
             plat_cond_broadcast(&fl_cv);
             plat_mutex_unlock(&fl_m);
         }
-        uint64_t target = flip_pace_picture(&pace, f.nf - 1, at0, kern_now_ns());
+        uint64_t target = f.ready ? f.first : flip_pace_picture(&pace, f.nf - 1, at0, kern_now_ns());
         wait_until(target);
+        if (f.ready) present_ready(target, f.value);
         uint64_t t1 = kern_now_ns();
         vk_al_present(f.frame);   // AMD Anti-Lag 2: the present stage of the game's own picture (vk_antilag.c)
         uint64_t pid = vk_rfx_present_start(f.frame);   // Reflex: the game frame's present carries its id
@@ -247,6 +297,25 @@ static void flips_wait_room(int n) {
     plat_mutex_unlock(&fl_m);
 }
 
+// Hands a game frame's flips to the flip thread, started here at the first ones.
+static void flips_queue(FlipJob f) {
+    plat_mutex_lock(&fl_m);
+    if (!fl_thread) {
+        if (!plat_thread_spawn(flip_main, NULL, "vk flip", 0)) rt_fatal("vk: cannot start the flip thread");
+        fl_thread = 1;
+    }
+    fl_q[(fl_head + fl_n) % 4] = f;
+    fl_n++, fl_images += f.nf;
+    plat_cond_broadcast(&fl_cv);
+    plat_mutex_unlock(&fl_m);
+}
+
+// The game's picture alone goes out on the flip thread at present_ready's time: only with room for the next one's blit
+// beside it (vk_present_ahead_max), or that blit would wait for this present all the same
+static int present_ready_apart(void) {
+    return present_ready_on() && flip_thread_wanted() && vk_present_ahead_max() >= 2;
+}
+
 static int fl_pending(void) {
     if (!fl_thread) return 0;
     plat_mutex_lock(&fl_m);
@@ -255,43 +324,14 @@ static int fl_pending(void) {
     return n != 0;
 }
 
-// MKW_PRESENT_READY (1 on, the default; 0 off; ab: with the MKW_AB blocks): with an immediate present, the game frame's
-// host present waits for its blit on the GPU and goes at present_ready_at's time (vk_present_ready.h): the picture shows
-// when the GPU executes the present, so one made at the slot while the GPU was still on the frame showed at the GPU's
-// varying end. Why: in 147 players' logs with immediate, 35 % of the frames were not finished at their slot (the
-// MKW_LOW_LATENCY line, against 26 % with FIFO and mailbox, 13/12/2026). Other present modes keep a queue of finished
-// frames on the vblanks: nothing changes there. Cost (pready1, A/B in a Grand Prix on the Radeon 660M, GPU-bound at
-// ~31 ms a frame): +0.3 +- 0.3 ms a frame without the load blocks; in B 1 118 of 1 118 presents a minute waited for the
-// GPU (9.5 ms mean) and 289-332 were held to space them (5-8 ms mean). Returns when the present can go.
-static void present_ready(uint64_t at, uint64_t value) {
-    static int mode = -1;
-    static uint64_t last, last_at, t_log;
-    static unsigned n, waited, held;
-    static double waited_ms, held_ms;
-    if (mode < 0) mode = rt_knob("PRESENT_READY", "1");
-    if (!RT_KNOB_ON(mode) || strcmp(gfx_window_present_mode(), "immediate") != 0) {
-        last = 0;
-        return;
-    }
-    uint64_t w0 = kern_now_ns();
-    if (vk_sync_fence_done() < value) {
-        vk_sync_fence_wait(value, 200000000ull);   // a lost frame's blit still presents, 200 ms late
-        waited++, waited_ms += (kern_now_ns() - w0) / 1e6;
-    }
-    uint64_t done = kern_now_ns(), t = present_ready_at(at, done, last, last_at && at > last_at ? at - last_at : 0);
-    if (t > done) {
-        if (t > at) held++, held_ms += (t - (done > at ? done : at)) / 1e6;
-        wait_until(t);
-    }
-    last = t > done ? t : done, last_at = at;
-    n++;
-    if (done - t_log >= 60000000000ull) {   // a line a minute
-        if (t_log && n)
-            rt_log("present: immediate: %u presents, %u waited for the GPU past their slot (%.2f ms mean), %u held to "
-                   "space them from the one before (%.2f ms mean) (MKW_PRESENT_READY)",
-                   n, waited, waited ? waited_ms / waited : 0.0, held, held ? held_ms / held : 0.0);
-        t_log = done, n = waited = held = 0, waited_ms = held_ms = 0;
-    }
+// When the game's frame alone goes out, asked for at: half a refresh before a vblank on the vblank clock (gfx_present.c),
+// so with the tick locked to the display its phase cannot sit on a vblank for the session (MKW_FG_VBLANK=0, or immediate,
+// which has no vblank, unless MKW_IMMEDIATE_AT_TIME=0: at its time; without frame generation too).
+static uint64_t game_flip_time(uint64_t at) {
+    static int clock_on = -1;
+    if (clock_on < 0) clock_on = !(cfg_get("MKW_FG_VBLANK") && !strcmp(cfg_get("MKW_FG_VBLANK"), "0"));
+    uint64_t q = clock_on && vk_fg_wanted() ? vk_present_flip_time(at) : 0;
+    return q ? q : at;
 }
 
 static void present_main(void *arg) {
@@ -365,14 +405,16 @@ static void present_main(void *arg) {
         int nf = vk_fg_frame(j.image, j.w, j.h, j.has_crop ? j.crop : NULL, j.at, fo, &fw, &fh, &step);
         uint64_t b1 = kern_now_ns();
         int threaded = nf && flip_thread_wanted();
-        if (fl_thread) flips_wait_room(threaded ? nf : 0);   // (without: every flip of the thread goes out first)
+        int alone = !nf && present_ready_apart() && !(menu_fps_target() && !rdoc_active() && menu_fps_active());
+        if (fl_thread) flips_wait_room(threaded ? nf : alone);   // (without: every flip of the thread goes out first)
         if (nf) vk_present_queue(vk_fg_queue());   // the frames were written there: blitted and presented there
         for (int k = 0; k < nf; k++) vk_present_blit_ahead(fo[k], VK_IMAGE_LAYOUT_GENERAL, vk_fg_out_format, fw, fh, NULL);
         vk_present_queue(VK_NULL_HANDLE);
         vr_picture_of(j.image);
         const VkPresentApart apart = {{j.scene.image, j.scene.format, j.scene.w, j.scene.h}, {j.hud.image, j.hud.format, j.hud.w, j.hud.h}};
         vk_present_apart(j.apart ? &apart : NULL);
-        if (!nf && j.eyes) vk_present_blit_eyes(j.two.image, j.two.format, (int)j.two.w, (int)j.two.h);
+        if (!nf && j.eyes) vk_present_blit_eyes(j.two.image, j.two.format, (int)j.two.w, (int)j.two.h, alone);
+        else if (alone) vk_present_blit_ahead(j.image, VK_IMAGE_LAYOUT_GENERAL, j.format, j.w, j.h, j.has_crop ? j.crop : NULL);
         else if (!nf) vk_present_blit(j.image, VK_IMAGE_LAYOUT_GENERAL, j.format, j.w, j.h, j.has_crop ? j.crop : NULL);
         uint64_t f = vk_sync_submit(NULL, 0);   // a timeline value after the blit: deferred destruction waits for the blit too
         {   // how long each present job held the replay's next submission (vk_present_drain): frame generation, blits
@@ -411,15 +453,15 @@ static void present_main(void *arg) {
         // step apart: the game's frame goes out last
         uint64_t first = nf && t0 > j.at ? t0 : j.at;
         if (threaded) {
-            plat_mutex_lock(&fl_m);
-            if (!fl_thread) {
-                if (!plat_thread_spawn(flip_main, NULL, "vk flip", 0)) rt_fatal("vk: cannot start the flip thread");
-                fl_thread = 1;
-            }
-            fl_q[(fl_head + fl_n) % 4] = (FlipJob){nf, first, step, j.frame, j.queued, j.at, f};
-            fl_n++, fl_images += nf;
-            plat_cond_broadcast(&fl_cv);
-            plat_mutex_unlock(&fl_m);
+            flips_queue((FlipJob){.nf = nf, .first = first, .step = step, .frame = j.frame, .queued = j.queued, .slot = j.at, .value = f});
+            vk_pipeline_autosave();
+            plat_mutex_lock(&pl);
+            continue;
+        }
+        if (alone) {
+            flips_queue((FlipJob){.nf = 1, .ready = 1, .first = game_flip_time(j.at), .frame = j.frame, .queued = j.queued,
+                                  .slot = j.at, .value = f});
+            last_menu_ns = 0;
             vk_pipeline_autosave();
             plat_mutex_lock(&pl);
             continue;
@@ -440,15 +482,7 @@ static void present_main(void *arg) {
             uint64_t period = 1000000000ull / (uint64_t)mfps_after;
             target = last_menu_ns ? last_menu_ns + period : t0;
         }
-        // the game's frame alone: half a refresh before a vblank on the vblank clock (gfx_present.c), so with the tick
-        // locked to the display its phase cannot sit on a vblank for the session (MKW_FG_VBLANK=0, or immediate, which
-        // has no vblank, unless MKW_IMMEDIATE_AT_TIME=0: at its time)
-        static int clock_on = -1;
-        if (clock_on < 0) clock_on = !(cfg_get("MKW_FG_VBLANK") && !strcmp(cfg_get("MKW_FG_VBLANK"), "0"));
-        if (!nf && !m_active && clock_on && vk_fg_wanted()) {   // (without frame generation, at its time as in main)
-            uint64_t q = vk_present_flip_time(target);
-            if (q) target = q;
-        }
+        if (!nf && !m_active) target = game_flip_time(target);
         wait_until(target);
         if (!nf && !m_active) present_ready(target, f);   // MKW_PRESENT_READY: immediate presents of finished frames, spaced
         uint64_t t1 = kern_now_ns();

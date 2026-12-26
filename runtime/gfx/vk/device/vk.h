@@ -164,7 +164,8 @@ void vk_present_movie(int on);   // whether the pictures presented from now on h
 // vk_present_image split in two: vk_present_blit submits the blit and leaves the present waiting, vk_present_flip
 // queues it. The next blit or a swapchain rebuild queues a waiting present first.
 void vk_present_blit(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]);
-void vk_present_blit_eyes(VkImage src, VkFormat fmt, int w, int h);   // the same of the eyes' pictures, layers 0 and 1 (GENERAL)
+// The same of the eyes' pictures, layers 0 and 1 (GENERAL); ahead: as vk_present_blit_ahead
+void vk_present_blit_eyes(VkImage src, VkFormat fmt, int w, int h, int ahead);
 // The next one's scene without the HUD, a layer an eye, and that HUD, for a VR headset (vk_stereo_hud.c); NULL: none
 typedef struct { struct { VkImage image; VkFormat format; uint32_t w, h; } scene, hud; } VkPresentApart;
 void vk_present_apart(const VkPresentApart *a);

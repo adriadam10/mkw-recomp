@@ -23,3 +23,10 @@ static inline uint64_t present_ready_at(uint64_t at, uint64_t done, uint64_t las
     }
     return t;
 }
+
+// Swapchain images past the surface's minimum. fg: the frames frame generation shows per game frame at most (0: off), all
+// acquired at once; held: an immediate present waits here for its time while the next frame's blit takes another image.
+static inline uint32_t present_spare_images(uint32_t fg, int held) {
+    if (fg) return fg;
+    return held ? 2 : 1;
+}

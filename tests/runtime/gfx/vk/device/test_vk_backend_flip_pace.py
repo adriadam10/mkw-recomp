@@ -140,9 +140,9 @@ def test_240hz_60_to_120_uses_two_refreshes(scheduler: Path) -> None:
 def test_flip_main_uses_each_job_picture_once() -> None:
     # the harness's order: the first call, then flip_pace_picture for each made frame and for the game's
     source = SRC.read_text(encoding="utf-8")
-    assert "at0 = flip_pace_next(&pace, 0, t0, 1)" in source
+    assert "at0 = f.ready ? f.first : flip_pace_next(&pace, 0, t0, 1)" in source
     assert "at = flip_pace_picture(&pace, k - 1, at0, kern_now_ns())" in source
-    assert "target = flip_pace_picture(&pace, f.nf - 1, at0, kern_now_ns())" in source
+    assert "target = f.ready ? f.first : flip_pace_picture(&pace, f.nf - 1, at0, kern_now_ns())" in source
     assert source.count("flip_pace_next(&pace") == 1
 
 

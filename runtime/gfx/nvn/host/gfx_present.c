@@ -33,6 +33,7 @@
 #include "plugin.h"
 #include "ui/menu/menu.h"
 #include "vk.h"
+#include "vk_present_ready.h"
 #include "vk_stereo.h"
 #include "platform/platform.h"
 
@@ -376,7 +377,7 @@ static uint8_t *g_cap_ptr;
 static VkDeviceSize g_cap_size;
 static int g_cap_w, g_cap_h, g_cap_valid;
 // The swapchain images whose blit was submitted and whose present waits, oldest first: vk_present_flip presents the
-// oldest. More than one only with frame generation (vk_present_blit_ahead).
+// oldest. More than one only with vk_present_blit_ahead (frame generation, MKW_PRESENT_READY).
 static uint32_t g_flip_q[MAX_IMAGES];
 static VkQueue g_flip_on[MAX_IMAGES];   // the queue each waiting present's blit went to: it is presented there
 static int g_flip_n;
@@ -637,8 +638,10 @@ static int create_swapchain(void) {
     for (uint32_t i = 0; i < nf && !found; i++)
         if (fmts[i].format == VK_FORMAT_R8G8B8A8_UNORM && fmts[i].colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) { sf = fmts[i]; found = 1; }
     free(fmts);
-    // one image past the minimum; with frame generation one for each frame of a game frame, all acquired at once
-    uint32_t count = caps.minImageCount + (vk_fg_wanted() ? VK_FG_MAX : 1);
+    // one image past the minimum; more for the presents that wait at once (present_spare_images)
+    VkPresentModeKHR mode = pick_present_mode(c->phys);
+    int held = mode == VK_PRESENT_MODE_IMMEDIATE_KHR && rt_knob("PRESENT_READY", "1");
+    uint32_t count = caps.minImageCount + present_spare_images(vk_fg_wanted() ? VK_FG_MAX : 0, held);
     if (caps.maxImageCount && count > caps.maxImageCount) count = caps.maxImageCount;
     if (count > 8) count = 8;
     g_ahead = count > caps.minImageCount ? (int)(count - caps.minImageCount) : 1;
@@ -659,7 +662,7 @@ static int create_swapchain(void) {
         .imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                       VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,   // every surface supports it (the menu overlay draws into it)
         .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE, .preTransform = caps.currentTransform,
-        .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, .presentMode = pick_present_mode(c->phys), .clipped = VK_TRUE,
+        .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, .presentMode = mode, .clipped = VK_TRUE,
         .oldSwapchain = old};
     VkSwapchainLatencyCreateInfoNV lat;
     ci.pNext = vk_rfx_swapchain_pnext(&lat, ci.pNext);   // Reflex's low-latency mode allowed (vk_reflex_frame.c)
@@ -1391,8 +1394,8 @@ void vk_present_blit(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int
     present_image(src, 1, layout, fmt, w, h, crop, 1, NULL, 0);
 }
 
-void vk_present_blit_eyes(VkImage src, VkFormat fmt, int w, int h) {
-    present_image(src, 2, VK_IMAGE_LAYOUT_GENERAL, fmt, w, h, NULL, 1, NULL, 0);
+void vk_present_blit_eyes(VkImage src, VkFormat fmt, int w, int h, int ahead) {
+    present_image(src, 2, VK_IMAGE_LAYOUT_GENERAL, fmt, w, h, NULL, ahead ? 2 : 1, NULL, 0);
 }
 
 void vk_present_blit_ahead(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]) {
