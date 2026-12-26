@@ -5,6 +5,8 @@
 
 #include <SDL3/SDL.h>
 
+#include "platform/platform.h"
+
 #define RING_FRAMES 16384            // output frames (2 or 6 channels each), about 340 ms at 48 kHz
 
 typedef struct AudioOutput {
@@ -19,6 +21,9 @@ typedef struct AudioOutput {
     double ratio, skew;                            // rate_match: the stream's resampling ratio; MKW_AUDIO_SKEW
     double rm_frames, rm_secs, rm_fill;            // device frames and seconds measured (decaying), queued sum
     uint64_t rm_ns, rm_pulled; int rm_blocks, rm_logged;
+    PlatThread *reopen; _Atomic int reopened;      // stall_watch: the thread reopening the device, 1 once it is done
+    uint64_t sw_pulled, sw_quiet, sw_fine;         // frames pulled at the last look; written since then; while it asked
+    int sw_wait;                                   // seconds of silence before a reopening; 0: no device ever opened
 } AudioOutput;
 
 // Opens the default device for blocks of `frame` frames at `rate`; without one the blocks pushed are dropped. `o` zeroed.

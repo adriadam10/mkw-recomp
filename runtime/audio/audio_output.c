@@ -6,7 +6,7 @@
 // MKW_AUDIO=none (or MKW_AUDIO_OFF) mixes without a device; MKW_AUDIO_PREFILL_MS (0..500, default 20) is the queued
 // audio the output waits for after start or underrun, never less than the device's own period plus one render block
 // (SDL asks a whole period at once). The stream resamples by the ratio between the game's rate and the one the device
-// really drains (rate_match).
+// really drains (rate_match). A device that stops asking is opened again (stall_watch).
 #include "audio_output.h"
 
 #include <math.h>
@@ -16,6 +16,11 @@
 #include "audren.h"
 #include "cfg.h"
 #include "host.h"
+
+// stall_watch, in seconds
+#define STALL_FIRST 3
+#define STALL_MOST 60
+#define STALL_FINE 10
 
 // How much audio the output waits for before it starts, and again after an underrun: MKW_AUDIO_PREFILL_MS rounded up
 // to whole 5 ms render blocks. Returns -1 for a value outside 0..500 ms.
@@ -118,6 +123,52 @@ int audio_output_channels(void) {
     return atomic_load(&ch);
 }
 
+static void device_close(AudioOutput *o) {
+    if (!o->stream) return;
+    SDL_DestroyAudioStream(o->stream);   // closes the device and waits for the callback to finish
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    o->stream = NULL;
+}
+
+// Opens the default device; o->stream stays NULL without one, with no SDL reference kept. The render thread sets
+// device_ok, so a reopening leaves the ring to it until the end.
+static void device_open(AudioOutput *o) {
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        rt_log("audio: SDL audio init failed (%s): mixing without sound", SDL_GetError());
+        return;
+    }
+    SDL_AudioSpec spec = {SDL_AUDIO_F32, o->ch, o->rate};
+    o->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, sdl_pull, o);
+    if (!o->stream) {
+        rt_log("audio: no output device (%s): mixing without sound", SDL_GetError());
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+        return;
+    }
+    if (!SDL_ResumeAudioStreamDevice(o->stream)) {
+        rt_log("audio: starting the output failed (%s): mixing without sound", SDL_GetError());
+        device_close(o);
+        return;
+    }
+    o->ratio = 1;
+    const char *skew = cfg_get("MKW_AUDIO_SKEW");
+    o->skew = skew && atof(skew) >= 0.5 && atof(skew) <= 2 ? atof(skew) : 1;
+    if (o->skew != 1) {
+        SDL_SetAudioStreamFrequencyRatio(o->stream, (float)o->skew);
+        rt_log("audio: the device made %.5fx as fast as it says (MKW_AUDIO_SKEW, a test of rate matching)", o->skew);
+    }
+    SDL_AudioDeviceID dev = SDL_GetAudioStreamDevice(o->stream);
+    SDL_AudioSpec got = {0};
+    int period = 0;
+    if (!SDL_GetAudioDeviceFormat(dev, &got, &period) || period < 0) period = 0;
+    if (period > RING_FRAMES / 2) period = RING_FRAMES / 2;
+    o->device_frames = period;
+    const char *name = SDL_GetAudioDeviceName(dev);
+    int prefill_ms = o->prefill * 5, floor_ms = (period + o->frame) * 1000 / o->rate;
+    rt_log("audio: SDL device '%s' opened, %d Hz %s float, period %d frames (device %d Hz %d ch), prefill %d ms, "
+           "driver %s", name ? name : "?", o->rate, o->ch == 6 ? "5.1" : "stereo", period, got.freq, got.channels,
+           prefill_ms > floor_ms ? prefill_ms : floor_ms, SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "?");
+}
+
 void audio_output_open(AudioOutput *o, int frame, int rate, int playing) {
     const char *pe = cfg_get("MKW_AUDIO_PREFILL_MS");
     o->prefill = prefill_blocks_for(pe);
@@ -134,41 +185,9 @@ void audio_output_open(AudioOutput *o, int frame, int rate, int playing) {
         rt_log("audio: MKW_AUDIO=none: mixing without a device");
         return;
     }
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-        rt_log("audio: SDL audio init failed (%s): mixing without sound", SDL_GetError());
-        return;
-    }
-    SDL_AudioSpec spec = {SDL_AUDIO_F32, o->ch, rate};
-    o->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, sdl_pull, o);
-    if (!o->stream) {
-        rt_log("audio: no output device (%s): mixing without sound", SDL_GetError());
-        return;
-    }
-    if (!SDL_ResumeAudioStreamDevice(o->stream)) {
-        rt_log("audio: starting the output failed (%s): mixing without sound", SDL_GetError());
-        SDL_DestroyAudioStream(o->stream);
-        o->stream = NULL;
-        return;
-    }
-    o->device_ok = 1;
-    o->ratio = 1;
-    const char *skew = cfg_get("MKW_AUDIO_SKEW");
-    o->skew = skew && atof(skew) >= 0.5 && atof(skew) <= 2 ? atof(skew) : 1;
-    if (o->skew != 1) {
-        SDL_SetAudioStreamFrequencyRatio(o->stream, (float)o->skew);
-        rt_log("audio: the device made %.5fx as fast as it says (MKW_AUDIO_SKEW, a test of rate matching)", o->skew);
-    }
-    SDL_AudioDeviceID dev = SDL_GetAudioStreamDevice(o->stream);
-    SDL_AudioSpec got = {0};
-    int period = 0;
-    if (!SDL_GetAudioDeviceFormat(dev, &got, &period) || period < 0) period = 0;
-    if (period > RING_FRAMES / 2) period = RING_FRAMES / 2;
-    o->device_frames = period;
-    const char *name = SDL_GetAudioDeviceName(dev);
-    int prefill_ms = o->prefill * 5, floor_ms = (period + o->frame) * 1000 / rate;
-    rt_log("audio: SDL device '%s' opened, %d Hz %s float, period %d frames (device %d Hz %d ch), prefill %d ms, "
-           "driver %s", name ? name : "?", rate, o->ch == 6 ? "5.1" : "stereo", period, got.freq, got.channels,
-           prefill_ms > floor_ms ? prefill_ms : floor_ms, SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "?");
+    device_open(o);
+    o->device_ok = o->stream != NULL;
+    o->sw_wait = o->device_ok ? STALL_FIRST : 0;
 }
 
 // One line per 5 s of output while the device runs out of audio, with or without MKW_TRACE: each underrun is a gap
@@ -233,6 +252,48 @@ static void rate_match(AudioOutput *o) {
     }
 }
 
+// Some outputs stop asking for sound after a while (an HDMI screen: DKB-Recomp's #762, whose fix gave the idea) and the
+// game stayed silent until it was started again. After STALL_FIRST seconds of blocks written without a request the
+// device is closed and opened again, from a thread of its own as closing waits for the driver. While it stays silent the
+// wait doubles, up to STALL_MOST; STALL_FINE seconds of sound bring it back. Counted in blocks and not by the clock: a
+// computer back from sleep is not a stall. Render thread only.
+static void reopen_thread(void *p) {
+    AudioOutput *o = p;
+    device_close(o);
+    device_open(o);
+    atomic_store_explicit(&o->reopened, 1, memory_order_release);
+}
+
+static void stall_watch(AudioOutput *o, int frames) {
+    if (o->reopen) {
+        if (!atomic_load_explicit(&o->reopened, memory_order_acquire)) return;
+        plat_thread_join(o->reopen);
+        o->reopen = NULL;
+        o->device_ok = o->stream != NULL;
+        o->rm_ns = 0, o->rm_blocks = 0, o->rm_frames = o->rm_secs = o->rm_fill = 0;
+        atomic_fetch_add_explicit(&o->stop_epoch, 1, memory_order_release);   // the callback waits for the prefill again
+        o->sw_quiet = 0;
+        return;
+    }
+    if (!o->sw_wait) return;
+    uint64_t pulled = atomic_load(&o->callback_frames);
+    o->sw_quiet += (uint64_t)frames;
+    if (pulled != o->sw_pulled) {
+        o->sw_pulled = pulled;
+        o->sw_fine += o->sw_quiet;
+        o->sw_quiet = 0;
+        if (o->sw_fine >= (uint64_t)o->rate * STALL_FINE) o->sw_wait = STALL_FIRST;
+        return;
+    }
+    if (o->sw_quiet < (uint64_t)o->rate * (uint64_t)o->sw_wait) return;
+    rt_log("audio: the output has asked for no sound in %d s: opening it again", o->sw_wait);
+    o->sw_quiet = o->sw_fine = 0;
+    o->sw_wait = o->sw_wait * 2 < STALL_MOST ? o->sw_wait * 2 : STALL_MOST;
+    atomic_store(&o->reopened, 0);
+    o->reopen = plat_thread_new(reopen_thread, o, "audio-reopen");
+    if (o->reopen) o->device_ok = 0;   // the stream is the thread's until it ends; the ring keeps the latest frames
+}
+
 // Render thread only.
 static void output_push(AudioOutput *o, const float *lr, int frames) {
     uint64_t wr = atomic_load(&o->wr), rd = atomic_load_explicit(&o->rd, memory_order_acquire);
@@ -252,6 +313,7 @@ void audio_output_push(AudioOutput *o, const float *lr, int frames) {
     output_push(o, lr, frames);
     underrun_note(o);
     rate_match(o);
+    stall_watch(o, frames);
 }
 
 void audio_output_set_running(AudioOutput *o, int running) {
@@ -263,7 +325,6 @@ void audio_output_set_running(AudioOutput *o, int running) {
 }
 
 void audio_output_close(AudioOutput *o) {
-    if (!o->stream) return;
-    SDL_DestroyAudioStream(o->stream);   // closes the device and waits for the callback to finish
-    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    if (o->reopen) plat_thread_join(o->reopen), o->reopen = NULL;
+    device_close(o);
 }
