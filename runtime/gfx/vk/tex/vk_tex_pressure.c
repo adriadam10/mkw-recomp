@@ -109,22 +109,27 @@ static int outside_vram(VkCtx *c, uint32_t type) {
 // then the idle ones every RP_EVERY_MS) kept that player's frame rate up race after race; an MKW_AB measurement of
 // this switch is still to be made.
 // RP_FIRST_MS after the race ends (the standings still show the course: the purge waits for the menus' textures to be
-// what is on screen), the first pass takes every recreatable texture not looked up in this submission and every
-// recreatable released entry; the headroom thread lets go of its spare blocks. Then every RP_EVERY_MS while out of the race, the
-// ones idle for RP_IDLE submits. On by default where tight_discrete holds, off elsewhere; 0 off, 1 on, ab for MKW_AB.
-// The cost is one frame of freed images and the uploads of the textures still in use over the next frames, out of a
-// race only (the mass release that once cost 333-422 ms a frame on a GTX 1050 Ti happened in races, see
-// vk_tex_evict.c): on an RTX 5060 Laptop 8 GB (#481, 0.1.21, a Shell Cup) the 5 s after each purge ran at 0.93-0.96x
-// on the standings, and the blocks went down 500-1 500 MiB, so race 4 held 55.7-59.3 fps instead of 51.1-55.1.
+// what is on screen), the first pass takes every recreatable released entry and the textures idle for RP_IDLE submits at
+// once, then the ones still in use RP_STEP bytes a submission (drain_step), each one once; the headroom thread then lets
+// go of its spare blocks. Every RP_EVERY_MS while out of the race, the idle ones again. On by default where
+// tight_discrete holds, off elsewhere; 0 off, 1 on, ab for MKW_AB.
+// The purge went in one submission until #1392: freeing took 3-4 ms, but every texture on screen was then made and
+// uploaded again in the same frame, 380-504 ms on an RTX 4050 Laptop 6 GB (1440p, 5 of 5 purges, 26/12/2026; none with
+// the purge off). In steps the worst frame of those seconds is 100-153 ms (6 purges). The blocks went down 64-320 MiB
+// in 4 of those 6, against 256 and 512 MiB in one go (2 purges); with the textures in use left alone none emptied (2).
+// In one go on an RTX 5060 Laptop 8 GB (#481, 0.1.21, a Shell Cup) they went down 500-1 500 MiB, so race 4 held
+// 55.7-59.3 fps instead of 51.1-55.1; in steps it is not measured on 8 GB.
 #define RP_FIRST_MS 6000
 #define RP_EVERY_MS 20000
 #define RP_IDLE 64
+#define RP_STEP (2ull << 20)
+#define RP_SCAN 1024   // table slots looked at in a submission
 
-static int drop_textures(VkCtx *c, uint32_t min_age, uint64_t *bytes) {
+static int drop_textures(VkCtx *c, uint32_t min_age, int released, uint64_t *bytes) {
     int out = 0;
     // Only recreatable released entries go: GPU-written ones hold renders the game may reuse at the same address
     // (#996 precaution).
-    if (min_age <= 1) {
+    if (released) {
         for (Tex *e = rel_head, *next; e; e = next) {
             next = e->rel_next;
             if (!tex_recreatable(e)) continue;
@@ -153,6 +158,45 @@ static int drop_textures(VkCtx *c, uint32_t min_age, uint64_t *bytes) {
     return out;
 }
 
+static struct {
+    int on, n, pass_n;     // textures out in all, and in this pass over the table
+    uint32_t at, since;    // the table slot to go on from; textures made from since on are not taken
+    uint64_t bytes;
+} drain;
+
+static void drain_start(void) {
+    memset(&drain, 0, sizeof drain);
+    drain.on = 1, drain.since = submit_epoch;
+}
+
+// One submission's share of the purge. 1 once a whole pass over the table finds nothing more: a removal moves entries
+// back over the slot reached, so one pass can miss some.
+static int drain_step(VkCtx *c) {
+    Tex *cand[64];
+    int n = 0;
+    uint64_t bytes = 0;
+    for (uint32_t k = 0; k < RP_SCAN && n < 64 && drain.at < by_key.cap; k++, drain.at++) {
+        Tex *e = by_key.vals[drain.at];
+        if (!e || !e->alloc || !tex_recreatable(e) || e->released || (int32_t)(e->born - drain.since) >= 0) continue;
+        VmaAllocationInfo vi = {0};
+        vmaGetAllocationInfo(c->vma, e->alloc, &vi);
+        if (n && bytes + vi.size > RP_STEP) break;   // one past the step on its own goes alone
+        bytes += vi.size, cand[n++] = e;
+    }
+    for (int i = 0; i < n; i++) destroy_idle(cand[i]);
+    drain.n += n, drain.pass_n += n, drain.bytes += bytes;
+    if (drain.at < by_key.cap) return 0;
+    int done = !drain.pass_n;
+    drain.at = 0, drain.pass_n = 0;
+    return done;
+}
+
+static void drain_end(const char *how) {
+    drain.on = 0;
+    rt_log("vk: texture purge: %d textures still in use (%llu MiB) out bit by bit, %s", drain.n,
+           (unsigned long long)(drain.bytes >> 20), how);
+}
+
 static void tex_race_purge(VkCtx *c) {
     static int mode = -1, was_race, first;
     static uint64_t due_ms, passes, n_all, bytes_all;
@@ -167,18 +211,23 @@ static void tex_race_purge(VkCtx *c) {
     if (!mode) return;
     uint64_t now = plat_now_ms();
     if (race_scene_on()) {
+        if (drain.on) drain_end("cut short by a race");
         was_race = 1, due_ms = 0;
         return;
     }
     if (was_race) was_race = 0, first = 1, due_ms = now + RP_FIRST_MS;
+    if (drain.on && RT_KNOB_ON(mode) && drain_step(c)) {
+        drain_end("done");
+        vk_headroom_drop();
+    }
     if (!due_ms || now < due_ms) return;
     due_ms = now + RP_EVERY_MS;
     if (!RT_KNOB_ON(mode)) return;
     Heaps before = device_local(c);
     uint64_t bytes = 0;
-    int all = first, out = drop_textures(c, all ? 1 : RP_IDLE, &bytes);
+    int all = first, out = drop_textures(c, RP_IDLE, all, &bytes);
     first = 0;
-    if (all) vk_headroom_drop();
+    if (all) drain_start();
     if (!out) return;
     passes++, n_all += (uint64_t)out, bytes_all += bytes;
     rt_log("vk: texture purge %llu (%s): %d textures (%llu MiB) out; before it blocks %llu, allocations %llu, driver "

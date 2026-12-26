@@ -974,7 +974,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     Tex *e = calloc(1, sizeof *e);
     if (!e) rt_fatal("vk: out of memory for a texture");
     e->key = *k;
-    e->checked = e->seen = submit_epoch;   // new: not idle (evict_idle)
+    e->checked = e->seen = e->born = submit_epoch;   // new: not idle (evict_idle)
     e->t = *t;
     e->f = f;
     e->pub.addr = k->addr;

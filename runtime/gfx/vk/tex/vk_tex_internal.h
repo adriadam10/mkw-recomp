@@ -30,6 +30,7 @@ typedef struct Tex {
     uint64_t texpre_ticket;       // vk_texpre.c: the queued cache read that filled it (0 none), checked by make_fresh
     uint32_t checked;             // submit_epoch of the last check from a draw binding
     uint32_t seen;                // submit_epoch of the last lookup of any kind (evict_idle: idle since then)
+    uint32_t born;                // submit_epoch it was made in (the purge out of races takes each texture once)
     int uploaded, released;
     uint32_t n_up;                // uploads of this entry (vk_texture_debug)
     int last_ch;                  // last vk_mem_changed result of make_fresh: 1 written, 0 clean, -1 not tracked
