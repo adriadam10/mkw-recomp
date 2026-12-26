@@ -5,7 +5,8 @@ and the settings stubbed:
   15 s pass (ff023bf7: game.c runs it at interval 1 from the open; at 30, 20 or 15 fps it was not skipped 7 times in 9).
 - the path is checked before the setting: every guest file open comes here (38afeac3); race ad boards and manuals
   are not openings.
-- with MKW_SKIP_MOVIES, A is pressed 4 ticks in every 12 until the movie closes or 600 ticks pass.
+- with MKW_SKIP_MOVIES, A is pressed 4 ticks in every 12 until the movie closes or both 600 ticks and 10 s pass (with the
+  turbo at x4 600 ticks are 2.5 s, and the opening was not skipped).
 
 Usage: uv run pytest tests/runtime/core/hacks/test_skip.py
 """
@@ -74,10 +75,13 @@ int main(int argc, char **argv) {
         skip_on = 1, ticks = 100;
         skip_file_opened("romfs/Movie/Cup01Op.webm");
         for (int i = 0; i < 24; i++, ticks++) printf("%d", pressed());
+        int late[2];   // 700 ticks on, at the turbo's 3 s and at 14 s
         ticks += 700;
-        int late = 0;
-        for (int i = 0; i < 12; i++, ticks++) late |= pressed();
-        printf(" %d\n", late);
+        for (int k = 0; k < 2; k++) {
+            now_ns += k ? 11000000000ull : 3000000000ull, late[k] = 0;
+            for (int i = 0; i < 12; i++, ticks++) late[k] |= pressed();
+        }
+        printf(" %d%d\n", late[0], late[1]);
     }
     (void)argc;
     return 0;
@@ -109,4 +113,4 @@ def test_an_opening_plays_from_its_open_without_skipping(exe: Path) -> None:
 def test_skip_presses_a_until_the_limit(exe: Path) -> None:
     presses, late = out(exe, "press")
     assert presses == "1111" + "0" * 8 + "1111" + "0" * 8
-    assert late == "0"  # 600 ticks: no A reaches what follows
+    assert late == "10"  # 600 ticks and 10 s: no A reaches what follows, and the turbo does not cut the presses short

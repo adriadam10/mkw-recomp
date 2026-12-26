@@ -2,7 +2,7 @@
 // a player skips it on the console (the input scripts skipped it by accident: MKW_SEQ_HOLD exists for that). Only the
 // openings (romfs/Movie/*Op.webm, SV0N_OP.webm): the ad boards in the race and the manuals are movies too.
 // A movie starts when its file opens (fs_host.c) and ends when its VP9 decoder is finalized (ov_codec.c), which the
-// player does when it stops, skipped or not; the presses stop then, or after MAX_TICKS, so no A reaches what follows.
+// player does when it stops, skipped or not; the presses stop then, or after MAX_TICKS and MAX_NS, so no A reaches what follows.
 #include <stdatomic.h>
 #include <string.h>
 
@@ -14,6 +14,8 @@
 #define PRESS_EVERY 12   // ticks between presses: the player reads a press, not a held button
 #define PRESS_TICKS 4
 #define MAX_TICKS 600    // 10 s of game time: the longest opening is ~7 s (WaitIntroMovie, tck1)
+#define MAX_NS 10000000000ull   // and as long on the clock: the movie is read and decoded in real time, and with the turbo at
+                                // x4 the ticks were over after 2.5 s, before an opening could be skipped (vf2, 15/11/2026)
 
 #define OPENING_MAX_NS 15000000000ull   // an opening whose decoder never closes stops counting as one after this
 
@@ -53,7 +55,7 @@ void skip_input(uint64_t *buttons) {
     uint64_t t = atomic_load_explicit(&since, memory_order_relaxed);
     if (!t) return;
     uint64_t age = frame_step_ticks() + 1 - t;
-    if (age > MAX_TICKS) {
+    if (age > MAX_TICKS && kern_now_ns() - atomic_load_explicit(&opening_at, memory_order_relaxed) > MAX_NS) {
         atomic_store_explicit(&since, 0, memory_order_relaxed);
         rt_log("skip: no end of the movie after %d ticks: presses stopped", MAX_TICKS);
         return;
