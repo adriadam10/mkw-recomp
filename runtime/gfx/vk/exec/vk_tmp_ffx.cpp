@@ -651,9 +651,8 @@ FfxApi *fg_api() {
 
 }  // namespace
 
-extern "C" int vk_tmp_ffx_load(void) {
-    if (A.tried) return A.ok;
-    A.tried = 1;
+// A, once (vk_tmp_ffx_load): AMD's library beside mkw.exe, or the one MKW_FFX_LIBRARY names; Linux's built-in SDK.
+static void library_load(void *) {
 #ifdef _WIN32
     char path[MAX_PATH];
     DWORD n = GetModuleFileNameA(NULL, path, MAX_PATH);
@@ -661,12 +660,6 @@ extern "C" int vk_tmp_ffx_load(void) {
     static const char *const names[] = {"amd_fidelityfx_loader_vk.dll", "amd_fidelityfx_vk.dll"};
     HMODULE m = nullptr;
     const char *override = cfg_get("MKW_FFX_LIBRARY");
-    if (vk_intel_frozen(&vk_ctx()->props) && !(override && *override)) {
-        // Five of five starts of an HD 630 (driver 101.2140) ended in igvk64.dll+0x5784a8 at FSR's first dispatch
-        // (#1371, 24/12/2026), and Intel makes no newer driver for it: the game's own upscale stays
-        rt_log("ffx: Intel's older Windows driver crashes in FSR 3.1: unavailable, the game's own upscale stays");
-        return 0;
-    }
     if (override && *override) {
         // Isolated source-provider experiments must not replace the player's signed DLLs. Explicit override uses
         // the current backend descriptor; an invalid path fails visibly instead of silently testing the stock DLL.
@@ -683,7 +676,7 @@ extern "C" int vk_tmp_ffx_load(void) {
     }
     if (!m) {
         rt_log("ffx: neither amd_fidelityfx_loader_vk.dll nor amd_fidelityfx_vk.dll next to mkw.exe: FSR 3.1 unavailable");
-        return 0;
+        return;
     }
     A.lib = m;
     snprintf(A.path, sizeof A.path, "%s", path);
@@ -695,6 +688,27 @@ extern "C" int vk_tmp_ffx_load(void) {
     snprintf(A.path, sizeof A.path, "built-in FidelityFX SDK 1.1.4");
 #else
     rt_log("ffx: FSR 3.1 is only wired on Windows and Linux in this build");
+#endif
+}
+
+// Whether FSR 3.1 can run here. The library is loaded once, whichever thread asks first: the menu's
+// (vk_tmp_menu_state) and the replay's (engine_in_use) both do, and the second waits for the answer. The GPU is looked
+// at on every call and only once the device exists: the start screen's Graphics page and the 3D resolution written at
+// start (romfs_res.c) may ask before that, and get the library's answer.
+extern "C" int vk_tmp_ffx_load(void) {
+    static PlatOnce once = PLAT_ONCE_INIT;
+    plat_once(&once, library_load, nullptr);
+#ifdef _WIN32
+    const VkCtx *c = vk_ctx();
+    const char *override = cfg_get("MKW_FFX_LIBRARY");
+    if (A.ok && c && vk_intel_frozen(&c->props) && !(override && *override)) {
+        // Five of five starts of an HD 630 (driver 101.2140) ended in igvk64.dll+0x5784a8 at FSR's first dispatch
+        // (#1371, 24/12/2026), and Intel makes no newer driver for it: the game's own upscale stays
+        static int told;
+        if (!__atomic_exchange_n(&told, 1, __ATOMIC_RELAXED))
+            rt_log("ffx: Intel's older Windows driver crashes in FSR 3.1: unavailable, the game's own upscale stays");
+        return 0;
+    }
 #endif
     return A.ok;
 }
