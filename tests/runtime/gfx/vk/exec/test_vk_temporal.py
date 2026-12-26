@@ -20,6 +20,8 @@ source (functions, and the sections of run_upscaler and dlss_feature between the
   them before they repeat, whatever the engine (FSR and XeSS had 8 at every ratio: only DLSS's output width was read).
 - use_fence_max: T.use_fence raised from several threads at once keeps the largest fence (#1227's shared texture lock
   lets chunk threads reach vk_tmp_sampled together).
+- the DLSS evaluation of run_upscaler makes its NGX parameters once for the run and hands every value over each time;
+  one object made and destroyed per frame grew the heap until the game ran at 20-30 fps (#1324).
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_temporal.py
 """
@@ -686,3 +688,92 @@ def test_a_refused_upscale_leaves_the_games_blend_its_pass(tmp_path: Path, runs:
     head = "if (" if draw[draw.index(cut) - 4 :].startswith("if (") else "return "
     exe = srccut.build(tmp_path, REFUSED, {"refused.inc": head + cut[: cut.rindex("}")]}, flags=("-std=gnu11", "-Wall"))
     assert out(exe, str(runs)) == line
+
+
+# The DLSS evaluation of run_upscaler over a counting NGX: "frames N" evaluates N frames, "fail N" with the first
+# allocation refused. Prints objects made, destroyed, evaluations, and the values set by the first and the last one.
+EVAL = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef int NgxResult;
+#define NGX_OK(r) (((unsigned)(r) & 0xFFF00000u) != 0xBAD00000u)
+typedef struct { int sets; } NgxParam;
+static int made, destroyed, evals, refuse, first_sets, last_sets;
+static NgxResult t_alloc(NgxParam **p) {
+    if (refuse) return refuse--, (int)0xBAD00001u;
+    made++;
+    *p = calloc(1, sizeof **p);
+    return 1;
+}
+static NgxResult t_destroy(NgxParam *p) { destroyed++; free(p); return 1; }
+static NgxResult t_eval(int cb, int feat, NgxParam *p, void *callback) {
+    (void)cb, (void)feat, (void)callback;
+    last_sets = p->sets, p->sets = 0;
+    if (!evals++) first_sets = last_sets;
+    return 1;
+}
+static struct {
+    NgxResult (*alloc_params)(NgxParam **);
+    NgxResult (*destroy_params)(NgxParam *);
+    NgxResult (*evaluate)(int, int, NgxParam *, void *);
+} N = {t_alloc, t_destroy, t_eval};
+#define p_setp(p, n, v) ((void)(v), (p)->sets++)
+#define p_setf(p, n, v) ((void)(v), (p)->sets++)
+#define p_seti(p, n, v) ((void)(v), (p)->sets++)
+#define p_setu(p, n, v) ((void)(v), (p)->sets++)
+typedef struct { int unused; } NgxResourceVK;
+#define res_image(...) ((NgxResourceVK){0})
+#define rt_log(...) ((void)0)
+#define dlss_feature(...) 1
+static struct { struct { int reset; } last; uint64_t frame; int fails; } T;
+static struct { int feat; uint64_t last_frame; uint32_t w, h; int q; } F;
+#include "params.inc"
+static int frame(void) {
+    int ok = 0, cb = 0;
+    uint32_t w = 1280, h = 720;
+    float jx = 0, jy = 0, frame_ms = 16;
+    if (1) {
+#include "eval.inc"
+    }
+    return ok;
+}
+int main(int argc, char **argv) {
+    (void)argc;
+    refuse = !strcmp(argv[1], "fail");
+    int n = atoi(argv[2]), oks = 0;
+    for (int i = 0; i < n; i++, T.frame++) oks += frame();
+    printf("made %d destroyed %d evals %d ok %d sets %d", made, destroyed, evals, oks, first_sets == last_sets);
+    eval_params_release();
+    eval_params_release();
+    printf(" released %d\n", destroyed);
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def eval_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cuts = {
+        "params.inc": "static NgxParam *evalp;\n"
+        + srccut.function(SOURCE, "static NgxParam *eval_params(void) {")
+        + srccut.function(SOURCE, "static void eval_params_release(void) {"),
+        "eval.inc": srccut.between(
+            SOURCE, "        if (dlss_feature(cb, w, h, big", "    } else if (T.engine == VK_TMP_FSR3"
+        ),
+    }
+    flags = ("-std=gnu11", "-w")
+    return srccut.build(tmp_path_factory.mktemp("vk_temporal_eval"), EVAL, cuts, flags=flags)
+
+
+@pytest.mark.parametrize(
+    ("args", "want"),
+    [
+        (("frames", "600"), "made 1 destroyed 0 evals 600 ok 600 sets 1 released 1"),
+        # a refused allocation costs that frame its upscale and is asked for again at the next
+        (("fail", "600"), "made 1 destroyed 0 evals 599 ok 599 sets 1 released 1"),
+    ],
+)
+def test_the_dlss_evaluations_share_one_parameter_object(eval_exe: Path, args: tuple[str, str], want: str) -> None:
+    assert srccut.run(eval_exe, *args).stdout.strip() == want
