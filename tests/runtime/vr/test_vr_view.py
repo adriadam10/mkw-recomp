@@ -3,6 +3,8 @@
 - a head at rest looks where the game's view goes, level: its tilt and roll are left out, its eye is not
 - the head's turn, nod and lean turn the view the way the player's do, whichever way the game looks
 - the head's steps move the eye along the player's own right, up and forward, times the world's scale
+- between the flat screen and the view around the player it is dark for a quarter of a second, but not before the first of
+  them, and nothing to show for a moment is no change
 - the field that covers both eyes is the widest side's, as each eye's field is wider outwards
 
 Usage: uv run pytest tests/runtime/vr/test_vr_view.py
@@ -31,6 +33,9 @@ int main(int argc, char **argv) {
         VrPose p = {{a[0], a[1], a[2]}, {a[3], a[4], a[5], a[6]}};
         vr_view_packet(&p, a[7], a + 8);
         for (int i = 8; i < 17; i++) printf("%.5f ", a[i]);
+    } else if (argc == 17) {   // kind and milliseconds, eight times
+        VrDark d = {0};
+        for (int i = 0; i < 16; i += 2) printf("%d ", vr_view_shows(&d, (int)a[i], (uint64_t)a[i + 1] * 1000000 + 1));
     } else {
         const float f[2][4] = {{a[0], a[1], a[2], a[3]}, {a[4], a[5], a[6], a[7]}};
         float w, h;
@@ -93,6 +98,12 @@ def test_turns_and_steps(exe: Path, look: tuple[float, ...], right: tuple[float,
 def test_straight_down(exe: Path) -> None:
     assert near(view(exe, (0, -5, 0), up=(1, 0, 0))[1], (1, 0, 0))
     assert near(view(exe, (0, 5, 0), up=(-1, 0, 0))[1], (1, 0, 0))
+
+
+def test_dark_between_the_screen_and_the_race(exe: Path) -> None:
+    steps = [(1, 0), (1, 10), (2, 20), (0, 100), (2, 200), (2, 280), (1, 300), (1, 560)]
+    out = srccut.run(exe, *(str(x) for s in steps for x in s)).stdout.split()
+    assert out == ["1", "1", "0", "1", "0", "1", "0", "1"]
 
 
 def test_covers_both_eyes(exe: Path) -> None:

@@ -1,5 +1,6 @@
 // The head's place in the game's world (vr_view.c), apart from OpenXR so that a test can compile it alone.
 #pragma once
+#include <stdint.h>
 
 // A pose as OpenXR gives it: metres and a unit quaternion x y z w; x to the right, y up, looking down -z
 typedef struct { float pos[3], rot[4]; } VrPose;
@@ -11,3 +12,9 @@ void vr_view_packet(const VrPose *head, float scale, float pk[9]);
 // The half angles of view (tangents, to the right and up) that cover both eyes' fields, each {left, right, up, down} in
 // radians, left and down negative: the picture is drawn once as wide as the widest side asks, the same way for each eye.
 void vr_view_cover(const float fov[2][4], float *half_w, float *half_h);
+
+// Between the flat screen and the view around the player the headset is dark for VR_DARK_NS, for the one not to jump into the
+// other before the player's eyes. kind: what there is to show, 1 or 2, 0 nothing. 1: show it now
+#define VR_DARK_NS 250000000ull
+typedef struct { int kind; uint64_t since; } VrDark;
+int vr_view_shows(VrDark *d, int kind, uint64_t now_ns);

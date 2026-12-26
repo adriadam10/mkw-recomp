@@ -29,5 +29,6 @@ Tests of [`runtime/gfx/vk/exec/`](../../../../../runtime/gfx/vk/exec/), mirrored
 | `test_vk_mesh_cs.py` | Which form task/mesh draws take (runtime/gfx/vk/exec/vk_mesh_cs.c vk_mesh_cs_on), cut from the source with the device's driver and features given on the command line: |
 | `test_vk_stereo.py` | The arithmetic of stereoscopic 3D, both files whole: runtime/gfx/vk/exec/vk_stereo_cam.c and vk_stereo_auto.c. |
 | `test_vk_stereo_dep.py` | What the right eye draws again (runtime/gfx/vk/exec/vk_stereo_dep.c), its table and its answer cut from the source and fed frames made by hand: |
+| `test_vk_stereo_hud.py` | A race's HUD apart from its scene for a VR headset (runtime/gfx/vk/exec/vk_stereo_hud.c), its two decisions cut from the source. |
 | `test_vk_temporal.py` | Sizes and engine the temporal upscaler (DLSS, FSR) works with in runtime/gfx/vk/exec/vk_temporal.c, cut from the real source (functions, and the sections of run_upscaler and dlss_feature between their comments): |
 | `test_vk_tmp_ffx.py` | The FSR glue of runtime/gfx/vk/exec/vk_tmp_ffx.cpp (context_for, versions_of, ffx_pick_version, upscale_pinned, the fsr3 and fsr4 entry points, vram_of, message, surface), cut from the real source and built as C++ over stand-ins for the FidelityFX API and Vulkan types, with a fake provider that counts the contexts it makes and lists the versions it is given: |

@@ -904,7 +904,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
                     if (w->rt.color[i]) vk_texture_get(w->rt.color[i]);
                 if (rt1) P.set_rt_ns += kern_now_ns() - rt1;
             }
-            if (eyes) vk_st_begins(w, &P.wq, a);   // 3D: an eye's part from here on
+            if (eyes) vk_st_begins(w, &P.wq, a), vk_st_hud_walk(w, a);   // 3D: an eye's part from here on, or its HUD
             break;
         case OP_CLEAR_DS:
             if (eyes) vk_st_note(w, op, a);

@@ -164,6 +164,9 @@ void vk_present_movie(int on);   // whether the pictures presented from now on h
 // queues it. The next blit or a swapchain rebuild queues a waiting present first.
 void vk_present_blit(VkImage src, VkImageLayout layout, VkFormat fmt, int w, int h, const int crop[4]);
 void vk_present_blit_eyes(VkImage src, VkFormat fmt, int w, int h);   // the same of the eyes' pictures, layers 0 and 1 (GENERAL)
+// The next one's scene without the HUD, a layer an eye, and that HUD, for a VR headset (vk_stereo_hud.c); NULL: none
+typedef struct { struct { VkImage image; VkFormat format; uint32_t w, h; } scene, hud; } VkPresentApart;
+void vk_present_apart(const VkPresentApart *a);
 // FSR 1 on the present (vk_fsr.c): records EASU (+ RCAS) of the crop rectangle of src's layer, {x, y, w, h} into the dw x dh
 // rectangle at {dx, dy} of dst, a swapchain image in TRANSFER_DST; src is in GENERAL and fmt its format. 0 = nothing
 // recorded (the setting says bilinear, no upscale is needed, or FSR is not available): the caller blits.

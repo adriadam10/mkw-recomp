@@ -39,6 +39,10 @@ typedef struct {
 // The headset's next image, for a picture of w x h texels per eye shown in the shape aspect (width by height), of the
 // window's format. 0: none now (no session running, its images all in use), and this frame is not shown there.
 int vr_picture_begin(VkFormat window, uint32_t w, uint32_t h, uint32_t layers, float aspect, VrPicture *out);
+// The race's HUD, on a panel before the player while the picture around them is one without it: called before vr_picture_begin,
+// for a picture whose colours are multiplied by its alpha. 0: none now, and the panel keeps what it shows
+int vr_hud_begin(uint32_t w, uint32_t h, float aspect, VrPicture *out);
+void vr_hud_end(void);
 // The copy into it is submitted (under vr_picture_begin's return of 1, always called)
 void vr_picture_end(void);
 

@@ -33,6 +33,7 @@ and dispatches, descriptors, and their parallel recording.
 | `vk_stereo_cam.h`, `vk_stereo_cam.c` | Its camera arithmetic: where the shaders' constants hold the camera's numbers, and what each eye adds to them; without Vulkan |
 | `vk_stereo_dep.c` | Which passes, dispatches and copies the right eye repeats: those that read what differs between the eyes |
 | `vk_stereo_pic.c` | The two eyes' finished pictures, for the present and for tests |
+| `vk_stereo_hud.c` | A race's HUD apart from its scene, for the panel a VR headset shows it on |
 | `vk_stereo_auto.h`, `vk_stereo_auto.c`, `vk_stereo_depth.c` | `MKW_STEREO_AUTO`: the convergence from the depth buffer's distances (counted by `shaders/stereo/st_depth.comp`), and what it does at a camera cut; how far apart the eyes stand for `MKW_STEREO_STRENGTH` and `MKW_STEREO_DEPTH` |
 | `vk_fxaa.h`, `vk_fxaa.c` | `MKW_FXAA=on`: `shaders/aa/fxaa.comp` over the tonemapped race, written back before the game's SMAA blend samples it (hooked from `vk_tmp_draw`; not with an upscaler on, nor in two-player split screen, where the game draws neither) |
 

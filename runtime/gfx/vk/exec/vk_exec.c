@@ -465,6 +465,7 @@ static void set_rt(VkExec *ex, const p_set_rt *r) {
             vk_exec_draw_new_cb();
             vk_st_eye = ex->eye;
         }
+        if (vk_st_hud_begins(ex, r)) return;   // VR: from here on it goes apart
     }
     if (!memcmp(&ex->rt, r, sizeof *r)) return;   // the same targets again: the pass goes on
     if (ex->pend_clr_mask) vk_exec_flush_clears(ex);
@@ -682,7 +683,7 @@ int vk_exec_queue_swap(VkExecQueues *t, VkExec *ex, uint64_t id) {
     if (id == VK_ST_QUEUE) {   // 3D: back to where the camera's part of the frame began, for the right eye
         vk_st_right_eye(ex, t);
         if (t == &QS) vk_tmp_right_eye();   // the replay itself, not the walk that plans its chunks
-        keep.eye = ex->eye, keep.eye_ahead = ex->eye_ahead, keep.st_node = ex->st_node, keep.st_open = ex->st_open;
+        keep.eye = ex->eye, keep.eye_ahead = ex->eye_ahead, keep.hud = ex->hud, keep.st_node = ex->st_node, keep.st_open = ex->st_open;
         goto loaded;
     }
     for (int i = 0; i < t->n; i++) {
@@ -696,7 +697,7 @@ int vk_exec_queue_swap(VkExecQueues *t, VkExec *ex, uint64_t id) {
     *ex = t->q[to].st;
 loaded:
     // What belongs to the command buffer being recorded, not to the queue: kept.
-    ex->eye = keep.eye, ex->eye_ahead = keep.eye_ahead, ex->st_node = keep.st_node, ex->st_open = keep.st_open;
+    ex->eye = keep.eye, ex->eye_ahead = keep.eye_ahead, ex->hud = keep.hud, ex->st_node = keep.st_node, ex->st_open = keep.st_open;
     ex->cb = keep.cb, ex->fence = keep.fence, ex->recorded = keep.recorded, ex->in_pass = 0;
     ex->views = keep.views, ex->nviews = keep.nviews, ex->cap_views = keep.cap_views;
     ex->barrier_at = keep.barrier_at, ex->last_dispatch = keep.last_dispatch, ex->clear_run_at = keep.clear_run_at;

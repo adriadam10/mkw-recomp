@@ -763,6 +763,7 @@ int prepare_draw_ex(VkExec *ex, int prim, int32_t count, int restart, int mesh) 
     s.y_flip = 1;
     s.prim_restart = (uint8_t)(restart != 0);
     if (ex->eye && vk_st_keeps_near(&s)) s.depth_clamp = 1;
+    if (ex->hud && vk_st_hud_apart(ex)) vk_st_hud_blend(&s.blend[0]);
     const VkPipeInfo *info = NULL;
     int pending;
     // A draw of at most 6 vertices over half the render area or more (a full-screen triangle or quad, a tile) waits for

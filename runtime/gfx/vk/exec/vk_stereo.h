@@ -59,6 +59,21 @@ int vk_st_picture(VkImage canvas, VkStPicture *out);          // the eyes' pictu
 int vk_st_save_png(const tex_t *canvas, const char *path);    // both, for tests; 0: one picture, or not 8-bit RGBA
 void vk_st_shutdown(void);
 
+// ---- a race's HUD apart from its scene, for a VR headset's panel (vk_stereo_hud.c)
+void vk_st_hud_plan_begin(void);
+void vk_st_hud_plan_rt(const p_set_rt *r);          // each single colour target of the submission, in order
+void vk_st_hud_plan_end(const tex_t *canvas);       // canvas: the texture presented
+void vk_st_hud_walk(VkExec *w, const void *a);      // the walk that plans the chunks, at an OP_SET_RT
+int vk_st_hud_begins(VkExec *ex, const p_set_rt *r);   // the replay there. 1: the HUD begins, and r is set
+int vk_st_hud_apart(const VkExec *ex);              // ex's draws are the right eye's HUD: into the image of its own
+void vk_st_hud_target(const VkExec *ex, VkExecTarget *t);
+void vk_st_hud_blend(blend_st *b);
+// Of the frame drawn into canvas: the scene without the HUD, a layer for each eye, and the HUD, its colours multiplied by its
+// alpha. Both in linear light and GENERAL. 0: the frame has no HUD apart
+int vk_st_hud_pictures(VkImage canvas, VkStPicture *scene, VkStPicture *hud);
+void vk_st_hud_drop(void);       // as vk_st_pics_drop
+void vk_st_hud_shutdown(void);
+
 // ---- between vk_stereo.c and vk_stereo_dep.c
 void vk_st_note_begin(VkExec *ex, int noting);   // at the submission's first render target; noting: ex's walk may note
 void vk_st_note_start(const VkExec *ex);         // the cameras' passes begin

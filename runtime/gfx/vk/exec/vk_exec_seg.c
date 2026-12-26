@@ -382,7 +382,7 @@ static int hit(VkExec *ex, SegEnt *e, const op_hdr *const *ops, int nops) {
 }
 
 int vk_exec_seg_begin(VkExec *ex, const op_hdr *const *ops, int nops, int ndraws) {
-    if (!ready(ex)) return SEG_NO;
+    if (ex->hud || !ready(ex)) return SEG_NO;   // (hud: not the game's own blending, vk_stereo_hud.c)
     __atomic_add_fetch(&C.n_try, 1, __ATOMIC_RELAXED);
     uint64_t key = seg_key(ex, ops, nops), gpu = gpu_done();
     plat_mutex_lock(&C.lock);

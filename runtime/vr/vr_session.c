@@ -49,6 +49,8 @@ typedef struct {
     VkFormat window;    // the window's format it was made for
     float aspect;
     int shown;          // an image was released: the screen has a picture
+    int acquired;       // the present's: img[index] is its to write
+    uint32_t index;
 } Screen;
 
 // The head as a frame of the game was drawn for it, and the field it was drawn with
@@ -67,7 +69,8 @@ static struct {
     int quit;
     int running;        // between xrBeginSession and xrEndSession
     PlatMutex lock;     // the screen, which the present makes and the thread shows
-    Screen s;
+    Screen s, hud;
+    int hud_on;         // s's picture is a race's without its HUD
     Head at;            // under lock: the head s's picture was drawn for; frame 0: it goes on the screen
     PlatMutex head_lock;
     Head now, sent[HEADS];   // the latest head, and those the game was given
@@ -75,8 +78,7 @@ static struct {
     float half_w;
     Head next;          // the present's: the picture about to be made
     // the present's (under its own lock)
-    int acquired;
-    uint32_t index;
+    int hud_next;
     int refused;        // said once why no picture can be made for this window format
     char inst_ext[2048], dev_ext[2048];   // the names stay: Vulkan's lists point into them
     uint64_t pictures, busy, frames;
@@ -237,14 +239,15 @@ static float screen_wide(void) {
     return SCREEN_WIDE * (float)(pct < 40 ? 40 : pct > 250 ? 250 : pct) / 100.f;
 }
 
-// The screen stands straight ahead at the height of the eyes when the headset was last recentred (the LOCAL space)
-static uint32_t screen_layers(XrCompositionLayerQuad q[2]) {
-    const Screen *s = &V.s;
+// The screen stands straight ahead at the height of the eyes when the headset was last recentred (the LOCAL space), and so
+// does the HUD's panel in a race
+static uint32_t screen_layers(const Screen *s, XrCompositionLayerQuad q[2]) {
     if (!s->sc || !s->shown) return 0;
     float wide = screen_wide();
     for (uint32_t e = 0; e < s->layers; e++)
         q[e] = (XrCompositionLayerQuad){
             .type = XR_TYPE_COMPOSITION_LAYER_QUAD, .space = V.space,
+            .layerFlags = s == &V.hud ? XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT : 0,   // (colours multiplied by it)
             .eyeVisibility = s->layers < 2 ? XR_EYE_VISIBILITY_BOTH : e ? XR_EYE_VISIBILITY_RIGHT : XR_EYE_VISIBILITY_LEFT,
             .subImage = {.swapchain = s->sc, .imageRect = {{0, 0}, {(int32_t)s->w, (int32_t)s->h}}, .imageArrayIndex = e},
             .pose = {.orientation = {0, 0, 0, 1}, .position = {0, 0, -SCREEN_FAR}}, .size = {wide, wide / s->aspect}};
@@ -362,8 +365,12 @@ static int frame(void) {
     plat_mutex_lock(&V.lock);   // over xrEndFrame: the present does not take the swapchain away meanwhile
     const XrCompositionLayerBaseHeader *l[2] = {(void *)&q[0], (void *)&q[1]};
     uint32_t n = fs.shouldRender ? around(&pl, pv) : 0;
-    if (n) l[0] = (void *)&pl;
-    else if (fs.shouldRender) n = screen_layers(q);
+    if (n) {
+        l[0] = (void *)&pl;
+        if (V.hud_on && screen_layers(&V.hud, q)) l[1] = (void *)&q[0], n = 2;
+    } else if (fs.shouldRender) n = screen_layers(&V.s, q);
+    static VrDark dark;
+    if (!vr_view_shows(&dark, !n ? 0 : l[0] == (void *)&pl ? 2 : 1, kern_now_ns())) n = 0;
     XrFrameEndInfo ei = {.type = XR_TYPE_FRAME_END_INFO, .displayTime = fs.predictedDisplayTime,
                          .environmentBlendMode = V.blend, .layerCount = n, .layers = n ? l : NULL};
     vk_queue_lock();
@@ -424,17 +431,16 @@ static VkFormat screen_format(VkFormat window) {
     return VK_FORMAT_UNDEFINED;
 }
 
-static void screen_drop(void) {   // under V.lock
-    if (!V.s.sc) return;
+static void screen_drop(Screen *s) {   // under V.lock
+    if (!s->sc) return;
     vk_queue_lock();
     vkQueueWaitIdle(vk_ctx()->gfx_queue);   // the copies into its images
-    X.DestroySwapchain(V.s.sc);
+    X.DestroySwapchain(s->sc);
     vk_queue_unlock();
-    memset(&V.s, 0, sizeof V.s);
-    V.acquired = 0;
+    memset(s, 0, sizeof *s);
 }
 
-static int screen_make(VkFormat window, uint32_t w, uint32_t h, uint32_t layers) {
+static int screen_make(Screen *to, VkFormat window, uint32_t w, uint32_t h, uint32_t layers) {
     VkFormat fmt = screen_format(window);
     if (fmt == VK_FORMAT_UNDEFINED) {
         if (!V.refused++) rt_log("vr: the headset takes no picture in the window's format %d: nothing is shown in it", (int)window);
@@ -453,50 +459,71 @@ static int screen_make(VkFormat window, uint32_t w, uint32_t h, uint32_t layers)
     r = X.EnumerateSwapchainImages(s.sc, IMAGES, &s.n, (XrSwapchainImageBaseHeader *)im);
     if (XR_FAILED(r) || !s.n) return X.DestroySwapchain(s.sc), lost("the picture's images are not given", r), 0;
     for (uint32_t i = 0; i < s.n; i++) s.img[i] = im[i].image;
-    V.s = s;
-    rt_log("vr: the picture is %ux%u%s, %u images, format %d", w, h, layers > 1 ? " for each eye" : "", s.n, (int)fmt);
+    *to = s;
+    rt_log("vr: the %s is %ux%u%s, %u images, format %d", to == &V.hud ? "HUD" : "picture", w, h, layers > 1 ? " for each eye" : "",
+           s.n, (int)fmt);
     return 1;
 }
 
-int vr_picture_begin(VkFormat window, uint32_t w, uint32_t h, uint32_t layers, float aspect, VrPicture *out) {
+static int begin(Screen *s, VkFormat window, uint32_t w, uint32_t h, uint32_t layers, float aspect, VrPicture *out) {
     if (!vr_on() || !__atomic_load_n(&V.running, __ATOMIC_ACQUIRE) || !w || !h || !(aspect > 0)) return 0;
-    if (!V.s.sc || V.s.w != w || V.s.h != h || V.s.layers != layers || V.s.window != window) {
+    if (!s->sc || s->w != w || s->h != h || s->layers != layers || s->window != window) {
         plat_mutex_lock(&V.lock);
-        screen_drop();
-        int ok = screen_make(window, w, h, layers);
+        screen_drop(s);
+        int ok = screen_make(s, window, w, h, layers);
         plat_mutex_unlock(&V.lock);
         if (!ok) return 0;
     }
     XrResult r = XR_SUCCESS;
-    if (!V.acquired) {
+    if (!s->acquired) {
         vk_queue_lock();
-        r = X.AcquireSwapchainImage(V.s.sc, NULL, &V.index);
+        r = X.AcquireSwapchainImage(s->sc, NULL, &s->index);
         vk_queue_unlock();
         if (r == XR_ERROR_CALL_ORDER_INVALID) return __atomic_add_fetch(&V.busy, 1, __ATOMIC_RELAXED), 0;
-        if (XR_FAILED(r) || V.index >= V.s.n) return lost("no image for a picture", r), 0;
-        V.acquired = 1;
+        if (XR_FAILED(r) || s->index >= s->n) return lost("no image for a picture", r), 0;
+        s->acquired = 1;
     }
     // An image still being shown is not waited for: the game's frame would take the headset's rhythm. It stays acquired.
     XrSwapchainImageWaitInfo wi = {.type = XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO, .timeout = 1000000};
-    r = X.WaitSwapchainImage(V.s.sc, &wi);
+    r = X.WaitSwapchainImage(s->sc, &wi);
     if (r == XR_TIMEOUT_EXPIRED) return __atomic_add_fetch(&V.busy, 1, __ATOMIC_RELAXED), 0;
     if (XR_FAILED(r)) return lost("an image for a picture never comes", r), 0;
-    V.s.aspect = aspect;
-    *out = (VrPicture){.image = V.s.img[V.index], .w = w, .h = h, .layers = layers};
+    s->aspect = aspect;
+    *out = (VrPicture){.image = s->img[s->index], .w = w, .h = h, .layers = layers};
     return 1;
+}
+
+static int release(Screen *s) {   // under V.lock
+    vk_queue_lock();
+    XrResult r = X.ReleaseSwapchainImage(s->sc, NULL);
+    vk_queue_unlock();
+    s->acquired = 0;
+    if (XR_FAILED(r)) return lost("a picture is not taken", r), 0;
+    return s->shown = 1;
+}
+
+int vr_picture_begin(VkFormat window, uint32_t w, uint32_t h, uint32_t layers, float aspect, VrPicture *out) {
+    return begin(&V.s, window, w, h, layers, aspect, out);
 }
 
 void vr_picture_end(void) {
     plat_mutex_lock(&V.lock);   // the image and the head it was drawn for change together
-    vk_queue_lock();
-    XrResult r = X.ReleaseSwapchainImage(V.s.sc, NULL);
-    vk_queue_unlock();
+    int ok = release(&V.s);
     V.at = V.next, V.next.frame = 0;
-    if (XR_SUCCEEDED(r)) V.s.shown = 1;
+    V.hud_on = V.hud_next, V.hud_next = 0;
     plat_mutex_unlock(&V.lock);
-    V.acquired = 0;
-    if (XR_FAILED(r)) { lost("a picture is not taken", r); return; }
-    __atomic_add_fetch(&V.pictures, 1, __ATOMIC_RELAXED);
+    if (ok) __atomic_add_fetch(&V.pictures, 1, __ATOMIC_RELAXED);
+}
+
+int vr_hud_begin(uint32_t w, uint32_t h, float aspect, VrPicture *out) {
+    V.hud_next = 1;
+    return begin(&V.hud, VK_FORMAT_R8G8B8A8_UNORM, w, h, 1, aspect, out);
+}
+
+void vr_hud_end(void) {
+    plat_mutex_lock(&V.lock);
+    release(&V.hud);
+    plat_mutex_unlock(&V.lock);
 }
 
 void vr_stop(void) {
@@ -505,7 +532,7 @@ void vr_stop(void) {
     if (V.thread) plat_thread_join(V.thread), V.thread = NULL;
     __atomic_store_n(&V.on, 0, __ATOMIC_RELEASE);
     plat_mutex_lock(&V.lock);
-    screen_drop();
+    screen_drop(&V.s), screen_drop(&V.hud);
     plat_mutex_unlock(&V.lock);
     rt_log("vr: closed after %llu frames in the headset and %llu pictures of the game (%llu not taken)", (unsigned long long)V.frames,
            (unsigned long long)V.pictures, (unsigned long long)V.busy);

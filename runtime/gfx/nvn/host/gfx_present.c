@@ -827,9 +827,13 @@ static void record_thumb(VkCommandBuffer cb, VkImage dst, unsigned fence_slot) {
     g_th_frame = 0;
 }
 
+static VkPresentApart g_apart;   // the present thread's; image NULL: the headset gets the window's picture
+void vk_present_apart(const VkPresentApart *a) { g_apart = a ? *a : (VkPresentApart){0}; }
+
 // The window's image as it is shown into the VR headset's, texel for texel. OpenXR gives and takes its images in
 // COLOR_ATTACHMENT_OPTIMAL (XR_KHR_vulkan_enable).
-// own: from is the eyes' own pictures, a layer each, in GENERAL as vk_stereo_pic.c keeps them.
+// own: from is a picture for each of its layers in GENERAL, as vk_stereo_pic.c and vk_stereo_hud.c keep them; 2: in linear light,
+// which a blit encodes for the headset's sRGB image.
 static void record_vr(VkCommandBuffer cb, VkImage from, int own, const GfxEyes *eyes, const VrPicture *vp) {
     if (own)
         sync_barrier(cb, from, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
@@ -842,13 +846,20 @@ static void record_vr(VkCommandBuffer cb, VkImage from, int own, const GfxEyes *
         .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, vp->layers}};
     VkDependencyInfo d = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &b};
     vkCmdPipelineBarrier2(cb, &d);
-    VkImageCopy r[2];
-    for (uint32_t e = 0; e < vp->layers; e++)
-        r[e] = (VkImageCopy){.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, own ? e : 0, 1},
-                             .srcOffset = {eyes->area[e][0], eyes->area[e][1], 0},
-                             .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, e, 1}, .extent = {vp->w, vp->h, 1}};
-    vkCmdCopyImage(cb, from, own ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vp->image,
-                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, vp->layers, r);
+    if (own == 2) {
+        const VkOffset3D end = {(int32_t)vp->w, (int32_t)vp->h, 1};
+        const VkImageSubresourceLayers all = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, vp->layers};
+        const VkImageBlit bl = {.srcSubresource = all, .srcOffsets = {{0, 0, 0}, end}, .dstSubresource = all, .dstOffsets = {{0, 0, 0}, end}};
+        vkCmdBlitImage(cb, from, VK_IMAGE_LAYOUT_GENERAL, vp->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &bl, VK_FILTER_NEAREST);
+    } else {
+        VkImageCopy r[2];
+        for (uint32_t e = 0; e < vp->layers; e++)
+            r[e] = (VkImageCopy){.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, own ? e : 0, 1},
+                                 .srcOffset = {eyes->area[e][0], eyes->area[e][1], 0},
+                                 .dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, e, 1}, .extent = {vp->w, vp->h, 1}};
+        vkCmdCopyImage(cb, from, own ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vp->image,
+                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, vp->layers, r);
+    }
     if (own)   // the next frame that draws into them waits for the copy
         sync_barrier(cb, from, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
                      VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0);
@@ -1276,11 +1287,18 @@ static int present_image(VkImage src, int layers, VkImageLayout layout, VkFormat
     // The VR headset's screen (runtime/vr): the finished picture, menu included, each eye's own in 3D
     VrPicture vp;
     int around = layers > 1 && eyes.n < 2 && !menu_is_open();   // VK_ST_VR: straight from the eyes' own pictures
+    int apart = around && g_apart.scene.image != VK_NULL_HANDLE;
+    VrPicture hp;
+    int panel = apart && !g_blit_q && vr_hud_begin(g_apart.hud.w, g_apart.hud.h, (float)w / (float)h, &hp);
+    if (panel) record_vr(cb, g_apart.hud.image, 2, NULL, &hp);
     int vr = g_blit_q ? 0
+             : apart ? vr_picture_begin(VK_FORMAT_R8G8B8A8_UNORM, g_apart.scene.w, g_apart.scene.h, 2, (float)w / (float)h, &vp)
              : around ? vr_picture_begin(fmt, (uint32_t)w, (uint32_t)h, 2, (float)w / (float)h, &vp)
                       : vr_picture_begin(g_sc_fmt, (uint32_t)eyes.area[0][2], (uint32_t)eyes.area[0][3], (uint32_t)eyes.n,
                                          (float)eyes.vw / (float)eyes.vh, &vp);
-    if (vr && around) {
+    if (vr && apart) {
+        record_vr(cb, g_apart.scene.image, 2, NULL, &vp);
+    } else if (vr && around) {
         const GfxEyes whole = {2, w, h, {{0, 0, w, h}, {0, 0, w, h}}};
         record_vr(cb, src, 1, &whole, &vp);
     } else if (vr) {
@@ -1325,6 +1343,7 @@ static int present_image(VkImage src, int layers, VkImageLayout layout, VkFormat
         if (re != VK_SUCCESS) rt_log("gfx: the empty batch after it failed too (%d)", (int)re);
         plat_xchg32(&g_dirty, 1);
     }
+    if (panel) vr_hud_end();
     if (vr) vr_picture_end();   // after the submission: OpenXR takes the image as the queue leaves it
     g_frame++;
     if (cap) {

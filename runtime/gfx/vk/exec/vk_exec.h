@@ -47,6 +47,7 @@ typedef struct {
 typedef struct VkExec {
     int eye;                             // stereoscopic 3D (vk_stereo.h): 0 the game's camera, 1 the left eye, 2 the right
     int eye_ahead;                       // the right eye before its cameras' passes
+    int hud;                             // an eye past the point where the race's HUD begins (vk_stereo_hud.c)
     int st_node, st_open;                // the pass, dispatch or copy the walk is at, and a pass takes more draws (vk_stereo_dep.c)
     // ---- per command buffer
     VkCommandBuffer cb;                  // being recorded

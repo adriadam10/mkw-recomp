@@ -143,5 +143,6 @@ void vk_st_shutdown(void) {
     for (int i = 0; i < PICS; i++)
         if (pic[i].img) vmaDestroyImage(vk_ctx()->vma, pic[i].img, pic[i].alloc);
     memset(pic, 0, sizeof pic);
+    vk_st_hud_shutdown();
     vk_st_measure_shutdown();
 }

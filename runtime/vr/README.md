@@ -7,7 +7,9 @@ reading the setting:
   width in percent). With stereoscopic 3D on (`MKW_STEREO`) each eye gets its own picture.
 - `MKW_VR=immersive` puts the player inside the race: the head turns the race camera (`core/boot/fpcam.c`), whose angle covers
   both eyes' (`core/boot/patches.c` `host_camera_fov`), and stereoscopic 3D draws the two eyes as far apart as the player's
-  (`VK_ST_VR`). The headset gets each picture with the head it was drawn for and makes up for the turn since. Menus, movies,
+  (`VK_ST_VR`). The headset gets each picture with the head it was drawn for and makes up for the turn since. The race's HUD, at
+  the edges of a picture wider than an eye sees, is drawn apart and stands on a panel ahead (`gfx/vk/exec/vk_stereo_hud.c`;
+  `MKW_STEREO_HUD=1` with `MKW_STEREO` draws it apart without a headset, for replays). Menus, movies,
   split screen and the F1 menu stay on the screen.
 
 | File | What it is |

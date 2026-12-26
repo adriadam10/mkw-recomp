@@ -38,3 +38,10 @@ void vr_view_cover(const float fov[2][4], float *half_w, float *half_h) {
         *half_h = fmaxf(*half_h, fmaxf(tanf(fov[e][2]), tanf(-fov[e][3])));
     }
 }
+
+int vr_view_shows(VrDark *d, int kind, uint64_t now_ns) {
+    if (!kind) return 1;
+    if (d->kind && d->kind != kind) d->since = now_ns;
+    d->kind = kind;
+    return !d->since || now_ns - d->since >= VR_DARK_NS;
+}

@@ -189,10 +189,11 @@ const uint64_t *vk_st_plan(const VkExec *ex, const uint64_t *handles, int *n) {
     const int mode = vk_st_mode();
     S.head = mode == VK_ST_VR ? vr_head_eyes(__atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED) + 1) : 0;
     if (!mode || (mode == VK_ST_VR && !(S.head > 0))) {   // (VR outside a race: one picture, on the headset's screen)
-        if (S.on) S.on = 0, vk_st_pics_drop(), vk_tmp_one_eye();
+        if (S.on) S.on = 0, vk_st_pics_drop(), vk_st_hud_drop(), vk_tmp_one_eye();
         return handles;
     }
     S.on = 1;
+    vk_st_hud_plan_begin();
     for (int i = 0; i < *n; i++)
         if (!handles[i]) return handles;   // (vk_exec_record names it)
     const p_set_rt *rt = &ex->rt;
@@ -212,6 +213,7 @@ const uint64_t *vk_st_plan(const VkExec *ex, const uint64_t *handles, int *n) {
         switch (h->op) {
         case OP_SET_RT:
             rt = rt_at = a, fresh = 1;
+            vk_st_hud_plan_rt(rt);
             if (!begun++) start = p;
             if (rt->n && rt->color[0]) last = rt->color[0];
             break;
@@ -281,6 +283,7 @@ const uint64_t *vk_st_plan(const VkExec *ex, const uint64_t *handles, int *n) {
     if (mirrored != S.mirrored) rt_log("vk_stereo: the picture is %s", mirrored ? "mirrored: the eyes change places" : "no longer mirrored");
     S.mirrored = mirrored;
     S.canvas = last, S.first = nvn_op_payload(start.h), S.start = start_at;
+    vk_st_hud_plan_end(last);
     int need = *n - start.hi + *n + start.depth + 1, k = 0;
     if (S.chandles < need && !(S.handles = realloc(S.handles, sizeof *S.handles * (size_t)(S.chandles = need + 64))))
         rt_fatal("vk_stereo: out of memory");
@@ -321,7 +324,7 @@ int vk_st_begins(VkExec *w, const VkExecQueues *t, const void *a) {
     w->eye_ahead = 0;
     if (w->eye) return 0;
     vk_st_note_start(w);
-    w->eye = 1, w->dirty = VK_EXEC_DIRTY_ALL;
+    w->eye = 1, w->hud = 0, w->dirty = VK_EXEC_DIRTY_ALL;
     return 1;
 }
 
@@ -340,7 +343,7 @@ void vk_st_right_eye(VkExec *w, VkExecQueues *t) {
     for (int i = 0; i < S.nsnap; i++) {
         if (S.snap[i].of != t) continue;
         *w = S.snap[i].ex, *t = S.snap[i].q;
-        w->eye = 2, w->eye_ahead = 1;
+        w->eye = 2, w->eye_ahead = 1, w->hud = 0;
         return;
     }
     rt_fatal("vk_stereo: the right eye before the left one");
@@ -364,7 +367,7 @@ void vk_st_left_done(VkExec *ex) {
 
 void vk_st_end(VkExec *ex) {
     if (S.planned && S.canvas && ex->eye == 2) vk_st_pic_copy(ex, S.canvas, 1);
-    ex->eye = ex->eye_ahead = 0, vk_st_eye = 0;
+    ex->eye = ex->eye_ahead = ex->hud = 0, vk_st_eye = 0;
 }
 
 int vk_st_hit(uint64_t addr, uint64_t n) {

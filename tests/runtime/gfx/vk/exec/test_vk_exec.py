@@ -39,7 +39,7 @@ typedef struct {
     const void *fb_fs;
     uint64_t tex_serial, fs_tex_serial, pass_serial;
     unsigned dirty, rt_resolved;
-    int eye, eye_ahead, st_node, st_open;    // stereoscopic 3D
+    int eye, eye_ahead, hud, st_node, st_open;    // stereoscopic 3D
 } VkExec;
 
 #include "queues.inc"
@@ -90,11 +90,11 @@ int main(int argc, char **argv) {
         ex.prog = 2, ex.blend = 2;
         kept = ex, kept_q = QS;                             // the left eye begins
         vk_exec_queue_swap(&QS, &ex, 0xB);
-        ex.prog = 3, ex.eye = 1;
+        ex.prog = 3, ex.eye = 1, ex.hud = 1;
         ex.cb = 7, ex.fence = 8, ex.recorded = 9, ex.views = 5, ex.clr[0] = 6, ex.fbl_img[0] = 4, ex.dirty = 0;
         vk_exec_queue_swap(&QS, &ex, VK_ST_QUEUE);
         show(&ex);
-        printf("eye %d ahead %d queue %llx of %d\n", ex.eye, ex.eye_ahead, (unsigned long long)QS.cur, QS.n);
+        printf("eye %d ahead %d hud %d queue %llx of %d\n", ex.eye, ex.eye_ahead, ex.hud, (unsigned long long)QS.cur, QS.n);
     }
     if (!strcmp(s, "full")) {   // queues 1..6: the table keeps 4
         for (int q = 1; q <= 6; q++) vk_exec_queue_swap(&t, &ex, (uint64_t)q), ex.prog = q * 10;   // its state
@@ -154,7 +154,7 @@ def test_the_right_eye_starts_where_the_left_one_did(exe: Path) -> None:
     assert lines[-3] == "upscaler: right eye"
     assert lines[-2].startswith("prog 2 blend 2 cb 7 fence 8 recorded 9 in_pass 0 views 5 clr 6 fbl 4 ")
     assert lines[-2].endswith("dirty 0xff")
-    assert lines[-1] == "eye 2 ahead 1 queue a of 0"  # A was not left before the left eye began: nothing saved yet
+    assert lines[-1] == "eye 2 ahead 1 hud 0 queue a of 0"  # A was not left before the left eye began: nothing saved yet
 
 
 def test_past_four_queues_a_new_one_is_not_saved(exe: Path) -> None:

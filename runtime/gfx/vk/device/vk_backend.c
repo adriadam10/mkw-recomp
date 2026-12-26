@@ -42,7 +42,8 @@
 #define WEAK __attribute__((weak))
 
 typedef struct { VkImage image; VkFormat format; int w, h, has_crop, crop[4], movie; uint64_t frame, at, queued, value, posted;
-                 int eyes; VkStPicture two; } PresentJob;   // eyes: 3D, the present shows two
+                 int eyes; VkStPicture two;   // eyes: 3D, the present shows two
+                 int apart; VkStPicture scene, hud; } PresentJob;   // apart: a VR headset shows these instead
 // How long the replay's submissions waited in vk_present_drain, for the present thread's periodic line.
 static uint64_t drain_ns, drain_max_ns;
 static uint32_t drain_calls, drain_long;   // drain_long: waits over 0.5 ms
@@ -369,6 +370,8 @@ static void present_main(void *arg) {
         for (int k = 0; k < nf; k++) vk_present_blit_ahead(fo[k], VK_IMAGE_LAYOUT_GENERAL, vk_fg_out_format, fw, fh, NULL);
         vk_present_queue(VK_NULL_HANDLE);
         vr_picture_of(j.frame);
+        const VkPresentApart apart = {{j.scene.image, j.scene.format, j.scene.w, j.scene.h}, {j.hud.image, j.hud.format, j.hud.w, j.hud.h}};
+        vk_present_apart(j.apart ? &apart : NULL);
         if (!nf && j.eyes) vk_present_blit_eyes(j.two.image, j.two.format, (int)j.two.w, (int)j.two.h);
         else if (!nf) vk_present_blit(j.image, VK_IMAGE_LAYOUT_GENERAL, j.format, j.w, j.h, j.has_crop ? j.crop : NULL);
         uint64_t f = vk_sync_submit(NULL, 0);   // a timeline value after the blit: deferred destruction waits for the blit too
@@ -533,6 +536,7 @@ static void present_image(const tex_t *t, const int crop[4], int movie, uint64_t
         for (int i = 0; i < 4; i++) j.crop[i] = crop[i];
     }
     j.eyes = vk_st_picture(img->image, &j.two);
+    j.apart = j.eyes && vk_st_hud_pictures(img->image, &j.scene, &j.hud);
     vk_upload_flush(0);   // an upload vk_texture_get just recorded goes before the blit
     plat_mutex_lock(&pl);
     if (!present_thread && !(present_thread = plat_thread_new(present_main, NULL, "vk present")))
