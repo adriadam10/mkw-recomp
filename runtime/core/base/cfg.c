@@ -132,10 +132,10 @@ static const CfgRow rows[] = {
     S("DETAIL_DISTANCE", "graphics", "2", "1|1.5|2|3|4|6|8", LIVE),
     S("SHADOW_SIZE", "graphics", "console", "console|1024|2048|3072|4096", RESTART),
     // Sound, Controls, Menu
-    S("VOLUME", "audio", "100", "0..100", LIVE),
-    S("MUSIC_VOLUME", "audio", "100", "0..100", LIVE),     // audio/audio_tags.c: BGM_ sound files (#834)
-    S("EFFECTS_VOLUME", "audio", "100", "0..100", LIVE),   // SE_ files and any sound not from a tagged file
-    S("VOICE_VOLUME", "audio", "100", "0..100", LIVE),     // Voice_ files: the characters' voices
+    S("VOLUME", "audio", "100", "0..200", LIVE),
+    S("MUSIC_VOLUME", "audio", "100", "0..200", LIVE),     // audio/audio_tags.c: BGM_ sound files (#834)
+    S("EFFECTS_VOLUME", "audio", "100", "0..200", LIVE),   // SE_ files and any sound not from a tagged file
+    S("VOICE_VOLUME", "audio", "100", "0..200", LIVE),     // Voice_ files: the characters' voices
     S("AUDIO_CHANNELS", "audio", "auto", "auto|2|6", RESTART),
     S("TITLE_MUSIC", "audio", "original", "original|random", RESTART),   // sdk/fs/romfs_music.c (discussion #790)
     S("BACKGROUND_MUTE", "audio", "0", "0|1", LIVE),

@@ -30,6 +30,7 @@ int audio_tag_at(uintptr_t addr);
 int audio_tag_count(void);
 // Monotonic counter incremented whenever the tag table changes; voices re-query their buffer's tag when it moves.
 uint64_t audio_tag_gen(void);
-// The player's volume for a category, 0..1: MKW_MUSIC_VOLUME, MKW_EFFECTS_VOLUME, MKW_VOICE_VOLUME (untagged sounds
+// The player's volume for a category, 0..2: MKW_MUSIC_VOLUME, MKW_EFFECTS_VOLUME, MKW_VOICE_VOLUME (untagged sounds
 // follow the effects'). Live: read again when cfg_version changes. Render thread only.
 float audio_cat_gain(int cat);
+int audio_cat_boosted(void);   // a category is over 100 %: the mixer limits its peaks (audio_mixer.c output_ceiling)

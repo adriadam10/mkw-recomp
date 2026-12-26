@@ -267,7 +267,7 @@ uint64_t audio_tag_gen(void) { return __atomic_load_n(&gen, __ATOMIC_ACQUIRE); }
 
 static float percent(const char *key) {
     double pct = cfg_double(key);
-    return (float)((pct < 0 ? 0 : pct > 100 ? 100 : pct) / 100);
+    return (float)((pct < 0 ? 0 : pct > 200 ? 200 : pct) / 100);
 }
 
 float audio_cat_gain(int cat) {
@@ -281,4 +281,10 @@ float audio_cat_gain(int cat) {
         gain[AUDIO_CAT_VOICES] = percent("MKW_VOICE_VOLUME");
     }
     return cat >= 0 && cat < AUDIO_CAT_COUNT ? gain[cat] : 1.0f;
+}
+
+int audio_cat_boosted(void) {
+    for (int i = 0; i < AUDIO_CAT_COUNT; i++)
+        if (audio_cat_gain(i) > 1) return 1;
+    return 0;
 }

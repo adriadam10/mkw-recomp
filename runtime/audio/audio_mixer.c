@@ -52,6 +52,7 @@ typedef struct Mixer {
     EffectState *effect; int *effect_order; unsigned effect_reported;
     uint64_t *sink_address; uint32_t *sink_size, *sink_offset, *sink_old, *sink_written;
     unsigned reported;                             // one-time reports
+    float ceiling_gain;                            // output_ceiling: 1 - the gain it holds
     float voice_scratch[6][MAX_FRAME], filter_scratch[MAX_FRAME], output_scratch[MAX_FRAME * 6];
     double level_sum, level_peak, level_ch[6]; uint64_t level_count, level_frames; int first_sound_logged;
     int prefill;                                   // render blocks
@@ -69,7 +70,7 @@ typedef struct Mixer {
 
 static _Atomic float device_volume = 1.0f;
 
-// MKW_VOLUME: the player's volume in percent (0..100) on top of the game's own; a live setting (the
+// MKW_VOLUME: the player's volume in percent (0..200, output_ceiling) on top of the game's own; a live setting (the
 // menu), parsed again when cfg_version changes; MKW_MUTE=1 (the Sound tab, the Mute Toggle key) makes it 0. Render thread only.
 static float host_volume(void) {
     static float v = 1.0f;
@@ -78,9 +79,30 @@ static float host_volume(void) {
     if (ver == seen) return v;
     seen = ver;
     double pct = cfg_double("MKW_VOLUME");
-    v = cfg_int("MKW_MUTE") ? 0.0f : (float)((pct < 0 ? 0 : pct > 100 ? 100 : pct) / 100);
+    v = cfg_int("MKW_MUTE") ? 0.0f : (float)((pct < 0 ? 0 : pct > 200 ? 200 : pct) / 100);
     return v;
 }
+// The output kept within -1..1. As the console's, a clamp, while no volume is over 100 %. With one over (#834) a clamp
+// would crackle on every loud moment: the gain drops at once to fit the loudest channel of the frame, the same for all,
+// and comes back over ~100 ms. *reduction is 1 - gain, kept between blocks.
+#define CEILING_RELEASE (1.0f / 4800)   // of what is left, per frame at 48 kHz
+static void output_ceiling(float *out, int frames, int ch, int boosted, float *reduction) {
+    if (!boosted) {
+        *reduction = 0;
+        for (int i = 0; i < frames * ch; i++) out[i] = out[i] > 1 ? 1 : out[i] < -1 ? -1 : out[i];
+        return;
+    }
+    float red = *reduction;
+    for (int k = 0; k < frames; k++, out += ch) {
+        float peak = 0;
+        for (int c = 0; c < ch; c++) peak = fmaxf(peak, fabsf(out[c]));
+        red -= red * CEILING_RELEASE;
+        if (peak * (1 - red) > 1) red = 1 - 1 / peak;
+        for (int c = 0; c < ch; c++) out[c] = fmaxf(-1, fminf(1, out[c] * (1 - red)));
+    }
+    *reduction = red;
+}
+
 // MKW_BACKGROUND_MUTE=1: silent while the window is not in front (gfx_present.c's focus, what the game hears as
 // nn::oe's focus state); the voices keep running, only the output is zeroed. Off by default.
 static float background_gain(void) {
@@ -1017,8 +1039,8 @@ void audio_mixer_render(AudioRenderer *r, double seconds) {
         for (int k = 0; k < frames && oc == 6; k++)   /* 5.1 out: each input to its speaker; stereo to FL FR */
             for (uint32_t c = 0; c < sink->input_count; c++) {
                 float v = ch[c] ? ch[c][k] * gain : 0;
-                if (v != v) v = 0;   /* NaN passes the clamp below; a NaN sample from the game would reach the device */
-                lr[6 * k + c] = v > 1 ? 1 : v < -1 ? -1 : v;
+                if (v != v) v = 0;   /* NaN passes output_ceiling; a NaN sample from the game would reach the device */
+                lr[6 * k + c] = v;
                 if (sink->input_count == 1) lr[6 * k + 1] = lr[6 * k];   /* mono: both front speakers */
             }
         for (int k = 0; k < frames && oc == 2; k++) {
@@ -1031,10 +1053,11 @@ void audio_mixer_render(AudioRenderer *r, double seconds) {
             } else if (sink->input_count >= 2) { l = ch[0] ? ch[0][k] : 0; rr = ch[1] ? ch[1][k] : 0; }
             else l = rr = ch[0] ? ch[0][k] : 0;
             l *= gain; rr *= gain;
-            if (l != l) l = 0;   /* NaN passes the clamp below; a NaN sample from the game would reach the device */
+            if (l != l) l = 0;   /* NaN passes output_ceiling; a NaN sample from the game would reach the device */
             if (rr != rr) rr = 0;
-            lr[2 * k] = l > 1 ? 1 : l < -1 ? -1 : l; lr[2 * k + 1] = rr > 1 ? 1 : rr < -1 ? -1 : rr;
+            lr[2 * k] = l; lr[2 * k + 1] = rr;
         }
+        output_ceiling(lr, frames, oc, host_volume() > 1 || audio_cat_boosted(), &m->ceiling_gain);
     } else if (!sink && !circular) report_once(m, 5, "no device sink in use", r->param.sink_count);
     level_note(r, m, lr, frames * oc);
     raw_note(lr, frames * oc);

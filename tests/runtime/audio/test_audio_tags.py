@@ -188,8 +188,11 @@ int main(void) {
     CHECK(audio_cat_gain(AUDIO_CAT_MUSIC) == 0.2f);
     CHECK(audio_cat_gain(AUDIO_CAT_EFFECTS) == 0.5f && audio_cat_gain(AUDIO_CAT_UNTAGGED) == 0.5f);
     CHECK(audio_cat_gain(AUDIO_CAT_VOICES) == 0.0f);
+    CHECK(!audio_cat_boosted());
     music = 150, version++;
-    CHECK(audio_cat_gain(AUDIO_CAT_MUSIC) == 1.0f);
+    CHECK(audio_cat_gain(AUDIO_CAT_MUSIC) == 1.5f && audio_cat_boosted());
+    music = 900, version++;
+    CHECK(audio_cat_gain(AUDIO_CAT_MUSIC) == 2.0f);
     printf("%d failures\n", fails);
     return fails != 0;
 }
@@ -200,6 +203,7 @@ def test_audio_tags(tmp_path: Path) -> None:
     state = srccut.between(SOURCE, "typedef struct { uintptr_t start", "static int page_tagged(")
     body = srccut.between(SOURCE, "static int page_tagged(", "float audio_cat_gain(int cat) {")
     body += srccut.function(SOURCE, "float audio_cat_gain(int cat) {")
+    body += srccut.function(SOURCE, "int audio_cat_boosted(void) {")
     cuts = {"audio_tags.h": HEADER.read_text(encoding="utf-8"), "state.inc": state, "tags.inc": body}
     exe = srccut.build(tmp_path, HARNESS, cuts)
     r = srccut.run(exe)
