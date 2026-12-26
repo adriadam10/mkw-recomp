@@ -1,6 +1,7 @@
 """The GPUs on a frozen Windows driver (runtime/gfx/vk/device/vk.h), cut from the source:
 
-- vk_intel_frozen: Intel's Vulkan 1.3.215 and before, where FSR 3.1 and dynamic vertex input stay off (#1371).
+- vk_intel_frozen: Intel's Vulkan 1.3.215 and before, where FSR 3.1 (tests/runtime/gfx/vk/exec/
+  test_vk_tmp_ffx_load.py) and dynamic vertex input stay off (#1371).
 - vk_amd_polaris: every Polaris card, whose driver stipples the UI with dynamic alpha to coverage (#1045: the RX 580
   2048SP has another device number than the RX 580), and not Vega or RDNA.
 
@@ -54,8 +55,3 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 ])  # fmt: skip
 def test_which_gpus_are_on_a_frozen_driver(exe: Path, gpu: tuple[str, ...], want: str) -> None:
     assert srccut.run(exe, *gpu).stdout.strip() == want
-
-
-def test_fsr_asks_it_before_its_library_is_loaded() -> None:
-    load = srccut.function(ROOT / "runtime/gfx/vk/exec/vk_tmp_ffx.cpp", 'extern "C" int vk_tmp_ffx_load(')
-    assert 0 < load.find("vk_intel_frozen(") < load.find("LoadLibraryA(")
