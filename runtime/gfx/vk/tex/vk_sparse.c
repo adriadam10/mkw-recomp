@@ -1249,7 +1249,7 @@ VkSparseOrder vk_sparse_order(uint64_t fence, int binds) {
         uint64_t dt = plat_now_ns() - t0;
         note_bind(blocks);
         if (r != VK_SUCCESS) {
-            if (r == VK_ERROR_DEVICE_LOST) vk_exec_recent_log();
+            if (vk_lost(r)) vk_exec_recent_log();
             rt_fatal("vk: vkQueueBindSparse of %d binds failed (%d)", nb, (int)r);
         }
         n_binds += blocks;

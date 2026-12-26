@@ -135,7 +135,7 @@ static VkResult queue_submit(VkQueue q, const VkSubmitInfo2 *si) {
 static void part_sent(uint64_t fence, VkResult r) {   // queue lock held
     vk_tl_queue_submit(fence);
     __atomic_store_n(&queued, fence, __ATOMIC_RELEASE);
-    if (r == VK_ERROR_DEVICE_LOST) vk_exec_recent_log();
+    if (vk_lost(r)) vk_exec_recent_log();
     if (r != VK_SUCCESS) rt_fatal("vk: vkQueueSubmit2 of a part of value %llu failed (%d)", (unsigned long long)fence, (int)r);
 }
 
@@ -287,7 +287,7 @@ static void completion_main(void *arg) {
             __atomic_store_n(&comp_gpu_since, (int64_t)kern_now_ns(), __ATOMIC_RELAXED);
             VkResult r = vkWaitSemaphores(c->device, &wi, 100000000ull);   // 100 ms: stop is checked between waits
             __atomic_store_n(&comp_gpu_since, 0, __ATOMIC_RELAXED);
-            if (r == VK_ERROR_DEVICE_LOST) vk_exec_recent_log();
+            if (vk_lost(r)) vk_exec_recent_log();
             if (r != VK_SUCCESS && r != VK_TIMEOUT) rt_fatal("vk: vkWaitSemaphores failed (%d; device lost?)", (int)r);
             vkGetSemaphoreCounterValue(c->device, c->timeline, &reached);
             if (vk_sim_on()) {   // MKW_GPU_SIM: done follows the simulated GPU's clock, behind the real timeline
@@ -760,7 +760,7 @@ uint64_t vk_sync_submit(const uint64_t *handles, int n) {
     vk_queue_unlock();
     vk_tl_queue_submit(fence);
     __atomic_store_n(&queued, fence, __ATOMIC_RELEASE);
-    if (r == VK_ERROR_DEVICE_LOST) vk_exec_recent_log();
+    if (vk_lost(r)) vk_exec_recent_log();
     if (r != VK_SUCCESS) rt_fatal("vk: vkQueueSubmit2 of value %llu failed (%d)", (unsigned long long)fence, (int)r);
     s->fence = recorded ? fence : 0;
     vk_mem_note_submit(++part_val);

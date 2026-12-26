@@ -368,7 +368,7 @@ uint64_t vk_upload_flush(int wait) {
         do r = vkQueueSubmit(c->gfx_queue, 1, &si, open_b.fence);
         while (vk_submit_again(r, &ms));
         vk_queue_unlock();
-        if (r == VK_ERROR_DEVICE_LOST) vk_exec_recent_log();
+        if (vk_lost(r)) vk_exec_recent_log();
         if (r != VK_SUCCESS) rt_fatal("vk: upload submit failed (%d)", (int)r);
         if (ninflight == cap_inflight) vk_mem_grow((void **)&inflight, &cap_inflight, sizeof *inflight);
         inflight[ninflight++] = open_b;

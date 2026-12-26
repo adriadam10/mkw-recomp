@@ -664,6 +664,8 @@ int vk_texture_astc_copy(const tex_t *src, uint32_t level, uint32_t layer, uint3
                          uint32_t w, uint32_t h, const VkTexImage *dst, VkImageAspectFlags aspect, uint32_t dlevel,
                          uint32_t dlayer, int32_t dx, int32_t dy, int bc7);
 void vk_exec_recent_log(void);   // the last programs drawn or dispatched with (vk_exec_dstat.c), at a device loss
+// AMD's Windows driver answers VK_ERROR_UNKNOWN, not VK_ERROR_DEVICE_LOST, once it reset a hung GPU.
+static inline int vk_lost(VkResult r) { return r == VK_ERROR_DEVICE_LOST || r == VK_ERROR_UNKNOWN; }
 // GPU breadcrumbs (diag/vk_crumbs.c, VK_AMD_buffer_marker): a start and an end mark around each upload batch, render
 // pass and dispatch, and at a device loss the last started and finished of each with what it was.
 enum { VK_CRUMB_PASS, VK_CRUMB_DISPATCH, VK_CRUMB_UPLOAD, VK_CRUMB_OP, VK_CRUMB_DRAW };
