@@ -52,8 +52,11 @@ def build_driver(
     table += f"}};\nenum {{ IMAGES = {len(images)} }};\n"
     (out / "fn_table.h").write_text(table, encoding="utf-8")
     exe = out / "fn_diff"
-    cmd = ["clang", "-O1", "-march=x86-64-v3", "-fno-strict-aliasing", "-Wall", f"-I{out}", f"-I{ROOT / 'runtime/cpu'}"]
-    cmd += [f"-I{uni / 'include'}", str(ROOT / "tools/cpu/fn_diff.c"), *map(str, objects), str(lib)]
+    cmd = ["clang", "-O1", "-march=x86-64-v2", "-fno-strict-aliasing", "-Wall", f"-I{out}", f"-I{ROOT / 'runtime/cpu'}"]
+    # v2 for the driver, whatever the objects are: fma.c then holds the fma that the lifted code of a build for CPUs
+    # without FMA calls (build.py --cpu noavx2), where the C library's would hide it
+    sources = [str(ROOT / "tools/cpu/fn_diff.c"), str(ROOT / "runtime/cpu/fma.c")]
+    cmd += [f"-I{uni / 'include'}", *sources, *map(str, objects), str(lib)]
     cmd += [f"-Wl,-rpath,{lib.parent}", "-fuse-ld=lld", "-no-pie", "-lm", "-o", str(exe)]
     subprocess.run(cmd, check=True)
     return exe

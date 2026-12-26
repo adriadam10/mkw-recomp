@@ -47,7 +47,8 @@ and which batches are still open. No assignments: send the reading as a pull req
   Diagnostics that add work to the measured path have their own switch.
 - **Back end** changes (replay, translator, textures, memory) are checked in seconds on frame captures:
   `MKW_CAPTURE` records a few frames once, and [tools/test/replay.sh](tools/test/replay.sh) replays them against the
-  game's own image. A game run is for what never reaches the back end (CPU, loading).
+  game's own image. [tools/test/replay_cpu.sh](tools/test/replay_cpu.sh) does it on the CPU's Vulkan driver with
+  validation, away from the GPU. A game run is for what never reaches the back end (CPU, loading).
 - **Rendering** fixes are judged on the final screen image against the console's (`tools/imagen/vsref.py`), never on
   an intermediate pass.
 - **Shader translator** changes that touch control flow are checked off the GPU first (`tools/shaders/flow_check.py`
