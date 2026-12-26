@@ -4070,6 +4070,30 @@ msgctxt "UI_TOOLS_FAILED"
 msgid "Failed: %s"
 msgstr "Nie powiodło się: %s"
 
+msgctxt "UI_TOOLS_BENCH"
+msgid "Benchmark"
+msgstr "Test wydajności"
+
+msgctxt "UI_TOOLS_BENCH_NOTE"
+msgid ""
+"A race plays itself and measures how fast this PC runs it with your settings. It takes a few "
+"minutes; your save does not change."
+msgstr ""
+"Wyścig toczy się sam i mierzy szybkość tego komputera z twoimi ustawieniami. Trwa kilka minut; "
+"zapis gry się nie zmienia."
+
+msgctxt "UI_TOOLS_BENCH_LAST"
+msgid "Last result: %s"
+msgstr "Ostatni wynik: %s"
+
+msgctxt "UI_TOOLS_BENCH_RUN"
+msgid "Start"
+msgstr "Uruchom"
+
+msgctxt "UI_TOOLS_BENCH_COPY"
+msgid "Copy result"
+msgstr "Kopiuj wynik"
+
 msgctxt "UI_LAUNCH_NO_GAME_DATA"
 msgid "Your own copy of the game · No game data included"
 msgstr "Twoja własna kopia gry · Brak danych gry w zestawie"

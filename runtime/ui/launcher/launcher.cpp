@@ -68,6 +68,7 @@
 #include "ui/shell/host/shell.h"
 
 extern "C" {
+#include "benchmark.h"
 #include "cfg.h"
 #include "gamelib.h"
 #include "input.h"
@@ -98,6 +99,7 @@ static struct {
     Page page;
     int focus_main;                 // the main page's first button takes the cursor
     int result;                     // LAUNCHER_PLAY or LAUNCHER_QUIT once chosen; -1 running
+    int bench;                      // the Tools page asked for the benchmark: the main page plays
     int play_after_setup;           // Play with code mods changed: the setup builds the game code, then the game
     int gb_open;                    // a 1-Click link: the Mods page's GameBanana tab first (launcher_gb_install)
     int save_pending;
@@ -992,8 +994,10 @@ static void page_main(float w, float h) {
     bool play = play_button(menu_text(UI_LAUNCH_PLAY), ImVec2(cw - chip_w - gap, play_h), ready);
     ImGui::SameLine(0, gap);
     if (profile_chip(ImVec2(chip_w, play_h))) L.page = PAGE_PLAYERS;
-    if (play || (play_test && ready)) {
+    if (play) bench_ask(0);
+    if (play || (play_test && ready) || L.bench) {
         play_test = false;
+        L.bench = 0;
         char state[PLAT_PATH_MAX + 32];
         snprintf(state, sizeof state, "%s/setup-state.json", cfg_game_dir());
         if (mods_code_changed() && L.tools && plat_file_exists(state)) {   // a set-up folder (not build/mkw)
@@ -2035,6 +2039,22 @@ static void page_tools(float w, float h) {
             if (ImGui::Button(menu_text(UI_TOOLS_UNDO), ImVec2(0, act_h)) || undo_test)
                 snprintf(undo_tag, sizeof undo_tag, "%s", kept);   // the dialog opens after the table (below)
             ImGui::EndDisabled();
+        }
+
+        tools_group(UI_TOOLS_BENCH);
+        tools_row(menu_text(UI_TOOLS_BENCH), menu_text(UI_TOOLS_BENCH_NOTE));
+        if (ImGui::Button(menu_text(UI_TOOLS_BENCH_RUN), ImVec2(0, act_h)) && rt_game_present() && !files_gone()) {
+            bench_ask(1);
+            L.bench = 1;   // the main page's Play, with what it checks first
+            L.page = PAGE_MAIN;
+        }
+        static char bench_text[20000], bench_line[128];
+        static int bench_read;
+        if (!bench_read++) bench_last(bench_text, sizeof bench_text, bench_line, sizeof bench_line);
+        if (bench_line[0]) {
+            snprintf(note, sizeof note, menu_text(UI_TOOLS_BENCH_LAST), bench_line);
+            tools_row(note, nullptr);
+            if (ImGui::Button(menu_text(UI_TOOLS_BENCH_COPY), ImVec2(0, act_h))) plat_clipboard_set(bench_text);
         }
 
         tools_group(UI_TOOLS_PROBLEMS);

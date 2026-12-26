@@ -6,6 +6,7 @@ Tests of [`runtime/core/diag/`](../../../../runtime/core/diag/), mirrored from t
 
 | File | What it checks |
 |---|---|
+| `test_benchmark.py` | The benchmark (runtime/core/diag/benchmark.c, bench_stats.h; MKW_BENCHMARK=1), without the game: |
 | `test_cpuctr.py` | Opening the per-thread counters of runtime/core/diag/cpuctr.c (thread_open, MKW_CPU_COUNTERS), cut from the source with perf_event_open scripted: where the kernel refuses counting its own side (kernel.perf_event_paranoid 2, most distributions' default) the whole group is opened for user mode only and the log says so; every column read 0 before. |
 | `test_cpuload.py` | The log's `cpu:` line (runtime/core/diag/cpuload.c), the whole file built against a scripted machine: two samples a minute apart, then the thread ends. |
 | `test_fncensus.py` | runtime/core/diag/fncensus.c, the census of listed functions (MKW_FN_CENSUS), cut from the source and run without the game: |

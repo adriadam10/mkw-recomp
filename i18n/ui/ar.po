@@ -4002,6 +4002,29 @@ msgctxt "UI_TOOLS_FAILED"
 msgid "Failed: %s"
 msgstr "فشل: %s"
 
+msgctxt "UI_TOOLS_BENCH"
+msgid "Benchmark"
+msgstr "اختبار الأداء"
+
+msgctxt "UI_TOOLS_BENCH_NOTE"
+msgid ""
+"A race plays itself and measures how fast this PC runs it with your settings. It takes a few "
+"minutes; your save does not change."
+msgstr ""
+"يجري سباق من تلقاء نفسه ويقيس سرعة هذا الحاسوب بإعداداتك. يستغرق بضع دقائق، ولا يتغير ملف الحفظ."
+
+msgctxt "UI_TOOLS_BENCH_LAST"
+msgid "Last result: %s"
+msgstr "آخر نتيجة: %s"
+
+msgctxt "UI_TOOLS_BENCH_RUN"
+msgid "Start"
+msgstr "ابدأ"
+
+msgctxt "UI_TOOLS_BENCH_COPY"
+msgid "Copy result"
+msgstr "انسخ النتيجة"
+
 msgctxt "UI_LAUNCH_NO_GAME_DATA"
 msgid "Your own copy of the game · No game data included"
 msgstr "نسختك الخاصة من اللعبة · بدون بيانات اللعبة"

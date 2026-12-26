@@ -12,6 +12,7 @@
 #include <string.h>
 #include <SDL3/SDL.h>
 
+#include "benchmark.h"
 #include "cfg.h"
 #include "drive_triggers.h"
 #include "dsu.h"
@@ -1171,6 +1172,7 @@ static void poll_merged(uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx
         else if (pad_moved && !kb) plat_xchg32(&last_device, INPUT_DEVICE_PAD);
     }
     shake_take(0, &b, blocked(0), pad_shake != 0, key_shake != 0, s0.generation);
+    if (bench_on()) b = 0, sl[0] = sl[1] = sr[0] = sr[1] = 0;   // the benchmark drives alone
     script_apply(&b, sl, sr, script_seat[0]);
     skip_input(&b);
     rec_apply(b, sl, sr);
@@ -1423,6 +1425,7 @@ void input_poll_player(int player, uint64_t *buttons, int32_t *lx, int32_t *ly, 
     extra_read(player, player, &in);
     uint64_t b = in.b & ~INPUT_HOST_BITS;   // the host's buttons are player 1's
     shake_take(player, &b, blocked(player), (b & INPUT_SHAKE_BIT) != 0, 0, in.generation);
+    if (bench_on()) b = 0;
     script_apply(&b, in.sl, in.sr, script_seat[player]);
     int32_t st[4] = {in.sl[0], in.sl[1], in.sr[0], in.sr[1]};
     plugins_input_filter(player, &b, st, NULL);

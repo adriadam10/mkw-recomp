@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "benchmark.h"
 #include "cfg.h"
 #include "fs.h"
 #include "hacks.h"
@@ -613,6 +614,10 @@ static void commit_main(void *arg) {
 }
 
 static uint32_t save_commit(void) {
+    if (bench_on()) {   // a benchmark leaves the player's save as it was: the working copy goes at the unmount
+        plat_xchg32(&save_dirty, 0);
+        return 0;
+    }
     save_wait_commit();   // the previous Commit
     static int quiet;
     if (!plat_cas32(&save_dirty, 0, 0)) {

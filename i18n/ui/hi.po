@@ -4044,6 +4044,30 @@ msgctxt "UI_TOOLS_FAILED"
 msgid "Failed: %s"
 msgstr "विफल: %s"
 
+msgctxt "UI_TOOLS_BENCH"
+msgid "Benchmark"
+msgstr "बेंचमार्क"
+
+msgctxt "UI_TOOLS_BENCH_NOTE"
+msgid ""
+"A race plays itself and measures how fast this PC runs it with your settings. It takes a few "
+"minutes; your save does not change."
+msgstr ""
+"एक रेस अपने आप चलती है और आपकी सेटिंग के साथ इस पीसी की गति मापती है। कुछ मिनट लगते हैं; आपका सेव "
+"नहीं बदलता।"
+
+msgctxt "UI_TOOLS_BENCH_LAST"
+msgid "Last result: %s"
+msgstr "पिछला नतीजा: %s"
+
+msgctxt "UI_TOOLS_BENCH_RUN"
+msgid "Start"
+msgstr "शुरू करें"
+
+msgctxt "UI_TOOLS_BENCH_COPY"
+msgid "Copy result"
+msgstr "नतीजा कॉपी करें"
+
 msgctxt "UI_LAUNCH_NO_GAME_DATA"
 msgid "Your own copy of the game · No game data included"
 msgstr "आपकी अपनी गेम कॉपी · कोई गेम डेटा शामिल नहीं"

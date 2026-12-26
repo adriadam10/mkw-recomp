@@ -61,6 +61,7 @@ static struct World {
     LastRun last = {};
     shell::Play play_answer = shell::Play::Start;
     int plays = 0, syncs = 0;
+    int bench = 1;   // the Tools page asked for a benchmark before: Home's Play is a normal game again
     // what the stub pages saw
     std::string page, arg;
     int entered = 0, frames = 0;
@@ -101,6 +102,7 @@ uint8_t *plat_file_read(const char *path, uint64_t *size) {
     return b;
 }
 void rt_log(const char *fmt, ...) { (void)fmt; }
+void bench_ask(int yes) { W.bench = yes; }
 extern const char rt_port_version[];
 const char rt_port_version[] = "0.0.0-test";
 const char *menu_lang(void) { return W.lang; }
@@ -458,6 +460,7 @@ static void test_view() {
     W.play_answer = shell::Play::Setup;
     b.Press(Pad::Accept);
     CHECK(W.plays == 1 && b.Top().kind == Route::Setup && b.view->Ended() == End::None);
+    CHECK(W.bench == 0);
     b.Press(Pad::Back);
     W.play_answer = shell::Play::NotReady;
     b.view->Play();

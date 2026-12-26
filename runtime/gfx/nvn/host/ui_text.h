@@ -351,6 +351,7 @@ typedef enum {
     UI_TOOLS_UNDO,
     UI_TOOLS_UNDO_ASK, UI_TOOLS_PROBLEMS, UI_TOOLS_REPORT, UI_TOOLS_REPORT_NOTE, UI_TOOLS_REPORT_BUTTON,
     UI_TOOLS_REPORT_COPIED, UI_TOOLS_LOGS, UI_TOOLS_FAILED,
+    UI_TOOLS_BENCH, UI_TOOLS_BENCH_NOTE, UI_TOOLS_BENCH_LAST, UI_TOOLS_BENCH_RUN, UI_TOOLS_BENCH_COPY,   // core/diag/benchmark.c; LAST "...: %s", its first line
     UI_LAUNCH_NO_GAME_DATA,   // the start screen's lower right: the player brings the game, the port ships none
     // the last run's end (ui/launcher/launcher_lastrun.cpp): KNOWN "... #%d ..." (issue), FIXED "... %s ..." (tag),
     // OPEN "... #%d" (issue): the buttons open the issue or the bug form

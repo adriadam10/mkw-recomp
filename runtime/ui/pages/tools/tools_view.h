@@ -24,6 +24,8 @@ struct ToolsView {
     bool setup_tools = true;       // the package's Python is there (the backup needs it)
     std::string import_note;       // Import a save: what it does or its last result (save_import_note)
     bool import_bad = false;       // that result is a failure
+    std::string bench_last;        // the newest benchmark's figures; empty: none yet
+    bool bench_copied = false;     // its text went to the clipboard
 };
 
 struct ToolsOut {
@@ -31,6 +33,7 @@ struct ToolsOut {
     bool shortcut = false;
     bool updates = false;      // the update page
     bool report = false, open_log = false;
+    bool bench = false, bench_copy = false;   // start the benchmark; its last result to the clipboard
     bool lastrun_open = false, lastrun_dismiss = false;
 };
 

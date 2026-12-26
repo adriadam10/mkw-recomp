@@ -4051,6 +4051,30 @@ msgctxt "UI_TOOLS_FAILED"
 msgid "Failed: %s"
 msgstr "Thất bại: %s"
 
+msgctxt "UI_TOOLS_BENCH"
+msgid "Benchmark"
+msgstr "Đo hiệu năng"
+
+msgctxt "UI_TOOLS_BENCH_NOTE"
+msgid ""
+"A race plays itself and measures how fast this PC runs it with your settings. It takes a few "
+"minutes; your save does not change."
+msgstr ""
+"Một cuộc đua tự chạy và đo tốc độ của máy này với cài đặt của bạn. Mất vài phút; dữ liệu lưu "
+"không đổi."
+
+msgctxt "UI_TOOLS_BENCH_LAST"
+msgid "Last result: %s"
+msgstr "Kết quả gần nhất: %s"
+
+msgctxt "UI_TOOLS_BENCH_RUN"
+msgid "Start"
+msgstr "Bắt đầu"
+
+msgctxt "UI_TOOLS_BENCH_COPY"
+msgid "Copy result"
+msgstr "Sao chép kết quả"
+
 msgctxt "UI_LAUNCH_NO_GAME_DATA"
 msgid "Your own copy of the game · No game data included"
 msgstr "Bản sao game của chính bạn · Không kèm dữ liệu game"

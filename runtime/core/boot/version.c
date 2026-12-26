@@ -85,6 +85,13 @@ static const RtVersion versions[] = {
         .fpcam_shake_fn = 0x497414,     // called by the blender main+0x495f00 at 496c20
         .fpcam_shake_clear = 0x7b2ff4,
         .ui_focus_fn = 0xce8564,
+        .players = 0x33d2548,          // 1.8.0's functions, found by their caller (main+0x79ec7c) and by the pages' slots
+        .players_at = 0xb84,
+        .players_set = {0x79f058, 0x79f76c, 0x79f980},
+        .setting_view_slot = 0x3170e00,
+        .setting_view_fn = 0xd4e00c,
+        .parts_select_slot = 0x316cfa8,
+        .parts_select_fn = 0x8560d0,
         .race_events = RACE_EVENTS(0x316e2a0, 0x3172538, 0x3177780, 0x316ac10, 0x316dfb0, 0x31697c0, 0x3169910,
                                    0x3174f08, 0x3176490, 0x316c268, 0x316f400, 0x316cf10, 0x3165fe0, 0x316e100),
         .sdk_name_pool = 0xb74c26,

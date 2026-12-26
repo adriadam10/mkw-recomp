@@ -114,6 +114,13 @@ ToolsOut tools_view(Ui &ui, ToolsView &v, const PageRect &r) {
                RowKind::Chevron))
         out.updates = true;
 
+    y += ui.Section(T(UI_TOOLS_BENCH), c.x0, y, c.x1);
+    if (action(ui, "tools.bench", "play", T(UI_TOOLS_BENCH_RUN), T(UI_TOOLS_BENCH_NOTE), 0, true, c.x0, &y, c.x1)) out.bench = true;
+    if (!v.bench_last.empty() &&
+        action(ui, "tools.bench_copy", "copy", T(UI_TOOLS_BENCH_COPY), lay::fmt(menu_text(UI_TOOLS_BENCH_LAST), v.bench_last.c_str()),
+               v.bench_copied ? p.good : 0, true, c.x0, &y, c.x1))
+        out.bench_copy = true;
+
     y += ui.Section(T(UI_TOOLS_PROBLEMS), c.x0, y, c.x1);
     if (action(ui, "tools.report", "flag", T(UI_TOOLS_REPORT), v.report_note.empty() ? T(UI_TOOLS_REPORT_NOTE) : v.report_note, 0, true,
                c.x0, &y, c.x1))

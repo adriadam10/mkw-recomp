@@ -3874,6 +3874,28 @@ msgctxt "UI_TOOLS_FAILED"
 msgid "Failed: %s"
 msgstr "실패: %s"
 
+msgctxt "UI_TOOLS_BENCH"
+msgid "Benchmark"
+msgstr "벤치마크"
+
+msgctxt "UI_TOOLS_BENCH_NOTE"
+msgid ""
+"A race plays itself and measures how fast this PC runs it with your settings. It takes a few "
+"minutes; your save does not change."
+msgstr "레이스가 자동으로 진행되며 현재 설정에서 이 PC의 속도를 측정합니다. 몇 분 걸리며 저장 데이터는 바뀌지 않습니다."
+
+msgctxt "UI_TOOLS_BENCH_LAST"
+msgid "Last result: %s"
+msgstr "최근 결과: %s"
+
+msgctxt "UI_TOOLS_BENCH_RUN"
+msgid "Start"
+msgstr "시작"
+
+msgctxt "UI_TOOLS_BENCH_COPY"
+msgid "Copy result"
+msgstr "결과 복사"
+
 msgctxt "UI_LAUNCH_NO_GAME_DATA"
 msgid "Your own copy of the game · No game data included"
 msgstr "직접 소유한 게임 사본 · 게임 데이터는 포함되어 있지 않습니다"

@@ -15,6 +15,7 @@
 #include "ui/launcher/launcher_setup.h"
 
 extern "C" {
+#include "benchmark.h"
 #include "cfg.h"
 #include "platform/platform.h"
 #include "sysinfo.h"
@@ -55,7 +56,14 @@ void tools(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     (void)ui;
     ToolsView &v = g_view;
     const std::string &exe = env::exe_dir();
-    if (ctx.entered) g_tools = setup_available(exe.c_str()) != 0;
+    static char bench_text[20000];   // the newest result, read as the page opens
+    if (ctx.entered) {
+        g_tools = setup_available(exe.c_str()) != 0;
+        char line[128] = "";
+        bench_last(bench_text, sizeof bench_text, line, sizeof line);
+        v.bench_last = line;
+        v.bench_copied = false;
+    }
     char player[PLAT_PATH_MAX * 2];
     launcher_player_dir(player, sizeof player);
     v.job = tool_state();
@@ -86,6 +94,8 @@ void tools(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         plat_open_folder(backups);
     }
     if (out.shortcut) make_shortcut();
+    if (out.bench) bench_ask(1), ctx.play(ctx.self);
+    if (out.bench_copy) v.bench_copied = plat_clipboard_set(bench_text);
     if (out.updates) ctx.open(ctx.self, "update");
     if (out.report) {
         // what a bug report needs, on the clipboard to paste into the form the button opens

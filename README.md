@@ -161,6 +161,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
   Roam without its minimap (a second view of the world, for a slow graphics card).
 - **Languages**: menus in 25 languages; the game also in Catalan, Galician, Basque, Turkish, Vietnamese, Ukrainian,
   Indonesian, Arabic and Hindi.
+- **Benchmark**: a race that plays itself, the same on every PC, and measures how fast yours runs it with your settings;
+  on the start screen's Tools page, with the result to copy (`mkw --benchmark` without the start screen).
 - **Tools**: performance overlay and a one-click system info for bug reports. The start screen's Tools page backs up
   your saves and imports one from an emulator or a console backup tool (the folder with `Play` inside).
 

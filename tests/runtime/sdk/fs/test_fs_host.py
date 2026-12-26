@@ -251,6 +251,8 @@ static int plat_fs_link(const char *existing, const char *p) {
     return 0;
 }
 static void plat_fs_sync_dir(const char *p) { (void)p; }
+static int bench;
+static int bench_on(void) { return bench; }   // benchmark.c
 static void plat_fs_busy_reason(const char *dir, char *out, size_t cap) { (void)dir; snprintf(out, cap, "held"); }
 
 #include "fs_host.inc"
@@ -301,6 +303,7 @@ static void roots(void) {
 }
 
 int main(int argc, char **argv) {
+    bench = argc > 2 && !strcmp(argv[2], "benchmark");
     (void)argc;
     const char *s = argv[1];
     plat_fs_mkdir("/p");
@@ -358,7 +361,7 @@ int main(int argc, char **argv) {
         work_create();
         dump("/p/save-tx");
     }
-    if (!strcmp(s, "commit")) {   // a commit of the working copy; argv[2]: changed, unchanged, held
+    if (!strcmp(s, "commit")) {   // a commit of the working copy; argv[2]: changed, unchanged, held, benchmark
         roots();
         const char *w = argv[2];
         mkfile("/p/save/u/a", "1"), mkfile("/p/save/u/b", "2");
@@ -366,7 +369,7 @@ int main(int argc, char **argv) {
         plat_fs_mkdir("/p/save-backup");
         save_dirty = 1;
         if (!strcmp(w, "held")) nodes[find("/p/save/u/b")].busy = -1;
-        uint32_t r = save_commit_locked();   // before the printf: MSVC's ABI evaluates its arguments right to left
+        uint32_t r = bench ? save_commit() : save_commit_locked();   // before the printf: MSVC's ABI evaluates its arguments right to left
         printf("result %u newest %s\n", r, newest_save());
         if (!strcmp(w, "held")) {   // the next start, nothing held any more
             nodes[find("/p/save/u/b")].busy = 0;
@@ -388,7 +391,7 @@ int main(int argc, char **argv) {
         make_dirs(tx_root);   // then storage_init's staging names, from the tx_root it chose
         snprintf(new_root, sizeof new_root, "%s/new", tx_root), snprintf(old_root, sizeof old_root, "%s/old", tx_root);
         save_dirty = 1;
-        uint32_t r = save_commit_locked();
+        uint32_t r = bench ? save_commit() : save_commit_locked();
         printf("result %u newest %s\n", r, newest_save());
         dump("/p");
         dump("/sync");
@@ -579,6 +582,13 @@ def test_commit_copies_changed_files_links_the_rest_and_backs_up_the_old_save(ex
         "/p/save-tx/work/a 1",
         "/p/save-tx/work/b 3",
     ]
+
+
+def test_a_benchmark_leaves_the_save_as_it_was(exe: Path) -> None:
+    lines = out(exe, "commit", "benchmark")
+    assert lines[0].startswith("result 0")
+    assert "/p/save/u/b 2" in lines  # the working copy has b 3
+    assert not [ln for ln in lines if ln.startswith("/p/save-backup/2")]
 
 
 def test_a_commit_that_changes_nothing_makes_no_backup(exe: Path) -> None:

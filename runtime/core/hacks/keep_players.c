@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "benchmark.h"
 #include "cfg.h"
 #include "hacks.h"
 #include "host.h"
@@ -122,6 +123,13 @@ static void host_title_start(Cpu *c) {
     uint64_t arg[8];
     memcpy(arg, c->x, sizeof arg);
     uint8_t *all = game_bytes();
+    if (all && bench_on()) {   // the benchmark's kart drives itself; nothing of its run is saved (fs_host.c)
+        int32_t player = 0;
+        rt_call(c, rt_main_addr(v->players_set[0]), 2, (uint64_t)1, (uint64_t)(uintptr_t)&player);
+        rt_call(c, rt_main_addr(v->players_set[1]), 2, (uint64_t)1, (uint64_t)(uintptr_t)&player);
+        Choices now = read_choices(all, 0);
+        rt_log("benchmark: smart steering %s, auto-accelerate %s", now.v[0] ? "on" : "off", now.v[1] ? "on" : "off");
+    }
     for (int p = 1; all && p < PLAYERS; p++) {
         Choices now = read_choices(all, p);
         if (!stored[p] || !memcmp(&now, &store[p], sizeof now)) continue;
@@ -151,7 +159,8 @@ static int slot_holds(uint64_t slot_off, uint64_t fn_off) {
 
 // After race_scene_init (both take the title menu's start: this one calls that one) and before hostfn_seal
 void keep_players_init(void) {
-    if (!cfg_bool("MKW_KEEP_PLAYERS")) return;
+    const int keep = cfg_bool("MKW_KEEP_PLAYERS");
+    if (!keep && !bench_on()) return;
     const RtVersion *v = rt_version();
     uint64_t title = 0;
     for (int k = 0; k < RT_RACE_EVENTS && v->race_events[k].name_slot; k++)
@@ -162,13 +171,15 @@ void keep_players_init(void) {
     }
     // Both page slots before any is taken: with one of them the feature would run in part after saying it does not. The
     // title's holds race_scene.c's host function by now, so there is no method to compare it with.
-    if (!slot_holds(v->setting_view_slot, v->setting_view_fn) || !slot_holds(v->parts_select_slot, v->parts_select_fn)) {
+    if (keep && (!slot_holds(v->setting_view_slot, v->setting_view_fn) || !slot_holds(v->parts_select_slot, v->parts_select_fn))) {
         rt_log("keep players: the settings page is not where version %s has it: MKW_KEEP_PLAYERS has no effect",
                v->display);
         return;
     }
-    load();
-    take_slot(v->setting_view_slot, "<keep players: settings page>", host_view_message, &orig_view);
-    take_slot(v->parts_select_slot, "<keep players: character select>", host_parts_message, &orig_parts);
+    if (keep) {
+        load();
+        take_slot(v->setting_view_slot, "<keep players: settings page>", host_view_message, &orig_view);
+        take_slot(v->parts_select_slot, "<keep players: character select>", host_parts_message, &orig_parts);
+    }
     take_slot(title, "<keep players: title menu>", host_title_start, &orig_title);
 }

@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "benchmark.h"
 #include "cfg.h"
 #include "flight.h"
 #include "gfx.h"
@@ -295,6 +296,7 @@ void perf_present(uint64_t frame) {
     prof_sampler_frame(frame, now, last ? d : 0);
     uint64_t rep = ft_frame(frame, now, d);   // d is 0 on the first present: it only starts the period
     frames_row(frame, d, frame_ns, rep);
+    bench_frame(d);
     simtrace("pr", frame, 0, 0);
     ab_b += rt_ab();
     cpu_placement();

@@ -25,6 +25,7 @@
 #include "ui/launcher/launcher_update.h"
 
 extern "C" {
+#include "benchmark.h"
 #include "cfg.h"
 #include "gamelib.h"
 #include "platform/platform.h"
@@ -271,7 +272,7 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
             ui.TextFit(Weight::Regular, 36, tx, ty, p.accent, t.spec.title, ui.W() - tx - m.margin);
         }
         if (!ui.Tile(t.spec, x, tiles_y).activated) continue;
-        if (t.play) ctx.play(ctx.self);
+        if (t.play) bench_ask(0), ctx.play(ctx.self);
         else if (t.page) ctx.open(ctx.self, t.page);
     }
     ui.EndGroup();
@@ -360,7 +361,7 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     const int pressed = ui.Dock("home.dock", dock, ui.W() / 2, dock_y);
     if (pressed >= 0) {
         const size_t at = static_cast<size_t>(pressed);
-        if (at == 0) ctx.play(ctx.self);
+        if (at == 0) bench_ask(0), ctx.play(ctx.self);
         else if (at >= first_icon && at < after_icons) Activate(icons[at - first_icon], ctx);
         else if (at == fullscreen_at) shell_fullscreen(full ? 0 : 1);
         else if (at == quit_at) ctx.quit(ctx.self);

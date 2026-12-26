@@ -668,6 +668,7 @@ static void test_others() {
             got.lastrun_open |= o.lastrun_open, got.lastrun_dismiss |= o.lastrun_dismiss, got.backup |= o.backup;
             got.import_save |= o.import_save;
             got.updates |= o.updates, got.report |= o.report;
+            got.bench |= o.bench, got.bench_copy |= o.bench_copy;
         };
         r.Settle(body, "tools");
         CHECK(r.ui.Focus() == "tools.lastrun");
@@ -682,6 +683,14 @@ static void test_others() {
         r.ui.SetFocus("tools.import");   // Import a save (#984): asks for the folder
         r.Press(Pad::Accept, body, "tools");
         CHECK(got.import_save);
+        r.ui.SetFocus("tools.bench");
+        r.Press(Pad::Accept, body, "tools");
+        CHECK(got.bench && !got.bench_copy);
+        v.bench_last = "52.3 fps, 1 % low 41.0, 0.1 % low 30.2";   // a result: its row comes
+        r.Settle(body, "tools");
+        r.ui.SetFocus("tools.bench_copy");
+        r.Press(Pad::Accept, body, "tools");
+        CHECK(got.bench_copy);
         v.job.phase = TOOL_RUNNING;   // one job at a time
         got.backup = got.import_save = false;
         r.Settle(body, "tools");
@@ -774,6 +783,7 @@ static void test_pictures() {
     ToolsView tools = tools_of();
     tools.last.kind = LASTRUN_CRASH;
     tools.shortcut_note = "Shortcut made: C:\\Users\\Player\\Desktop\\Mario Kart World.lnk";
+    tools.bench_last = "52.3 fps, 1 % low 41.0, 0.1 % low 30.2";
     shoot("about", "about", light, [&](Ui &ui, const PageRect &r) { about_view(ui, about, r); });
     shoot("about_dark", "about", dark, [&](Ui &ui, const PageRect &r) { about_view(ui, about, r); });
     shoot("tools", "tools", light, [&](Ui &ui, const PageRect &r) { tools_view(ui, tools, r); });

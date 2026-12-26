@@ -20,6 +20,7 @@
 //     --seconds S       run the game (implies --boot's start-up) until the world clock (game time since the loaded
 //                       save's first frame) passed S seconds, then exit 0 at that present
 //     --shot PNG        with --seconds: save that frame; env MKW_GPU=null|vulkan selects the back end
+//     --benchmark       run the game's benchmark (core/diag/benchmark.c), print its result and exit
 //     (no mode)         run the game
 //
 // Also here: the runtime services the generated code calls besides rt_dispatch and rt_svc (rt_brk, rt_udf,
@@ -38,6 +39,7 @@
 #ifdef __linux__
 #include <sys/prctl.h>
 #endif
+#include "benchmark.h"
 #include "cap.h"
 #include "pack.h"
 #include "cfg.h"
@@ -709,7 +711,7 @@ static int selftest(void) {
 }
 
 static int usage(const char *argv0) {
-    fprintf(stderr, "usage: %s [--exefs DIR] [--romfs DIR|FILE.nup|FILE.nx] [--nup FILE] [--profile DIR] [--mod NAME]... [--launcher | --play | --selftest | --probe-loader | --probe-plugin | "
+    fprintf(stderr, "usage: %s [--exefs DIR] [--romfs DIR|FILE.nup|FILE.nx] [--nup FILE] [--profile DIR] [--mod NAME]... [--launcher | --play | --benchmark | --selftest | --probe-loader | --probe-plugin | "
                     "--probe-cfg | --probe-kernel | --probe-audio | --probe-services | --probe-fs | --probe-gfx-abi | "
                     "--probe-nvn | --probe-nvn-tex | --probe-window | --probe-vkmem | "
                     "--probe-vkexec | --probe-astc | --probe-framegen | --probe-gpu-clocks | --probe-fps | --probe-wheel | --probe-oflow | --probe-fsr-fg | --probe-fsr4 | --probe-merge | --probe-spill | --probe-share | --probe-discord | --probe-dsu | --probe-texpre | --texpre | --prewarm | --gpu-key | --boot |--seconds S [--shot PNG]]\n", argv0);
@@ -860,8 +862,10 @@ static int mods_list_has(const char *list, const char *name) {
 // Windows a game a start screen started ends with EXIT_RESTART and the waiting process runs the game again; any other
 // game starts a new process with its own arguments, which waits for this one to end, and ends. On Linux the game
 // replaces itself with the game.
-enum { EXIT_TO_START = 0x6D6B7701, EXIT_PLAY = 0x6D6B7702, EXIT_RESTART = 0x6D6B7703 };   // "mkw", 1, 2 and 3: no exit
-                                                                                          // code of a crash or rt_fatal
+// Tools > Benchmark is Play with MKW_BENCHMARK=1: EXIT_BENCH says so to the waiting process, whose environment the start
+// screen cannot change.
+enum { EXIT_TO_START = 0x6D6B7701, EXIT_PLAY = 0x6D6B7702, EXIT_RESTART = 0x6D6B7703, EXIT_BENCH = 0x6D6B7704 };   // "mkw",
+                                                                    // 1 to 4: no exit code of a crash or rt_fatal
 
 int rt_from_start_screen(void) {
     const char *e = getenv(ENV_FROM_START);
@@ -880,6 +884,7 @@ void rt_back_to_start(void) {
     plat_setenv("MKW_LAUNCHED", "");
     plat_setenv(ENV_FROM_START, "");
     plat_setenv("MKW_REEXEC", "");   // memory.c's count of this game's own restarts: the next game starts at none
+    bench_env_clear();
     plat_setenv(ENV_BACK_TO_START, "1");
     plat_exec_fresh();
     plat_reexec();
@@ -934,10 +939,12 @@ static _Noreturn void play(void) {
         log_close();   // the new start screen writes logs/launcher.log
         plat_setenv("MKW_LAUNCHED", "");
         plat_setenv(ENV_FROM_START, "");
+        plat_setenv("MKW_BENCHMARK", "");
         plat_setenv(ENV_BACK_TO_START, "wait");
         code = plat_run_again();
         plat_setenv(ENV_BACK_TO_START, "");
-        if (code != EXIT_PLAY) plat_exit(code);
+        if (code != EXIT_PLAY && code != EXIT_BENCH) plat_exit(code);
+        if (code == EXIT_BENCH) plat_setenv("MKW_BENCHMARK", "1");
     }
 }
 
@@ -1036,7 +1043,8 @@ static int run_launcher(int argc, char **argv) {
     int r = native ? shell_run() : launcher_run();
     ui_ext_host_end();   // on Windows this process waits for the game's: the mods' threads stop here
     if (r != LAUNCHER_PLAY) return r == LAUNCHER_FAILED ? 70 : 0;   // 70 as rt_fatal's
-    if (back == 2) return EXIT_PLAY;   // Windows: the process waiting for this one starts the game (play)
+    const char *bench = getenv("MKW_BENCHMARK");
+    if (back == 2) return bench && *bench ? EXIT_BENCH : EXIT_PLAY;   // Windows: the process waiting for this one starts the game (play)
     play();
 }
 
@@ -1055,6 +1063,9 @@ int main(int argc, char **argv) {
     // copy's game reads first (sdk/fs/pack_verify.c)
     if (argc >= 2 && !strcmp(argv[1], "--verify")) return pack_verify_main(argc - 2, argv + 2);
     if (want_launcher(argc, argv)) return run_launcher(argc, argv);
+    for (int i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "--benchmark")) plat_setenv("MKW_BENCHMARK", "1");
+    bench_env();             // before mem_init reads mkw.ini
     wait_restarted_from();   // before the address space, the profile's lock and the GPU are claimed
 #ifdef __linux__
     // MKW_ALLOW_PTRACE=1: let a debugger attach (tools/run/stacks.py) under yama ptrace_scope 1, without root.
@@ -1099,7 +1110,7 @@ int main(int argc, char **argv) {
         if (path) {
             if (++i == argc) return usage(argv[0]);
             *path = argv[i];
-        } else if (!strcmp(argv[i], "--play") || !strcmp(argv[i], "--launcher")) {   // want_launcher's
+        } else if (!strcmp(argv[i], "--play") || !strcmp(argv[i], "--launcher") || !strcmp(argv[i], "--benchmark")) {   // want_launcher's, and above
         } else if (!strcmp(argv[i], "--gb-install")) {   // the start screen's (1-Click); Play re-runs this command line
             if (++i == argc) return usage(argv[0]);
         } else if (!strcmp(argv[i], "--seconds")) {

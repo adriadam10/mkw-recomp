@@ -34,7 +34,7 @@ PAGES = RT / "ui/pages"
 SOURCES = [src(SHELL, "shell_stack.cpp"), src(SHELL, "shell_view.cpp"), src(SHELL, "shell_modpage.cpp"), src(SHELL, "shell_feed.cpp"),
            src(PAGES, "home.cpp"), src(PAGES, "pages_titles.cpp")]  # fmt: skip
 INCLUDES = [*uibuild.kit_includes(), *tree(SHELL), *tree(PAGES), RT, RT / "plugin", RT / "gfx/nvn/host", RT / "core/base",
-            RT / "core/boot", RT / "cpu"]  # fmt: skip
+            RT / "core/boot", RT / "core/diag", RT / "cpu"]  # fmt: skip
 
 
 @pytest.fixture(scope="module")
