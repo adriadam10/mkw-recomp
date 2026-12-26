@@ -613,6 +613,7 @@ static const CfgRow rows[] = {
     K("REEXEC"),
     K("REG_LATE"),
     K("REG_QUEUED"),
+    K("RENDER_SIZE_PATCH"),
     K("REPLAY_CHECK"),
     K("REPLAY_CORE"),
     K("REPLAY_DELAY_US"),
