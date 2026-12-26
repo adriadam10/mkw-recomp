@@ -618,6 +618,7 @@ void vk_mem_defer_idle(int on);                    // around destroying what the
 void vk_mem_defer_use(uint64_t use);               // around a deferred destruction: MKW_GPU_GUARD's last part using it
 uint64_t vk_mem_defer_fence(uint64_t fence);       // returns the previous value; around a deferred destruction: wait for that submission (0: off)
 void vk_mem_collect(void);                         // frees what has completed
+void vk_mem_collect_try(void);                     // the same, or nothing while another thread is inside an upload
 // phys_host_chunks: physical pool chunks backed outside device-local memory (it was full); phys_failed_chunks: left empty.
 typedef struct {
     uint64_t imported_pools, physical_pools, virtual_pools, import_failures, upload_batches, phys_host_chunks,
@@ -817,7 +818,7 @@ typedef struct {
     uint64_t gpu_target_bytes, gpu_target_n;
     uint32_t epoch;
 } VkTexCensus;
-void vk_texture_census(VkTexCensus *s);
+int vk_texture_census(VkTexCensus *s, int wait);    // 0 (s zero): wait is 0 and another thread holds the textures
 void vk_texture_shutdown(void);                     // vk_mem_shutdown calls it
 void vk_texture_new_submit(void);                   // a queue submit starts: draw bindings check storage again
 uint32_t vk_texture_epoch(void);                    // the write-watch snapshot epoch vk_texture_new_submit started
