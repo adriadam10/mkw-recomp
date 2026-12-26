@@ -13,7 +13,9 @@
 // The write watch (plat_mem_written) must not see a spill or a fill: dropping a written page loses its written mark,
 // so a run with a write not yet collected (mem_marks_pending) is not spilled (vk_mem_spill.c collects them just before);
 // the fill's own write through the protection marks the pages, so it clears those marks (nothing else could write them
-// meanwhile).
+// meanwhile). A dropped page has lost its write protection too, which a resetting scan reports as a write
+// (linux_mem.c MKW_WW_FAST): the texture checks then read every spilled page of a texture in use, which filled it
+// back, and the next sweep spilled it again (~50 MiB every 5 s in 0.1.26 and 0.1.27), so the spill takes that mark too.
 // Without a write watch the texture checks hash the storage at every submission, which would fill it back each time:
 // off there.
 #include <string.h>
@@ -121,6 +123,13 @@ static int zero_page(const uint8_t *q) {
     return 1;
 }
 
+// frz_lock held: the write watch's marks of [a, b) taken, its pages protected again. Nobody can have written them.
+static void unmark_locked(uint64_t a, uint64_t b) {
+    uint64_t marks[FILL_PAGES];
+    for (; a < b; a += FILL_PAGES * PAGE)
+        plat_mem_written(a, b - a < FILL_PAGES * PAGE ? b - a : FILL_PAGES * PAGE, marks, FILL_PAGES, 1);
+}
+
 // frz_lock held: the read-write run [a, b) with no trap spilled; 0 when the file refused it (nothing changed).
 static int spill_run_locked(uint64_t a, uint64_t b) {
     memset(trapped + a / PAGE, 4, (b - a) / PAGE);   // before the protection: a write fault in between finds it
@@ -158,6 +167,7 @@ static int spill_run_locked(uint64_t a, uint64_t b) {
     }
     if (!plat_mem_protect(a, b - a, PLAT_PROT_NONE) || !plat_mem_drop(a, b - a))
         rt_fatal("memory: spilling %#llx+%#llx failed", (unsigned long long)a, (unsigned long long)(b - a));
+    unmark_locked(a, b);
     nspilled += (int64_t)((b - a) / PAGE);
     plat_add64(&counts[0], (int64_t)((b - a) / PAGE));
     plat_add64(&counts[1], zeros);

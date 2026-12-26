@@ -61,9 +61,12 @@ int probe_spill(void) {
     int64_t in = plat_mem_resident((const void *)(uintptr_t)a, SIZE);
     expect(in == 0, "none of it in RAM after the spill");
     if (in) printf("     %lld bytes in RAM\n", (long long)in);
-    expect(check(a, 0, SIZE) == 0 && spilled_now() == 0, "read back on this thread, every byte");
     static uint64_t marks[SIZE / PAGE];
     uint64_t nm = mem_written_pages(a, SIZE, marks, SIZE / PAGE);
+    expect(nm == 0, "the spill left no write mark (no texture check reads it all back)");
+    if (nm) printf("     %llu pages marked\n", (unsigned long long)nm);
+    expect(check(a, 0, SIZE) == 0 && spilled_now() == 0, "read back on this thread, every byte");
+    nm = mem_written_pages(a, SIZE, marks, SIZE / PAGE);
     expect(nm == 0, "the fills left no write mark (no texture uploaded again for them)");
     if (nm) printf("     %llu pages marked\n", (unsigned long long)nm);
 
