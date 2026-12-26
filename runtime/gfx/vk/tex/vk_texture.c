@@ -255,10 +255,11 @@ void vk_texture_mem_blocks(VkMemBlockFn fn, void *arg, uint32_t cold_submits) {
     unlock();
 }
 
-void vk_texture_census(VkTexCensus *s) {
+int vk_texture_census(VkTexCensus *s, int wait) {
     VkCtx *c = vk_ctx();
     memset(s, 0, sizeof *s);
-    lock();
+    if (wait) lock();
+    else if (!trylock_excl()) return 0;
     s->epoch = submit_epoch;
     for (uint32_t i = 0; i < by_key.cap; i++) {
         const Tex *e = by_key.vals[i];
@@ -301,6 +302,7 @@ void vk_texture_census(VkTexCensus *s) {
         }
     }
     unlock();
+    return 1;
 }
 
 void vk_texture_shutdown(void) {
