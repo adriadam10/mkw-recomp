@@ -59,8 +59,8 @@ does on Windows.
 
 `temporal_quality = native` (the menu's "Native AA" with FSR picked, AMD's name for it; "Native (DLAA)" with DLSS) runs FSR 4 as anti-aliasing at the full resolution, as it does
 DLSS: in a time trial at 1440p the context was `2560x1440 -> 2560x1440` and every frame went through it (RX 7900 XTX,
-RADV, fsr4-vk 4.1.2, 08/12/2026). On Linux FSR 4 also ran with the game drawing HDR, which the built-in FSR 3.1 does not
-(its shaders are SDR only, `MKW_HDR=off`): there, where FSR 4 cannot run, the game's own upscale takes its place.
+RADV, fsr4-vk 4.1.2, 08/12/2026). On Linux FSR 4 also ran with the game drawing HDR, as the built-in FSR 3.1 does since
+26/12/2026 (up to 0.1.27 it refused HDR, and the race was black under the HUD on a display in HDR).
 
 Seen in races on that machine (08/12/2026, HDR off): with `MKW_FFX_COMPUTE_DERIV=0` the entry was refused and the
 built-in FSR 3.1 upscaled in its place; `fsr4` picked during a race that started with `fsr3` logged "FSR 4 from the

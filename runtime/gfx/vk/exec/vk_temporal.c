@@ -912,7 +912,11 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     if (T.up_w && split_target(&pre, &whole)) return 1;
     Img out = {ex->color[0].image, ex->color[0].format, VK_IMAGE_ASPECT_COLOR_BIT,
                ex->color[0].img ? ex->color[0].img->usage : 0, ex->color[0].width, ex->color[0].height, NULL};
-    return run_upscaler(ex, &pre, &out, 0, 1) ? 0 : 1;
+    if (run_upscaler(ex, &pre, &out, 0, 1)) return 0;
+    // The blend is still to be recorded, and a refused upscale had closed its pass: outside of any it draws nothing and the
+    // race was black under the HUD (Linux, HDR display, FSR 3.1: 26/12/2026)
+    vk_exec_pass_begin(ex);
+    return 1;
 }
 
 static void trace_hash(const char *what, uint64_t h, const VkExec *ex) {

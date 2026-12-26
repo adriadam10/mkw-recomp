@@ -4,7 +4,8 @@ From <https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/v1.1.4>, M
 patched for clang and Linux by Savage Wind Recomp (<https://github.com/Revivedx/SavageWindRecomp>, MIT,
 `third_party/FidelityFX`): `ffx_compat.h`, the 64-byte alignment and descriptor pool fixes in `sdk/src/backends/vk/ffx_vk.cpp`,
 the doubled context size outside Windows in `ffx_types.h`, and `spirv/ffx_fsr3upscaler_vk.h` (the upscaler's passes
-compiled to SPIR-V: SDR input, low-resolution motion vectors without jitter, depth not inverted).
+compiled to SPIR-V: low-resolution motion vectors without jitter, depth not inverted; the accumulate passes also for HDR
+input, added here).
 
 Only what the upscaler needs is here: the public headers, `sdk/src/components/fsr3upscaler`, the Vulkan backend and
 `sdk/src/shared`. `runtime/gfx/vk/exec/vk_ffxsdk_*.cpp` compile the sources as they are; `vk_tmp_fsr3_sdk.cpp` drives

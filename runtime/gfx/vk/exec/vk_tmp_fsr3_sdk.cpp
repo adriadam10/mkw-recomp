@@ -7,9 +7,8 @@
 // motion vectors in render pixels from this frame to the last, every image in VK_IMAGE_LAYOUT_GENERAL (the SDK's
 // common state). No reactive mask: the SDK then uses its own empty one.
 //
-// The shaders are third_party/FidelityFX/spirv's: one permutation per pass, for SDR input, low-resolution motion
-// vectors without jitter and depth not inverted, in 32-bit floats. A game that draws HDR has no permutation here, so
-// the upscale is refused (vk_temporal.c then says so) rather than fed a picture of another range.
+// The shaders are third_party/FidelityFX/spirv's: one permutation per pass, for low-resolution motion vectors without
+// jitter and depth not inverted, in 32-bit floats; the accumulate passes, the only ones that differ, also for HDR input.
 //
 // A few contexts at once, as vk_tmp_ffx.cpp keeps on Windows: the game's upscale writes its output at another size
 // in some frames. One leaves once the GPU is done with the submission being recorded (vk_tmp_defer).
@@ -39,8 +38,14 @@ extern "C" {
 }
 
 // ---- the shaders: the blobs of spirv/ffx_fsr3upscaler_vk.h in place of the SDK's FidelityFX_SC permutation tables
-extern "C" FfxErrorCode ffxGetPermutationBlobByIndex(FfxEffect effect, FfxPass pass, FfxBindStage, uint32_t,
+extern "C" FfxErrorCode ffxGetPermutationBlobByIndex(FfxEffect effect, FfxPass pass, FfxBindStage, uint32_t options,
                                                      FfxShaderBlob *out) {
+    const uint32_t hdr = 1u << 1;   // ffx_fsr3upscaler_private.h FSR3UPSCALER_SHADER_PERMUTATION_HDR_COLOR_INPUT
+    if (effect == FFX_EFFECT_FSR3UPSCALER && options & hdr &&
+        (pass == FFX_FSR3UPSCALER_PASS_ACCUMULATE || pass == FFX_FSR3UPSCALER_PASS_ACCUMULATE_SHARPEN)) {
+        memcpy(out, &ffx_fu_hdr_blobs[pass == FFX_FSR3UPSCALER_PASS_ACCUMULATE_SHARPEN], sizeof *out);
+        return FFX_OK;
+    }
     if (effect == FFX_EFFECT_FSR3UPSCALER && pass < FFX_FSR3UPSCALER_PASS_COUNT && ffx_fu_blobs[0][pass].data) {
         memcpy(out, &ffx_fu_blobs[0][pass], sizeof *out);   // [0]: 32-bit floats
         return FFX_OK;
@@ -71,6 +76,7 @@ struct Ctx {
     FfxResourceInternal shared[3];   // dilated depth, dilated motion vectors, the previous frame's nearest depth
     void *scratch;
     uint32_t rw, rh, ow, oh;
+    int hdr;
     uint64_t used;
 };
 struct {
@@ -118,7 +124,7 @@ void ctx_free(void *arg) {   // completion thread, or at once outside a recordin
     delete x;
 }
 
-Ctx *ctx_make(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh) {
+Ctx *ctx_make(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh, int hdr) {
     const VkCtx *c = vk_ctx();
     enum { CONTEXTS = FFX_FSR3UPSCALER_CONTEXT_COUNT + 1 };   // + the shared images'
     size_t n = ffxGetScratchMemorySizeVK(c->phys, CONTEXTS);
@@ -139,6 +145,7 @@ Ctx *ctx_make(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh) {
     }
     const char *dbg = cfg_get("MKW_FSR3_DEBUG");   // the SDK's checks of its inputs, in the log
     cd.flags = dbg && *dbg && strcmp(dbg, "0") ? FFX_FSR3UPSCALER_ENABLE_DEBUG_CHECKING : 0;
+    if (hdr) cd.flags |= FFX_FSR3UPSCALER_ENABLE_HIGH_DYNAMIC_RANGE;
     cd.maxRenderSize = {rw, rh};
     cd.maxUpscaleSize = {ow, oh};
     cd.fpMessage = message;
@@ -163,17 +170,17 @@ Ctx *ctx_make(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh) {
         delete x;
         return nullptr;
     }
-    x->rw = rw, x->rh = rh, x->ow = ow, x->oh = oh;
-    rt_log("fsr3: FSR upscaling context %ux%u -> %ux%u (FidelityFX SDK 1.1.4, built in)", rw, rh, ow, oh);
+    x->rw = rw, x->rh = rh, x->ow = ow, x->oh = oh, x->hdr = hdr;
+    rt_log("fsr3: FSR upscaling context %ux%u -> %ux%u%s (FidelityFX SDK 1.1.4, built in)", rw, rh, ow, oh, hdr ? " HDR" : "");
     return x;
 }
 
-Ctx *context_for(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh, unsigned view, int *changed) {
+Ctx *context_for(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh, int hdr, unsigned view, int *changed) {
     U.tick++;
     int *cur = &U.cur[view & VK_TMP_RIGHT ? 1 : 0];
     for (int i = 0; i < NCTX; i++) {
         Ctx *x = U.c[i];
-        if (x && x->rw == rw && x->rh == rh && x->ow == ow && x->oh == oh && x->view == view) {
+        if (x && x->rw == rw && x->rh == rh && x->ow == ow && x->oh == oh && x->hdr == hdr && x->view == view) {
             *changed = i != *cur;
             *cur = i, x->used = U.tick;
             return x;
@@ -189,7 +196,7 @@ Ctx *context_for(uint32_t rw, uint32_t rh, uint32_t ow, uint32_t oh, unsigned vi
         vk_tmp_defer(ctx_free, U.c[pick]);
         U.c[pick] = nullptr;
     }
-    Ctx *x = ctx_make(rw, rh, ow, oh);
+    Ctx *x = ctx_make(rw, rh, ow, oh, hdr);
     if (!x) { U.failed++; return nullptr; }
     x->view = view;
     U.c[pick] = x, *cur = pick, x->used = U.tick, *changed = 1;
@@ -218,13 +225,8 @@ extern "C" int vk_tmp_fsr3_sdk_upscale(VkCommandBuffer cb, const VkTmpRes *color
                                        const VkTmpRes *mv, const VkTmpRes *out, float jx, float jy, int reset,
                                        float frame_ms, float znear, float zfar, float fov_y, int hdr,
                                        float sharpness) {
-    if (hdr) {
-        static int told;
-        if (!told++) rt_log("fsr3: the game draws HDR and the built-in upscaler has SDR shaders only (MKW_HDR=off)");
-        return 0;
-    }
     int changed = 0;
-    Ctx *x = context_for(color->w, color->h, out->w, out->h, vk_tmp_ffx_view, &changed);
+    Ctx *x = context_for(color->w, color->h, out->w, out->h, hdr != 0, vk_tmp_ffx_view, &changed);
     if (!x) return 0;
     if (changed) reset = 1;
     FfxFsr3UpscalerDispatchDescription d = {};

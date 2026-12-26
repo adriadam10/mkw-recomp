@@ -565,3 +565,34 @@ def test_no_jitter_on_the_screens_of_one_model(tmp_path: Path) -> None:
     exe = srccut.build(tmp_path, JITTER, {"jitter.inc": cut + srccut.function(SOURCE, "static void next_jitter(")})
     assert set(srccut.run(exe, "18").stdout.splitlines()) == {"0.000 0.000"}
     assert len(set(srccut.run(exe, "1000").stdout.splitlines())) == 8
+
+
+REFUSED = r"""
+#include <stdio.h>
+#include <stdlib.h>
+typedef struct { int in_pass; } VkExec;
+static int pre, out, runs;
+/* run_upscaler closes the pass whether it upscales or not */
+static int run_upscaler(VkExec *ex, const int *a, const int *b, unsigned v, int d) { (void)a; (void)b; (void)v; (void)d; return ex->in_pass = 0, runs; }
+static void vk_exec_pass_begin(VkExec *ex) { ex->in_pass = 1; }
+static int blend(VkExec *ex) {
+#include "refused.inc"
+}
+int main(int argc, char **argv) {
+    VkExec ex = {1};
+    (void)argc;
+    runs = atoi(argv[1]);
+    int draw = blend(&ex);
+    printf("draw %d in a pass %d\n", draw, ex.in_pass);
+}
+"""
+
+
+@pytest.mark.parametrize("runs,line", [(1, "draw 0 in a pass 0"), (0, "draw 1 in a pass 1")])
+def test_a_refused_upscale_leaves_the_games_blend_its_pass(tmp_path: Path, runs: int, line: str) -> None:
+    """Drawn outside of any pass the blend left the race black under the HUD (Linux, HDR display, FSR 3.1, 26/12/2026)."""
+    draw = srccut.function(SOURCE, "int vk_tmp_draw(")
+    cut = draw[draw.index("run_upscaler(ex, &pre, &out, 0, 1)") :]
+    head = "if (" if draw[draw.index(cut) - 4 :].startswith("if (") else "return "
+    exe = srccut.build(tmp_path, REFUSED, {"refused.inc": head + cut[: cut.rindex("}")]}, flags=("-std=gnu11", "-Wall"))
+    assert out(exe, str(runs)) == line
