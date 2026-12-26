@@ -32,7 +32,8 @@ gone: moved or renamed, #188; a copy's game folder stands in for it, #501), noga
 
 Usage: python prepare.py --source DIR|FILE.nup --game DIR [--runtime DIR] [--romfs copy|link] [--jobs N]
                          [--target linux|windows] [--next --port VER]
---recomplauncher with --romfs copy reports fractional progress and marks a completed Easy Setup.
+--recomplauncher with --romfs copy reports fractional progress, marks a completed Easy Setup and ends a failed one with
+its reason in words, as wrong-input when it is the copy of the game.
 Without --source (the launcher after an update, tools/prepare/update.py): the copy and the RomFS mode of the last
 setup in --game, from its setup-state.json; only the steps whose key changed run again.
 --next (an update while the player keeps playing): the outputs the game reads go to <game>/setup-next/, warm's caches
@@ -164,6 +165,18 @@ def recomplauncher_progress():
         return f"progress {(current + fraction) / len(STEPS):.6f} {labels[current]}"
 
     return line
+
+
+# Failed's codes for a copy of the game the setup cannot use: another copy may work
+WRONG_COPY = ("source", "moved", "nogame", "encrypted", "version", "romfs", "mismatch")
+
+
+def recomplauncher_failure(code: str, message: str) -> str:
+    """The last line of a failed Easy Setup, which RecompLauncher shows the player: why, in words (the event before it
+    has only the code). With wrong-input it also opens the row where the copy (recomplauncher.json's input `game`) was
+    chosen."""
+    message = " ".join(message.split())
+    return f"wrong-input game {message}" if code in WRONG_COPY else message
 
 
 def ini_set(ini: Path, key: str, value: str) -> None:
@@ -373,6 +386,8 @@ def main() -> None:
         )
         if not last:
             emit("error", "source", "no earlier setup in this folder")
+            if args.recomplauncher:
+                print(recomplauncher_failure("source", "there is no earlier setup: choose your copy of the game"))
             sys.exit(2)
         args.source = host_path(last)
         args.romfs = args.romfs or state.get("romfs_mode") or state["done"].get("romfs", "copy").split(" ", 1)[0]
@@ -384,6 +399,8 @@ def main() -> None:
                 args.source = game
             else:
                 emit("error", "moved", last)
+                if args.recomplauncher:
+                    print(recomplauncher_failure("moved", f"your game files are no longer in {last}"))
                 sys.exit(1)
     args.romfs = args.romfs or "copy"
     src = args.source.resolve()
@@ -646,6 +663,8 @@ def main() -> None:
         print(f"time: {step} failed after {time.monotonic() - t_step:.1f} s", file=sys.stderr)
         print(f"failed: {e}", file=sys.stderr)
         emit("error", e.code, e.detail)
+        if args.recomplauncher:
+            print(recomplauncher_failure(e.code, str(e)))
         sys.exit(1)
     except OSError as e:
         emit("error", "io", e)

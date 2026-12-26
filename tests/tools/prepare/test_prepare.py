@@ -70,6 +70,24 @@ def test_failed_recomplauncher_setup_invalidates_readiness(tmp_path: Path) -> No
     assert not ready.exists()
 
 
+def test_a_wrong_copy_opens_recomplauncher_s_row(tmp_path: Path) -> None:
+    # its Easy Setup reopens the row of the input named after wrong-input, and shows the last lines printed
+    inputs = json.loads((ROOT / "tools/build/recomplauncher.json").read_text(encoding="utf-8"))["inputs"]
+    empty, game = tmp_path / "copy", tmp_path / "game"
+    empty.mkdir()
+    p = run_prepare("--source", str(empty), "--game", str(game), "--romfs", "copy", "--recomplauncher")
+    assert p.returncode == 1
+    last = p.stdout.splitlines()[-1]
+    assert last == f"wrong-input {inputs[0]['id']} no exefs/main and romfs/ in {empty}"
+
+    p = run_prepare("--source", str(empty), "--game", str(game), "--romfs", "copy")  # the start screen's own events
+    assert p.stdout.splitlines()[-1] == f"error nogame {empty}"
+
+
+def test_a_failure_that_is_not_the_copy_s_says_why() -> None:
+    assert prepare.recomplauncher_failure("space", "not enough\nfree space") == "not enough free space"
+
+
 @pytest.mark.parametrize("name", ["Plain", "Café", "玩家"])
 def test_moved_source_event_uses_utf8(tmp_path: Path, name: str) -> None:
     gone = tmp_path / name

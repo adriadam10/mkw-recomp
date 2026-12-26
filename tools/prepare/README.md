@@ -14,7 +14,8 @@ and Actions tokens. Package downloads, redirects and `MKW_UPDATE_API` overrides 
 Anonymous and authenticated requests have separate deadlines. Each cache file contains only a Unix timestamp.
 
 RecompLauncher runs the same preparer with `--recomplauncher --romfs copy`. It reads fractional progress on stdout,
-while `logs/setup.log` keeps the full diagnostic output. The preparer writes `recomplauncher-ready` only after setup
+while `logs/setup.log` keeps the full diagnostic output. A failure ends with its reason in words, as `wrong-input game
+<reason>` when the copy of the game is the problem, so Easy Setup opens that row again. The preparer writes `recomplauncher-ready` only after setup
 finishes. A rebuild can reuse the copied game files if the original dump has been moved or removed.
 
 | Script | What it does | Usage |
