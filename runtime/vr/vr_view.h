@@ -13,6 +13,10 @@ void vr_view_packet(const VrPose *head, float scale, float pk[9]);
 // radians, left and down negative: the picture is drawn once as wide as the widest side asks, the same way for each eye.
 void vr_view_cover(const float fov[2][4], float *half_w, float *half_h);
 
+// The lines the game draws for a headset that asks for `want` lines per eye: the most of the Resolution setting's that are not
+// more (each eye's picture covers both eyes' fields, so it is already wider than the headset's own). 0: it asks for none
+int vr_view_lines(uint32_t want);
+
 // Between the flat screen and the view around the player the headset is dark for VR_DARK_NS, for the one not to jump into the
 // other before the player's eyes. kind: what there is to show, 1 or 2, 0 nothing. 1: show it now
 #define VR_DARK_NS 250000000ull

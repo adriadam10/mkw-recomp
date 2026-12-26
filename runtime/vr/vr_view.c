@@ -45,3 +45,11 @@ int vr_view_shows(VrDark *d, int kind, uint64_t now_ns) {
     d->kind = kind;
     return !d->since || now_ns - d->since >= VR_DARK_NS;
 }
+
+int vr_view_lines(uint32_t want) {
+    static const uint32_t lines[] = {2880, 2160, 1440, 1080, 900, 720};
+    if (!want) return 0;
+    for (int i = 0; i < (int)(sizeof lines / sizeof *lines); i++)
+        if (lines[i] <= want) return (int)lines[i];
+    return 720;
+}

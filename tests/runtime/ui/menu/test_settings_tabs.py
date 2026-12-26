@@ -13,6 +13,8 @@ MKW_TEMPORAL and the game.
   the library is the player's own; the note under the row (temporal_note): a download names the engine picked,
   "after restart" and "not available" as vk_tmp_menu_state says, and Linux's fsr4 without its library says where one
   goes instead.
+- settings_tab_at: the VR page stands before General while it is shown, a release's menu has the other seven in their order,
+  and a tab keeps the number plugins know it by either way.
 
 Usage: uv run pytest tests/runtime/ui/menu/test_settings_tabs.py
 """
@@ -286,3 +288,31 @@ def test_the_library_is_looked_for_once_per_change_of_the_settings(upscaler_exe:
 )
 def test_the_native_entry_is_named_for_the_engine(upscaler_exe: Path, engine: str, label: str) -> None:
     assert lines(upscaler_exe, "native", engine) == [label]
+
+
+TABS = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#include "tabs.inc"
+static int shown;
+static int vr_page_shown(void) { return shown; }
+int settings_tab_count(void);
+int settings_tab_at(int place);
+bool settings_tab_quiet(int tab);
+#include "pieces.inc"
+int main(int argc, char **argv) {
+    shown = argc > 1 && atoi(argv[1]);
+    for (int i = 0; i < settings_tab_count(); i++)
+        printf("%d%s ", settings_tab_at(i), settings_tab_quiet(settings_tab_at(i)) ? "q" : "");
+    return 0;
+}
+"""
+
+
+@pytest.mark.parametrize(("shown", "want"), [("1", "0 1 2 3 7 4 5q 6q "), ("0", "0 1 2 3 4 5q 6q ")])
+def test_the_vr_page_moves_no_other_tab(tmp_path: Path, shown: str, want: str) -> None:
+    header = SOURCE.with_suffix(".h")
+    cuts = {"tabs.inc": srccut.between(header, "enum { TAB_SCREEN", "int settings_tab_at("),
+            "pieces.inc": srccut.between(SOURCE, "int settings_tab_count(void) {", "const char *settings_tab_name(")}
+    exe = srccut.build(tmp_path, TABS, cuts, flags=("-x", "c++", "-std=c++17"))
+    assert srccut.run(exe, shown).stdout == want

@@ -122,6 +122,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
   provide ([upscaling.md](docs/project/upscaling.md#fsr-4)).
 - **Stereoscopic 3D**: the race drawn from two cameras, side by side or over-under, with automatic convergence and separate
   strength and depth. Off by default ([stereo-3d.md](docs/project/stereo-3d.md)).
+- **VR headsets** (in testing, only in builds of `main`): the game in a PC headset through OpenXR, on a big screen or with the
+  race around you, also from the driver's seat, in the VR tab. Off by default ([runtime/vr](runtime/vr/README.md)).
 - **Frame generation**: frames made between the game's (30 fps shown at 60, or 240), by our own engine, DLSS or
   FSR 3.1. Smoother, not faster; fast motion and the minimap can smear.
 - **Frame rate**: 20 and 15 fps besides 60 and 30; Automatic drops to them when frames take too long, so a slow GPU

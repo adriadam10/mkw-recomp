@@ -9,12 +9,18 @@ extern "C" {
 #endif
 
 // ---- while Vulkan starts (vk_device.c), in this order. OpenXR names the extensions and the GPU its headset is on.
-int vr_open(void);   // reads MKW_VR and looks for the runtime and its headset, once: 1 when the game shall use it
+// Reads MKW_VR and looks for the runtime and its headset, once: 1 when the game shall use it. boot.c calls it before the
+// threads that ask it or vr_lines start
+int vr_open(void);
+int vr_lines(void);   // the lines the game draws for the headset (MKW_VR_RESOLUTION=headset); 0: the Resolution setting's
 void vr_instance_exts(const char **ext, uint32_t *n, uint32_t max);
 VkPhysicalDevice vr_gpu(VkInstance inst);   // VK_NULL_HANDLE: no headset, or its runtime does not say
 void vr_device_exts(VkPhysicalDevice pd, const char **ext, uint32_t *n, uint32_t max);
 void vr_start(void);   // the device is there: the session and its thread
 void vr_stop(void);    // before the device goes away
+
+// The menu's VR page: not in a release until a player with a headset has confirmed the mode, unless MKW_VR is on
+int vr_page_shown(void);
 
 int vr_on(void);   // a headset was found at the start and has not been lost
 

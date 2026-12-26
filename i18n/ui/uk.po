@@ -52,6 +52,80 @@ msgctxt "UI_MENU_TAB_GRAPHICS"
 msgid "Graphics"
 msgstr "Графіка"
 
+#. The settings tab for a virtual reality headset.
+msgctxt "UI_MENU_TAB_VR"
+msgid "VR"
+msgstr "VR"
+
+msgctxt "UI_MENU_VR"
+msgid "VR headset"
+msgstr "VR-шолом"
+
+msgctxt "UI_MENU_VR_DESC"
+msgid ""
+"Plays on a PC VR headset through OpenXR (SteamVR, Quest Link, Monado...). Theatre: the game on a "
+"big screen in front of you. Immersive: the race all around you; menus, movies and split screen "
+"stay on the screen. Races are drawn twice, once per eye, which asks much more of the GPU. Connect "
+"the headset before you start the game."
+msgstr ""
+"Гра у VR-шоломі для ПК через OpenXR (SteamVR, Quest Link, Monado...). Кінотеатр: гра на великому "
+"екрані перед вами. Занурення: перегони навколо вас; меню, відео та розділений екран лишаються на "
+"екрані. Перегони малюються двічі, по разу для кожного ока, і значно більше навантажують "
+"відеокарту. Під'єднайте шолом до запуску гри."
+
+#. A value of VR headset: the game on a big flat screen.
+msgctxt "UI_MENU_VR_THEATER"
+msgid "Theatre"
+msgstr "Кінотеатр"
+
+#. A value of VR headset: the race around the player.
+msgctxt "UI_MENU_VR_IMMERSIVE"
+msgid "Immersive"
+msgstr "Занурення"
+
+msgctxt "UI_MENU_VR_SCREEN"
+msgid "Screen size"
+msgstr "Розмір екрана"
+
+msgctxt "UI_MENU_VR_SCREEN_DESC"
+msgid ""
+"The width of the flat screen in the headset, and of the race HUD's panel: 100 is a cinema screen "
+"from the middle seats. Applies at once."
+msgstr ""
+"Ширина плоского екрана в шоломі та панелі з даними перегонів: 100 — екран кінотеатру з місць "
+"посередині зали. Застосовується одразу."
+
+msgctxt "UI_MENU_VR_RESOLUTION"
+msgid "Resolution per eye"
+msgstr "Роздільність на око"
+
+msgctxt "UI_MENU_VR_RESOLUTION_DESC"
+msgid ""
+"What each eye's picture is drawn at in the immersive view: the Internal resolution, or the one "
+"your headset asks for, much sharper and much heavier on the GPU."
+msgstr ""
+"У якій роздільності малюється зображення для кожного ока в режимі занурення: у внутрішній чи в "
+"тій, яку просить шолом, — значно чіткіше й значно важче для відеокарти."
+
+#. A value of Resolution per eye: the setting of that name in Graphics.
+msgctxt "UI_MENU_VR_RESOLUTION_SETTING"
+msgid "Internal resolution"
+msgstr "Внутрішня роздільність"
+
+#. A value of Resolution per eye: the resolution the headset asks for.
+msgctxt "UI_MENU_VR_RESOLUTION_HEADSET"
+msgid "The headset's"
+msgstr "Як у шолома"
+
+#. Under a greyed-out row.
+msgctxt "UI_MENU_VR_NEEDS_IMMERSIVE"
+msgid "needs the immersive view"
+msgstr "потрібен режим занурення"
+
+msgctxt "UI_MENU_VR_NOTE"
+msgid "HDR and frame generation are off while a headset is in use."
+msgstr "HDR і генерація кадрів вимкнені, поки використовується шолом."
+
 msgctxt "UI_MENU_TAB_HACKS"
 msgid "Hacks"
 msgstr "Хаки"

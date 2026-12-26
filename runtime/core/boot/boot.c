@@ -21,6 +21,7 @@
 #include "plugin.h"
 #include "presence.h"
 #include "version.h"
+#include "vr/vr.h"
 
 #define SYM_INIT_START "_ZN2nn4init5StartEmmPFvvES2_S2_"
 // The first nvnBootstrapLoader call (version.c nvn_ret: 1.0.0 main+0xcf3a5c in the graphics bring-up main+0xcf39b4,
@@ -406,6 +407,7 @@ void rt_boot(void) {
     presence_start();   // core/presence: Discord Rich Presence, on a thread of its own
     power_hold_start();   // power_hold.c: the "performance" power profile on Linux, on a thread of its own
     if (!rt_config()->shot) vk_pipeline_async_enable();   // a --shot image must not depend on build timing
+    vr_open();   // before the prewarm's Vulkan and the resolution's overlay, which both ask it
     // Shaders and pipelines recorded in earlier runs are made ready while the modules load; the guest waits for them.
     PlatThread *warm = plat_thread_new(prewarm_main, NULL, "prewarm");
     plugins_load();   // the enabled mods' native plugins: their overrides by name go in before the loader binds

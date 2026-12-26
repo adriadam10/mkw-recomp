@@ -6,6 +6,7 @@
 - between the flat screen and the view around the player it is dark for a quarter of a second, but not before the first of
   them, and nothing to show for a moment is no change
 - the field that covers both eyes is the widest side's, as each eye's field is wider outwards
+- a headset's lines per eye become the Resolution setting's nearest below them, never under 720 nor over 2880
 
 Usage: uv run pytest tests/runtime/vr/test_vr_view.py
 """
@@ -36,7 +37,8 @@ int main(int argc, char **argv) {
     } else if (argc == 17) {   // kind and milliseconds, eight times
         VrDark d = {0};
         for (int i = 0; i < 16; i += 2) printf("%d ", vr_view_shows(&d, (int)a[i], (uint64_t)a[i + 1] * 1000000 + 1));
-    } else {
+    } else if (argc == 2) printf("%d", vr_view_lines((uint32_t)a[0]));
+    else {
         const float f[2][4] = {{a[0], a[1], a[2], a[3]}, {a[4], a[5], a[6], a[7]}};
         float w, h;
         vr_view_cover(f, &w, &h);
@@ -110,3 +112,8 @@ def test_covers_both_eyes(exe: Path) -> None:
     a = [math.radians(x) for x in (-52, 42, 48, -50, -42, 52, 48, -50)]
     w, h = (float(x) for x in srccut.run(exe, *(f"{x:.7f}" for x in a)).stdout.split())
     assert abs(w - math.tan(math.radians(52))) < 1e-4 and abs(h - math.tan(math.radians(50))) < 1e-4
+
+
+@pytest.mark.parametrize(("asked", "lines"), [(0, 0), (600, 720), (1200, 1080), (2208, 2160), (2160, 2160), (4100, 2880)])
+def test_lines_for_a_headset(exe: Path, asked: int, lines: int) -> None:
+    assert srccut.run(exe, str(asked)).stdout == str(lines)

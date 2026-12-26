@@ -8,7 +8,7 @@ printed):
   its reason; a lock that cannot be opened lets it play as before.
 - rt_boot's order: the profile lock first; the race scene after seqwatch, whose slots it reads (ff023bf7); the
   pipeline cache autosave once the prewarm is joined, before the guest starts (#1071); the window opened black before
-  the guest's first image (#36, #20); a --shot run without asynchronous pipelines.
+  the guest's first image (#36, #20); the VR headset found before the prewarm and the overlays ask for it; a --shot run without asynchronous pipelines.
 
 Usage: uv run pytest tests/runtime/core/boot/test_boot.py
 """
@@ -87,7 +87,7 @@ static int SDL_ShowSimpleMessageBox(int flags, const char *title, const char *ms
 #define STEP(name) static void name(void) { printf(#name "\n"); }
 STEP(check_npdm) STEP(presence_start) STEP(power_hold_start) STEP(vk_pipeline_async_enable) STEP(plugins_load)
 STEP(rt_patches_init) STEP(seqwatch_init) STEP(impcensus_init) STEP(fncensus_init) STEP(plugins_game_loaded) STEP(hostfn_seal)
-STEP(plugins_started) STEP(vk_pipeline_prewarm) STEP(vk_pipeline_autosave) STEP(gfx_window_early)
+STEP(vr_open) STEP(plugins_started) STEP(vk_pipeline_prewarm) STEP(vk_pipeline_autosave) STEP(gfx_window_early)
 static void ldr_load(const char *p) { printf("ldr_load %s\n", p); }
 static void race_scene_init(uint64_t page) { printf("race_scene_init %#llx\n", (unsigned long long)page); }
 static void scene_order_init(uint64_t page) { printf("scene_order_init %#llx\n", (unsigned long long)page); }
@@ -250,6 +250,7 @@ def test_boot_order(exe: Path) -> None:
     load = next(i for i, s in enumerate(steps) if s.startswith("ldr_load"))
     assert load < at("scene_order_init 0x1000")  # it reads the slot the loader relocated
     assert at("race_scene_init 0x1000") < at("keep_players_init") < at("hostfn_seal")  # both take the title menu's slot
+    assert at("vr_open") < load  # the resolution's overlay asks the headset, and so does the prewarm's Vulkan
     assert at("join prewarm") < at("vk_pipeline_autosave") < at("guest starts")  # #1071
     assert at("gfx_window_early") < at("guest starts")  # #36, #20: black before the game's first image
     assert "vk_pipeline_async_enable" in steps

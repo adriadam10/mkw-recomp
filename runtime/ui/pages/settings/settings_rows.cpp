@@ -181,13 +181,13 @@ std::vector<int> SetLayout(const std::vector<SetRow> &rows) {
 bool SetRowChanged(const SetRow &r) { return IsSetting(r) && !r.Has(MKW_SETF_DEFAULT) && !r.Off(); }
 
 std::string SetTabKey(int tab) {
-    static const char *const kKeys[] = {"screen", "graphics", "sound", "controls", "general", "advanced", "hacks"};
+    static const char *const kKeys[] = {"screen", "graphics", "sound", "controls", "general", "advanced", "hacks", "vr"};
     if (tab >= 0 && tab < static_cast<int>(sizeof kKeys / sizeof *kKeys)) return kKeys[tab];
     return "tab" + std::to_string(tab);
 }
 
 const char *SetTabIcon(int tab) {
-    static const char *const kIcons[] = {"fullscreen", "star", "volume", "gamepad", "globe", "settings", "flag"};
+    static const char *const kIcons[] = {"fullscreen", "star", "volume", "gamepad", "globe", "settings", "flag", "eye"};
     return tab >= 0 && tab < static_cast<int>(sizeof kIcons / sizeof *kIcons) ? kIcons[tab] : "settings";
 }
 

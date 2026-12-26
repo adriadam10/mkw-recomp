@@ -52,6 +52,75 @@ msgctxt "UI_MENU_TAB_GRAPHICS"
 msgid "Graphics"
 msgstr "圖形"
 
+#. The settings tab for a virtual reality headset.
+msgctxt "UI_MENU_TAB_VR"
+msgid "VR"
+msgstr "VR"
+
+msgctxt "UI_MENU_VR"
+msgid "VR headset"
+msgstr "VR 頭戴裝置"
+
+msgctxt "UI_MENU_VR_DESC"
+msgid ""
+"Plays on a PC VR headset through OpenXR (SteamVR, Quest Link, Monado...). Theatre: the game on a "
+"big screen in front of you. Immersive: the race all around you; menus, movies and split screen "
+"stay on the screen. Races are drawn twice, once per eye, which asks much more of the GPU. Connect "
+"the headset before you start the game."
+msgstr ""
+"透過 OpenXR（SteamVR、Quest Link、Monado 等）使用 PC VR "
+"頭戴裝置遊玩。劇院：在你面前的大螢幕上顯示遊戲。沉浸：比賽環繞在你周圍；選單、影片和分割畫面仍顯示在螢幕上。比賽會為每隻眼睛各繪製一次，共兩次，對 GPU "
+"的要求高得多。請在啟動遊戲前連接頭戴裝置。"
+
+#. A value of VR headset: the game on a big flat screen.
+msgctxt "UI_MENU_VR_THEATER"
+msgid "Theatre"
+msgstr "劇院"
+
+#. A value of VR headset: the race around the player.
+msgctxt "UI_MENU_VR_IMMERSIVE"
+msgid "Immersive"
+msgstr "沉浸"
+
+msgctxt "UI_MENU_VR_SCREEN"
+msgid "Screen size"
+msgstr "螢幕大小"
+
+msgctxt "UI_MENU_VR_SCREEN_DESC"
+msgid ""
+"The width of the flat screen in the headset, and of the race HUD's panel: 100 is a cinema screen "
+"from the middle seats. Applies at once."
+msgstr "頭戴裝置中平面螢幕和比賽資訊面板的寬度：100 相當於從電影院中間座位看到的銀幕。立即生效。"
+
+msgctxt "UI_MENU_VR_RESOLUTION"
+msgid "Resolution per eye"
+msgstr "單眼解析度"
+
+msgctxt "UI_MENU_VR_RESOLUTION_DESC"
+msgid ""
+"What each eye's picture is drawn at in the immersive view: the Internal resolution, or the one "
+"your headset asks for, much sharper and much heavier on the GPU."
+msgstr "沉浸視角中每隻眼睛畫面的繪製解析度：內部解析度，或頭戴裝置要求的解析度，後者清晰得多，GPU 負擔也重得多。"
+
+#. A value of Resolution per eye: the setting of that name in Graphics.
+msgctxt "UI_MENU_VR_RESOLUTION_SETTING"
+msgid "Internal resolution"
+msgstr "內部解析度"
+
+#. A value of Resolution per eye: the resolution the headset asks for.
+msgctxt "UI_MENU_VR_RESOLUTION_HEADSET"
+msgid "The headset's"
+msgstr "頭戴裝置的解析度"
+
+#. Under a greyed-out row.
+msgctxt "UI_MENU_VR_NEEDS_IMMERSIVE"
+msgid "needs the immersive view"
+msgstr "需要沉浸視角"
+
+msgctxt "UI_MENU_VR_NOTE"
+msgid "HDR and frame generation are off while a headset is in use."
+msgstr "使用頭戴裝置時，HDR 和幀生成會關閉。"
+
 msgctxt "UI_MENU_TAB_HACKS"
 msgid "Hacks"
 msgstr "實驗"

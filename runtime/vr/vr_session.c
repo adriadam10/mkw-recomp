@@ -32,7 +32,7 @@
 
 // Every OpenXR function used here, got from the runtime
 #define XR_FUNCS(F) \
-    F(LocateViews) F(GetSystem) F(GetSystemProperties) F(GetInstanceProperties) F(DestroyInstance) F(PollEvent) F(CreateSession) \
+    F(LocateViews) F(EnumerateViewConfigurationViews) F(GetSystem) F(GetSystemProperties) F(GetInstanceProperties) F(DestroyInstance) F(PollEvent) F(CreateSession) \
     F(DestroySession) F(BeginSession) F(EndSession) F(CreateReferenceSpace) F(WaitFrame) F(BeginFrame) F(EndFrame) \
     F(EnumerateSwapchainFormats) F(CreateSwapchain) F(DestroySwapchain) F(EnumerateSwapchainImages) \
     F(AcquireSwapchainImage) F(WaitSwapchainImage) F(ReleaseSwapchainImage) F(EnumerateEnvironmentBlendModes) \
@@ -58,6 +58,7 @@ typedef struct { uint64_t frame; VrPose pose; float half_eyes, half_h; } Head;
 
 static struct {
     int opened, on;     // vr_open ran; a headset is there
+    int lines;          // vr_lines
     int immersive;
     XrInstance inst;
     XrSystemId sys;
@@ -134,14 +135,27 @@ static int open_runtime(void) {
     return 1;
 }
 
+// The immersive view's lines from what the headset asks for each eye, with MKW_VR_RESOLUTION=headset
+static int headset_lines(void) {
+    XrViewConfigurationView v[2] = {{.type = XR_TYPE_VIEW_CONFIGURATION_VIEW}, {.type = XR_TYPE_VIEW_CONFIGURATION_VIEW}};
+    uint32_t n = 0;
+    XrResult r = X.EnumerateViewConfigurationViews(V.inst, V.sys, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 2, &n, v);
+    if (XR_FAILED(r) || !n) return rt_log("vr: the headset does not say its resolution (%d)", (int)r), 0;
+    int asked = V.immersive && !strcmp(cfg_value("MKW_VR_RESOLUTION"), "headset");
+    int lines = asked ? vr_view_lines(v[0].recommendedImageRectHeight) : 0;
+    rt_log("vr: the headset asks for %ux%u per eye; the game draws %d lines (0: the Resolution setting's)",
+           v[0].recommendedImageRectWidth, v[0].recommendedImageRectHeight, lines);
+    return lines;
+}
+
 int vr_open(void) {
     if (!V.opened) {
         V.opened = 1;
-        const char *want = cfg_get("MKW_VR");
         V.immersive = vr_immersive_asked();
-        if (!want || (strcmp(want, "theater") && !V.immersive)) return 0;
+        if (strcmp(cfg_value("MKW_VR"), "theater") && !V.immersive) return 0;
         int ok = open_runtime();
         if (!ok && V.inst && X.DestroyInstance) X.DestroyInstance(V.inst), V.inst = XR_NULL_HANDLE;
+        if (ok) V.lines = headset_lines();
         __atomic_store_n(&V.on, ok, __ATOMIC_RELEASE);
     }
     return vr_on();
@@ -234,9 +248,7 @@ static int events(void) {
 
 
 static float screen_wide(void) {
-    const char *v = cfg_get("MKW_VR_SCREEN");
-    int pct = v ? atoi(v) : 100;
-    return SCREEN_WIDE * (float)(pct < 40 ? 40 : pct > 250 ? 250 : pct) / 100.f;
+    return SCREEN_WIDE * (float)cfg_int_in("MKW_VR_SCREEN", 40, 250) / 100.f;
 }
 
 // The screen stands straight ahead at the height of the eyes when the headset was last recentred (the LOCAL space), and so
@@ -281,9 +293,13 @@ static void see_head(XrTime shown) {
     plat_mutex_unlock(&V.head_lock);
 }
 
-int vr_immersive_asked(void) {
-    const char *want = cfg_get("MKW_VR");
-    return want && !strcmp(want, "immersive");
+int vr_immersive_asked(void) { return !strcmp(cfg_value("MKW_VR"), "immersive"); }
+
+int vr_lines(void) { return V.lines; }
+
+int vr_page_shown(void) {
+    int release = !rt_port_version[strspn(rt_port_version, "0123456789.")];   // "0.1.27"; main: "0.1.27-5-g1c15097"
+    return !release || strcmp(cfg_value("MKW_VR"), "off") != 0;
 }
 
 int vr_immersive(void) { return V.immersive && vr_on(); }

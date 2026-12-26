@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Replay test without the game: a capture (MKW_CAPTURE, runtime/gfx/cap) replayed serially and with MKW_REPLAY_PAR,
 # each present saved as PNG and the two compared with tools/imagen/dircmp.py. Seconds per run instead of a run to the
-# race (CONTRIBUTING.md, back end changes). A capture with the game's images (CAPTURE_DIR/ref) is compared with them too.
+# race (CONTRIBUTING.md, back end changes). A capture with the game's images (CAPTURE_DIR/ref) is compared with them too;
+# one of a game in HDR (race4pl) comes out grey beside them, for the replay saves the HDR10 picture's bytes as they are.
 # Extra MKW_* pass through to both replays; MODES chooses what is replayed; REPEAT=N replays chunked N more times.
 # Usage: tools/test/replay.sh CAPTURE_DIR [NAME]   (CAPTURE_DIR holds capture.zst; output in CAPTURE_DIR/NAME/)
 set -euo pipefail

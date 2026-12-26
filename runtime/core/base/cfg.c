@@ -100,6 +100,11 @@ static const CfgRow rows[] = {
     S("STEREO_CONVERGENCE", "display", "100", "25..400", LIVE),
     S("STEREO_AUTO", "display", "1", "0|1", LIVE),   // that distance follows what is seen (vk_stereo_auto.c)
     S("STEREO_SWAP", "display", "0", "0|1", LIVE),   // the left eye's picture in the right eye's place
+    // a VR headset (runtime/vr): what it shows, the flat screen's width in percent of a cinema's from the middle seats, and
+    // whose lines the immersive view's pictures have
+    S("VR", "display", "off", "off|theater|immersive", RESTART),
+    S("VR_SCREEN", "display", "100", "40..250", LIVE),
+    S("VR_RESOLUTION", "display", "setting", "setting|headset", RESTART),
     // temporal upscaling in the place of the game's own (vk_temporal.c): the engine is live, the quality sets the
     // game's 3D resolution (romfs_res.c) and applies at the next start
     S("TEMPORAL", "display", "off", "off|dlss|fsr3|fsr4", LIVE),
@@ -801,13 +806,11 @@ static const CfgRow rows[] = {
     K("VK_SUBGROUP"),
     K("VK_SUBGROUP_PIN_STAGES"),
     K("VK_TEX_POOL_MIN"),
-    K("VR"),   // =theater: the picture on a big screen in a VR headset too (runtime/vr, in the works)
     K("VRAM_FOLLOW"),
     K("VRAM_HEADROOM"),
     K("VRAM_LOG"),
     K("VRAM_MARGIN"),
     K("VRAM_USED"),
-    K("VR_SCREEN"),   // MKW_VR's screen's width in percent of a cinema's from the middle seats, 40..250
     K("VSYNC_LOCK"),
     K("VS_OUTS"),
     K("WAIT_NS"),

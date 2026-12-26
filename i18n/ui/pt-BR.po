@@ -52,6 +52,80 @@ msgctxt "UI_MENU_TAB_GRAPHICS"
 msgid "Graphics"
 msgstr "Gráficos"
 
+#. The settings tab for a virtual reality headset.
+msgctxt "UI_MENU_TAB_VR"
+msgid "VR"
+msgstr "VR"
+
+msgctxt "UI_MENU_VR"
+msgid "VR headset"
+msgstr "Headset de VR"
+
+msgctxt "UI_MENU_VR_DESC"
+msgid ""
+"Plays on a PC VR headset through OpenXR (SteamVR, Quest Link, Monado...). Theatre: the game on a "
+"big screen in front of you. Immersive: the race all around you; menus, movies and split screen "
+"stay on the screen. Races are drawn twice, once per eye, which asks much more of the GPU. Connect "
+"the headset before you start the game."
+msgstr ""
+"Joga com um headset de VR para PC por meio do OpenXR (SteamVR, Quest Link, Monado...). Cinema: o "
+"jogo em uma tela grande à sua frente. Imersiva: a corrida ao seu redor; os menus, os vídeos e a "
+"tela dividida continuam na tela. As corridas são desenhadas duas vezes, uma por olho, o que exige "
+"muito mais da GPU. Conecte o headset antes de iniciar o jogo."
+
+#. A value of VR headset: the game on a big flat screen.
+msgctxt "UI_MENU_VR_THEATER"
+msgid "Theatre"
+msgstr "Cinema"
+
+#. A value of VR headset: the race around the player.
+msgctxt "UI_MENU_VR_IMMERSIVE"
+msgid "Immersive"
+msgstr "Imersiva"
+
+msgctxt "UI_MENU_VR_SCREEN"
+msgid "Screen size"
+msgstr "Tamanho da tela"
+
+msgctxt "UI_MENU_VR_SCREEN_DESC"
+msgid ""
+"The width of the flat screen in the headset, and of the race HUD's panel: 100 is a cinema screen "
+"from the middle seats. Applies at once."
+msgstr ""
+"A largura da tela plana no headset e do painel com as informações da corrida: 100 é uma tela de "
+"cinema vista dos assentos do meio. Aplica-se na hora."
+
+msgctxt "UI_MENU_VR_RESOLUTION"
+msgid "Resolution per eye"
+msgstr "Resolução por olho"
+
+msgctxt "UI_MENU_VR_RESOLUTION_DESC"
+msgid ""
+"What each eye's picture is drawn at in the immersive view: the Internal resolution, or the one "
+"your headset asks for, much sharper and much heavier on the GPU."
+msgstr ""
+"A resolução em que a imagem de cada olho é desenhada na visão imersiva: a Resolução interna ou a "
+"que o headset pede, muito mais nítida e muito mais pesada para a GPU."
+
+#. A value of Resolution per eye: the setting of that name in Graphics.
+msgctxt "UI_MENU_VR_RESOLUTION_SETTING"
+msgid "Internal resolution"
+msgstr "Resolução interna"
+
+#. A value of Resolution per eye: the resolution the headset asks for.
+msgctxt "UI_MENU_VR_RESOLUTION_HEADSET"
+msgid "The headset's"
+msgstr "A do headset"
+
+#. Under a greyed-out row.
+msgctxt "UI_MENU_VR_NEEDS_IMMERSIVE"
+msgid "needs the immersive view"
+msgstr "precisa da visão imersiva"
+
+msgctxt "UI_MENU_VR_NOTE"
+msgid "HDR and frame generation are off while a headset is in use."
+msgstr "O HDR e a geração de quadros ficam desligados enquanto um headset está em uso."
+
 msgctxt "UI_MENU_TAB_HACKS"
 msgid "Hacks"
 msgstr "Hacks"

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "cfg.h"
+#include "fs.h"
 #include "gfx.h"
 #include "host.h"
 #include "nvn_api.h"
@@ -609,11 +610,10 @@ static uint64_t rt_room_mib;                // set with rt_blocks: what a discre
 // targets at the title on this PC's 1440-line window, big-base 01/12/2026), and MKW_ASPECT's a:b, or with window the
 // window's shape (16:9 while it is unknown). A replay sizes it from these settings too: set them to the capture's.
 static uint32_t rt_lines(uint32_t *aw, uint32_t *ah) {
-    const char *res = cfg_value("MKW_RESOLUTION");
-    int w = 0, h = 0;
+    int w = 0, h = 0, lines = romfs_lines_asked();
     if (sscanf(cfg_value("MKW_ASPECT"), "%u:%u", aw, ah) != 2) *aw = *ah = 0;
     if (!*ah && gfx_window_shape(&w, &h) && w > 0) *aw = (uint32_t)w, *ah = (uint32_t)h;
-    return strcmp(res, "original") ? (uint32_t)cfg_int_in("MKW_RESOLUTION", 0, 4320) : 1440;
+    return lines ? (uint32_t)lines : 1440;
 }
 static PlatMutex rt_lock = PLAT_MUTEX_INIT;
 

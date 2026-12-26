@@ -29,6 +29,7 @@
 #include "platform/platform.h"
 #include "sha256.h"
 #include "version.h"
+#include "vr/vr.h"
 
 #define ARCHIVE_DIR "System/GymlArchive/general_format.Product_"   // + the version and ".sarc.zs"
 #define MEMBER "Gyml/GamePerformanceGraphicsConfigGParam/30_Extendted.game__GamePerformanceGraphicsConfigGParam.bgyml"
@@ -238,10 +239,13 @@ static float detail_ratio(void) {
     return lod == 2.0f || rt_version()->lod_prepare_slot ? 0 : lod;
 }
 
+int romfs_lines_asked(void) {
+    int vr = vr_lines();   // a headset's own, while it asks for them
+    return vr ? vr : strcmp(cfg_value("MKW_RESOLUTION"), "original") ? cfg_int_in("MKW_RESOLUTION", 0, 4320) : 0;
+}
+
 const char *romfs_resolution_overlay(void) {
-    const char *v = cfg_value("MKW_RESOLUTION");
-    int lines = strcmp(v, "original") ? cfg_int_in("MKW_RESOLUTION", 0, 4320) : 0;   // the same bounds as patches.c
-    if (lines < 0) lines = 0;
+    int lines = romfs_lines_asked();
     float lod = detail_ratio();
     // With a temporal upscaler the screen keeps its lines (the console's 1440 docked, 1080 handheld, when the setting
     // is original) and the 3D scene renders at the quality's share of them: the game upscales from one to the other,

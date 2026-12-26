@@ -3,8 +3,11 @@
 #pragma once
 #include <vulkan/vulkan.h>
 
-// The players' tabs first; Advanced (testing and troubleshooting) and Hacks last, drawn dim.
-enum { TAB_SCREEN, TAB_GRAPHICS, TAB_SOUND, TAB_CONTROLS, TAB_GENERAL, TAB_ADVANCED, TAB_HACKS, TAB_COUNT };
+// Their numbers are the plugins' (API 6): a new one goes last. settings_tab_at gives the order they are shown in: the players'
+// first; Advanced (testing and troubleshooting) and Hacks last, drawn dim.
+enum { TAB_SCREEN, TAB_GRAPHICS, TAB_SOUND, TAB_CONTROLS, TAB_GENERAL, TAB_ADVANCED, TAB_HACKS, TAB_VR, TAB_COUNT };
+int settings_tab_at(int place);             // the tab at that place, 0 to settings_tab_count() - 1
+bool settings_tab_quiet(int tab);           // drawn dim
 
 void settings_list_gpus(VkInstance inst);   // once: the Vulkan devices the Screen tab offers (MKW_GPU_INDEX)
 void settings_select(int tab);              // that tab at the next layout
@@ -17,7 +20,7 @@ void settings_tabs(float scale, float bottom);   // the tab bar and the shown pa
 void settings_tabs_done(void);              // after the window's own B / Esc handling, each frame
 const char *settings_present_name(const char *mode);   // the menu's name of a MKW_VK_PRESENT mode; NULL for another
 
-// Plugin API 6 (plugin/plugin_overlay.cpp): the core tabs (TAB_SCREEN..TAB_HACKS, not the mods') replayed into a
+// Plugin API 6 (plugin/plugin_overlay.cpp): the core tabs (TAB_SCREEN..TAB_VR, not the mods') replayed into a
 // recorder (option_rows.h OptSink) instead of ImGui, the same code as the menu's pages. Present thread.
 struct OptSink;
 int settings_tab_count(void);

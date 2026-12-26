@@ -32,6 +32,7 @@ extern "C" {
 #include "sysinfo.h"
 #include "ui/menu/menu.h"
 #include "sdk/ov/ov_lanif.h"
+#include "vr/vr.h"
 #include "ui_text.h"
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 }
@@ -978,9 +979,23 @@ static void tab_hacks(float scale) {
     opt_end();
 }
 
+// A VR headset (runtime/vr/README.md)
+static void tab_vr(float scale) {
+    opt_begin("##vr", scale);
+    static const UiTextId mode[] = {UI_MENU_PERF_OFF, UI_MENU_VR_THEATER, UI_MENU_VR_IMMERSIVE};
+    opt_choice("MKW_VR", UI_MENU_VR, mode, 3, UI_MENU_VR_DESC);
+    opt_text(UI_MENU_VR_NOTE);
+    opt_slider("MKW_VR_SCREEN", UI_MENU_VR_SCREEN, 40, 250, UI_MENU_VR_SCREEN_DESC, 5, "%.0f %%");
+    static const UiTextId res[] = {UI_MENU_VR_RESOLUTION_SETTING, UI_MENU_VR_RESOLUTION_HEADSET};
+    if (!vr_immersive_asked()) opt_disable_next(UI_MENU_VR_NEEDS_IMMERSIVE);
+    opt_choice("MKW_VR_RESOLUTION", UI_MENU_VR_RESOLUTION, res, 2, UI_MENU_VR_RESOLUTION_DESC);
+    opt_toggle("MKW_FPCAM", UI_MENU_FPCAM, UI_MENU_FPCAM_DESC);   // the Screen tab's row: in the immersive view, the seat
+    opt_end();
+}
+
 static const UiTextId kTabNames[TAB_COUNT] = {UI_MENU_TAB_SCREEN,   UI_MENU_TAB_GRAPHICS, UI_MENU_TAB_SOUND,
                                               UI_MENU_TAB_CONTROLS, UI_MENU_TAB_GENERAL,  UI_MENU_TAB_ADVANCED,
-                                              UI_MENU_TAB_HACKS};
+                                              UI_MENU_TAB_HACKS,    UI_MENU_TAB_VR};
 static int g_tab;               // the tab shown
 static int g_tab_request = -1;  // select this tab at the next layout; -1 none
 static int g_focus_page = -1;   // this tab's first row takes the cursor once it is shown; -1 none
@@ -1007,11 +1022,10 @@ bool settings_modal(void) { return g_modal || binds_modal(); }
 // in the game only), then Advanced and Hacks. Returns how many.
 enum { TAB_MOD = 100 };
 static int tab_order(int *out) {
-    int n = 0;
-    for (int k = TAB_SCREEN; k <= TAB_GENERAL; k++) out[n++] = k;
+    int n = 0, at = 0, core = settings_tab_count();
+    for (; at < core && !settings_tab_quiet(settings_tab_at(at)); at++) out[n++] = settings_tab_at(at);
     for (int i = 0; i < plugins_tab_count(); i++) out[n++] = TAB_MOD + i;
-    out[n++] = TAB_ADVANCED;
-    out[n++] = TAB_HACKS;
+    for (; at < core; at++) out[n++] = settings_tab_at(at);
     return n;
 }
 
@@ -1037,7 +1051,7 @@ void settings_tabs(float scale, float bottom) {
                                                                           : menu_text(kTabNames[k]),
                      k);   // the id stays per language
             // the testing and shortcut tabs in the dim colour: the ones most players need come first and stand out
-            bool quiet = k >= TAB_ADVANCED && k < TAB_MOD && k != g_tab;
+            bool quiet = settings_tab_quiet(k) && k != g_tab;
             if (quiet) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
             bool open = ImGui::BeginTabItem(label, nullptr, g_tab_request == k ? ImGuiTabItemFlags_SetSelected : 0);
             if (quiet) ImGui::PopStyleColor();
@@ -1058,6 +1072,7 @@ void settings_tabs(float scale, float bottom) {
             case TAB_GRAPHICS: tab_graphics(scale); break;
             case TAB_SOUND: tab_sound(scale); break;
             case TAB_CONTROLS: tab_controls(scale); break;
+            case TAB_VR: tab_vr(scale); break;
             case TAB_GENERAL: tab_general(scale); break;
             case TAB_ADVANCED: tab_advanced(scale); break;
             case TAB_HACKS: tab_hacks(scale); break;
@@ -1075,19 +1090,29 @@ void settings_tabs_done(void) {
 }
 
 // ---- the core tabs replayed into a recorder (plugin API 6: plugin/plugin_overlay.cpp)
-int settings_tab_count(void) { return TAB_COUNT; }
+int settings_tab_count(void) { return vr_page_shown() ? TAB_COUNT : TAB_VR; }
 
-const char *settings_tab_name(int tab) { return tab >= 0 && tab < TAB_COUNT ? menu_text(kTabNames[tab]) : nullptr; }
+int settings_tab_at(int place) {
+    static const int order[TAB_COUNT] = {TAB_SCREEN, TAB_GRAPHICS, TAB_SOUND, TAB_CONTROLS, TAB_VR, TAB_GENERAL, TAB_ADVANCED, TAB_HACKS};
+    return order[place >= TAB_CONTROLS + 1 && !vr_page_shown() ? place + 1 : place];
+}
+
+bool settings_tab_quiet(int tab) { return tab == TAB_ADVANCED || tab == TAB_HACKS; }
+
+const char *settings_tab_name(int tab) {
+    return tab >= 0 && tab < settings_tab_count() ? menu_text(kTabNames[tab]) : nullptr;
+}
 
 int settings_tab_record(int tab, OptSink *sink) {
-    if (tab < 0 || tab >= TAB_COUNT || opt_sinking()) return -1;
-    if (tab >= TAB_ADVANCED) sink->flags |= MKW_SETF_DIM;   // drawn dim in the menu's tab bar
+    if (!settings_tab_name(tab) || opt_sinking()) return -1;
+    if (settings_tab_quiet(tab)) sink->flags |= MKW_SETF_DIM;   // drawn dim in the menu's tab bar
     opt_sink_begin(sink);
     switch (tab) {
     case TAB_SCREEN: tab_screen(1); break;
     case TAB_GRAPHICS: tab_graphics(1); break;
     case TAB_SOUND: tab_sound(1); break;
     case TAB_CONTROLS: tab_controls(1); break;
+    case TAB_VR: tab_vr(1); break;
     case TAB_GENERAL: tab_general(1); break;
     case TAB_ADVANCED: tab_advanced(1); break;
     case TAB_HACKS: tab_hacks(1); break;

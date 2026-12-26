@@ -52,6 +52,80 @@ msgctxt "UI_MENU_TAB_GRAPHICS"
 msgid "Graphics"
 msgstr "กราฟิก"
 
+#. The settings tab for a virtual reality headset.
+msgctxt "UI_MENU_TAB_VR"
+msgid "VR"
+msgstr "VR"
+
+msgctxt "UI_MENU_VR"
+msgid "VR headset"
+msgstr "แว่น VR"
+
+msgctxt "UI_MENU_VR_DESC"
+msgid ""
+"Plays on a PC VR headset through OpenXR (SteamVR, Quest Link, Monado...). Theatre: the game on a "
+"big screen in front of you. Immersive: the race all around you; menus, movies and split screen "
+"stay on the screen. Races are drawn twice, once per eye, which asks much more of the GPU. Connect "
+"the headset before you start the game."
+msgstr ""
+"เล่นด้วยแว่น VR สำหรับพีซีผ่าน OpenXR (SteamVR, Quest Link, Monado...) โรงภาพยนตร์: "
+"เกมบนจอใหญ่ตรงหน้าคุณ เสมือนจริง: การแข่งอยู่รอบตัวคุณ ส่วนเมนู วิดีโอ "
+"และการแบ่งหน้าจอยังอยู่บนจอ การแข่งจะถูกวาดสองครั้ง ตาละครั้ง จึงใช้ GPU มากขึ้นมาก "
+"เชื่อมต่อแว่นก่อนเริ่มเกม"
+
+#. A value of VR headset: the game on a big flat screen.
+msgctxt "UI_MENU_VR_THEATER"
+msgid "Theatre"
+msgstr "โรงภาพยนตร์"
+
+#. A value of VR headset: the race around the player.
+msgctxt "UI_MENU_VR_IMMERSIVE"
+msgid "Immersive"
+msgstr "เสมือนจริง"
+
+msgctxt "UI_MENU_VR_SCREEN"
+msgid "Screen size"
+msgstr "ขนาดจอ"
+
+msgctxt "UI_MENU_VR_SCREEN_DESC"
+msgid ""
+"The width of the flat screen in the headset, and of the race HUD's panel: 100 is a cinema screen "
+"from the middle seats. Applies at once."
+msgstr ""
+"ความกว้างของจอแบนในแว่นและของแผงข้อมูลการแข่ง: 100 คือจอโรงภาพยนตร์เมื่อมองจากที่นั่งแถวกลาง "
+"มีผลทันที"
+
+msgctxt "UI_MENU_VR_RESOLUTION"
+msgid "Resolution per eye"
+msgstr "ความละเอียดต่อตา"
+
+msgctxt "UI_MENU_VR_RESOLUTION_DESC"
+msgid ""
+"What each eye's picture is drawn at in the immersive view: the Internal resolution, or the one "
+"your headset asks for, much sharper and much heavier on the GPU."
+msgstr ""
+"ความละเอียดของภาพแต่ละตาในมุมมองเสมือนจริง: ความละเอียดภายใน หรือค่าที่แว่นขอ "
+"ซึ่งคมชัดกว่ามากและหนัก GPU กว่ามาก"
+
+#. A value of Resolution per eye: the setting of that name in Graphics.
+msgctxt "UI_MENU_VR_RESOLUTION_SETTING"
+msgid "Internal resolution"
+msgstr "ความละเอียดภายใน"
+
+#. A value of Resolution per eye: the resolution the headset asks for.
+msgctxt "UI_MENU_VR_RESOLUTION_HEADSET"
+msgid "The headset's"
+msgstr "ตามแว่น"
+
+#. Under a greyed-out row.
+msgctxt "UI_MENU_VR_NEEDS_IMMERSIVE"
+msgid "needs the immersive view"
+msgstr "ต้องใช้มุมมองเสมือนจริง"
+
+msgctxt "UI_MENU_VR_NOTE"
+msgid "HDR and frame generation are off while a headset is in use."
+msgstr "HDR และการสร้างเฟรมจะปิดอยู่ขณะใช้แว่น"
+
 msgctxt "UI_MENU_TAB_HACKS"
 msgid "Hacks"
 msgstr "แฮ็ก"

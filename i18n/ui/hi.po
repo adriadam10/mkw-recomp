@@ -52,6 +52,80 @@ msgctxt "UI_MENU_TAB_GRAPHICS"
 msgid "Graphics"
 msgstr "ग्राफ़िक्स"
 
+#. The settings tab for a virtual reality headset.
+msgctxt "UI_MENU_TAB_VR"
+msgid "VR"
+msgstr "VR"
+
+msgctxt "UI_MENU_VR"
+msgid "VR headset"
+msgstr "VR हेडसेट"
+
+msgctxt "UI_MENU_VR_DESC"
+msgid ""
+"Plays on a PC VR headset through OpenXR (SteamVR, Quest Link, Monado...). Theatre: the game on a "
+"big screen in front of you. Immersive: the race all around you; menus, movies and split screen "
+"stay on the screen. Races are drawn twice, once per eye, which asks much more of the GPU. Connect "
+"the headset before you start the game."
+msgstr ""
+"OpenXR (SteamVR, Quest Link, Monado...) के ज़रिए PC के VR हेडसेट पर खेलें। थिएटर: गेम आपके सामने "
+"एक बड़ी स्क्रीन पर। इमर्सिव: रेस आपके चारों ओर; मेन्यू, वीडियो और स्प्लिट स्क्रीन, स्क्रीन पर ही "
+"रहते हैं। रेस दो बार बनाई जाती है, हर आँख के लिए एक बार, इसलिए GPU पर बहुत ज़्यादा भार पड़ता है। "
+"गेम शुरू करने से पहले हेडसेट जोड़ें।"
+
+#. A value of VR headset: the game on a big flat screen.
+msgctxt "UI_MENU_VR_THEATER"
+msgid "Theatre"
+msgstr "थिएटर"
+
+#. A value of VR headset: the race around the player.
+msgctxt "UI_MENU_VR_IMMERSIVE"
+msgid "Immersive"
+msgstr "इमर्सिव"
+
+msgctxt "UI_MENU_VR_SCREEN"
+msgid "Screen size"
+msgstr "स्क्रीन का आकार"
+
+msgctxt "UI_MENU_VR_SCREEN_DESC"
+msgid ""
+"The width of the flat screen in the headset, and of the race HUD's panel: 100 is a cinema screen "
+"from the middle seats. Applies at once."
+msgstr ""
+"हेडसेट में सपाट स्क्रीन और रेस की जानकारी वाले पैनल की चौड़ाई: 100 यानी बीच की सीटों से दिखने "
+"वाली सिनेमा स्क्रीन। तुरंत लागू होता है।"
+
+msgctxt "UI_MENU_VR_RESOLUTION"
+msgid "Resolution per eye"
+msgstr "हर आँख का रिज़ॉल्यूशन"
+
+msgctxt "UI_MENU_VR_RESOLUTION_DESC"
+msgid ""
+"What each eye's picture is drawn at in the immersive view: the Internal resolution, or the one "
+"your headset asks for, much sharper and much heavier on the GPU."
+msgstr ""
+"इमर्सिव दृश्य में हर आँख की तस्वीर किस रिज़ॉल्यूशन पर बनती है: इंटरनल रिज़ॉल्यूशन, या वह जो "
+"हेडसेट माँगता है, जो कहीं ज़्यादा साफ़ है और GPU पर कहीं ज़्यादा भारी है।"
+
+#. A value of Resolution per eye: the setting of that name in Graphics.
+msgctxt "UI_MENU_VR_RESOLUTION_SETTING"
+msgid "Internal resolution"
+msgstr "इंटरनल रिज़ॉल्यूशन"
+
+#. A value of Resolution per eye: the resolution the headset asks for.
+msgctxt "UI_MENU_VR_RESOLUTION_HEADSET"
+msgid "The headset's"
+msgstr "हेडसेट का"
+
+#. Under a greyed-out row.
+msgctxt "UI_MENU_VR_NEEDS_IMMERSIVE"
+msgid "needs the immersive view"
+msgstr "इमर्सिव दृश्य ज़रूरी है"
+
+msgctxt "UI_MENU_VR_NOTE"
+msgid "HDR and frame generation are off while a headset is in use."
+msgstr "हेडसेट के इस्तेमाल के दौरान HDR और फ़्रेम जनरेशन बंद रहते हैं।"
+
 msgctxt "UI_MENU_TAB_HACKS"
 msgid "Hacks"
 msgstr "हैक्स"

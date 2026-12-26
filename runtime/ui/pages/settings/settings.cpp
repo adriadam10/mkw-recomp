@@ -63,7 +63,8 @@ class RuntimeSettings final : public SettingsSource {
             }
             mods_in = true;
         };
-        for (int i = 0; i < n; ++i) {
+        for (int at = 0; at < n; ++at) {
+            const int i = settings_tab_at(at);
             const char *name = settings_tab_name(i);
             if (!name) continue;
             SettingsTab t;
@@ -71,7 +72,7 @@ class RuntimeSettings final : public SettingsSource {
             t.title = name;
             t.icon = SetTabIcon(i);
             t.index = i;
-            t.quiet = i >= TAB_ADVANCED;
+            t.quiet = settings_tab_quiet(i);
             if (t.quiet) mods();
             out.push_back(std::move(t));
         }

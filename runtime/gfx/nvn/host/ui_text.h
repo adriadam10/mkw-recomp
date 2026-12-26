@@ -99,6 +99,14 @@ typedef enum {
     UI_MENU_DETAIL_HIGH, UI_MENU_DETAIL_ULTRA,
     UI_MENU_SHADOW, UI_MENU_SHADOW_DESC,
 
+    // VR (runtime/vr)
+    UI_MENU_TAB_VR,
+    UI_MENU_VR, UI_MENU_VR_DESC, UI_MENU_VR_THEATER, UI_MENU_VR_IMMERSIVE,   // and UI_MENU_PERF_OFF
+    UI_MENU_VR_SCREEN, UI_MENU_VR_SCREEN_DESC,
+    UI_MENU_VR_RESOLUTION, UI_MENU_VR_RESOLUTION_DESC, UI_MENU_VR_RESOLUTION_SETTING, UI_MENU_VR_RESOLUTION_HEADSET,
+    UI_MENU_VR_NEEDS_IMMERSIVE,    // under the rows above while MKW_VR is another
+    UI_MENU_VR_NOTE,               // text under the page's first row
+
     // Hacks
     UI_MENU_TAB_HACKS, UI_MENU_HACKS_WARNING,
     UI_MENU_HACKS_LOCKED,                        // a Hacks row greyed out while a plugin locks them (lock.c)

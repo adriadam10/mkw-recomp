@@ -10,6 +10,7 @@ BYML built here:
   the game has no upscale to replace (#1319).
 - detail_ratio: the detail distance goes into LODDistanceRatio only on a version whose distances are not set while the
   game runs (core/boot/lod_distance.c), or it would count twice.
+- romfs_lines_asked: a VR headset's lines go before the setting's, "original" included.
 
 Usage: uv run pytest tests/runtime/sdk/fs/test_romfs_res.py
 """
@@ -50,6 +51,8 @@ static const RtVersion *rt_version(void) {
     return &v;
 }
 static double cfg_double(const char *k) { return atof(cfg_value(k)); }
+static int cfg_int_in(const char *k, int lo, int hi) { int v = atoi(cfg_value(k)); return v < lo || v > hi ? lo : v; }
+static int vr_lines(void) { const char *v = getenv("TEST_VR_LINES"); return v ? atoi(v) : 0; }
 #include "pieces.inc"
 
 static uint8_t *slurp(const char *path, size_t *n) {
@@ -80,6 +83,7 @@ int main(int argc, char **argv) {
         printf("%zu %zu\n", at, len);
     }
     if (!strcmp(argv[1], "temporal")) printf("%d\n", temporal_permille());
+    if (!strcmp(argv[1], "asked")) printf("%d\n", romfs_lines_asked());
     if (!strcmp(argv[1], "ratio")) printf("%g\n", (double)detail_ratio());
     return 0;
 }
@@ -89,7 +93,7 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     pieces = srccut.between(SOURCE, "static int temporal_permille(", "static void hex(")
-    pieces += srccut.function(SOURCE, "static float detail_ratio(")
+    pieces += srccut.function(SOURCE, "static float detail_ratio(") + srccut.function(SOURCE, "int romfs_lines_asked(")
     return srccut.build(tmp_path_factory.mktemp("romfs_res"), HARNESS, {"pieces.inc": pieces},
                         flags=("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function"))  # fmt: skip
 
@@ -204,3 +208,9 @@ def test_temporal_share(exe: Path, env: dict[str, str], pm: str) -> None:
 def test_the_detail_distance_is_written_only_without_the_live_one(exe: Path, setting: str, live: bool, want: str) -> None:
     env = {"MKW_DETAIL_DISTANCE": setting} | ({"TEST_LIVE_DISTANCE": "1"} if live else {})
     assert run(exe, "ratio", **env) == want
+
+
+@pytest.mark.parametrize(("setting", "headset", "want"), [("original", "0", "0"), ("1080", "0", "1080"),
+                                                          ("original", "2160", "2160"), ("1080", "2160", "2160")])  # fmt: skip
+def test_a_headsets_lines_go_before_the_settings(exe: Path, setting: str, headset: str, want: str) -> None:
+    assert run(exe, "asked", MKW_RESOLUTION=setting, TEST_VR_LINES=headset) == want

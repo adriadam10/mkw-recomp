@@ -52,6 +52,81 @@ msgctxt "UI_MENU_TAB_GRAPHICS"
 msgid "Graphics"
 msgstr "Grafikoak"
 
+#. The settings tab for a virtual reality headset.
+msgctxt "UI_MENU_TAB_VR"
+msgid "VR"
+msgstr "VR"
+
+msgctxt "UI_MENU_VR"
+msgid "VR headset"
+msgstr "VR betaurrekoak"
+
+msgctxt "UI_MENU_VR_DESC"
+msgid ""
+"Plays on a PC VR headset through OpenXR (SteamVR, Quest Link, Monado...). Theatre: the game on a "
+"big screen in front of you. Immersive: the race all around you; menus, movies and split screen "
+"stay on the screen. Races are drawn twice, once per eye, which asks much more of the GPU. Connect "
+"the headset before you start the game."
+msgstr ""
+"PCrako VR betaurrekoekin jokatzen da OpenXR bidez (SteamVR, Quest Link, Monado...). Zinema: jokoa "
+"zure aurreko pantaila handi batean. Murgiltzailea: lasterketa zure inguruan; menuak, bideoak eta "
+"pantaila zatitua pantailan geratzen dira. Lasterketa bi aldiz marrazten da, begi bakoitzeko "
+"behin, eta askoz gehiago eskatzen dio GPUari. Konektatu betaurrekoak jokoa abiarazi aurretik."
+
+#. A value of VR headset: the game on a big flat screen.
+msgctxt "UI_MENU_VR_THEATER"
+msgid "Theatre"
+msgstr "Zinema"
+
+#. A value of VR headset: the race around the player.
+msgctxt "UI_MENU_VR_IMMERSIVE"
+msgid "Immersive"
+msgstr "Murgiltzailea"
+
+msgctxt "UI_MENU_VR_SCREEN"
+msgid "Screen size"
+msgstr "Pantailaren tamaina"
+
+msgctxt "UI_MENU_VR_SCREEN_DESC"
+msgid ""
+"The width of the flat screen in the headset, and of the race HUD's panel: 100 is a cinema screen "
+"from the middle seats. Applies at once."
+msgstr ""
+"Betaurrekoetako pantaila lauaren eta lasterketako markagailuaren panelaren zabalera: 100 erdiko "
+"eserlekuetatik ikusitako zinema-pantaila bat da. Berehala aplikatzen da."
+
+msgctxt "UI_MENU_VR_RESOLUTION"
+msgid "Resolution per eye"
+msgstr "Bereizmena begiko"
+
+msgctxt "UI_MENU_VR_RESOLUTION_DESC"
+msgid ""
+"What each eye's picture is drawn at in the immersive view: the Internal resolution, or the one "
+"your headset asks for, much sharper and much heavier on the GPU."
+msgstr ""
+"Ikuspegi murgiltzailean begi bakoitzaren irudia zein bereizmenetan marrazten den: "
+"Barne-bereizmena edo betaurrekoek eskatzen dutena, askoz zorrotzagoa eta GPUarentzat askoz "
+"astunagoa."
+
+#. A value of Resolution per eye: the setting of that name in Graphics.
+msgctxt "UI_MENU_VR_RESOLUTION_SETTING"
+msgid "Internal resolution"
+msgstr "Barne-bereizmena"
+
+#. A value of Resolution per eye: the resolution the headset asks for.
+msgctxt "UI_MENU_VR_RESOLUTION_HEADSET"
+msgid "The headset's"
+msgstr "Betaurrekoena"
+
+#. Under a greyed-out row.
+msgctxt "UI_MENU_VR_NEEDS_IMMERSIVE"
+msgid "needs the immersive view"
+msgstr "ikuspegi murgiltzailea behar du"
+
+msgctxt "UI_MENU_VR_NOTE"
+msgid "HDR and frame generation are off while a headset is in use."
+msgstr "HDRa eta fotograma-sorrera itzalita daude betaurrekoak erabiltzen diren bitartean."
+
 msgctxt "UI_MENU_TAB_HACKS"
 msgid "Hacks"
 msgstr "Hackak"
