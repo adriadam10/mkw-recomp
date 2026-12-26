@@ -829,6 +829,8 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     // MiB less of textures (lb0a-lb1b), the 1920x1080 scene 17.6-18.3 -> 15.7 ms on a GTX 1050 Ti (wbc*, wms*), the
     // image 0.0039 -> 0.0063 from the game's (bca5), no GPU fault at the default 768 MiB of tiles. run-race41 hung
     // the GPU with it and MKW_SPARSE_MIB=1024 (31/10/2026).
+    uint64_t hash = 0;       // of its storage, for vk_tex_keep.c, and the page generation asked for before it
+    uint32_t hash_gen = 0;
     static int bc1_on = -1;
     if (bc1_on < 0) bc1_on = !cfg_get("MKW_ASTC_BC1") || !*cfg_get("MKW_ASTC_BC1") || atoi(cfg_get("MKW_ASTC_BC1"));
     if (f.astc_bc7 && bc1_on) {
@@ -839,7 +841,8 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
         int bw = 0, bh = 0;
         int w = d->width >= 4096 || d->height >= 4096 ? 1 : !t->mem ? 2 : nvn_gpu_only(k->addr) ? 3
               : d->flags & NVN_TEXTURE_FLAGS_SPARSE ? 4
-              : nvn_fmt_bpb(d->format, &bw, &bh) && tex_astc_no_alpha(t->mem, t->L.size, bw, bh) ? 0 : 5;
+              : !nvn_fmt_bpb(d->format, &bw, &bh) ? 5
+              : (hash_gen = tex_keep_gen(k->addr, t->L.size), tex_astc_no_alpha(t->mem, t->L.size, bw, bh, &hash)) ? 0 : 5;
         tt_end(TT_ALPHA, ta);
         __atomic_add_fetch(&alpha_ns, (int64_t)(plat_now_ns() - t0), __ATOMIC_RELAXED);
         if (!w) {
@@ -1105,6 +1108,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
         p->swz[0] = NVN_TEXTURE_SWIZZLE_R, p->swz[1] = NVN_TEXTURE_SWIZZLE_G, p->swz[2] = NVN_TEXTURE_SWIZZLE_B,
         p->swz[3] = NVN_TEXTURE_SWIZZLE_A;
     p->mirrored = (uint8_t)tex_mirrored(t);
+    tex_keep_made(e, hash_gen, hash);
     p->bound = e->bound_to != NULL;
     p->block_views = (uint8_t)block_views, p->block_ca_skipped = (uint8_t)block_ca_skipped;
     p->astc_store = (uint8_t)astc_store;

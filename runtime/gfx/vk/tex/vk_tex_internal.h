@@ -49,6 +49,10 @@ typedef struct Tex {
     uint64_t rel_bytes;           // while released: its own memory, counted in released_bytes
     uint64_t shash;               // XXH3 of the storage at the last upload (same_storage: no write watch)
     uint32_t shash_epoch;         // submit_epoch of the last hash check
+    uint64_t keep_edge, keep_all; // vk_tex_keep.c: hashes of the storage at the last upload, of the bytes on pages it shares
+                                  // and of all of them (0: not taken)
+    uint32_t keep_gen;            // page generation before keep_all was taken
+    uint8_t keep_miss;            // whole hashes in a row that differed (KEEP_MISS)
     uint8_t sparse;               // a Vulkan sparse image whose tiles follow the game's MapVirtual (vk_sparse.c)
     uint8_t st_bound;             // bound as a storage image at least once (vk_texture_storage_bound_locked's census)
     VkSparseTail sparse_tail;      // privately backed small mips; zeroed at image initialization, without touching shared tiles
@@ -114,6 +118,12 @@ int same_but_swizzle(const TexKey *a, const TexKey *b);
 int tex_mirrored(const tex_t *t);
 float vk_tex_aniso_min(void);       // vk_tex_water.c: MKW_ANISO, 0 for the game's own
 int vk_tex_water(const tex_t *t);   // a water texture: sampled with the game's own anisotropy
+uint32_t tex_keep_gen(uint64_t addr, uint64_t size);           // vk_tex_keep.c: before a creation hashes the storage,
+void tex_keep_made(Tex *e, uint32_t gen, uint64_t hash);       // and the hash of all of it
+void tex_keep_note(Tex *e);             // every upload, before it reads the storage
+void tex_keep_read(Tex *e);             // and after
+int tex_kept(Tex *e, uint32_t since);   // 1: a page of it was written after that generation, its bytes are still the image's
+extern uint64_t keep_edge_n, keep_edge_bytes, keep_all_n, keep_all_bytes;
 void vk_tex_dup_note(const Tex *e);   // vk_tex_dup.c: a first upload's storage, for MKW_TEX_DUP
 // vk_tex_mips.c (MKW_TEX_MIP_CENSUS): an image being made, its top levels' bytes; the totals at the end
 void vk_tex_mip_note(const nvn_texdesc *d, VkImageType type, uint32_t w, uint32_t h, uint32_t depth_layers,
@@ -216,7 +226,7 @@ void sweep_released(void);
 void tex_pressure(void);   // each submit, the texture lock held
 
 // vk_tex_alpha.c: whether an ASTC texture has any alpha, the answer kept across launches (MKW_ALPHA_CACHE)
-int tex_astc_no_alpha(const uint8_t *p, uint64_t size, int bw, int bh);
+int tex_astc_no_alpha(const uint8_t *p, uint64_t size, int bw, int bh, uint64_t *hash);
 void tex_alpha_counts(int64_t *hits, int64_t *misses, int64_t *unstable);
 void tex_alpha_stop(void);
 // vk_tex_past.c: images past an integrated GPU's memory cap instead of a wait for the GPU (MKW_TEX_PAST_MIB)

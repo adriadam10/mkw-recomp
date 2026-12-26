@@ -202,12 +202,12 @@ static void prefetch_one(const tex_t *t) {
         return;
     }
     e->t = *t;
+    e->wgen = gen;   // what tex_keep_read asks from
     if (!create_only && e->pub.mirrored && !e->pub.gpu_owned) upload_first(e);
     // created ahead only: the first use uploads it (make_fresh: an entry not yet uploaded), from the storage as it is then
     int keep = !tex_pf_failed && (create_only || e->uploaded);
     lock();
     if (keep && !present_at(&k)) {
-        e->wgen = gen;
         e->pf = 1;
         e->pf_init = (uint8_t)create_only;
         e->checked = e->seen = submit_epoch;   // not idle yet (evict_idle)

@@ -762,6 +762,7 @@ static const CfgRow rows[] = {
     K("TEX_DROP"),
     K("TEX_DUP"),
     K("TEX_HASH_UNTRACKED"),
+    K("TEX_KEEP"),
     K("TEX_MAX"),
     K("TEX_MIP_CENSUS"),
     K("TEX_NEW_LOG"),
