@@ -1,0 +1,28 @@
+// The audio output: the mixer's blocks (audio_mixer.c) to the sound device through a ring and an SDL3 audio stream.
+#pragma once
+#include <stdatomic.h>
+#include <stdint.h>
+
+#include <SDL3/SDL.h>
+
+#define RING_FRAMES 16384            // output frames (2 or 6 channels each), about 340 ms at 48 kHz
+
+typedef struct AudioOutput {
+    SDL_AudioStream *stream; int device_ok, rate, frame, ch;   // frame: a render block; ch: audio_output_channels
+    float ring[RING_FRAMES * 6];
+    _Atomic uint64_t wr, rd, underruns, overruns, missing_frames, callback_frames, callback_nonzero;
+    _Atomic int playing; int ready;                // ready: the callback's own state
+    _Atomic uint64_t flush_until; _Atomic unsigned stop_epoch; unsigned callback_epoch;
+    int prefill;                                   // render blocks
+    int device_frames;                             // the device's period
+    uint64_t underruns_logged, blocks_since_log;   // underrun line without MKW_TRACE (render thread)
+    double ratio, skew;                            // rate_match: the stream's resampling ratio; MKW_AUDIO_SKEW
+    double rm_frames, rm_secs, rm_fill;            // device frames and seconds measured (decaying), queued sum
+    uint64_t rm_ns, rm_pulled; int rm_blocks, rm_logged;
+} AudioOutput;
+
+// Opens the default device for blocks of `frame` frames at `rate`; without one the blocks pushed are dropped. `o` zeroed.
+void audio_output_open(AudioOutput *o, int frame, int rate, int playing);
+void audio_output_close(AudioOutput *o);
+void audio_output_set_running(AudioOutput *o, int running);   // stopped: silence, and what was queued is dropped
+void audio_output_push(AudioOutput *o, const float *lr, int frames);   // one block of o->ch channels; render thread only

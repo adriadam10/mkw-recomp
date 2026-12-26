@@ -1,0 +1,269 @@
+// Adapted from MacNativeGames games/totk/runtime/audio_mixer.c @ b75be8c (MIT, Copyright (c) 2026 MacNativeGames
+// contributors): the output side of its mixer. The CoreAudio output is replaced by SDL3 audio.
+//
+// The render thread writes each mixed block into a single-producer single-consumer ring. The SDL audio thread drains
+// that ring without taking any lock: an empty ring plays silence and never blocks the render thread or the guest.
+// MKW_AUDIO=none (or MKW_AUDIO_OFF) mixes without a device; MKW_AUDIO_PREFILL_MS (0..500, default 20) is the queued
+// audio the output waits for after start or underrun, never less than the device's own period plus one render block
+// (SDL asks a whole period at once). The stream resamples by the ratio between the game's rate and the one the device
+// really drains (rate_match).
+#include "audio_output.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "audren.h"
+#include "cfg.h"
+#include "host.h"
+
+// How much audio the output waits for before it starts, and again after an underrun: MKW_AUDIO_PREFILL_MS rounded up
+// to whole 5 ms render blocks. Returns -1 for a value outside 0..500 ms.
+static int prefill_blocks_for(const char *e) {
+    if (!e || !*e) return 4;
+    char *end;
+    double ms = strtod(e, &end);
+    if (end == e || *end || !(ms >= 0) || ms > 500) return -1;
+    return (int)ceil(ms / 5.0);
+}
+
+// Fills `frames` frames of o->ch channels from the ring (zeros for what is missing); `need` is SDL's whole request,
+// which a (re)start waits to have queued so it is not cut short by its own second chunk. Lock-free; SDL's audio thread.
+static void ring_pull(AudioOutput *o, float *out, uint32_t frames, uint32_t need) {
+    atomic_fetch_add(&o->callback_frames, frames);
+    unsigned epoch = atomic_load_explicit(&o->stop_epoch, memory_order_acquire);
+    uint64_t rd = atomic_load(&o->rd), wr = atomic_load_explicit(&o->wr, memory_order_acquire), have = wr - rd;
+    if (epoch != o->callback_epoch) {   // the renderer stopped: drop what was queued before the stop
+        uint64_t until = atomic_load_explicit(&o->flush_until, memory_order_acquire);
+        if (until > rd) {
+            rd = until < wr ? until : wr;
+            atomic_store_explicit(&o->rd, rd, memory_order_release);
+        }
+        have = wr - rd;
+        o->callback_epoch = epoch;
+        o->ready = 0;
+    }
+    if (!atomic_load_explicit(&o->playing, memory_order_acquire)) {
+        memset(out, 0, (size_t)frames * o->ch * sizeof(float));
+        o->ready = 0;
+        atomic_store_explicit(&o->rd, wr, memory_order_release);
+        return;
+    }
+    if (!o->ready) {
+        uint64_t prefill = (uint64_t)o->frame * (uint64_t)o->prefill;
+        uint64_t period = (uint64_t)o->device_frames + (uint64_t)o->frame;   // one period plus a block of jitter
+        if (prefill < period) prefill = period;
+        if (prefill < need) prefill = need;
+        if (prefill < frames) prefill = frames;
+        if (prefill > RING_FRAMES) prefill = RING_FRAMES;
+        if (have < prefill) {
+            memset(out, 0, (size_t)frames * o->ch * sizeof(float));
+            return;
+        }
+        o->ready = 1;
+    }
+    uint32_t n = frames < have ? frames : (uint32_t)have;
+    uint64_t nonzero = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint64_t k = (rd + i) % RING_FRAMES;
+        int any = 0;
+        for (int c = 0; c < o->ch; c++) any |= (out[o->ch * i + c] = o->ring[o->ch * k + c]) != 0;
+        nonzero += any;
+    }
+    atomic_fetch_add(&o->callback_nonzero, nonzero);
+    if (n < frames) {
+        memset(out + (size_t)o->ch * n, 0, (size_t)(frames - n) * o->ch * sizeof(float));
+        atomic_fetch_add(&o->underruns, 1);
+        atomic_fetch_add(&o->missing_frames, frames - n);
+        o->ready = 0;
+    }
+    atomic_store_explicit(&o->rd, rd + n, memory_order_release);
+}
+
+static void SDLCALL sdl_pull(void *user, SDL_AudioStream *stream, int additional, int total) {
+    (void)total;
+    AudioOutput *o = user;
+    float tmp[6 * 1024];
+    const int bytes = o->ch * (int)sizeof(float);   // one frame
+    const uint32_t need = (uint32_t)(additional / bytes);
+    while (additional > 0) {
+        uint32_t frames = (uint32_t)(additional / bytes);
+        if (!frames) break;
+        if (frames > 1024) frames = 1024;
+        ring_pull(o, tmp, frames, need);
+        if (!SDL_PutAudioStreamData(stream, tmp, (int)frames * bytes)) break;
+        additional -= (int)frames * bytes;
+    }
+}
+
+// MKW_AUDIO_CHANNELS: auto (default: 5.1 when the default output device has 6 channels or more), 2 or 6. The game
+// asks it (IAudioDevice GetActiveChannelCount, audren_sf.c) and mixes its device sink to that many, as the console
+// does with a 5.1 TV or receiver; the output opens with the same count (SDL's 5.1 order FL FR FC LFE BL BR is the
+// sink's). Decided once: the game asks before and after the renderer opens its output.
+int audio_output_channels(void) {
+    static _Atomic int ch;
+    int n = atomic_load(&ch);
+    if (n) return n;
+    const char *e = cfg_value("MKW_AUDIO_CHANNELS"), *mode = cfg_get("MKW_AUDIO");
+    SDL_AudioSpec dev = {0};
+    int have = 0;
+    if (!strcmp(e, "auto") && !(mode && !strcmp(mode, "none")) && SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        have = SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &dev, NULL) ? dev.channels : 0;
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);   // output_open takes its own reference
+    }
+    n = !strcmp(e, "6") || have >= 6 ? 6 : 2;
+    int was = 0;
+    if (atomic_compare_exchange_strong(&ch, &was, n))
+        rt_log("audio: %s output (MKW_AUDIO_CHANNELS=%s, default device %d channels)", n == 6 ? "5.1" : "stereo", e, have);
+    return atomic_load(&ch);
+}
+
+void audio_output_open(AudioOutput *o, int frame, int rate, int playing) {
+    const char *pe = cfg_get("MKW_AUDIO_PREFILL_MS");
+    o->prefill = prefill_blocks_for(pe);
+    if (o->prefill < 0) {
+        rt_log("audio: MKW_AUDIO_PREFILL_MS=%s is not 0..500 ms: using 20", pe);
+        o->prefill = 4;
+    }
+    o->frame = frame;
+    o->rate = rate;
+    atomic_store(&o->playing, playing);
+    o->ch = audio_output_channels();
+    const char *mode = cfg_get("MKW_AUDIO");
+    if ((mode && !strcmp(mode, "none")) || cfg_get("MKW_AUDIO_OFF")) {
+        rt_log("audio: MKW_AUDIO=none: mixing without a device");
+        return;
+    }
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        rt_log("audio: SDL audio init failed (%s): mixing without sound", SDL_GetError());
+        return;
+    }
+    SDL_AudioSpec spec = {SDL_AUDIO_F32, o->ch, rate};
+    o->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, sdl_pull, o);
+    if (!o->stream) {
+        rt_log("audio: no output device (%s): mixing without sound", SDL_GetError());
+        return;
+    }
+    if (!SDL_ResumeAudioStreamDevice(o->stream)) {
+        rt_log("audio: starting the output failed (%s): mixing without sound", SDL_GetError());
+        SDL_DestroyAudioStream(o->stream);
+        o->stream = NULL;
+        return;
+    }
+    o->device_ok = 1;
+    o->ratio = 1;
+    const char *skew = cfg_get("MKW_AUDIO_SKEW");
+    o->skew = skew && atof(skew) >= 0.5 && atof(skew) <= 2 ? atof(skew) : 1;
+    if (o->skew != 1) {
+        SDL_SetAudioStreamFrequencyRatio(o->stream, (float)o->skew);
+        rt_log("audio: the device made %.5fx as fast as it says (MKW_AUDIO_SKEW, a test of rate matching)", o->skew);
+    }
+    SDL_AudioDeviceID dev = SDL_GetAudioStreamDevice(o->stream);
+    SDL_AudioSpec got = {0};
+    int period = 0;
+    if (!SDL_GetAudioDeviceFormat(dev, &got, &period) || period < 0) period = 0;
+    if (period > RING_FRAMES / 2) period = RING_FRAMES / 2;
+    o->device_frames = period;
+    const char *name = SDL_GetAudioDeviceName(dev);
+    int prefill_ms = o->prefill * 5, floor_ms = (period + o->frame) * 1000 / rate;
+    rt_log("audio: SDL device '%s' opened, %d Hz %s float, period %d frames (device %d Hz %d ch), prefill %d ms, "
+           "driver %s", name ? name : "?", rate, o->ch == 6 ? "5.1" : "stereo", period, got.freq, got.channels,
+           prefill_ms > floor_ms ? prefill_ms : floor_ms, SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "?");
+}
+
+// One line per 5 s of output while the device runs out of audio, with or without MKW_TRACE: each underrun is a gap
+// the player hears (#544). Render thread only.
+static void underrun_note(AudioOutput *o) {
+    if (!o->device_ok || ++o->blocks_since_log < 1000) return;
+    o->blocks_since_log = 0;
+    uint64_t now = atomic_load(&o->underruns);
+    if (now == o->underruns_logged) return;
+    rt_log("audio: %llu underruns in the last 5 s (%llu total, %llu frames of silence), device period %d frames",
+           (unsigned long long)(now - o->underruns_logged), (unsigned long long)now,
+           (unsigned long long)atomic_load(&o->missing_frames), o->device_frames);
+    o->underruns_logged = now;
+}
+
+// Rate matching (#544): the renderer fills the ring at its rate by the wall clock (audren.c render_thread), the device
+// drains it at whatever rate it really runs, and the two differ: by a fraction of a per mille between any sound card's
+// crystal and the system clock, and by 8.1 % on a player's PipeWire (quantum 2048, rates 44100/48000) that took
+// 44 032 frames a second of the 48 000 written (215 requests of 1024 in every 5 s), so the ring stayed full and 8 % of
+// the blocks were dropped: choppy sound. Each second the device's own rate is estimated (frames SDL pulled over the
+// ratio in force, decaying over ~50 s so drift is followed and SDL's period-sized requests average out), and the
+// stream resamples by game rate / device rate, corrected by up to 1 % to bring the queue back to the start threshold
+// plus a period. A device at the right rate keeps a ratio of 1.000x. The level line (MKW_TRACE=audio) gives the ratio.
+// MKW_AUDIO_SKEW (a test, default 1): multiplies the ratio SDL gets without the matching knowing, as a device at
+// another rate would (0.91875 is the player's 44 100 against 48 000). Render thread only.
+static void rate_match(AudioOutput *o) {
+    if (!o->device_ok) return;
+    o->rm_fill += (double)(atomic_load(&o->wr) - atomic_load_explicit(&o->rd, memory_order_acquire));
+    if (++o->rm_blocks * o->frame < o->rate) return;   // a second of render blocks
+    uint64_t now = kern_now_ns(), pulled = atomic_load(&o->callback_frames);
+    double queued = o->rm_fill / o->rm_blocks;
+    o->rm_fill = 0;
+    o->rm_blocks = 0;
+    if (o->rm_ns) {
+        double secs = (double)(now - o->rm_ns) / 1e9, got = (double)(pulled - o->rm_pulled) / o->ratio;
+        if (secs > 0.5 && secs < 2 && got > 0.5 * o->rate * secs && got < 1.5 * o->rate * secs) {
+            o->rm_frames = o->rm_frames * 0.98 + got;
+            o->rm_secs = o->rm_secs * 0.98 + secs;
+        } else {
+            o->rm_frames = o->rm_secs = 0;   // the device stalled or caught up in a burst: measure again
+        }
+    }
+    o->rm_ns = now;
+    o->rm_pulled = pulled;
+    if (o->rm_secs < 3) return;
+    double device = o->rm_frames / o->rm_secs;
+    double start = (double)o->frame * o->prefill, floor = (double)o->device_frames + o->frame;
+    double target = (start > floor ? start : floor) + o->device_frames;
+    double fix = (queued - target) / (4.0 * o->rate);   // the excess drained over about 4 s
+    if (fix > 0.01) fix = 0.01;
+    if (fix < -0.01) fix = -0.01;
+    double r = o->rate / device * (1 + fix);
+    if (r < 0.85) r = 0.85;
+    if (r > 1.15) r = 1.15;
+    if (fabs(r - o->ratio) < 0.0002) return;
+    o->ratio = r;
+    SDL_SetAudioStreamFrequencyRatio(o->stream, (float)(r * o->skew));
+    if (!o->rm_logged && fabs(o->rate / device - 1) > 0.005) {
+        o->rm_logged = 1;
+        rt_log("audio: the device takes %.0f frames a second of the %d written: resampled by %.4fx to match",
+               device, o->rate, r);
+    }
+}
+
+// Render thread only.
+static void output_push(AudioOutput *o, const float *lr, int frames) {
+    uint64_t wr = atomic_load(&o->wr), rd = atomic_load_explicit(&o->rd, memory_order_acquire);
+    if (o->device_ok && wr + (uint64_t)frames - rd > RING_FRAMES) {   // device stalled: drop this frame
+        atomic_fetch_add(&o->overruns, 1);
+        return;
+    }
+    for (int i = 0; i < frames; i++) {
+        uint64_t k = (wr + (uint64_t)i) % RING_FRAMES;
+        memcpy(o->ring + o->ch * k, lr + o->ch * i, (size_t)o->ch * sizeof(float));
+    }
+    atomic_store_explicit(&o->wr, wr + (uint64_t)frames, memory_order_release);
+    if (!o->device_ok) atomic_store(&o->rd, wr + (uint64_t)frames);   // no device: the ring only keeps the latest frames
+}
+
+void audio_output_push(AudioOutput *o, const float *lr, int frames) {
+    output_push(o, lr, frames);
+    underrun_note(o);
+    rate_match(o);
+}
+
+void audio_output_set_running(AudioOutput *o, int running) {
+    if (!running) {
+        atomic_store_explicit(&o->flush_until, atomic_load_explicit(&o->wr, memory_order_acquire), memory_order_release);
+        atomic_fetch_add_explicit(&o->stop_epoch, 1, memory_order_release);
+    }
+    atomic_store_explicit(&o->playing, running, memory_order_release);
+}
+
+void audio_output_close(AudioOutput *o) {
+    if (!o->stream) return;
+    SDL_DestroyAudioStream(o->stream);   // closes the device and waits for the callback to finish
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+}
