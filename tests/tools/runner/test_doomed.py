@@ -2,7 +2,8 @@
 (fgfit1-3, 22/12/2026: three race runs of no use, each found out by hand at its end).
 
 - no menus' node table beside the binary nor in build/: refused, for a run that follows the menus only.
-- the log lines and the wait without a screen that settle it, each only for a run that asked for it.
+- the log lines, the wait without a screen and the first start's movie (an empty profile) that settle it, each only for a run
+  that asked for it.
 - a race against the fake mkw stops within seconds, exits 1 and has the reason in NAME.json.
 
 Usage: uv run pytest tests/tools/runner/test_doomed.py
@@ -23,6 +24,7 @@ from paths import Run
 RACE = {"MKW_SEQ_UNTIL": "IsSequenceFlag", "MKW_FRAMEGEN": "auto"}
 NO_NODES = "[host] seq: no /x/build/seq_nodes-100.tsv nor build/seq_nodes.tsv (Set up again, or uv run y): watch off"
 NO_MEMORY = "[host] vk: frame generation: no memory for its 1920x1080 images; off until the size changes"
+FIRST_START = "[host] seq: enter FirstBootEventSeq frame 674 at 16.3 s"
 
 
 def test_no_node_table_is_refused(tmp_path: Path) -> None:
@@ -41,6 +43,18 @@ def test_no_node_table_is_refused(tmp_path: Path) -> None:
 ])  # fmt: skip
 def test_lines(line: str, env: dict[str, str], hit: bool) -> None:
     assert bool(doomed.Doomed(env).line(line)) == hit
+
+
+def test_the_first_starts_movie() -> None:
+    """ptr190a, vr180a (26/12/2026): a worktree without a profile; with one the node lasts a frame."""
+    d = doomed.Doomed({"MKW_QUICK_RACE": "gp"})
+    d.line(FIRST_START)
+    assert d.waited(17) is None and "empty profile" in (d.waited(33) or "")
+    d.line(FIRST_START.replace("enter", "leave"))
+    assert d.waited(60) is None
+    d = doomed.Doomed({"MKW_SEQ_WATCH": "1"})
+    d.line(FIRST_START)
+    assert d.waited(17) is None and d.waited(33) is None
 
 
 def test_no_screen_in_time() -> None:

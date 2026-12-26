@@ -10,7 +10,7 @@ Commits from the worktree go with `git push origin HEAD:main`.
 `game` builds what a run needs (07/12/2026, #388: the package's runtime refused every mkwgame.so on disk, whose
 RT_GAME_ID comes from runtime/cpu's headers, and build.py stopped twice: no build/generated, then one generated from
 another patches-mkw.txt, which gen.py would have rewritten in the main checkout through a link): game/ linked, the
-main checkout's build/generated copied and regenerated for this tree, the full build, then the linked version's
+main checkout's build/generated and build/profile copied, the first regenerated for this tree, the full build, then the linked version's
 shaders extracted and translated into build/spirv, where the runtime looks (only the programs the main checkout's
 build/spirv lacks are translated: --base). Without them every draw is skipped and the picture stays black
 (14/12/2026: touch190a/b on 1.9.0, "draws 0/1560" each frame, 1752 programs missing; fnc190 too, unnoticed in a CPU
@@ -109,6 +109,10 @@ def game(name: str, game_dir: str) -> int:
     # fgfit3, 22/12/2026: two race runs that could never reach the race).
     for table in sorted((ROOT / "build").glob("seq_nodes*.tsv")):
         shutil.copy2(table, wt / "build" / table.name)
+    # The save a race starts from: with an empty one a run stays in the first start's movie (ptr190a, vr180a, 26/12/2026)
+    profile, ours = wt / "build" / "profile", ROOT / "build" / "profile"
+    if ours.is_dir() and not (profile / "save").is_dir():
+        shutil.copytree(ours, profile, symlinks=True, dirs_exist_ok=True, ignore=shutil.ignore_patterns("instance.lock"))
     shaders = wt / "build" / "shaders"
     extract =["uv", "run", "tools/shaders/extract.py", "--romfs", str(link / "romfs"), "--exefs", str(link / "exefs"),
                "--out", str(shaders)]  # fmt: skip
