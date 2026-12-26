@@ -1,0 +1,54 @@
+"""The replay chunks' defaults by CPU (runtime/gfx/vk/exec/vk_exec_par.c chunk_threads, cost_default), cut from the real
+source: with 8 to 11 logical CPUs four chunk threads and MKW_REPLAY_PAR_COST on, where three threads were full and the
+replay waited for them; every other CPU keeps what it had, since with 12 or more the cuts by cost left the frame as it was.
+
+Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_par_defaults.py
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import srccut
+
+ROOT = Path(__file__).resolve().parents[5]
+SOURCE = ROOT / "runtime/gfx/vk/exec/vk_exec_par.c"
+
+HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "defaults.inc"
+
+int main(int argc, char **argv) {
+    for (int i = 1; i < argc; i++) {
+        uint32_t cpus = (uint32_t)atoi(argv[i]);
+        printf("%u: %d %s\n", cpus, chunk_threads(cpus), cost_default(cpus));
+    }
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    heads = ("static int chunk_threads(", "static const char *cost_default(")
+    cut = "\n".join(srccut.function(SOURCE, head) for head in heads)
+    return srccut.build(tmp_path_factory.mktemp("par_defaults"), HARNESS, {"defaults.inc": cut})
+
+
+def defaults(exe: Path, *cpus: int) -> list[str]:
+    r = srccut.run(exe, *(str(c) for c in cpus))
+    assert r.returncode == 0, r.stdout + r.stderr
+    return [line.split(": ")[1] for line in r.stdout.splitlines()]
+
+
+def test_eight_to_eleven_cpus_get_a_fourth_thread_and_cuts_by_cost(exe: Path) -> None:
+    assert defaults(exe, 8, 10, 11) == ["4 1"] * 3
+
+
+def test_every_other_cpu_keeps_its_defaults(exe: Path) -> None:
+    assert defaults(exe, 0, 1, 3) == ["1 0"] * 3  # 0: the count is unknown
+    assert defaults(exe, 4, 6, 7) == ["2 0"] * 3
+    assert defaults(exe, 12, 16, 24, 32) == ["5 0"] * 4
