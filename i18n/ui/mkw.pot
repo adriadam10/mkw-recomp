@@ -214,6 +214,17 @@ msgid ""
 "when the game saves: turning it off does not lock them again."
 msgstr ""
 
+msgctxt "UI_MENU_KEEP_PLAYERS"
+msgid "Remember players 2 to 4"
+msgstr ""
+
+msgctxt "UI_MENU_KEEP_PLAYERS_DESC"
+msgid ""
+"The game keeps Smart Steering, Auto-Accelerate and Tilt Controls for player 1 only. With this, "
+"players 2 to 4 get theirs back at the next start too. Your save is not touched. "
+"Game versions 1.8.0 and 1.9.0."
+msgstr ""
+
 msgctxt "UI_MENU_QUICK_RACE"
 msgid "Straight to"
 msgstr ""

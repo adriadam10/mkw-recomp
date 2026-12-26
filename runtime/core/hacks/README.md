@@ -2,7 +2,7 @@
 
 Shortcuts the console does not have, for playing and above all for developing faster. All off by default, each with
 its `MKW_*` and its row in the "Hacks" tab (`ui/menu/settings_tabs.cpp`), but the pause key, which does nothing until
-it is pressed, and `keep_players.c`, set in `mkw.ini` only for now.
+it is pressed.
 
 | File | What it is |
 |---|---|

@@ -15,6 +15,8 @@ MKW_TEMPORAL and the game.
   goes instead.
 - settings_tab_at: the VR page stands before General while it is shown, a release's menu has the other seven in their order,
   and a tab keeps the number plugins know it by either way.
+- tab_hacks: every setting of mkw.ini's [hacks] (cfg.c) has its row, so none can be found only by reading the file, as
+  keep_players was (#1075).
 
 Usage: uv run pytest tests/runtime/ui/menu/test_settings_tabs.py
 """
@@ -22,6 +24,7 @@ Usage: uv run pytest tests/runtime/ui/menu/test_settings_tabs.py
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import sys
 
 import pytest
@@ -322,3 +325,33 @@ def test_the_vr_page_moves_no_other_tab(tmp_path: Path, shown: str, want: str) -
             "pieces.inc": srccut.between(SOURCE, "int settings_tab_count(void) {", "const char *settings_tab_name(")}
     exe = srccut.build(tmp_path, TABS, cuts, flags=("-x", "c++", "-std=c++17"))
     assert srccut.run(exe, shown).stdout == want
+
+
+HACKS = r"""
+#include <stdio.h>
+#define opt_begin(...) ((void)0)
+#define opt_end() ((void)0)
+#define opt_text(...) ((void)0)
+#define locked_next() ((void)0)
+#define opt_choice(key, ...) puts(key)
+#define opt_slider(key, ...) puts(key)
+#define opt_toggle(key, label, desc) puts(key " " #label " " #desc)
+#define row_set_or_not(key, ...) puts(key)
+enum UiTextId { @IDS@ };
+#include "pieces.inc"
+int main() {
+    tab_hacks(1.0f);
+    return 0;
+}
+"""
+
+
+def test_every_hack_has_a_row_in_the_menu(tmp_path: Path) -> None:
+    tab = srccut.function(SOURCE, "static void tab_hacks(")
+    ids = ", ".join(sorted(set(re.findall(r"\bUI_MENU_\w+", tab))))
+    flags = ("-x", "c++", "-std=c++17", "-w")
+    out = lines(srccut.build(tmp_path, HACKS.replace("@IDS@", ids), {"pieces.inc": tab}, flags=flags))
+    cfg = (ROOT / "runtime/core/base/cfg.c").read_text(encoding="utf-8")
+    hacks = re.findall(r'^\s*S\("(\w+)", "hacks",', cfg, re.M)
+    assert hacks and {f"MKW_{k}" for k in hacks} == {x.split()[0] for x in out}
+    assert "MKW_KEEP_PLAYERS UI_MENU_KEEP_PLAYERS UI_MENU_KEEP_PLAYERS_DESC" in out

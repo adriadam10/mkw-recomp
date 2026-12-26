@@ -158,7 +158,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
   where they are). While the game uses the network, as in a LAN race, it runs on out of focus and silent instead, as on
   the console.
 - **Hacks**: turbo (F2), skip movies, unlock everything, fixed randomness, straight to time trial or free roam, Free
-  Roam without its minimap (a second view of the world, for a slow graphics card).
+  Roam without its minimap (a second view of the world, for a slow graphics card), players 2 to 4's Smart Steering,
+  Auto-Accelerate and Tilt Controls kept between starts.
 - **Languages**: menus in 25 languages; the game also in Catalan, Galician, Basque, Turkish, Vietnamese, Ukrainian,
   Indonesian, Arabic and Hindi.
 - **Benchmark**: a race that plays itself, the same on every PC, and measures how fast yours runs it with your settings;
