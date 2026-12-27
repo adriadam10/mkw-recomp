@@ -201,7 +201,6 @@ static void prefetch_one(const tex_t *t) {
         else PF.failed++, PF.fail_create++;
         return;
     }
-    if (room == 2) PF.gaps++;
     e->t = *t;
     if (!create_only && e->pub.mirrored && !e->pub.gpu_owned) upload_first(e);
     // created ahead only: the first use uploads it (make_fresh: an entry not yet uploaded), from the storage as it is then
@@ -236,6 +235,7 @@ static void prefetch_one(const tex_t *t) {
         return;
     }
     PF.made++;
+    if (room == 2) PF.gaps++;
     PF.bytes += t->L.size;
     PF.ns += plat_now_ns() - t0;
 }
