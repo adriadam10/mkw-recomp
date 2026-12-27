@@ -1,9 +1,10 @@
 """Sizes and engine the temporal upscaler (DLSS, FSR) works with in runtime/gfx/vk/exec/vk_temporal.c, cut from the real
 source (functions, and the sections of run_upscaler and dlss_feature between their comments):
 
-- split_target: three- and four-player views share the full-size upscale image with one dispatch per quadrant, each
-  upscaled into its quadrant, not the whole image (#949); two players (no upscale), a scene at full resolution or a
-  frame that is not a quadrant's share keep the whole target.
+- split_dispatch: three- and four-player views share the full-size upscale image with one dispatch per quadrant, each
+  upscaled into its quadrant, not the whole image (#949), at every step the game scales by: told by the dispatch's
+  groups, as the views' size is not the setting's share of a quadrant (#1401: 1397x786 at quality and 2160 lines).
+- split_size: a picture of one such view's size is not the screen, whatever the setting's share.
 - the upscaler's picture above 16:9: DLSS keeps one ratio for both sides, so it upscales to the scene's shape at the
   output's height and the blit stretches the rest (#893: 1120x630 into 2520x1080 failed every evaluation); within 3 %
   it is the same shape; FSR keeps the output's.
@@ -157,10 +158,9 @@ int main(int argc, char **argv) {
     uint32_t a[6] = {0};
     for (int i = 0; i < 6 && 3 + i < argc; i++) a[i] = (uint32_t)atoi(argv[3 + i]);
     if (!strcmp(s, "split")) {
-        Img in = {a[0], a[1]}, out = {a[2], a[3]};
-        int r = split_target(&in, &out);
-        printf("%d %ux%u\n", r, out.w, out.h);
+        printf("%d\n", split_dispatch(a[0], (int)a[1]));
     }
+    if (!strcmp(s, "size")) printf("%d\n", split_size(a[0], a[1], a[2], a[3]));
     if (!strcmp(s, "shape")) T.engine = (int)a[4], shape(a[0], a[1], a[2], a[3]);
     if (!strcmp(s, "feature")) feature(a[0], a[1], a[2], a[3], a[4], a[5]);
     return 0;
@@ -171,7 +171,8 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {
-        "fns.inc": srccut.function(SOURCE, "static int split_target(const Img *in, Img *out) {")
+        "fns.inc": srccut.function(SOURCE, "static int split_dispatch(uint32_t out_w, int groups_x) {")
+        + srccut.function(SOURCE, "static int split_size(uint32_t w, uint32_t h, uint32_t scene_w, uint32_t scene_h) {")
         + srccut.function(SOURCE, "static int perf_quality("),
         "shape.inc": srccut.between(SOURCE, "    uint32_t uw = ow, uh = oh;", "    // the camera: this frame's"),
         "feature.inc": srccut.between(SOURCE, "    int pm = vk_tmp_scene_permille();", "    ftick++;"),
@@ -186,17 +187,36 @@ def out(exe: Path, *args: object) -> str:
     return r.stdout.strip()
 
 
+# The groups of the game's upscale dispatch in the runs of 27/12/2026: the output's columns, for one view, for a
+# quadrant of 3-4 players
 @pytest.mark.parametrize(
-    ("pm", "inp", "target", "line"),
+    ("columns", "whole", "quadrant"),
     [
-        (667, (640, 360), (1920, 1080), "1 960x540"),  # four players at 1080p quality: a quadrant each (#949)
-        (667, (1280, 720), (1920, 1080), "0 1920x1080"),  # one view: the whole image
-        (1000, (640, 360), (1920, 1080), "0 1920x1080"),  # full resolution: no upscale
-        (667, (500, 360), (1920, 1080), "0 1920x1080"),  # not a quadrant's share
+        (2560, 64, 32),  # 1.25x
+        (3840, 88, 44),  # 1.375x: quality at 2160 lines (#1401)
+        (1920, 40, 20),  # 1.5x: quality at 1080 lines (#949)
+        (3840, 80, 40),  # 1.71x, 2x and 3x
+        (2560, 54, 27),  # the same at 1440 lines
+        (2560, 59, 30),  # 2.2x
     ],
 )
-def test_split_screen_views_upscale_into_their_quadrant(exe: Path, pm: int, inp, target, line: str) -> None:
-    assert out(exe, "split", pm, *inp, *target) == line
+def test_split_screen_views_upscale_into_their_quadrant(exe: Path, columns: int, whole: int, quadrant: int) -> None:
+    assert out(exe, "split", 667, columns, whole) == "0"
+    assert out(exe, "split", 667, columns, quadrant) == "1"
+
+
+@pytest.mark.parametrize(
+    ("picture", "scene", "line"),
+    [
+        ((1397, 786), (2793, 1571), "1"),  # #1401
+        ((854, 480), (1707, 960), "1"),
+        ((2793, 1571), (2793, 1571), "0"),  # one view
+        ((2560, 1440), (2793, 1571), "0"),
+        ((640, 360), (0, 0), "0"),  # no upscale seen yet
+    ],
+)
+def test_a_split_screen_view_is_not_the_screen(exe: Path, picture, scene, line: str) -> None:
+    assert out(exe, "size", 667, *picture, *scene) == line
 
 
 @pytest.mark.parametrize(
@@ -508,7 +528,7 @@ def test_only_an_engine_with_a_history_per_view_upscales_split_views(tmp_path: P
 
 
 def test_a_split_view_the_engine_cannot_keep_goes_to_the_games_upscale() -> None:
-    body = srccut.function(SOURCE, "int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {")
+    body = srccut.function(SOURCE, "int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs, int groups_x) {")
     assert (
         "if (split && !splits_views(T.engine))" in body
         and "return 0;" in body.split("splits_views(T.engine))")[1][:600]

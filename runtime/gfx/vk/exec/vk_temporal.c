@@ -612,6 +612,7 @@ static struct {
     VkImage smaa_out;            // the SMAA blend's target: what the game's upscale dispatch reads
     uint64_t upscale_frame;      // the last frame with the game's upscale dispatch
     uint32_t up_w, up_h;         // its whole output image (all the split-screen views' quadrants)
+    uint32_t scene_w, scene_h;   // what it reads for a single view (twice a split-screen view's size)
     int done;                    // the upscaler ran this frame
     uint64_t frame;              // the game frame being recorded (presents so far)
     // jitter: decided at the present before the frame
@@ -839,7 +840,8 @@ static void capture_camera(VkExec *ex) {
 static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned view, int via_draw);
 static void trace_hash(const char *what, uint64_t h, const VkExec *ex);
 static unsigned split_views;   // position in the game's sequence of per-view upscales, reset at present
-static int split_target(const Img *in, Img *out);
+static int split_dispatch(uint32_t out_w, int groups_x);
+static int split_size(uint32_t w, uint32_t h, uint32_t scene_w, uint32_t scene_h);
 unsigned vk_tmp_ffx_view;
 // FSR 3.1 in split screen: the built-in FidelityFX SDK keeps a context per view (vk_tmp_fsr3_sdk.cpp); AMD's
 // Windows DLL path keeps them by size only, which would mix the views' histories, so it stays full-screen only there.
@@ -937,11 +939,10 @@ int vk_tmp_draw(VkExec *ex, const GfxShader *vs, const GfxShader *fs) {
     // follows (vk_tmp_dispatch); else the blend writes the screen target and the upscaler goes here
     if (!T.upscale_frame && romfs_resolution_scene_permille() < 1000) T.upscale_frame = T.frame;   // the likely path
     if (T.upscale_frame && T.frame - T.upscale_frame < 30) return 1;
-    // a target of one split-screen view's size (split_target, against the game's last upscale output) is not the
+    // a target of one split-screen view's size (split_size, against the game's last upscale) is not the
     // screen: in the 3P/4P race load (no dispatch for 30 frames) its 640x360 retargeted to the 1920x1080 window was
     // out of the 1281x721 Quality feature's range, and NGX refused it (bad00005 twice per load, #949 logs)
-    Img whole = {.w = T.up_w, .h = T.up_h};
-    if (T.up_w && split_target(&pre, &whole)) return 1;
+    if (split_size(pre.w, pre.h, T.scene_w, T.scene_h)) return 1;
     Img out = {ex->color[0].image, ex->color[0].format, VK_IMAGE_ASPECT_COLOR_BIT,
                ex->color[0].img ? ex->color[0].img->usage : 0, ex->color[0].width, ex->color[0].height, NULL};
     if (run_upscaler(ex, &pre, &out, 0, 1)) return 0;
@@ -985,7 +986,7 @@ static int plain_scale_view(VkExec *ex, const Img *in, const Img *out, unsigned 
 
 static int plain_scale(VkExec *ex, const Img *in, const Img *out) { return plain_scale_view(ex, in, out, 0); }
 
-int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
+int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs, int groups_x) {
     T.draw_scene = 0;
     if (!T.smaa_out) return 0;
     // the game's upscale: the first dispatch after the SMAA blend that reads the blend's output (tex slot 0) and writes
@@ -1009,16 +1010,17 @@ int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs) {
     }
     T.upscale_frame = T.frame, T.up_w = out.w, T.up_h = out.h;
     // a 3-4 player view: per view with an engine that keeps a history per view (splits_views), else the game's upscale
-    Img quarter = out;
-    int split = split_views < 4 && split_target(&in, &quarter);
+    int split = split_views < 4 && split_dispatch(out.w, groups_x);
+    T.scene_w = split ? in.w * 2 : in.w, T.scene_h = split ? in.h * 2 : in.h;
     if (split && !splits_views(T.engine)) {
         // no T.done this frame: vk_tmp_present resets the history and drops the jitter of the frames after
         static int told;
-        if (!told++) rt_log("temporal: split screen of 3-4 players: the game's own upscale in each view, %s keeps one history",
-                            T.engine == VK_TMP_FSR4 ? "FSR 4" : T.engine == VK_TMP_XESS ? "XeSS" : "FSR 3.1 on Windows");
+        if (T.engine != VK_TMP_OFF && !told++)
+            rt_log("temporal: split screen of 3-4 players: the game's own upscale in each view, %s keeps one history",
+                   T.engine == VK_TMP_FSR4 ? "FSR 4" : T.engine == VK_TMP_XESS ? "XeSS" : "FSR 3.1 on Windows");
         return 0;
     }
-    if (split) out = quarter;
+    if (split) out.w /= 2, out.h /= 2;
     if (T.done && !split) return plain_scale(ex, &in, &out);   // the blend took it before the dispatch was known
     if (T.engine == VK_TMP_OFF) return plain_scale(ex, &in, &out);
     uint64_t hh = spv_hash(cs);
@@ -1473,7 +1475,7 @@ static int split_frame(uint64_t frame) {
 // "Resume" button in red and white rectangles between two clean game frames; the player: "flash/flicker like crazy").
 // Only once a picture without the HUD has been made (HL.out): an upscaler that never ran (it failed every frame:
 // ui1, DLSS native at 3840x1820 HDR, bad00005) made none, and every frame would have counted as a menu.
-// Nor a split-screen race: it never has that picture (2 players: the game draws no upscale, split_target; 3-4: one per
+// Nor a split-screen race: it never has that picture (2 players: the game draws no upscale, split_dispatch; 3-4: one per
 // view, or the game's own), so once the title's demo had made one, frame generation stayed paused in every 2-player race
 // (0.1.26, RX 7800 XT, FSR 4: game frames 479 to 47150). Its frames are made from the picture with the HUD, as with
 // the upscaler off. Told by the frame's own shadow-map runs: a frame that draws no race is still a menu.
@@ -1495,18 +1497,20 @@ static int retarget_wanted(uint32_t sw, uint32_t sh) {
     return on && RT.ow >= sw && RT.oh >= sh && (RT.ow > sw || RT.oh > sh);
 }
 
-static int split_target(const Img *in, Img *out) {
-    // Three/four-player views share the full-size upscale image, with one dispatch per quadrant.
-    // At 1080p quality each dispatch takes 640x360 to 960x540, not to the whole 1920x1080 allocation.
-    unsigned pm = (unsigned)romfs_resolution_scene_permille();
-    if (!pm || pm >= 1000) return 0;
-    uint32_t w = out->w / 2, h = out->h / 2;
-    if (in->w >= w || in->h >= h) return 0;   // (two players: the game draws their race with neither SMAA nor an upscale)
-    int dw = (int)in->w - (int)((w * pm + 500) / 1000);
-    int dh = (int)in->h - (int)((h * pm + 500) / 1000);
-    if (abs(dw) > 8 || abs(dh) > 8) return 0;
-    out->w = w, out->h = h;
-    return 1;
+// Whether the game's upscale dispatch fills one quadrant of the image it writes: 3-4 player views share the full-size
+// image, with one dispatch each. Its groups tell: one covers 40 to 48 columns of the output at each step the game
+// scales by (1.25, 1.375, 1.5, 1.71, 2, 2.2 and 3x), so a quadrant's dispatch has half the groups, 80 to 96 columns of
+// the whole image each (measured at 1080, 1440 and 2160 lines on 1.8.0, 27/12/2026). The views' size does not tell: the
+// game takes the step that gives at least the lines asked for, so quality at 2160 (1441 lines) drew 1397x786 views
+// where two thirds of a quadrant are 1281x720, and each went over the whole screen (#1401).
+// (two players: the game draws their race with neither SMAA nor an upscale)
+static int split_dispatch(uint32_t out_w, int groups_x) {
+    return groups_x > 0 && out_w > 64 * (uint32_t)groups_x;
+}
+
+// Whether a picture has the size of one 3-4 player view: half a single view's (scene_w x scene_h, 0 before any upscale).
+static int split_size(uint32_t w, uint32_t h, uint32_t scene_w, uint32_t scene_h) {
+    return scene_w && abs((int)(w * 2) - (int)scene_w) <= 8 && abs((int)(h * 2) - (int)scene_h) <= 8;
 }
 
 // ---------------------------------------------------------------- matrices
