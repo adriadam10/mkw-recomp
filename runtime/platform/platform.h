@@ -103,7 +103,9 @@ static inline void plat_pause(void) {     // spin-wait hint
 #if defined(__x86_64__) || defined(_M_X64)
     _mm_pause();
 #elif defined(__aarch64__)
-    __asm__ volatile("yield");
+    // YIELD does nothing on a core without SMT: 64 of them take ~20 ns, x86's 64 PAUSE one to three microseconds, so a spin
+    // sized in pauses gave up at once and slept. ISB stalls for some tens of cycles, as in Rust's spin_loop.
+    __asm__ volatile("isb");
 #endif
 }
 // A cheap cycle-like counter for diagnostic timings (ratios between parts of one operation): the TSC on x86-64, the
