@@ -62,6 +62,13 @@ static int temporal_permille(void) {
     return 667;
 }
 
+// The 3D lines of a share (temporal_permille) of the picture's. Quality is two thirds and never a line more: the game
+// scales by fixed steps and takes the one that gives at least the lines asked for, so 0.667 of 2160, 1441, went past
+// the 1.5x step (2560x1440) to the 1.375x one (2793x1571, 19 % more pixels; 1.8.0, 27/12/2026, #1414).
+static uint32_t share_lines(int out, int pm) {
+    return pm == 667 ? (uint32_t)out * 2 / 3 : (uint32_t)((out * pm + 500) / 1000);
+}
+
 // For3D's value that makes the scene LINES high in the mode the game is told it is in.
 static uint32_t lines_3d(int lines) {
     return lines > 0 ? (uint32_t)ceil(lines / (ov_handheld() ? 1.0 : SCENE_SCALE)) : 0;
@@ -260,7 +267,7 @@ const char *romfs_resolution_overlay(void) {
         if (!out && gfx_window_shape(&ww, &wh)) out = wh;
         if (!lines) lines = ov_handheld() ? 1080 : 1440;
         if (out < lines) out = lines;
-        r3d = (uint32_t)((out * pm + 500) / 1000);
+        r3d = share_lines(out, pm);
         if (r3d > (uint32_t)lines) r3d = (uint32_t)lines;
     }
     if (!lines && lod <= 0) return NULL;

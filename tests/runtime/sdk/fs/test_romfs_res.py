@@ -8,6 +8,7 @@ BYML built here:
 - sarc_find: a member's bytes by name, nothing for a missing one or a cut archive.
 - temporal_permille: the temporal upscalers' share of the screen's lines, 0 when off, not usable or in handheld mode, where
   the game has no upscale to replace (#1319).
+- share_lines: the 3D lines of that share; Quality is never above two thirds, or the game takes its next step up (#1414).
 - detail_ratio: the detail distance goes into LODDistanceRatio only on a version whose distances are not set while the
   game runs (core/boot/lod_distance.c), or it would count twice.
 - romfs_lines_asked: a VR headset's lines go before the setting's, "original" included.
@@ -83,6 +84,7 @@ int main(int argc, char **argv) {
         printf("%zu %zu\n", at, len);
     }
     if (!strcmp(argv[1], "temporal")) printf("%d\n", temporal_permille());
+    if (!strcmp(argv[1], "share")) printf("%u\n", share_lines(atoi(argv[2]), atoi(argv[3])));
     if (!strcmp(argv[1], "asked")) printf("%d\n", romfs_lines_asked());
     if (!strcmp(argv[1], "ratio")) printf("%g\n", (double)detail_ratio());
     return 0;
@@ -202,6 +204,14 @@ def test_sarc_find(exe: Path, tmp_path: Path) -> None:
 ])  # fmt: skip
 def test_temporal_share(exe: Path, env: dict[str, str], pm: str) -> None:
     assert run(exe, "temporal", **env) == pm
+
+
+@pytest.mark.parametrize(("lines", "pm", "want"), [
+    (1080, 667, "720"), (1440, 667, "960"), (1800, 667, "1200"), (2160, 667, "1440"), (4320, 667, "2880"),
+    (2160, 1000, "2160"), (2160, 580, "1253"), (2160, 500, "1080"), (2160, 333, "719"),
+])  # fmt: skip
+def test_quality_never_asks_for_more_than_two_thirds(exe: Path, lines: int, pm: int, want: str) -> None:
+    assert run(exe, "share", str(lines), str(pm)) == want
 
 
 @pytest.mark.parametrize(("setting", "live", "want"), [("4", False, "4"), ("2", False, "0"), ("4", True, "0")])
