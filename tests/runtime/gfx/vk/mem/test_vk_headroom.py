@@ -3,7 +3,8 @@ top_up), cut from the real source over a scripted device (heaps, types, budgets)
 
 - a block is 256 MiB, or a heap eighth on a heap of 1 GiB or less; the anchor is half a block, a sixteenth for a
   host-visible type on a discrete GPU (the spare blocks held 512 MiB of RAM at the title, #821) unless shadow copies
-  are live or VRAM is near its budget.
+  are live or VRAM is near its budget. System memory the CPU cannot see (textures VRAM had no room for) gets a
+  sixteenth on a discrete GPU even then.
 - the block size is VMA's, from the heap sizes MKW_GPU_MEM_LIMIT caps (vmaGetMemoryProperties), not the device's: past
   half of VMA's block every request got dedicated memory, 16 MiB made and freed twice a second.
 - a top-up that lands in an existing block frees it at once; one that brings a new block keeps it as the type's
@@ -35,7 +36,7 @@ typedef uint64_t VkDeviceSize;
 typedef struct Alloc *VmaAllocation;
 typedef void *VmaAllocator;
 #define VK_MAX_MEMORY_HEAPS 16
-enum { VK_MEMORY_HEAP_DEVICE_LOCAL_BIT = 1, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT = 2, VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU = 2,
+enum { VK_MEMORY_HEAP_DEVICE_LOCAL_BIT = 1, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT = 1, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT = 2, VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU = 2,
        VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU = 1, VK_SUCCESS = 0, VMA_MEMORY_USAGE_UNKNOWN = 0,
        VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT = 2 };
 typedef struct { VkDeviceSize size; uint32_t flags; } Heap;
@@ -89,9 +90,10 @@ int main(void) {
     c.mem_props.memoryHeaps[0] = (Heap){8192 * MIB, VK_MEMORY_HEAP_DEVICE_LOCAL_BIT};   // VRAM
     c.mem_props.memoryHeaps[1] = (Heap){256 * MIB, VK_MEMORY_HEAP_DEVICE_LOCAL_BIT};    // the BAR
     c.mem_props.memoryHeaps[2] = (Heap){16384 * MIB, 0};                                // system memory
-    c.mem_props.memoryTypes[0] = (Type){0, 0};
+    c.mem_props.memoryTypes[0] = (Type){VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0};
     c.mem_props.memoryTypes[1] = (Type){VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, 1};
     c.mem_props.memoryTypes[2] = (Type){VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, 2};
+    c.mem_props.memoryTypes[3] = (Type){0, 2};   // NVIDIA type 0: textures VRAM had no room for
     vma_props = c.mem_props;
     c.props.deviceType = VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
     budget[0] = (VmaBudget){1000 * MIB, 8000 * MIB};
@@ -104,6 +106,7 @@ int main(void) {
     shadow_live = 0;
     budget[0].usage = 6500 * MIB;   // within two blocks of 85 % of the budget
     printf("tight %d %llu\n", vram_tight(&c), anchor_size(&c, 2, 256 * MIB) / MIB);
+    printf("spilled %llu\n", anchor_size(&c, 3, 256 * MIB) / MIB);
     budget[0].usage = 1000 * MIB;
     c.props.deviceType = VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
     printf("integrated %llu\n", anchor_size(&c, 2, 256 * MIB) / MIB);
@@ -155,21 +158,23 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
 def test_block_and_anchor_sizes(out: list[str]) -> None:
     assert out[0] == "block 256 32 256"
     assert out[1] == "anchor 128 16"  # #821: a sixteenth for host-visible memory on a discrete GPU
-    assert out[2:5] == ["shadow 128", "tight 1 128", "integrated 128"]
+    assert out[2:4] == ["shadow 128", "tight 1 128"]
+    assert out[4] == "spilled 16"  # half a block made VMA take 256 MiB of RAM at once, and the GPU stood still
+    assert out[5] == "integrated 128"
 
 
 def test_top_up_keeps_one_anchor_per_type(out: list[str]) -> None:
-    assert out[5:7] == ["free 1", "room anchor 0"]
-    assert out[7] == "new anchor 2 size 128"
-    assert out[8:10] == ["free 2", "next anchor 3"]
+    assert out[6:8] == ["free 1", "room anchor 0"]
+    assert out[8] == "new anchor 2 size 128"
+    assert out[9:11] == ["free 2", "next anchor 3"]
 
 
 def test_the_spare_block_does_not_evict_itself(out: list[str]) -> None:
-    assert out[10:12] == ["free 4", "held anchor 3"]  # the check's own request, not the anchor
-    assert out[12:14] == ["free 3", "used anchor 0 allocs 4"]
-    assert out[14] == "tight allocs 4"
-    assert out[15:17] == ["free 5", "full anchor 0 allocs 5"]
+    assert out[11:13] == ["free 4", "held anchor 3"]  # the check's own request, not the anchor
+    assert out[13:15] == ["free 3", "used anchor 0 allocs 4"]
+    assert out[15] == "tight allocs 4"
+    assert out[16:18] == ["free 5", "full anchor 0 allocs 5"]
 
 
 def test_capped_heap_and_dedicated_memory(out: list[str]) -> None:
-    assert out[17:] == ["capped 1", "free 6", "dedicated again 0 anchor 0"]
+    assert out[18:] == ["capped 1", "free 6", "dedicated again 0 anchor 0"]

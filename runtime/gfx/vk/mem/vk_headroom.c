@@ -90,10 +90,16 @@ static int vram_tight(const VkCtx *c) {
 // up with small allocations only. So half a block stays wherever host-visible memory grows in bursts: shadow copies
 // (Linux's default, or a pool whose import failed; the title's load made ~98 MiB of them in 0.6 s) and VRAM spilling
 // into system memory. VRAM keeps half a block too: the spare one then takes any allocation VMA places in blocks.
+// System memory the CPU cannot see (NVIDIA's type 0) holds only what VRAM had no room for, textures mostly, and gets a
+// sixteenth even then: each 256 MiB block of it made here during play was followed by a 181-243 ms frame the GPU stood
+// still in (5 of 5 in two runs, RTX 4050 Laptop 6 GB, Windows, MKW_TEX_PREFETCH=1). With 32-128 MiB blocks the worst
+// such frame in two runs was 122 ms, after a 128 MiB one (27/12/2026).
 static VkDeviceSize anchor_size(const VkCtx *c, uint32_t type, VkDeviceSize block) {
-    int host = (c->mem_props.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0;
-    int small = c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU && host &&
-                !__atomic_load_n(&shadow_live, __ATOMIC_RELAXED) && !vram_tight(c);
+    uint32_t flags = c->mem_props.memoryTypes[type].propertyFlags;
+    int host = (flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0;
+    int spill = !host && !(flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+    int small = c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU &&
+                (spill || (host && !__atomic_load_n(&shadow_live, __ATOMIC_RELAXED) && !vram_tight(c)));
     return small ? block / 16 : block / 2;
 }
 
