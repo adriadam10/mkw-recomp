@@ -27,9 +27,10 @@
 //   entry follows its upload on the queue.
 // Not prefetched: storage the CPU cannot read or that is the GPU's (GPU pools, sparse), pitch-linear textures (render
 // targets the CPU reads), buffers, textures over PF_MAX_BYTES, without a write watch (the hash check would differ),
-// with MKW_ASTC=check or MKW_TEXPRE, and nothing while VRAM is past PF_VRAM_PCT of its budget: an image made here that
-// no draw samples holds memory a first use would not have taken. Nothing while a race runs (race_scene_on, pf_main):
-// the grind contends into the game thread there; loads own the leads.
+// with MKW_ASTC=check or MKW_TEXPRE, and nothing that takes more VRAM past PF_VRAM_PCT of its budget: an image made here
+// that no draw samples holds memory a first use would not have taken (vram_room: past it, only gaps in the blocks).
+// Nothing while a race runs (race_scene_on, pf_main): the grind contends into the game thread there; loads own the
+// leads.
 #include <stdlib.h>
 #include <string.h>
 
@@ -42,7 +43,7 @@
 #include "vk_tex_internal.h"
 #include "platform/platform.h"
 
-_Thread_local int tex_pf_thread, tex_pf_failed;
+_Thread_local int tex_pf_thread, tex_pf_failed, tex_pf_gaps;
 
 #define PF_QUEUE 65536                // registrations waiting; past it new ones are dropped (counted). A capture's
                                       // state registers ~43 000 at once (fly, 25/11/2026)
@@ -54,6 +55,11 @@ _Thread_local int tex_pf_thread, tex_pf_failed;
 #define PF_DELAY_NS 300000000ull
 #define PF_MAX_BYTES (32ull << 20)    // storage larger than this is left to its first use (one staging buffer each)
 #define PF_VRAM_PCT 80
+// Free space inside VRAM's blocks left to the draws' own textures (vram_room). The course load's worst frame on an RTX
+// 4050 Laptop 6 GB, second race change: 363-497 ms without the prefetch (3 runs), 273 with 512 MiB, 155 with this
+// (1 run each). At this, up to 150 MiB of the draws' textures did not fit in the gaps for a while and went to system
+// memory; at 512, up to 73; without the prefetch, none.
+#define PF_SPARE (300ull << 20)
 // Pace: the uploads go on the queue the frames use, so a burst of them delays the frames behind it (pfl1, 25/11/2026:
 // 1.26 GB made in the menus at once, then a 1265 ms frame). At most one batch of this thread's work is on the GPU: after
 // PF_BATCH_TEXELS ASTC texels (decoded and re-encoded by compute) or PF_BATCH_BYTES of staging the batch is sent, and
@@ -76,6 +82,7 @@ static struct {
     int on;   // 1 made and uploaded ahead; 2 made ahead, uploaded at the first use (MKW_TEX_PREFETCH=create)
     // statistics (this thread's, read by the log line)
     uint64_t queued, dropped, made, raced, skipped, failed, bytes, ns;
+    uint64_t gaps;                      // of the made, in a gap of VRAM's blocks
     uint64_t skip_there, skip_mem, skip_vram, skip_watch, fail_create, fail_upload;
     uint64_t used, used_bytes, stale;   // first lookups by a draw (tex_lock); of them uploaded again
     uint64_t batch_texels, batch_bytes, batch_seq, paced_ns, batches;
@@ -105,7 +112,11 @@ static int eligible(const tex_t *t) {
            nvn_fmt_bpb(d->format, &bw, &bh) && !nvn_gpu_only((uintptr_t)t->mem) && tex_mirrored(t);
 }
 
-static int vram_room(void) {
+// 1: VRAM is under PF_VRAM_PCT of its budget. 2: past it, but its blocks have more than PF_SPARE free beside this
+// texture, which goes into one of their gaps or is left to its first use (tex_pf_gaps). 0: neither.
+// The use counts whole blocks, and VMA keeps those a course leaves half empty: a 6 GB card stood at 4.6 GB from the
+// first race on, over the limit, with 500-800 MiB free inside.
+static int vram_room(uint64_t size) {
     VkCtx *c = vk_ctx();
     VmaBudget b[VK_MAX_MEMORY_HEAPS];
     vmaGetHeapBudgets(c->vma, b);
@@ -114,7 +125,9 @@ static int vram_room(void) {
         if (c->mem_props.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT &&
             (v == VK_MAX_MEMORY_HEAPS || c->mem_props.memoryHeaps[h].size > c->mem_props.memoryHeaps[v].size))
             v = h;
-    return v == VK_MAX_MEMORY_HEAPS || !b[v].budget || b[v].usage < b[v].budget / 100 * PF_VRAM_PCT;
+    if (v == VK_MAX_MEMORY_HEAPS || !b[v].budget || b[v].usage < b[v].budget / 100 * PF_VRAM_PCT) return 1;
+    const VmaStatistics *s = &b[v].statistics;
+    return s->blockBytes >= s->allocationBytes + PF_SPARE + size ? 2 : 0;
 }
 
 // An entry at k's address already (made by the replay, or by an earlier registration).
@@ -148,7 +161,8 @@ static void prefetch_one(const tex_t *t) {
     unlock();
     // the storage's pages may be gone by now (a registered descriptor outlives its pool) or trapped: only the game's
     // heap, read without a fault (st-pf1: a freed region's deswizzle faulted at 0x55da60000 in a capture replay)
-    int why = there ? 1 : !readable(k.addr, t->L.size) ? 2 : !vram_room() ? 3 : 0;
+    int room = 0;
+    int why = there ? 1 : !readable(k.addr, t->L.size) ? 2 : !(room = vram_room(t->L.size)) ? 3 : 0;
     if (why) {
         PF.skipped++;
         *(why == 1 ? &PF.skip_there : why == 2 ? &PF.skip_mem : &PF.skip_vram) += 1;
@@ -171,12 +185,16 @@ static void prefetch_one(const tex_t *t) {
     // created ahead only: the first barrier too is left to the first use (tex_pf_init_first), so this thread records
     // nothing and never takes the upload lock — per-image begin/end against the replay's uploads slowed a capture
     // replay 1.9 -> 11.7 s (storm3, 01/12/2026)
+    tex_pf_gaps = room == 2;
     Tex *e = create_tex(t, &k, create_only);
+    tex_pf_gaps = 0;
     if (!create_only) pace_count(t, &f);
     if (!e) {
-        PF.failed++, PF.fail_create++;
+        if (room == 2) PF.skipped++, PF.skip_vram++;   // no gap its size
+        else PF.failed++, PF.fail_create++;
         return;
     }
+    if (room == 2) PF.gaps++;
     e->t = *t;
     if (!create_only && e->pub.mirrored && !e->pub.gpu_owned) upload_first(e);
     // created ahead only: the first use uploads it (make_fresh: an entry not yet uploaded), from the storage as it is then
@@ -233,10 +251,10 @@ void tex_pf_first_use(Tex *e, uint32_t uploads_before) {
 }
 
 static void pf_log(void) {
-    rt_log("vk: texture prefetch: %llu made (%.1f MiB, %.0f ms on its thread), %llu made by a first use first, %llu failed "
+    rt_log("vk: texture prefetch: %llu made (%.1f MiB, %.0f ms on its thread; %llu in gaps near the VRAM budget), %llu made by a first use first, %llu failed "
            "(%llu image, %llu upload), %llu skipped (%llu made already, %llu storage not the heap's, %llu VRAM, %llu no "
            "write watch), %llu queued, %llu dropped (queue full); first used by a draw %llu (%.1f MiB), %llu of them "
-           "uploaded %s; %llu batches, %.0f ms waiting for them; %.0f s paused during races", (unsigned long long)PF.made, PF.bytes / 1048576.0, PF.ns / 1e6,
+           "uploaded %s; %llu batches, %.0f ms waiting for them; %.0f s paused during races", (unsigned long long)PF.made, PF.bytes / 1048576.0, PF.ns / 1e6, (unsigned long long)PF.gaps,
            (unsigned long long)PF.raced, (unsigned long long)PF.failed, (unsigned long long)PF.fail_create,
            (unsigned long long)PF.fail_upload, (unsigned long long)PF.skipped, (unsigned long long)PF.skip_there,
            (unsigned long long)PF.skip_mem, (unsigned long long)PF.skip_vram, (unsigned long long)PF.skip_watch,
