@@ -242,10 +242,13 @@ VkPipelineCache cache_for(uint64_t h) {
     return c;
 }
 
-const void *cache_feedback(VkPipelineCreationFeedbackCreateInfo *ci, VkPipelineCreationFeedback *fb, const void *next) {
+const void *cache_feedback(VkPipelineCreationFeedbackCreateInfo *ci, VkPipelineCreationFeedback *fb, const void *next,
+                           uint32_t stages) {
+    static _Thread_local VkPipelineCreationFeedback per[8];   // Mali (r44p1) writes one a stage whatever the count says
     memset(fb, 0, sizeof *fb);
     *ci = (VkPipelineCreationFeedbackCreateInfo){.sType = VK_STRUCTURE_TYPE_PIPELINE_CREATION_FEEDBACK_CREATE_INFO,
-                                                 .pNext = next, .pPipelineCreationFeedback = fb};
+                                                 .pNext = next, .pPipelineCreationFeedback = fb,
+                                                 .pipelineStageCreationFeedbackCount = stages, .pPipelineStageCreationFeedbacks = per};
     return ci;
 }
 

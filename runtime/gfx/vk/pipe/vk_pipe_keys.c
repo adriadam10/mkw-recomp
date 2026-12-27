@@ -966,7 +966,7 @@ static VkPipeline compute_create(const GfxShader *cs, const Layout *l, uint32_t 
     VkPipeline pipe = VK_NULL_HANDLE;
     VkPipelineCreationFeedbackCreateInfo fci;
     VkPipelineCreationFeedback fb;
-    ci.pNext = cache_feedback(&fci, &fb, ci.pNext);
+    ci.pNext = cache_feedback(&fci, &fb, ci.pNext, 1);
     uint64_t cid = cache_id_cs(cs, first);
     VkPipelineCache pc = cache_for(cid);
     if (vkCreateComputePipelines(P.device, pc, 1, &ci, NULL, &pipe) != VK_SUCCESS) pipe = VK_NULL_HANDLE;

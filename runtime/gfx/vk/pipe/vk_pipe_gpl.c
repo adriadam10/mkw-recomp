@@ -174,7 +174,7 @@ static VkPipeline lib_create(int kind, const VkPipeState *s, const GKey *k, VkPi
     }
     VkPipelineCreationFeedbackCreateInfo fci;
     VkPipelineCreationFeedback fb;
-    pi.pNext = cache_feedback(&fci, &fb, pi.pNext);
+    pi.pNext = cache_feedback(&fci, &fb, pi.pNext, pi.stageCount);
     uint64_t cid = cache_id_lib(kind, key);
     VkPipelineCache pc = cache_for(cid);
     if (vkCreateGraphicsPipelines(P.device, pc, 1, &pi, NULL, &pipe) != VK_SUCCESS) pipe = VK_NULL_HANDLE;

@@ -280,7 +280,8 @@ uint64_t cache_id_gkey(const GKey *k);
 uint64_t cache_id_lib(int kind, const void *key);
 uint64_t cache_id_cs(const GfxShader *cs, uint32_t first);
 VkPipelineCache cache_for(uint64_t id);
-const void *cache_feedback(VkPipelineCreationFeedbackCreateInfo *ci, VkPipelineCreationFeedback *fb, const void *next);
+const void *cache_feedback(VkPipelineCreationFeedbackCreateInfo *ci, VkPipelineCreationFeedback *fb, const void *next,
+                           uint32_t stages);
 void cache_built(uint64_t id, VkPipelineCache used, const VkPipelineCreationFeedback *fb);
 void workers_drain(void);
 VkPipeline pipe_graphics(const VkPipeState *s, const VkPipeInfo **info, int async, int *pending, uint32_t wait_ms,
