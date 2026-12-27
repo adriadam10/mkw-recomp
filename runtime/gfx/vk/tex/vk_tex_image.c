@@ -650,21 +650,32 @@ static VkResult image_past_budget(VkCtx *c, const VkImageCreateInfo *ci, const V
 }
 
 // A texture made ahead with VRAM near its budget (tex_pf_gaps): a gap in the blocks VRAM has, or nothing. No new block,
-// and no system memory, which would keep the texture there for as long as the draws use it.
+// and no system memory, which would keep the texture there for as long as the draws use it. A custom pool ignores
+// requiredFlags, so its memory type is checked here. What the image really takes is known once it is placed (its storage
+// can be smaller: ASTC made RGBA8, alignment), and other threads allocate meanwhile: one that leaves the draws less than
+// their spare goes back.
 static VkResult image_in_gaps(VkCtx *c, VmaPool pool, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *ai,
                               VkImage *img, VmaAllocation *alloc) {
     VmaAllocationCreateInfo p = *ai;
     p.flags |= VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT;
     p.requiredFlags |= VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
     uint32_t type;
+    VkResult r = VK_ERROR_OUT_OF_DEVICE_MEMORY;
     if (pool && vmaFindMemoryTypeIndexForImageInfo(c->vma, ci, ai, &type) == VK_SUCCESS &&
-        type == __atomic_load_n(&tex_pool_type, __ATOMIC_RELAXED)) {
+        type == __atomic_load_n(&tex_pool_type, __ATOMIC_RELAXED) &&
+        c->mem_props.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) {
         VmaAllocationCreateInfo pp = p;
         pp.pool = pool, tl_place = TEX_PLACE_POOL;
-        if (vmaCreateImage(c->vma, ci, &pp, img, alloc, NULL) == VK_SUCCESS) return VK_SUCCESS;
+        r = vmaCreateImage(c->vma, ci, &pp, img, alloc, NULL);
     }
-    tl_place = TEX_PLACE_DEFAULT;
-    return vmaCreateImage(c->vma, ci, &p, img, alloc, NULL);
+    if (r != VK_SUCCESS) {
+        tl_place = TEX_PLACE_DEFAULT;
+        r = vmaCreateImage(c->vma, ci, &p, img, alloc, NULL);
+    }
+    if (r != VK_SUCCESS || tex_pf_room(0)) return r;
+    vmaDestroyImage(c->vma, *img, *alloc);
+    *img = VK_NULL_HANDLE, *alloc = NULL;
+    return VK_ERROR_OUT_OF_DEVICE_MEMORY;
 }
 
 VkResult vma_image(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *ai, VkImage *img,

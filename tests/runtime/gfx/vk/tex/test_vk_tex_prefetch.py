@@ -5,8 +5,10 @@ run over a fake clock, a scripted race and a queue of registrations:
   the race ends (d8151502, #1023: the grind cost the 4-player game thread ~5 ms a frame).
 - out of a race, each texture waits PF_DELAY_NS (300 ms) after its registration, in registration order, and one
   already due is made at once.
-- near the VRAM budget (vram_room) a texture is made ahead only while the blocks hold PF_SPARE free beside it, and then
-  its image (image_in_gaps, vk_tex_image.c) takes a gap in a VRAM block or none: no new block, no system memory.
+- near the VRAM budget (tex_pf_room) a texture is made ahead only while the blocks hold PF_SPARE free beside it, and then
+  its image (image_in_gaps, vk_tex_image.c) takes a gap in a VRAM block or none: no new block, no system memory (nor a pool there), and it goes back when what
+  it really takes leaves the draws less than PF_SPARE.
+- the room is asked again after the wait for the batch before it: the draws may have taken it.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_prefetch.py
 """
@@ -100,30 +102,42 @@ ROOM = r"""
 #include <string.h>
 
 typedef struct { uint32_t flags; uint64_t size; } Heap;
-typedef struct { struct { uint32_t memoryHeapCount; Heap memoryHeaps[2]; } mem_props; void *vma; } VkCtx;
+typedef struct { uint32_t propertyFlags; } Type;
+typedef struct { struct { uint32_t memoryHeapCount; Heap memoryHeaps[2]; Type memoryTypes[2]; } mem_props; void *vma; } VkCtx;
 typedef struct { uint64_t blockBytes, allocationBytes; } VmaStatistics;
 typedef struct { VmaStatistics statistics; uint64_t usage, budget; } VmaBudget;
 typedef void *VmaPool, *VmaAllocation;
 typedef int VkResult, VkImage, VkImageCreateInfo;
 typedef struct { uint32_t flags, requiredFlags; VmaPool pool; } VmaAllocationCreateInfo;
 enum { VK_MAX_MEMORY_HEAPS = 16, VK_MEMORY_HEAP_DEVICE_LOCAL_BIT = 1, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT = 1,
-       VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT = 2, VK_SUCCESS = 0, NO_ROOM = -2, TEX_PLACE_POOL = 1, TEX_PLACE_DEFAULT = 0 };
-static VkCtx ctx = {.mem_props = {2, {{0, 16000ull << 20}, {VK_MEMORY_HEAP_DEVICE_LOCAL_BIT, 6000ull << 20}}}};
+       VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT = 2, VK_SUCCESS = 0, VK_ERROR_OUT_OF_DEVICE_MEMORY = -2, VK_NULL_HANDLE = 0, TEX_PLACE_POOL = 1, TEX_PLACE_DEFAULT = 0 };
+static VkCtx ctx = {.mem_props = {2, {{0, 16000ull << 20}, {VK_MEMORY_HEAP_DEVICE_LOCAL_BIT, 6000ull << 20}},
+                                  {{0}, {VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT}}}};
 static VmaBudget heap[2];
 static VkCtx *vk_ctx(void) { return &ctx; }
 static void vmaGetHeapBudgets(void *a, VmaBudget *b) { (void)a; memcpy(b, heap, sizeof heap); }
 static uint32_t tex_pool_type = 1;
 static int tl_place, pool_gap, vram_gap;
+static uint64_t image_size;
 static VkResult vmaFindMemoryTypeIndexForImageInfo(void *a, const VkImageCreateInfo *c, const VmaAllocationCreateInfo *i,
                                                    uint32_t *t) { (void)a, (void)c, (void)i; *t = 1; return VK_SUCCESS; }
 // VMA: without NEVER_ALLOCATE a new block, without a required type system memory
 static VkResult vmaCreateImage(void *a, const VkImageCreateInfo *c, const VmaAllocationCreateInfo *i, VkImage *img,
                                VmaAllocation *al, void *info) {
-    (void)a, (void)c, (void)img, (void)al, (void)info;
-    if (i->pool ? pool_gap : vram_gap) return VK_SUCCESS;
+    (void)a, (void)c, (void)info;
+    if (i->pool ? pool_gap : vram_gap) {
+        heap[1].statistics.allocationBytes += image_size, *img = 1, *al = &ctx;
+        return VK_SUCCESS;
+    }
     if (!(i->flags & VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT)) { printf("new block "); return VK_SUCCESS; }
     if (!i->pool && !(i->requiredFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) { printf("system memory "); return VK_SUCCESS; }
-    return NO_ROOM;
+    return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+}
+static void vmaDestroyImage(void *a, VkImage img, VmaAllocation al) {
+    (void)a;
+    if (img != 1 || al != &ctx) abort();
+    heap[1].statistics.allocationBytes -= image_size;
+    printf("given back ");
 }
 
 #include "room.inc"
@@ -133,15 +147,21 @@ int main(int argc, char **argv) {
     if (argc == 5) {   // MiB: VRAM use, allocated in its blocks, the texture; its budget
         heap[1] = (VmaBudget){{strtoull(argv[1], 0, 10) << 20, strtoull(argv[2], 0, 10) << 20},
                               strtoull(argv[1], 0, 10) << 20, strtoull(argv[4], 0, 10) << 20};
-        printf("%d\n", vram_room(strtoull(argv[3], 0, 10) << 20));
+        printf("%d\n", tex_pf_room(strtoull(argv[3], 0, 10) << 20));
         return 0;
     }
+    // a gap in the pool, in VRAM's other blocks; is the pool's memory VRAM; MiB: free in the blocks, what the image takes
     pool_gap = atoi(argv[1]), vram_gap = atoi(argv[2]);
+    ctx.mem_props.memoryTypes[1].propertyFlags = atoi(argv[3]) ? VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT : 0;
+    uint64_t used = (4608ull - strtoull(argv[4], 0, 10)) << 20;
+    heap[1] = (VmaBudget){{4608ull << 20, used}, 4608ull << 20, 5000ull << 20};
+    image_size = strtoull(argv[5], 0, 10) << 20;
     VmaAllocationCreateInfo ai = {0};
     VkImageCreateInfo ci = 0;
-    VkImage img;
-    VmaAllocation al;
+    VkImage img = 0;
+    VmaAllocation al = 0;
     VkResult r = image_in_gaps(&ctx, &ctx, &ci, &ai, &img, &al);
+    if (r != VK_SUCCESS && (img || al || heap[1].statistics.allocationBytes != used)) printf("leaked ");
     printf("%s\n", r != VK_SUCCESS ? "none" : tl_place == TEX_PLACE_POOL ? "pool" : "vram");
     return 0;
 }
@@ -150,7 +170,7 @@ int main(int argc, char **argv) {
 
 @pytest.fixture(scope="module")
 def room(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cut = srccut.between(SOURCE, "#define PF_VRAM_PCT", "// Pace:") + srccut.function(SOURCE, "static int vram_room(")
+    cut = srccut.between(SOURCE, "#define PF_VRAM_PCT", "// Pace:") + srccut.function(SOURCE, "int tex_pf_room(")
     gaps = srccut.function(IMAGE, "static VkResult image_in_gaps(")
     return srccut.build(tmp_path_factory.mktemp("room"), ROOM, {"room.inc": cut, "gaps.inc": gaps})
 
@@ -172,8 +192,80 @@ def test_near_the_budget_only_the_free_space_of_the_blocks(
     assert run(room, use, allocated, size, budget) == [expected]
 
 
-@pytest.mark.parametrize(("pool", "vram", "expected"), [(1, 1, "pool"), (0, 1, "vram"), (0, 0, "none")])
+@pytest.mark.parametrize(
+    ("pool", "vram", "local", "free", "takes", "expected"),
+    [
+        (1, 1, 1, 700, 8, "pool"),
+        (0, 1, 1, 700, 8, "vram"),
+        (0, 0, 1, 700, 8, "none"),
+        (1, 1, 0, 700, 8, "vram"),  # a pool in system memory is not used, whatever gap it has
+        (1, 0, 0, 700, 8, "none"),
+        (1, 1, 1, 308, 8, "pool"),  # leaves the 300 MiB
+        (1, 1, 1, 308, 16, "given back none"),  # 4 MiB of storage the sieve let through: its image takes more
+        (0, 1, 1, 308, 16, "given back none"),
+    ],
+)
 def test_a_texture_made_ahead_near_the_budget_takes_a_gap_or_nothing(
-    room: Path, pool: int, vram: int, expected: str
+    room: Path, pool: int, vram: int, local: int, free: int, takes: int, expected: str
 ) -> None:
-    assert run(room, pool, vram) == [expected]
+    assert run(room, pool, vram, local, free, takes) == [expected]
+
+
+ONE = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct { uint64_t addr; } TexKey;
+typedef struct { struct { int format; } d; struct { uint64_t size; } L; } tex_t;
+typedef struct { int unused; } TexVkFormat;
+typedef struct { int unused; } Tex;
+static struct { uint64_t skipped, skip_there, skip_mem, skip_vram, skip_watch, failed, fail_create; int on; } PF;
+static int tex_pf_gaps, tex_pf_failed, waited, before, after;
+static void make_key(const tex_t *t, TexKey *k) { (void)t; k->addr = 1; }
+static void lock(void) {}
+static void unlock(void) {}
+static int present_at(const TexKey *k) { (void)k; return 0; }
+static int readable(uint64_t a, uint64_t n) { (void)a, (void)n; return 1; }
+static int tex_pf_room(uint64_t n) { (void)n; return waited ? after : before; }
+static int tex_vk_format(int f, TexVkFormat *o) { (void)f, (void)o; return 1; }
+static void pace_wait(void) { waited = 1; }
+static uint64_t plat_now_ns(void) { return 0; }
+static int vk_mem_changed(uint64_t a, uint64_t n, int x, uint32_t *g) { (void)a, (void)n, (void)x, (void)g; return 0; }
+static Tex *create_tex(const tex_t *t, const TexKey *k, int only) {
+    (void)t, (void)k, (void)only;
+    printf("%s\n", tex_pf_gaps ? "gaps" : "anywhere");
+    return NULL;
+}
+
+#include "one.inc"
+    (void)e, (void)t0;
+}
+
+int main(int argc, char **argv) {
+    (void)argc;
+    before = atoi(argv[1]), after = atoi(argv[2]), PF.on = 1;
+    prefetch_one(&(tex_t){0});
+    printf("skipped %d\n", (int)PF.skip_vram);
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def one(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cut = srccut.between(SOURCE, "static void prefetch_one(", "    if (!create_only) pace_count(")
+    return srccut.build(tmp_path_factory.mktemp("one"), ONE, {"one.inc": cut})
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "expected"),
+    [
+        (1, 1, ["anywhere", "skipped 0"]),
+        (1, 2, ["gaps", "skipped 0"]),  # past the limit during the wait
+        (2, 0, ["skipped 1"]),
+        (0, 1, ["skipped 1"]),
+    ],
+)
+def test_the_room_is_asked_again_after_the_wait(one: Path, before: int, after: int, expected: list[str]) -> None:
+    assert run(one, before, after) == expected

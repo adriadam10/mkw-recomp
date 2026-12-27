@@ -28,7 +28,7 @@
 // Not prefetched: storage the CPU cannot read or that is the GPU's (GPU pools, sparse), pitch-linear textures (render
 // targets the CPU reads), buffers, textures over PF_MAX_BYTES, without a write watch (the hash check would differ),
 // with MKW_ASTC=check or MKW_TEXPRE, and nothing that takes more VRAM past PF_VRAM_PCT of its budget: an image made here
-// that no draw samples holds memory a first use would not have taken (vram_room: past it, only gaps in the blocks).
+// that no draw samples holds memory a first use would not have taken (tex_pf_room: past it, only gaps in the blocks).
 // Nothing while a race runs (race_scene_on, pf_main): the grind contends into the game thread there; loads own the
 // leads.
 #include <stdlib.h>
@@ -55,10 +55,10 @@ _Thread_local int tex_pf_thread, tex_pf_failed, tex_pf_gaps;
 #define PF_DELAY_NS 300000000ull
 #define PF_MAX_BYTES (32ull << 20)    // storage larger than this is left to its first use (one staging buffer each)
 #define PF_VRAM_PCT 80
-// Free space inside VRAM's blocks left to the draws' own textures (vram_room). The course load's worst frame on an RTX
-// 4050 Laptop 6 GB, second race change: 363-497 ms without the prefetch (3 runs), 273 with 512 MiB, 155 with this
-// (1 run each). At this, up to 150 MiB of the draws' textures did not fit in the gaps for a while and went to system
-// memory; at 512, up to 73; without the prefetch, none.
+// Free space inside VRAM's blocks left to the draws' own textures (tex_pf_room). The course load's worst frame on an RTX
+// 4050 Laptop 6 GB, second race change: 358 and 415 ms with nothing made past the limit, 187 and 146 with this. The
+// price: up to 130 MiB of the draws' textures found no gap for a while and went to system memory (none before). With
+// 512 MiB (1 run, before image_in_gaps asked again): 273 ms and 73 MiB.
 #define PF_SPARE (300ull << 20)
 // Pace: the uploads go on the queue the frames use, so a burst of them delays the frames behind it (pfl1, 25/11/2026:
 // 1.26 GB made in the menus at once, then a 1265 ms frame). At most one batch of this thread's work is on the GPU: after
@@ -115,8 +115,9 @@ static int eligible(const tex_t *t) {
 // 1: VRAM is under PF_VRAM_PCT of its budget. 2: past it, but its blocks have more than PF_SPARE free beside this
 // texture, which goes into one of their gaps or is left to its first use (tex_pf_gaps). 0: neither.
 // The use counts whole blocks, and VMA keeps those a course leaves half empty: a 6 GB card stood at 4.6 GB from the
-// first race on, over the limit, with 500-800 MiB free inside.
-static int vram_room(uint64_t size) {
+// first race on, over the limit, with 500-800 MiB free inside. size is the storage's here, a first sieve: image_in_gaps
+// asks again with the image placed.
+int tex_pf_room(uint64_t size) {
     VkCtx *c = vk_ctx();
     VmaBudget b[VK_MAX_MEMORY_HEAPS];
     vmaGetHeapBudgets(c->vma, b);
@@ -162,7 +163,7 @@ static void prefetch_one(const tex_t *t) {
     // the storage's pages may be gone by now (a registered descriptor outlives its pool) or trapped: only the game's
     // heap, read without a fault (st-pf1: a freed region's deswizzle faulted at 0x55da60000 in a capture replay)
     int room = 0;
-    int why = there ? 1 : !readable(k.addr, t->L.size) ? 2 : !(room = vram_room(t->L.size)) ? 3 : 0;
+    int why = there ? 1 : !readable(k.addr, t->L.size) ? 2 : !(room = tex_pf_room(t->L.size)) ? 3 : 0;
     if (why) {
         PF.skipped++;
         *(why == 1 ? &PF.skip_there : why == 2 ? &PF.skip_mem : &PF.skip_vram) += 1;
@@ -174,7 +175,13 @@ static void prefetch_one(const tex_t *t) {
         return;
     }
     int create_only = PF.on == 2;   // no staging and no GPU batches: nothing to pace, no write watch needed
-    if (!create_only) pace_wait();
+    if (!create_only) {
+        pace_wait();
+        if (!(room = tex_pf_room(t->L.size))) {   // the draws took VRAM during the wait
+            PF.skipped++, PF.skip_vram++;
+            return;
+        }
+    }
     uint64_t t0 = plat_now_ns();
     uint32_t gen = 0;
     if (!create_only && vk_mem_changed(k.addr, t->L.size, 0, &gen) < 0) {   // no write watch: the first use decides by hash
@@ -190,7 +197,7 @@ static void prefetch_one(const tex_t *t) {
     tex_pf_gaps = 0;
     if (!create_only) pace_count(t, &f);
     if (!e) {
-        if (room == 2) PF.skipped++, PF.skip_vram++;   // no gap its size
+        if (room == 2) PF.skipped++, PF.skip_vram++;   // no gap its size, or it took the spare
         else PF.failed++, PF.fail_create++;
         return;
     }

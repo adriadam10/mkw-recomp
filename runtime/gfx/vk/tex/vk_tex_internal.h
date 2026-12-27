@@ -174,6 +174,7 @@ static inline uint32_t mip(uint32_t v, unsigned lv) { return umax(v >> lv, 1); }
 // sets tex_pf_failed when it cannot
 extern _Thread_local int tex_pf_thread, tex_pf_failed;
 extern _Thread_local int tex_pf_gaps;   // VRAM near its budget: its images only where VRAM's blocks have a gap (vma_image)
+int tex_pf_room(uint64_t size);         // VRAM's room for size more bytes made ahead: 1 under the limit, 2 in gaps only, 0 none
 void tex_pf_first_use(Tex *e, uint32_t uploads_before);   // a draw's first lookup of a prefetched entry (counted)
 void tex_pf_init_first(Tex *e);   // under tex_lock, before anything records GPU work on a =create entry: its first barrier
 
