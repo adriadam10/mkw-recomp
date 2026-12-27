@@ -117,6 +117,7 @@ int main(int argc, char **argv) {
     *(uint64_t *)(context + 8) = (uint64_t)(uintptr_t)(view + 0x50);
     aspect_scale = strtof(argv[4], 0);
     if (atoi(argv[5])) split_at = 95;
+    if (getenv("MOVIE_AT")) movie_drawn_at = strtoull(getenv("MOVIE_AT"), 0, 10);
     int n = 0;
     // env REUSED=first|last: the panes' memory held another menu before, or holds another one after: the same tree
     // with one more pane, so of another signature
@@ -721,6 +722,25 @@ def test_only_the_movie_layouts_pane_is_the_movie(hud, monkeypatch):
 
 def test_a_layout_made_at_the_movies_address_is_not_the_movie(hud, monkeypatch):
     assert movie_query(hud, monkeypatch, "Movie_00", MOVIE, "reused") == ["1", "0"]
+
+
+@pytest.mark.parametrize(
+    ("layout", "scale", "drawn_at", "moved"),
+    [
+        ("Skip", W21, "101", False),  # the movie in this frame (tick 100): on the picture, not under its black bar
+        ("Skip", W32, "95", False),
+        ("Skip", W21, "0", True),  # no movie yet, or one long over: the corner of a scene that fills the output
+        ("Skip", W21, "40", True),
+        ("CharaSelect_00", W21, "101", True),  # another layout's prompt
+    ],
+)
+def test_a_movies_skip_prompt_stays_on_the_movie(hud, monkeypatch, layout, scale, drawn_at, moved):
+    monkeypatch.setenv("MOVIE_AT", drawn_at)
+    parent = "N_Alll_00" if layout == "Skip" else "N_Ready_01"
+    tree = simple("A_alignment_00", parent, 900, -490, layout=layout)
+    pane = run(hud, layout, tree, scale, cls="menu")[-2]
+    assert pane[0] == pytest.approx(900 + (960 * (scale - 1) if moved else 0), abs=0.1)
+    assert pane[1] == -490
 
 
 def test_the_movie_flag_is_taken_once(hud):

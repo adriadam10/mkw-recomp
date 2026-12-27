@@ -1265,9 +1265,20 @@ static int hud_band_fit(uint64_t pane, float *g, const HudAnchor *a) {
     return 1;
 }
 
+// While a full-screen movie is drawn (host_ui_proj), its skip prompt keeps its place on the movie: a wider output shows
+// the movie's 16:9 between black bars, and at the screen's edge the prompt was under one (#1093). The same prompt over
+// a scene that fills the output still goes to the corner.
+static volatile uint64_t movie_drawn_at;   // 1 + the tick the movie's pane was last drawn; 0 none yet
+static int hud_on_movie(int layout) {
+    uint64_t at = movie_drawn_at;
+    return aspect_scale > 1 && at && frame_step_ticks() + 1 - at < 30 && layout >= 0 &&
+           !strcmp(hud_layouts[layout].name, "Skip");
+}
+
 // A pane of a hud or menu layout moved to its edge, a widened band's child kept at its width, or a map icon moved with
 // its map (g: its global matrix, 3x4 row-major; layout and depth: hud_layout_of)
 static void hud_dock(uint64_t pane, float *g, int layout, int depth) {
+    if (hud_on_movie(layout)) return;
     const HudAnchor *a = hud_anchor_of(pane, layout, depth);
     float dx = 0, dy = 0;
     if (a) {
@@ -1435,7 +1446,7 @@ static void host_ui_proj(Cpu *c) {
     // panes makes them move twice as far as their location illustrations at 32:9 (#197).
     if (full == 1 && ui_map_content(c)) full = 0;
     int movie = full == 1 && ui_movie_pane(c);
-    if (movie) plat_xchg32(&ui_movie_drawn, 1);
+    if (movie) plat_xchg32(&ui_movie_drawn, 1), movie_drawn_at = frame_step_ticks() + 1;
     if ((full == 1 && !movie) || (ui_tall_backdrop(c) && !ov_movie_playing())) {
         float scale = ui_viewport_scale(c->x[0]);
         if (scale < 1) m[5] /= scale, m[7] /= scale;
