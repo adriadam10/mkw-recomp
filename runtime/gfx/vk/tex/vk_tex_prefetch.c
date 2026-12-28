@@ -1,7 +1,7 @@
 // Texture prefetch (MKW_TEX_PREFETCH): a texture is made and uploaded on a thread of its own, before any draw samples it,
-// so its first use finds the image ready. =bind, the default on an NVIDIA GPU with a compute queue to spare, starts at the
-// bind the game records and is vk_tex_ahead.c, over tex_pf_make below. The rest of this comment is about =1 and =create,
-// which start when the game registers the texture in a descriptor slot.
+// so its first use finds the image ready. =bind, the default on an NVIDIA GPU with a compute queue to spare and a VRAM
+// budget of PF_AHEAD_VRAM, starts at the bind the game records and is vk_tex_ahead.c, over tex_pf_make below. The rest of
+// this comment is about =1 and =create, which start when the game registers the texture in a descriptor slot.
 // MKW_TEX_PREFETCH=create (or 2) makes the image ahead but leaves the upload to the first use (make_fresh uploads an
 // entry not yet uploaded): no staging, no GPU batches to pace — only vkCreateImage and the allocation leave the replay
 // thread, which is the burst frame's cost where new textures stream in (the shape census of storm3, vk_tex_image.c:
@@ -47,10 +47,13 @@
 
 _Thread_local int tex_pf_thread, tex_pf_failed, tex_pf_gaps;
 
-// MKW_TEX_PREFETCH's mode on a GPU of this vendor (vk_device.c: PF_AHEAD needs a queue of its own). Unset, only the vendor
-// it was measured on makes textures ahead (RTX 3080 Ti, 27-28/12/2026: late race frames 17 -> 10 with 12 GB, 22 -> 10 with
-// a simulated 8 GB, 40 -> 13 with four cores, 21 -> 23, no gain, with 4 GB).
-int vk_tex_prefetch_mode(uint32_t vendor) {
+// MKW_TEX_PREFETCH's mode on a GPU of this vendor whose driver gives this process vram bytes of its memory at start, 0 not
+// known (vk_device.c: PF_AHEAD needs a queue of its own). Unset, textures are made ahead only where that was seen to help:
+// NVIDIA, from PF_AHEAD_VRAM up (RTX 3080 Ti, 27-28/12/2026: late race frames 17 -> 10 with 12 GB, 40 -> 13 with four cores,
+// 22 -> 10 with a simulated 8 GB, 21 -> 15 with 6 GB; with 4 GB 21 -> 23 and the longest frame 54-63 ms, not 40-45). The
+// limit is between the budgets those had at start, 3,328 MiB with 4 GB and 5,376 with 6 GB.
+#define PF_AHEAD_VRAM (4608ull << 20)
+int vk_tex_prefetch_mode(uint32_t vendor, uint64_t vram) {
     const char *v = cfg_get("MKW_TEX_PREFETCH");
     if (v && *v) {
         if (!strcmp(v, "create")) return PF_CREATE;
@@ -60,7 +63,11 @@ int vk_tex_prefetch_mode(uint32_t vendor) {
         if (!*end) return n == 2 ? PF_CREATE : n ? PF_REGISTERED : PF_OFF;
         rt_log("vk: MKW_TEX_PREFETCH=%s is not 0, 1, create or bind: the default is used", v);
     }
-    return vendor == 0x10de ? PF_AHEAD : PF_OFF;
+    if (vendor != 0x10de) return PF_OFF;
+    if (vram >= PF_AHEAD_VRAM) return PF_AHEAD;
+    rt_log("vk: textures are not made ahead of their first use: a VRAM budget of %llu MiB, under %llu (MKW_TEX_PREFETCH=bind "
+           "turns it on)", (unsigned long long)(vram >> 20), PF_AHEAD_VRAM >> 20);
+    return PF_OFF;
 }
 
 #define PF_QUEUE 65536                // registrations waiting; past it new ones are dropped (counted). A capture's

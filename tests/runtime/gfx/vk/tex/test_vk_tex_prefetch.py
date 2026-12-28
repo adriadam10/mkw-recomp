@@ -288,12 +288,12 @@ MODE = r"""
 #include <string.h>
 enum { PF_OFF, PF_REGISTERED, PF_CREATE, PF_AHEAD };
 static const char *cfg_get(const char *k) { return getenv(k); }
-static void rt_log(const char *f, ...) { (void)f; printf("warned "); }
+static void rt_log(const char *f, ...) { printf(strstr(f, "budget") ? "small " : "warned "); }
 #include "mode.inc"
 int main(int argc, char **argv) {
     (void)argc;
     static const char *const names[] = {"off", "registered", "create", "ahead"};
-    puts(names[vk_tex_prefetch_mode((uint32_t)strtoul(argv[1], NULL, 0))]);
+    puts(names[vk_tex_prefetch_mode((uint32_t)strtoul(argv[1], NULL, 0), strtoull(argv[2], NULL, 10) << 20)]);
     return 0;
 }
 """
@@ -302,7 +302,8 @@ NVIDIA, AMD, INTEL = "0x10de", "0x1002", "0x8086"
 
 @pytest.fixture(scope="module")
 def mode_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cut = {"mode.inc": srccut.function(SOURCE, "int vk_tex_prefetch_mode(")}
+    limit = next(ln for ln in SOURCE.read_text(encoding="utf-8").splitlines() if ln.startswith("#define PF_AHEAD_VRAM"))
+    cut = {"mode.inc": limit + "\n" + srccut.function(SOURCE, "int vk_tex_prefetch_mode(")}
     return srccut.build(tmp_path_factory.mktemp("pfmode"), MODE, cut)
 
 
@@ -326,4 +327,26 @@ def test_the_mode(mode_exe: Path, monkeypatch: pytest.MonkeyPatch, vendor: str, 
     monkeypatch.delenv("MKW_TEX_PREFETCH", raising=False)
     if value is not None:
         monkeypatch.setenv("MKW_TEX_PREFETCH", value)
-    assert srccut.run(mode_exe, vendor).stdout.strip() == says
+    assert srccut.run(mode_exe, vendor, "7424").stdout.strip() == says
+
+
+@pytest.mark.parametrize(
+    ("budget", "value", "says"),
+    [
+        ("11264", None, "ahead"),
+        ("7424", None, "ahead"),  # an 8 GB card's budget at start: 22 -> 10 late frames
+        ("3328", None, "small off"),  # a 4 GB card's: 21 -> 23
+        ("5376", None, "ahead"),  # a 6 GB card's: 21 -> 15
+        ("4300", None, "small off"),  # 5 GB: not measured
+        ("0", None, "small off"),  # not known
+        ("3328", "bind", "ahead"),  # asked for
+        ("3328", "0", "off"),
+    ],
+)
+def test_the_default_needs_a_card_it_was_seen_to_help(
+    mode_exe: Path, monkeypatch: pytest.MonkeyPatch, budget: str, value: str | None, says: str
+) -> None:
+    monkeypatch.delenv("MKW_TEX_PREFETCH", raising=False)
+    if value is not None:
+        monkeypatch.setenv("MKW_TEX_PREFETCH", value)
+    assert srccut.run(mode_exe, NVIDIA, budget).stdout.strip() == says

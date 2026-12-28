@@ -1,5 +1,5 @@
-// Textures made ahead of the replay (MKW_TEX_PREFETCH=bind, the default on an NVIDIA GPU with a compute queue to spare,
-// vk_tex_prefetch_mode): made and uploaded when the game records a bind of them, converted on a queue of their own
+// Textures made ahead of the replay (MKW_TEX_PREFETCH=bind, the default on an NVIDIA GPU with a compute queue to spare and
+// 4.5 GiB of VRAM budget, vk_tex_prefetch_mode): made and uploaded when the game records a bind of them, converted on a queue of their own
 // (vk_upq.c), so the first draw finds the image ready.
 //
 // Why at the bind: 92-98 % of a race's textures are registered over a second before they are drawn, but most registered
@@ -115,10 +115,9 @@ void vk_tex_named(const uint64_t *h, int n) {
     if (!is_on()) return;
     for (int i = 0; i < n; i++) {
         uint32_t id = (uint32_t)(h[i] & (AH_SLOTS - 1));
-        if (!h[i] || __atomic_load_n(&A.named[id], __ATOMIC_RELAXED) || __atomic_exchange_n(&A.named[id], 1, __ATOMIC_RELAXED))
-            continue;
+        if (!h[i] || __atomic_load_n(&A.named[id], __ATOMIC_RELAXED)) continue;
         plat_mutex_lock(&A.lock);
-        if (A.n < AH_QUEUE) {
+        if (A.n < AH_QUEUE && !__atomic_exchange_n(&A.named[id], 1, __ATOMIC_RELAXED)) {   // full: the next bind names it
             A.ids[(A.head + A.n++) % AH_QUEUE] = id;
             plat_cond_signal(&A.work);
         }
@@ -132,9 +131,11 @@ void vk_tex_named_reset(int id) {
 }
 
 // The game's threads: a texture copy is recorded (nvn_api_state.c). Into a sparse texture only: MKW fills its terrain
-// arrays so during the race. The box is resolved as vk_exec_xfer.c astc_into_sparse does.
-void vk_tex_copy_named(const tex_t *src, const tex_t *dst, const view_t *sv, int has_sv, const NVNcopyRegion *sr) {
-    TexVkFormat f;
+// arrays so during the race. An ASTC source's blocks are made only where vk_exec_xfer.c astc_into_sparse takes them: its
+// conditions, but for the destination being a Vulkan sparse image, which only the replay knows.
+void vk_tex_copy_named(const tex_t *src, const tex_t *dst, const view_t *sv, int has_sv, const NVNcopyRegion *sr,
+                       const view_t *dv, int has_dv, const NVNcopyRegion *dr) {
+    TexVkFormat f, fd;
     if (!is_on() || !src || !dst || !src->mem || !(dst->d.flags & NVN_TEXTURE_FLAGS_SPARSE) ||
         src->d.target == NVN_TEXTURE_TARGET_3D || src->d.samples > 1 || !tex_vk_format(src->d.format, &f))
         return;
@@ -148,6 +149,14 @@ void vk_tex_copy_named(const tex_t *src, const tex_t *dst, const view_t *sv, int
         c.w = sr->width > 0 ? (uint32_t)sr->width : lw - c.x, c.h = sr->height > 0 ? (uint32_t)sr->height : lh - c.y;
         c.n = sr->depth > 0 ? (uint32_t)sr->depth : 1;
         if (c.x + c.w > lw || c.y + c.h > lh) return;
+        uint32_t dl = has_dv && dv->set_levels ? dv->base_level : 0;
+        if (!tex_vk_format(dst->d.format, &fd) || fd.astc_bw != f.astc_bw || fd.astc_bh != f.astc_bh || fd.astc_bc7 != 1 ||
+            dl >= dst->d.levels || dr->xoffset < 0 || dr->yoffset < 0)
+            return;
+        uint32_t dw = mip(dst->d.width, dl), dh = mip(dst->d.height, dl), dx = (uint32_t)dr->xoffset, dy = (uint32_t)dr->yoffset;
+        if ((dr->width > 0 ? (uint32_t)dr->width : dw - dx) != c.w || (dr->height > 0 ? (uint32_t)dr->height : dh - dy) != c.h ||
+            (uint64_t)dx + c.w > dw || (uint64_t)dy + c.h > dh)
+            return;
     }
     if (!tex_copy_asked(&c)) return;
     plat_mutex_lock(&A.lock);

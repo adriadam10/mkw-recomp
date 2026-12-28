@@ -779,7 +779,9 @@ static int create_device(void) {
                 break;
             }
 #endif
-        g_vk.tex_prefetch = vk_tex_prefetch_mode(g_vk.props.vendorID);
+        uint64_t used, budget = 0;
+        vk_vram_live_of(&g_vk, &used, &budget);
+        g_vk.tex_prefetch = vk_tex_prefetch_mode(g_vk.props.vendorID, budget);
         if (g_vk.tex_prefetch == PF_AHEAD) g_vk.texq_family = vk_upq_pick(&g_vk, qp, nf, &tq_index);
         // MKW_FG_QUEUE_PRIO (0..1, default 0): the game's queue goes first where both have work. The game waits for
         // its GPU work inside its frame, so generation running beside it lengthened its frames; a made frame has

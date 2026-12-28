@@ -480,6 +480,7 @@ size_t vk_rt_reserve_min_blocks(int discrete, int set_by_user, int blocks);
 void vk_headroom_stop(void);   // before vmaDestroyAllocator
 // The driver's count of this process and its live budget on a discrete GPU's VRAM heap, asked now; 0 without them.
 int vk_vram_live(uint64_t *usage, uint64_t *budget);
+int vk_vram_live_of(const VkCtx *c, uint64_t *usage, uint64_t *budget);   // the same before vk_ctx() answers
 void vk_headroom_drop(void);   // the spare blocks held ahead go (MKW_TEX_RACE_PURGE)
 int vk_mem_resolve(uint64_t addr, uint64_t size, VkMemSpan *out);   // 1 when all of [addr, addr+size) is backed
 int vk_mem_virt_phys(uint64_t addr, uint64_t *phys);   // virtual pool page at addr: 1 and the GPU address it maps to
@@ -824,10 +825,11 @@ void vk_tex_reg_note(int id);
 void vk_tex_prefetch_note(const tex_t *t);   // vk_tex_prefetch.c: the game registered t in a slot
 void vk_tex_prefetch_replay(void);           // mkw --replay: guest memory is the capture's, not the heap's
 enum { PF_OFF, PF_REGISTERED, PF_CREATE, PF_AHEAD };   // MKW_TEX_PREFETCH: 0, 1, create, bind
-int vk_tex_prefetch_mode(uint32_t vendor);
+int vk_tex_prefetch_mode(uint32_t vendor, uint64_t vram);
 // =bind (vk_tex_ahead.c, vk_tex_copyahead.c), as the game records: textures bound by handle, a texture copy
 void vk_tex_named(const uint64_t *h, int n);
-void vk_tex_copy_named(const tex_t *src, const tex_t *dst, const view_t *sv, int has_sv, const NVNcopyRegion *sr);
+void vk_tex_copy_named(const tex_t *src, const tex_t *dst, const view_t *sv, int has_sv, const NVNcopyRegion *sr,
+                       const view_t *dv, int has_dv, const NVNcopyRegion *dr);
 void vk_tex_named_reset(int id);             // slot id holds another texture now
 void vk_tex_ahead_stop(void);
 void vk_tex_copy_source(const tex_t *src);   // the replay, before a copy from src's image: waits if it is being made

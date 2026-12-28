@@ -4,7 +4,9 @@ thread run to the first wait over a script:
 - a texture is made once when a bind names it, in the order named, and again only once its slot holds another one.
 - the copies recorded go first; what was recorded for the texture queue is sent before the thread sleeps.
 - storage the CPU cannot read any more (its pool unmapped) is not touched, and what is read is held until it is done.
-- a copy counts only into a sparse texture, its box the one the replay will ask for (vk_exec_xfer.c astc_into_sparse).
+- a bind the full queue had no room for is named by the next bind of its slot.
+- a copy counts only into a sparse texture, its box the one the replay will ask for; an ASTC one only when the replay
+  takes the blocks made here: the same block size, an array of BC7, the same box there (vk_exec_xfer.c astc_into_sparse).
 - it stays off without a compute queue to spare, and has one thread on a CPU of four logical cores.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_ahead.py
@@ -26,6 +28,7 @@ HARNESS = r"""
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 typedef int PlatMutex, PlatCond, PlatThread;
 typedef void (*PlatThreadFn)(void *);
@@ -35,11 +38,11 @@ enum { NVN_TEXTURE_FLAGS_SPARSE = 4, NVN_TEXTURE_TARGET_2D = 1, NVN_TEXTURE_TARG
 typedef struct { struct { int format, flags, target, samples; uint32_t width, height, levels; } d; void *mem; struct { uint64_t size; } L; } tex_t;
 typedef struct { uint8_t set_levels, set_layers; uint32_t base_level, min_layer; } view_t;
 typedef struct { int32_t xoffset, yoffset, zoffset, width, height, depth; } NVNcopyRegion;
-typedef struct { uint8_t astc_bw, astc_bh; } TexVkFormat;
+typedef struct { uint8_t astc_bw, astc_bh, astc_bc7; } TexVkFormat;
 typedef struct { tex_t src; uint32_t level, layer, n, x, y, w, h; } TexCopyAsk;
 
 static _Thread_local int tex_pf_thread;
-static int queue = 1, cpus = 24, threads, joined, pins, copies, lost_mem;
+static int queue = 1, cpus = 24, threads, joined, pins, copies, lost_mem, quiet;
 static jmp_buf asleep;
 static uint32_t mip(uint32_t v, unsigned l) { return v >> l ? v >> l : 1; }
 static void plat_thread_background(void) {}
@@ -63,12 +66,17 @@ static int tex_copy_asked(const TexCopyAsk *c) {
     copies++;
     return 1;
 }
-static int tex_vk_format(int f, TexVkFormat *o) { *o = (TexVkFormat){0}; if (f == 1) o->astc_bw = o->astc_bh = 8; return f > 0; }
+// 1 ASTC 8x8 and 3 ASTC 6x6 encoded again as BC7, 5 ASTC 8x8 decoded to RGBA8, 2 no ASTC, 0 no such format
+static int tex_vk_format(int f, TexVkFormat *o) {
+    *o = (TexVkFormat){0};
+    if (f & 1) o->astc_bw = o->astc_bh = f == 3 ? 6 : 8, o->astc_bc7 = f != 5;
+    return f > 0;
+}
 static int tex_slot_copy(int id, tex_t *t) { *t = (tex_t){.mem = (void *)(uintptr_t)(id * 16), .L = {id == 9 ? 64u << 20 : 100}}; return id != 8; }   // 8: no texture
 static int tex_pf_eligible(const tex_t *t, uint64_t max) { return t->mem && t->L.size <= max; }
 static int mem_pin_read(uint64_t a, uint64_t n) { (void)a, (void)n; return lost_mem ? 0 : ++pins; }
 static void mem_unpin_read(int p) { (void)p; pins--; }
-static int tex_pf_make(const tex_t *t, int whole) { printf("make%d%s ", (int)((uintptr_t)t->mem / 16), whole || !pins || !tex_pf_thread ? "?" : ""); return 1; }
+static int tex_pf_make(const tex_t *t, int whole) { if (!quiet) printf("make%d%s ", (int)((uintptr_t)t->mem / 16), whole || !pins || !tex_pf_thread ? "?" : ""); return 1; }
 
 #include "ahead.inc"
 
@@ -87,15 +95,19 @@ int main(int argc, char **argv) {
         case 'r': vk_tex_named_reset(atoi(a)); break;   // the slot is registered again
         case 'u': lost_mem = 1; break;
         case 'g': if (!setjmp(asleep)) ahead_main(NULL); break;
+        case 's': quiet = !quiet; break;
         case 'q': vk_tex_ahead_stop(), printf("joined%d ", joined), ahead_main(NULL); break;
         case 'm': for (int k = 0; k < atoi(a); k++) h[0] = (uint64_t)k + 1, vk_tex_named(h, 1); printf("queued%u ", A.n); break;
-        case 'c': {   // FORMAT.DSTFLAGS.TARGET.SAMPLES.VIEW:x.y.z.w.h.d over a 256x128 texture of 5 levels
-            int f, fl, tg, sm, v;
-            NVNcopyRegion r;
+        case 'c': {   // FORMAT.DSTFLAGS.TARGET.SAMPLES.VIEW:x.y.z.w.h.d over a 256x128 texture of 5 levels, then
+                      // /FORMAT.VIEW:x.y.w.h of the 8192x8192 destination of 3 levels (the same format and size, if left out)
+            int f, fl, tg, sm, v, df, dv = -1;
+            NVNcopyRegion r, dr = {0};
             sscanf(a, "%d.%d.%d.%d.%d:%d.%d.%d.%d.%d.%d", &f, &fl, &tg, &sm, &v, &r.xoffset, &r.yoffset, &r.zoffset, &r.width, &r.height, &r.depth);
-            tex_t s = {{f, 0, tg, sm, 256, 128, 5}, (void *)16, {100}}, d = {{f, fl, 1, 1, 8192, 8192, 1}, (void *)32, {0}};
-            view_t view = {1, 1, (uint32_t)v, 7};
-            vk_tex_copy_named(&s, &d, &view, v >= 0, &r);
+            df = f, dr.width = r.width ? r.width : 256 >> (v > 0 ? v : 0), dr.height = r.height ? r.height : 128 >> (v > 0 ? v : 0);
+            if (strchr(a, '/')) sscanf(strchr(a, '/'), "/%d.%d:%d.%d.%d.%d", &df, &dv, &dr.xoffset, &dr.yoffset, &dr.width, &dr.height);
+            tex_t s = {{f, 0, tg, sm, 256, 128, 5}, (void *)16, {100}}, d = {{df, fl, 1, 1, 8192, 8192, 3}, (void *)32, {0}};
+            view_t view = {1, 1, (uint32_t)v, 7}, dview = {1, 0, (uint32_t)dv, 0};
+            vk_tex_copy_named(&s, &d, &view, v >= 0, &r, &dview, dv >= 0, &dr);
             break;
         }
         }
@@ -146,6 +158,10 @@ def test_a_full_queue_leaves_the_rest_to_the_replay(exe: Path) -> None:
     assert run(exe, "m65540").startswith("queued65536")
 
 
+def test_what_a_full_queue_dropped_is_named_by_the_next_bind(exe: Path) -> None:
+    assert run(exe, "m65540", "s", "g", "s", "b65540,3", "g") == "queued65536 send make65540 send"
+
+
 def test_nothing_is_named_with_it_off(exe: Path) -> None:
     assert run(exe, "b1", "r1", "c1.4.1.1.-1:0.0.0.0.0.0", queue=0) == ""
 
@@ -166,6 +182,16 @@ def test_it_stops_with_work_left(exe: Path) -> None:
         ("0.4.1.1.-1:0.0.0.0.0.0", ""),  # no such format
         ("1.4.1.1.5:0.0.0.0.0.0", ""),  # a level it lacks
         ("1.4.1.1.-1:200.0.0.64.8.1", ""),  # past its edge
+        # what the replay would not take from here (astc_into_sparse): the blocks were made and thrown away
+        ("1.4.1.1.-1:0.0.0.32.24.1/1.1:16.8.32.24", "0.0+1@0,0:32x24"),  # it takes this one
+        ("1.4.1.1.-1:0.0.0.32.24.1/3.-1:0.0.32.24", ""),  # other blocks
+        ("1.4.1.1.-1:0.0.0.32.24.1/2.-1:0.0.32.24", ""),  # not ASTC
+        ("5.4.1.1.-1:0.0.0.32.24.1", ""),  # an array of RGBA8, not BC7
+        ("1.4.1.1.-1:0.0.0.32.24.1/1.-1:0.0.64.24", ""),  # another size there
+        ("1.4.1.1.-1:0.0.0.32.24.1/1.-1:0.0.0.0", ""),  # the whole level there
+        ("1.4.1.1.-1:0.0.0.32.24.1/1.3:0.0.32.24", ""),  # a level it lacks
+        ("1.4.1.1.-1:0.0.0.32.24.1/1.2:2032.0.32.24", ""),  # past its edge
+        ("1.4.1.1.-1:0.0.0.32.24.1/1.-1:-8.0.32.24", ""),
     ],
 )
 def test_the_copy_asked_for(exe: Path, copy: str, asked: str) -> None:

@@ -454,7 +454,7 @@ NVN_API(nvnCommandBufferCopyTextureToTexture) {
     o->sr = *(const NVNcopyRegion *)arg_p(c, 3);
     o->dr = *(const NVNcopyRegion *)arg_p(c, 6);
     o->flags = (int)arg_x(c, 7);
-    vk_tex_copy_named(o->src, o->dst, &o->sv, o->has_sv, &o->sr);
+    vk_tex_copy_named(o->src, o->dst, &o->sv, o->has_sv, &o->sr, &o->dv, o->has_dv, &o->dr);
 }
 // void nvnCommandBufferDownsample(NVNcommandBuffer *cmd, const NVNtexture *src, const NVNtexture *dst): level 0 of src
 // into level 0 of dst, whole extents, filtered. Recorded as a linear-filter texture copy: copy_t2t resolves a
