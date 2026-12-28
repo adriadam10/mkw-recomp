@@ -98,7 +98,7 @@ def build(name: str) -> int:
     return r.returncode
 
 
-def game(name: str, game_dir: str) -> int:
+def game(name: str, game_dir: str, build_args: tuple[str, ...] = (), env: dict[str, str] | None = None) -> int:
     wt, _ = paths(name)
     if not wt.is_dir():
         sys.exit(f"wt: no {wt} (`new {name}` first)")
@@ -127,9 +127,9 @@ def game(name: str, game_dir: str) -> int:
                "--out", str(shaders)]  # fmt: skip
     translate = ["uv", "run", "tools/shaders/translate.py", "--shaders", str(shaders), "--out", str(wt / "build/spirv"),
                  "--base", str(ROOT / "build/spirv")]  # fmt: skip
-    for cmd in (["uv", "run", "recomp/gen.py", "--exefs", str(link / "exefs")], ["uv", "run", "tools/build/build.py"],
+    for cmd in (["uv", "run", "recomp/gen.py", "--exefs", str(link / "exefs")], ["uv", "run", "tools/build/build.py", *build_args],
                 extract, translate):
-        r = subprocess.run(cmd, cwd=wt, capture_output=True, text=True, check=False)
+        r = subprocess.run(cmd, cwd=wt, capture_output=True, text=True, check=False, env=env)
         bad = [line for line in (r.stdout + r.stderr).splitlines() if "FAILED" in line or "error:" in line]
         print("\n".join(bad[:20] or (r.stdout + r.stderr).splitlines()[-3:]))
         if r.returncode:
