@@ -22,7 +22,7 @@
 
 volatile uint32_t vk_glyph_seats;
 
-static struct { VkImage image; VmaAllocation alloc; uint32_t gen; } own[SEATS];
+static struct { VkImage image; VmaAllocation alloc; uint32_t gen; uint64_t retry_ns; } own[SEATS];   // retry_ns: not before
 static VkImage volatile sheets[4];   // the images of the game's sheet: it may sample it through more than one
 static VkTexImage shape;             // one of them, for the size and format of ours
 
@@ -76,24 +76,31 @@ void vk_glyph_gone(VkImage image) {
 }
 
 // ---- drawing them
+// A sheet that failed waits this long: another try draws it again and drains the replays, for memory still likely full.
+#define RETRY_NS 5000000000ull
+
 static void draw_main(void *arg) {
     (void)arg;
     job.gen = glyphs_player_draw(job.seat, job.px);
     __atomic_store_n(&job.state, job.gen ? DRAWN : IDLE, __ATOMIC_RELEASE);
 }
 
-// Ten times a second (vk_glyphs_due): who needs icons of their own, and the first sheet missing sent to be drawn.
+// Ten times a second (vk_glyphs_due): who needs icons of their own, and a missing sheet sent to be drawn. The
+// players take turns, so one whose sheet keeps failing does not keep the others from theirs.
 int vk_glyph_poll(void) {
+    static int last;   // the seat sent last
+    uint64_t now = plat_now_ns();
     uint32_t players = input_player_mask(), first = glyphs_generation(), was = vk_glyph_seats, on = 0;
     int want = 0;
-    for (int p = 1; p < SEATS; p++) {
+    for (int i = 0; i < SEATS - 1; i++) {
+        int p = (last + i) % (SEATS - 1) + 1;   // from the seat after last
         uint32_t gen = players >> p & 1 ? glyphs_player_generation(p) : first;
         if (gen == first) continue;   // player 1's icons are theirs too
         if (own[p].image && own[p].gen == gen) {
             on |= 1u << p;
         } else {
             on |= was & 1u << p;   // their last ones until the new are drawn
-            if (!want) want = p;
+            if (!want && now >= own[p].retry_ns) want = p;
         }
     }
     if (on != was) __atomic_store_n(&vk_glyph_seats, on, __ATOMIC_RELEASE);
@@ -102,8 +109,8 @@ int vk_glyph_poll(void) {
     if (state == IDLE && want) {
         if (!job.px) job.px = malloc(GLYPHS_SHEET_BYTES);
         if (!job.px) return 0;
-        job.seat = want, job.state = DRAWING;
-        if (!plat_thread_spawn(draw_main, NULL, "glyph sheet", 0)) job.state = IDLE;
+        last = job.seat = want, job.state = DRAWING;
+        if (!plat_thread_spawn(draw_main, NULL, "glyph sheet", 0)) job.state = IDLE, own[want].retry_ns = now + RETRY_NS;
     }
     return 0;
 }
@@ -140,7 +147,8 @@ void vk_glyph_upload(void) {
     int p = job.seat, fresh = !own[p].image;
     if (!shape.image || shape.levels != 1 || shape.layers != 1 || (fresh && !make_image(p))) {
         if (!failed++) rt_log("glyphs: no image for player %d's button sheet: they see player 1's icons", p + 1);
-        own[p].image = VK_NULL_HANDLE;
+        if (fresh) own[p].image = VK_NULL_HANDLE;
+        own[p].retry_ns = plat_now_ns() + RETRY_NS;
         job.state = IDLE;
         return;
     }
