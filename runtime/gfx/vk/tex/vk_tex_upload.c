@@ -264,6 +264,7 @@ static void upload_(Tex *e) {
     const nvn_texdesc *d = &t->d;
     int bw, bh, bpb = nvn_fmt_bpb(d->format, &bw, &bh);
     if (!bpb || !t->mem) return;
+    if (!vk_upq_here()) tex_after_queue(e);   // written again
     if (!e->n_up && !e->pub.gpu_owned) vk_tex_dup_note(e);
     int water = !e->pub.gpu_owned && vk_tex_water(t);
     if (water != e->pub.water) {   // descriptors kept with the other sampler (vk_exec_bind.c) are looked up again
@@ -458,6 +459,7 @@ static void upload_(Tex *e) {
                 __atomic_add_fetch(&tex_tt[TT_ASTC_REG], (int64_t)na, __ATOMIC_RELAXED);
                 __atomic_add_fetch(&tex_tt[TT_ASTC_CALLS], 1, __ATOMIC_RELAXED);
             }
+            if (!checked) tex_pf_failed = 1;   // made ahead, it is dropped: the replay makes it (vk_tex_prefetch.c)
             if (!checked)
                 log_limited(&n_undecoded, "ASTC texture %#llx (fmt %#x %ux%u) not decoded on the GPU: left as it was",
                             (unsigned long long)e->pub.addr, d->format, d->width, d->height);
@@ -537,6 +539,11 @@ static int box_read(BoxJob J) {
     return !J.bad;
 }
 
+int tex_box_read(const tex_t *src, uint32_t level, uint32_t layer, uint32_t x, uint32_t y, uint32_t rb, uint32_t rows,
+                 uint8_t *dst) {
+    return box_read((BoxJob){.src = src, .level = level, .layer = layer, .x = x, .y = y, .rb = rb, .rows = rows, .dst = dst});
+}
+
 int vk_texture_astc_copy(const tex_t *src, uint32_t level, uint32_t layer, uint32_t layers, uint32_t x, uint32_t y,
                          uint32_t w, uint32_t h, const VkTexImage *dst, VkImageAspectFlags aspect, uint32_t dlevel,
                          uint32_t dlayer, int32_t dx, int32_t dy, int bc7) {
@@ -545,6 +552,8 @@ int vk_texture_astc_copy(const tex_t *src, uint32_t level, uint32_t layer, uint3
         return 0;
     uint32_t rb = (w + f.astc_bw - 1) / f.astc_bw * 16, rows = (h + f.astc_bh - 1) / f.astc_bh;
     size_t per = (size_t)rb * rows;
+    TexCopyAsk ask = {.src = *src, .level = level, .layer = layer, .n = layers, .x = x, .y = y, .w = w, .h = h};
+    if (bc7 && tex_copy_ready(&ask, dst, aspect, dlevel, dlayer, dx, dy)) return 1;
     VkAstcRegion *ar = calloc(layers, sizeof *ar);
     if (!ar) return 0;
     vk_upload_flush_over(64ull << 20);

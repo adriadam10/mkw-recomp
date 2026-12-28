@@ -111,6 +111,7 @@ int image_read_record(Tex *e, const Region *g, const NVNcopyRegion *r, TexRead *
                                     .imageSubresource = {aspect, gd.level, g->is3d ? 0 : g->layer0 + (uint32_t)r->zoffset + (uint32_t)z, 1},
                                     .imageOffset = {r->xoffset, r->yoffset, g->is3d ? r->zoffset + z : 0},
                                     .imageExtent = {w, h, 1}};
+    tex_after_queue(e);
     VkCommandBuffer cb = vk_upload_begin();
     barrier(cb, ALL_RW, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
     vkCmdCopyImageToBuffer(cb, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, rd->sb, (uint32_t)g->nz, rg);
@@ -167,6 +168,7 @@ int image_texels(Tex *e, const Region *g, const NVNcopyRegion *r, uint8_t *mem, 
     static volatile int32_t n_astc;
     VkBuffer sb;
     vk_upload_flush_over(64ull << 20);
+    tex_after_queue(e);
     uint8_t *stg;
     VkCommandBuffer cb = vk_upload_begin_staging(slice * (size_t)g->nz, &sb, (void **)&stg);
     VkBufferImageCopy *rg = calloc((size_t)g->nz, sizeof *rg);
@@ -303,8 +305,9 @@ int vk_texture_decoded_copy(const tex_t *t, VkFormat format, uint32_t level, uin
     VmaAllocation sa = NULL;
     uint8_t *stg;
     VkCommandBuffer cb;
+    if (write) vk_upload_flush_over(64ull << 20);
+    tex_after_queue(e);
     if (write) {
-        vk_upload_flush_over(64ull << 20);
         cb = vk_upload_begin_staging(bytes, &sb, (void **)&stg);
         memcpy(stg, buf, bytes);
     } else {

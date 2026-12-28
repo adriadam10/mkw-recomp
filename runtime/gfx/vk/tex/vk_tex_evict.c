@@ -193,6 +193,7 @@ void destroy_tex(Tex *e) {
     }
     if (e->released) nreleased--, rel_unlink(e);
     vk_mem_defer_use(e->use);   // MKW_GPU_GUARD: the image and its views
+    vk_mem_defer_queue(e->upq);
     vk_exec_image_gone(e->pub.image);
     vk_kart_shadow_image(&e->pub, 0);
     tex_twin_destroy(e);
@@ -208,6 +209,7 @@ void destroy_tex(Tex *e) {
     tex_defer_image(e);
     if (tail) vk_defer_call(vk_sparse_tail_free, tail);
     if (binds || tail) vk_mem_defer_fence(prev);
+    vk_mem_defer_queue(0);
     vk_mem_defer_use(0);
     free(e->gpu_base);
     free(e);

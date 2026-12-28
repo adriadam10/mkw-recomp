@@ -10,6 +10,7 @@
 #include "nvn_api.h"
 #include "nvn_hmap.h"
 #include "nvn_cmd_internal.h"
+#include "vk.h"
 #include "platform/platform.h"
 
 // ---------- CommandBuffer: render state, payloads of nvn_obj.h
@@ -230,6 +231,7 @@ static void bind_handles(cmd_t *o, uint32_t op, int st, int first, int n, const 
     r->src = deferred ? (uint64_t)(uintptr_t)h : 0;
     memcpy(r->h, h, 8 * (size_t)n);
     if (deferred && n > 0 && r->src) cmd_def_note(o, r);
+    else if (op == OP_BIND_TEX) vk_tex_named(h, n);
     cmd_hw_fix(o, hw_bytes ? hw_bytes : 16 + 4 * (size_t)n);   // macro 7 + method 0x1a2c + CB_POS + one word per binding
 }
 static void bind_handle_array(const Cpu *c, uint32_t op, int deferred, int wide) {   // (cmd, stage, first, n, handles)
@@ -452,6 +454,7 @@ NVN_API(nvnCommandBufferCopyTextureToTexture) {
     o->sr = *(const NVNcopyRegion *)arg_p(c, 3);
     o->dr = *(const NVNcopyRegion *)arg_p(c, 6);
     o->flags = (int)arg_x(c, 7);
+    vk_tex_copy_named(o->src, o->dst, &o->sv, o->has_sv, &o->sr);
 }
 // void nvnCommandBufferDownsample(NVNcommandBuffer *cmd, const NVNtexture *src, const NVNtexture *dst): level 0 of src
 // into level 0 of dst, whole extents, filtered. Recorded as a linear-filter texture copy: copy_t2t resolves a

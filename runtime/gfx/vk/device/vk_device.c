@@ -745,7 +745,9 @@ static int create_device(void) {
                g_vk.feedback == VK_FEEDBACK_OFF ? "off" : "on");
     }
 
-    float prio = 1.0f, prios[2] = {1.0f, 1.0f}, clk_prio = 0.0f;
+    float prio = 1.0f, prios[2] = {1.0f, 1.0f}, clk_prio = 0.0f, tq_prio[2] = {0.0f, 1.0f};
+    uint32_t tq_index = 0;
+    g_vk.texq_family = VK_QUEUE_FAMILY_IGNORED;
     // Frame generation's work (its copies aside), its blits and its presents go to a second queue of the graphics
     // family (vk_framegen.c): on the game's queue each game submission waited behind the last frame's generation
     // (1.8-2.4 ms of GPU at 4K), and the game's fence waits pushed 4 % of its frames past 20 ms (ab-flip0, 15/11/2026).
@@ -777,6 +779,8 @@ static int create_device(void) {
                 break;
             }
 #endif
+        g_vk.tex_prefetch = vk_tex_prefetch_mode(g_vk.props.vendorID);
+        if (g_vk.tex_prefetch == PF_AHEAD) g_vk.texq_family = vk_upq_pick(&g_vk, qp, nf, &tq_index);
         // MKW_FG_QUEUE_PRIO (0..1, default 0): the game's queue goes first where both have work. The game waits for
         // its GPU work inside its frame, so generation running beside it lengthened its frames; a made frame has
         // half a game frame to be ready
@@ -785,7 +789,7 @@ static int create_device(void) {
         if (prios[1] < 0.0f) prios[1] = 0.0f;
         if (prios[1] > 1.0f) prios[1] = 1.0f;
     }
-    VkDeviceQueueCreateInfo qi[4] = {
+    VkDeviceQueueCreateInfo qi[5] = {
         {.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, .queueFamilyIndex = g_vk.gfx_family, .queueCount = gq,
          .pQueuePriorities = prios}};
     uint32_t nqi = 1;
@@ -799,7 +803,10 @@ static int create_device(void) {
             .queueFamilyIndex = g_vk.of_family, .queueCount = 1, .pQueuePriorities = &prio};
     if (g_vk.clk_family != VK_QUEUE_FAMILY_IGNORED)
         qi[nqi++] = (VkDeviceQueueCreateInfo){.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
-            .queueFamilyIndex = g_vk.clk_family, .queueCount = 1, .pQueuePriorities = &clk_prio};
+            .queueFamilyIndex = g_vk.clk_family, .queueCount = 1 + tq_index, .pQueuePriorities = tq_index ? tq_prio : &clk_prio};
+    if (g_vk.texq_family != VK_QUEUE_FAMILY_IGNORED && !tq_index)
+        qi[nqi++] = (VkDeviceQueueCreateInfo){.sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
+            .queueFamilyIndex = g_vk.texq_family, .queueCount = 1, .pQueuePriorities = &prio};
     vk_tmp_xess_features(g_vk.instance, g_vk.phys, &c->f2, &tail);
     VkDeviceDeviceMemoryReportCreateInfoEXT *mr =
         vk_memreport_setup(offers_memreport, ext, &n_ext, &tail);
@@ -828,6 +835,8 @@ static int create_device(void) {
     vk_lat_device(g_vk.device, g_vk.has_present_wait);   // MKW_LATENCY's waiter (vk_latency.c)
     vkGetDeviceQueue(g_vk.device, g_vk.gfx_family, 0, &g_vk.gfx_queue);
     g_vk.fg_queue = g_vk.gfx_queue;
+    g_vk.texq = VK_NULL_HANDLE;
+    if (g_vk.texq_family != VK_QUEUE_FAMILY_IGNORED) vkGetDeviceQueue(g_vk.device, g_vk.texq_family, tq_index, &g_vk.texq);
     if (gq == 2) vkGetDeviceQueue(g_vk.device, g_vk.gfx_family, 1, &g_vk.fg_queue);
     rt_log("vk: frame generation's queue: %s", gq == 2 ? "the graphics family's second" : "the game's (one queue)");
     if (g_vk.xfer_family != g_vk.gfx_family) vkGetDeviceQueue(g_vk.device, g_vk.xfer_family, 0, &g_vk.xfer_queue);

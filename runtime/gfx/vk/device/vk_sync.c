@@ -98,7 +98,7 @@ typedef struct {
     // memcpy below wrote past the array and the tail buffer was read out of the wait/signal fields (sparse images add
     // that wait; without them the overflow happened to hold the tail itself).
     VkCommandBufferSubmitInfo cbi[3 + VK_SPLIT_EXTRA];
-    VkSemaphoreSubmitInfo wait, sig[2];
+    VkSemaphoreSubmitInfo wait[2], sig[2];
     VkSubmitInfo2 si;
     uint64_t fence, at;   // at: when it was deferred (kern_now_ns), for the wait the perf line gives
 } PendPart;
@@ -130,6 +130,17 @@ static VkResult queue_submit(VkQueue q, const VkSubmitInfo2 *si) {
     while (vk_submit_again(r, &ms));
     __atomic_store_n(&qsub_since, 0, __ATOMIC_RELAXED);
     return r;
+}
+
+// What a submission waits for on the GPU, in w; the queue lock held: the sparse binds before it, and the texture queue's
+// batch that made a texture first used by it or by one before it (vk_upq.c).
+static void submit_waits(VkSubmitInfo2 *si, VkSemaphoreSubmitInfo w[2], const VkSparseOrder *so) {
+    uint32_t n = 0;
+    if (so->wsem && (so->wait || so->wsem != so->ssem))
+        w[n++] = (VkSemaphoreSubmitInfo){.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = so->wsem,
+                                         .value = so->wait, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
+    if (vk_upq_on() && vk_upq_take(&w[n])) n++;
+    si->waitSemaphoreInfoCount = n, si->pWaitSemaphoreInfos = w;
 }
 
 static void part_sent(uint64_t fence, VkResult r) {   // queue lock held
@@ -188,7 +199,8 @@ static void part_defer(const VkSubmitInfo2 *si, const VkCommandBufferSubmitInfo 
     memcpy(p->cbi, cbi, sizeof *cbi * (size_t)ncbi);
     p->si = *si;
     p->si.pCommandBufferInfos = p->cbi;
-    if (si->waitSemaphoreInfoCount) p->wait = *si->pWaitSemaphoreInfos, p->si.pWaitSemaphoreInfos = &p->wait;
+    memcpy(p->wait, si->pWaitSemaphoreInfos, sizeof *p->wait * si->waitSemaphoreInfoCount);
+    p->si.pWaitSemaphoreInfos = p->wait;
     memcpy(p->sig, sig, sizeof *sig * si->signalSemaphoreInfoCount);
     p->si.pSignalSemaphoreInfos = p->sig;
     p->fence = fence;
@@ -643,11 +655,9 @@ VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra) {
     vk_queue_lock();
     simtrace("s2", cur_fence, 0, 0);   // holding the queue
     VkSparseOrder so = vk_sparse_order(cur_fence, 1);   // sparse binds made for it, behind every earlier submission
-    VkSemaphoreSubmitInfo bw = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = so.wsem, .value = so.wait,
-                                .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT},
-                          os = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = so.ssem, .value = so.signal,
-                                .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
-    if (so.wsem && (so.wait || so.wsem != so.ssem)) si.waitSemaphoreInfoCount = 1, si.pWaitSemaphoreInfos = &bw;
+    VkSemaphoreSubmitInfo bw[2], os = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = so.ssem,
+                                       .value = so.signal, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
+    submit_waits(&si, bw, &so);
     if (so.ssem) sig[1] = os;
     si.signalSemaphoreInfoCount = so.ssem ? 2 : 1, si.pSignalSemaphoreInfos = sig;
     uint64_t k0 = ss ? kern_now_ns() : 0;
@@ -750,12 +760,11 @@ uint64_t vk_sync_submit(const uint64_t *handles, int n) {
     wb_wait(fence);
     vk_queue_lock();
     VkSparseOrder so = vk_sparse_order(fence, 1);   // sparse binds made for it, behind every earlier submission
-    VkSemaphoreSubmitInfo bw = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = so.wsem, .value = so.wait,
-                                .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
+    VkSemaphoreSubmitInfo bw[2];
     sig[2] = (VkSemaphoreSubmitInfo){.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = so.ssem,
                                      .value = so.signal, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
     if (!so.ssem) si.signalSemaphoreInfoCount = 2;
-    if (so.wsem && (so.wait || so.wsem != so.ssem)) si.waitSemaphoreInfoCount = 1, si.pWaitSemaphoreInfos = &bw;
+    submit_waits(&si, bw, &so);
     VkResult r = queue_submit(c->gfx_queue, &si);
     vk_queue_unlock();
     vk_tl_queue_submit(fence);

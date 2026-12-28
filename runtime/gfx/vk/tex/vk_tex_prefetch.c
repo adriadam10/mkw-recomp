@@ -1,5 +1,7 @@
-// Texture prefetch (MKW_TEX_PREFETCH): a texture the game registers in a descriptor slot is made and uploaded on a
-// thread of its own, before any draw samples it, so its first use finds the image ready.
+// Texture prefetch (MKW_TEX_PREFETCH): a texture is made and uploaded on a thread of its own, before any draw samples it,
+// so its first use finds the image ready. =bind, the default on an NVIDIA GPU with a compute queue to spare, starts at the
+// bind the game records and is vk_tex_ahead.c, over tex_pf_make below. The rest of this comment is about =1 and =create,
+// which start when the game registers the texture in a descriptor slot.
 // MKW_TEX_PREFETCH=create (or 2) makes the image ahead but leaves the upload to the first use (make_fresh uploads an
 // entry not yet uploaded): no staging, no GPU batches to pace — only vkCreateImage and the allocation leave the replay
 // thread, which is the burst frame's cost where new textures stream in (the shape census of storm3, vk_tex_image.c:
@@ -45,6 +47,22 @@
 
 _Thread_local int tex_pf_thread, tex_pf_failed, tex_pf_gaps;
 
+// MKW_TEX_PREFETCH's mode on a GPU of this vendor (vk_device.c: PF_AHEAD needs a queue of its own). Unset, only the vendor
+// it was measured on makes textures ahead (RTX 3080 Ti, 27-28/12/2026: late race frames 17 -> 10 with 12 GB, 22 -> 10 with
+// a simulated 8 GB, 40 -> 13 with four cores, 21 -> 23, no gain, with 4 GB).
+int vk_tex_prefetch_mode(uint32_t vendor) {
+    const char *v = cfg_get("MKW_TEX_PREFETCH");
+    if (v && *v) {
+        if (!strcmp(v, "create")) return PF_CREATE;
+        if (!strcmp(v, "bind")) return PF_AHEAD;
+        char *end;
+        long n = strtol(v, &end, 10);
+        if (!*end) return n == 2 ? PF_CREATE : n ? PF_REGISTERED : PF_OFF;
+        rt_log("vk: MKW_TEX_PREFETCH=%s is not 0, 1, create or bind: the default is used", v);
+    }
+    return vendor == 0x10de ? PF_AHEAD : PF_OFF;
+}
+
 #define PF_QUEUE 65536                // registrations waiting; past it new ones are dropped (counted). A capture's
                                       // state registers ~43 000 at once (fly, 25/11/2026)
 #define PF_SEEN 16384                 // keys already queued, direct-mapped: the game registers a texture again and again
@@ -79,8 +97,8 @@ static struct {
     struct { tex_t t; uint64_t at; } *q;   // PF_QUEUE of them, made by pf_init; at: the registration's time
     uint32_t head, n;
     uint64_t seen[PF_SEEN];
-    int on;   // 1 made and uploaded ahead; 2 made ahead, uploaded at the first use (MKW_TEX_PREFETCH=create)
-    // statistics (this thread's, read by the log line)
+    int on;                           // PF_*
+    // statistics, atomic (=bind has several threads); read by the log line
     uint64_t queued, dropped, made, raced, skipped, failed, bytes, ns;
     uint64_t gaps;                      // of the made, in a gap of VRAM's blocks
     uint64_t skip_there, skip_mem, skip_vram, skip_watch, fail_create, fail_upload;
@@ -103,13 +121,25 @@ static uint64_t key_hash(const TexKey *k) {
     return h ? h : 1;
 }
 
-// Worth making here: storage the CPU reads, a texture (no buffer, render target or sparse image).
-static int eligible(const tex_t *t) {
+// Worth making here: storage of at most max bytes the CPU reads, a texture (no buffer, render target or sparse image).
+int tex_pf_eligible(const tex_t *t, uint64_t max) {
     const nvn_texdesc *d = &t->d;
     int bw, bh;
     return t->mem && d->target != NVN_TEXTURE_TARGET_BUFFER && !(d->flags & NVN_TEXTURE_FLAGS_SPARSE) &&
-           d->samples <= 1 && !nvn_tex_is_linear(d) && t->L.size && t->L.size <= PF_MAX_BYTES &&
+           d->samples <= 1 && !nvn_tex_is_linear(d) && t->L.size && t->L.size <= max &&
            nvn_fmt_bpb(d->format, &bw, &bh) && !nvn_gpu_only((uintptr_t)t->mem) && tex_mirrored(t);
+}
+
+// VRAM's entry of b (the largest device-local heap), NULL when its budget is not known.
+static const VmaBudget *vram_budget(VmaBudget b[VK_MAX_MEMORY_HEAPS]) {
+    VkCtx *c = vk_ctx();
+    vmaGetHeapBudgets(c->vma, b);
+    uint32_t v = VK_MAX_MEMORY_HEAPS;
+    for (uint32_t h = 0; h < c->mem_props.memoryHeapCount && h < VK_MAX_MEMORY_HEAPS; h++)
+        if (c->mem_props.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT &&
+            (v == VK_MAX_MEMORY_HEAPS || c->mem_props.memoryHeaps[h].size > c->mem_props.memoryHeaps[v].size))
+            v = h;
+    return v == VK_MAX_MEMORY_HEAPS || !b[v].budget ? NULL : &b[v];
 }
 
 // 1: VRAM is under PF_VRAM_PCT of its budget. 2: past it, but its blocks have more than PF_SPARE free beside this
@@ -118,17 +148,21 @@ static int eligible(const tex_t *t) {
 // first race on, over the limit, with 500-800 MiB free inside. size is the storage's here, a first sieve: image_in_gaps
 // asks again with the image placed.
 int tex_pf_room(uint64_t size) {
-    VkCtx *c = vk_ctx();
     VmaBudget b[VK_MAX_MEMORY_HEAPS];
-    vmaGetHeapBudgets(c->vma, b);
-    uint32_t v = VK_MAX_MEMORY_HEAPS;
-    for (uint32_t h = 0; h < c->mem_props.memoryHeapCount && h < VK_MAX_MEMORY_HEAPS; h++)
-        if (c->mem_props.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT &&
-            (v == VK_MAX_MEMORY_HEAPS || c->mem_props.memoryHeaps[h].size > c->mem_props.memoryHeaps[v].size))
-            v = h;
-    if (v == VK_MAX_MEMORY_HEAPS || !b[v].budget || b[v].usage < b[v].budget / 100 * PF_VRAM_PCT) return 1;
-    const VmaStatistics *s = &b[v].statistics;
+    const VmaBudget *v = vram_budget(b);
+    if (!v || v->usage < v->budget / 100 * PF_VRAM_PCT) return 1;
+    const VmaStatistics *s = &v->statistics;
     return s->blockBytes >= s->allocationBytes + PF_SPARE + size ? 2 : 0;
+}
+
+// VRAM nearly full: what =bind makes takes only room already held (vk_tex_image.c), or waits in system memory
+// (vk_tex_copyahead.c). Near the budget a new block makes Windows move others out: at a simulated 4 GB (p4-1..4,
+// 27/12/2026) what was made ahead doubled VMA's blocks (120 -> 270) and the late race frames (13 -> 27 a run).
+#define PF_TIGHT_PCT 90
+int tex_pf_tight(void) {
+    VmaBudget b[VK_MAX_MEMORY_HEAPS];
+    const VmaBudget *v = vram_budget(b);
+    return v && v->usage >= v->budget / 100 * PF_TIGHT_PCT;
 }
 
 // An entry at k's address already (made by the replay, or by an earlier registration).
@@ -154,7 +188,35 @@ static void pace_count(const tex_t *t, const TexVkFormat *f) {
     PF.batches++;
 }
 
-static void prefetch_one(const tex_t *t) {
+#define PF_ADD(f, n) __atomic_add_fetch(&PF.f, (uint64_t)(n), __ATOMIC_RELAXED)
+static void pf_log(void);
+
+// e, made ahead with its storage as at write generation gen, goes in the tables; 0: another entry was there first.
+static int pf_put(Tex *e, const TexKey *k, uint32_t gen, int create_only) {
+    lock();
+    const int put = !present_at(k);
+    if (put) {
+        e->wgen = gen;
+        e->pf = 1;
+        e->pf_init = (uint8_t)create_only;
+        e->seen = submit_epoch;   // not idle yet (evict_idle)
+        // A lookup of this very submission is its first use: marked as checked in it (create_tex), it went past
+        // tex_pf_first_use, and was drawn without waiting for the queue that made it (validation, va-3, 28/12/2026)
+        e->checked = 0;
+        e->next_at = NULL;
+        nvn_hm_put(&by_addr, &k->addr, e);
+        nvn_hm_put(&by_key, k, e);
+        tex_gen_bump(k->addr);
+    }
+    unlock();
+    return put;
+}
+
+// t's image made, uploaded and put in the tables, on a prefetch thread; 1 when it is there. whole: a copy's source
+// (vk_tex_copyahead.c), on the texture queue whatever its format. With PF_AHEAD the caller holds t's storage
+// (mem_pin_read) and paces nothing: the frame that needs the texture is one to three away.
+int tex_pf_make(const tex_t *t, int whole) {
+    const int ahead = PF.on == PF_AHEAD, create_only = PF.on == PF_CREATE;
     TexKey k;
     make_key(t, &k);
     lock();
@@ -162,66 +224,59 @@ static void prefetch_one(const tex_t *t) {
     unlock();
     // the storage's pages may be gone by now (a registered descriptor outlives its pool) or trapped: only the game's
     // heap, read without a fault (st-pf1: a freed region's deswizzle faulted at 0x55da60000 in a capture replay)
-    int room = 0;
-    int why = there ? 1 : !readable(k.addr, t->L.size) ? 2 : !(room = tex_pf_room(t->L.size)) ? 3 : 0;
+    int room = 1;   // =bind has a rule of its own near the budget (tex_pf_tight)
+    int why = there ? 1 : ahead ? 0 : !readable(k.addr, t->L.size) ? 2 : !(room = tex_pf_room(t->L.size)) ? 3 : 0;
     if (why) {
-        PF.skipped++;
-        *(why == 1 ? &PF.skip_there : why == 2 ? &PF.skip_mem : &PF.skip_vram) += 1;
-        return;
+        PF_ADD(skipped, 1);
+        __atomic_add_fetch(why == 1 ? &PF.skip_there : why == 2 ? &PF.skip_mem : &PF.skip_vram, 1, __ATOMIC_RELAXED);
+        return there;
     }
     TexVkFormat f;
     if (!tex_vk_format(t->d.format, &f)) {
-        PF.failed++, PF.fail_create++;
-        return;
+        PF_ADD(failed, 1), PF_ADD(fail_create, 1);
+        return 0;
     }
-    int create_only = PF.on == 2;   // no staging and no GPU batches: nothing to pace, no write watch needed
-    if (!create_only) {
+    const int pace = !ahead && !create_only;   // =create: no staging and no GPU batches, no write watch needed either
+    if (pace) {
         pace_wait();
         if (!(room = tex_pf_room(t->L.size))) {   // the draws took VRAM during the wait
-            PF.skipped++, PF.skip_vram++;
-            return;
+            PF_ADD(skipped, 1), PF_ADD(skip_vram, 1);
+            return 0;
         }
     }
     uint64_t t0 = plat_now_ns();
     uint32_t gen = 0;
     if (!create_only && vk_mem_changed(k.addr, t->L.size, 0, &gen) < 0) {   // no write watch: the first use decides by hash
-        PF.skipped++, PF.skip_watch++;
-        return;
+        PF_ADD(skipped, 1), PF_ADD(skip_watch, 1);
+        return 0;
     }
     tex_pf_failed = 0;
+    // The conversion is what weighs on the graphics queue; a compute queue copies no depth
+    const int queue = ahead && (f.astc_bw ? vk_astc_gpu() : whole && !f.depth && !f.stencil);
+    if (queue) vk_upq_enter();
     // created ahead only: the first barrier too is left to the first use (tex_pf_init_first), so this thread records
     // nothing and never takes the upload lock — per-image begin/end against the replay's uploads slowed a capture
     // replay 1.9 -> 11.7 s (storm3, 01/12/2026)
     tex_pf_gaps = room == 2;
     Tex *e = create_tex(t, &k, create_only);
     tex_pf_gaps = 0;
-    if (!create_only) pace_count(t, &f);
+    if (pace) pace_count(t, &f);
     if (!e) {
-        if (room == 2) PF.skipped++, PF.skip_vram++;   // no gap its size, or it took the spare
-        else PF.failed++, PF.fail_create++;
-        return;
+        if (queue) vk_upq_leave();
+        if (room == 2) PF_ADD(skipped, 1), PF_ADD(skip_vram, 1);   // no gap its size, or it took the spare
+        else PF_ADD(failed, 1), PF_ADD(fail_create, 1);
+        return 0;
     }
     e->t = *t;
     if (!create_only && e->pub.mirrored && !e->pub.gpu_owned) upload_first(e);
+    if (queue) e->upq = vk_upq_last(), vk_upq_leave(), vk_upq_flush(1);
     // created ahead only: the first use uploads it (make_fresh: an entry not yet uploaded), from the storage as it is then
     int keep = !tex_pf_failed && (create_only || e->uploaded);
-    lock();
-    if (keep && !present_at(&k)) {
-        e->wgen = gen;
-        e->pf = 1;
-        e->pf_init = (uint8_t)create_only;
-        e->checked = e->seen = submit_epoch;   // not idle yet (evict_idle)
-        e->next_at = NULL;
-        nvn_hm_put(&by_addr, &k.addr, e);
-        nvn_hm_put(&by_key, &k, e);
-        tex_gen_bump(k.addr);
-        e = NULL;
-    }
-    unlock();
+    if (keep && pf_put(e, &k, gen, create_only)) e = NULL;
     if (create_only) plat_sleep_ns(PF_CREATE_PACE_NS);
     if (e) {   // the replay was first, or the upload failed: nothing named it but the upload batch
-        if (keep) PF.raced++;
-        else PF.failed++, PF.fail_upload++;
+        if (keep) PF_ADD(raced, 1);
+        else PF_ADD(failed, 1), PF_ADD(fail_upload, 1);
         static volatile int32_t n_fail_log;
         if (!keep)
             log_limited(&n_fail_log, "texture prefetch: %#llx %ux%u fmt %#x levels %u: not uploaded (staging %s, "
@@ -232,13 +287,14 @@ static void prefetch_one(const tex_t *t) {
         vk_defer_image(e->pub.image, e->alloc);
         free(e->gpu_base);
         free(e);
-        return;
+        return keep;
     }
-    PF.made++;
-    if (room == 2) PF.gaps++;
-    PF.bytes += t->L.size;
-    PF.ns += plat_now_ns() - t0;
+    if (room == 2) PF_ADD(gaps, 1);
+    PF_ADD(bytes, t->L.size), PF_ADD(ns, plat_now_ns() - t0);
+    if (PF_ADD(made, 1) % 1024 == 0 && ahead) pf_log();
+    return 1;
 }
+static void prefetch_one(const tex_t *t) { tex_pf_make(t, 0); }
 
 // Under tex_lock, before anything records GPU work on an entry made ahead without its first barrier
 // (MKW_TEX_PREFETCH=create): the barrier goes on the replay's open upload batch, before that work.
@@ -253,8 +309,9 @@ void tex_pf_init_first(Tex *e) {
 void tex_pf_first_use(Tex *e, uint32_t uploads_before) {
     tex_pf_init_first(e);   // a lookup for a copy records it next, with no make_fresh before it
     e->pf = 0;
-    PF.used++, PF.used_bytes += e->t.L.size;
-    if (e->n_up != uploads_before) PF.stale++;
+    vk_upq_need(e->upq);
+    PF_ADD(used, 1), PF_ADD(used_bytes, e->t.L.size);
+    if (e->n_up != uploads_before) PF_ADD(stale, 1);
 }
 
 static void pf_log(void) {
@@ -266,7 +323,7 @@ static void pf_log(void) {
            (unsigned long long)PF.fail_upload, (unsigned long long)PF.skipped, (unsigned long long)PF.skip_there,
            (unsigned long long)PF.skip_mem, (unsigned long long)PF.skip_vram, (unsigned long long)PF.skip_watch,
            (unsigned long long)PF.queued, (unsigned long long)PF.dropped, (unsigned long long)PF.used,
-           PF.used_bytes / 1048576.0, (unsigned long long)PF.stale, PF.on == 2 ? "there (=create: by the first use)" : "again",
+           PF.used_bytes / 1048576.0, (unsigned long long)PF.stale, PF.on == PF_CREATE ? "there (=create: by the first use)" : "again",
            (unsigned long long)PF.batches, PF.paced_ns / 1e6, PF.race_paused_ms / 1000.0);
 }
 
@@ -313,28 +370,28 @@ static void pf_main(void *arg) {
 
 static void pf_init(void *arg) {
     (void)arg;
-    const char *v = cfg_get("MKW_TEX_PREFETCH");
-    PF.on = !v || !*v ? 0 : !strcmp(v, "create") || atoi(v) == 2 ? 2 : atoi(v) != 0;
-    if (PF.on == 1 && (vk_astc_mode() == VK_ASTC_CHECK || vk_texpre_on())) {
+    PF.on = vk_ctx()->tex_prefetch;
+    if (PF.on && PF.on != PF_CREATE && (vk_astc_mode() == VK_ASTC_CHECK || vk_texpre_on())) {
         rt_log("vk: texture prefetch off: MKW_ASTC=check and MKW_TEXPRE upload on the replay thread only");
-        PF.on = 0;   // =create stays: it uploads nothing, the first use uploads on the replay thread as those need
+        PF.on = PF_OFF;   // =create stays: it uploads nothing, the first use uploads on the replay thread as those need
     }
-    if (!PF.on) return;
+    if (PF.on == PF_AHEAD && !tex_ahead_start()) PF.on = PF_OFF;
+    if (PF.on == PF_OFF || PF.on == PF_AHEAD) return;
     if (!(PF.q = malloc(sizeof *PF.q * PF_QUEUE)) || !plat_thread_new(pf_main, NULL, "vk tex prefetch")) {
         rt_log("vk: texture prefetch off: its queue or thread could not be made");
-        PF.on = 0;
+        PF.on = PF_OFF;
         return;
     }
-    rt_log(PF.on == 2 ? "vk: texture prefetch on (MKW_TEX_PREFETCH=create): registered textures are made ahead of their "
-                        "first use, which uploads them"
-                      : "vk: texture prefetch on (MKW_TEX_PREFETCH): registered textures are made and uploaded ahead of "
-                        "their first use");
+    rt_log(PF.on == PF_CREATE ? "vk: texture prefetch on (MKW_TEX_PREFETCH=create): registered textures are made ahead of "
+                                "their first use, which uploads them"
+                              : "vk: texture prefetch on (MKW_TEX_PREFETCH=1): registered textures are made and uploaded "
+                                "ahead of their first use");
 }
 
 // The game thread, at each texture registration (vk_backend.c): queued once per key.
 void vk_tex_prefetch_note(const tex_t *t) {
     plat_once(&PF.once, pf_init, NULL);
-    if (!PF.on || !t || !eligible(t)) return;
+    if (PF.on == PF_OFF || PF.on == PF_AHEAD || !t || !tex_pf_eligible(t, PF_MAX_BYTES)) return;
     TexKey k;
     make_key(t, &k);
     uint64_t h = key_hash(&k);

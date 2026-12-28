@@ -9,6 +9,8 @@ run over a fake clock, a scripted race and a queue of registrations:
   its image (image_in_gaps, vk_tex_image.c) takes a gap in a VRAM block or none: no new block, no system memory (nor a pool there), and it goes back when what
   it really takes leaves the draws less than PF_SPARE.
 - the room is asked again after the wait for the batch before it: the draws may have taken it.
+- MKW_TEX_PREFETCH unset makes textures ahead at their binds on NVIDIA only, the vendor it was measured on; a value that
+  is none of its own warns and leaves the default.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_prefetch.py
 """
@@ -170,7 +172,8 @@ int main(int argc, char **argv) {
 
 @pytest.fixture(scope="module")
 def room(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cut = srccut.between(SOURCE, "#define PF_VRAM_PCT", "// Pace:") + srccut.function(SOURCE, "int tex_pf_room(")
+    names = ("static const VmaBudget *vram_budget(", "int tex_pf_room(")
+    cut = srccut.between(SOURCE, "#define PF_VRAM_PCT", "// Pace:") + "".join(srccut.function(SOURCE, n) for n in names)
     gaps = srccut.function(IMAGE, "static VkResult image_in_gaps(")
     return srccut.build(tmp_path_factory.mktemp("room"), ROOM, {"room.inc": cut, "gaps.inc": gaps})
 
@@ -218,7 +221,8 @@ ONE = r"""
 
 typedef struct { uint64_t addr; } TexKey;
 typedef struct { struct { int format; } d; struct { uint64_t size; } L; } tex_t;
-typedef struct { int unused; } TexVkFormat;
+typedef struct { int astc_bw, depth, stencil; } TexVkFormat;
+enum { PF_OFF, PF_REGISTERED, PF_CREATE, PF_AHEAD };
 typedef struct { int unused; } Tex;
 static struct { uint64_t skipped, skip_there, skip_mem, skip_vram, skip_watch, failed, fail_create; int on; } PF;
 static int tex_pf_gaps, tex_pf_failed, waited, before, after;
@@ -238,14 +242,19 @@ static Tex *create_tex(const tex_t *t, const TexKey *k, int only) {
     return NULL;
 }
 
+static int vk_astc_gpu(void) { return 1; }
+static void vk_upq_enter(void) {}
+#define PF_ADD(f, n) __atomic_add_fetch(&PF.f, (uint64_t)(n), __ATOMIC_RELAXED)
+
 #include "one.inc"
     (void)e, (void)t0;
+    return 0;
 }
 
 int main(int argc, char **argv) {
     (void)argc;
-    before = atoi(argv[1]), after = atoi(argv[2]), PF.on = 1;
-    prefetch_one(&(tex_t){0});
+    before = atoi(argv[1]), after = atoi(argv[2]), PF.on = PF_REGISTERED;
+    tex_pf_make(&(tex_t){0}, 0);
     printf("skipped %d\n", (int)PF.skip_vram);
     return 0;
 }
@@ -254,7 +263,7 @@ int main(int argc, char **argv) {
 
 @pytest.fixture(scope="module")
 def one(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cut = srccut.between(SOURCE, "static void prefetch_one(", "    if (!create_only) pace_count(")
+    cut = srccut.between(SOURCE, "int tex_pf_make(", "    if (pace) pace_count(")
     return srccut.build(tmp_path_factory.mktemp("one"), ONE, {"one.inc": cut})
 
 
@@ -269,3 +278,52 @@ def one(tmp_path_factory: pytest.TempPathFactory) -> Path:
 )
 def test_the_room_is_asked_again_after_the_wait(one: Path, before: int, after: int, expected: list[str]) -> None:
     assert run(one, before, after) == expected
+
+
+MODE = r"""
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+enum { PF_OFF, PF_REGISTERED, PF_CREATE, PF_AHEAD };
+static const char *cfg_get(const char *k) { return getenv(k); }
+static void rt_log(const char *f, ...) { (void)f; printf("warned "); }
+#include "mode.inc"
+int main(int argc, char **argv) {
+    (void)argc;
+    static const char *const names[] = {"off", "registered", "create", "ahead"};
+    puts(names[vk_tex_prefetch_mode((uint32_t)strtoul(argv[1], NULL, 0))]);
+    return 0;
+}
+"""
+NVIDIA, AMD, INTEL = "0x10de", "0x1002", "0x8086"
+
+
+@pytest.fixture(scope="module")
+def mode_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cut = {"mode.inc": srccut.function(SOURCE, "int vk_tex_prefetch_mode(")}
+    return srccut.build(tmp_path_factory.mktemp("pfmode"), MODE, cut)
+
+
+@pytest.mark.parametrize(
+    ("vendor", "value", "says"),
+    [
+        (NVIDIA, None, "ahead"),
+        (NVIDIA, "", "ahead"),
+        (AMD, None, "off"),
+        (INTEL, None, "off"),
+        (AMD, "bind", "ahead"),
+        (NVIDIA, "0", "off"),
+        (NVIDIA, "1", "registered"),
+        (AMD, "create", "create"),
+        (AMD, "2", "create"),
+        (NVIDIA, "on", "warned ahead"),
+        (AMD, "1x", "warned off"),
+    ],
+)
+def test_the_mode(mode_exe: Path, monkeypatch: pytest.MonkeyPatch, vendor: str, value: str | None, says: str) -> None:
+    monkeypatch.delenv("MKW_TEX_PREFETCH", raising=False)
+    if value is not None:
+        monkeypatch.setenv("MKW_TEX_PREFETCH", value)
+    assert srccut.run(mode_exe, vendor).stdout.strip() == says

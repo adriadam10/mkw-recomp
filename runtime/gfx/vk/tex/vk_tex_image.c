@@ -711,10 +711,13 @@ VkResult vma_image(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCre
                  type == __atomic_load_n(&tex_pool_type, __ATOMIC_RELAXED);
     VmaAllocationCreateInfo pa = *ai;
     if (pooled) pa.pool = pool;
-    if (follow) {   // the room in the blocks there are, then a new block if the budget holds it
+    int held = tex_pf_thread && c->tex_prefetch == PF_AHEAD && tex_pf_tight();   // the replay makes what finds no room
+    if (follow || held) {   // the room in the blocks there are, then a new block if the budget holds it
         pa.flags |= VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT;
+        if (held) pa.requiredFlags |= VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;   // else VMA goes on to a gap in system memory
         if (!pooled) tl_place = TEX_PLACE_DEFAULT;
         if (vmaCreateImage(c->vma, ci, &pa, img, alloc, NULL) == VK_SUCCESS) return VK_SUCCESS;
+        if (held) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
         pa.flags = ai->flags;
         room = tex_yield_room(TEX_POOL_BLOCK);
     }
@@ -966,6 +969,8 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     int fb_usage = c->feedback == VK_FEEDBACK_LAYOUT && !block_views &&
                    (usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT));
     if (fb_usage) ci.usage = usage |= VK_IMAGE_USAGE_ATTACHMENT_FEEDBACK_LOOP_BIT_EXT;
+    uint32_t two[2] = {c->gfx_family, c->texq_family};
+    if (vk_upq_here()) ci.sharingMode = VK_SHARING_MODE_CONCURRENT, ci.queueFamilyIndexCount = 2, ci.pQueueFamilyIndices = two;
     VkFormat listed[2] = {f.vk, vk_srgb_twin(f.vk)};
     VkImageFormatListCreateInfo fl = {.sType = VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO, .pNext = ci.pNext,
                                       .viewFormatCount = listed[1] ? 2u : 1u, .pViewFormats = listed};
