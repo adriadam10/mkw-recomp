@@ -334,6 +334,7 @@ void seqwatch_frame(uint64_t frame) {
     if (__atomic_load_n(&exit_asked, __ATOMIC_ACQUIRE) && !cap_busy()) {
         rt_log("seq: ctl exit, frame %llu: exit", (unsigned long long)frame);
         if (seqwatch_window()) hostfn_time_window(frame);
+        rt_patch_report();
         prof_write();
         fflush(stderr);
         plat_exit(0);
@@ -342,6 +343,7 @@ void seqwatch_frame(uint64_t frame) {
     if (end && kern_now_ns() >= end && !cap_busy()) {   // a capture in progress ends first (its file would be cut)
         rt_log("seq: MKW_SEQ_EXIT: %.1f s after MKW_SEQ_UNTIL, frame %llu: exit", exit_ns / 1e9, (unsigned long long)frame);
         hostfn_time_window(frame);
+        rt_patch_report();
         prof_write();
         fflush(stderr);
         plat_exit(0);

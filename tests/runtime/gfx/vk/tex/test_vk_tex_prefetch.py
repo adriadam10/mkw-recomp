@@ -280,6 +280,12 @@ def test_the_room_is_asked_again_after_the_wait(one: Path, before: int, after: i
     assert run(one, before, after) == expected
 
 
+def test_the_upload_knows_the_generation_its_storage_was_read_from() -> None:
+    # vk_tex_keep.c tex_keep_read asks what was written since: from 0, every page was, and no hash was ever kept
+    make = srccut.function(SOURCE, "int tex_pf_make(")
+    assert "e->wgen = gen;" in make.partition("e->t = *t;")[2].partition("upload_first(e)")[0]
+
+
 MODE = r"""
 #include <stdarg.h>
 #include <stdint.h>

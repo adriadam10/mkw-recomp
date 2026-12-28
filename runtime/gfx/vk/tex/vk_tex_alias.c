@@ -306,6 +306,7 @@ void vk_texture_host_rewrote(uint64_t addr) {
         if (p->released || !p->pub.mirrored || !p->pub.gpu_owned) continue;
         p->pub.gpu_owned = 0;
         p->gpu_dirty = 0;
+        p->keep_edge = p->keep_all = 0;   // the image holds the render, not the storage of the last upload (vk_tex_keep.c)
         if (plat_inc32(&logged) <= 16)
             rt_log("vk: texture at %#llx (%ux%u fmt %#x flags %#x) takes its storage again over its GPU render",
                    (unsigned long long)addr, p->t.d.width, p->t.d.height, p->t.d.format, p->t.d.flags);

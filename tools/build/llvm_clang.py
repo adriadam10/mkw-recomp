@@ -47,6 +47,34 @@ class Hashing:
         return self.h.hexdigest()
 
 
+def tools() -> Path:
+    """The folder of this LLVM's clang, clang++, llvm-ar and llvm-profdata for Linux, with its headers and profile
+    runtime beside it: what tools/build/pgo.py train compiles and merges with. A profile of a newer LLVM is refused by
+    the package's clang (28/12/2026)."""
+    archive, want, _ = PINS["linux"]
+    out = DL / f"llvm-{VERSION}-linux-tools"
+    if out.is_dir():
+        return out / "bin"
+    part = out.with_name(out.name + ".part")
+    shutil.rmtree(part, ignore_errors=True)
+    part.mkdir(parents=True)
+    print(f"get {REL + archive}", flush=True)
+    names = {f"bin/{n}" for n in (f"clang-{VERSION.split('.')[0]}", "clang", "clang++", "llvm-ar", "llvm-profdata")}
+    with urllib.request.urlopen(REL + archive) as r:
+        src = Hashing(r)
+        with tarfile.open(fileobj=src, mode="r|xz") as tar:
+            for m in tar:
+                m.name = m.name.partition("/")[2]  # without the archive's own folder
+                if m.name in names or m.name.startswith("lib/clang/"):
+                    tar.extract(m, part, filter="data")
+        got = src.rest()
+    if got != want:
+        shutil.rmtree(part)
+        raise SystemExit(f"{archive}: sha256 {got}, expected {want}")
+    part.rename(out)
+    return out / "bin"
+
+
 def clang(target: str) -> Path:
     """The cached binary for target (linux, windows), fetched and extracted the first time."""
     archive, want, member = PINS[target]

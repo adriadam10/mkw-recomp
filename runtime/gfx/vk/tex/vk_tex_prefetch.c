@@ -199,11 +199,10 @@ static void pace_count(const tex_t *t, const TexVkFormat *f) {
 static void pf_log(void);
 
 // e, made ahead with its storage as at write generation gen, goes in the tables; 0: another entry was there first.
-static int pf_put(Tex *e, const TexKey *k, uint32_t gen, int create_only) {
+static int pf_put(Tex *e, const TexKey *k, int create_only) {
     lock();
     const int put = !present_at(k);
     if (put) {
-        e->wgen = gen;
         e->pf = 1;
         e->pf_init = (uint8_t)create_only;
         e->seen = submit_epoch;   // not idle yet (evict_idle)
@@ -275,11 +274,12 @@ int tex_pf_make(const tex_t *t, int whole) {
         return 0;
     }
     e->t = *t;
+    e->wgen = gen;   // what tex_keep_read asks from
     if (!create_only && e->pub.mirrored && !e->pub.gpu_owned) upload_first(e);
     if (queue) e->upq = vk_upq_last(), vk_upq_leave(), vk_upq_flush(1);
     // created ahead only: the first use uploads it (make_fresh: an entry not yet uploaded), from the storage as it is then
     int keep = !tex_pf_failed && (create_only || e->uploaded);
-    if (keep && pf_put(e, &k, gen, create_only)) e = NULL;
+    if (keep && pf_put(e, &k, create_only)) e = NULL;
     if (create_only) plat_sleep_ns(PF_CREATE_PACE_NS);
     if (e) {   // the replay was first, or the upload failed: nothing named it but the upload batch
         if (keep) PF_ADD(raced, 1);

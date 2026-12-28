@@ -10,5 +10,5 @@ zstd). They hold the addresses of functions and counts, no game code.
 | `mkw-190.profdata.zst` | MKW 1.9.0 and the runtime: the same two races, 28/12/2026 |
 
 `tools/prepare/gamecode.py` compiles the game code of that version with it (`MKW_PGO`: `0` leaves it out, `1` takes it on
-Windows and AArch64 too, where it has not been measured), and `build.py --pgo` the release's Linux runtime. How to train
+AArch64 too, where it has not been measured), and `build.py --pgo` the release's Linux and Windows runtimes. How to train
 one again: `tools/build/pgo.py`. A function whose generated C or runtime source changed since only loses its counts.

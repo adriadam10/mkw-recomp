@@ -393,9 +393,9 @@ int main(void) {
         const TexKey k = {0x3000};
         n_first_use = 0;
         taken = 1;
-        if (pf_put(&e_main, &k, 4, 0) || e_main.pf) return 15;
+        if (pf_put(&e_main, &k, 0) || e_main.pf) return 15;
         taken = 0;
-        if (!pf_put(&e_main, &k, 4, 0) || !e_main.pf || e_main.wgen != 4 || e_main.seen != 9) return 16;
+        if (!pf_put(&e_main, &k, 0) || !e_main.pf || e_main.seen != 9) return 16;
         tslots[0] = (TexSlot){.ce = batch ? &e_main : NULL, .cgen = agen[3], .used = 1};
         for (int i = 0; i < 2; i++)
             if (batch) vk_texture_precheck_batch(tids, 1);

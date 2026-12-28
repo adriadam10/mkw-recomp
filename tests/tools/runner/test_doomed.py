@@ -97,3 +97,34 @@ def test_a_capture_past_the_end_is_refused() -> None:
     assert doomed.unreachable(env, 120) == []
     assert doomed.unreachable(env | {"MKW_TURBO": "until"}, 75) == []
     assert doomed.unreachable({}, 75) == []
+
+
+def test_back_at_the_title_without_the_goal() -> None:
+    """cred4 and cred5 (28/12/2026): run for the credits, back at the title and on into another cup."""
+    title, race = "[host] seq: enter TitleMenuMain frame 9 at 5.1 s", "[host] seq: enter IntoRace2 frame 99 at 20.1 s"
+    back, goal = title.replace("TitleMenuMain", "ReturnToTitleMenu"), race.replace("IntoRace2", "GrandprixEndMovie")
+    d = doomed.Doomed({"MKW_GOAL": "GrandprixEndMovie"})
+    assert [d.line(x) for x in (title, back, race)] == [None] * 3   # the title before the race is the way there
+    assert "without GrandprixEndMovie" in (d.line(back) or "")
+    d = doomed.Doomed({"MKW_GOAL": "GrandprixEndMovie"})
+    assert [d.line(x) for x in (race, goal, back)] == [None] * 3
+    assert [doomed.Doomed({}).line(x) for x in (race, back)] == [None] * 2
+
+
+def test_a_live_run_ends_without_its_goal(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    import ctl, watch
+
+    monkeypatch.setenv("MKW_GOAL", "GrandprixEndMovie")
+    monkeypatch.setenv("FAKE_MKW", json.dumps({"fps": 100, "say_at": 150, "say":
+                       "seq: enter IntoRace2 frame 1 at 1 s\n[host] seq: enter ReturnToTitleMenu frame 2 at 2 s"}))
+    assert runpy.main(["live", "g1", "60"]) == 0
+    said: list[str] = []
+    th = threading.Thread(target=watch.watch, args=(Run("g1"),), kwargs={"say": said.append, "timing": watch.Timing(poll=0.1)})
+    th.start()
+    th.join(20)
+    alive = th.is_alive()
+    if alive:
+        ctl.stop(Run("g1"))
+    assert not alive and any("USELESS: back at the title" in s for s in said), said

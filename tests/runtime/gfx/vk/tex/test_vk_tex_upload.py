@@ -195,6 +195,6 @@ def test_hash_without_a_write_watch(exe: Path) -> None:
 def test_a_conversion_that_fails_ahead_is_left_to_the_replay() -> None:
     # tex_pf_make drops a texture with tex_pf_failed set; put in the tables it would have shown an empty image
     after = srccut.between(SOURCE, "            checked = vk_astc_record(", "ASTC texture %#llx")
-    assert "if (!checked) tex_pf_failed = 1;" in after
+    assert "tex_pf_failed = 1;" in after.partition("if (!checked) {")[2]
     make = srccut.function(ROOT / "runtime/gfx/vk/tex/vk_tex_prefetch.c", "int tex_pf_make(")
     assert "int keep = !tex_pf_failed &&" in make

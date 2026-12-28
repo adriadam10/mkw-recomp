@@ -157,8 +157,8 @@ def test_cpu_level_from_the_package_marker(monkeypatch: pytest.MonkeyPatch, tmp_
 
 
 def test_the_shipped_profile_is_used_where_it_was_measured(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The trained profile of the dump's version, on Linux x86-64; MKW_PGO=0 leaves it out, 1 takes it elsewhere too; a
-    version with none, or a folder that is no dump, compiles as before."""
+    """The trained profile of the dump's version, on Windows and Linux x86-64; MKW_PGO=0 leaves it out, 1 takes it on
+    AArch64 too; a version with none, or a folder that is no dump, compiles as before."""
     monkeypatch.delenv("MKW_PGO", raising=False)
     monkeypatch.setattr(gamecode.build, "ROOT", tmp_path)
     monkeypatch.setattr(gamecode.build, "ARCH", "x86_64")
@@ -168,11 +168,15 @@ def test_the_shipped_profile_is_used_where_it_was_measured(tmp_path: Path, monke
     version = types.SimpleNamespace(number=100)
     monkeypatch.setattr(gamecode.build, "detect_version", lambda exefs: version)
     assert gamecode.game_profile(tmp_path, "linux") == profile
-    assert gamecode.game_profile(tmp_path, "windows") is None
-    monkeypatch.setenv("MKW_PGO", "1")
     assert gamecode.game_profile(tmp_path, "windows") == profile
+    monkeypatch.setattr(gamecode.build, "ARCH", "aarch64")
+    assert gamecode.game_profile(tmp_path, "linux") is None
+    monkeypatch.setenv("MKW_PGO", "1")
+    assert gamecode.game_profile(tmp_path, "linux") == profile
+    monkeypatch.setattr(gamecode.build, "ARCH", "x86_64")
     monkeypatch.setenv("MKW_PGO", "0")
     assert gamecode.game_profile(tmp_path, "linux") is None
+    assert gamecode.game_profile(tmp_path, "windows") is None
     monkeypatch.delenv("MKW_PGO")
     version.number = 180
     assert gamecode.game_profile(tmp_path, "linux") is None

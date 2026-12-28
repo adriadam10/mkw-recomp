@@ -1898,6 +1898,16 @@ void rt_patch_hosts(void) {
     }
 }
 
+// At the end of a test run (seqwatch.c, --seconds). #1418, 28/12/2026: a fix went into a hook on a function those menus
+// never call, and two runs were spent before it was seen.
+void rt_patch_report(void) {
+    const RtGame *g = rt_game();
+    char list[2048];
+    if (!g->npatch_sets) return;
+    int n = rt_host_uncalled(g->patch_page, g->patch_page + 0x1000, list, sizeof list);
+    if (n) rt_log("patches: %d hooks the game never called in this run (patch page offset, function):%s", n, list);
+}
+
 void rt_patch_switch(int set, int on) {
     const RtGame *g = rt_game();
     if (set >= 0 && set < g->npatch_sets) __atomic_store_n(&g->patch_on[set], (uint8_t)(on != 0), __ATOMIC_RELAXED);

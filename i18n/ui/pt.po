@@ -287,6 +287,18 @@ msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
 msgstr "Modo livre"
 
+msgctxt "UI_MENU_GP_RACE"
+msgid "Grand Prix starts at race"
+msgstr "O Grande Prémio começa na corrida"
+
+msgctxt "UI_MENU_GP_RACE_DESC"
+msgid ""
+"Each cup starts at this race and has only the ones from it on: 4 is the last one alone. Knockout "
+"Tour is unchanged."
+msgstr ""
+"Cada taça começa nesta corrida e só tem as que se seguem: 4 é só a última. O Knockout Tour não "
+"muda."
+
 msgctxt "UI_MENU_CLASSIC_GP"
 msgid "Classic Grand Prix"
 msgstr "Grande Prémio clássico"

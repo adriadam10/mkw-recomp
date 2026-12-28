@@ -267,6 +267,16 @@ msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
 msgstr "프리 런"
 
+msgctxt "UI_MENU_GP_RACE"
+msgid "Grand Prix starts at race"
+msgstr "그랑프리 시작 레이스"
+
+msgctxt "UI_MENU_GP_RACE_DESC"
+msgid ""
+"Each cup starts at this race and has only the ones from it on: 4 is the last one alone. Knockout "
+"Tour is unchanged."
+msgstr "각 컵이 이 레이스부터 시작하며 그 이후 레이스만 진행합니다. 4는 마지막 레이스만입니다. Knockout Tour는 바뀌지 않습니다."
+
 msgctxt "UI_MENU_CLASSIC_GP"
 msgid "Classic Grand Prix"
 msgstr "클래식 그랑프리"

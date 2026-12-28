@@ -299,6 +299,7 @@ static const CfgRow rows[] = {
     // they act only while turbo is hold/toggle or the freeze keys are on, so the console's pad is unchanged by default
     S("HACK_PAD", "hacks", "minus", "off|minus|lstick", LIVE),
     S("QUICK_RACE", "hacks", "off", "off|tt|gp|free", RESTART),
+    S("GP_RACE", "hacks", "1", "1|2|3|4", RESTART),   // core/hacks/classic.c: the race of a cup it starts at
     S("CLASSIC_GP", "hacks", "0", "0|1", LIVE),   // core/hacks/classic.c: the cups' intermissions become laps on one course
     S("CLASSIC_VS", "hacks", "0", "0|1", LIVE),   // core/hacks/classic.c: VS races' routes become laps on one course
     // no menu row
@@ -761,6 +762,7 @@ static const CfgRow rows[] = {
     K("TEX_DROP"),
     K("TEX_DUP"),
     K("TEX_HASH_UNTRACKED"),
+    K("TEX_KEEP"),
     K("TEX_MAX"),
     K("TEX_MIP_CENSUS"),
     K("TEX_NEW_LOG"),

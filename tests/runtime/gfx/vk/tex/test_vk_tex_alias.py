@@ -95,6 +95,7 @@ typedef struct Tex {
     int uploaded, released;
     struct Tex *next_at;
     uint8_t gpu_dirty, pf, *gpu_base;
+    uint64_t keep_edge, keep_all;
     int id;
 } Tex;
 typedef int view_t;

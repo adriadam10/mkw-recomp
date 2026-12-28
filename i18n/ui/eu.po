@@ -288,6 +288,18 @@ msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
 msgstr "Ibilaldi librea"
 
+msgctxt "UI_MENU_GP_RACE"
+msgid "Grand Prix starts at race"
+msgstr "Sari Nagusia lasterketa honetan hasi"
+
+msgctxt "UI_MENU_GP_RACE_DESC"
+msgid ""
+"Each cup starts at this race and has only the ones from it on: 4 is the last one alone. Knockout "
+"Tour is unchanged."
+msgstr ""
+"Kopa bakoitza lasterketa honetan hasten da eta hortik aurrerakoak bakarrik ditu: 4 azkena "
+"bakarrik da. Knockout Tour ez da aldatzen."
+
 msgctxt "UI_MENU_CLASSIC_GP"
 msgid "Classic Grand Prix"
 msgstr "Grand Prix klasikoa"

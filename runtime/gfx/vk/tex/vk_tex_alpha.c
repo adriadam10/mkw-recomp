@@ -188,7 +188,9 @@ static void alpha_writer(void *arg) {
 }
 
 // 1 when no texel of the ASTC storage has alpha below 1 (BC1 holds it), 0 otherwise or when it holds nothing yet.
-int tex_astc_no_alpha(const uint8_t *p, uint64_t size, int bw, int bh) {
+// *hash: that of the whole storage, 0 when it was not taken.
+int tex_astc_no_alpha(const uint8_t *p, uint64_t size, int bw, int bh, uint64_t *hash) {
+    *hash = 0;
     plat_mutex_lock(&A.lock);
     if (!A.state) alpha_load();
     int on = A.state > 0;
@@ -196,6 +198,7 @@ int tex_astc_no_alpha(const uint8_t *p, uint64_t size, int bw, int bh) {
     if (!on) return astc_opaque(p, size) || astc_alpha_one(p, size, bw, bh);
     uint64_t t0 = plat_now_ns();
     uint64_t h = vk_texpre_hash(p, size), key = (h ^ (uint64_t)(bw << 8 | bh) * 0x9e3779b97f4a7c15ull) & ~1ull;
+    *hash = h;
     plat_mutex_lock(&A.lock);
     A.bytes += (int64_t)size, A.ns += (int64_t)(plat_now_ns() - t0);
     int got = (int)(uintptr_t)nvn_hm_get(&A.have, &key);
@@ -208,6 +211,7 @@ int tex_astc_no_alpha(const uint8_t *p, uint64_t size, int bw, int bh) {
     if (got) return got - 1;
     int one = astc_opaque(p, size) || astc_alpha_one(p, size, bw, bh), write = 0;
     int same = vk_texpre_hash(p, size) == h;
+    if (!same) *hash = 0;
     plat_mutex_lock(&A.lock);
     if (same) alpha_add(key | (uint64_t)one);
     else A.unstable++;

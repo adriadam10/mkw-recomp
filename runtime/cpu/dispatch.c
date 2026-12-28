@@ -38,6 +38,7 @@ static bool g_ready;
 static uint64_t g_table_bytes, g_functions;
 
 static struct { uint64_t addr; GuestFn fn; } g_host[HOST_CAP];
+static uint8_t g_seen[HOST_CAP];   // this host function has been looked up, for rt_host_uncalled
 static uint64_t g_nhost;
 
 // Fast path for contiguous synthetic host functions at RT_HOSTFN_BASE + 16*i sharing one entry (hostfn_entry):
@@ -89,10 +90,30 @@ static uint64_t host_hash(uint64_t addr) { return (addr >> 2) * 0x9E3779B97F4A7C
 
 static GuestFn host_lookup(uint64_t addr) {
     for (uint64_t h = host_hash(addr), n = 0; n < HOST_CAP; h = (h + 1) & (HOST_CAP - 1), n++) {
-        if (g_host[h].addr == addr) return g_host[h].fn;
+        if (g_host[h].addr == addr) {
+            if (__builtin_expect(!g_seen[h], 0)) g_seen[h] = 1;   // read by every later call, written once
+            return g_host[h].fn;
+        }
         if (!g_host[h].addr) return NULL;
     }
     return NULL;
+}
+
+int rt_host_uncalled(uint64_t lo, uint64_t hi, char *out, size_t size) {
+    int n = 0;
+    size_t k = 0;
+    out[0] = 0;
+    for (uint64_t a = lo; a < hi; a += 4)
+        for (uint64_t h = host_hash(a), i = 0; i < HOST_CAP && g_host[h].addr; h = (h + 1) & (HOST_CAP - 1), i++) {
+            if (g_host[h].addr != a) continue;
+            if (g_seen[h]) break;
+            n++;
+            if (k < size)
+                k += (size_t)snprintf(out + k, size - k, " +%#llx exe+%#llx", (unsigned long long)(a - lo),
+                                      (unsigned long long)((uintptr_t)g_host[h].fn - plat_exe_base()));
+            break;
+        }
+    return n;
 }
 
 void rt_register_host(uint64_t addr, GuestFn fn) {

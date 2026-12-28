@@ -84,10 +84,11 @@ def game_profile(exefs: Path, target: str) -> Path | None:
     """The trained profile the game code of this dump is compiled with (tools/pgo/, build.py --pgo): hot paths
     laid out straight and the hot code in one place. The lifted code's cost is the instruction cache: MKW 1.0.0 runs
     45 000 of 236 688 functions, spread over 200 MB. Two-player race, Ryzen 5 5600X, 27/12/2026: 29 % fewer L1
-    instruction cache misses and 7 % less time of the game threads. Linux on x86-64 only, where it was measured;
-    MKW_PGO=0 leaves it out, 1 takes it on the other targets too."""
+    instruction cache misses and 7 % less time of the game threads. x86-64 only, where it was measured (Windows,
+    i5-8400, 28/12/2026, simulated GPU: 8 % less CPU in the game code, frame 24.4 to 23.0 ms). MKW_PGO=0 leaves it out,
+    1 takes it on AArch64 too."""
     want = os.environ.get("MKW_PGO", "")
-    if want == "0" or (want != "1" and (target != "linux" or build.ARCH != "x86_64")):
+    if want == "0" or (want != "1" and target != "windows" and build.ARCH != "x86_64"):
         return None
     try:
         return build.shipped_profile(build.detect_version(exefs).number)
@@ -117,6 +118,7 @@ def compile_game(
     if profile:
         unpacked = build.unpack_profile(profile, work / "pgo")
         flags = [f for f in flags if f not in build.LIGHT_FLAGS] + build.profile_use(unpacked)
+        flags += build.HOT_WINDOWS if target == "windows" else []
     level = "-O2" if profile else "-O1"
     if Path(cc[0]).stem == "zig":
         # zig cc turns -O1 into -O2 with both vectorizers, keeps frame pointers, adds debug info and UBSan, and spells

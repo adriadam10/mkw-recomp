@@ -32,8 +32,8 @@ def main() -> None:
     words = [int.from_bytes(data[i : i + 4], "little") for i in range(0, len(data), 4)]
     rows = [", ".join(f"0x{w:08x}" for w in words[i : i + 8]) for i in range(0, len(words), 8)]
     out = ROOT / "runtime/gfx/vk/spv" / f"{name}_spv.h"
-    rel = src.relative_to(ROOT)
-    sha = hashlib.sha256(src.read_bytes()).hexdigest()
+    rel = src.relative_to(ROOT).as_posix()
+    sha = hashlib.sha256(src.read_bytes().replace(b"\r\n", b"\n")).hexdigest()  # as in git, also from a Windows checkout
     body = ",\n    ".join(rows)
     flags = f" with {' '.join(defines)}" if defines else ""
     out.write_text(

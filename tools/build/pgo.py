@@ -7,7 +7,12 @@ function by name and control-flow hash, and a function whose generated C changed
 record next to the profile keeps what decides that (the git tree of recomp/, the digests of the runtime/cpu headers
 the generated C includes, the game version), and `check` compares them with the checkout.
 
-Steps (Linux; tools/build/README.md):
+All of it, for one game version (Linux; heavy, about an hour: under the machine's job queue if it has one):
+  uv run tools/build/pgo.py train GAME_DIR               # GAME_DIR/exefs and romfs; leaves tools/pgo/mkw-<ver>.profdata.zst
+It builds a worktree (scratchpad/wt-pgo-<ver>, wt.py) instrumented with the package's LLVM, runs a two-player race and a
+Grand Prix race, merges and packs. Written by hand in four scripts on 28/12/2026, which were then lost.
+
+By steps (tools/build/README.md):
   uv run tools/build/build.py --pgo gen                 # instrumented build/mkw (objects in build/obj-pgogen)
   tools/run/race.sh ...                                  # training runs; each writes build/pgo/raw/mkw-<pid>.profraw
   uv run tools/build/pgo.py merge                        # build/pgo/mkw-<ver>.profdata and .json
@@ -33,8 +38,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "build/pgo/raw"
-sys.path.insert(0, str(ROOT / "recomp"))
+sys.path[:0] = [str(ROOT / "recomp"), str(ROOT / "tools/build")]
+import llvm_clang  # noqa: E402
 import versions  # noqa: E402
+import wt  # noqa: E402
 
 
 def profdata() -> str:
@@ -75,6 +82,52 @@ def merge(args: argparse.Namespace) -> None:
     print(f"{out}: {len(raws)} runs ({size} MiB raw), record {out.with_suffix('.json').name}")
 
 
+# The training races: one and two players, the drawing and the game code players run most (tools/run/README.md's variables)
+RACES = {
+    "2p": {"MKW_INPUT_SCRIPT": "tools/run/press-split2.txt", "MKW_VIRTUAL_PADS": "2"},
+    "gp": {"RACE_GP": "1"},
+}
+
+
+def race(name: str, binary: Path, extra: dict[str, str], seconds: int) -> None:
+    """One training race: a .profraw more at its end, or the training stops there."""
+    raw = binary.parent / "pgo/raw"
+    before = set(raw.glob("*.profraw"))
+    env = os.environ | {
+        "MKW_RUN_BIN": str(binary), "MKW_RESOLUTION": "720", "RACE_SECS": str(seconds), "WAIT_LOAD": "5",
+        "MKW_RUN_NEED": "cpu: the training race of a compiler profile, which only the game can run",
+        "MKW_RUN_WHY": "a .profraw at the exit of a whole race; none, or a crash, and this version has no profile",
+    } | extra  # fmt: skip
+    subprocess.run([str(wt.ROOT / "tools/run/race.sh"), name], cwd=wt.ROOT, env=env, check=False)
+    if not set(raw.glob("*.profraw")) - before:
+        sys.exit(f"{name} left no profile in {raw}: see build/run/{name}.log")
+
+
+def train(args: argparse.Namespace) -> None:
+    game = args.game.expanduser().resolve()
+    ver = str(versions.detect(game / "exefs").number)
+    name, llvm = f"pgo-{ver}", llvm_clang.tools()
+    tree, _ = wt.paths(name)
+    if not tree.exists():
+        wt.new(name)
+    profile_rt = next((llvm.parent / "lib/clang").rglob("libclang_rt.profile*x86_64*.a"), None) or next(
+        (llvm.parent / "lib/clang").rglob("libclang_rt.profile.a"), None)  # fmt: skip
+    if not profile_rt:
+        sys.exit(f"no profile runtime in {llvm.parent}/lib/clang")
+    tools = {"MKW_LLVM_PROFDATA": str(llvm / "llvm-profdata"), "MKW_PROFILE_RT": str(profile_rt)}
+    env = os.environ | tools | {"PATH": f"{llvm}{os.pathsep}{os.environ['PATH']}"}
+    if wt.game(name, str(game), ("--pgo", "gen"), env):
+        sys.exit("the instrumented build failed")
+    for old in (tree / "build/pgo/raw").glob("*.profraw"):
+        old.unlink()
+    for kind, extra in RACES.items():
+        race(f"pgotrain-{ver}-{kind}", tree / "build/mkw", extra, args.seconds)
+    subprocess.run(["uv", "run", "tools/build/pgo.py", "merge", "--exefs", str(game / "exefs")], cwd=tree, env=env, check=True)
+    out = wt.ROOT / f"tools/pgo/mkw-{ver}.profdata.zst"
+    subprocess.run(["zstd", "-q", "-f", "--ultra", "-22", str(tree / f"build/pgo/mkw-{ver}.profdata"), "-o", str(out)], check=True)
+    print(f"{out}: {out.stat().st_size >> 10} KiB; its row in tools/pgo/README.md, then `wt.py done {name}`")
+
+
 def check(args: argparse.Namespace) -> None:
     rec_path = Path(args.profile).with_suffix(".json")
     if not rec_path.is_file():
@@ -101,13 +154,16 @@ def main() -> None:
     m.add_argument("--version", help="game version tag in the name (default: the dump's)")
     m.add_argument("--exefs", type=Path, default=ROOT / "game/exefs")
     m.add_argument("--out", help="the profile's path (default build/pgo/mkw-<version>.profdata)")
+    r = sub.add_parser("train", help="the whole cycle for one game version, into tools/pgo")
+    r.add_argument("game", type=Path, help="the folder with its exefs and romfs")
+    r.add_argument("--seconds", type=int, default=40, help="of each race")
     c = sub.add_parser("check", help="whether a profile's record matches this checkout")
     c.add_argument("profile")
     t = sub.add_parser("top", help="the profile's hottest functions")
     t.add_argument("profile")
     t.add_argument("-n", type=int, default=30)
     args = ap.parse_args()
-    {"merge": merge, "check": check, "top": top}[args.cmd](args)
+    {"merge": merge, "train": train, "check": check, "top": top}[args.cmd](args)
 
 
 if __name__ == "__main__":

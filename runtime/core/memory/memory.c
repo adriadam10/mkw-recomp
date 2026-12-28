@@ -377,6 +377,14 @@ void mem_io_begin(uint64_t a, uint64_t n) {
     plat_mutex_unlock(&frz_lock);
 }
 
+// No lock: a write that ends meanwhile has marked its pages before it leaves the list.
+int mem_io_over(uint64_t a, uint64_t n) {
+    if (__atomic_load_n(&io_lost, __ATOMIC_ACQUIRE)) return 1;
+    for (int i = 0; i < IO_N; i++)
+        if (__atomic_load_n(&io[i].hi, __ATOMIC_ACQUIRE) > a && __atomic_load_n(&io[i].lo, __ATOMIC_RELAXED) < a + n) return 1;
+    return 0;
+}
+
 // The pages are marked here, for every kernel write: file reads, socket receives, eventfd counters, random bytes.
 void mem_io_end(uint64_t a, uint64_t n) {
     mem_mark(a, n);

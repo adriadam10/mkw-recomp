@@ -14,4 +14,5 @@ Tests of [`tools/analisis/bin/`](../../../../tools/analisis/bin/), mirrored from
 | `test_frames_batches.py` | tools/analisis/bin/frames_batches.py, the readings of the open batches, over a batch folder written here: |
 | `test_frames_merge.py` | tools/analisis/bin/frames_merge.py, the classified verdicts checked against the binary, over a model main: |
 | `test_perstep.py` | tools/analisis/bin/perstep.py, the census of what counts the logic's steps without a time, over a model main (ARM64 words encoded here) and symbol database: |
+| `test_q.py` | tools/analisis/bin/q.py's addresses: MODULE+0xOFFSET, a loaded address, and a bare offset, which is main's (it was answered "is in no function"). |
 | `test_twin.py` | tools/analisis/bin/twin.py, a function of one game version found in another, over two model modules (ARM64 words encoded here) and their symbol databases: |
