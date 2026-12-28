@@ -5,7 +5,9 @@
 - vk_glyph_poll: only a player whose icons differ from player 1's gets a sheet; one is drawn at a time, and it counts
   once it is up; the last one stays until the next is drawn.
 - a sheet that finds no memory (vk_glyph_upload) waits seconds for its next try and does not keep the others from
-  theirs: the first player's failed ten times a second, and players 3 and 4 never got one (review of #1426).
+  theirs, and an image made earlier is kept: the first player's failed ten times a second, and players 3 and 4 never got one (review of #1426).
+
+- MKW_PLAYER_ICONS=0 leaves everybody the game's sheet.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_glyph.py
 """
@@ -29,7 +31,10 @@ HARNESS = r"""
 
 typedef uintptr_t VkImage, VmaAllocation;
 enum { SEATS = 4, GLYPHS_SHEET_BYTES = 16 };
-volatile uint32_t vk_glyph_seats;
+volatile uint32_t vk_glyph_seats, vk_glyph_gen;
+static int knob = 1;
+static int rt_knob(const char *name, const char *def) { (void)name, (void)def; return knob; }
+#define RT_KNOB_ON(mode) (mode)
 static struct { VkImage image; VmaAllocation alloc; uint32_t gen; uint64_t retry_ns; } own[SEATS];
 enum { IDLE, DRAWING, DRAWN };
 static struct { volatile int32_t state; int seat; uint32_t gen; uint8_t *px; } job;
@@ -77,6 +82,17 @@ static void play(int s) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 3) {   // MKW_PLAYER_ICONS=0
+        players = 15, gens[0] = 10, gens[1] = 20, gens[2] = 30, gens[3] = 40, knob = 0;
+        play(4);
+        return 0;
+    }
+    if (argc == 2 && !strcmp(argv[1], "shape")) {   // player 2 has a sheet when the game's changes shape
+        players = 3, gens[0] = 10, gens[1] = 20, play(2);
+        shape.levels = 2, gens[1] = 30, play(2);
+        printf("%d", (int)own[1].image);
+        return 0;
+    }
     if (argc == 2) {
         players = 15, gens[0] = 10, gens[1] = 20, gens[2] = 30, gens[3] = 40, no_memory = atoi(argv[1]);
         play(4), play(8);
@@ -155,3 +171,11 @@ def test_a_sheet_only_for_those_who_need_one(exe: Path) -> None:
 )
 def test_a_failed_sheet_does_not_hold_up_the_others(exe: Path, seat, want) -> None:
     assert srccut.run(exe, str(seat)).stdout.split() == want
+
+
+def test_an_image_made_earlier_is_kept_when_an_upload_fails(exe: Path) -> None:
+    assert srccut.run(exe, "shape").stdout.split() == ["1,0,0:2", "1,0,0:2", "7"]
+
+
+def test_the_switch_leaves_everybody_player_1s_icons(exe: Path) -> None:
+    assert srccut.run(exe, "switch", "off").stdout.strip() == "0,0,0:0"

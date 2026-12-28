@@ -11,6 +11,8 @@
 // A player only gets a sheet when their icons differ from player 1's, so one player, or controllers of one kind, cost a
 // comparison ten times a second and no memory. It takes ~50 ms to draw, on a thread of its own; until it is up they see
 // player 1's, as before.
+//
+// MKW_PLAYER_ICONS=0: every player sees player 1's; =ab: their own in the B blocks (MKW_AB).
 #include <stdlib.h>
 #include <string.h>
 
@@ -20,7 +22,7 @@
 
 #define SEATS 4   // players in split screen; seat 0 is player 1's, the game's own texture
 
-volatile uint32_t vk_glyph_seats;
+volatile uint32_t vk_glyph_seats, vk_glyph_gen = 1;
 
 static struct { VkImage image; VmaAllocation alloc; uint32_t gen; uint64_t retry_ns; } own[SEATS];   // retry_ns: not before
 static VkImage volatile sheets[4];   // the images of the game's sheet: it may sample it through more than one
@@ -66,13 +68,17 @@ void vk_glyph_sheet(const VkTexImage *img) {
         if (!sheets[i]) {
             shape = *img;
             __atomic_store_n(&sheets[i], img->image, __ATOMIC_RELEASE);
+            __atomic_add_fetch(&vk_glyph_gen, 1, __ATOMIC_RELEASE);
             return;
         }
 }
 
 void vk_glyph_gone(VkImage image) {
     for (int i = 0; i < 4; i++)
-        if (sheets[i] == image) __atomic_store_n(&sheets[i], VK_NULL_HANDLE, __ATOMIC_RELEASE);
+        if (sheets[i] == image) {
+            __atomic_store_n(&sheets[i], VK_NULL_HANDLE, __ATOMIC_RELEASE);
+            __atomic_add_fetch(&vk_glyph_gen, 1, __ATOMIC_RELEASE);
+        }
 }
 
 // ---- drawing them
@@ -89,8 +95,10 @@ static void draw_main(void *arg) {
 // players take turns, so one whose sheet keeps failing does not keep the others from theirs.
 int vk_glyph_poll(void) {
     static int last;   // the seat sent last
+    static int mode = -1;
+    if (mode < 0) mode = rt_knob("PLAYER_ICONS", "1");
     uint64_t now = plat_now_ns();
-    uint32_t players = input_player_mask(), first = glyphs_generation(), was = vk_glyph_seats, on = 0;
+    uint32_t players = RT_KNOB_ON(mode) ? input_player_mask() : 1, first = glyphs_generation(), was = vk_glyph_seats, on = 0;
     int want = 0;
     for (int i = 0; i < SEATS - 1; i++) {
         int p = (last + i) % (SEATS - 1) + 1;   // from the seat after last
@@ -163,6 +171,7 @@ void vk_glyph_upload(void) {
     to_layout(cb, own[p].image, VK_IMAGE_LAYOUT_GENERAL, 0);
     vk_upload_end();
     own[p].gen = job.gen;
+    if (fresh) __atomic_add_fetch(&vk_glyph_gen, 1, __ATOMIC_RELEASE);
     job.state = IDLE;
 }
 
@@ -173,6 +182,7 @@ void vk_glyph_shutdown(void) {
         if (!own[p].image) continue;
         vk_exec_image_gone(own[p].image);
         vk_defer_image(own[p].image, own[p].alloc);
+        __atomic_add_fetch(&vk_glyph_gen, 1, __ATOMIC_RELEASE);
         own[p].image = VK_NULL_HANDLE, own[p].alloc = NULL, own[p].gen = 0;
     }
 }

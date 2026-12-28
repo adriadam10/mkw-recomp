@@ -289,7 +289,8 @@ int vk_glyphs_due(void);      // per present: the button icon sheet's icons chan
 void vk_glyphs_redo(void);    // ... then, replays drained: it uploads again, redrawn
 // Split screen: the sheet with each other player's icons (tex/vk_tex_glyph.c). vk_glyph_seats: bit p, player p + 1 (1-3)
 // has one of their own; vk_glyph_seat: whose part of the target a viewport is, 0 player 1's, the whole or neither.
-extern volatile uint32_t vk_glyph_seats;
+// vk_glyph_gen: moves when an image of the sheet, or of a player's own, comes or goes.
+extern volatile uint32_t vk_glyph_seats, vk_glyph_gen;
 int vk_glyph_seat(const float vp[4], uint32_t w, uint32_t h, uint32_t seats);
 int vk_glyph_is_sheet(VkImage image);
 VkImage vk_glyph_image(VkImage sheet, int seat);   // texture lock held; VK_NULL_HANDLE: sheet as it is

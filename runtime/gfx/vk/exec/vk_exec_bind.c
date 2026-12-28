@@ -550,15 +550,34 @@ static VkImage tex_info_any(VkExec *ex, const GfxShaderRes *r, uint64_t h, int s
     return image;
 }
 
+// The view of seat's own sheet for the game's view of the shared one, kept per recording thread while no sheet's image
+// came or went (vk_glyph_gen): a view lives as long as its image. Only the first draw with it takes the texture lock; a
+// lock at each made the chunks of MKW_REPLAY_PAR wait for each other (review of #1426).
+#define SEAT_VIEWS 16
+static _Thread_local struct { VkImageView game, own; uint32_t gen; int seat; } seat_view[SEAT_VIEWS];
+static _Thread_local unsigned seat_next;
+
+static void seat_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int seat, VkDescriptorImageInfo *out, int *locked) {
+    uint32_t gen = __atomic_load_n(&vk_glyph_gen, __ATOMIC_ACQUIRE);   // before the lookup
+    for (int i = 0; i < SEAT_VIEWS; i++)
+        if (seat_view[i].game == out->imageView && seat_view[i].seat == seat && seat_view[i].gen == gen) {
+            out->imageView = seat_view[i].own, out->imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+            return;
+        }
+    VkImageView game = out->imageView;
+    tex_lock_once(locked);
+    if (!tex_info_seat(ex, r, h, seat, out)) return;
+    unsigned i = seat_next++ % SEAT_VIEWS;
+    seat_view[i].game = game, seat_view[i].own = out->imageView, seat_view[i].gen = gen, seat_view[i].seat = seat;
+}
+
 // locked: whether this thread holds the texture lock (0 none, 1 shared, 2 exclusive); released by the caller.
 static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate, VkDescriptorImageInfo *out,
                      int *locked) {
     VkImage image = tex_info_any(ex, r, h, storage, separate, out, locked);
     if (!__atomic_load_n(&vk_glyph_seats, __ATOMIC_RELAXED) || storage || !image || !vk_glyph_is_sheet(image)) return;
     int seat = glyph_seat(ex);
-    if (!seat) return;
-    tex_lock_once(locked);
-    tex_info_seat(ex, r, h, seat, out);
+    if (seat) seat_info(ex, r, h, seat, out, locked);
 }
 
 // What support_fill reads: viewport size, point size and the alpha test's reference (0 with the test off, so a
