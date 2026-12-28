@@ -1,10 +1,14 @@
-"""Two pieces of the ASTC decoder's recording (runtime/gfx/vk/tex/vk_astc.c), cut from the source with Vulkan stubbed:
+"""Pieces of the ASTC decoder's recording (runtime/gfx/vk/tex/vk_astc.c), cut from the source with Vulkan stubbed:
 
 - the copy of a region re-encoded as BC7 covers whole 4x4 blocks, or reaches the level's edge, as Vulkan wants of a
   compressed copy (98e8b0a8, VUID-vkCmdCopyBufferToImage-dstImage-00207/00208: MKW writes 1017x107 texels of its ASTC
   terrain arrays into 1024-wide levels); a region without its level's size keeps its own extent.
 - vk_astc_release drops the scratch allocator and its once, so a second device (the probes, a restart) gets one of its
   own, not the first device's (6801eb1b, from MKW-THWOMP c4abd89c).
+- vk_astc_release destroys every pipeline and layout it made, once: the direct store's were left (the validation layer at
+  vkDestroyDevice, VUID-vkDestroyDevice-device-05137).
+- the table that gives a block's colour quantization from its value count and the bits left holds what the specification's
+  search from the finest level down finds, where the shader (astc_decode.comp) reads it.
 
 Which images take the direct store is checked at start on the player's driver: test_vk_astc_check.py.
 
@@ -13,6 +17,7 @@ Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_astc.py
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -49,6 +54,8 @@ typedef struct { VkPhysicalDevice phys; VkDevice device; VkInstance instance; Vm
 #define VK_SUCCESS 0
 #define VK_NULL_HANDLE 0
 static VkCtx ctx;
+static int n_gone[64];   // how often each of the handles 100... was destroyed
+static void gone(uintptr_t h) { if (h >= 100 && h < 164) n_gone[h - 100]++; }
 static VkCtx *vk_ctx(void) { return &ctx; }
 static int vmaCreateAllocator(const VmaAllocatorCreateInfo *ai, VmaAllocator *out) {
     *out = malloc(sizeof **out), (*out)->dev = ai->device;
@@ -57,9 +64,9 @@ static int vmaCreateAllocator(const VmaAllocatorCreateInfo *ai, VmaAllocator *ou
 static void vmaDestroyAllocator(VmaAllocator v) { free(v); }
 static void vmaDestroyBuffer(VmaAllocator v, VkBuffer b, VmaAllocation a) { (void)v, (void)b, (void)a; }
 static void vkDestroyQueryPool(VkDevice d, VkQueryPool p, const void *a) { (void)d, (void)p, (void)a; }
-static void vkDestroyPipeline(VkDevice d, VkPipeline p, const void *a) { (void)d, (void)p, (void)a; }
-static void vkDestroyPipelineLayout(VkDevice d, VkPipelineLayout p, const void *a) { (void)d, (void)p, (void)a; }
-static void vkDestroyDescriptorSetLayout(VkDevice d, VkDescriptorSetLayout p, const void *a) { (void)d, (void)p, (void)a; }
+static void vkDestroyPipeline(VkDevice d, VkPipeline p, const void *a) { (void)d, (void)a, gone(p); }
+static void vkDestroyPipelineLayout(VkDevice d, VkPipelineLayout p, const void *a) { (void)d, (void)a, gone(p); }
+static void vkDestroyDescriptorSetLayout(VkDevice d, VkDescriptorSetLayout p, const void *a) { (void)d, (void)a, gone(p); }
 static void vk_astc_time_summary(void) {}
 typedef int PlatMutex;
 #define PLAT_MUTEX_INIT 0
@@ -88,6 +95,19 @@ int main(int argc, char **argv) {
         VkBufferImageCopy c;
         extent(&r, &c);
         printf("%ux%u\n", c.imageExtent.width, c.imageExtent.height);
+    } else if (argv[1][0] == 'r') {   // every handle of the decoder set, then released: those not destroyed exactly once
+        ctx.device = 1, G.dev = 1;
+        uintptr_t *h = (uintptr_t *)&G.dsl;
+        int n = (int)((offsetof(__typeof__(G), bc7) - offsetof(__typeof__(G), dsl)) / sizeof *h), bad = 0;
+        for (int i = 0; i < n; i++) h[i] = 100 + (uintptr_t)i;
+        vk_astc_release();
+        for (int i = 0; i < n; i++) bad += n_gone[i] != 1;
+        printf("%d of %d\n", bad, n);
+    } else if (argv[1][0] == 'q') {   // the colour quantization table: where it is, then its bytes
+        static uint8_t t[TAB_SIZE];
+        fill_tables(t);
+        printf("%d %d\n", TAB_CQ, CQ_BITS);
+        for (int i = TAB_CQ; i < TAB_SIZE; i++) printf("%d ", t[i]);
     } else {   // the scratch allocator's device, on a first device and on a second one after the release
         ctx.device = 1;
         VmaAllocator a = svma();
@@ -106,7 +126,10 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     state = (
-        srccut.between(SOURCE, "static PlatMutex g_lock", "static uint64_t n_dispatch")
+        srccut.between(SOURCE, "static const uint8_t wunq_data[] = {", "typedef struct {\n    uint32_t in_base")
+        + srccut.function(SOURCE, "static int ise_bits(")
+        + srccut.function(SOURCE, "static void fill_tables(")
+        + srccut.between(SOURCE, "static PlatMutex g_lock", "static uint64_t n_dispatch")
         + srccut.between(SOURCE, "static PlatMutex t_lock", "static double t_ns_per_tick")
         + srccut.between(SOURCE, "static VmaAllocator svma_;", "// One scratch buffer")
         + srccut.between(SOURCE, "static VkBuffer fx_buf;", "static int fx_tried;")
@@ -137,3 +160,30 @@ def test_the_bc7_copy_covers_whole_blocks(exe: Path, region: tuple[int, ...], sa
 def test_a_second_device_gets_its_own_scratch_allocator(exe: Path) -> None:
     r = srccut.run(exe, "s")
     assert r.returncode == 0 and r.stdout.strip() == "1 2", r.stderr  # 6801eb1b
+
+
+def test_the_release_destroys_every_object_once(exe: Path) -> None:
+    r = srccut.run(exe, "r")
+    assert r.returncode == 0 and r.stdout.split()[0] == "0", r.stdout + r.stderr
+
+
+def ise_bits(values: int, level: int) -> int:
+    """The bits an ASTC integer sequence takes (the specification's table 11): a level's plain bits, trits or quints."""
+    n = (2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 40, 48, 64, 80, 96, 128, 160, 192, 256)[level]
+    trit, quint = n % 3 == 0, n % 5 == 0
+    bits = (n // (3 if trit else 5 if quint else 1)).bit_length() - 1
+    return values * bits + (-(-8 * values // 5) if trit else -(-7 * values // 3) if quint else 0)
+
+
+def test_the_colour_quantization_table_is_the_search_it_replaces(exe: Path) -> None:
+    out = srccut.run(exe, "q").stdout.splitlines()
+    at, per = map(int, out[0].split())
+    shader = (ROOT / "runtime/shaders/texture/astc_decode.comp").read_text(encoding="utf-8")
+    m = re.search(r"TAB_CQ = (\d+)u, CQ_BITS = (\d+)u", shader)
+    assert m and (int(m[1]), int(m[2])) == (at, per)
+    want = [
+        next((q for q in range(20, -1, -1) if ise_bits(n, q) <= bits), 255)
+        for n in range(2, 19, 2)
+        for bits in range(per)
+    ]
+    assert list(map(int, out[1].split())) == want

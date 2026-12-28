@@ -6,7 +6,7 @@ Tests of [`runtime/gfx/vk/tex/`](../../../../../runtime/gfx/vk/tex/), mirrored f
 
 | File | What it checks |
 |---|---|
-| `test_vk_astc.py` | Two pieces of the ASTC decoder's recording (runtime/gfx/vk/tex/vk_astc.c), cut from the source with Vulkan stubbed: |
+| `test_vk_astc.py` | Pieces of the ASTC decoder's recording (runtime/gfx/vk/tex/vk_astc.c), cut from the source with Vulkan stubbed: |
 | `test_vk_astc_check.py` | The ASTC direct store's check at start (runtime/gfx/vk/tex/vk_astc_check.c), cut from the source with the GPU stubbed. |
 | `test_vk_sparse_aspect.py` | The aspect of a sparse image's tiles (sparse_aspect of runtime/gfx/vk/tex/vk_sparse.c), cut out of the source: depth for a depth format whatever the driver reports, the driver's for the rest. |
 | `test_vk_sparse_block.py` | A new block of tile slots and its zero fill (runtime/gfx/vk/tex/vk_sparse.c new_block, slot_get, fills_drain, vk_sparse_remap) and the capture's copy of the slots (vk_sparse_dump), cut from the real source with the locks and the upload batch scripted: |
