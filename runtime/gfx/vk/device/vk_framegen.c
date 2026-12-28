@@ -1084,7 +1084,9 @@ static void fit_frame(uint64_t real) {
 static int mult_now(void) { int fallback; return mult_choice(&fallback); }
 
 // Not with stereoscopic 3D: the made frames would need both eyes' pictures, and the display has two pictures' work already
-int vk_fg_wanted(void) { return strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0 && !vk_st_mode() && !vr_on(); }
+int vk_fg_wanted(void) {
+    return strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0 && !vk_st_mode() && !vr_on() && !frame_fps120();
+}
 
 // The menu's note: frames are asked for and none are made, for want of GPU memory (ensure_images tries again).
 int vk_fg_nomem(void) { return vk_fg_wanted() && __atomic_load_n(&F.nomem_w, __ATOMIC_RELAXED) != 0; }

@@ -17,6 +17,12 @@
 static volatile int in_race, on_course, armed, free_armed, time_trial;
 static uint64_t orig[RT_RACE_EVENTS];   // each patched class's own start method
 
+static int nraces;   // races begun
+int race_scene_races(void) { return __atomic_load_n(&nraces, __ATOMIC_RELAXED); }
+
+static int roaming;   // free roam: driving with no GO to wait for
+int race_scene_roam(void) { return __atomic_load_n(&roaming, __ATOMIC_RELAXED); }
+
 int race_scene_on(void) { return __atomic_load_n(&in_race, __ATOMIC_RELAXED); }
 
 // The course is on screen: a race and, after its finish (ChatUIReady), the standings over the course with its HUD,
@@ -45,6 +51,8 @@ static void node_start(Cpu *c, int k) {
     // ChatUIReady starts at a race's finish (the standings over the course, vf1) and when free roam begins, right
     // after ReadyFreeRun (fl124a/b/f): free roam is driving, so it counts as a race
     else if (role == RT_RACE_CHAT) in_race = free_armed, free_armed = armed = 0;
+    __atomic_store_n(&roaming, in_race && (role == RT_RACE_CHAT || (was && roaming)), __ATOMIC_RELAXED);
+    if (in_race && !was) __atomic_add_fetch(&nraces, 1, __ATOMIC_RELAXED);
     if (in_race) on_course = 1;
     else if (role == RT_RACE_ARM || role == RT_RACE_LEAVE || role == RT_RACE_FREE_ARM) on_course = 0;
     if (in_race != was) rt_log("race: %s at the start of %s", in_race ? "in a race" : "out of the race", e->name);

@@ -704,6 +704,10 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr ""
 
+msgctxt "UI_MENU_FPS_120"
+msgid "In races the game runs as smoothly as your PC allows, up to 120 frames per second, always at its real speed. Menus, time trials and LAN games stay at 60. No frame generation. Game version 1.9.0 only."
+msgstr ""
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr ""

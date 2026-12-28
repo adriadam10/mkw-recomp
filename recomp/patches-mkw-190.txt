@@ -349,18 +349,6 @@ slot 134 scale 3d99999a
 slot 138 scale 3cf5c28f
 slot 13c lerp 3c23d70a
 site logichz main da1e4 bd4e9103 @page:x8 bd400103 90016268   # 1/60 load, [dt] fVar8 = fVar5(mgr+0x160)*0.016666668*(float)param_2 (dt
-site logichz main 20d960 52a84e0e @page:x14 b94005ce   # 60 movz, pfVar28[i]*60.0 (por paso -> por segundo) || dc/f_700020ab90
-site logichz main 20fb80 52a84e0b @page:x11 b940056b   # 60 movz, idem (pfVar28*60.0) || dc/f_700020ab90.c:4081: fVar55 = pfVa
-site logichz main 211850 52a84e0c @page:x12 b940058c   # 60 movz, idem (pfVar28*60.0) || dc/f_700020ab90.c:4081: fVar55 = pfVa
-site logichz main 213a1c 72a79108 @page:x8 b9400108   # 1/60 movz+movk, param_2+0x140*1/60 vector (por segundo->por paso) escrito en
-site logichz main 214098 bd4e9101 @page:x8 bd400101 d0015888   # 1/60 load, param_2+0x140*1/60 vector -> +0xa0 || dc/f_70002136c0.c:328:
-site logichz main 2140c4 72a79108 @page:x8 b9400108   # 1/60 movz+movk, [x25+0x14c]*1/60 -> +0xac || dc/f_70002136c0.c:328: *(float
-site logichz main 2143fc 72a79108 @page:x8 b9400108   # 1/60 movz+movk, vector*1/60 -> +0x94 || dc/f_70002136c0.c:328: *(float *)((l
-site logichz main 214714 bd4e9100 @page:x8 bd400100 d0015888   # 1/60 load, [x28+0xa0..]*=1/60 || dc/f_70002136c0.c:328: *(float *)((lon
-site logichz main 214ab8 bd4e9100 @page:x8 bd400100 d0015888   # 1/60 load, s8*1/60*[x28+0xa0..] || dc/f_70002136c0.c:328: *(float *)((l
-site logichz main 2155c8 bd4e9103 @page:x8 bd400103 b0015888   # 1/60 load, [vel*dt] vector (+0x140/+0x14c)*1/60 por segundo->por paso
-site logichz main 2168c0 bd4e9381 @page:x28 bd400381 9001589c   # 1/60 load, [vel*dt] vector (+0x140/+0x14c)*1/60 por segundo->por paso (
-site logichz main 2168e8 bd4e9388 @page:x28 bd400388 9001589c   # 1/60 load, [vel*dt] vector (+0x140/+0x14c)*1/60 por segundo->por paso (
 site logichz main 295b7c bd4e9102 @page:x8 bd400102 b0015488   # 1/60 load, [dt] mgr+0x158*1/60 y mgr+0x160*1/60 a buffer f_26e360 (mism
 site logichz main 2c8348 bd4e9108 @page:x8 bd400108 d00152e8   # 1/60 load, [vel*dt] vec(+0x140..0x154)*0.016666668 (velocidad por segun
 site logichz main 2d090c 52a84e08 @page:x8 b9400508   # 60 movz, [int-sec] iVar15=(int)(fVar26*60.0) y fVar26=(float)iVar15/6
@@ -681,11 +669,9 @@ site logichz main 64b628 11000528 @page:x8 b9401508 0b080128   # tick: f_7000649
 site logichz main 64c810 bd40ad04 @page:x8 bd407904 f00136c8   # 0.150000006 load, lerp slot 0x78: site given is the 0.002 snap epsilon (data 0
 site logichz main 64cc5c 11000509 @page:x9 b9401529 0b090109   # tick: f_7000649a70.c:2688-2692 +0x1b8 cycles 0..0x4e (79), also read as >0x1
 site logichz main 64e22c bd471d02 @page:x8 bd407d02 b00136c8   # 0.0199999996 load, scale slot 0x7c: f_7000649a70.c:2192-2194 v(+0x160)=v*0.97+i
-site logichz main 678984 11000509 @page:x9 b9401529 0b090109   # tick: f_7000678280.c:189-191 list entry +0x1c age counter, acts when old>2 (
 site logichz main 6856ac bd460ee2 @page:x23 bd404ae2 d0013517   # 0.100000001 load, lerp slot 0x48: ldr s2 [0x2d2760c]=0.1 hoisted above the loo
 site logichz main 68791c 1100050b @page:x11 b940156b 0b0b010b   # tick: f_7000685650.c disasm 0x687918-0x687928: +0xfc old>=0x1f4 (500) then s
 site logichz main 6cbfd8 bd468906 @page:x8 bd406906 900132e8   # 0.300000012 load, lerp slot 0x68: f_70006cba80.c:335-336 x(+0x274)+=(t-x)*0.3
-site logichz main c405a0 11000508 @page:x16 b9401610 0b100108   # tick: Per-call frame counter at +0x28, clamped to 4 then +1 (f_70000c40570.c
 site logichz main cd21e4 11000508 @page:x16 b9401610 0b100108   # tick: Phase counter +0x28 +1 per update call, acts at 2/3/4/7 (f_7000cd20d0.
 site logichz main d2473c 1100052a @page:x16 b9401610 0b10012a   # tick: Timeout counter +0x78 +1 per update, same function compares 0xe10=3600
 site logichz main d24938 1100054b @page:x16 b9401610 0b10014b   # tick: Timeout counter +0x78 +1 per update, same function compares 0xe10=3600
@@ -707,14 +693,12 @@ site logichz main a2f528 bd495d22 @page:x9 bd408922 900117c9   # 0.0140000004 lo
 site logichz main a2f7f8 bd411924 @page:x9 bd404524 900117c9   # 0.200000003 load, scale slot 0x44: Per-step +-0.2 added to 0x30 (accel toward
 site logichz main c3e554 11000688 @page:x16 b9401610 0b100288   # tick: State 4 timeout: 0x34 +1 per step, gives up at >=0xe10=3600 steps (60 
 site logichz main 897998 1100056b @page:x17 b9401631 0b11016b   # tick: the +1 arm of the 0..60 ramp 0x198 whose -1 is at 0x897058 (f_7000896e
-site logichz main 1d94d4 51000508 @page:x16 b9401610 4b100108   # tick: +0x250 countdown set to 3 (f_70001d9440.c:41-44,60), -1 per step floor
 site logichz main 44ef38 11000508 @page:x16 b9401610 0b100108   # tick: obj+0xc = frames in current state (state at +8), +1 when flag +0x21 cl
 site logichz main 450170 11000508 @page:x16 b9401610 0b100108   # tick: obj+0xc = frames in current state (state at +8), +1 when flag +0x21 cl
 site logichz main 5b8d44 51000509 @page:x16 b9401610 4b100109   # tick: param_1[0x49] (+0x248) countdown, -1 per step, ends the effect at <2 (
 site logichz main 655404 1100052a @page:x10 b940154a 0b0a012a   # tick: +0x11e0 steps with kart within 7 units of last pos (49.0 sq-dist), fir
 site logichz main 655870 11000509 @page:x9 b9401529 0b090109   # tick: +0x48 state-2 ramp: +1/step, alpha=(n)/12 clamped, cmp 10 (f_7000654fa
 site logichz main 655b8c 1100052a @page:x10 b940154a 0b0a012a   # tick: +0x44 steps while lateral offset outside +-2..limit, >0x95 (149) ends 
-site logichz main 6567f8 51000513 @page:x19 b9401673 4b130113   # tick: +0x1124 ramp capped at 25: this sub is the -1 per step (f_7000654fa0.c
 site logichz main 65899c 1100052a @page:x10 b940154a 0b0a012a   # tick: +0x40 steps with speed <0.2, >0x3b (59) sets bVar12 -> state off (f_70
 site logichz main 6591a8 11000508 @page:x9 b9401529 0b090108   # tick: +0x1140 saturating up count (min(x,3)+1) while condition holds, -1 per
 site logichz main 87cea4 11000508 @page:x16 b9401610 0b100108   # tick: +0x288 frame timer saturating at 0xef (239), reset to 0 when +0x44==0 
@@ -727,7 +711,6 @@ site logichz main a91aa4 51000509 @page:x16 b9401610 4b100109   # tick: EXTRA (n
 site logichz main a9f364 11000509 @page:x16 b9401610 0b100109   # tick: +0x124 state timeout counter: +1 per call in case 2 (waits flags 0x44 
 site logichz main a992b8 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA (not in input): case 1 of the same state machine, tail-called b 
 site logichz main afb250 11000508 @page:x16 b9401610 0b100108   # tick: +0x20c +1 per call (asm 0xafb248-0xafb254) compared in the same fn wit
-site logichz main 655be4 51000508 f81f0ff0 @page:x16 b9401610 4b100108 f84107f0   # tick: the -1 arm of the capped ramp +0x1140 whose +1 is at 0x6591a8 (c1 note
 site logichz main 656d50 11000513 @page:x19 b9401673 0b130113   # tick: the +1 arm of the capped ramp +0x1124 whose -1 is at 0x6567f8 (c1 note
 site logichz main 1cf25fc 11000508 @page:x16 b9401610 0b100108   # tick: Frame counter +0x28 += 1 per virtual update (vtable slot 29), compared
 site logichz main 1cf3e34 11000508 @page:x16 b9401610 0b100108   # tick: Frame counter +0x28 += 1 per virtual update (vtable slot 29), compared
@@ -860,7 +843,6 @@ site logichz main 2384bd4 11000509 @page:x16 b9401610 0b100109   # tick: f+0x2f0
 site logichz main 23954bc 11000508 @page:x16 b9401610 0b100108   # tick: f+0x570 +1 per step = elapsed; progress = f+0x570/f+0x2ec compared to 
 site logichz main 23c2e90 51000509 @page:x16 b9401610 4b100109   # tick: f+0x214 countdown -1 per step, reloaded from f+0x1a8 at <=1 (f_70023c2
 site logichz main 23c5230 51000509 @page:x16 b9401610 4b100109   # tick: f+0x3c countdown -1 per step, reloaded from f+0x1c at <=1 (f_70023c521
-site logichz main 2565d9c 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: EXTRA: f_702565d90 (disasm; caller 25619e0 per-step kart update) p[0]=
 site logichz main 2577a30 11000509 @page:x16 b9401610 0b100109   # tick: Field 0x70 +1 per call while state(0x18)==1, done when old value >0x1c
 site logichz main 25f39ac 11000508 @page:x16 b9401610 0b100108   # tick: Field 0x18c +1 per call while parent+0x160 has +0x180/+0x188 set; >5 e
 site logichz main 23d2d74 11000509 @page:x16 b9401610 0b100109   # tick: Step counter +1 at 0xb8 returns true once old>4 (>= 5 steps): ORDERING
@@ -896,7 +878,6 @@ site logichz main 2451a08 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA: 
 site logichz main 2505374 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA: 0xd2c +1 per call (f_7002505360.c:14-17), ORDERING v>=table[sta
 site logichz main 251ea30 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: EXTRA: countdown x23+0xac (param_3+0x858c) -1 (subs), started at 0x14,
 site logichz main 255ddc4 71000508 f81f0ff0 @page:x17 b9401631 5ac01110 2a111611 53057e31 6b110108 f84107f0   # tick: EXTRA: countdown 0x10f8 -1 (subs, floor 0) every call (f_700255b670.c:
-site logichz main 25605f0 51000508 @page:x16 b9401610 4b100108   # tick: EXTRA: cooldown 0x1254 -1 per call, floored via cmp #1 clamp (stays 0)
 site logichz main 225bf20 bd460d06 @page:x8 bd404906 90005668   # 0.100000001 load, lerp slot 0x48: k=0.1 pos lerp 0x2d0..0x2d8 toward 0x240.. (
 site logichz main 2272350 bd460d06 @page:x8 bd404906 b00055a8   # 0.100000001 load, lerp slot 0x48: k=0.1 lerp 0x25c/0x260.. (f_7002271cd0.c:388
 site logichz main 2279370 bd475549 @page:x10 bd40bd49 d000556a   # 0.0299999993 load, lerp slot 0xbc: k=0.03 lerp of 0x7b0..0x7b8 (f_7002279320.c:
@@ -967,18 +948,12 @@ site logichz main 2fa118 11000529 @page:x16 b9401610 0b100129   # tick: interval
 site logichz main 2ed9d4 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: EXTRA. UI ease timer +0x1fc counted to 60 (cmp #0x3b b.gt saturate; f_
 site logichz main 20a418 51000508 @page:x16 b9401610 4b100108   # tick: wheel/boost-like countdown set at f_7000209c80.c:392 (<=90, literal-de
 site logichz main 20a578 51000508 @page:x16 b9401610 4b100108   # tick: countdown 0x398 (f_7000209c80.c:~453 `0<` then -1); inside, smoothing 
-site logichz main 20bcac 51000508 @page:x11 b940156b 4b0b0108   # tick: countdown 0x144: floored max(x,1)-1 once per step (f_700020ab90.c:3237
-site logichz main 20bcc0 51000508 @page:x11 b940156b 4b0b0108   # tick: countdown 0x14c: floored max(x,1)-1 once per step (f_700020ab90.c:3237
-site logichz main 20bcd4 51000508 @page:x11 b940156b 4b0b0108   # tick: countdown 0x154: floored max(x,1)-1 once per step (f_700020ab90.c:3237
-site logichz main 20bd04 51000508 @page:x11 b940156b 4b0b0108   # tick: countdown 0x418: floored max(x,1)-1 once per step (f_700020ab90.c:3237
-site logichz main 20bd8c 51000517 @page:x9 b9401529 4b090117   # tick: countdown 0x148: max(x,1)-1 (f_700020ab90.c:3410-3417), set 0x1e at :4
 site logichz main 20cae4 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: 0x214 steps in this contact state (+1 :3215, reset 0 :2722); only read
 site logichz main 20ce1c 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: 0x118 steps since event: +1 :1409, reset :1722 (copy to 0x124), compar
 site logichz main 20f8f4 11000508 @page:x16 b9401610 0b100108   # tick: 0x228 steps in this state: +1 f_700020ab90.c:2555, reset 0 :2562/:2325
 site logichz main 210080 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: 0x1b4 steps since 0x1b0 started (:1196, reset :1083/1190); `==1b4 2` s
 site logichz main 21266c 11000508 @page:x16 b9401610 0b100108   # tick: 0x19c steps in state (+1 :1090, reset :1075/1104), compared with 10 or
 site logichz main 20bc64 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: EXTRA: 0x218 set 5 at f_700020ab90.c:3216, `subs w8,w8,#1` when >0 (:2
-site logichz main 20bd1c 51000508 @page:x11 b940156b 4b0b0108   # tick: EXTRA: 0x420 max(x,1)-1 per step (f_700020ab90.c:3265), tested <1 (:42
 site logichz main 20baf8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: EXTRA: 0x234 set 10 at f_700020ab90.c:2632 (when ==0), `subs w8,w8,#1`
 site logichz main 20b56c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: EXTRA: 0x294 set 10 (main+0x211ba0), `subs w8,w8,#1` here (f_700020ab9
 site logichz main 20f0e8 71000528 f81f0ff1 @page:x8 b9401508 5ac01131 2a081628 53057d08 6b080128 f84107f1   # tick: EXTRA: 0x1b0 set to (int)(k*22+10) at f_700020ab90.c:1163; `subs w9,#1
@@ -1575,7 +1550,397 @@ site logichz main 23e1d3c 1e2e1001 1e254000 @page:x16 bd403201   # clock: the cl
 site logichz main 3b8494 1e2e1001 1e254000 @page:x16 bd403201   # clock: the race clock +0x58 in main+0x3b8450, the same sum called from the ra
 site logichz main 3b8194 1e2e1001 1e254000 @page:x16 bd403201   # clock: the clock next to it, +0x5c, in the race sequence
 site logichz main 23f183c 11000508 @page:x16 b9401610 0b100108   # tick: time trial timer +8 (class of main+0x36343f0, slot 4), 60 Hz frames, -
+site logichz main 23e34d8 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: countdown +0xf4 of the base class, runs while byte +0x7c is 1, set fro
+site logichz main a0dbb8 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA, in no batch: the same state-age template: +0xc +1 when flag +0x
+site logichz main 35c5a4 1100052a @page:x17 b9401631 0b11012a   # tick: +0xc0 step age of the racer, saturating at 999999, while state +0x40 i
+site logichz main 44d94c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: obj+0xc countdown of 300 (0x44d978), `subs` on its flags, the first of
+site logichz main 44ef5c 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: the same countdown, second copy
+site logichz main 450194 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: the same countdown, third copy
+site logichz main dc6318 11000509 @page:x16 b9401610 0b100109   # tick: EXTRA, in no batch: +0x2c frames in state (state at +0x28); measured x
+site logichz main f7bfe0 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA, in no batch: +0x2c frames in state (state at +0x28); measured x
+site logichz main 3fc1b8 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA, in no batch: racer +0x210, acts at 200 (0x3fc4f8) and resets
 # end of logichz step constants
+# The rest of the logichz set, by hand: per-step smoothings, springs, countdowns and contact pushes that the tables of
+# recomp/logic_steps.py have no kind for. Their slots start at 0xa00, clear of the generated ones.
+slot a00 decay 3f666666
+slot a04 lerp 3e800000
+slot a08 decay 3f4ccccd
+slot a0c decay 3f7fbe77
+slot a10 lerp 3da3d70a
+slot a14 decay 3f6ccccd
+slot a18 lerp 3ccccccd
+slot a1c lerp 3db851ec
+slot a20 lerp 3d8f5c29
+slot a24 decay 3f7e353f
+slot a28 decay 3f7eb852
+slot a2c decay 3f7d70a4
+slot a30 decay 3f723a2a
+slot a34 decay 3f7f3b64
+slot a38 decay 3f770a3d
+site logichz main 641230 bd40de66 1e2e1006   # gravity while driving was applied with the inverse step (double at 120): as a plain force
+site logichz main 6412a4 bd40de63 1e2e1003   # same, slot 3
+site logichz main 20b6e4 bd468907 bd468907 bd40dab2 1e3208e7   # ground contact: 0.3 per step -> per frame
+site logichz main 20b7a0 2d401003 bd40daa3 1e230800 1e230821 1e230842 2d401003   # ground contact: force moved into the impulse, * dt
+site logichz main 64c3c8 b9003ec9 11000529 @page:x10 b940154a 4b0a0129 b9003ec9   # kart boost timer (f_7000649a70), per frame: type 1
+site logichz main 64a874 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # countdown +0xdc beside the boost timers
+site logichz main 64bd94 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # countdown +0x10c beside the boost timers
+site logichz main 64c71c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # countdown +0x2bc beside the boost timers
+site logichz main 64c0f4 11000528 @page:x8 b9401508 0b080128   # fade counter +0xf8 (0x26)
+site logichz main 617f9c 2a1f03e4 52800024   # bounce off a wall: one impulse, applied as a force for one step (half as strong at 120): with the inverse step
+site logichz main 1dbf08 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: +0x24 -0.03 per step -> per frame
+site logichz main 1dbf44 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: +0x28 -0.04 per step -> per frame
+site logichz main 1dc25c 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: +0x2c -0.1 per step -> per frame
+site logichz main 1de4e8 1e262821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f04c1 f84107f0   # ramp: +0x1cc +0.04 per step -> per frame
+site logichz main 1de504 1e262821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f04c1 f84107f0   # ramp: +0x1d0 +0.04 per step -> per frame
+site logichz main 1de520 1e262821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f04c1 f84107f0   # ramp: +0x1d4 +0.04 per step -> per frame
+site logichz main 1de53c 1e262a06 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f40c6 f84107f0   # ramp: +0x1d8 +0.04 per step -> per frame
+site logichz main 1e2124 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0xac -0.04 per step -> per frame
+site logichz main 1ecd80 1e2728c6 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f18e6 f84107f0   # ramp: +0x2f4 -0.01 per step -> per frame
+site logichz main 1f625c 1e213841 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f8821 f84107f0   # ramp: +0x50 +0.01 per step -> per frame
+site logichz main 1f63bc 1e213841 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f8821 f84107f0   # ramp: +0x50 +0.01 per step -> per frame
+site logichz main 1f651c 1e213841 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f8821 f84107f0   # ramp: +0x50 +0.01 per step -> per frame
+site logichz main 1f6674 1e213841 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f8821 f84107f0   # ramp: +0x50 +0.01 per step -> per frame
+site logichz main 1f9534 1e213841 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f8821 f84107f0   # ramp: +0x50 +0.01 per step -> per frame
+site logichz main 20ba3c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x2a4 +0.2 per step -> per frame
+site logichz main 20bc84 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: +0x21c -0.1 per step -> per frame
+site logichz main 20bcec 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x158 -0.1 per step -> per frame
+site logichz main 20ebc8 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x190 -0.03 per step -> per frame
+site logichz main 211ae0 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0xfc +0.02 per step -> per frame
+site logichz main 2123f4 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x190 -0.03 per step -> per frame
+site logichz main 4ab594 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: +0x1a4 +0.0025 per step -> per frame
+site logichz main 4ab700 1e232821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0461 f84107f0   # ramp: +0x1b8 -0.02 per step -> per frame
+site logichz main 4b08ac 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: +0x94 +0.01 per step -> per frame
+site logichz main 4b092c 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: +0x94 -0.01 per step -> per frame
+site logichz main 4b0974 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x94 +0.02 per step -> per frame
+site logichz main 631bb4 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0xf40 -0.03 per step -> per frame
+site logichz main 631c00 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0xf44 -0.01 per step -> per frame
+site logichz main 631c54 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0xf50 -0.1 per step -> per frame
+site logichz main 632adc 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0xf44 +0.04 per step -> per frame
+site logichz main 633b84 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0xf78 -0.05 per step -> per frame
+site logichz main 633be8 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: +0xf80 -0.03 per step -> per frame
+site logichz main 63c9e4 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x64 -0.075 per step -> per frame
+site logichz main 6418d8 1e202900 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0100 f84107f0   # ramp: +0x41c -0.01 per step -> per frame
+site logichz main 64258c 1e212801 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0021 f84107f0   # ramp: +0x214 +0.1 per step -> per frame
+site logichz main 647154 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: +0xb8 -0.04 per step -> per frame
+site logichz main 64725c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x90 -0.04 per step -> per frame
+site logichz main 647318 1e2c2842 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0982 f84107f0   # ramp: +0xa0 +0.01 per step -> per frame
+site logichz main 6476ac 1e202820 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # ramp: +0xb4 -0.04 per step -> per frame
+site logichz main 6476c0 1e212841 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # ramp: +0xb8 -0.025 per step -> per frame
+site logichz main 647c24 1e242863 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0c83 f84107f0   # ramp: +0x58 -0.002 per step -> per frame
+site logichz main 649500 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0xb8 +0.02 per step -> per frame
+site logichz main 64a2e8 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0xa0 -0.1 per step -> per frame
+site logichz main 64a360 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x98 -0.05 per step -> per frame
+site logichz main 64a404 1e222820 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0440 f84107f0   # ramp: +0x88 -0.02 per step -> per frame
+site logichz main 64a40c 1e222862 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0c42 f84107f0   # ramp: +0x8c -0.02 per step -> per frame
+site logichz main 64c9d8 1e212861 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0c21 f84107f0   # ramp: +0xe4 +0.175 per step -> per frame
+site logichz main 64dd98 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x90 +0.05 per step -> per frame
+site logichz main 64e2cc 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x98 +0.025 per step -> per frame
+site logichz main 64f264 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x3c -0.1 per step -> per frame
+site logichz main 6551f0 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: +0x11cc -0.01 per step -> per frame
+site logichz main 655638 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x2c -0.005 per step -> per frame
+site logichz main 656744 1e2728c6 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f18e6 f84107f0   # ramp: +0x1110 -0.12 per step -> per frame
+site logichz main 65677c 1e222822 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0442 f84107f0   # ramp: +0x1114 +0.02 per step -> per frame
+site logichz main 656838 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x1128 +0.03 per step -> per frame
+site logichz main 657808 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x1130 +0.006 per step -> per frame
+site logichz main 6578b8 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x1130 +0.006 per step -> per frame
+site logichz main 657ad8 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x1130 -0.025 per step -> per frame
+site logichz main 6586b4 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x1134 +0.001745 per step -> per frame
+site logichz main 658a44 1e202822 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0402 f84107f0   # ramp: +0x1130 -0.006 per step -> per frame
+site logichz main 658ad4 1e242863 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0c83 f84107f0   # ramp: +0x1114 +0.08 per step -> per frame
+site logichz main 658be8 1e232842 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0862 f84107f0   # ramp: +0x1114 +0.08 per step -> per frame
+site logichz main 658c14 1e232842 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0862 f84107f0   # ramp: +0x1114 +0.08 per step -> per frame
+site logichz main 658d2c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x1130 -0.001 per step -> per frame
+site logichz main 658d50 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x1130 +0.006 per step -> per frame
+site logichz main 659038 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x1128 +0.04 per step -> per frame
+site logichz main 65905c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x1130 -0.006 per step -> per frame
+site logichz main 694654 1e282800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0100 f84107f0   # ramp: +0x64 -0.02 per step -> per frame
+site logichz main 256cf04 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x250 +0.05 per step -> per frame
+site logichz main 256d4c0 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x250 +0.05 per step -> per frame
+site logichz main 256d708 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x250 +0.05 per step -> per frame
+site logichz main 256da14 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x250 +0.25 per step -> per frame
+site logichz main 256dd74 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x250 +0.05 per step -> per frame
+site logichz main 256dfa4 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x250 +0.3333 per step -> per frame
+site logichz main 256e12c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: +0x250 +0.05 per step -> per frame
+site logichz main 64fab0 2a1f03e4 52800024   # one impulse applied as a force for one step: with the inverse step
+site logichz main 64fb9c 2a1f03e4 52800024   # one impulse applied as a force for one step: with the inverse step
+site logichz main 618268 2a1f03e4 52800024   # bounce off a wall, the other branch: as 617f9c
+site logichz main c87f0 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x18 += rate +0x1c per step -> per frame
+site logichz main c881c 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x10 += rate +0x14 per step -> per frame
+site logichz main c8858 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x2c += rate +0x30 per step -> per frame
+site logichz main c8884 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x24 += rate +0x28 per step -> per frame
+site logichz main 355af0 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x18 += rate +0x1c per step -> per frame
+site logichz main 355b1c 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x10 += rate +0x14 per step -> per frame
+site logichz main 355b58 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x2c += rate +0x30 per step -> per frame
+site logichz main 355b84 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x24 += rate +0x28 per step -> per frame
+site logichz main 418318 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x18 += rate +0x1c per step -> per frame
+site logichz main 418344 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x10 += rate +0x14 per step -> per frame
+site logichz main 418380 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x2c += rate +0x30 per step -> per frame
+site logichz main 4183ac 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x24 += rate +0x28 per step -> per frame
+site logichz main 44d810 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x18 += rate +0x1c per step -> per frame
+site logichz main 44d83c 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x10 += rate +0x14 per step -> per frame
+site logichz main 44d878 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x2c += rate +0x30 per step -> per frame
+site logichz main 44d8a4 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x24 += rate +0x28 per step -> per frame
+site logichz main 44ee20 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x18 += rate +0x1c per step -> per frame
+site logichz main 44ee4c 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x10 += rate +0x14 per step -> per frame
+site logichz main 44ee88 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x2c += rate +0x30 per step -> per frame
+site logichz main 44eeb4 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x24 += rate +0x28 per step -> per frame
+site logichz main 44f8d4 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x18 += rate +0x1c per step -> per frame
+site logichz main 44f900 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x10 += rate +0x14 per step -> per frame
+site logichz main 44f93c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x2c += rate +0x30 per step -> per frame
+site logichz main 44f968 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x24 += rate +0x28 per step -> per frame
+site logichz main 450058 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x18 += rate +0x1c per step -> per frame
+site logichz main 450084 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x10 += rate +0x14 per step -> per frame
+site logichz main 4500c0 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x2c += rate +0x30 per step -> per frame
+site logichz main 4500ec 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x24 += rate +0x28 per step -> per frame
+site logichz main 450bb4 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x18 += rate +0x1c per step -> per frame
+site logichz main 450be0 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x10 += rate +0x14 per step -> per frame
+site logichz main 450c1c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # animation: blend +0x2c += rate +0x30 per step -> per frame
+site logichz main 450c48 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: frame +0x24 += rate +0x28 per step -> per frame
+site logichz main 23a9a84 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 f84107f0   # animation: blend +0x18 += rate +0x1c per step -> per frame
+site logichz main 23a9a98 1e222822 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0822 f84107f0   # animation: frame +0x10 += rate +0x14 per step -> per frame
+site logichz main 571ab8 1e2e1008 f81f0ff0 @page:x16 bd400a08 1e27d01e 1e3e0908 f84107f0   # animation sequences: the 1.0 frame a step advances -> 60/N
+site logichz main 573048 1e2e1008 f81f0ff0 @page:x16 bd400a08 1e27d01e 1e3e0908 f84107f0   # animation sequences: the 1.0 frame a step advances -> 60/N
+site logichz main 57195c bd011e68 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1e3f0908 f84107f0 bd011e68   # animation sequences: the frames a step advances (1.0 or the synced rate) x 60/N
+site logichz main 572fc8 bd011e68 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1e3f0908 f84107f0 bd011e68   # animation sequences: the frames a step advances (1.0 or the synced rate) x 60/N
+site logichz main 1d94bc 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x24c saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 4f851c 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x10 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 501f20 1a9fc528 f81f0ff0 @page:x16 b9401610 4b100128 0aa87d08 11000508 f84107f0   # tick: +0x1dc saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 648314 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x78 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 655474 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x1148 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 6917dc 1a9fc529 f81f0ff0 @page:x16 b9401610 4b100129 0aa97d29 11000529 f84107f0   # tick: +0xa4 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 94e564 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x228 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 94e9d0 1a9fc509 f81f0ff0 @page:x16 b9401610 4b100109 0aa97d29 11000529 f84107f0   # tick: +0x228 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 1ccc81c 1a9f8508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x40 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 1cd3314 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x28 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 21a1c28 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x28 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 21b11b0 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2a8 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ace8 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x20c saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226acfc 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x210 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ad10 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x214 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ad24 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x218 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ad38 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x21c saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ad4c 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x220 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ad60 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x224 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ad74 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x228 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ad88 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x22c saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ad9c 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x230 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226adb0 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x234 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226adc4 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x238 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226add8 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x23c saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226adec 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x240 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ae00 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x244 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ae14 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x248 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ae28 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x24c saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ae3c 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x250 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ae50 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x254 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ae64 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x258 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ae78 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x25c saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226ae8c 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x260 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226aea0 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x264 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226aeb4 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x268 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226aec8 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x26c saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 226aedc 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x270 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2357440 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x278 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2357454 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x27c saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2357468 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x280 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 235747c 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x284 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2357490 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x288 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 23574a4 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x28c saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 23574b8 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x290 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 23574cc 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x294 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 23574e0 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x298 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 23574f4 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x29c saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2357508 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2a0 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 235751c 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2a4 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2357530 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2a8 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2357544 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2ac saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2357558 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2b0 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 235756c 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2b4 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2357580 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2b8 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2357594 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2bc saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 23575a8 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2c0 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 23575bc 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2c4 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 23575d0 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2c8 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 23575e4 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2cc saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 23575f8 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2d0 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 235760c 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2d4 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2357620 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2d8 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2357634 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x2dc saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2357648 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x274 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 238ea7c 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x1e8 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 245db64 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x8c saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 25230dc 1a9fc509 f81f0ff0 @page:x16 b9401610 4b100109 0aa97d29 11000529 f84107f0   # tick: +0x2010 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 25307dc 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x1424 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2537ab4 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0xac4 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2537df4 1a9fc509 f81f0ff0 @page:x16 b9401610 4b100109 0aa97d29 11000529 f84107f0   # tick: +0xacc saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2558d4c 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x24c saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2558d60 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x250 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 2576f38 1a9fc54a f81f0ff0 @page:x16 b9401610 4b10014a 0aaa7d4a 1100054a f84107f0   # tick: +0x140 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 286bad0 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: +0x64 saturating countdown max(x, 1) - 1: 1 -> the frame share (the sub #1 after it stays)
+site logichz main 215e4cc 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x260 frame counter of the state (f_2164360 family): the increments left out
+site logichz main 2161d10 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x260 frame counter of the state (f_2164360 family): the increments left out
+site logichz main 2162348 11000514 f81f0ff0 @page:x16 b9401610 0b100114 f84107f0   # tick: +0x260 frame counter of the state (f_2164360 family): the increments left out
+site logichz main 216384c 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x260 frame counter of the state (f_2164360 family): the increments left out
+site logichz main 2163b08 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x260 frame counter of the state (f_2164360 family): the increments left out
+site logichz main 2163f30 11000509 f81f0ff0 @page:x16 b9401610 0b100109 f84107f0   # tick: +0x260 frame counter of the state (f_2164360 family): the increments left out
+site logichz main 2164684 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x260 frame counter of the state (f_2164360 family): the increments left out
+site logichz main 21787f0 bd423104 f81f0ff0 @page:x16 bd409a04 f84107f0   # 0.05 lerp a step: the follow of +0x98 (height)
+site logichz main 21788bc bd40ad06 f81f0ff0 @page:x16 bd407a06 f84107f0   # 0.15 lerp a step: +0x94..0x9c toward the target
+site logichz main 217aa3c bd468902 f81f0ff0 @page:x16 bd406a02 f84107f0   # 0.3 lerp a step: +0x164.. smoothing chain
+site logichz main 19ad4 1e222821 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_14758 += 0.1 a call, field +58
+site logichz main 40934 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_3fc20 += -0.05 a call, field +68
+site logichz main 40f34 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_3fc20 += 0.05 a call, field +68
+site logichz main ce8f4 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_ce670 += -0.05 a call, field +7c
+site logichz main 1e0384 1e222821 f81f0ff0 @page:x16 bd400a1d 1e27d01b 1e3b0bbd 1f1d0821 f84107f0   # ramp: f_1de350 += 0.0015 a call, field +8
+site logichz main 1e518c 1e202820 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0400 f84107f0   # ramp: f_1e49e0 += 0.02 a call, field +29c
+site logichz main 1e6fcc 1e203820 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f8400 f84107f0   # ramp: f_1e53f8 += 0.1 a call, field +11c
+site logichz main 1e9b84 1e202820 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0400 f84107f0   # ramp: f_1e8f00 += 0.02 a call, field +29c
+site logichz main 20a754 1e202820 f81f0ff0 @page:x16 bd400a1d 1e27d01b 1e3b0bbd 1f1d0400 f84107f0   # ramp: f_209c80 += 0.04 a call, field +314
+site logichz main 20c150 1e212800 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_20ab90 += -0.1 a call, field +1a0
+site logichz main 2afed4 1e212800 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_2afdf0 += -0.1 a call, field +c8
+site logichz main 2b08d8 1e212800 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_2afdf0 += 0.2 a call, field +c8
+site logichz main 31f0cc 1e212800 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_31ed70 += -0.1 a call, field +7c
+site logichz main 31fd50 1e212841 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_31ed70 += 0.02 a call, field +50
+site logichz main 3570c4 1e222800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0040 f84107f0   # ramp: f_356fd0 += -0.1 a call, field +530
+site logichz main 368a48 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_368450 += -0.01 a call, field +2d10
+site logichz main 3999d8 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_399220 += -0.05 a call, field +7c
+site logichz main 3f88a4 1e202840 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0800 f84107f0   # ramp: f_3f7b80 += -0.2 a call, field +2b84
+site logichz main 3f8e78 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0020 f84107f0   # ramp: f_3f7b80 += -0.05 a call, field +124
+site logichz main 3f9058 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0441 f84107f0   # ramp: f_3f7b80 += -0.1 a call, field +2de0
+site logichz main 3f982c 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0441 f84107f0   # ramp: f_3f7b80 += -0.05 a call, field +124
+site logichz main 4087c0 1e203821 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f8401 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_402294 += 0.1 a call, field +120
+site logichz main 409060 1e222821 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_402294 += -0.07 a call, field +2dc4
+site logichz main 40e540 1e21280a f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f002a bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_402294 += 0.2 a call, field +49c
+site logichz main 445f3c 1e202820 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0400 f84107f0   # ramp: f_4459a0 += 0.05 a call, field +a4
+site logichz main 4849d8 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_484980 += 0.05 a call, field +288
+site logichz main 48be14 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_48bdd0 += 0.07 a call, field +74
+site logichz main 48bfe8 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_48bdd0 += -0.07 a call, field +74
+site logichz main 48f1ac 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0020 f84107f0   # ramp: f_48e120 += -0.003 a call, field +22c
+site logichz main 49217c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0020 f84107f0   # ramp: f_48e120 += -0.0005 a call, field +230
+site logichz main 494200 1e232842 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0862 f84107f0   # ramp: f_493df0 += 0.03 a call, field +a4
+site logichz main 49421c 1e232842 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0862 f84107f0   # ramp: f_493df0 += -0.03 a call, field +a4
+site logichz main 4942d0 1e232842 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0862 f84107f0   # ramp: f_493df0 += 0.02 a call, field +9c
+site logichz main 4942ec 1e232842 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0862 f84107f0   # ramp: f_493df0 += -0.02 a call, field +9c
+site logichz main 4a1324 1e212800 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_4a0fc0 += -0.02 a call, field +48
+site logichz main 4a367c 1e222821 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_4a0fc0 += -0.05 a call, field +7c
+site logichz main 4a42cc 1e212800 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_4a0fc0 += 0.04 a call, field +74
+site logichz main 4b4ab8 1e212841 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0821 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_4b1920 += -0.01 a call, field +cc8
+site logichz main 4b8a84 1e212800 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_4b1920 += -0.04 a call, field +de8
+site logichz main 4bbb18 1e222800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0040 f84107f0   # ramp: f_4bb7d0 += 0.1 a call, field +df8
+site logichz main 564c04 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_563f00 += 0.05 a call, field +278
+site logichz main 59ed64 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_59dc38 += 0.06 a call, field +24
+site logichz main 5c4f44 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_5c4ec0 += -0.05 a call, field +64
+site logichz main 5c4fa0 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_5c4ec0 += 0.05 a call, field +64
+site logichz main 5c8f3c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0020 f84107f0   # ramp: f_5c8b80 += 0.01 a call, field +470
+site logichz main 5c94fc 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0020 f84107f0   # ramp: f_5c8b80 += 0.05 a call, field +278
+site logichz main 5cb50c 1e212842 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0822 f84107f0   # ramp: f_5cb230 += 0.15 a call, field +0
+site logichz main 5ceb1c 1e212863 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0c23 f84107f0   # ramp: f_5ce8b0 += -0.15 a call, field +0
+site logichz main 633b34 1e213809 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f8029 f84107f0   # ramp: f_633a70 += 0.03 a call, field +f7c
+site logichz main 649bd4 1e2b3800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f8160 f84107f0   # ramp: f_649a70 += 0.05 a call, field +6c
+site logichz main 64d734 1e222800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0800 f84107f0   # ramp: f_649a70 += 0.022 a call, field +9c
+site logichz main 656490 1e222800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0040 f84107f0   # ramp: f_654fa0 += -0.05 a call, field +1108
+site logichz main 6586d0 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0020 f84107f0   # ramp: f_654fa0 += 0.0034907 a call, field +1134
+site logichz main 685d50 1e222821 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_685650 += -0.025 a call, field +a0
+site logichz main 686040 1e252884 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f10a4 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_685650 += -0.015 a call, field +a4
+site logichz main 687b38 1e212800 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_685650 += 0.04 a call, field +114
+site logichz main 687bd0 1e212800 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_685650 += 0.04 a call, field +114
+site logichz main 6de198 1e212801 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0021 f84107f0   # ramp: f_6de170 += 0.03 a call, field +11c
+site logichz main 6de2b0 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_6de170 += 0.015 a call, field +11c
+site logichz main 6e3f14 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_6e3ab0 += 0.05 a call, field +78
+site logichz main 6e52b0 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_6e4df0 += 0.1 a call, field +3e0
+site logichz main 6e66d4 1e352a94 f81f0ff0 @page:x16 bd400a1e 1e27d01d 1e3d0bde 1f1e52b4 f84107f0   # ramp: f_6e63f0 += 0.05 a call, field +78
+site logichz main 7ab71c 1e212800 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_7a93dc += 0.008 a call, field +30
+site logichz main 7fe6c8 1e202820 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_7fe620 += -0.2 a call, field +4
+site logichz main 97f900 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_97f8d0 += -0.05 a call, field +78
+site logichz main 9a29f8 1e252884 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f10a4 f84107f0   # ramp: f_9a2860 += -0.01 a call, field +2f4
+site logichz main ab3260 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_ab3200 += 0.1 a call, field +28
+site logichz main ab32a4 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_ab3200 += -0.1 a call, field +28
+site logichz main f6b1cc 1e212801 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0021 f84107f0   # ramp: f_f6b080 += 0.06 a call, field +11c
+site logichz main 1d781b4 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_1d78030 += -0.02 a call, field +188
+site logichz main 1da8aac 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_1da8960 += 0.01 a call, field +19c
+site logichz main 1da8c7c 1e242842 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0882 f84107f0   # ramp: f_1da8960 += 0.005 a call, field +188
+site logichz main 1da8c98 1e242842 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0882 f84107f0   # ramp: f_1da8960 += -0.005 a call, field +188
+site logichz main 1da8d20 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_1da8960 += 0.0015 a call, field +180
+site logichz main 1da8d3c 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_1da8960 += -0.002 a call, field +180
+site logichz main 1da8ddc 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_1da8960 += 0.01 a call, field +19c
+site logichz main 1daf55c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_1daf530 += 0.008 a call, field +18
+site logichz main 2140eb0 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # ramp: f_2140c90 += -0.022222 a call, field +38
+site logichz main 215b08c 1e222800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0040 f84107f0   # ramp: f_2159890 += 0.01 a call, field +1c0
+site logichz main 2179058 1e212801 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0021 f84107f0   # ramp: f_2178a20 += -0.1 a call, field +104
+site logichz main 21967ec 1e203820 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f8400 f84107f0   # ramp: f_21967b0 += 0.15 a call, field +74
+site logichz main 2197748 1e212800 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_21976e0 += 0.15 a call, field +8c0
+site logichz main 219f5c8 1e232842 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0862 f84107f0   # ramp: f_219f300 += 0.03 a call, field +a4
+site logichz main 219fa50 1e232842 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0862 f84107f0   # ramp: f_219f8f0 += 0.002 a call, field +a4
+site logichz main 219fa6c 1e232842 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0862 f84107f0   # ramp: f_219f8f0 += -0.002 a call, field +a4
+site logichz main 219ff2c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0020 f84107f0   # ramp: f_219fd00 += 0.04 a call, field +114
+site logichz main 21a00bc 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0020 f84107f0   # ramp: f_219fd00 += 0.03 a call, field +110
+site logichz main 21a0fa0 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0020 f84107f0   # ramp: f_21a0e60 += 0.03 a call, field +110
+site logichz main 21a904c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_21a8e60 += 0.03 a call, field +1e9c
+site logichz main 21a9ae4 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_21a9a90 += 0.05 a call, field +1ebc
+site logichz main 21aa20c 1e222800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0040 f84107f0   # ramp: f_21a9f90 += 0.01 a call, field +2108
+site logichz main 21aab84 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_21aa750 += 0.2 a call, field +1f00
+site logichz main 21aafa4 1e242842 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0882 f84107f0   # ramp: f_21aae70 += 0.004 a call, field +1f0c
+site logichz main 21ab048 1e252884 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f10a4 f84107f0   # ramp: f_21aae70 += 0.004 a call, field +1f10
+site logichz main 21aec44 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_21aebf0 += 0.05 a call, field +23c
+site logichz main 21afa08 1e212801 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0021 f84107f0   # ramp: f_21af690 += -0.05 a call, field +55c
+site logichz main 21afb20 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_21af690 += 0.03 a call, field +598
+site logichz main 21b08b8 1e202840 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0800 f84107f0   # ramp: f_21b0620 += -0.1 a call, field +2ac
+site logichz main 21b1088 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0441 f84107f0   # ramp: f_21b08e0 += 0.2 a call, field +288
+site logichz main 21b1678 1e242842 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0882 f84107f0   # ramp: f_21b14b0 += 0.004 a call, field +2f8
+site logichz main 21b1730 1e252884 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f10a4 f84107f0   # ramp: f_21b14b0 += -0.004 a call, field +2fc
+site logichz main 21b3158 1e212800 f81f0ff0 @page:x16 bd400a1d 1e27d01c 1e3c0bbd 1f1d0020 f84107f0   # ramp: f_21b30d0 += -0.005 a call, field +b4
+site logichz main 21b36ec 1e242800 f81f0ff0 @page:x16 bd400a1d 1e27d01c 1e3c0bbd 1f1d0080 f84107f0   # ramp: f_21b30d0 += -0.001 a call, field +bc
+site logichz main 21b4074 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_21b4020 += 0.05 a call, field +14c
+site logichz main 21b49f4 1e212801 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0021 f84107f0   # ramp: f_21b4890 += -0.05 a call, field +3cc
+site logichz main 21b4a14 1e212801 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0021 f84107f0   # ramp: f_21b4890 += 0.033 a call, field +3cc
+site logichz main 21b6310 1e242842 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0882 f84107f0   # ramp: f_21b61b0 += 0.004 a call, field +1fc
+site logichz main 21b8a98 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_21b88e0 += 0.03 a call, field +1e98
+site logichz main 21b8b04 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_21b88e0 += 0.04 a call, field +1e9c
+site logichz main 21b94d4 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_21b9480 += 0.05 a call, field +1eb4
+site logichz main 21b9b4c 1e212801 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0021 f84107f0   # ramp: f_21b99a0 += -0.05 a call, field +1fa0
+site logichz main 21b9b6c 1e212801 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0021 f84107f0   # ramp: f_21b99a0 += 0.033 a call, field +1fa0
+site logichz main 21ba170 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_21b9d90 += 0.2 a call, field +1ef8
+site logichz main 21ba588 1e242842 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0882 f84107f0   # ramp: f_21ba450 += 0.004 a call, field +1f04
+site logichz main 21ba624 1e252884 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f10a4 f84107f0   # ramp: f_21ba450 += 0.004 a call, field +1f08
+site logichz main 21bc16c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_21bbe30 += -0.02 a call, field +278
+site logichz main 21bc27c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_21bbe30 += -0.02 a call, field +290
+site logichz main 21bc38c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_21bbe30 += -0.02 a call, field +2a8
+site logichz main 21bc4a4 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_21bbe30 += -0.02 a call, field +2c0
+site logichz main 21bcd88 1e222821 f81f0ff0 @page:x16 bd400a1d 1e27d01b 1e3b0bbd 1f1d0441 f84107f0   # ramp: f_21bcb50 += 0.1 a call, field +78
+site logichz main 21bcda4 1e222821 f81f0ff0 @page:x16 bd400a1d 1e27d01b 1e3b0bbd 1f1d0441 f84107f0   # ramp: f_21bcb50 += -0.1 a call, field +78
+site logichz main 21bd334 1e352a94 f81f0ff0 @page:x16 bd400a1d 1e27d01b 1e3b0bbd 1f1d52b4 f84107f0   # ramp: f_21bcb50 += 0.002 a call, field +74
+site logichz main 21cd000 1e222800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0040 f84107f0   # ramp: f_21ccd40 += -0.03 a call, field +23c
+site logichz main 21d0d00 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_21d0c60 += 0.003 a call, field +148
+site logichz main 21d0d1c 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_21d0c60 += -0.003 a call, field +148
+site logichz main 21d1478 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_21d1340 += 0.02 a call, field +c8
+site logichz main 21d1484 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_21d1340 += 0.02 a call, field +f8
+site logichz main 21d14a4 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_21d1340 += 0.02 a call, field +b0
+site logichz main 21d14b0 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_21d1340 += 0.02 a call, field +e0
+site logichz main 223fb9c 1e212808 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0028 f84107f0   # ramp: f_223faa0 += -0.00157 a call, field +5d8
+site logichz main 223fd18 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_223fcd0 += 0.04 a call, field +5dc
+site logichz main 2282534 1e232821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0461 f84107f0   # ramp: f_2282030 += -0.05236 a call, field +988
+site logichz main 229eb08 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0400 f84107f0   # ramp: f_229e8a0 += 0.17778 a call, field +264
+site logichz main 22b7a10 1e202821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0401 f84107f0   # ramp: f_22b792c += 0.1 a call, field +6c
+site logichz main 22bdb0c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_22bd9d0 += -0.1 a call, field +208
+site logichz main 22bdbf4 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_22bdb3c += -0.01 a call, field +208
+site logichz main 22d21a0 1e252884 f81f0ff0 @page:x16 bd400a1e 1e27d01d 1e3d0bde 1f1e10a4 f84107f0   # ramp: f_22d1dc0 += -0.03 a call, field +29c
+site logichz main 22e83e0 1e242821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0481 f84107f0   # ramp: f_22e8370 += 0.1 a call, field +24
+site logichz main 22f9064 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_22f8fe0 += -0.002 a call, field +558
+site logichz main 23363a4 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_2336360 += -0.003 a call, field +20c
+site logichz main 234c0dc 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_234c0a0 += -0.02 a call, field +254
+site logichz main 234c2a8 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_234c280 += 0.02 a call, field +254
+site logichz main 236d788 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_236d540 += -0.02 a call, field +338
+site logichz main 238323c 1e222821 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 f84107f0   # ramp: f_2383160 += -0.1 a call, field +fc
+site logichz main 24bfb30 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_24bf7e0 += -0.05 a call, field +4ac
+site logichz main 2554dd0 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_2554b00 += 0.01 a call, field +a6c
+site logichz main 255797c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_25578f0 += -0.14 a call, field +64
+site logichz main 255d3bc 1e212800 f81f0ff0 @page:x16 bd400a1d 1e27d01b 1e3b0bbd 1f1d0020 f84107f0   # ramp: f_255b670 += -0.02 a call, field +80
+site logichz main 255da84 1e222823 f81f0ff0 @page:x16 bd400a1d 1e27d01b 1e3b0bbd 1f1d0443 f84107f0   # ramp: f_255b670 += 0.1 a call, field +84
+site logichz main 255daa0 1e222823 f81f0ff0 @page:x16 bd400a1d 1e27d01b 1e3b0bbd 1f1d0443 f84107f0   # ramp: f_255b670 += -0.03 a call, field +84
+site logichz main 255eec8 1e222862 f81f0ff0 @page:x16 bd400a1d 1e27d01b 1e3b0bbd 1f1d0862 f84107f0   # ramp: f_255b670 += 0.1 a call, field +e8
+site logichz main 255f958 1e212800 f81f0ff0 @page:x16 bd400a1d 1e27d01b 1e3b0bbd 1f1d0400 f84107f0   # ramp: f_255b670 += 0.02 a call, field +e8
+site logichz main 2560b40 1e213800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f8020 f84107f0   # ramp: f_2560770 += 0.15 a call, field +1208
+site logichz main 2952594 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_2952140 += -0.05 a call, field +7c
 
 # The pose bake budgets 48 KiB of workgroup memory (#1059, 1.8.0's sites 7c2a04, 162e7c, 162f20): the same three
 # `fmov s1, w8/w9` of 49152.0 after `ldrh [x19, #0x18]`, the only ones in this main (03/12/2026).
@@ -1615,6 +1980,490 @@ site curves main 29da094 976cda47 94391b07   # same
 site curves main 29da1cc 976cd9f9 94391ab9   # same
 site curves main 511d2c 940000c9 94cc3bdd   # bl main+0x512050 -> host_point_curve (patch page + 0xca0)
 
+site logichz main 18d55c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x20+19a8], stored away from the subtraction
+site logichz main 1daa2c 7100052a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b10012a f84107f1 f84107f0   # tick: countdown [x24+cc], stored away from the subtraction
+site logichz main 1de39c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+324], stored away from the subtraction
+site logichz main 1de444 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+2d8], stored away from the subtraction
+site logichz main 1e26fc 7100052a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b10012a f84107f1 f84107f0   # tick: countdown [x19+cc], stored away from the subtraction
+site logichz main 1e5e74 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+210], stored away from the subtraction
+site logichz main 1ee62c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+420], stored away from the subtraction
+site logichz main 1fd1b0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+d58], stored away from the subtraction
+site logichz main 209ef8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+494], stored away from the subtraction
+site logichz main 20b498 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+1b8], stored away from the subtraction
+site logichz main 20bc00 7100058c f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01191 2a101630 53057e10 6b10018c f84107f1 f84107f0   # tick: countdown [x19+210], stored away from the subtraction
+site logichz main 20bc0c 7100058c f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01191 2a101630 53057e10 6b10018c f84107f1 f84107f0   # tick: countdown [x19+208], stored away from the subtraction
+site logichz main 20be84 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+28c], stored away from the subtraction
+site logichz main 2680c0 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+3c], stored away from the subtraction
+site logichz main 2c7934 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown [x19+5c0], stored away from the subtraction
+site logichz main 2c7940 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x19+5bc], stored away from the subtraction
+site logichz main 2c9684 7100054a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01151 2a101630 53057e10 6b10014a f84107f1 f84107f0   # tick: countdown [x19+260], stored away from the subtraction
+site logichz main 2c9694 7100054a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01151 2a101630 53057e10 6b10014a f84107f1 f84107f0   # tick: countdown [x19+7f8], stored away from the subtraction
+site logichz main 2c96b8 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x19+264], stored away from the subtraction
+site logichz main 2ca468 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+250], stored away from the subtraction
+site logichz main 2cb2e8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+250], stored away from the subtraction
+site logichz main 2d9f64 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x21+3c], stored away from the subtraction
+site logichz main 2da13c 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x7+1110], stored away from the subtraction
+site logichz main 2eb43c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+244], stored away from the subtraction
+site logichz main 2ece44 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+1a8], stored away from the subtraction
+site logichz main 31f444 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+70], stored away from the subtraction
+site logichz main 3417dc 7100054a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01151 2a101630 53057e10 6b10014a f84107f1 f84107f0   # tick: countdown [x9+0], stored away from the subtraction
+site logichz main 3553c8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+210], stored away from the subtraction
+site logichz main 3553d4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+214], stored away from the subtraction
+site logichz main 3553e0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+218], stored away from the subtraction
+site logichz main 3553ec 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+264], stored away from the subtraction
+site logichz main 355404 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+304], stored away from the subtraction
+site logichz main 355410 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+358], stored away from the subtraction
+site logichz main 355428 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+37c], stored away from the subtraction
+site logichz main 35c5b8 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x19+1dc], stored away from the subtraction
+site logichz main 369908 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x20+2d2c], stored away from the subtraction
+site logichz main 36e048 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+818], stored away from the subtraction
+site logichz main 36e054 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+81c], stored away from the subtraction
+site logichz main 36e060 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+820], stored away from the subtraction
+site logichz main 36e238 7100056b f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016b f84107f1 f84107f0   # tick: countdown [x19+8c8], stored away from the subtraction
+site logichz main 36e4d0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+7fc], stored away from the subtraction
+site logichz main 36e4dc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+800], stored away from the subtraction
+site logichz main 36e4e8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+804], stored away from the subtraction
+site logichz main 36e4f4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+808], stored away from the subtraction
+site logichz main 378a08 7100056c f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016c f84107f1 f84107f0   # tick: countdown [x10+1c], stored away from the subtraction
+site logichz main 378a34 7100056c f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016c f84107f1 f84107f0   # tick: countdown [x10+28], stored away from the subtraction
+site logichz main 378a60 7100056c f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016c f84107f1 f84107f0   # tick: countdown [x10+34], stored away from the subtraction
+site logichz main 378a8c 7100056c f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016c f84107f1 f84107f0   # tick: countdown [x10+40], stored away from the subtraction
+site logichz main 39f6a8 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown [x19+34c], stored away from the subtraction
+site logichz main 3acfa4 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x19+1514], stored away from the subtraction
+site logichz main 3ad4e0 7100056b f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016b f84107f1 f84107f0   # tick: countdown [x10+20], stored away from the subtraction
+site logichz main 3ad520 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x10+20], stored away from the subtraction
+site logichz main 3f4148 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2e8], stored away from the subtraction
+site logichz main 402a9c 7100058a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01191 2a101630 53057e10 6b10018a f84107f1 f84107f0   # tick: countdown [x19+3300], stored away from the subtraction
+site logichz main 402aa8 7100054d f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01151 2a101630 53057e10 6b10014d f84107f1 f84107f0   # tick: countdown [x19+3304], stored away from the subtraction
+site logichz main 408e24 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2b9c], stored away from the subtraction
+site logichz main 408e38 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2ba4], stored away from the subtraction
+site logichz main 408e44 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2bac], stored away from the subtraction
+site logichz main 40b0b8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2e64], stored away from the subtraction
+site logichz main 4371cc 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+bd8], stored away from the subtraction
+site logichz main 4371dc 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+bdc], stored away from the subtraction
+site logichz main 454fc8 71000528 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100128 f84107f1 f84107f0   # tick: countdown [x19+90], stored away from the subtraction
+site logichz main 48c1e8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+78], stored away from the subtraction
+site logichz main 48e604 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x20+23c], stored away from the subtraction
+site logichz main 48e618 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x20+24c], stored away from the subtraction
+site logichz main 48e62c 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x20+240], stored away from the subtraction
+site logichz main 48edfc 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x20+4e0], stored away from the subtraction
+site logichz main 48f654 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x20+4e0], stored away from the subtraction
+site logichz main 499a88 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+198], stored away from the subtraction
+site logichz main 4ad100 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x20+d8], stored away from the subtraction
+site logichz main 4af9d0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+9c], stored away from the subtraction
+site logichz main 4b1a18 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+cb4], stored away from the subtraction
+site logichz main 4b5894 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+cb8], stored away from the subtraction
+site logichz main 4dcc60 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+818], stored away from the subtraction
+site logichz main 4dcc6c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+81c], stored away from the subtraction
+site logichz main 4eff84 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x0+168], stored away from the subtraction
+site logichz main 501a84 7100056b f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016b f84107f1 f84107f0   # tick: countdown [x10+4], stored away from the subtraction
+site logichz main 50b5a4 7100056b f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016b f84107f1 f84107f0   # tick: countdown [x8+64], stored away from the subtraction
+site logichz main 5888b0 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+4dc], stored away from the subtraction
+site logichz main 5888bc 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+4e0], stored away from the subtraction
+site logichz main 5888c8 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+4e4], stored away from the subtraction
+site logichz main 588f60 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x23+4dc], stored away from the subtraction
+site logichz main 588f6c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x23+4e0], stored away from the subtraction
+site logichz main 588f78 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x23+4e4], stored away from the subtraction
+site logichz main 5b8d14 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x21+-4], stored away from the subtraction
+site logichz main 5b8d20 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x21+0], stored away from the subtraction
+site logichz main 5b9e28 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x20+198], stored away from the subtraction
+site logichz main 5baef0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+198], stored away from the subtraction
+site logichz main 5bf3e0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+64c], stored away from the subtraction
+site logichz main 5bf3ec 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+644], stored away from the subtraction
+site logichz main 5cb49c 710004c6 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac010d1 2a101630 53057e10 6b1000c6 f84107f1 f84107f0   # tick: countdown [x5+0], stored away from the subtraction
+site logichz main 5cc7d4 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x0+80], stored away from the subtraction
+site logichz main 5cd1f8 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x0+ac], stored away from the subtraction
+site logichz main 6067a4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+80], stored away from the subtraction
+site logichz main 6311a4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x21+fd8], stored away from the subtraction
+site logichz main 631bf0 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x22+f4c], stored away from the subtraction
+site logichz main 631c40 7100054a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01151 2a101630 53057e10 6b10014a f84107f1 f84107f0   # tick: countdown [x22+f54], stored away from the subtraction
+site logichz main 631d50 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x22+f6c], stored away from the subtraction
+site logichz main 631d60 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x22+f68], stored away from the subtraction
+site logichz main 6337c0 7100054a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01151 2a101630 53057e10 6b10014a f84107f1 f84107f0   # tick: countdown [x21+fcc], stored away from the subtraction
+site logichz main 6337f4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x21+fd4], stored away from the subtraction
+site logichz main 633af4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x20+f88], stored away from the subtraction
+site logichz main 63c20c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x21+2c8], stored away from the subtraction
+site logichz main 63c3bc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x23+58], stored away from the subtraction
+site logichz main 63c4a0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+508], stored away from the subtraction
+site logichz main 640210 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x20+490], stored away from the subtraction
+site logichz main 640f98 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+238], stored away from the subtraction
+site logichz main 6410c4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+380], stored away from the subtraction
+site logichz main 6410d0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+384], stored away from the subtraction
+site logichz main 64115c 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown [x19+47c], stored away from the subtraction
+site logichz main 641404 7100056b f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016b f84107f1 f84107f0   # tick: countdown [x9+20], stored away from the subtraction
+site logichz main 641410 7100056b f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016b f84107f1 f84107f0   # tick: countdown [x9+3c], stored away from the subtraction
+site logichz main 64141c 7100056b f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016b f84107f1 f84107f0   # tick: countdown [x9+58], stored away from the subtraction
+site logichz main 641428 7100056b f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016b f84107f1 f84107f0   # tick: countdown [x9+74], stored away from the subtraction
+site logichz main 641434 7100056b f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016b f84107f1 f84107f0   # tick: countdown [x9+90], stored away from the subtraction
+site logichz main 645c84 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+90], stored away from the subtraction
+site logichz main 645cec 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+5c], stored away from the subtraction
+site logichz main 6460f4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2c], stored away from the subtraction
+site logichz main 646284 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+2c], stored away from the subtraction
+site logichz main 6467ec 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2c], stored away from the subtraction
+site logichz main 6469bc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2c], stored away from the subtraction
+site logichz main 646aec 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2c], stored away from the subtraction
+site logichz main 64a56c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+11c], stored away from the subtraction
+site logichz main 64a578 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+128], stored away from the subtraction
+site logichz main 64a584 7100050a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b10010a f84107f1 f84107f0   # tick: countdown [x19+f4], stored away from the subtraction
+site logichz main 64a608 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+1bc], stored away from the subtraction
+site logichz main 64a614 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+1c0], stored away from the subtraction
+site logichz main 64a7b8 71000548 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01151 2a101630 53057e10 6b100148 f84107f1 f84107f0   # tick: countdown [x19+1a8], stored away from the subtraction
+site logichz main 64a820 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+18c], stored away from the subtraction
+site logichz main 64ab28 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+1c4], stored away from the subtraction
+site logichz main 64ab3c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+1c8], stored away from the subtraction
+site logichz main 64ab48 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+1cc], stored away from the subtraction
+site logichz main 64ab60 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2c0], stored away from the subtraction
+site logichz main 655458 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x20+1144], stored away from the subtraction
+site logichz main 6554dc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x20+106c], stored away from the subtraction
+site logichz main 655994 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x20+1064], stored away from the subtraction
+site logichz main 658798 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x20+1068], stored away from the subtraction
+site logichz main 67e830 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x21+0], stored away from the subtraction
+site logichz main 67e8bc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x28+0], stored away from the subtraction
+site logichz main 6860b4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+11c], stored away from the subtraction
+site logichz main 20c120 7100050a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b10010a f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
+site logichz main 645ee8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
+site logichz main 646368 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
+site logichz main 646964 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
+site logichz main 64a74c 7100052a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b10012a f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
+site logichz main 64a780 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
+site logichz main 64c98c 51000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100108 f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
+site logichz main 64e010 51000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100108 f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
+site logichz main 64be28 11000509 f81f0ff0 @page:x16 b9401610 0b100109 f84107f0   # tick: +0x48 hop/landing age, ends at 0x14
+site logichz main 64bf80 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x104 age, -1 idle
+site logichz main 6483f4 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x84
+site logichz main 20b8c0 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x138
+site logichz main 20ce40 11000548 f81f0ff0 @page:x16 b9401610 0b100148 f84107f0   # tick: +0x13c
+site logichz main 20d348 11000509 f81f0ff0 @page:x16 b9401610 0b100109 f84107f0   # tick: +0x22c
+site logichz main 20d35c 11000529 f81f0ff0 @page:x16 b9401610 0b100129 f84107f0   # tick: +0x230
+site logichz main 20ebf8 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x180
+site logichz main 20cb08 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x224
+site logichz main 633ed4 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0xf88 up to 0x78
+site logichz main 20b548 1a8917e8 f81f0ff0 @page:x16 b9401610 0b100130 1a9013e8 f84107f0   # tick: +0x120 age, 0 when the condition holds
+site logichz main 641c94 1e23284c f81f0ff0 @page:x16 bd400a1b 1e27d017 1e370b7b 1f1b086c f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 641cbc 1e222821 f81f0ff0 @page:x16 bd400a1b 1e27d017 1e370b7b 1f1b0441 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 645d5c 1e212801 f81f0ff0 @page:x16 bd400a1e 1e27d01d 1e3d0bde 1f1e0021 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 645fa0 1e222800 f81f0ff0 @page:x16 bd400a1e 1e27d01d 1e3d0bde 1f1e0040 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 64713c 1e212801 f81f0ff0 @page:x16 bd400a1e 1e27d01d 1e3d0bde 1f1e0021 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 649bf4 1e293800 f81f0ff0 @page:x16 bd400a1a 1e27d011 1e310b5a 1f1a8120 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 64be90 1e202920 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0120 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 64a9a8 1e212801 f81f0ff0 @page:x16 bd400a1d 1e27d01b 1e3b0bbd 1f1d0021 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 64a9f4 1e212801 f81f0ff0 @page:x16 bd400a1d 1e27d01b 1e3b0bbd 1f1d0021 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 64b364 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01a 1e3a0bff 1f1f0020 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 64c618 1e212800 f81f0ff0 @page:x16 bd400a1d 1e27d018 1e380bbd 1f1d0020 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 64e694 1e212800 f81f0ff0 @page:x16 bd400a18 1e27d017 1e370b18 1f180020 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 6577b0 1e232803 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0063 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 6590c4 1e212800 f81f0ff0 @page:x16 bd400a1e 1e27d01d 1e3d0bde 1f1e0020 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 5cb4a8 1e212842 f81f0ff0 @page:x16 bd400a1f 1e27d01a 1e3a0bff 1f1f0822 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 5cea2c 1e212863 f81f0ff0 @page:x16 bd400a1e 1e27d01d 1e3d0bde 1f1e0c23 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 5c9b4c 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d017 1e370bff 1f1f0020 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 551594 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0020 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 5515c8 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0020 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 66e670 1e2c2800 f81f0ff0 @page:x16 bd400a1d 1e27d01c 1e3c0bbd 1f1d0180 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 69109c 1e282800 f81f0ff0 @page:x16 bd400a17 1e27d016 1e360af7 1f170100 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 694060 1e2d2800 f81f0ff0 @page:x16 bd400a1e 1e27d012 1e320bde 1f1e01a0 f84107f0   # ramp: fixed step a call -> per frame
+site logichz main 1d9574 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main b06bec 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main d84de8 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main f2f3ec 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main 2558284 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main 255831c 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main 25584d0 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main 2558704 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main 25588c4 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main 25589b0 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main 2558b0c 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main 2558e8c 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main 2559148 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main 25591d8 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main 2559238 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x2c4 time in the body reaction (state handler)
+site logichz main 654ff0 11000509 f81f0ff0 @page:x16 b9401610 0b100109 f84107f0   # tick: +0x34 age of the auto-pilot state, ends past 0xb3/0x1e1
+site logichz main 1df30c 51000509 f81f0ff0 @page:x16 b9401610 4b100109 f84107f0   # tick: +0x328 countdown
+site logichz main 1deb1c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+308], stored away from the subtraction
+site logichz main 2558c74 71000508 f81f0ff0 @page:x16 b9401610 6b100108 f84107f0   # tick: countdown [x19+2c8], reload at 0
+site logichz main 20b938 11000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 0b100129 f84107f1 f84107f0   # tick: +0x11c/+0x134 contact/air age, the first image always counts
+site logichz main 2558858 1e210800 f81f0ff0 @page:x16 b9401610 1e210800 1e220201 1e210800 f84107f0   # raw impulse per step: times the 60 Hz frames of the image
+site logichz main 2558948 1e210800 f81f0ff0 @page:x16 b9401610 1e210800 1e220201 1e210800 f84107f0   # raw impulse per step: times the 60 Hz frames of the image
+site logichz main b06d84 1e210800 f81f0ff0 @page:x16 b9401610 1e210800 1e220201 1e210800 f84107f0   # raw impulse per step: times the 60 Hz frames of the image
+site logichz main b06c4c 1e200c20 f81f0ff0 @page:x16 b9401610 1e200c20 1e220201 1e210800 f84107f0   # raw impulse per step: times the 60 Hz frames of the image
+site logichz main 2558c60 1e220802 f81f0ff0 @page:x16 b9401610 1e220203 1e230800 1e220802 f84107f0   # raw impulse per step (shake): times the 60 Hz frames
+site logichz main 2558504 d2c24de8 d2d851e8   # 0.008 per step -> 0.48 per second (with 2558518)
+site logichz main 255851c f2e78068 f2e7dea8   # same
+site logichz main 2558518 52800023 52800003   # times the step time, not raw
+site logichz main 1de96c 1e210842 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0842 bd400bff f84107f0   # decay 0.9 a step: f_1de350 x8+0
+site logichz main 1deacc 1e200842 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0842 bd400bff f84107f0   # decay 0.95 a step: f_1de350 x9+0
+site logichz main 1deb04 1e200842 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0842 bd400bff f84107f0   # decay 0.9 a step: f_1de350 x8+0
+site logichz main 1e0ae0 1f020401 f81f0ff0 bd000bff @page:x16 bd4a061f 1f1f0401 bd400bff f84107f0   # lerp 0.25 a step: f_1de350 x21+22c
+site logichz main 1e1368 1f051064 f81f0ff0 bd000bff @page:x16 bd407a1f 1f1f1064 bd400bff f84107f0   # lerp 0.15 a step: f_1e12e0 x20+338
+site logichz main 1e76d8 1f040c42 f81f0ff0 bd000bff @page:x16 bd40621f 1f1f0c42 bd400bff f84107f0   # lerp 0.2 a step: f_1e7320 x0+60
+site logichz main 1e7864 1f040862 f81f0ff0 bd000bff @page:x16 bd40621f 1f1f0862 bd400bff f84107f0   # lerp 0.2 a step: f_1e7320 x0+54
+site logichz main 1e8064 1f020464 f81f0ff0 bd000bff @page:x16 bd407a1f 1f1f0464 bd400bff f84107f0   # lerp 0.15 a step: f_1e7f5c x0+1e4
+site logichz main 1e8068 1f220461 f81f0ff0 bd000bff @page:x16 bd407a1f 1f3f0461 bd400bff f84107f0   # lerp 0.15 a step: f_1e7f5c x0+1e4
+site logichz main 1ed2bc 1e220866 f81f0ff0 bd000bff @page:x16 bd4a0a1f 1e3f0866 bd400bff f84107f0   # decay 0.8 a step: f_1ecbb0 x19+3c8
+site logichz main 1ed304 1e220863 f81f0ff0 bd000bff @page:x16 bd4a0a1f 1e3f0863 bd400bff f84107f0   # decay 0.8 a step: f_1ecbb0 x19+3cc
+site logichz main 1ed5e8 1f124610 f81f0ff0 bd000bff @page:x16 bd40621f 1f1f4610 bd400bff f84107f0   # lerp 0.2 a step: f_1ecbb0 x19+3c4
+site logichz main 1ee65c 1e200920 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e200be0 bd400bff f84107f0   # decay 0.999 a step: f_1ee520 x8+0
+site logichz main 1ee660 1e210921 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e210be1 bd400bff f84107f0   # decay 0.999 a step: f_1ee520 x8+0
+site logichz main 1ee700 1e200920 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e200be0 bd400bff f84107f0   # decay 0.999 a step: f_1ee520 x8+0
+site logichz main 1ee704 1e210921 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e210be1 bd400bff f84107f0   # decay 0.999 a step: f_1ee520 x8+0
+site logichz main 1f2ffc 1f051042 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f1042 bd400bff f84107f0   # lerp 0.1 a step: f_1f27a0 x24+1f8
+site logichz main 1f5ce8 1f0d0040 f81f0ff0 bd000bff @page:x16 bd4a061f 1f1f0040 bd400bff f84107f0   # lerp 0.25 a step: f_1f57e0 x15+90
+site logichz main 1f7080 1f040821 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f7084 1f040c00 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f7178 1f040821 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f717c 1f040c00 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f7270 1f040821 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f7274 1f040c00 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f7368 1f040821 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f736c 1f040c00 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f96a8 1f040821 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f9440 x0+64
+site logichz main 1f96ac 1f040c00 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f9440 x0+64
+site logichz main 1ffcfc 1f020400 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0400 bd400bff f84107f0   # lerp 0.08 a step: f_1ff5bc x20+3460
+site logichz main 20a78c 1e2408a5 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e3f08a5 bd400bff f84107f0   # decay 0.999 a step: f_209c80 x19+4ac
+site logichz main 20a790 1e240863 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e3f0863 bd400bff f84107f0   # decay 0.999 a step: f_209c80 x19+4ac
+site logichz main 20a794 1e2408c4 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e3f08c4 bd400bff f84107f0   # decay 0.999 a step: f_209c80 x19+4ac
+site logichz main 20bf40 1e200821 f81f0ff0 bd000bff @page:x16 bd4a161f 1e3f0821 bd400bff f84107f0   # decay 0.925 a step: f_20ab90 x8+0
+site logichz main 2db480 1e210800 f81f0ff0 bd000bff @page:x16 bd40821f 1e3f0800 bd400bff f84107f0   # decay 0.97 a step: f_2d9340 x7+1084
+site logichz main 2db48c 1e210800 f81f0ff0 bd000bff @page:x16 bd40821f 1e3f0800 bd400bff f84107f0   # decay 0.97 a step: f_2d9340 x7+1088
+site logichz main 2db498 1e210800 f81f0ff0 bd000bff @page:x16 bd40821f 1e3f0800 bd400bff f84107f0   # decay 0.97 a step: f_2d9340 x7+108c
+site logichz main 2dc6cc 1f020020 f81f0ff0 bd000bff @page:x16 bd4a1a1f 1f1f0020 bd400bff f84107f0   # lerp 0.025 a step: f_2d9340 x7+110c
+site logichz main 408ef4 1f020400 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0400 bd400bff f84107f0   # lerp 0.08 a step: f_402294 x19+2cac
+site logichz main 40a7bc 1e220862 f81f0ff0 bd000bff @page:x16 bd4a261f 1e3f0862 bd400bff f84107f0   # decay 0.993 a step: f_402294 x19+56c
+site logichz main 40db34 1f020020 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_402294 x19+474
+site logichz main 446154 1f040461 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0461 bd400bff f84107f0   # lerp 0.1 a step: f_4459a0 x19+a8
+site logichz main 446158 1f040800 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0800 bd400bff f84107f0   # lerp 0.1 a step: f_4459a0 x19+a8
+site logichz main 4a12e4 1e220821 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0821 bd400bff f84107f0   # decay 0.95 a step: f_4a0fc0 x19+78
+site logichz main 4a2464 1f0b0c21 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f0c21 bd400bff f84107f0   # lerp 0.3 a step: f_4a0fc0 x19+38
+site logichz main 4a2468 1f0b1000 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f1000 bd400bff f84107f0   # lerp 0.3 a step: f_4a0fc0 x19+38
+site logichz main 4ac158 1f040821 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f0821 bd400bff f84107f0   # lerp 0.3 a step: f_4abef0 x0+38
+site logichz main 4ac15c 1f040c00 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.3 a step: f_4abef0 x0+38
+site logichz main 5530cc 1f020400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_552f30 x19+10
+site logichz main 5ccca4 1f040461 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0461 bd400bff f84107f0   # lerp 0.1 a step: f_5cc720 x8+88
+site logichz main 5ccca8 1f040800 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0800 bd400bff f84107f0   # lerp 0.1 a step: f_5cc720 x8+88
+site logichz main 633578 1f030040 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0040 bd400bff f84107f0   # lerp 0.08 a step: f_631b40 x0+ac
+site logichz main 643574 1e210800 f81f0ff0 bd000bff @page:x16 bd4a2a1f 1e3f0800 bd400bff f84107f0   # decay 0.995 a step: f_640ee0 x19+200
+site logichz main 64575c 1e210800 f81f0ff0 bd000bff @page:x16 bd4a2a1f 1e3f0800 bd400bff f84107f0   # decay 0.995 a step: f_640ee0 x19+200
+site logichz main 6471e8 1e200821 f81f0ff0 bd000bff @page:x16 bd4a0a1f 1e3f0821 bd400bff f84107f0   # decay 0.8 a step: f_646d80 x9+0
+site logichz main 647220 1e200821 f81f0ff0 bd000bff @page:x16 bd4a161f 1e3f0821 bd400bff f84107f0   # decay 0.925 a step: f_646d80 x8+0
+site logichz main 647b30 1e220962 f81f0ff0 bd000bff @page:x16 bd4a2e1f 1e220be2 bd400bff f84107f0   # decay 0.99 a step: f_646d80 x9+0
+site logichz main 647b6c 1e240824 f81f0ff0 bd000bff @page:x16 bd40d21f 1e240be4 bd400bff f84107f0   # decay 0.95 a step: f_646d80 x8+0
+site logichz main 649b18 1e220800 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e3f0800 bd400bff f84107f0   # decay 0.999 a step: f_649a70 x19+4c
+site logichz main 649b8c 1f020020 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0020 bd400bff f84107f0   # lerp 0.08 a step: f_649a70 x19+84
+site logichz main 649d28 1e210842 f81f0ff0 bd000bff @page:x16 bd4a321f 1e3f0842 bd400bff f84107f0   # decay 0.9462 a step: f_649a70 x8+0
+site logichz main 64bb2c 1e210800 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0800 bd400bff f84107f0   # decay 0.9 a step: f_649a70 x19+1d4
+site logichz main 64e1d0 1e2a0800 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_649a70 x19+164
+site logichz main 64e25c 1e2a0800 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_649a70 x19+168
+site logichz main 650294 1e200821 f81f0ff0 bd000bff @page:x16 bd4a0a1f 1e3f0821 bd400bff f84107f0   # decay 0.8 a step: f_64ffc0 x8+0
+site logichz main 6502c8 1e200821 f81f0ff0 bd000bff @page:x16 bd4a161f 1e3f0821 bd400bff f84107f0   # decay 0.925 a step: f_64ffc0 x8+0
+site logichz main 6dd9cc 1f030040 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f0040 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+164
+site logichz main 6dd9dc 1f030882 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f0882 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+168
+site logichz main 6dd9ec 1f031021 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f1021 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+16c
+site logichz main 6dd9fc 1f031000 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f1000 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+170
+site logichz main 6dda0c 1f031042 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f1042 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+174
+site logichz main 6dda1c 1f031021 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f1021 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+178
+site logichz main 6dda2c 1f031000 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f1000 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+17c
+site logichz main 6dda3c 1f030040 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f0040 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+180
+site logichz main 6dda4c 1f030020 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f0020 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+184
+site logichz main 6ef0ac 1f020408 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0408 bd400bff f84107f0   # lerp 0.1 a step: f_6eed28 x19+f4
+site logichz main 6f198c 1f051042 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f1042 bd400bff f84107f0   # lerp 0.1 a step: f_6f1840 x19+1f8
+site logichz main 2153298 1e2608e7 f81f0ff0 bd000bff @page:x16 bd40be1f 1e3f08e7 bd400bff f84107f0   # lerp 0.03 a step: f_2152c80 x19+bc
+site logichz main 215329c 1e260821 f81f0ff0 bd000bff @page:x16 bd40be1f 1e3f0821 bd400bff f84107f0   # lerp 0.03 a step: f_2152c80 x19+bc
+site logichz main 21532a0 1e260800 f81f0ff0 bd000bff @page:x16 bd40be1f 1e3f0800 bd400bff f84107f0   # lerp 0.03 a step: f_2152c80 x19+bc
+site logichz main 21532d0 1e2008c1 f81f0ff0 bd000bff @page:x16 bd409a1f 1e3f08c1 bd400bff f84107f0   # lerp 0.05 a step: f_2152c80 x19+ac
+site logichz main 21532d4 1e200a06 f81f0ff0 bd000bff @page:x16 bd409a1f 1e3f0a06 bd400bff f84107f0   # lerp 0.05 a step: f_2152c80 x19+ac
+site logichz main 21532d8 1e200860 f81f0ff0 bd000bff @page:x16 bd409a1f 1e3f0860 bd400bff f84107f0   # lerp 0.05 a step: f_2152c80 x19+ac
+site logichz main 2170424 1f090400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_21701d8 x19+1d0
+site logichz main 21704b4 1f090400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_21701d8 x19+1d4
+site logichz main 21a0a78 1e200821 f81f0ff0 bd000bff @page:x16 bd4a361f 1e3f0821 bd400bff f84107f0   # decay 0.997 a step: f_21a0a50 x0+60
+site logichz main 21a0a7c 1e200842 f81f0ff0 bd000bff @page:x16 bd4a361f 1e3f0842 bd400bff f84107f0   # decay 0.997 a step: f_21a0a50 x0+60
+site logichz main 21a0a80 1e200860 f81f0ff0 bd000bff @page:x16 bd4a361f 1e3f0860 bd400bff f84107f0   # decay 0.997 a step: f_21a0a50 x0+60
+site logichz main 21a4ff4 1f090400 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21a4f98 x19+3c
+site logichz main 21a5004 1f090040 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0040 bd400bff f84107f0   # lerp 0.05 a step: f_21a4f98 x19+3c
+site logichz main 21a500c 1f090441 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0441 bd400bff f84107f0   # lerp 0.05 a step: f_21a4f98 x19+3c
+site logichz main 21a50a4 1f040040 f81f0ff0 bd000bff @page:x16 bd407a1f 1f1f0040 bd400bff f84107f0   # lerp 0.15 a step: f_21a4f98 x19+48
+site logichz main 21a50b0 1f040441 f81f0ff0 bd000bff @page:x16 bd407a1f 1f1f0441 bd400bff f84107f0   # lerp 0.15 a step: f_21a4f98 x19+48
+site logichz main 21a8280 1f030400 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21a8190 x19+1e8c
+site logichz main 21a8298 1f030400 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21a8190 x19+1e90
+site logichz main 21a88d4 1e210800 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_21a88a0 x0+d8
+site logichz main 21aaea0 1e200821 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0821 bd400bff f84107f0   # decay 0.9 a step: f_21aae70 x0+1f0c
+site logichz main 21aaf30 1e200820 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0820 bd400bff f84107f0   # decay 0.9 a step: f_21aae70 x19+1f10
+site logichz main 21acd44 1e210800 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_21acd10 x0+d0
+site logichz main 21af598 1e230821 f81f0ff0 bd000bff @page:x16 bd4a3a1f 1e3f0821 bd400bff f84107f0   # decay 0.965 a step: f_21af3e0 x19+1d0
+site logichz main 21af59c 1e230883 f81f0ff0 bd000bff @page:x16 bd4a3a1f 1e3f0883 bd400bff f84107f0   # decay 0.965 a step: f_21af3e0 x19+1d0
+site logichz main 21b1504 1e200821 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0821 bd400bff f84107f0   # decay 0.9 a step: f_21b14b0 x0+2f8
+site logichz main 21b158c 1e200820 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0820 bd400bff f84107f0   # decay 0.9 a step: f_21b14b0 x19+2fc
+site logichz main 21b2ab0 1f020020 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0020 bd400bff f84107f0   # lerp 0.05 a step: f_21b29d0 x19+74
+site logichz main 21b328c 1f010c00 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_21b30d0 x19+bc
+site logichz main 21b344c 1f041400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f1400 bd400bff f84107f0   # lerp 0.1 a step: f_21b30d0 x19+bc
+site logichz main 21b3fac 1f050461 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0461 bd400bff f84107f0   # lerp 0.1 a step: f_21b3f10 x19+58
+site logichz main 21b3fb4 1f050862 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0862 bd400bff f84107f0   # lerp 0.1 a step: f_21b3f10 x19+58
+site logichz main 21b3fc4 1f050400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_21b3f10 x19+60
+site logichz main 21b522c 1f1018a5 f81f0ff0 bd000bff @page:x16 bd407a1f 1f1f18a5 bd400bff f84107f0   # lerp 0.15 a step: f_21b5140 x1+-28
+site logichz main 21b5230 1f101c84 f81f0ff0 bd000bff @page:x16 bd407a1f 1f1f1c84 bd400bff f84107f0   # lerp 0.15 a step: f_21b5140 x1+-28
+site logichz main 21b5240 1f101042 f81f0ff0 bd000bff @page:x16 bd407a1f 1f1f1042 bd400bff f84107f0   # lerp 0.15 a step: f_21b5140 x1+-20
+site logichz main 21b61e0 1e200821 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0821 bd400bff f84107f0   # decay 0.9 a step: f_21b61b0 x0+1fc
+site logichz main 21b6270 1e200820 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0820 bd400bff f84107f0   # decay 0.9 a step: f_21b61b0 x19+200
+site logichz main 21b7784 1f030400 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21b7690 x19+1e8c
+site logichz main 21b779c 1f030400 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21b7690 x19+1e90
+site logichz main 21b82a4 1e210800 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_21b8270 x0+d8
+site logichz main 21ba480 1e200821 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0821 bd400bff f84107f0   # decay 0.9 a step: f_21ba450 x0+1f04
+site logichz main 21ba510 1e200820 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0820 bd400bff f84107f0   # decay 0.9 a step: f_21ba450 x19+1f08
+site logichz main 21bbec4 1e290821 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0821 bd400bff f84107f0   # decay 0.95 a step: f_21bbe30 x20+258
+site logichz main 21d1158 1e2a0800 f81f0ff0 bd000bff @page:x16 bd40821f 1e3f0800 bd400bff f84107f0   # decay 0.97 a step: f_21d0ea0 x20+14
+site logichz main 21e7150 1e260800 f81f0ff0 bd000bff @page:x16 bd40be1f 1e3f0800 bd400bff f84107f0   # lerp 0.03 a step: f_21e6fc0 x19+530
+site logichz main 21e7154 1e260821 f81f0ff0 bd000bff @page:x16 bd40be1f 1e3f0821 bd400bff f84107f0   # lerp 0.03 a step: f_21e6fc0 x19+530
+site logichz main 21e7158 1e260842 f81f0ff0 bd000bff @page:x16 bd40be1f 1e3f0842 bd400bff f84107f0   # lerp 0.03 a step: f_21e6fc0 x19+530
+site logichz main 21e7190 1e220800 f81f0ff0 bd000bff @page:x16 bd40621f 1e3f0800 bd400bff f84107f0   # lerp 0.2 a step: f_21e6fc0 x19+528
+site logichz main 21e7194 1e220863 f81f0ff0 bd000bff @page:x16 bd40621f 1e3f0863 bd400bff f84107f0   # lerp 0.2 a step: f_21e6fc0 x19+528
+site logichz main 21e7198 1e220821 f81f0ff0 bd000bff @page:x16 bd40621f 1e3f0821 bd400bff f84107f0   # lerp 0.2 a step: f_21e6fc0 x19+528
+site logichz main 220b170 1f020400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_220b0f0 x19+258
+site logichz main 220b230 1f020400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_220b1d0 x19+258
+site logichz main 22232c0 1f020400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_2223210 x19+2b0
+site logichz main 22234f4 1f020400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_22234a0 x19+288
+site logichz main 2223504 1f020400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_22234a0 x19+28c
+site logichz main 2223514 1f020400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_22234a0 x19+290
+site logichz main 2272248 1e260800 f81f0ff0 bd000bff @page:x16 bd404a1f 1e3f0800 bd400bff f84107f0   # lerp 0.1 a step: f_2271cd0 x19+25c
+site logichz main 227224c 1e260842 f81f0ff0 bd000bff @page:x16 bd404a1f 1e3f0842 bd400bff f84107f0   # lerp 0.1 a step: f_2271cd0 x19+25c
+site logichz main 2272250 1e260863 f81f0ff0 bd000bff @page:x16 bd404a1f 1e3f0863 bd400bff f84107f0   # lerp 0.1 a step: f_2271cd0 x19+25c
+site logichz main 22794e0 1e260800 f81f0ff0 bd000bff @page:x16 bd404a1f 1e3f0800 bd400bff f84107f0   # lerp 0.1 a step: f_2279320 x19+430
+site logichz main 22794e4 1e260821 f81f0ff0 bd000bff @page:x16 bd404a1f 1e3f0821 bd400bff f84107f0   # lerp 0.1 a step: f_2279320 x19+430
+site logichz main 22794e8 1e260842 f81f0ff0 bd000bff @page:x16 bd404a1f 1e3f0842 bd400bff f84107f0   # lerp 0.1 a step: f_2279320 x19+430
+site logichz main 227d6f8 1f020400 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_227d040 x19+8c
+site logichz main 229e9e0 1f020020 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0020 bd400bff f84107f0   # lerp 0.08 a step: f_229e8a0 x19+25c
+site logichz main 229e9f4 1f020020 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0020 bd400bff f84107f0   # lerp 0.08 a step: f_229e8a0 x19+260
+site logichz main 229ea10 1f020020 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0020 bd400bff f84107f0   # lerp 0.08 a step: f_229e8a0 x19+264
+site logichz main 22cde18 1f020400 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0400 bd400bff f84107f0   # lerp 0.08 a step: f_22cdd10 x19+220
+site logichz main 22d765c 1f1140a5 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f40a5 bd400bff f84107f0   # lerp 0.3 a step: f_22d7400 x19+41c
+site logichz main 22dd2d8 1f040c00 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3b0
+site logichz main 22dd2e8 1f040020 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3b4
+site logichz main 22dd2f8 1f040020 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3b8
+site logichz main 22dd30c 1f040020 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3a4
+site logichz main 22dd320 1f040020 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3a8
+site logichz main 22dd334 1f040020 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3ac
+site logichz main 22dd478 1f050c83 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c83 bd400bff f84107f0   # lerp 0.1 a step: f_22dd3c0 x19+3a4
+site logichz main 22dd48c 1f050c83 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c83 bd400bff f84107f0   # lerp 0.1 a step: f_22dd3c0 x19+3a8
+site logichz main 22dd4a4 1f050c83 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c83 bd400bff f84107f0   # lerp 0.1 a step: f_22dd3c0 x19+3ac
+site logichz main 22dd4b8 1f031000 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f1000 bd400bff f84107f0   # lerp 0.05 a step: f_22dd3c0 x19+3b0
+site logichz main 22dd4c8 1f030020 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0020 bd400bff f84107f0   # lerp 0.05 a step: f_22dd3c0 x19+3b4
+site logichz main 22dd4d8 1f030020 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0020 bd400bff f84107f0   # lerp 0.05 a step: f_22dd3c0 x19+3b8
+site logichz main 22dd870 1f020028 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0028 bd400bff f84107f0   # lerp 0.1 a step: f_22dd7b0 x19+3c8
+site logichz main 22e9928 1e230842 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0842 bd400bff f84107f0   # decay 0.95 a step: f_22e9860 x19+2cc
+site logichz main 22e9964 1e220821 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0821 bd400bff f84107f0   # decay 0.95 a step: f_22e9860 x19+2cc
+site logichz main 22f77a4 1f040800 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0800 bd400bff f84107f0   # lerp 0.1 a step: f_22f76e0 x19+68
+site logichz main 22f77a8 1f040c21 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c21 bd400bff f84107f0   # lerp 0.1 a step: f_22f76e0 x19+68
+site logichz main 22f77bc 1f040020 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22f76e0 x19+70
+site logichz main 2325be8 1f031400 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1400 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+48
+site logichz main 2325bf8 1f031021 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1021 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+48
+site logichz main 2325bfc 1f031442 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1442 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+48
+site logichz main 2325c10 1f031000 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1000 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+50
+site logichz main 2325c14 1f031421 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1421 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+50
+site logichz main 2325c28 1f031042 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1042 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+58
+site logichz main 2325c2c 1f031400 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1400 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+58
+site logichz main 2325c40 1f0310c4 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f10c4 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+60
+site logichz main 2325c44 1f031421 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1421 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+60
+site logichz main 232ed80 1f020400 f81f0ff0 bd000bff @page:x16 bd40be1f 1f1f0400 bd400bff f84107f0   # lerp 0.03 a step: f_232ec34 x19+2c8
+site logichz main 232f2c8 1f020020 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0020 bd400bff f84107f0   # lerp 0.05 a step: f_232f134 x19+2c8
+site logichz main 2557164 1e210800 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0800 bd400bff f84107f0   # decay 0.9 a step: f_2557000 x20+9c
+site logichz main 2557170 1e210800 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0800 bd400bff f84107f0   # decay 0.9 a step: f_2557000 x19+9c
+site logichz main 255cbcc 1f030040 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0040 bd400bff f84107f0   # lerp 0.1 a step: f_255b670 x19+88
+site logichz main 255cbd8 1f030441 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0441 bd400bff f84107f0   # lerp 0.1 a step: f_255b670 x19+88
+site logichz main 646f9c 1e222821 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 646fe4 1e202820 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0400 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 647030 1e212800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 647080 1e212800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 1dec08 1e2128c1 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f1821 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 1ed38c 1e2628a5 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f14c5 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 1ed3e8 1e212841 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0821 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 20a560 1e212801 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0021 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 31edf0 1e212800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 494234 1e222800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0040 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 494304 1e222800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0040 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 686058 1e232800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0060 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 686064 1e242820 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0480 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 685c3c 1e212800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 687904 1e2628a5 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f14c5 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 20bf44 1e222821 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 647224 1e222821 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 647b70 1e252884 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f10a4 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 649d2c 1e232842 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0862 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 649f84 1e232842 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0862 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 64a150 1e222821 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 6502cc 1e222821 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 6471b0 1e2029e0 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f01e0 bd400bff f84107f0   # added every step -> every frame: spring, steady input
+site logichz main 647b04 1e2229a2 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f09a2 bd400bff f84107f0   # added every step -> every frame: spring, steady input
+site logichz main 649ccc 1e212801 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0401 bd400bff f84107f0   # added every step -> every frame: spring, steady input
+site logichz main 649f24 1e222802 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0802 bd400bff f84107f0   # added every step -> every frame: spring, steady input
+site logichz main 64a0f4 1e222802 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0802 bd400bff f84107f0   # added every step -> every frame: spring, steady input
+site logichz main 650260 1e202820 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0400 bd400bff f84107f0   # added every step -> every frame: spring, steady input
+site logichz main 20bf08 1e210801 f81f0ff0 bd000bff bd000ffe @page:x16 bd40e21f 1e2e101e 1e3f3bde 1f1f781e 1e210bc1 bd400bff bd400ffe f84107f0   # decay in a register, 1-(1-A)*60/N: spring, first stage
+site logichz main 649cf8 1e210941 f81f0ff0 bd000bff bd000ffe @page:x16 bd40e21f 1e2e101e 1e3f3bde 1f1f795e 1e210bc1 bd400bff bd400ffe f84107f0   # decay in a register, 1-(1-A)*60/N: spring, first stage
+site logichz main 649f50 1e220822 f81f0ff0 bd000bff bd000ffe @page:x16 bd40e21f 1e2e101e 1e3f3bde 1f1f783e 1e220bc2 bd400bff bd400ffe f84107f0   # decay in a register, 1-(1-A)*60/N: spring, first stage
+site logichz main 64a120 1e220822 f81f0ff0 bd000bff bd000ffe @page:x16 bd40e21f 1e2e101e 1e3f3bde 1f1f783e 1e220bc2 bd400bff bd400ffe f84107f0   # decay in a register, 1-(1-A)*60/N: spring, first stage
+site logichz main 64a14c 1e290821 f81f0ff0 bd000bff @page:x16 bd4a161f 1e3f0821 bd400bff f84107f0   # decay 0.925 a step: spring f_649a70
+site logichz main 64e1e0 1f020020 f81f0ff0 bd000bff @page:x16 bd40e21f 1e3f085f 1f1f0020 bd400bff f84107f0   # per step -> per frame: f_649a70 +164
+site logichz main 255e630 1f000441 f81f0ff0 bd000bff @page:x16 bd40e21f 1e3f081f 1f1f0441 bd400bff f84107f0   # per step -> per frame: approach of f_255b670 +10c0
+site logichz main 255e644 1f000441 f81f0ff0 bd000bff @page:x16 bd40e21f 1e3f081f 1f1f0441 bd400bff f84107f0   # per step -> per frame: approach of f_255b670 +10c0
+site logichz main 255e660 1f000440 f81f0ff0 bd000bff @page:x16 bd40e21f 1e3f081f 1f1f0440 bd400bff f84107f0   # per step -> per frame: approach of f_255b670 +10c0
+site logichz main 1e5cfc 1f020400 f81f0ff0 bd000bff @page:x16 bd40e21f 1e3f085f 1f1f0400 bd400bff f84107f0   # per step -> per frame: approach of f_1e53f8 +bc
+site logichz main 642810 bd420263 f81f0ff0 bd000bff @page:x16 bd40e21f 1e3f0842 1e3f0821 bd400bff f84107f0 bd420263   # largest rise and fall of the wanted speed (+0x200) a step -> a frame
+site logichz main 6182a8 bd4a4d00 @page:x8 bd409d00   # push out of a wall every contact step: 0.04 -> per frame
+site logichz main 1eef70 1e233800 f81f0ff0 bd000bff 1e233800 bd40de7f 1e3f0800 bd400bff f84107f0   # +0x240 change of the forward speed a step -> a frame (times the inverse step +0xdc)
+site logichz main 1eef8c 1e213841 f81f0ff0 bd000bff 1e213841 bd40de7f 1e3f0800 1e3f0821 bd400bff f84107f0   # +0x328/+0x32c move a step -> a frame (times +0xdc): +0x364, its length, is compared with speeds
+site logichz main 1eefa0 1e233842 f81f0ff0 bd000bff 1e233842 bd40de7f 1e3f0842 bd400bff f84107f0   # +0x330 move a step -> a frame (times +0xdc)
+site logichz main 20c31c 1e202820 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0400 bd400bff f84107f0   # added every step -> every frame: the move added to a position every step
+site logichz main 20c324 1e212841 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0821 bd400bff f84107f0   # added every step -> every frame: the move added to a position every step
+site logichz main 20c338 1e212800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: the move added to a position every step
+site logichz main 1d94d0 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: countdown that stops at 0 (the sub #1 after it stays)
+site logichz main 1fa950 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 1fd230 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 20bca8 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: countdown that stops at 0 (the sub #1 after it stays)
+site logichz main 20bcbc 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: countdown that stops at 0 (the sub #1 after it stays)
+site logichz main 20bcd0 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: countdown that stops at 0 (the sub #1 after it stays)
+site logichz main 20bd00 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: countdown that stops at 0 (the sub #1 after it stays)
+site logichz main 20bd18 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: countdown that stops at 0 (the sub #1 after it stays)
+site logichz main 20bd88 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: countdown that stops at 0 (the sub #1 after it stays)
+site logichz main 5c013c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 655be0 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: countdown that stops at 0 (the sub #1 after it stays)
+site logichz main 6567f4 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: countdown that stops at 0 (the sub #1 after it stays)
+site logichz main 67e91c 110006e9 f81f0ff0 @page:x16 b9401610 0b1002e9 f84107f0   # tick: steps counted up
+site logichz main 67e98c 1100052a f81f0ff0 @page:x16 b9401610 0b10012a f84107f0   # tick: steps counted up
+site logichz main 694044 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: countdown that stops at 0 (the sub #1 after it stays)
+site logichz main 757c8c 7100056b f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016b f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 20d51f8 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 20d5218 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 20de6ec 7100054a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01151 2a101630 53057e10 6b10014a f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 20ec9e8 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 20f305c 7100054a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01151 2a101630 53057e10 6b10014a f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 213fdb0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 21493a0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 2152f04 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 2158040 11000508 @page:x16 b9401610 0b100108   # tick: +0x28 of the entry at the head of the queue +1 per step, placed when it reaches +0x60 (f_7002157fb0); the count at +0x90 is the length of the queue, not a time
+site logichz main 2159b3c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 217ea10 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 21937fc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 21a01a4 71000708 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01311 2a101630 53057e10 6b100308 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 21a0728 51000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100109 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 21a4c50 51000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100109 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 21a524c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 21d5fbc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 21f644c 5100052a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 4b10012a f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 21fc2c4 51000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100109 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 255c4a0 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 255c85c 71000528 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100128 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 255fac4 51000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100109 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 25605ec 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: countdown that stops at 0 (the sub #1 after it stays)
+site logichz main 25619bc 5100052a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 4b10012a f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 2565d98 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: countdown that stops at 0 (the sub #1 after it stays)
+site logichz main 256d080 51000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100109 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 256d12c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 256d1e0 51000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100109 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 256d3f4 51000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100109 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 256d584 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 256d644 51000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100109 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 256d874 51000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100109 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 256db84 5100052a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 4b10012a f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 256dbb4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 256dda8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
+site logichz main 256ded0 51000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100109 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
 # The photo mode's pointer (MKW_MOUSE_POINTER, core/boot/photo_pointer.c): both calls of the function that moves it by
 # the pad, main+0x29705e0 (1.8.0's 293eba0), take the PC's mouse first. 1.0.0 has no such pointer.
 set pointer MKW_POINTER_PATCH 1
@@ -1626,6 +2475,171 @@ site pointer main 3af584 94970417 94d1c5bf   # same, in main+0x3aeff0; 1.8.0's 4
 # is 1; the set reads 0 there, the value the game itself asks for when it closes the map.
 set submap MKW_HIDE_FREE_MAP 0
 site submap main 991fc8 b940094a 2a1f03ea   # ldr w10, [x10, #8] -> mov w10, wzr
+site logichz main 5e7d0 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown [x19+28], stored away from the subtraction
+site logichz main 5e89c 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown [x0+28], stored away from the subtraction
+site logichz main 673dc 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown [x19+28], stored away from the subtraction
+site logichz main aeea4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+19c], stored away from the subtraction
+site logichz main 353c0c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+740], stored away from the subtraction
+site logichz main 3b7f48 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+38], stored away from the subtraction
+site logichz main 48e9bc 7100054b f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01151 2a101630 53057e10 6b10014b f84107f1 f84107f0   # tick: countdown [x20+588], stored away from the subtraction
+site logichz main 48f3c4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x20+588], stored away from the subtraction
+site logichz main 58a474 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+ec], stored away from the subtraction
+site logichz main 760d00 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+174], stored away from the subtraction
+site logichz main 77528c 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown [x19+28], stored away from the subtraction
+site logichz main 7aafe8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2254], stored away from the subtraction
+site logichz main 89d1bc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+744], stored away from the subtraction
+site logichz main 991de4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+1c], stored away from the subtraction
+site logichz main 9a23f4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2c8], stored away from the subtraction
+site logichz main a0da54 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2b0], stored away from the subtraction
+site logichz main a0dafc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+298], stored away from the subtraction
+site logichz main a51e5c 710006a8 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac012b1 2a101630 53057e10 6b1002a8 f84107f1 f84107f0   # tick: countdown [x19+644], stored away from the subtraction
+site logichz main a53f78 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x20+66c], stored away from the subtraction
+site logichz main aa64e8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+3a0], stored away from the subtraction
+site logichz main bd762c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+3c], stored away from the subtraction
+site logichz main bd77a4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+34], stored away from the subtraction
+site logichz main c7a214 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown [x19+28], stored away from the subtraction
+site logichz main ca43e8 71000569 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b100169 f84107f1 f84107f0   # tick: countdown [x8+e0], stored away from the subtraction
+site logichz main ca446c 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+e0], stored away from the subtraction
+site logichz main d196dc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2d8], stored away from the subtraction
+site logichz main ee8d94 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+41c], stored away from the subtraction
+site logichz main 1cd3724 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+1bc], stored away from the subtraction
+site logichz main 2368c08 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+278], stored away from the subtraction
+site logichz main 247d0b8 710005ef f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac011f1 2a101630 53057e10 6b1001ef f84107f1 f84107f0   # tick: countdown [x11+44], stored away from the subtraction
+site logichz main 247d0cc 710005ef f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac011f1 2a101630 53057e10 6b1001ef f84107f1 f84107f0   # tick: countdown [x11+48], stored away from the subtraction
+site logichz main 247d0e4 710005ef f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac011f1 2a101630 53057e10 6b1001ef f84107f1 f84107f0   # tick: countdown [x11+38], stored away from the subtraction
+site logichz main 247d208 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+5a0], stored away from the subtraction
+site logichz main 29c6758 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2cc], stored away from the subtraction
+site logichz main 232b9c8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x20+114], stored away from the subtraction
+site logichz main 232b9d8 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+118], stored away from the subtraction
+site logichz main 232b9e4 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+11c], stored away from the subtraction
+site logichz main 232b9f4 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+120], stored away from the subtraction
+site logichz main 232ba00 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+124], stored away from the subtraction
+site logichz main 232ba10 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+128], stored away from the subtraction
+site logichz main 232ba1c 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+12c], stored away from the subtraction
+site logichz main 232ba2c 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+130], stored away from the subtraction
+site logichz main 232ba38 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+134], stored away from the subtraction
+site logichz main 232ba48 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+138], stored away from the subtraction
+site logichz main 232ba54 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+13c], stored away from the subtraction
+site logichz main 232ba64 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+140], stored away from the subtraction
+site logichz main 232ba70 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+144], stored away from the subtraction
+site logichz main 232ba80 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+148], stored away from the subtraction
+site logichz main 232ba8c 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+14c], stored away from the subtraction
+site logichz main 232ba9c 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+150], stored away from the subtraction
+site logichz main 232baa8 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+154], stored away from the subtraction
+site logichz main 232bab8 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+158], stored away from the subtraction
+site logichz main 232bac4 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+15c], stored away from the subtraction
+site logichz main 232bad4 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+160], stored away from the subtraction
+site logichz main 232bae0 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+164], stored away from the subtraction
+site logichz main 232baf0 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+168], stored away from the subtraction
+site logichz main 232bafc 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+16c], stored away from the subtraction
+site logichz main 232bb0c 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+170], stored away from the subtraction
+site logichz main 232bb18 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+174], stored away from the subtraction
+site logichz main 232bb28 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+178], stored away from the subtraction
+site logichz main 2340ddc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+234], stored away from the subtraction
+site logichz main 2340de8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+238], stored away from the subtraction
+site logichz main 2340df4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+23c], stored away from the subtraction
+site logichz main 2340e00 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+240], stored away from the subtraction
+site logichz main 2340e0c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+244], stored away from the subtraction
+site logichz main 2340e18 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+248], stored away from the subtraction
+site logichz main 2340e24 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+24c], stored away from the subtraction
+site logichz main 2340e30 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+250], stored away from the subtraction
+site logichz main 2340e3c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+254], stored away from the subtraction
+site logichz main 2340e48 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+258], stored away from the subtraction
+site logichz main 2340e54 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+25c], stored away from the subtraction
+site logichz main 2340e60 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+260], stored away from the subtraction
+site logichz main 2340e6c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+264], stored away from the subtraction
+site logichz main 2340e78 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+268], stored away from the subtraction
+site logichz main 2340e84 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+26c], stored away from the subtraction
+site logichz main 2340e90 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+270], stored away from the subtraction
+site logichz main 2340e9c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+274], stored away from the subtraction
+site logichz main 2340ea8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+278], stored away from the subtraction
+site logichz main 2340eb4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+27c], stored away from the subtraction
+site logichz main 2340ec0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+280], stored away from the subtraction
+site logichz main 2340ecc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+284], stored away from the subtraction
+site logichz main 2340ed8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+288], stored away from the subtraction
+site logichz main 2340ee4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+28c], stored away from the subtraction
+site logichz main 2340ef0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+290], stored away from the subtraction
+site logichz main 2340efc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+294], stored away from the subtraction
+site logichz main 2340f08 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+298], stored away from the subtraction
+site logichz main 2340f14 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+29c], stored away from the subtraction
+site logichz main 2340f20 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+2d8], stored away from the subtraction
+site logichz main 2ca588 7100056a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016a f84107f1 f84107f0   # tick: countdown [x19+25c], stored away from the subtraction
+site logichz main 2cba2c 5100156a f81f0ff0 @page:x16 b9401610 0b100a10 4b10016a f84107f0   # tick: countdown [x19+25c], 5 a step
+site logichz main 2dc6bc 0b090109 f81f0ff0 @page:x16 b9401610 1b102509 f84107f0   # tick: countdown [x7+1104], 1 or 5 a step
+site logichz main 2cbd68 1100052a f81f0ff0 @page:x16 b9401610 0b10012a f84107f0   # tick: steps counted up [x19+120]
+site logichz main 1e773c 1100052a f81f0ff0 @page:x16 b9401610 0b10012a f84107f0   # tick: steps counted up [x0+3c]
+site logichz main 1e7744 1a89a7e9 1a8aa3e9   # tick: the counter above, back to 0 at its end
+site logichz main 1e79b4 1a9787f7 f81f0ff0 @page:x16 b9401610 0b1002f7 1a9783f7 f84107f0   # tick: steps counted up [x0+34], back to 0 past 13
+site logichz main 4a11b0 71000509 f81f0ff0 @page:x16 b9401610 4b100109 7100051f f84107f0   # tick: signed countdown, the branch on the value before
+site logichz main 4a123c 71000549 f81f0ff0 @page:x16 b9401610 4b100149 7100055f f84107f0   # tick: signed countdown, the branch on the value before
+site logichz main 255ce70 71000509 f81f0ff0 @page:x16 b9401610 4b100109 7100051f f84107f0   # tick: signed countdown, the branch on the value before
+site logichz main 2415394 51000508 f81f0ff0 @page:x16 b9401610 4b100108 f84107f0   # tick: countdown
+site logichz main 25526f8 51000508 f81f0ff0 @page:x16 b9401610 4b100108 f84107f0   # tick: countdown
+site logichz main 236fb18 51000508 f81f0ff0 @page:x16 b9401610 4b100108 f84107f0   # tick: countdown
+site logichz main 4a52fc 11000549 f81f0ff0 @page:x16 b9401610 0b100149 f84107f0   # tick: steps counted up [x19+44], signed ramp
+site logichz main 4b8ae8 11000509 f81f0ff0 @page:x16 b9401610 0b100109 f84107f0   # tick: opponents: the AI's waits (the gas before GO at steps 126 and 131, else none gets the start boost), up
+site logichz main 4b9fcc 71000528 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100128 f84107f1 f84107f0   # tick: opponents: the AI's waits (the gas before GO at steps 126 and 131, else none gets the start boost), countdown
+site logichz main 491d78 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: opponents: the AI's waits (the gas before GO at steps 126 and 131, else none gets the start boost), countdown
+site logichz main 2b2bc4 1100052a f81f0ff0 @page:x16 b9401610 0b10012a f84107f0   # tick: kart and items, found running in a race (27/12/2026), up
+site logichz main 1c108c 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: kart and items, found running in a race (27/12/2026), up
+site logichz main 1c11a4 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: kart and items, found running in a race (27/12/2026), up
+site logichz main 1c11f4 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: kart and items, found running in a race (27/12/2026), up
+site logichz main 36f70c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: kart and items, found running in a race (27/12/2026), countdown
+site logichz main 3a1ec4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: kart and items, found running in a race (27/12/2026), countdown
+site logichz main 47fb5c 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: kart and items, found running in a race (27/12/2026), up
+site logichz main 507ddc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: kart and items, found running in a race (27/12/2026), countdown
+site logichz main 63b47c 7100054a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01151 2a101630 53057e10 6b10014a f84107f1 f84107f0   # tick: kart and items, found running in a race (27/12/2026), countdown
+site logichz main 75f980 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: kart and items, found running in a race (27/12/2026), countdown
+site logichz main 76087c 11000509 f81f0ff0 @page:x16 b9401610 0b100109 f84107f0   # tick: kart and items, found running in a race (27/12/2026), up
+site logichz main 7687e8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: kart and items, found running in a race (27/12/2026), countdown
+site logichz main 76b0c0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: kart and items, found running in a race (27/12/2026), countdown
+site logichz main 2262898 71000463 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01071 2a101630 53057e10 6b100063 f84107f1 f84107f0   # tick: kart and items, found running in a race (27/12/2026), countdown
+site logichz main 247d244 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: kart and items, found running in a race (27/12/2026), countdown
+site logichz main 247d490 51000509 f81f0ff0 @page:x16 b9401610 4b100109 f84107f0   # tick: kart and items, found running in a race (27/12/2026), countdown
+site logichz main 247d4ac 51000509 f81f0ff0 @page:x16 b9401610 4b100109 f84107f0   # tick: kart and items, found running in a race (27/12/2026), countdown
+site logichz main 247d4cc 51000509 f81f0ff0 @page:x16 b9401610 4b100109 f84107f0   # tick: kart and items, found running in a race (27/12/2026), countdown
+site logichz main 247d4e8 51000509 f81f0ff0 @page:x16 b9401610 4b100109 f84107f0   # tick: kart and items, found running in a race (27/12/2026), countdown
+site logichz main 434584 11000509 f81f0ff0 @page:x16 b9401610 0b100109 f84107f0   # tick: race scene, up
+site logichz main 4db880 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: race scene, up
+site logichz main 60c0d0 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: race scene, up
+site logichz main 60c0e0 11000509 f81f0ff0 @page:x16 b9401610 0b100109 f84107f0   # tick: race scene, up
+site logichz main 5c0c48 5100052a f81f0ff0 @page:x16 b9401610 4b10012a f84107f0   # tick: race scene, countdown
+site logichz main bd7a64 51000509 f81f0ff0 @page:x16 b9401610 4b100109 f84107f0   # tick: race scene, countdown
+site logichz main 1d82c14 1100052a f81f0ff0 @page:x16 b9401610 0b10012a f84107f0   # tick: race scene, up
+site logichz main 215f31c 1100054b f81f0ff0 @page:x16 b9401610 0b10014b f84107f0   # tick: race scene, up
+site logichz main 21f0d4c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: race scene, countdown
+site logichz main 22c0320 11000509 f81f0ff0 @page:x16 b9401610 0b100109 f84107f0   # tick: race scene, up
+site logichz main 239e46c 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: race scene, up
+site logichz main 6e7d60 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: race scene, up
+site logichz main 643ad0 f901027f f901027f f81f0ff0 @page:x16 b9003a13 f84107f0   # a racer on the grid before GO (its state 3): marks LogicData.grid for race_countdown (patches.c)
+site logichz main 3b81ac 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # the counter the karts take turns by
+site logichz main 4f2698 11000528 f81f0ff0 @page:x16 b9401610 0b100128 f84107f0   # a history kept every 5 steps
+site logichz main 40a590 13880508 f81f0ff0 @page:x16 b9401610 13880508 51000610 2a907d08 f84107f0   # a turn comes once per 1/60 s
+site logichz main 4a83a4 4b090149 f81f0ff0 @page:x16 b9401610 4b090149 51000610 2a907d29 f84107f0   # a turn comes once per 1/60 s
+site logichz main 4aa600 13890929 f81f0ff0 @page:x16 b9401610 13890929 51000610 2a907d29 f84107f0   # a turn comes once per 1/60 s
+site logichz main 4acfdc 13890929 f81f0ff0 @page:x16 b9401610 13890929 51000610 2a907d29 f84107f0   # a turn comes once per 1/60 s
+site logichz main 4ad438 138a094a f81f0ff0 @page:x16 b9401610 138a094a 51000610 2a907d4a f84107f0   # a turn comes once per 1/60 s
+site logichz main 4b8c6c 13880908 f81f0ff0 @page:x16 b9401610 13880908 51000610 2a907d08 f84107f0   # a turn comes once per 1/60 s
+site logichz main 4af300 1b0c356b f81f0ff0 @page:x16 b9401610 1b0c356b 51000610 2a907d6b f84107f0   # a turn comes once per 1/60 s
+site logichz main 4af37c 1b0a2d29 f81f0ff0 @page:x16 b9401610 1b0a2d29 51000610 2a907d29 f84107f0   # a turn comes once per 1/60 s
+site logichz main 2c8d38 4b080128 f81f0ff0 @page:x16 b9401610 4b080128 51000610 2a907d08 f84107f0   # a turn comes once per 1/60 s
+site logichz main 76e74c 4b080128 f81f0ff0 @page:x16 b9401610 4b080128 51000610 2a907d08 f84107f0   # a turn comes once per 1/60 s
+site logichz main 76e7a4 4b090149 f81f0ff0 @page:x16 b9401610 4b090149 51000610 2a907d29 f84107f0   # a turn comes once per 1/60 s
+site logichz main 1da964c 138a054a f81f0ff0 @page:x16 b9401610 138a054a 51000610 2a907d4a f84107f0   # a turn comes once per 1/60 s
+site logichz main 1dacba0 138a094a f81f0ff0 @page:x16 b9401610 138a094a 51000610 2a907d4a f84107f0   # a turn comes once per 1/60 s
+site logichz main 1dacdec 13880508 f81f0ff0 @page:x16 b9401610 13880508 51000610 2a907d08 f84107f0   # a turn comes once per 1/60 s
+site logichz main 1dad0c4 138b056b f81f0ff0 @page:x16 b9401610 138b056b 51000610 2a907d6b f84107f0   # a turn comes once per 1/60 s
+site logichz main 1dad930 13890929 f81f0ff0 @page:x16 b9401610 13890929 51000610 2a907d29 f84107f0   # a turn comes once per 1/60 s
+site logichz main 2560bc4 1b092908 f81f0ff0 @page:x16 b9401610 1b092908 51000610 2a907d08 f84107f0   # a turn comes once per 1/60 s
+site logichz main 2560de8 4b090109 f81f0ff0 @page:x16 b9401610 4b090109 51000610 2a907d29 f84107f0   # a turn comes once per 1/60 s
+site logichz main 2562d54 13880908 f81f0ff0 @page:x16 b9401610 13880908 51000610 2a907d08 f84107f0   # a turn comes once per 1/60 s
+site logichz main 4ac308 13890529 f81f0ff0 @page:x16 b9401610 13890529 51000610 2a907d29 f84107f0   # every N steps, once per 1/60 s
+site logichz main 4ad194 138b056b f81f0ff0 @page:x16 b9401610 138b056b 51000610 2a907d6b f84107f0   # every N steps, once per 1/60 s
+site logichz main 4f268c 138a054a f81f0ff0 @page:x16 b9401610 138a054a 51000610 2a907d4a f84107f0   # every N steps, once per 1/60 s
+site logichz main 4b0894 11000529 f81f0ff0 @page:x16 b9401610 0b100129 f84107f0   # runs with the timer beside it
+site logichz main 588f94 51000508 f81f0ff0 @page:x16 b9401610 4b100108 f84107f0   # runs with the timer beside it
+site logichz main 255d400 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # runs with the timer beside it
+site logichz main 36e03c 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # runs with the timer beside it
 
 # The end credits after any Grand Prix cup (MKW_SHOW_CREDITS, Hacks tab): the awards (main+0x1d5f380) ask for them only
 # when the cup's id is murmur3("Special").

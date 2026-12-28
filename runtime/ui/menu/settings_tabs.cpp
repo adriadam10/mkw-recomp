@@ -592,13 +592,15 @@ static void tab_graphics(float scale) {
         opt_choice_list("MKW_VRS", UI_MENU_VRS, vals, names, 3, UI_MENU_VRS_DESC);
     }
     {   // the game's present interval (core/boot/game.c), live; "game" (its own 1-2 choice) is for A/B only
-        static const char *const vals[] = {"auto", "60", "30", "20", "15"};
-        const char *names[5] = {menu_text(UI_MENU_FPS_AUTO), "60", "30", "20", "15"};
+        static const char *const vals[] = {"auto", "120", "60", "30", "20", "15"};
+        const char *names[6] = {menu_text(UI_MENU_FPS_AUTO), "120", "60", "30", "20", "15"};
         // automatic while a plugin holds the hacks' lock, whatever the row says (core/boot/game.c fps_setting)
         if (hacks_locked()) opt_disable_next(UI_MENU_FPS_LOCKED);
-        opt_choice_list("MKW_FPS", UI_MENU_FPS, vals, names, 5, UI_MENU_FPS_DESC);
+        opt_choice_list("MKW_FPS", UI_MENU_FPS, vals, names, 6, UI_MENU_FPS_DESC);
+        if (!strcmp(cfg_value("MKW_FPS"), "120")) opt_text(UI_MENU_FPS_120);
+        if (frame_fps_after_restart()) opt_text(UI_MENU_AFTER_RESTART, true);
     }
-    // No "Logic rate" row (UI_MENU_LOGIC_HZ) until rates above 60 work: core/boot/game.c frame_logic_hz
+    // No "Logic rate" row (UI_MENU_LOGIC_HZ) as 120 is a frame rate above: core/boot/game.c frame_logic_hz
     {   // frames made between the game's (gfx/vk/device/vk_framegen.c), live
         static const char *const vals[] = {"off", "auto", "2", "3", "4", "120"};
         const char *names[6] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_FPS_AUTO), "2x", "3x", "4x", "120 fps"};

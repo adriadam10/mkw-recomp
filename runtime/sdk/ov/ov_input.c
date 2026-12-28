@@ -118,8 +118,16 @@ static void npad_states(Cpu *c, uint32_t want) {
     int live = player >= 0 && want == style && (styles & want);
     plat_mutex_unlock(&lock);
     if (live) {
+        static NpadState held[8];   // by player, the game thread's: the last state given, kept between two 1/60 s steps
         s.attributes = ATTR_CONNECTED;
         input_poll_player(player, &s.buttons, &s.lx, &s.ly, &s.rx, &s.ry);
+        if (player < 8) {
+            if (!frame_pad_tick()) {
+                int64_t n = s.sampling;
+                s = held[player], s.sampling = n, s.attributes = ATTR_CONNECTED;
+            }
+            held[player] = s;
+        }
     }
     *out = s;
     ret_x(c, 1);

@@ -350,6 +350,11 @@ uint64_t gfx_vsync_tick_ns(void) {
     return VSYNC_NS / (uint64_t)frame_logic_hz();
 }
 
+// The vsync thread's: with a free frame rate the game must not wait for a tick 1/N s away, only nvn_api_obj.c's pacer
+// holds it at the most images a second. Only in a race: a load that presents nothing ran at 400 images a second with it,
+// and the game used an object it had already let go (main+0x678280; lib1, lib5, 24/12/2026)
+static uint64_t vsync_thread_tick_ns(void) { return frame_free() && race_scene_on() ? 1000000ull : gfx_vsync_tick_ns(); }
+
 // ---- swapchain and present state (g_pl)
 static PlatRMutex g_pl;
 static VkSwapchainKHR g_sc;
@@ -418,7 +423,7 @@ static void vsync_main(void *arg) {
     plat_thread_priority(PLAT_PRIO_HIGHEST);
     uint64_t n = 0, due = kern_now_ns();
     for (;;) {
-        due += gfx_vsync_tick_ns() / (uint64_t)turbo_speed();
+        due += vsync_thread_tick_ns() / (uint64_t)turbo_speed();
         uint64_t now = kern_now_ns();
         if (now > due + 100000000ull) {                  // the process stalled: restart the schedule, no catch-up burst
             due = now;
