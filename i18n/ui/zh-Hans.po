@@ -260,6 +260,26 @@ msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
 msgstr "自由行驶"
 
+msgctxt "UI_MENU_GP_COURSE"
+msgid "First course of each cup"
+msgstr "每个杯赛的第一条赛道"
+
+msgctxt "UI_MENU_GP_COURSE_DESC"
+msgid "Every Grand Prix cup starts on this course, to play it without choosing its cup."
+msgstr "每个大奖赛杯赛都从这条赛道开始，无需选择它所在的杯赛即可游玩。"
+
+msgctxt "UI_MENU_GP_COURSE_OWN"
+msgid "The cup's own"
+msgstr "杯赛原本的赛道"
+
+msgctxt "UI_MENU_SHOW_CREDITS"
+msgid "Credits after any cup"
+msgstr "任意杯赛后播放制作人员名单"
+
+msgctxt "UI_MENU_SHOW_CREDITS_DESC"
+msgid "The end credits play after every Grand Prix cup, not only after the Special Cup."
+msgstr "片尾制作人员名单会在每个大奖赛杯赛后播放，而不只是特别杯之后。"
+
 msgctxt "UI_MENU_GP_RACE"
 msgid "Grand Prix starts at race"
 msgstr "大奖赛从第几场开始"

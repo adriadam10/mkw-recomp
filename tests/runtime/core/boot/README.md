@@ -16,6 +16,7 @@ Tests of [`runtime/core/boot/`](../../../../runtime/core/boot/), mirrored from t
 | `test_gamelib_game_dir_windows.py` | Windows installation selection must leave room below MAX_PATH for prepared files and save/cache paths. |
 | `test_lod_distance.py` | MKW_DETAIL_DISTANCE multiplies the game's own distances (runtime/core/boot/lod_distance.c, whole, with a game made of a few words of memory): |
 | `test_main_crash.py` | The crash report of runtime/core/boot/main.c (crash_handler), cut from the real source: |
+| `test_movie_rate.py` | The full-screen movies and the end credits' names on frames of two ticks (runtime/core/boot/movie_rate.c, patch set movierate, #1178), cut from the real source, and the sites of the 1.8.0 and 1.9.0 patch tables, without a game. |
 | `test_patches_aspect.py` | Compile the production Window math without a game or GPU: pytest tests/runtime/core/boot/test_patches_aspect.py. |
 | `test_patches_display.py` | 1.8.0's display size (set display): the table's sites and the real hooks of patches.c, without an owned game. |
 | `test_patches_fx_view.py` | The effects' view copied to the GPU by the host (runtime/core/boot/patches.c host_fx_view), cut from the source: the game's memcpy it stands in for marked the pages it wrote, so the host's copy marks them too, after its last write (MKW_PAGE_MARKS): at 16:9, on a wide output and when the copy is widened for a screen effect. |

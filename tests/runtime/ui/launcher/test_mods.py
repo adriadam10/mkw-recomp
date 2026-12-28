@@ -22,9 +22,9 @@ ROOT = Path(__file__).resolve().parents[4]
 SOURCE = ROOT / "runtime/ui/launcher/mods.cpp"
 
 HARNESS = r"""
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <initializer_list>
 #include <sys/stat.h>
 

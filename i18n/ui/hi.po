@@ -283,6 +283,26 @@ msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
 msgstr "फ़्री रोम"
 
+msgctxt "UI_MENU_GP_COURSE"
+msgid "First course of each cup"
+msgstr "हर कप का पहला ट्रैक"
+
+msgctxt "UI_MENU_GP_COURSE_DESC"
+msgid "Every Grand Prix cup starts on this course, to play it without choosing its cup."
+msgstr "हर ग्रां प्री कप इसी ट्रैक से शुरू होता है, ताकि उसका कप चुने बिना इसे खेला जा सके।"
+
+msgctxt "UI_MENU_GP_COURSE_OWN"
+msgid "The cup's own"
+msgstr "कप का अपना"
+
+msgctxt "UI_MENU_SHOW_CREDITS"
+msgid "Credits after any cup"
+msgstr "किसी भी कप के बाद क्रेडिट"
+
+msgctxt "UI_MENU_SHOW_CREDITS_DESC"
+msgid "The end credits play after every Grand Prix cup, not only after the Special Cup."
+msgstr "समापन क्रेडिट हर ग्रां प्री कप के बाद चलते हैं, सिर्फ़ स्पेशल कप के बाद नहीं।"
+
 msgctxt "UI_MENU_GP_RACE"
 msgid "Grand Prix starts at race"
 msgstr "ग्रां प्री इस रेस से शुरू"
