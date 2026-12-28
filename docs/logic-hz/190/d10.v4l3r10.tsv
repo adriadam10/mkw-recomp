@@ -1,0 +1,109 @@
+site	verdict	const_site	kind	value	note
+main+0x507b14	OUT	-	-	-	Element count +0x10 of an intrusive list: +1 after the node is linked at the head (0x507af4-0x507b0c, f_70005070e0.c:2219-2227).
+main+0x507b50	OUT	-	-	-	Element count +0x10 of the same intrusive list: -1 after the node is unlinked and its links zeroed (0x507b28-0x507b40, f_70005070e0.c:943-952).
+main+0x507be4	OUT	-	-	-	Element count +0x250 of the intrusive list headed at +0x240: -1 after an unlink (0x507bc0-0x507bd8, f_70005070e0.c:1094-1103).
+main+0x507c78	OUT	-	-	-	Element count +0x250 of the intrusive list headed at +0x240: +1 after linking a node at the head (0x507c5c-0x507c70, f_70005070e0.c:2230-2238).
+main+0x508e2c	OUT	-	-	-	Loop index w21, the slot number: the loop ends at b.ne 0x508e34 and the slot's bit 1<<w21 goes into the mask +0x1b4 (f_70005070e0.c:1783-1812). The field itself is a bit mask.
+main+0x50b10c	OUT	-	-	-	Ring index mask, not a step: capacity +0x260 minus 1, ANDed with the tail +0x274 (0x50b110) to read the slot of the array +0x268 (f_700050b060.c:286-289).
+main+0x50bca8	OUT	-	-	-	Element count +0x220 of the intrusive list headed at +0x210: +1 after linking a node (0x50bc8c-0x50bca0, f_700050b060.c:415-423).
+main+0x50c04c	OUT	-	-	-	Element count +0x208 of the intrusive list headed at +0x1f8: +1 after linking a new node (0x50c030-0x50c044, f_700050b060.c:173-181).
+main+0x50c248	OUT	-	-	-	Element count +0x208 of the intrusive list headed at +0x1f8: -1 after an unlink (0x50c228-0x50c240, f_700050b060.c:197-206).
+main+0x50cc60	OUT	-	-	-	Element count +0x220 of the intrusive list headed at +0x210: -1 after an unlink (0x50cc40-0x50cc58, f_700050b060.c:209-218).
+main+0x51614c	TICK	-	-	-	Per-object age +0xc, 0 when created (0x5168a0), +1 per step while type +0x70 is not 1; once phase +0x10 is 2, >=0x1a removes the object (cmp 0x516448, b.ge 0x516948). Needs the SCALE2 rows; test: order
+main+0x51673c	OUT	-	-	-	Array append: count +0x90 +1 after storing the new object at +0x98[count], capacity +0x94 (0x516720-0x516740, f_7000515d20.c:595-597).
+main+0x51696c	OUT	-	-	-	Loop bound: number of objects minus 1 (x10 from [x21]), counted down while the array +0x98 is searched (f_7000515d20.c:490-497). Field +4 is the number left to launch, once per event.
+main+0x51742c	TICK	-	-	-	The same counter +0xc in phase 0 of type 1 objects, +1 per step; the count is dropped at the change to phase 1 (str xzr 0x517450). Same field as 0x51614c, compared >=0x1a at 0x516448; test: order
+main+0x5174f8	TICK	-	-	-	The same counter +0xc in phase 2 of type 1 objects: set to 13 by phase 1 (0x517534-0x51753c), +1 per step, >=0x1a removes the object (cmp 0x516448, b.ge 0x516948); test: order
+main+0x516138	SCALE2	main+0x516138	load	-0.02	EXTRA: type 0 object, speed +8 += -0.02 per step and height +4 += speed (0x51611c-0x516158); the end of the rise starts phase 2 of the +0xc timer
+main+0x517418	SCALE2	main+0x517418	load	-0.004	EXTRA: type 1 object, phase 0: speed +8 += -0.004 per step, height +4 += speed (0x51611c); at speed <=0 phase 1 starts (0x517440-0x517454)
+main+0x5174dc	SCALE2	main+0x5174dc	load	-0.02	EXTRA: type 1 object, phase 2: speed +8 += -0.02 per step (0x5174e4-0x5174f0), height +4 += speed (0x51611c)
+main+0x51689c	SCALE	main+0x51689c	fmov	0.25	EXTRA: initial per-step speed +8 of a type 0 object (fcsel 0x5168c8, str 0x5168cc); height +4 += speed each step (0x51611c). s1 has no other use
+main+0x5168c4	SCALE	main+0x5168c4	load	0.1	EXTRA: initial per-step speed +8 of a type 1 object (fcsel 0x5168c8, str 0x5168cc); height +4 += speed each step (0x51611c)
+main+0x516140	SCALE	main+0x516140	load	0.2617993950843811	EXTRA: angle +0 += 0.2618 rad per step, type 0 (fadd 0x516150, str 0x51615c), used by sinf/cosf (f_7000515d20.c:432-434)
+main+0x517420	SCALE	main+0x517420	load	0.2617993950843811	EXTRA: angle +0 += 0.2618 rad per step, type 1 phase 0 (fadd 0x517430, str 0x51743c)
+main+0x5174e8	SCALE	main+0x5174e8	load	0.2617993950843811	EXTRA: angle +0 += 0.2618 rad per step, type 1 phase 2 (fadd 0x517500, str 0x517504)
+main+0x517514	SCALE	main+0x517514	load	-0.003490658476948738	EXTRA: angle +0 += -0.00349 rad per step, type 1 phase 1 (fadd 0x517520, str 0x517528), next to the TICK 0x51751c
+main+0x522c68	OUT	-	-	-	Node pool count +0xd8 of an allocator: -1 after taking the first node of the pool list +0xc8 (unlink 0x522c48-0x522c60, f_7000522ba0.c:58-67).
+main+0x522d2c	OUT	-	-	-	Range list count +0xc0 of an allocator: -1 after unlinking a merged range (0x522d0c-0x522d24, f_7000522ba0.c:91-100).
+main+0x522d60	OUT	-	-	-	Node pool count +0xd8 of an allocator: +1 after giving the node back to the pool list +0xc8 (0x522d3c-0x522d4c, f_7000522ba0.c:101-110).
+main+0x522e28	OUT	-	-	-	Used-block list count +0x68 of an allocator: -1 after unlinking the freed block (0x522e00-0x522e18, f_7000522ba0.c:157-166).
+main+0x522ea8	OUT	-	-	-	Free-block list count +0x80 of an allocator: +1 after inserting the block in address order (0x522e90-0x522ea0, f_7000522ba0.c:175-184).
+main+0x522f20	OUT	-	-	-	Spare block count +0x98 of an allocator: +1 after linking the merged neighbour into the list +0x88 (0x522ef4-0x522f18, f_7000522ba0.c:200-207).
+main+0x5230b0	OUT	-	-	-	Element count +0x29e0 of the list +0x29d0: +1 after linking the released block under the mutex +0x2a08 (0x523088-0x5230a4, f_7000522ba0.c:323-331).
+main+0x523158	OUT	-	-	-	Spare block count +0x98 of an allocator: +1 after linking a merged block into the list +0x88 (0x52312c-0x523150, f_7000522ba0.c:250-257).
+main+0x52c938	OUT	-	-	-	Element count +0x29e0 of the list +0x29d0 (searched under a mutex): -1 after unlinking the block found (0x52c918-0x52c930, f_700052c6e0.c:189-198).
+main+0x52c998	OUT	-	-	-	Element count +0x10 of a per-type list (index +0x15c, 0x18 bytes each): -1 after an unlink (0x52c970-0x52c990, f_700052c6e0.c:214-223).
+main+0x52cb5c	OUT	-	-	-	Spare block count +0x98 of an allocator: -1 after popping the head of the list +0x88 (0x52cb38-0x52cb54, f_700052c6e0.c:293-302).
+main+0x52cbbc	OUT	-	-	-	Free-block list count +0x80 of an allocator: +1 after linking the rest of the split block (0x52cba4-0x52cbb4, f_700052c6e0.c:316-325).
+main+0x52ccd0	OUT	-	-	-	Free-block list count +0x80 of an allocator: -1 after unlinking the block given out (0x52ccac-0x52ccc4, f_700052c6e0.c:1201-1210).
+main+0x52ccf8	OUT	-	-	-	Used-block list count +0x68 of an allocator: +1 after linking the block into the list +0x58 (0x52cce0-0x52ccec, f_700052c6e0.c:1209-1218).
+main+0x52d0f4	OUT	-	-	-	Element count +0x29e0 of the list +0x29d0: -1 after unlinking the block found, second copy of 0x52c938 (0x52d0d4-0x52d0ec, f_700052c6e0.c:820-829).
+main+0x52d158	OUT	-	-	-	Element count +0x10 of a per-type list: -1 after an unlink, second copy of 0x52c998 (0x52d12c-0x52d14c, f_700052c6e0.c:845-854).
+main+0x52d1b0	OUT	-	-	-	Element count +0x29e0 of the list +0x29d0: -1 after an unlink (0x52d18c-0x52d1a8, f_700052c6e0.c:770-779).
+main+0x52d1e0	OUT	-	-	-	Element count +0x10 of a per-type list: -1 after an unlink (0x52d1c0-0x52d1d8, f_700052c6e0.c:781-790).
+main+0x5309ec	OUT	-	-	-	Free-list pop: count +0xae0 -1, then the entry +0xae8[count] is taken, under the mutex +0xa80 (0x5309dc-0x5309f8, f_70005309a0.c:69-72). Same pattern as the OUT at 0x530a10.
+main+0x5310a4	OUT	-	-	-	Free-list pop, retried after main+0x5401c0 refills it: count +0xae0 -1, entry +0xae8[count] taken (0x531094-0x5310b0, f_70005309a0.c:42-45).
+main+0x531108	OUT	-	-	-	Free-list push: entry stored at +0xae8[count], count +0xae0 +1, capacity +0xae4 (0x5310ec-0x53110c, f_70005309a0.c:226-228).
+main+0x531164	OUT	-	-	-	Free-list pop, third try: count +0xae0 -1, entry +0xae8[count] taken (0x531154-0x531170, f_70005309a0.c:56-59).
+main+0x5395c0	OUT	-	-	-	Node pool count +0xd8 of an allocator: -1 after taking the first node of the list +0xc8 (0x5395a0-0x5395b8, f_7000539500.c:56-65); twin of main+0x522ba0.
+main+0x53968c	OUT	-	-	-	Range list count +0xc0 of an allocator: -1 after unlinking a merged range (0x53966c-0x539684, f_7000539500.c:89-98); twin of main+0x522ba0.
+main+0x5396c0	OUT	-	-	-	Node pool count +0xd8 of an allocator: +1 after giving the node back to the list +0xc8 (0x53969c-0x5396ac, f_7000539500.c:99-108); twin of main+0x522ba0.
+main+0x539788	OUT	-	-	-	Used-block list count +0x68 of an allocator: -1 after unlinking the freed block (0x539760-0x539778, f_7000539500.c:155-164); twin of main+0x522ba0.
+main+0x539808	OUT	-	-	-	Free-block list count +0x80 of an allocator: +1 after inserting the block (0x5397f0-0x539800, f_7000539500.c:173-182); twin of main+0x522ba0.
+main+0x539880	OUT	-	-	-	Spare block count +0x98 of an allocator: +1 after linking the merged neighbour into +0x88 (0x539854-0x539878, f_7000539500.c:198-205); twin of main+0x522ba0.
+main+0x539a10	OUT	-	-	-	Element count +0x29e0 of the list +0x29d0: +1 after linking the released block (0x5399e8-0x539a04, f_7000539500.c:321-329); twin of main+0x522ba0.
+main+0x539ab8	OUT	-	-	-	Spare block count +0x98 of an allocator: +1 after linking a merged block into +0x88 (0x539a8c-0x539ab0, f_7000539500.c:248-255); twin of main+0x522ba0.
+main+0x540248	OUT	-	-	-	Free-list push: entry stored at +0xae8[count], count +0xae0 +1, capacity +0xae4 (0x54022c-0x54024c, f_70005401c0.c:32-34); popped at 0x5309ec.
+main+0x5402bc	OUT	-	-	-	Free-list push after nvnTextureFinalize: entry stored at +0xb08[count], count +0xb00 +1, capacity +0xb04 (0x54029c-0x5402c0, f_70005401c0.c:43-45).
+main+0x54ec08	OUT	-	-	-	Ring index mask: capacity +8 minus 1, ANDed with the tail +0x1c (0x54ec0c) to read the slot of the array +0x10 (f_700054eba0.c:34-37).
+main+0x550720	OUT	-	-	-	Last index of an audio delay line, length +0x330 minus 1, for the interpolated read (csel 0x55074c, f_70005505a0.c:140). The loop runs once per audio sample (back edge 0x550d1c), not per step.
+main+0x5509ec	OUT	-	-	-	Write cursor +0x348 of an audio delay line (floats at +0x328), +1 per audio sample, back to 0 at its length +0x330 (f_70005505a0.c:346-352); the loop's back edge is 0x550d1c.
+main+0x550a18	OUT	-	-	-	Second cursor +0x398 of an audio delay line, +1 per audio sample, back to 0 at its length +0x390 (f_70005505a0.c:358-362); the loop's back edge is 0x550d1c.
+main+0x550ba4	OUT	-	-	-	Write cursor +0x500 of an audio delay line (floats at +0x4e0), +1 per audio sample, back to 0 at its length +0x510 (f_70005505a0.c:419-431); the loop's back edge is 0x550d1c.
+main+0x550bbc	OUT	-	-	-	Cursor +0x498 of an audio delay line, +1 per audio sample, back to 0 at its length +0x488 (f_70005505a0.c:432-436); the loop's back edge is 0x550d1c.
+main+0x550bd4	OUT	-	-	-	Write cursor +0x504 of an audio delay line (floats at +0x4e8), +1 per audio sample, back to 0 at its length +0x514 (f_70005505a0.c:423-441); the loop's back edge is 0x550d1c.
+main+0x550bec	OUT	-	-	-	Cursor +0x49c of an audio delay line, +1 per audio sample, back to 0 at its length +0x48c (f_70005505a0.c:442-446); the loop's back edge is 0x550d1c.
+main+0x550c04	OUT	-	-	-	Write cursor +0x508 of an audio delay line (floats at +0x4f0), +1 per audio sample, back to 0 at its length +0x518 (f_70005505a0.c:421-451); the loop's back edge is 0x550d1c.
+main+0x550c1c	OUT	-	-	-	Cursor +0x4a0 of an audio delay line, +1 per audio sample, back to 0 at its length +0x490 (f_70005505a0.c:452-456); the loop's back edge is 0x550d1c.
+main+0x550c34	OUT	-	-	-	Write cursor +0x50c of an audio delay line (floats at +0x4f8), +1 per audio sample, back to 0 at its length +0x51c (f_70005505a0.c:425-461); the loop's back edge is 0x550d1c.
+main+0x550c4c	OUT	-	-	-	Cursor +0x4a4 of an audio delay line, +1 per audio sample, back to 0 at its length +0x494 (f_70005505a0.c:462-466); the loop's back edge is 0x550d1c.
+main+0x550c64	OUT	-	-	-	Cursor +0x460 of an audio delay line, +1 per audio sample, back to 0 at its length +0x45c (f_70005505a0.c:467-471); the loop's back edge is 0x550d1c.
+main+0x5527b8	OUT	-	-	-	Array append: count +0x144 of a list of entry ids +1 after storing the id at +0x138[count], capacity +0x140; zeroed at the start of each call (0x55279c-0x5527bc, f_7000552450.c:164-166).
+main+0x552764	SCALE	main+0x552764	fmov	1.0	EXTRA: float age +0x1c of each entry += 1.0 per step (fadd 0x55278c, only use of s8); above the life +0x20 the entry is removed (fcmp 0x552814, b.le 0x552818)
+main+0x553464	OUT	-	-	-	Array append: count +0x144 of a list of entry ids +1 after storing the id at +0x138[count], capacity +0x140; zeroed at the start of each call (0x553448-0x553468, f_70005530f0.c:180-182).
+main+0x5533e8	SCALE	main+0x5533e8	fmov	1.0	EXTRA: float age +0x20 of each entry += 1.0 per step (fadd 0x553418, only use of s8), age/life goes to +0x30; above the life +0x24 it is removed (fcmp 0x5534e8). Needs the DATA row 0x553424
+main+0x553424	DATA	-	-	-	EXTRA: position +0/+4 += direction (+0x10,+0x14) * speed +0x18 per step (fmul 0x553424 and 0x553428); the speed comes from the spawn struct copied at main+0x2587a50 (callers 0x223db90, 0x224e580 through 0x2586930)
+main+0x553600	OUT	-	-	-	Array append: count +0x6438 +1 after storing the pointer at +0x6440[count], capacity +0x643c (0x5535e4-0x553604, f_70005535a0.c:25-27).
+main+0x5536c8	OUT	-	-	-	Array append: count +0x6c58 +1 after storing the pointer at +0x6c60[count], capacity +0x6c5c (0x5536ac-0x5536cc, f_70005535a0.c:53-55).
+main+0x553748	OUT	-	-	-	Array append: count +0x7fb8 +1 after storing the pointer at +0x7fc0[count], capacity +0x7fbc (0x55372c-0x55374c, f_70005535a0.c:74-76).
+main+0x553988	OUT	-	-	-	Element count +0x130 of an intrusive list: -1 after unlinking a finished entry, which goes to the free list +0x138 (0x553960-0x5539a0, f_70005537f0.c:66-78).
+main+0x553a94	OUT	-	-	-	Element count +0x58 of the intrusive list +0x48: -1 after unlinking a finished entry (main+0xe72340), which goes to the free list +0x60 (f_70005539f0.c:20-25).
+main+0x557be0	OUT	-	-	-	Ring push: count +0x80 +1 below the capacity +0x78, the item goes to +0x70[(head +0x7c + count) wrapped] (0x557bcc-0x557bfc, f_7000557870.c:105-114).
+main+0x557f74	OUT	-	-	-	Element count +0x158 of the intrusive list +0x148: -1 after unlinking a processed node (main+0xe72340 at 0x557f68, f_7000557e70.c:42-46).
+main+0x558a3c	OUT	-	-	-	Ring head +0x17c when the ring is full: +1, wraps at the capacity +0x178 (csinc 0x558a44), set to 2 at 0xe89ddc-0xe89de4; it holds the last 2 values of the float +0x158 (f_70005588f0.c:74-96).
+main+0x560590	TICK	-	-	-	+0x270 counts steps in which the object of a type 7 contact is within 2 radii (else 0 at 0x560598, 0x560038); above 0xc, or 0x24 for radius > 2.24, sets +0x27c and calls main+0xa8bcb0 (cmp 0x560568); test: order
+main+0x5628c4	OUT	-	-	-	Array append: count +0x40 +1 after storing the pointer at +0x48[count], capacity +0x44, under the mutex +0xf8 (0x5628a8-0x5628c8, f_70005617a0.c:1204-1207).
+main+0x562c90	OUT	-	-	-	Used count +0x1b4 of a pool: -1 when an object is given back, after swapping it with the last used one in the array +0x100 (0x562c6c-0x562c94, f_70005617a0.c:317-325).
+main+0x56326c	OUT	-	-	-	Used count +0x1b4 of a pool: +1 after taking the object +0x100[count], limit +0xf8, under the mutex +0x190 (0x563240-0x563270, f_70005617a0.c:352-364).
+main+0x563f98	TICK	-	-	-	Steps in the current state (+0x110): +0x114 zeroed at a change (0x5656c4), +1 per step; read as >=0x15 (0x560498, 0x5605cc), >=0x1f and n/30 (0x238e660, 0x238e6a4), ==0 only clears a flag (0x238eaa8); test: order
+main+0x564160	OUT	-	-	-	Cursor of a container iterator, a stack object with its index at +8: +1 (or -1, by the step function) until the filter accepts an element or the end is reached (f_7000563f00.c:525-549, loop 0x56414c).
+main+0x564254	OUT	-	-	-	Cursor of a container iterator, a stack object with its index at +8: +1 (or -1, by the step function) until the filter accepts an element or the end is reached (f_7000563f00.c:687-714, loop 0x564240).
+main+0x564984	OUT	-	-	-	Cursor of a container iterator, a stack object with its index at +8: +1 (or -1, by the step function) until the filter accepts an element or the end is reached (f_7000563f00.c:787-797, loop 0x564970).
+main+0x564a94	OUT	-	-	-	Cursor of a container iterator, a stack object with its index at +8: +1 (or -1, by the step function) until the filter accepts an element or the end is reached (f_7000563f00.c:583-593, loop 0x564a80).
+main+0x564b84	OUT	-	-	-	Cursor of a container iterator, a stack object with its index at +8: +1 (or -1, by the step function) until the filter accepts an element or the end is reached (f_7000563f00.c:660-682, loop 0x564b6c).
+main+0x564e04	OUT	-	-	-	Cursor of a container iterator, a stack object with its index at +8: +1 (or -1, by the step function) until the filter accepts an element or the end is reached (f_7000563f00.c:888-898, loop 0x564df0).
+main+0x564f14	OUT	-	-	-	Cursor of a container iterator, a stack object with its index at +8: +1 (or -1, by the step function) until the filter accepts an element or the end is reached (f_7000563f00.c:1024-1034, loop 0x564f00).
+main+0x56502c	OUT	-	-	-	Cursor of a container iterator, a stack object with its index at +8: +1 (or -1, by the step function) until the filter accepts an element or the end is reached (f_7000563f00.c:941-951, loop 0x565018).
+main+0x565114	OUT	-	-	-	Cursor of a container iterator, a stack object with its index at +8: +1 (or -1, by the step function) until the filter accepts an element or the end is reached (f_7000563f00.c:1000-1018, loop 0x5650fc).
+main+0x565258	OUT	-	-	-	Cursor of a container iterator, a stack object with its index at +8: +1 (or -1, by the step function) until the filter accepts an element or the end is reached (f_7000563f00.c:1300-1310, loop 0x565244).
+main+0x566ac4	TICK	-	-	-	Wait +0x374 before the next random pick: random value from 0x78 to 0xf0 (range set at 0xf330d4-0xf330e4, drawn at 0xf441dc-0xf44220 and f_70005668e0.c:371-384), -1 per step; <=0 picks again (b.le 0x566ac0); test: order
+main+0x568d5c	TICK	-	-	-	+0x388 +1 per step up to the duration returned by main+0x569270 (int at +0x78 of the parameters; cmp 0x568d34, b.gt); n/duration brings an offset to 0 (f_7000568c80.c:197-208); test: order
+main+0x573f60	OUT	-	-	-	Loop index w21 plus 1: first element to move down after removing element w21 from an array of count +0x9c (cmp 0x573f64, move loop 0x573a5c-0x573a94, f_70005731f0.c:522-543).
+main+0x5759a8	OUT	-	-	-	Array append: count +0x10 +1 after storing the pointer at +0x18[count], capacity +0x14 (0x575998-0x5759ac, f_7000575070.c:440-448).
+main+0x575a0c	OUT	-	-	-	Array append: count +0x20 +1 after storing the pointer at +0x28[count], capacity +0x24 (0x5759fc-0x575a10, f_7000575070.c:459-467).
+main+0x5762e4	OUT	-	-	-	Ring push of a 16-bit id: count +0x10 +1 below the capacity +8, slot (head +0xc + count) wrapped (0x5762d0-0x576304, f_7000576160.c:72-81).
+main+0x57892c	OUT	-	-	-	Nesting depth +0x44: +1 before the virtual call +0xb8 and -1 after it (0x57891c-0x578954); depths above 0xff return at the entry (cmp 0x578884).
+main+0x578950	OUT	-	-	-	Nesting depth +0x44: -1 after the virtual call +0xb8 that 0x57892c opened (f_7000578880.c:168-175); limit 0xff checked at the entry (0x578884).
+main+0x578a34	OUT	-	-	-	Ring push of a 16-bit id: count +0x10 +1 below the capacity +8, slot (head +0xc + count) wrapped (0x578a20-0x578a54, f_7000578880.c:148-157).
+main+0x588b50	OUT	-	-	-	Runs of a job queue: +0x9a8 +1 at the end of each run, which empties the job ring +0x80/+0x84 (main+0x52680) and waits for an event (f_7000588980.c:75-113). No reader of the field found; bookkeeping.
+main+0x589820	OUT	-	-	-	Loop index x12 over the thread slots (cmp x10, x12 at 0x589828, b.ne 0x58982c) that gathers maxima; +0x12c4 is only the maximum kept by the loop (f_70005895d0.c:144-165).
