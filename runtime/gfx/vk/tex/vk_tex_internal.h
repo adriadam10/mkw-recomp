@@ -122,6 +122,7 @@ uint32_t tex_keep_gen(uint64_t addr, uint64_t size);           // vk_tex_keep.c:
 void tex_keep_made(Tex *e, uint32_t gen, uint64_t hash);       // and the hash of all of it
 void tex_keep_note(Tex *e);             // every upload, before it reads the storage
 void tex_keep_read(Tex *e);             // and after
+void tex_keep_drop(Tex *e);             // its image is not its storage's: no written page is forgiven
 int tex_kept(Tex *e, uint32_t since);   // 1: a page of it was written after that generation, its bytes are still the image's
 extern uint64_t keep_edge_n, keep_edge_bytes, keep_all_n, keep_all_bytes;
 void vk_tex_dup_note(const Tex *e);   // vk_tex_dup.c: a first upload's storage, for MKW_TEX_DUP

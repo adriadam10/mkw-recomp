@@ -10,6 +10,7 @@ the player sees:
   from the second time on without it. One that changes every time is not hashed whole for ever.
 - the hashes count only once the storage is known to have held still while it was read: a texture cleared and written
   back while it goes up, or written between its creation's hash and its upload, goes up again.
+- nor while a file is read over it, whose pages are marked only at its end; an image the GPU did not decode is not kept.
 - the GPU's render, a failed cache read and MKW_TEX_KEEP=0 upload as before.
 - 200 000 random writes, some of them while a texture goes up, leave no image older than its storage.
 
@@ -86,6 +87,9 @@ static int vk_mem_changed_snap(uint64_t a, uint64_t n, uint32_t since, uint32_t 
     return newer(a & ~(uint64_t)(PG - 1), (a + n + PG - 1) & ~(uint64_t)(PG - 1), since);
 }
 
+static int reading;               // a file read over the storage of the next upload, marked only at its end
+static int mem_io_over(uint64_t a, uint64_t n) { (void)a, (void)n; return reading; }
+
 static uint64_t hashed;           // bytes
 static uint64_t vk_texpre_hash(const void *v, uint64_t n) {
     const uint8_t *p = v;
@@ -132,7 +136,9 @@ static void upload_(Tex *e) {     // the real one's order: the note, then the st
     tex_keep_note(e);
     memcpy(was, guest + a, n);
     if (torn) write_at(a, none, n);
+    if (reading) memset(guest + a + n / 2, 0, n - n / 2);   // half of it cleared, not marked yet
     memcpy(e->image, e->t.mem, n);
+    if (reading) memcpy(guest + a, was, n);
     if (torn) write_at(a, was, n);
     torn = 0;
     e->uploaded = 1, e->n_up++, uploads++;
@@ -164,6 +170,7 @@ static int seen(Tex *e) {         // a draw in the next submission: how many upl
 
 int main(int argc, char **argv) {
     const char *t = argv[1];
+    (void)n_checks;
     if (argc > 2) host_page = strtoull(argv[2], 0, 0);
     if (argc > 3) snap = atoi(argv[3]);
     for (uint32_t i = 0; i < MEM; i++) guest[i] = (uint8_t)(i * 31 + (i >> 9));
@@ -272,6 +279,26 @@ int main(int argc, char **argv) {
             CHECK(seen(a) == 1);
         }
         CHECK(hashed - h0 <= 6 * 0x30000);       // not 100: a movie's frames are not hashed for nothing
+        Tex *b = tex(0xC0000, 0x30000);          // written while each of its uploads reads it
+        submit_epoch++, torn = 1, make_fresh(b);
+        h0 = hashed;
+        for (int i = 0; i < 100; i++) submit_epoch++, torn = 1, make_fresh(b);
+        CHECK(hashed - h0 <= 6 * 0x30000);
+    } else if (!strcmp(t, "reading")) {          // the same bytes come back, and the marks after the upload
+        Tex *a = made(0x80800, 0x30000);
+        CHECK(seen(a) == 1);
+        poke(0x90000), reading = 1, submit_epoch++;
+        make_fresh(a);
+        reading = 0;
+        CHECK(memcmp(a->image, a->t.mem, a->t.L.size));
+        write_at(0x80800, guest + 0x80800, 0x30000);   // the read ends: its pages are marked now
+        CHECK(seen(a) == 1 && seen(a) == 0);
+    } else if (!strcmp(t, "undecoded")) {
+        Tex *a = made(0x80800, 0x30000);
+        CHECK(seen(a) == 1);
+        tex_keep_drop(a);                        // the GPU did not decode it
+        write_at(0x80800, guest + 0x80800, 0x30000);
+        CHECK(seen(a) == 1);
     } else if (!strcmp(t, "gpu")) {
         table = e;
         e->pub.gpu_owned = 1, e->gpu_dirty = 1;   // the GPU rendered over the image
@@ -337,8 +364,8 @@ def run(exe: Path, *args: str, **env: str) -> None:
     assert r.returncode == 0 and r.stdout.strip() == "ok", r.stdout + r.stderr
 
 
-CASES = ("neighbour", "own", "aligned", "small", "again", "big", "created", "torn", "same_epoch", "changing", "gpu", "ticket",
-         "random")  # fmt: skip
+CASES = ("neighbour", "own", "aligned", "small", "again", "big", "created", "torn", "same_epoch", "changing", "reading",
+         "undecoded", "gpu", "ticket", "random")  # fmt: skip
 
 
 @pytest.mark.parametrize("page", ["0x1000", "0x4000"])  # 4 KiB, and Apple silicon's 16 KiB (#914)

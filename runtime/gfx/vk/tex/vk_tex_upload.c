@@ -460,9 +460,11 @@ static void upload_(Tex *e) {
                 __atomic_add_fetch(&tex_tt[TT_ASTC_REG], (int64_t)na, __ATOMIC_RELAXED);
                 __atomic_add_fetch(&tex_tt[TT_ASTC_CALLS], 1, __ATOMIC_RELAXED);
             }
-            if (!checked)
+            if (!checked) {
+                tex_keep_drop(e);
                 log_limited(&n_undecoded, "ASTC texture %#llx (fmt %#x %ux%u) not decoded on the GPU: left as it was",
                             (unsigned long long)e->pub.addr, d->format, d->width, d->height);
+            }
         } else {
             vkCmdCopyBufferToImage(cb, sb, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, g1 - g0, rg + g0);
             if (e->dtwin.image) tex_twin_copy(e, cb, stg, gtotal, rg + g0, g1 - g0);   // its depth twin (vk_tex_twin.c)

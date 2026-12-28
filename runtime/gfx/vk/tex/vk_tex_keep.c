@@ -87,10 +87,21 @@ void tex_keep_note(Tex *e) {
     else if (e->uploaded || size <= KEEP_SMALL) e->keep_all = vk_texpre_hash(e->t.mem, size);
 }
 
-// Every upload, after it has read the storage. wgen stays the check's, so a page found written here is newer than it.
+// The image does not hold the storage's bytes (a file read over it, an ASTC the GPU did not decode): the next check uploads.
+void tex_keep_drop(Tex *e) { e->keep_edge = e->keep_all = 0; }
+
+// Every upload, after it has read the storage. wgen stays the check's, so a page found written here is newer than it. A
+// file read marks its pages only at its end: one over the storage now may have changed it with no mark yet. It is asked
+// first, as it marks before it goes. One whose own pages are written during its uploads was not kept either: a miss.
 void tex_keep_read(Tex *e) {
+    uint64_t lo, hi, size = e->t.L.size;
     uint32_t now;
-    if ((e->keep_edge || e->keep_all) && vk_mem_changed(e->pub.addr, e->t.L.size, e->wgen, &now)) e->keep_edge = e->keep_all = 0;
+    if (!e->keep_edge && !e->keep_all) return;
+    int reading = mem_io_over(e->pub.addr, size);
+    if (!vk_mem_changed(e->pub.addr, size, e->wgen, &now) && !reading) return;
+    inner(e, &lo, &hi);
+    if (e->keep_all && hi > lo && e->keep_miss < KEEP_MISS && vk_mem_changed(lo, hi - lo, e->wgen, &now)) e->keep_miss++;
+    tex_keep_drop(e);
 }
 
 int tex_kept(Tex *e, uint32_t since) {
