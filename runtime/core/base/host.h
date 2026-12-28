@@ -207,6 +207,7 @@ void mem_thaw(uint64_t a, uint64_t n);                     // makes the frozen r
 void mem_io_begin(uint64_t a, uint64_t n);                 // mem_thaw, and until mem_io_end no page of the range is swapped
 void mem_io_end(uint64_t a, uint64_t n);                   // for the GPU's (mem_share): around a kernel write into it,
                                                            // whose pages mem_io_end marks (mem_mark)
+int mem_io_over(uint64_t a, uint64_t n);                   // such a write into [a, a+n) is under way: its pages have no mark yet
 void mem_io_read(uint64_t a, uint64_t n);                  // before a kernel read of guest memory (file write, socket
                                                            // send): commits [a, a+n) and touches its trapped pages, so
                                                            // a watch or trap is resolved as by a read of the game's

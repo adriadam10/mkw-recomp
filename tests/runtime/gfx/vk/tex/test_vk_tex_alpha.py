@@ -86,7 +86,11 @@ int main(int argc, char **argv) {
             t[b + 8] = (uint8_t)atoi(argv[i + 1]), t[b + 15] = k == 'a' && b == 2048 ? 0 : 0xff;
         }
         decoded = 0, dirty = k == 'w' ? t + 4088 : NULL;
-        int one = tex_astc_no_alpha(t, sizeof t, atoi(argv[i + 2]), atoi(argv[i + 2]));
+        uint64_t hash = 1;
+        int one = tex_astc_no_alpha(t, sizeof t, atoi(argv[i + 2]), atoi(argv[i + 2]), &hash);
+        // the storage's hash, for vk_tex_keep.c: none of bytes written meanwhile, nor without the cache
+        const char *off = getenv("ALPHA_CACHE");
+        if (hash != (k == 'w' || (off && !atoi(off)) ? 0 : vk_texpre_hash(t, sizeof t))) printf("wrong hash ");
         printf("%d %s\n", one, decoded ? "decoded" : "-");
     }
     tex_alpha_stop();

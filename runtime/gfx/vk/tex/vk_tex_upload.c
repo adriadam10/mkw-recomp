@@ -251,6 +251,7 @@ static void upload_(Tex *e);
 static void upload(Tex *e) {
     uint64_t t0 = tt_begin();
     upload_(e);
+    tex_keep_read(e);
     tt_end(TT_UPLOAD, t0);
 }
 
@@ -265,6 +266,7 @@ static void upload_(Tex *e) {
     int bw, bh, bpb = nvn_fmt_bpb(d->format, &bw, &bh);
     if (!bpb || !t->mem) return;
     if (!e->n_up && !e->pub.gpu_owned) vk_tex_dup_note(e);
+    tex_keep_note(e);
     int water = !e->pub.gpu_owned && vk_tex_water(t);
     if (water != e->pub.water) {   // descriptors kept with the other sampler (vk_exec_bind.c) are looked up again
         static volatile int32_t n_water;
@@ -458,9 +460,11 @@ static void upload_(Tex *e) {
                 __atomic_add_fetch(&tex_tt[TT_ASTC_REG], (int64_t)na, __ATOMIC_RELAXED);
                 __atomic_add_fetch(&tex_tt[TT_ASTC_CALLS], 1, __ATOMIC_RELAXED);
             }
-            if (!checked)
+            if (!checked) {
+                tex_keep_drop(e);
                 log_limited(&n_undecoded, "ASTC texture %#llx (fmt %#x %ux%u) not decoded on the GPU: left as it was",
                             (unsigned long long)e->pub.addr, d->format, d->width, d->height);
+            }
         } else {
             vkCmdCopyBufferToImage(cb, sb, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, g1 - g0, rg + g0);
             if (e->dtwin.image) tex_twin_copy(e, cb, stg, gtotal, rg + g0, g1 - g0);   // its depth twin (vk_tex_twin.c)
@@ -715,9 +719,10 @@ void make_fresh(Tex *e) {
         upload(e);
         return;
     }
-    uint32_t now;
-    int ch = vk_mem_changed(e->pub.addr, size, e->wgen, &now);
+    uint32_t now, since = e->wgen;
+    int ch = vk_mem_changed(e->pub.addr, size, since, &now);
     e->wgen = now;
+    if (ch > 0 && tex_kept(e, since)) ch = 0;   // a neighbour was written, or the same bytes again
     e->last_ch = ch;
     if (e->texpre_ticket && vk_texpre_failed(e->texpre_ticket)) e->texpre_ticket = 0, ch = 1;   // its cache read failed
     if (ch < 0 && e->t.mem && same_storage(e)) return;   // not tracked: the hash decides
@@ -736,9 +741,9 @@ void upload_again(Tex *e) {
 void make_fresh_snap(Tex *e) {
     if (!e->pub.mirrored || e->pub.gpu_owned) return;
     uint64_t sd0 = vk_exec_sd_on > 0 ? kern_now_ns() : 0;   // MKW_SUBMIT_DATA
-    uint32_t now;
+    uint32_t now, since = e->uploaded ? e->wgen : 0;
     n_checks++;
-    int ch = vk_mem_changed_snap(e->pub.addr, e->t.L.size, e->uploaded ? e->wgen : 0, submit_epoch, &now);
+    int ch = vk_mem_changed_snap(e->pub.addr, e->t.L.size, since, submit_epoch, &now);
     e->wgen = now;
     if (!e->uploaded) {
         tex_pf_init_first(e);   // made ahead without its first barrier (MKW_TEX_PREFETCH=create): before the copies
@@ -746,6 +751,7 @@ void make_fresh_snap(Tex *e) {
         upload(e);
         return;
     }
+    if (ch > 0 && tex_kept(e, since)) ch = 0;   // a neighbour was written, or the same bytes again
     e->last_ch = ch;
     if (e->texpre_ticket && vk_texpre_failed(e->texpre_ticket)) e->texpre_ticket = 0, ch = 1;   // its cache read failed
     if (!(ch < 0 && e->t.mem && same_storage(e)) && ch) upload(e);   // not tracked: the hash decides
