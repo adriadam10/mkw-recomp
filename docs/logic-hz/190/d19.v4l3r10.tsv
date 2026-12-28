@@ -1,0 +1,61 @@
+site	verdict	const_site	kind	value	note
+main+0x1a5667c	OUT	-	-	-	Element count +8 of a block-list writer: +1 per record appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a565a0.c:35)
+main+0x1a5da68	OUT	-	-	-	Element count +8 of a block-list writer: +1 per record appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a5d8e0.c:77)
+main+0x1a5ddbc	OUT	-	-	-	Element count +0x528 of a block-list writer: +1 per record appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a5dce0.c:42)
+main+0x1a5dec0	OUT	-	-	-	Element count +8 of a block-list writer: +1 per record appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a5dce0.c:69)
+main+0x1a5f134	OUT	-	-	-	Number +8 of records written for the current contact batch ([x9+0x70]): +1 after 0x100 bytes are added to the output buffer +0x18 (0x1a5f11c-0x1a5f138), per collision pair
+main+0x1a5f22c	OUT	-	-	-	Contact pairs left +0x100 in the loop over the batch: set from the caller's count at 0x1a60020, -1 per pair, 0 ends the loop (0x1a5f234)
+main+0x1a5f3b0	OUT	-	-	-	The same number of contact pairs left +0x100, other arm of the loop (0x1a5f3ac-0x1a5f3b8), after the reader's own count +0x14 goes down
+main+0x1a5f4d8	OUT	-	-	-	Number +8 of records written for the current contact batch: +1 when the batch is open (byte +0xe), otherwise a new batch starts with 1 (0x1a5f61c-0x1a5f624)
+main+0x1a5f578	OUT	-	-	-	Statistics of the contact pass, +0x58 of the block that also holds the timers at +0x38: +1 per pair whose stored margin is still positive (f_7001a5e960.c:782-785), per pair
+main+0x1a5f5a4	OUT	-	-	-	Number +0x20 of freed records that belong to the same memory block +0x18: compared with the block's own count and given back in one go by 0x18df408 (f_7001a5e960.c:566-578)
+main+0x1a5f72c	OUT	-	-	-	Profiler of the physics engine: number of timed intervals, +1 beside the sum of system ticks +8 (0x189222c reads GetSystemTick; 0x1a5f700-0x1a5f730), per collision pair or batch, not per step
+main+0x1a5f7c0	OUT	-	-	-	Statistics of the contact pass: +0x54 counts pairs whose second margin (+0x86) ran out, +0x50 those whose first did (f_7001a5e960.c:646-658); one per pair, no duration
+main+0x1a5f818	OUT	-	-	-	Profiler of the physics engine: number of timed intervals, +1 beside the sum of system ticks +8 (0x189222c reads GetSystemTick; 0x1a5f7f4-0x1a5f81c), per collision pair or batch, not per step
+main+0x1a5f82c	OUT	-	-	-	Statistics of the contact pass: +0x50 counts pairs whose first margin (+0x94) ran out, twin of +0x54 (f_7001a5e960.c:646-658); one per pair, no duration
+main+0x1a602c0	OUT	-	-	-	Number +0x20 of freed records that belong to the same memory block +0x18, given back in one go by 0x18df408 (f_7001a5fba0.c:475-485)
+main+0x1a603b0	OUT	-	-	-	Profiler of the physics engine: number of timed intervals, +1 beside the sum of system ticks +8 (0x189222c reads GetSystemTick; 0x1a60384-0x1a603b4), per collision pair or batch, not per step
+main+0x1a606b8	OUT	-	-	-	Profiler of the physics engine: number of timed intervals, +1 beside the sum of system ticks +8 (0x189222c reads GetSystemTick; 0x1a60690-0x1a606bc), per collision pair or batch, not per step
+main+0x1a612f0	OUT	-	-	-	Profiler of the physics engine: number of timed intervals, +1 beside the sum of system ticks +8 (0x189222c reads GetSystemTick; 0x1a612c8-0x1a612f4), per collision pair or batch, not per step
+main+0x1a6193c	OUT	-	-	-	Profiler of the physics engine: number of timed intervals, +1 beside the sum of system ticks +8 (0x189222c reads GetSystemTick; 0x1a61914-0x1a61940), per collision pair or batch, not per step
+main+0x1a629b0	OUT	-	-	-	Number +8 of records written for the current contact batch ([x20+0x70]): +1 after 0x100 bytes are added to the output buffer (0x1a62998-0x1a629b4), per collision pair
+main+0x1a631f0	OUT	-	-	-	Profiler of the physics engine: number of timed intervals, +1 beside the sum of system ticks +8 (0x189222c reads GetSystemTick; 0x1a631c8-0x1a631f4), per collision pair or batch, not per step
+main+0x1a63228	OUT	-	-	-	Profiler of the physics engine: number of timed intervals, +1 beside the sum of system ticks +8 (0x189222c reads GetSystemTick; 0x1a63200-0x1a6322c), per collision pair or batch, not per step
+main+0x1a65f9c	OUT	-	-	-	Element count +0x528 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a65ea0.c:59)
+main+0x1a68360	OUT	-	-	-	Element count +0x528 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a67f00.c:209)
+main+0x1a68784	OUT	-	-	-	Element count +0x528 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a67f00.c:348)
+main+0x1a68a4c	OUT	-	-	-	Element count +0x528 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a67f00.c:460)
+main+0x1a68bd4	OUT	-	-	-	Element count +8 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a67f00.c:516)
+main+0x1a69028	OUT	-	-	-	Write index in x11 of a loop that removes equal neighbours from a sorted array of 0x30-byte entries (key +0x28, f_7001a68de0.c:130-139); a local, nothing kept between steps
+main+0x1a690ac	OUT	-	-	-	Address arithmetic: index * 3 (add x8, x8, x8, lsl #1), then * 16, for the 0x30-byte entries cleared when the array +0x30 grows (0x1a690a0-0x1a690d8); not a counter
+main+0x1a699dc	OUT	-	-	-	Size arithmetic: capacity +0x164 * 3 (lsl #1), then * 4, the bytes of a 12-byte-element array to free (f_7001a697a0.c:110-112); not a counter
+main+0x1a69a1c	OUT	-	-	-	Size arithmetic: capacity +0x174 * 3 (lsl #1), then * 4, the bytes of the second 12-byte-element array to free (f_7001a697a0.c:119-121); not a counter
+main+0x1a6a968	OUT	-	-	-	Element count +0x528 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a6a5c0.c:153)
+main+0x1a6df24	OUT	-	-	-	Element count +0x528 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a6d720.c:402)
+main+0x1a6e0bc	OUT	-	-	-	Element count +8 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a6d720.c:461)
+main+0x1a719a0	OUT	-	-	-	Element count +0x528 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a71640.c:174)
+main+0x1a71b5c	OUT	-	-	-	Element count +8 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a71640.c:232)
+main+0x1a727a4	OUT	-	-	-	Element count +0x528 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a71f40.c:499)
+main+0x1a72864	OUT	-	-	-	Element count +0x528 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a71f40.c:468)
+main+0x1a728fc	OUT	-	-	-	Element count +0x528 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a71f40.c:520)
+main+0x1a73568	OUT	-	-	-	Element count +0x528 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a73400.c:81)
+main+0x1a75f94	OUT	-	-	-	Index arithmetic: i + i*(i+1)/2 (add with lsr #1), the place of the pair (i, i) in a triangular table, stored at +0x12 of the task (f_7001a75a00.c:272-274); not a counter
+main+0x1a76214	OUT	-	-	-	Number +8 of solver tasks built in the array [x21]: +1 per 0x20-byte task, the old value is its index (f_7001a75a00.c:389-395)
+main+0x1a762e4	OUT	-	-	-	Number +8 of solver tasks built in the array [x21]: +1 per 0x20-byte task, the old value is its index (f_7001a75a00.c:354-360)
+main+0x1a77660	OUT	-	-	-	Solver task's inner index +0x1c: +1 per run until the last one, then the outer index +0x18 goes up and this returns to 0 (f_7001a77120.c:168-174); iterations inside one physics step
+main+0x1a77c88	OUT	-	-	-	Element count +0x528 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a77940.c:142)
+main+0x1a77e1c	OUT	-	-	-	Element count +8 of a block-list writer: +1 per work item appended, next to the block's own count and size (ldadd on [x0]), new block from 0x18df604 when full (f_7001a77940.c:200)
+main+0x1aba8d0	OUT	-	-	-	Number +0x1d78 of entries in the array +0x1c78: each task adds its id under a mutex (0x1aba8c4-0x1aba8e0), so one per task of the broad phase, not per step
+main+0x1ac603c	OUT	-	-	-	Stack of open tasks of the tree optimiser (strings MiNumOpenTasks, TtRebalanceNode): count +0x18 goes down as the last entry of +0x10 is taken (f_7001ac5ea0.c:78-83)
+main+0x1ac60ec	OUT	-	-	-	The same stack of open tasks, count +0x18, in the arm that reinserts leaves (string TtReinsertLeaves; f_7001ac5ea0.c:111-117)
+main+0x1ac61f0	OUT	-	-	-	The same stack of open tasks, count +0x18, in the arm that rebalances leaves (string TtRebalanceLeaves; f_7001ac5ea0.c:162-168)
+main+0x1b53320	OUT	-	-	-	Profiler of the physics engine: number of timed intervals, +1 beside the sum of system ticks +8 (0x189222c reads GetSystemTick; 0x1b53300-0x1b53324), per collision pair or batch, not per step
+main+0x1b5fb88	OUT	-	-	-	Profiler of the physics engine: number of timed intervals, +1 beside the sum of system ticks +8 (0x189222c reads GetSystemTick; 0x1b5fb60-0x1b5fb8c), per collision pair or batch, not per step
+main+0x1b60a10	OUT	-	-	-	Statistics of the collision test: +0x90 counts pairs rejected early by a distance test (0x1b609f8-0x1b60a18, f_7001b5f5c0.c:2983-2991); one per pair, no duration
+main+0x1b618fc	OUT	-	-	-	Number +0x20 of freed records that belong to the same memory block +0x18, given back in one go by 0x18df408 (f_7001b5f5c0.c:3748-3759)
+main+0x1b61d5c	OUT	-	-	-	Statistics of the collision test: +0x94 counts pairs rejected by the second distance test (0x1b61d44-0x1b61d60, f_7001b5f5c0.c:1156-1158); one per pair, no duration
+main+0x1d32378	TICK	-	-	-	Steps +0x30 since the scene's state machine left state 0 (cleared at 0x1d324ec): state 3 waits until it is >= 0x1f, 31 steps (cmp at 0x1d3238c), before it asks 0x1d32830 to go on to state 4. test: order; repeats: no (state changes)
+main+0x222cadc	OUT	-	-	-	Player count - 1, the limit for the round-robin index +0x224 that csinc 0x222caec advances: one player's area is looked at per step (f_700222ca40.c:44-53). Not a duration; its own wait takes the player count off per visit (0x222cb10)
+main+0x2269d64	TICK	-	-	-	Steps +0x228 since flag +0x231 was set (cleared at 0x2269e18): each part gets its state bits +0x151 once its delay +4, made from its distance and two data values, is below it (cmp 0x2269ce4). Same object as 0xeeaa64. test: order; repeats: yes (harmless)
+main+0x229aee0	TICK	-	-	-	EXTRA: life countdown +0x22c, set to 600 or -1 at 0xd1839c: <= 0x4c blinks (0x229af10), old value 1 ends it (0x229af18). At 0 it goes to -1 (b.ge 0x229aee4 not taken) and rests. test: eq; repeats: yes (end call again)
+main+0x229af70	TICK	-	-	-	Blink phase +0x230, 0 to 4, during the last 76 steps of the countdown +0x22c: at 0 (cbz 0x229af3c) bit +0x234 is inverted and set on the object (0x925ef0), at 4 it returns to 0: 5 steps per half blink. test: eq; repeats: yes (at 0 it would invert again)
