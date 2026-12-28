@@ -1,0 +1,103 @@
+site	verdict	const_site	kind	value	note
+main+0x5c8524	TICK	-	-	-	+0x90c is the step age of the active state, zeroed when +0x908 is set (64-bit str 0x2197cbc); 60 and 300 steps are waited at 0x5c858c (cmp #0x3c, b.lt) and 0x5c8638 (cmp #0x12c, b.lt); test: order
+main+0x5c881c	OUT	-	-	-	array element count +0x8c8, capacity +0x8cc: the element is stored at 0x5c8814 and the count goes up by 1; not time
+main+0x5c8598	TICK	-	-	-	EXTRA: cooldown +0x910, set to 0x14 at 0x5c89b8-0x5c89bc, -1 per step once +0x90c reaches 0x3c; the function returns while it is >0 (subs, b.gt 0x5c85a0; f_70005c8480.c:156-161); test: order
+main+0x5c8f00	TICK	-	-	-	+0x52c is the wait before the next query, loaded with 0x96 (str 0x5c9830, 0x5ca1fc; f_70005c8b80.c:473) and used up at <=0 (0x5c8cd0-0x5c8cd8); -1 beside the accepted TICK 0x5c8ef4; test: order
+main+0x5c9334	OUT	-	-	-	+0x10c counts the live instances of a type entry (stride 0x120): -1 right after the release call 0x5d1cc0 (f_70005c8b80.c:296-306); not time
+main+0x5c9714	OUT	-	-	-	array element count +0x40, capacity +0x44: the element is stored at 0x5c970c under the mutex +0xf8; not time
+main+0x5c9870	OUT	-	-	-	element count +0xc0 of the list +0xb0: -1 after the node is unlinked at 0x5c984c-0x5c9864 and goes back to the free list +0xc8; not time
+main+0x5c99a4	OUT	-	-	-	element count +0xc0 of the list +0xb0: +1 after the node is linked at 0x5c9984-0x5c9998, limited by +0xd8 (f_70005c8b80.c:403); not time
+main+0x5c9c34	OUT	-	-	-	element count +0xc0 of the list +0xb0: +1 after the node is linked at 0x5c9c18-0x5c9c2c, limit tested at f_70005c8b80.c:364; not time
+main+0x5c9dbc	OUT	-	-	-	list count +0x20: +1 after a node from the free list +0x28 is linked at 0x5c9da0-0x5c9db4 (f_70005c8b80.c:1072-1087); not time
+main+0x5c9ebc	OUT	-	-	-	+0xa4 counts the objects whose flag bit 2 is set: +1 when the bit is set (f_70005c8b80.c:250, limit +0xa8 at :252), -1 here when it is cleared; not time
+main+0x5c9294	TICK	-	-	-	EXTRA: +0x80 counts the steps since flag bit 2 was cleared (0 while it is set, f_70005c8b80.c:320-323); at old >=0x64 (cmp 0x5c929c, b.lo 0x5c92a0) the instance is released and -1 stored; test: order
+main+0x5c9020	TICK	-	-	-	EXTRA: +0x530 above 0 (loaded with 600, f_70005c8b80.c:487-489) falls by 1 per step while +0x478 ramps up (subs, b.ge 0x5ca048, str 0x5ca050); at 0 the ramp goes back; test: order
+main+0x5ca074	TICK	-	-	-	EXTRA: other arm of 0x5c9020: +0x530 below 0 (loaded with -600, f_70005c8b80.c:482) rises by 1 per step while negative (tbnz 0x5c9028, str 0x5ca07c); test: order
+main+0x5c9754	TICK	-	-	-	EXTRA: +0x4fc cycles -20..19 while +0x4f8 is not 0 (csinc after cmp #0x12 at 0x5c9750, str 0x5c9758); its sign switches the targets of +0x4ec/+0x4f0 between 0 and 1 (0x5c9734-0x5c9738); test: order
+main+0x5ca054	SCALE	main+0x5ca054	load	0.001	EXTRA: +0x478 rises by 0.001 per step up to 1 while the timer +0x530 is above 0 (fadd 0x5ca058, fcmp 0x5ca060); s1 is loaded again right after
+main+0x5ca084	SCALE	main+0x5ca084	load	-0.001	EXTRA: +0x478 falls by 0.001 per step down to -1 while the timer +0x530 is below 0 (fadd 0x5ca088, fcmp 0x5ca090); s1 is loaded again right after
+main+0x5ca0b0	SCALE	main+0x5ca0b0	load	0.001	EXTRA: a negative +0x478 goes back to 0 by 0.001 per step once the timer +0x530 is 0 (fadd 0x5ca0b4, fcmp 0x5ca0b8, str 0x5ca0bc)
+main+0x5c903c	SCALE	main+0x5c903c	load	-0.001	EXTRA: a positive +0x478 goes back to 0 by 0.001 per step once the timer +0x530 is 0 (fadd 0x5c9040, fcmp 0x5c9044, str 0x5c9048, floor 0 at 0x5c9054)
+main+0x5c8dc8	SCALE	main+0x5c8dc8	load	-0.2	EXTRA: +0x4e8 falls by 0.2 per step to its target s8 (fadd 0x5c8dcc, str 0x5c8dd4, clamp 0x5c8de0); s2 is loaded again at 0x5c8de4
+main+0x5c9f18	SCALE	main+0x5c9f18	load	0.2	EXTRA: +0x4e8 rises by 0.2 per step to its target s8 (fadd 0x5c9f1c, str 0x5c9f24, clamp 0x5c8de0); other arm of 0x5c8dc8
+main+0x5c8df0	SCALE	main+0x5c8df0	load	-0.2	EXTRA: +0x4ec falls by 0.2 per step to its target s10 (fadd 0x5c8df4, str 0x5c8dfc, clamp 0x5c8e08); s3 is loaded again at 0x5c8e0c
+main+0x5c9ccc	SCALE	main+0x5c9ccc	load	0.2	EXTRA: +0x4ec rises by 0.2 per step to its target s10 (fadd 0x5c9cd0, str 0x5c9cd8, clamp 0x5c8e08); other arm of 0x5c8df0
+main+0x5c8e18	SCALE	main+0x5c8e18	load	-0.2	EXTRA: +0x4f0 falls by 0.2 per step to its target s9 (fadd 0x5c8e1c, str 0x5c8e24, clamp 0x5c8e30); s4 is loaded again at 0x5c8e34
+main+0x5c9e04	SCALE	main+0x5c9e04	load	0.2	EXTRA: +0x4f0 rises by 0.2 per step to its target s9 (fadd 0x5c9e08, str 0x5c9e10, clamp 0x5c8e30); other arm of 0x5c8e18
+main+0x5c8e40	SCALE	main+0x5c8e40	load	-0.2	EXTRA: +0x4f4 falls by 0.2 per step to its target s0 (fadd 0x5c8e44, str 0x5c8e4c, clamp 0x5c8e54)
+main+0x5c9e20	SCALE	main+0x5c9e20	load	0.2	EXTRA: +0x4f4 rises by 0.2 per step to its target s0 (fadd 0x5c9e24, str 0x5c9e2c, clamp 0x5c8e54); other arm of 0x5c8e40
+main+0x5ca8d8	OUT	-	-	-	+0x10c counts the live instances of a type entry: +1 after the create call 0x55f3d0 (f_70005ca280.c:169-185); not time
+main+0x5ca994	OUT	-	-	-	+0x108 counts the entries of a type flagged 0x1000 (f_70005ca280.c:639-644); 0x219e440 takes one back with floor 0 (0x219e4c4-0x219e4d4); events, not time
+main+0x5caadc	OUT	-	-	-	+0x10c counts the live instances of a type entry: -1 after the release call 0x5d1cc0 (f_70005ca280.c:106-117); not time
+main+0x5cab78	OUT	-	-	-	+0x10c counts the live instances of a type entry: -1 after the release call 0x5d1cc0 (f_70005ca280.c:604-615); not time
+main+0x5cad88	TICK	-	-	-	+0xc8 counts the steps waited on the query +0xc0 while 0x23a5640 says it is not finished; at old >=0x1388 (0x5cad90-0x5cad98, b.lt) it is given up, +0xc8=0 and +0xc0=-1 (f_70005ca280.c:574-579); test: order
+main+0x5ca764	TICK	-	-	-	EXTRA: +0x6c counts the steps out of the active condition (0 when active again, f_70005ca280.c:86-133); at old >=0x64 (cmp 0x5ca76c, b.hs 0x5ca770) the instance is released and -1 stored; test: order
+main+0x5ca474	SCALE	main+0x5ca474	load	0.05	EXTRA: +0x68 rises by 0.05 per step up to 1 (fadd 0x5ca478, fcsel 0x5ca484, str 0x5ca48c; f_70005ca280.c:194)
+main+0x5ca7f0	SCALE	main+0x5ca7f0	load	-0.05	EXTRA: +0x68 falls by 0.05 per step down to 0 (fadd 0x5ca7f4, fcsel 0x5ca800, str 0x5ca48c; f_70005ca280.c:202); s1 is overwritten at 0x5ca7f8
+main+0x5cbac4	OUT	-	-	-	+0x10c counts the live instances of a type entry: +1 after the create call 0x55f3d0 returned a valid handle (f_70005cb230.c:100-109); not time
+main+0x5d0e00	OUT	-	-	-	used blocks +0x38 of a pool: -1 when the block is pushed back on the free list +0x28 at 0x5d0df0-0x5d0df8 (f_70005d06e0.c:376-378); not time
+main+0x5d24a8	OUT	-	-	-	ring element count +0x40, capacity +0x38, head +0x3c: +1 for the element stored at 0x5d24c4; not time
+main+0x5d25c8	OUT	-	-	-	ring element count +0x28, capacity +0x20, head +0x24: +1 for the element stored at 0x5d25e4; not time
+main+0x5d2724	OUT	-	-	-	not a counter: capacity +0x28 minus 1 is the index mask of a queue whose read cursor is +0x3c (0x5d2738); nothing is stored back to +0x28
+main+0x5d2ff4	UNSURE	-	-	-	+0xa8 of a list element is +1 per call while the virtual test at 0x5d2fe8 passes, 0 when its instance is created (0x5d31f0, f_70005d2a70.c:446); missing: any reader of the value (who 2 levels and a scan of main)
+main+0x5d456c	OUT	-	-	-	element count +0xa8 of the list +0x98: +1 after the node is linked at 0x5d454c-0x5d4560; not time
+main+0x5d461c	OUT	-	-	-	node count +0x78 of a map, capacity +0x7c: +1 for the node taken from the free list +0x68 at 0x5d45fc-0x5d4608; not time
+main+0x5d4934	OUT	-	-	-	ring element count +0x10, capacity +8, head +0xc: +1 for the element stored at 0x5d4958; not time
+main+0x5d4a14	OUT	-	-	-	element count +0xc8 of the list +0xb8: +1 after the node is linked at 0x5d49f0-0x5d4a08; not time
+main+0x5d4b88	OUT	-	-	-	node count +0x20 of a map: -1 when the node goes back to the free list +0x10 at 0x5d4b78-0x5d4b80; not time
+main+0x5d4c0c	OUT	-	-	-	ring element count +0x10, the same ring as at 0x5d4934: +1 for the element stored at 0x5d4c2c; not time
+main+0x5d4c50	OUT	-	-	-	ring element count +0x90, capacity +0x88, head +0x8c: +1 for the element stored at 0x5d4c6c; not time
+main+0x5d4cac	OUT	-	-	-	node count +0x20 of a map: +1 when a new node is inserted (f_70005d4280.c:397-402); not time
+main+0x5d4d54	OUT	-	-	-	node count +0x78 of a map: -1 when the node goes back to the free list +0x68 at 0x5d4d40-0x5d4d4c; not time
+main+0x5d5040	OUT	-	-	-	ring head +0x88c moves on by 1 and wraps at the capacity +0x888 (0x5d5048-0x5d5050) when an element is popped; the count +0x890 falls at 0x5d5030; not time
+main+0x5d50b0	OUT	-	-	-	ring element count +0x890: +1 for the element pushed back at 0x5d50cc; not time
+main+0x5d51f8	OUT	-	-	-	ring element count +0x10, capacity +8, head +0xc: +1 for the element stored at 0x5d521c; not time
+main+0x5e1d78	OUT	-	-	-	loop index over the +0x6c entries of the array +0x60 (cmp 0x5e1d7c, back edge b.ne 0x5e1d64); not time
+main+0x5e21c0	UNSURE	-	-	-	+0x868 counts the steps since the state +0x864 last changed (zeroed at 0x5e1ca0, f_70005e1a20.c:180-181); missing: any reader, no 32-bit load of +0x868 on this object found in main
+main+0x5e291c	OUT	-	-	-	list element count +0x1a0: -1 after the node is unlinked at 0x5e28fc-0x5e2914 and moved to the list +0x178; not time
+main+0x5e2a50	OUT	-	-	-	array element count +0x218, capacity +0x21c: +1 for the element stored at 0x5e2a48; not time
+main+0x5e3b38	OUT	-	-	-	number of the drawn frame, +0xc of the global 0x37f01a8, called from 0x5e35e0; readers use it as a stamp or age of render resources (0x29a76c, 0x474890, 0x3009b4, 0x15d440): the renderer's time
+main+0x5e5894	OUT	-	-	-	array element count +0x30, capacity +0x34: +1 for the element stored at 0x5e588c; not time
+main+0x5e5a1c	OUT	-	-	-	array element count +0x10, capacity +0x14: +1 for the element stored at 0x5e5a14; not time
+main+0x5e65d4	OUT	-	-	-	array element count +0x7d8, capacity +0x7dc: +1 for the element stored at 0x5e65cc; not time
+main+0x5fa208	OUT	-	-	-	array element count +8, capacity +0xc: +1 for the element stored at 0x5fa200; not time
+main+0x5faadc	OUT	-	-	-	array element count +8, capacity +0xc: +1 for the element stored at 0x5faad4; not time
+main+0x5fb38c	OUT	-	-	-	array element count +0x2d8, capacity +0x2dc: +1 for the element stored at 0x5fb384, first of a loop unrolled by 4; not time
+main+0x5fb3e4	OUT	-	-	-	array element count +0x2d8, capacity +0x2dc: +1 for the element stored at 0x5fb3dc, second of a loop unrolled by 4; not time
+main+0x5fb43c	OUT	-	-	-	array element count +0x2d8, capacity +0x2dc: +1 for the element stored at 0x5fb434, third of a loop unrolled by 4; not time
+main+0x5fb494	OUT	-	-	-	array element count +0x2d8, capacity +0x2dc: +1 for the element stored at 0x5fb48c, fourth of a loop unrolled by 4; not time
+main+0x5fbad0	OUT	-	-	-	array element count +0x2d8, capacity +0x2dc: +1 for the element stored at 0x5fbac8; not time
+main+0x5fbd34	TICK	-	-	-	+0x2a00 counts the steps the id +0x29f8 is held (0 when set, 0x24df610); 0x23ecae4 compares it (b.ge) with +0x1b30, set to 210 at 0x8d4d24-0x8d4d2c, and clears both (0x23ecb04-0x23ecb08); test: order
+main+0x5fc4a4	OUT	-	-	-	ring element count +0x10, capacity +8, head +0xc, entries of 0x24 bytes under the mutex +0x2310: +1 for the pushed entry; not time
+main+0x5fcd0c	OUT	-	-	-	ring element count +0x10: a full ring drops its oldest entry, count -1 and head +0xc +1 with wrap (0x5fcd10-0x5fcd1c), before the push at 0x5fc4a4; not time
+main+0x60368c	OUT	-	-	-	array element count +0x60, capacity +0x64: +1 for the element stored at 0x603684; not time
+main+0x6040f4	OUT	-	-	-	array element count +0x15b0, capacity +0x15b4: +1 for the element stored at 0x6040ec; not time
+main+0x604640	OUT	-	-	-	array element count +0x58, capacity +0x5c: +1 for the element stored at 0x604638; not time
+main+0x605a94	OUT	-	-	-	round robin slot +0x74, 0..14 (cmp #0xe at 0x605a98): element i is flagged when i % 15 equals it (f_7000605a60.c:34); it spreads work over the calls, no duration
+main+0x605ccc	OUT	-	-	-	array element count +0x60, capacity +0x64: +1 for the element stored at 0x605cc4 under the mutex +0x140; not time
+main+0x605e70	OUT	-	-	-	array element count +0x10: -1 after the tail is moved down by the memmove at 0x605e68; not time
+main+0x605ee0	OUT	-	-	-	retry number +0x48, 0..5: +1 only when a request ended with result 0xc or 7; the wrap to 0 gives up (state 5), else state 0 tries again (f_7000605ba0.c:146-160); events, not steps
+main+0x605f44	OUT	-	-	-	retry number +0x48, 0..5: +1 only when a request ended with result 0xc or 7; the wrap to 0 gives up (state 5), else state 0 tries again (f_7000605ba0.c:57-75); events, not steps
+main+0x605c7c	TICK	-	-	-	EXTRA: +0x34 counts the steps waited on the request +0x40, zeroed when it is started (f_700061d1e0.c:87); given up at old >=0x257, 600 steps (cmp 0x605c84, b.lt 0x605c88); test: order
+main+0x605dfc	TICK	-	-	-	EXTRA: the same wait +0x34 in the other state: steps waited on the request, zeroed when it is started (f_700061d1e0.c:87); given up at old >=0x257 (cmp 0x605e04, b.lt 0x605e08); test: order
+main+0x608c48	OUT	-	-	-	array element count +0x18, capacity +0x1c: +1 for the element stored at 0x608c40, the same list as the accepted 0x608ac0; not time
+main+0x60c69c	OUT	-	-	-	+0x10 counts the samples of a share: its only reader found, 0x8e64e0, tests +0x14 / +0x10 >= 0.8 (0x8e64f0-0x8e650c) and +0x10 == 0; both grow in the same step, so the ratio does not follow the rate
+main+0x60c6b4	OUT	-	-	-	+0x14 counts the samples where 0x2422be0 is true, a subset of +0x10 (0x60c69c): its only reader found, 0x8e64e0, tests the ratio +0x14 / +0x10 >= 0.8 (0x8e64f0-0x8e650c), no duration
+main+0x60c9a4	OUT	-	-	-	+0x20c counts the changes of at least 0.1 of a 2D value from the last one kept at +0x1ec/+0x1f0 (f_700060c3e0.c:220-227); read as <20 at 0x60b8b0; events, not steps
+main+0x6138d0	OUT	-	-	-	element count +0x3d0 of the list +0x3c0: -1 after its tail is popped at 0x6138ac-0x6138c8; not time
+main+0x613918	OUT	-	-	-	list element count +0x10: +1 after the node is linked at 0x6138fc-0x613910; not time
+main+0x6139d0	OUT	-	-	-	list element count +0x10: -1 after the node is popped at 0x6139ac-0x6139c8; not time
+main+0x613a28	OUT	-	-	-	element count +0x3d0 of the list +0x3c0: +1 after the node is pushed back at 0x613a0c-0x613a20; not time
+main+0x613ab8	OUT	-	-	-	list element count +0x10: -1 after the node is popped at 0x613a94-0x613ab0; not time
+main+0x613b10	OUT	-	-	-	element count +0x3d0 of the list +0x3c0: +1 after the node is pushed back at 0x613af4-0x613b08; not time
+main+0x613ba0	OUT	-	-	-	list element count +0x10: -1 after the node is popped at 0x613b7c-0x613b98; not time
+main+0x613bf8	OUT	-	-	-	element count +0x3d0 of the list +0x3c0: +1 after the node is pushed back at 0x613bdc-0x613bf0; not time
+main+0x614150	OUT	-	-	-	element count +0x238 of the list +0x228: +1 after the node is linked at 0x614138-0x614148; not time
+main+0x6142c8	OUT	-	-	-	element count +0x238 of the list +0x228: +1 after the node is linked at 0x6142b0-0x6142c0; not time
+main+0x6143b4	OUT	-	-	-	element count +0xb8 of the list +0xa8: -1 after the node is unlinked at 0x614398-0x6143ac; not time
+main+0x61447c	OUT	-	-	-	element count +0x238 of the list +0x228: -1 after the node is unlinked at 0x614450-0x614474; not time
+main+0x6144bc	OUT	-	-	-	element count +0xb8 of the list +0xa8: +1 after the node is linked at 0x614498-0x6144b0; not time
+main+0x61467c	OUT	-	-	-	element count +0x238 of the list +0x228: -1 after the node is unlinked at 0x614650-0x614674; not time
+main+0x6146b8	OUT	-	-	-	element count +0xb8 of the list +0xa8: +1 after the node is linked at 0x614694-0x6146ac; not time
+main+0x614a9c	OUT	-	-	-	element count +0x10 of the list the node was in: -1 after it is unlinked at 0x614a78-0x614a94; not time
+main+0x614b40	OUT	-	-	-	element count +0x10 of the list the node was in: -1 after it is unlinked at 0x614b1c-0x614b38; not time
