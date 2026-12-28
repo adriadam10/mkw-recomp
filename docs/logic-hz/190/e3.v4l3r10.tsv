@@ -1,0 +1,10 @@
+site	verdict	const_site	kind	value	note
+main+0x90cac	OUT	-	-	-	Heap pop: +0x31ac is the element count of the priority queue at +0x31a0; the last element goes to the root (0x90cc0-0x90cc4), then main+0x47c850 sifts it down.
+main+0x911e8	OUT	-	-	-	Heap pop: +0x31e4 is the element count of the priority queue at +0x31d8 (0x911fc-0x91200, sift down main+0x92070).
+main+0x912b0	OUT	-	-	-	The same heap pop as 0x90cac (+0x31ac, queue +0x31a0), inlined again (0x912c4-0x912d8).
+main+0x4a6948	TICK	-	-	-	Retry cooldown +0x9c, runs while flag bit 26 is set (0x4a1824): below 0 (b.lt 0x4a694c) it tries main+0x1daff70 (0x4a72dc) and on failure reloads 10 (0x4a7e5c); test: order
+main+0x60cbe0	TICK	-	-	-	Cooldown +0x204, set to 0x3c at 0x60cb78, stored only if >=0; consumed as <1 (cmp w8, #1 at 0x60cbc8). Inlined copy of 0x23daa94 (TICK in c10); test: order
+main+0x60cbfc	TICK	-	-	-	EXTRA: inlined copy of f_70023da570 (0x60c420-0x60c42c), twin of 0x23daab0: hint accumulator +0x1e8 +1 capped 720 (csinc after cmp #0x2cf, b.le 0x60cc04); test: order
+main+0x60cc40	SCALE	main+0x60cc40	imm	2	EXTRA: inlined copy of f_70023da570 (0x60c420-0x60c42c), twin of 0x23dab14: +0x1e8 falls by 2 per step, floor 0 (0x60cc40-0x60cc48), when there is no hint
+main+0x60c9e8	TICK	-	-	-	EXTRA: inlined copy of f_70023da570 (0x60c420-0x60c42c), twin of 0x23da898: +0x214 +1 while flag +0x210 is 1, old >= 3599 (cmp #0xe0f, b.lt 0x60c9f4) clears both; test: order
+main+0x60c774	TICK	-	-	-	EXTRA: inlined copy of f_70023da570 (0x60c420-0x60c42c), twin of 0x23da6a0: +0x218 +1 up to 60, then -1 as a sentinel (csinc after cmp #0x3b, read by tbnz 0x60c768); test: order
