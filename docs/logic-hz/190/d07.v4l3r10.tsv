@@ -1,0 +1,124 @@
+site	verdict	const_site	kind	value	note
+main+0x3e2758	OUT	-	-	-	element count +0xa0 of the linked list whose node pointer is +0x98: -1 after the node is unlinked and its links zeroed (stp xzr,xzr at 0x3e2750); audio thread, not time
+main+0x3e2888	OUT	-	-	-	+0x1e0 = buffers pending: min(n+1, capacity +0x44) by cmp 0x3e288c and csinc 0x3e2890; goes down at 0x3e29a8 when one is popped; a queue fill level, not time
+main+0x3e28c8	OUT	-	-	-	element count +0xa0 of the same linked list: -1 after the node is unlinked (stp xzr,xzr at 0x3e28c0); not time
+main+0x3e2978	OUT	-	-	-	capacity-1 as the index mask of a ring (+0x240 capacity, +0x248 data, +0x254 read index): and w11,w11,w8 at 0x3e297c, element loaded at 0x3e2980; nothing is stored back
+main+0x3e29a8	OUT	-	-	-	+0x1e0 pending buffers -1 after one element is popped from the ring (read index +0x254 stored at 0x3e2998); a queue fill level, not time
+main+0x3e29e8	OUT	-	-	-	element count +0xa0: +1 after the node is linked at the head of the list (str 0x3e29d4, stp 0x3e29d8, str 0x3e29e0); not time
+main+0x3e2b04	OUT	-	-	-	capacity-1 as the index mask of the same ring (+0x240, read index +0x254): and at 0x3e2b08, element loaded at 0x3e2b0c; nothing is stored back
+main+0x3e2bd8	OUT	-	-	-	+0xe0 of the audio thread object: failed sends in a row to its message queue (+1 when the call returns false, zeroed on success at 0x3e287c); f_70003e2680.c:104-117; an event count on the audio thread, no duration read
+main+0x3e2bf4	OUT	-	-	-	capacity-1 as the index mask of the second ring (+0x228 capacity, +0x230 data, +0x23c read index): and at 0x3e2bf8, element loaded at 0x3e2c00; not time
+main+0x3e2c44	OUT	-	-	-	+0x1e0 pending buffers -1 after an element taken from the second ring was handled (call at 0x3e2c38); a queue fill level, not time
+main+0x3e2d50	OUT	-	-	-	element count +0x98 of the linked list whose node pointer is +0x90: -1 after the unlink (stp xzr,xzr at 0x3e2d48); same code as main+0x3e2758 in another class; not time
+main+0x3e2e80	OUT	-	-	-	+0x1e8 = buffers pending: min(n+1, capacity +0x1e4) by cmp 0x3e2e84 and csinc 0x3e2e88; twin of main+0x3e2888; a queue fill level, not time
+main+0x3e2ec0	OUT	-	-	-	element count +0x98 of the same linked list: -1 after the unlink (stp xzr,xzr at 0x3e2eb8); not time
+main+0x3e2fac	OUT	-	-	-	+0xe0 of the audio thread object: failed sends in a row to its message queue (+1 when the call at 0x3e2fa0 or 0x3e2e64 returns false, zeroed on success at 0x3e2e74); twin of main+0x3e2bd8; an event count, not time
+main+0x3e2fbc	OUT	-	-	-	element count +0x98: +1 after the node is linked back at the head of the list (branches to 0x3e2fb8 from 0x3e2ef0 and 0x3e3050); the unlink arms are 0x3e2d50 and 0x3e2ec0; not time
+main+0x3e3000	OUT	-	-	-	capacity-1 as the index mask of a ring (+0x248 capacity, +0x250 data, +0x25c read index): and at 0x3e3004, element loaded at 0x3e3008; nothing is stored back
+main+0x3e3030	OUT	-	-	-	+0x1e8 pending buffers -1 after an element is popped from the ring (read index +0x25c stored at 0x3e3020); a queue fill level, not time
+main+0x3e3120	OUT	-	-	-	capacity-1 as the index mask of the second ring (+0x230 capacity, +0x238 data, +0x244 read index): and at 0x3e3124, element loaded at 0x3e312c; not time
+main+0x3e3170	OUT	-	-	-	+0x1e8 pending buffers -1 after the element taken from the second ring was handled (call at 0x3e3164); a queue fill level, not time
+main+0x3e3228	OUT	-	-	-	capacity-1 as the index mask of a ring (+0x190 capacity, +0x198 data, +0x1a4 read index), under the mutex taken at 0x3e3204: and at 0x3e322c, element loaded at 0x3e3230; not time
+main+0x3e3668	OUT	-	-	-	capacity-1 as the index mask of a ring (+0x230 capacity, +0x238 data, +0x244 read index): and at 0x3e366c, element loaded at 0x3e3670; nothing is stored back
+main+0x3e37f8	OUT	-	-	-	capacity-1 as the index mask of a ring (+0x190 capacity, +0x198 data, +0x1a4 read index), under the mutex taken at 0x3e37d4: and at 0x3e37fc, element loaded at 0x3e3800; not time
+main+0x3e38c0	OUT	-	-	-	capacity-1 as the index mask of a ring (+0x190 capacity, +0x198 data, +0x1a4 read index), under the mutex taken at 0x3e389c: and at 0x3e38c4, element loaded at 0x3e38c8; not time
+main+0x3e3fd0	OUT	-	-	-	element count +0x1c8 of a list: -1 only when the removal call at 0x3e3fb8 returned true and the node was released (0x3e3fc8); f_70003e32e0.c:426; not time
+main+0x3e6b24	OUT	-	-	-	ring element count +0x160 compared with the capacity +0x158 (cmp 0x3e6b18, b.ge 0x3e6b1c), then the new element is stored at index +0x15c + count (0x3e6b2c-0x3e6b40); not time
+main+0x3f69a4	OUT	-	-	-	node count +0x18 of a tree: the node comes from the free list +8 and the count is checked against the maximum +0x1c on entry (0x3f6970-0x3f6978); +1 on insert, not time
+main+0x3f6bb8	OUT	-	-	-	the same node count +0x18: -1 when the node goes back to the free list (0x3f6ba8-0x3f6bb0); f_70003f6970.c:102-104; not time
+main+0x3f7bbc	TICK	-	-	-	+0xfc = steps since the reset of the component (zeroed at 0xc7c64), +1 on every update (f_70003f7b80.c:112); main+0x369690, called on the same object through 0x368450, compares it: cmp w8,#0x1e0, cset lt at 0x369f44 (8 s); test: order
+main+0x3f853c	TICK	-	-	-	+0x28a0 = steps the input bits [x20+0x120]&3 are held, else 0 (0x3f842c); n/3, (n-3)/10 and (n-0xd)/120 ramps (f_70003f7b80.c:1736-1748), cbz of the old value at 0x3f8544 fires once as it clears +0x28a4; test: eq; repeats: no
+main+0x3f8558	TICK	-	-	-	+0x28a4 = steps since the last trigger, +1 every update; compared at 0x3f9bf8 (cmp w10,#0x5b, b.lt: 91 steps, f_70003f7b80.c:1685) and zeroed when it fires (0x3f9c18); test: order
+main+0x3f856c	TICK	-	-	-	EXTRA +0x28a8 = steps the input bits 0x1020 are set, else 0 (csinc wzr,n,eq); compared in this function: cmp w10,#0x96 at 0x3f85ec and n-1 with 0xe at 0x3f85f8 (f_70003f7b80.c:1780-1783); set to 999 at 0xc8798; test: order
+main+0x3f94d8	LERP	main+0x3f94d8	load	0.09	EXTRA +0x28ac: x += (0 - x)*0.09 on each step with the held counter +0x28a0 at 0 (fmadd at 0x3f94e0); f_70003f7b80.c:1751-1752
+main+0x3f85a0	LERP	main+0x3f85a0	load	0.05	EXTRA +0x2b70: x += (0 - x)*0.05 per step (fmadd at 0x3f85a8); f_70003f7b80.c:1754-1759; the rising arm loads its own 0.2 at 0x3f97b0
+main+0x3f97b0	LERP	main+0x3f97b0	load	0.2	EXTRA +0x2b70: x += (1 - x)*0.2 per step in the first 14 steps of a hold (cmp w11,#0xd at 0x3f858c, fmadd at 0x3f85a8); f_70003f7b80.c:1730-1734,1759
+main+0x3f9f3c	LERP	main+0x3f9f3c	load	0.07	EXTRA +0x2b74: x += (1 - x)*0.07 per step while its condition holds (fmadd at 0x3f9f44); f_70003f7b80.c:1776-1777; it falls by 1/60 per step otherwise (0x3f85d4)
+main+0x3f9528	LERP	main+0x3f9528	load	0.07	EXTRA +0x2cb4: x += (0 - x)*0.07 per step while the counter +0x28a8 is young (tests at 0x3f85ec-0x3f8600, fmadd at 0x3f9530); f_70003f7b80.c:1799-1800
+main+0x3f8618	SCALE	main+0x3f8618	load	-0.015	EXTRA +0x2cb4 above 1.0 falls by 0.015 per step to 1.0 (fadd at 0x3f861c, clamp at 0x3f8630); f_70003f7b80.c:1791
+main+0x3f9f54	SCALE	main+0x3f9f54	load	0.015	EXTRA +0x2cb4 below 1.0 rises by 0.015 per step to 1.0 (fadd at 0x3f9f58, clamp at 0x3f862c); f_70003f7b80.c:1787
+main+0x3fb49c	LERP	main+0x3fb49c	load	0.07	EXTRA +0x2b78: x += (1 - x)*0.07 per step while [x9+0x2b0] is 0xc (cmp at 0x3f8640, fmadd at 0x3fb4a4); f_70003f7b80.c:1804-1806
+main+0x3fd264	TICK	-	-	-	+0xe0 = steps in the sub-state +0xdc (zeroed on its change, f_70003fd060.c:84); at 0 it rolls random targets (0x3fd24c), at == +0x2e58 sets +0x2758 (0x3ff504, f_70003fd060.c:463); 0x3f7b80 also reads +0xe0 - +0x2738 < 0x3c; test: eq; repeats: yes
+main+0x3fde80	TICK	-	-	-	+0x2dd8 = steps a condition holds, else 0 (0x3fd370); compared in this function with 600 or 3600 (cmp w10,w8, b.gt at 0x3fd89c) and 0x259 (0x3ff6d4), f_70003fd060.c:1577-1590; test: order
+main+0x3ff044	OUT	-	-	-	n-1 = last index of a cyclic list, compared at 0x3ff04c with the new index +0x2db8 = (index + random + 1) % n (sdiv 0x3ff03c, msub 0x3ff040); not time
+main+0x3ff4f8	TICK	-	-	-	+0xe0, the other arm of 0x3fd264 (sub-state 4): steps in the sub-state, compared at 0x3ff504 with the random target +0x2e58, when equal sets +0x2758 = 0x31 (f_70003fd060.c:460-464); test: eq; repeats: yes
+main+0x3fdf60	TICK	-	-	-	EXTRA +0x2dd4 = steps another condition holds, else 0 (str at 0x3fd368, f_70003fd060.c:698-700); compared at 0x3fd884 with 900 or 3600 (b.gt), f_70003fd060.c:1572-1576; test: order
+main+0x3ffd34	TICK	-	-	-	EXTRA +0xf4 = countdown reloaded with 0x3c while flags [..+0x40]&0x60 are set, -1 per step down to -1 (tbz sign at 0x3fd9e4); f_70003fd060.c:735-744; this function tests its sign at 0x3fd7f0; test: order
+main+0x3fdb1c	TICK	-	-	-	EXTRA +0xf8 = countdown set to 0x78 (0x3fdaac) when the choice +0xf0 flips, -1 per step; the choice is evaluated again only once it is negative (tbz sign at 0x3fd9ec); f_70003fd060.c:746-785; test: order
+main+0x403b18	TICK	-	-	-	+0x8f4 of the object [x19+0x148]: steps since its reset (0x4018c8), +1 per update (f_7000402260.c:3150; the twin arm is in 0xa96c40); main+0x401d90 reads it on the same object: cmp w11,#0x3c, b.lt at 0x401de8 (1 s); test: order
+main+0x405344	TICK	-	-	-	+0x32f8 = steps of an action, from 0 (0x405878) to the length +0x32fc copied from [x12+0x11c] (cmp 0x40533c, b.ge); at the end it clears flag 0x200 (f_7000402260.c:1020-1041); test: order
+main+0x406140	OUT	-	-	-	index of an iterator on the stack (+8), moved by the inlined operator++ behind a function pointer compare (cmp x8,x28 at 0x406130); f_7000402260.c:1135-1145; a loop index
+main+0x407b74	TICK	-	-	-	+0x3308 = countdown set from the parameter [x0+0x110] (0x407b48), -1 per step while flag 0x800 is set; at <= 0 (0x407b68) clears the flag and calls 0x2478d10 (f_7000402260.c:2308-2320); test: order
+main+0x40c0e8	TICK	-	-	-	+0x58c = steps in a state, else 0 (0x40a6a0, 0x40e420); compared here old > 0x1d (ccmp 0x40c12c) and in main+0x3fd060 with 0x28 (0x3fe000, b.gt) and 0x14 (0x4006e4, b.ge); f_7000402260.c:5503-5520; test: order
+main+0x40d38c	TICK	-	-	-	+0x48c = steps a condition holds, else 0 (0x4097d0); cbz of the old value at 0x40d394 takes the start values, main+0x368450 fades over n/130 (0x36911c-0x36912c), 0x4114b0 reads >= 1; f_7000402260.c:6432-6442; test: eq; repeats: yes
+main+0x41af10	TICK	-	-	-	+0x64 = steps, +1 per update while flag bit 0 is clear (tbnz 0x41af08), set to -1 with that flag at 0x41c3d4; compared at 0x41cd34 (cmp w8,#0x78, b.le: 2 s); set to 6000 = expired at 0x41b594 (f_700041ae60.c:109-115); test: order
+main+0x435290	UNSURE	-	-	-	+0x4b8 of the object at the global 0x37fa930: +1 per step while the state +0x28 is 1 (cmp 0x435284). Missing: a reader or a threshold; no load of +0x4b8 in the functions that use the global nor in its class code
+main+0x4353e4	TICK	-	-	-	+0xc = steps in the state (+8) of the shared state machine, +1 while flag +0x21 is clear, zeroed on a change (0x435440); same template as main+0x44d928; handlers test it with ==: 0x2505684 (0x3c), 0x251b2a4 (0x5a); test: eq; repeats: yes
+main+0x4358fc	OUT	-	-	-	+0x14 = entries found in one state during this pass over the group: zeroed before the loop (0x4358e8), +1 per entry; a count of items, not time
+main+0x4359e4	UNSURE	-	-	-	+0xd0 = updates with a non-empty list, once per step for each of two objects (zeroed by the constructor at 0xd542ec). Missing: a reader; none in the class code nor in the users of the globals 0x37fa890 and 0x37fa900
+main+0x435b98	OUT	-	-	-	length +0x78 of a pointer array (data +0x80): -1 after the tail is moved down over the erased element (memmove call at 0x435b90); not time
+main+0x435c78	OUT	-	-	-	job queue length +0xd8 (capacity +0xdc, data +0xe0): +1 after the element is stored at 0x435c70, under the mutex taken at 0x435c44; not time
+main+0x437374	UNSURE	-	-	-	+0x19c: +1 per step while any of the bits 0, 9, 10, 11 of [x8+0x3f0] is set (f_7000436cf0.c:205-216,258); same field as main+0x4372f8, read as UNSURE. Missing: who reads +0x19c and with which threshold; no other access found near this function
+main+0x438268	OUT	-	-	-	element count +0x108 of an intrusive list (head +0xf8): +1 after the node is linked (stp 0x438258, str 0x438260); the list is rebuilt on each pass; not time
+main+0x4382ac	OUT	-	-	-	element count +0xd8 of a list: -1 after the node is unlinked (stp xzr,xzr at 0x4382a4) and handed to the free list +0xe0 (0x4382b8); not time
+main+0x438348	OUT	-	-	-	element count +0x218 of the second list (head +0x208): +1 after the node is linked (stp 0x438338, str 0x438340); not time
+main+0x43838c	OUT	-	-	-	element count +0x1e8 of a list: -1 after the node is unlinked (stp xzr,xzr at 0x438384) and handed to the free list +0x1f0 (0x438398); not time
+main+0x438428	OUT	-	-	-	element count +0x328 of the third list (head +0x318): +1 after the node is linked (stp 0x438418, str 0x438420); not time
+main+0x43846c	OUT	-	-	-	element count +0x2f8 of a list: -1 after the node is unlinked (stp xzr,xzr at 0x438464) and handed to the free list +0x300 (0x438478); not time
+main+0x43888c	OUT	-	-	-	element count +0xd8 (list head +0xc8): +1 after a new node is linked (str 0x438874, 0x43887c, 0x438884); not time
+main+0x4388d4	OUT	-	-	-	element count +0x108: -1 after the node is unlinked from the list (stp xzr,xzr at 0x4388cc); not time
+main+0x438b58	OUT	-	-	-	element count +0x1e8 (list head +0x1d8): +1 after a new node is linked (str 0x438b40, 0x438b48, 0x438b50); not time
+main+0x438ba0	OUT	-	-	-	element count +0x218: -1 after the node is unlinked from the list (stp xzr,xzr at 0x438b98); not time
+main+0x438c80	OUT	-	-	-	+0x164 = entries selected in this pass: zeroed at the start of the function (stp xzr at 0x4382d4), +1 per entry; who finds no other reader; a per-pass statistic, not a duration
+main+0x438e98	OUT	-	-	-	element count +0x2f8 (list head +0x2e8): +1 after a new node is linked (str 0x438e80, 0x438e88, 0x438e90); not time
+main+0x438ee0	OUT	-	-	-	element count +0x328: -1 after the node is unlinked from the list (stp xzr,xzr at 0x438ed8); not time
+main+0x439854	OUT	-	-	-	element count +0x1e8 (list head +0x1d8): +1 after a new node is linked (str 0x43983c, 0x439844, 0x43984c); not time
+main+0x4398a4	OUT	-	-	-	element count +0x218: -1 after the node is unlinked from the list (stp xzr,xzr at 0x439894); not time
+main+0x43b020	OUT	-	-	-	array length +0x40 (capacity +0x44, data +0x48): +1 after the pointer is stored at 0x43b018; not time
+main+0x43b438	OUT	-	-	-	+4 of an entry of the ring +0xc0: passes left (3, 0x43b650) before a freed slot drops its references (0xd84bf0, 0x660e40) and goes back to the free ring +0x78 (f_700043b370.c:32-73): a pool's release delay, not game time
+main+0x43b494	OUT	-	-	-	element count +0x88 of the free ring (+0x78 data, +0x80 capacity, +0x84 head): cmp with the capacity at 0x43b488, then the index is stored; under the mutex taken at 0x43b47c; not time
+main+0x43b5e8	OUT	-	-	-	element count +0xb8 of a ring (+0xa8 data, +0xb0 capacity, +0xb4 head): cmp with the capacity at 0x43b5dc, then the element is stored; not time
+main+0x43b684	OUT	-	-	-	element count +0xd0 of a ring (+0xc0 data, +0xc8 capacity, +0xcc head): cmp with the capacity at 0x43b660, the element is stored by stp at 0x43b6b0; not time
+main+0x43b788	OUT	-	-	-	element count +0x88 of the free ring, the arm for a failed check: cmp with the capacity +0x80 at 0x43b77c, then the index is stored; not time
+main+0x43c16c	OUT	-	-	-	array length +0x170 (capacity +0x174, data +0x178): +1 after the pointer is stored at 0x43c164; not time
+main+0x43c1c4	OUT	-	-	-	queue length +0xd8 (data +0xe0): +1 after the pointer is stored at 0x43c1bc, mutex released at 0x43c1d0; not time
+main+0x43c210	OUT	-	-	-	array length +0x40 (data +0x48): +1 after the pointer is stored at 0x43c208; not time
+main+0x43c328	OUT	-	-	-	array length +0x170 (capacity +0x174, data +0x178): +1 after the pointer is stored at 0x43c320; not time
+main+0x43c380	OUT	-	-	-	queue length +0xd8 (data +0xe0): +1 after the pointer is stored at 0x43c378, mutex released at 0x43c38c; not time
+main+0x43c3cc	OUT	-	-	-	array length +0x40 (data +0x48): +1 after the pointer is stored at 0x43c3c4; not time
+main+0x43c3f4	OUT	-	-	-	array length +0x1058 (capacity +0x105c, data +0x1060): +1 after the pointer is stored at 0x43c3ec; not time
+main+0x43c460	OUT	-	-	-	array length +0x40 (data +0x48): -1 after the tail is moved down over the erased element (memmove call at 0x43c458); not time
+main+0x43c6cc	OUT	-	-	-	array length +0x170 (capacity +0x174, data +0x178): +1 after the pointer is stored at 0x43c6c4; not time
+main+0x43c724	OUT	-	-	-	queue length +0xd8 (data +0xe0): +1 after the pointer is stored at 0x43c71c, mutex released at 0x43c730; not time
+main+0x43c770	OUT	-	-	-	array length +0x40 (data +0x48): +1 after the pointer is stored at 0x43c768; not time
+main+0x43c870	OUT	-	-	-	array length +0x170 (capacity +0x174, data +0x178): +1 after the pointer is stored at 0x43c868; not time
+main+0x43c8c8	OUT	-	-	-	queue length +0xd8 (data +0xe0): +1 after the pointer is stored at 0x43c8c0, mutex released at 0x43c8d4; not time
+main+0x441348	OUT	-	-	-	next free index +0x34 of an array of 0x30-byte entries, compared with its capacity [x14] (cmp w16,w15 at 0x441350, b.ls); an allocation index, not time
+main+0x445b98	TICK	-	-	-	+0xc4 = steps since the last switch, compared > a random limit of 240 to 599 steps (+0xc8 at 0x445b90 or +0xc0 at 0x445c8c, b.gt/b.le), then zeroed and flag bit 2 flipped; at 0 (cbz 0x445b88) the limit is rolled, a second roll does no harm; f_70004459a0.c:214-260; test: eq; repeats: yes
+main+0x445bb8	SCALE	main+0x445bb8	load	-0.05	EXTRA weight +0xa4 falls by 0.05 per step to 0 while flag bit 2 is clear (fadd at 0x445bbc, clamp at 0x445bcc); f_70004459a0.c:271
+main+0x446038	SCALE	main+0x446038	load	0.05	EXTRA weight +0xa4, the arm for a negative value: rises by 0.05 per step to 0 (fadd at 0x44603c); f_70004459a0.c:267; partner of 0x445bb8
+main+0x445d1c	SCALE	main+0x445d1c	load	-0.05	EXTRA weight +0xa4 falls by 0.05 per step to its target 0 or 1 while flag bit 2 is set (fadd at 0x445d20, clamp at 0x445d34); f_70004459a0.c:303-307
+main+0x44606c	SCALE	main+0x44606c	load	0.05	EXTRA weight +0xa4 rises by 0.05 per step to its target 0 or 1 while flag bit 2 is set (fadd at 0x446070, clamp at 0x445d34); f_70004459a0.c:298-300
+main+0x44632c	OUT	-	-	-	index of an iterator on the stack (+8), moved by the inlined operator++ behind a function pointer compare (cmp at 0x44631c); the next lines read the container's size through its vtable to end the loop; a loop index
+main+0x446428	OUT	-	-	-	index of an iterator on the stack (+8), moved by the inlined operator++ behind a function pointer compare (cmp at 0x446418); the next lines read the container's size through its vtable to end the loop; a loop index
+main+0x4466ac	OUT	-	-	-	index of an iterator on the stack (+8), moved by the inlined operator++ behind a function pointer compare (cmp at 0x44669c); the next lines read the container's size through its vtable to end the loop; a loop index
+main+0x4467b0	OUT	-	-	-	index of an iterator on the stack (+8), moved by the inlined operator++ behind a function pointer compare (cmp at 0x4467a0); the next lines read the container's size through its vtable to end the loop; a loop index
+main+0x44689c	OUT	-	-	-	index of an iterator on the stack (+8), moved by the inlined operator++ behind a function pointer compare (cmp at 0x44688c); the next lines read the container's size through its vtable to end the loop; a loop index
+main+0x446d84	OUT	-	-	-	index of an iterator on the stack (+8), moved by the inlined operator++ behind a function pointer compare (cmp at 0x446d74); the next lines read the container's size through its vtable to end the loop; a loop index
+main+0x446eac	OUT	-	-	-	index of an iterator on the stack (+8), moved by the inlined operator++ behind a function pointer compare (cmp at 0x446e9c); the next lines read the container's size through its vtable to end the loop; a loop index
+main+0x446fcc	OUT	-	-	-	index of an iterator on the stack (+8), moved by the inlined operator++ behind a function pointer compare (cmp at 0x446fbc); the next lines read the container's size through its vtable to end the loop; a loop index
+main+0x4470b4	OUT	-	-	-	index of an iterator on the stack (+8), moved by the inlined operator++ behind a function pointer compare (cmp at 0x4470a4); the next lines read the container's size through its vtable to end the loop; a loop index
+main+0x447210	OUT	-	-	-	index of an iterator on the stack (+8), moved by the inlined operator++ behind a function pointer compare (cmp at 0x447200); the next lines read the container's size through its vtable to end the loop; a loop index
+main+0x452b34	UNSURE	-	-	-	+0x308 = updates with the current entry: +1 per update (f_7000452880.c:606), zeroed at 0x45328c where the entry +0x318 is written (:406). Missing: a reader; none in this class, its base or its callees
+main+0x452c00	SCALE	main+0x452c00	load	0.1	EXTRA blend weight +0x304 rises by 0.1 per step, clamped to 0..1 (fadd at 0x452c08, str at 0x452c24); f_7000452880.c:624,639-648; used as a weight at :698 and :761
+main+0x453a24	SCALE	main+0x453a24	load	-0.1	EXTRA blend weight +0x304, the arm that falls by 0.1 per step, clamped to 0..1 (goes to the fadd at 0x452c08); f_7000452880.c:637-648
+main+0x45cc34	OUT	-	-	-	+0x24 of an area object = how many objects are inside it: +1 on entry, once, with flag 0x20 of +0x226 (tbnz 0x45cc24, orr 0x45cc28); f_700045ba20.c:571-590; not time
+main+0x45cc90	OUT	-	-	-	+0x24 of an area object = how many objects are inside it: -1 on exit, once, with flag 0x40 of +0x226 (tbnz 0x45cc88, orr 0x45cc9c); f_700045ba20.c:571-590; not time
+main+0x471e34	OUT	-	-	-	element count +0x70 of a list: -1 after the node is unlinked (stp xzr,xzr at 0x471e2c) and handed to the free list +0x78 (0x471e40); not time
+main+0x4721c0	OUT	-	-	-	element count +0x70 (list head +0x60): +1 after a node is linked (str 0x4721a8, 0x4721b0, 0x4721b8); not time
+main+0x478c98	OUT	-	-	-	array length +0x170: -1 after the tail is moved down over the erased element (memmove call at 0x478c90), mutex released at 0x478ca4; not time
+main+0x4790a8	OUT	-	-	-	element count +0x30 of a list: -1 after the node is unlinked (stp xzr,xzr at 0x479098); not time
+main+0x4790f0	OUT	-	-	-	element count +0x30 of the same list: -1 after the node is unlinked (stp xzr,xzr at 0x4790e0); not time
+main+0x479eec	OUT	-	-	-	element count +0x2c30 of a list: -1 after the node is unlinked (stp xzr,xzr at 0x479edc), once per removed node of the loop (b.ne 0x479ef8); not time
+main+0x47a034	OUT	-	-	-	element count +0x9f8 of a list: -1 after its node is taken out (stp xzr,xzr at 0x47a02c); not time
+main+0x47a094	OUT	-	-	-	element count +0x10 of a list: -1 after the node is unlinked (stp xzr,xzr at 0x47a08c); not time
