@@ -1026,3 +1026,14 @@ site pointer main 3af584 94970417 94d1c5bf   # same, in main+0x3aeff0; 1.8.0's 4
 # is 1; the set reads 0 there, the value the game itself asks for when it closes the map.
 set submap MKW_HIDE_FREE_MAP 0
 site submap main 991fc8 b940094a 2a1f03ea   # ldr w10, [x10, #8] -> mov w10, wzr
+
+# The full-screen movies at the frame's own length (core/boot/movie_rate.c, #1178): their speed, a fixed 1.0 where the
+# small movies' is the frame's ticks (main+0x254cb10, and twice in main+0x436cf0), and the end credits' names, which
+# step once a call (main+0x251c690). main+0x8357f0 makes a full-screen player with room for 1 picture a frame: 2, as
+# the small ones', with 16 MiB of the decoder's work memory. 1.0.0's are other code.
+set movierate MKW_MOVIE_RATE_PATCH 1
+site movierate main 254cb7c 1e2e1001 944b5029   # fmov s1, #1.0 -> bl host_movie_speed_s1 (patch page + 0xc20); 1.8.0's 251a67c
+site movierate main 4372b4 1e2e1000 94cfa65f   # fmov s0, #1.0 -> bl host_movie_speed_s0 (patch page + 0xc30); 1.8.0's 36b704
+site movierate main 437330 1e2e1000 94cfa640   # same; 1.8.0's 36b780
+site movierate main 251c6c8 b9444668 944c1152   # ldr w8, [x19, #0x444] -> bl host_credits_count (patch page + 0xc10); 1.8.0's 24e9a48
+site movierate main 835880 52803400 94bface0   # mov w0, #0x1a0 -> bl host_movie_room (patch page + 0xc00); 1.8.0's 806880
