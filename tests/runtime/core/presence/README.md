@@ -6,4 +6,4 @@ Tests of [`runtime/core/presence/`](../../../../runtime/core/presence/), mirrore
 
 | File | What it checks |
 |---|---|
-| `test_presence.py` | Discord presence's course of a Grand Prix road (runtime/core/presence/presence.c interstage_to), cut from the source: the "To" between two courses follows a lowercase letter or a digit and comes before a capital, so a road that starts at ToadFactory names the course it leads to, not "adFactory..." (5db6bea9: 11 of 1.0.0's 202 roads). |
+| `test_presence.py` | Discord presence: the phase it shows (phase_text) and the course of a Grand Prix road (interstage_to), cut from the source: the "To" between two courses follows a lowercase letter or a digit and comes before a capital, so a road that starts at ToadFactory names the course it leads to, not "adFactory..." (5db6bea9: 11 of 1.0.0's 202 roads). |

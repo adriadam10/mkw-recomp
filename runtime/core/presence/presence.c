@@ -276,12 +276,20 @@ static void words(const char *raw, char *out, size_t cap) {
     out[o] = 0;
 }
 
+// The phase in words, from the files opened (r, m) and the game's own nodes (course: a race or free roam is on screen,
+// race_scene.c). A race whose lighting file the game kept from an earlier one opens none, and neither does free roam:
+// the profile went on saying "In the menus" while driving (a player on Discord, 26/12/2026).
+static const char *phase_text(int r, int m, int course_on) {
+    static const char *const modes[] = {"Racing", "Grand Prix", "Knockout Tour", "Time Trial", "Battle"};
+    if (r == 2) return modes[m];
+    return course_on ? "Driving" : r ? "In the menus" : "Starting the game";
+}
+
 // What the profile says: details (the phase) and state (the course, or the port's settings). In English whatever the
 // menu language, as the course names are (the user, 15/11/2026).
 static void describe(char *details, size_t dcap, char *state, size_t scap) {
     int m = atomic_load_explicit(&mode, memory_order_relaxed), r = atomic_load_explicit(&racing, memory_order_relaxed);
-    static const char *const modes[] = {"Racing", "Grand Prix", "Knockout Tour", "Time Trial", "Battle"};
-    snprintf(details, dcap, "%s", !r ? "Starting the game" : r == 1 ? "In the menus" : modes[m]);
+    snprintf(details, dcap, "%s", phase_text(r, m, race_scene_course()));
     *state = 0;
     if (menu_is_open()) snprintf(state, scap, "In the port's settings");
     else if (r == 2) {
@@ -331,6 +339,7 @@ static void presence_main(void *arg) {
     unsigned sent_changes = 0;
     int shown = 0;      // Discord has our activity
     int menu_was = 0;   // menu_is_open() at the last tick: the F1 menu (ui/menu)
+    int course_was = 0;   // race_scene_course() at the last tick
     for (;; plat_sleep_ms(TICK_MS)) {
         int on = cfg_bool("MKW_DISCORD");
         uint64_t now = plat_now_ms();
@@ -346,6 +355,8 @@ static void presence_main(void *arg) {
         int ok = pump(c);
         int menu = menu_is_open();
         if (menu != menu_was) menu_was = menu, atomic_fetch_add_explicit(&changes, 1, memory_order_relaxed);
+        int on_course = race_scene_course();
+        if (on_course != course_was) course_was = on_course, atomic_fetch_add_explicit(&changes, 1, memory_order_relaxed);
         unsigned ch = atomic_load_explicit(&changes, memory_order_relaxed);
         if (ok && !on) {
             send_activity(c, 0, start_s);   // the setting turned off: clear the activity, then let go of Discord
