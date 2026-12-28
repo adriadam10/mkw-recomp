@@ -1,0 +1,111 @@
+site	verdict	const_site	kind	value	note
+main+0x47ded0	OUT	-	-	-	count-1 used as a limit, not a counter: w9=[[..]+0x100]+0x300 less 1 (0x47decc-0x47ded0), compared with the slot cursor +0x3f8 that goes round 0..n-1, one slot per step (csinc 0x47dedc). Round robin, no duration
+main+0x47e47c	OUT	-	-	-	element count +0x18 of an intrusive list, after the node is unlinked (0x47e44c-0x47e46c) and put on the free list +0x20; not time
+main+0x47e5a4	OUT	-	-	-	count +0x3c0 of nodes in use, -1 as the node goes back to the free list +0x3b0 (0x47e588-0x47e59c); pool bookkeeping
+main+0x47e9a8	OUT	-	-	-	count +0x3c0 of nodes in use, +1 when a node is taken from +0x3b0; checked against the capacity +0x3c4 at 0x47e974-0x47e97c
+main+0x47eba8	OUT	-	-	-	intrusive list element count +1 right after the node is linked (0x47eb88-0x47eb98); event, not time
+main+0x47f5c0	OUT	-	-	-	intrusive list element count -1 right after the node is unlinked (0x47f598-0x47f5b4); event, not time
+main+0x47f680	OUT	-	-	-	count +0x3c0 of nodes in use, -1 as the node returns to the free list (0x47f670-0x47f678)
+main+0x47f748	OUT	-	-	-	intrusive list element count -1 right after the node is unlinked (0x47f718-0x47f738); event, not time
+main+0x480034	OUT	-	-	-	list element count +0x450, +1 after linking the new node (0x480018-0x48002c); taken back at 0x480198 and 0x4802cc
+main+0x480128	OUT	-	-	-	+0x1c = number of elements an owner has created, +1 on creation (state 2 set at 0x480120); 0x47fbec compares it with a maximum from main+0x4804d0 before creating one more
+main+0x480198	OUT	-	-	-	list element count +0x450, -1 after unlinking (0x480168-0x48018c); the node goes to the free list +0x458
+main+0x4802cc	OUT	-	-	-	list element count +0x450, -1 after unlinking (0x4802a0-0x4802c4); the node goes to the free list +0x458
+main+0x488058	OUT	-	-	-	ring buffer pop: read index +0x1a64 +1, wrapped by the csinc at 0x488064 at capacity +0x1a60; count +0x1a68, data +0x1a58
+main+0x4881c0	TICK	-	-	-	+0x74 steps while the position +0x4c passes the grid test main+0x5c0890, reset 0 at 0x4882f4; at 180 (cmp #0xb3, b.le 0x488108; f_70004880d0.c:63) flag bit 1 of +8 is cleared. test: order
+main+0x488dfc	TICK	-	-	-	wait countdown +0x184 of state +0x180==1, set to 100 or 0 (f_7000488cd0.c:55-66); old value <1 (cmp #0, b.gt 0x488e08) starts three queries and moves to state 2 (f_7000488cd0.c:70-83). test: order
+main+0x48a694	OUT	-	-	-	dynamic array push: count +0xd8 against capacity +0xdc (0x48a678-0x48a684), data +0xe0; not time
+main+0x48b098	TICK	-	-	-	+0xc = steps in state of the state object at [obj+0x30], zeroed on change (0x48baa0), +1 if flag +0x21 is clear; same template as the accepted 0x450170 and 0x44d928, whose handlers compare it; no reader found in this class itself; test: eq; repeats: yes
+main+0x48b1d0	TICK	-	-	-	+0x2a0 steps in state +0x298, zeroed with the state; in state 2 compared with an animation length (0x48b314-0x48b320, b.lt), and ==0 runs the entry actions (cbz 0x48b154, 0x48b284). test: eq for the entry; repeats: yes. The length test is order
+main+0x48e1d4	OUT	-	-	-	dynamic array push: count +0x144 against capacity +0x140, data +0x138; zeroed at the start of each step at 0x48e168
+main+0x48e56c	OUT	-	-	-	list element count +0x40, -1 after unlinking; the node goes to the free list +0x48 (before 0x48e56c)
+main+0x48f5d4	OUT	-	-	-	count +0x10 of the list that holds node +0x410, -1 just after the node is unlinked and zeroed (before 0x48f5d4)
+main+0x48fb40	OUT	-	-	-	list element count +0x20, -1 after unlinking; the node goes to the pool +0x28 (before 0x48fb40)
+main+0x48fe18	OUT	-	-	-	list element count +0x20, +1 after linking the node (0x48fdfc-0x48fe0c); event, not time
+main+0x48fe58	OUT	-	-	-	+0x618 is a point index on a path: index+1 is compared with the point count [+0x28]+0x20 at 0x48fe64 and becomes -1 at the end; advances with position, not time
+main+0x490068	OUT	-	-	-	count +0x10 of the list that holds node +0x568, -1 just after the node is unlinked (before 0x490068)
+main+0x490104	OUT	-	-	-	count +0x70 of the list with head +0x60, +1 after linking the node (0x4900e4-0x4900fc)
+main+0x4903cc	OUT	-	-	-	count +0x10 of an intrusive list, -1 just after its node is unlinked and zeroed (before 0x4903cc)
+main+0x490414	OUT	-	-	-	list element count +0x40, -1 after unlinking; the node goes to the free list +0x48 (before 0x490414)
+main+0x490560	OUT	-	-	-	list element count +0x20, +1 after linking node +0x200 (before 0x490560); taken back at 0x490608
+main+0x4905ac	OUT	-	-	-	count +0x10 of the list that holds node +0x3d0, -1 just after the node is unlinked (before 0x4905ac)
+main+0x490608	OUT	-	-	-	list element count +0x20, -1 after unlinking node +0x200; the node goes to the free list +0x28 (before 0x490608)
+main+0x490778	OUT	-	-	-	count +0x10 of an intrusive list, -1 just after its node is unlinked and zeroed (before 0x490778)
+main+0x490b58	OUT	-	-	-	count +0x10 of an intrusive list, -1 just after its node is unlinked and zeroed (before 0x490b58)
+main+0x490bf4	OUT	-	-	-	count +0x10 of the list that holds node +0x3d0, -1 as the node is unlinked to be linked elsewhere (0x490be8-0x490bfc)
+main+0x490c60	OUT	-	-	-	count +0x10 of the list that holds node +0x568, -1 just after the node is unlinked (before 0x490c60)
+main+0x491290	OUT	-	-	-	count +0x10 of an intrusive list, -1 just after its node is unlinked and zeroed (before 0x491290)
+main+0x4912e4	OUT	-	-	-	count +0x10 of an intrusive list, -1 just after its node is unlinked and zeroed (before 0x4912e4)
+main+0x4913d8	OUT	-	-	-	count +0x10 of the list that holds node +0x568, -1 just after the node is unlinked (before 0x4913d8)
+main+0x4916b8	OUT	-	-	-	count +0x10 of an intrusive list, -1 just after its node is unlinked and zeroed (before 0x4916b8); same code as main+0x490220, already OUT
+main+0x491704	OUT	-	-	-	count +0x10 of an intrusive list, -1 just after its node is unlinked and zeroed (before 0x491704); same code as main+0x490220, already OUT
+main+0x491950	OUT	-	-	-	count +0x10 of an intrusive list, -1 just after its node is unlinked and zeroed (before 0x491950); same code as main+0x490220, already OUT
+main+0x49199c	OUT	-	-	-	count +0x10 of an intrusive list, -1 just after its node is unlinked and zeroed (before 0x49199c); same code as main+0x490220, already OUT
+main+0x492740	OUT	-	-	-	count +0x10 of an intrusive list, -1 just after its node is unlinked and zeroed (before 0x492740); same code as main+0x490220, already OUT
+main+0x49291c	OUT	-	-	-	count +0x10 of an intrusive list, -1 just after its node is unlinked and zeroed (before 0x49291c); same code as main+0x490220, already OUT
+main+0x494c48	TICK	-	-	-	per-slot call count [+0x6bf0+16*i]+8, one call per object per step from 0x48f05c; below the interval param +0x58 it returns (f_7000494c10.c:48-64), else spawns and resets to 0 (0x494cf4, 0x495078). test: order
+main+0x4abf14	TICK	-	-	-	+0x64 countdown, picked at random when negative (0x7d or 0x82 at 0x4ac000, or 100000 at 0x4abfac); at 0 (cbz 0x4abf10) ORs flags 6 into +0x48 on every step (0x4abf3c). test: eq; repeats: yes (same OR)
+main+0x4ac2f4	TICK	-	-	-	+0x80 steps since a position snapshot (set 1 at f_70004ac220.c:34-37); every 10th checks distance <10 (0x4ac304) and at 400 (f_70004ac220.c:50) calls main+0x1da8190 and resets 0. test: order
+main+0x4ad180	TICK	-	-	-	+0x80 steps without progress; past 240 or 480 (f_70004acf30.c:854-858) calls main+0x1da8190 (f_70004acf30.c:868) and resets 0 (f_70004acf30.c:872). test: order
+main+0x4ad654	OUT	-	-	-	dynamic array push: count +0x20 against capacity +0x24, data +0x28 (0x4ad634-0x4ad650); not time
+main+0x4ad740	OUT	-	-	-	dynamic array push: count +0x20 against capacity +0x24, data +0x28 (0x4ad720-0x4ad73c); not time
+main+0x4ad000	TICK	-	-	-	EXTRA: countdown +0x34 of the object at +0x58 (subs #1, stored if >=0 at 0x4add48), set to 45 at 0x4add44 while a flag bit is on; main+0x4a0fc0 compares it <1 at 0x4a1570 and 0x4a8f4c. test: order
+main+0x4aeb38	OUT	-	-	-	+0x34 is an amount (0, 3 or 3*[+0x18] at 0x4ae934 and 0x4ae94c, here +1 as a bonus), recomputed only when timer +0x1c expires (0x4ae5bc, already TICK); tested ==0 at 0x4ae9ac
+main+0x4b014c	TICK	-	-	-	+0x234 steps since it was zeroed at 0x4b037c (f_70004af260.c:911); compared with 300 (cmp #0x12c, b.lt 0x4b046c; f_70004af260.c:965) to change the values written to +0xd8 and +0xdc. test: order
+main+0x4b0aac	TICK	-	-	-	+0x20 steps since the last action (zeroed at 0x4b0e0c); old value compared <10 at 0x4b0dc8, and >=0x15 in main+0x4b10d0 (0x4b1464) and main+0x4b1550 (0x4b1730). test: order
+main+0x4b0ad0	TICK	-	-	-	+0x24 random delay countdown (50-100 or 120-500 steps, or fixed 10, 200, 0x5a, 0x78); at 0 (cbz 0x4b0b74) the function returns 1 and the delay is set again (0x4b0e04, or b.le 0x4b0ac8 on the next step). test: eq; repeats: no
+main+0x4b5d7c	OUT	-	-	-	w24-1 = how many passed points are dropped from a ring: count +0x20 less it, head +0x1c plus it, wrapped at capacity +0x18 (0x4b5d80-0x4b5d9c; f_70004b1920.c:949-960)
+main+0x4bb1c0	OUT	-	-	-	ring buffer pop: head +0x10c +1, wrapped by the csinc at 0x4bb1cc; count +0x110, data +0x100
+main+0x4bdcdc	OUT	-	-	-	ring buffer push: count +0xe20 +1 against capacity +0xe18, head +0xe1c, data +0xe10 (before 0x4bdcdc)
+main+0x4be7b0	OUT	-	-	-	ring buffer head +0xe1c +1, wrapped by the csinc at 0x4be7b8: drops the oldest entry when the ring is full
+main+0x4bf7d8	OUT	-	-	-	array push: count +0x3c00 against capacity +0x3c04, data +0x3c08; zeroed at 0x4bf4f0 at the start of the call
+main+0x4c47e8	OUT	-	-	-	+0xf0 counts nested requests: +1 in main+0xbb9030 (0xbb90a4), -1 here (not below 0) when an id leaves a set; at 0 flag bits of +0xe8 are cleared. Inlined copy of main+0x26c79d0
+main+0x4c4ef4	OUT	-	-	-	dynamic array push under a mutex: count +0x28 against capacity +0x2c, data +0x30 (before 0x4c4ef4)
+main+0x4c5cc8	OUT	-	-	-	intrusive list element count +0x18, -1 just after the node is unlinked (before 0x4c5cc8); event, not time
+main+0x4c5e8c	OUT	-	-	-	intrusive list element count +0x18, +1 just after the node is linked (before 0x4c5e8c); event, not time
+main+0x4c5ec0	OUT	-	-	-	makes a ring mask: capacity +0x88 less 1, and-ed with the read index +0x9c; write index +0x98, slots +0x90 (after 0x4c5ec0)
+main+0x4c62ac	OUT	-	-	-	list element count +0x2e0, -1 as the node is unlinked before the call to main+0x27523f0 (first loop, after 0x4c62ac); event, not time
+main+0x4c62f4	OUT	-	-	-	list element count +0x308, -1 as the node is unlinked before the call to main+0x27523f0 (first loop, after 0x4c62f4); event, not time
+main+0x4c633c	OUT	-	-	-	list element count +0x330, -1 as the node is unlinked before the call to main+0x27523f0 (first loop, after 0x4c633c); event, not time
+main+0x4c6384	OUT	-	-	-	list element count +0x358, -1 as the node is unlinked before the call to main+0x27523f0 (first loop, after 0x4c6384); event, not time
+main+0x4c679c	OUT	-	-	-	list element count +0x2e0, -1 as the node is unlinked in the loop over the array (before 0x4c679c); same four lists as 0x4c62ac-0x4c6384
+main+0x4c6814	OUT	-	-	-	list element count +0x308, -1 as the node is unlinked in the loop over the array (before 0x4c6814); same four lists as 0x4c62ac-0x4c6384
+main+0x4c688c	OUT	-	-	-	list element count +0x330, -1 as the node is unlinked in the loop over the array (before 0x4c688c); same four lists as 0x4c62ac-0x4c6384
+main+0x4c6904	OUT	-	-	-	list element count +0x358, -1 as the node is unlinked in the loop over the array (before 0x4c6904); same four lists as 0x4c62ac-0x4c6384
+main+0x4c6d20	OUT	-	-	-	intrusive list element count +0x18, +1 just after the node is linked (before 0x4c6d20); event, not time
+main+0x4c6dc0	OUT	-	-	-	intrusive list element count +0x18, -1 just after the node is unlinked (before 0x4c6dc0); event, not time
+main+0x4c95ec	OUT	-	-	-	dynamic array push: count +0xa8 against capacity +0xac, data +0xb0 (before 0x4c95ec); not time
+main+0x4c96e8	OUT	-	-	-	intrusive list element count +0x18, +1 just after the node is linked (before 0x4c96e8); event, not time
+main+0x4ca204	OUT	-	-	-	intrusive list element count +0x18, -1 just after the node is unlinked (before 0x4ca204); event, not time
+main+0x4cab64	OUT	-	-	-	global call count main+0x37dedb0, read only as &3 at 0x4ca8f8-0x4ca8fc: first index of a loop with stride 4, so each call updates a quarter of the cells (f_70004ca840.c:606). Round robin, no duration
+main+0x4cadd8	TICK	-	-	-	group state +0x44==2: +0x34 +1 per step until the old value reaches the length +0x3c (b.hs 0x4cade4; f_70004ca840.c:200-207), then state 3. +0x3c is seconds*60 (0x233ec08-0x233ec34). test: order
+main+0x4cb40c	UNSURE	-	-	-	+0xac +1 per step in element state +0xb0==0. No reader in that state: leaving it overwrites +0xac (f_70004ca840.c:350, f_70004ca840.c:397, f_70004ca840.c:1035). Missing: a reader outside this function; main+0xf7a3f0 (0xf7a578) only writes it
+main+0x4cb610	OUT	-	-	-	dynamic array push: count +0x240 against capacity +0x244, data +0x248 (0x4cb604-0x4cb614); not time
+main+0x4cb79c	OUT	-	-	-	array erase: memmove of the tail at 0x4cb794, then count +0x240 -1; not time
+main+0x4cb850	OUT	-	-	-	intrusive list element count +0x18, -1 just after the node is unlinked and zeroed (0x4cb844-0x4cb848)
+main+0x4cb884	OUT	-	-	-	intrusive list element count +0x10, -1 just after the node is unlinked and zeroed (0x4cb878-0x4cb87c)
+main+0x4cb95c	OUT	-	-	-	array erase: memmove of the tail at 0x4cb954, then count +0x2b0 -1; not time
+main+0x4cc680	TICK	-	-	-	+0xac steps in element state 2, passed as float to main+0x4cd4d0, which divides it by a length in steps and reports the end at >=1.0 (f_70004cd4d0.c:41, f_70004cd4d0.c:79); then state 3 and count 0 (f_70004ca840.c:1211). test: order
+main+0x4cc978	TICK	-	-	-	+0xac steps in element state 4, passed as float to main+0x4cd4d0 with the other length (f_70004ca840.c:1229-1236); at the end the element goes to state 5 (f_70004ca840.c:1246). test: order
+main+0x4ccad4	OUT	-	-	-	intrusive list element count +0x10, -1 just after the node is unlinked and zeroed (0x4ccac8-0x4ccacc)
+main+0x4caf14	TICK	-	-	-	EXTRA: element state 1 countdown +0xac (subs 1, skipped at 0), set to a random range (f_70004ca840.c:391-398); at 0 (b.ne 0x4caf1c) spreads to the neighbours and goes to state 2. test: eq; repeats: no
+main+0x4cb034	TICK	-	-	-	EXTRA: element state 3 countdown +0xac (subs 1, skipped at 0 by 0x4cac40), set to a random range (f_70004ca840.c:950-963) or 1; at 0 (b.ne 0x4cb03c) goes to state 4. test: eq; repeats: no
+main+0x4ccb70	TICK	-	-	-	EXTRA: group state 0 start delay +0x34, sub 1 per step while not 0 (0x4cbac0-0x4cbac8); set to seconds*60 (0x233ebc0-0x233ec50) or 30 (0x233e444); at 0 (cbz 0x4cbad0) starts the group, state 2. test: eq; repeats: no
+main+0x4d0458	OUT	-	-	-	inlined increment handler of an iterator: the handler pointer is compared with the one of 0x3700a68 just before 0x4d0458, then index +8 +1; the index picks the next element. Same as main+0x1ea320
+main+0x4d04fc	OUT	-	-	-	inlined increment handler of an iterator: the handler pointer is compared with the one of 0x3700a68 just before 0x4d04fc, then index +8 +1; the index picks the next element. Same as main+0x1ea320
+main+0x4d067c	OUT	-	-	-	inlined increment handler of an iterator: the handler pointer is compared with the one of 0x3700a68 just before 0x4d067c, then index +8 +1; the index picks the next element. Same as main+0x1ea320
+main+0x4d077c	OUT	-	-	-	inlined increment handler of an iterator: the handler pointer is compared with the one of 0x3700a68 just before 0x4d077c, then index +8 +1; the index picks the next element. Same as main+0x1ea320
+main+0x4d08cc	OUT	-	-	-	inlined increment handler of an iterator: the handler pointer is compared with the one of 0x3700a68 just before 0x4d08cc, then index +8 +1; the index picks the next element. Same as main+0x1ea320
+main+0x4d8d58	TICK	-	-	-	+0x6c steps in state +0x60, zeroed on a state change (0x35608c-0x356094); 0 runs the entry action (cbz 0x4d8c88); compared with lengths at 0x20d48c8, 0x20d4960, 0x20d4c68. test: eq; repeats: yes. 0x355600 is the inlined copy of it
+main+0x4dbb64	OUT	-	-	-	list element count +0x228, -1 after the unlink helper main+0xe72340 (0x4dbb54-0x4dbb5c); its +1 is at 0x51def4 after linking
+main+0x4dbc0c	TICK	-	-	-	+0xc steps in state +8==3 (one call per step at 0x4db85c): zeroed on a state change at 0x22f8fcc; drives a sine of period 280 (f_70004dbbe0.c:96) and at 0x709 = 1801 (b.ge 0x4dbe1c) ends the state. test: order
+main+0x4df2f0	TICK	-	-	-	+0x83c steps while flag +0x838==1 (0x4df2e4), zeroed with the flag at 0x78f2bc-0x78f2c0 and 0x78f438; <0x1f (31 steps) is tested at 0x4df49c to keep the current path. test: order
+main+0x4df8b8	OUT	-	-	-	inlined increment handler of an iterator: the handler pointer is compared with the known one just before 0x4df8b8, then index +8 +1; the index picks the next element. Same as main+0x1ea320
+main+0x4df9c0	OUT	-	-	-	inlined increment handler of an iterator: the handler pointer is compared with the known one just before 0x4df9c0, then index +8 +1; the index picks the next element. Same as main+0x1ea320
+main+0x4dfab0	OUT	-	-	-	inlined increment handler of an iterator: the handler pointer is compared with the known one just before 0x4dfab0, then index +8 +1; the index picks the next element. Same as main+0x1ea320
+main+0x4dfbe0	OUT	-	-	-	inlined increment handler of an iterator: the handler pointer is compared with the known one just before 0x4dfbe0, then index +8 +1; the index picks the next element. Same as main+0x1ea320
+main+0x4dfe64	OUT	-	-	-	inlined increment handler of an iterator: the handler pointer is compared with the known one just before 0x4dfe64, then index +8 +1; the index picks the next element. Same as main+0x1ea320
+main+0x4ee9fc	OUT	-	-	-	list element count +0x440, +1 after linking the node (0x4ee9e0-0x4ee9f4); taken back at 0x4eec30
+main+0x4eec30	OUT	-	-	-	list element count +0x440, -1 after unlinking; the node goes to the free list +0x448 (before 0x4eec30)
+main+0x4ad01c	TICK	-	-	-	EXTRA: +0x7c = steps in state +0x78, +1 per step; both zeroed on a change by one 64-bit store (f_70004ac3c0.c:59, f_70004ac9a0.c:47); compared with 0x1f4 at 0x4af3b4 (b.lt 0x4af3b8); test: order
+main+0x488ef4	SCALE	main+0x488eec	load	-0.04	EXTRA: +0x80 += -0.04 per step until below 0, then 0 (f_7000488cd0.c:223-232), next to the TICK 0x488dfc; the constant's register s1 has no other use
