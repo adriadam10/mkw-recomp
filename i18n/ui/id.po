@@ -287,6 +287,26 @@ msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
 msgstr "Jelajah bebas"
 
+msgctxt "UI_MENU_GP_COURSE"
+msgid "First course of each cup"
+msgstr "Trek pertama tiap piala"
+
+msgctxt "UI_MENU_GP_COURSE_DESC"
+msgid "Every Grand Prix cup starts on this course, to play it without choosing its cup."
+msgstr "Setiap piala Grand Prix dimulai di trek ini, untuk memainkannya tanpa memilih pialanya."
+
+msgctxt "UI_MENU_GP_COURSE_OWN"
+msgid "The cup's own"
+msgstr "Milik piala itu"
+
+msgctxt "UI_MENU_SHOW_CREDITS"
+msgid "Credits after any cup"
+msgstr "Kredit setelah piala mana pun"
+
+msgctxt "UI_MENU_SHOW_CREDITS_DESC"
+msgid "The end credits play after every Grand Prix cup, not only after the Special Cup."
+msgstr "Kredit akhir diputar setelah setiap piala Grand Prix, bukan hanya setelah Piala Spesial."
+
 msgctxt "UI_MENU_GP_RACE"
 msgid "Grand Prix starts at race"
 msgstr "Grand Prix dimulai dari balapan"

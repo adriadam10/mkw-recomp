@@ -267,6 +267,26 @@ msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
 msgstr "프리 런"
 
+msgctxt "UI_MENU_GP_COURSE"
+msgid "First course of each cup"
+msgstr "각 컵의 첫 코스"
+
+msgctxt "UI_MENU_GP_COURSE_DESC"
+msgid "Every Grand Prix cup starts on this course, to play it without choosing its cup."
+msgstr "그랑프리의 모든 컵이 이 코스에서 시작하므로 해당 컵을 고르지 않고 플레이할 수 있습니다."
+
+msgctxt "UI_MENU_GP_COURSE_OWN"
+msgid "The cup's own"
+msgstr "컵 본래의 코스"
+
+msgctxt "UI_MENU_SHOW_CREDITS"
+msgid "Credits after any cup"
+msgstr "모든 컵 뒤에 스태프 롤"
+
+msgctxt "UI_MENU_SHOW_CREDITS_DESC"
+msgid "The end credits play after every Grand Prix cup, not only after the Special Cup."
+msgstr "엔딩 스태프 롤이 스페셜 컵뿐 아니라 그랑프리의 모든 컵 뒤에 나옵니다."
+
 msgctxt "UI_MENU_GP_RACE"
 msgid "Grand Prix starts at race"
 msgstr "그랑프리 시작 레이스"

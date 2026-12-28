@@ -22,6 +22,7 @@
 
 extern "C" {
 #include "cfg.h"
+#include "course_names.h"
 #include "fs.h"
 #include "gfx.h"
 #include "gfx_eyes.h"
@@ -768,6 +769,32 @@ static void row_lan_network(void) {
     opt_choice_list("MKW_LAN_IP", UI_MENU_LAN_NET, vals, names, n + 1, UI_MENU_LAN_NET_DESC);
 }
 
+// The course every Grand Prix cup starts on (hacks/classic.c), under the game's own names, from the player's RomFS.
+static void row_gp_course(void) {
+    static const char *const courses[] = {
+        "FirstCircuit", "Central", "WestCity", "DonkeyKong", "DesertHills", "ShyGuyBazaar", "WarioStadium",
+        "AirshipFortress", "DKPass", "IceBuildings", "SFCMarioCircuit", "WarioShipyard", "KoopaTroopaBeach", "LagoonCity",
+        "RaftingRiver", "PeachBeach", "StormClouds", "DinoBones", "MooMooFarm", "ChocoMountain", "ToadFactory", "Lava",
+        "Coaster", "Cinema", "BigTree", "SnowMountain", "DKJungleParkway", "DinoDinoJungle", "Cave", "Rainbow",
+    };
+    constexpr int N = sizeof courses / sizeof *courses;
+    static char files[N][40], labels[N][64];
+    static bool named;
+    const char *vals[N + 1] = {""}, *names[N + 1] = {menu_text(UI_MENU_GP_COURSE_OWN)};
+    if (!named) {
+        named = true;
+        for (int i = 0; i < N; i++) {
+            snprintf(files[i], sizeof files[i], "Race_%s_A_00", courses[i]);
+            if (!course_name(courses[i], 0, labels[i], sizeof labels[i])) {   // no RomFS yet: asked again
+                named = false;
+                snprintf(labels[i], sizeof labels[i], "%s", courses[i]);
+            }
+        }
+    }
+    for (int i = 0; i < N; i++) vals[i + 1] = files[i], names[i + 1] = labels[i];
+    opt_choice_list("MKW_GP_COURSE", UI_MENU_GP_COURSE, vals, names, N + 1, UI_MENU_GP_COURSE_DESC);
+}
+
 // The languages, LAN play and the update check: the Game and Menu tabs of before, two rows each.
 static void tab_general(float scale) {
     opt_begin("##general", scale);
@@ -990,7 +1017,9 @@ static void tab_hacks(float scale) {
     static const UiTextId pad[] = {UI_MENU_OFF, UI_MENU_HACK_PAD_MINUS, UI_MENU_HACK_PAD_LSTICK};
     locked_next();
     opt_choice("MKW_HACK_PAD", UI_MENU_HACK_PAD, pad, 3, UI_MENU_HACK_PAD_DESC);
+    row_gp_course();
     opt_slider("MKW_GP_RACE", UI_MENU_GP_RACE, 1, 4, UI_MENU_GP_RACE_DESC, 1, "%.0f");
+    opt_toggle("MKW_SHOW_CREDITS", UI_MENU_SHOW_CREDITS, UI_MENU_SHOW_CREDITS_DESC);
     opt_toggle("MKW_CLASSIC_GP", UI_MENU_CLASSIC_GP, UI_MENU_CLASSIC_GP_DESC);
     opt_toggle("MKW_CLASSIC_VS", UI_MENU_CLASSIC_VS, UI_MENU_CLASSIC_VS_DESC);
     opt_end();

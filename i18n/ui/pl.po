@@ -287,6 +287,28 @@ msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
 msgstr "Swobodna jazda"
 
+msgctxt "UI_MENU_GP_COURSE"
+msgid "First course of each cup"
+msgstr "Pierwsza trasa każdego pucharu"
+
+msgctxt "UI_MENU_GP_COURSE_DESC"
+msgid "Every Grand Prix cup starts on this course, to play it without choosing its cup."
+msgstr ""
+"Każdy puchar Grand Prix zaczyna się na tej trasie, by zagrać na niej bez wybierania jej pucharu."
+
+msgctxt "UI_MENU_GP_COURSE_OWN"
+msgid "The cup's own"
+msgstr "Własna trasa pucharu"
+
+msgctxt "UI_MENU_SHOW_CREDITS"
+msgid "Credits after any cup"
+msgstr "Napisy końcowe po każdym pucharze"
+
+msgctxt "UI_MENU_SHOW_CREDITS_DESC"
+msgid "The end credits play after every Grand Prix cup, not only after the Special Cup."
+msgstr ""
+"Napisy końcowe pojawiają się po każdym pucharze Grand Prix, nie tylko po Pucharze Specjalnym."
+
 msgctxt "UI_MENU_GP_RACE"
 msgid "Grand Prix starts at race"
 msgstr "Grand Prix zaczyna się od wyścigu"

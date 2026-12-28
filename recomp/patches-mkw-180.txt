@@ -304,6 +304,11 @@ site pointer main 402254 9494f253 94cfba8b   # same, in main+0x401cc0
 set submap MKW_HIDE_FREE_MAP 0
 site submap main 933ff8 b940094a 2a1f03ea   # ldr w10, [x10, #8] -> mov w10, wzr
 
+# The end credits after any Grand Prix cup (MKW_SHOW_CREDITS, Hacks tab): the awards (main+0x1d1ef50) ask for them only
+# when the cup's id is murmur3("Special").
+set credits MKW_SHOW_CREDITS 0
+site credits main 1d1f03c 6b09011f 6b08011f   # cmp w8, w9 -> cmp w8, w8
+
 # The full-screen movies at the frame's own length (core/boot/movie_rate.c, #1178): their speed, a fixed 1.0 where the
 # small movies' is the frame's ticks (main+0x251a610, and twice in main+0x36b140), and the end credits' names, which
 # step once a call (main+0x24e9a10). main+0x8067f0 makes a full-screen player with room for 1 picture a frame: 2, as

@@ -300,6 +300,8 @@ static const CfgRow rows[] = {
     S("HACK_PAD", "hacks", "minus", "off|minus|lstick", LIVE),
     S("QUICK_RACE", "hacks", "off", "off|tt|gp|free", RESTART),
     S("GP_RACE", "hacks", "1", "1|2|3|4", RESTART),   // core/hacks/classic.c: the race of a cup it starts at
+    S("GP_COURSE", "hacks", "", NULL, RESTART),   // core/hacks/classic.c: the course a cup starts on (its file name)
+    S("SHOW_CREDITS", "hacks", "0", "0|1", RESTART),   // set credits (recomp/patches-mkw*.txt): the credits after any cup
     S("CLASSIC_GP", "hacks", "0", "0|1", LIVE),   // core/hacks/classic.c: the cups' intermissions become laps on one course
     S("CLASSIC_VS", "hacks", "0", "0|1", LIVE),   // core/hacks/classic.c: VS races' routes become laps on one course
     // no menu row
@@ -504,7 +506,6 @@ static const CfgRow rows[] = {
     K("GPU_MEM_LIMIT"),
     K("GPU_NAME"),
     K("GPU_SIM"),
-    K("GP_COURSE"),
     K("GUEST_PRIO"),
     K("HALF_RATE_SHADING"),   // =1: Steam's Half Rate Shading on a Steam Deck (cfg_driver_env)
     K("HDR_FAKE"),

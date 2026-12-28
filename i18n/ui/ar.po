@@ -282,6 +282,26 @@ msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
 msgstr "تجول حر"
 
+msgctxt "UI_MENU_GP_COURSE"
+msgid "First course of each cup"
+msgstr "أول مضمار في كل كأس"
+
+msgctxt "UI_MENU_GP_COURSE_DESC"
+msgid "Every Grand Prix cup starts on this course, to play it without choosing its cup."
+msgstr "تبدأ كل كؤوس الجائزة الكبرى على هذا المضمار، للعبه دون اختيار كأسه."
+
+msgctxt "UI_MENU_GP_COURSE_OWN"
+msgid "The cup's own"
+msgstr "مضمار الكأس نفسه"
+
+msgctxt "UI_MENU_SHOW_CREDITS"
+msgid "Credits after any cup"
+msgstr "شارة النهاية بعد أي كأس"
+
+msgctxt "UI_MENU_SHOW_CREDITS_DESC"
+msgid "The end credits play after every Grand Prix cup, not only after the Special Cup."
+msgstr "تظهر شارة النهاية بعد كل كأس من الجائزة الكبرى، وليس بعد الكأس الخاص فقط."
+
 msgctxt "UI_MENU_GP_RACE"
 msgid "Grand Prix starts at race"
 msgstr "يبدأ الجائزة الكبرى من السباق"

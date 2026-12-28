@@ -337,6 +337,7 @@ HACKS = r"""
 #define opt_slider(key, ...) puts(key)
 #define opt_toggle(key, label, desc) puts(key " " #label " " #desc)
 #define row_set_or_not(key, ...) puts(key)
+#define opt_choice_list(key, ...) puts(key)
 enum UiTextId { @IDS@ };
 #include "pieces.inc"
 int main() {
@@ -347,7 +348,9 @@ int main() {
 
 
 def test_every_hack_has_a_row_in_the_menu(tmp_path: Path) -> None:
-    tab = srccut.function(SOURCE, "static void tab_hacks(")
+    # the courses' row is its own function: here only the row it makes at its end
+    own = srccut.function(SOURCE, "static void row_gp_course(")
+    tab = srccut.function(SOURCE, "static void tab_hacks(").replace("row_gp_course();", own[own.index("opt_choice_list("):-2].strip())
     ids = ", ".join(sorted(set(re.findall(r"\bUI_MENU_\w+", tab))))
     flags = ("-x", "c++", "-std=c++17", "-w")
     out = lines(srccut.build(tmp_path, HACKS.replace("@IDS@", ids), {"pieces.inc": tab}, flags=flags))

@@ -288,6 +288,28 @@ msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
 msgstr "Ibilaldi librea"
 
+msgctxt "UI_MENU_GP_COURSE"
+msgid "First course of each cup"
+msgstr "Kopa bakoitzeko lehen zirkuitua"
+
+msgctxt "UI_MENU_GP_COURSE_DESC"
+msgid "Every Grand Prix cup starts on this course, to play it without choosing its cup."
+msgstr "Sari Nagusiko kopa guztiak zirkuitu honetan hasten dira, bere kopa aukeratu gabe jokatzeko."
+
+msgctxt "UI_MENU_GP_COURSE_OWN"
+msgid "The cup's own"
+msgstr "Kopakoa"
+
+msgctxt "UI_MENU_SHOW_CREDITS"
+msgid "Credits after any cup"
+msgstr "Kredituak edozein koparen ondoren"
+
+msgctxt "UI_MENU_SHOW_CREDITS_DESC"
+msgid "The end credits play after every Grand Prix cup, not only after the Special Cup."
+msgstr ""
+"Amaierako kredituak Sari Nagusiko kopa bakoitzaren ondoren ateratzen dira, ez Kopa Bereziaren "
+"ondoren bakarrik."
+
 msgctxt "UI_MENU_GP_RACE"
 msgid "Grand Prix starts at race"
 msgstr "Sari Nagusia lasterketa honetan hasi"
