@@ -358,3 +358,26 @@ def test_every_hack_has_a_row_in_the_menu(tmp_path: Path) -> None:
     hacks = re.findall(r'^\s*S\("(\w+)", "hacks",', cfg, re.M)
     assert hacks and {f"MKW_{k}" for k in hacks} == {x.split()[0] for x in out}
     assert "MKW_KEEP_PLAYERS UI_MENU_KEEP_PLAYERS UI_MENU_KEEP_PLAYERS_DESC" in out
+
+
+COURSES = r"""
+#include <cstdio>
+#include <cstring>
+enum UiTextId { UI_MENU_GP_COURSE, UI_MENU_GP_COURSE_DESC, UI_MENU_GP_COURSE_OWN };
+static const char *menu_text(UiTextId) { return "own"; }
+static void opt_choice_list(const char *, UiTextId, const char *const *vals, const char *const *names, int n, UiTextId) {
+    for (int i = 0; i < n; i++) printf("%s|%s\n", vals[i], names[i]);
+}
+#include "pieces.inc"
+int main() { row_gp_course(); }
+"""
+
+
+def test_the_first_courses_have_names_without_the_game(tmp_path: Path) -> None:
+    # the start screen has no RomFS open: the row showed the files' names ("Rainbow", "Coaster")
+    row = srccut.function(SOURCE, "static void row_gp_course(")
+    out = lines(srccut.build(tmp_path, COURSES, {"pieces.inc": row}, flags=("-x", "c++", "-std=c++17", "-w")))
+    courses = dict(line.split("|") for line in out)
+    assert len(out) == len(courses) == len(set(courses.values())) == 31 and out[0] == "|own"
+    assert courses["Race_Rainbow_A_00"] == "Rainbow Road" and courses["Race_Coaster_A_00"] == "Whistlestop Summit"
+    assert courses["Race_Central_A_00"] == "Peach Stadium" and courses["Race_Cave_A_00"] == "Dandelion Depths"

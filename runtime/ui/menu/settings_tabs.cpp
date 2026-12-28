@@ -22,7 +22,6 @@
 
 extern "C" {
 #include "cfg.h"
-#include "course_names.h"
 #include "fs.h"
 #include "gfx.h"
 #include "gfx_eyes.h"
@@ -769,30 +768,32 @@ static void row_lan_network(void) {
     opt_choice_list("MKW_LAN_IP", UI_MENU_LAN_NET, vals, names, n + 1, UI_MENU_LAN_NET_DESC);
 }
 
-// The course every Grand Prix cup starts on (hacks/classic.c), under the game's own names, from the player's RomFS.
+// The course every Grand Prix cup starts on (hacks/classic.c), under its English name: the start screen has the row too,
+// where the RomFS is not open yet and the game's own texts cannot be read.
 static void row_gp_course(void) {
-    static const char *const courses[] = {
-        "FirstCircuit", "Central", "WestCity", "DonkeyKong", "DesertHills", "ShyGuyBazaar", "WarioStadium",
-        "AirshipFortress", "DKPass", "IceBuildings", "SFCMarioCircuit", "WarioShipyard", "KoopaTroopaBeach", "LagoonCity",
-        "RaftingRiver", "PeachBeach", "StormClouds", "DinoBones", "MooMooFarm", "ChocoMountain", "ToadFactory", "Lava",
-        "Coaster", "Cinema", "BigTree", "SnowMountain", "DKJungleParkway", "DinoDinoJungle", "Cave", "Rainbow",
+    static const char *const files[] = {
+        "", "Race_FirstCircuit_A_00", "Race_Central_A_00", "Race_WestCity_A_00", "Race_DonkeyKong_A_00",
+        "Race_DesertHills_A_00", "Race_ShyGuyBazaar_A_00", "Race_WarioStadium_A_00", "Race_AirshipFortress_A_00",
+        "Race_DKPass_A_00", "Race_IceBuildings_A_00", "Race_SFCMarioCircuit_A_00", "Race_WarioShipyard_A_00",
+        "Race_KoopaTroopaBeach_A_00", "Race_LagoonCity_A_00", "Race_RaftingRiver_A_00", "Race_PeachBeach_A_00",
+        "Race_StormClouds_A_00", "Race_DinoBones_A_00", "Race_MooMooFarm_A_00", "Race_ChocoMountain_A_00",
+        "Race_ToadFactory_A_00", "Race_Lava_A_00", "Race_Coaster_A_00", "Race_Cinema_A_00", "Race_BigTree_A_00",
+        "Race_SnowMountain_A_00", "Race_DKJungleParkway_A_00", "Race_DinoDinoJungle_A_00", "Race_Cave_A_00",
+        "Race_Rainbow_A_00",
     };
-    constexpr int N = sizeof courses / sizeof *courses;
-    static char files[N][40], labels[N][64];
-    static bool named;
-    const char *vals[N + 1] = {""}, *names[N + 1] = {menu_text(UI_MENU_GP_COURSE_OWN)};
-    if (!named) {
-        named = true;
-        for (int i = 0; i < N; i++) {
-            snprintf(files[i], sizeof files[i], "Race_%s_A_00", courses[i]);
-            if (!course_name(courses[i], 0, labels[i], sizeof labels[i])) {   // no RomFS yet: asked again
-                named = false;
-                snprintf(labels[i], sizeof labels[i], "%s", courses[i]);
-            }
-        }
-    }
-    for (int i = 0; i < N; i++) vals[i + 1] = files[i], names[i + 1] = labels[i];
-    opt_choice_list("MKW_GP_COURSE", UI_MENU_GP_COURSE, vals, names, N + 1, UI_MENU_GP_COURSE_DESC);
+    const char *names[] = {
+        menu_text(UI_MENU_GP_COURSE_OWN), "Mario Bros. Circuit", "Peach Stadium", "Crown City", "DK Spaceport",
+        "Desert Hills", "Shy Guy Bazaar", "Wario Stadium", "Airship Fortress",
+        "DK Pass", "Sky-High Sundae", "Mario Circuit", "Wario Shipyard",
+        "Koopa Troopa Beach", "Salty Salty Speedway", "Cheep Cheep Falls", "Peach Beach",
+        "Great ? Block Ruins", "Dry Bones Burnout", "Moo Moo Meadows", "Choco Mountain",
+        "Toad's Factory", "Bowser's Castle", "Whistlestop Summit", "Boo Cinema", "Acorn Heights",
+        "Starview Peak", "Faraway Oasis", "Dino Dino Jungle", "Dandelion Depths",
+        "Rainbow Road",
+    };
+    constexpr int N = sizeof files / sizeof *files;
+    static_assert(N == sizeof names / sizeof *names);
+    opt_choice_list("MKW_GP_COURSE", UI_MENU_GP_COURSE, files, names, N, UI_MENU_GP_COURSE_DESC);
 }
 
 // The languages, LAN play and the update check: the Game and Menu tabs of before, two rows each.
