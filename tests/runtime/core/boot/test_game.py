@@ -141,6 +141,13 @@ static void logic_rate(void) {
     puts("ok");
 }
 
+static void rates(void) {   // MKW_FPS's interval at n Hz, 0 for a rate it does not know
+    assert(fixed_interval("60", 120) == 2 && fixed_interval("30", 144) == 5);
+    assert(fixed_interval("120", 120) == 1 && fixed_interval("120", 240) == 2);   // it was 0: the game's own choice
+    assert(!fixed_interval("120", 60) && !fixed_interval("100", 120) && !fixed_interval("auto", 120));
+    puts("ok");
+}
+
 static void ticks_at(const char *v, int interval, int frames) {
     logic = v, logic_from_env = 1;
     frame_logic_hz_reread();
@@ -163,6 +170,7 @@ static void ab_clock(void) {
 int main(int argc, char **argv) {
     if (!strcmp(argv[1], "update")) update();
     if (!strcmp(argv[1], "logic")) logic_rate();
+    if (!strcmp(argv[1], "rates")) rates();
     if (!strcmp(argv[1], "ticks")) ticks_at(argv[2], atoi(argv[3]), atoi(argv[4]));
     if (!strcmp(argv[1], "ab")) seq = argc > 2 ? argv[2] : NULL, ab_clock();
     return 0;
@@ -190,6 +198,11 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def test_frame_update_intervals(exe: Path) -> None:
     r = srccut.run(exe, "update")
+    assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
+
+
+def test_fps_rates_above_60(exe: Path) -> None:
+    r = srccut.run(exe, "rates")
     assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
 
 

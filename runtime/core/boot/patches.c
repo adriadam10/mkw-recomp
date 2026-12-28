@@ -208,28 +208,35 @@ static void host_seed_tick(Cpu *c) {
     c->x[0] = seed_tick(lr);
 }
 
-// The game at N Hz is the console's game with 60 replaced by N: a step of 1/N s, and NVN's present interval counting
-// vsyncs at N (1 at N fps, 2 when a frame takes two), repeated by the module loops as on the console. The interval
-// itself is never changed: main+0x1ca400 (1.9.0 main+0x7e7b0) packs it into the high half of a counter and finishes
-// when high - 1 == the substep, so a 0 never finishes (fps-libres: the 120 Hz hang of lhz120tt2-gc8, 13 runs of 13).
-// What counts the interval as 60 Hz frames (a timer compared with 61) loads LogicData.frames60 instead, and each
-// constant of a fixed 1/60 s step (t += 1/60, 60 steps a second) loads its N Hz value: the logichz sites of
-// recomp/patches-mkw*.txt.
+// The game at N Hz is the console's game with one step an image: NVN's present interval v counts vsyncs at N, and the
+// image's step is its v/N s (1/N at N fps, 1/60 when a PC draws 60 of 120), the interval given as 1. An image longer
+// than 1/60 s takes the console's steps, 1/60 s each and as many as 60 Hz frames it brings, with that count as the
+// interval. Never several steps shorter than 1/60 (what v steps of 1/N were until 28/12/2026): each module repeats its
+// own, in parallel with the others', all read one LogicData, and a counter added the image's 60 Hz frames again in each
+// (time trial's clock at twice the game's time, lhz120-190d/e); the whole calc once per step draws and presents too
+// (lhz120-190f). The interval is never 0: main+0x1ca400 (1.9.0 main+0x7e7b0) packs it into the high half of a counter
+// and finishes when high - 1 == the substep (fps-libres: the 120 Hz hang of lhz120tt2-gc8, 13 runs of 13).
+// What counts the steps as 60 Hz frames (a timer compared with 61) loads LogicData.frames60 instead, what adds the
+// interval frames60v, and each constant of a fixed 1/60 s step (t += 1/60, 60 steps a second) loads its value for the
+// image's step: the logichz sites of recomp/patches-mkw*.txt. Below, N is the steps a second of the image: 1 / step.
 typedef struct {
     float step;          // 1/N s, for 1/60
     float rate;          // N, for 60.0
     float step2;         // 2/N, for 1/30
     float rate2;         // N/2, for 30.0
     float half_step;     // 1/(2N), for 1/120
-    uint32_t frames60;   // 60 Hz frames this image: N/60 of the interval, the remainder carried (120 Hz: 0, 1, 0, 1)
-    float frames60f;     // the same unrounded, 60 * interval / N: for the sites that turn the interval into a float
+    uint32_t frames60;   // 60 Hz frames of each step: 0 or 1, the remainder carried (120 fps: 0, 1, 0, 1)
+    float frames60f;     // of the image, unrounded: for the sites that turn the interval into a float
     float rate_below;    // N * 59.999996 / 60, for phive's grid rate 59.999996 (0x426fffff) next to its 1/60 step
     float neg_step;      // -1/N, for -1/60
     uint32_t hold;       // 1 << 30 on an image without a 60 Hz frame, else 0: or'ed into a counter, no `== n` holds
+    uint32_t frames60v;  // 60 Hz frames of the image, for the sites that add the interval once per image
+    uint32_t steps;      // of the image, for what takes its count from the frame object (main+0x70f98c, 0x242cd9c)
 } LogicData;
-_Static_assert(sizeof(LogicData) == 40, "recomp/patches-mkw*.txt load LogicData's fields at these offsets");
+_Static_assert(sizeof(LogicData) == 48, "recomp/patches-mkw*.txt load LogicData's fields at these offsets");
 static uint64_t logic_page;               // the patch page, from logic_hz_set
-static uint32_t logic_acc, logic_acc_hz;  // 60 Hz frames owed times N, below N: the game thread alone runs it
+static uint32_t logic_acc[2];             // 60 Hz frames owed times MKW_LOGIC_HZ, below it, by the images up to 1/60 s and
+static uint32_t logic_acc_hz;             // by the longer ones (logic_data): the game thread alone runs them
 static const RtPatchSlot *logic_slots;    // the game code's slot lines (recomp/patches.py), from logic_hz_set
 static int logic_nslots;
 
@@ -237,13 +244,16 @@ static int logic_nslots;
 // does the same per second at N when its constant is derived: k -> 1 - (1-k)^(60/N), f -> f^(60/N), 1.0 -> 60/N.
 // An acceleration added each step to a velocity that is itself per step (v += a; x += v) goes as (60/N)^2: x after a
 // second is a * N^2 / 2 (main+0x22f7200: its a is also the braking cap sqrt(2 d a), right per step with the same a).
-static void logic_slots_fill(uint32_t hz) {
-    float r = 60.0f / (float)hz;
+static void logic_slots_fill(float r) {   // r: 60 / N
+    static float filled;
+    if (r == filled) return;
+    filled = r;
     for (int i = 0; i < logic_nslots; i++) {
         const RtPatchSlot *s = &logic_slots[i];
         float v;
         memcpy(&v, &s->bits, sizeof v);
-        float out = s->rule == RT_SLOT_LERP     ? 1.0f - powf(1.0f - v, r)
+        float out = r == 1                      ? v   // the console's bits: 1 - (1 - v) rounds
+                    : s->rule == RT_SLOT_LERP   ? 1.0f - powf(1.0f - v, r)
                     : s->rule == RT_SLOT_DECAY  ? powf(v, r)
                     : s->rule == RT_SLOT_SCALE2 ? v * r * r
                                                 : v * r;
@@ -251,35 +261,41 @@ static void logic_slots_fill(uint32_t hz) {
     }
 }
 
+// The values of an image of `interval` vsyncs at hz into d.
 static void logic_data(LogicData *d, uint32_t hz, uint32_t interval) {
-    if (hz != logic_acc_hz) {   // N changes entering or leaving time trial
-        logic_acc_hz = hz, logic_acc = 0;
-        logic_slots_fill(hz);
-    }
-    logic_acc += 60u * interval;
-    *d = (LogicData){1.0f / (float)hz, (float)hz, 2.0f / (float)hz, (float)hz / 2.0f, 0.5f / (float)hz,
-                     logic_acc / hz, 60.0f * (float)interval / (float)hz, (float)hz * (59.999996f / 60.0f),
-                     -1.0f / (float)hz, logic_acc / hz ? 0 : 1u << 30};
-    logic_acc %= hz;
+    if (hz != logic_acc_hz) logic_acc_hz = hz, logic_acc[0] = logic_acc[1] = 0;   // entering or leaving time trial
+    if (!interval) interval = 1;          // never seen (lhzcnt2: 1 or 2); a 0 hangs the modules
+    int console = 60u * interval >= hz;   // 1/60 s or longer: the console's steps, frames of them (one at least)
+    // A remainder for each kind: a short image's step has already taken the time it owes a frame for, and a long one
+    // that got that frame too would take it again (images of 1 and 3 vsyncs in turn at 120 Hz ran at 1.25x)
+    uint32_t *acc = &logic_acc[console];
+    *acc += 60u * interval;
+    uint32_t frames = *acc / hz;
+    *acc %= hz;
+    float n = console ? 60.0f : (float)hz / (float)interval;
+    logic_slots_fill(60.0f / n);
+    *d = (LogicData){1.0f / n, n, 2.0f / n, n / 2.0f, 0.5f / n, console ? 1 : frames,
+                     console ? (float)frames : 60.0f / n, n * (59.999996f / 60.0f), -1.0f / n, frames ? 0 : 1u << 30, frames,
+                     console ? frames : 1};
 }
 
 // The logichz set where the frame's delegate copies NVN's present interval to the ModuleSystem (1.0.0 main+0x45e790
 // and main+0x261bb80, 1.8.0 main+0x8d388 and main+0x2977b94; str w8, [x19, #0x50c]: x19 the system, w8 the
-// interval). The store is kept as it was; the copy runs once per image before the modules (one of the two: the
-// second is the delegate's body, the first its inlined copy in main+0x45e6c8), so it sets the image's LogicData.
+// interval). The copy runs once per image before the modules (one of the two: the second is the delegate's body, the
+// first its inlined copy in main+0x45e6c8), so it sets the image's LogicData, and stores the steps it takes.
 static void host_logic_copy(Cpu *c) {
-    uint32_t v = (uint32_t)c->x[8];
-    *(uint32_t *)(uintptr_t)(c->x[19] + 0x50c) = v;
-    logic_data((LogicData *)(uintptr_t)(logic_page + LOGIC_DATA), (uint32_t)frame_logic_hz(), v);
+    LogicData *d = (LogicData *)(uintptr_t)(logic_page + LOGIC_DATA);
+    logic_data(d, (uint32_t)frame_logic_hz(), (uint32_t)c->x[8]);
+    *(uint32_t *)(uintptr_t)(c->x[19] + 0x50c) = d->steps;
 }
 
 // The logichz set at each writer of the ModuleSystem's step record (1.0.0 main+0x45e7ec and the event virtual
 // main+0x159fe4; x8 the record, [system+0x500]): {1/N s, 60/N frames} for each substep instead of {1/60, 1.0}.
 static void host_logic_step(Cpu *c) {
     float *rec = (float *)(uintptr_t)c->x[8];
-    float hz = (float)frame_logic_hz();
-    rec[0] = 1.0f / hz;
-    rec[1] = 60.0f / hz;
+    const LogicData *d = (const LogicData *)(uintptr_t)(logic_page + LOGIC_DATA);
+    rec[0] = d->step;
+    rec[1] = 60.0f / d->rate;
 }
 
 static void logic_hz_set(const RtGame *g) {
@@ -289,11 +305,10 @@ static void logic_hz_set(const RtGame *g) {
         if (!strcmp(g->patch_sets[i].name, "logichz")) {
             g->patch_on[i] = frame_logic_hz() != 60;
             // The values for the boot, before the first image: until it, the game read 1/N, N and every slot as 0. Its
-            // steps are not images there, so each counts one frame, as on the console
+            // steps are not images there, so each is the console's: 1/60 s and one frame
             if (g->patch_on[i]) {
                 LogicData *d = (LogicData *)(uintptr_t)(logic_page + LOGIC_DATA);
-                logic_data(d, (uint32_t)frame_logic_hz(), 0);
-                d->frames60 = 1, d->hold = 0;
+                logic_data(d, 60, 1);
             }
             if (frame_logic_hz() != 60) rt_log("game: logic at %d Hz (MKW_LOGIC_HZ, set logichz on)", frame_logic_hz());
             return;

@@ -206,12 +206,14 @@ static void frame_trace(uint64_t obj, uint64_t t0) {
     prev = now;
 }
 
-// The interval counts vsync ticks of MKW_LOGIC_HZ (n): MKW_FPS's rates are n/fps ticks (120 Hz: 30 fps is 4)
+// The interval counts vsync ticks of MKW_LOGIC_HZ (n): MKW_FPS's rates are n/fps ticks (120 Hz: 30 fps is 4). A rate
+// above 60 that divides n too (120 at 120 Hz: 1, a step an image); unknown, it was the game's own choice (lhz120-190e)
 static int fixed_interval(const char *fps, int n) {
     static const struct { const char *name; int iv; } t[] = {{"60", 1}, {"30", 2}, {"20", 3}, {"15", 4}};
     for (unsigned i = 0; i < sizeof t / sizeof t[0]; i++)
         if (!strcmp(fps, t[i].name)) return (t[i].iv * n + 30) / 60;
-    return 0;
+    int rate = atoi(fps);
+    return rate > 60 && n % rate == 0 ? n / rate : 0;
 }
 
 // MKW_FPS=auto: the frame's interval from the time the game measured for the last one ([+0x128], ticks), logged

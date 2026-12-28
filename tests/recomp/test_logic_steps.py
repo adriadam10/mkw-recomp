@@ -120,7 +120,7 @@ def iline(m: Model, site: int, form: str) -> tuple[str | None, str]:
 def test_interval_counter_load_reads_the_60_hz_frames() -> None:
     m = Model({0x700: 0xB9400A61}, [], set())  # ldr w1, [x19, #8]
     got, _ = iline(m, 0x700, "load60")
-    assert got.startswith("site logichz main 700 b9400a61 @page:x1 b9401421 ")  # ldr w1, [x1, #20]
+    assert got.startswith("site logichz main 700 b9400a61 @page:x1 b9402821 ")  # ldr w1, [x1, #40]
 
 
 def test_interval_to_float_reads_the_unrounded_frames() -> None:

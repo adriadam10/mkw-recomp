@@ -1,10 +1,13 @@
 """runtime/core/boot/patches.c's logichz hosts (the game logic at N Hz), cut from the source and run without the game:
 
-- the present interval reaches the ModuleSystem unchanged, never 0: main+0x1ca400 (1.9.0 main+0x7e7b0) finishes its
-  substeps when interval - 1 == the substep, so a 0 hung every race at 120 Hz (fps-libres, lhz120tt2-gc8);
+- an image is one step of its own length (interval / N) up to 1/60 s, and above it the console's steps of 1/60, as many
+  as 60 Hz frames it brings: a counter gets each 60 Hz frame once, whatever the images' intervals (with two steps of
+  1/120 an image, time trial's clock ran at twice the game's time: lhz120-190d);
+- the interval the ModuleSystem gets is never 0: main+0x1ca400 (1.9.0 main+0x7e7b0) finishes its substeps when
+  interval - 1 == the substep, so a 0 hung every race at 120 Hz (fps-libres, lhz120tt2-gc8);
 - LogicData.frames60 hands out the 60 Hz frames of each image (120 Hz: 0, 1, 0, 1; 144 Hz: 60 in 144 images),
   the remainder restarting when N changes (time trial back to 60), and hold is set on the images without one;
-- the values are there from the boot on, before the first image (they were 0 until it);
+- the console's values are there from the boot on, before the first image (they were 0 until it);
 - the step's values at N (1/N, N, 2/N, N/2, 1/(2N)) for the constant sites, the console's at 60;
 - the step record gets {1/N s, 60/N frames};
 - phive's world step and its grid's divisor are the same 1/N: one grid step a frame, one simulated second a second
@@ -60,6 +63,22 @@ static void image(uint32_t interval) {   // what main+0x45e790 does once per ima
     host_logic_copy(&c);
 }
 
+// What the modules do with an image: a counter +1 per step, one that adds the interval once per image, the time of the
+// steps, and a float of the interval.
+static void play(int argc, char **argv) {
+    unsigned ticks = 0, added = 0, longest = 0;
+    double time = 0, floats = 0;
+    for (int i = 3; i < argc; i++) {
+        image((uint32_t)atoi(argv[i]));
+        uint32_t steps = *(uint32_t *)(sys_ + 0x50c);
+        for (uint32_t s = 0; s < steps; s++) ticks += data()->frames60, time += data()->step;
+        added += data()->frames60v, floats += data()->frames60f;
+        if (steps > longest) longest = steps;
+        if (!steps || steps != data()->steps || data()->step > 1.0f / 60) abort();
+    }
+    printf("ticks %u added %u time %.3f floats %.2f steps %u\n", ticks, added, time, floats, longest);
+}
+
 int main(int argc, char **argv) {
     logic_page = (uint64_t)(uintptr_t)page;
     hz = atoi(argv[1]);
@@ -92,6 +111,7 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 8; i++) image(1), printf("%u %u\n", data()->frames60, data()->hold);
         return 0;
     }
+    if (!strcmp(argv[2], "play")) return play(argc, argv), 0;
     int images = atoi(argv[2]);
     uint32_t interval = (uint32_t)atoi(argv[3]);
     unsigned sum = 0;
@@ -134,6 +154,28 @@ def run(tmp_path: Path, *args: str) -> list[str]:
     return r.stdout.splitlines()
 
 
+def test_a_second_of_any_images_counts_60_frames_and_lasts_a_second(tmp_path: Path) -> None:
+    for i, (hz, intervals, steps) in enumerate(
+        (
+            ("120", ["1"] * 120, 1),
+            ("120", ["2"] * 60, 1),  # 60 fps: the ticks were 120
+            ("120", ["1", "2", "1"] * 30, 1),
+            ("120", ["4"] * 30, 2),  # 30 fps: the console's two steps
+            ("120", ["1", "2", "3", "6"] * 10, 3),
+            ("120", ["1", "3"] * 30, 2),
+            ("144", ["2"] * 72, 1),
+            ("144", ["3"] * 48, 2),
+            ("60", ["1"] * 60, 1),
+            ("60", ["2"] * 30, 2),
+        )
+    ):
+        (tmp_path / str(i)).mkdir()
+        got = run(tmp_path / str(i), hz, "play", *intervals)[0].split()
+        assert got[1] == got[3] == "60", (hz, intervals[:4], got)
+        assert abs(float(got[5]) - 1) < 1 / 60 and abs(float(got[7]) - 60) < 1, (hz, intervals[:4], got)
+        assert got[9] == str(steps), (hz, intervals[:4], got)
+
+
 def test_120_hz_keeps_the_interval_and_hands_out_60_hz_frames(tmp_path: Path) -> None:
     out = run(tmp_path, "120", "8", "1")
     assert (
@@ -146,7 +188,8 @@ def test_120_hz_keeps_the_interval_and_hands_out_60_hz_frames(tmp_path: Path) ->
 
 def test_the_boot_reads_the_rate_before_the_first_image(tmp_path: Path) -> None:
     out = run(tmp_path, "120", "boot")  # they were 0 until an image was presented
-    assert out == [f"1 {f(1 / 120)} 120 0.5 1 0", "1"]  # a frame each step until an image; the second one still brings its 60 Hz frame
+    # the console's step until an image; the second one at 120 brings its 60 Hz frame
+    assert out == [f"1 {f(1 / 60)} 60 1 1 0", "1"]
 
 
 def test_the_images_without_a_60_hz_frame_hold_the_counts(tmp_path: Path) -> None:
@@ -163,9 +206,11 @@ def test_144_hz_gives_60_frames_a_second(tmp_path: Path) -> None:
     assert out[144].startswith("sum 60 ")
 
 
-def test_a_slow_image_counts_its_vsyncs(tmp_path: Path) -> None:
-    out = run(tmp_path, "120", "4", "2")  # 60 fps at 120 Hz: interval 2, one 60 Hz frame each
-    assert out[:4] == ["2 1 1"] * 4
+def test_a_slow_image_is_the_consoles_step(tmp_path: Path) -> None:
+    out = run(tmp_path, "120", "4", "2")  # 60 fps at 120 Hz: one step of 1/60, one 60 Hz frame each
+    assert out[:4] == ["1 1 1"] * 4
+    assert out[4] == f"sum 4 values {f(1 / 60)} 60 {f(1 / 30)} 30 {f(1 / 120)}"
+    assert out[6] == f"record {f(1 / 60)} 1"
 
 
 def test_60_hz_is_the_console(tmp_path: Path) -> None:
