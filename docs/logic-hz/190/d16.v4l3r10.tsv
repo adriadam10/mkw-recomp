@@ -1,0 +1,127 @@
+site	verdict	const_site	kind	value	note
+main+0x76a1e0	TICK	-	-	-	+0x14fc: steps since the last message, +1 per step while byte +0x150c is 1, zeroed with the new values at 0x73c5bc; 0x769e04 (cmp #0x64, b.ls) allows a spawn only up to 100; test: order
+main+0x76a218	TICK	-	-	-	+0x14ec: spawn interval timer, zeroed at 0xea2c80 with a new target +0x14f0 = round((10+rand*5)*60), +900 if a flag is set (0xea2d10); 0x769d04 spawns when timer >= target; test: order
+main+0x76a284	OUT	-	-	-	element count of list +0x60, -1 after the node is unlinked (0x76a260-0x76a278); the node goes to the free list +0x78
+main+0x76a46c	OUT	-	-	-	count +0x1520 of list +0x1510, -1 after the node is unlinked (0x76a44c-0x76a464); the node goes to the free list +0x1528 (0x76a478)
+main+0x76a504	OUT	-	-	-	count +0x17c0 of list +0x17b0, -1 after the node is unlinked (0x76a4e4-0x76a4fc); the node goes to the free list +0x17c8 (0x76a514)
+main+0x76bdb4	OUT	-	-	-	+8 of each queued object is a pending-reference count: -1 per entry of the array +0x48 (count +0x40), the object is released at 0 (f_700076bd50.c:20-26, 0x76be38)
+main+0x76c274	OUT	-	-	-	element count +0x50 of the pointer array +0x58: the first element is removed by a memmove just before (0x76c26c)
+main+0x76c5e4	OUT	-	-	-	element count +0x48 of the pointer array +0x50: the first element is removed by a memmove just before (0x76c5dc)
+main+0x76e0d8	OUT	-	-	-	count +0x17c0 of list +0x17b0, +1 after linking a new node (0x76e0bc-0x76e0d0); the same count goes down at 0x76a504
+main+0x7702d8	OUT	-	-	-	loop index x8 over the 0xe0-byte entries, compared with their count +0x2a0 at 0x7702ec for the loop's back edge; the entry's timer is the csinc after it (EXTRA row 0x7702e0)
+main+0x7702e0	TICK	-	-	-	EXTRA: entry +0xd4 = steps in state +0x60 (0 when it changes); > 2 at 0x7710f0, < 10 at 0x771380, > 599 at 0x7716a8, and == steps of a sequence at f_7000770020.c:1231,1236,1261 that run actions; test: eq; repeats: yes
+main+0x796500	OUT	-	-	-	pending-input count +8 of a 0x18-byte graph entry, -1 per finished node; at 0 the dependent node runs (0x796520), below that it reports an error and stores 0 (f_70007963b0.c:138-153)
+main+0x7a9b34	OUT	-	-	-	w9 - 1 = index of the previous point in the ring +0x70 (iVar13 = iVar15 + -1, f_70007a93b0.c:942), compared with another index a few lines later; not a stored counter
+main+0x7aae3c	OUT	-	-	-	loop index walking the ring of 0x120-byte entries backwards, stored as the cursor +0x2258 (f_70007a93b0.c:464-472)
+main+0x7ab248	OUT	-	-	-	ring push: element count +0x80 below the capacity +0x78 (0x7ab23c), head +0x7c, the new element is built by 0x7a7000 (0x7ab274)
+main+0x7c8630	TICK	-	-	-	+0x28 countdown while byte +0x2c is 1, set at 0x95a42c to seconds*60 (0x1d51800); at <= 0 (0x7c8648) it calls 0x1d516e0 and clears +0x2c; test: order
+main+0x7c85e0	TICK	-	-	-	EXTRA: idle counter behind the tagged pointer +0x30, +1 per step, zeroed at 0x7c8608 when 0x7c86e0 is true; compared >= 0x8ca1 (10 min) at 0x7c8568 and >= 0x709 (30 s) at 0x95a3b0; test: order
+main+0x7c8a10	OUT	-	-	-	array push: the 16-byte element is stored at 0x7c8a04-0x7c8a08, count +0x144 (zeroed at 0x7c8824) below the capacity (0x7c89dc)
+main+0x7cb718	OUT	-	-	-	push into the pointer array +0xb8 (store at 0x7cb710): count +0xb0, compared with the capacity +0xb4 at 0x7cb704
+main+0x7cb814	OUT	-	-	-	push into the pointer array +0xb8 (store at 0x7cb80c): count +0xb0, compared with the capacity +0xb4 at 0x7cb800
+main+0x7cb920	OUT	-	-	-	push into the array +0xc8 (store at 0x7cb918): count +0xc0, compared with the capacity +0xc4 at 0x7cb90c
+main+0x7cba38	OUT	-	-	-	push into the array +0xc8 (store at 0x7cba30): count +0xc0, compared with the capacity +0xc4 at 0x7cba24
+main+0x7d1788	OUT	-	-	-	push into the array +0xa8 (store at 0x7d1780): count +0xa0, compared with the capacity +0xa4 at 0x7d1768
+main+0x7d1820	OUT	-	-	-	push into the array +0xa8 (store at 0x7d1818): count +0xa0, compared with the capacity +0xa4 at 0x7d1804
+main+0x7e3af8	TICK	-	-	-	+0x24c elapsed steps of a slide of +0x248 steps (0x14 or 0x1e given to 0x7e49e0, zeroed at 0x7e4a20); n+1 >= duration ends it (0x7e3afc, b.ge 0x7e3b08), n/duration is the ease (f_70007e3930.c:96-116); test: order
+main+0x7e3b00	TICK	-	-	-	EXTRA: the csinc that makes the stored value of the same slide timer +0x24c (n+1, or the duration when reached); it must move with 0x7e3af8, whose compare (0x7e3afc) picks the arm; test: order
+main+0x7e5c70	TICK	-	-	-	+0x6f0 countdown max(n,1)-1 (csinc 0x7e5c6c), set to 5 at 0x7e5ce8 and to 0x14 at 0x2498664; input is accepted only at <= 0 (0x2498724-0x2498738). Needs the EXTRA row 0x7e5c6c too; test: order
+main+0x7e5c6c	TICK	-	-	-	EXTRA: the max(n,1) of the same +0x6f0 countdown (wzr+1 when n <= 1). With its +1 as frames60 like the sub after it, rest stays at 0; the sub alone would leave 1 on a step of 0 and refuse input at 0x2498738; test: order
+main+0x7f2558	TICK	-	-	-	+0x3d414 current frame of a timeline, 0 at 0x9a01f0; ends at n >= length (f_70007f24c0.c:164-187), ratio over a duration (:227-231); == 1 runs the start (:392), == key frame adds an element (:1518-1520); test: eq; repeats: yes
+main+0x7f706c	TICK	-	-	-	+0x40894 steps since the last trigger, zeroed at 0x7fac54 (set to 0x12d at 0x7f7ec8 by a flag); 0x7fa27c compares it with 0x4b0 = 20 s (0x1d79090) before the action; test: order
+main+0x7f73b8	OUT	-	-	-	+0x40930 event number: +1 only in the branch of flag bit 0x400 that starts a new sequence (f_70007f6950.c:593), which also zeroes the timers +0x40874..+0x40884
+main+0x7f73c4	OUT	-	-	-	+0x40938 event number: +1 only in the branch of flag bit 0x400 that starts a new sequence (f_70007f6950.c:594), which also zeroes the timers +0x40874..+0x40884
+main+0x7f80ac	OUT	-	-	-	+0x40930 event number: +1 only in the branch of flag bit 0x400 that starts a new sequence (f_70007f6950.c:563), which also zeroes the timers +0x40874..+0x40884
+main+0x7f80b8	OUT	-	-	-	+0x40938 event number: +1 only in the branch of flag bit 0x400 that starts a new sequence (f_70007f6950.c:564), which also zeroes the timers +0x40874..+0x40884
+main+0x7f80c4	OUT	-	-	-	+0x40940 event number: +1 only in the branch of flag bit 0x400 that starts a new sequence (f_70007f6950.c:565), which also zeroes the timers +0x40874..+0x40884
+main+0x7f80d0	OUT	-	-	-	+0x40944 event number: +1 only in the branch of flag bit 0x400 that starts a new sequence (f_70007f6950.c:566), which also zeroes the timers +0x40874..+0x40884
+main+0x7fa654	TICK	-	-	-	+0x40898 consecutive steps a condition holds, zeroed at 0x7f9ab8 when it fails; at >= 0x14 (0x1d78f10, cmp 0x7fa660) and with the cooldown +0x4089c at 0 it acts and sets that to 0xc8; test: order
+main+0x7f9ac0	TICK	-	-	-	EXTRA: +0x4089c cooldown, set to 0xc8 at 0x7fa690 (0x1d78f20), -1 per step down to 0 (b.ge 0x7f9ac4, store 0x7fa6a4); 0x7fa66c acts again only when it is <= 0; test: order
+main+0x7f718c	SCALE	main+0x7f7164	fmov	1.0	EXTRA: timers in frames: +0x40874 and +0x4087c += 1.0 per step (also 0x7f7198), +0x40880 and +0x40884 -= 1.0 (0x7f7ed4, 0x7f7ee0); +0x4087c is compared with 600.0 (f_70007f6950.c:549)
+main+0x7f746c	SCALE	main+0x7f7468	fmov	1.0	EXTRA: +0x40888 += 1.0 per step while the limit +0x4088c is a number; the sequence ends when it passes that limit (f_70007f6950.c:1364-1367)
+main+0x7fba70	OUT	-	-	-	ring push: count +0x45c60 below the capacity +0x45c58 (0x7fba64), head +0x45c5c, the element is stored at 0x7fba94
+main+0x7fc460	OUT	-	-	-	+0x38 call counter used only as n & 7 (0x7fc444): every 8th step rebuilds the list of near objects (0x7fcf40, 0x7fc6d0), else 0x7fc560 refreshes its positions; work spreading, not a duration
+main+0x7fc6a0	OUT	-	-	-	list count +0x10, -1 after the node is unlinked (0x7fc678-0x7fc690); the node goes to the free list +0x18
+main+0x7ff310	TICK	-	-	-	+0xf4 elapsed steps of a blend whose length in steps is +0x1c (0x7ff314): the steps left, length - n (min 1), give the amount added to the ratio +0xf8 (0x7ff3c4-0x7ff3ec); test: order
+main+0x7ff3ec	DATA	-	-	-	EXTRA: blend ratio +0xf8 += 1/steps left per step, up to 1; the amount is computed at 0x7ff3e8 (fdiv s2, 1.0 by the count of 0x7ff3dc-0x7ff3e4), so it needs * 60/N there, next to the TICK 0x7ff310
+main+0x80358c	KEEP	-	-	-	step number +0x18 of a manager: 0x808bc0 stamps its slots with it and tests 'used in this step' by equality (ccmp 0x808d74), so a repeated value would refuse items. It is also a clock: age >= 0x259 at 0x8060b4 and elapsed steps at 0x808cac need the correction instead
+main+0x8036a8	OUT	-	-	-	count +0x70 of list +0x60, -1 after the node is unlinked (0x803688-0x8036a0); the node goes to the free list +0x78
+main+0x803748	OUT	-	-	-	count +0x70 of list +0x60, -1 after the node is unlinked (0x803728-0x803740); the node goes to the free list +0x78
+main+0x80e820	OUT	-	-	-	+0x24 is the index of the next draw into the 4-entry u16 arrays +0x28 and +0x30 (0x80e7c4-0x80e7dc, bound 4), +1 after each call of 0x80eae0, several per frame
+main+0x80e8b4	OUT	-	-	-	global 0x37fb2a8 counts how many times 0x80e940 returned true (took a node from the free list +0x50); its 17 loads in main are all this same +1 and nothing compares it: statistic of events
+main+0x80e8d0	OUT	-	-	-	global 0x37fb2a8 counts how many times 0x80e940 returned true, here in the other branch of 0x80e8b4; its 17 loads in main are all this same +1 and nothing compares it: statistic of events
+main+0x80ea24	OUT	-	-	-	free list count +0x58, -1 after the node is unlinked (0x80ea04-0x80ea1c), f_700080e940.c:29-37
+main+0x80ea74	OUT	-	-	-	count +0x70 of list +0x60, +1 after the node is linked at its head (0x80ea54-0x80ea68), f_700080e940.c:51-59
+main+0x80eac8	OUT	-	-	-	count +0x10 of the list the node was in, -1 after 0xe72340 removes it (0x80eab8), f_700080e940.c:46-49
+main+0x8971a4	TICK	-	-	-	+0x2a0 steps since the last trigger, zeroed at 0x897924; 0x897178 lets the action at 0x897800 run again only at >= 0x10 (f_7000896ec0.c:550); test: order
+main+0x897438	UNSURE	-	-	-	+0x18c goes +1 at the end of every call (f_7000896ec0.c:1077), once per step; no compare and no reader found: not in 0x896ec0, its caller 0xac800 nor two levels around. Missing: who reads or resets it
+main+0x898d38	TICK	-	-	-	+0x190 consecutive steps with |+0x2c| > 0.5, zeroed at 0x897e64; the old value >= a delay from data (0x2412690, cmp 0x898d54) starts an effect, then (n - delay)/duration is its strength (f_7000896ec0.c:126-140); test: order
+main+0x8ba41c	TICK	-	-	-	+0x158 countdown in state 9, set to 10 at 0x8ba388, state 10 (release) at <= 0 (b.le 0x8ba418, f_70008ba230.c:24-29); sibling of the accepted 0x8b98c8, both run by 0x8b9d20; test: order
+main+0x8bb84c	OUT	-	-	-	ring push: element count +0x1d8 below the capacity +0x1d0 (cmp 0x8bb844, b.ge 0x8bb848), head +0x1d4; the element is stored in the array +0x1c8 at 0x8bb86c
+main+0x8bb9e4	OUT	-	-	-	ring push: element count +0x238 below the capacity +0x230 (cmp 0x8bb9dc, b.ge 0x8bb9e0), head +0x234; the element is stored in the array +0x228 at 0x8bba08
+main+0x8bc404	OUT	-	-	-	ring push: element count +0x178 below the capacity +0x170 (cmp 0x8bc3fc, b.ge 0x8bc400), head +0x174; the element is stored in the array +0x168 at 0x8bc428
+main+0x8bc498	OUT	-	-	-	ring push: element count +0x838 below the capacity +0x830 (cmp 0x8bc490, b.ge 0x8bc494), head +0x834; the element is stored in the array +0x828 at 0x8bc4bc
+main+0x8bc5a4	OUT	-	-	-	ring push: element count +0x778 below the capacity +0x770 (cmp 0x8bc59c, b.ge 0x8bc5a0), head +0x774; the element is stored in the array +0x768 at 0x8bc5c8
+main+0x8bc7f8	OUT	-	-	-	ring push: element count +0x9b8 below the capacity +0x9b0 (cmp 0x8bc7f0, b.ge 0x8bc7f4), head +0x9b4; the element is stored in the array +0x9a8 at 0x8bc81c
+main+0x8bc8c4	OUT	-	-	-	+0xd0c is the number of 0x80-byte entries whose flag bit 2 (entry +0x78) is set: +1 when it is set (0x8bc8ac-0x8bc8b8), -1 in the other branch (0x8bcb08), f_70008bb5b0.c:5877-5886
+main+0x8bca3c	OUT	-	-	-	ring push: element count +0x958 below the capacity +0x950 (cmp 0x8bca34, b.ge 0x8bca38), head +0x954; the element is stored in the array +0x948 at 0x8bca5c
+main+0x8bcbe4	OUT	-	-	-	ring push: element count +0xb8 below the capacity +0xb0 (cmp 0x8bcbdc, b.ge 0x8bcbe0), head +0xb4; the element is stored in the array +0xa8 at 0x8bcc0c
+main+0x8bcce0	OUT	-	-	-	ring push: element count +0x7d8 below the capacity +0x7d0 (cmp 0x8bccd8, b.ge 0x8bccdc), head +0x7d4; the element is stored in the array +0x7c8 at 0x8bcd00
+main+0x8bcd58	OUT	-	-	-	ring push: element count +0x58 below the capacity +0x50 (cmp 0x8bcd50, b.ge 0x8bcd54), head +0x54; the element is stored in the array +0x48 at 0x8bcd78
+main+0x8bcdf0	OUT	-	-	-	ring push: element count +0x118 below the capacity +0x110 (cmp 0x8bcde8, b.ge 0x8bcdec), head +0x114; the element is stored in the array +0x108 at 0x8bce10
+main+0x8bceb8	OUT	-	-	-	ring push: element count +0x58 below the capacity +0x50 (cmp 0x8bceb0, b.ge 0x8bceb4), head +0x54; the element is stored in the array +0x48 at 0x8bced8
+main+0x8bd008	OUT	-	-	-	ring push: element count +0xb8 below the capacity +0xb0 (cmp 0x8bd000, b.ge 0x8bd004), head +0xb4; the element is stored in the array +0xa8 at 0x8bd02c
+main+0x8bd15c	OUT	-	-	-	ring push: element count +0x118 below the capacity +0x110 (cmp 0x8bd154, b.ge 0x8bd158), head +0x114; the element is stored in the array +0x108 at 0x8bd17c
+main+0x8bd258	OUT	-	-	-	ring push: element count +0x178 below the capacity +0x170 (cmp 0x8bd250, b.ge 0x8bd254), head +0x174; the element is stored in the array +0x168 at 0x8bd27c
+main+0x8bd3a0	OUT	-	-	-	ring push: element count +0x1d8 below the capacity +0x1d0 (cmp 0x8bd398, b.ge 0x8bd39c), head +0x1d4; the element is stored in the array +0x1c8 at 0x8bd3c0
+main+0x8bd49c	OUT	-	-	-	ring push: element count +0x238 below the capacity +0x230 (cmp 0x8bd494, b.ge 0x8bd498), head +0x234; the element is stored in the array +0x228 at 0x8bd4c0
+main+0x8bd5e4	OUT	-	-	-	ring push: element count +0x298 below the capacity +0x290 (cmp 0x8bd5dc, b.ge 0x8bd5e0), head +0x294; the element is stored in the array +0x288 at 0x8bd604
+main+0x8bd6e0	OUT	-	-	-	ring push: element count +0x2f8 below the capacity +0x2f0 (cmp 0x8bd6d8, b.ge 0x8bd6dc), head +0x2f4; the element is stored in the array +0x2e8 at 0x8bd704
+main+0x8bd828	OUT	-	-	-	ring push: element count +0x358 below the capacity +0x350 (cmp 0x8bd820, b.ge 0x8bd824), head +0x354; the element is stored in the array +0x348 at 0x8bd848
+main+0x8bd924	OUT	-	-	-	ring push: element count +0x3b8 below the capacity +0x3b0 (cmp 0x8bd91c, b.ge 0x8bd920), head +0x3b4; the element is stored in the array +0x3a8 at 0x8bd948
+main+0x8bda78	OUT	-	-	-	ring push: element count +0x418 below the capacity +0x410 (cmp 0x8bda70, b.ge 0x8bda74), head +0x414; the element is stored in the array +0x408 at 0x8bda98
+main+0x8bdb84	OUT	-	-	-	ring push: element count +0x478 below the capacity +0x470 (cmp 0x8bdb7c, b.ge 0x8bdb80), head +0x474; the element is stored in the array +0x468 at 0x8bdba8
+main+0x8bddd0	OUT	-	-	-	ring push: element count +0x4d8 below the capacity +0x4d0 (cmp 0x8bddc8, b.ge 0x8bddcc), head +0x4d4; the element is stored in the array +0x4c8 at 0x8bddf0
+main+0x8bded0	OUT	-	-	-	ring push: element count +0x538 below the capacity +0x530 (cmp 0x8bdec8, b.ge 0x8bdecc), head +0x534; the element is stored in the array +0x528 at 0x8bdef4
+main+0x8be204	OUT	-	-	-	ring push: element count +0x598 below the capacity +0x590 (cmp 0x8be1fc, b.ge 0x8be200), head +0x594; the element is stored in the array +0x588 at 0x8be224
+main+0x8be304	OUT	-	-	-	ring push: element count +0x5f8 below the capacity +0x5f0 (cmp 0x8be2fc, b.ge 0x8be300), head +0x5f4; the element is stored in the array +0x5e8 at 0x8be328
+main+0x8be63c	OUT	-	-	-	ring push: element count +0x658 below the capacity +0x650 (cmp 0x8be634, b.ge 0x8be638), head +0x654; the element is stored in the array +0x648 at 0x8be65c
+main+0x8be73c	OUT	-	-	-	ring push: element count +0x6b8 below the capacity +0x6b0 (cmp 0x8be734, b.ge 0x8be738), head +0x6b4; the element is stored in the array +0x6a8 at 0x8be760
+main+0x8be9d8	OUT	-	-	-	ring push: element count +0x718 below the capacity +0x710 (cmp 0x8be9d0, b.ge 0x8be9d4), head +0x714; the element is stored in the array +0x708 at 0x8be9f8
+main+0x8beb84	OUT	-	-	-	ring push: element count +0x778 below the capacity +0x770 (cmp 0x8beb7c, b.ge 0x8beb80), head +0x774; the element is stored in the array +0x768 at 0x8beba8
+main+0x8bec74	OUT	-	-	-	ring push: element count +0x7d8 below the capacity +0x7d0 (cmp 0x8bec6c, b.ge 0x8bec70), head +0x7d4; the element is stored in the array +0x7c8 at 0x8bec94
+main+0x8bed70	OUT	-	-	-	ring push: element count +0x838 below the capacity +0x830 (cmp 0x8bed68, b.ge 0x8bed6c), head +0x834; the element is stored in the array +0x828 at 0x8bed94
+main+0x8beeb8	OUT	-	-	-	ring push: element count +0x898 below the capacity +0x890 (cmp 0x8beeb0, b.ge 0x8beeb4), head +0x894; the element is stored in the array +0x888 at 0x8beed8
+main+0x8befb4	OUT	-	-	-	ring push: element count +0x8f8 below the capacity +0x8f0 (cmp 0x8befac, b.ge 0x8befb0), head +0x8f4; the element is stored in the array +0x8e8 at 0x8befd8
+main+0x8bf0fc	OUT	-	-	-	ring push: element count +0x958 below the capacity +0x950 (cmp 0x8bf0f4, b.ge 0x8bf0f8), head +0x954; the element is stored in the array +0x948 at 0x8bf11c
+main+0x8bf1f8	OUT	-	-	-	ring push: element count +0x9b8 below the capacity +0x9b0 (cmp 0x8bf1f0, b.ge 0x8bf1f4), head +0x9b4; the element is stored in the array +0x9a8 at 0x8bf21c
+main+0x8bf434	OUT	-	-	-	ring push: element count +0xa18 below the capacity +0xa10 (cmp 0x8bf42c, b.ge 0x8bf430), head +0xa14; the element is stored in the array +0xa08 at 0x8bf454
+main+0x8bf534	OUT	-	-	-	ring push: element count +0xa78 below the capacity +0xa70 (cmp 0x8bf52c, b.ge 0x8bf530), head +0xa74; the element is stored in the array +0xa68 at 0x8bf558
+main+0x8bf86c	OUT	-	-	-	ring push: element count +0xad8 below the capacity +0xad0 (cmp 0x8bf864, b.ge 0x8bf868), head +0xad4; the element is stored in the array +0xac8 at 0x8bf88c
+main+0x8bf96c	OUT	-	-	-	ring push: element count +0xb38 below the capacity +0xb30 (cmp 0x8bf964, b.ge 0x8bf968), head +0xb34; the element is stored in the array +0xb28 at 0x8bf990
+main+0x8bfca4	OUT	-	-	-	ring push: element count +0xb98 below the capacity +0xb90 (cmp 0x8bfc9c, b.ge 0x8bfca0), head +0xb94; the element is stored in the array +0xb88 at 0x8bfcc4
+main+0x8bfda4	OUT	-	-	-	ring push: element count +0xbf8 below the capacity +0xbf0 (cmp 0x8bfd9c, b.ge 0x8bfda0), head +0xbf4; the element is stored in the array +0xbe8 at 0x8bfdc8
+main+0x8c159c	OUT	-	-	-	ring push: element count +0x718 below the capacity +0x710 (cmp 0x8c1594, b.ge 0x8c1598), head +0x714; the element is stored in the array +0x708 at 0x8c15bc
+main+0x8c1cf8	OUT	-	-	-	ring push: element count +0x478 below the capacity +0x470 (cmp 0x8c1cf0, b.ge 0x8c1cf4), head +0x474; the element is stored in the array +0x468 at 0x8c1d1c
+main+0x8c1d80	OUT	-	-	-	ring push: element count +0x358 below the capacity +0x350 (cmp 0x8c1d78, b.ge 0x8c1d7c), head +0x354; the element is stored in the array +0x348 at 0x8c1da0
+main+0x8c1e1c	OUT	-	-	-	ring push: element count +0x3b8 below the capacity +0x3b0 (cmp 0x8c1e14, b.ge 0x8c1e18), head +0x3b4; the element is stored in the array +0x3a8 at 0x8c1e40
+main+0x8c1eb8	OUT	-	-	-	ring push: element count +0x418 below the capacity +0x410 (cmp 0x8c1eb0, b.ge 0x8c1eb4), head +0x414; the element is stored in the array +0x408 at 0x8c1ed8
+main+0x8c1f48	OUT	-	-	-	ring push: element count +0x898 below the capacity +0x890 (cmp 0x8c1f40, b.ge 0x8c1f44), head +0x894; the element is stored in the array +0x888 at 0x8c1f68
+main+0x8c1ff4	OUT	-	-	-	ring push: element count +0x8f8 below the capacity +0x8f0 (cmp 0x8c1fec, b.ge 0x8c1ff0), head +0x8f4; the element is stored in the array +0x8e8 at 0x8c2018
+main+0x8c218c	OUT	-	-	-	ring push: element count +0x298 below the capacity +0x290 (cmp 0x8c2184, b.ge 0x8c2188), head +0x294; the element is stored in the array +0x288 at 0x8c21ac
+main+0x8c2200	OUT	-	-	-	ring push: element count +0x2f8 below the capacity +0x2f0 (cmp 0x8c21f8, b.ge 0x8c21fc), head +0x2f4; the element is stored in the array +0x2e8 at 0x8c2224
+main+0x8c2e70	OUT	-	-	-	ring push: element count +0x4d8 below the capacity +0x4d0 (cmp 0x8c2e68, b.ge 0x8c2e6c), head +0x4d4; the element is stored in the array +0x4c8 at 0x8c2e90
+main+0x8c2efc	OUT	-	-	-	ring push: element count +0xa78 below the capacity +0xa70 (cmp 0x8c2ef4, b.ge 0x8c2ef8), head +0xa74; the element is stored in the array +0xa68 at 0x8c2f20
+main+0x8c309c	OUT	-	-	-	ring push: element count +0x5f8 below the capacity +0x5f0 (cmp 0x8c3094, b.ge 0x8c3098), head +0x5f4; the element is stored in the array +0x5e8 at 0x8c30c0
+main+0x8c312c	OUT	-	-	-	ring push: element count +0x538 below the capacity +0x530 (cmp 0x8c3124, b.ge 0x8c3128), head +0x534; the element is stored in the array +0x528 at 0x8c3150
+main+0x8c31bc	OUT	-	-	-	ring push: element count +0x598 below the capacity +0x590 (cmp 0x8c31b4, b.ge 0x8c31b8), head +0x594; the element is stored in the array +0x588 at 0x8c31dc
+main+0x8c3248	OUT	-	-	-	ring push: element count +0x658 below the capacity +0x650 (cmp 0x8c3240, b.ge 0x8c3244), head +0x654; the element is stored in the array +0x648 at 0x8c3268
+main+0x8c32dc	OUT	-	-	-	ring push: element count +0x6b8 below the capacity +0x6b0 (cmp 0x8c32d4, b.ge 0x8c32d8), head +0x6b4; the element is stored in the array +0x6a8 at 0x8c3300
+main+0x8c336c	OUT	-	-	-	ring push: element count +0xa18 below the capacity +0xa10 (cmp 0x8c3364, b.ge 0x8c3368), head +0xa14; the element is stored in the array +0xa08 at 0x8c338c
+main+0x8c33f8	OUT	-	-	-	ring push: element count +0xad8 below the capacity +0xad0 (cmp 0x8c33f0, b.ge 0x8c33f4), head +0xad4; the element is stored in the array +0xac8 at 0x8c3418
+main+0x8c348c	OUT	-	-	-	ring push: element count +0xb38 below the capacity +0xb30 (cmp 0x8c3484, b.ge 0x8c3488), head +0xb34; the element is stored in the array +0xb28 at 0x8c34b0
+main+0x8c351c	OUT	-	-	-	ring push: element count +0xb98 below the capacity +0xb90 (cmp 0x8c3514, b.ge 0x8c3518), head +0xb94; the element is stored in the array +0xb88 at 0x8c353c
+main+0x8c35b0	OUT	-	-	-	ring push: element count +0xbf8 below the capacity +0xbf0 (cmp 0x8c35a8, b.ge 0x8c35ac), head +0xbf4; the element is stored in the array +0xbe8 at 0x8c35d4
+main+0x8c4150	OUT	-	-	-	ring push: element count +0x38 below the capacity +0x30 (cmp 0x8c4148), head +0x34; the element is stored in the array +0x28 at 0x8c4170
+main+0x8dc2b4	OUT	-	-	-	count +0x10 of the owner's list, -1 after the node is unlinked (0x8dc298-0x8dc2ac), under a mutex
+main+0x897e18	TICK	-	-	-	EXTRA: +0x1b0 = steps since a flag went on: zeroed at 0x896f78, set at 0x897dbc, +1 per step; old value > 0x4e takes the other branch (cmp 0x897e20) and 1 to 0x77 gives a ramp of value - 0x3c (0x89800c-0x89801c); test: order
