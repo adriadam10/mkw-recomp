@@ -68,8 +68,6 @@ int glyphs_kind(void) {
     return GLYPHS_XBOX;
 }
 
-static InputMap g_map;   // the bindings the sheet was drawn with (glyphs_apply)
-
 // The gamepad button bound to action, PAD_NONE when none; and the first key
 static int pad_of(const InputMap *m, int action) {
     int layout = input_pad_layout();
@@ -85,17 +83,28 @@ static int key_of(const InputMap *m, int action) {
     return KEY_NONE;
 }
 
-uint32_t glyphs_generation(void) {
-    int kind = glyphs_kind();
-    InputMap m;
-    input_map_snapshot(&m);
-    input_pointer_map(&m);
+typedef struct { InputMap map; int kind; uint32_t gen; } Look;
+
+static uint32_t look_gen(int kind, const InputMap *m) {
     uint32_t h = 2166136261u ^ (uint32_t)kind;
     if (kind == GLYPHS_KEYBOARD)
-        for (int a = 0; a < ACTION_COUNT; a++) h = (h ^ (uint32_t)key_of(&m, a)) * 16777619u;
+        for (int a = 0; a < ACTION_COUNT; a++) h = (h ^ (uint32_t)key_of(m, a)) * 16777619u;
     else
-        for (int a = 0; a < ACTION_COUNT; a++) h = (h ^ (uint32_t)pad_of(&m, a)) * 16777619u;
+        for (int a = 0; a < ACTION_COUNT; a++) h = (h ^ (uint32_t)pad_of(m, a)) * 16777619u;
     return h;
+}
+
+static void look_now(Look *l) {
+    l->kind = glyphs_kind();
+    input_map_snapshot(&l->map);
+    input_pointer_map(&l->map);
+    l->gen = look_gen(l->kind, &l->map);
+}
+
+uint32_t glyphs_generation(void) {
+    Look l;
+    look_now(&l);
+    return l.gen;
 }
 
 // ---- icons
@@ -229,6 +238,8 @@ static int draw_cell(GlyphCanvas *c, GlyphBox b, Meaning m, int kind, const Inpu
 }
 
 // ---- the sheet
+static const char *const k_names[] = {"_nintendo", "_xbox", "_playstation", "_keyboard"};
+
 static uint64_t fnv1a(const uint8_t *p, uint64_t n, uint64_t h) {
     for (uint64_t i = 0; i < n; i++) h = (h ^ p[i]) * 0x100000001b3ull;
     return h;
@@ -246,33 +257,22 @@ static void dump(const char *name, uint64_t addr, const uint8_t *lin, uint32_t r
     rt_log("glyphs: dumped %s", path);
 }
 
+#define SHEET_BYTES ((size_t)SHEET * SHEET * 4)
+static PlatMutex g_lock = PLAT_MUTEX_INIT;
 static uint8_t *g_orig;   // the sheet as the game uploaded it: each redraw starts from it
+static uint8_t *g_pic;
+static uint8_t *g_spare;
+static uint32_t g_pic_gen;
+static int g_pic_kind;
+static int g_drawing;
+static Look g_next;
 
-int glyphs_apply(uint64_t addr, int format, uint32_t w, uint32_t h, uint8_t *lin, uint32_t row) {
-    if ((format != FMT_RGBA8 && format != FMT_RGBA8_SRGB) || w != SHEET || h != SHEET || row < SHEET * 4) return 0;
-    uint64_t hash = 0xcbf29ce484222325ull;
-    for (uint32_t y = 0; y < SHEET; y++) hash = fnv1a(lin + (size_t)y * row, SHEET * 4, hash);
-    if (hash != SHEET_HASH_100 && hash != SHEET_HASH_180) {   // (a re-upload reads the game's storage again: the original, not our icons)
-        static int n;
-        if (n++ < 4) rt_log("glyphs: 1024x1024 RGBA8 texture %#llx is not the button sheet (hash %016llx)",
-                            (unsigned long long)addr, (unsigned long long)hash);
-        dump("", addr, lin, row);
-        return 0;
-    }
-    if (!g_orig) {
-        g_orig = malloc((size_t)SHEET * SHEET * 4);
-        if (!g_orig) return 1;
-        for (uint32_t y = 0; y < SHEET; y++) memcpy(g_orig + (size_t)y * SHEET * 4, lin + (size_t)y * row, SHEET * 4);
-        glyph_font_set(menu_look_font_data());
-    }
-    for (uint32_t y = 0; y < SHEET; y++) memcpy(lin + (size_t)y * row, g_orig + (size_t)y * SHEET * 4, SHEET * 4);
-    int kind = glyphs_kind();
-    input_map_snapshot(&g_map);
-    input_pointer_map(&g_map);
+static void draw_sheet(uint8_t *out, const Look *l) {
     static GlyphCanvas cv;
     static const GlyphLook look = {{245, 245, 245}, {120, 120, 120}, {0, 0, 0}, 0.3f, 4};
     uint8_t cell[CELL * CELL * 4];
     int drawn = 0;
+    memcpy(out, g_orig, SHEET_BYTES);
     for (int i = 0; i < 40; i++) {
         int x0 = (i % 9) * PITCH, y0 = (i / 9) * PITCH;   // top-down cell origin; rows are stored bottom-up
         // the game's glyph box (its opaque pixels), so ours keeps its size and place
@@ -289,14 +289,81 @@ int glyphs_apply(uint64_t addr, int format, uint32_t w, uint32_t h, uint8_t *lin
         GlyphBox b = {(bx0 + bx1 + 1) / 2.0f, (by0 + by1 + 1) / 2.0f, (float)(by1 - by0 + 1), (float)(bx1 - bx0 + 1)};
         memset(&cv, 0, sizeof cv);
         cv.size = CELL;
-        if (!draw_cell(&cv, b, k_cells[i], kind, &g_map)) continue;
+        if (!draw_cell(&cv, b, k_cells[i], l->kind, &l->map)) continue;
         glyph_compose(&cv, cell, CELL * 4, &look);
         for (int y = 0; y < CELL; y++)
-            memcpy(lin + (size_t)(SHEET - 1 - (y0 + y)) * row + (size_t)x0 * 4, cell + (size_t)y * CELL * 4, CELL * 4);
+            memcpy(out + ((size_t)(SHEET - 1 - (y0 + y)) * SHEET + x0) * 4, cell + (size_t)y * CELL * 4, CELL * 4);
         drawn++;
     }
-    static const char *const names[] = {"_nintendo", "_xbox", "_playstation", "_keyboard"};
-    rt_log("glyphs: button sheet %#llx: %s icons, %d cells redrawn", (unsigned long long)addr, names[kind] + 1, drawn);
-    dump(names[kind], addr, lin, row);
-    return 1;
+    rt_log("glyphs: button sheet: %s icons, %d cells redrawn", k_names[l->kind] + 1, drawn);
+}
+
+static void draw_main(void *arg) {
+    (void)arg;
+    draw_sheet(g_spare, &g_next);
+    plat_mutex_lock(&g_lock);
+    uint8_t *t = g_pic;
+    g_pic = g_spare, g_spare = t, g_pic_gen = g_next.gen, g_pic_kind = g_next.kind;
+    g_drawing = 0;
+    plat_mutex_unlock(&g_lock);
+}
+
+int glyphs_ready(uint32_t shown) {
+    Look l;
+    look_now(&l);
+    if (l.gen == shown) return 0;
+    plat_mutex_lock(&g_lock);
+    int ready = g_pic && g_pic_gen == l.gen;
+    if (!ready && g_pic && !g_drawing) {
+        g_next = l, g_drawing = 1;
+        if (!plat_thread_spawn(draw_main, NULL, "glyph sheet", 0)) g_drawing = 0;
+    }
+    plat_mutex_unlock(&g_lock);
+    return ready;
+}
+
+static int is_sheet(uint64_t addr, const uint8_t *lin, uint32_t row) {
+    if (g_orig) {
+        uint32_t y = 0;
+        while (y < SHEET && !memcmp(lin + (size_t)y * row, g_orig + (size_t)y * SHEET * 4, SHEET * 4)) y++;
+        if (y == SHEET) return 1;
+    }
+    uint64_t hash = 0xcbf29ce484222325ull;
+    for (uint32_t y = 0; y < SHEET; y++) hash = fnv1a(lin + (size_t)y * row, SHEET * 4, hash);
+    if (hash == SHEET_HASH_100 || hash == SHEET_HASH_180) return 1;
+    static int n;   // (a re-upload reads the game's storage again: the original, not our icons)
+    if (n++ < 4) rt_log("glyphs: 1024x1024 RGBA8 texture %#llx is not the button sheet (hash %016llx)",
+                        (unsigned long long)addr, (unsigned long long)hash);
+    return 0;
+}
+
+int glyphs_apply(uint64_t addr, int format, uint32_t w, uint32_t h, uint8_t *lin, uint32_t row, uint32_t *gen) {
+    if ((format != FMT_RGBA8 && format != FMT_RGBA8_SRGB) || w != SHEET || h != SHEET || row < SHEET * 4) return 0;
+    plat_mutex_lock(&g_lock);
+    int sheet = is_sheet(addr, lin, row);
+    if (!sheet) {
+        dump("", addr, lin, row);
+    } else if (!g_pic) {
+        uint8_t *orig = malloc(SHEET_BYTES), *pic = malloc(SHEET_BYTES), *spare = malloc(SHEET_BYTES);
+        if (!orig || !pic || !spare) {
+            free(orig), free(pic), free(spare);
+            *gen = glyphs_generation();
+            plat_mutex_unlock(&g_lock);
+            return 1;
+        }
+        for (uint32_t y = 0; y < SHEET; y++) memcpy(orig + (size_t)y * SHEET * 4, lin + (size_t)y * row, SHEET * 4);
+        g_orig = orig, g_spare = spare;
+        glyph_font_set(menu_look_font_data());
+        Look l;
+        look_now(&l);
+        draw_sheet(pic, &l);
+        g_pic = pic, g_pic_gen = l.gen, g_pic_kind = l.kind;
+    }
+    if (sheet) {
+        for (uint32_t y = 0; y < SHEET; y++) memcpy(lin + (size_t)y * row, g_pic + (size_t)y * SHEET * 4, SHEET * 4);
+        *gen = g_pic_gen;
+        dump(k_names[g_pic_kind], addr, lin, row);
+    }
+    plat_mutex_unlock(&g_lock);
+    return sheet;
 }

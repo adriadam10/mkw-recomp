@@ -194,7 +194,7 @@ int vk_glyphs_due(void) {
     uint64_t now = plat_now_ns();
     if (now - last_ns < 100000000ull) return 0;   // ten times a second: a device switch shows within a few frames
     last_ns = now;
-    return glyphs_generation() != g_glyph_gen;
+    return glyphs_ready(g_glyph_gen);
 }
 
 // Every live entry at the sheet's address: the game samples it through more than one (another view of the same
@@ -394,9 +394,10 @@ static void upload_(Tex *e) {
                 rg[k].bufferRowLength = w, rg[k].bufferImageHeight = h;
             } else {
                 rg[k].bufferRowLength = rb / (uint32_t)bpb * (uint32_t)bw, rg[k].bufferImageHeight = rows * (uint32_t)bh;
-                if (lv == 0 && ly == 0 && sl == 1 && glyphs_apply(e->pub.addr, d->format, w, h, dst, rb)) {
+                uint32_t gen;
+                if (lv == 0 && ly == 0 && sl == 1 && glyphs_apply(e->pub.addr, d->format, w, h, dst, rb, &gen)) {
                     g_glyph_addr = e->pub.addr;   // the button icon sheet (vk_glyphs_due)
-                    g_glyph_gen = glyphs_generation();
+                    g_glyph_gen = gen;
                     __atomic_store_n(&g_glyph_known, 1, __ATOMIC_RELEASE);
                 }
             }
