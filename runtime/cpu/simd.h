@@ -48,6 +48,7 @@ typedef u128 __attribute__((aligned(1), may_alias)) u128u;
 #define VHI64(n) (((sa64 *)&c->v[n])[1])
 #define LD128(a) (*(const u128u *)(uintptr_t)(a))
 #define ST128(a, v) ST_MARKED(u128u, a, (u128)(v), 16)   // RT_MARK: cpu.h
+#define UST128(a, v) ((void)(*(u128u *)(uintptr_t)(a) = (u128)(v)))
 #define SHUF __builtin_shufflevector
 #define CVT __builtin_convertvector
 

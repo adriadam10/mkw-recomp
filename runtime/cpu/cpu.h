@@ -154,6 +154,12 @@ extern uint8_t rt_patch_on[] __attribute__((visibility("hidden")));
 #define ST16(a, v) ST_MARKED(u16u, a, (uint16_t)(v), 2)
 #define ST32(a, v) ST_MARKED(u32u, a, (uint32_t)(v), 4)
 #define ST64(a, v) ST_MARKED(u64u, a, (uint64_t)(v), 8)
+// The same stores without their marks: recomp/marks.py puts the marks of a row of them after the last one, and none
+// after a store to the stack.
+#define UST8(a, v) ((void)(*(u8a *)(uintptr_t)(a) = (uint8_t)(v)))
+#define UST16(a, v) ((void)(*(u16u *)(uintptr_t)(a) = (uint16_t)(v)))
+#define UST32(a, v) ((void)(*(u32u *)(uintptr_t)(a) = (uint32_t)(v)))
+#define UST64(a, v) ((void)(*(u64u *)(uintptr_t)(a) = (uint64_t)(v)))
 
 // ---- exclusive monitor (emulated with compare-and-swap)
 #define EXCL(N, T)                                                                         \

@@ -45,6 +45,7 @@ sys.path.insert(0, str(ROOT / 'recomp'))
 
 import flags  # noqa: E402
 import jumptables  # noqa: E402
+import marks  # noqa: E402
 import nso  # noqa: E402
 import patches  # noqa: E402
 import regs  # noqa: E402
@@ -459,6 +460,12 @@ class Emitter:
             self.stats['patched_sites'] += 1
             return f'    if (rt_patch_on[{k}]) {{ {" ".join(repl)} }} else {{ {orig} }}'
 
+        # The page marks of the plain stores, merged over rows of them (recomp/marks.py)
+        spans = {x for s, (_, e) in self.spanned.items() for x in (s, e)}
+        stops = {(a - entry) // 4 for a in labels | spans | self.patched.keys() if entry <= a < end}
+        merged = marks.plan([ins.code if ins.kind == 'op' and entry + 4 * i not in self.patched else None
+                             for i, ins in enumerate(insns)], stops)
+
         body = []   # (instruction index or None for a label, line); a line belongs to the instruction it lifts
 
         def emit(i, line):
@@ -546,7 +553,7 @@ class Emitter:
             if a in self.patched:
                 emit(i, patch(i, ins, a))
             elif k == 'op':
-                emit(i, '    ' + op(i, ins.code))
+                emit(i, '    ' + op(i, merged.get(i, ins.code)))
             elif k == 'trap':
                 emit(i, f'    {spill}{fx(i, ins.code)}')
             elif k in ('b', 'bcond'):

@@ -38,6 +38,7 @@ and its table).
 | `lifter.py` | AArch64 decoder → C statements per instruction |
 | `simd_c.py` | NEON/FP → C |
 | `flags.py`, `regs.py` | NZCV and the most used registers in local variables |
+| `marks.py` | The page marks of the stores, one pair for a row of them and none for the stack |
 | `jumptables.py` | Jump tables resolved symbolically |
 | `gen.py` | Generates the C by function, in parallel processes |
 | `layout.py` | Load addresses of the modules |
