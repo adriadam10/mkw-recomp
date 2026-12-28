@@ -227,6 +227,7 @@ static const CfgRow rows[] = {
     S("MENU_LANG", "language", "", "en|ja|fr|de|it|es|nl|pt|pt-BR|ru|zh-Hans|zh-Hant|ko|es-419|ca|gl|eu|pl|tr|uk|th|vi|id|ar|hi", LIVE),
     S("UPDATE_CHECK", "launcher", "1", "0|1", LIVE),
     S("START_SCREEN", "launcher", "auto", "auto|always|skip", LIVE),   // ui/launcher/launcher.cpp console_start
+    S("LAUNCHER_FULLSCREEN", "launcher", "0", "0|1", LIVE),   // the start screen as it was left (ui/launcher/launcher_fullscreen.h); not a menu row
     S("DISCORD", "launcher", "0", "0|1", LIVE),   // Discord Rich Presence (core/presence): off by default, the player's friends see it
     S("MODS", "launcher", "", NULL, RESTART),   // the Mods page's enabled mods, comma-separated in load order; not a menu row
     S("MODS_ACK", "launcher", "0", "0|1", LIVE),   // the player ticked the Mods page's "I understand" once

@@ -29,6 +29,7 @@
 #include "shell_view.h"
 #include "ui/launcher/launcher.h"
 #include "ui/launcher/launcher_browse.h"
+#include "ui/launcher/launcher_fullscreen.h"
 #include "ui/launcher/launcher_look.h"
 #include "ui/launcher/launcher_renderer.h"
 #include "ui/launcher/launcher_update.h"
@@ -123,9 +124,9 @@ bool OpenWindow() {
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) rt_log("launcher: SDL gamepad init failed: %s", SDL_GetError());
     float ds = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (!(ds > 0)) ds = 1;
-    // hidden until its first frame is drawn; fullscreen from Steam's Big Picture or Gaming Mode, as Big Picture is
+    // hidden until its first frame is drawn; fullscreen as the player left it (launcher_fullscreen.h)
     const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN | (background ? SDL_WINDOW_NOT_FOCUSABLE : 0) |
-                                  (cfg_steam_console() && !H.shot_at ? SDL_WINDOW_FULLSCREEN : 0);
+                                  (launcher_opens_fullscreen(background || H.shot_at) ? SDL_WINDOW_FULLSCREEN : 0);
     // 1280 x 720 at the display's scale, at most 90 % of its usable area (#633), still 16:9
     int w = static_cast<int>(1280 * ds), h = static_cast<int>(720 * ds);
     SDL_Rect usable;
@@ -320,7 +321,7 @@ void shell_relaunch_update(void) {
 }
 
 int shell_fullscreen(int set) {
-    if (H.win && set >= 0 && (set != 0) != (FullscreenNow() != 0)) SDL_SetWindowFullscreen(H.win, set != 0);
+    if (H.win && set >= 0 && (set != 0) != (FullscreenNow() != 0) && SDL_SetWindowFullscreen(H.win, set != 0)) launcher_keep_fullscreen(set != 0);
     return set >= 0 && H.win ? (set != 0) : FullscreenNow();
 }
 

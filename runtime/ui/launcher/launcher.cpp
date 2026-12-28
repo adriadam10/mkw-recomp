@@ -50,6 +50,7 @@
 #include "ui/launcher/launcher_backdrop.h"
 #include "ui/launcher/launcher_brand.h"
 #include "ui/launcher/launcher_logo.h"
+#include "ui/launcher/launcher_fullscreen.h"
 #include "ui/launcher/launcher_look.h"
 #include "ui/launcher/launcher_players.h"
 #include "ui/launcher/launcher_renderer.h"
@@ -2152,11 +2153,12 @@ static bool open_window(void) {
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) rt_log("launcher: SDL gamepad init failed: %s", SDL_GetError());
     float ds = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (!(ds > 0)) ds = 1;
-    // A window: the game's MKW_FULLSCREEN is the game's; the start screen goes fullscreen by its own F11, and from
-    // Steam's Big Picture or Gaming Mode (it opened there: a setup to run, a notice), as Big Picture is.
+    // A window: the game's MKW_FULLSCREEN is the game's; the start screen goes fullscreen by its own F11, opens as the
+    // player left it, and always fullscreen from Steam's Big Picture or Gaming Mode (launcher_fullscreen.h).
     // Hidden until its first frame is drawn (launcher_run): shown at once, it is black while the first frame is made.
     SDL_WindowFlags f = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_HIDDEN |
-                        (background ? SDL_WINDOW_NOT_FOCUSABLE : 0) | (cfg_steam_console() && !L.shot_at ? SDL_WINDOW_FULLSCREEN : 0);
+                        (background ? SDL_WINDOW_NOT_FOCUSABLE : 0) |
+                        (launcher_opens_fullscreen(background || L.shot_at) ? SDL_WINDOW_FULLSCREEN : 0);
     // 1280 x 720 at the display's scale, but never past its usable area (#633: a 4K TV at Windows' 300 % made it
     // 3840 x 2160 plus the title bar, cut at the screen's edges): at most 90 % of it, still 16:9.
     int w = (int)(1280 * ds), h = (int)(720 * ds);
@@ -2426,8 +2428,10 @@ extern "C" int launcher_run(void) {
                 input_hotplug();   // the settings' list (input.c) follows the same event, when it is running
             }
             if (e.type == SDL_EVENT_JOYSTICK_ADDED && !SDL_IsGamepad(e.jdevice.which)) input_wheel_map();
-            if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F11 && !e.key.repeat)
-                SDL_SetWindowFullscreen(L.win, !(SDL_GetWindowFlags(L.win) & SDL_WINDOW_FULLSCREEN));
+            if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F11 && !e.key.repeat) {
+                bool on = !(SDL_GetWindowFlags(L.win) & SDL_WINDOW_FULLSCREEN);
+                if (SDL_SetWindowFullscreen(L.win, on)) launcher_keep_fullscreen(on);
+            }
             input_sdl_menu_event(L.win, &e);   // a binding's capture in Settings > Controls reads the keys (#1080)
             if (L.shot_at) continue;
             // The mouse comes in window units, the interface is laid out in pixels (DisplaySize below): on a scaled

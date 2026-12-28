@@ -112,7 +112,8 @@ To add your machine to the performance list, open a
 Beyond the console, all optional and off (or at the console's value) by default:
 
 - **Display**: any internal resolution, 21:9 / 32:9 / 48:9, AMD FSR 1 or nearest (square pixels) scaling, HDR, VSync, mailbox or immediate presentation;
-  borderless or exclusive fullscreen in any 16:9 mode of the display (**Fullscreen mode**, in the Screen tab).
+  borderless or exclusive fullscreen in any 16:9 mode of the display (**Fullscreen mode**, in the Screen tab). The start
+  screen has its own (**F11** or its **Fullscreen** button) and opens as you left it.
 - **Your own pictures** (controller-first start screen): a profile picture and a picture for the Play tile for each
   profile, any PNG, JPG or BMP of yours, in Profiles.
 - **DLSS, FSR 3.1, FSR 4 and XeSS**: NVIDIA DLSS, AMD FSR 3.1 or FSR 4, or Intel XeSS (Windows) upscaling (or DLAA /
