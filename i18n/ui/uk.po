@@ -286,6 +286,67 @@ msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
 msgstr "Вільна їзда"
 
+msgctxt "UI_MENU_FINISH_KEY"
+msgid "Finish the race key"
+msgstr "Клавіша завершення гонки"
+
+msgctxt "UI_MENU_FINISH_KEY_DESC"
+msgid ""
+"F6 ends the race you are in: everyone finishes in the order they are going. On the controller, "
+"the shortcuts' button and X. Not in time trials."
+msgstr ""
+"F6 завершує поточну гонку: усі фінішують у тому порядку, у якому їдуть. На геймпаді — кнопка "
+"скорочень і X. Не в заїздах на час."
+
+msgctxt "UI_MENU_LAPS"
+msgid "Laps"
+msgstr "Кола"
+
+msgctxt "UI_MENU_LAPS_DESC"
+msgid "On the courses of three laps, from the next race on. Not in time trials."
+msgstr "На трасах на три кола, з наступної гонки. Не в заїздах на час."
+
+msgctxt "UI_MENU_ITEMS"
+msgid "Items"
+msgstr "Предмети"
+
+msgctxt "UI_MENU_ITEMS_DESC"
+msgid ""
+"What the item boxes give, to you and to the others. Any item: all as likely, whatever the "
+"position. Not in time trials."
+msgstr ""
+"Що дають коробки з предметами вам та іншим. Будь-який предмет: усі однаково ймовірні на "
+"будь-якому місці. Не в заїздах на час."
+
+msgctxt "UI_MENU_ITEMS_GAME"
+msgid "As in the game"
+msgstr "Як у грі"
+
+msgctxt "UI_MENU_ITEMS_NONE"
+msgid "None"
+msgstr "Немає"
+
+msgctxt "UI_MENU_ITEMS_MUSHROOMS"
+msgid "Mushrooms only"
+msgstr "Лише гриби"
+
+msgctxt "UI_MENU_ITEMS_SHELLS"
+msgid "Shells only"
+msgstr "Лише панцирі"
+
+msgctxt "UI_MENU_ITEMS_RANDOM"
+msgid "Any item"
+msgstr "Будь-який предмет"
+
+msgctxt "UI_MENU_HUD_KEY"
+msgid "Hide the HUD key"
+msgstr "Клавіша приховування HUD"
+
+msgctxt "UI_MENU_HUD_KEY_DESC"
+msgid ""
+"F7 hides the HUD of the race and shows it again. On the controller, the shortcuts' button and L."
+msgstr "F7 приховує HUD гонки й показує його знову. На геймпаді — кнопка скорочень і L."
+
 msgctxt "UI_MENU_GP_COURSE"
 msgid "First course of each cup"
 msgstr "Перша траса кожного кубка"

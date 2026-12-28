@@ -967,6 +967,13 @@ static int hud_layout_find(uint64_t sig) {
     return -1;
 }
 
+// The name of the layout with this root pane, read from its tree now; NULL when it is none of the table (hide_hud.c)
+const char *ui_layout_name(uint64_t root) {
+    uint64_t sig = hud_layout_sig(root);
+    int layout = sig ? hud_layout_find(sig) : -1;
+    return layout < 0 ? NULL : hud_layouts[layout].name;
+}
+
 // Roots seen, with their layout (-1: unknown, nothing moves; HUD_STALE: built again since it was read)
 #define HUD_ROOTS 64
 #define HUD_STALE (-2)
@@ -1892,6 +1899,8 @@ void rt_patch_hosts(void) {
     if (g->npatch_sets) fpcam_host(g->patch_page);
     if (g->npatch_sets) photo_pointer_host(g->patch_page);
     if (g->npatch_sets) movie_rate_host(g->patch_page);
+    if (g->npatch_sets) race_hacks_host(g->patch_page);
+    if (g->npatch_sets) hide_hud_host(g->patch_page);
     if (g->npatch_sets) graphchk_hosts(g->patch_page);
     if (g->npatch_sets) rt_register_host(g->patch_page + CAMERA_EVENT_HOST, host_camera_event);
     if (rt_version()->camera_service) {

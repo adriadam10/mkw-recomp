@@ -19,29 +19,25 @@ import sys
 
 import pytest
 
+import srccut
+
 ROOT = Path(__file__).resolve().parents[2]
 TABLE = ROOT / "recomp/patches-mkw-190.txt"
 DB = ROOT / "build/bindb-190.sqlite"
 MULTIFRAME = 0xF340
 
 
-def bl_target(at: int, word: int) -> int:
-    assert word >> 26 == 0b100101, f"{word:08x} at main+{at:x} is not a bl"
-    imm = word & 0x3FFFFFF
-    return at + ((imm - (1 << 26) if imm >> 25 else imm) << 2)
-
-
 def zstd_sites() -> list[tuple[int, int, int]]:
     """The zstd set's sites that replace a bl to MultiFrame (the set's other one, bc4c, is the stream's)."""
     rows = re.findall(r"^site zstd main ([0-9a-f]+) ([0-9a-f]{8}) ([0-9a-f]{8})", TABLE.read_text(), re.M)
     sites = [(int(a, 16), int(old, 16), int(new, 16)) for a, old, new in rows]
-    return [s for s in sites if bl_target(s[0], s[1]) == MULTIFRAME]
+    return [s for s in sites if srccut.bl_target(s[0], s[1]) == MULTIFRAME]
 
 
 def test_sites_replace_bls_to_multiframe_with_one_host_slot():
     sites = zstd_sites()
     assert sites
-    assert len({bl_target(a, new) for a, _, new in sites}) == 1
+    assert len({srccut.bl_target(a, new) for a, _, new in sites}) == 1
 
 
 @pytest.mark.skipif(not DB.exists(), reason="needs build/bindb-190.sqlite (the game's 1.9.0 main)")

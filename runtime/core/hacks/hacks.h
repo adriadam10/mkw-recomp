@@ -38,6 +38,18 @@ int unlock_save(uint8_t *save, uint64_t size);  // the changes made; 0 for a sav
 // ---- players 2 to 4's settings page kept between starts (keep_players.c): MKW_KEEP_PLAYERS=1
 void keep_players_init(void);              // boot.c: after race_scene_init, before hostfn_seal
 
+// ---- a race's hacks (race.c, 1.8.0 and 1.9.0): F6 finishes it (MKW_FINISH_KEY=1), MKW_LAPS=1..9 on a course of 3,
+// MKW_ITEMS = game | none | mushrooms | shells | random; none in a time trial, with MKW_LAN or while the hacks are locked
+void race_hacks_init(void);                 // boot.c: before hostfn_seal
+void race_hacks_poll(void);                 // once per game present: the key
+void race_finish(void);                     // the key's work; ctl finish
+void race_hacks_host(uint64_t patch_page);  // patches.c: the host functions of set racehacks
+
+// ---- the race without its HUD (hide_hud.c, 1.8.0 and 1.9.0): F7 with MKW_HUD_KEY=1
+void hide_hud_poll(void);                   // once per game present: the key
+void hide_hud(int want);                    // 1 hides it, 0 shows it, -1 the other way: the key's work; ctl hud
+void hide_hud_host(uint64_t patch_page);    // patches.c: the host functions of set hidehud
+
 // ---- Classic Grand Prix and VS (classic.c): MKW_CLASSIC_GP=1 / MKW_CLASSIC_VS=1, every race of a Grand Prix cup / of
 // VS is laps on one course
 void classic_seen(void *p, size_t n);      // ov_zstd.c: n bytes the host zstd decoder wrote (the archive, when it is)

@@ -108,17 +108,11 @@ def test_two_pictures_need_their_memory(exe: Path) -> None:
     assert srccut.run(exe, "r", "2", "0x1400000").stdout.split() == ["0", "0x1400000", "2"]   # a small movie's player
 
 
-def bl_target(at: int, word: int) -> int:
-    assert word >> 26 == 0x25, f"{word:#x} is not a bl"
-    imm = word & 0x3FFFFFF
-    return at + 4 * (imm - (1 << 26) if imm >> 25 else imm)
-
-
 @pytest.mark.parametrize("table", ["patches-mkw-180.txt", "patches-mkw-190.txt"])
 def test_sites(table: str) -> None:
     text = (ROOT / "recomp" / table).read_text()
     fpcam = re.search(r"^site fpcam main ([0-9a-f]+) [0-9a-f]+ ([0-9a-f]+)", text, re.M)
-    page = bl_target(int(fpcam[1], 16), int(fpcam[2], 16)) & ~0xFFF
+    page = srccut.bl_target(int(fpcam[1], 16), int(fpcam[2], 16)) & ~0xFFF
     slot = {k: int(v, 16) for k, v in re.findall(r"#define (\w+)_HOST (0x[0-9a-f]+)", SOURCE.read_text())}
     # the instruction each host stands in for: fmov s0/s1, #1.0; ldr w8, [x19, #0x444]; mov w0, #0x1a0
     host = {0x1E2E1000: slot["MOVIE_SPEED_S0"], 0x1E2E1001: slot["MOVIE_SPEED_S1"], 0xB9444668: slot["CREDITS_COUNT"],
@@ -128,4 +122,4 @@ def test_sites(table: str) -> None:
              re.findall(r"^site movierate main ([0-9a-f]+) ([0-9a-f]+) ([0-9a-f]+)", text, re.M)]
     assert len(sites) == 5
     for at, orig, repl in sites:
-        assert bl_target(at, repl) == page + host[orig]
+        assert srccut.bl_target(at, repl) == page + host[orig]

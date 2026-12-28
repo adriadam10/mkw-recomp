@@ -919,11 +919,11 @@ static void probe_menu_gate(void) {
     printf("menu gate (guide): Minus+Plus passes through, Guide toggles once per press, an open menu gives a neutral pad\n");
 }
 
-// ---- the hacks' pairs on the controller (MKW_HACK_PAD): Minus + ZR / ZL / R are F2 / F3 / F4 while their hack listens
+// ---- the hacks' pairs on the controller (MKW_HACK_PAD): Minus + ZR / ZL / R / X / L are F2 / F3 / F4 / F6 / F7 while their hack listens
 static void probe_hack_gate(void) {
     const uint64_t minus = 1ull << 11, zr = 1ull << 9, zl = 1ull << 8, r = 1ull << 7, a = 1ull, l3 = 1ull << 4;
-    const int all[3] = {1, 1, 1}, none[3] = {0, 0, 0};
-    int latch[3] = {0, 0, 0};
+    const int all[HACK_PAIRS] = {1, 1, 1, 1, 1}, none[HACK_PAIRS] = {0};
+    int latch[HACK_PAIRS] = {0};
     cfg_set("MKW_HACK_PAD", "minus");
     uint64_t b = minus | zr | a;   // the hacks off: the pair is the game's
     uint32_t k = input_hack_gate(latch, &b, none);
@@ -957,6 +957,14 @@ static void probe_hack_gate(void) {
     CHECK(k == 1u << HACK_KEY_FREEZE && !b, "Minus+ZL: keys %#x buttons %#llx", k, (unsigned long long)b);
     b = 0;
     input_hack_gate(latch, &b, all);
+    static const struct { int button, key; } more[] = {{2, HACK_KEY_FINISH}, {6, HACK_KEY_HUD}};   // X, L
+    for (int i = 0; i < 2; i++) {
+        b = minus | 1ull << more[i].button;
+        k = input_hack_gate(latch, &b, all);
+        CHECK(k == 1u << more[i].key && !b, "Minus+button %d: keys %#x buttons %#llx", more[i].button, k, (unsigned long long)b);
+        b = 0;
+        input_hack_gate(latch, &b, all);
+    }
     cfg_set("MKW_HACK_PAD", "lstick");   // the other modifier: Minus + ZR is the game's, L3 + ZR is turbo
     b = minus | zr;
     k = input_hack_gate(latch, &b, all);
@@ -969,7 +977,7 @@ static void probe_hack_gate(void) {
     k = input_hack_gate(latch, &b, all);
     CHECK(!k && b == (minus | zr) && !latch[0], "off: keys %#x buttons %#llx", k, (unsigned long long)b);
     cfg_set("MKW_HACK_PAD", "minus");
-    printf("hack gate: Minus + ZR/ZL/R are the turbo/freeze/step keys only while their hack listens, the pair never "
+    printf("hack gate: Minus + ZR/ZL/R/X/L are the turbo/freeze/step/finish/HUD keys only while their hack listens, the pair never "
            "reaches the game, Minus alone does, R repeats under a held Minus; lstick and off\n");
 }
 

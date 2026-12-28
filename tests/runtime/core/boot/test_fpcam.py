@@ -81,13 +81,7 @@ def test_look_back_keeps_the_seat_and_turns_round(packet):
 def page_of(table: str) -> int:
     """The patch page from the table's vertplus site (a bl to page + 0xf30)."""
     m = re.search(r"^site vertplus main ([0-9a-f]+) \w+ ([0-9a-f]+)", table, re.M)
-    return bl_target(int(m[1], 16), int(m[2], 16)) - 0xF30
-
-
-def bl_target(site: int, word: int) -> int:
-    assert word >> 26 == 0b100101, f"{word:#x} is not a bl"
-    imm = word & 0x3FFFFFF
-    return site + ((imm - (1 << 26)) if imm & (1 << 25) else imm) * 4
+    return srccut.bl_target(int(m[1], 16), int(m[2], 16)) - 0xF30
 
 
 @pytest.mark.parametrize("table,row", [("patches-mkw.txt", 100), ("patches-mkw-180.txt", 180), ("patches-mkw-190.txt", 190)])
@@ -107,7 +101,7 @@ def test_sites_call_the_setter_and_go_to_the_host(table, row):
     calls = {}
     for at, orig, repl in sites:
         at = int(at, 16)
-        calls[bl_target(at, int(orig, 16))] = bl_target(at, int(repl, 16)) - page_of(text)
+        calls[srccut.bl_target(at, int(orig, 16))] = srccut.bl_target(at, int(repl, 16)) - page_of(text)
     assert calls == {setter: host["FPCAM_HOST"], shake: host["FPCAM_SHAKE_HOST"]}
 
 

@@ -47,17 +47,11 @@ def test_the_pointer_follows_the_mouse(tmp_path: Path) -> None:
     assert srccut.run(exe, "-5", "-2.5").stdout.split() == ["95", "-47.5", "0", "960", "540"]
 
 
-def bl_target(at: int, word: int) -> int:
-    assert word >> 26 == 0x25, f"{word:#x} is not a bl"
-    imm = word & 0x3FFFFFF
-    return at + 4 * (imm - (1 << 26) if imm >> 25 else imm)
-
-
 @pytest.mark.parametrize(("table", "row"), [("patches-mkw-180.txt", 180), ("patches-mkw-190.txt", 190)])
 def test_sites_call_the_host(table: str, row: int) -> None:
     text = (ROOT / "recomp" / table).read_text()
     fpcam = re.search(r"^site fpcam main ([0-9a-f]+) [0-9a-f]+ ([0-9a-f]+)", text, re.M)
-    page = bl_target(int(fpcam[1], 16), int(fpcam[2], 16)) & ~0xFFF
+    page = srccut.bl_target(int(fpcam[1], 16), int(fpcam[2], 16)) & ~0xFFF
     version = (ROOT / "runtime/core/boot/version.c").read_text()
     block = next(b for b in re.split(r"\n        \.number = ", version) if b.startswith(f"{row},"))
     fn = int(re.search(r"\.pointer_pad_fn = (0x[0-9a-f]+)", block)[1], 16)
@@ -65,5 +59,5 @@ def test_sites_call_the_host(table: str, row: int) -> None:
     sites = re.findall(r"^site pointer main ([0-9a-f]+) ([0-9a-f]+) ([0-9a-f]+)", text, re.M)
     assert len(sites) == 2 and re.search(r"^set pointer MKW_POINTER_PATCH 1", text, re.M)
     for at, orig, repl in ((int(a, 16), int(o, 16), int(r, 16)) for a, o, r in sites):
-        assert bl_target(at, orig) == fn
-        assert bl_target(at, repl) == page + host
+        assert srccut.bl_target(at, orig) == fn
+        assert srccut.bl_target(at, repl) == page + host

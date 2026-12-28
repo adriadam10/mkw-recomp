@@ -380,19 +380,20 @@ int input_menu_gate(int *held, int menu_open, uint64_t *buttons, int32_t sticks[
 }
 
 // The hacks' controller shortcuts (MKW_HACK_PAD), for a player without a keyboard (Steam's Gaming Mode): the modifier
-// (Minus, or the left stick click) held with ZR is F2 (turbo), with ZL F3 (freeze), with R F4 (one more frame), each
-// only while its hack listens (on[i]): with the hacks off the game gets every pair as before. A pair latches when both
+// (Minus, or the left stick click) held with ZR is F2 (turbo), with ZL F3 (freeze), with R F4 (one more frame), with X F6
+// (finish the race), with L F7 (the HUD), each only while its hack listens (on[i]): with the hacks off the game gets every pair as before. A pair latches when both
 // buttons are down and stays latched until both are up; while it is latched the game sees neither button, so letting go
 // of one first leaks nothing, and the modifier alone, before its partner, reaches the game as the menu's Minus does.
 // A key is down while its pair is latched and its second button is held: with the modifier kept down, each new press
 // of R lets one more frame through. latch[] is the caller's memory; returns the HACK_KEY_* bits down.
-uint32_t input_hack_gate(int latch[3], uint64_t *buttons, const int on[3]) {
-    static const int second[3] = {[HACK_KEY_TURBO] = B_ZR, [HACK_KEY_FREEZE] = B_ZL, [HACK_KEY_STEP] = B_R};
+uint32_t input_hack_gate(int latch[HACK_PAIRS], uint64_t *buttons, const int on[HACK_PAIRS]) {
+    static const int second[HACK_PAIRS] = {[HACK_KEY_TURBO] = B_ZR, [HACK_KEY_FREEZE] = B_ZL, [HACK_KEY_STEP] = B_R,
+                                           [HACK_KEY_FINISH] = B_X, [HACK_KEY_HUD] = B_L};
     const char *m = cfg_value("MKW_HACK_PAD");
     uint64_t mod = !strcmp(m, "minus") ? 1ull << B_MINUS : !strcmp(m, "lstick") ? 1ull << B_STICK_L : 0;
     uint64_t raw = *buttons;   // every pair is judged on what the pad holds, not on what an earlier pair took
     uint32_t keys = 0;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < HACK_PAIRS; i++) {
         uint64_t bit = 1ull << second[i];
         if (!mod || !on[i]) {
             latch[i] = 0;

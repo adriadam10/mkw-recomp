@@ -287,6 +287,67 @@ msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
 msgstr "Modo livre"
 
+msgctxt "UI_MENU_FINISH_KEY"
+msgid "Finish the race key"
+msgstr "Tecla para acabar a corrida"
+
+msgctxt "UI_MENU_FINISH_KEY_DESC"
+msgid ""
+"F6 ends the race you are in: everyone finishes in the order they are going. On the controller, "
+"the shortcuts' button and X. Not in time trials."
+msgstr ""
+"F6 termina a corrida em curso: todos acabam na ordem em que vão. No comando, o botão dos atalhos "
+"e X. Não no contrarrelógio."
+
+msgctxt "UI_MENU_LAPS"
+msgid "Laps"
+msgstr "Voltas"
+
+msgctxt "UI_MENU_LAPS_DESC"
+msgid "On the courses of three laps, from the next race on. Not in time trials."
+msgstr "Nas pistas de três voltas, a partir da próxima corrida. Não no contrarrelógio."
+
+msgctxt "UI_MENU_ITEMS"
+msgid "Items"
+msgstr "Itens"
+
+msgctxt "UI_MENU_ITEMS_DESC"
+msgid ""
+"What the item boxes give, to you and to the others. Any item: all as likely, whatever the "
+"position. Not in time trials."
+msgstr ""
+"O que dão as caixas de itens, a ti e aos outros. Qualquer item: todos com a mesma probabilidade, "
+"seja qual for a posição. Não no contrarrelógio."
+
+msgctxt "UI_MENU_ITEMS_GAME"
+msgid "As in the game"
+msgstr "Como no jogo"
+
+msgctxt "UI_MENU_ITEMS_NONE"
+msgid "None"
+msgstr "Nenhum"
+
+msgctxt "UI_MENU_ITEMS_MUSHROOMS"
+msgid "Mushrooms only"
+msgstr "Só cogumelos"
+
+msgctxt "UI_MENU_ITEMS_SHELLS"
+msgid "Shells only"
+msgstr "Só carapaças"
+
+msgctxt "UI_MENU_ITEMS_RANDOM"
+msgid "Any item"
+msgstr "Qualquer item"
+
+msgctxt "UI_MENU_HUD_KEY"
+msgid "Hide the HUD key"
+msgstr "Tecla para esconder o HUD"
+
+msgctxt "UI_MENU_HUD_KEY_DESC"
+msgid ""
+"F7 hides the HUD of the race and shows it again. On the controller, the shortcuts' button and L."
+msgstr "F7 esconde o HUD da corrida e volta a mostrá-lo. No comando, o botão dos atalhos e L."
+
 msgctxt "UI_MENU_GP_COURSE"
 msgid "First course of each cup"
 msgstr "Primeira pista de cada taça"

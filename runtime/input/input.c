@@ -993,21 +993,23 @@ static int pad0_read(int direct, const PadSnap *s, uint64_t *b, int32_t sl[2], i
 
 // The hacks' pairs on player 1's controller (input_hack_gate), under lock: the latches, the keys down at the last
 // poll and when that was.
-static int hack_latch[3];
+static int hack_latch[HACK_PAIRS];
 static volatile int32_t hack_keys;
 static uint64_t hack_seen_ns;
 
-static void hack_listening(int on[3]) {
+static void hack_listening(int on[HACK_PAIRS]) {
     if (hacks_locked()) return;   // a plugin's lock (core/hacks/lock.c): turbo and freeze are inert, their pairs the game's
     const char *t = cfg_value("MKW_TURBO");
     on[HACK_KEY_TURBO] = !strcmp(t, "hold") || !strcmp(t, "toggle");
     on[HACK_KEY_FREEZE] = on[HACK_KEY_STEP] = cfg_bool("MKW_FREEZE_KEYS");
+    on[HACK_KEY_FINISH] = cfg_bool("MKW_FINISH_KEY") && race_scene_on();   // in the menus Minus + X is the game's
+    on[HACK_KEY_HUD] = cfg_bool("MKW_HUD_KEY");
 }
 
 // `b` is the controller's own buttons, never the merged input: a keyboard key, a script or a recording mapped to Minus+ZR
 // does not fire a hack. With the menu open nothing listens: the latches clear and the menu keeps every button.
 static void hack_gate(uint64_t *b) {
-    int on[3] = {0, 0, 0};
+    int on[HACK_PAIRS] = {0};
     if (!menu_is_open()) hack_listening(on);
     plat_xchg32(&hack_keys, (int32_t)input_hack_gate(hack_latch, b, on));
     hack_seen_ns = plat_now_ns();
@@ -1016,7 +1018,7 @@ static void hack_gate(uint64_t *b) {
 // A frozen game (core/hacks/freeze.c) waits in its present and polls no more: after 100 ms without a poll the pad is
 // read here, so its pair can start the game again. The pad alone then: the keyboard has its F keys.
 int input_pad_hack(int which) {
-    if ((unsigned)which >= 3) return 0;
+    if ((unsigned)which >= HACK_PAIRS) return 0;
     int run = __atomic_load_n(&started, __ATOMIC_ACQUIRE) && state == 1;
     plat_mutex_lock(&glock);
     int stale = run && plat_now_ns() - hack_seen_ns > 100000000ull;

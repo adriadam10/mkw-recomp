@@ -23,6 +23,7 @@
 //   seq                  the game's active sequence nodes (MKW_SEQ_WATCH, seqwatch.c)
 //   capture DIR [N]      the next N presented frames (2) as a capture for mkw --replay (runtime/gfx/cap; MKW_CAPTURE=1)
 //   pause | step [N] | resume   the game stops on its next frame, goes N frames on (1) and stops, runs again (freeze.c)
+//   finish | hud    the race ends now (race.c, F6); the race's HUD off, and on again (hide_hud.c, F7)
 //   set KEY VALUE        a live setting as the menu sets it (cfg_set, MKW_ prefixed), not saved to mkw.ini
 //   drawstacks [N]       the draws of the next N frames (1) counted by guest call stack and depth target (nvn_dstk.c)
 //   exit                 the run ends at its next present as MKW_SEQ_EXIT ends it, logs and per-frame rows written
@@ -109,6 +110,10 @@ void ctl_run(char *line) {
         freeze_set(cmd[0] == 'p', 0);
     } else if (!strcmp(cmd, "step")) {
         freeze_set(1, *arg ? atoll(arg) : 1);
+    } else if (!strcmp(cmd, "finish")) {
+        race_finish();   // core/hacks/race.c: F6, with its setting off too
+    } else if (!strcmp(cmd, "hud")) {
+        hide_hud(-1);    // core/hacks/hide_hud.c: F7, the same
     } else if (!strcmp(cmd, "vram")) {
         vram_log_now();   // vk_mem_log.c: what holds device-local memory, as MKW_VRAM_LOG's periodic line
         rt_log("ctl: vram at frame %llu%s", (unsigned long long)frame,

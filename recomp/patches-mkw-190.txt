@@ -1042,3 +1042,16 @@ site movierate main 4372b4 1e2e1000 94cfa65f   # fmov s0, #1.0 -> bl host_movie_
 site movierate main 437330 1e2e1000 94cfa640   # same; 1.8.0's 36b780
 site movierate main 251c6c8 b9444668 944c1152   # ldr w8, [x19, #0x444] -> bl host_credits_count (patch page + 0xc10); 1.8.0's 24e9a48
 site movierate main 835880 52803400 94bface0   # mov w0, #0x1a0 -> bl host_movie_room (patch page + 0xc00); 1.8.0's 806880
+
+# A race's hacks (core/hacks/race.c): the draw of a box's item, called from two
+# places, and what starts the roulette, from two more (MKW_ITEMS). With the settings at the game's, what they replace.
+set racehacks MKW_RACE_HACKS_PATCH 1
+site racehacks main aeb6ac 97fff33d 94b4d54d   # bl main+0xae83a0 -> bl host_item_draw (patch page + 0xbe0); 1.8.0's a7e45c
+site racehacks main 20fa428 97a7b7de 945c99ee   # same; 1.8.0's 20c63b8
+site racehacks main 36f700 941def24 94d2c534   # bl main+0xaeb390 -> bl host_item_give (patch page + 0xbd0); 1.8.0's 4d5bac
+site racehacks main aee2bc 97fff435 94b4ca45   # same; 1.8.0's a811ec
+
+# The race without its HUD (core/hacks/hide_hud.c, MKW_HUD_KEY): where main+0x3247c0, which readies a 2D layer layout by
+# layout, reads the layout's method for it. On only while the HUD is hidden.
+set hidehud MKW_HIDE_HUD_PATCH 0
+site hidehud main 3248a0 f9405d08 94d3f0c8   # ldr x8, [x8, #0xb8] -> bl host_layout_ready (patch page + 0xbc0); 1.8.0's 2f44dc

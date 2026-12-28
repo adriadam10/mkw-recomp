@@ -60,6 +60,8 @@ static int cap_request(const char *d, int n) { printf("capture(%s,%d)\n", d, n);
 static void nvn_dstk_request(int n) { printf("dstk(%d)\n", n); }
 static void seqwatch_log_active(void) { printf("seq\n"); }
 static void freeze_set(int on, long long n) { printf("freeze(%d,%lld)\n", on, n); }
+static void race_finish(void) { printf("finish\n"); }
+static void hide_hud(int want) { printf("hud(%d)\n", want); }
 static void vram_log_now(void) { printf("vram\n"); }
 static int vk_vram_full(void) { return 0; }
 static void menu_test_now(void) { printf("menu\n"); }
@@ -132,3 +134,4 @@ def test_line_ending_set_and_dump(exe: Path) -> None:
     assert ctl(exe, "dump d lut")[0] == "dump(d,0,1,0)"
     assert ctl(exe, "dump d log 7")[0] == "dump(d,0,0,7)"
     assert ctl(exe, "step 3", "resume", "pause") == ["freeze(1,3)", "freeze(0,0)", "freeze(1,0)"]
+    assert ctl(exe, "finish", "hud") == ["finish", "hud(-1)"]

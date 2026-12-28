@@ -295,13 +295,17 @@ static const CfgRow rows[] = {
     S("UNLOCK_ALL", "hacks", "0", "0|1", RESTART),
     S("KEEP_PLAYERS", "hacks", "0", "0|1", RESTART),   // core/hacks/keep_players.c: players 2-4's settings, kept
     S("FREEZE_KEYS", "hacks", "0", "0|1", LIVE),
-    // input/input_map.c input_hack_gate: the modifier of the controller's pairs for the keys above (with ZR, ZL, R);
+    // input/input_map.c input_hack_gate: the modifier of the controller's pairs for the hacks' keys (ZR, ZL, R, X, L);
     // they act only while turbo is hold/toggle or the freeze keys are on, so the console's pad is unchanged by default
     S("HACK_PAD", "hacks", "minus", "off|minus|lstick", LIVE),
     S("QUICK_RACE", "hacks", "off", "off|tt|gp|free", RESTART),
     S("GP_RACE", "hacks", "1", "1|2|3|4", RESTART),   // core/hacks/classic.c: the race of a cup it starts at
     S("GP_COURSE", "hacks", "", NULL, RESTART),   // core/hacks/classic.c: the course a cup starts on (its file name)
     S("SHOW_CREDITS", "hacks", "0", "0|1", RESTART),   // set credits (recomp/patches-mkw*.txt): the credits after any cup
+    S("FINISH_KEY", "hacks", "0", "0|1", LIVE),   // core/hacks/race.c: F6 finishes the race
+    S("LAPS", "hacks", "3", "1..9", LIVE),        // core/hacks/race.c: of a course of 3, from the next race on
+    S("ITEMS", "hacks", "game", "game|none|mushrooms|shells|random", LIVE),   // core/hacks/race.c
+    S("HUD_KEY", "hacks", "0", "0|1", LIVE),      // core/hacks/hide_hud.c: F7 hides the race's HUD
     S("CLASSIC_GP", "hacks", "0", "0|1", LIVE),   // core/hacks/classic.c: the cups' intermissions become laps on one course
     S("CLASSIC_VS", "hacks", "0", "0|1", LIVE),   // core/hacks/classic.c: VS races' routes become laps on one course
     // no menu row

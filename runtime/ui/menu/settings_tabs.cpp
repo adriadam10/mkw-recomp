@@ -1018,6 +1018,16 @@ static void tab_hacks(float scale) {
     static const UiTextId pad[] = {UI_MENU_OFF, UI_MENU_HACK_PAD_MINUS, UI_MENU_HACK_PAD_LSTICK};
     locked_next();
     opt_choice("MKW_HACK_PAD", UI_MENU_HACK_PAD, pad, 3, UI_MENU_HACK_PAD_DESC);
+    locked_next();
+    opt_toggle("MKW_FINISH_KEY", UI_MENU_FINISH_KEY, UI_MENU_FINISH_KEY_DESC);
+    locked_next();
+    opt_slider("MKW_LAPS", UI_MENU_LAPS, 1, 9, UI_MENU_LAPS_DESC, 1, "%.0f");
+    static const UiTextId items[] = {UI_MENU_ITEMS_GAME, UI_MENU_ITEMS_NONE, UI_MENU_ITEMS_MUSHROOMS, UI_MENU_ITEMS_SHELLS,
+                                     UI_MENU_ITEMS_RANDOM};
+    locked_next();
+    opt_choice("MKW_ITEMS", UI_MENU_ITEMS, items, 5, UI_MENU_ITEMS_DESC);
+    locked_next();
+    opt_toggle("MKW_HUD_KEY", UI_MENU_HUD_KEY, UI_MENU_HUD_KEY_DESC);
     row_gp_course();
     opt_slider("MKW_GP_RACE", UI_MENU_GP_RACE, 1, 4, UI_MENU_GP_RACE_DESC, 1, "%.0f");
     opt_toggle("MKW_SHOW_CREDITS", UI_MENU_SHOW_CREDITS, UI_MENU_SHOW_CREDITS_DESC);

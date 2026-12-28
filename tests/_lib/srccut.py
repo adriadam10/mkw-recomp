@@ -148,3 +148,22 @@ def build(
 
 def run(exe: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run([str(exe), *args], capture_output=True, text=True, timeout=30)
+
+
+def bl_target(at: int, word: int) -> int:
+    """The address the bl `word` at `at` calls."""
+    assert word >> 26 == 0x25, f"{word:#x} is not a bl"
+    imm = word & 0x3FFFFFF
+    return at + 4 * (imm - (1 << 26) if imm >> 25 else imm)
+
+
+def patch_sites(table: str, name: str) -> list[tuple[int, int, int]]:
+    """The one-word sites of a set in a recomp/patches-mkw*.txt's text: (address, original word, new word)."""
+    rows = re.findall(rf"^site {name} main ([0-9a-f]+) ([0-9a-f]+) ([0-9a-f]+)", table, re.M)
+    return [(int(at, 16), int(orig, 16), int(repl, 16)) for at, orig, repl in rows]
+
+
+def patch_page(table: str) -> int:
+    """The patch page's address in a table's text, from where set fpcam's first bl goes."""
+    at, _, repl = patch_sites(table, "fpcam")[0]
+    return bl_target(at, repl) & ~0xFFF

@@ -815,6 +815,8 @@ NVN_API(nvnQueuePresentTexture) {
         rt_fatal("nvn: QueuePresentTexture of image %d on window %p", idx, (void *)o);
     o->presents++;
     turbo_poll();
+    race_hacks_poll();
+    hide_hud_poll();
     release_note(o, idx);
     nvn_present_fence_note();   // MKW_TRACE=perf: which frame each blocking SyncWait waits for
     if (rt_trace & RT_TRACE_PERF) nvn_sync_wait_window();

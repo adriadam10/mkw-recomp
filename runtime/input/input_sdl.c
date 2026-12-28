@@ -124,7 +124,7 @@ int input_sdl_key(SDL_Scancode sc) { return key_of_sc(sc); }
 
 int input_hack_key(int which) {
     static const int keys[] = {[HACK_KEY_TURBO] = KEY_F2, [HACK_KEY_FREEZE] = KEY_F3, [HACK_KEY_STEP] = KEY_F4,
-                               [HACK_KEY_PAUSE] = KEY_F5};
+                               [HACK_KEY_PAUSE] = KEY_F5, [HACK_KEY_FINISH] = KEY_F6, [HACK_KEY_HUD] = KEY_F7};
     return (focused && key_held[keys[which]]) || input_pad_hack(which);
 }
 

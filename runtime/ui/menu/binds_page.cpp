@@ -202,9 +202,9 @@ static bool capture_poll(void) {
     if (!g_cap.done) {
         int id = 0, got = input_capture(g_cap.reset, &id);
         g_cap.reset = false;
-        // the hacks' F2-F5 stay theirs, and the mouse the toggles' (shaking may take a mouse button, as the game's rows)
+        // the hacks' F2-F7 stay theirs, and the mouse the toggles' (shaking may take a mouse button, as the game's rows)
         if (got == INPUT_CAPTURE_KEY && g_cap.action >= B_MUTE &&
-            ((g_cap.action != B_SHAKE && id >= KEY_MOUSE_L && id <= KEY_MOUSE_X2) || (id >= KEY_F2 && id <= KEY_F5)))
+            ((g_cap.action != B_SHAKE && id >= KEY_MOUSE_L && id <= KEY_MOUSE_X2) || (id >= KEY_F2 && id <= KEY_F7)))
             got = INPUT_CAPTURE_NONE;
         if (got == INPUT_CAPTURE_KEY && !pad_cell) change(g_cap.action, g_cap.cell, id);
         if (got == INPUT_CAPTURE_PAD && pad_cell) change(g_cap.action, g_cap.cell, id);
