@@ -1,6 +1,7 @@
 """The replay chunks' defaults by CPU (runtime/gfx/vk/exec/vk_exec_par.c chunk_threads, cost_default), cut from the real
 source: with 8 to 11 logical CPUs four chunk threads and MKW_REPLAY_PAR_COST on, where three threads were full and the
-replay waited for them; every other CPU keeps what it had, since with 12 or more the cuts by cost left the frame as it was.
+replay waited for them; with 12 five threads and the cuts by cost too, where a four-player race waited for each view's
+heavy chunk (27/12/2026); every other CPU keeps what it had, since with 24 the cuts by cost left the frame as it was.
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_par_defaults.py
 """
@@ -48,7 +49,11 @@ def test_eight_to_eleven_cpus_get_a_fourth_thread_and_cuts_by_cost(exe: Path) ->
     assert defaults(exe, 8, 10, 11) == ["4 1"] * 3
 
 
+def test_twelve_cpus_get_five_threads_and_cuts_by_cost(exe: Path) -> None:
+    assert defaults(exe, 12) == ["5 1"]
+
+
 def test_every_other_cpu_keeps_its_defaults(exe: Path) -> None:
     assert defaults(exe, 0, 1, 3) == ["1 0"] * 3  # 0: the count is unknown
     assert defaults(exe, 4, 6, 7) == ["2 0"] * 3
-    assert defaults(exe, 12, 16, 24, 32) == ["5 0"] * 4
+    assert defaults(exe, 13, 16, 24, 32) == ["5 0"] * 4

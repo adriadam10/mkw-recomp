@@ -514,7 +514,7 @@ static int chunk_size(int k, int C) {
     return s < C ? s : C;
 }
 
-// MKW_REPLAY_PAR_COST (on with 8 to 11 logical CPUs, cost_default; "ab"): chunks cut by what their draws cost as well as
+// MKW_REPLAY_PAR_COST (on with 8 to 12 logical CPUs, cost_default; "ab"): chunks cut by what their draws cost as well as
 // by their count. A
 // race submission's draws do not cost alike: in a 1-player Grand Prix after 54431c7e, chunk 6 recorded 370 draws in
 // 1.68 ms and chunk 3 324 in 0.79 (0.29 against 0.15 us an op), and chunk 6 was ready last in 66 of 181 windows,
@@ -1247,8 +1247,11 @@ static int chunk_threads(uint32_t cpus) { return cpus >= 12 ? 5 : cpus >= 8 ? 4 
 // GPU held at 500 MHz, replay -0.74 to -1.01 ms, GPU +0.16, stutters 45 -> 43 (p2both). Both changes against neither, the
 // same GPU clock: replay -1.62 to -1.99 ms, frame -0.7 to -1.2, GPU +0.26, stutters 44 -> 42 (p2fin). With 24 logical CPUs
 // at 1440 lines the replay took 3.6 ms instead of 3.9 and the frame, stutters and GPU stayed the same (4 runs a side,
-// p2all, 26/12/2026): off from 12, where a slow GPU would pay the barriers. Under 8 it is not measured.
-static const char *cost_default(uint32_t cpus) { return cpus >= 8 && cpus < 12 ? "1" : "0"; }
+// p2all, 26/12/2026). With 12 a four-player race waits for the heavy chunk of each view (384 draws in 3-4 ms, where others
+// take 0.3-1.5): MKW_AB and its inverted twin, twice each, 60 s of race, 1440 lines, MKW_FPS=60, Ryzen 5 5600X and RX 7800
+// XT held to 2.1 GHz: frame -1.0 ms (27/12/2026). Off above 12, where a slow GPU would pay
+// the barriers for nothing. Under 8 it is not measured.
+static const char *cost_default(uint32_t cpus) { return cpus >= 8 && cpus <= 12 ? "1" : "0"; }
 
 static void setup(void) {
     // On by default with 4+ physical cores: with the serial head it is neutral where the GPU sets the frame, with 1
