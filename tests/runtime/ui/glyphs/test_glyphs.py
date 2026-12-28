@@ -43,7 +43,9 @@ static const char *icons = "xbox";
 #define cfg_get(k) NULL
 int input_last_device(void) { return INPUT_DEVICE_PAD; }
 int input_pad_layout(void) { return PAD_LAYOUT_XBOX; }
-int input_pad_label(int p) { (void)p; return 0; }
+int input_player_label(int p, int b) { return p == 1 ? (b == PAD_SOUTH ? PAD_LABEL_CROSS : PAD_LABEL_CIRCLE) : 0; }
+uint32_t input_player_mask(void) { return 3; }
+int input_pad_layout_pick(const char *set, int east_a) { (void)set, (void)east_a; return PAD_LAYOUT_XBOX; }
 void input_map_snapshot(InputMap *m) { memset(m, 0, sizeof *m); }
 void input_pointer_map(InputMap *m) { (void)m; }
 uint32_t input_key_char(int k) { (void)k; return 0; }
@@ -78,6 +80,7 @@ int main(void) {
     memset(game, 0xff, sizeof game);
     CHECK(!upload() && !memcmp(up, game, sizeof up));
     CHECK(!glyphs_ready(0) && !spawns);
+    CHECK(!glyphs_player_draw(1, up));
     test_hash = fnv1a(game, sizeof game, 0xcbf29ce484222325ull);
     CHECK(upload() && drawn > 0 && first_cell() == 1);
     CHECK(gen == glyphs_generation() && !glyphs_ready(gen) && !spawns);
@@ -109,6 +112,14 @@ int main(void) {
     CHECK(!glyphs_ready(gen));
     thread(NULL);
     CHECK(glyphs_ready(gen) && upload() && !memcmp(up, game, sizeof up));
+
+    icons = "auto";   // player 2's own sheet, a PlayStation controller's (#1400): player 1's stays as it is
+    CHECK(!glyphs_ready(gen));
+    thread(NULL);
+    CHECK(upload() && first_cell() == 1 && gen != glyphs_player_generation(1));
+    memset(up, 0, sizeof up), before = spawns;
+    CHECK(glyphs_player_draw(1, up) == glyphs_player_generation(1) && first_cell() == 1 && up[0] == 0xff);
+    CHECK(!glyphs_ready(gen) && spawns == before);
     puts("ok");
     return 0;
 }

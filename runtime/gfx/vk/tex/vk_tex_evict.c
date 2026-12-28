@@ -196,6 +196,7 @@ void destroy_tex(Tex *e) {
     vk_exec_image_gone(e->pub.image);
     vk_kart_shadow_image(&e->pub, 0);
     tex_twin_destroy(e);
+    vk_glyph_gone(e->pub.image);
     // A sparse image also waits for its binds: they are queue operations the parts sent do not cover (vk_sparse.c). Its
     // private mip tail goes with it, after vkDestroyImage and behind the same fence: freed at the next submission
     // instead (as it was until 17/11/2026), the VkDeviceMemory went while the image's opaque mip-tail bind still named

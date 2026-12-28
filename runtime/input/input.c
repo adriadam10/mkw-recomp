@@ -41,7 +41,8 @@ static int state;                    // 0 not started, 1 running, -1 disabled or
 static SDL_Gamepad *pad;
 static uint64_t next_scan;
 static int pad_rumble;               // the open gamepad has rumble motors
-static volatile int32_t pad_labels[4];  // ... and the labels of its south, east, west, north buttons (PAD_LABEL_*), any thread
+static volatile int32_t pad_labels[INPUT_MAX_PLAYERS][4];  // by player: the labels of their gamepad's south, east, west, north
+                                                           // buttons (PAD_LABEL_*), any thread
 static int pad_east_a;               // ... and labels its east face button A (Nintendo layout under MKW_PAD_LAYOUT=auto)
 static int pad_layout = -1;          // PAD_LAYOUT_* in effect for the open gamepad, -1 to pick again; live (cfg_version)
 static unsigned pad_layout_seen;
@@ -421,12 +422,28 @@ static SDL_Gamepad *motion_source(SDL_Gamepad *g) {
 static void pad_adopt(void);
 static void pad_p2_follow(void);
 
+// The button labels of player p's gamepad g (NULL: they have none), for the button icons.
+static void labels_set(int p, SDL_Gamepad *g) {
+    for (int i = 0; i < 4; i++) {
+        SDL_GamepadButtonLabel lb = g ? SDL_GetGamepadButtonLabel(g, pad_sdl[PAD_SOUTH + i]) : SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN;
+        plat_xchg32(&pad_labels[p][i], lb == SDL_GAMEPAD_BUTTON_LABEL_A          ? PAD_LABEL_A
+                                       : lb == SDL_GAMEPAD_BUTTON_LABEL_B        ? PAD_LABEL_B
+                                       : lb == SDL_GAMEPAD_BUTTON_LABEL_X        ? PAD_LABEL_X
+                                       : lb == SDL_GAMEPAD_BUTTON_LABEL_Y        ? PAD_LABEL_Y
+                                       : lb == SDL_GAMEPAD_BUTTON_LABEL_CROSS    ? PAD_LABEL_CROSS
+                                       : lb == SDL_GAMEPAD_BUTTON_LABEL_CIRCLE   ? PAD_LABEL_CIRCLE
+                                       : lb == SDL_GAMEPAD_BUTTON_LABEL_SQUARE   ? PAD_LABEL_SQUARE
+                                       : lb == SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE ? PAD_LABEL_TRIANGLE
+                                                                                 : PAD_LABEL_NONE);
+    }
+}
+
 // Player 1 has no gamepad any more: what the menu shows of it.
 static void pad_lost(void) {
     plat_xchg32(&pad_ds5, 0);
     plat_xchg32(&pad_layout_shown, -1);
     plat_xchg32(&pad_dz_shown, -1);
-    for (int i = 0; i < 4; i++) plat_xchg32(&pad_labels[i], PAD_LABEL_NONE);
+    labels_set(0, NULL);
 }
 
 // Player p's (2-8) new gamepad: its rumble and layout.
@@ -434,6 +451,7 @@ static void extra_adopt(int p) {
     SDL_Gamepad *g = extra[p];
     extra_rumble[p] = SDL_GetBooleanProperty(SDL_GetGamepadProperties(g), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
     extra_east_a[p] = SDL_GetGamepadButtonLabel(g, SDL_GAMEPAD_BUTTON_EAST) == SDL_GAMEPAD_BUTTON_LABEL_A;
+    labels_set(p, g);
 }
 
 // Close the gamepads that went away and open the new ones (player 1 first, then the first free player); logs each change.
@@ -450,6 +468,7 @@ static void scan_pads(void) {
         if (extra[p] && !SDL_GamepadConnected(extra[p])) {
             SDL_CloseGamepad(extra[p]); extra[p] = NULL; sensor_pad[p] = 0; sensor_ok[p] = 0;
             shake_pad_lost(p);
+            labels_set(p, NULL);
             rt_log("input: gamepad of player %d disconnected", p + 1);
         }
     input_wheel_map();
@@ -477,18 +496,7 @@ static void scan_pads(void) {
 static void pad_adopt(void) {
     pad_rumble = SDL_GetBooleanProperty(SDL_GetGamepadProperties(pad), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
     pad_east_a = SDL_GetGamepadButtonLabel(pad, SDL_GAMEPAD_BUTTON_EAST) == SDL_GAMEPAD_BUTTON_LABEL_A;
-    for (int i = 0; i < 4; i++) {
-        SDL_GamepadButtonLabel lb = SDL_GetGamepadButtonLabel(pad, pad_sdl[PAD_SOUTH + i]);
-        plat_xchg32(&pad_labels[i], lb == SDL_GAMEPAD_BUTTON_LABEL_A          ? PAD_LABEL_A
-                                            : lb == SDL_GAMEPAD_BUTTON_LABEL_B        ? PAD_LABEL_B
-                                            : lb == SDL_GAMEPAD_BUTTON_LABEL_X        ? PAD_LABEL_X
-                                            : lb == SDL_GAMEPAD_BUTTON_LABEL_Y        ? PAD_LABEL_Y
-                                            : lb == SDL_GAMEPAD_BUTTON_LABEL_CROSS    ? PAD_LABEL_CROSS
-                                            : lb == SDL_GAMEPAD_BUTTON_LABEL_CIRCLE   ? PAD_LABEL_CIRCLE
-                                            : lb == SDL_GAMEPAD_BUTTON_LABEL_SQUARE   ? PAD_LABEL_SQUARE
-                                            : lb == SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE ? PAD_LABEL_TRIANGLE
-                                                                                      : PAD_LABEL_NONE);
-    }
+    labels_set(0, pad);
     plat_xchg32(&pad_ds5, SDL_GetGamepadType(pad) == SDL_GAMEPAD_TYPE_PS5);
     plat_xchg32(&pad_layout_reset, 1);   // the layout is the game side's (glock): its next poll picks again
     uint16_t rv, rp;
@@ -538,6 +546,7 @@ static void pads_trade(int a, int b) {
             if (g) pad_adopt();
             else pad_lost();
         } else if (g) extra_adopt(p);
+        else labels_set(p, NULL);
         rt_log("input: player %d now has %s%s%s", p + 1, g ? "gamepad \"" : "no gamepad", g ? SDL_GetGamepadName(g) : "", g ? "\"" : "");
     }
 }
@@ -1497,10 +1506,12 @@ int input_pad_layout(void) {
     return (int)plat_cas32(&pad_layout_shown, 0, 0);
 }
 
-int input_pad_label(int pad_id) {
-    if (pad_id < PAD_SOUTH || pad_id > PAD_NORTH) return PAD_LABEL_NONE;
-    return (int)plat_cas32(&pad_labels[pad_id - PAD_SOUTH], 0, 0);
+int input_player_label(int player, int pad_id) {
+    if (player < 0 || player >= INPUT_MAX_PLAYERS || pad_id < PAD_SOUTH || pad_id > PAD_NORTH) return PAD_LABEL_NONE;
+    return (int)plat_cas32(&pad_labels[player][pad_id - PAD_SOUTH], 0, 0);
 }
+
+int input_pad_label(int pad_id) { return input_player_label(0, pad_id); }
 
 void input_map_snapshot(InputMap *m) {
     ensure_started();

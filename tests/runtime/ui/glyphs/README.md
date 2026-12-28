@@ -7,3 +7,4 @@ Tests of [`runtime/ui/glyphs/`](../../../../runtime/ui/glyphs/), mirrored from t
 | File | What it checks |
 |---|---|
 | `test_glyphs.py` | The button icon sheet is drawn off the render path (runtime/ui/glyphs/glyphs.c), with the drawing itself faked. |
+| `test_glyphs_players.py` | Whose controller the button icons show (runtime/ui/glyphs/glyphs.c, #1400), cut from the real source with the input stood in: each player's icons and bindings follow their own gamepad; player 1's the device they used last; a player without a gamepad has player 1's; MKW_BUTTON_ICONS and MKW_PAD_LAYOUT hold for everybody. |

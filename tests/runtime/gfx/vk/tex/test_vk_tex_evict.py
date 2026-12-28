@@ -103,6 +103,7 @@ static void vk_mem_defer_use(uint64_t u) { (void)u; }
 static void vk_exec_image_gone(VkImage i) { (void)i; }
 static void vk_kart_shadow_image(const void *t, int made) { (void)t, (void)made; }
 static void tex_twin_destroy(Tex *e) { (void)e; }
+static void vk_glyph_gone(VkImage i) { (void)i; }
 static uint64_t sparse_binds;
 static int sparse_tail;
 static uint64_t vk_sparse_destroy(VkImage img, VmaAllocation *tail) { (void)img; *tail = sparse_tail ? (void *)1 : NULL; return sparse_binds; }

@@ -482,9 +482,15 @@ static void tex_info_lookup(VkExec *ex, const GfxShaderRes *r, uint64_t h, int s
     tex_info_full(ex, r, h, storage, separate, out, image);
 }
 
-// locked: whether this thread holds the texture lock (0 none, 1 shared, 2 exclusive); released by the caller.
-static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate, VkDescriptorImageInfo *out,
-                     int *locked) {
+// Whose split-screen part a draw is in, when the players' button icons differ (vk_tex_glyph.c)
+static int glyph_seat(const VkExec *ex) {
+    uint32_t seats = __atomic_load_n(&vk_glyph_seats, __ATOMIC_ACQUIRE);
+    const VkTexImage *t = seats && ex->has_vp ? ex->color[0].img : NULL;
+    return t ? vk_glyph_seat(ex->vp[0], t->width, t->height, seats) : 0;
+}
+
+static VkImage tex_info_any(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate,
+                            VkDescriptorImageInfo *out, int *locked) {
     int td_on = td_mode();
     VkImage image;
     if (!h || storage || !td_on || vk_tmp_hl_redo()) {   // (the last pass again without the HUD: vk_temporal.c)
@@ -493,7 +499,7 @@ static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage,
         if (!storage) vk_tmp_hl_seen(image);
         vk_exec_dc_read(image);
         if (ru_cap) ru_note_tex(h, image, storage);
-        return;
+        return image;
     }
     uint64_t th = pd_on ? plat_cycles() : 0;
     uint32_t gen = vk_texture_slots_gen(), ep = vk_texture_epoch(), sg = vk_sampler_gen();   // before any lookup
@@ -529,7 +535,7 @@ static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage,
                          (unsigned long long)h, r->type);
         }
         if (pd_on) td_stat[5] += plat_cycles() - th;
-        return;
+        return m->image;
     }
     uint64_t tok = token_of(h);   // before the lookup
     td_stat[2]++;
@@ -541,6 +547,18 @@ static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage,
     if (pd_on) td_stat[4] += plat_cycles() - t0;
     *m = (typeof(*m)){.h = h, .tok = tok, .gen = gen, .epoch = ep, .sgen = sg, .type = r->type,
                       .separate = (uint8_t)separate, .scene = (uint8_t)scene, .valid = !vk_tmp_memo_skip(image), .image = image, .out = *out};
+    return image;
+}
+
+// locked: whether this thread holds the texture lock (0 none, 1 shared, 2 exclusive); released by the caller.
+static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate, VkDescriptorImageInfo *out,
+                     int *locked) {
+    VkImage image = tex_info_any(ex, r, h, storage, separate, out, locked);
+    if (!__atomic_load_n(&vk_glyph_seats, __ATOMIC_RELAXED) || storage || !image || !vk_glyph_is_sheet(image)) return;
+    int seat = glyph_seat(ex);
+    if (!seat) return;
+    tex_lock_once(locked);
+    tex_info_seat(ex, r, h, seat, out);
 }
 
 // What support_fill reads: viewport size, point size and the alpha test's reference (0 with the test off, so a
@@ -635,6 +653,7 @@ static int push_skip_on(void) {   // MKW_PUSH_SKIP=0: every graphics draw pushes
 // - the info (bindings, layouts), the program and its serial (the compiler-constant range of UBO slot 1);
 // - vk_texture_slots_gen, vk_texture_epoch (a slot's image, view and once-per-submit storage check), vk_sampler_gen;
 // - vk_mem_gen (buffer and offset of a span, mirror creation and per-submission sync);
+// - whose part of a split screen it is, while the players' button icons differ (glyph_seat);
 // - whether the draw is of the scene an upscaler enlarges (vk_tmp_scene_draw: its samplers' mip bias);
 // - the images in the feedback layout (the sampled layout);
 // - per binding: the support inputs, c0's storage table and base instance, the bound uniform and storage ranges, the
@@ -748,7 +767,7 @@ static int bind_sig(const VkExec *ex, const VkPipeInfo *info) {
     PUT((uintptr_t)ex->prog);
     PUT(ex->prog->serial);
     PUT((uint64_t)vk_texture_slots_gen() << 32 | vk_texture_epoch());
-    PUT((uint64_t)vk_sampler_gen() << 32 | (uint32_t)vk_tmp_scene_draw() << 16 | (uint32_t)ex->nfbl);
+    PUT((uint64_t)vk_sampler_gen() << 32 | (uint32_t)glyph_seat(ex) << 24 | (uint32_t)vk_tmp_scene_draw() << 16 | (uint32_t)ex->nfbl);
     PUT(vk_mem_gen() + vk_usnap_gen());   // both only grow
     for (int i = 0; i < ex->nfbl && i < 9; i++) PUT((uintptr_t)ex->fbl_img[i]);
     if (l->sup) {

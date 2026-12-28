@@ -287,6 +287,12 @@ void vk_gpu_written_stamp(uint64_t addr, uint64_t size);   // a GPU write landed
                                                            // stamp, but the mirror, which holds those bytes, skips it
 int vk_glyphs_due(void);      // per present: the button icon sheet's icons changed (ui/glyphs/glyphs.c); at most 10 times a second
 void vk_glyphs_redo(void);    // ... then, replays drained: it uploads again, redrawn
+// Split screen: the sheet with each other player's icons (tex/vk_tex_glyph.c). vk_glyph_seats: bit p, player p + 1 (1-3)
+// has one of their own; vk_glyph_seat: whose part of the target a viewport is, 0 player 1's, the whole or neither.
+extern volatile uint32_t vk_glyph_seats;
+int vk_glyph_seat(const float vp[4], uint32_t w, uint32_t h, uint32_t seats);
+int vk_glyph_is_sheet(VkImage image);
+VkImage vk_glyph_image(VkImage sheet, int seat);   // texture lock held; VK_NULL_HANDLE: sheet as it is
 int vk_pool_needs_drain(const pool_t *p);  // its GPU storage is guest memory: queued replays must be done first
 
 // GPU address -> backing (section 3.1). avail: bytes from offset that stay contiguous in buffer. alloc/alloc_offset:

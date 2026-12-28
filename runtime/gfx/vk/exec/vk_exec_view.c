@@ -513,6 +513,18 @@ void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, i
     *out = (VkDescriptorImageInfo){separate || storage ? VK_NULL_HANDLE : samp, view, layout};
 }
 
+void tex_info_seat(VkExec *ex, const GfxShaderRes *r, uint64_t h, int seat, VkDescriptorImageInfo *out) {
+    view_t v;
+    int hv;
+    const VkTexImage *img = vk_texture_by_id_locked((int)(h & 0xfffff), &v, &hv);
+    VkImage im = img ? vk_glyph_image(img->image, seat) : VK_NULL_HANDLE;
+    if (!im) return;
+    VkTexImage own = *img;   // same size, format and swizzle
+    own.image = im;
+    VkImageView view = get_view(ex, &own, &v, hv, r->type, 0, r->format);
+    if (view) out->imageView = view, out->imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+}
+
 // Read-only fast path of tex_info_full under vk_texture_lock_shared (tex_lock shared -> slots_lock shared -> view_lock).
 // Returns 1 on hit; 0 when an exclusive lock is needed (slot resolve/freshness, depth twin, first storage census, or uncached sampler).
 int tex_info_full_shared(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate,
