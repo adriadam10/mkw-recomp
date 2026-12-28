@@ -280,6 +280,18 @@ msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
 msgstr "ท่องโลกอิสระ"
 
+msgctxt "UI_MENU_GP_RACE"
+msgid "Grand Prix starts at race"
+msgstr "กรังด์ปรีซ์เริ่มที่การแข่งที่"
+
+msgctxt "UI_MENU_GP_RACE_DESC"
+msgid ""
+"Each cup starts at this race and has only the ones from it on: 4 is the last one alone. Knockout "
+"Tour is unchanged."
+msgstr ""
+"แต่ละถ้วยเริ่มที่การแข่งนี้และมีเฉพาะการแข่งตั้งแต่นี้ไป: 4 คือสนามสุดท้ายเท่านั้น Knockout Tour "
+"ไม่เปลี่ยน"
+
 msgctxt "UI_MENU_CLASSIC_GP"
 msgid "Classic Grand Prix"
 msgstr "กรังด์ปรีซ์แบบคลาสสิก"

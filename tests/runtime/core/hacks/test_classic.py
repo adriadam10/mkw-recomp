@@ -166,3 +166,39 @@ def test_mkw_gp_course(
         monkeypatch.setenv("MKW_GP_COURSE", want)
     r = srccut.run(exe)
     assert r.returncode == 0 and r.stdout.strip() == says, r.stderr
+
+
+FROM_RACE = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+static uint32_t u32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+#include "race.inc"
+
+int main(int argc, char **argv) {   // a list of argv[1] races, started at argv[2]: the races read back, then what follows it
+    int count = atoi(argv[1]);
+    uint8_t b[128] = {0};
+    b[16] = 0xC0, b[17] = (uint8_t)count;
+    uint32_t values = 20 + ((uint32_t)(count + 3) & ~3u);
+    for (int i = 0; i < count; i++) b[20 + i] = (uint8_t)(0xC0 + i), b[values + 4 * i] = (uint8_t)(11 * (i + 1));
+    b[values + 4 * count] = 0x77;
+    uint8_t e[8] = {0, 0, 0, 0xC0, 16}, t;
+    gp_from_race(b, sizeof b, e, (uint32_t)atoi(argv[2]));
+    for (uint32_t i = 0, at; (at = byml_elem(b, sizeof b, e, i, &t)); i++) printf("%u:%x ", u32(b + at), t);
+    printf("| %x\n", b[values + 4 * count]);
+    return argc != 3;
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("count", "race", "says"),
+    [("4", "1", "11:c0 22:c1 33:c2 44:c3"), ("4", "2", "22:c1 33:c2 44:c3"), ("4", "4", "44:c3"),
+     ("3", "3", "33:c2"), ("3", "4", "11:c0 22:c1 33:c2"), ("5", "2", "11:c0 22:c1 33:c2 44:c3 55:c4")],
+)  # fmt: skip
+def test_mkw_gp_race(tmp_path_factory: pytest.TempPathFactory, count: str, race: str, says: str) -> None:
+    heads = ("static uint32_t u24(", "static uint32_t byml_elem(", "static void gp_from_race(")
+    cut = "\n".join(srccut.function(SOURCE, h) for h in heads)
+    exe = srccut.build(tmp_path_factory.mktemp("race"), FROM_RACE, {"race.inc": cut}, flags=("-std=gnu11",))
+    assert srccut.run(exe, count, race).stdout.strip() == f"{says} | 77"

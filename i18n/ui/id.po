@@ -287,6 +287,18 @@ msgctxt "UI_MENU_QUICK_RACE_FREE"
 msgid "Free roam"
 msgstr "Jelajah bebas"
 
+msgctxt "UI_MENU_GP_RACE"
+msgid "Grand Prix starts at race"
+msgstr "Grand Prix dimulai dari balapan"
+
+msgctxt "UI_MENU_GP_RACE_DESC"
+msgid ""
+"Each cup starts at this race and has only the ones from it on: 4 is the last one alone. Knockout "
+"Tour is unchanged."
+msgstr ""
+"Setiap piala dimulai dari balapan ini dan hanya berisi balapan sejak itu: 4 berarti hanya yang "
+"terakhir. Knockout Tour tidak berubah."
+
 msgctxt "UI_MENU_CLASSIC_GP"
 msgid "Classic Grand Prix"
 msgstr "Grand Prix klasik"
