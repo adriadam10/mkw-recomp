@@ -723,9 +723,11 @@ static void read_cfg(void) {
     T.engine = engine_in_use(asked, N.dlss, fsr && vk_tmp_ffx_load(),
                              asked == VK_TMP_FSR4 && !T.fsr4_failed && vk_tmp_fsr4_load(NULL),
                              asked == VK_TMP_XESS && !T.xess_failed && vk_tmp_xess_load(NULL));
-    // the camera block from each submission's own copy (vk_usnap_peek): a host copy of every uniform snapshot, off in
-    // main, so only once an engine runs (it stays on after)
-    if (T.engine != VK_TMP_OFF) vk_usnap_host_wanted = 1;
+    // the camera block from each submission's own copy (vk_usnap_peek): a host copy of every uniform snapshot, so only
+    // while an engine runs. It used to stay on once the upscaler was turned off in the menu: each snapshot was then taken
+    // whole and by one thread, later than on a run without the upscaler (#1402: the minimap flashed only after that)
+    if (T.engine != VK_TMP_OFF) vk_usnap_host_wanted |= VK_USNAP_HOST_TEMPORAL;
+    else vk_usnap_host_wanted &= ~VK_USNAP_HOST_TEMPORAL;
     if (asked != VK_TMP_OFF && T.engine == VK_TMP_OFF && romfs_resolution_scene_permille() && !T.warned_scene) {
         // the scene was made smaller at start for an engine that did not come up: the game's own upscale stretches it
         T.warned_scene = 1;

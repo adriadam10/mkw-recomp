@@ -368,6 +368,7 @@ struct VkExec;
 void vk_ubo_watch(const struct VkExec *ex, int st);   // MKW_UBO_WATCH (diag/vk_ubo_watch.c)
 void vk_cs_hash(struct VkExec *ex, uint64_t caller, uint64_t ind, int post);   // MKW_CS_HASH (diag/vk_cs_hash.c)
 extern int vk_usnap_host_wanted;   // set by a reader of vk_usnap_peek: the host copy is kept from the next submission
+#define VK_USNAP_HOST_TEMPORAL 2    // vk_temporal.c's bit of it, the one reader that stops (the others set 1 for good)
 // MKW_REPLAY_PAR: a chunk that records before an earlier chunk's GPU write still binds the copy there. With a log set
 // on a thread, its snapshot hits are listed as region index (vk_usnap_regions of them) and replay position, so the join
 // finds the hits a drop at an earlier position (vk_usnap_drop_at) has made wrong and records those chunks again.

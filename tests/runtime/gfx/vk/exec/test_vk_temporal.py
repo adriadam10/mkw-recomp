@@ -100,7 +100,11 @@ static void rt_log(const char *fmt, ...) {
 }
 #include "machine.inc"
 int main(int argc, char **argv) {
-    (void)vk_usnap_host_wanted;   // read_cfg sets it; read here so clang's -Wunused-but-set-global passes
+    if (argc > 1 && !strcmp(argv[1], "host")) {   // the uniform snapshots' host copy, other readers' part first
+        vk_usnap_host_wanted = atoi(argv[2]);
+        for (int i = 3; i < argc; i++) temporal = argv[i], version++, read_cfg(), printf("host %d\n", vk_usnap_host_wanted);
+        return 0;
+    }
     if (argc >= 6 && !strcmp(argv[1], "engine")) {
         printf("%d\n", engine_in_use(atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), argc > 6 && atoi(argv[6])));
         return 0;
@@ -282,6 +286,7 @@ def test_the_setting_lists_every_engine() -> None:
 @pytest.fixture(scope="module")
 def machine(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cut = srccut.between(HEADER, "enum { VK_TMP_OFF", "\n") + "\n"
+    cut += srccut.between(ROOT / "runtime/gfx/vk/device/vk.h", "#define VK_USNAP_HOST_TEMPORAL", "\n") + "\n"
     heads = ("static int engine_in_use(", "static void fsr4_failed(void) {", "static void xess_failed(void) {")
     for head in (*heads, "static void read_cfg(void) {"):
         cut += srccut.function(SOURCE, head)
@@ -313,6 +318,15 @@ def test_the_engine_in_use(machine: Path, args: tuple[int, ...], engine: int) ->
 
 def line(engine: str, asked: str) -> str:
     return f"log temporal: {engine} (MKW_TEMPORAL {asked}, quality off, 3D at 667/1000 of the screen's lines)"
+
+
+def test_turning_the_upscaler_off_ends_its_host_copy(machine: Path) -> None:
+    # it stayed on, and the snapshots with it slower than on a run that never had an upscaler (#1402)
+    def host(others: int, *steps: str) -> list[str]:
+        return [s for s in out(machine, "host", str(others), *steps).splitlines() if s.startswith("host")]
+
+    assert host(0, "off", "fsr3", "off", "fsr3") == ["host 0", "host 2", "host 0", "host 2"]
+    assert host(1, "fsr3", "off") == ["host 3", "host 1"]  # another reader's request stays
 
 
 def test_fsr4_failing_at_run_time_falls_back_until_the_setting_changes(machine: Path) -> None:
