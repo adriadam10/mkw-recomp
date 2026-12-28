@@ -143,7 +143,7 @@ jobs:
       - name: llvm-mingw and the Windows libraries
         run: uv run tools/build/windeps.py
       - name: mkw.exe
-        run: uv run tools/build/build.py --target windows --dist --runtime-only
+        run: uv run tools/build/build.py --target windows --dist --runtime-only --pgo tools/pgo/mkw-100.profdata.zst
       - name: mkw.exe for CPUs without AVX2 (x86-64-v2, #82)
         run: uv run tools/build/build.py --target windows --dist --runtime-only --cpu noavx2
       - name: The -noavx2 mkw.exe holds no AVX2, BMI or FMA instruction

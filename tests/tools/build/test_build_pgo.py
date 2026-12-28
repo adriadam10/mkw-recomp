@@ -58,3 +58,26 @@ def test_a_hot_function_stays_in_text(tmp_path: Path, monkeypatch: pytest.Monkey
         run("clang", *use, "-c", "-o", f"{name}.o", "game.c")
     assert ".text.hot." in run("readelf", "-SW", "without.o"), "the case no longer shows the fault"
     assert ".text.hot." not in run("readelf", "-SW", "with.o")
+
+
+@pytest.mark.skipif(not shutil.which("clang") or not shutil.which("llvm-profdata"), reason="needs clang and llvm-profdata")
+def test_windows_names_the_hot_functions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """In the package's library (dist) for Windows the hot functions get sections lld puts together; in the one
+    executable they must not, for the reason above."""
+    def run(*cmd: str) -> str:
+        return subprocess.run(cmd, cwd=tmp_path, check=True, capture_output=True, text=True).stdout
+
+    (tmp_path / "game.c").write_text(GAME)
+    win = "--target=x86_64-w64-mingw32"
+    ir = run("clang", win, "-O1", "-fprofile-instr-generate", "-S", "-emit-llvm", "-o", "-", "game.c")
+    data = dict(re.findall(r"@__profd_(f_\d) = .*?\{ i64 -?\d+, i64 (-?\d+),", ir))
+    text = "".join(f"{name}\n{int(h) % 2**64}\n{n}\n" + "9000000\n" * n + "\n"
+                   for name, h, n in (("f_1", data["f_1"], 1), ("f_2", data["f_2"], 2)))
+    (tmp_path / "p.txt").write_text(text)
+    run("llvm-profdata", "merge", "-o", "p.profdata", "p.txt")
+    for dist in (True, False):
+        flags(tmp_path, monkeypatch, dist)
+        monkeypatch.setattr(build, "PROFILE_USE", [])
+        build.pgo_flags(str(tmp_path / "p.profdata"), build.WINDOWS, dist)
+        run("clang", win, "-O1", *build.PROFILE_USE, "-c", "-o", "game.o", "game.c")
+        assert (b".text$hot$f_2" in (tmp_path / "game.o").read_bytes()) == dist

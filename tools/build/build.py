@@ -298,6 +298,8 @@ def pgo_flags(pgo: str, target: "Target", dist: bool) -> tuple[list[str], list[s
     if not src.is_file():
         sys.exit(f"--pgo: {src} not found")
     PROFILE_USE[:] = profile_use(unpack_profile(src, ROOT / "build/pgo"))
+    if dist and target is WINDOWS:
+        PROFILE_USE.extend(HOT_WINDOWS)
     if dist or target is WINDOWS:
         return [], []
     # One executable: clang gives the hot game functions sections of their own (.text.hot.) and lld sorts by the
@@ -312,6 +314,10 @@ def pgo_flags(pgo: str, target: "Target", dist: bool) -> tuple[list[str], list[s
 # LIGHT_PASSES the code means the same, and a release's runtime, built without the game code, must fit the library the
 # player's setup builds with the profile (tools/prepare/gamecode.py).
 PROFILE_USE: list[str] = []
+
+# What hot_first does, on Windows: for COFF clang names a hot function's section (.text$hot$NAME) only when each function
+# has one of its own, and lld puts sections in the order of the names after the $.
+HOT_WINDOWS = ["-ffunction-sections"]
 
 
 def unpack_profile(src: Path, folder: Path) -> Path:
