@@ -1,0 +1,88 @@
+site	verdict	const_site	kind	value	note
+main+0x6917e0	TICK	-	-	-	+0xa4 countdown max(x,1)-1, set to 300 at 0x691ce8 (f_7000690fc0.c:657); read as the ratio (300-x)/300 at 0x691804-0x69180c; 0 (cbz 0x6917ec) starts the next query. test: eq; repeats: no
+main+0x6917dc	TICK	-	-	-	EXTRA: the max(n,1) of the same +0xa4 countdown (wzr+1 when n <= 1). With its +1 as frames60, like the sub at 0x6917e0, rest stays at 0; the sub alone would leave 1 at rest on a step of 0; test: eq; repeats: no
+main+0x691950	TICK	-	-	-	+0xf4 countdown set to 0x1e at 0x691eb0 and 0x691a04, -1 per step, old value <= 1 (cmp w10,#1 at 0x691960) starts the next query. test: order
+main+0x691a80	OUT	-	-	-	+0x1a920 is the element count of a linked list: -1 after a node is unlinked and put back in the free list +0x1a928 (0x691a80)
+main+0x691b70	OUT	-	-	-	+0x1a920 list count, +1 after a node is taken from the free list and linked; the pool's capacity is +0x1a938 (0x691b70)
+main+0x691d6c	OUT	-	-	-	+0x1a920 is the element count of a linked list: -1 after a node is unlinked and put back in the free list +0x1a928 (0x691d6c)
+main+0x691f94	OUT	-	-	-	+0x1a920 list count, +1 after a node is taken from the free list and linked; the pool's capacity is +0x1a938 (0x691f94)
+main+0x692144	TICK	-	-	-	field is +0xf8, not 0xfc: signed timer set to 600 (0x691ea0) or -600 (f_7000690fc0.c:973); this arm counts -600 up to 0; its sign (0x6918ec-0x6918f4) picks the ramp of +0xfc. test: order
+main+0x6921b8	TICK	-	-	-	field is +0x100, not 0x104: signed timer set to 60 (0x691e98, 0x691ea4) or -60; this arm counts up to 0; its sign (0x691920-0x691928) picks the ramp of +0x104. test: order
+main+0x692294	OUT	-	-	-	+0x144 array element count, +1 after the element is stored (0x692284-0x69228c), checked against the capacity +0x140 (0x692260-0x692268)
+main+0x692740	OUT	-	-	-	+0x11d50 list count, -1 after a node is unlinked; the node goes back to the free list +0x11d58 (0x692748-0x692750)
+main+0x6918ec	TICK	-	-	-	EXTRA: positive arm of the timer +0xf8 of 0x692144 (subs #1): 600 down to 0 while +0xfc ramps; the sign of the result is tested at 0x6918f4. test: order
+main+0x691920	TICK	-	-	-	EXTRA: positive arm of the timer +0x100 of 0x6921b8 (subs #1): 60 down to 0 while +0x104 ramps; the sign of the result is tested at 0x691928. test: order
+main+0x691704	LERP	main+0x691704	load	0.02	EXTRA: k of x+=(t-x)*k once per step on the four floats +0xc8..+0xd4 (0x69184c-0x69186c, f_7000690fc0.c:711); s10 is loaded from data 0x2d2771c
+main+0x6916e4	SCALE	main+0x6916e4	load	0.01	EXTRA: s9 = 0.01 from data 0x2d27234, added once per step to +0xdc (0x6917c4, up to 1.0) and to +0x104 while the timer +0x100 is positive (0x692194) or +0x104 is below 0 (0x6921dc)
+main+0x691720	SCALE	main+0x691720	load	-0.01	EXTRA: s13 = -0.01 from data 0x2d26ca0, added once per step to +0x104 while the timer +0x100 is negative (0x6921c0) or, at 0, to bring it back to 0 (0x691938)
+main+0x692118	SCALE	main+0x692118	load	0.001	EXTRA: 0.001 from data 0x2d279d0, added once per step to the ramp +0xfc (up to 1.0) while the timer +0xf8 is positive (0x692110-0x692128)
+main+0x692170	SCALE	main+0x692170	load	0.001	EXTRA: 0.001 from data 0x2d279d0, added once per step to bring +0xfc back to 0 from below while the timer +0xf8 is 0 (b.mi 0x691900)
+main+0x691904	SCALE	main+0x691904	load	-0.001	EXTRA: -0.001 from data 0x2d26cb4 (page in x6, adrp 0x691740), added once per step to bring +0xfc back to 0 from above while the timer +0xf8 is 0
+main+0x692140	SCALE	main+0x692140	load	-0.001	EXTRA: -0.001 from data 0x2d26cb4 (page in x6, adrp 0x691740), added once per step to the ramp +0xfc while the timer +0xf8 is negative (arm of 0x692144)
+main+0x692824	TICK	-	-	-	+0x50 set to 0x3c+1 at 0x694c34 when the speed factor +0x4c is 0, -1 per step, target speed 0 while > 0 (0x692830); 0x69742c acts at == 0x3c. Also run in the catch-up loop f_700068e720.c:495. test: eq; repeats: no
+main+0x6938a8	TICK	-	-	-	+0x58 steps spent stopped, zeroed at 0x68efb0; 0x68ffc8-0x68ffdc clears the wait flag +0x139 when the wait length +0x984 (default 0x708, f_700068e720.c:353) minus it is < 0. test: order
+main+0x69404c	TICK	-	-	-	+0x150 per element, max(x,1)-1, set to 0x5a at 0x218a450 together with the flag +0x14d; an old value <= 1 clears the flag (csel 0x694048). test: order
+main+0x694044	TICK	-	-	-	EXTRA: the max(n,1) of the same +0x150 countdown (wzr+1 when n <= 1). With its +1 as frames60, like the sub at 0x69404c, rest stays at 0; the sub alone would leave 1 at rest on a step of 0; test: order
+main+0x694c04	TICK	-	-	-	+0x68 steps waited, +1 while it is below the start delay +0x5c (cmp w8,w9 at 0x6927e8; +0x5c is set at 0x2187d78 and 0x218714c). test: order
+main+0x692814	TICK	-	-	-	EXTRA: +0x48 countdown set to 5 at 0x218aaa8, subs #1 per step; while it runs the speed is scaled by +0x4c (b.ge 0x69281c). test: order
+main+0x6951cc	SCALE	main+0x6951cc	fmov	1	EXTRA: +1.0 per step to the element's float +0x13c in state 2 of +0x12c; at >= 20.0 it goes to state 3 (0x6951c8-0x6951e8)
+main+0x69cc3c	OUT	-	-	-	+0x48 list count, -1 after the node is unlinked (0x69cc14-0x69cc34); the matching +1 is in 0x69c1b8
+main+0x69ccc4	TICK	-	-	-	node +0x68 is lowered once per step by this walk of the list (f_700069cc60 runs once a step from 0x69cb30); old value < 1 stops the handle node+0x50 (0xc4a3c0) and frees the node. Setter not found. test: order
+main+0x69ccf0	OUT	-	-	-	+0x18 list count, -1 after the node is unlinked (0x69cce8); the node goes back to the free list +0x20 (0x69ccf8-0x69cd00)
+main+0x6a381c	OUT	-	-	-	+0x318 number of elements in the output array, +1 after the element is stored (0x6a3804, 0x6a3810), inside the loop over the input
+main+0x6a3ae0	OUT	-	-	-	+0x90 node count of a tree, +1 after a node is taken from the free list +0x80 for a new key (0x6a3ae0)
+main+0x6a3b90	OUT	-	-	-	+0xb0 node count of a tree, +1 after a node is taken from the free list +0xa0 for a new key (0x6a3b90)
+main+0x6a3cc8	OUT	-	-	-	+0x1a0 node count of a tree, +1 after a node is taken from the free list +0x190 for a new key (0x6a3cc8)
+main+0x6a3e6c	OUT	-	-	-	+0x90 node count of the same tree, -1 when the node of an equal key is replaced and put back in the free list (0x6a3e5c-0x6a3e64)
+main+0x6a3ef0	OUT	-	-	-	+0xb0 node count of the same tree, -1 when the node of an equal key is replaced and put back in the free list (0x6a3ee0-0x6a3ee8)
+main+0x6ad3a4	OUT	-	-	-	+0x280 array element count, +1 after the element is stored at 0x6ad39c, checked against the capacity +0x284
+main+0x6ad6cc	OUT	-	-	-	+0x178 pointer array count, -1 after an element is erased by moving the rest down (memmove call at 0x6ad6c4)
+main+0x6ad914	OUT	-	-	-	+0x280 array element count, +1 after the element is stored at 0x6ad90c, checked against the capacity +0x284
+main+0x6b22dc	OUT	-	-	-	+0x58 list count, -1 on unlink; the node goes back to the free list +0x60 (0x6b22dc)
+main+0x6b2410	OUT	-	-	-	[x23+8] array element count, +1 after the store at 0x6b2408, checked against the capacity at [x23+0xc]
+main+0x6b256c	OUT	-	-	-	+0xb8 number of entries in a ring buffer, +1 on push: checked against the capacity +0xb0 just before, slot = head +0xb4 + count (0x6b256c)
+main+0x6b260c	OUT	-	-	-	+0x88 list count, -1 on unlink; the node goes back to the free list +0x90 (0x6b260c)
+main+0x6b2748	OUT	-	-	-	[x23+8] array element count, +1 after the store at 0x6b2740, checked against the capacity at [x23+0xc]
+main+0x6b2884	OUT	-	-	-	+0xb8 number of entries in a ring buffer, +1 on push: checked against the capacity +0xb0 just before, slot = head +0xb4 + count (0x6b2884)
+main+0x6b2b6c	OUT	-	-	-	+0x28 list count, -1 on unlink; the node goes back to the free list +0x30 (0x6b2b6c)
+main+0x6b3774	OUT	-	-	-	loop index x9 over the slots (cmp x9,#6 at 0x6b3770), not the field: +0x560 is a sum of per-slot counters that are read and zeroed (0x6b3790-0x6b37f4)
+main+0x6b7138	OUT	-	-	-	+0x12c number of the 8 points on the positive side of a plane: zeroed at 0x6b70d4, +1 per point that passes fcmp 0x6b7124, loop end cmp x9,#8 at 0x6b7154
+main+0x6c3058	OUT	-	-	-	ring capacity +0x28 minus 1, used as the index mask at 0x6c305c; nothing is counted
+main+0x6c31b8	OUT	-	-	-	+0x10 list count, -1 after the node is unlinked (0x6c3194-0x6c31ac)
+main+0x6c3240	OUT	-	-	-	+0x10 list count, +1 after the node is linked (0x6c3224-0x6c3238)
+main+0x6c3464	OUT	-	-	-	+0x20 list count, +1 after the node is linked (0x6c3444-0x6c3454)
+main+0x6c35b8	UNSURE	-	-	-	+0x6c of the object kept at 0x37fb968: 0 in the constructor 0xe5a5b4, +1 at the end of each per-step call (0x6c35b8). Missing: a reader; none in its class, its callers and callees or the 15 users of 0x37fb968
+main+0x6c3794	OUT	-	-	-	+0x18 serial of the table [mgr+0xe0], +1 per call; 0x807e9c compares it with the entry's +0x38 so that an entry's list is refreshed at most once per step: an epoch, not a duration
+main+0x6c37ec	KEEP	-	-	-	+0x100 step number of the contact world, copied into contacts as a stamp: 0x6b8c34, 0x6b9178 and 0x6b9334 move the current contact to the previous one only if stamp != number, so held it would merge two steps in one. Ages (now minus stamp) at 0x244fe8, 0x245808, 0x245840 then need their own fix
+main+0x6c3820	OUT	-	-	-	+0x18 list count of a table entry, -1 on unlink; the node goes back to the free list +0x20 (0x6c3828-0x6c3830)
+main+0x6c3898	OUT	-	-	-	ring capacity minus 1, used as the index mask at 0x6c389c; nothing is counted
+main+0x6c3b0c	OUT	-	-	-	+0x10 list count, -1 after the node is unlinked in the walk of 0x6c3940 (0x6c3b0c)
+main+0x6c3d24	OUT	-	-	-	+0x10 list count, -1 after the node is unlinked in the walk of 0x6c3b40 (0x6c3d24)
+main+0x6c3f58	OUT	-	-	-	+0x10 count of a bucket's list, +1 after the entry is linked (0x6c3f44-0x6c3f50)
+main+0x6c3f9c	OUT	-	-	-	+0x70 list count, -1 after the entry is unlinked; the entry returns to the lock-free free list +0x58 (0x6c3f9c)
+main+0x6c408c	OUT	-	-	-	+0x70 list count, -1 after the entry is unlinked; the entry returns to the lock-free free list +0x58 (0x6c408c)
+main+0x6c41c8	OUT	-	-	-	+0x10 count of a bucket's list, +1 after the entry is linked (0x6c41b4-0x6c41c0)
+main+0x6c4200	OUT	-	-	-	+0x70 list count, -1 after the entry is unlinked; the entry returns to the lock-free free list +0x58 (0x6c4200)
+main+0x6c45c4	OUT	-	-	-	+0x10 count of a bucket's list, +1 after the entry is linked (0x6c45b0-0x6c45bc)
+main+0x6c45f4	OUT	-	-	-	+0x70 list count, -1 after the entry is unlinked; the entry returns to the lock-free free list +0x58 (0x6c45f4)
+main+0x6c4704	OUT	-	-	-	+0x70 list count, -1 after the entry is unlinked; the entry returns to the lock-free free list +0x58 (0x6c4704)
+main+0x6c47f8	OUT	-	-	-	+0x10 count of a bucket's list, +1 after the entry is linked (0x6c47e4-0x6c47f0)
+main+0x6c4840	OUT	-	-	-	+0x70 list count, -1 after the entry is unlinked; the entry returns to the lock-free free list +0x58 (0x6c4840)
+main+0x6cbfc4	UNSURE	-	-	-	+0x2a0 = min(x,9999)+1 per step without a snap, zeroed at 0x6cc4a0 and 0x24919b0; only its sign is read (0x6cbfa0, >= 0 calls 0x6cc7f0). Missing: a store of a negative value or a reader of its size
+main+0x6cc110	UNSURE	-	-	-	+0x298 = min(x,-1)+1: counts a negative value up to 0 while a target +0x2c0 exists; only stores of 0 were found (0x2491430, 0x24919b0). Missing: who sets it negative and any reader
+main+0x6cd724	OUT	-	-	-	+0x260 passes since the state +0x258 changed (set to -1 on each change: 0x6ce498, 0x6ce5ec, 0x78da0c), saturating; its only reader is cbnz 0x6ce3c8, the first pass of state 0, so no duration is measured
+main+0x6ce968	TICK	-	-	-	+0x278 steps of the transition, zeroed at 0x6ce54c; compared and divided by the lengths 0x14 (+0x288, +0x290) and 0xa (+0x298, +0x2a0) at 0x6cd9b8-0x6cd9d0, 0x6cda04 and 0x6cda3c. test: order
+main+0x6ce960	DATA	-	-	-	EXTRA: k of +0x27c += (1 - x)*k once per step (fmadd 0x6ce96c) is loaded from the field +0x280, set only at 0x6ce554 to 0.1 (mov 0x6ce548 + movk 0x6ce550); the state ends when 1 - x < 0.001 (0x6ce8e0)
+main+0x6cf0fc	OUT	-	-	-	+0x31158 list count, -1 after the node is unlinked (0x6cf0dc-0x6cf0f4)
+main+0x6cfa0c	OUT	-	-	-	+0x40 list count, -1 after the node is unlinked (0x6cf9e8-0x6cfa00)
+main+0x6e585c	TICK	-	-	-	+0x10 steps of an animation (-1 = idle), +1 per step until its end: 0x6e5980 divides it by 20 up to 0x14 (0x6e59ac), 0x214a750 by 20 and 0x214a790 by 25; at 0 (0x6e59a8) the start saves a flag in +0x98 and sets it, wrong if run twice. test: eq; repeats: yes
+main+0x6e99fc	TICK	-	-	-	+0x52c steps in the state +0x528: 0x6e9820 compares it with the state's length (+0x2c..+0x40, cmp 0x6e9860, 0x6e987c, 0x6e98a8) and zeroes it on the change; ratio over +0x38 at 0x6ebeb8-0x6ebecc. test: order
+main+0x705ab8	OUT	-	-	-	+0x1b8 array element count, +1 after the element is stored at 0x705ab0, checked against the capacity +0x1bc
+main+0x705de0	OUT	-	-	-	+0x10 list count, -1 on unlink; the node goes back to the free list +0x18 (0x705de0)
+main+0x705e48	OUT	-	-	-	+0x70 list count, -1 on unlink; the node goes back to the free list +0x78 (0x705e48)
+main+0x705e94	OUT	-	-	-	+0xa0 number of entries in a ring buffer, +1 on push: checked against the capacity +0x98 just before, slot = head +0x9c + count (0x705e94)
+main+0x705ef8	OUT	-	-	-	+0x40 list count, -1 on unlink; the node goes back to the free list +0x48 (0x705ef8)
+main+0x705f7c	OUT	-	-	-	+0x70 list count, +1 after the node is linked (0x705f60-0x705f74)
+main+0x70630c	OUT	-	-	-	+0x7c0 list count, -1 on unlink; the node goes back to the free list +0x7c8 (0x70630c)
+main+0x706570	OUT	-	-	-	+0x40 element count, used as the index of the new 0x860-byte element in the array +0x38 and checked against the capacity +0x30 (0x70657c)
+main+0x6e5a5c	SCALE2	main+0x6e5a5c	load	-0.02	EXTRA: after step 20 of the same animation the speed +0x24 += -0.02 and the height +0x20 += speed (0x6e5a54-0x6e5a74, f_70006e5980.c:43-50); they start from 0 and 0.5 at 0x6e5abc-0x6e5ac0
