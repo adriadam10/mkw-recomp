@@ -1002,3 +1002,8 @@ main+0x229af60	toggle	bic	1	blink flag +0x234, inverted while the phase +0x230 (
 main+0x60cc40	tick	sub	2	hint accumulator +0x1e8 falls by 2 per step, floor 0, when there is no hint (inlined copy of 0x23dab14)
 main+0x23dab14	tick	sub	2	the accumulator +0x1e8 of 0x23daab0 falls by 2 per step, floor 0 (csel lt), when there is no hint
 main+0x645d54	scale	movz+movk	-0.04	+0x64 falls by 0.04 per step (movz/movk 0x645d50, fadd 0x645d5c) down to 0
+main+0x23e1d18	clock	fmov	1.0	race clock: [[[race+0xe8]+8]+8]+0x58, 60 Hz frames as a float, +1.0 per step; main+0x926660 is its floor. The online resync of 0x23e1d80 keeps its own +1.0 (LAN runs at 60)
+main+0x23e1d3c	clock	fmov	1.0	the clock next to it, +0x5c, set by main+0x23e1c10
+main+0x3b8494	clock	fmov	1.0	the race clock +0x58 in main+0x3b8450, the same sum called from the race sequence (0x3b8178, 0x23e1c10)
+main+0x3b8194	clock	fmov	1.0	the clock next to it, +0x5c, in the race sequence
+main+0x23f183c	tick	add	1	time trial timer +8 (class of main+0x36343f0, slot 4), 60 Hz frames, -1 stopped (0x23f1834); shown as n*1000/60 ms less 0-15 at random (0x2fdc80); limit > 36000 at 0x23f1850; test: order; repeats: n/a

@@ -100,10 +100,10 @@ def test_fmov_takes_a_free_scratch_register(used: set[str], scratch: int) -> Non
     assert got.startswith(f"site logichz main 600 1e27d000 @page:x{scratch} {0xBD400C00 | scratch << 5:08x} ")
 
 
-def test_fmov_without_a_free_scratch_is_skipped() -> None:
-    m = Model({0x600: 0x1E27D000}, [], {"x16", "x17"})
-    got, why = line(m, 0x600, "fmov", "30")
-    assert got is None and "x16 and x17" in why
+def test_fmov_without_a_free_scratch_saves_x16_on_the_stack() -> None:
+    m = Model({0x600: 0x1E27D000, 0x604: 0xD65F03C0}, [], {"x16", "x17"})  # then ret: nothing known dead
+    got, _ = line(m, 0x600, "fmov", "30")
+    assert got and " 1e27d000 f81f0ff0 @page:x16 bd400e00 f84107f0 " in got
 
 
 def test_fmov_takes_a_register_written_before_it_is_read() -> None:
@@ -121,6 +121,27 @@ def test_interval_counter_load_reads_the_60_hz_frames() -> None:
     m = Model({0x700: 0xB9400A61}, [], set())  # ldr w1, [x19, #8]
     got, _ = iline(m, 0x700, "load60")
     assert got.startswith("site logichz main 700 b9400a61 @page:x1 b9402821 ")  # ldr w1, [x1, #40]
+
+
+def test_a_loop_of_interval_steps_runs_the_images_steps() -> None:
+    # ldr w8, [x20, #8] of the UI's calc -> ldr w8, [x8, #44] (LogicData.steps): with its 60 Hz frames, 0 on every other
+    # image at 120 fps, the title menu missed the press of A
+    m = Model({0x500: 0xB9400A88}, [], set())
+    got, _ = logic_steps.interval_line(m, {"site": "main+0x500", "form": "steps", "note": "n"})
+    assert got and " b9400a88 @page:x8 b9402d08 " in got
+
+
+def test_time_trials_clocks_follow_the_60_hz_frames() -> None:
+    # the timer the screen shows (main+0x23f183c, frames) and the race's own (+0x58, a float) ran at twice the game's
+    # time at 120 fps: one was read as UNSURE (batch d20), the other is a float sum the search does not look for
+    rows = dict(r.split("\t")[:2] for r in (ROOT / "recomp/logic-frames-190.tsv").read_text().splitlines())
+    assert rows["main+0x23f183c"] == "tick"
+    assert rows["main+0x23e1d18"] == rows["main+0x3b8494"] == "clock"
+
+
+def test_the_uis_calc_is_a_loop_of_steps() -> None:
+    rows = dict(r.split("\t")[:2] for r in (ROOT / "recomp/logic-interval-190.tsv").read_text().splitlines())
+    assert rows["main+0x224598"] == rows["main+0x2245c8"] == "steps"
 
 
 def test_interval_to_float_reads_the_unrounded_frames() -> None:
@@ -205,8 +226,8 @@ def test_a_conditional_increment_adds_the_frames_then_selects() -> None:
 
 
 def tick(m: Model, form: str) -> str:
-    got, why = (logic_steps.tick_line if form.startswith("tick") else logic_steps.hold_line)(
-        m, {"site": "main+0x700", "form": form, "note": "n"})
+    forms = {"tick": logic_steps.tick_line, "tick0": logic_steps.tick_line, "clock": logic_steps.clock_line}
+    got, why = forms.get(form, logic_steps.hold_line)(m, {"site": "main+0x700", "form": form, "note": "n"})
     return got or why
 
 
@@ -226,6 +247,16 @@ def test_an_equality_holds_once_per_count() -> None:
     assert " f81f0ff0 @page:x16 b9402610 2a100130 6b0a021f f84107f0 " in tick(m, "hold")
     m.words[0x704] = 0x5400006B  # b.lt: an order is not held
     assert "not a b.eq" in tick(m, "hold")
+
+
+def test_a_float_clock_adds_the_steps_frames_to_its_whole_part() -> None:
+    # fmov s1, #1.0; fadd s0, s0, s1 -> frintm s0, s0; ldr s1, [x16, #48] (LogicData.clock60)
+    m = Model({0x700: 0x1E2E1001, 0x704: 0x1E212800}, [], set())
+    assert " 1e2e1001 1e254000 @page:x16 bd403201 " in tick(m, "clock")
+    m.words[0x704] = 0x1E203820  # fsub: not a clock
+    assert "no fadd of the 1.0" in tick(m, "clock")
+    m.words[0x700] = 0x1E2F1001  # fmov s1, #1.5
+    assert "not an fmov s, #1.0" in tick(m, "clock")
 
 
 def test_a_list_is_visited_and_a_flag_inverted_once_per_count() -> None:

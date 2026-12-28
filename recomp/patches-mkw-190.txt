@@ -566,9 +566,9 @@ site logichz main 5b2084 b9400a81 @page:x1 b9402821   # interval load60: to main
 site logichz main 5b2098 b9400a81 @page:x1 b9402821   # interval load60: to main+0x5b2230, the same
 site logichz main 3a23f8 b9400a61 @page:x1 b9402821   # interval load60: to main+0x3a1440: a countdown -= interval stored at +0x14
 site logichz main 3a23cc b9400a61 @page:x1 b9402821   # interval load60: to main+0x3a20a0: a counter [+0x38] += interval
-site logichz main 224598 b9400a88 @page:x8 b9402908   # interval load60: a counter [+0xb0] += interval; main+0x436cf0 then asks whether it is 2
-site logichz main 2245c8 b9400a88 @page:x8 b9402908   # interval load60: the same
-site logichz main 2246a4 b9400a89 @page:x9 b9402929   # interval load60: the same, to main+0x436cf0
+site logichz main 224598 b9400a88 @page:x8 b9402d08   # interval steps: main+0x224560, the UI's calc: a loop of interval steps, the menus' but
+site logichz main 2245c8 b9400a88 @page:x8 b9402d08   # interval steps: the same loop: steps left to go, [+0xb0]
+site logichz main 2246a4 b9400a89 @page:x9 b9402929   # interval load60: main+0x436cf0 asks whether the interval is 2 (30 fps): 60 Hz frames an
 site logichz main 5d0740 1e2202a0 @page:x16 bd401a00   # interval scvtf: main+0x5d06e0: float(interval) times two factors
 site logichz main 5d16b4 1e220308 @page:x16 bd401a08   # interval scvtf: main+0x5d1600: float(interval) in two fmadd
 site logichz main 5d3afc 1e22010a @page:x16 bd401a0a   # interval scvtf: main+0x5d2a70: float(interval) in the move
@@ -1217,6 +1217,7 @@ site logichz main 692824 51000509 @page:x9 b9401529 4b090109   # tick: +0x50 set
 site logichz main 6938a8 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x58 steps spent stopped, zeroed at 0x68efb0; 0x68ffc8-0x68ffdc clear
 site logichz main 694c04 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x68 steps waited, +1 while it is below the start delay +0x5c (cmp w8
 site logichz main 692814 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: EXTRA: +0x48 countdown set to 5 at 0x218aaa8, subs #1 per step; while 
+site logichz main 6951cc 1e2e1001 f81f0ff0 @page:x16 bd410a01 f84107f0   # 1 fmov, scale slot 0x108: EXTRA: +1.0 per step to the element's floa
 site logichz main 69ccc4 51000509 @page:x16 b9401610 4b100109   # tick: node +0x68 is lowered once per step by this walk of the list (f_700069
 site logichz main 6ce968 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x278 steps of the transition, zeroed at 0x6ce54c; compared and divid
 site logichz main 6e585c 11000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 0b100108   # tick0: +0x10 steps of an animation (-1 = idle), +1 per step until its end: 0x
@@ -1250,6 +1251,7 @@ site logichz main 7f706c 11000508 @page:x9 b9401529 0b090108   # tick: +0x40894 
 site logichz main 7fa654 11000515 @page:x16 b9401610 0b100115   # tick: +0x40898 consecutive steps a condition holds, zeroed at 0x7f9ab8 when 
 site logichz main 7f9ac0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: EXTRA: +0x4089c cooldown, set to 0xc8 at 0x7fa690 (0x1d78f20), -1 per 
 site logichz main 7f7164 1e2e1000 @page:x10 bd410940   # 1 fmov, scale slot 0x108: EXTRA: timers in frames: +0x40874 and +0x4
+site logichz main 7f7468 1e2e1002 f81f0ff0 @page:x16 bd410a02 f84107f0   # 1 fmov, scale slot 0x108: EXTRA: +0x40888 += 1.0 per step while the
 site logichz main 7ff310 11000508 @page:x16 b9401610 0b100108   # tick: +0xf4 elapsed steps of a blend whose length in steps is +0x1c (0x7ff31
 site logichz main 8971a4 11000508 @page:x17 b9401631 0b110108   # tick: +0x2a0 steps since the last trigger, zeroed at 0x897924; 0x897178 lets
 site logichz main 898d38 11000769 @page:x17 b9401631 0b110369   # tick: +0x190 consecutive steps with |+0x2c| > 0.5, zeroed at 0x897e64; the o
@@ -1568,6 +1570,11 @@ site logichz main 229af60 0a280122 @page:x16 b9402610 4a507910 0a300122   # togg
 site logichz main 60cc40 71000908 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100508   # tick: hint accumulator +0x1e8 falls by 2 per step, floor 0, when there is no
 site logichz main 23dab14 71000908 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100508   # tick: the accumulator +0x1e8 of 0x23daab0 falls by 2 per step, floor 0 (csel
 site logichz main 645d54 72b7a468 @page:x8 b940d508   # -0.04 movz+movk, scale slot 0xd4: +0x64 falls by 0.04 per step (movz/movk 0x6
+site logichz main 23e1d18 1e2e1001 1e254000 @page:x16 bd403201   # clock: race clock: [[[race+0xe8]+8]+8]+0x58, 60 Hz frames as a float, +1.0 pe
+site logichz main 23e1d3c 1e2e1001 1e254000 @page:x16 bd403201   # clock: the clock next to it, +0x5c, set by main+0x23e1c10
+site logichz main 3b8494 1e2e1001 1e254000 @page:x16 bd403201   # clock: the race clock +0x58 in main+0x3b8450, the same sum called from the ra
+site logichz main 3b8194 1e2e1001 1e254000 @page:x16 bd403201   # clock: the clock next to it, +0x5c, in the race sequence
+site logichz main 23f183c 11000508 @page:x16 b9401610 0b100108   # tick: time trial timer +8 (class of main+0x36343f0, slot 4), 60 Hz frames, -
 # end of logichz step constants
 
 # The pose bake budgets 48 KiB of workgroup memory (#1059, 1.8.0's sites 7c2a04, 162e7c, 162f20): the same three

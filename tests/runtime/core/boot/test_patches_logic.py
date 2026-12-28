@@ -10,6 +10,8 @@
 - the console's values are there from the boot on, before the first image (they were 0 until it);
 - the step's values at N (1/N, N, 2/N, N/2, 1/(2N)) for the constant sites, the console's at 60;
 - the step record gets {1/N s, 60/N frames};
+- a clock kept in 60 Hz frames as a float (time trial's, main+0x23e1d20) advances on every image by the image's length,
+  exactly, for hours at any N (it added 1.0 a step: twice the game's time at 120 fps, lhz120-190o);
 - phive's world step and its grid's divisor are the same 1/N: one grid step a frame, one simulated second a second
   at any N (with the world at 1/60 and the divisor at 1/N it ran 2 steps of 1/60 per frame: 4x at 120 Hz), and the
   grid's rate 59.999996 and -1/60 follow N.
@@ -79,6 +81,25 @@ static void play(int argc, char **argv) {
     printf("ticks %u added %u time %.3f floats %.2f steps %u\n", ticks, added, time, floats, longest);
 }
 
+// Time trial's clock: floor(clock) + clock60 at each step, from 0; its largest error against the time of the images
+// (in 60 Hz frames, whole vsyncs over N) and its smallest move.
+static void clock_(int argc, char **argv) {
+    float clock = 0;
+    double worst = 0, least = 1e9;
+    uint64_t vsyncs = 0;
+    for (int n = atoi(argv[3]), i = 0; i < n; i++) {
+        uint32_t interval = (uint32_t)atoi(argv[4 + i % (argc - 4)]);
+        image(interval);
+        float was = clock;
+        for (uint32_t s = 0; s < data()->steps; s++) clock = floorf(clock) + data()->clock60;
+        vsyncs += interval;
+        double err = fabs(clock - (double)vsyncs * 60 / hz);
+        if (err > worst) worst = err;
+        if (clock - was < least) least = clock - was;
+    }
+    printf("%.3f %.3f\n", worst, least);
+}
+
 int main(int argc, char **argv) {
     logic_page = (uint64_t)(uintptr_t)page;
     hz = atoi(argv[1]);
@@ -111,6 +132,7 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 8; i++) image(1), printf("%u %u\n", data()->frames60, data()->hold);
         return 0;
     }
+    if (!strcmp(argv[2], "clock")) return clock_(argc, argv), 0;
     if (!strcmp(argv[2], "play")) return play(argc, argv), 0;
     int images = atoi(argv[2]);
     uint32_t interval = (uint32_t)atoi(argv[3]);
@@ -174,6 +196,23 @@ def test_a_second_of_any_images_counts_60_frames_and_lasts_a_second(tmp_path: Pa
         assert got[1] == got[3] == "60", (hz, intervals[:4], got)
         assert abs(float(got[5]) - 1) < 1 / 60 and abs(float(got[7]) - 60) < 1, (hz, intervals[:4], got)
         assert got[9] == str(steps), (hz, intervals[:4], got)
+
+
+def test_a_float_clock_keeps_the_images_time_at_any_rate(tmp_path: Path) -> None:
+    for i, (hz, images, error) in enumerate(
+        (
+            ("120", ["1"], 0.01),  # it gained a frame every two images
+            ("120", ["2"], 0.01),
+            ("144", ["1"], 0.01),
+            ("240", ["1"], 0.01),
+            ("60", ["1"], 0),
+            ("120", ["1", "2", "3"], 1),  # the long images' own remainder is a frame at most
+        )
+    ):
+        (tmp_path / str(i)).mkdir()
+        worst, least = run(tmp_path / str(i), hz, "clock", "100000", *images)[0].split()
+        assert float(worst) <= error, (hz, images, worst)
+        assert float(least) > 0, (hz, images, least)
 
 
 def test_120_hz_keeps_the_interval_and_hands_out_60_hz_frames(tmp_path: Path) -> None:

@@ -232,8 +232,10 @@ typedef struct {
     uint32_t hold;       // 1 << 30 on an image without a 60 Hz frame, else 0: or'ed into a counter, no `== n` holds
     uint32_t frames60v;  // 60 Hz frames of the image, for the sites that add the interval once per image
     uint32_t steps;      // of the image, for what takes its count from the frame object (main+0x70f98c, 0x242cd9c)
+    float clock60;       // what a clock kept in 60 Hz frames as a float adds to its whole part each step: the step's
+                         // frames plus the part of the next one already run (120 fps: 0.5, 1, 0.5, 1)
 } LogicData;
-_Static_assert(sizeof(LogicData) == 48, "recomp/patches-mkw*.txt load LogicData's fields at these offsets");
+_Static_assert(sizeof(LogicData) == 52, "recomp/patches-mkw*.txt load LogicData's fields at these offsets");
 static uint64_t logic_page;               // the patch page, from logic_hz_set
 static uint32_t logic_acc[2];             // 60 Hz frames owed times MKW_LOGIC_HZ, below it, by the images up to 1/60 s and
 static uint32_t logic_acc_hz;             // by the longer ones (logic_data): the game thread alone runs them
@@ -276,7 +278,8 @@ static void logic_data(LogicData *d, uint32_t hz, uint32_t interval) {
     logic_slots_fill(60.0f / n);
     *d = (LogicData){1.0f / n, n, 2.0f / n, n / 2.0f, 0.5f / n, console ? 1 : frames,
                      console ? (float)frames : 60.0f / n, n * (59.999996f / 60.0f), -1.0f / n, frames ? 0 : 1u << 30, frames,
-                     console ? frames : 1};
+                     console ? frames : 1,
+                     (float)(console ? 1 : frames) + (float)logic_acc[0] / (float)hz};
 }
 
 // The logichz set where the frame's delegate copies NVN's present interval to the ModuleSystem (1.0.0 main+0x45e790

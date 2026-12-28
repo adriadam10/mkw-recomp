@@ -7,9 +7,9 @@ main+0x5b2084	load60	to main+0x5b2230 -> main+0x5b6050: a countdown -= interval
 main+0x5b2098	load60	to main+0x5b2230, the same
 main+0x3a23f8	load60	to main+0x3a1440: a countdown -= interval stored at +0x14
 main+0x3a23cc	load60	to main+0x3a20a0: a counter [+0x38] += interval
-main+0x224598	load60	a counter [+0xb0] += interval; main+0x436cf0 then asks whether it is 2 (30 fps): 60 Hz frames answer that
-main+0x2245c8	load60	the same
-main+0x2246a4	load60	the same, to main+0x436cf0
+main+0x224598	steps	main+0x224560, the UI's calc: a loop of interval steps, the menus' buttons read in each (0 of them on every other image at 120 fps lost the title menu's A)
+main+0x2245c8	steps	the same loop: steps left to go, [+0xb0]
+main+0x2246a4	load60	main+0x436cf0 asks whether the interval is 2 (30 fps): 60 Hz frames answer that
 main+0x5d0740	scvtf	main+0x5d06e0: float(interval) times two factors
 main+0x5d16b4	scvtf	main+0x5d1600: float(interval) in two fmadd
 main+0x5d3afc	scvtf	main+0x5d2a70: float(interval) in the move
