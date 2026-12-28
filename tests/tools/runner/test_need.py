@@ -124,3 +124,11 @@ def test_a_new_date_on_the_same_content_is_no_change(repo: Path) -> None:
     assert "replay.sh" in check(repo, env)[0]
     assert "replay.sh" in check(repo, env)[0]  # a refused run keeps nothing
     assert need.last_run_time(repo / "build/run", "now") < time.time() - 40  # its note of the sources is not a run
+
+
+def test_the_sources_are_the_binarys(tmp_path: Path) -> None:
+    wt = tmp_path / "scratchpad/wt-a"
+    for d in ("runtime", "recomp", "build"):
+        (wt / d).mkdir(parents=True)
+    assert need.tree_of(wt / "build/mkw") == wt.resolve()
+    assert need.tree_of(tmp_path / "setup/mkw") == need.ROOT and need.tree_of(need.ROOT / "build/mkw") == need.ROOT

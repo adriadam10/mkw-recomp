@@ -82,6 +82,13 @@ def changed(root: Path, since: float | None) -> list[str]:
     return sorted(f for f in files if keep(f))
 
 
+def tree_of(binary: Path) -> Path:
+    """The sources a binary was built from: its worktree's (scratchpad/wt-NAME/build/mkw), else this checkout's. A run of
+    another tree was refused for a back-end change this one had just taken (28/12/2026)."""
+    tree = binary.resolve().parent.parent
+    return tree if (tree / "runtime").is_dir() and (tree / "recomp").is_dir() else ROOT
+
+
 def digest(path: Path) -> str:
     return hashlib.sha1(path.read_bytes()).hexdigest()
 
