@@ -1,0 +1,132 @@
+site	verdict	const_site	kind	value	note
+main+0x61e7a8	TICK	-	-	-	+0x1b4: steps since the loading manager was last busy, zeroed at 0x61e8e0 while list count +0x58 is not 0 and at 0x61ea4c; read as an idle time at 0x601308-0x601310 (cmp #0xb, b.lo) and 0x29658a4 (cmp #0xa); test: order
+main+0x61e9a0	OUT	-	-	-	+0x28 is the count of an intrusive list: +1 right after the node is linked at 0x61e984-0x61e994, once per node, not per step
+main+0x61e9f0	OUT	-	-	-	+0x28 is the count of the same intrusive list: +1 right after the node is linked at 0x61e9d4-0x61e9e4, once per node, not per step
+main+0x61ea24	OUT	-	-	-	+0x10 of the owner list is its count: -1 after the node is unlinked at 0x61ea00-0x61ea1c, not time
+main+0x61ea54	OUT	-	-	-	+0x1b8 counts steps while busy but is only tested modulo 3600 (0x61ea58-0x61ea7c) to format a debug string (0x2c90d58) into a stack buffer that nothing outputs: no effect on the game
+main+0x61ebf0	OUT	-	-	-	+0x10 of the owner list is its count: -1 after the node is unlinked at 0x61ebcc-0x61ebe8, not time
+main+0x61ec4c	OUT	-	-	-	+0x1b0 is an id set from the result of 0x335880 (0x61e33c-0x61e340); +1 only when request bit 1 of +0x168 is served by 0x29644a0, which clears it (0x29645d8-0x29645e0): once per request
+main+0x61f064	OUT	-	-	-	+0xd8 is the count of a pointer array with capacity +0xdc: +1 after the element is stored at 0x61f05c, not time
+main+0x61f2f0	OUT	-	-	-	+0xd8 is the count of a pointer array with capacity +0xdc: +1 after the element is stored at 0x61f2e8, not time
+main+0x61f4b0	OUT	-	-	-	+0x484 counts how many times the timer +0x480 ran out (cmp #0x3d at 0x61f484; that timer is the accepted 0x61f47c); zeroed at 0x61ecc8; an event count, not steps
+main+0x62c200	OUT	-	-	-	+0x18 is the count of a ring with capacity +0x10: +1 when an element of 0x78 bytes is pushed, copied right after at 0x62c220, not time
+main+0x62d7c4	OUT	-	-	-	+0x3c4 is the index of the current element of the ring: +1 because a node was put in front of it (f_700062a870.c:2097-2139), -1 on a front removal (0x62fc3c-0x62fc4c), compared with the count +0x18 at 0x62a958
+main+0x62e100	OUT	-	-	-	+0x18 is the count of a ring with capacity +0x10: +1 when an element of 0x78 bytes is pushed, copied right after at 0x62e120, not time
+main+0x6324f8	OUT	-	-	-	+0xc0 is the count of an intrusive list: -1 after the unlink at 0x6324d4-0x6324f0, the node then goes to the free list +0xc8
+main+0x632914	OUT	-	-	-	+0xc0 is the count of an intrusive list: -1 after the unlink at 0x6328ec-0x632904, the node then goes to the free list +0xc8
+main+0x63a6a0	TICK	-	-	-	+0x6c: steps since the state started, zeroed at 0x25779d8, divided by 20 and clamped to 1 as the ratio of a blend (0x63a564-0x63a590); test: order
+main+0x639f98	TICK	-	-	-	EXTRA: +0x74 countdown of 10 steps set at 0x2577a54-0x2577a58, stored only while >= 0 (0x63a4cc); while > 0 it blocks a new start (0x2578230-0x2578238); test: order
+main+0x63b5a4	OUT	-	-	-	+0x118 is the count of the array +0x120: -1 after an erase that closes the gap with a memmove (0x63b584-0x63b59c), not time
+main+0x63c56c	OUT	-	-	-	+0x51c counts the steps beside state +0x518, but its only reader is 0x63db3c-0x63db54, unsigned > 1, that is not the first step (f_700063bae0.c:1729): a first-step marker, no duration
+main+0x63d44c	TICK	-	-	-	+0x380 countdown while bit 7 of +0x240 is set: armed with 10 at 0x9ace84-0x9ace88 (0 at 0x63de08); when the old value is < 1 (0x63d454) the pending request is served and the bit cleared (f_700063bae0.c:1373-1389); test: order
+main+0x63d61c	OUT	-	-	-	+0xc0 is the count of an intrusive list: -1 after the unlink at 0x63d5f8-0x63d610, the node then goes to the free list +0xc8
+main+0x63c560	TICK	-	-	-	EXTRA: +0x520 = steps in state +0x518 == 4, else 0 (csinc 0x63c55c-0x63c564); read at 0x64b30c-0x64b314 (cmp #0x12d, b.lt: 301 steps); test: order
+main+0x6439a0	OUT	-	-	-	+0x23c counts the steps in the state but is only tested == 0 as a first-step marker (0x644214-0x644218) and zeroed at 0x64422c: no duration is read from it
+main+0x643b3c	TICK	-	-	-	+0x234: steps while state +0x518 is 2 or 3, compared with 0x7f at 0x643af0-0x643af8, zeroed at 0x643948 otherwise; test: order
+main+0x645f18	TICK	-	-	-	+0x34: steps in the current action, compared with 0x12d (301) at 0x646700-0x646704, b.lt; it is also tested == 0 for the entry work; test: order
+main+0x645fbc	TICK	-	-	-	+0x78: steps since +0x7c is >= 0, zeroed at 0x645dc8; read through [+0x150] at 0x1e40ec-0x1e40f8 (>= 1) and divided by a duration at 0x1e4188-0x1e4198 as the ratio of a curve; test: order
+main+0x6462e8	TICK	-	-	-	+0x60: steps since +0x64 left its top, zeroed at 0x646200; read == 0x14 at 0x409840-0x40984c, which starts the timer +0x2d70 only if it is negative (0x40c34c-0x40c364), so a held 20 does not start it again; test: eq; repeats: no
+main+0x645d50	SCALE	main+0x645d50	movz	-0.04	EXTRA: +0x64 falls by 0.04 per step (movz/movk 0x645d50-0x645d54, fadd 0x645d5c) down to 0, the reverse arm of the rise at 0x646204; the constant is a movz/movk pair, not one instruction
+main+0x6461fc	LERP	main+0x6461fc	fmov	0.5	EXTRA: +0x64 += (1 - +0x64) * 0.5 per step (fsub 0x6461f8, fmadd 0x646204, stored at 0x64620c); the 0.5 of the fmov is used by that fmadd only
+main+0x645fa0	DATA	-	-	-	EXTRA: +0x7c += field +0x80 per step (0x645f9c-0x645fa8), an amount per step kept in the object, 0.05 written at 0x646250-0x64625c
+main+0x6472bc	TICK	-	-	-	+0x9c: steps since the start, zeroed at f_7000646d80.c:992 and 0x2571ae4; compared with 0x3c at 0x647330-0x647334 to start the fall of +0xa4; test: order
+main+0x6481b4	TICK	-	-	-	+0x70: steps, zeroed at 0x2571a58, compared with 0x79 at 0x648290 and with 0x3d (f_7000646d80.c:507); test: order
+main+0x648318	UNSURE	-	-	-	+0x78 is set to 0x1e at 0x6491cc-0x6491d0 while bit 0 of +0x199 is set and falls by 1 per step to 0: the form of a 30-step countdown, but no reader was found in 0x646d80-0x659000, in 0x2568000-0x2574000 or through [+0x168]
+main+0x6484e8	TICK	-	-	-	+0x70, the arm of state bit 0: steps, < 0x79 at f_7000646d80.c:128 goes on, else 0x2571980 resets the state; zeroed at 0x2571a58; test: order
+main+0x646e38	TICK	-	-	-	EXTRA: +0xe0 countdown set to 0x96 (f_7000646d80.c:154,175,210), when < 1 it clears the flag +0xf4 (0x646e34-0x646e48); test: order
+main+0x646f44	TICK	-	-	-	EXTRA: +0x74 countdown set to 0x2d at 0x6488c8-0x6488cc, -1 per step while > 0 (f_7000646d80.c:396-402), read > 0 at f_7000646d80.c:256; test: order
+main+0x648278	TICK	-	-	-	EXTRA: +0x94, down arm: -1 per step while > 0 (0x648274-0x64827c, f_7000646d80.c:256-264), limit cmp #0x1f at 0x6482fc; zeroed at 0x2571a5c; test: order
+main+0x64946c	TICK	-	-	-	EXTRA: +0x94, up arm: +1 per step (0x649468-0x649470, f_7000646d80.c:262-264), limit cmp #0x1f at 0x6482fc; zeroed at 0x2571a5c; test: order
+main+0x648b6c	TICK	-	-	-	EXTRA: +0x80 countdown set to 10 at 0x2571a90-0x2571a94; the step it reaches 0 raises a one-step flag (cset eq 0x648b74), then it runs on below 0; test: eq; repeats: no
+main+0x6472e0	SCALE	main+0x6472e0	load	-0.01	EXTRA: +0x98 falls by 0.01 per step, clamped to 0..1 (fadd 0x6472e4, stored at 0x647308, f_7000646d80.c:1023); s3 is written again at 0x6472e8, so no other use
+main+0x647340	SCALE	main+0x647340	load	-0.02	EXTRA: +0xa4 falls by 0.02 per step after 60 steps of +0x9c, clamped to 0..1 (fadd 0x647344, stored at 0x647360, f_7000646d80.c:1047); s2 is written again at 0x647348
+main+0x64b080	TICK	-	-	-	+0xd4 of the object [+0x158]+0x38: steps since the last start (0 at 0x9ad7d0 and 0x9ad8cc), compared with the duration +0x2c (0x9ad81c-0x9ad820) at 0x2afe74-0x2afe80; == 0 (0x64b07c) only sets a flag; test: order
+main+0x64b090	TICK	-	-	-	+0xd8 of the object [+0x158]+0x38: steps since a start of type 0x11 (0x9ad8d8), -1 when idle; returned by 0x256a800 and compared with a limit at 0x20ef098-0x20ef09c and 0x20f0094-0x20f0098, b.ge; test: order
+main+0x64b260	TICK	-	-	-	+0x54: steps, compared with the duration +0x58 (7, set as a pair by 0x700000007 at 0x64c304) at 0x64b79c and 0x4a2e38-0x4a2e44; zeroed at 0x64a680 and 0x64cba4; test: order
+main+0x64ba80	KEEP	-	-	-	+0x1d0 is used for its parity only (tbnz 0x64ba88): every other step +0x1d4 gets the angle * 1.5 and then * 0.9 (f_7000649a70.c:3555-3595); held, an even value would do the work on both steps, so it stays per step
+main+0x64c7c4	TICK	-	-	-	+0x5c countdown from 7 (0x64c304); the step it is 1 (0x64c7bc-0x64c7c0) adds a velocity impulse (0x64cd5c-0x64cd8c), so a held 1 would add it on each held step; test: eq; repeats: yes
+main+0x64c868	OUT	-	-	-	+0x17c is only tested == 0 (0x64c860-0x64c864) to do the start work at 0x64d75c once; zeroed with the duration +0x180 by the setter 0xedf210-0xedf218: a first-step marker, no duration
+main+0x64cdcc	TICK	-	-	-	+0x1e0: steps in state 0 of +0x1dc, left when the old value is >= 5 (ccmp #5 0x64cde0, b.lt 0x64cde4) or the float [+0x160]+0x108 reaches 0.5; test: order
+main+0x64c870	TICK	-	-	-	EXTRA: +0x180 countdown, duration set with +0x184 by 0xedf210-0xedf218; ends when the old value is < 2 (0x64c890, f_7000649a70.c:1860-1885) and is read > 0 at 0x64a4a0 and 0x64a4fc; test: order
+main+0x64af7c	TICK	-	-	-	EXTRA: +0x24 of the object [+0x158]+0x38: steps left of the longest active slot (set at 0x9ad7fc, 0x9ad868); at 0 the whole object is reset and +0x24 set to -1 (0x64afa4, 0x64cad4-0x64caf4); test: eq; repeats: no
+main+0x64a89c	TICK	-	-	-	EXTRA: +0x28 of the object [+0x158]+0x38: countdown set to +0x24 plus a table amount (0x9ad804-0x9ad818), stored only while >= 0 (0x64ae8c), read > 0 at 0x1e0214-0x1e021c and 0x1dc9d4-0x1dc9d8; test: order
+main+0x64c3b4	TICK	-	-	-	EXTRA: +0x34, slot 0 of 19 countdowns of the object [+0x158]+0x38, stopped at -1 (0x64afb0-0x64afb4); its duration is set by 0x9ad7f0-0x9ad7f8 and a new start keeps the longer one (0x9ad87c-0x9ad888); test: order
+main+0x64c3c0	TICK	-	-	-	EXTRA: +0x3c, slot 1 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 1 the active one (0x64c3c0-0x64c3c8); test: order
+main+0x64c3d0	TICK	-	-	-	EXTRA: +0x44, slot 2 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 2 the active one (0x64c3d0-0x64c3dc); test: order
+main+0x64c3e8	TICK	-	-	-	EXTRA: +0x4c, slot 3 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 3 the active one (0x64c3e8-0x64c3f4); test: order
+main+0x64c400	TICK	-	-	-	EXTRA: +0x54, slot 4 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 4 the active one (0x64c400-0x64c40c); test: order
+main+0x64c418	TICK	-	-	-	EXTRA: +0x5c, slot 5 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 5 the active one (0x64c418-0x64c424); test: order
+main+0x64c430	TICK	-	-	-	EXTRA: +0x64, slot 6 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 6 the active one (0x64c430-0x64c43c); test: order
+main+0x64c448	TICK	-	-	-	EXTRA: +0x6c, slot 7 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 7 the active one (0x64c448-0x64c454); test: order
+main+0x64c460	TICK	-	-	-	EXTRA: +0x74, slot 8 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 8 the active one (0x64c460-0x64c46c); test: order
+main+0x64c478	TICK	-	-	-	EXTRA: +0x7c, slot 9 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 9 the active one (0x64c478-0x64c484); test: order
+main+0x64c490	TICK	-	-	-	EXTRA: +0x84, slot 10 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 10 the active one (0x64c490-0x64c49c); test: order
+main+0x64c4a8	TICK	-	-	-	EXTRA: +0x8c, slot 11 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 11 the active one (0x64c4a8-0x64c4b4); test: order
+main+0x64c4c0	TICK	-	-	-	EXTRA: +0x94, slot 12 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 12 the active one (0x64c4c0-0x64c4cc); test: order
+main+0x64c4d8	TICK	-	-	-	EXTRA: +0x9c, slot 13 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 13 the active one (0x64c4d8-0x64c4e4); test: order
+main+0x64c4f0	TICK	-	-	-	EXTRA: +0xa4, slot 14 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 14 the active one (0x64c4f0-0x64c4fc); test: order
+main+0x64c508	TICK	-	-	-	EXTRA: +0xac, slot 15 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 15 the active one (0x64c508-0x64c514); test: order
+main+0x64c520	TICK	-	-	-	EXTRA: +0xb4, slot 16 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 16 the active one (0x64c520-0x64c52c); test: order
+main+0x64c538	TICK	-	-	-	EXTRA: +0xbc, slot 17 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 17 the active one (0x64c538-0x64c544); test: order
+main+0x64c550	TICK	-	-	-	EXTRA: +0xc4, slot 18 of 19 countdowns of the object [+0x158]+0x38, stopped at -1; duration set by 0x9ad7f0-0x9ad7f8 (table 0x2d9e7c8 * factor); an old value > 0 makes slot 18 the active one (0x64c550-0x64c55c); test: order
+main+0x64f314	TICK	-	-	-	+0x2c: steps while bit 6 of +0x5d of the component is set, else 0 (0x64f2c4); compared with 6 at 0x64f198, with 2 at 0x64fd20 and with 0x15 at 0x4a32a4-0x4a32ac and 0x4b91ec-0x4b91f4; test: order
+main+0x64f550	TICK	-	-	-	+0x64 countdown set to the computed duration at 0x64fb88 and 0x64fe50, -1 per step beside the counters +0x5c and +0x60; read through [+0x158]+0x30 at 0x4b9454-0x4b9464 (cmp #4, b.gt); test: order
+main+0x64f564	TICK	-	-	-	The n+1 of +0x68 that is compared with the limit in w24 (cmp 0x64f568); the csinc 0x64f56c (EXTRA row) stores limit or n+1. Patch both: the add alone leaves the stored +1, the csinc alone reaches the limit a step early; test: order
+main+0x64f56c	TICK	-	-	-	EXTRA: +0x68 = min(+0x68 + 1, limit in w24), the csinc that does the count of 0x64f564; the curve time read at 0x64f668-0x64f684 against durations scaled by a factor (f_700064eeb0.c:630-660); test: order
+main+0x64f544	TICK	-	-	-	EXTRA: +0x60: steps, the old value is compared with a duration at 0x64f558 and the new one at 0x64f96c, both computed (f_700064eeb0.c:537-556,598-607); set to 0 at 0x64fb84 and -1 at 0x64f2e0; test: order
+main+0x64f20c	TICK	-	-	-	EXTRA: +0x54 countdown set to 0x2d (f_700064eeb0.c:397), stored only while >= 0 (0x64f360); while >= 1 the input bit of 0x64f214-0x64f21c is ignored; test: order
+main+0x64f224	TICK	-	-	-	EXTRA: +0x58 countdown set to 0xf with +0x54 (f_700064eeb0.c:397), -1 per step while > 0 (f_700064eeb0.c:391-392), its other arm is 0x64f470; test: order
+main+0x64f790	SCALE	main+0x64f790	load	0.045	EXTRA: +0x40 rises by 0.045 per step up to 1 (fadd 0x64f7a0, stored at 0x64f7ac), fed to a curve by the call at 0x64f7c0, then -1 when it ends (f_700064eeb0.c:460-484)
+main+0x650a38	OUT	-	-	-	+0x538 is the index of the current segment of a path: +1 when the fraction +0x53c passes 1 (f_70006505d0.c:36-38), index + 2 is then passed to 0x651220 to fetch the next point; not time
+main+0x6519f8	OUT	-	-	-	+0x538 is the index of the current segment of a path: +1 when the fraction +0x53c passes 1 (f_7000651620.c:26-28), index + 2 is then passed on (0x6519fc) to fetch the next point; not time
+main+0x665858	OUT	-	-	-	Global 0x37fb2a8, +1 when a virtual check returns true (0x665848-0x66584c); every access found in main is the same load, add #1, store (0x228508, 0x80d7f8, 0x8130c8 and others): nothing reads it as a time
+main+0x665ad0	OUT	-	-	-	+0x60 is the count of an intrusive list: -1 after the unlink at 0x665ab0-0x665ac8, not time
+main+0x6669e0	KEEP	-	-	-	+0x40 is the serial number of the passes of this system: 0x622ae4-0x622b64 sleeps until it has moved past value + 1, a fence, and 0x300724-0x30073c tests a stamp less than 2 passes old; held, the fence would only wait longer
+main+0x668f94	TICK	-	-	-	+0x1c countdown of state 3, set to 0x3c at 0x66912c-0x669130, acts once it is negative (0x668f88) and moves to state 4 (0x669088); test: order
+main+0x668fa8	TICK	-	-	-	EXTRA: +0x1c countdown of state 2, set to 5 at 0x669008-0x66900c; when the old value is < 1 (b.lt 0x668fac) it acts and moves to state 3 (0x669124); test: order
+main+0x66c0dc	OUT	-	-	-	+0x28 is the count of an intrusive list: -1 after the unlink at 0x66c0bc-0x66c0d4, not time
+main+0x66c184	OUT	-	-	-	+0x28 is the count of an intrusive list: +1 after the link at 0x66c16c-0x66c17c, not time
+main+0x66cbd4	OUT	-	-	-	+8 is the cursor of an iterator: +1 after its step function is compared, then the next element is asked for by a virtual call (f_700066be20.c:1008-1019); one per element, not time
+main+0x66d194	OUT	-	-	-	+0x28 is the count of an intrusive list: -1 after the unlink at 0x66d174-0x66d18c, not time
+main+0x66e5ac	OUT	-	-	-	Capacity minus 1 used as the index mask of a ring (here and at 0x66e5b0), never stored back: not a counter
+main+0x66e5f8	OUT	-	-	-	+0x20 is the count of an intrusive list: +1 after the link at 0x66e5dc-0x66e5f0, not time
+main+0x66ea64	OUT	-	-	-	+0x20 is the count of an intrusive list: -1 after the unlink at 0x66ea44-0x66ea5c, not time
+main+0x67016c	OUT	-	-	-	+0xaa8 is the count of an intrusive list: -1 after the unlink at 0x67014c-0x670164, not time
+main+0x670214	OUT	-	-	-	+0xaa8 is the count of an intrusive list: +1 after the link at 0x6701f8-0x67020c, not time
+main+0x6702ec	OUT	-	-	-	+0x48 is the count of an array with capacity +0x4c: +1 after the element is stored at 0x6702e4, not time
+main+0x670ad8	OUT	-	-	-	Capacity minus 1 used as the index mask of a ring (here and at 0x670adc), never stored back: not a counter
+main+0x670b24	OUT	-	-	-	+0x20 is the count of an intrusive list: +1 after the link at 0x670b08-0x670b1c, not time
+main+0x670cf4	OUT	-	-	-	+0x20 is the count of an intrusive list: -1 after the unlink at 0x670ccc-0x670ce8, not time
+main+0x673188	TICK	-	-	-	The n+1 of +0x48 (up arm) that is compared with the limit (cmp 0x67318c); the csinc 0x673190 (EXTRA row) stores limit or n+1. Patch both: the add alone leaves the stored +1 on every step; test: order
+main+0x6731a8	TICK	-	-	-	The n+1 of +0x4c (up arm) that is compared with the limit (cmp 0x6731ac); the csinc 0x6731b0 (EXTRA row) stores limit or n+1. Patch both: the add alone leaves the stored +1 on every step; test: order
+main+0x6731d8	TICK	-	-	-	+0x50: steps while +0x4c > +0x48, else 0 (0x673220); acts on the step it crosses the global 0x378d2c8, 10 in data (old < limit <= new, 0x6731e0-0x6731ec); test: order
+main+0x673190	TICK	-	-	-	EXTRA: +0x48 up arm, min(+0x48 + 1, global 0x378d2c4, 10 in data): steps the value did not fall, the csinc that does the count of 0x673188; compared with +0x4c at 0x6731c8; test: order
+main+0x673170	TICK	-	-	-	EXTRA: +0x48 down arm, max(+0x48, 1) - 1 per step while the value falls (0x673168-0x673170, f_70006723b0.c:258-261); compared with +0x4c at 0x6731c8; needs the row 0x67316c, or a held step turns 0 into 1; test: order
+main+0x67316c	TICK	-	-	-	EXTRA: the max(n,1) of the same +0x48 countdown (wzr+1 when n <= 1). With its +1 as frames60, like the sub at 0x673170, rest stays at 0; the sub alone would leave 1 at rest on a step of 0; test: order
+main+0x6731b0	TICK	-	-	-	EXTRA: +0x4c up arm, min(+0x4c + 1, global 0x378d2c4, 10 in data): steps the value fell, the csinc that does the count of 0x6731a8; compared with +0x48 at 0x6731c8; test: order
+main+0x6731c0	TICK	-	-	-	EXTRA: +0x4c down arm, max(+0x4c, 1) - 1 per step while the value does not fall (0x6731b8-0x6731c0); compared with +0x48 at 0x6731c8; needs the row 0x6731bc, or a held step turns 0 into 1; test: order
+main+0x6731bc	TICK	-	-	-	EXTRA: the max(n,1) of the same +0x4c countdown (wzr+1 when n <= 1). With its +1 as frames60, like the sub at 0x6731c0, rest stays at 0; the sub alone would leave 1 at rest on a step of 0; test: order
+main+0x678334	UNSURE	-	-	-	+0x28 of a list entry goes up by 1 per pass while the entry waits in the list: the form of an age, but no reader was found in 0x678280, in 0x678000-0x67b000 or in 0x2470000-0x247d000 (0x6785c8 reads another object)
+main+0x678534	OUT	-	-	-	+0x1c is the index of the next element of the entry: the loop 0x6784e4-0x678548 goes on to min(index + 0x1e, count), 30 elements a pass at most (f_7000678280.c:391-420); a work budget per pass, not time
+main+0x67877c	OUT	-	-	-	+0x10 is the count of an intrusive list: +1 after the link at 0x678758-0x67876c, not time
+main+0x678814	OUT	-	-	-	+0x20 of the entry counts the elements still wanted: -1 for each element that was built (0x67880c-0x678818), tested > 0 at f_7000678280.c:391; not time
+main+0x678968	OUT	-	-	-	+0x10 is the count of an intrusive list: -1 after the unlink at 0x678948-0x678960, not time
+main+0x6789f4	OUT	-	-	-	+0x98 is the count of an intrusive list: -1 after the unlink at 0x6789d0-0x6789ec, not time
+main+0x678a88	OUT	-	-	-	+0x98 is the count of an intrusive list: +1 after the link at 0x678a6c-0x678a80, not time
+main+0x678ad0	OUT	-	-	-	+0x58 is the count of an intrusive list: -1 after the unlink at 0x678aa4-0x678abc, not time
+main+0x678b6c	OUT	-	-	-	+0x58 is the count of an intrusive list: +1 after the link at 0x678b50-0x678b64, not time
+main+0x678b9c	OUT	-	-	-	+0x58 is the count of an intrusive list: -1 after the unlink at 0x678b7c-0x678b94, not time
+main+0x678dd0	OUT	-	-	-	+0x24 of the entry counts the elements still wanted: -1 for each element 0x678f50 accepts (f_7000678280.c:428-430), tested > 0 at f_7000678280.c:391; not time
+main+0x678ed4	OUT	-	-	-	+0x18 is the count of an intrusive list: -1 after the unlink at 0x678eb0-0x678ec8, not time
+main+0x683754	OUT	-	-	-	+0xc0 is the count of an intrusive list: +1 after the link at 0x683734-0x683748, not time
+main+0x683840	OUT	-	-	-	+0xc0 is the count of an intrusive list: -1 after the unlink at 0x683820-0x683838, the node then goes to the free list +0xc8
+main+0x683db4	OUT	-	-	-	+0xc0 is the count of an intrusive list: -1 after the unlink at 0x683d94-0x683dac, the node then goes to the free list +0xc8
+main+0x685c88	TICK	-	-	-	+0xb4 periodic timer: when the old value is < 1 (0x685c90-0x685c94) it is loaded with 0x1e (0x686464-0x686468) and the scan of f_7000685650.c:1554 runs, else -1; test: order
+main+0x687a78	OUT	-	-	-	+0x10 is the count of an intrusive list: -1 after the unlink at 0x687a4c-0x687a70, not time
+main+0x68e24c	KEEP	-	-	-	+0x4d0 is the time in steps of this simulation: +1 per pass of the loop 0x68e1d8-0x68e254 (+0x4d4 passes), and each pass runs one whole step of 0x690fc0; held, a pass would run twice at the same time (modulo 60 test at 0x68e78c)
+main+0x68ea94	OUT	-	-	-	+0x10 is the count of an intrusive list: -1 after the unlink at 0x68ea74-0x68ea8c, not time
+main+0x68f1e4	KEEP	-	-	-	+0xa30 is the step being simulated in a catch-up loop that runs many steps in one call (0x68f144-0x68f1f8, until w24 reaches w26): held, the loop would not end
+main+0x68f5f4	KEEP	-	-	-	+0xa30, the same catch-up loop on its late arm: the step number after 0x68f5e8 reloads the limits (+36000 and +72000, f_700068e720.c:729-737); it must move by 1 per iteration or the loop would not end
+main+0x68fe78	OUT	-	-	-	+0x10 is the count of an intrusive list: -1 after the unlink at 0x68fe58-0x68fe70, not time
+main+0x645c78	TICK	-	-	-	EXTRA: +0x30 countdown, -1 per step while above 0 (subs, b.ge 0x645de8); on reaching 0 it sets +0x20 to -1 (0x645de8-0x645df4, f_7000645c40.c:502-503); same per-step function as 0x645f18; test: eq; repeats: no
+main+0x645db4	TICK	-	-	-	EXTRA: +0x74 countdown set to 0x14 (f_7000645c40.c:303), -1 per step (:732); the ramp +0x7c moves only once it is below 1 (:709); same per-step function as 0x645f18; test: order
