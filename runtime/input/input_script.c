@@ -26,6 +26,8 @@
 // at, hold: ticks, or microseconds of the world clock when timed.
 // A line "<node>+<ticks> ..." waits for a phase of the game instead (MKW_SEQ_WATCH=1, seqwatch.c): it lands <ticks>
 // after the node's first start, so a press in a menu does not depend on how long the menus before it took (turbo, loads).
+// Any line can end in "until <node>": its hold ends when that phase starts, or never begins once it has (28/12/2026: loops
+// outside pressed A up to the credits, one with taps too short for the throttle, one that never let go of it).
 // A line that starts with "p<N> " (N 1-8) presses for player N (input_poll_player); without it, for player 1.
 // "<frame> <button> <hold> <every>": held, but let go for the first PULSE_TICKS of every <every> ticks of <hold>
 // (untimed lines only): a new press every <every> ticks for screens that move on with one, while still held for the
@@ -42,6 +44,7 @@ typedef struct {
     int32_t x, y, x2, y2;   // x2, y2: where a dragging finger ends (x, y when it stays put)
     int logged;
     char text[48], node[40];   // node: the phase it waits for, "" when none or already started
+    char until[40];            // the phase that ends its hold, "" for none
 } ScriptEv;
 static const struct { const char *name; int bit; } script_buttons[] = {
     {"A", B_A}, {"B", B_B}, {"X", B_X}, {"Y", B_Y}, {"LCLICK", B_STICK_L}, {"RCLICK", B_STICK_R}, {"L", B_L}, {"R", B_R},
@@ -59,7 +62,15 @@ static int script_parse(char *line, int ln, ScriptEv *out) {
     int player = 0;
     if (line[0] == 'p' && line[1] >= '1' && line[1] <= '0' + INPUT_MAX_PLAYERS && line[2] == ' ')
         player = line[1] - '1', line += 3;
-    char name[32], node[40] = "";
+    char name[32], node[40] = "", until[40] = "";
+    char *u = strstr(line, " until ");
+    if (u) {
+        if (sscanf(u + 7, "%39[A-Za-z0-9_]", until) != 1) {
+            rt_log("input: script line %d: until needs a phase", ln);
+            return -1;
+        }
+        *u = 0;
+    }
     double at;
     int off = 0, timed = line[0] == '@', skip = timed;
     if ((line[0] >= 'A' && line[0] <= 'Z') && sscanf(line, "%39[A-Za-z0-9_]+%n", node, &skip) == 1 && skip) timed = 0;
@@ -108,6 +119,7 @@ static int script_parse(char *line, int ln, ScriptEv *out) {
         snprintf(e.text, sizeof e.text, "%s%s", who, name);
     }
     snprintf(e.node, sizeof e.node, "%s", node);
+    snprintf(e.until, sizeof e.until, "%s", until);
     *out = e;
     return 1;
 }
@@ -121,6 +133,12 @@ void input_script_phase(const char *node) {
     uint64_t now = frame_step_ticks() + 1;
     for (int i = 0; i < script_n; i++)
         if (script_ev[i].node[0] && !strcmp(script_ev[i].node, node)) script_ev[i].at += now, script_ev[i].node[0] = 0;
+    for (int i = 0; i < script_n; i++) {
+        ScriptEv *e = &script_ev[i];
+        if (e->timed || strcmp(e->until, node)) continue;
+        if (e->node[0] || e->at >= now) e->hold = 0;   // not begun: it never does
+        else if (e->hold > now - e->at) e->hold = now - e->at;
+    }
     plat_mutex_unlock(&script_lock);
 }
 
