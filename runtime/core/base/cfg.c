@@ -136,7 +136,7 @@ static const CfgRow rows[] = {
     S("ANISO", "graphics", "game", "game|2|4|8|16", RESTART),
     S("TEX_QUALITY", "graphics", "full", "full|half|quarter|dynamic", RESTART),
     // half of it is the factor on the console's distances; live on 1.8.0 and 1.9.0 (core/boot/lod_distance.c), else at start
-    S("DETAIL_DISTANCE", "graphics", "2", "1|1.5|2|3|4|6|8", LIVE),
+    S("DETAIL_DISTANCE", "graphics", "2", "dynamic|1|1.5|2|3|4|6|8", LIVE),
     S("SHADOW_SIZE", "graphics", "console", "console|1024|2048|3072|4096", RESTART),
     // Sound, Controls, Menu
     S("VOLUME", "audio", "100", "0..200", LIVE),
@@ -263,6 +263,7 @@ static const CfgRow rows[] = {
     S("PATH_CHECK", NULL, "0", "0|1", RESTART),
     S("CURVE_NATIVE", NULL, "1", "0|1", RESTART),
     S("CURVE_CHECK", NULL, "0", "0|1", RESTART),
+    S("LOD_READ", NULL, "1", "0|1", RESTART),   // core/boot/lod_distance.c: each reader its own factor
     // render fixes
     S("FIX_C0", "performance", "1", "0|1", RESTART),
     S("FIX_ZERO", "performance", "1", "0|1", RESTART),
@@ -545,6 +546,7 @@ static const CfgRow rows[] = {
     K("LAZY_COMMIT"),
     K("LAZY_POOLS"),
     K("LOCALE"),
+    K("LOD_DYNAMIC"),
     K("LOGIC_HZ_TT"),
     K("MAPV_DRAIN"),
     K("MEM_AT"),
