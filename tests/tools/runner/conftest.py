@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / "tools/runner"))
 
 RUNNER = """#!/usr/bin/env bash
 # job-runner interface (tools/run/job.sh): MODE NAME CMD...; start detaches
-mode=$1; shift 2
+mode=$1; echo "$2" >> "${0%/*}/units"; shift 2
 if [ "$mode" = start ]; then nohup "$@" > /dev/null 2>&1 < /dev/null & exit 0; fi
 exec "$@"
 """

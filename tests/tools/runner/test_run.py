@@ -305,3 +305,9 @@ def test_cpu_ticks_counts_iowait_as_idle() -> None:
     import launch
 
     assert launch.cpu_ticks("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3 4\n") == (150, 1000)
+
+
+def test_the_unit_is_not_named_as_the_run(runenv: Path) -> None:
+    # A queued job named as the run it starts waited for a unit of its own name to end (28/12/2026)
+    assert runpy.main(["race", "a1", "20"]) in (0, 1)
+    assert (runenv.parent / "units").read_text().split() == ["run-a1"]

@@ -122,7 +122,7 @@ def run_pids(run: Run) -> list[int]:
 
 def units(run: Run) -> list[str]:
     r = subprocess.run(["systemctl", "--user", "list-units", "--no-legend", "--plain", "--state=active",
-                        f"job-{run.name}.service", f"job-{run.name}-*.scope"], capture_output=True, text=True)
+                        f"job-{run.unit}.service", f"job-{run.unit}-*.scope"], capture_output=True, text=True)
     return [ln.split()[0] for ln in r.stdout.splitlines() if ln.strip()] if r.returncode == 0 else []
 
 

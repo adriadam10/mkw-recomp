@@ -21,6 +21,12 @@ class Run:
     dir: Path = field(default_factory=run_dir, compare=False)
 
     @property
+    def unit(self) -> str:
+        """The run's name in the job runner. Not its own: a queued job named as the run it starts waited for itself
+        (28/12/2026, twice)."""
+        return f"run-{self.name}"
+
+    @property
     def log(self) -> Path:
         return self.dir / f"{self.name}.log"
 

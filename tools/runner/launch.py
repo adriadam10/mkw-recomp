@@ -342,7 +342,7 @@ def command(plan: Plan) -> list[str]:
         # CLOCK_MONOTONIC, as the host_ms column of MKW_FRAMES: the profile splits by A/B block (tools/run/perf_ab.py)
         game = ["perf", "record", "-k", "CLOCK_MONOTONIC", *plan.env.get("PERF_ARGS", "").split(), "-F", "499",
                 "-o", str(ROOT / f"scratchpad/{run.name}.perf"), "--", *game]
-    return [str(ROOT / "tools/run/job.sh"), "run", run.name, *game]
+    return [str(ROOT / "tools/run/job.sh"), "run", run.unit, *game]
 
 
 def race(plan: Plan) -> dict:
@@ -389,7 +389,7 @@ def race(plan: Plan) -> dict:
     meta["stop"] = "; ".join(plan.stop_note) or None
     meta["useless"] = plan.useless
     # perf and timeout pass the kill on: SIGKILL shows as -9 or 137 either way (checked 25/11/2026)
-    meta["memory"] = memory.peaks(run.name, meta["started_unix"], plan.env)
+    meta["memory"] = memory.peaks(run.unit, meta["started_unix"], plan.env)
     doc = report.write(run, meta, rc=rc, signal=signal, timed_out=elapsed >= plan.seconds - 1, ended=time.time())
     run.fifo.unlink(missing_ok=True)
     if plan.perf and (ROOT / f"scratchpad/{run.name}.perf").exists() and "-g" not in plan.env.get("PERF_ARGS", "") \
@@ -451,7 +451,7 @@ def live(plan: Plan) -> dict:
             if k.startswith(("MKW_", "SDL_", "ENABLE_GAMESCOPE_WSI", "LD_LIBRARY_PATH"))}
     wrap = plan.env.get("LIVE_WRAP", "")
     inner = f"timeout -s KILL {plan.seconds} {wrap} {plan.binary} > {run.log} 2>&1"
-    subprocess.run([str(ROOT / "tools/run/job.sh"), "start", run.name, "env",
+    subprocess.run([str(ROOT / "tools/run/job.sh"), "start", run.unit, "env",
                     *[f"{k}={v}" for k, v in keep.items()], "bash", "-c", inner], env=plan.env, cwd=ROOT, check=True)
     say(f"run: {run.name} up (live, limit {plan.seconds} s); commands: run.py ctl {run.name} frame|shot PATH|"
         f"dump DIR|flight|press <ticks> <button>|exit|stop; summary: run.py summary {run.name}")

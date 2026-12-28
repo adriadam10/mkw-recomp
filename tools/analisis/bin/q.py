@@ -61,9 +61,14 @@ class Bin:
                     return base + int(off, 16)
             sys.exit(f"unknown module {mod}")
         try:
-            return int(text, 16)
+            a = int(text, 16)
         except ValueError:
             pass
+        else:
+            # a bare offset is main's: "is in no function" was the answer to it (28/12/2026)
+            if any(base <= a < base + size for _, base, size in self.mods):
+                return a
+            return next((base for name, base, _ in self.mods if name == "main"), 0) + a
         row = self.db.execute(
             "SELECT addr FROM sym WHERE addr IS NOT NULL AND (name=? OR demangled=?) LIMIT 1", (text, text)
         ).fetchone()

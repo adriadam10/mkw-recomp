@@ -52,3 +52,18 @@ def test_sync(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert not (wt / "removed").exists()
     assert (wt / "tests/test_new.py").exists() and (wt / "build/mkw.ini").read_text() == "fps = 60"
     assert not (wt / "build/big").exists()
+
+
+def test_a_worktrees_copy_finds_the_main_checkout(tmp_path: Path) -> None:
+    main, copy = tmp_path / "main", tmp_path / "main/scratchpad/wt-a/tools/build/wt.py"
+    main.mkdir()
+    git(main, "init", "-q")
+    git(main, "commit", "-q", "--allow-empty", "-m", "x")
+    git(main, "worktree", "add", "-q", "--detach", "scratchpad/wt-a", "HEAD")
+    copy.parent.mkdir(parents=True)
+    copy.write_text(SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
+    spec = importlib.util.spec_from_file_location("wt_copy", copy)
+    assert spec and spec.loader
+    wt_copy = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(wt_copy)
+    assert wt_copy.ROOT == main.resolve()
