@@ -11,7 +11,7 @@ The table is generated (`uv run cog -r -I tools/analisis/bin docs/logic-hz/190/R
 sent a reading yet.
 
 <!-- [[[cog import frames_batches; frames_batches.emit(cog, "190") ]]] -->
-24 of 45 batches read, 1444 sites open.
+45 of 45 batches read, 0 sites open.
 
 | Batch | Form | Its functions run | Sites | Read by |
 |---|---|---|---|---|
@@ -37,27 +37,27 @@ sent a reading yet.
 | [d04](d04.in.tsv) | count | every step | 72 | [maintainers](d04.maintainers.tsv) |
 | [d05](d05.in.tsv) | count | every step | 108 | [maintainers](d05.maintainers.tsv) |
 | [d06](d06.in.tsv) | count | every step | 72 | [maintainers](d06.maintainers.tsv) |
-| [d07](d07.in.tsv) | count | every step | 105 | **open** |
-| [d08](d08.in.tsv) | count | every step | 104 | **open** |
-| [d09](d09.in.tsv) | count | every step | 71 | **open** |
-| [d10](d10.in.tsv) | count | every step | 96 | **open** |
-| [d11](d11.in.tsv) | count | every step | 77 | **open** |
-| [d12](d12.in.tsv) | count | every step | 80 | **open** |
-| [d13](d13.in.tsv) | count | every step | 83 | **open** |
-| [d14](d14.in.tsv) | count | every step | 72 | **open** |
-| [d15](d15.in.tsv) | count | every step | 132 | **open** |
-| [d16](d16.in.tsv) | count | every step | 117 | **open** |
-| [d17](d17.in.tsv) | count | every step | 50 | **open** |
-| [d18](d18.in.tsv) | count | every step | 77 | **open** |
-| [d19](d19.in.tsv) | count | every step | 59 | **open** |
+| [d07](d07.in.tsv) | count | every step | 105 | [v4l3r10](d07.v4l3r10.tsv) |
+| [d08](d08.in.tsv) | count | every step | 104 | [v4l3r10](d08.v4l3r10.tsv) |
+| [d09](d09.in.tsv) | count | every step | 71 | [v4l3r10](d09.v4l3r10.tsv) |
+| [d10](d10.in.tsv) | count | every step | 96 | [v4l3r10](d10.v4l3r10.tsv) |
+| [d11](d11.in.tsv) | count | every step | 77 | [v4l3r10](d11.v4l3r10.tsv) |
+| [d12](d12.in.tsv) | count | every step | 80 | [v4l3r10](d12.v4l3r10.tsv) |
+| [d13](d13.in.tsv) | count | every step | 83 | [v4l3r10](d13.v4l3r10.tsv) |
+| [d14](d14.in.tsv) | count | every step | 72 | [v4l3r10](d14.v4l3r10.tsv) |
+| [d15](d15.in.tsv) | count | every step | 132 | [v4l3r10](d15.v4l3r10.tsv) |
+| [d16](d16.in.tsv) | count | every step | 117 | [v4l3r10](d16.v4l3r10.tsv) |
+| [d17](d17.in.tsv) | count | every step | 50 | [v4l3r10](d17.v4l3r10.tsv) |
+| [d18](d18.in.tsv) | count | every step | 77 | [v4l3r10](d18.v4l3r10.tsv) |
+| [d19](d19.in.tsv) | count | every step | 59 | [v4l3r10](d19.v4l3r10.tsv) |
 | [d20](d20.in.tsv) | count | every step | 32 | [louisdibiasi](d20.louisdibiasi.tsv) |
 | [e1](e1.in.tsv) | countdown | every step | 36 | [maintainers](e1.maintainers.tsv) |
-| [e2a](e2a.in.tsv) | countdown | not every step | 28 | **open** |
-| [e2b](e2b.in.tsv) | countdown | not every step | 26 | **open** |
-| [e2c](e2c.in.tsv) | countdown | not every step | 25 | **open** |
-| [e2d](e2d.in.tsv) | countdown | not every step | 102 | **open** |
-| [e2e](e2e.in.tsv) | countdown | not every step | 80 | **open** |
-| [e2f](e2f.in.tsv) | countdown | not every step | 22 | **open** |
-| [e3](e3.in.tsv) | countdown | every step | 5 | **open** |
-| [e4](e4.in.tsv) | countdown | not every step | 33 | **open** |
+| [e2a](e2a.in.tsv) | countdown | not every step | 28 | [v4l3r10](e2a.v4l3r10.tsv) |
+| [e2b](e2b.in.tsv) | countdown | not every step | 26 | [v4l3r10](e2b.v4l3r10.tsv) |
+| [e2c](e2c.in.tsv) | countdown | not every step | 25 | [v4l3r10](e2c.v4l3r10.tsv) |
+| [e2d](e2d.in.tsv) | countdown | not every step | 102 | [v4l3r10](e2d.v4l3r10.tsv) |
+| [e2e](e2e.in.tsv) | countdown | not every step | 80 | [v4l3r10](e2e.v4l3r10.tsv) |
+| [e2f](e2f.in.tsv) | countdown | not every step | 22 | [v4l3r10](e2f.v4l3r10.tsv) |
+| [e3](e3.in.tsv) | countdown | every step | 5 | [v4l3r10](e3.v4l3r10.tsv) |
+| [e4](e4.in.tsv) | countdown | not every step | 33 | [v4l3r10](e4.v4l3r10.tsv) |
 <!-- [[[end]]] -->

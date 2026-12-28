@@ -1,0 +1,34 @@
+site	verdict	const_site	kind	value	note
+main+0x4943dc	TICK	-	-	-	+0x11c = period of a query, -1 per step (caller main+0x48e120 runs once per step); at <=0 (b.gt 0x4943e4 not taken) it goes back to 0x5a (0x4943e8-0x4943ec) and main+0x1da7290 is asked; test: order
+main+0x582844	OUT	-	-	-	Stack count +0x80 of a depth-first search: pushed at 0x582738 before the recursive call and popped here when that branch fails. It moves per visited node, not per step.
+main+0x621730	OUT	-	-	-	Loop that empties an array: +0x90 is its count, +0x98 its elements, and each pass gives the last one back to the pool with main+0x8fea10.
+main+0x65bef4	OUT	-	-	-	Heap pop under a mutex: +0x44 is the element count of the heap at +0x38, the last element goes to the root and is sifted down.
+main+0x99ef8c	OUT	-	-	-	Loop index spilled at [x29,#0x18] of a walk over a linked list, following the next pointer at +0x18 of each node; a local, not a counter kept between steps.
+main+0xa14c94	OUT	-	-	-	Loop index spilled at [sp,#0x3c] of a walk over a linked list through the links at +0x18; a local, not a counter kept between steps.
+main+0xb1fb98	OUT	-	-	-	Free-list pop: +0x88 is the number of free entries of the array +0x90, and the entry at the new count is taken (0xb1fba0-0xb1fba8).
+main+0x1199d7c	OUT	-	-	-	Expected messages left (+0x744) in the handshake builder of the TLS library, -1 per message together with the message counts +0x1960 and +0x1968. It moves per message, not per step.
+main+0x11b5954	OUT	-	-	-	Used-word count +8 of a big number: the loop drops leading zero words (load the top word, cbnz out, subs, b.gt back). It moves per word, not per step.
+main+0x11b5a48	OUT	-	-	-	Used-word count +8 of a big number, the same loop as 0x11b5954 that drops leading zero words, here after another operation. It moves per word, not per step.
+main+0x11b5b28	OUT	-	-	-	Used-word count +8 of a big number, the same loop as 0x11b5954 that drops leading zero words, here after another operation. It moves per word, not per step.
+main+0x11b6208	OUT	-	-	-	Used-word count +8 of a big number, the same loop as 0x11b5954 that drops leading zero words of the result. It moves per word, not per step.
+main+0x11b6308	OUT	-	-	-	Used-word count +8 of a big number, the same loop as 0x11b5954 that drops leading zero words of the result. It moves per word, not per step.
+main+0x11be4e8	OUT	-	-	-	Used-word count +8 of a big number, one less when the borrow empties its top word: compared with the index of that word (0x11be4ec-0x11be4f4). Arithmetic, not logic time.
+main+0x169c64c	OUT	-	-	-	Stack count +0x58: pops the top element if it is the one given as argument (0x169c650-0x169c65c), else returns an error. It moves per pop, not per step.
+main+0x17b6b00	OUT	-	-	-	Tries left of a search loop, spilled at [sp,#0x98] and tested at the loop's back edge; a local of one call, not a counter kept between steps.
+main+0x1bcd76c	OUT	-	-	-	Passes left of a parser's main loop, a local spilled at [sp,#0x90]; at 0 it leaves with error 0x12. A limit of one call, not logic time.
+main+0x1bd04f0	OUT	-	-	-	Elements left to read, a local at [sp,#0xc] of the same parser as 0x1bcd76c (set at 0x1bd01e4); below 0 (b.lt 0x1bd04f4) the list is finished. Not logic time.
+main+0x1bdbe6c	OUT	-	-	-	Stack index local at [sp,#8]: the value to go on with is popped from the array at sp+0x20 (0x1bdbe80-0x1bdbe84). A local of one call, not logic time.
+main+0x1cbc198	OUT	-	-	-	Element count +0xd0 of a ring: when the push main+0x1cbc1c0 fails because it is full, one element is dropped and the push is repeated.
+main+0x20c01a0	OUT	-	-	-	Refresh interval +0x24 (128 calls, 0x20c01b0) of a render cache: it queues the entry for main+0x20bfd90, which sets up a view straight down on a model and the list of shapes to draw. The renderer's schedule, not logic time.
+main+0x213d500	TICK	-	-	-	Cooldown +0x18, -1 per step; main+0x213d640 acts only when it is <=0 (0x213d640-0x213d648) and then sets it to 0x1e (0x213d674-0x213d678); test: order
+main+0x216f5c0	TICK	-	-	-	+0x214 set to 10 when flag +0x210 changes (0x216f5d8-0x216f5e0), -1 per step; main+0x21706a0 waits until it is <=0 (0x2170800-0x2170808); test: order
+main+0x2170948	TICK	-	-	-	+0x1e8 set to 10 on a contact (0x2170a78-0x2170a7c), -1 per step; when it is below 1 the value +0x1e4 goes back to -1.0 (0x21709a4-0x21709a8), the value read at 0x217133c; test: order
+main+0x218d2d0	TICK	-	-	-	+0x18 set to 0xb4 (0x218d27c) when effect 3 starts, -1 per step; the effect starts again only when the counter is <1 and the value is under 0.05 (f_700218d090.c:75-78); test: order
+main+0x21b0fcc	TICK	-	-	-	+0x298 set to 0x1e at 0x21b1164-0x21b1168, -1 per step down to 0; while it is not 0 (cbnz 0x21b0c08) the hit arm that eases +0x290 is skipped; test: eq; repeats: yes (0 is its rest value)
+main+0x21b5a44	TICK	-	-	-	+0x1a4 set to 0x1e at 0x21b5f58-0x21b5f5c, -1 per step down to 0; while it is not 0 (cbnz 0x21b5bc4) the hit arm that eases +0x19c is skipped, as in 0x21b0fcc; test: eq; repeats: yes (0 is its rest value)
+main+0x21ea6a4	TICK	-	-	-	Cooldown +0x29c, -1 per step; the call main+0x486c80 is made only when it is 0 (ccmp 0x21ea7e0) and then sets it to 10 (0x21eab60-0x21eab68); test: eq; repeats: no
+main+0x2242c44	TICK	-	-	-	+0x3c4 set to 0x1e on each step with a contact (0x2242c30-0x2242c34), else -1 per step; reaching 0 (b.ne 0x2242c50 not taken) tells the listed objects once that it ended (0x2242c54); test: eq; repeats: no
+main+0x224a844	TICK	-	-	-	+0x420 set to 8 on each step whose query main+0x19fb70 hits (f_700224a680.c:176), -1 per step in the other arm; >0 gives 8.0, 0 or less 5.0 to +0x30 (0x224a858), and <1 restarts +0x414 (0x224a9d8); test: order
+main+0x23daa94	TICK	-	-	-	+0x204 set to 0x3c at 0x23da9bc, -1 per step; the state moves on when it is below 1 (cmp #1 at 0x23daa7c, csinc 0x23daa80); accepted in c10; test: order
+main+0x242cbb4	TICK	-	-	-	+0x38 set to 0xb4 after main+0x2972380 (0x242cb8c-0x242cb94), -1 per step (caller main+0x39ef60 runs once per step); when it is <1 the closing block runs (0x242cb2c); test: order
+main+0x291f63c	OUT	-	-	-	Loop that empties a heap: +0x31e4 is the element count of the queue at +0x31d8, the last element goes to the root (0x291f64c-0x291f650) and main+0x92070 sifts it down.

@@ -1,0 +1,33 @@
+site	verdict	const_site	kind	value	note
+main+0x2b2fd4	TICK	-	-	-	+0x3a4 set to 10 at 0x2401170-0x2401174; -1 per step while state +0x74 is 5; at 0 drops the held position +0x378 to -1.0 (0x2b2fe4-0x2b2fe8); 0x2400a94-0x2400aa4 reads it as active. test: eq; repeats: no
+main+0x2b2ff0	TICK	-	-	-	+0x370 timeout set to 0x4b0 at 0x2b314c-0x2b3154, cut to 1 at 0x24012c0; while >0 the position is held (0x2400a7c-0x2400a84), at 0 the pending +0x374 is taken (0x2b3014-0x2b301c). test: eq; repeats: no
+main+0x2ba5bc	OUT	-	-	-	Array pop: +0x18 is the element count of the array at +0x20; the last element is destroyed through its vfunc 0x18 (0x2ba5b0-0x2ba5b4), then count-1; inlined copy of main+0x8e42e0.
+main+0x2f4874	OUT	-	-	-	Reference count +4 under the owner's mutex +0xd0 (0x2f4868-0x2f486c); at 0 the object +8 is released through main+0x2f4990 (f_70002f4820.c:35-39). Same code as the accepted 0x2f47a8.
+main+0x2f4930	OUT	-	-	-	Reference count +4 under the owner's mutex +0xd0 (0x2f4924-0x2f4928); at 0 the object +8 is released (f_70002f48f0.c:20-24). Same code as the accepted 0x2f47a8.
+main+0x450e84	TICK	-	-	-	+0x18 wait read from a parameter (stored at 0x2217ebc, 0x39549c); -1 per call of slot 82 from the update main+0x44fe80 (0x4503bc); at 0 calls main+0x97f440 once (0x450e90-0x450e9c). test: eq; repeats: no
+main+0x496e24	TICK	-	-	-	+0x8c hold: set to 4 at 0x496d30-0x496d38 on every step that finds a matching entry in the list, else -1; at 0 clears bit 2 of +8 (0x496e34-0x496e3c), read at 0x496f64. test: eq; repeats: no
+main+0x4f0e94	OUT	-	-	-	+0x100 is only ever set to 1 (0x1d0b2a0, through the same global 0x37001d0 as the +0x51c set at 0x1d85564): the refresh over the list runs in the next update and once (f_70004f0e90.c:22-64); a request for the next step, not a duration
+main+0x5b81d4	OUT	-	-	-	Ring count +0x10 (capacity +8, head +0xc): takes back the element pushed at f_70005b8070.c:68-75 when vfunc 0x80 refuses it (:93-100). Not time.
+main+0x60b914	KEEP	-	-	-	+0x8c starts at the object's own index (0x89cb70-0x89cb80), so object n posts event 0x47b1ddf2 n steps later and clears +0x90 (f_700060b8f0.c:16-34): spreads one post per step, no duration.
+main+0x612090	KEEP	-	-	-	+0x8c starts at the object's own index (0x89cb80, 0xefabfc-0xefac08); below 1 posts the event once and clears +0x90 (f_7000612080.c:14-39): the same one-object-per-step spread as 0x60b914, no duration.
+main+0x615afc	OUT	-	-	-	u16 ring +0x1c8 (head +0x1d4, count +0x1d8): the last element is copied over the found one (0x615af0-0x615af4), then count-1. Not time.
+main+0x615b70	OUT	-	-	-	u16 ring +0x1c8 of the other object (count +0x1d8): the last element is copied over the found one (0x615b64-0x615b68), then count-1. Not time.
+main+0x63ae80	TICK	-	-	-	+0x4c set to 0x3c with flag +0x44 cleared (0x9a9a70-0x9a9a78); -1 per step, and only below 1 does the lookup that can set the flag run (0x63ae84, f_700063ae40.c:26-47). test: order
+main+0x63af6c	TICK	-	-	-	EXTRA: +0x48 set to 0x1e when the flag +0x44 is set (0x63af98-0x63afa4); -1 per step while it is 1; once elapsed (0x63af70-0x63af80) bit 5 of the input clears the flag (0x63af84-0x63af88). test: order
+main+0x66d68c	TICK	-	-	-	+0xf98 poll period: below 1 it is set to 10 again (0x66d6f8) and main+0x66b2a0 recomputes two fade targets from a trace (f_700066b2a0.c:49-73), else -1 per step. test: order
+main+0x6f9d44	OUT	-	-	-	Free pool pop under mutex +0x48: +8 is the free count and indexes the array +0x10 (0x6f9d4c-0x6f9d54); the element goes to the used list +0x18/+0x20.
+main+0x744dd8	OUT	-	-	-	Free pool pop under a mutex: +8 is the free count and indexes the array +0x10 (0x744de0-0x744de8); the element goes to the used list +0x18/+0x20.
+main+0x7687e8	UNSURE	-	-	-	+0x2c loses 1 per step and is set to 0x190 (400) again at 0x768814 when main+0xcd0d30, a pure test, allows it (f_70007679c0.c:586-599): the form of a period, but nothing else happens at 0. Missing: any other reader or an action
+main+0x768598	TICK	-	-	-	EXTRA: +0x34 set to 0x3c with flag +0x30 (0x7684a0-0x7684ac); -1 per step while the flag is 1 and main+0xcd0d30 is true; at 0 (b.gt 0x7685a0 not taken) calls main+0x34ded0. test: order
+main+0x89d584	TICK	-	-	-	+0x198 set from parameter +0x144 at 0xa83e7c; -1 per call of slot 109, run each step in state 3 by main+0x4d8c60 (0x4d8d80); at 0 calls main+0x4995a0 once (0x89d594-0x89d59c). test: eq; repeats: no
+main+0x8e3050	OUT	-	-	-	Array pop: +0x18 is the element count; the last element is destroyed through its vfunc 0x18 (0x8e3040-0x8e3048), then count-1; inlined copy of main+0x8e42e0.
+main+0x8e4334	OUT	-	-	-	Array pop: +0x18 is the element count; the last element is destroyed through its vfunc 0x18 (0x8e4324-0x8e432c), then count-1 (f_70008e42e0.c:11-24).
+main+0x9ee18c	OUT	-	-	-	Ring count +0x10 (capacity +8, head +0xc): takes back the element pushed at 0x9ee0ec-0x9ee110 when vfunc 0x80 refuses it (f_70009edfe0.c:105-112). Not time.
+main+0xa518b4	TICK	-	-	-	+0x620 set from a parameter (main+0x1f77340) with flag +0x61c at 0x5b97e8-0x5b97f4 and 0xa54920; -1 per step, only below 1 can +0x61c/+0x648 be cleared (f_7000a51710.c:59-68). test: order
+main+0xa518c8	TICK	-	-	-	+0x624 set from a parameter (main+0x1f773a0) with flag +0x61f at 0xa8e2bc-0xa8e2cc; -1 per step while the flag is 1, at 0 clears it (0xa518d4-0xa518d8). test: eq; repeats: no
+main+0xa920c8	TICK	-	-	-	[+0x18]+0x23c hold, set to 5 by the object's other update main+0x48e120 (0x48fa1c-0x48fa20), which also counts it down (0x48e604); here -1 per step, and while >0 it forces +0x80 to 0 (0xa920cc-0xa920d8). test: order
+main+0xbaea7c	OUT	-	-	-	Array pop: +0x18 is the element count; the last element is destroyed through its vfunc 0x18 (0xbaea6c-0xbaea74), then count-1; inlined copy of main+0x8e42e0.
+main+0xbb9e2c	OUT	-	-	-	Array pop: +0x18 is the element count; the last element is destroyed through its vfunc 0x18 (0xbb9e1c-0xbb9e24), then count-1; inlined copy of main+0x8e42e0.
+main+0xbf3528	OUT	-	-	-	Array pop: +0x18 is the element count; the last element is destroyed through its vfunc 0x18 (0xbf3518-0xbf3520), then count-1; inlined copy of main+0x8e42e0.
+main+0x2b2ed8	SCALE	main+0x2b2ecc	fmov	1.0	EXTRA: float +0x60 += 1.0 per step in state 2 (+0x74 == 2, f_70002b2ea0.c:22-24); its integer part is the time in frames given to 0x24003d0 beside 0x3c or 0x78 and to 0x2b3200; s1 has no other use
+main+0x2b3038	SCALE	main+0x2b3034	fmov	1.0	EXTRA: float +0x184 += 1.0 per step (f_70002b2ea0.c:132), held at the length from 0x27dfca0 minus 1 (0x2b3040-0x2b3060): a playback position in frames; s1 is loaded again at 0x2b3048

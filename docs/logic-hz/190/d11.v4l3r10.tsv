@@ -1,0 +1,91 @@
+site	verdict	const_site	kind	value	note
+main+0x589f0c	OUT	-	-	-	Element count +0x30 of a linked list, -1 after the node is unlinked and its links cleared (0x589eec-0x589f04; f_7000589e40.c:31-40)
+main+0x589fec	UNSURE	-	-	-	Global +0x84, +1 per audio update. Read as a duration by 0xcf0710 (now-saved < 0x3d, 0x1f, 7) and 0x2478e00 ((8-(n&7))/60), but as a same-step stamp by 0xf3eb8c, 0x50b0d0, 0x9c6b50. Missing: whether two steps may share a stamp
+main+0x58a1bc	OUT	-	-	-	Element count +0x28 of the array at +0x30, -1 after the memmove that closes the gap of the removed element (0x58a1b4)
+main+0x58a2b8	OUT	-	-	-	Element count +0x18 of a linked list, -1 after the node is unlinked (0x58a294-0x58a2ac)
+main+0x58a31c	OUT	-	-	-	Not a counter: ring capacity +0x10 minus 1 as index mask, ANDed with the read index +0x24 at 0x58a320 (slots at +0x18, write index +0x20)
+main+0x58a3b4	OUT	-	-	-	Not a counter: ring capacity +0x10 minus 1 as index mask, ANDed with the read index +0x24 at 0x58a3b8 (slots at +0x18, write index +0x20)
+main+0x58a700	OUT	-	-	-	Not a counter: ring capacity +0x30 minus 1 as index mask, ANDed with the read index +0x44 at 0x58a704
+main+0x58a790	OUT	-	-	-	Element count +0x10 of a linked list, -1 after the node is unlinked (0x58a76c-0x58a784)
+main+0x58a7b8	OUT	-	-	-	Element count +0x28 of the list whose head is +0x18, +1 after the node is linked (0x58a7a0-0x58a7b0)
+main+0x58a874	OUT	-	-	-	Not a counter: ring capacity +0x190 minus 1 as index mask, ANDed with the read index +0x1a4 at 0x58a878
+main+0x58ae14	OUT	-	-	-	Node count +0x328 of a tree, +1 when a new node is inserted (0x58ae08-0x58ae18)
+main+0x58aeb4	OUT	-	-	-	Element count +0x10 of a linked list, -1 after the node is unlinked (0x58ae8c-0x58aeac)
+main+0x58b024	TICK	-	-	-	+4 of a queued stop request, +1 per update while its object is in use. Old value vs 2x rate or 8x rate (rate 60.0 set at 0xbcc944): b.ge 0x58b01c asks again (0x58b290), limit+10 at 0x58b268 forces the release. test: order
+main+0x58b058	OUT	-	-	-	Element count +0x10 of the first list, -1 after the request node is unlinked to be moved to the other list (0x58b034-0x58b050)
+main+0x58b080	OUT	-	-	-	Element count +0x10 of the second list, +1 after the moved request node is linked (0x58b060-0x58b078)
+main+0x58b108	OUT	-	-	-	Node count +0x328 of a tree, -1 when a node is erased (0x58b0fc-0x58b100)
+main+0x58b1d0	OUT	-	-	-	Element count +0x10 of a linked list, -1 after the node is unlinked (0x58b1ac-0x58b1c4) and before it is deleted (0x58b1d8)
+main+0x58f164	OUT	-	-	-	Element count +0x1c8 of a linked list, -1 after the node is unlinked (0x58f144-0x58f15c)
+main+0x58f18c	OUT	-	-	-	Element count +0x10 of the destination list, +1 after the node is linked (0x58f174-0x58f184)
+main+0x58f218	OUT	-	-	-	Element count +0x10 of a linked list, -1 after the node is unlinked (0x58f1f8-0x58f210)
+main+0x58f334	OUT	-	-	-	Element count +0x10 of a linked list, -1 after the node is unlinked (0x58f314-0x58f32c)
+main+0x58f484	OUT	-	-	-	Tally +0x180 of list members of one kind, rebuilt in the list walk 0x58f434-0x58f4f8, added to the parent (0x58f508-0x58f518); 0x593e00 zeroes it at 0x593ee0
+main+0x58f4ac	OUT	-	-	-	Loop index x10 over the +0xc2 bytes at +0xc4 (back edge 0x58f4c0-0x58f4c4); +0x184 only receives the sum of those bytes (0x58f4b0)
+main+0x58f4e4	OUT	-	-	-	Tally +0x18c of list members whose +0x198 is set, rebuilt in the list walk 0x58f434-0x58f4f8; 0x593e00 zeroes it at 0x593edc
+main+0x58f570	OUT	-	-	-	Tally +0x188 of list members whose byte +0xe is set, same list walk (f_700058f020.c:265-267); 0x593e00 zeroes it at 0x593edc
+main+0x593d20	OUT	-	-	-	Element count +0x9e40 of a list, +1 after 0xc94e00 inserts the element (f_7000593c60.c:62-63)
+main+0x593d94	OUT	-	-	-	Element count +0x9e40 of a list, -1 after 0xe72340 removes the element (f_7000593c60.c:34-35)
+main+0x5945c4	OUT	-	-	-	Element count +0x50 of a linked list, -1 after the node is unlinked (0x59459c-0x5945bc)
+main+0x594d74	OUT	-	-	-	Element count +0x158 of the array at +0x160 (capacity +0x15c), +1 after the element is stored at 0x594d6c
+main+0x5964a4	OUT	-	-	-	+0x1c counts wraps of the playback position +0x18: +1 only when the new position from 0x26ca050 is below the previous one (0x596498-0x59649c). An event count, not one per step (f_70005950e0.c:912-917)
+main+0x5971cc	OUT	-	-	-	Push to a pool: count +0x160 of the array at +0x168 (capacity +0x164), +1 after the store at 0x5971c4
+main+0x597258	OUT	-	-	-	Push to a pool: count +0x190 of the array at +0x198 (capacity +0x194), +1 after the store at 0x597250
+main+0x59dda8	OUT	-	-	-	Element count +0x30 of a linked list, -1 after the node is unlinked and its links cleared (0x59dd88-0x59dda0)
+main+0x59e36c	OUT	-	-	-	Element count +0x78 of the array at +0x80 (capacity +0x7c), +1 after the element is stored at 0x59e364
+main+0x59ea38	OUT	-	-	-	Element count +0x38 of a linked list, -1 after the node is unlinked and its links cleared (0x59ea18-0x59ea30)
+main+0x59ea5c	OUT	-	-	-	Pop of the stack at +0x60: count +0x58 minus 1 is the index of the element taken (0x59ea70)
+main+0x59ea84	OUT	-	-	-	Push to the array at +0x80: count +0x78, +1 after the element is stored at 0x59ea78
+main+0x59eaf4	OUT	-	-	-	Pop of the stack at +0x70: count +0x68 minus 1 is the index of the element taken (0x59eb08)
+main+0x59eb1c	OUT	-	-	-	Push to the array at +0x80: count +0x78, +1 after the element is stored at 0x59eb10
+main+0x59ec34	OUT	-	-	-	Push to the array at +0x70 (capacity +0x6c): count +0x68, +1 after the element is stored at 0x59ec2c
+main+0x59f0d4	OUT	-	-	-	Element count +0x160 of a linked list, -1 after the node is unlinked (0x59f0b4-0x59f0cc)
+main+0x59f174	OUT	-	-	-	Push to the array at +0x80: count +0x78, +1 after the element is stored at 0x59f168
+main+0x59f1b4	OUT	-	-	-	Push to the array at +0x80: count +0x78, +1 after the element is stored at 0x59f1a8
+main+0x59f210	OUT	-	-	-	Element count +0x50 of a linked list, -1 after the node is unlinked (0x59f1f0-0x59f208)
+main+0x59f254	OUT	-	-	-	Element count +0x20 of a linked list, +1 after the node is linked (0x59f240-0x59f24c)
+main+0x59f2cc	OUT	-	-	-	Push to the array at +0x60 (capacity +0x5c): count +0x58, +1 after the element is stored at 0x59f2c4
+main+0x59f384	OUT	-	-	-	Element count +0x160 of a linked list, +1 after the node is linked (0x59f370-0x59f37c)
+main+0x59f404	OUT	-	-	-	Element count +0x38 of a linked list, -1 after the node is unlinked (0x59f3d0-0x59f3e4)
+main+0x5a54dc	OUT	-	-	-	+0x250 is a running buffer index, used only modulo the buffer count +0x208 (0x5a54c0-0x5a54c4; f_70005a5480.c:42-46) to pick the buffer to fill: a ring cursor, no duration
+main+0x5a5560	TICK	-	-	-	+0x68 of each entry is the steps in its state +0x58, zeroed by 0x6a97d0 on a state change (0x6a97f4). Compared with lifetime +0x88 (0x5a5594), a vtable length minus 5 (0x5a55e0) and 15 with a (n+1)/15 ramp (0x5a5664). test: order
+main+0x5a56ac	TICK	-	-	-	EXTRA: blink counter, byte +0x66 of an entry in its last +0x8a steps: at 0 it flips bit 4 of +0x5e, from 4 it returns to 0 (0x5a569c-0x5a56d8), so 5 steps per flip; the 0 to 1 and 4 to 0 arms are plain stores. test: order
+main+0x5a57d8	DATA	-	-	-	EXTRA: fade +0x84 -= 0.05 per step down to 0, then state 3 (0x5a57d0-0x5a5814). The amount is the return value of 0x23abcc0, a movz/movk/fmov of 0.05 shared by 20 callers
+main+0x5a7eac	OUT	-	-	-	Element count +0x368 of the array at +0x370 (capacity +0x36c), +1 after the element is stored at 0x5a7ea4
+main+0x5acfd4	OUT	-	-	-	+0x70 is +1 only when bit 5 of the flags +0x74 was newly set (0x5acfc4-0x5acfc8), under the try-lock +0x68: a hold count of that lock, not a duration (f_70005aced0.c:57-68)
+main+0x5ae4d8	OUT	-	-	-	Element count +0xd8 of the array at +0xe0 (capacity +0xdc), +1 after the element is stored at 0x5ae4d0, under the mutex +0x110
+main+0x5ae538	OUT	-	-	-	Element count +0xd8 of the array at +0xe0 (capacity +0xdc), +1 after the element is stored at 0x5ae530, under the mutex +0x110
+main+0x5ae5e0	OUT	-	-	-	Element count +0xd8 of the array at +0xe0 (capacity +0xdc), +1 after the element is stored at 0x5ae5d8, under the mutex +0x110
+main+0x5ae638	OUT	-	-	-	Element count +0xd8 of the array at +0xe0 (capacity +0xdc), +1 after the element is stored at 0x5ae630, under the mutex +0x110
+main+0x5ae690	OUT	-	-	-	Element count +0xd8 of the array at +0xe0 (capacity +0xdc), +1 after the element is stored at 0x5ae688, under the mutex +0x110
+main+0x5ae888	OUT	-	-	-	Element count +0x30 of a linked list, -1 after the node is unlinked (0x5ae864-0x5ae87c)
+main+0x5aee94	OUT	-	-	-	Element count +0x10 of a linked list, +1 after the node is linked (0x5aee7c-0x5aee8c)
+main+0x5af6e8	OUT	-	-	-	+0x27c is a running buffer index, used only modulo the buffer count +0x208 (0x5af6cc-0x5af6d0, also 0x2336f00-0x2336f14): a ring cursor, no duration
+main+0x5af76c	OUT	-	-	-	Element count +0x144 of the array at +0x138 (capacity +0x140), +1 after a 0x34-byte record is copied in (0x5af75c-0x5af764); zeroed at 0x5af700 before the fill
+main+0x5af898	OUT	-	-	-	Element count +0x144 of the array at +0x138, +1 after a 16-byte record is written at that index (0x5af884-0x5af890)
+main+0x5b13c0	OUT	-	-	-	Element count +0x280 of a linked list, -1 after the node is unlinked (0x5b13a0-0x5b13b8)
+main+0x5b1f20	OUT	-	-	-	Element count +0xd8 of an array (capacity +0xdc), +1 after the element is stored at 0x5b1f18
+main+0x5b22c8	OUT	-	-	-	Element count +0x144 of an array of halfwords (capacity +0x140), +1 after the store at 0x5b22c0
+main+0x5b33e4	OUT	-	-	-	Element count +0xf8 of a ring (capacity +0xf0, head +0xf4, slots +0xe8), +1 when the popped element is pushed back at the tail (0x5b3400)
+main+0x5b3370	TICK	-	-	-	EXTRA: +0x20 of an entry counts steps with its handle +0x18 set and use count +0x14 at 0 (else zeroed at 0x5b32fc). Old value compared with 0x3d at 0x5b3378; then 0x6ae960 gets the handle and both fields go to 0. test: order
+main+0x5b43a8	OUT	-	-	-	Element count +0x144 of an array (capacity +0x140), +1 after the element is stored at 0x5b43a0; zeroed at 0x5b434c before the fill
+main+0x5b4680	OUT	-	-	-	Element count +0x144 of an array (capacity +0x140), +1 after the element is stored at 0x5b4674; zeroed at 0x5b45c4 before the fill
+main+0x5bd734	TICK	-	-	-	+0x590 counts steps since the last collision query hit, set to 0 on a hit (0x5bd7bc, 0x5bd824). Reader 0x487110: cmp with parameter +0x64, b.lt (0x487204-0x487208); past it, it eases the vector +0x544 to (0,1,0). test: order
+main+0x5c0c48	UNSURE	-	-	-	+0x68 is -1 per call; at old value < 1 the checks run (0x5c0c50-0x5c0c7c) and it goes back to 0 (0x5c0c90). Looks like a delay, but every write found is 0 (0xd18608, 0x6b5120, 0xba6264). Missing: who sets it above 0
+main+0x5c2a28	TICK	-	-	-	+0x260 counts consecutive steps with squared speed below +0x248, zeroed at 0x5c2940. Old value compared with a parameter from 0x5c2b50 at 0x5c2a38 (b.lt); reaching it takes the exit of countdown +0x25c (0x5c2a40). test: order
+main+0x5c2b1c	TICK	-	-	-	+0x264 counts consecutive steps in which query 0x5b38d0 hits, zeroed at 0x5c2984. Old value compared with a parameter from 0x1f4edd0 at 0x5c2b2c (b.lt); reaching it calls 0xa8a160. test: order
+main+0x5c2908	TICK	-	-	-	EXTRA: countdown +0x258, set from +0x244 at 0xa3e5e0 and 0x2269040, stored at 0x5c2a64 while >= 0. Above 0 it blocks 0xa3e200 (0xa3e220-0xa3e22c) and 0x22687f0 (0x2268808-0x2268814). test: order
+main+0x5c2914	TICK	-	-	-	EXTRA: countdown +0x268, set from +0x244 at 0x226903c. On reaching 0 (0x5c2af8) it calls 0xa8bcb0(obj,3,1), undoing the call at 0x2269030, and next step it goes below 0 and is not stored. test: eq; repeats: no
+main+0x5c62a8	OUT	-	-	-	Use count +0xc of a 16-byte table entry (+0x13918), -1 when an instance slot is released (slot +0xc set to -1 at 0x5c62b0)
+main+0x5c65e4	OUT	-	-	-	Use count +0xc of a 16-byte table entry (+0x13918), +1 when an instance slot is obtained from 0x55f3d0 (f_70005c5a30.c:212-224)
+main+0x5c68a4	OUT	-	-	-	+0x420 is the number of events already handled, compared with the count returned by 0x23a4290 (0x5c6830-0x5c683c); +1 per event, which also flags one entry (f_70005c5a30.c:905-922)
+main+0x5c6a28	OUT	-	-	-	Use count +0xc of a 16-byte table entry (+0x13918), -1 when an instance slot is released (slot +0xc set to -1 at 0x5c6a34)
+main+0x5c6a60	OUT	-	-	-	+8 of the same table entry counts instances given back; the node then goes to the free list +0x40 (0x5c6a80-0x5c6a8c; f_70005c5a30.c:986-993)
+main+0x5c6088	TICK	-	-	-	EXTRA: countdown +0x4c, set to 0x32 or 0x50 at 0x5c6cd4-0x5c6ce4. At 0 (0x5c6c80), or if 0x2550680 says the animation ended, it calls 0x5c4a60 and stores 0 (0x5c6cac); next step it goes below 0. test: eq; repeats: no
+main+0x5c6094	TICK	-	-	-	EXTRA: countdown +0x50, set to int(random * 14 + 1) at 0x21c6cdc. At 0 (0x5c6cb8) it calls 0x5c4a60 and starts countdown +0x4c (0x5c6ce4); next step it goes below 0 and is not stored. test: eq; repeats: no
+main+0x5c61e4	TICK	-	-	-	EXTRA: +0x410 counts steps out of range, zeroed at 0x5c5b30 when in range. Old value compared with 0x64 at 0x5c61ec (b.lo); from 100 all instances are released and it is set to -1 (0x5c6760-0x5c6764). test: order
+main+0x5c6814	TICK	-	-	-	EXTRA: +0x418 runs while not 0; compared with 0xbb9 (3001 steps, 50 s) at 0x5c6994 (b.ge) as a timeout that frees the handle +0x424 (0x5c6948-0x5c6958); zeroed at 0x5c6984. test: order
+main+0x5c5b9c	SCALE	main+0x5c5b9c	load	0.05	EXTRA: fade-in +0x18 += 0.05 per step, capped at 1 (0x5c5d74-0x5c5d88). The same loaded value, kept at sp+0xa4, also raises the weight +0x24 (0x5c6414, 0x5c6d80)
+main+0x5c631c	SCALE	main+0x5c631c	load	-0.05	EXTRA: fade-out +0x18 += -0.05 per step, floor 0 (0x5c6320-0x5c632c), stored at 0x5c5d88
+main+0x5c649c	SCALE	main+0x5c649c	load	-0.05	EXTRA: weight +0x24 += -0.05 per step, floor 0 (0x5c64a0-0x5c64ac)
+main+0x5c6f08	LERP	main+0x5c6f08	load	0.1	EXTRA: angles +0x28 and +0x2c, x += (target - x) * 0.1 per step (fmadd 0x5c6f14 and 0x5c6f18; f_70005c5a30.c:661-667)

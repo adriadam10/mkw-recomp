@@ -1,0 +1,27 @@
+site	verdict	const_site	kind	value	note
+main+0xbf3878	OUT	-	-	-	Array pop: +0x18 is the element count; the last element is destroyed through its vfunc 0x18 (0xbf3868-0xbf3870), then count-1; inlined copy of main+0x8e42e0.
+main+0xc37ecc	TICK	-	-	-	+0x740 set to a length read by main+0xa21100 (float +0x94 of the entry, 0xa210c0-0xa210c8, 0xa211c4); -1 per step in state 1 (slot 103, main+0x4d8c60); at 0 starts the next entry +0x548 (0xc37ee8-0xc37efc). test: eq; repeats: no
+main+0xccbf70	TICK	-	-	-	+0x60 refresh period of the page (update slot 29): below 1 the block at 0xccc14c rebuilds its data and sets it to 0x14 (20) again (f_7000ccbe40.c:215-1767), else -1 per step. test: order
+main+0xd84c8c	OUT	-	-	-	Reference count +4 under mutex +0xd0 (0xd84c80-0xd84c84), raised at 0xd84c38-0xd84c44; at 0 the object is released (f_7000d84bf0.c:55-59). Same code as the accepted 0x2f47a8.
+main+0xdc78b0	TICK	-	-	-	+0x2c wait read from the page's parameter with state 1 (0xdc6850-0xdc685c); -1 per step of the page's update (slot 29), below 1 goes to state 2 (0xdc78c0, f_7000dc7690.c:47-51). test: order
+main+0xdd5354	OUT	-	-	-	Reference count +4 under mutex +0xd0 (0xdd5348-0xdd534c); at 0 the object is released (f_7000dd52f0.c:36-40). Same code as the accepted 0x2f47a8.
+main+0xe2c7fc	TICK	-	-	-	+0x44 set to 0x3c when +0x49 completes (0xe2c8e0-0xe2c8e8); -1 per step from the update (slot 23) main+0x22b7030 (0x22b71ac); from 0 on tries main+0xe2c930 each step until it clears +0x48 (0xe2c800-0xe2c828). test: order
+main+0xf3541c	OUT	-	-	-	Reference count +4 under mutex +0xd0 (0xf35410-0xf35414); at 0 the object is released (f_7000f353e0.c:17-21). Same code as the accepted 0x2f47a8.
+main+0x16ccb60	OUT	-	-	-	Ring pop: +0x180 is the element count, the head +0x17c moves on and wraps at the capacity +0x178 (0x16ccb68-0x16ccb80) after a 0x20-byte element was copied out.
+main+0x16ccc88	OUT	-	-	-	Ring pop: +0x180 is the element count, the head +0x17c moves on and wraps at the capacity +0x178 (0x16ccc90-0x16ccca8) after a 0x20-byte element was copied out.
+main+0x1713fe0	OUT	-	-	-	Array erase: count +0x3e20 minus 1 is the bound of the loop that shifts the later elements down (0x1713fdc-0x1713fe8), then stored (0x1713fec). Not time.
+main+0x17141d8	OUT	-	-	-	Array erase: count +0x3e20 minus 1 is the bound of the loop that shifts the later elements down (0x17141d4-0x17141e0), then stored (0x17141e4). Not time.
+main+0x1826fa0	OUT	-	-	-	Nesting depth of a chunk parser: the closing tag 0x31656170 takes +0x120 down one and the current node +0xd8 back to its parent +0x18 (0x1826fac-0x1826fbc).
+main+0x18524f8	OUT	-	-	-	Depth +0xd0 of the pointer stack at +0xb8: pushed at f_7001852360.c:27-28 on entry, popped at :34-35 on exit of the same function. Not time.
+main+0x1bc173c	OUT	-	-	-	Top index +0x78 of a byte stack at +0x70: pushed at f_7001bc1640.c:256-257, popped in a loop until -1 at :261-269 (0x1bc1738-0x1bc1750). Not time.
+main+0x1bf5e28	OUT	-	-	-	Stack pop: +0x300 is the depth and indexes the 0x20-byte entries at +0x308 (0x1bf5e30-0x1bf5e3c); pushed by main+0x1bf9480. Not time.
+main+0x1c88228	OUT	-	-	-	Stack index +0x30 (masked with 0x3f) into the table at +0x34: pushed at f_7001c87ee0.c:39-41, popped in a loop down to a lower level (0x1c88224-0x1c88240). Not time.
+main+0x1c8b188	OUT	-	-	-	Stack index +0x30 (masked with 0x3f) into the table at +0x34: pushed at f_7001c8ae00.c:41, popped in a loop down to a lower level (0x1c8b184-0x1c8b1a0). Not time.
+main+0x1ce71f0	TICK	-	-	-	+0x1d0 wait set to 0x1e with state 0x11 (0x1ce75cc-0x1ce75d4); -1 per step of the page's update (slot 29), below 1 goes to state 0x12 (f_7001ce70d0.c:280-287). test: order
+main+0x1d1e180	TICK	-	-	-	+0x648 wait set to 10, or 0 without a message, by main+0x1d1e910 (0x1d1e984, 0x1d1e95c) with state 4 (0x1d1e8e4-0x1d1e904); -1 per step (slot 29), below 1 goes to state 6 (f_7001d1e0c0.c:78-85). test: order
+main+0x1d2e2d0	TICK	-	-	-	+0x3c timeout set to 600 with state 6 (0x1d2e214-0x1d2e21c); -1 per step of the page's update (slot 29) while main+0x2125e30 is polled, below 1 goes to state 8 (0x1d2e2d4, f_7001d2dee0.c:197-205). test: order
+main+0x1d4f5ec	TICK	-	-	-	+0x2c is -1 when idle (0x1d4f5a0-0x1d4f5a4), set to 2 once 0x1d4f5d8-0x1d4f648 allow it (0x1d4f650); -1 per step (slot 29), at 0 clears +0x28, which ends the page (0x1d4f5f8-0x1d4f614). test: eq; repeats: no
+main+0x1d8a590	TICK	-	-	-	+0x5964 cooldown set to 200 (main+0x1d78f50, 0x1d8a5bc-0x1d8a5c0) when the id list changes; -1 per step from main+0x7f6950 via 0x7fdeb0, 0x7fe7d0, 0x1d8a650; while >0 the list is not redone (0x1d8a594). test: order
+main+0x1dad2bc	KEEP	-	-	-	+0xe04 set to 2 at 0x1dad4c4-0x1dad4c8 counts failed checks, below 1 clears two flags; a check runs only every 6th value of the per-step cursor +0x398 (0x1dad0a8-0x1dad0cc; 0x3b81ac, OUT): each check must count 1.
+main+0x1dcbc2c	TICK	-	-	-	+0x80 set to 300 with state 2 (0x1dcb998-0x1dcb9a8); -1 per call from main+0x606780, below 1 with flag +0x7d goes to state 3 (0x1dcbc30, f_7001dcbb00.c:63-70). test: order
+main+0x20a13a8	OUT	-	-	-	Free pool pop under mutex +0x48: +8 is the free count and indexes the array +0x10 (0x20a13b0-0x20a13b8); the element goes to the used list +0x18.

@@ -1,0 +1,23 @@
+site	verdict	const_site	kind	value	note
+main+0x24753a8	TICK	-	-	-	+0x2a8 = wait between two effects, set at random to 60-119 or 45-119 steps (0x24754a4-0x24754e4), -1 per step; the next one starts when it is below 1 (b.lt 0x24753ac) and the last is gone; test: order
+main+0x24dd794	TICK	-	-	-	+0x208c set to 5 (0x24de6ac-0x24de6b4), -1 per step in the class's update (slot 11); main+0x24de4b0 and its three siblings refuse while it is >0 (0x24de504-0x24de50c); test: order
+main+0x24edaec	TICK	-	-	-	+0x780 set to 0x3c (0x24eda40-0x24eda44), -1 per step; reaching 0 (b.ne 0x24edaf8 not taken) calls main+0x789920 once; test: eq; repeats: no
+main+0x251ea30	TICK	-	-	-	+0xac = countdown from 0x14, -1 per step; reaching 0 (b.ne 0x251ea3c not taken) stores -1 there and acts once; accepted in c10; test: eq; repeats: no
+main+0x255c504	OUT	-	-	-	Element count +0xa0 of the ring at +0x90 (capacity +0x98, head +0x9c): when the push main+0x2563320 fails because it is full, one element is dropped and the push is repeated (0x255c4f8-0x255c514).
+main+0x255ddc4	TICK	-	-	-	+0x10f8 = cooldown set to 0x78 at 0x2561ba4 by main+0x25619e0, which skips its action while it is not 0 (0x2561b90, cbnz); -1 per step; accepted in c10; test: eq; repeats: no
+main+0x262dcb4	OUT	-	-	-	Free-list pop: +0x218 is the number of free entries of the array +0x220 and the entry at the new count is taken, under the mutex +0x1e8. It moves per allocation, not per step.
+main+0x2660b04	OUT	-	-	-	Pool pop: +0x28 is the number of free entries of the array +0x30, and the entry at the new count is taken (0x2660b0c-0x2660b14). It moves per allocation, not per step.
+main+0x2660cc4	OUT	-	-	-	The same pool pop as 0x2660b04 inlined again: +0x28 is the free count of the array +0x30 (0x2660ccc-0x2660cd4). It moves per allocation, not per step.
+main+0x266bc68	OUT	-	-	-	Free-list pop: +8 is the count of the array +0x10; the entry taken is then pushed to the in-use list (count +0x18, array +0x20), under the lock main+0xe6cf70.
+main+0x266bd08	OUT	-	-	-	The same free-list pop as 0x266bc68: +8 is the count of the array +0x10, and the entry taken goes to the in-use list (count +0x18, array +0x20), under the same lock.
+main+0x266be68	OUT	-	-	-	The same free-list pop as 0x266bc68: +8 is the count of the array +0x10, and the entry taken goes to the in-use list (count +0x18, array +0x20), under the same lock.
+main+0x2686b68	OUT	-	-	-	Free-list pop of the pool object held at +0xa8 or +0xb0: +8 is the count of its array +0x10; the entry taken goes to the in-use list (count +0x18, array +0x20).
+main+0x2686cb8	OUT	-	-	-	The same free-list pop as 0x2686b68, inlined again: +8 is the count of the pool's array +0x10; the entry taken goes to the in-use list (count +0x18, array +0x20).
+main+0x271e144	OUT	-	-	-	Reference count +0xc of an entry looked up by name (+1 in main+0x271e3b0 at 0x271e3f0); at 0 the entry is released and its name cleared (0x271e1a0-0x271e1a8).
+main+0x280b460	OUT	-	-	-	List count +0x10: when the push main+0x280cdd0 fails because the list is full, one element is dropped and the push is repeated (0x280b46c-0x280b480).
+main+0x294ccbc	OUT	-	-	-	Element count +0x1d8 of an array of 16-bit ids: the last id is moved into the place of the removed one (0x294ccb0-0x294ccb4), then the count goes down by 1.
+main+0x2976534	OUT	-	-	-	Tries left +0x98 of an entry in a lock-free queue of resources to release: the entry is queued again (0x2976544) and its reference count +0x18 and generation +0x128 are checked. Loader bookkeeping, not logic time.
+main+0x2976bb4	OUT	-	-	-	Calls left before the next measurement, set to 4 (0x2976d2c), in a profiling tool that writes CSV lines "%s,%.2f,%d,%.2f,%d" (string 0x2c4a476); same tool as the accepted OUT 0x2976f8c.
+main+0x2999218	OUT	-	-	-	Ring pop from the front: +0x120 is the element count, +0x11c the head and +0x118 the capacity it wraps at. It moves per element, not per step.
+main+0x29ad420	OUT	-	-	-	Element count +0x4c0 of a ring: when the push main+0x29aeba0 fails because it is full, one element is dropped and the push is repeated.
+main+0x29b98ec	OUT	-	-	-	List count +0x10: takes back the slot just added when main+0x29b9700 fails for that element, inside a loop over the list at +0x558.
