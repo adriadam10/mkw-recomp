@@ -81,3 +81,19 @@ def test_windows_names_the_hot_functions(tmp_path: Path, monkeypatch: pytest.Mon
         build.pgo_flags(str(tmp_path / "p.profdata"), build.WINDOWS, dist)
         run("clang", win, "-O1", *build.PROFILE_USE, "-c", "-o", "game.o", "game.c")
         assert (b".text$hot$f_2" in (tmp_path / "game.o").read_bytes()) == dist
+
+
+def test_each_cpu_level_has_its_own_objects() -> None:
+    """The release builds the AVX2 runtime and then the -noavx2 one, both with the profile: in one folder, the second
+    compiled over the first's."""
+    outs = [build.pgo_out(pgo, windows, nov) for pgo in ("gen", "p.profdata") for windows in (False, True)
+            for nov in ("", "-noavx2")]  # fmt: skip
+    assert len(set(outs)) == len(outs)
+
+
+def test_every_x86_runtime_of_the_release_takes_the_profile() -> None:
+    """The -noavx2 ones went without it until 28/12/2026. AArch64 has not been measured."""
+    lines = [line for line in (ROOT / ".github/workflows/release.yml").read_text().splitlines()
+             if "build.py --" in line and "aarch64" not in line]  # fmt: skip
+    assert len(lines) == 4
+    assert all("--pgo tools/pgo/" in line for line in lines)

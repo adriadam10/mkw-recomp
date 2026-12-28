@@ -53,7 +53,7 @@ jobs:
       - name: Runtime and launcher
         run: uv run tools/build/build.py --dist --runtime-only --sysroot build/sysroot --pgo tools/pgo/mkw-100.profdata.zst
       - name: mkw for CPUs without AVX2 (x86-64-v2, #82)
-        run: uv run tools/build/build.py --dist --runtime-only --sysroot build/sysroot --cpu noavx2
+        run: uv run tools/build/build.py --dist --runtime-only --sysroot build/sysroot --cpu noavx2 --pgo tools/pgo/mkw-100.profdata.zst
       - name: The -noavx2 mkw holds no AVX2, BMI or FMA instruction
         run: |
           set -o pipefail   # a failing objdump must fail the gate, not pass it with no output
@@ -145,7 +145,7 @@ jobs:
       - name: mkw.exe
         run: uv run tools/build/build.py --target windows --dist --runtime-only --pgo tools/pgo/mkw-100.profdata.zst
       - name: mkw.exe for CPUs without AVX2 (x86-64-v2, #82)
-        run: uv run tools/build/build.py --target windows --dist --runtime-only --cpu noavx2
+        run: uv run tools/build/build.py --target windows --dist --runtime-only --cpu noavx2 --pgo tools/pgo/mkw-100.profdata.zst
       - name: The -noavx2 mkw.exe holds no AVX2, BMI or FMA instruction
         run: |
           set -o pipefail   # a failing objdump must fail the gate, not pass it with no output

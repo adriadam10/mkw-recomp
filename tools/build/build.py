@@ -310,6 +310,12 @@ def pgo_flags(pgo: str, target: "Target", dist: bool) -> tuple[list[str], list[s
     return ["-Wl,--call-graph-profile-sort=none"], []
 
 
+def pgo_out(pgo: str, windows: bool, nov: str) -> Path:
+    """The objects of a --pgo build: apart from the plain -O1 ones, which stay for the next plain build, and each CPU
+    level's (nov: "" or "-noavx2") apart from the other's, or every switch between the two rebuilds them all."""
+    return ROOT / f"build/obj{'-win' if windows else ''}-pgo{'gen' if pgo == 'gen' else ''}{nov}"
+
+
 # The flags a profile adds to the game code and the runtime. Apart from GEN_FLAGS, so game_id() stays: as with
 # LIGHT_PASSES the code means the same, and a release's runtime, built without the game code, must fit the library the
 # player's setup builds with the profile (tools/prepare/gamecode.py).
@@ -664,9 +670,9 @@ def main() -> None:
         ap.error("--cpu noavx2 is x86_64 only")
     set_arch(args.arch, args.cpu == "noavx2")
     pgo_ld, pgo_libs = pgo_flags(args.pgo, target, args.dist) if args.pgo else ([], [])
-    if args.pgo and not args.out:  # its own objects: the plain -O1 ones stay for the next plain build
-        win = "-win" if target is WINDOWS else ""
-        args.out = ROOT / (f"build/obj{win}-pgogen" if args.pgo == "gen" else f"build/obj{win}-pgo")
+    nov = "-noavx2" if args.cpu == "noavx2" else ""
+    if args.pgo and not args.out:
+        args.out = pgo_out(args.pgo, target is WINDOWS, nov)
     if args.sysroot and target is WINDOWS:
         ap.error("--sysroot is for Linux")
     # zstd and xxhash.h of the sysroot sit in its usr/local (tools/build/sysroot.py), whose include clang already reads
@@ -674,7 +680,6 @@ def main() -> None:
     sys_ld = [*sys_flags, f"-L{args.sysroot.resolve()}/usr/local/lib"] if args.sysroot else []
     sys_ld += pgo_ld
     cross = ARCH != HOST_ARCH and target is LINUX  # another CPU's build: its own dist and object folders
-    nov = "-noavx2" if args.cpu == "noavx2" else ""
     dist = ROOT / "build/dist" / (args.target + (f"-{ARCH}" if cross else "") + nov) if args.dist else None
     args.out = args.out or ROOT / ("build/obj" + ("-dist" if dist else "") + ("-win" if target is WINDOWS else "")
                                    + (f"-{ARCH}" if cross else "") + nov)  # fmt: skip
