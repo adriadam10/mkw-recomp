@@ -20,6 +20,7 @@ Usage: uv run pytest tests/recomp/test_logic_steps.py
 
 from __future__ import annotations
 
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -261,3 +262,11 @@ def test_a_hoisted_page_load_with_no_free_register_goes_through_its_own_and_give
     got, why = logic_steps.site_line(m, {"site": "main+0x950", "kind": "load", "const": "0.7", "clase": "STEP",
                                          "field": 0x50})
     assert why == "" and got.split()[5:8] == ["@page:x14", "bd4051c0", f"{adrp(BASE + 0x950, BASE + 0x3000, 14):08x}"]
+
+
+def test_the_slots_end_below_the_host_calls() -> None:
+    """The patch page also holds the addresses the game's code calls the runtime at: a slot over one would be jumped to."""
+    runtime = Path(__file__).resolve().parents[2] / "runtime"
+    text = "".join(p.read_text(encoding="utf-8") for p in runtime.rglob("*.c"))
+    hosts = [int(x, 16) for x in re.findall(r"^#define \w+_HOST +(0x[0-9a-f]+)", text, re.M)]
+    assert hosts and logic_steps.SLOTS_END <= min(hosts)

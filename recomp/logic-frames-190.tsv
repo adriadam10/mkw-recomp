@@ -618,19 +618,19 @@ main+0x64f790	scale	load	0.0450000018	EXTRA: +0x40 rises by 0.045 per step up to
 main+0x668f94	tick	add	1	+0x1c countdown of state 3, set to 0x3c at 0x66912c-0x669130, acts once it is negative (0x668f88) and moves to state 4 (0x669088); test: order
 main+0x668fa8	tick	add	1	EXTRA: +0x1c countdown of state 2, set to 5 at 0x669008-0x66900c; when the old value is < 1 (b.lt 0x668fac) it acts and moves to state 3 (0x669124); test: order
 main+0x673188	tick	add	1	The n+1 of +0x48 (up arm) that is compared with the limit (cmp 0x67318c); the csinc 0x673190 (EXTRA row) stores limit or n+1. Patch both: the add alone leaves the stored +1 on every step; test: order
-main+0x6731a8	tick	add	1	The n+1 of +0x4c (up arm) that is compared with the limit (cmp 0x6731ac); the csinc 0x6731b0 (EXTRA row) stores limit or n+1. Patch both: the add alone leaves the stored +1 on every step; test: order
+main+0x6731a8	skip	-	-	its pair main+0x6731b0 (csinc) has no free register, and alone it would leave the counter at 1 on a held step
 main+0x6731d8	tick	add	1	+0x50: steps while +0x4c > +0x48, else 0 (0x673220); acts on the step it crosses the global 0x378d2c8, 10 in data (old < limit <= new, 0x6731e0-0x6731ec); test: order
 main+0x673190	tick	add	1	EXTRA: +0x48 up arm, min(+0x48 + 1, global 0x378d2c4, 10 in data): steps the value did not fall, the csinc that does the count of 0x673188; compared with +0x4c at 0x6731c8; test: order
-main+0x673170	tick	add	1	EXTRA: +0x48 down arm, max(+0x48, 1) - 1 per step while the value falls (0x673168-0x673170, f_70006723b0.c:258-261); compared with +0x4c at 0x6731c8; needs the row 0x67316c, or a held step turns 0 into 1; test: order
-main+0x67316c	tick	add	1	EXTRA: the max(n,1) of the same +0x48 countdown (wzr+1 when n <= 1). With its +1 as frames60, like the sub at 0x673170, rest stays at 0; the sub alone would leave 1 at rest on a step of 0; test: order
-main+0x6731b0	tick	add	1	EXTRA: +0x4c up arm, min(+0x4c + 1, global 0x378d2c4, 10 in data): steps the value fell, the csinc that does the count of 0x6731a8; compared with +0x48 at 0x6731c8; test: order
+main+0x673170	skip	-	-	its pair main+0x67316c (csinc) has no free register, and alone it would leave the counter at 1 on a held step
+main+0x67316c	skip	-	-	a csinc with no free register; its pair main+0x673170 is left out with it
+main+0x6731b0	skip	-	-	a csinc with no free register; its pair main+0x6731a8 is left out with it
 main+0x6731c0	tick	add	1	EXTRA: +0x4c down arm, max(+0x4c, 1) - 1 per step while the value does not fall (0x6731b8-0x6731c0); compared with +0x48 at 0x6731c8; needs the row 0x6731bc, or a held step turns 0 into 1; test: order
 main+0x6731bc	tick	add	1	EXTRA: the max(n,1) of the same +0x4c countdown (wzr+1 when n <= 1). With its +1 as frames60, like the sub at 0x6731c0, rest stays at 0; the sub alone would leave 1 at rest on a step of 0; test: order
 main+0x685c88	tick	add	1	+0xb4 periodic timer: when the old value is < 1 (0x685c90-0x685c94) it is loaded with 0x1e (0x686464-0x686468) and the scan of f_7000685650.c:1554 runs, else -1; test: order
 main+0x645c78	tick	add	1	EXTRA: +0x30 countdown, -1 per step while above 0 (subs, b.ge 0x645de8); on reaching 0 it sets +0x20 to -1 (0x645de8-0x645df4, f_7000645c40.c:502-503); same per-step function as 0x645f18; test: eq; repeats: no
 main+0x645db4	tick	add	1	EXTRA: +0x74 countdown set to 0x14 (f_7000645c40.c:303), -1 per step (:732); the ramp +0x7c moves only once it is below 1 (:709); same per-step function as 0x645f18; test: order
-main+0x6917e0	tick	add	1	+0xa4 countdown max(x,1)-1, set to 300 at 0x691ce8 (f_7000690fc0.c:657); read as the ratio (300-x)/300 at 0x691804-0x69180c; 0 (cbz 0x6917ec) starts the next query. test: eq; repeats: no
-main+0x6917dc	tick	add	1	EXTRA: the max(n,1) of the same +0xa4 countdown (wzr+1 when n <= 1). With its +1 as frames60, like the sub at 0x6917e0, rest stays at 0; the sub alone would leave 1 at rest on a step of 0; test: eq; repeats: no
+main+0x6917e0	skip	-	-	its pair main+0x6917dc (csinc) has no free register, and alone it would leave the counter at 1 on a held step
+main+0x6917dc	skip	-	-	a csinc with no free register; its pair main+0x6917e0 is left out with it
 main+0x691950	tick	add	1	+0xf4 countdown set to 0x1e at 0x691eb0 and 0x691a04, -1 per step, old value <= 1 (cmp w10,#1 at 0x691960) starts the next query. test: order
 main+0x692144	tick	add	1	field is +0xf8, not 0xfc: signed timer set to 600 (0x691ea0) or -600 (f_7000690fc0.c:973); this arm counts -600 up to 0; its sign (0x6918ec-0x6918f4) picks the ramp of +0xfc. test: order
 main+0x6921b8	tick	add	1	field is +0x100, not 0x104: signed timer set to 60 (0x691e98, 0x691ea4) or -60; this arm counts up to 0; its sign (0x691920-0x691928) picks the ramp of +0x104. test: order
@@ -645,8 +645,8 @@ main+0x691904	scale	load	-0.00100000005	EXTRA: -0.001 from data 0x2d26cb4 (page 
 main+0x692140	scale	load	-0.00100000005	EXTRA: -0.001 from data 0x2d26cb4 (page in x6, adrp 0x691740), added once per step to the ramp +0xfc while the timer +0xf8 is negative (arm of 0x692144) (from main+0x692140)
 main+0x692824	tick	add	1	+0x50 set to 0x3c+1 at 0x694c34 when the speed factor +0x4c is 0, -1 per step, target speed 0 while > 0 (0x692830); 0x69742c acts at == 0x3c. Also run in the catch-up loop f_700068e720.c:495. test: eq; repeats: no
 main+0x6938a8	tick	add	1	+0x58 steps spent stopped, zeroed at 0x68efb0; 0x68ffc8-0x68ffdc clears the wait flag +0x139 when the wait length +0x984 (default 0x708, f_700068e720.c:353) minus it is < 0. test: order
-main+0x69404c	tick	add	1	+0x150 per element, max(x,1)-1, set to 0x5a at 0x218a450 together with the flag +0x14d; an old value <= 1 clears the flag (csel 0x694048). test: order
-main+0x694044	tick	add	1	EXTRA: the max(n,1) of the same +0x150 countdown (wzr+1 when n <= 1). With its +1 as frames60, like the sub at 0x69404c, rest stays at 0; the sub alone would leave 1 at rest on a step of 0; test: order
+main+0x69404c	skip	-	-	its pair main+0x694044 (csinc) has no free register, and alone it would leave the counter at 1 on a held step
+main+0x694044	skip	-	-	a csinc with no free register; its pair main+0x69404c is left out with it
 main+0x694c04	tick	add	1	+0x68 steps waited, +1 while it is below the start delay +0x5c (cmp w8,w9 at 0x6927e8; +0x5c is set at 0x2187d78 and 0x218714c). test: order
 main+0x692814	tick	add	1	EXTRA: +0x48 countdown set to 5 at 0x218aaa8, subs #1 per step; while it runs the speed is scaled by +0x4c (b.ge 0x69281c). test: order
 main+0x6951cc	scale	fmov	1	EXTRA: +1.0 per step to the element's float +0x13c in state 2 of +0x12c; at >= 20.0 it goes to state 3 (0x6951c8-0x6951e8) (from main+0x6951cc)

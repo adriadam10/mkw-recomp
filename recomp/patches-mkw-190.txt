@@ -1184,16 +1184,13 @@ site logichz main 64f790 bd4a2101 @page:x16 bd412201   # 0.0450000018 load, scal
 site logichz main 668f94 51000529 @page:x16 b9401610 4b100129   # tick: +0x1c countdown of state 3, set to 0x3c at 0x66912c-0x669130, acts onc
 site logichz main 668fa8 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: EXTRA: +0x1c countdown of state 2, set to 5 at 0x669008-0x66900c; when
 site logichz main 673188 1100052a @page:x10 b940154a 0b0a012a   # tick: The n+1 of +0x48 (up arm) that is compared with the limit (cmp 0x67318
-site logichz main 6731a8 1100054b @page:x11 b940156b 0b0b014b   # tick: The n+1 of +0x4c (up arm) that is compared with the limit (cmp 0x6731a
 site logichz main 6731d8 11000548 @page:x8 b9401508 0b080148   # tick: +0x50: steps while +0x4c > +0x48, else 0 (0x673220); acts on the step 
 site logichz main 673190 1a89a569 @page:x10 b940154a 0b0a012a 1a8aa169   # tick: EXTRA: +0x48 up arm, min(+0x48 + 1, global 0x378d2c4, 10 in data): ste
-site logichz main 673170 51000529 f81f0ff0 @page:x16 b9401610 4b100129 f84107f0   # tick: EXTRA: +0x48 down arm, max(+0x48, 1) - 1 per step while the value fall
 site logichz main 6731c0 51000508 f81f0ff0 @page:x16 b9401610 4b100108 f84107f0   # tick: EXTRA: +0x4c down arm, max(+0x4c, 1) - 1 per step while the value does
 site logichz main 6731bc 1a9fc548 @page:x8 b9401508 0b0803e8 1a88c148   # tick: EXTRA: the max(n,1) of the same +0x4c countdown (wzr+1 when n <= 1). W
 site logichz main 685c88 5100054b @page:x11 b940156b 4b0b014b   # tick: +0xb4 periodic timer: when the old value is < 1 (0x685c90-0x685c94) it
 site logichz main 645c78 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: EXTRA: +0x30 countdown, -1 per step while above 0 (subs, b.ge 0x645de8
 site logichz main 645db4 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: EXTRA: +0x74 countdown set to 0x14 (f_7000645c40.c:303), -1 per step (
-site logichz main 6917e0 51000529 f81f0ff0 @page:x16 b9401610 4b100129 f84107f0   # tick: +0xa4 countdown max(x,1)-1, set to 300 at 0x691ce8 (f_7000690fc0.c:657
 site logichz main 691950 51000548 @page:x8 b9401508 4b080148   # tick: +0xf4 countdown set to 0x1e at 0x691eb0 and 0x691a04, -1 per step, old
 site logichz main 692144 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: field is +0xf8, not 0xfc: signed timer set to 600 (0x691ea0) or -600 (
 site logichz main 6921b8 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: field is +0x100, not 0x104: signed timer set to 60 (0x691e98, 0x691ea4
@@ -1208,7 +1205,6 @@ site logichz main 691904 bd4cb4c1 @page:x6 bd4110c1 b00134a6   # -0.00100000005 
 site logichz main 692140 bd4cb4c1 @page:x6 bd4110c1 900134a6   # -0.00100000005 load, scale slot 0x110: EXTRA: -0.001 from data 0x2d26cb4 (page in
 site logichz main 692824 51000509 @page:x9 b9401529 4b090109   # tick: +0x50 set to 0x3c+1 at 0x694c34 when the speed factor +0x4c is 0, -1 p
 site logichz main 6938a8 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x58 steps spent stopped, zeroed at 0x68efb0; 0x68ffc8-0x68ffdc clear
-site logichz main 69404c 51000508 f81f0ff0 @page:x16 b9401610 4b100108 f84107f0   # tick: +0x150 per element, max(x,1)-1, set to 0x5a at 0x218a450 together with
 site logichz main 694c04 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x68 steps waited, +1 while it is below the start delay +0x5c (cmp w8
 site logichz main 692814 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: EXTRA: +0x48 countdown set to 5 at 0x218aaa8, subs #1 per step; while 
 site logichz main 69ccc4 51000509 @page:x16 b9401610 4b100109   # tick: node +0x68 is lowered once per step by this walk of the list (f_700069
