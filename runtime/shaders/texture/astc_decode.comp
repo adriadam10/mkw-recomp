@@ -11,6 +11,10 @@
 #version 450
 
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+// The block footprint fixed when the pipeline is made (vk_astc.c: 8x8, 94 % of the game's ASTC texels), so that the
+// compiler folds its divisions; 0: any footprint, from the push constants.
+layout(constant_id = 0) const int BW = 0;
+layout(constant_id = 1) const int BH = 0;
 
 layout(std430, set = 0, binding = 0) readonly buffer Blocks { uvec4 blk[]; };
 #ifdef IMAGE_OUT
@@ -21,7 +25,9 @@ layout(set = 0, binding = 1, r32ui) writeonly uniform uimage2DArray px_img;
 layout(std430, set = 0, binding = 1) writeonly buffer Texels { uint px[]; };
 #endif
 // uint 0..11: byte offsets of the weight unquantization rows (QUANT_2..QUANT_32), 12..27: of the colour rows
-// (QUANT_6..QUANT_256 minus one); the bytes follow (vk_astc.c astc_tables).
+// (QUANT_6..QUANT_256 minus one); the bytes follow (vk_astc.c fill_tables), then at TAB_CQ the colour quantization of a
+// block by its count of colour values (2..18, even) and the bits left for them (0..111), 255: none fits.
+const uint TAB_CQ = 1192u, CQ_BITS = 112u;
 layout(std430, set = 0, binding = 2) readonly buffer Tables { uint tab[]; };
 
 layout(push_constant) uniform Params {
@@ -327,11 +333,8 @@ Hdr header(uvec4 b, int bw, int bh) {
     int ccount = n0 + n1 + n2 + n3;
     if (ccount > 18) return H;
     int cbits = max((pcount == 1 ? 111 : 99) - wbits - high - (dual != 0 ? 2 : 0), 0);
-    int cq = -1;
-    for (int q = 20; q >= 0; q--) {
-        if (ise_bitcount(ccount, q) <= cbits) { cq = q; break; }
-    }
-    if (cq < 4) return H;   // QUANT_6
+    int cq = int(tab_byte(TAB_CQ + uint(ccount / 2 - 1) * CQ_BITS + uint(cbits)));
+    if (cq < 4 || cq > 20) return H;   // QUANT_6
 
     H.solid = false;
     H.wx = wx; H.wy = wy; H.dual = dual; H.quant = quant; H.wtotal = wtotal; H.pcount = pcount;
@@ -354,7 +357,7 @@ uvec2 pack16(ivec4 e) { return uvec2(uint(e.x) | uint(e.y) << 16, uint(e.z) | ui
 int ch16(uvec2 p, int c) { return int(((c < 2 ? p.x : p.y) >> (16 * (c & 1))) & 0xFFFFu); }
 
 void main() {
-    int bw = int(pc.bw), bh = int(pc.bh), G = bw * bh;
+    int bw = BW > 0 ? BW : int(pc.bw), bh = BH > 0 ? BH : int(pc.bh), G = bw * bh;
     int bpw = G <= 64 ? 64 / G : 1, S = G <= 64 ? G : 64;
     int l = int(gl_LocalInvocationID.x), lb = l / S, lane = l - lb * S;
     bool live = lb < bpw;
