@@ -11,7 +11,7 @@ static void chunk_copy(VkBuffer buf, uint64_t off, void *host, uint64_t n, int t
     VkBuffer sb;
     VmaAllocation sa;
     uint8_t *map = vk_staging(n, &sb, &sa);
-    if (to_gpu) memcpy(map, host, n);
+    if (to_gpu) memcpy(map, host, n), vmaFlushAllocation(vk_ctx()->vma, sa, 0, VK_WHOLE_SIZE);
     VkCommandBuffer cb = vk_upload_begin();
     VkBufferCopy cp = {to_gpu ? 0 : off, to_gpu ? off : 0, n};
     vkCmdCopyBuffer(cb, to_gpu ? sb : buf, to_gpu ? buf : sb, 1, &cp);

@@ -110,6 +110,9 @@ CbRes *cb_res_new(VkExec *ex) {
 // (VMA's choice for HOST_ACCESS_RANDOM); wc: write-combined system memory; dev: device-local host-visible memory (the
 // carve-out of an APU, the BAR of a discrete GPU). The replay only writes them (memcpy), so wc and dev cost the CPU
 // nothing more; the GPU reads uniform blocks, c0 and the bindless rows from them on every draw (bl-scr).
+// Coherent in every case, as nothing flushes them: cached memory that is not (the only cached kind on a Mali-G615) kept the
+// latest writes in the CPU's caches, and draws with the constants of before came out empty (27/12/2026: 5 of 6,025 of one
+// full-screen pass, four of them a black frame; 0 of 6,273 since).
 static int scratch_mem(void) {
     static int m = -1;
     if (m < 0) {
@@ -147,6 +150,7 @@ uint8_t *scratch(VkExec *ex, uint64_t size, VkBuffer *buf, VkDeviceSize *off) {
                                           VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | vk_bda_usage()};
         int sm = scratch_mem();
         VmaAllocationCreateInfo ai = {.usage = sm == 2 ? VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE : VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
+                                      .requiredFlags = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                                       .flags = (sm ? VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT
                                                    : VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT) |
                                                VMA_ALLOCATION_CREATE_MAPPED_BIT};
