@@ -2,6 +2,8 @@
 
 from pathlib import Path
 
+import pytest
+
 import srccut
 
 C = r"""int before(void) { return 0; }
@@ -31,6 +33,14 @@ def test_between_starts_at_the_line(tmp_path: Path) -> None:
 def test_a_cut_with_the_stl_is_known() -> None:
     assert srccut.uses_stl("#include <vector>\n") and srccut.uses_stl("struct S { std::string s; };")
     assert not srccut.uses_stl("#include <stdio.h>\nint f(void) { return 0; }\n")
+
+
+def test_a_cxx_cut_without_the_stl_takes_the_c_headers(tmp_path: Path) -> None:
+    """<cstdio> alone builds here and fails in the Windows CI (STL1000): it is refused here too."""
+    flags = ("-x", "c++", "-std=c++17")
+    with pytest.raises(AssertionError, match="<stdio.h>"):
+        srccut.build(tmp_path, "#include <cstdio>\nint main() { return 0; }\n", {}, flags=flags)
+    assert srccut.run(srccut.build(tmp_path, "#include <stdio.h>\nint main() { return 0; }\n", {}, flags=flags)).returncode == 0
 
 
 def test_a_cxx_cut_with_the_stl_links_its_library(tmp_path: Path) -> None:

@@ -27,6 +27,8 @@ ROOT = Path(__file__).resolve().parents[2]
 # skipped on Windows: the CI's clang is older than the MSVC STL accepts (STL1000 in yvals_core.h; 7929bdf6 turned
 # setup-windows red). Without them a C++ cut builds everywhere, so harnesses keep to C headers when they can.
 STL = re.compile(r"#\s*include\s*<(string|vector|atomic|functional|map|unordered_map|memory|algorithm|mutex)>|\bstd::")
+# <cstdio> and the like are the STL's too, but a cut with them and nothing else of it only needs the C header
+STL_C = re.compile(r"#\s*include\s*<c(stdio|stdlib|string|stdint|stddef|math|assert)>")
 
 
 def uses_stl(*texts: str) -> bool:
@@ -120,6 +122,8 @@ def build(
     stl = cxx and uses_stl(harness, *cuts.values())
     if stl and os.name == "nt":
         pytest.skip("a C++ cut with the STL: the MSVC STL refuses the Windows CI's clang (STL1000)")
+    if cxx and not stl and (wrap := STL_C.search("\n".join((harness, *cuts.values())))):
+        raise AssertionError(f"<c{wrap[1]}> in a C++ cut without the STL: use <{wrap[1]}.h>, or it fails on Windows (STL1000)")
     for file, text in cuts.items():
         (tmp / file).write_text(text, encoding="utf-8")
     (tmp / "main.c").write_text(harness, encoding="utf-8")

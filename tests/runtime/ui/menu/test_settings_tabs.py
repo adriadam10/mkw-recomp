@@ -361,8 +361,9 @@ def test_every_hack_has_a_row_in_the_menu(tmp_path: Path) -> None:
 
 
 COURSES = r"""
-#include <cstdio>
-#include <cstring>
+// C headers: the Windows CI's clang is older than the MSVC STL's <cstdio> accepts (STL1000)
+#include <stdio.h>
+#include <string.h>
 enum UiTextId { UI_MENU_GP_COURSE, UI_MENU_GP_COURSE_DESC, UI_MENU_GP_COURSE_OWN };
 static const char *menu_text(UiTextId) { return "own"; }
 static void opt_choice_list(const char *, UiTextId, const char *const *vals, const char *const *names, int n, UiTextId) {
