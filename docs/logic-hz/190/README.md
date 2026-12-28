@@ -11,7 +11,7 @@ The table is generated (`uv run cog -r -I tools/analisis/bin docs/logic-hz/190/R
 sent a reading yet.
 
 <!-- [[[cog import frames_batches; frames_batches.emit(cog, "190") ]]] -->
-24 of 45 batches read, 1444 sites open.
+25 of 45 batches read, 1419 sites open.
 
 | Batch | Form | Its functions run | Sites | Read by |
 |---|---|---|---|---|
@@ -54,7 +54,7 @@ sent a reading yet.
 | [e1](e1.in.tsv) | countdown | every step | 36 | [maintainers](e1.maintainers.tsv) |
 | [e2a](e2a.in.tsv) | countdown | not every step | 28 | **open** |
 | [e2b](e2b.in.tsv) | countdown | not every step | 26 | **open** |
-| [e2c](e2c.in.tsv) | countdown | not every step | 25 | **open** |
+| [e2c](e2c.in.tsv) | countdown | not every step | 25 | [v4l3r10](e2c.v4l3r10.tsv) |
 | [e2d](e2d.in.tsv) | countdown | not every step | 102 | **open** |
 | [e2e](e2e.in.tsv) | countdown | not every step | 80 | **open** |
 | [e2f](e2f.in.tsv) | countdown | not every step | 22 | **open** |
