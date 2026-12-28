@@ -332,6 +332,7 @@ void vk_texture_shutdown(void) {
     for (uint32_t i = 0; i < by_key.cap; i++)
         if (by_key.vals[i]) list[n++] = by_key.vals[i];
     for (int i = 0; i < n; i++) destroy_tex(list[i]);
+    vk_glyph_shutdown();
     free(list);
     for (uint32_t i = 0; i < samplers.cap; i++)
         if (samplers.vals[i] && c) vkDestroySampler(c->device, (VkSampler)samplers.vals[i], NULL);

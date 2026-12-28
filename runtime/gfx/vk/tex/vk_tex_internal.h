@@ -65,6 +65,14 @@ typedef struct Tex {
 } Tex;
 extern volatile int32_t vk_tex_storage_rt_made;   // render targets created with STORAGE usage (vk_tex_image.c)
 
+// vk_tex_glyph.c, texture lock held but for poll (the presenting thread): the button icon sheet uploaded, its image gone,
+// what poll found drawn into its image (replays drained), and the end
+void vk_glyph_sheet(const VkTexImage *img);
+void vk_glyph_gone(VkImage image);
+int vk_glyph_poll(void);   // 1: a sheet waits for vk_glyph_upload
+void vk_glyph_upload(void);
+void vk_glyph_shutdown(void);
+
 // A slot keeps what vk_texture_by_id resolved for it, so a draw binding skips the key lookup and the address chain: the
 // entry (ce), valid while the generation of its address (agen) is still cgen, the view and has_view handed out with it,
 // and the submit_epoch of the last freshness check through the slot (cepoch). Hot fields first: a lookup that hits

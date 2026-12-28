@@ -21,6 +21,13 @@ int glyphs_kind(void);
 // Changes whenever the icons to draw change (device, controller, bindings, setting); polled by the upload path.
 uint32_t glyphs_generation(void);
 
+// The same for player 0-7's own icons (0: glyphs_generation), and their sheet drawn into GLYPHS_SHEET_BYTES of tight RGBA8
+// rows: returns the generation drawn, 0 when the game's sheet has not been seen yet. ~50 ms: not on the game's or the replay's
+// threads (gfx/vk/tex/vk_tex_glyph.c, which binds it for the draws in that player's part of a split screen, #1400).
+enum { GLYPHS_SHEET = 1024, GLYPHS_SHEET_BYTES = GLYPHS_SHEET * GLYPHS_SHEET * 4 };
+uint32_t glyphs_player_generation(int player);
+uint32_t glyphs_player_draw(int player, uint8_t *out);
+
 #ifdef __cplusplus
 }
 #endif

@@ -55,23 +55,42 @@ static const Meaning k_cells[40] = {
 };
 
 // ---- which icons
-int glyphs_kind(void) {
+// Player p's (index 0-7): the setting, or their gamepad's buttons. Player 1's follow the device they used last; a player
+// without a gamepad sees player 1's.
+static int kind_of(int p) {
     const char *s = cfg_value("MKW_BUTTON_ICONS");
     if (!strcmp(s, "nintendo")) return GLYPHS_NINTENDO;
     if (!strcmp(s, "xbox")) return GLYPHS_XBOX;
     if (!strcmp(s, "playstation")) return GLYPHS_PLAYSTATION;
     if (!strcmp(s, "keyboard")) return GLYPHS_KEYBOARD;
-    if (input_last_device() == INPUT_DEVICE_KEYBOARD) return GLYPHS_KEYBOARD;
-    int south = input_pad_label(PAD_SOUTH), east = input_pad_label(PAD_EAST);
+    if (p > 0 && !(input_player_mask() >> p & 1)) p = 0;
+    if (!p && input_last_device() == INPUT_DEVICE_KEYBOARD) return GLYPHS_KEYBOARD;
+    int south = input_player_label(p, PAD_SOUTH), east = input_player_label(p, PAD_EAST);
     if (south == PAD_LABEL_CROSS) return GLYPHS_PLAYSTATION;
     if (east == PAD_LABEL_A) return GLYPHS_NINTENDO;
     return GLYPHS_XBOX;
 }
 
+int glyphs_kind(void) { return kind_of(0); }
+
+// What a player's sheet shows: the icons, and the bindings of their gamepad's layout
+typedef struct { InputMap map; int kind, layout; } Look;
+
+static void look_now(int p, Look *l) {
+    l->kind = kind_of(p);
+    input_map_snapshot(&l->map);
+    input_pointer_map(&l->map);
+    const char *set = cfg_value("MKW_PAD_LAYOUT");
+    if (p > 0 && input_player_mask() >> p & 1) {
+        l->layout = input_pad_layout_pick(set, input_player_label(p, PAD_EAST) == PAD_LABEL_A);
+        return;
+    }
+    l->layout = input_pad_layout();
+    if (l->layout < 0) l->layout = !strcmp(set, "nintendo") ? PAD_LAYOUT_NINTENDO : PAD_LAYOUT_XBOX;
+}
+
 // The gamepad button bound to action, PAD_NONE when none; and the first key
-static int pad_of(const InputMap *m, int action) {
-    int layout = input_pad_layout();
-    if (layout < 0) layout = !strcmp(cfg_value("MKW_PAD_LAYOUT"), "nintendo") ? PAD_LAYOUT_NINTENDO : PAD_LAYOUT_XBOX;
+static int pad_of(const InputMap *m, int action, int layout) {
     for (int i = 0; i < m->npads[layout]; i++)
         if (m->pads[layout][i].action == action) return m->pads[layout][i].pad;
     return PAD_NONE;
@@ -83,29 +102,22 @@ static int key_of(const InputMap *m, int action) {
     return KEY_NONE;
 }
 
-typedef struct { InputMap map; int kind; uint32_t gen; } Look;
-
-static uint32_t look_gen(int kind, const InputMap *m) {
-    uint32_t h = 2166136261u ^ (uint32_t)kind;
-    if (kind == GLYPHS_KEYBOARD)
-        for (int a = 0; a < ACTION_COUNT; a++) h = (h ^ (uint32_t)key_of(m, a)) * 16777619u;
+static uint32_t look_gen(const Look *l) {
+    uint32_t h = 2166136261u ^ (uint32_t)l->kind;
+    if (l->kind == GLYPHS_KEYBOARD)
+        for (int a = 0; a < ACTION_COUNT; a++) h = (h ^ (uint32_t)key_of(&l->map, a)) * 16777619u;
     else
-        for (int a = 0; a < ACTION_COUNT; a++) h = (h ^ (uint32_t)pad_of(m, a)) * 16777619u;
+        for (int a = 0; a < ACTION_COUNT; a++) h = (h ^ (uint32_t)pad_of(&l->map, a, l->layout)) * 16777619u;
     return h;
 }
 
-static void look_now(Look *l) {
-    l->kind = glyphs_kind();
-    input_map_snapshot(&l->map);
-    input_pointer_map(&l->map);
-    l->gen = look_gen(l->kind, &l->map);
+uint32_t glyphs_player_generation(int player) {
+    Look l;
+    look_now(player, &l);
+    return look_gen(&l);
 }
 
-uint32_t glyphs_generation(void) {
-    Look l;
-    look_now(&l);
-    return l.gen;
-}
+uint32_t glyphs_generation(void) { return glyphs_player_generation(0); }
 
 // ---- icons
 // A key's short label; NULL for an arrow key (*dir set) or a mouse button (*mouse set)
@@ -199,7 +211,9 @@ static void face_icon(GlyphCanvas *c, GlyphBox b, int pad) {
 static const int k_dpad_action[4] = {B_UP, B_DOWN, B_LEFT, B_RIGHT};   // GLYPH_UP, DOWN, LEFT, RIGHT order
 
 // The cell's icon for kind; 0: keep the game's
-static int draw_cell(GlyphCanvas *c, GlyphBox b, Meaning m, int kind, const InputMap *map) {
+static int draw_cell(GlyphCanvas *c, GlyphBox b, Meaning m, const Look *look) {
+    const InputMap *map = &look->map;
+    int kind = look->kind;
     int ps = kind == GLYPHS_PLAYSTATION;
     if (kind == GLYPHS_KEYBOARD) {
         switch (m.kind) {
@@ -229,8 +243,8 @@ static int draw_cell(GlyphCanvas *c, GlyphBox b, Meaning m, int kind, const Inpu
     }
     if (kind == GLYPHS_NINTENDO) return 0;   // the game's own (a Switch layout)
     switch (m.kind) {
-    case G_BUTTON: pad_icon(c, b, pad_of(map, m.arg), ps); return 1;
-    case G_FACE: face_icon(c, b, m.arg == 0xff ? 0xff : pad_of(map, m.arg)); return 1;
+    case G_BUTTON: pad_icon(c, b, pad_of(map, m.arg, look->layout), ps); return 1;
+    case G_FACE: face_icon(c, b, m.arg == 0xff ? 0xff : pad_of(map, m.arg, look->layout)); return 1;
     case G_STICK_PRESS: glyph_round(c, b, m.arg ? (ps ? "R3" : "RS") : (ps ? "L3" : "LS")); return 1;
     case G_DPAD: glyph_dpad(c, b, m.arg); return 1;
     default: return 0;   // the sticks: the game's (L / R on a stick)
@@ -259,7 +273,10 @@ static void dump(const char *name, uint64_t addr, const uint8_t *lin, uint32_t r
 
 #define SHEET_BYTES ((size_t)SHEET * SHEET * 4)
 static PlatMutex g_lock = PLAT_MUTEX_INIT;
-static uint8_t *g_orig;   // the sheet as the game uploaded it: each redraw starts from it
+// The canvases and label buffers here and in glyph_draw.c are static, and player 1's sheet and another player's are drawn
+// on threads of their own. Taken after g_lock, never before.
+static PlatMutex draw_lock = PLAT_MUTEX_INIT;
+static uint8_t *g_orig;   // the sheet as the game uploaded it: each redraw starts from it; never changed once set
 static uint8_t *g_pic;
 static uint8_t *g_spare;
 static uint32_t g_pic_gen;
@@ -267,11 +284,13 @@ static int g_pic_kind;
 static int g_drawing;
 static Look g_next;
 
-static void draw_sheet(uint8_t *out, const Look *l) {
+// The sheet with l's icons, in tight rows; player: whose, for the log
+static void draw_sheet(uint8_t *out, const Look *l, int player) {
     static GlyphCanvas cv;
     static const GlyphLook look = {{245, 245, 245}, {120, 120, 120}, {0, 0, 0}, 0.3f, 4};
     uint8_t cell[CELL * CELL * 4];
     int drawn = 0;
+    plat_mutex_lock(&draw_lock);
     memcpy(out, g_orig, SHEET_BYTES);
     for (int i = 0; i < 40; i++) {
         int x0 = (i % 9) * PITCH, y0 = (i / 9) * PITCH;   // top-down cell origin; rows are stored bottom-up
@@ -289,31 +308,41 @@ static void draw_sheet(uint8_t *out, const Look *l) {
         GlyphBox b = {(bx0 + bx1 + 1) / 2.0f, (by0 + by1 + 1) / 2.0f, (float)(by1 - by0 + 1), (float)(bx1 - bx0 + 1)};
         memset(&cv, 0, sizeof cv);
         cv.size = CELL;
-        if (!draw_cell(&cv, b, k_cells[i], l->kind, &l->map)) continue;
+        if (!draw_cell(&cv, b, k_cells[i], l)) continue;
         glyph_compose(&cv, cell, CELL * 4, &look);
         for (int y = 0; y < CELL; y++)
             memcpy(out + ((size_t)(SHEET - 1 - (y0 + y)) * SHEET + x0) * 4, cell + (size_t)y * CELL * 4, CELL * 4);
         drawn++;
     }
-    rt_log("glyphs: button sheet: %s icons, %d cells redrawn", k_names[l->kind] + 1, drawn);
+    plat_mutex_unlock(&draw_lock);
+    rt_log("glyphs: button sheet of player %d: %s icons, %d cells redrawn", player + 1, k_names[l->kind] + 1, drawn);
+}
+
+uint32_t glyphs_player_draw(int player, uint8_t *out) {
+    if (!__atomic_load_n(&g_orig, __ATOMIC_ACQUIRE)) return 0;
+    Look l;
+    look_now(player, &l);
+    draw_sheet(out, &l, player);
+    return look_gen(&l);
 }
 
 static void draw_main(void *arg) {
     (void)arg;
-    draw_sheet(g_spare, &g_next);
+    draw_sheet(g_spare, &g_next, 0);
     plat_mutex_lock(&g_lock);
     uint8_t *t = g_pic;
-    g_pic = g_spare, g_spare = t, g_pic_gen = g_next.gen, g_pic_kind = g_next.kind;
+    g_pic = g_spare, g_spare = t, g_pic_gen = look_gen(&g_next), g_pic_kind = g_next.kind;
     g_drawing = 0;
     plat_mutex_unlock(&g_lock);
 }
 
 int glyphs_ready(uint32_t shown) {
     Look l;
-    look_now(&l);
-    if (l.gen == shown) return 0;
+    look_now(0, &l);
+    uint32_t gen = look_gen(&l);
+    if (gen == shown) return 0;
     plat_mutex_lock(&g_lock);
-    int ready = g_pic && g_pic_gen == l.gen;
+    int ready = g_pic && g_pic_gen == gen;
     if (!ready && g_pic && !g_drawing) {
         g_next = l, g_drawing = 1;
         if (!plat_thread_spawn(draw_main, NULL, "glyph sheet", 0)) g_drawing = 0;
@@ -352,12 +381,13 @@ int glyphs_apply(uint64_t addr, int format, uint32_t w, uint32_t h, uint8_t *lin
             return 1;
         }
         for (uint32_t y = 0; y < SHEET; y++) memcpy(orig + (size_t)y * SHEET * 4, lin + (size_t)y * row, SHEET * 4);
-        g_orig = orig, g_spare = spare;
         glyph_font_set(menu_look_font_data());
+        __atomic_store_n(&g_orig, orig, __ATOMIC_RELEASE);   // glyphs_player_draw reads it on a thread of its own
+        g_spare = spare;
         Look l;
-        look_now(&l);
-        draw_sheet(pic, &l);
-        g_pic = pic, g_pic_gen = l.gen, g_pic_kind = l.kind;
+        look_now(0, &l);
+        draw_sheet(pic, &l, 0);
+        g_pic = pic, g_pic_gen = look_gen(&l), g_pic_kind = l.kind;
     }
     if (sheet) {
         for (uint32_t y = 0; y < SHEET; y++) memcpy(lin + (size_t)y * row, g_pic + (size_t)y * SHEET * 4, SHEET * 4);

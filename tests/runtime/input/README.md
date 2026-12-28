@@ -9,6 +9,7 @@ Tests of [`runtime/input/`](../../../runtime/input/), mirrored from the source t
 | `test_drive_triggers.c` | The program `test_drive_triggers.py` builds |
 | `test_drive_triggers.py` | The force triggers' choice in a race (runtime/input/drive_triggers.h): which trigger plays the accelerator, the brake and a drift, how strongly, and that menus and pauses let go. |
 | `test_input.py` | The gamepad reading of runtime/input/input.c that decides without SDL devices, cut from the real source: |
+| `test_input_labels.py` | The button labels each player's icons follow (runtime/input/input.c labels_set and input_player_label, #1400), cut from the real source against a scripted SDL: every player has their own gamepad's, a player who loses theirs has none, and input_pad_label stays player 1's. |
 | `test_input_map.py` | The gamepad bindings of the host's own actions in runtime/input/input_map.c (Mute Toggle, First-Person Camera; #1133: the camera on a wheel or controller button), built from the real source with its real headers: |
 | `test_input_pointer.py` | The mouse as the game's own pointer (runtime/input/input.c input_pointer_motion, mouse_camera; input_script.c MOUSE), cut from the real source: while the game asks for the motion every frame it gets all of it and the camera none; once it stops asking the camera has the mouse back; a script's MOUSE line gives its motion once. |
 | `test_input_script.py` | runtime/input/input_script.c's built-in phase scripts (MKW_QUICK_RACE), read from the source: |

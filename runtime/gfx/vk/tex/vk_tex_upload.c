@@ -194,16 +194,20 @@ int vk_glyphs_due(void) {
     uint64_t now = plat_now_ns();
     if (now - last_ns < 100000000ull) return 0;   // ten times a second: a device switch shows within a few frames
     last_ns = now;
-    return glyphs_ready(g_glyph_gen);
+    int players = vk_glyph_poll();   // the split screen's own sheets
+    return glyphs_ready(g_glyph_gen) || players;
 }
 
 // Every live entry at the sheet's address: the game samples it through more than one (another view of the same
 // storage); uploading the one entry_of found again changed nothing on screen (gl6, 06/11/2026).
 void vk_glyphs_redo(void) {
     lock();
-    g_glyph_gen = glyphs_generation();
-    for (Tex *e = entries_at(g_glyph_addr); e; e = e->next_at)
-        if (e->uploaded && !e->released && e->pub.mirrored && !e->pub.gpu_owned) upload(e);
+    if (glyphs_ready(g_glyph_gen)) {   // not when only a player's own sheet is
+        g_glyph_gen = glyphs_generation();
+        for (Tex *e = entries_at(g_glyph_addr); e; e = e->next_at)
+            if (e->uploaded && !e->released && e->pub.mirrored && !e->pub.gpu_owned) upload(e);
+    }
+    vk_glyph_upload();
     unlock();
 }
 
@@ -398,6 +402,7 @@ static void upload_(Tex *e) {
                 rg[k].bufferRowLength = rb / (uint32_t)bpb * (uint32_t)bw, rg[k].bufferImageHeight = rows * (uint32_t)bh;
                 uint32_t gen;
                 if (lv == 0 && ly == 0 && sl == 1 && glyphs_apply(e->pub.addr, d->format, w, h, dst, rb, &gen)) {
+                    vk_glyph_sheet(&e->pub);
                     g_glyph_addr = e->pub.addr;   // the button icon sheet (vk_glyphs_due)
                     g_glyph_gen = gen;
                     __atomic_store_n(&g_glyph_known, 1, __ATOMIC_RELEASE);

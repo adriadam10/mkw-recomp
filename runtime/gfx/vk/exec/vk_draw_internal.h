@@ -220,6 +220,9 @@ void feedback_written(VkExec *ex, const VkPipeState *s);
 void vk_exec_cb_shutdown(void);
 // vk_exec_view.c
 void dummies_init(void);
+// The descriptor of handle h, the button icon sheet, with seat's own sheet in its place (vk_tex_glyph.c); 0: left as it was.
+// vk_texture_lock held.
+int tex_info_seat(VkExec *ex, const GfxShaderRes *r, uint64_t h, int seat, VkDescriptorImageInfo *out);
 void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate, VkDescriptorImageInfo *out,
                    VkImage *image);
 int tex_info_full_shared(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate,
