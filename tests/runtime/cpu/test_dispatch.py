@@ -35,6 +35,7 @@ typedef void (*GuestFn)(Cpu *);
 #define HOST_CAP 8192
 #define RT_HOSTFN_BASE 0x7020000000ull
 static struct { uint64_t addr; GuestFn fn; } g_host[HOST_CAP];
+static uint8_t g_seen[HOST_CAP];
 static uint64_t g_nhost;
 static struct { GuestFn entry; uint64_t count; } H;
 static bool g_ready = true;
@@ -66,12 +67,23 @@ static void host_fn(Cpu *c) { printf("host %#llx\n", (unsigned long long)c->pc);
 static void fast_entry(Cpu *c) { printf("fast %#llx\n", (unsigned long long)c->pc); }
 static void ovr_fn(Cpu *c) { printf("ovr %#llx\n", (unsigned long long)c->pc); }
 
+static uintptr_t plat_exe_base(void) { return (uintptr_t)host_fn; }
 static _Noreturn void plat_exit_now(int code) { fflush(stdout), fflush(stderr), _Exit(code); }
 #include "dispatch.inc"
 
 int main(int argc, char **argv) {
     Cpu c = {strtoull(argv[2], NULL, 0)};
     if (argv[1][0] == 'f') rt_fatal("dispatch: %s %d", "bad", 5);
+    if (argv[1][0] == 'u') {   // three hooks on a page, the one at pc called
+        char out[256];
+        g_ready = false;
+        for (uint64_t a = 0x9c20; a <= 0x9c40; a += 16) rt_register_host(a, host_fn);
+        rt_register_host(0xa000, host_fn);
+        host_lookup(c.pc);
+        int n = rt_host_uncalled(0x9000, 0xa000, out, sizeof out);
+        printf("%d%s\n", n, out);
+        return 0;
+    }
     g_ready = false;
     rt_register_host(0x7000, host_fn);
     rt_register_host(RT_HOSTFN_BASE, fast_entry);
@@ -100,6 +112,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
             "void rt_fatal(",
             "static uint64_t host_hash(",
             "static GuestFn host_lookup(",
+            "int rt_host_uncalled(",
             "void rt_register_host(",
         )
     )
@@ -126,6 +139,12 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_the_slow_path(exe: Path, mode: str, pc: str, says: str) -> None:
     r = srccut.run(exe, mode, pc)
     assert r.returncode == 0 and r.stdout.strip() == says, r.stdout + r.stderr
+
+
+def test_the_hooks_never_called(exe: Path) -> None:
+    # #1418, 28/12/2026: a fix in a hook those menus never call, two runs before it was seen
+    assert srccut.run(exe, "u", "0x9c30").stdout.strip() == "2 +0xc20 exe+0 +0xc40 exe+0"
+    assert srccut.run(exe, "u", "0xa000").stdout.startswith("3 +0xc20")
 
 
 def test_a_fatal_logs_the_memory_in_use_and_exits_70(exe: Path) -> None:

@@ -380,6 +380,10 @@ void rt_patches_init(void);                                // after ldr_load: sw
 void rt_patch_hosts(void);                                 // before the dispatch table: the host entry points the
                                                            // patch page holds (hostfn_seal)
 void rt_patch_switch(int set, int on);                     // at run time (live settings): each site takes the new code
+void rt_patch_report(void);                                // the hooks of the patch page the run never called, to the log
+// dispatch.c: how many of the host functions registered in [lo, hi) the game never called, listed in out as
+// " +<offset> exe+<function>". Not in runtime/cpu/dispatch.h: a change there recompiles every player's game code
+int rt_host_uncalled(uint64_t lo, uint64_t hi, char *out, size_t size);
                                                            // the next time it runs
 int64_t frame_step_world_us(void);                         // game time since the phase MKW_SEQ_UNTIL waits for, -1 before
 int64_t frame_ab_clock_us(void);                           // the A/B blocks' clock: that one, or without MKW_SEQ_UNTIL
