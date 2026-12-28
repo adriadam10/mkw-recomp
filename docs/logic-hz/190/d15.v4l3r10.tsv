@@ -1,0 +1,139 @@
+site	verdict	const_site	kind	value	note
+main+0x707068	OUT	-	-	-	element count +0x70 of a ring queue (buffer +0x60, capacity +0x68, head +0x6c): pop, the head is wrapped by the csinc at 0x707064 and the count - 1 stored at 0x70706c
+main+0x7070a0	OUT	-	-	-	element count +0x70 of the same ring queue: push, slot = head + count wrapped by the capacity at 0x7070ac-0x7070c0, element written at 0x7070c4
+main+0x707128	OUT	-	-	-	list count +0x40 (list +0x30): - 1 right after a node is unlinked at 0x707104-0x70711c
+main+0x7072a4	OUT	-	-	-	list count +0x40 (list +0x30): + 1 right after a node is linked in at 0x707288-0x70729c
+main+0x7073c4	OUT	-	-	-	list count +0x10: - 1 right after a node is unlinked at 0x7073a4-0x7073bc, the node goes to the free list +0x18 (0x7073dc-0x7073e4)
+main+0x707f98	OUT	-	-	-	count +0x668 of 0xa0-byte records: a record is copied by the memcpy at 0x707f90 to base + index*0xa0 (index read at 0x707f28); zeroed at 0x70758c (f_7000707420.c:495-497)
+main+0x7081e4	OUT	-	-	-	element count +0x170 of a pointer array (capacity +0x174, pointer +0x178): + 1 after the element is stored at 0x7081dc
+main+0x708238	OUT	-	-	-	element count +0xd8 of a pointer array (capacity +0xdc, pointer +0xe0): + 1 after the element is stored at 0x708230
+main+0x708a54	OUT	-	-	-	count +0x388 of 0x20-byte records: + 1 after a record is written at 0x708a40-0x708a48; the caller 0x708380 zeroes it at 0x70869c before filling them again
+main+0x70ba00	OUT	-	-	-	list count +0x10: - 1 after the unlink call to 0xe72340 at 0x70b9f4, the node goes to the free list +0x18 (0x70ba0c-0x70ba14)
+main+0x70d578	OUT	-	-	-	list count +0x508: - 1 after the unlink that ends at 0x70d56c, the node goes to the free list +0x510 (0x70d584-0x70d590)
+main+0x70d608	OUT	-	-	-	list count +0x508: - 1 after the unlink that ends at 0x70d5fc, the node goes to the free list +0x510 (0x70d614-0x70d61c)
+main+0x70fad8	OUT	-	-	-	element count +0x8 of a fixed pointer array: compared with the capacity at 0x70fac4, element stored at 0x70fad0 (array pointer +0x10), count + 1 stored at 0x70fadc
+main+0x70fbc0	OUT	-	-	-	element count +0x8 of a fixed pointer array: compared with the capacity at 0x70fbac, element stored at 0x70fbb8 (array pointer +0x10), count + 1 stored at 0x70fbc4
+main+0x70fc58	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x70fc44, element stored at 0x70fc50 (array pointer +0x38), count + 1 stored at 0x70fc5c
+main+0x70fcd0	OUT	-	-	-	element count +0x8 of a fixed pointer array: compared with the capacity at 0x70fcbc, element stored at 0x70fcc8 (array pointer +0x10), count + 1 stored at 0x70fcd4
+main+0x70fd68	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x70fd54, element stored at 0x70fd60 (array pointer +0x38), count + 1 stored at 0x70fd6c
+main+0x70fe38	OUT	-	-	-	element count +0x8 of a fixed pointer array: compared with the capacity at 0x70fe24, element stored at 0x70fe30 (array pointer +0x10), count + 1 stored at 0x70fe3c
+main+0x70fed0	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x70febc, element stored at 0x70fec8 (array pointer +0x38), count + 1 stored at 0x70fed4
+main+0x70ff28	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x70ff14, element stored at 0x70ff20 (array pointer +0x38), count + 1 stored at 0x70ff2c
+main+0x7100f4	OUT	-	-	-	element count +0x8 of a fixed pointer array: compared with the capacity at 0x7100e0, element stored at 0x7100ec (array pointer +0x10), count + 1 stored at 0x7100f8
+main+0x71019c	OUT	-	-	-	element count +0x8 of a fixed pointer array: compared with the capacity at 0x710188, element stored at 0x710194 (array pointer +0x10), count + 1 stored at 0x7101a0
+main+0x710260	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x71024c, element stored at 0x710258 (array pointer +0x38), count + 1 stored at 0x710264
+main+0x7102c0	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x7102ac, element stored at 0x7102b8 (array pointer +0x38), count + 1 stored at 0x7102c4
+main+0x710338	OUT	-	-	-	element count +0x8 of a fixed pointer array: compared with the capacity at 0x710324, element stored at 0x710330 (array pointer +0x10), count + 1 stored at 0x71033c
+main+0x7103e0	OUT	-	-	-	element count +0x8 of a fixed pointer array: compared with the capacity at 0x7103cc, element stored at 0x7103d8 (array pointer +0x10), count + 1 stored at 0x7103e4
+main+0x7104a0	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x71048c, element stored at 0x710498 (array pointer +0x38), count + 1 stored at 0x7104a4
+main+0x710500	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x7104ec, element stored at 0x7104f8 (array pointer +0x38), count + 1 stored at 0x710504
+main+0x710990	OUT	-	-	-	element count +0x8 of a fixed pointer array: compared with the capacity at 0x71097c, element stored at 0x710988 (array pointer +0x10), count + 1 stored at 0x710994
+main+0x710a60	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x710a4c, element stored at 0x710a58 (array pointer +0x38), count + 1 stored at 0x710a64
+main+0x710b28	OUT	-	-	-	element count +0x8 of a fixed pointer array: compared with the capacity at 0x710b14, element stored at 0x710b20 (array pointer +0x10), count + 1 stored at 0x710b2c
+main+0x710bfc	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x710be8, element stored at 0x710bf4 (array pointer +0x38), count + 1 stored at 0x710c00
+main+0x710c90	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x710c7c, element stored at 0x710c88 (array pointer +0x38), count + 1 stored at 0x710c94
+main+0x710d18	OUT	-	-	-	element count +0x8 of a fixed pointer array: compared with the capacity at 0x710d04, element stored at 0x710d10 (array pointer +0x10), count + 1 stored at 0x710d1c
+main+0x710ddc	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x710dc8, element stored at 0x710dd4 (array pointer +0x38), count + 1 stored at 0x710de0
+main+0x710f38	OUT	-	-	-	element count +0x8 of a fixed pointer array: compared with the capacity at 0x710f24, element stored at 0x710f30 (array pointer +0x10), count + 1 stored at 0x710f3c
+main+0x710fe8	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x710fd4, element stored at 0x710fe0 (array pointer +0x38), count + 1 stored at 0x710fec
+main+0x711040	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x71102c, element stored at 0x711038 (array pointer +0x38), count + 1 stored at 0x711044
+main+0x711248	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x711234, element stored at 0x711240 (array pointer +0x38), count + 1 stored at 0x71124c
+main+0x7112c8	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x7112b4, element stored at 0x7112c0 (array pointer +0x38), count + 1 stored at 0x7112cc
+main+0x711348	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x711334, element stored at 0x711340 (array pointer +0x38), count + 1 stored at 0x71134c
+main+0x7113c8	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x7113b4, element stored at 0x7113c0 (array pointer +0x38), count + 1 stored at 0x7113cc
+main+0x711448	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x711434, element stored at 0x711440 (array pointer +0x38), count + 1 stored at 0x71144c
+main+0x7114c8	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x7114b4, element stored at 0x7114c0 (array pointer +0x38), count + 1 stored at 0x7114cc
+main+0x711548	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x711534, element stored at 0x711540 (array pointer +0x38), count + 1 stored at 0x71154c
+main+0x7115c8	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x7115b4, element stored at 0x7115c0 (array pointer +0x38), count + 1 stored at 0x7115cc
+main+0x7116cc	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x7116b8, element stored at 0x7116c4 (array pointer +0x38), count + 1 stored at 0x7116d0
+main+0x711744	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x711730, element stored at 0x71173c (array pointer +0x38), count + 1 stored at 0x711748
+main+0x7117c8	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x7117b4, element stored at 0x7117c0 (array pointer +0x38), count + 1 stored at 0x7117cc
+main+0x71184c	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x711838, element stored at 0x711844 (array pointer +0x38), count + 1 stored at 0x711850
+main+0x7118d0	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x7118bc, element stored at 0x7118c8 (array pointer +0x38), count + 1 stored at 0x7118d4
+main+0x711954	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x711940, element stored at 0x71194c (array pointer +0x38), count + 1 stored at 0x711958
+main+0x7119d8	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x7119c4, element stored at 0x7119d0 (array pointer +0x38), count + 1 stored at 0x7119dc
+main+0x711a5c	OUT	-	-	-	element count +0x30 of a fixed pointer array: compared with the capacity at 0x711a48, element stored at 0x711a54 (array pointer +0x38), count + 1 stored at 0x711a60
+main+0x711b88	OUT	-	-	-	element count +0x8 of a fixed pointer array: compared with the capacity at 0x711b74, element stored at 0x711b80 (array pointer +0x10), count + 1 stored at 0x711b8c
+main+0x71e7dc	OUT	-	-	-	list count +0x30: - 1 right after a node is unlinked at 0x71e7b4-0x71e7d0, the node goes to the free list +0x38 (0x71e7e8-0x71e808)
+main+0x738188	OUT	-	-	-	list count +0x20 of a slot's request list: - 1 right after a node is unlinked at 0x738164-0x73817c
+main+0x7382fc	OUT	-	-	-	list count +0x20 of a slot's request list: - 1 right after a node is unlinked at 0x7382d8-0x7382f0
+main+0x738398	OUT	-	-	-	list count +0x20 of a slot's request list: - 1 right after a node is unlinked at 0x738378-0x738390, the request then goes to the delayed list
+main+0x7383d8	OUT	-	-	-	list count +0x38 of a slot's delayed list: + 1 right after a node is linked in at 0x7383ac-0x7383c4
+main+0x738488	TICK	-	-	-	delay +0x30 of a queued request, set to (int)(slot +0x54 * 60.0) at 0x7383e8, - 1 per step; when it is < 1 (cmp 0x738480, b.le 0x738484) the request is emitted at 0x7384b0; test: order
+main+0x738538	OUT	-	-	-	list count +0x38 of a slot's delayed list: - 1 right after a node is unlinked at 0x738514-0x73852c
+main+0x738434	TICK	-	-	-	EXTRA: cooldown +0x60 of the slot, set from +0x5c at 0x738348 when a request is taken, - 1 per step while > 0 (0x737fa0-0x737fa8); while >= 1 new requests are dropped (0x737f74-0x737f78); test: order
+main+0x73a394	OUT	-	-	-	list count +0x110: - 1 after the unlink that ends at 0x73a38c, node to the free list +0x118; the function is a worker thread's loop (WaitLightEvent 0x73a178, SleepThread 0x73a268)
+main+0x73a3d4	OUT	-	-	-	list count +0x230: - 1 after the unlink that ends at 0x73a3cc, node to the free list +0x238; same worker thread loop (WaitLightEvent 0x73a178)
+main+0x74f5c8	OUT	-	-	-	element count +0xd0 of a pointer array (capacity +0xd4, pointer +0xd8): + 1 after the element is stored at 0x74f5c0
+main+0x75775c	OUT	-	-	-	element count +0x10 of a ring queue (buffer +0, capacity +8, head +0xc): push, the slot is wrapped at 0x757770-0x757778 and the element stored at 0x757780
+main+0x757bd8	OUT	-	-	-	round-robin cursor +0x7c904 over the list +0x20: wraps at its count +0x30 (cmp 0x757bdc, csinc 0x757be0), read at 0x757c20 to give one element per step the extra scan; no duration is read from it
+main+0x757d70	OUT	-	-	-	round-robin cursor +0x299c over the list +0x2980: wraps at its count +0x2990 (0x757d74-0x757d78), the list is walked to that node (0x757d7c-0x757d9c) to check one entry per visit; not a duration
+main+0x75843c	OUT	-	-	-	list count +0x238: + 1 right after a node is linked in at 0x758424-0x758434
+main+0x758560	OUT	-	-	-	list count +0x70: + 1 right after a node is linked in at 0x758544-0x758558
+main+0x75857c	OUT	-	-	-	count +0x2998 of the list's entries whose flag bit 0 (+8) is clear: - 1 only when the bit is set at 0x75856c-0x758574; starts as the list count +0x2990 at 0x758f4c
+main+0x758ef4	OUT	-	-	-	list count +0x7c918: + 1 right after a node is linked in at 0x758ed4-0x758ee4
+main+0x758f30	OUT	-	-	-	list count +0x2990: + 1 right after a node is linked in at 0x758f10-0x758f24
+main+0x758f98	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x758f74-0x758f90
+main+0x758fbc	OUT	-	-	-	list count +0x7c8f8: + 1 right after a node is linked in at 0x758fa0-0x758fb4
+main+0x759320	OUT	-	-	-	element count +0x29a0 of a pointer array (capacity +0x29a4, pointer +0x29a8): + 1 after the element is stored at 0x759318
+main+0x7593d4	OUT	-	-	-	element count +0x2be0 of a pointer array (capacity +0x2be4, pointer +0x2be8): + 1 after the element is stored at 0x7593cc
+main+0x759460	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x75943c-0x759458
+main+0x759d0c	OUT	-	-	-	element count +0x18 of a pointer array (pointer +0x20, free list +0x28): + 1 after the element taken from the free list is stored at 0x759d04
+main+0x759eac	OUT	-	-	-	index of the last element, not a counter: count - 1 of the array just grown (count loaded and raised at 0x759e80-0x759e88), stored in the new element at 0x759eb0
+main+0x759ed0	OUT	-	-	-	element count +0x1410 of a pointer array (capacity +0x1414, pointer +0x1418): + 1 after the element is stored at 0x759ec8
+main+0x759f24	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x759ef8-0x759f18
+main+0x75a05c	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x75a034-0x75a054
+main+0x75a988	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x75a960-0x75a980
+main+0x75aab0	OUT	-	-	-	element count +0x18 of a pointer array (capacity +0x1c, pointer +0x20): + 1 after the element is stored at 0x75aaa8
+main+0x75aba8	OUT	-	-	-	element count +0x13d0 of a pointer array (capacity +0x13d4, pointer +0x13d8): + 1 after the element is stored at 0x75aba0
+main+0x75ac1c	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x75abf4-0x75ac10
+main+0x75ac3c	OUT	-	-	-	count +0x2998 of the list's entries whose flag bit 0 (+8) is clear, as at 0x75857c: + 1 only when the bit is cleared at 0x75ac30-0x75ac34
+main+0x75b050	OUT	-	-	-	element count +0x13d0 of a pointer array (capacity +0x13d4, pointer +0x13d8): + 1 after the element is stored at 0x75b048
+main+0x75b0c4	OUT	-	-	-	element count +0x1410 of a pointer array (capacity +0x1414, pointer +0x1418): + 1 after the element is stored at 0x75b0bc
+main+0x75b1f8	OUT	-	-	-	element count +0x18 of a pointer array (capacity +0x1c, pointer +0x20): + 1 after the element is stored at 0x75b1f0
+main+0x75b4a8	OUT	-	-	-	element count +0x18 of a pointer array (capacity +0x1c, pointer +0x20): + 1 after the element is stored at 0x75b4a0
+main+0x75bf60	KEEP	-	-	-	round-robin cursor +0x12004 over the list +0x20 (wraps at its count, 0x75bf64-0x75bf68): one element per step, whose cooldowns +0x10c and +0x1bc lose that count (0x75ceec, 0x75cefc); a TICK here would not slow them
+main+0x75c334	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x75c30c-0x75c32c
+main+0x75cb14	OUT	-	-	-	list count +0x11ff8: + 1 right after a node is linked in at 0x75caf8-0x75cb0c
+main+0x75cc38	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x75cc14-0x75cc30
+main+0x75ec14	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x75ebf0-0x75ec0c
+main+0x75edc8	OUT	-	-	-	round-robin cursor +0x68d30 over the array +0x68bd0: wraps at its count (cmp 0x75edcc, csinc 0x75edd4) and picks the one element handled this step (0x75eddc); not a duration
+main+0x75f674	TICK	-	-	-	countdown +0x70 of an entry while its flag bits 5 and 6 (+8) are set: at old value < 1 (cmp 0x75f67c, b.gt) its members are checked, bit 6 is cleared or 100 is set again at 0x75f6ec; test: order
+main+0x75fe00	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x75fddc-0x75fdf8
+main+0x75fe30	OUT	-	-	-	list count +0x10 of a pool's list: - 1 right after a node is unlinked at 0x75fe10-0x75fe28, the node goes to the free list +0x18 (0x75fe44-0x75fe4c)
+main+0x75fe80	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x75fe5c-0x75fe78
+main+0x75feb4	OUT	-	-	-	list count +0x10 of a pool's list: - 1 right after a node is unlinked at 0x75fe90-0x75fea8, the node goes to the free list (0x75fec8-0x75fed0)
+main+0x760cb4	OUT	-	-	-	list count +0x60: + 1 right after a node is linked in at 0x760c90-0x760cac
+main+0x760ce0	OUT	-	-	-	list count +0x10: - 1 after the unlink call to 0xe72340 at 0x760cd4
+main+0x761080	TICK	-	-	-	cooldown +0x4bf4 between two attempts to add an element, - 1 per step: at old value < 1 (cmp 0x761088, b.le 0x76123c) it is set to 5, or 20 with 10 or more elements (0x761244-0x761258); test: order
+main+0x761b8c	OUT	-	-	-	list count +0x88: + 1 right after a node is linked in at 0x761b64-0x761b80
+main+0x761cfc	OUT	-	-	-	list count +0x30: + 1 right after a node is linked in at 0x761cdc-0x761cf4
+main+0x761d30	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x761d08-0x761d28
+main+0x7622b8	OUT	-	-	-	list count +0x30: + 1 right after a node is linked in at 0x762290-0x7622a4
+main+0x7623e4	OUT	-	-	-	list count +0x20: - 1 right after a node is unlinked at 0x7623c4-0x7623dc, the node goes to the free list +0x28
+main+0x762530	OUT	-	-	-	list count +0x570: - 1 right after a node is unlinked at 0x762510-0x762528, the node goes to the free list +0x578
+main+0x762618	OUT	-	-	-	list count +0x30: - 1 right after a node is unlinked at 0x7625f8-0x762610, the node goes to the free list +0x38
+main+0x76266c	OUT	-	-	-	list count +0x230: - 1 right after a node is unlinked at 0x76264c-0x762664, the node goes to the free list +0x238
+main+0x762738	OUT	-	-	-	list count +0x30: - 1 right after a node is unlinked at 0x762710-0x76272c, the node goes to the free list +0x38
+main+0x7627d4	OUT	-	-	-	list count +0x30: - 1 right after a node is unlinked at 0x7627b0-0x7627c8, the node goes to the free list +0x38
+main+0x76283c	OUT	-	-	-	list count +0x780: - 1 right after a node is unlinked at 0x76281c-0x762834, the node goes to the free list +0x788
+main+0x7628a4	OUT	-	-	-	head +0xabc of a ring queue (buffer +0xab0, capacity +0xab8, count +0xac0): wraps at the capacity (0x7628a8-0x7628ac), popped in a loop until the queue is empty
+main+0x763d20	OUT	-	-	-	number of objects let through in the current turn: + 1 once per object, when its flag bit 14 is set (0x763cc8; skipped once set, f_7000762cb0.c:83); zeroed with the turn at 0x763bdc, compared with 1 at 0x763eb0
+main+0x763ea4	TICK	-	-	-	EXTRA: countdown +0x998 of the turn, set to 600 (0x763bf4) or 1200 (0x763c7c), - 1 per step once an object was let through (0x763eac-0x763ebc); the turn may change only at 0 (0x763384); test: order
+main+0x763f00	TICK	-	-	-	EXTRA: countdown +0x99c of an unused turn, set to 600 with +0x998 (0x763bf4), - 1 per step while no object was let through (0x763eb4); at 0 it ends the turn: +0x998 = 0 (0x763f08-0x763f10, 0x763ebc); test: order
+main+0x764c10	KEEP	-	-	-	round-robin cursor +0x68bb8 over 2 * the list count +0x68bb0 (0x764c14): one element side per step, whose accumulator +0x54 grows by 2 * count * a rate already SCALE (0x76500c), so the visits must stay per step
+main+0x764c78	TICK	-	-	-	age in steps +0x1b8 of every element, zeroed when it is made (f_7000a0a8a0.c:149, map node +0x1d8); 0x75d2a0 compares it with 3 at 0x75e24c-0x75e250: other rules in the first steps of its life; test: order
+main+0x7654c0	OUT	-	-	-	list count +0x18: + 1 right after a node is linked in at 0x7654a0-0x7654b4
+main+0x765720	OUT	-	-	-	list count +0x18: + 1 right after a node is linked in at 0x765704-0x765718
+main+0x765c24	OUT	-	-	-	list count +0x18: + 1 right after a node is linked in at 0x765c08-0x765c1c
+main+0x766580	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x766558-0x766574
+main+0x7665c0	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x76658c-0x7665a8
+main+0x764c84	TICK	-	-	-	EXTRA: cooldown +0x1bc of every element (map node +0x1dc), set to 400 at 0x7af424, - 1 per step while > 0; read as > 0 at 0x764f04, 0x765538 and f_70007aedc0.c:251; test: order
+main+0x765fc0	TICK	-	-	-	EXTRA: cooldown +0x68d34 of the whole set, set to 500 at 0x766390-0x766394, - 1 per step while > 0 (0x7654f8-0x765500); the action runs again only when it is < 1 (f_7000764bc0.c:813); test: order
+main+0x7666cc	OUT	-	-	-	list count +0x10 of the list the node was in: - 1 right after a node is unlinked at 0x7666a8-0x7666c4
+main+0x7666fc	OUT	-	-	-	list count +0x10 of a pool's list: - 1 right after a node is unlinked at 0x7666dc-0x7666f4, the node goes to the free list +0x18
+main+0x768d5c	TICK	-	-	-	steps +0x384 in the state +0x380 (both zeroed by one 64-bit store, 0x2199398): >= 100 at 0x2198d80, >= 4000 at 0x2199390 (b.lt), and an action when (n-330) % 180 == 0, compiled as mul/ror (0x2199d24-0x2199d48), which would run twice on a step of 0; test: eq; repeats: yes
+main+0x7694d8	TICK	-	-	-	step count +0x290 whose value modulo the group count +0x270 picks the one group visited (0x76937c-0x76938c); the countdown +0x98 of 0x769abc counts these visits, so both must follow the frames; test: eq; repeats: yes
+main+0x76958c	TICK	-	-	-	second cooldown (+4) of the 12-byte entry at +0x330 + i * 12, set in 0x766a40 from the parameter +0x34 (default 120), - 1 per step; at old value < 1 (cmp 0x769594) the entry's flag +8 is 1; test: order
+main+0x769abc	TICK	-	-	-	countdown +0x98 of a panel, set from the parameter +0x38 (default 20) at 0x767720 and 0x767878, - 1 per visit of its group; at old value < 1 (cmp 0x769ac4) the state +8 goes back to 0; test: order
+main+0x769574	TICK	-	-	-	EXTRA: first cooldown (+0) of the same 12-byte entry at +0x330 + i * 12, set in 0x766a40, - 1 per step; at old value < 1 (cmp 0x76957c, b.gt) the entry's flag +8 is 1; test: order
