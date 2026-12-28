@@ -225,8 +225,9 @@ typedef struct {
     float frames60f;     // the same unrounded, 60 * interval / N: for the sites that turn the interval into a float
     float rate_below;    // N * 59.999996 / 60, for phive's grid rate 59.999996 (0x426fffff) next to its 1/60 step
     float neg_step;      // -1/N, for -1/60
+    uint32_t hold;       // 1 << 30 on an image without a 60 Hz frame, else 0: or'ed into a counter, no `== n` holds
 } LogicData;
-_Static_assert(sizeof(LogicData) == 36, "recomp/patches-mkw*.txt load LogicData's fields at these offsets");
+_Static_assert(sizeof(LogicData) == 40, "recomp/patches-mkw*.txt load LogicData's fields at these offsets");
 static uint64_t logic_page;               // the patch page, from logic_hz_set
 static uint32_t logic_acc, logic_acc_hz;  // 60 Hz frames owed times N, below N: the game thread alone runs it
 static const RtPatchSlot *logic_slots;    // the game code's slot lines (recomp/patches.py), from logic_hz_set
@@ -258,7 +259,7 @@ static void logic_data(LogicData *d, uint32_t hz, uint32_t interval) {
     logic_acc += 60u * interval;
     *d = (LogicData){1.0f / (float)hz, (float)hz, 2.0f / (float)hz, (float)hz / 2.0f, 0.5f / (float)hz,
                      logic_acc / hz, 60.0f * (float)interval / (float)hz, (float)hz * (59.999996f / 60.0f),
-                     -1.0f / (float)hz};
+                     -1.0f / (float)hz, logic_acc / hz ? 0 : 1u << 30};
     logic_acc %= hz;
 }
 
@@ -287,6 +288,13 @@ static void logic_hz_set(const RtGame *g) {
     for (int i = 0; i < g->npatch_sets; i++)
         if (!strcmp(g->patch_sets[i].name, "logichz")) {
             g->patch_on[i] = frame_logic_hz() != 60;
+            // The values for the boot, before the first image: until it, the game read 1/N, N and every slot as 0. Its
+            // steps are not images there, so each counts one frame, as on the console
+            if (g->patch_on[i]) {
+                LogicData *d = (LogicData *)(uintptr_t)(logic_page + LOGIC_DATA);
+                logic_data(d, (uint32_t)frame_logic_hz(), 0);
+                d->frames60 = 1, d->hold = 0;
+            }
             if (frame_logic_hz() != 60) rt_log("game: logic at %d Hz (MKW_LOGIC_HZ, set logichz on)", frame_logic_hz());
             return;
         }

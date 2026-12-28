@@ -13,6 +13,8 @@
   a register dead after it, or its own destination when that is not its source (a branch ends the search), else
   x16 saved on the stack around the add; a csinc (cond ? wN : wM + 1) adds the frames to wM and selects;
 - the per-step constants (lerp, decay, scale) load a patch page slot from 0x40, one per rule and value;
+- a counter whose 0 runs an entry leaves 0 on the first step (tick0); its `== n`, the list it picks and the flag it
+  inverts act once per count, not on each step that sees it (hold, gate, toggle);
 - a site whose replacement breaks the generator's flag rule (one flag word, the original's kind) is left out.
 
 Usage: uv run pytest tests/recomp/test_logic_steps.py
@@ -202,6 +204,48 @@ def test_a_conditional_increment_adds_the_frames_then_selects() -> None:
     assert got.startswith("site logichz main 700 1a88c528 @page:x16 b9401610 0b100110 1a90c128 ")
 
 
+def tick(m: Model, form: str) -> str:
+    got, why = (logic_steps.tick_line if form.startswith("tick") else logic_steps.hold_line)(
+        m, {"site": "main+0x700", "form": form, "note": "n"})
+    return got or why
+
+
+def test_a_counter_whose_0_runs_the_entry_leaves_0_on_the_first_step() -> None:
+    # add w8, w8, #1; mov w17, #5 (x17 dead) -> the frames60 | (w8 == 0) of a countdown, then add w8, w8, w16
+    m = Model({0x700: 0x11000508, 0x704: 0x528000B1}, [], set())
+    assert " @page:x16 b9401610 5ac01111 2a101630 53057e10 0b100108 " in tick(m, "tick0")
+    assert " @page:x16 b9401610 0b100108 " in tick(m, "tick")
+
+
+def test_an_equality_holds_once_per_count() -> None:
+    # cmp w8, #1; b.eq -> ldr w16, [x16, #36] (LogicData.hold); orr w16, w8, w16; cmp w16, #1
+    m = Model({0x700: 0x7100051F, 0x704: 0x54002CE0}, [], set())
+    assert " @page:x16 b9402610 2a100110 7100061f " in tick(m, "hold")
+    # cmp w9, w10; b.ne, x16 and x17 in use: x16 on the stack
+    m = Model({0x700: 0x6B0A013F, 0x704: 0x54000841}, [], {"x16", "x17"})
+    assert " f81f0ff0 @page:x16 b9402610 2a100130 6b0a021f f84107f0 " in tick(m, "hold")
+    m.words[0x704] = 0x5400006B  # b.lt: an order is not held
+    assert "not a b.eq" in tick(m, "hold")
+
+
+def test_a_list_is_visited_and_a_flag_inverted_once_per_count() -> None:
+    m = Model({0x700: 0xB9800948}, [], set())  # ldrsw x8, [x10, #8]; lsr w16, w16, #25; lsr x8, x8, x16
+    assert " b9800948 @page:x16 b9402610 53197e10 9ad02508 " in tick(m, "gate")
+    m = Model({0x700: 0x0A280122}, [], set())  # bic w2, w9, w8 -> eor w16, w8, w16, lsr #30; bic w2, w9, w16
+    assert " @page:x16 b9402610 4a507910 0a300122 " in tick(m, "toggle")
+    assert "not the instruction of a gate" in tick(m, "gate")
+
+
+@pytest.mark.parametrize("hold", [0, 1 << 30])
+def test_what_the_held_forms_compute(hold: int) -> None:
+    for n in (0, 1, 7, 2999):
+        assert ((n | hold) == n) == (hold == 0)  # hold: b.eq, and b.ls below: above any unsigned mark
+        assert ((n | hold) <= 0x16C16C1) == (hold == 0)
+        assert n >> (hold >> 25) == (0 if hold else n)  # gate
+    for flag in (0, 1):
+        assert 1 & ~(flag ^ hold >> 30) == (flag if hold else 1 - flag)  # toggle
+
+
 def test_a_replacement_keeps_to_one_flag_word_of_the_original_kind() -> None:
     m = Model({}, [], set())
     # subs w8, w8, #1 -> clz; orr; lsr; subs w8, w8, w16: one flag word, the same kind
@@ -221,10 +265,14 @@ def test_a_skip_row_makes_no_line() -> None:
     assert lines == [] and made == []
 
 
-def test_a_counter_by_two_is_not_a_tick() -> None:
-    m = Model({0x700: 0x11000908}, [], set())  # add w8, w8, #2
+def test_a_counter_by_two_is_a_tick_only_when_its_row_says_so() -> None:
+    m = Model({0x700: 0x71000908, 0x704: 0x528000B1}, [], set())  # subs w8, w8, #2; mov w17, #5
     got, why = logic_steps.tick_line(m, {"site": "main+0x700", "note": "x"})
     assert got is None and "#1" in why
+    got, _ = logic_steps.tick_line(m, {"site": "main+0x700", "value": "2", "note": "x"})
+    assert " 5ac01111 2a101630 53057e10 6b100508 " in got  # subs w8, w8, w16, lsl #1
+    m.words[0x700] = 0x71000508  # and one by 1 is not by 2
+    assert logic_steps.tick_line(m, {"site": "main+0x700", "value": "2", "note": "x"})[0] is None
 
 
 def test_per_step_constants_share_a_slot_per_rule_and_value() -> None:

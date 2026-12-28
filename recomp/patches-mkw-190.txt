@@ -1034,7 +1034,7 @@ site logichz main 453a24 bd469ee0 @page:x16 bd408e00   # -0.100000001 load, scal
 site logichz main 4881c0 11000508 @page:x16 b9401610 0b100108   # tick: +0x74 steps while the position +0x4c passes the grid test main+0x5c089
 site logichz main 488dfc 51000509 @page:x16 b9401610 4b100109   # tick: wait countdown +0x184 of state +0x180==1, set to 100 or 0 (f_7000488cd
 site logichz main 48b098 11000508 @page:x16 b9401610 0b100108   # tick: +0xc = steps in state of the state object at [obj+0x30], zeroed on cha
-site logichz main 48b1d0 11000508 @page:x16 b9401610 0b100108   # tick: +0x2a0 steps in state +0x298, zeroed with the state; in state 2 compar
+site logichz main 48b1d0 11000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 0b100108   # tick0: +0x2a0 steps in state +0x298, zeroed with the state; in state 2 compar
 site logichz main 494c48 11000515 @page:x16 b9401610 0b100115   # tick: per-slot call count [+0x6bf0+16*i]+8, one call per object per step fro
 site logichz main 4abf14 51000508 @page:x16 b9401610 4b100108   # tick: +0x64 countdown, picked at random when negative (0x7d or 0x82 at 0x4ac
 site logichz main 4ac2f4 11000509 @page:x16 b9401610 0b100109   # tick: +0x80 steps since a position snapshot (set 1 at f_70004ac220.c:34-37);
@@ -1049,7 +1049,7 @@ site logichz main 4cc978 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0 
 site logichz main 4caf14 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: EXTRA: element state 1 countdown +0xac (subs 1, skipped at 0), set to 
 site logichz main 4cb034 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: EXTRA: element state 3 countdown +0xac (subs 1, skipped at 0 by 0x4cac
 site logichz main 4ccb70 51000508 f81f0ff0 @page:x16 b9401610 4b100108 f84107f0   # tick: EXTRA: group state 0 start delay +0x34, sub 1 per step while not 0 (0x
-site logichz main 4d8d58 11000508 @page:x16 b9401610 0b100108   # tick: +0x6c steps in state +0x60, zeroed on a state change (0x35608c-0x35609
+site logichz main 4d8d58 11000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 0b100108   # tick0: +0x6c steps in state +0x60, zeroed on a state change (0x35608c-0x35609
 site logichz main 4dbc0c 11000508 @page:x16 b9401610 0b100108   # tick: +0xc steps in state +8==3 (one call per step at 0x4db85c): zeroed on a
 site logichz main 4df2f0 11000508 @page:x16 b9401610 0b100108   # tick: +0x83c steps while flag +0x838==1 (0x4df2e4), zeroed with the flag at 
 site logichz main 4ad01c 11000529 @page:x16 b9401610 0b100129   # tick: EXTRA: +0x7c = steps in state +0x78, +1 per step; both zeroed on a cha
@@ -1209,7 +1209,7 @@ site logichz main 694c04 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0 
 site logichz main 692814 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: EXTRA: +0x48 countdown set to 5 at 0x218aaa8, subs #1 per step; while 
 site logichz main 69ccc4 51000509 @page:x16 b9401610 4b100109   # tick: node +0x68 is lowered once per step by this walk of the list (f_700069
 site logichz main 6ce968 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x278 steps of the transition, zeroed at 0x6ce54c; compared and divid
-site logichz main 6e585c 11000508 @page:x16 b9401610 0b100108   # tick: +0x10 steps of an animation (-1 = idle), +1 per step until its end: 0x
+site logichz main 6e585c 11000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 0b100108   # tick0: +0x10 steps of an animation (-1 = idle), +1 per step until its end: 0x
 site logichz main 6e99fc 11000508 @page:x16 b9401610 0b100108   # tick: +0x52c steps in the state +0x528: 0x6e9820 compares it with the state'
 site logichz main 6e5a5c bd4e2542 @page:x10 bd40f942 b001320a   # -0.0199999996 load, scale2 slot 0xf8: EXTRA: after step 20 of the same animation
 site logichz main 738488 51000508 @page:x9 b9401529 4b090108   # tick: delay +0x30 of a queued request, set to (int)(slot +0x54 * 60.0) at 0x
@@ -1235,7 +1235,7 @@ site logichz main 7e3af8 1100052a @page:x16 b9401610 0b10012a   # tick: +0x24c e
 site logichz main 7e3b00 1a89a509 @page:x16 b9401610 0b100130 1a90a109   # tick: EXTRA: the csinc that makes the stored value of the same slide timer +
 site logichz main 7e5c70 51000508 @page:x16 b9401610 4b100108   # tick: +0x6f0 countdown max(n,1)-1 (csinc 0x7e5c6c), set to 5 at 0x7e5ce8 and
 site logichz main 7e5c6c 1a9fc508 @page:x16 b9401610 0b1003f0 1a90c108   # tick: EXTRA: the max(n,1) of the same +0x6f0 countdown (wzr+1 when n <= 1). 
-site logichz main 7f2558 11000533 @page:x16 b9401610 0b100133   # tick: +0x3d414 current frame of a timeline, 0 at 0x9a01f0; ends at n >= leng
+site logichz main 7f2558 11000533 @page:x16 b9401610 5ac01133 2a101670 53057e10 0b100133   # tick0: +0x3d414 current frame of a timeline, 0 at 0x9a01f0; ends at n >= leng
 site logichz main 7f706c 11000508 @page:x9 b9401529 0b090108   # tick: +0x40894 steps since the last trigger, zeroed at 0x7fac54 (set to 0x12
 site logichz main 7fa654 11000515 @page:x16 b9401610 0b100115   # tick: +0x40898 consecutive steps a condition holds, zeroed at 0x7f9ab8 when 
 site logichz main 7f9ac0 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: EXTRA: +0x4089c cooldown, set to 0xc8 at 0x7fa690 (0x1d78f20), -1 per 
@@ -1251,7 +1251,7 @@ site logichz main 937568 11000529 @page:x16 b9401610 0b100129   # tick: EXTRA: s
 site logichz main 995d28 51000508 @page:x16 b9401610 4b100108   # tick: Countdown +0x154 set to 5 at 0x296c790; when >= 1 (0x39f1e4) the runni
 site logichz main 995d24 1a9fc508 @page:x16 b9401610 0b1003f0 1a90c108   # tick: EXTRA: the max(n,1) of the same +0x154 countdown (wzr+1 when n <= 1). 
 site logichz main 39f370 71000508 f81f0ff0 @page:x17 b9401631 5ac01110 2a111611 53057e31 6b110108 f84107f0   # tick: EXTRA: per-player wait, entry +0 set to 180 (0x39fb4c) when that playe
-site logichz main a2f368 11000508 @page:x16 b9401610 0b100108   # tick: Steps +0x3c since it was set to 1 (f_7000a2f310.c:556): the slow idle 
+site logichz main a2f368 11000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 0b100108   # tick0: Steps +0x3c since it was set to 1 (f_7000a2f310.c:556): the slow idle 
 site logichz main a2fab0 71000509 @page:x16 b9401610 5ac01109 2a101530 53057e10 6b100109   # tick: EXTRA: idle countdown +0x28 (subs, stored when >= 0 at 0xa300fc), set 
 site logichz main a2fa50 bd411923 @page:x9 bd412523 900117c9   # 0.200000003 load, scale2 slot 0x124: EXTRA: speed +0x30 += 0.2 per step, the o
 site logichz main a2fac4 bd457502 @page:x8 bd412902 900117c8   # 0.00230000005 load, scale2 slot 0x128: EXTRA: idle turn, +0x30 += 0.0023 per ste
@@ -1540,6 +1540,24 @@ site logichz main 21ea6a4 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10
 site logichz main 2242c44 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x3c4 set to 0x1e on each step with a contact (0x2242c30-0x2242c34), 
 site logichz main 224a844 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x420 set to 8 on each step whose query main+0x19fb70 hits (f_700224a
 site logichz main 242cbb4 51000508 @page:x16 b9401610 4b100108   # tick: +0x38 set to 0xb4 after main+0x2972380 (0x242cb8c-0x242cb94), -1 per s
+site logichz main 355600 11000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 0b100108   # tick0: the inlined copy of 0x4d8d58: +0x6c steps in state +0x60; 0 runs the e
+site logichz main 64c7bc 7100051f f81f0ff0 @page:x16 b9402610 2a100110 7100061f f84107f0   # hold: the velocity impulse (0x64cd5c) on the step the countdown +0x5c of 0x6
+site logichz main 2199d44 6b09011f @page:x16 b9402610 2a100110 6b09021f   # hold: (n - 330) % 180 == 0 of the steps +0x384 (0x768d5c): its action once p
+site logichz main 771eac 6b08013f @page:x17 b9402631 2a110131 6b08023f   # hold: sequence step +0xd4 (0x7702e0) == its first mark: action at 0x772240
+site logichz main 771eb8 6b0a013f @page:x17 b9402631 2a110131 6b0a023f   # hold: sequence step +0xd4 (0x7702e0) == first mark + 0x14: takes 1 from a co
+site logichz main 771fc8 6b0a013f @page:x17 b9402631 2a110131 6b0a023f   # hold: sequence step +0xd4 (0x7702e0) == first mark + 0x23: action at 0x77227
+site logichz main 7f2620 7100051f @page:x16 b9402610 2a100110 7100061f   # hold: timeline frame +0x3d414 (0x7f2558) == 1: the start block at 0x7f2a4c
+site logichz main 7f2948 7100067f @page:x16 b9402610 2a100270 7100061f   # hold: the same frame in w19 == 1: the call 0xbb8f20 of the start
+site logichz main 7f3060 6b0a011f @page:x16 b9402610 2a100110 6b0a021f   # hold: the same frame == a key frame +0x244: adds an element (0x7f35d0)
+site logichz main a2f458 7100051f @page:x16 b9402610 2a100110 7100061f   # hold: steps +0x3c (0xa2f368) == 1: the start block 0xa2fcdc sends its event 
+site logichz main 3ff504 6b09011f f81f0ff0 @page:x16 b9402610 2a100110 6b09021f f84107f0   # hold: sub-state steps +0xe0 (0x3ff4f8) == the random target +0x2e58: sets +0
+site logichz main 2505684 7100f11f @page:x16 b9402610 2a100110 7100f21f   # hold: state steps +0xc of the machine at +0x798 (0x4353e4) == 60: action
+site logichz main 251b2a4 7101691f @page:x16 b9402610 2a100110 71016a1f   # hold: state steps +0xc of the machine at +0x798 (0x4353e4) == 90: action
+site logichz main 769390 b9800948 b9800948 @page:x16 b9402610 53197e10 9ad02508   # gate: entries of the group picked by n % groups (0x7694d8): each group visit
+site logichz main 229af60 0a280122 @page:x16 b9402610 4a507910 0a300122   # toggle: blink flag +0x234, inverted while the phase +0x230 (0x229af70) is 0: o
+site logichz main 60cc40 71000908 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100508   # tick: hint accumulator +0x1e8 falls by 2 per step, floor 0, when there is no
+site logichz main 23dab14 71000908 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100508   # tick: the accumulator +0x1e8 of 0x23daab0 falls by 2 per step, floor 0 (csel
+site logichz main 645d54 72b7a468 @page:x8 b940d508   # -0.04 movz+movk, scale slot 0xd4: +0x64 falls by 0.04 per step (movz/movk 0x6
 # end of logichz step constants
 
 # The pose bake budgets 48 KiB of workgroup memory (#1059, 1.8.0's sites 7c2a04, 162e7c, 162f20): the same three

@@ -3,7 +3,8 @@
 - the present interval reaches the ModuleSystem unchanged, never 0: main+0x1ca400 (1.9.0 main+0x7e7b0) finishes its
   substeps when interval - 1 == the substep, so a 0 hung every race at 120 Hz (fps-libres, lhz120tt2-gc8);
 - LogicData.frames60 hands out the 60 Hz frames of each image (120 Hz: 0, 1, 0, 1; 144 Hz: 60 in 144 images),
-  the remainder restarting when N changes (time trial back to 60);
+  the remainder restarting when N changes (time trial back to 60), and hold is set on the images without one;
+- the values are there from the boot on, before the first image (they were 0 until it);
 - the step's values at N (1/N, N, 2/N, N/2, 1/(2N)) for the constant sites, the console's at 60;
 - the step record gets {1/N s, 60/N frames};
 - phive's world step and its grid's divisor are the same 1/N: one grid step a frame, one simulated second a second
@@ -34,6 +35,16 @@ HARNESS = r"""
 typedef struct { uint64_t x[32]; } Cpu;
 enum { RT_SLOT_SCALE, RT_SLOT_LERP, RT_SLOT_DECAY, RT_SLOT_SCALE2 };
 typedef struct { uint32_t off, rule, bits; } RtPatchSlot;
+typedef struct { const char *name; } RtPatchSet;
+typedef struct {
+    uint64_t patch_page;
+    const RtPatchSlot *patch_slots;
+    const RtPatchSet *patch_sets;
+    uint8_t *patch_on;
+    int npatch_slots, npatch_sets;
+} RtGame;
+#define rt_log(...) ((void)0)
+static void frame_logic_hz_60(void) {}
 #define LOGIC_DATA 0x000
 static int hz = 60;
 static int frame_logic_hz(void) { return hz; }
@@ -64,6 +75,21 @@ int main(int argc, char **argv) {
         double x = 0, v = 1, w = 0, u = 0, p = 0;
         for (int i = 0; i < hz; i++) x += (1 - x) * k, v *= f, w -= g, u += a, p += u;
         printf("%.4f %.4f %.4f %.6f\n", x, v, w, p);
+        return 0;
+    }
+    if (!strcmp(argv[2], "boot")) {   // what the game's boot reads, before any image
+        static const RtPatchSlot slots[] = {{0x40, RT_SLOT_SCALE, 0x3f800000u}};
+        static const RtPatchSet sets[] = {{"logichz"}};
+        uint8_t on = 9;
+        RtGame g = {(uint64_t)(uintptr_t)page, slots, sets, &on, 1, 1};
+        logic_hz_set(&g);
+        printf("%u %.9g %.9g %.9g %u %u\n", on, data()->step, data()->rate, *(float *)(page + 0x40), data()->frames60, data()->hold);
+        image(1), image(1);
+        printf("%u\n", data()->frames60);
+        return 0;
+    }
+    if (!strcmp(argv[2], "hold")) {
+        for (int i = 0; i < 8; i++) image(1), printf("%u %u\n", data()->frames60, data()->hold);
         return 0;
     }
     int images = atoi(argv[2]);
@@ -101,7 +127,7 @@ def f(x: float) -> str:
 
 
 def run(tmp_path: Path, *args: str) -> list[str]:
-    cut = srccut.between(SOURCE, "// The game at N Hz", "static void logic_hz_set(")
+    cut = srccut.between(SOURCE, "// The game at N Hz", "static void seed_set(")
     exe = srccut.build(tmp_path, HARNESS, {"logic.inc": cut})
     r = srccut.run(exe, *args)
     assert r.returncode == 0, r.stderr
@@ -116,6 +142,18 @@ def test_120_hz_keeps_the_interval_and_hands_out_60_hz_frames(tmp_path: Path) ->
     assert out[8] == f"sum 4 values {f(1 / 120)} 120 {f(2 / 120)} 60 {f(1 / 240)}"
     assert out[9] == f"phive 1 1.000000 {f(120 * 59.999996 / 60)} {f(-1 / 120)}"
     assert out[10] == f"record {f(1 / 120)} 0.5"
+
+
+def test_the_boot_reads_the_rate_before_the_first_image(tmp_path: Path) -> None:
+    out = run(tmp_path, "120", "boot")  # they were 0 until an image was presented
+    assert out == [f"1 {f(1 / 120)} 120 0.5 1 0", "1"]  # a frame each step until an image; the second one still brings its 60 Hz frame
+
+
+def test_the_images_without_a_60_hz_frame_hold_the_counts(tmp_path: Path) -> None:
+    out = run(tmp_path, "120", "hold")
+    assert out == ["0 1073741824", "1 0"] * 4
+    (tmp_path / "60").mkdir()
+    assert run(tmp_path / "60", "60", "hold") == ["1 0"] * 8
 
 
 def test_144_hz_gives_60_frames_a_second(tmp_path: Path) -> None:

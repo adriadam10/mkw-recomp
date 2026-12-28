@@ -468,7 +468,7 @@ main+0x453a24	scale	load	-0.100000001	EXTRA blend weight +0x304, the arm that fa
 main+0x4881c0	tick	add	1	+0x74 steps while the position +0x4c passes the grid test main+0x5c0890, reset 0 at 0x4882f4; at 180 (cmp #0xb3, b.le 0x488108; f_70004880d0.c:63) flag bit 1 of +8 is cleared. test: order
 main+0x488dfc	tick	add	1	wait countdown +0x184 of state +0x180==1, set to 100 or 0 (f_7000488cd0.c:55-66); old value <1 (cmp #0, b.gt 0x488e08) starts three queries and moves to state 2 (f_7000488cd0.c:70-83). test: order
 main+0x48b098	tick	add	1	+0xc = steps in state of the state object at [obj+0x30], zeroed on change (0x48baa0), +1 if flag +0x21 is clear; same template as the accepted 0x450170 and 0x44d928, whose handlers compare it; no reader found in this class itself; test: eq; repeats: yes
-main+0x48b1d0	tick	add	1	+0x2a0 steps in state +0x298, zeroed with the state; in state 2 compared with an animation length (0x48b314-0x48b320, b.lt), and ==0 runs the entry actions (cbz 0x48b154, 0x48b284). test: eq for the entry; repeats: yes. The length test is order
+main+0x48b1d0	tick0	add	1	+0x2a0 steps in state +0x298, zeroed with the state; in state 2 compared with an animation length (0x48b314-0x48b320, b.lt), and ==0 runs the entry actions (cbz 0x48b154, 0x48b284). test: eq for the entry; repeats: yes. The length test is order
 main+0x494c48	tick	add	1	per-slot call count [+0x6bf0+16*i]+8, one call per object per step from 0x48f05c; below the interval param +0x58 it returns (f_7000494c10.c:48-64), else spawns and resets to 0 (0x494cf4, 0x495078). test: order
 main+0x4abf14	tick	add	1	+0x64 countdown, picked at random when negative (0x7d or 0x82 at 0x4ac000, or 100000 at 0x4abfac); at 0 (cbz 0x4abf10) ORs flags 6 into +0x48 on every step (0x4abf3c). test: eq; repeats: yes (same OR)
 main+0x4ac2f4	tick	add	1	+0x80 steps since a position snapshot (set 1 at f_70004ac220.c:34-37); every 10th checks distance <10 (0x4ac304) and at 400 (f_70004ac220.c:50) calls main+0x1da8190 and resets 0. test: order
@@ -483,7 +483,7 @@ main+0x4cc978	tick	add	1	+0xac steps in element state 4, passed as float to main
 main+0x4caf14	tick	add	1	EXTRA: element state 1 countdown +0xac (subs 1, skipped at 0), set to a random range (f_70004ca840.c:391-398); at 0 (b.ne 0x4caf1c) spreads to the neighbours and goes to state 2. test: eq; repeats: no
 main+0x4cb034	tick	add	1	EXTRA: element state 3 countdown +0xac (subs 1, skipped at 0 by 0x4cac40), set to a random range (f_70004ca840.c:950-963) or 1; at 0 (b.ne 0x4cb03c) goes to state 4. test: eq; repeats: no
 main+0x4ccb70	tick	add	1	EXTRA: group state 0 start delay +0x34, sub 1 per step while not 0 (0x4cbac0-0x4cbac8); set to seconds*60 (0x233ebc0-0x233ec50) or 30 (0x233e444); at 0 (cbz 0x4cbad0) starts the group, state 2. test: eq; repeats: no
-main+0x4d8d58	tick	add	1	+0x6c steps in state +0x60, zeroed on a state change (0x35608c-0x356094); 0 runs the entry action (cbz 0x4d8c88); compared with lengths at 0x20d48c8, 0x20d4960, 0x20d4c68. test: eq; repeats: yes. 0x355600 is the inlined copy of it
+main+0x4d8d58	tick0	add	1	+0x6c steps in state +0x60, zeroed on a state change (0x35608c-0x356094); 0 runs the entry action (cbz 0x4d8c88); compared with lengths at 0x20d48c8, 0x20d4960, 0x20d4c68. test: eq; repeats: yes. 0x355600 is the inlined copy of it
 main+0x4dbc0c	tick	add	1	+0xc steps in state +8==3 (one call per step at 0x4db85c): zeroed on a state change at 0x22f8fcc; drives a sine of period 280 (f_70004dbbe0.c:96) and at 0x709 = 1801 (b.ge 0x4dbe1c) ends the state. test: order
 main+0x4df2f0	tick	add	1	+0x83c steps while flag +0x838==1 (0x4df2e4), zeroed with the flag at 0x78f2bc-0x78f2c0 and 0x78f438; <0x1f (31 steps) is tested at 0x4df49c to keep the current path. test: order
 main+0x4ad01c	tick	add	1	EXTRA: +0x7c = steps in state +0x78, +1 per step; both zeroed on a change by one 64-bit store (f_70004ac3c0.c:59, f_70004ac9a0.c:47); compared with 0x1f4 at 0x4af3b4 (b.lt 0x4af3b8); test: order
@@ -652,7 +652,7 @@ main+0x692814	tick	add	1	EXTRA: +0x48 countdown set to 5 at 0x218aaa8, subs #1 p
 main+0x6951cc	scale	fmov	1	EXTRA: +1.0 per step to the element's float +0x13c in state 2 of +0x12c; at >= 20.0 it goes to state 3 (0x6951c8-0x6951e8) (from main+0x6951cc)
 main+0x69ccc4	tick	add	1	node +0x68 is lowered once per step by this walk of the list (f_700069cc60 runs once a step from 0x69cb30); old value < 1 stops the handle node+0x50 (0xc4a3c0) and frees the node. Setter not found. test: order
 main+0x6ce968	tick	add	1	+0x278 steps of the transition, zeroed at 0x6ce54c; compared and divided by the lengths 0x14 (+0x288, +0x290) and 0xa (+0x298, +0x2a0) at 0x6cd9b8-0x6cd9d0, 0x6cda04 and 0x6cda3c. test: order
-main+0x6e585c	tick	add	1	+0x10 steps of an animation (-1 = idle), +1 per step until its end: 0x6e5980 divides it by 20 up to 0x14 (0x6e59ac), 0x214a750 by 20 and 0x214a790 by 25; at 0 (0x6e59a8) the start saves a flag in +0x98 and sets it, wrong if run twice. test: eq; repeats: yes
+main+0x6e585c	tick0	add	1	+0x10 steps of an animation (-1 = idle), +1 per step until its end: 0x6e5980 divides it by 20 up to 0x14 (0x6e59ac), 0x214a750 by 20 and 0x214a790 by 25; at 0 (0x6e59a8) the start saves a flag in +0x98 and sets it, wrong if run twice. test: eq; repeats: yes
 main+0x6e99fc	tick	add	1	+0x52c steps in the state +0x528: 0x6e9820 compares it with the state's length (+0x2c..+0x40, cmp 0x6e9860, 0x6e987c, 0x6e98a8) and zeroes it on the change; ratio over +0x38 at 0x6ebeb8-0x6ebecc. test: order
 main+0x6e5a5c	scale2	load	-0.0199999996	EXTRA: after step 20 of the same animation the speed +0x24 += -0.02 and the height +0x20 += speed (0x6e5a54-0x6e5a74, f_70006e5980.c:43-50); they start from 0 and 0.5 at 0x6e5abc-0x6e5ac0 (from main+0x6e5a5c)
 main+0x738488	tick	add	1	delay +0x30 of a queued request, set to (int)(slot +0x54 * 60.0) at 0x7383e8, - 1 per step; when it is < 1 (cmp 0x738480, b.le 0x738484) the request is emitted at 0x7384b0; test: order
@@ -678,7 +678,7 @@ main+0x7e3af8	tick	add	1	+0x24c elapsed steps of a slide of +0x248 steps (0x14 o
 main+0x7e3b00	tick	add	1	EXTRA: the csinc that makes the stored value of the same slide timer +0x24c (n+1, or the duration when reached); it must move with 0x7e3af8, whose compare (0x7e3afc) picks the arm; test: order
 main+0x7e5c70	tick	add	1	+0x6f0 countdown max(n,1)-1 (csinc 0x7e5c6c), set to 5 at 0x7e5ce8 and to 0x14 at 0x2498664; input is accepted only at <= 0 (0x2498724-0x2498738). Needs the EXTRA row 0x7e5c6c too; test: order
 main+0x7e5c6c	tick	add	1	EXTRA: the max(n,1) of the same +0x6f0 countdown (wzr+1 when n <= 1). With its +1 as frames60 like the sub after it, rest stays at 0; the sub alone would leave 1 on a step of 0 and refuse input at 0x2498738; test: order
-main+0x7f2558	tick	add	1	+0x3d414 current frame of a timeline, 0 at 0x9a01f0; ends at n >= length (f_70007f24c0.c:164-187), ratio over a duration (:227-231); == 1 runs the start (:392), == key frame adds an element (:1518-1520); test: eq; repeats: yes
+main+0x7f2558	tick0	add	1	+0x3d414 current frame of a timeline, 0 at 0x9a01f0; ends at n >= length (f_70007f24c0.c:164-187), ratio over a duration (:227-231); == 1 runs the start (:392), == key frame adds an element (:1518-1520); test: eq; repeats: yes
 main+0x7f706c	tick	add	1	+0x40894 steps since the last trigger, zeroed at 0x7fac54 (set to 0x12d at 0x7f7ec8 by a flag); 0x7fa27c compares it with 0x4b0 = 20 s (0x1d79090) before the action; test: order
 main+0x7fa654	tick	add	1	+0x40898 consecutive steps a condition holds, zeroed at 0x7f9ab8 when it fails; at >= 0x14 (0x1d78f10, cmp 0x7fa660) and with the cooldown +0x4089c at 0 it acts and sets that to 0xc8; test: order
 main+0x7f9ac0	tick	add	1	EXTRA: +0x4089c cooldown, set to 0xc8 at 0x7fa690 (0x1d78f20), -1 per step down to 0 (b.ge 0x7f9ac4, store 0x7fa6a4); 0x7fa66c acts again only when it is <= 0; test: order
@@ -695,7 +695,7 @@ main+0x937568	tick	add	1	EXTRA: second +1 per call of the same ramp's elapsed st
 main+0x995d28	tick	add	1	Countdown +0x154 set to 5 at 0x296c790; when >= 1 (0x39f1e4) the running wait of entry 0 (0x39f370) is set to 1 step (0x39fc28). Needs the EXTRA row 0x995d24 (the csinc lifts 0 to 1 first). test: order; repeats: no
 main+0x995d24	tick	add	1	EXTRA: the max(n,1) of the same +0x154 countdown (wzr+1 when n <= 1). With its +1 as frames60, like the sub at 0x995d28, rest stays at 0; the sub alone would leave 1 at rest on a step of 0; test: order; repeats: no
 main+0x39f370	tick	add	1	EXTRA: per-player wait, entry +0 set to 180 (0x39fb4c) when that player's checks at 0x39f304-0x39f31c fail, -1 per step while flag +4 is set; at 0 (b.eq 0x39f378) it fires (0x39f4f4). test: eq; repeats: no (flags +4 are cleared at 0x39f538)
-main+0xa2f368	tick	add	1	Steps +0x3c since it was set to 1 (f_7000a2f310.c:556): the slow idle turn needs > 0x3b (:420), == 1 runs the start block (:241), < 1 blends (:600). test: eq; repeats: yes (== 1 sends its event again; the 0x3b test is by order)
+main+0xa2f368	tick0	add	1	Steps +0x3c since it was set to 1 (f_7000a2f310.c:556): the slow idle turn needs > 0x3b (:420), == 1 runs the start block (:241), < 1 blends (:600). test: eq; repeats: yes (== 1 sends its event again; the 0x3b test is by order)
 main+0xa2fab0	tick	add	1	EXTRA: idle countdown +0x28 (subs, stored when >= 0 at 0xa300fc), set to 300 at 0xa30000 and 0xa30014 (the latter when the input +0x128 turns the angle); at 0 the slow turn begins (cbnz at 0xa2fab8). test: eq; repeats: yes (stays at 0 by design)
 main+0xa2fa50	scale2	load	0.200000003	EXTRA: speed +0x30 += 0.2 per step, the other arm of the accepted 0xa2f7f8; the speed is added to the angle +0x2c in every step (as at 0xa2f830), so it is an acceleration (from main+0xa2fa54)
 main+0xa2fac4	scale2	load	0.00230000005	EXTRA: idle turn, +0x30 += 0.0023 per step and the angle +0x2c += +0x30 per step (f_7000a2f310.c:427,434,460): an acceleration on a per-step velocity, damped by the 0.75 of 0xa2f4c8 (from main+0xa2fac4)
@@ -984,3 +984,21 @@ main+0x21ea6a4	tick	add	1	Cooldown +0x29c, -1 per step; the call main+0x486c80 i
 main+0x2242c44	tick	add	1	+0x3c4 set to 0x1e on each step with a contact (0x2242c30-0x2242c34), else -1 per step; reaching 0 (b.ne 0x2242c50 not taken) tells the listed objects once that it ended (0x2242c54); test: eq; repeats: no
 main+0x224a844	tick	add	1	+0x420 set to 8 on each step whose query main+0x19fb70 hits (f_700224a680.c:176), -1 per step in the other arm; >0 gives 8.0, 0 or less 5.0 to +0x30 (0x224a858), and <1 restarts +0x414 (0x224a9d8); test: order
 main+0x242cbb4	tick	add	1	+0x38 set to 0xb4 after main+0x2972380 (0x242cb8c-0x242cb94), -1 per step (caller main+0x39ef60 runs once per step); when it is <1 the closing block runs (0x242cb2c); test: order
+main+0x355600	tick0	add	1	the inlined copy of 0x4d8d58: +0x6c steps in state +0x60; 0 runs the entry action (0x4d8c88)
+main+0x64c7bc	hold	cmp	1	the velocity impulse (0x64cd5c) on the step the countdown +0x5c of 0x64c7c4 is 1
+main+0x2199d44	hold	cmp	-	(n - 330) % 180 == 0 of the steps +0x384 (0x768d5c): its action once per count
+main+0x771eac	hold	cmp	-	sequence step +0xd4 (0x7702e0) == its first mark: action at 0x772240
+main+0x771eb8	hold	cmp	-	sequence step +0xd4 (0x7702e0) == first mark + 0x14: takes 1 from a count at 0xd630+0x18
+main+0x771fc8	hold	cmp	-	sequence step +0xd4 (0x7702e0) == first mark + 0x23: action at 0x772278
+main+0x7f2620	hold	cmp	1	timeline frame +0x3d414 (0x7f2558) == 1: the start block at 0x7f2a4c
+main+0x7f2948	hold	cmp	1	the same frame in w19 == 1: the call 0xbb8f20 of the start
+main+0x7f3060	hold	cmp	-	the same frame == a key frame +0x244: adds an element (0x7f35d0)
+main+0xa2f458	hold	cmp	1	steps +0x3c (0xa2f368) == 1: the start block 0xa2fcdc sends its event once
+main+0x3ff504	hold	cmp	-	sub-state steps +0xe0 (0x3ff4f8) == the random target +0x2e58: sets +0x2758 to 0x31 once
+main+0x2505684	hold	cmp	60	state steps +0xc of the machine at +0x798 (0x4353e4) == 60: action
+main+0x251b2a4	hold	cmp	90	state steps +0xc of the machine at +0x798 (0x4353e4) == 90: action
+main+0x769390	gate	ldrsw	-	entries of the group picked by n % groups (0x7694d8): each group visited once per count, as +0x98 counts visits
+main+0x229af60	toggle	bic	1	blink flag +0x234, inverted while the phase +0x230 (0x229af70) is 0: once per 60 Hz frame
+main+0x60cc40	tick	sub	2	hint accumulator +0x1e8 falls by 2 per step, floor 0, when there is no hint (inlined copy of 0x23dab14)
+main+0x23dab14	tick	sub	2	the accumulator +0x1e8 of 0x23daab0 falls by 2 per step, floor 0 (csel lt), when there is no hint
+main+0x645d54	scale	movz+movk	-0.04	+0x64 falls by 0.04 per step (movz/movk 0x645d50, fadd 0x645d5c) down to 0
