@@ -26,6 +26,7 @@ Tests of [`runtime/core/boot/`](../../../../runtime/core/boot/), mirrored from t
 | `test_patches_render_size.py` | 1.0.0's 3D scene on a wide output (set rendersize, #388) and over 1440 lines (#777): the table's site and the real hook of patches.c, without the game. |
 | `test_patches_slots.py` | The patch page's host slots (patches.c, race_scene.c, game.c, graphchk*.c, ov_zstd.c): no two hosts share one. |
 | `test_patches_ui_capture.py` | Compile the real capture-mask classification with authored pane fixtures; no game required. |
+| `test_patches_ui_cut.py` | The 2D's scissors and captures on a wider output (#1418): the hook sites of the three versions, and the real host_ui_scissor / host_ui_capture of patches.c over authored DrawInfo and register fixtures; no game required. |
 | `test_patches_ui_projection.py` | Regression tests for #197: shared UI projections fitted before all readers, per player viewport. |
 | `test_patches_vertplus.py` | Exercise the real race-FOV hook after aspect assignment, without an owned game. |
 | `test_patches_vertplus_gate.py` | Old generated game tables must not silently enable a tall crop with a newer runtime. |

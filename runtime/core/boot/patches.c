@@ -54,6 +54,8 @@
 #define LOGIC_IV_HOST 0xdd0      // patch page offset of host_logic_copy (set logichz)
 #define LOGIC_DATA 0x000         // patch page offset of the step's values at N Hz the logichz sites load (LogicData)
 #define MOTION_BUDGET_HOST 0xd10 // below graphchk_edge.c's last host, at 0xd20 (1.8.0 motion bake)
+#define UI_SCISSOR_HOST 0xc50    // patch page offset of host_ui_scissor (set uiproj)
+#define UI_CAPTURE_HOST 0xc40    // patch page offset of host_ui_capture (set uiproj)
 #define PANE_MATRIX_HOST 0xdf0   // patch page offset of host_pane_matrix (set aspect), below race_scene.c's
                                  // 0xe00-0xef0: race_scene.c, one per node (RT_RACE_HOST)
 // The guest functions the sets call or recognise, per game version (version.h; 1.0.0: main+0x233358 RenderBuffer
@@ -666,37 +668,16 @@ static int ui_tall_backdrop(const Cpu *c) {
         (!memcmp(name, "P_Cap_00", 9) || !memcmp(name, "P_Cap_01", 9));
 }
 
-// The character and kart lists' capture masks on a wider output. CharaSelect_00 and MachineSelect_00 hold P_Cap_00 and
-// P_Cap_01 (100 units wide) under N_Root_02, at the list's outer and inner edge (1.8.0's layouts: the only P_Cap_* with
-// that parent). They cover the list's edges with the screen's own backdrop, so the cards fade under the glass. A mask
-// shows a texture of its own: a copy of the picture, which the game cuts at the mask's canvas place over the whole
-// view (1.8.0 at 21:9, two players: 40 units are 35 of the half's 840 pixels; the fitted 2D draws them 27 wide). It
-// cuts the list's scissor, S_Scissor_00, the same way. The fitted projection drew the mask nearer the middle than
-// both: the cards ran past it up to the scissor, and it showed the backdrop of a place 1.31 times as far from the
-// middle (#561; at one player's inner edge, #718's cut cards). So its matrix stays as the game built it and it is only
-// drawn with the widened projection (host_ui_proj), as the other captures are: over the place its copy was cut from,
-// with its outer side at the scissor, in each player's view alike.
 #define UI_LEFT_REST 900.0f
 
 static const char *pane_name(uint64_t pane) { return (const char *)(uintptr_t)(pane + 0xb0); }
 static uint64_t pane_parent(uint64_t pane) { return *(const uint64_t *)(uintptr_t)(pane + 0x18); }
 
-// -1: the outer mask, 1: the inner one, 0: another pane (P_Cap_0x < N_Root_02 < the RootPane)
-static int ui_list_mask(uint64_t pane) {
-    const char *name = pane_name(pane);
-    if (strncmp(name, "P_Cap_0", 7) || (name[7] != '0' && name[7] != '1') || name[8]) return 0;
-    uint64_t parent = pane_parent(pane);
-    if (!parent || strncmp(pane_name(parent), "N_Root_02", 24) || !pane_parent(parent) ||
-        pane_parent(pane_parent(parent)))
-        return 0;
-    return name[7] == '0' ? -1 : 1;
-}
-
-// The masks placed by host_pane_matrix (add) and whether a drawn pane is one (query): by address and name, so a
-// freed pane's address taken by another pane is not drawn wide. A pane built again and not placed (add -1: another
-// menu's of the same name, or the same one in a player's half) is no longer one.
+// The panes host_pane_matrix leaves for the widened projection (add) and whether a drawn pane is one (query): by
+// address and name, so a freed pane's address taken by another pane is not drawn wide. A pane built again and not
+// placed (add -1: another menu's of the same name, or the same one in a player's half) is no longer one.
 static int ui_mask_mark(uint64_t pane, int add) {
-    static struct { uint64_t pane; char name[24]; } set[32];   // two lists of two masks a player, four players twice
+    static struct { uint64_t pane; char name[24]; } set[32];
     static unsigned next;
     for (unsigned i = 0; add < 0 && i < sizeof set / sizeof *set; i++)
         if (set[i].pane == pane) set[i].pane = 0;
@@ -1369,7 +1350,7 @@ static int ui_cup_backdrop(uint64_t pane, uint64_t context) {
 }
 
 // In place of the calls of nn::ui2d's pane global-matrix builder (pane, draw info; version.c pane_matrix_fn):
-// the builder itself, then a list mask, a prompt or (MKW_HUD_POSITION=edges) a race HUD piece placed for an output
+// the builder itself, then the cup select's backdrop, a prompt or (MKW_HUD_POSITION=edges) a race HUD piece placed for an output
 // that is not 16:9. Children built after it multiply by its matrix.
 static void host_pane_matrix(Cpu *c) {
     static int resolved;   // a flag, not a counter: once++ on every pane overflowed a signed int (UB) in a long run
@@ -1394,11 +1375,7 @@ static void host_pane_matrix(Cpu *c) {
     }
     uint64_t at = split_at;
     int split = at && frame_step_ticks() + 1 - at < 30;
-    int side = aspect_scale > 1 ? ui_list_mask(pane) : 0, ax;
-    if (side) {
-        ui_mask_mark(pane, 1);
-        return;
-    }
+    int ax;
     ui_mask_mark(pane, -1);
     if (split) {
         if (layout < 0 && (!strncmp(pane_name(pane), "P_Base_2P", 9) || !strcmp(pane_name(pane), "A_alignment_00")))
@@ -1471,7 +1448,7 @@ static void host_ui_proj(Cpu *c) {
         else m[0] *= scale, m[3] *= scale;
     } else if (full == 0 && aspect_scale > 1 && c->x[22] == c->x[23] - 0x20 && pane_readable(c->x[23] - 0x70, 0xe0) &&
                ui_mask_mark(c->x[23] - 0x70, 0)) {
-        m[0] *= aspect_scale, m[3] *= aspect_scale;   // a list's capture mask (ui_list_mask)
+        m[0] *= aspect_scale, m[3] *= aspect_scale;   // the cup select's left backdrop (ui_left_place)
     }
     if (seqwatch_probe())   // MKW_PROBE: every 2D projection setup in its window (the split HUD's digits, uw18-uw20)
         rt_log("patches: probe ui2d frame %llu di %#llx x %g -> %g lr main+%#llx full %d tx %g",
@@ -1489,6 +1466,80 @@ static void host_ui_rows(Cpu *c) {
 static void host_ui_rows2(Cpu *c) {
     memcpy(&c->v[0], (const void *)(uintptr_t)(c->x[21] + 0x10), 16);
     memcpy(&c->v[4], (const void *)(uintptr_t)(c->x[21] + 0x20), 16);
+}
+
+// Where the game cuts a list (its ScissorPane, a pane with the user data ScissorOn) and where it copies the picture
+// under a pane from (DynamicCapturePane: the glass at a list's ends, a dialog's blurred backdrop), it takes the canvas
+// as stretched over the whole output. On a wider output the 2D is drawn with square units (host_ui_set), so both were as
+// far from the view's middle as the output is wider: the lists' names were cut off and their ends showed another place
+// (#1418, and the character and kart lists of #718 and #561). How much larger the game takes a unit to be than it is
+// drawn, across (k[0]) and down (k[1]), for a canvas of cw x ch, the 2D being drawn in a view of scale
+// (ui_viewport_scale): a view narrower than 16:9, a player's half at 21:9, is drawn smaller to fit its width
+// (aspect_ui_fit). Not from the output's size as the game has it: 1.0.0 goes on drawing its 2D in 1280x720 for a
+// 2560x720 output, where that said 1 and left the lists cut (28/12/2026, two players at 32:9).
+static void ui_cut_stretch(float scale, float cw, float ch, float k[2]) {
+    float fit = scale < 1 ? scale : 1;
+    k[0] = aspect_scale * (16.0f / 9) * ch / cw / fit, k[1] = 1 / fit;
+    if (!(aspect_scale > 1) || !isfinite(k[0]) || !isfinite(k[1])) k[0] = k[1] = 1;
+    for (int i = 0; i < 2; i++)
+        if (!(k[i] > 1.01f)) k[i] = 1;
+}
+
+// A side on the edge of the view v0..v1, or past it, stays there: what it hid is outside a 16:9 picture, not of the list.
+static void ui_cut_sides(float *l, float *r, float v0, float v1, float k) {
+    float mid = (v0 + v1) / 2;
+    if (*l > v0 + 0.75f) *l = mid + (*l - mid) / k;
+    if (*r < v1 - 0.75f) *r = mid + (*r - mid) / k;
+}
+
+// In place of `fsub s3, s16, s6` in ScissorPane's draw, where its sides are known (left s6, top s7, right s16, bottom
+// s17, in the pixels the game gives the output) and its parent's scissor, already cut here, has not been applied yet.
+// x19 is where it is drawn: the output's buffer (its size at +8), the view at +0x10 (its sides at +8), and at +0x28
+// whether a unit is a pixel; x20 is DrawInfo. The canvas is the game's (RtVersion ui_canvas) or, when that is empty,
+// the layout's, as ScissorPane chooses it.
+static void host_ui_scissor(Cpu *c) {
+    uint64_t draw = c->x[19], info = c->x[20];
+    const float *size = (const float *)(uintptr_t)(LD64(draw) + 8), *view = (const float *)(uintptr_t)(LD64(draw + 0x10) + 8);
+    const float *canvas = (const float *)(uintptr_t)rt_main_addr(rt_version()->ui_canvas);
+    if (*(const uint8_t *)(uintptr_t)(draw + 0x28)) canvas = size;
+    else if (canvas[0] == 0 || canvas[1] == 0) canvas = (const float *)(uintptr_t)(LD64(info + 0xc0) + 0x28);
+    static const uint8_t side[4] = {6, 7, 16, 17};
+    float s[4], k[2];
+    for (int i = 0; i < 4; i++) memcpy(&s[i], &c->v[side[i]], 4);
+    float l = s[0], r = s[2];
+    ui_cut_stretch(ui_viewport_scale(info), canvas[0], canvas[1], k);
+    for (int i = 0; i < 2; i++)
+        if (k[i] > 1) ui_cut_sides(&s[i], &s[i + 2], view[i], view[i + 2], k[i]);
+    for (int i = 0; i < 4; i++) c->v[side[i]] = 0, memcpy(&c->v[side[i]], &s[i], 4);
+    float w = s[2] - s[0];
+    c->v[3] = 0, memcpy(&c->v[3], &w, 4);
+    if (seqwatch_probe())
+        rt_log("patches: probe uicut frame %llu output %gx%g view %g..%g canvas %gx%g k %g,%g x %g..%g -> %g..%g",
+               (unsigned long long)frame_step_ticks(), size[0], size[1], view[0], view[2], canvas[0], canvas[1], k[0],
+               k[1], l, r, s[0], s[2]);
+}
+
+// In place of an fmov of 0.5 in DynamicCapturePane's copy, once the view's size in canvas units is in s0 and s1: the
+// copy's place and scale both come from it. The view is the whole output's, in a player's half too, and so is its
+// canvas. A capture of the whole canvas keeps the whole view, as it is drawn wide (host_ui_proj). ui_capture_v: the
+// registers of the view's pixels (w, h) and of the 0.5; the pane's size is s10, s9, and the DrawInfo is on the stack.
+static void host_ui_capture(Cpu *c) {
+    const uint8_t *v = rt_version()->ui_capture_v;
+    float cw, ch, pw, ph, vw, vh, half = 0.5f;
+    memcpy(&cw, &c->v[0], 4), memcpy(&ch, &c->v[1], 4), memcpy(&pw, &c->v[10], 4), memcpy(&ph, &c->v[9], 4);
+    memcpy(&vw, &c->v[v[0]], 4), memcpy(&vh, &c->v[v[1]], 4);
+    c->v[v[2]] = 0;
+    memcpy(&c->v[v[2]], &half, 4);
+    float k[2] = {1, 1};
+    if (!(pw > 1920 * 0.98f && ph > 1080 * 0.98f)) {
+        uint64_t info = *(const uint64_t *)(uintptr_t)(c->sp + rt_version()->ui_capture_info_sp);
+        ui_cut_stretch(ui_viewport_scale(info), cw, ch, k);
+    }
+    if (seqwatch_probe())
+        rt_log("patches: probe uicap frame %llu pane %gx%g view %gx%g canvas %gx%g k %g,%g",
+               (unsigned long long)frame_step_ticks(), pw, ph, vw, vh, cw, ch, k[0], k[1]);
+    if (k[0] > 1) cw *= k[0], c->v[0] = 0, memcpy(&c->v[0], &cw, 4);
+    if (k[1] > 1) ch *= k[1], c->v[1] = 0, memcpy(&c->v[1], &ch, 4);
 }
 
 // The screen effects (issue #425: Knockout Tour's checkpoint rainbow, Drv_SurvivalScreenEffect) are a frame mesh and
@@ -1828,6 +1879,8 @@ void rt_patch_hosts(void) {
     if (g->npatch_sets) rt_register_host(g->patch_page + DISPLAY_SET_HOST, host_display_set);
     if (rt_version()->render_sizes_next) rt_register_host(g->patch_page + RENDER_SIZES_HOST, host_render_sizes);
     if (g->npatch_sets) rt_register_host(g->patch_page + PANE_MATRIX_HOST, host_pane_matrix);
+    if (g->npatch_sets) rt_register_host(g->patch_page + UI_SCISSOR_HOST, host_ui_scissor);
+    if (g->npatch_sets) rt_register_host(g->patch_page + UI_CAPTURE_HOST, host_ui_capture);
     if (g->npatch_sets) rt_register_host(g->patch_page + LOGIC_HZ_HOST, host_logic_step);
     if (g->npatch_sets) rt_register_host(g->patch_page + LOGIC_IV_HOST, host_logic_copy);
     if (g->npatch_sets) rt_register_host(g->patch_page + MOTION_BUDGET_HOST, host_motion_budget);

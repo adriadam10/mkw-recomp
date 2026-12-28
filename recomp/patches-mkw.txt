@@ -155,7 +155,7 @@ site aspect main 169aeb0 97ff9f7b 9475d830   # same
 # #425), gives the GPU copy 16:9's x scale. The bl's return address is the original's.
 site aspect main d6160 949d5604 94cceb70    # bl memcpy -> bl host_fx_view (patch page + 0xf20)
 # nn::ui2d's pane global-matrix builder main+0x168defc (1.8.0's main+0x17f89f0, same pane fields): its only three
-# callers call host_pane_matrix (patches.c), which calls it and then places the list masks, the prompts and
+# callers call host_pane_matrix (patches.c), which calls it and then places the cup select's backdrop, the prompts and
 # (MKW_HUD_POSITION=edges) the HUD for a wider output (#959: the HUD stayed in the middle 16:9 on 1.0.0).
 site aspect main b10f0 94577383 94cd7f40       # bl main+0x168defc -> bl host_pane_matrix (patch page + 0xdf0)
 site aspect main 1681be4 940030c6 94763c83     # same
@@ -297,6 +297,9 @@ site uiproj main 1681cd0 97a78eb9 94763c0c    # 1.8.0's 17ec9cc
 site uiproj main 1681d48 97a78e9b 94763bee    # 1.8.0's 17eca48
 site uiproj main 233981c 9774afe6 94435d39    # 1.8.0's 267ab88
 site uiproj main 23423c4 97748cfc 94433a4f    # 1.8.0's 2683eb8
+# Where the 2D's scissors cut and its captures copy from, for the square units of a wider output (#1418)
+site uiproj main 815b2c 1e263a03 94afec49   # fsub s3, s16, s6 -> bl host_ui_scissor (patch page + 0xc50)
+site uiproj main 76bb80 1e2c1003 94b29430   # fmov s3, #0.5 -> bl host_ui_capture (patch page + 0xc40)
 
 # Free roam's round minimap (SubMonitor, #1033) is a second camera's view of the world, drawn every frame. Its manager's
 # step (main+0x589174) takes a request {int views, bool set; int second, bool set} and draws the second view when `second`

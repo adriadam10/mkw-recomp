@@ -194,6 +194,9 @@ site uiproj main 182decc 97abdb39 947fcb8d   # 1.8.0's 17ec9cc
 site uiproj main 182df48 97abdb1a 947fcb6e   # 1.8.0's 17eca48
 site uiproj main 26ab7a8 9771e502 9445d556   # 1.8.0's 267ab88
 site uiproj main 26b4ad8 9771c036 9445b08a   # 1.8.0's 2683eb8
+# Where the 2D's scissors cut and its captures copy from, for the square units of a wider output (#1418)
+site uiproj main 8ba68 1e263a03 94de547a   # fsub s3, s16, s6 -> bl host_ui_scissor (patch page + 0xc50); 1.0.0's 815b2c
+site uiproj main 328208 1e2c1005 94d3e28e   # fmov s5, #0.5 -> bl host_ui_capture (patch page + 0xc40); 1.0.0's 76bb80
 
 # Race FOV for tall Window (host_camera_fov, patches.c): main+0x88f30 is 1.0.0's main+0x45f524 (the only caller of
 # main+0x8a5b0, 1.0.0's 460c10); the same block stores the FOV at [entry+0xa0] and its sinf/cosf/tanf at +0xa4..0xac,

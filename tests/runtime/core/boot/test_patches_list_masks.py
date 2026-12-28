@@ -194,9 +194,9 @@ def test_other_panes_and_outputs_are_left_alone(masks, scale, name, parent, dept
         assert px == pytest.approx(1 / scale)  # the ordinary narrowed projection
 
 
-# Each mask shows a copy of the picture that the game cuts at the mask's canvas place over
-# the whole view, as it cuts the list's scissor: canvas x at x * s in the fitted 2D's units. x and width of 1.8.0's
-# masks: character and kart, one player and two (#561).
+# Each mask shows a copy of the picture taken from where the mask is drawn, as the list's scissor is cut there
+# (test_patches_ui_cut.py), so it is drawn as any other pane (#1418). x and width of 1.8.0's masks: character and kart,
+# one player and two (#561).
 MASKS = [
     ("P_Cap_00", -858.6, 100, 0), ("P_Cap_00", -878.1, 100, 0), ("P_Cap_01", 29, 100, 0),
     ("P_Cap_00", -400, 80, 1), ("P_Cap_01", 400, 80, 1), ("P_Cap_00", -411, 40, 1), ("P_Cap_01", 412, 40, 1),
@@ -207,8 +207,8 @@ MASKS = [
 @pytest.mark.parametrize("name,x,width,split", MASKS)
 def test_masks_are_drawn_over_their_own_copy(masks, scale, name, x, width, split):
     left, right, gx, px = run(masks, scale, name, "N_Root_02", 1, x, width, split)
-    assert (left, right) == pytest.approx(((x - width / 2) * scale, (x + width / 2) * scale), abs=0.05)
-    assert gx == 1  # the matrix the game cuts the copy by is the game's own
+    assert (left, right) == pytest.approx((x - width / 2, x + width / 2), abs=0.05)
+    assert gx == 1 and px == pytest.approx(1 / scale)
 
 
 @pytest.mark.parametrize("split", [0, 1])

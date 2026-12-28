@@ -39,6 +39,8 @@ def test_projection_writers_are_guarded_and_use_an_unreserved_host_slot(suffix, 
     )
     index = next(i for i, row in enumerate(table.sets) if row[0] == "uiproj")
     sites = {at: row for at, row in table.sites["main"].items() if row[0] == index}
+    # the set's other two sites cut the 2D (test_patches_ui_cut.py): not calls of the projection's copy
+    sites = {at: r for at, r in sites.items() if r[2] >> 26 == 0x25 and patches.branch_target(r[2] ^ 0x80000000, at) == copy}
     assert len(sites) == 9
     for at, (_, replacement, guard) in sites.items():
         assert guard >> 26 == 0x25
