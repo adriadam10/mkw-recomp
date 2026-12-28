@@ -81,10 +81,17 @@ class Doomed:
         self.env, self.limit, self.node = env, first_node_s, not needs_nodes(env)
         self.first_start = False   # in the first start's movie: for a frame with a save, for good without one
         self.first_start_at: float | None = None
+        self.goal, self.raced = env.get("MKW_GOAL", ""), False   # the node the run is for, until it is entered
 
     def line(self, text: str) -> str | None:
         if "seq: enter " in text:
             self.node = True
+            node = text.split("seq: enter ", 1)[1].split()[0]
+            self.raced |= node == "IntoRace2"
+            if node == self.goal:
+                self.goal = ""
+            elif self.goal and self.raced and node == "ReturnToTitleMenu":
+                return f"back at the title without {self.goal} (MKW_GOAL): that way does not lead there"
         if "FirstBootEventSeq" in text and on(self.env, "MKW_QUICK_RACE"):
             self.first_start, self.first_start_at = "seq: enter " in text, None
         for rx, asked, why in LINES:

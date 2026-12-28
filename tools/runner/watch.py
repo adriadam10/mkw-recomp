@@ -6,6 +6,7 @@ whole turn: the old default of every `seq: enter` cost 13 % of a week's tokens (
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import time
@@ -63,6 +64,12 @@ def watch(run: Run, pattern: str | None = None, *, timing: Timing | None = None,
     next_stall = time.monotonic() + t.stall_every
     next_black = time.monotonic() + t.black_every
 
+    try:
+        env = json.loads(run.json.read_text()).get("env") or {}
+    except (OSError, ValueError):
+        env = {}
+    goal = doomed.Doomed({"MKW_GOAL": env.get("MKW_GOAL", "")})   # a live run has no other thread that reads its log
+
     def drain() -> None:
         nonlocal pos, black, listening
         with run.log.open("rb") as f:
@@ -76,6 +83,13 @@ def watch(run: Run, pattern: str | None = None, *, timing: Timing | None = None,
                 black = False   # nothing is drawn (st4, 28/11/2026: BLACK on a trace run with MKW_GPU_SIM)
             if pat.search(ln):
                 say(ln.split("] ", 1)[-1])
+            if goal.goal and (why := goal.line(ln)):
+                goal.goal = ""
+                say(f"watch: {run.name} USELESS: {why}")
+                try:
+                    ctl.send(run, ["exit"], timeout=5)
+                except (ctl.NotRunning, OSError):
+                    ctl.stop(run)
         pos += cut
 
     while True:
