@@ -1,0 +1,60 @@
+site	verdict	const_site	kind	value	note
+main+0x8eb234	TICK	-	-	-	Global step counter 0x37f77d0: 0x8eb23c-0x8eb25c is n % 3600 == 0 (inverse of 225, ror 4, cmp 0x123456; checked by computing it), so the clock and day-change check runs every 60 s (f_70008eb210.c:18-23). test: eq; repeats: yes (harmless, it stores the new date at +0x38)
+main+0x8ee37c	OUT	-	-	-	End index of the compressed 64 KiB blocks ([obj+0x30]+0x58, seen as +0x14 of the view at +0x60): +1 after a block is compressed (0x8ee340), then offset and size stored at +0xa0 (f_70008ee190.c:139-163). Not steps
+main+0x8ee5b0	OUT	-	-	-	First kept index of the same block list ([obj+0x30]+0x54): +1 when the oldest block is dropped because the new one overwrote it, after shifting the array +0xa0 (f_70008ee190.c:174-187)
+main+0x8ee6ac	OUT	-	-	-	First index of the second list of the compressed stream (+0x90, 12-byte entries): +1 when its oldest entry is dropped, after shifting the array (f_70008ee190.c:222-236)
+main+0x9186b0	OUT	-	-	-	Element count +0x48 of a pointer array: the object is stored at [+0x50]+count*8 when count < capacity +0x4c (0x918694-0x9186b4)
+main+0x918904	OUT	-	-	-	Key index +0x14 of a time-based animation played backwards: indexes the key table [+8]+0x20 (0x91891c), the time left is the float at [x2] (f_70009188c0.c:18-41); stops at key 0
+main+0x918940	OUT	-	-	-	Key index +0x14 of the same animation forwards: +1 when the float time passes the key's length +0xc (0x9188e0-0x918938), compared with the key count [+8]+0x18 (0x91895c)
+main+0x93716c	OUT	-	-	-	Write cursor +0x468 of a 4-entry float ring at +0x458 (and #3 at 0x937170, str s8 at 0x937178); the drawing side reads the entry index ^ 2 (f_7000251940.c:265), a history of the last values, no duration
+main+0x937180	OUT	-	-	-	Write cursor +0x47c of a 4-entry float ring at +0x46c (and #3 at 0x937184, str s9 at 0x93718c), the second value of the ring at +0x458
+main+0x937514	TICK	-	-	-	Elapsed steps +0xc of a queued 0-to-1 ramp {channel, up/down, length, elapsed}: elapsed/length is the level written at +0x448 (f_7000936e20.c:207-225), length from data or 15 (f_7000bb4740.c:19-39). Two +1 per call, this and 0x937568. test: order; repeats: no (entry removed)
+main+0x937588	OUT	-	-	-	Count +0x490 of the ramp queue at +0x480: -1 when the head entry has finished, head +0x48c advances modulo +0x488 (0x937588-0x93759c); pushed at 0xbb47b0
+main+0x937568	TICK	-	-	-	EXTRA: second +1 per call of the same ramp's elapsed steps +0xc; compared with the length +8 (cmp w9, w10 at 0x937570), at the end the entry leaves the queue. test: order; repeats: no (entry removed)
+main+0x99203c	OUT	-	-	-	Element count +0x68 of a pointer array: the first pointer goes back to the free list +0x78 and the rest is shifted by memmove (0x99200c-0x992040)
+main+0x995d28	TICK	-	-	-	Countdown +0x154 set to 5 at 0x296c790; when >= 1 (0x39f1e4) the running wait of entry 0 (0x39f370) is set to 1 step (0x39fc28). Needs the EXTRA row 0x995d24 (the csinc lifts 0 to 1 first). test: order; repeats: no
+main+0x995d24	TICK	-	-	-	EXTRA: the max(n,1) of the same +0x154 countdown (wzr+1 when n <= 1). With its +1 as frames60, like the sub at 0x995d28, rest stays at 0; the sub alone would leave 1 at rest on a step of 0; test: order; repeats: no
+main+0x39f370	TICK	-	-	-	EXTRA: per-player wait, entry +0 set to 180 (0x39fb4c) when that player's checks at 0x39f304-0x39f31c fail, -1 per step while flag +4 is set; at 0 (b.eq 0x39f378) it fires (0x39f4f4). test: eq; repeats: no (flags +4 are cleared at 0x39f538)
+main+0x9d7308	OUT	-	-	-	Element count +0x76c0 of a pointer array: the new node is stored at [+0x76c8]+count*8 when count < +0x76c4 (f_70009d7180.c:94-98), one per list entry
+main+0x9fc3d8	OUT	-	-	-	Position of an iterator on the stack: the inlined ++ (+1, or -1 for the -- function) of a loop over a container, then the element at that index is fetched (f_70009fc1c0.c:189)
+main+0x9fc4f4	OUT	-	-	-	Position of an iterator on the stack: the inlined ++ (+1, or -1 for the -- function) of a loop over a container, then the element at that index is fetched (f_70009fc1c0.c:369)
+main+0x9fcb14	OUT	-	-	-	Position of an iterator on the stack: the inlined ++ (+1, or -1 for the -- function) of a loop over a container, then the element at that index is fetched (f_70009fc1c0.c:466)
+main+0x9fccf8	OUT	-	-	-	Position of an iterator on the stack: the inlined ++ (+1, or -1 for the -- function) of a loop over a container, then the element at that index is fetched (f_70009fc1c0.c:342)
+main+0x9fd014	OUT	-	-	-	Position of an iterator on the stack: the inlined ++ (+1, or -1 for the -- function) of a loop over a container, then the element at that index is fetched (f_70009fc1c0.c:254)
+main+0x9fdc40	OUT	-	-	-	Element count +0x28 of a linked list: +1 after a new node is linked at +0x18 (0x9fdc1c-0x9fdc44)
+main+0x9fdd40	OUT	-	-	-	Element count +0x28 of the linked list: -1 after the node is unlinked (0x9fdd20-0x9fdd44)
+main+0x9fdfd0	OUT	-	-	-	Element count +0x28 of the linked list: -1 after the node is unlinked (0x9fdfa8-0x9fdfd4)
+main+0x9fe928	OUT	-	-	-	Element count +0x28 of the linked list: -1 after the node is unlinked (0x9fe908-0x9fe92c)
+main+0xa1ecdc	OUT	-	-	-	Head index +0x23c of a ring of queued integers: the entry at [+0x230] is popped, count +0x240 -1, head wraps at capacity +0x238 (0xa1ecc0-0xa1ecec)
+main+0xa2f368	TICK	-	-	-	Steps +0x3c since it was set to 1 (f_7000a2f310.c:556): the slow idle turn needs > 0x3b (:420), == 1 runs the start block (:241), < 1 blends (:600). test: eq; repeats: yes (== 1 sends its event again; the 0x3b test is by order)
+main+0xa2fab0	TICK	-	-	-	EXTRA: idle countdown +0x28 (subs, stored when >= 0 at 0xa300fc), set to 300 at 0xa30000 and 0xa30014 (the latter when the input +0x128 turns the angle); at 0 the slow turn begins (cbnz at 0xa2fab8). test: eq; repeats: yes (stays at 0 by design)
+main+0xa2fa54	SCALE2	main+0xa2fa50	load	0.2	EXTRA: speed +0x30 += 0.2 per step, the other arm of the accepted 0xa2f7f8; the speed is added to the angle +0x2c in every step (as at 0xa2f830), so it is an acceleration
+main+0xa2fac4	SCALE2	main+0xa2fac4	load	0.0023	EXTRA: idle turn, +0x30 += 0.0023 per step and the angle +0x2c += +0x30 per step (f_7000a2f310.c:427,434,460): an acceleration on a per-step velocity, damped by the 0.75 of 0xa2f4c8
+main+0xa2f7bc	LERP	main+0xa2f7bc	load	0.14	EXTRA: state 1, angle +0x2c moves by (target - angle) * 0.14 per step, capped by the ramp +0x30 (f_7000a2f310.c:468-489,514; fmadd at 0xa2f7c4)
+main+0xa2fa10	LERP	main+0xa2fa10	load	0.14	EXTRA: other states, the same (target - angle) * 0.14 per step of +0x2c, capped by the ramp +0x30 (f_7000a2f310.c:491-514; fmadd at 0xa2fa1c)
+main+0xa769a8	TICK	-	-	-	Elapsed steps +0x28 of a transition: ratio elapsed/length with length +0x134 of its data (f_7000a761f0.c, 0xa76258-0xa76284) and ease in/out by step counts (0xa77174-0xa771a8). test: order
+main+0xa96cd0	TICK	-	-	-	Steps +0x8f4 since the last reset (0x4018c8): 0x401de4 needs >= 0x3c (60) before the random wait of the state counts down (f_7000401d90.c:137-145). Same code as 0x403b18. test: order
+main+0xa96d50	TICK	-	-	-	EXTRA: +0x90c, 3-step transition: old value 0 starts, > 2 commits and resets to 0 (f_7000a96c40.c:46-69), also a ramp n (:74). Copy of the accepted 0x40544c. test: eq; repeats: yes (old value 0 only sets flags again)
+main+0xa9abc8	TICK	-	-	-	Countdown +0x10 from 10 to -1: when below 0 (tbnz at 0xa9abc4) it is set to 10 (0xa9ac20) and every listed object's distance and load state is checked again (f_7000a9aad0.c:502-541): a check every 11 steps, low impact. test: order; repeats: no (reloaded)
+main+0xa9ad00	OUT	-	-	-	Element count +0x28 of the list at +0x18: -1 after the node is unlinked (0xa9ace0-0xa9ad04)
+main+0xa9b1c8	OUT	-	-	-	Element count +0x28 of the list at +0x18: +1 after the new node is linked (0xa9b1a0-0xa9b1cc)
+main+0xa9b1d8	OUT	-	-	-	Number +0x14 of objects created from requests: +1 next to the list insertion at 0xa9b1c8, once per request (f_7000a9aad0.c:251-253)
+main+0xa9b204	OUT	-	-	-	Element count +0x58 of the request list at +0x48: -1 after unlinking, the node goes to the free list +0x60 (0xa9b1e0-0xa9b214)
+main+0xa9b5b0	OUT	-	-	-	Element count +0x58 of the request list at +0x48: -1 after unlinking a discarded request, the node goes to the free list +0x60 (0xa9b590-0xa9b5c0)
+main+0xb0c77c	OUT	-	-	-	Head index +0x23c of a ring of queued integers: the entry at [+0x230] is popped, count +0x240 -1, head wraps at capacity +0x238 (0xb0c758-0xb0c78c); same as 0xa1ecdc
+main+0xd7eeac	UNSURE	-	-	-	Steps +0x78 spent in state 7 of a scene state machine (f_7000d7eb40.c:29-34; cleared by the constructor 0xf347a0). No reader: none in the 40 slots of vtable 0x356a4c8, the functions around it or two call levels. Missing: any code that loads +0x78
+main+0xdb36fc	TICK	-	-	-	Wait of 5 steps in state 6: +0x40 = 5 set on entering it (f_7000db3290.c:178-180), -1 per step once 0x345880 returns true, at old value <= 0 the state goes to 7 or 8 (:218-236). test: order; repeats: no (state changes)
+main+0xeeaa64	TICK	-	-	-	Countdown +0x22c while flag +0x231 is set: seconds * 60 or 600 at 0x226a238, -1 per step unless a condition holds; <= 0 (0xeeaad0) resets the object (slot 18, 0x689ea0) and clears +0x231 (0xeeab48). test: order; repeats: no (flag cleared)
+main+0xf695c4	OUT	-	-	-	Free-slot stack count +0x50: 8 pointers per turn are popped from [+0x48] into the caller's array (f_7000f69540.c:39-66)
+main+0xf69688	OUT	-	-	-	Free-slot stack count +0x50: last pop of the unrolled loop of 8 (0xf69684-0xf69694)
+main+0xf696f8	OUT	-	-	-	Free-slot stack count +0x50: pop of the loop for the remaining 0 to 7 pointers (0xf696e0-0xf69700)
+main+0x17f2d1c	OUT	-	-	-	Element count +0x1e0 of a list of allocated blocks: -1 after the node is unlinked and its size taken from +0x1d0 (0x17f2ce8-0x17f2d20)
+main+0x17f689c	OUT	-	-	-	Number +0x3c of member updates of an effect group: +1 per member, many per step (census xN, 608015 calls in 9866 frames), next to the bit mask +0x30; cleared at 0x17e91c0. No reader found in 0x17e9000-0x181f000
+main+0x17fd540	OUT	-	-	-	Loop index x25 over an array of 0x60-byte entries (cmp x25, count +0x248, b.lt at 0x17fd564); the field +0x30 of the row is a flags word (and/orr at 0x17fd54c-0x17fd554)
+main+0x17ff1b4	OUT	-	-	-	Number +0x90 of used slots of an item ring: +1 per item spawned until the capacity +0x98 (0x17ff1a8-0x17ff1b8), next to the ring index +0x9c
+main+0x17ff2c8	OUT	-	-	-	Serial number +0xe8 of the items spawned: +1 per item, its remainder by the capacity +0x98 is stored with the item (0x17ff280-0x17ff2d0)
+main+0x18103d4	OUT	-	-	-	Number +0x50 of live nodes: -1 when a node is unlinked and its buffer given back (f_7001810240.c:64-85), once per node
+main+0x181e178	OUT	-	-	-	Index +0x528 of the current per-image buffer: +1 modulo the buffer count +0x52c, entries of 0x1a8 bytes (0x181e170-0x181e188); the renderer's buffer rotation, not a duration
+main+0x1864618	OUT	-	-	-	Use count +8 of a 16-byte entry of a small table: +1 when the same address is found again in the lookup loop (0x18645f4-0x186461c; f_7001864460.c:108-114)
+main+0x1892408	OUT	-	-	-	Number +0x6c of records in the physics engine's profiler stream: name, GetSystemTick value and text are appended (0x1892398-0x18923b4), then +1 (0x1892404-0x1892414)
+main+0x189256c	OUT	-	-	-	Number +0x6c of records in the physics engine's profiler stream: a timed record is appended (f_7001892480.c, nn::os::GetSystemTick), then +1; same counter as 0x1892408
