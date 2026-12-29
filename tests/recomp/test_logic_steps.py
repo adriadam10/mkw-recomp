@@ -253,6 +253,9 @@ def test_a_float_clock_adds_the_steps_frames_to_its_whole_part() -> None:
     # fmov s1, #1.0; fadd s0, s0, s1 -> frintm s0, s0; ldr s1, [x16, #48] (LogicData.clock60)
     m = Model({0x700: 0x1E2E1001, 0x704: 0x1E212800}, [], set())
     assert " 1e2e1001 1e254000 @page:x16 bd403201 " in tick(m, "clock")
+    # the replay recorder's (main+0x2b2ecc): an ldr x8 and a movz w9 between the two
+    m.words |= {0x704: 0xF940B668, 0x708: 0x52800789, 0x70C: 0x1E212800}
+    assert " 1e2e1001 1e254000 @page:x16 bd403201 " in tick(m, "clock")
     m.words[0x704] = 0x1E203820  # fsub: not a clock
     assert "no fadd of the 1.0" in tick(m, "clock")
     m.words[0x700] = 0x1E2F1001  # fmov s1, #1.5
@@ -371,3 +374,12 @@ def test_lines_by_hand_use_slots_of_their_own():
             if load and (w >> 10 & 0xFFF) * 4 in generated:
                 wrong.append(line)
     assert not wrong, wrong[:5]
+
+
+def test_the_replay_clock_reaches_every_step():
+    """The recorder takes its step from the clock's integer part. Adding the image's own 1.1 frames now and then went
+    over one, and without the first step of a block of 64 the block kept old offsets: the game stopped copying a length
+    read from the wrong place."""
+    text = (ROOT / "recomp" / "patches-mkw-190.txt").read_text(encoding="utf-8")
+    for site in ("2b2ecc", "2b3034"):
+        assert f"site logichz main {site} 1e2e1001 1e254000 @page:x16 bd403201 " in text

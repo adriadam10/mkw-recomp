@@ -329,7 +329,10 @@ def hold_line(m: Main, row: dict) -> tuple[str | None, str]:
 def clock_line(m: Main, row: dict) -> tuple[str | None, str]:
     """A float clock's + 1.0 a step (recomp/logic-frames-<version>.tsv, form clock): floor(clock) + clock60."""
     off = int(row["site"].split("+")[1], 16)
-    w, add = m.word(off), m.word(off + 4)
+    w, at = m.word(off), off + 4
+    while (m.word(at) & 0xFFC00000) == 0xF9400000 or (m.word(at) & 0xFF800000) == 0x52800000:
+        at += 4  # an ldr xN or a movz wN scheduled in between touches neither float
+    add = m.word(at)
     one = w & 0x1F
     if (w & 0xFFFFFFE0) != 0x1E2E1000:  # fmov sM, #1.0
         return None, f"{row['site']}: not an fmov s, #1.0 ({w:#010x})"

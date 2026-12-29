@@ -1266,8 +1266,8 @@ site logichz main 89d584 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 
 site logichz main a518b4 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x620 set from a parameter (main+0x1f77340) with flag +0x61c at 0x5b9
 site logichz main a518c8 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x624 set from a parameter (main+0x1f773a0) with flag +0x61f at 0xa8e
 site logichz main a920c8 71000529 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129   # tick: [+0x18]+0x23c hold, set to 5 by the object's other update main+0x48e12
-site logichz main 2b2ecc 1e2e1001 @page:x16 bd410a01   # 1 fmov, scale slot 0x108: EXTRA: float +0x60 += 1.0 per step in stat
-site logichz main 2b3034 1e2e1001 @page:x16 bd410a01   # 1 fmov, scale slot 0x108: EXTRA: float +0x184 += 1.0 per step (f_700
+site logichz main 2b2ecc 1e2e1001 1e254000 @page:x16 bd403201   # clock: REPLAY: the recorder takes its step from the integer part, and a step 
+site logichz main 2b3034 1e2e1001 1e254000 @page:x16 bd403201   # clock: REPLAY: played back step by step, as main+0x2b2ecc; float +0x184 += 1.
 site logichz main c37ecc 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x740 set to a length read by main+0xa21100 (float +0x94 of the entry
 site logichz main ccbf70 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x60 refresh period of the page (update slot 29): below 1 the block a
 site logichz main dc78b0 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x2c wait read from the page's parameter with state 1 (0xdc6850-0xdc6
