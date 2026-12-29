@@ -84,8 +84,8 @@ def versions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleTyp
     old_db, old_img, old_at = build(tmp_path, "old", OLD)
     new_db, new_img, new_at = build(tmp_path, "new", NEW)
     paths = {100: (old_db, tmp_path / "old"), 190: (new_db, tmp_path / "new")}
-    images = {str(tmp_path / "old"): old_img, str(tmp_path / "new"): new_img}
-    monkeypatch.setattr(mod, "version_paths", lambda n: paths[n])
+    images = {str(tmp_path / "old/main"): old_img, str(tmp_path / "new/main"): new_img}
+    monkeypatch.setattr(mod, "version_files", lambda n: paths[n])
     monkeypatch.setattr(mod, "Nso", lambda p: SimpleNamespace(image=bytearray(images[p])))
     return mod, old_at, new_at
 

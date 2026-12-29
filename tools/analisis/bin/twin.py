@@ -22,7 +22,6 @@ new version lacks it: a rewritten function has no twin. The nearest is what to r
 
 import argparse
 import difflib
-import os
 import sqlite3
 import sys
 from collections import Counter, defaultdict
@@ -31,10 +30,10 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "recomp"))
+sys.path[:0] = [str(ROOT / "recomp"), str(ROOT / "tools/analisis/bin")]
 from nso import Nso  # noqa: E402
+from version_files import version_files  # noqa: E402
 
-COPIES = Path(os.environ.get("MKW_COPIES", Path.home() / "Juegos/mkw-copias"))
 # (mask, value, bits to clear) of each address-dependent encoding
 MASKS = [
     (0x7C000000, 0x14000000, 0x03FFFFFF),  # B, BL: imm26
@@ -48,24 +47,18 @@ MASKS = [
 ]
 
 
-def version_paths(n: int) -> tuple[Path, Path]:
-    name = {100: "1.0.0", 180: "1.8.0", 190: "1.9.0"}[n]
-    db = ROOT / ("build/bindb.sqlite" if n == 100 else f"build/bindb-{n}.sqlite")
-    return db, COPIES / name / "exefs/main"
-
-
 class Version:
     """One version's main: masked words and functions, indexed by length and by masked code."""
 
     def __init__(self, n: int) -> None:
-        db, exe = version_paths(n)
+        db, exefs = version_files(n)
         if not db.exists():
             sys.exit(f"{db} missing: uv run tools/analisis/bin/bindb.py (see its README row)")
         c = sqlite3.connect(db)
         self.base = c.execute("select base from module where name='main'").fetchone()[0]
         self.funcs = c.execute("select addr, end from func where module='main' order by addr").fetchall()
         self.starts = np.array([f[0] for f in self.funcs])
-        img = bytes(Nso(str(exe)).image)
+        img = bytes(Nso(str(exefs / "main")).image)
         w = np.frombuffer(img[: len(img) // 4 * 4], dtype="<u4").copy()
         for mask, value, clear in MASKS:
             w[(w & mask) == value] &= ~np.uint32(clear)
