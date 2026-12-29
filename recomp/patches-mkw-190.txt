@@ -601,7 +601,7 @@ site logichz main 2c8354 bd411909 @page:x8 bd404509 f00152e8   # 0.2 load, scale
 site logichz main a7d564 bd411941 @page:x10 bd404541 d001154a   # 0.2 load, scale slot 0x44: the same threshold in main+0xa7d390 (fcmp a
 site logichz main a4f50 11000508 @page:x16 b9401610 0b100108   # tick: state 2 wait: +0x44 +1 per step, at >=8 calls f_70004dd580 (f_70000a3c
 site logichz main a4fbc 11000508 @page:x16 b9401610 0b100108   # tick: state 8 wait: +0x44 +1 per step, at >0x13 (20) goes to state 9 (f_7000
-site logichz main a50c4 11000508 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 0b100108 f84107f1   # tick0: +0x44 steps in state 9; the first image always counts, or the coins taken on step 0 (0xbd08b0) were taken twice
+site logichz main a50c4 11000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 0b100108   # tick0: state 9: +0x44 +1 per step, acts when >1 (f_70000a3c00.c:744-750); 2-s
 site logichz main aa7a8 bd460d08 @page:x8 bd404908 b00163e8   # 0.100000001 load, lerp slot 0x48: x44 += (x54-x44)*0.1 (f_70000aa700.c:545-553
 site logichz main ae54c 11000528 @page:x16 b9401610 0b100128   # tick: +0x1f4 +1 per step, one-shot at ==5 (f_70000adaa0.c:208-213), reset 0 
 site logichz main ae6c8 11000509 @page:x16 b9401610 0b100109   # tick: idle timer +0x318 +1 per step, fires at >0xe10 (3601 steps = 60 s), re
@@ -757,7 +757,7 @@ site logichz main 1daa8a8 11000509 @page:x16 b9401610 0b100109   # tick: +0x38 t
 site logichz main 20d0b6c 11000508 @page:x16 b9401610 0b100108   # tick: +0x20c step age of the effect, compared with a param-table duration (f
 site logichz main 20d42c8 11000508 @page:x16 b9401610 0b100108   # tick: +0x20c same step age as 20d0b6c in f_70020d4180.c:48-61 (duration from
 site logichz main 20dd844 11000509 @page:x16 b9401610 0b100109   # tick: +0x838 steps since spawn/reset: acts at >=180 (0xb2<old), else keeps c
-site logichz main 20ef4cc 11000508 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 0b100108 f84107f1   # tick0: +0x694 steps in the current state; the first image always counts, or the first-frame work (0x20ef36c) ran twice
+site logichz main 20ef4cc 11000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 0b100108   # tick0: +0x694 steps in current state: ==0 first-frame work (f_70020ef150.c:11
 site logichz main 20f1c44 11000508 @page:x16 b9401610 0b100108   # tick: +0x20c step age compared with param-table duration iVar1 at f_70020f1a
 site logichz main 214d33c bd4e9102 @page:x16 bd409602   # 0.0166666675 load, scale slot 0x94: not a smoothing: dt 1/60 (ldr s2,[x8,#0xe90
 site logichz main 2159e0c 1e281006 @page:x16 bd409a06   # 0.125 fmov, lerp slot 0x98: fmov s6,#0.125 = k of +0x130/+0x134/+0x138 +
@@ -1157,7 +1157,7 @@ site logichz main 64946c 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA: +
 site logichz main 648b6c 71000529 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129   # tick: EXTRA: +0x80 countdown set to 10 at 0x2571a90-0x2571a94; the step it r
 site logichz main 6472e0 bd4ca123 @page:x9 bd411d23 f00136e9   # -0.00999999978 load, scale slot 0x11c: EXTRA: +0x98 falls by 0.01 per step, clamp
 site logichz main 647340 bd4e2502 @page:x8 bd412102 f00136e8   # -0.0199999996 load, scale slot 0x120: EXTRA: +0xa4 falls by 0.02 per step after
-site logichz main 64b080 11000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 0b100108 f84107f1 f84107f0   # tick0: +0xd4 of the object [+0x158]+0x38: steps since the last boost started; 0 (0x64b07c) tells the kart one started (+0x198 bit 5), on the first image only
+site logichz main 64b080 11000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 0b100108 f84107f1 f84107f0   # tick0: +0xd4 of the object [+0x158]+0x38: steps since the last start (0 at 0x
 site logichz main 64b090 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0xd8 of the object [+0x158]+0x38: steps since a start of type 0x11 (0
 site logichz main 64b260 11000529 f81f0ff0 @page:x16 b9401610 0b100129 f84107f0   # tick: +0x54: steps, compared with the duration +0x58 (7, set as a pair by 0x
 site logichz main 64c7c4 51000508 f81f0ff0 @page:x16 b9401610 4b100108 f84107f0   # tick: +0x5c countdown from 7 (0x64c304); the step it is 1 (0x64c7bc-0x64c7c0
