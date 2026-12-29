@@ -161,18 +161,20 @@ static void script_add(const ScriptEv *e) {
 // after it, so this A and Main's overlap into one press: tt180-std and tt180-pre took the same menus to ReadyRace.
 static const char *const quick_tt[] = {
     "TitleWait+40 A 6",       "TitleMenuMain+40 A 6",     "TitleMenuMain+160 DOWN 6", "TitleMenuMain+190 DOWN 6",
-    "TitleMenuMain+230 A 6",  "PartsSelectEx+60 A 6",     "PartsSelectEx+180 A 6",    "VSStageSelect+60 A 6",
-    "MenuTimeAttackPre+60 A 6", "MenuTimeAttackMain+60 A 6", "SimpleConfirm+40 A 6",
+    "TitleMenuMain+230 A 6",  "PartsSelectEx+60 A 6",     "PartsSelectEx+180 A 4320000 90 until VSStageSelect",
+    "VSStageSelect+60 A 6",   "MenuTimeAttackPre+60 A 6", "MenuTimeAttackMain+60 A 6", "SimpleConfirm+40 A 6",
 };
 // gp: GrandprixListup takes the cup and then its start; a third A there lands on SimpleConfirm or later when the second
 // already went on. IntoRace2 starts the course's flyover, which A skips (a press, not a hold: four of them, 3 s apart). The race
 // needs no A: Smart Steering and Auto-Accelerate (the game's own options, kept in the save) drive the kart, as they
 // cannot in a time trial; without them A held after the flyover keeps the kart moving, into the walls.
 // Steam Deck, 14/11/2026 (1.8.0): A pressed every 1.5 s reached the race (gp1); these are the presses that landed.
+// The ticks run with the turbo and a screen's load does not: at 3.4x (RX 5700 XT) the second A of the karts came before they
+// took it, and the benchmark stayed there (#1463). So the last A of a screen is pressed again until the next one starts.
 static const char *const quick_gp[] = {
     "TitleWait+40 A 6",         "TitleMenuMain+40 A 6",     "TitleMenuMain+230 A 6",   "PartsSelectEx+60 A 6",
-    "PartsSelectEx+180 A 6",    "GrandprixListup+60 A 6",   "GrandprixListup+150 A 6", "GrandprixListup+240 A 6",
-    "SimpleConfirm+40 A 6",     "IntoRace2+120 A 6",        "IntoRace2+300 A 6",       "IntoRace2+480 A 6",
+    "PartsSelectEx+180 A 4320000 90 until GrandprixListup", "GrandprixListup+60 A 6", "GrandprixListup+150 A 6",
+    "GrandprixListup+240 A 4320000 90 until IntoRace2",     "SimpleConfirm+40 A 6",     "IntoRace2+120 A 6",        "IntoRace2+300 A 6",       "IntoRace2+480 A 6",
     "IntoRace2+660 A 6",        "IntoRace2+800 A 4320000 90",
 };
 // The last line holds A and lets it go for 0.1 s every 1.5 s to the end: phase lines fire on a node's first start
