@@ -6,6 +6,7 @@ Tests of [`runtime/core/kernel/`](../../../../runtime/core/kernel/), mirrored fr
 
 | File | What it checks |
 |---|---|
+| `test_kernel_cores_spin.py` | The gate in the guest's spin waits (runtime/core/kernel/kernel_cores.c rt_spin_gate), cut from the real source over a made-up clock: |
 | `test_kernel_late.py` | The log's `late:` lines (runtime/core/kernel/kernel_late.c): which of the game's functions a late frame was in, the sampling and the report cut from the source over made-up threads. |
 | `test_kernel_preempt.py` | Priority inheritance fast path (runtime/core/kernel/kernel_preempt.c eff_prio) and W_LOCK waiter counting (runtime/core/kernel/kernel.c), cut from the real sources: |
 | `test_kernel_sleep.py` | The guest's short sleeps (runtime/core/kernel/kernel.c sleep_ns), cut from the real source over a made-up clock: |

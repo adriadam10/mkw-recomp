@@ -259,19 +259,25 @@ void kern_core_back(int *away) {
     *away = 0;
 }
 
-// ---- spin waits (recomp/patches.py `spin` lines, found by tools/spin_waits.py)
+// ---- spin waits (recomp/patches.py `spin` lines, found by tools/cpu/spin_waits.py or added by hand)
 // Adapted from MacNativeGames games/totk/runtime/threads.c runtime_spin_wait @ a038e6b and nxnative dm/host/hle_thread.c
 // dm_spin_wait @ 6d34984 (MIT, Copyright (c) 2026 MacNativeGames contributors, Copyright (c) 2026 seedds).
 // A pass of a guest loop that polls memory until another thread changes it. On the Switch it fills only its own core,
 // where a better thread pinned there preempts it; here it holds a virtual core and a host core, and pollers that take a
 // lock on every pass hand its cache line between their host cores so the thread whose item it is rarely gets it
 // (nxnative found this in Breath of the Wild's job queue). Every pass pauses the host core once. A wait is a run of
-// passes through the same loop at most SPIN_GAP_NS apart; once one has lasted MKW_SPIN_HANDOFF_US (default 50) and a
-// thread waits for a virtual core, each pass gives the core to the waiter, whatever its priority, yields the host CPU
-// and takes a core again. Shorter waits keep the core: a lock held for a moment would otherwise make the next pass wait
-// for another thread's next SVC (MacNativeGames). MKW_SPIN=0 keeps the core always (the gate's own cost only).
+// passes through the same loop at most SPIN_GAP_NS apart; every MKW_SPIN_HANDOFF_US (default 50) of one, the pass gives
+// its virtual core up, to a waiter whatever its priority, yields the host CPU and takes a core again, if a thread waits
+// for a virtual core, or if as many are in use as the game has logical processors to run on (never with more than 6,
+// the virtual cores there are; the runtime's own threads are not counted). The second is there for the job dispatcher's
+// wait, which the tables name by hand: on 4 processors four threads in it held them all while the two they waited for,
+// and the recording of the frame, were ready without one. The waits as they were and as they are (that loop's mark,
+// this rule and the 50 us together), an in-run A/B and its inverted twin, a 5900X held to 4 processors, races at 60 fps
+// from GO to the goal (30/12/2026): a frame of 108-117 ms ten times in 5.7 minutes and never in 5.8, frames over 50 ms
+// 13 and 1. Shorter waits keep the core: a lock held for a moment would otherwise make the next pass wait for another
+// thread's next SVC (MacNativeGames). MKW_SPIN=0 keeps the core always (the gate's own cost only).
 #define SPIN_GAP_NS 20000ull
-static int g_spin_on = -1;
+static int g_spin_on = -1, g_spin_cpus;
 static uint64_t g_spin_handoff_ns;
 static _Thread_local uint64_t sw_head, sw_t0, sw_last;
 
@@ -283,12 +289,14 @@ void rt_spin_gate(Cpu *c, uint64_t head) {
     if (g_spin_on < 0) {
         const char *e = cfg_get("MKW_SPIN_HANDOFF_US");
         g_spin_handoff_ns = (uint64_t)(e && *e ? atoll(e) : 50) * 1000;
+        g_spin_cpus = (int)plat_cpu_count();
         g_spin_on = !(cfg_get("MKW_SPIN") && !cfg_bool("MKW_SPIN"));
     }
     t->sp_n++;
     t->sp_site = head;
-    // Check contention before reading the clock: uncontended spin loops never need QPC (racy look at g_core_wait).
-    if (!g_spin_on || t->cur_core < 0 || !__atomic_load_n(&g_core_wait, __ATOMIC_RELAXED)) return;
+    // Check contention before reading the clock: uncontended spin loops never need QPC (racy looks).
+    if (!g_spin_on || t->cur_core < 0 || (!__atomic_load_n(&g_core_wait, __ATOMIC_RELAXED) &&
+                                          __atomic_load_n(&g_held, __ATOMIC_RELAXED) < g_spin_cpus)) return;
     uint64_t now = kern_now_ns();
     if (head != sw_head || now - sw_last > SPIN_GAP_NS) {   // a new wait
         sw_head = head;
@@ -300,7 +308,7 @@ void rt_spin_gate(Cpu *c, uint64_t head) {
     int away = kern_core_away();
     plat_yield();
     kern_core_back(&away);
-    sw_last = kern_now_ns();
+    sw_t0 = sw_last = kern_now_ns();
 }
 
 // A pending preempt request, at an SVC or an indirect call. The core goes over only if a better thread still waits

@@ -105,6 +105,12 @@ spin sdk 27aa30 27aa38   # 3 instructions; loads
 spin sdk 349840 349850   # 5 instructions; loads
 spin sdk 5ce968 5ce980   # 7 instructions; loads
 spin sdk 70c68c 70c7b8 70c7c8   # 32 instructions; loads
+# By hand, 29/12/2026: spin_waits.py does not see this one (its docstring says why), so its output lacks it. The job
+# dispatcher's wait for its turn, 1.9.0's main+0x2b97494 (patches-mkw-190.txt says what it is): here the function is
+# main+0x2b66200, and only this place of main has the loop's 20 instructions (all equal but where its exits lead: a
+# block of the function moved). The other branch to the head (2b669cc) and the two other waits (2b6654c, 1ca2c0) are
+# left out as there. Measured in 1.9.0 only.
+spin main 2b66274 2b662c0   # 20 instructions; loads
 
 # LAN play (MKW_LAN=1), as 1.0.0's lan set (patches-mkw.txt): the title menu's page setup main+0xbdfbe0 (1.0.0's
 # main+0xbf1cf8: same prologue, sub sp #0x2b0, the two stores of [x0+0x368]->+0x68) clears the Wireless/LAN Play choice,

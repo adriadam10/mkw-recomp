@@ -5,12 +5,12 @@
 Usage: uv run tools/cpu/spin_waits.py --exefs game/exefs > recomp/patches-mkw.txt (~1 min)
 
 A guest loop that polls memory until another thread changes it fills only its own core on the Switch, where a better
-thread pinned there preempts it. Here it holds one of the three virtual cores (runtime/kernel.c) and a host core, and
-when the poll takes and releases a lock on every pass, two pollers hand the lock's cache line between their cores so
-that the thread whose item it is rarely wins its exclusive store (nxnative 6d34984: Breath of the Wild's job queue,
-main+0xef62dc, CPU frames of 30-210 ms every 1-10 s). The generator sends the back-edges of such loops through
-rt_spin_gate (runtime/kernel.c kern_spin_gate), which slows the poll down and hands the virtual core to a waiting
-thread once the loop has polled for a while.
+thread pinned there preempts it. Here it holds one of the six virtual cores (runtime/core/kernel/kernel_cores.c) and
+a host core, and when the poll takes and releases a lock on every pass, two pollers hand the lock's cache line between
+their cores so that the thread whose item it is rarely wins its exclusive store (nxnative 6d34984: Breath of the Wild's
+job queue, main+0xef62dc, CPU frames of 30-210 ms every 1-10 s). The generator sends the back-edges of such loops
+through rt_spin_gate (same file), which slows the poll down and hands the virtual core to a waiting thread once the
+loop has polled for a while.
 
 A loop counts only when it provably cannot leave by itself. From its head T every path back to T (the region R,
 within SPIN_WIN bytes after T) runs loads, register and flag arithmetic, direct branches and barriers; no call, SVC,
@@ -18,6 +18,15 @@ system register or event wait; nothing live at T is written in R. Allowed beside
 that every path back to T undoes on the same address, a spin lock taken and released on the same address on every
 path, a test loop on a word inside R, and at most SPIN_STORES stores of registers R never writes (fixed values to
 fixed addresses, so the passes repeat after a few). Sites of the patch table are kept out of regions.
+
+It misses waits, and the job dispatcher's (main+0x2b97494 in 1.9.0, main+0x2b66274 in 1.8.0) is in the tables by hand:
+keep that row when a table is made again. Three things hide it. The compiler put the load at the bottom of the loop, so
+the word it read is live at T; quick() takes LDAPR for an atomic, whose encoding SPIN_STOP's last mask also matches; and
+capstone 5 lists the destination of lsr / ubfx as read. With the last two corrected, accepting a loop that carries
+nothing past some point of every pass, not only past T, does find it, but with 34 more in 1.9.0, most of them
+iterators, work stacks and parsers that leave by themselves (29/12/2026), so the rule stays as it is. Those two
+corrected alone find 14 more loops in main and 5 in sdk, most of main's real waits: to read and measure before any of
+them goes in a table.
 
 Runs on the development machine (capstone); the table it prints is checked in, so the installer's generator needs
 no disassembler.
