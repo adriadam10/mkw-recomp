@@ -792,8 +792,8 @@ main+0x2230490	1/60	load	STEP	actor/mundo	fVar17*1/60*escala || dc/f_7002230430.
 main+0x2230db0	1/60	load	STEP	actor/mundo	fVar19*1/60*escala || dc/f_7002230d60.c:48: fVar19 = fVar19 * 0.016666668 * *(float *)(plVar1 + 9);
 main+0x22313ac	1/60	load	STEP	física	[vel*dt] velocidad (f_22b4fa0)*1/60 -> f_2d7f90 || dc/f_7002231310.c:38
 main+0x2231448	1/60	load	STEP	física	[vel*dt] velocidad (f_22b4fa0)*1/60 -> f_2d7f90 || dc/f_7002231310.c:38
-main+0x223dc84	60	movz	UNSURE	?	*pfVar5/60.0 (param) || dc/f_700223db90.c:65: fStack_8c = *pfVar5 / 60.0;
-main+0x223de78	60	movz	UNSURE	?	*pfVar5/60.0 (param) || dc/f_700223db90.c:65: fStack_8c = *pfVar5 / 60.0;
+main+0x223dc84	60	movz	KEEP	?	a speed per 60 Hz frame for 0x2586930 -> 0x2587a50, which 0x553424 multiplies by the step (hand line) || *pfVar5/60.0 (param) || dc/f_700223db90.c:65: fStack_8c = *pfVar5 / 60.0;
+main+0x223de78	60	movz	KEEP	?	a speed per 60 Hz frame for 0x25868b0 -> 0x25881c0, whose list (0x552450) counts its age in 60 Hz frames (0x552764) || *pfVar5/60.0 (param) || dc/f_700223db90.c:65: fStack_8c = *pfVar5 / 60.0;
 main+0x223ed54	60	movz	UNSURE	?	+0x5e0*60.0 || dc/f_700223ec00.c:141: uStack_e0 = CONCAT44(*(float *)(param_1 + 0x5e0) * 60.0,(undefined4)uStack_e0);
 main+0x22408dc	30	fmov	UNSURE	?	fVar4=30.0 ; (float)iVar3/30.0 || dc/f_7002240880.c:30: fVar4 = 30.0;
 main+0x2240914	60	movz	UNSURE	?	fVar6*60.0+0.0 tras powf || dc/f_7002240880.c:37: fVar6 = fVar6 * 60.0 + 0.0;
@@ -811,7 +811,7 @@ main+0x224aca8	60	movz	UNSURE	?	(x-y)/(fVar7/60.0) (param) || dc/f_700224abd0.c:
 main+0x224ae30	1/60	movz+movk	UNSURE	?	movk w21 sin pseudo-C visible
 main+0x224c3b0	1/60	load	STEP	física	v*1/60*fVar5 + pos || dc/f_700224c350.c:28: fVar8 = *(float *)(lVar3 + 0x90) + fVar6 * 0.016666668 * fVar5;
 main+0x224c4fc	60	movz	UNSURE	?	(int)(fVar5/(fVar6/60.0)) || dc/f_700224c350.c:61: *(int *)(param_1 + 0x48c) = (int)(fVar5 / (fVar6 / 60.0));
-main+0x224e758	60	movz	UNSURE	?	*pfVar7/60.0 (param) || dc/f_700224e580.c:96: fStack_2c = *pfVar7 / 60.0;
+main+0x224e758	60	movz	KEEP	?	a speed per 60 Hz frame for 0x2586930 -> 0x2587a50, which 0x553424 multiplies by the step (hand line) || *pfVar7/60.0 (param) || dc/f_700224e580.c:96: fStack_2c = *pfVar7 / 60.0;
 main+0x2251280	1/60	load	STEP	física	[count-sec] (int)(dist/(v*1/60)) = pasos hasta destino || dc/f_70022510e0.c:85
 main+0x2253648	1/60	load	UNSURE	actor/mundo	vcall +0x28(*pfVar7*1/60) | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duraci
 main+0x22536e0	1/60	load	STEP	actor/mundo	vcall +0x28(..*1/60*f) || dc/f_7002253610.c:27: (**(code **)(**(long **)(param_1 + 0x2d8) + 0x28))(*pfVar7 * 0.016666668);
@@ -892,7 +892,7 @@ main+0x22e079c	1/60	load	STEP	actor/mundo	[count-sec] (k*(int)contador*1/60)/dur
 main+0x22e0c78	1/60	load	UNSURE	actor/mundo	*pfVar8/(+0x250*1/60) | *pfVar sale de un accesor de parametros (cache+busqueda por nombre): STEP si es velocidad/aceleracion por segundo, KEEP si es duracion e
 main+0x22e1d48	60	movz	UNSURE	?	*pfVar3/60.0 (param) || dc/f_70022e1c50.c:126: fStack_80 = *pfVar3 / 60.0;
 main+0x22e258c	60	movz	UNSURE	?	*pfVar3/60.0 (param) || dc/f_70022e1c50.c:126: fStack_80 = *pfVar3 / 60.0;
-main+0x22e3664	60	movz	UNSURE	?	*pfVar7/60.0 (param) || dc/f_70022e3570.c:64: fStack_38 = *pfVar7 / 60.0;
+main+0x22e3664	60	movz	KEEP	?	a speed per 60 Hz frame for 0x25868b0 -> 0x25881c0, whose list (0x552450) counts its age in 60 Hz frames (0x552764) || *pfVar7/60.0 (param) || dc/f_70022e3570.c:64: fStack_38 = *pfVar7 / 60.0;
 main+0x22e44ac	30	fmov	KEEP	?	CONCAT44(+0x338 + 30.0, ..) desplazamiento || dc/f_70022e3fb0.c:253: uStack_1c8 = CONCAT44(*(float *)(param_1 + 0x338) + 30.0,*(float *)(param_1 + 0x334) + 0.0)
 main+0x22e6318	1/60	load	STEP	física	fVar5*1/60 + pos || dc/f_70022e6280.c:39: fVar7 = fVar5 * 0.016666668 * 0.0;
 main+0x22e8cb0	30	movz	KEEP	?	default 30.0 escrito en [x19+0x388]
@@ -1007,10 +1007,10 @@ main+0x246e374	60	movz	UNSURE	?	[P-int/60] (float)(+0x104)/60.0
 main+0x247311c	60	movz	KEEP	motor	[wallclock] (h*60.0+(x*0x3c)*60+s): segundos del dia (reloj)
 main+0x247549c	30	fmov	UNSURE	?	[P-cmp] fVar13 <= 30.0
 main+0x2475688	30	fmov	UNSURE	?	[P-cmp] fVar13 <= 30.0
-main+0x2478ef0	60	movz	UNSURE	?	[P-int/60] f_e1e340((float)(8-(n&7))/60.0)
+main+0x2478ef0	60	movz	STEP	?	n counts steps (0x589fec), so the wait for the next group of 8 is 8 - (n & 7) steps of 1/N s: sounds asked in one group start together || [P-int/60] f_e1e340((float)(8-(n&7))/60.0)
 main+0x24dbab0	60	movz	UNSURE	?	[P-select] 60.0-x*0.5 / x*0.5-60.0
 main+0x24dbac0	30	fmov	UNSURE	?	[P-select] fVar5=30.0
-main+0x2506194	60	movz	UNSURE	?	[P-int/60] f_e1e340((float)(8-(n&7))/60.0)
+main+0x2506194	60	movz	STEP	?	n counts steps (0x589fec), so the wait for the next group of 8 is 8 - (n & 7) steps of 1/N s: sounds asked in one group start together || [P-int/60] f_e1e340((float)(8-(n&7))/60.0)
 main+0x252bff0	60	movz	UNSURE	?	[P-cmp] fVar19 <= 60.0 / 60.0 < fVar19
 main+0x252c010	60	movz	UNSURE	?	[P-cmp] fVar19 <= 60.0 / 60.0 < fVar19
 main+0x2551b10	30	movz	KEEP	?	[init-default] valor por defecto escrito en un objeto en funcion pequena (0x50 bytes, tipo constructor/init); (+0xc)=0x41f00000

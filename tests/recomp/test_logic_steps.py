@@ -15,6 +15,8 @@
 - the per-step constants (lerp, decay, scale) load a patch page slot from 0x40, one per rule and value;
 - a counter whose 0 runs an entry leaves 0 on the first step (tick0); its `== n`, the list it picks and the flag it
   inverts act once per count, not on each step that sees it (hold, gate, toggle);
+- of 1.9.0's rows, an `== 1` read after its counter's add goes with a plain tick, and what a hand line completes is
+  there with it;
 - a site whose replacement breaks the generator's flag rule (one flag word, the original's kind) is left out.
 
 Usage: uv run pytest tests/recomp/test_logic_steps.py
@@ -278,6 +280,48 @@ def test_what_the_held_forms_compute(hold: int) -> None:
         assert n >> (hold >> 25) == (0 if hold else n)  # gate
     for flag in (0, 1):
         assert 1 & ~(flag ^ hold >> 30) == (flag if hold else 1 - flag)  # toggle
+
+
+@pytest.mark.parametrize("hz", [120, 144, 240])
+def test_an_equality_on_1_after_the_add_needs_a_plain_tick(hz: int) -> None:
+    def fires(form: str, after: bool, phase: int) -> int:
+        """How often a held `== 1` acts, read before or after the add, from a 0 set phase images into a second."""
+        n, times, owed = 0, 0, phase * 60 % hz
+        for _ in range(3 * hz // 60 + 3):
+            owed += 60
+            frame, owed = owed // hz, owed % hz
+            seen = n
+            n += (frame | (n == 0)) if form == "tick0" else frame
+            times += frame == 1 and (n if after else seen) == 1
+        return times
+
+    phases = range(hz // 12)
+    assert {fires("tick", True, p) for p in phases} == {1}
+    assert {fires("tick", False, p) for p in phases} == {fires("tick0", False, p) for p in phases} == {1}
+    assert 0 in {fires("tick0", True, p) for p in phases}  # the first add leaves 1 on an image that is held
+
+
+def rows_190(name: str) -> list[list[str]]:
+    text = (ROOT / "recomp" / name).read_text(encoding="utf-8")
+    return [line.split("\t") for line in text.splitlines()[1:]]
+
+
+def test_190_holds_on_1_say_they_read_a_tick0_before_its_add() -> None:
+    frames = {r[0]: r for r in rows_190("logic-frames-190.tsv")}
+    for site, form, _, value, note in frames.values():
+        if form == "hold" and value == "1":
+            counters = [frames.get(f"main+{a}") for a in re.findall(r"0x[0-9a-f]+", note)]
+            if any(c and c[1] == "tick0" for c in counters):
+                assert "read before the add" in note, site
+
+
+def test_190_lines_that_complete_each_other_are_all_there() -> None:
+    lines = (ROOT / "recomp/patches-mkw-190.txt").read_text(encoding="utf-8").splitlines()
+    sites = {f[3] for f in map(str.split, lines) if f[:3] == ["site", "logichz", "main"]}
+    # the smoothing's k in s9 and the call that takes the real 0.1; the speed and age of an entry; two ramps' top and add
+    ramps = (("659198", "65919c", "6591a8"), ("6591b8", "6591bc", "6591c4"))
+    for group in (("21b5a10", "21b5a1c"), ("5533e8", "553424"), *ramps):
+        assert len(sites & set(group)) in (0, len(group)), group
 
 
 def test_a_replacement_keeps_to_one_flag_word_of_the_original_kind() -> None:
