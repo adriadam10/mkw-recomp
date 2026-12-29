@@ -6,6 +6,8 @@
 - rt_knob: "ab" 2, "ba" 3, "0" 0, anything else 1, empty or unset its default.
 - cpu_placement (MKW_ONE_PER_CORE): off, it never sets the process's processors (it set them all at the first present,
   over a replay thread already held to its own); on, one per core once; "ab", at each change of block.
+- priv_census (MKW_PRIV_LOG=N): a line every N frames with no other variable set, from perf_present before the branch
+  that leaves without MKW_TRACE=perf (#1066 and #1425 were asked for it alone and their logs had none).
 
 Usage: uv run pytest tests/runtime/core/diag/test_perf.py
 """
@@ -30,15 +32,19 @@ HARNESS = r"""
 // a fix undone (tools/tests/undo_fix.py) reads the other clock
 #pragma GCC diagnostic ignored "-Wunused-function"
 
-static const char *ab, *invert, *knob;
+static const char *ab, *invert, *knob, *priv;
 static int64_t ab_clock = -1;
 static const char *cfg_get(const char *k) {
     return !strcmp(k, "MKW_AB") ? ab : !strcmp(k, "MKW_AB_INVERT") ? invert
-           : !strcmp(k, "MKW_TEST") || !strcmp(k, "MKW_ONE_PER_CORE") ? knob : NULL;
+           : !strcmp(k, "MKW_TEST") || !strcmp(k, "MKW_ONE_PER_CORE") ? knob
+           : !strcmp(k, "MKW_PRIV_LOG") ? priv : NULL;
 }
 static int64_t frame_ab_clock_us(void) { return ab_clock; }
 static int64_t frame_step_world_us(void) { return -1; }   // a release: MKW_SEQ_UNTIL unset, never started
-static void rt_log(const char *fmt, ...) { (void)fmt; }
+static int logged;
+static void rt_log(const char *fmt, ...) { (void)fmt, logged++; }
+static size_t plat_private_census(char *out, size_t cap) { return (size_t)snprintf(out, cap, "x"); }
+#define nvn_cmd_census ((size_t (*)(char *, size_t))0)
 
 #define RT_KNOB_ON(mode) ((mode) == 2 ? rt_ab() : (mode) == 3 ? !rt_ab() : (mode))
 static int plat_cpu_cores(uint64_t *all, uint64_t *one) { return *all = 0xff, *one = 0x55, 4; }
@@ -53,6 +59,12 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 6; i++) knob = v[i], printf("%d", rt_knob("TEST", "1"));
         knob = NULL;
         printf(" %d %d\n", rt_knob("TEST", "0"), rt_knob("TEST", "ab"));
+        return 0;
+    }
+    if (!strcmp(argv[1], "priv")) {   // MKW_PRIV_LOG: 1000 presents
+        priv = *argv[2] ? argv[2] : NULL;
+        for (uint64_t f = 1; f <= 1000; f++) priv_census(f);
+        printf("%d\n", logged);
         return 0;
     }
     if (!strcmp(argv[1], "cores")) {   // MKW_ONE_PER_CORE: 4 s of presents with a 1 s A/B period
@@ -74,7 +86,7 @@ int main(int argc, char **argv) {
 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    names = ("int rt_ab(", "int rt_knob(", "static void cpu_placement(")
+    names = ("int rt_ab(", "int rt_knob(", "static void cpu_placement(", "static void priv_census(")
     cuts = {"ab.inc": "".join(srccut.function(SOURCE, name) for name in names)}
     return srccut.build(tmp_path_factory.mktemp("perf"), HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
 
@@ -100,3 +112,13 @@ def test_knob_values(exe: Path) -> None:
 @pytest.mark.parametrize(("knob", "want"), [("", "set:"), ("0", "set:"), ("1", "set:55,"), ("ab", "set:ff,55,ff,")])
 def test_one_per_core_off_leaves_the_processors_alone(exe: Path, knob: str, want: str) -> None:
     assert out(exe, "cores", knob) == [want]
+
+
+@pytest.mark.parametrize(("every", "want"), [("", "0"), ("0", "0"), ("300", "3")])
+def test_private_census_needs_no_other_variable(exe: Path, every: str, want: str) -> None:
+    assert out(exe, "priv", every) == [want]
+
+
+def test_private_census_is_before_the_trace_branch() -> None:
+    body = srccut.function(SOURCE, "void perf_present(")
+    assert body.index("priv_census(frame)") < body.index("if (!(rt_trace & RT_TRACE_PERF))")

@@ -219,7 +219,12 @@ static void perf_gpu_line(uint64_t frame, double interval_ms, double pace_share,
     rt_log("perf: frame %llu: %s; fence wait per frame: render thread %.2f ms, other threads %.2f ms; %s; ram working set "
            "%.0f MiB, private %.0f MiB; bound: %s",
            (unsigned long long)frame, gs, rw, ow, vs, ws, priv, bound);
-    // MKW_PRIV_LOG=N: every N frames, the private memory by allocation and what grew (win32_census.c; #961's leak)
+}
+
+// MKW_PRIV_LOG=N: every N frames, the private memory by allocation and what grew (win32_census.c; #961's leak). Every
+// present, whatever MKW_TRACE is: under perf_gpu_line it needed MKW_TRACE=perf too, and two players who were asked for
+// it alone (#1066, #1425) got a log without a line of it.
+static void priv_census(uint64_t frame) {
     static int every = -1;
     static uint64_t last;
     if (every < 0) every = cfg_get("MKW_PRIV_LOG") ? atoi(cfg_get("MKW_PRIV_LOG")) : 0;
@@ -305,6 +310,7 @@ void perf_present(uint64_t frame) {
     kern_core_diag_frame(frame, d);
     kern_late_frame((uint32_t)frame, now, frame_present_interval());
     if (flight_on) flight_frame(frame, now, d, frame_ns, counts);
+    priv_census(frame);
     if (!(rt_trace & RT_TRACE_PERF)) {
         memset(frame_ns, 0, sizeof frame_ns);
         last = now;
