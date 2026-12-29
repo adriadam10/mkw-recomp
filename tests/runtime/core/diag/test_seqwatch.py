@@ -4,6 +4,8 @@ source and run in a folder of the test:
 - the table the setup writes into the game folder (seq_nodes-<version>.tsv) comes first, then a source checkout's
   build/ (seq_nodes.tsv for 1.0.0), and MKW_SEQ_NODES over both (2bdaa846: only build/ was read, so a player's
   "Straight to" never pressed through the menus); without any the watch is off and says where it looked.
+- fn_new_object (MKW_FN_WATCH): past the function's line limit, each object's first call still gets its line, and one
+  after a second without calls; 4 to 19 of a race's 24 karts were listed, others in each run.
 
 Usage: uv run pytest tests/runtime/core/diag/test_seqwatch.py
 """
@@ -53,6 +55,30 @@ int main(int argc, char **argv) {   // VERSION
     return 0;
 }
 """
+
+
+OBJECTS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#define FN_MAX 8
+#include "objects.inc"
+int main(void) {
+    int n = 0;
+    for (uint64_t frame = 1; frame <= 50; frame++)
+        for (uint64_t obj = 1; obj <= 24; obj++) n += fn_new_object(0, obj << 4, frame);
+    printf("%d ", n);
+    printf("%d ", fn_new_object(0, 16, 100) + fn_new_object(0, 16, 170) + fn_new_object(1, 16, 170));
+    for (uint64_t obj = 100; obj < 300; obj++) n += fn_new_object(0, obj << 4, 171);
+    printf("%d\n", n);
+    return 0;
+}
+"""
+
+
+def test_every_object_of_a_watched_function_is_named(tmp_path: Path) -> None:
+    cut = srccut.between(SOURCE, "#define FN_OBJS", "static int nfnw;")
+    r = srccut.run(srccut.build(tmp_path, OBJECTS, {"objects.inc": cut}))
+    assert r.stdout == "24 2 64\n", r.stdout + r.stderr  # the table's 64, and no line for the rest
 
 
 @pytest.fixture(scope="module")

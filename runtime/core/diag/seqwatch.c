@@ -30,7 +30,8 @@
 //   MKW_FN_WATCH=main+<hex>[,...]   with MKW_SEQ_WATCH: "fn: main+X obj O vt main+V from main+L frame N" each time
 //                 one of these functions runs on another object than its previous call, so a menu cursor's move is one
 //                 line (menus driven by the log, not by screenshots). The watch goes off with
-//                 MKW_SEQ_UNTIL's event, as the nodes'. Each function logs FN_LINES lines at most.
+//                 MKW_SEQ_UNTIL's event, as the nodes'. Each function logs FN_LINES lines at most, and after them
+//                 one for each object it had not run on for a second.
 //   MKW_PROBE=<node>+<n>[:<frames>][,...]   with MKW_SEQ_WATCH: seqwatch_probe() is true for <frames> presents
 //                 (default 2) from n presents after each start of <node> (<node> "until": MKW_SEQ_UNTIL's event, after
 //                 which the nodes go unwatched). A probe logs every call while it is true, without deduplicating: uw18
@@ -97,7 +98,19 @@ static struct { int node; uint64_t n, frames; volatile uint64_t from; } probes[P
 static int nprobes;
 
 #define FN_LINES 64   // lines per watched function: one called every frame on many objects goes quiet after them
-static struct { uint64_t addr, obj; int lines; } fnw[FN_MAX];   // MKW_FN_WATCH, its previous call's object
+#define FN_OBJS 64    // but for each object's first call, or after FN_GAP frames without one: of a race's 24 karts, 4 to
+#define FN_GAP 60     // 19 were listed, others in each run, and two rates were compared on different racers (29/12/2026)
+static struct { uint64_t addr, obj; int lines; struct { uint64_t obj, frame; } seen[FN_OBJS]; } fnw[FN_MAX];   // MKW_FN_WATCH; obj: its previous call's object
+
+static int fn_new_object(int i, uint64_t obj, uint64_t frame) {
+    for (int k = 0; k < FN_OBJS; k++) {
+        uint64_t had = 0;
+        if (!__atomic_compare_exchange_n(&fnw[i].seen[k].obj, &had, obj, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED) && had != obj) continue;
+        uint64_t last = __atomic_exchange_n(&fnw[i].seen[k].frame, frame, __ATOMIC_RELAXED);
+        return !had || frame > last + FN_GAP;
+    }
+    return 0;
+}
 static int nfnw;
 
 static uint32_t h(uint64_t a) { return (uint32_t)((a >> 2) * 0x9E3779B1u) & (HSIZE - 1); }
@@ -297,10 +310,12 @@ void fnprof_hit(uint64_t addr, uint64_t lr, uint64_t x0) {
     if (slot == SLOT_FN) {
         for (int i = 0; i < nfnw; i++) {
             if (fnw[i].addr != addr) continue;
-            if (__atomic_exchange_n(&fnw[i].obj, x0, __ATOMIC_RELAXED) == x0) return;
+            uint64_t fr = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
+            int first = fn_new_object(i, x0, fr);
+            if (__atomic_exchange_n(&fnw[i].obj, x0, __ATOMIC_RELAXED) == x0 && !first) return;
             int line = __atomic_fetch_add(&fnw[i].lines, 1, __ATOMIC_RELAXED);
-            if (line > FN_LINES) return;
-            uint64_t v = LD64(x0), fr = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
+            if (line > FN_LINES && !first) return;
+            uint64_t v = LD64(x0);
             rt_log("fn: main+%llx obj %#llx vt main+%llx from main+%llx frame %llu%s", (unsigned long long)(addr - MAIN_BASE),
                    (unsigned long long)x0, (unsigned long long)(v - MAIN_BASE), (unsigned long long)(lr - MAIN_BASE),
                    (unsigned long long)fr, line == FN_LINES ? " (no more lines for it)" : "");
