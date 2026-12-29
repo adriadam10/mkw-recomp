@@ -131,7 +131,7 @@ Beyond the console, all optional and off (or at the console's value) by default:
   With the native in-game menu, **Menu frame rate** (Settings → General → Interface) draws it at 30 or 60 fps
   whatever the game's rate, as in 3-4 player split screen or a long load.
 - **Graphics**: texture filtering and quality (Dynamic lowers it only while video memory is nearly full), detail
-  distance (up to 4x the console's, live), shadow quality.
+  distance (up to 4x the console's, live; Dynamic shortens it only for what costs time), shadow quality.
 - **FXAA**: an extra smoothing of the race's jagged edges on top of the game's own anti-aliasing, for a GPU with no
   room for a higher resolution; in Graphics, live.
 - **Variable rate shading**: the flat parts of the race (sky, ground) shaded in less detail and every edge kept, for a few

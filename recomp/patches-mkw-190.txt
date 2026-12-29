@@ -1655,3 +1655,27 @@ site racehacks main aee2bc 97fff435 94b4ca45   # same; 1.8.0's a811ec
 # layout, reads the layout's method for it. On only while the HUD is hidden.
 set hidehud MKW_HIDE_HUD_PATCH 0
 site hidehud main 3248a0 f9405d08 94d3f0c8   # ldr x8, [x8, #0xb8] -> bl host_layout_ready (patch page + 0xbc0); 1.8.0's 2f44dc
+
+# Detail distance by reader (core/boot/lod_distance.c): each place that multiplies a distance by the factor main+0x37913e4 takes
+# its address from the patch page (0xb00 + 8 * i) instead of the GOT, so the simpler models can come nearer than objects vanish.
+set lodread MKW_LOD_READ 1
+site lodread main 1748 f9461129 @page:x9 f9458129   # ldr x9 of the factor, reader 0
+site lodread main 1b6c f9461129 @page:x9 f9458529   # ldr x9 of the factor, reader 1
+site lodread main 22278 f9461108 @page:x8 f9458908   # ldr x8 of the factor, reader 2
+site lodread main 24e88 f946114a @page:x10 f9458d4a   # ldr x10 of the factor, reader 3
+site lodread main 26340 f946114a @page:x10 f945914a   # ldr x10 of the factor, reader 4
+site lodread main 2d988 f9461108 @page:x8 f9459508   # ldr x8 of the factor, reader 5
+site lodread main 2f424 f9461129 @page:x9 f9459929   # ldr x9 of the factor, reader 6
+site lodread main 2f808 f9461129 @page:x9 f9459d29   # ldr x9 of the factor, reader 7
+site lodread main 314f4 f9461129 @page:x9 f945a129   # ldr x9 of the factor, reader 8
+site lodread main 318d4 f9461129 @page:x9 f945a529   # ldr x9 of the factor, reader 9
+site lodread main 35934 f946114a @page:x10 f945a94a   # ldr x10 of the factor, reader 10
+site lodread main 35ff0 f9461108 @page:x8 f945ad08   # ldr x8 of the factor, reader 11
+site lodread main 36590 f946114a @page:x10 f945b14a   # ldr x10 of the factor, reader 12
+site lodread main 36b9c f946114a @page:x10 f945b54a   # ldr x10 of the factor, reader 13
+site lodread main 3986c f9461108 @page:x8 f945b908   # ldr x8 of the factor, reader 14
+site lodread main 39ae8 f9461129 @page:x9 f945bd29   # ldr x9 of the factor, reader 15
+site lodread main 39f64 f9461129 @page:x9 f945c129   # ldr x9 of the factor, reader 16
+site lodread main 4433c f9461129 @page:x9 f945c529   # ldr x9 of the factor, reader 17
+site lodread main 44598 f9461129 @page:x9 f945c929   # ldr x9 of the factor, reader 18
+site lodread main c0f1ec f946114a @page:x10 f945cd4a   # ldr x10 of the factor, reader 19

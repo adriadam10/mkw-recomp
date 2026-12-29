@@ -438,6 +438,12 @@ msgctxt "UI_MENU_DETAIL_ULTRA"
 msgid "Very high"
 msgstr "极高"
 
+msgctxt "UI_MENU_DETAIL_DYNAMIC"
+msgid ""
+"Distant models get simpler sooner, and objects appear nearer while a race runs below its frame "
+"rate. Game versions 1.8.0 and 1.9.0 only: 1.0.0 keeps the console's distance."
+msgstr "远处的模型会更早简化，比赛低于目标帧率时物体会在更近处出现。仅限游戏版本 1.8.0 和 1.9.0：1.0.0 保持主机的距离。"
+
 msgctxt "UI_MENU_SHADOW"
 msgid "Shadow quality"
 msgstr "阴影质量"
