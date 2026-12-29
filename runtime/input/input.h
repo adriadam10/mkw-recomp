@@ -127,6 +127,8 @@ void input_hotplug(void);
 void input_pads_stop(void);
 // input.c, for input_power.c: SDL's SDL_PowerState of the player's gamepad (-2 none), its name, joystick id and percent.
 int input_pad_power_sdl(int player, char *name, size_t name_size, uint32_t *id, int *percent);
+// SDL joystick id of the player's connected gamepad (0 if none), non-blocking when the input thread is active.
+uint32_t input_pad_id(int player);
 
 // Rumble: SDL_RumbleGamepad on the player's gamepad (index 0-7), low (heavy, left) and high (light, right) motor
 // 0..65535 for ms milliseconds. 1 if a gamepad with rumble took it. Callable from any thread.

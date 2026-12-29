@@ -72,6 +72,8 @@ bool pad_icon_draw(ImDrawList *dl, ImVec2 c, float s, int pad, int kind) {
     case PAD_R: tab_button(dl, c, s, ps ? "R1" : "RB"); return true;
     case PAD_ZL: tab_button(dl, c, s, ps ? "L2" : "LT"); return true;
     case PAD_ZR: tab_button(dl, c, s, ps ? "R2" : "RT"); return true;
+    case PAD_PADDLE_L: tab_button(dl, c, s, "GL"); return true;
+    case PAD_PADDLE_R: tab_button(dl, c, s, "GR"); return true;
     case PAD_LSTICK: round_button(dl, c, s, ps ? "L3" : "LS"); return true;
     case PAD_RSTICK: round_button(dl, c, s, ps ? "R3" : "RS"); return true;
     case PAD_START: tab_button(dl, c, s, ps ? "OPT" : "MENU"); return true;

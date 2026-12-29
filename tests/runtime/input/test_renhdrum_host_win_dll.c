@@ -1,5 +1,5 @@
 // A renhdrum.dll with only the eight functions the bridge needs (renhdrum_recomp_bridge_win.c RH_REQ), no controller, built
-// by test_renhdrum_host_win.py with -DMOCK_VERSION=0x000500 (the version the bridge wants) or another to see it refuse. Why: the
+// by test_renhdrum_host_win.py with -DMOCK_VERSION=0x000900 (the version the bridge wants) or another to see it refuse. Why: the
 // real one is a Rust binary we neither build nor run in tests.
 #include <stdbool.h>
 #include <stdint.h>

@@ -186,6 +186,8 @@ static void pad_icon(GlyphCanvas *c, GlyphBox b, int pad, int ps) {
     case PAD_R: glyph_tab(c, b, ps ? "R1" : "RB"); return;
     case PAD_ZL: glyph_tab(c, b, ps ? "L2" : "LT"); return;
     case PAD_ZR: glyph_tab(c, b, ps ? "R2" : "RT"); return;
+    case PAD_PADDLE_L: glyph_tab(c, b, "GL"); return;
+    case PAD_PADDLE_R: glyph_tab(c, b, "GR"); return;
     case PAD_START: glyph_menu_button(c, b, 1, ps); return;
     case PAD_BACK: glyph_menu_button(c, b, 0, ps); return;
     case PAD_LSTICK: glyph_round(c, b, ps ? "L3" : "LS"); return;

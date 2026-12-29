@@ -17,7 +17,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 TESTS = Path(__file__).resolve().parent
 INPUT = ROOT / "runtime/input"
-RIGHT_VERSION = "0x000500"  # RENHDRUM_VERSION of runtime/input/renhdrum.h: 0.5.0
+RIGHT_VERSION = "0x000900"  # RENHDRUM_VERSION of runtime/input/renhdrum.h: 0.9.0
 
 pytestmark = pytest.mark.skipif(os.name != "nt", reason="the bridge is Windows only")
 

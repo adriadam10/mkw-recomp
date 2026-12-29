@@ -98,6 +98,10 @@ int main(void) {
     n = unhex("1591010100" "0e0000" "00022f20b1f389c82f20b1f389c8", b);
     CHECK(s2_command(f, sizeof f, S2_CMD_PAIR, S2_SUB_PAIR_HOST, hp, sizeof hp) == n && !memcmp(f, b, n));
     CHECK(kp[0] == 0 && kp[1] == 0xA0 && kp[16] == 0xAF);
+    // Charging Grip back-button enable command (GL/GR)
+    n = unhex("089101020004000001000000", b);
+    CHECK(s2_grip_command(f) == n && !memcmp(f, b, n));
+    CHECK((S2_GR == 0x1000000u) && (S2_GL == 0x2000000u));
     CHECK(s2_command(f, sizeof f, S2_CMD_PAIR, S2_SUB_PAIR_KEY1, kp, sizeof kp) == 8 + 17 && f[3] == 0x04 && f[5] == 17);
     uint8_t done_rep[] = {0x15, 0x01, 0x01, 0x03, 0x10, 0x78, 0x00, 0x00, 0x01};   // the controller's answer to the last step, as recorded
     CHECK(s2_reply_is(done_rep, sizeof done_rep, S2_CMD_PAIR));

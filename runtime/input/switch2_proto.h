@@ -39,8 +39,8 @@ enum { S2_PID_JOYCON_R = 0x2066, S2_PID_JOYCON_L = 0x2067, S2_PID_PRO = 0x2069 }
 #define S2_UUID_CMD_WR  "649D4AC9-8EB7-4E6C-AF44-1EA54FE5F005"   // commands
 #define S2_UUID_CMD_RSP "C765A961-D9D8-4D36-A20A-5315B111836A"   // command replies (notifications)
 
-enum { S2_CMD_MEMORY = 0x02, S2_CMD_LEDS = 0x09, S2_CMD_FEATURE = 0x0C, S2_CMD_PAIR = 0x15 };
-enum { S2_SUB_MEMORY_READ = 0x04, S2_SUB_LEDS_SET = 0x07, S2_SUB_FEATURE_SET = 0x02, S2_SUB_FEATURE_ENABLE = 0x04,
+enum { S2_CMD_MEMORY = 0x02, S2_CMD_GRIP = 0x08, S2_CMD_LEDS = 0x09, S2_CMD_FEATURE = 0x0C, S2_CMD_PAIR = 0x15 };
+enum { S2_SUB_MEMORY_READ = 0x04, S2_SUB_GRIP_ENABLE = 0x02, S2_SUB_LEDS_SET = 0x07, S2_SUB_FEATURE_SET = 0x02, S2_SUB_FEATURE_ENABLE = 0x04,
        S2_SUB_PAIR_HOST = 0x01, S2_SUB_PAIR_KEY1 = 0x04, S2_SUB_PAIR_KEY2 = 0x02, S2_SUB_PAIR_DONE = 0x03 };
 // Features to switch on: buttons, sticks, motion, battery current and the magnetometer (the mask the console uses; all bits makes a Joy-Con 2 report phantom ZL / ZR)
 #define S2_FEATURES (0x01 | 0x02 | 0x04 | 0x20 | 0x80)
@@ -94,6 +94,11 @@ static inline size_t s2_command(uint8_t *out, size_t cap, uint8_t cmd, uint8_t s
 static inline void s2_memory_payload(uint8_t out[8], uint8_t len, uint32_t addr) {
     out[0] = len; out[1] = 0x7E; out[2] = out[3] = 0;
     out[4] = (uint8_t)addr; out[5] = (uint8_t)(addr >> 8); out[6] = (uint8_t)(addr >> 16); out[7] = (uint8_t)(addr >> 24);
+}
+// Charging Grip back-button enable (GL/GR on Joy-Con 2): command 0x08, subcommand 0x02, payload {0x01, 0, 0, 0}
+static inline size_t s2_grip_command(uint8_t out[12]) {
+    static const uint8_t p[4] = {0x01, 0x00, 0x00, 0x00};
+    return s2_command(out, 12, S2_CMD_GRIP, S2_SUB_GRIP_ENABLE, p, sizeof p);
 }
 #define S2_REPLY_DATA 16   // offset of the data in a memory-read reply
 // A command reply is for command cmd when it starts with it and byte 1 is 1 (done) or 2 (status)

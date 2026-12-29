@@ -157,7 +157,7 @@ static const CfgRow rows[] = {
     S("RENHDRUM", "input", "0", "0|1", RESTART),   // Windows: renhdrum.dll beside the exe plays player 1's gamepad (renhdrum_host.h)
     S("PAD_LAYOUT", "input", "auto", "auto|nintendo|xbox", LIVE),
     S("PAD_P2", "input", "0", "0|1", LIVE),
-    S("JOYCON_COMBINE", "input", "1", "0|1", RESTART),   // 0: a left and a right Joy-Con stay two mini-gamepads, one each for two players (SDL joins them by default)
+    S("JOYCON_COMBINE", "input", "1", "0|1", LIVE),     // 0: a left and a right Joy-Con stay two mini-gamepads, one each for two players (live for BLE Switch 2; restart for SDL wired)
     S("BUTTON_ICONS", "input", "auto", "auto|nintendo|xbox|playstation|keyboard", LIVE),
     S("MENU_SHORTCUT", "input", "minus_plus", "minus_plus|guide", LIVE),
     S("MENU_TOUCHPAD", "input", "1", "0|1", LIVE),   // 0: the touchpad (DualShock 4, DualSense) leaves the menu alone (discussion #1039)
@@ -219,7 +219,7 @@ static const CfgRow rows[] = {
     S("WHEEL_FFB_MIN", "input", "0", "0..30", LIVE),
     S("WHEEL_FFB_AIR", "input", "15", "0..100", LIVE),
     S("WHEEL_FFB_INVERT", "input", "0", "0|1", LIVE),
-    S("SWITCH2", "input", "0", "0|1|2", RESTART),
+    S("SWITCH2", "input", "0", "0|1|2", LIVE),
     // Cemuhook / DSU motion (input/dsu.c, #435): a server's gyro for a gamepad without one; off unless asked for. The
     // server's address (26760 is the port every DSU server uses) and its slot for player 1 have no menu row
     S("DSU", "input", "0", "0|1", LIVE),
