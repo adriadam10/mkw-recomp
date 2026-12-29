@@ -15,6 +15,8 @@
 - the per-step constants (lerp, decay, scale) load a patch page slot from 0x40, one per rule and value;
 - a counter whose 0 runs an entry leaves 0 on the first step (tick0); its `== n`, the list it picks and the flag it
   inverts act once per count, not on each step that sees it (hold, gate, toggle);
+- the lines of 1.9.0 for the ring of ground normals and for three entries on 0 are run word by word: a push always finds
+  room, an entry runs on one image;
 - of 1.9.0's rows, an `== 1` read after its counter's add goes with a plain tick, and what a hand line completes is
   there with it;
 - a site whose replacement breaks the generator's flag rule (one flag word, the original's kind) is left out.
@@ -427,3 +429,60 @@ def test_the_replay_clock_reaches_every_step():
     text = (ROOT / "recomp" / "patches-mkw-190.txt").read_text(encoding="utf-8")
     for site in ("2b2ecc", "2b3034"):
         assert f"site logichz main {site} 1e2e1001 1e254000 @page:x16 bd403201 " in text
+
+
+def hand_words(site: str) -> list[int]:
+    """The replacement of a logichz line of 1.9.0 without its page load (the page is then in the register it names)."""
+    text = (ROOT / "recomp" / "patches-mkw-190.txt").read_text(encoding="utf-8")
+    found = re.search(rf"^site logichz main {site} [0-9a-f]{{8}} ([^#\n]*)", text, re.M)
+    assert found, site
+    return [int(w, 16) for w in found[1].split() if not w.startswith("@")]
+
+
+def run(words: list[int], regs: dict[int, int], mem: dict[tuple[int, int], int]) -> dict[int, int]:
+    """The few 32-bit words of these lines; memory by (base register, offset), pushes and pops of a register skipped."""
+    regs = dict(regs)
+    for w in words:
+        d, n, m = w & 31, w >> 5 & 31, w >> 16 & 31
+        if w >> 22 == 0x2E5:
+            regs[d] = mem[n, (w >> 10 & 0xFFF) * 4]
+        elif w & 0xFFC00000 in (0x11000000, 0x51000000):
+            imm = w >> 10 & 0xFFF
+            regs[d] = regs[n] + (imm if w >> 30 == 0 else -imm) & 0xFFFFFFFF
+        elif w & 0xFFE0FC00 in (0x0B000000, 0x4B000000):
+            regs[d] = regs[n] + (regs[m] if w >> 30 == 0 else -regs[m]) & 0xFFFFFFFF
+        elif w & 0xFFFFFC00 == 0x5AC01000:  # clz
+            regs[d] = 32 - regs[n].bit_length()
+        elif w & 0xFFE00000 == 0x2A000000:  # orr, lsl
+            regs[d] = regs[n] | regs[m] << (w >> 10 & 63) & 0xFFFFFFFF
+        elif w & 0xFFC0FC00 == 0x53007C00:  # lsr
+            regs[d] = regs[n] >> (w >> 16 & 63)
+        elif w >> 22 == 0x2E4:
+            mem[n, (w >> 10 & 0xFFF) * 4] = regs[d]
+        else:
+            assert w in (0xF81F0FF0, 0xF81F0FF1, 0xF84107F0, 0xF84107F1), f"{w:08x}"
+    return regs
+
+
+@pytest.mark.parametrize("count", [0, 1, 2, 3])
+def test_a_new_ground_normal_always_finds_room_in_the_ring(count: int) -> None:
+    """The kart keeps the last three ground normals and uses the oldest; a sharp change pushes the new one three times.
+    The pop at 0x20c120 waits for a 60 Hz frame, so without room made here the third push was lost and the kart landed
+    with the normal of the ramp it had left."""
+    mem = {(19, 0x88): 3, (19, 0x90): count}
+    assert run(hand_words("20d4f0"), {}, mem)[8] == mem[19, 0x90] == min(count, 2)
+
+
+@pytest.mark.parametrize("hz", [60, 120, 144, 240])
+@pytest.mark.parametrize("site", ["20ef4cc", "a50c4", "64b080"])
+def test_the_first_step_of_a_state_runs_on_one_image(site: str, hz: int) -> None:
+    """Three counters whose 0 runs an entry: the kart's first-frame work, the coins a hit takes, a boost's start (its
+    sound). Left at 0 by an image without a 60 Hz frame, the entry ran on two images."""
+    for phase in range(hz // 12):
+        n, entries, owed = 0, 0, phase * 60 % hz
+        for _ in range(hz // 6):
+            owed += 60
+            frame, owed = owed // hz, owed % hz
+            entries += n == 0
+            n = run(hand_words(site), {8: n}, {(16, 0x14): frame})[8]
+        assert entries == 1, (site, hz, phase)
