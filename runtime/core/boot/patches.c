@@ -1433,9 +1433,11 @@ static int ui_view_text(uint64_t pane, uint64_t context) {
            ui_whole_view(context);
 }
 
+// Only a part nearer a view's middle than the picture's moves: the layouts' own animation puts a single player's at 0, 0.
 static void ui_view_text_place(float *g, float scale) {
-    float out = scale > 1 ? 480 * (scale - 1) : 270 * (1 / scale - 1), *at = scale > 1 ? &g[3] : &g[7];
-    if (fabsf(*at) > 1) *at += *at < 0 ? -out : out;
+    float middle = scale > 1 ? 480 : 270, out = middle * ((scale > 1 ? scale : 1 / scale) - 1);
+    float *at = scale > 1 ? &g[3] : &g[7];
+    if (fabsf(*at) > middle / 2) *at += *at < 0 ? -out : out;
 }
 
 // In place of the calls of nn::ui2d's pane global-matrix builder (pane, draw info; version.c pane_matrix_fn):

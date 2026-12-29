@@ -459,6 +459,8 @@ def test_the_rally_selects_backdrop_spans_the_picture_and_its_row_is_known(hud, 
     assert rows[5] == pytest.approx((0, -417, 1)) and rows[6] == pytest.approx((0, -417, 1))  # the rallies stay
     monkeypatch.setenv("ROW_QUERY", "1")
     assert run(hud, "MenuSurvivalSelect_00", rally_tree(), scale, "menu") == [(5,)]
+
+
 def view_text_tree(places, parent="N_All_00"):
     """The countdown's, FINISH's and the race texts' layout: a pane for each player (rows 2, 4..) with its part's below."""
     tree = [("RootPane", -1, 0, 0, 1920, 1080), (parent, 0, 0, 0, 30, 40)]
@@ -502,8 +504,15 @@ def test_other_menus_and_views_have_no_rally_backdrop_or_row(hud, monkeypatch, s
     assert run(hud, layout, tree, scale, "menu")[2] == pytest.approx((0, 45, 1))
     monkeypatch.setenv("ROW_QUERY", "1")
     assert run(hud, layout, tree, scale, "menu") == [(-1,)]
+
+
+@pytest.mark.parametrize(
+    "scale,layout,tree,env",
+    [
         (1, "rc_View_00", view_text_tree(HALVES), {}),  # 16:9
         (W32, "rc_View_00", view_text_tree([(0, 0)]), {}),  # one player's, in the middle
+        (W32, "RaceFinish_00", view_text_tree([(-30, 0)]), {}),  # or a little off it
+        (TALL, "RaceFinish_00", view_text_tree([(0, -30)]), {}),
         (W32, "Dialog_00", view_text_tree(HALVES), {}),  # another layout with the same names
         (W32, "rc_View_00", view_text_tree(HALVES, "N_Other_00"), {}),
         (W32, "rc_View_00", view_text_tree(HALVES), {"VIEW_RECT": "0,0,640,720"}),  # already in a player's view
