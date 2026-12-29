@@ -5,11 +5,13 @@
 
 Why: a change that must not alter the image (MKW_REPLAY_PAR records the frame on several threads) is judged on a wide
 range of frames, not one (CONTRIBUTING.md, rendering fixes); a fault of a few frames shows as a peak among neighbours that match.
-vsref.py compares one shot with its reference; this runs the same mean error over every name the two folders share.
+vsref.py compares one shot with its reference; this runs the same error over every name the two folders share. To compare
+our frames with the console's or an emulator's, put its frames in the other folder under the same names.
 
 Usage: uv run tools/imagen/dircmp.py A_DIR B_DIR [--worst N] [--out DIR]
-  Prints the mean error (0-1, at 640 wide) of each shared .png, its median and the N worst frames; --out writes each
-  of those worst pairs stacked (A on top) and a third row with the difference amplified 4x.
+  Prints the mean error (0-1, at 640 wide) of each shared .png and of its worst piece (pieces.py), the median and the N
+  worst frames, by that piece; --out writes each of those pairs stacked (A on top) and a third row with the difference
+  amplified 4x.
 """
 
 import argparse
@@ -20,6 +22,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from pieces import worst_piece
+
 WIDTH = 640
 
 
@@ -28,9 +32,12 @@ def load(p: Path) -> np.ndarray:
     return np.asarray(im.resize((WIDTH, round(WIDTH * im.size[1] / im.size[0]))), float) / 255
 
 
-def error(pair: tuple[Path, Path]) -> float:
+def error(pair: tuple[Path, Path]) -> tuple[float, float]:
+    """The frame's mean error and its worst piece's."""
     a, b = load(pair[0]), load(pair[1])
-    return float(np.abs(a - b).mean()) if a.shape == b.shape else float("nan")
+    if a.shape != b.shape:
+        return float("nan"), float("nan")
+    return float(np.abs(a - b).mean()), worst_piece(a, b)[0]
 
 
 def stacked(a: Path, b: Path, out: Path) -> None:
@@ -54,12 +61,12 @@ def main() -> None:
         raise SystemExit(f"no .png shared by {o.a} and {o.b}")
     with ProcessPoolExecutor() as ex:
         errs = list(ex.map(error, [(o.a / n, o.b / n) for n in names]))
-    for n, e in zip(names, errs):
-        print(f"{n} {e:.4f}")
-    ok = [e for e in errs if not math.isnan(e)]
+    for n, (e, piece) in zip(names, errs):
+        print(f"{n} {e:.4f} piece {piece:.4f}")
+    ok = [e for e, _ in errs if not math.isnan(e)]
     print(f"{len(names)} frames: median {np.median(ok):.4f}, max {max(ok):.4f}, over 0.01: {sum(e > 0.01 for e in ok)}")
-    worst = sorted(zip(errs, names), key=lambda t: 0 if math.isnan(t[0]) else -t[0])[: o.worst]
-    print("worst: " + ", ".join(f"{n} {e:.4f}" for e, n in worst))
+    worst = sorted(zip((p for _, p in errs), names), key=lambda t: 0 if math.isnan(t[0]) else -t[0])[: o.worst]
+    print("worst by their piece: " + ", ".join(f"{n} {e:.4f}" for e, n in worst))
     if o.out:
         o.out.mkdir(parents=True, exist_ok=True)
         for _, n in worst:

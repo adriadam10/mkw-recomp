@@ -1,7 +1,8 @@
 # /// script
 # dependencies = ["pillow", "numpy"]
 # ///
-"""A screenshot of the game against its reference: a movie of the romfs (decoded by ffmpeg) or a console picture.
+"""Our picture against the reference's: compares a screenshot of the game with a frame of the console's (or an
+emulator's), or with a movie of the romfs (decoded by ffmpeg), and says the worst piece.
 
 Why: the image is judged on the final screenshot against the reference (CONTRIBUTING.md, rendering fixes), and the comparison
 was rewritten by hand eight times in two sessions (31/10 and 01/11/2026): find the movie frame that matches, the mean
@@ -19,6 +20,8 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+
+from pieces import worst_piece
 
 SMALL = (320, 180)
 SCALE = "in_color_matrix=bt709:in_range=tv:out_range=pc"
@@ -79,6 +82,9 @@ def main() -> None:
     print(
         f"mean error {np.abs(S - R).mean():.3f} (0-1); if sRGB were applied twice {np.abs(S - srgb_encode(R)).mean():.3f}"
     )
+    piece, (x, y, pw, ph) = worst_piece(S, R)
+    k = shot.size[0] / size[0]
+    print(f"worst piece {piece:.3f} at {round(x * k)},{round(y * k)} ({round(pw * k)}x{round(ph * k)} of the shot)")
     print("mean RGB shot " + " ".join(f"{v:.3f}" for v in S.mean((0, 1)))
           + ", ref " + " ".join(f"{v:.3f}" for v in R.mean((0, 1))))  # fmt: skip
     if a.out:

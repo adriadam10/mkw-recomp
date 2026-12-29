@@ -6,4 +6,5 @@ Tests of [`tools/imagen/`](../../../tools/imagen/), mirrored from the source tre
 
 | File | What it checks |
 |---|---|
+| `test_pieces.py` | tools/imagen/pieces.py: a small fault is found where it is, though the frame's mean error hardly moves; dircmp.py orders two folders of frames by it, so that a frame with one broken square comes before one a shade darker all over. |
 | `test_sheet.py` | tools/imagen/sheet.py puts any pictures on one sheet, each with its name, cut and scaled as asked. |
