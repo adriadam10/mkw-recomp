@@ -1395,6 +1395,27 @@ static int ui_cup_backdrop(uint64_t pane, uint64_t context) {
     return !ui_whole_view(context) ? 0 : band ? UI_CUP_BAND : UI_CUP_LEFT;
 }
 
+// The Knockout Tour's rally select (MenuSurvivalSelect_00) on a wider output (#1093):
+//   UI_RALLY_BACK: P_CmnBG_00, the shaded copy of the map behind the menu (a capture, 1920x990 at 0,45 under N_All_00):
+//     it ended in a hard line at both sides of the 16:9 picture. As wide as the picture, about its middle.
+//   UI_RALLY_ROW: S_scissor_00, the row of rallies' scissor, as wide as the canvas. The masks that fade the row's ends
+//     (P_Cap_00 and P_Cap_01, 100 wide at -910 and 910) stay at the 16:9 picture's sides, so past them the next rally
+//     showed again, cut in half: the row is cut at the canvas's sides, as on a 16:9 screen (host_ui_scissor).
+// One view for all the players, as the cup select.
+enum { UI_RALLY_BACK = 1, UI_RALLY_ROW };
+static int ui_rally_pane(uint64_t pane, uint64_t context) {
+    const char *name = pane_name(pane);
+    int back = !strncmp(name, "P_CmnBG_00", 24);
+    if (!back && strncmp(name, "S_scissor_00", 24)) return 0;
+    uint64_t parent = pane_parent(pane);
+    if (!parent || strncmp(pane_name(parent), back ? "N_All_00" : "N_Cup_00", 24)) return 0;
+    int depth, layout = hud_layout_of(pane, &depth);
+    if (layout < 0 || depth != (back ? 2 : 4) || strcmp(hud_layouts[layout].name, "MenuSurvivalSelect_00")) return 0;
+    return !ui_whole_view(context) ? 0 : back ? UI_RALLY_BACK : UI_RALLY_ROW;
+}
+
+static uint64_t ui_rally_row;   // the row's ScissorPane as last built
+
 // In place of the calls of nn::ui2d's pane global-matrix builder (pane, draw info; version.c pane_matrix_fn):
 // the builder itself, then the cup select's backdrop, a prompt or (MKW_HUD_POSITION=edges) a race HUD piece placed for an output
 // that is not 16:9. Children built after it multiply by its matrix.
@@ -1415,6 +1436,14 @@ static void host_pane_matrix(Cpu *c) {
         return;
     }
     if (cup == UI_CUP_BAND) {
+        ui_mask_mark(pane, -1);
+        for (int i = 0; i < 3; i++) g[i] *= aspect_scale;
+        return;
+    }
+    int rally = aspect_scale > 1 ? ui_rally_pane(pane, info) : 0;
+    if (rally == UI_RALLY_ROW) ui_rally_row = pane;
+    else if (ui_rally_row == pane) ui_rally_row = 0;   // its address, taken by another pane
+    if (rally == UI_RALLY_BACK) {
         ui_mask_mark(pane, -1);
         for (int i = 0; i < 3; i++) g[i] *= aspect_scale;
         return;
@@ -1532,17 +1561,19 @@ static void ui_cut_stretch(float scale, float cw, float ch, float k[2]) {
 }
 
 // A side on the edge of the view v0..v1, or past it, stays there: what it hid is outside a 16:9 picture, not of the list.
-static void ui_cut_sides(float *l, float *r, float v0, float v1, float k) {
+// Not for a list whose ends are masked at the canvas's sides (all): it ends there too.
+static void ui_cut_sides(float *l, float *r, float v0, float v1, float k, int all) {
     float mid = (v0 + v1) / 2;
-    if (*l > v0 + 0.75f) *l = mid + (*l - mid) / k;
-    if (*r < v1 - 0.75f) *r = mid + (*r - mid) / k;
+    if (all || *l > v0 + 0.75f) *l = mid + (*l - mid) / k;
+    if (all || *r < v1 - 0.75f) *r = mid + (*r - mid) / k;
 }
 
 // In place of `fsub s3, s16, s6` in ScissorPane's draw, where its sides are known (left s6, top s7, right s16, bottom
 // s17, in the pixels the game gives the output) and its parent's scissor, already cut here, has not been applied yet.
 // x19 is where it is drawn: the output's buffer (its size at +8), the view at +0x10 (its sides at +8), and at +0x28
-// whether a unit is a pixel; x20 is DrawInfo. The canvas is the game's (RtVersion ui_canvas) or, when that is empty,
-// the layout's, as ScissorPane chooses it.
+// whether a unit is a pixel; x20 is DrawInfo and x22 the pane (read in 1.8.0's code; it is only compared with the rally
+// row's, so another value there changes nothing). The canvas is the game's (RtVersion ui_canvas) or, when that is
+// empty, the layout's, as ScissorPane chooses it.
 static void host_ui_scissor(Cpu *c) {
     uint64_t draw = c->x[19], info = c->x[20];
     const float *size = (const float *)(uintptr_t)(LD64(draw) + 8), *view = (const float *)(uintptr_t)(LD64(draw + 0x10) + 8);
@@ -1553,9 +1584,13 @@ static void host_ui_scissor(Cpu *c) {
     float s[4], k[2];
     for (int i = 0; i < 4; i++) memcpy(&s[i], &c->v[side[i]], 4);
     float l = s[0], r = s[2];
+    int row = ui_rally_row && c->x[22] == ui_rally_row;
     ui_cut_stretch(ui_viewport_scale(info), canvas[0], canvas[1], k);
     for (int i = 0; i < 2; i++)
-        if (k[i] > 1) ui_cut_sides(&s[i], &s[i + 2], view[i], view[i + 2], k[i]);
+        if (k[i] > 1) ui_cut_sides(&s[i], &s[i + 2], view[i], view[i + 2], k[i], row && i == 0);
+    // The game rounds the sides to whole pixels: one pixel inside the masks, or a column of the rally shows beside them
+    // (21:9, 1680x720, the left end).
+    if (row && k[0] > 1) s[0] += 1, s[2] -= 1;
     for (int i = 0; i < 4; i++) c->v[side[i]] = 0, memcpy(&c->v[side[i]], &s[i], 4);
     float w = s[2] - s[0];
     c->v[3] = 0, memcpy(&c->v[3], &w, 4);
