@@ -4,7 +4,8 @@ few words of memory):
 - half the setting is the factor, live, on what the game had there: never on what was already multiplied
 - a value the game writes itself becomes the new base; a setting out of range is the console's distance
 - the game's method runs after it, with its arguments
-- "dynamic" gives each place that reads the distance its own factor (1.8.0, 1.9.0)
+- "dynamic" gives each place that reads the distance its own factor (1.8.0, 1.9.0), and three or four players' race at
+  the console's 30 fps is on time
 - the slot is left alone when it holds another function and on a version without the addresses
 
 Usage: uv run pytest tests/runtime/core/boot/test_lod_distance.py
@@ -35,7 +36,7 @@ static uint64_t mem[64];
 static RtVersion version = {0, "test", 8, METHOD};   // no readers to patch, but in "dynamic"
 static void (*host)(Cpu *);
 static double setting;
-static int dynamic, racing, late;
+static int dynamic, racing, late, views = 1, frame;
 static uint64_t now;
 static float object[64], seen;
 static const RtVersion *rt_version(void) { return &version; }
@@ -46,7 +47,8 @@ static int cfg_int(const char *n) { (void)n; return 1; }
 #define RT_KNOB_ON(mode) (mode)
 static int rt_knob(const char *n, const char *d) { (void)n; return atoi(d); }
 static int race_scene_on(void) { return racing; }
-static uint64_t plat_now_ns(void) { return now += late ? 25000000 : 16666667; }
+static uint64_t plat_now_ns(void) { return now += views > 2 ? 33333333 : late ? 25000000 : 16666667; }
+static int vk_exec_frame_views(void) { return ++frame % 3 ? views : 0; }   // 0: the replay has not begun the frame
 static void rt_log(const char *f, ...) { (void)f; }
 static void rt_register_host(uint64_t a, void (*fn)(Cpu *)) { host = a - PAGE < 0x1000 ? fn : NULL; }
 static void rt_call(Cpu *c, uint64_t fn, int n, ...) {
@@ -64,6 +66,7 @@ static void rt_call(Cpu *c, uint64_t fn, int n, ...) {
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "dynamic")) {   // each reader's factor, frames late and then on time
         version.number = atoi(argv[2]), dynamic = racing = late = 1, setting = 2;
+        if (argc > 3) views = atoi(argv[3]);
         mem[1] = rt_main_addr(METHOD);
         lod_distance_host(PAGE), lod_distance_init((uint64_t)(uintptr_t)page);
         object[0x80 / 4] = 1;
@@ -122,6 +125,10 @@ def test_the_factor(exe: Path, frames: list[str], factors: list[str]) -> None:
 def test_dynamic_shortens_two_kinds_of_reader_while_frames_are_late(exe: Path, version: str) -> None:
     # the others, how far a model is drawn (0.5 at least), where it changes to simpler ones; then back at the console's
     assert srccut.run(exe, "dynamic", version).stdout.split() == ["1", "0.5", "0.125", "1", "1", "0.125"]
+
+
+def test_dynamic_takes_30_fps_as_on_time_with_four_players(exe: Path) -> None:
+    assert srccut.run(exe, "dynamic", "190", "4").stdout.split() == ["1", "1", "0.125"] * 2
 
 
 @pytest.mark.parametrize("why", ["other", "unknown"])

@@ -17,6 +17,7 @@
 #include "host.h"
 #include "platform/platform.h"
 #include "version.h"
+#include "vk_exec.h"
 
 #define LOD_DISTANCE_HOST 0xc70   // patch page offset of host_lod_prepare
 enum { LOD_FACTOR = 0x80 };       // the field, a float
@@ -34,21 +35,24 @@ enum { READERS = 20, READER_PTR = 0xb00, VISIBLE = 0xc400, SIMPLER = 0x13800 };
 static float cell[3];   // the factor of each kind: the others, VISIBLE, SIMPLER
 
 // VISIBLE follows the time an image takes, a little every half second in a race so that nothing pops in a row: shorter
-// while images come later than MKW_FPS asks (60 with auto), back toward the console's while they come on time.
+// while images come later than MKW_FPS asks (with auto the console's rate: 60, and 30 with three or four players, whose
+// race would else count as late for its whole length), back toward the console's while they come on time.
 static float visible_now(void) {
     static float k = 1;
     static uint64_t last;
     static double sum;
-    static int n;
+    static int n, views;   // the most views of a frame in this half second: a frame the replay has not begun has none
     uint64_t now = plat_now_ns();
     double ms = last ? (double)(now - last) / 1e6 : 0;
     last = now;
-    if (!race_scene_on() || ms > 100) return sum = 0, n = 0, k;
+    if (!race_scene_on() || ms > 100) return sum = 0, n = 0, views = 0, k;
     sum += ms, n++;
+    int v = vk_exec_frame_views();
+    if (v > views) views = v;
     if (sum < 500) return k;
     int fps = atoi(cfg_value("MKW_FPS"));   // 0: auto, game
-    double avg = sum / n, want = 1000.0 / (fps > 0 ? fps : 60);
-    sum = 0, n = 0;
+    double avg = sum / n, want = 1000.0 / (fps > 0 ? fps : views > 2 ? 30 : 60);
+    sum = 0, n = 0, views = 0;
     if (avg > want * 1.02) k *= .85f;   // at 17.5 ms the race already runs at 95 % of its speed
     else if (avg < want * 1.005) k *= 1.03f;
     if (k < VISIBLE_MIN) k = VISIBLE_MIN;
