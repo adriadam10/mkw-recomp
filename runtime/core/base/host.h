@@ -399,8 +399,22 @@ int ov_movie_playing(void);  // ov_codec.c: a full-screen movie (1280 wide or mo
 uint64_t frame_step_ticks(void);                           // game time since the first present in 60 Hz ticks (input scripts)
 int frame_logic_hz_set(void);                              // game.c: MKW_LOGIC_HZ as set at start (no time trial clamp)
 int frame_logic_hz(void);                                  // game.c MKW_LOGIC_HZ: game steps and vsync ticks a second (60)
+int frame_free(void);                                      // game.c MKW_FREE_FPS: one step per image, as long as the image took
+#define FREE_STEPS_MAX 4   // steps in one image then: 15 images a second keep real time, as at a fixed rate
+int frame_free_begin(void);                                // patches.c, as an image begins: its game time; how many steps it takes
+int race_countdown(void);   // patches.c: the racers wait on the grid for GO (free frame rate: steps of 1/60 s)
+int race_scene_races(void);   // race_scene.c: how many races began
+int race_scene_roam(void);   // race_scene.c: free roam, which has no GO
+int frame_pad_tick(void);                                  // patches.c: the pads may change in this image (always unless frame_free)
+double frame_free_max(void);                                // the most images a second then (menus 60)
+double frame_free_image(int *console);                     // game.c, once per image: its game time in seconds; its 1/60 s steps, or 0
 void frame_logic_hz_60(void);                              // patches.c: the version has no logichz set, 60 whatever it says
-void frame_logic_hz_reread(void);                          // probes: the next frame_logic_hz reads MKW_LOGIC_HZ again
+void frame_logic_hz_reread(void);                          // the next frame_logic_hz reads the settings again
+int frame_fps_free(void);                                  // game.c: this run is at a free frame rate (an MKW_FPS over 60)
+int frame_fps_free_here(void);                             // whether this game version can (1.9.0): -1 with no game loaded yet
+int rt_game_version_loaded(void);                          // gamelib.c: 100, 180, 190; 0 with no game code loaded
+int frame_fps_free_chosen(void);                           // the setting asks for one now, whatever this run is at
+int frame_fps_after_restart(void);                         // the menu's note: a free rate chosen or left since the start
 // In-launch A/B measurement: MKW_AB=<seconds> splits the A/B clock (frame_ab_clock_us) into blocks of that much
 // game time in the order A B B A (repeated; B A A B with MKW_AB_INVERT=1); rt_ab() is 1 in the B blocks, 0 in A
 // blocks, before the world clock and without MKW_AB. rt_knob(name, def) reads the switch MKW_<name> once per call

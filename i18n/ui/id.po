@@ -805,6 +805,28 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr "Otomatis"
 
+msgctxt "UI_MENU_FPS_MONITOR"
+msgid "Monitor's rate"
+msgstr "Sesuai monitor"
+
+msgctxt "UI_MENU_FPS_UNLIMITED"
+msgid "Unlimited"
+msgstr "Tanpa batas"
+
+msgctxt "UI_MENU_FPS_FREE"
+msgid ""
+"Experimental, game version 1.9.0 only. Races run as smoothly as your PC allows, up to this rate, "
+"always at their real speed. Menus, time trials and LAN games stay at 60. Frame generation is off "
+"meanwhile."
+msgstr ""
+"Eksperimental, hanya untuk game versi 1.9.0. Balapan berjalan semulus kemampuan PC-mu, hingga "
+"laju ini, selalu pada kecepatan aslinya. Menu, time trial, dan permainan LAN tetap di 60. "
+"Sementara itu, pembuatan frame dimatikan."
+
+msgctxt "UI_MENU_FPS_VERSION"
+msgid "More than 60 needs game version 1.9.0."
+msgstr "Lebih dari 60 memerlukan game versi 1.9.0."
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "Otomatis selama sebuah mod menguncinya."

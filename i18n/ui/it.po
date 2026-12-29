@@ -813,6 +813,28 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr "Automatico"
 
+msgctxt "UI_MENU_FPS_MONITOR"
+msgid "Monitor's rate"
+msgstr "Quella del monitor"
+
+msgctxt "UI_MENU_FPS_UNLIMITED"
+msgid "Unlimited"
+msgstr "Senza limite"
+
+msgctxt "UI_MENU_FPS_FREE"
+msgid ""
+"Experimental, game version 1.9.0 only. Races run as smoothly as your PC allows, up to this rate, "
+"always at their real speed. Menus, time trials and LAN games stay at 60. Frame generation is off "
+"meanwhile."
+msgstr ""
+"Sperimentale, solo con la versione 1.9.0 del gioco. Le gare sono fluide quanto il tuo PC "
+"permette, fino a questa frequenza, sempre alla loro velocità reale. Menu, prove a tempo e partite "
+"in LAN restano a 60. Nel frattempo la generazione di fotogrammi è disattivata."
+
+msgctxt "UI_MENU_FPS_VERSION"
+msgid "More than 60 needs game version 1.9.0."
+msgstr "Più di 60 richiede la versione 1.9.0 del gioco."
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "Automatico finché una mod lo blocca."

@@ -130,6 +130,9 @@ Beyond the console, all optional and off (or at the console's value) by default:
   keeps the race at real speed. **Low latency** (on by default) starts each frame as late as the GPU allows.
   With the native in-game menu, **Menu frame rate** (Settings → General → Interface) draws it at 30 or 60 fps
   whatever the game's rate, as in 3-4 player split screen or a long load.
+- **More than 60 fps** (experimental, game version 1.9.0): Frame rate at 90, 120, 144, 165, 240, the monitor's or
+  Unlimited (any number in `mkw.ini`, `fps = 100`). The race itself runs that smoothly, not frames made between, and
+  always at its real speed; menus, time trials and LAN games stay at 60.
 - **Graphics**: texture filtering and quality (Dynamic lowers it only while video memory is nearly full), detail
   distance (up to 4x the console's, live; Dynamic shortens it only for what costs time), shadow quality.
 - **FXAA**: an extra smoothing of the race's jagged edges on top of the game's own anti-aliasing, for a GPU with no

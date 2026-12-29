@@ -53,6 +53,20 @@ static void frame_logic_hz_60(void) {}
 #define LOGIC_DATA 0x000
 static int hz = 60;
 static int frame_logic_hz(void) { return hz; }
+// MKW_FPS=120's free step (game.c): off but in the "free" run, which gives each image its time and 1/60 s steps
+typedef struct { int number; } RtVersion;
+static const RtVersion version = {180};
+static const RtVersion *rt_version(void) { return &version; }
+static uint64_t rt_main_addr(uint64_t a) { return a; }
+enum { FREE_STEPS_MAX = 4 };   // host.h
+static int is_free, free_console;
+static double free_dt;
+static int frame_free(void) { return is_free; }
+static double frame_free_image(int *console) { *console = free_console; return free_dt; }
+static void frame_logic_hz_reread(void) {}
+static int race_scene_races(void) { return 0; }
+static int race_scene_roam(void) { return 0; }
+static uint64_t plat_now_ns(void) { return 0; }
 #include "logic.inc"
 
 static uint8_t page[0x1000], sys_[0x600];
@@ -134,6 +148,31 @@ int main(int argc, char **argv) {
     }
     if (!strcmp(argv[2], "clock")) return clock_(argc, argv), 0;
     if (!strcmp(argv[2], "play")) return play(argc, argv), 0;
+    if (!strcmp(argv[2], "free")) {   // images of 11, 8, 17 and 40 ms in turn, the last in the console's steps
+        static const double ms[] = {11, 8, 17, 40};
+        double real = 0, time = 0;
+        float clock = 0;
+        unsigned count = 0, adds = 0, bad = 0;
+        is_free = 1;
+        for (int i = 0; i < 4000; i++) {
+            free_dt = ms[i & 3] / 1000, free_console = 0;
+            if ((i & 3) == 3) free_console = 2 + i % 8 / 4, free_dt = free_console / 60.0;
+            real += free_dt;
+            image(1);
+            const LogicData *d = data();
+            for (uint32_t k = 0; k < d->steps; k++) {   // what each module does, with one LogicData for all its steps
+                time += (double)d->step, count += d->frames60;
+                float next = floorf(clock) + d->clock60;
+                if (next < clock) bad++;
+                clock = next;
+            }
+            adds += d->frames60v;
+            if (d->steps != *(uint32_t *)(sys_ + 0x50c) || !d->hold != !!d->frames60 || d->step > 0.0201f) bad++;
+        }
+        printf("%d %d %d %d %u\n", fabs(time - real) < 0.01, abs((int)count - (int)(real * 60)) <= 1,
+               abs((int)adds - (int)(real * 60)) <= 1, fabs((double)clock - real * 60) < 1.5, bad);
+        return 0;
+    }
     int images = atoi(argv[2]);
     uint32_t interval = (uint32_t)atoi(argv[3]);
     unsigned sum = 0;
@@ -282,3 +321,8 @@ def test_per_step_rules_give_the_console_second_at_any_rate(tmp_path: Path) -> N
         assert got[:3] == console[:3], hz
         # v += a; p += v sums a * N(N+1)/2: the (N+1)/N left is the console's own step, 1/60 at most (scale2)
         assert abs(float(got[3]) / float(console[3]) - 1) < 1 / 60, (hz, got[3], console[3])
+
+
+def test_a_free_frame_rate_keeps_the_clock_s_time(tmp_path: Path) -> None:
+    # MKW_FPS=120: the steps' time, the counters of 60 Hz frames, those added once an image and the float clock all agree
+    assert run(tmp_path, "120", "free") == ["1 1 1 1 0"]

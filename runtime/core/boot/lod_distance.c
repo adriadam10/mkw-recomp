@@ -51,7 +51,8 @@ static float visible_now(void) {
     if (v > views) views = v;
     if (sum < 500) return k;
     int fps = atoi(cfg_value("MKW_FPS"));   // 0: auto, game
-    double avg = sum / n, want = 1000.0 / (fps > 0 ? fps : views > 2 ? 30 : 60);
+    // At a free frame rate (over 60) it still holds 60: a cap the PC never reaches would keep it at its shortest
+    double avg = sum / n, want = 1000.0 / (fps > 60 ? 60 : fps > 0 ? fps : views > 2 ? 30 : 60);
     sum = 0, n = 0, views = 0;
     if (avg > want * 1.02) k *= .85f;   // at 17.5 ms the race already runs at 95 % of its speed
     else if (avg < want * 1.005) k *= 1.03f;

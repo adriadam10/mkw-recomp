@@ -235,6 +235,7 @@ typedef struct {
     float clock60;       // what a clock kept in 60 Hz frames as a float adds to its whole part each step: the step's
                          // frames plus the part of the next one already run (120 fps: 0.5, 1, 0.5, 1)
 } LogicData;
+#define LOGIC_GRID 0x38   // after LogicData and below the slots: not 0 when a racer on the grid ran a step (main+0x643ad0)
 _Static_assert(sizeof(LogicData) == 52, "recomp/patches-mkw*.txt load LogicData's fields at these offsets");
 static uint64_t logic_page;               // the patch page, from logic_hz_set
 static uint32_t logic_acc[2];             // 60 Hz frames owed times MKW_LOGIC_HZ, below it, by the images up to 1/60 s and
@@ -286,9 +287,99 @@ static void logic_data(LogicData *d, uint32_t hz, uint32_t interval) {
 // and main+0x261bb80, 1.8.0 main+0x8d388 and main+0x2977b94; str w8, [x19, #0x50c]: x19 the system, w8 the
 // interval). The copy runs once per image before the modules (one of the two: the second is the delegate's body, the
 // first its inlined copy in main+0x45e6c8), so it sets the image's LogicData, and stores the steps it takes.
+//
+// MKW_FREE_FPS (game.c): the image's step is its own game time instead. What the game copied once at boot has to follow
+// by itself: the physics world keeps its step (from the descriptor of main+0xe32d80) as dt, dt, 1/dt, dt, 1/dt, dt from
+// +0x20 (main+0xe33e80), 1.9.0.
+#define GUEST_PHIVE_190 0x37f5850   // the global holding the object with the world at +0xe8
+static int free_ran;                // the last image had a free step
+
+static void free_world_step(float dt) {
+    static float had;
+    static int told;
+    if (rt_version()->number != 190) return;
+    uint64_t o = *(const uint64_t *)(uintptr_t)rt_main_addr(GUEST_PHIVE_190);
+    uint64_t w = o ? *(const uint64_t *)(uintptr_t)(o + 0xe8) : 0;
+    if (!w) return;
+    float *f = (float *)(uintptr_t)(w + 0x20);
+    // the six of them as the constructor or the last image left them, or it is not the world
+    float is = f[0];
+    if (f[1] != is || f[3] != is || f[5] != is || f[2] != f[4] || !(is > 0.001f && is < 0.1f) || fabsf(f[2] * is - 1.0f) > 0.001f) {
+        if (told != 2) told = 2, rt_log("game: the physics world's step is not where it was: %g %g %g %g %g %g", f[0], f[1], f[2], f[3], f[4], f[5]);
+        return;
+    }
+    if (told != 1) told = 1, rt_log("game: the physics world's step %g follows the images (MKW_FREE_FPS, last %g)", is, had);
+    f[0] = f[1] = f[3] = f[5] = had = dt;
+    f[2] = f[4] = 1.0f / dt;
+}
+
+// The image's game time, its steps and the 1/60 s it completes, settled when the image begins (game.c
+// host_frame_update): the game reads the pads before host_logic_copy. Every step brings the same 60 Hz frames, 0 or 1,
+// as all of them read one LogicData.
+#define PART_MAX (1 - 1.0 / 64)   // a float clock (clock60) of half an hour must not round it up to a whole frame
+static struct { double dt, part; uint32_t whole, steps; int ready; } free_image;
+
+// The wait before GO is a row of timers, and each hands over to the next an image later: with images shorter than
+// 1/60 s GO came ~20 ms early for the racers, whose window for the start boost is 26 ms past their press (27/12/2026).
+// Nothing drives yet, so there the game runs the console's own steps: 60 images a second of 1/60 s each.
+static int countdown;   // 0 no, 1 a race began and its grid did not run yet, 2 on the grid
+int race_countdown(void) { return countdown; }
+
+static void countdown_update(void) {
+    static int races;
+    static uint64_t since;
+    uint32_t *mark = (uint32_t *)(uintptr_t)(logic_page + LOGIC_GRID), grid = *mark;
+    int was = countdown;
+    *mark = 0;
+    if (races != race_scene_races()) races = race_scene_races(), countdown = 1, since = plat_now_ns();
+    if (race_scene_roam()) countdown = 0;
+    else if (grid) countdown = 2;
+    else if (countdown == 2 || (countdown && plat_now_ns() - since > 15000000000ull)) countdown = 0;
+    if (!countdown != !was) rt_log("game: %s", countdown ? "the grid: 1/60 s steps until GO" : "GO: free frame rate");
+}
+
+int frame_free_begin(void) {
+    static double acc;   // the part of a 60 Hz frame already run
+    countdown_update();
+    int console;
+    double dt = frame_free_image(&console);
+    uint32_t whole = (uint32_t)console;
+    if (countdown) acc = 0;
+    if (!console) acc += dt * 60.0, whole = (uint32_t)acc, acc -= whole;
+    if (free_image.ready) dt += free_image.dt, whole += free_image.whole;   // an image that ran no step: its time stays owed
+    if (whole > FREE_STEPS_MAX) whole = FREE_STEPS_MAX;
+    free_image.dt = dt < FREE_STEPS_MAX / 60.0 ? dt : FREE_STEPS_MAX / 60.0;
+    free_image.whole = whole, free_image.steps = whole > 1 ? whole : 1, free_image.part = acc < PART_MAX ? acc : PART_MAX;
+    free_image.ready = 1;
+    return (int)free_image.steps;
+}
+
+// Whether the pads' state may change in this image. With MKW_FREE_FPS an image is often less than a 1/60 s step, and a
+// button taken in one that completes no step starts its timers half a step early on average: after R the stick had
+// ~249 ms to begin a drift instead of ~258 (27/12/2026). So the game sees a new state only in the images that complete
+// a step, at most 60 times a second as on the console; the picture still moves in every image.
+int frame_pad_tick(void) { return !frame_free() || free_image.whole != 0; }
+
+static void logic_data_free(LogicData *d) {
+    if (!free_image.ready) frame_free_begin();
+    free_image.ready = 0;
+    uint32_t steps = free_image.steps, whole = free_image.whole, frame = whole != 0;
+    float step = (float)(free_image.dt / steps), n = 1.0f / step;
+    logic_slots_fill(60.0f * step);
+    *d = (LogicData){step, n, 2.0f * step, n / 2.0f, step / 2.0f, frame, (float)(free_image.dt * 60.0),
+                     n * (59.999996f / 60.0f), -step, frame ? 0 : 1u << 30, whole, steps,
+                     (float)(frame + free_image.part)};
+    free_ran = 1;
+    free_world_step(step);
+}
+
 static void host_logic_copy(Cpu *c) {
     LogicData *d = (LogicData *)(uintptr_t)(logic_page + LOGIC_DATA);
-    logic_data(d, (uint32_t)frame_logic_hz(), (uint32_t)c->x[8]);
+    if (frame_free() && c->x[8]) logic_data_free(d);
+    else {
+        if (free_ran) free_ran = 0, free_world_step(1.0f / 60);   // as the boot made it (logic_hz_set)
+        logic_data(d, (uint32_t)frame_logic_hz(), (uint32_t)c->x[8]);
+    }
     *(uint32_t *)(uintptr_t)(c->x[19] + 0x50c) = d->steps;
 }
 
@@ -302,6 +393,7 @@ static void host_logic_step(Cpu *c) {
 }
 
 static void logic_hz_set(const RtGame *g) {
+    frame_logic_hz_reread();   // the start screen may have changed MKW_FPS after its own pictures read it
     logic_page = g->patch_page;
     logic_slots = g->patch_slots, logic_nslots = g->npatch_slots;
     for (int i = 0; i < g->npatch_sets; i++)

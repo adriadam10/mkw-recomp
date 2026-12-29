@@ -728,6 +728,25 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr "自动"
 
+msgctxt "UI_MENU_FPS_MONITOR"
+msgid "Monitor's rate"
+msgstr "跟随显示器"
+
+msgctxt "UI_MENU_FPS_UNLIMITED"
+msgid "Unlimited"
+msgstr "无限制"
+
+msgctxt "UI_MENU_FPS_FREE"
+msgid ""
+"Experimental, game version 1.9.0 only. Races run as smoothly as your PC allows, up to this rate, "
+"always at their real speed. Menus, time trials and LAN games stay at 60. Frame generation is off "
+"meanwhile."
+msgstr "实验性功能，仅限游戏版本 1.9.0。比赛会在此上限内以你的电脑所能达到的流畅度运行，并始终保持真实速度。菜单、计时赛和局域网游戏仍为 60。期间帧生成会关闭。"
+
+msgctxt "UI_MENU_FPS_VERSION"
+msgid "More than 60 needs game version 1.9.0."
+msgstr "超过 60 需要游戏版本 1.9.0。"
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "模组锁定期间自动。"

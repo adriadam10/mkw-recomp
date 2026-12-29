@@ -107,3 +107,9 @@ int rt_linked_modules(RtModule *out, int max) {
 }
 
 int rt_game_version(void) { return rt_game()->version; }
+
+// 0 while no game code is loaded, which this does not do: for what the start screen's settings show (rt_game_present)
+int rt_game_version_loaded(void) {
+    const RtGame *g = game ? game : rt_game_builtin();
+    return g ? g->version : 0;
+}

@@ -19,19 +19,19 @@ main+0x1feaac	1/120	load	UNSURE	actor/mundo	idem (+0x69c = fVar44*1/120) || dc/f
 main+0x1ff078	1/120	load	UNSURE	actor/mundo	idem (fVar41 = 1/120 -> fVar44*fVar41) || dc/f_70001fd180.c:592: fVar41 = 0.008333334;
 main+0x207fec	60	movz	UNSURE	?	*(lVar26+0x9c)/60.0; falta saber si el campo cuenta pasos || dc/f_7000205a20.c:1964: fVar47 = *(float *)(lVar26 + 0x9c) / 60.0;
 main+0x20d424	30	fmov	KEEP	física	30.0 < angulo(rad)*57.295776 (umbral en grados) || dc/f_700020ab90.c:453: if (30.0 < fVar61 * 57.295776 && (*(uint *)(lVar32 + 400) & 0x10000) != 0) {
-main+0x20d960	60	movz	STEP	física	pfVar28[i]*60.0 (por paso -> por segundo) || dc/f_700020ab90.c:4081: fVar55 = pfVar28[2] * 60.0;
+main+0x20d960	60	movz	KEEP	física	bump velocity: kept per 1/60 s, as the wanted speed it is compared with || pfVar28[i]*60.0 (por paso -> por segundo) || dc/f_700020ab90.c:4081: fVar55 = pfVar28[2] * 60.0;
 main+0x20dcec	30	fmov	KEEP	física	30.0 < angulo*57.295776 (umbral en grados) || dc/f_700020ab90.c:453: if (30.0 < fVar61 * 57.295776 && (*(uint *)(lVar32 + 400) & 0x10000) != 0) {
-main+0x20fb80	60	movz	STEP	física	idem (pfVar28*60.0) || dc/f_700020ab90.c:4081: fVar55 = pfVar28[2] * 60.0;
-main+0x211850	60	movz	STEP	física	idem (pfVar28*60.0) || dc/f_700020ab90.c:4081: fVar55 = pfVar28[2] * 60.0;
-main+0x213a1c	1/60	movz+movk	STEP	física	param_2+0x140*1/60 vector (por segundo->por paso) escrito en param_1+0x9c || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x14
-main+0x214098	1/60	load	STEP	física	param_2+0x140*1/60 vector -> +0xa0 || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x140) * 0.016666668;
-main+0x2140c4	1/60	movz+movk	STEP	física	[x25+0x14c]*1/60 -> +0xac || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x140) * 0.016666668;
-main+0x2143fc	1/60	movz+movk	STEP	física	vector*1/60 -> +0x94 || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x140) * 0.016666668;
-main+0x214714	1/60	load	STEP	física	[x28+0xa0..]*=1/60 || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x140) * 0.016666668;
-main+0x214ab8	1/60	load	STEP	física	s8*1/60*[x28+0xa0..] || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x140) * 0.016666668;
-main+0x2155c8	1/60	load	STEP	física	[vel*dt] vector (+0x140/+0x14c)*1/60 por segundo->por paso, misma familia que los STEP de la funcion || dc/f_70002136c0.c:328
-main+0x2168c0	1/60	load	STEP	física	[vel*dt] vector (+0x140/+0x14c)*1/60 por segundo->por paso (copia de la familia de f_2136c0) || dc/f_7000216610.c:383
-main+0x2168e8	1/60	load	STEP	física	[vel*dt] vector (+0x140/+0x14c)*1/60 por segundo->por paso (copia de la familia de f_2136c0) || dc/f_7000216610.c:383
+main+0x20fb80	60	movz	KEEP	física	bump velocity: kept per 1/60 s, as the wanted speed it is compared with || idem (pfVar28*60.0) || dc/f_700020ab90.c:4081: fVar55 = pfVar28[2] * 60.0;
+main+0x211850	60	movz	KEEP	física	bump velocity: kept per 1/60 s, as the wanted speed it is compared with || idem (pfVar28*60.0) || dc/f_700020ab90.c:4081: fVar55 = pfVar28[2] * 60.0;
+main+0x213a1c	1/60	movz+movk	KEEP	física	bump velocity: kept per 1/60 s, as the wanted speed it is compared with || param_2+0x140*1/60 vector (por segundo->por paso) escrito en param_1+0x9c || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x14
+main+0x214098	1/60	load	KEEP	física	bump velocity: kept per 1/60 s, as the wanted speed it is compared with || param_2+0x140*1/60 vector -> +0xa0 || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x140) * 0.016666668;
+main+0x2140c4	1/60	movz+movk	KEEP	física	bump velocity: kept per 1/60 s, as the wanted speed it is compared with || [x25+0x14c]*1/60 -> +0xac || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x140) * 0.016666668;
+main+0x2143fc	1/60	movz+movk	KEEP	física	bump velocity: kept per 1/60 s, as the wanted speed it is compared with || vector*1/60 -> +0x94 || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x140) * 0.016666668;
+main+0x214714	1/60	load	KEEP	física	bump velocity: kept per 1/60 s, as the wanted speed it is compared with || [x28+0xa0..]*=1/60 || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x140) * 0.016666668;
+main+0x214ab8	1/60	load	KEEP	física	bump velocity: kept per 1/60 s, as the wanted speed it is compared with || s8*1/60*[x28+0xa0..] || dc/f_70002136c0.c:328: *(float *)((long)param_1 + 0x9c) = *(float *)(param_2 + 0x140) * 0.016666668;
+main+0x2155c8	1/60	load	KEEP	física	bump velocity: kept per 1/60 s, as the wanted speed it is compared with || [vel*dt] vector (+0x140/+0x14c)*1/60 por segundo->por paso, misma familia que los STEP de la funcion || dc/f_70002136c0.c:328
+main+0x2168c0	1/60	load	KEEP	física	bump velocity: kept per 1/60 s, as the wanted speed it is compared with || [vel*dt] vector (+0x140/+0x14c)*1/60 por segundo->por paso (copia de la familia de f_2136c0) || dc/f_7000216610.c:383
+main+0x2168e8	1/60	load	KEEP	física	bump velocity: kept per 1/60 s, as the wanted speed it is compared with || [vel*dt] vector (+0x140/+0x14c)*1/60 por segundo->por paso (copia de la familia de f_2136c0) || dc/f_7000216610.c:383
 main+0x227e7c	1/60	load	KEEP	motor	f_b02e0(tick*1/60): ConvertToTimeSpan+SleepThread (espera del SO) || dc/f_7000227e20.c:15: f_70000b02e0((long)((float)lVar2 * 0.016666668));
 main+0x240260	30	fmov	UNSURE	?	[P-vec30] fVar58*-30.0 (desplazamiento a distancia fija)
 main+0x249c24	60	movz	UNSURE	?	[P-fld/60] float(+0xd1 no alineado)/60.0

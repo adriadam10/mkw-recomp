@@ -99,11 +99,11 @@ main+0x64b628	tick	add	1	f_7000649a70.c:2454-2459 +0x1b4 timer, old>0x4f (80) tr
 main+0x64c810	lerp	load	0.150000006	site given is the 0.002 snap epsilon (data 0x2d26b68, f_7000649a70.c:3190). Real k: ldr [0x2d270ac]=0.15 at 0x64c810, x+=(1-x)*k on +0xd0 (:3184); data word shared by 7 other sites (from main+0x64c834)
 main+0x64cc5c	tick	add	1	f_7000649a70.c:2688-2692 +0x1b8 cycles 0..0x4e (79), also read as >0x1d/<0x1e at :411,:510 (0x4e=78 compare at disasm 0x64cc64)
 main+0x64e22c	scale	load	0.0199999996	f_7000649a70.c:2192-2194 v(+0x160)=v*0.97+in*0.02; this is the 0.02 gain (data 0x2d2771c); partner decay 0.97 is ldr at 0x64e224 (0x2d27318), both must change together (from main+0x64e22c)
-main+0x678984	tick	add	1	f_7000678280.c:189-191 list entry +0x1c age counter, acts when old>2 (3 updates delay) then queries global manager. Purpose of the delay unclear; medium confidence
+main+0x678984	skip	-	-	the age of a list entry, no time of the race || f_7000678280.c:189-191 list entry +0x1c age counter, acts when old>2 (3 updates delay) then queries global manager. Purpose of the delay unclear; medium confidence
 main+0x6856ac	lerp	load	0.100000001	ldr s2 [0x2d2760c]=0.1 hoisted above the loop; used as +0x4c += d*0.1 clamp (f_7000685650.c:1048, disasm 0x6857f8) and +0x6c lerp (:1140, disasm 0x685904). Data word shared by many fns (from main+0x6856ac)
 main+0x68791c	tick	add	1	f_7000685650.c disasm 0x687918-0x687928: +0xfc old>=0x1f4 (500) then stuck/position check; zeroed at :1461
 main+0x6cbfd8	lerp	load	0.300000012	f_70006cba80.c:335-336 x(+0x274)+=(t-x)*0.3, same for +0x278; k is ldr [0x2d27688] at 0x6cbfd8 (consts.py confirms) (from main+0x6cbfd8)
-main+0xc405a0	tick	add	1	Per-call frame counter at +0x28, clamped to 4 then +1 (f_70000c40570.c:15-19); UI per-frame update (caller main+0x349d20). Reader of the threshold not found; confidence medium
+main+0xc405a0	skip	-	-	counts calls, not steps || Per-call frame counter at +0x28, clamped to 4 then +1 (f_70000c40570.c:15-19); UI per-frame update (caller main+0x349d20). Reader of the threshold not found; confidence medium
 main+0xcd21e4	tick	add	1	Phase counter +0x28 +1 per update call, acts at 2/3/4/7 (f_7000cd20d0.c:84-97,121,134): frame-delay sequence of a UI screen; low impact, medium confidence
 main+0xd2473c	tick	add	1	Timeout counter +0x78 +1 per update, same function compares 0xe10=3600 steps (60 s) in states 2/4/6 (f_7000d24600.c:55-60,92,129)
 main+0xd24938	tick	add	1	Timeout counter +0x78 +1 per update, same function compares 0xe10=3600 steps (60 s) in states 2/4/6 (f_7000d24600.c:55-60,92,129)
@@ -125,14 +125,14 @@ main+0xa2f528	scale	load	0.0140000004	Amount added per step to 0x30: += device[0
 main+0xa2f7f8	scale	load	0.200000003	Per-step +-0.2 added to 0x30 (accel toward target): fmadd s3,s1,s4,s3 with s4 from data 0x2d27118=0.2 (f_7000a2f310.c:481,501). Also fmov 0.2 sibling at 0x2d27118 shared with f_7000764bc0. (from main+0xa2f7f8)
 main+0xc3e554	tick	add	1	State 4 timeout: 0x34 +1 per step, gives up at >=0xe10=3600 steps (60 s at 60Hz) (f_7000c3e180.c:155-164); waiting on an async/service op, should be real time.
 main+0x897998	tick	add	1	the +1 arm of the 0..60 ramp 0x198 whose -1 is at 0x897058 (f_7000896ec0, b4 note)
-main+0x1d94d4	tick	add	1	+0x250 countdown set to 3 (f_70001d9440.c:41-44,60), -1 per step floored at 0; with +0x24c (set 9, :90-95) and +0x2c4 +1 vs +0x298 (:99-102). Same fn
+main+0x1d94d4	skip	-	-	written by hand in patches-mkw-190.txt (floored countdown) || +0x250 countdown set to 3 (f_70001d9440.c:41-44,60), -1 per step floored at 0; with +0x24c (set 9, :90-95) and +0x2c4 +1 vs +0x298 (:99-102). Same fn
 main+0x44ef38	tick	add	1	obj+0xc = frames in current state (state at +8), +1 when flag +0x21 clear (f_700044ebb0.c:227-228); reset on state change, read by state handlers; same template as 0x44d928 in b-batch
 main+0x450170	tick	add	1	obj+0xc = frames in current state (state at +8), +1 when flag +0x21 clear (f_700044fe80.c:same pattern); reset on state change, read by state handlers; same template as 0x44d928 in b-batch
 main+0x5b8d44	tick	add	1	param_1[0x49] (+0x248) countdown, -1 per step, ends the effect at <2 (f_70005b8c70.c:98-102, then virt 0x260); disasm 0x5b8d44 sub w9,w8,#1. Same fn
 main+0x655404	tick	add	1	+0x11e0 steps with kart within 7 units of last pos (49.0 sq-dist), fires f_7002566b60 when >0x18 (f_7000654fa0.c:584-596); reset :584,596. Same fn
 main+0x655870	tick	add	1	+0x48 state-2 ramp: +1/step, alpha=(n)/12 clamped, cmp 10 (f_7000654fa0.c:233-245); fixed 12-step fade
 main+0x655b8c	tick	add	1	+0x44 steps while lateral offset outside +-2..limit, >0x95 (149) ends state (f_7000654fa0.c:377-379); reset :372. Same fn
-main+0x6567f8	tick	add	1	+0x1124 ramp capped at 25: this sub is the -1 per step (f_7000654fa0.c:2816-2827); the +1 is add w19,w8,#1 at main+0x656d50 (:2658); read <10 at :3193
+main+0x6567f8	skip	-	-	written by hand in patches-mkw-190.txt (floored countdown) || +0x1124 ramp capped at 25: this sub is the -1 per step (f_7000654fa0.c:2816-2827); the +1 is add w19,w8,#1 at main+0x656d50 (:2658); read <10 at :3193
 main+0x65899c	tick	add	1	+0x40 steps with speed <0.2, >0x3b (59) sets bVar12 -> state off (f_7000654fa0.c:351-353); reset :346. Same fn
 main+0x6591a8	tick	add	1	+0x1140 saturating up count (min(x,3)+1) while condition holds, -1 per step at main+0x655be4 (f_7000654fa0.c:634-640,622-627); ==4 triggers (:648). Both sites need frames60
 main+0x87cea4	tick	add	1	+0x288 frame timer saturating at 0xef (239), reset to 0 when +0x44==0 (f_700087ce10.c:37,116-119); compared in same fn with 0x77/0x76/0xef (:104). One +1 per call (asm 0x87cea0-0x87cea8)
@@ -145,7 +145,7 @@ main+0xa91aa4	tick	add	1	EXTRA (not in input): +0x90 countdown, sub #1 per step 
 main+0xa9f364	tick	add	1	+0x124 state timeout counter: +1 per call in case 2 (waits flags 0x44 in +0x120); >=10 steps without them aborts to 0xa9d7b0 (f_7000a9d240.c:214-218; asm 0xa9f35c-0xa9f37c). Other arm in extra row
 main+0xa992b8	tick	add	1	EXTRA (not in input): case 1 of the same state machine, tail-called b 0xa992a0 from 0xa9f598: +0x124 +1 per call (asm 0xa992b8), flags 0x22 wait, >=0xb (11) aborts (cmp #0xb at 0xa9930c)
 main+0xafb250	tick	add	1	+0x20c +1 per call (asm 0xafb248-0xafb254) compared in the same fn with a data threshold from f_7000afb710/afb8e0/1fa5320 (iVar13, not literal 7: that 7 is the +0x60 state) -> virtual call +800 (f_7000afad30.c:295-312). Reset elsewhere
-main+0x655be4	tick	add	1	the -1 arm of the capped ramp +0x1140 whose +1 is at 0x6591a8 (c1 note)
+main+0x655be4	skip	-	-	written by hand in patches-mkw-190.txt (floored countdown) || the -1 arm of the capped ramp +0x1140 whose +1 is at 0x6591a8 (c1 note)
 main+0x656d50	tick	add	1	the +1 arm of the capped ramp +0x1124 whose -1 is at 0x6567f8 (c1 note)
 main+0x1cf25fc	tick	add	1	Frame counter +0x28 += 1 per virtual update (vtable slot 29), compared >4 in same fn f_7001cf25e0.c:14-16: waits 5 updates before polling. Per-frame call is hypothesis
 main+0x1cf3e34	tick	add	1	Frame counter +0x28 += 1 per virtual update (vtable slot 29), compared >0x14 (=21 updates) before forcing state, same fn f_7001cf3e00.c:9-12. Per-frame call is hypothesis
@@ -278,7 +278,7 @@ main+0x2384bd4	tick	add	1	f+0x2f0 +1 per step; >2 (cmp #3) switches the callback
 main+0x23954bc	tick	add	1	f+0x570 +1 per step = elapsed; progress = f+0x570/f+0x2ec compared to 0.5/0.75 (f_7002395010.c:114,171). 4 is a state-mask compare
 main+0x23c2e90	tick	add	1	f+0x214 countdown -1 per step, reloaded from f+0x1a8 at <=1 (f_70023c2e70.c:12-17): poll interval for a cached check; low impact
 main+0x23c5230	tick	add	1	f+0x3c countdown -1 per step, reloaded from f+0x1c at <=1 (f_70023c5210.c:17-20): poll interval for a cached check; low impact
-main+0x2565d9c	tick	add	1	EXTRA: f_702565d90 (disasm; caller 25619e0 per-step kart update) p[0]=max(p[0],1)-1 (csinc arm, then subs #1); at 0 resets p[1]. 300-step timer set at 0x2565d84. test: eq (b.eq after subs); repeats: yes (idempotent, re-zeroes p[1])
+main+0x2565d9c	skip	-	-	written by hand in patches-mkw-190.txt (floored countdown) || EXTRA: f_702565d90 (disasm; caller 25619e0 per-step kart update) p[0]=max(p[0],1)-1 (csinc arm, then subs #1); at 0 resets p[1]. 300-step timer set at 0x2565d84. test: eq (b.eq after subs); repeats: yes (idempotent, re-zeroes p[1])
 main+0x2577a30	tick	add	1	Field 0x70 +1 per call while state(0x18)==1, done when old value >0x1c (f_70025779f0.c:19-22); state 0 resets it; 29 steps. Same function compares. test: order
 main+0x25f39ac	tick	add	1	Field 0x18c +1 per call while parent+0x160 has +0x180/+0x188 set; >5 enables f_70025f39f0 each call (f_70025f3920.c:27-30). Also passed to a vcall (:17); reset not seen here. test: order
 main+0x23d2d74	tick	add	1	Step counter +1 at 0xb8 returns true once old>4 (>= 5 steps): ORDERING (cset gt, f_70023d2d70.c:10-12); vtable fn, no reset seen here.
@@ -314,7 +314,7 @@ main+0x2451a08	tick	add	1	EXTRA: 0x10 (param_1+2) +1 per call in the other arm; 
 main+0x2505374	tick	add	1	EXTRA: 0xd2c +1 per call (f_7002505360.c:14-17), ORDERING v>=table[state] at main+0x2d9dc44 = {3,6,36} steps (b.lt, read from image); fires one round (0xd34/0xd38 count rounds).
 main+0x251ea30	tick	add	1	EXTRA: countdown x23+0xac (param_3+0x858c) -1 (subs), started at 0x14, EQUALITY ==0 then sets -1 and acts (f_700251e7f0.c:258-263); same function.
 main+0x255ddc4	tick	add	1	EXTRA: countdown 0x10f8 -1 (subs, floor 0) every call (f_700255b670.c:1693-1695); who tests it unknown (set elsewhere); ORDERING/zero assumed.
-main+0x25605f0	tick	add	1	EXTRA: cooldown 0x1254 -1 per call, floored via cmp #1 clamp (stays 0), test iVar4-1==0 = EQUALITY after clamp (cbnz at 0x2560620); reloaded 60 at send (f_7002560550.c:35-40).
+main+0x25605f0	skip	-	-	written by hand in patches-mkw-190.txt (floored countdown) || EXTRA: cooldown 0x1254 -1 per call, floored via cmp #1 clamp (stays 0), test iVar4-1==0 = EQUALITY after clamp (cbnz at 0x2560620); reloaded 60 at send (f_7002560550.c:35-40).
 main+0x225bf20	lerp	load	0.100000001	k=0.1 pos lerp 0x2d0..0x2d8 toward 0x240.. (f_700225beb0.c:39-48); s6 only these 3 muls. Same fn also passes 0.02 (ldr 0x225bf60, main+0x2d2771c) to f_7000448d50 as a 2nd k (from main+0x225bf20)
 main+0x2272350	lerp	load	0.100000001	k=0.1 lerp 0x25c/0x260.. (f_7002271cd0.c:388-396); s6 = same k for 2 groups of 3 lerps. First-branch twin load at 0x227222c (c:357-365) is its own ldr (from main+0x2272350)
 main+0x2279370	lerp	load	0.0299999993	k=0.03 lerp of 0x7b0..0x7b8 (f_7002279320.c:70-76); s9 shared by 3 more lerp groups (0x2279714, 0x2279768); other branch has its own ldr (from main+0x2279370)
@@ -385,18 +385,18 @@ main+0x2fa118	tick	add	1	interval counter +0x1b8 counted up to period +0x1bc (f_
 main+0x2ed9d4	tick	add	1	EXTRA. UI ease timer +0x1fc counted to 60 (cmp #0x3b b.gt saturate; f_70002eca00.c:727-730), used as (t/60)^2 scale at :728. add w8,w8,#1. test: order. repeats: no (saturates)
 main+0x20a418	tick	add	1	wheel/boost-like countdown set at f_7000209c80.c:392 (<=90, literal-derived), tested >0 at :402, -1 at :414; the 0x394 amount (0x3c343958) is added per step to 0x310 inside (:406): needs scaling too. test: order; repeats: n/a
 main+0x20a578	tick	add	1	countdown 0x398 (f_7000209c80.c:~453 `0<` then -1); inside, smoothing (t-x)*0.15 clamped +-0.12 per step (:444-452) also per step. test: order; repeats: n/a
-main+0x20bcac	tick	add	1	countdown 0x144: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 0x1e; tests 5278/5377 (<1), set 5378. test: order; repeats: n/a (order, floors at 0)
-main+0x20bcc0	tick	add	1	countdown 0x14c: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 0x1e; tests set 4283/4303/4528; no test in this function (reader elsewhere not found). test: order; repeats: n/a (order, floors at 0)
-main+0x20bcd4	tick	add	1	countdown 0x154: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 10/6; tests 3940/4799/5384 (<1), set 4165/5061/5517. test: order; repeats: n/a (order, floors at 0)
-main+0x20bd04	tick	add	1	countdown 0x418: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 0x3c; tests set 4688; test not in this function. test: order; repeats: n/a (order, floors at 0)
-main+0x20bd8c	tick	add	1	countdown 0x148: max(x,1)-1 (f_700020ab90.c:3410-3417), set 0x1e at :4170, `0<x` feeds bit 0x1b at :4180. `sub w23,w8,#1`. test: order; repeats: n/a
+main+0x20bcac	skip	-	-	written by hand in patches-mkw-190.txt (floored countdown) || countdown 0x144: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 0x1e; tests 5278/5377 (<1), set 5378. test: order; repeats: n/a (order, floors at 0)
+main+0x20bcc0	skip	-	-	written by hand in patches-mkw-190.txt (floored countdown) || countdown 0x14c: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 0x1e; tests set 4283/4303/4528; no test in this function (reader elsewhere not found). test: order; repeats: n/a (order, floors at 0)
+main+0x20bcd4	skip	-	-	written by hand in patches-mkw-190.txt (floored countdown) || countdown 0x154: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 10/6; tests 3940/4799/5384 (<1), set 4165/5061/5517. test: order; repeats: n/a (order, floors at 0)
+main+0x20bd04	skip	-	-	written by hand in patches-mkw-190.txt (floored countdown) || countdown 0x418: floored max(x,1)-1 once per step (f_700020ab90.c:3237-3264), set to 0x3c; tests set 4688; test not in this function. test: order; repeats: n/a (order, floors at 0)
+main+0x20bd8c	skip	-	-	written by hand in patches-mkw-190.txt (floored countdown) || countdown 0x148: max(x,1)-1 (f_700020ab90.c:3410-3417), set 0x1e at :4170, `0<x` feeds bit 0x1b at :4180. `sub w23,w8,#1`. test: order; repeats: n/a
 main+0x20cae4	tick	add	1	0x214 steps in this contact state (+1 :3215, reset 0 :2722); only reader seen is main+0x214f48 `cmp #0x14` (obj chain not proven same). test: order; repeats: n/a. DOUBTFUL
 main+0x20ce1c	tick	add	1	0x118 steps since event: +1 :1409, reset :1722 (copy to 0x124), compared <6 (:1743), <0x10 (:1753), >0 (:2094). test: order; repeats: n/a
 main+0x20f8f4	tick	add	1	0x228 steps in this state: +1 f_700020ab90.c:2555, reset 0 :2562/:2325, tested `<0xb` (:2509). test: order; repeats: n/a
 main+0x210080	tick	add	1	0x1b4 steps since 0x1b0 started (:1196, reset :1083/1190); `==1b4 2` sets bit 0x400 of kart flags at :1199. test: eq; repeats: yes (idempotent bit set). Pairs with EXTRA 0x1b0
 main+0x21266c	tick	add	1	0x19c steps in state (+1 :1090, reset :1075/1104), compared with 10 or 25 at :1096. test: order; repeats: n/a
 main+0x20bc64	tick	add	1	EXTRA: 0x218 set 5 at f_700020ab90.c:3216, `subs w8,w8,#1` when >0 (:2724), tested <1 (:2681,2924,3006). test: order; repeats: n/a
-main+0x20bd1c	tick	add	1	EXTRA: 0x420 max(x,1)-1 per step (f_700020ab90.c:3265), tested <1 (:4218,5201,5213); setter not in this function. test: order; repeats: n/a
+main+0x20bd1c	skip	-	-	written by hand in patches-mkw-190.txt (floored countdown) || EXTRA: 0x420 max(x,1)-1 per step (f_700020ab90.c:3265), tested <1 (:4218,5201,5213); setter not in this function. test: order; repeats: n/a
 main+0x20baf8	tick	add	1	EXTRA: 0x234 set 10 at f_700020ab90.c:2632 (when ==0), `subs w8,w8,#1` at :2560, tested <1/==0/>0 (:2167,2631,3193,4220). test: eq at :2631 (reset to 10) and order elsewhere; repeats: no (reset)
 main+0x20b56c	tick	add	1	EXTRA: 0x294 set 10 (main+0x211ba0), `subs w8,w8,#1` here (f_700020ab90.c:1401 `0<` guard). test: order; repeats: n/a
 main+0x20f0e8	tick	add	1	EXTRA: 0x1b0 set to (int)(k*22+10) at f_700020ab90.c:1163; `subs w9,#1` here; tested <1 at :1251. test: order; repeats: n/a
@@ -723,8 +723,8 @@ main+0x89d584	tick	add	1	+0x198 set from parameter +0x144 at 0xa83e7c; -1 per ca
 main+0xa518b4	tick	add	1	+0x620 set from a parameter (main+0x1f77340) with flag +0x61c at 0x5b97e8-0x5b97f4 and 0xa54920; -1 per step, only below 1 can +0x61c/+0x648 be cleared (f_7000a51710.c:59-68). test: order
 main+0xa518c8	tick	add	1	+0x624 set from a parameter (main+0x1f773a0) with flag +0x61f at 0xa8e2bc-0xa8e2cc; -1 per step while the flag is 1, at 0 clears it (0xa518d4-0xa518d8). test: eq; repeats: no
 main+0xa920c8	tick	add	1	[+0x18]+0x23c hold, set to 5 by the object's other update main+0x48e120 (0x48fa1c-0x48fa20), which also counts it down (0x48e604); here -1 per step, and while >0 it forces +0x80 to 0 (0xa920cc-0xa920d8). test: order
-main+0x2b2ecc	scale	fmov	1	EXTRA: float +0x60 += 1.0 per step in state 2 (+0x74 == 2, f_70002b2ea0.c:22-24); its integer part is the time in frames given to 0x24003d0 beside 0x3c or 0x78 and to 0x2b3200; s1 has no other use (from main+0x2b2ed8)
-main+0x2b3034	scale	fmov	1	EXTRA: float +0x184 += 1.0 per step (f_70002b2ea0.c:132), held at the length from 0x27dfca0 minus 1 (0x2b3040-0x2b3060): a playback position in frames; s1 is loaded again at 0x2b3048 (from main+0x2b3038)
+main+0x2b2ecc	clock	fmov	1.0	REPLAY: the recorder takes its step from the integer part, and a step it skips at the start of a block of 64 leaves the block's tables unset (images of 1.1 frames; the game stopped in main+0x27d9770); EXTRA: float +0x60 += 1.0 per step in state 2 (+0x74 == 2, f_70002b2ea0.c:22-24); its integer part is the time in frames given to 0x24003d0 beside 0x3c or 0x78 and to 0x2b3200; s1 has no other use (from main+0x2b2ed8)
+main+0x2b3034	clock	fmov	1.0	REPLAY: played back step by step, as main+0x2b2ecc; float +0x184 += 1.0 per step (f_70002b2ea0.c:132), held at the length from 0x27dfca0 minus 1 (0x2b3040-0x2b3060): a playback position in frames; s1 is loaded again at 0x2b3048 (from main+0x2b3038)
 main+0xc37ecc	tick	add	1	+0x740 set to a length read by main+0xa21100 (float +0x94 of the entry, 0xa210c0-0xa210c8, 0xa211c4); -1 per step in state 1 (slot 103, main+0x4d8c60); at 0 starts the next entry +0x548 (0xc37ee8-0xc37efc). test: eq; repeats: no
 main+0xccbf70	tick	add	1	+0x60 refresh period of the page (update slot 29): below 1 the block at 0xccc14c rebuilds its data and sets it to 0x14 (20) again (f_7000ccbe40.c:215-1767), else -1 per step. test: order
 main+0xdc78b0	tick	add	1	+0x2c wait read from the page's parameter with state 1 (0xdc6850-0xdc685c); -1 per step of the page's update (slot 29), below 1 goes to state 2 (0xdc78c0, f_7000dc7690.c:47-51). test: order
@@ -1007,3 +1007,12 @@ main+0x23e1d3c	clock	fmov	1.0	the clock next to it, +0x5c, set by main+0x23e1c10
 main+0x3b8494	clock	fmov	1.0	the race clock +0x58 in main+0x3b8450, the same sum called from the race sequence (0x3b8178, 0x23e1c10)
 main+0x3b8194	clock	fmov	1.0	the clock next to it, +0x5c, in the race sequence
 main+0x23f183c	tick	add	1	time trial timer +8 (class of main+0x36343f0, slot 4), 60 Hz frames, -1 stopped (0x23f1834); shown as n*1000/60 ms less 0-15 at random (0x2fdc80); limit > 36000 at 0x23f1850; test: order; repeats: n/a
+main+0x23e34d8	tick	add	1	countdown +0xf4 of the base class, runs while byte +0x7c is 1, set from a parameter at 0x23e5234; no reader found for certain; test: order; repeats: n/a
+main+0xa0dbb8	tick	add	1	EXTRA, in no batch: the same state-age template: +0xc +1 when flag +0x21 clear
+main+0x35c5a4	tick	add	1	+0xc0 step age of the racer, saturating at 999999, while state +0x40 is not 0 or 3
+main+0x44d94c	tick	add	1	obj+0xc countdown of 300 (0x44d978), `subs` on its flags, the first of three copies
+main+0x44ef5c	tick	add	1	the same countdown, second copy
+main+0x450194	tick	add	1	the same countdown, third copy
+main+0xdc6318	tick	add	1	EXTRA, in no batch: +0x2c frames in state (state at +0x28); measured x2
+main+0xf7bfe0	tick	add	1	EXTRA, in no batch: +0x2c frames in state (state at +0x28); measured x2
+main+0x3fc1b8	tick	add	1	EXTRA, in no batch: racer +0x210, acts at 200 (0x3fc4f8) and resets

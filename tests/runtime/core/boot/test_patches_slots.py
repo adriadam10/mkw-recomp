@@ -23,3 +23,11 @@ def test_no_two_hosts_share_a_patch_page_slot():
     shared = sorted({hex(s) for s in slots if slots.count(s) > 1})
     assert not shared, f"patch page slots used twice: {shared}"
     assert all(s < 0x1000 for s in slots), "a host outside the patch page"
+
+
+def test_no_two_constants_share_a_patch_page_slot():
+    # logic_steps.py's slots grow with its tables, the ones written by hand after its block do not move
+    for path in sorted((ROOT / "recomp").glob("patches-mkw*.txt")):
+        slots = [int(v, 16) for v in re.findall(r"^slot ([0-9a-f]+) ", path.read_text(encoding="utf-8"), re.M)]
+        shared = sorted({hex(s) for s in slots if slots.count(s) > 1})
+        assert not shared, f"{path.name}: constants' slots used twice: {shared}"

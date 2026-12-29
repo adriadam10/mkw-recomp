@@ -65,7 +65,9 @@ static int due_now(MovieClock *m) {
     uint64_t ticks = frame_step_ticks();
     if (m->out && ticks == m->ticks) return m->out;
     m->ns = now;
-    return movie_due(m, ticks, real, frame_present_interval());
+    // Steps of 1/120 s (MKW_FPS=120): the interval counts those, so the frame's 1/60 s come from the game's clock
+    int interval = frame_logic_hz() == 60 ? frame_present_interval() : (int)(ticks - m->ticks);
+    return movie_due(m, ticks, real, interval);
 }
 
 // The count of 1/60 s for the game's count of calls. `y` moves the ticks past the first; the game's code adds that one.
