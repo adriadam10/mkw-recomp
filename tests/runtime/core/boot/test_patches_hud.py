@@ -136,6 +136,11 @@ int main(int argc, char **argv) {
         for (int i = 0; i < n; i++) printf("%d %.3f %.4f\n", ui_mask_mark(P(i), 0), G(i)[3], G(i)[0]);
         return 0;
     }
+    if (getenv("ROW_QUERY")) {   // which pane is the rally select's row
+        int row = -1;
+        for (int i = 0; i < n; i++) if (P(i) == ui_rally_row) row = i;
+        printf("%d\n", row); return 0;
+    }
     if (getenv("MOVIE_QUERY")) {   // the last pane; "reused": its layout was another one's when the root was first seen
         Cpu c = {0}; c.x[23] = P(n - 1) + 0x70; c.x[22] = P(n - 1) + 0x50;
         int depth, before = ui_movie_pane(&c);
@@ -425,6 +430,47 @@ def test_a_backdrop_built_again_for_a_players_half_is_no_longer_drawn_wide(hud, 
 def test_other_panes_of_the_cup_select_are_not_taken_for_its_shade(hud, monkeypatch, tree):
     monkeypatch.setenv("HUD_POSITION", "16:9")
     assert run(hud, "MenuCupSelect_00", tree, W32, "menu")[SHADE] == pytest.approx((-422, 0, 1))
+
+
+def rally_tree(back="P_CmnBG_00", row_parent="N_Cup_00"):
+    """The Knockout Tour's rally select: the shaded copy behind it (row 2) and its row of rallies' scissor (5)."""
+    return [("RootPane", -1, 0, 0, 1920, 1080), ("N_All_00", 0, 0, 0, 30, 40), (back, 1, 0, 45, 1920, 990),
+            ("N_Btn_00", 1, 0, 0, 30, 40), (row_parent, 3, 0, -420, 30, 40), ("S_scissor_00", 4, 0, 3, 1920, 600),
+            ("N_Page_00", 5, 0, 0, 30, 40)]  # fmt: skip
+
+
+# #1093: the copy ended in a hard line at both sides of the 16:9 picture, and a rally showed past the row's end masks
+@pytest.mark.parametrize("position", ["16:9", "edges"])
+@pytest.mark.parametrize("reused", [None, "first"])  # "first": built at another menu's addresses
+@pytest.mark.parametrize("scale", [W21, W32])
+def test_the_rally_selects_backdrop_spans_the_picture_and_its_row_is_known(hud, monkeypatch, scale, reused, position):
+    monkeypatch.setenv("HUD_POSITION", position)
+    if reused:
+        monkeypatch.setenv("REUSED", reused)
+    rows = run(hud, "MenuSurvivalSelect_00", rally_tree(), scale, "menu")
+    assert rows[2] == pytest.approx((0, 45, scale), abs=1e-3)
+    assert rows[5] == pytest.approx((0, -417, 1)) and rows[6] == pytest.approx((0, -417, 1))  # the rallies stay
+    monkeypatch.setenv("ROW_QUERY", "1")
+    assert run(hud, "MenuSurvivalSelect_00", rally_tree(), scale, "menu") == [(5,)]
+
+
+@pytest.mark.parametrize(
+    "scale,layout,tree,env",
+    [
+        (1, "MenuSurvivalSelect_00", rally_tree(), {}),  # 16:9
+        (TALL, "MenuSurvivalSelect_00", rally_tree(), {}),
+        (W32, "Dialog_00", rally_tree(), {}),  # another layout with the same names
+        (W32, "MenuSurvivalSelect_00", rally_tree("P_CmnBG_01", "N_Cup_01"), {}),  # other panes of the layout
+        (W32, "MenuSurvivalSelect_00", rally_tree(), {"VIEW_RECT": "0,0,640,720"}),  # a player's half
+        (W32, "MenuSurvivalSelect_00", rally_tree(), {"REUSED": "last"}),  # another menu built at its addresses
+    ],
+)
+def test_other_menus_and_views_have_no_rally_backdrop_or_row(hud, monkeypatch, scale, layout, tree, env):
+    for key, value in {"HUD_POSITION": "16:9", **env}.items():
+        monkeypatch.setenv(key, value)
+    assert run(hud, layout, tree, scale, "menu")[2] == pytest.approx((0, 45, 1))
+    monkeypatch.setenv("ROW_QUERY", "1")
+    assert run(hud, layout, tree, scale, "menu") == [(-1,)]
 
 
 @pytest.mark.parametrize("scale", [W21, W32])

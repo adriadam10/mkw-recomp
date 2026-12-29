@@ -55,6 +55,7 @@ def cut(tmp_path_factory):
 static float aspect_scale;
 static float view_scale;   // ui_viewport_scale's (test_patches_ui_projection.py): the view's picture against 16:9
 static uint64_t scaled;
+static uint64_t ui_rally_row;   // host_pane_matrix's (test_patches_hud.py): the pane of the Knockout Tour's row
 static float ui_viewport_scale(uint64_t info) { scaled = info; return view_scale; }
 static struct { uint64_t ui_canvas; uint8_t ui_capture_v[3], ui_capture_info_sp; } version = {0, {4, 3, 5}, 0x18};
 #define rt_version() (&version)
@@ -88,6 +89,9 @@ int main(int argc, char **argv) {
         const int reg[4] = {6, 16, 7, 17};
         float s[4], w;
         for (int i = 0; i < 4; i++) memcpy(&c.v[reg[i]], &a[8 + i], 4);
+        c.x[22] = 0x5678;
+        const char *row = getenv("ROW");
+        ui_rally_row = !row ? 0 : !strcmp(row, "this") ? c.x[22] : 0x9abc;
         host_ui_scissor(&c);
         for (int i = 0; i < 4; i++) memcpy(&s[i], &c.v[reg[i]], 4);
         memcpy(&w, &c.v[3], 4);
@@ -160,6 +164,17 @@ def test_sides_on_the_views_edge_stay_there(cut):
     assert cut("scissor", WIDE, 3840, 1080, 0, 3840, 1920, 1080, 0, 0, 3840, 0, 1080) == [0, 3840, 0, 1080]
     left, right, _, _ = cut("scissor", WIDE, 3840, 1080, 0, 3840, 1920, 1080, 0, 0, 1000, 0, 1080)
     assert left == 0 and right == pytest.approx(1920 - 920 / 2)
+
+
+# #1093: the Knockout Tour's row of rallies is as wide as the canvas and masked at its sides, so it is cut there
+@pytest.mark.parametrize("scale", [21 / 9 / (16 / 9), WIDE])
+@pytest.mark.parametrize("row,half", [("this", 960), ("another", None)])
+def test_the_rallies_row_is_cut_at_the_canvas_sides(cut, monkeypatch, scale, row, half):
+    monkeypatch.setenv("ROW", row)
+    out = 1920 * scale
+    half = half - 1 if half else out / 2  # a pixel inside the masks' sides: the game rounds the cut to whole pixels
+    got = cut("scissor", scale, out, 1080, 0, out, 1920, 1080, 0, 0, out, 657, 1080)
+    assert got == pytest.approx([out / 2 - half, out / 2 + half, 657, 1080], abs=0.01)
 
 
 def test_a_canvas_already_as_wide_as_the_output_is_left_alone(cut):
