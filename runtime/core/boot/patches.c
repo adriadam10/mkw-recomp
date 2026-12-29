@@ -1416,6 +1416,30 @@ static int ui_rally_pane(uint64_t pane, uint64_t context) {
 
 static uint64_t ui_rally_row;   // the row's ScissorPane as last built
 
+// The countdown, FINISH and the race's texts of a split screen (#1093). Each is one layout over the whole picture, not
+// one in each player's view: N_Count_00 to N_Count_03 under N_All_00 are the players', which the game puts on the
+// middles of their views at 16:9 (480 to a side; in quarters also 300 up or down). An output that is not 16:9 has those
+// middles further out, so at 21:9 both numbers were 150 units nearer the middle of the picture. Each goes out with its
+// view, at its own size; a single player's, in the middle, stays.
+static int ui_view_text(uint64_t pane, uint64_t context) {
+    const char *name = pane_name(pane);
+    if (strncmp(name, "N_Count_0", 9) || name[9] < '0' || name[9] > '3' || name[10]) return 0;
+    uint64_t parent = pane_parent(pane);
+    if (!parent || strncmp(pane_name(parent), "N_All_00", 24)) return 0;
+    int depth, layout = hud_layout_of(pane, &depth);
+    if (layout < 0 || depth != 2) return 0;
+    const char *in = hud_layouts[layout].name;
+    return (!strcmp(in, "rc_View_00") || !strcmp(in, "RaceFinish_00") || !strcmp(in, "RaceText_00")) &&
+           ui_whole_view(context);
+}
+
+// Only a part nearer a view's middle than the picture's moves: the layouts' own animation puts a single player's at 0, 0.
+static void ui_view_text_place(float *g, float scale) {
+    float middle = scale > 1 ? 480 : 270, out = middle * ((scale > 1 ? scale : 1 / scale) - 1);
+    float *at = scale > 1 ? &g[3] : &g[7];
+    if (fabsf(*at) > middle / 2) *at += *at < 0 ? -out : out;
+}
+
 // In place of the calls of nn::ui2d's pane global-matrix builder (pane, draw info; version.c pane_matrix_fn):
 // the builder itself, then the cup select's backdrop, a prompt or (MKW_HUD_POSITION=edges) a race HUD piece placed for an output
 // that is not 16:9. Children built after it multiply by its matrix.
@@ -1446,6 +1470,11 @@ static void host_pane_matrix(Cpu *c) {
     if (rally == UI_RALLY_BACK) {
         ui_mask_mark(pane, -1);
         for (int i = 0; i < 3; i++) g[i] *= aspect_scale;
+        return;
+    }
+    if (ui_view_text(pane, info)) {
+        ui_mask_mark(pane, -1);
+        ui_view_text_place(g, aspect_scale);
         return;
     }
     uint64_t at = split_at;
