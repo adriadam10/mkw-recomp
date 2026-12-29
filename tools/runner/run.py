@@ -50,8 +50,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("at")
     p.add_argument("--past", action="store_true", help="a phase entered before now counts")
     p.add_argument("name")
-    p.add_argument("trigger")
-    p.add_argument("rest", nargs=argparse.REMAINDER)
+    # the trigger comes in it: argparse took a leave (-WaitIntroMovie,IsSequenceFlag) for an option of its own
+    p.add_argument("rest", nargs=argparse.REMAINDER, help="[PREV,]NODE [+F[,F...]] COMMAND [ARG...] [-- COMMAND...]")
     p = sub.add_parser("watch")
     p.add_argument("name")
     p.add_argument("pattern", nargs="?")
@@ -74,13 +74,15 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         return 0
     if a.cmd == "at":
-        rest = a.rest
+        if not a.rest:
+            ap.error("at: no phase")
+        trigger, *rest = a.rest
         offsets = [0]
         if rest and rest[0].startswith("+"):
             offsets = [int(x) for x in rest[0][1:].split(",")]
             rest = rest[1:]
         try:
-            at.at(Run(a.name), a.trigger, offsets, rest, past=a.past)
+            at.at(Run(a.name), trigger, offsets, rest, past=a.past)
         except (at.AtError, ctl.NotRunning) as e:
             print(e, file=sys.stderr)
             return 1

@@ -145,6 +145,15 @@ def test_at_refuses_a_bare_leave() -> None:
         at.parse_trigger("-WaitIntroMovie")
 
 
+def test_at_takes_a_leave_from_the_command_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    got: list[tuple] = []
+    monkeypatch.setattr(at, "at", lambda run, trigger, offsets, rest, past: got.append((run.name, trigger, offsets, rest, past)))
+    assert runpy.main(["at", "x", "-WaitIntroMovie,IsSequenceFlag", "+300", "shot", "a.png", "--", "frame"]) == 0
+    assert runpy.main(["at", "--past", "x", "ReadyRace", "frame"]) == 0
+    assert got == [("x", "-WaitIntroMovie,IsSequenceFlag", [300], ["shot", "a.png", "--", "frame"], False),
+                   ("x", "ReadyRace", [0], ["frame"], True)]
+
+
 def test_at_fails_when_the_run_ends_first(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     run = start_live("l3", monkeypatch, fps=200)
     ctl.stop(run)
