@@ -1190,8 +1190,8 @@ static int hud_band_name(uint64_t pane) {
 }
 
 // The minimap as last built: its rect before the move and the move, for the map icons drawn over it.
-// sub: the rect is SubMonitor's (HUD_SUBMAP).
-static struct { float x0, y0, x1, y1, dx, dy; int valid, sub; } hud_map;
+// sub: the rect is SubMonitor's (HUD_SUBMAP), and root its layout's RootPane.
+static struct { float x0, y0, x1, y1, dx, dy; int valid, sub; uint64_t root; } hud_map;
 
 // A racer's map icon: the root content pane (N_All_00, under its layout's RootPane) of a MapIcon_* instance, in a race
 // or the standings after its finish (race_scene_course: at the finish the race ends for race_scene_on while the map
@@ -1202,6 +1202,14 @@ static struct { float x0, y0, x1, y1, dx, dy; int valid, sub; } hud_map;
 // never matched, and at 21:9 and 32:9 they stayed behind the moved map: v180p3-candidate-w21/w32.)
 static int hud_in_map(const float *g) {
     return g[3] >= hud_map.x0 - 48 && g[3] <= hud_map.x1 + 48 && g[7] >= hud_map.y0 - 48 && g[7] <= hud_map.y1 + 48;
+}
+
+// Whether free roam's round map is shown. With the world map open the game hides its RootPane (the flags at +0x58, bit 0
+// as in hide_hud.c; 21:9, 1.8.0) but builds none of its panes again, so its rect stays: the world map's own icons (also
+// MapIcon layouts) that a zoom took through it were moved off their places (#1093).
+static int hud_submap_shown(void) {
+    uint64_t root = hud_map.root;
+    return pane_readable(root, 0xe0) && (*(const uint8_t *)(uintptr_t)(root + 0x58) & 1);
 }
 
 // Free roam's player icon on SubMonitor is a MapIcon layout of its own (its RootPane has no parent) whose N_All_00
@@ -1220,6 +1228,7 @@ static int hud_map_icon(uint64_t pane, const float *g, int layout) {
         static uint64_t moved[64];
         static unsigned next;
         if (!parent || !hud_in_map(g) || (layout >= 0 && strncmp(hud_layouts[layout].name, "MapIcon", 7))) return 0;
+        if (!hud_submap_shown()) return 0;
         int move = 1;
         for (int i = 0; i < 64; i++)
             if (moved[i] == parent) move = 0;
@@ -1325,6 +1334,9 @@ static void hud_dock(uint64_t pane, float *g, int layout, int depth) {
             hud_map.x0 = g[3] - hw, hud_map.x1 = g[3] + hw, hud_map.y0 = g[7] - hh, hud_map.y1 = g[7] + hh;
             hud_map.dx = dx, hud_map.dy = dy, hud_map.valid = 1;
             hud_map.sub = a->kind == HUD_SUBMAP;
+            uint64_t root = pane;
+            for (int i = 0; i < depth; i++) root = pane_parent(root);
+            hud_map.root = root;
         }
         hud_band_fit(pane, g, a);
         hud_probe_dock(a, g, dx, dy);

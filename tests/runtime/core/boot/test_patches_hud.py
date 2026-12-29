@@ -74,6 +74,7 @@ static uint64_t P(int i) { return (uint64_t)(uintptr_t)panes[i]; }
 static void make(int i, const char *name, int parent, float tx, float ty, float w, float h) {
     memset(panes[i], 0, sizeof panes[i]);
     snprintf((char *)panes[i] + 0xb0, 24, "%s", name);
+    panes[i][0x58] = 1;                                 // visible
     uint64_t *self = (uint64_t *)panes[i];
     self[1] = self[2] = P(i) + 8;                       // own node, unlinked
     self[4] = self[5] = P(i) + 0x20;                    // empty child list
@@ -129,6 +130,12 @@ int main(int argc, char **argv) {
                  strtof(argv[a + 5], 0));
         if (reused && menu == !strcmp(reused, "last")) make(n, "N_Another_00", 0, 0, 0, 30, 40);
         for (int k = 0; k < 2; k++) for (int i = 0; i < n; i++) build(i);   // twice: no double move
+    }
+    // env ROOT_FLAGS=0,1..: the first layout's root made hidden or visible, and the second layout's panes built again,
+    // once for each
+    for (const char *f = getenv("ROOT_FLAGS"); f && *f; f += f[1] ? 2 : 1) {
+        panes[0][0x58] = *f == '1';
+        for (int i = 3; i < n; i++) build(i);
     }
     if (getenv("THEN_RECT")) {   // the same panes built again for another view; then whether each is drawn wide
         then_rect = getenv("THEN_RECT");
@@ -591,6 +598,22 @@ def test_free_roam_player_icon_placed_through_its_n_all_01_follows_the_round_map
     (mx, my, _), (ox, oy, _), (ix, iy, _) = out[2], out[5], out[6]
     assert (ox, oy) == pytest.approx((0, 0), abs=0.05)  # the icon layout's root stays
     assert (ix - mx, iy - my) == pytest.approx((10, 10), abs=0.05)  # moved once, with the map
+
+
+@pytest.mark.parametrize("scale", [TALL, W21, W32])
+@pytest.mark.parametrize("child", [0, 1])  # placed through N_All_00 (the world map's icons) or N_All_01 (the player's)
+@pytest.mark.parametrize("flags,moved", [("0", False), ("0,1", True)])
+def test_world_map_icons_stay_where_the_hidden_round_map_was(hud, monkeypatch, scale, child, flags, moved):
+    # the world map hides the round map's root and builds none of its panes again; closed, the icon follows it again
+    monkeypatch.setenv("HUD_NOT_IN_RACE", "1")
+    monkeypatch.setenv("ROOT_FLAGS", flags)
+    tree = submonitor_tree(760, -390, 0, 0)
+    name, parent, _, _, w, h = tree[5 + child]
+    tree[5 + child] = (name, parent, 770, -380, w, h)
+    out = run(hud, "SubMonitor", tree, scale)
+    (mx, my, _), icon = out[2], out[6][:2]
+    assert (mx, my) != (760, -390)
+    assert icon == pytest.approx((mx + 10, my + 10) if moved else (770, -380), abs=0.05)
 
 
 @pytest.mark.parametrize("position", ["16:9", "other"])
