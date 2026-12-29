@@ -695,6 +695,7 @@ site logichz main 64b628 11000528 @page:x8 b9401508 0b080128   # tick: f_7000649
 site logichz main 64c810 bd40ad04 @page:x8 bd407904 f00136c8   # 0.150000006 load, lerp slot 0x78: site given is the 0.002 snap epsilon (data 0
 site logichz main 64cc5c 11000509 @page:x9 b9401529 0b090109   # tick: f_7000649a70.c:2688-2692 +0x1b8 cycles 0..0x4e (79), also read as >0x1
 site logichz main 64e22c bd471d02 @page:x8 bd407d02 b00136c8   # 0.0199999996 load, scale slot 0x7c: f_7000649a70.c:2192-2194 v(+0x160)=v*0.97+i
+site logichz main 678984 11000509 @page:x9 b9401529 0b090109   # tick: the age at which a list lets go of an object (> 2): with images shorte
 site logichz main 6856ac bd460ee2 @page:x23 bd404ae2 d0013517   # 0.100000001 load, lerp slot 0x48: ldr s2 [0x2d2760c]=0.1 hoisted above the loo
 site logichz main 68791c 1100050b @page:x11 b940156b 0b0b010b   # tick: f_7000685650.c disasm 0x687918-0x687928: +0xfc old>=0x1f4 (500) then s
 site logichz main 6cbfd8 bd468906 @page:x8 bd406906 900132e8   # 0.300000012 load, lerp slot 0x68: f_70006cba80.c:335-336 x(+0x274)+=(t-x)*0.3

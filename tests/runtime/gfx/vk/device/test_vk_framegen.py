@@ -4,6 +4,8 @@ Why: a 120 fps output target must adapt between 60x2 and 30x4, respect display, 
 limits, retain the full native fallback, and preserve the existing automatic modes, movie bypass and refresh warning.
 Images that did not fit in the GPU's memory are tried again every 10 s, without stopping the GPU, and the menu says so
 meanwhile (they waited for the size to change: off for the whole session on a 1050 Ti, 15/11/2026).
+With a free frame rate (MKW_FPS over 60) held at a number, the factor comes from that number, or from the images' real
+length where the PC does not hold it; none with the monitor's rate or unlimited, which leave no room for made frames.
 Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_framegen.py (or uv run --with ziglang pytest tests/test_framegen.py without a C compiler).
 """
 
@@ -61,7 +63,13 @@ static int rt_ab(void) { return 0; }
 static int rt_knob(const char *name, const char *def) { (void)name; return atoi(def); }
 static const char *cfg_get(const char *key) { (void)key; return NULL; }
 static int frame_logic_hz(void) { return 60; }
-static int frame_fps_free(void) { return 0; }
+static int number(const char *k) { return getenv(k) ? atoi(getenv(k)) : 0; }
+static int frame_fps_free(void) { return getenv("TEST_CAP") != NULL; }   // 0: the monitor's rate, unlimited
+static int frame_fps_cap(void) { return number("TEST_CAP"); }
+static int frame_free(void) { return frame_fps_free(); }
+uint64_t gfx_free_period_ns(void);
+uint64_t gfx_free_period_ns(void) { return (uint64_t)(1e9 / (frame_fps_cap() ? frame_fps_cap() : 480)); }
+int vk_fg_wanted(void);
 """
 
 MAIN = r"""
@@ -74,6 +82,7 @@ int main(int argc, char **argv) {
     (void)vk_tmp_ffx_load();
     F.frames = 1; F.asked = (uint64_t)(game_ticks() * (1e9 / 60.0)) + 1;
     F.interval = late ? F.asked * 3 / 2 : F.asked;   // measured: a game slowed below the rate it asks for
+    if (number("TEST_IMAGE_US")) F.interval = (uint64_t)number("TEST_IMAGE_US") * 1000;
     fit_frame(0);
     if (level < 0) {   // 60 game frames of 50 ms at 30 fps, the generation making its frames (-1) or none (-2)
         F.fit.level = FG_FIT_FULL, F.gen_ms = level == -1 ? 8 : 0;
@@ -86,6 +95,7 @@ int main(int argc, char **argv) {
         printf("%d\n", off);
         return 0;
     }
+    if (number("TEST_SHOWN")) return printf("%.2f\n", shown_frame_s() * 1000), 0;
     F.fit.level = level;
     int fallback;
     int selected = mult_choice(&fallback);
@@ -262,6 +272,39 @@ def test_none_with_two_eyes_or_a_headset(selector: Path) -> None:
     for env, made in (({}, 2), ({"TEST_STEREO": "1"}, 0), ({"TEST_VR": "1"}, 0)):
         out = subprocess.run(args, capture_output=True, text=True, check=True, env={**os.environ, **env})
         assert int(out.stdout.split()[0]) == made
+
+
+@pytest.mark.parametrize(
+    ("mode", "cap", "image_us", "hz", "expected"),
+    [
+        ("auto", 72, 13889, 144, 2),
+        ("auto", 90, 11111, 180, 2),
+        ("auto", 120, 8333, 240, 2),
+        ("auto", 90, 11111, 144, 1),  # 1.6 refreshes a frame: no factor is even
+        ("2", 90, 11111, 240, 2),
+        ("120", 90, 11111, 240, 1),  # 90 of its own: the next whole factor is 180
+        ("auto", 120, 16667, 240, 2),  # the PC gives 60 of the 120: no more made for it, they would slow it further
+        ("auto", 300, 4000, 500, 1),  # 1.67 refreshes a frame
+        ("auto", 118, 8475, 240, 1),  # 2.03: the pacer cannot lock it and a picture slips each second
+        ("auto", 0, 8333, 240, 0),  # the monitor's or unlimited
+        ("2", 0, 8333, 240, 0),
+    ],
+)
+def test_with_a_free_frame_rate_held_at_a_number(
+    selector: Path, mode: str, cap: int, image_us: int, hz: int, expected: int
+) -> None:
+    args = [mode, 1, hz, 4, 0, 0, 1, "flow", 0, 0, 0, 2, 0]
+    env = {**os.environ, "TEST_CAP": str(cap), "TEST_IMAGE_US": str(image_us)}
+    out = subprocess.run([str(selector), *map(str, args)], capture_output=True, text=True, check=True, env=env)
+    assert int(out.stdout.split()[0]) == expected
+
+
+@pytest.mark.parametrize(("cap", "image_us", "ms"), [(120, 8333, "8.33"), (120, 12500, "12.50"), (400, 2500, "2.50")])
+def test_the_pictures_spread_over_the_image_the_pc_gives(selector: Path, cap: int, image_us: int, ms: str) -> None:
+    args = ["auto", "1", "240", "4", "1", "0", "1", "flow", "0", "0", "0", "2", "0"]
+    env = {**os.environ, "TEST_CAP": str(cap), "TEST_IMAGE_US": str(image_us), "TEST_SHOWN": "1"}
+    out = subprocess.run([str(selector), *args], capture_output=True, text=True, check=True, env=env)
+    assert out.stdout.strip() == ms
 
 
 NOMEM = r"""

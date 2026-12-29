@@ -659,9 +659,11 @@ NVN_API(nvnWindowSetCrop) {
 // The vsync thread ticks at a fixed rate whatever the monitor does (60 Hz, MKW_LOGIC_HZ), so one game frame lasts
 // `interval` ticks; the turbo (core/hacks/turbo.c) makes them `turbo_speed` times shorter.
 uint64_t gfx_vsync_tick_ns(void);   // gfx_present.c: 1/MKW_LOGIC_HZ s, or locked to the display's refresh
+uint64_t gfx_free_period_ns(void);   // gfx_present.c: an image at the cap of a free frame rate
+void gfx_vsync_presented(uint64_t now);   // gfx_present.c: the vsync thread may tick fast while images come
 int64_t gfx_pace_nudge_take(void);   // gfx_present.c: a move of the present phase to make, once
 static uint64_t present_period(const win_t *o) {
-    if (frame_free()) return (uint64_t)(1e9 / frame_free_max()) / (uint64_t)turbo_speed();
+    if (frame_free()) return gfx_free_period_ns() / (uint64_t)turbo_speed();
     return (o->interval > 0 ? (uint64_t)o->interval : 1ull) * gfx_vsync_tick_ns() / (uint64_t)turbo_speed();
 }
 
@@ -823,6 +825,7 @@ NVN_API(nvnQueuePresentTexture) {
     if (rt_trace & RT_TRACE_PERF) nvn_sync_wait_window();
     const tex_t *t = (const tex_t *)o->tex[idx];
     uint64_t period = present_period(o), now = kern_now_ns();
+    gfx_vsync_presented(now);
     if (o->pace) o->pace += (uint64_t)gfx_pace_nudge_take();   // the vblank phase moved (gfx_present.c)
     uint64_t slot = now + pace(&o->pace, now, period);
     lat_game_present(slot);   // MKW_LATENCY, before the present thread can flip it

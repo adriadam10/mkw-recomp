@@ -15,6 +15,8 @@
 - phive's world step and its grid's divisor are the same 1/N: one grid step a frame, one simulated second a second
   at any N (with the world at 1/60 and the divisor at 1/N it ran 2 steps of 1/60 per frame: 4x at 120 Hz), and the
   grid's rate 59.999996 and -1/60 follow N.
+- with a free frame rate the console's steps until GO are a race's alone: not the menus' after a time trial, nor after a
+  race left before its grid.
 
 Usage: uv run pytest tests/runtime/core/boot/test_patches_logic.py
 """
@@ -62,9 +64,13 @@ enum { FREE_STEPS_MAX = 4 };   // host.h
 static int is_free, free_console;
 static double free_dt;
 static int frame_free(void) { return is_free; }
+static int free_most = FREE_STEPS_MAX;
+static int frame_free_steps_max(void) { return free_most; }
 static double frame_free_image(int *console) { *console = free_console; return free_dt; }
 static void frame_logic_hz_reread(void) {}
-static int race_scene_races(void) { return 0; }
+static int races, racing;
+static int race_scene_races(void) { return races; }
+static int race_scene_on(void) { return racing; }
 static int race_scene_roam(void) { return 0; }
 static uint64_t plat_now_ns(void) { return 0; }
 #include "logic.inc"
@@ -173,6 +179,16 @@ int main(int argc, char **argv) {
                abs((int)adds - (int)(real * 60)) <= 1, fabs((double)clock - real * 60) < 1.5, bad);
         return 0;
     }
+    if (!strcmp(argv[2], "grid")) {   // the wait for GO after each of these
+        is_free = 1, free_dt = 1.0 / 120;
+        races = 1, image(1), printf("%d", race_countdown());               // the menus after a time trial, a race of 60 Hz
+        racing = 1, races = 2, image(1), printf(" %d", race_countdown());   // a race begins
+        *(uint32_t *)(page + LOGIC_GRID) = 1, image(1), printf(" %d", race_countdown());
+        image(1), printf(" %d", race_countdown());                          // GO
+        races = 3, image(1), printf(" %d", race_countdown());
+        racing = 0, image(1), printf(" %d\n", race_countdown());            // left before its grid
+        return 0;
+    }
     int images = atoi(argv[2]);
     uint32_t interval = (uint32_t)atoi(argv[3]);
     unsigned sum = 0;
@@ -235,6 +251,11 @@ def test_a_second_of_any_images_counts_60_frames_and_lasts_a_second(tmp_path: Pa
         assert got[1] == got[3] == "60", (hz, intervals[:4], got)
         assert abs(float(got[5]) - 1) < 1 / 60 and abs(float(got[7]) - 60) < 1, (hz, intervals[:4], got)
         assert got[9] == str(steps), (hz, intervals[:4], got)
+
+
+def test_only_a_race_waits_for_go(tmp_path: Path) -> None:
+    # the menus after a time trial took it for a race that began, and stayed at 60 fps for 15 s
+    assert run(tmp_path, "120", "grid") == ["0 1 2 0 1 0"]
 
 
 def test_a_float_clock_keeps_the_images_time_at_any_rate(tmp_path: Path) -> None:

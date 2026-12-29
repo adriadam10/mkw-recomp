@@ -406,11 +406,13 @@ int race_countdown(void);   // patches.c: the racers wait on the grid for GO (fr
 int race_scene_races(void);   // race_scene.c: how many races began
 int race_scene_roam(void);   // race_scene.c: free roam, which has no GO
 int frame_pad_tick(void);                                  // patches.c: the pads may change in this image (always unless frame_free)
-double frame_free_max(void);                                // the most images a second then (menus 60)
+double frame_free_max(void);                                // the most images a second then
+int frame_free_steps_max(void);                             // the most 1/60 s steps of an image then
 double frame_free_image(int *console);                     // game.c, once per image: its game time in seconds; its 1/60 s steps, or 0
 void frame_logic_hz_60(void);                              // patches.c: the version has no logichz set, 60 whatever it says
 void frame_logic_hz_reread(void);                          // the next frame_logic_hz reads the settings again
 int frame_fps_free(void);                                  // game.c: this run is at a free frame rate (an MKW_FPS over 60)
+int frame_fps_cap(void);                                   // the number it is held at, 0 for the monitor's and unlimited
 int frame_fps_free_here(void);                             // whether this game version can (1.9.0): -1 with no game loaded yet
 int rt_game_version_loaded(void);                          // gamelib.c: 100, 180, 190; 0 with no game code loaded
 int frame_fps_free_chosen(void);                           // the setting asks for one now, whatever this run is at

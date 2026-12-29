@@ -943,11 +943,26 @@ static int game_ticks(void) {
     return iv < 1 ? 1 : iv;
 }
 
+// The game frame the player asks for, in seconds: with a free frame rate the cap's (MKW_FPS), whatever the PC gives. Not
+// the measured one, for the reason above and as MKW_FG_FIT tests the generation against a rate that stays.
+uint64_t gfx_free_period_ns(void);   // gfx_present.c, the pacer's
+static double game_frame_s(void) {
+    return frame_free() ? (double)gfx_free_period_ns() / 1e9 : (double)game_ticks() / frame_logic_hz();
+}
+
+// The time to spread a game frame's pictures over. A free frame rate under its cap is no fault: spread over the cap's
+// time, 80 images a second of 120 with one made after each went out 4.2 and 8.3 ms apart.
+static double shown_frame_s(void) {
+    double s = game_frame_s(), took = (double)F.interval / 1e9;
+    return frame_free() && took > s * 1.1 ? took : s;
+}
+
 static int fits(int m) {
     double hz = vk_present_refresh_hz();
     if (hz <= 0) return 1;
-    double k = hz * game_ticks() / ((double)frame_logic_hz() * m);
-    return k >= 0.97 && fabs(k - round(k)) < 0.03 * round(k);
+    double k = hz * game_frame_s() / m;
+    // a free rate the pacer could not lock to the display (gfx_free_period_ns) slips against it: no 3 % for it
+    return k >= 0.97 && fabs(k - round(k)) < (frame_free() ? 0.005 : 0.03) * round(k);
 }
 
 // A partial provider result remains the result: vendor and native frames have different temporal positions. Only a
@@ -1005,11 +1020,10 @@ static int choose_mult(const char *v, int max_mult) {
     if (!strcmp(v, "120")) {
         // Target 120 shown fps without speeding up the game: 60 x2 or 30 x4. Unlike Auto this does not ask a
         // 240 Hz screen for 240 fps. Below 30 game fps, the existing four-frame limit takes precedence.
-        int iv = game_ticks(), n = frame_logic_hz();
-        m = (120 * iv + n / 2) / n;
-        double hz = vk_present_refresh_hz();
+        double s = game_frame_s(), hz = vk_present_refresh_hz();
+        m = (int)(120 * s + 0.5);
         // Do not synthesize pictures the display cannot show; tolerate fractional rates such as 119.88 Hz.
-        int refresh_room = hz > 0 ? (int)(hz * iv / n + 0.03) : m;
+        int refresh_room = hz > 0 ? (int)(hz * s + 0.03) : m;
         if (m > refresh_room) m = refresh_room;
     } else if (!strcmp(v, "auto") && !vrr()) {
         // The most pictures that split the refreshes evenly within the selected provider's limit. If none fit,
@@ -1045,7 +1059,7 @@ static int mult_choice(int *fallback) {
     *fallback = 0;
     if (!RT_KNOB_ON(bench)) return 0;
     const char *v = cfg_value("MKW_FRAMEGEN");
-    if (!strcmp(v, "off") || vk_st_mode() || vr_on() || turbo_speed() > 1 || ov_movie_playing()) return 0;
+    if (!vk_fg_wanted() || turbo_speed() > 1 || ov_movie_playing()) return 0;
     // MKW_FG_AB=ab (measuring): frame generation off in the MKW_AB blocks A, on in B, within one race
     static int ab = -1;
     if (ab < 0) ab = cfg_get("MKW_FG_AB") && !strcmp(cfg_get("MKW_FG_AB"), "ab");
@@ -1071,7 +1085,7 @@ static void fit_frame(uint64_t real) {
         return;
     }
     int two = full > 2 && choose_mult(v, 2) == 2, was = F.fit.level;
-    double asked = game_ticks() * 1000.0 / frame_logic_hz();
+    double asked = game_frame_s() * 1000;
     int level = fg_fit_step(&F.fit, real / 1e6, asked, F.gen_ms, two);
     static int logged;
     if (level != was && logged < 40)
@@ -1083,9 +1097,10 @@ static void fit_frame(uint64_t real) {
 
 static int mult_now(void) { int fallback; return mult_choice(&fallback); }
 
-// Not with stereoscopic 3D: the made frames would need both eyes' pictures, and the display has two pictures' work already
+// Not with stereoscopic 3D: the made frames would need both eyes' pictures, and the display has two pictures' work
+// already. With a free frame rate, only one held at a number (game.c frame_fps_cap).
 int vk_fg_wanted(void) {
-    return strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0 && !vk_st_mode() && !vr_on() && !frame_fps_free();
+    return strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0 && !vk_st_mode() && !vr_on() && (!frame_fps_free() || frame_fps_cap());
 }
 
 // The menu's note: frames are asked for and none are made, for want of GPU memory (ensure_images tries again).
@@ -1415,11 +1430,11 @@ int vk_fg_frame(VkImage src, int sw, int sh, const int crop[4], uint64_t at, VkI
         uint64_t d = at - F.last_at;
         // no cap under GAP_NS: a 50 ms one held 15 fps (66.7 ms) at 50, so at 2x the made frame and the game's went
         // out 25 and 41.7 ms apart instead of 33 and 33 (vis2: "game frame every 50.0 ms")
-        if (d < 4000000) d = 4000000;
+        if (d < 2000000) d = 2000000;   // under the shortest image, 1/480 s
         F.interval = F.interval ? (F.interval * 7 + d) / 8 : d;
     }
     F.last_at = at;
-    uint64_t asked = (uint64_t)(game_ticks() * (1e9 / frame_logic_hz()));
+    uint64_t asked = (uint64_t)(game_frame_s() * 1e9);
     F.asked = F.asked && !gap ? (F.asked * 7 + asked) / 8 : asked;
     uint64_t real = F.last_queued && vk_fg_queued > F.last_queued ? vk_fg_queued - F.last_queued : 0;
     F.last_queued = vk_fg_queued;
@@ -1573,7 +1588,7 @@ int vk_fg_frame(VkImage src, int sw, int sh, const int crop[4], uint64_t at, VkI
     if (dump) dump_write(F.fence[slot]);
     // the step from the game's interval in whole vsync ticks (the average lags ~8 frames behind a change of rate;
     // under the turbo frame generation is off)
-    *step = (uint64_t)(game_ticks() * (1e9 / frame_logic_hz())) / (uint64_t)n;
+    *step = (uint64_t)(shown_frame_s() * 1e9) / (uint64_t)n;
     F.frames++, F.made_total += (uint64_t)(n - 1);
     if (n != F.logged_mult || F.frames % (cfg_get("MKW_FG_LOG_EVERY") && atoll(cfg_get("MKW_FG_LOG_EVERY")) > 0 ? (uint64_t)atoll(cfg_get("MKW_FG_LOG_EVERY")) : 1800) == 0) {   // ~1 min at 30 fps
         F.logged_mult = n;

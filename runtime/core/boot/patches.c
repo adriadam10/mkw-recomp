@@ -331,7 +331,12 @@ static void countdown_update(void) {
     uint32_t *mark = (uint32_t *)(uintptr_t)(logic_page + LOGIC_GRID), grid = *mark;
     int was = countdown;
     *mark = 0;
-    if (races != race_scene_races()) races = race_scene_races(), countdown = 1, since = plat_now_ns();
+    int begun = race_scene_races();
+    if (!race_scene_on()) {   // a race of 60 Hz (time trial) or left before its grid: no GO to wait for in the menus
+        races = begun, countdown = 0;
+        return;
+    }
+    if (races != begun) races = begun, countdown = 1, since = plat_now_ns();
     if (race_scene_roam()) countdown = 0;
     else if (grid) countdown = 2;
     else if (countdown == 2 || (countdown && plat_now_ns() - since > 15000000000ull)) countdown = 0;
@@ -347,8 +352,9 @@ int frame_free_begin(void) {
     if (countdown) acc = 0;
     if (!console) acc += dt * 60.0, whole = (uint32_t)acc, acc -= whole;
     if (free_image.ready) dt += free_image.dt, whole += free_image.whole;   // an image that ran no step: its time stays owed
-    if (whole > FREE_STEPS_MAX) whole = FREE_STEPS_MAX;
-    free_image.dt = dt < FREE_STEPS_MAX / 60.0 ? dt : FREE_STEPS_MAX / 60.0;
+    const uint32_t most = (uint32_t)frame_free_steps_max();
+    if (whole > most) whole = most;
+    free_image.dt = dt < most / 60.0 ? dt : most / 60.0;
     free_image.whole = whole, free_image.steps = whole > 1 ? whole : 1, free_image.part = acc < PART_MAX ? acc : PART_MAX;
     free_image.ready = 1;
     return (int)free_image.steps;

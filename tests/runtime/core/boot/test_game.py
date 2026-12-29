@@ -7,7 +7,9 @@ game, the settings and the race state:
   game's value when nothing is forced; auto while a plugin holds the hacks' lock (#442).
 - frame_logic_hz: MKW_LOGIC_HZ only from the environment, a value in mkw.ini ignored (#817), 60 out of 30..480, with
   MKW_LAN, and in time trial unless MKW_LOGIC_HZ_TT.
-- MKW_FPS=120: 120 steps a second and a free frame rate in races, from the start, in 1.9.0 alone.
+- MKW_FPS=120: 120 steps a second and a free frame rate from the start, in 1.9.0 alone. In the menus an image takes the
+  console's two steps at most, and a movie or a cup's opening the console's interval: with four, and with images of no
+  length in a load, most loads of a course ended in a null read (main+0x678280).
 - MKW_FPS over 60, "monitor" and "unlimited" (1.9.0): which start a free frame rate, and the most images a second each
   allows, live; 60 while a plugin holds the hacks' lock; nothing asked of a game that is not loaded (start screen).
 - frame_step_present: the game clock in 60 Hz ticks whatever the step rate.
@@ -210,27 +212,36 @@ static void free_rates(void) {
     puts("ok");
 }
 
-// MKW_FPS=120 from the menu: 120 Hz steps and a free frame rate, in 1.9.0's races alone, from the next start
+// MKW_FPS=120 from the menu: 120 Hz steps and a free frame rate, in 1.9.0 alone, from the next start
 static void fps120_menu(void) {
     logic = NULL, ini_fps = "120";
     frame_logic_hz_reread();
-    assert(frame_logic_hz() == 120 && frame_fps_free() && !frame_fps_after_restart() && !frame_free());
-    auto_iv = 2;
-    frame("120", 0, 2, 2);               // out of a race: 60 images a second, two steps each
-    opening = 1;
+    assert(frame_logic_hz() == 120 && frame_fps_free() && !frame_fps_after_restart());
+    assert(frame_free() && frame_free_max() == 120);   // the menus too
+    now_ns = 1000000000;
+    for (int i = 0; i < 200; i++) now_ns += 8333333, frame("120", 0, 1, 1);
+    assert(game_s > 1.6 && game_s < 1.7);
+    game_s = 0;
+    for (int i = 0; i < 100; i++) now_ns += 66666667, frame("120", 0, 2, 2);   // a slow load: two steps, not four
+    assert(game_s > 3.2 && game_s < 3.4);
+    auto_iv = 2, movie = 1;
+    assert(!frame_free());
+    frame("120", 0, 2, 2);               // a movie: 60 images a second, two steps each
+    movie = 0, opening = 1;
+    assert(!frame_free());
     frame("120", 0, 2, 2);
-    opening = 0;
+    opening = 0, movie = 1;
     for (int i = 0; i < 80; i++) now_ns += 30000000, host_frame_update(&(Cpu){{(uint64_t)(uintptr_t)obj}});
     assert(obj[FRAME_INTERVAL / 4] == 4);   // a PC that takes 30 ms an image: 30 a second, as on the console
     for (int i = 0; i < 30; i++) now_ns += 33333333, host_frame_update(&(Cpu){{(uint64_t)(uintptr_t)obj}});
     now_ns += 500000000;                    // a load's stall alone
     for (int i = 0; i < 80; i++) now_ns += 16666667, host_frame_update(&(Cpu){{(uint64_t)(uintptr_t)obj}});
     frame("120", 0, 2, 2);               // tried again after two seconds, and it holds
-    in_race = countdown = 1;
+    movie = 0, in_race = countdown = 1;
     assert(frame_free() && frame_free_max() == 60);
     countdown = 0;
     assert(frame_free_max() == 120);
-    now_ns = 1000000000;
+    now_ns += 2000000000, game_s = 0;
     for (int i = 0; i < 200; i++) now_ns += 8333333, frame("120", 0, 1, 1);
     assert(game_s > 1.6 && game_s < 1.7);   // the clock's 200 * 8.33 ms
     game_s = 0;

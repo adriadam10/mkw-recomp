@@ -13,6 +13,11 @@ window or a GPU:
   to the start screen; a GPU reset at that end that took the machine down left mkw.log empty (#1205).
 - the swapchain's format is picked from the surface's whole list: NVIDIA's runs past 64 entries with HDR10's last
   (#1240), and a cut at 64 left the display in SDR.
+- vsync_thread_tick_ns: with a free frame rate the vsync thread ticks each millisecond in a race and while images are
+  presented, up to an image of 33 ms; a load that presents nothing keeps the fixed tick, as it ran at 400 images a
+  second (main+0x678280).
+- gfx_free_period_ns, gfx_vsync_tick_ns: with frame generation, the cap and the tick are whole refreshes of a display
+  within 0.5 % of them (239.76 Hz for 120), and as asked for on any other.
 
 Usage: uv run pytest tests/runtime/gfx/nvn/host/test_gfx_present.py
 """
@@ -92,6 +97,17 @@ static void rt_back_to_start(void) { step("rt_back_to_start"); exit(0); }
 static void rt_restart_game(void) { step("rt_restart_game"); exit(0); }
 static _Noreturn void plat_exit(int code) { step("plat_exit"); exit(code); }
 
+static int free_rate, racing;
+static int frame_free(void) { return free_rate; }
+static int race_scene_on(void) { return racing; }
+static double free_max = 120;
+static double frame_free_max(void) { return free_max; }
+static int logic_hz = 120;
+static int frame_logic_hz(void) { return logic_hz; }
+static unsigned cfg_version(void) { return 1; }
+#define VSYNC_NS 1000000000ull
+#include "period.inc"
+#include "tick.inc"
 #include "fit.inc"
 static float g_aspect;
 #include "movie.inc"
@@ -138,6 +154,23 @@ int main(int argc, char **argv) {
         PW.vb = 1000000000ull, PW.vb_n = atoi(argv[3]);
         printf("%llu\n", (unsigned long long)vk_present_flip_time(strtoull(argv[4], 0, 10)));
     }
+    if (!strcmp(argv[1], "tick")) {
+        assert(vsync_thread_tick_ns(5000000000ull) == 8333333);
+        free_rate = 1;
+        assert(vsync_thread_tick_ns(5000000000ull) == 8333333);   // a load: nothing presented yet
+        gfx_vsync_presented(5000000000ull);
+        assert(vsync_thread_tick_ns(5033000000ull) == 1000000);   // images each 33 ms
+        assert(vsync_thread_tick_ns(5051000000ull) == 8333333);   // they stopped
+        racing = 1;
+        assert(vsync_thread_tick_ns(6000000000ull) == 1000000);
+        free_rate = 0;
+        assert(vsync_thread_tick_ns(5001000000ull) == 8333333);
+        puts("ok");
+    }
+    if (!strcmp(argv[1], "period")) {   // the cap or rate, the display's Hz
+        free_max = atof(argv[2]), logic_hz = atoi(argv[2]), refresh_hz = atof(argv[3]);
+        printf("%llu %llu\n", (unsigned long long)gfx_free_period_ns(), (unsigned long long)gfx_vsync_tick_ns());
+    }
     if (!strcmp(argv[1], "end")) {   // how the window closed: 0 exit, 1 to the start screen, 2 restart
         int how = atoi(argv[2]);
         if (how == 1) gfx_window_closed_to_start();
@@ -165,6 +198,9 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {
+        "period.inc": srccut.function(SOURCE, "static int fg_pacing(")
+        + srccut.between(SOURCE, "static uint64_t whole_refreshes_ns(", "// The vsync thread's: with a free"),
+        "tick.inc": srccut.between(SOURCE, "#define PRESENTING_NS", "// ---- swapchain and present state"),
         "fit.inc": srccut.function(SOURCE, "void gfx_fit_rect(") + srccut.function(SOURCE, "void gfx_canvas_rect("),
         "movie.inc": srccut.between(SOURCE, "static int g_movie;", "// defer: 0 present now"),
         "mode.inc": srccut.between(SOURCE, "static const char *g_present_got", "void gfx_swapchain_lock("),
@@ -230,6 +266,27 @@ def test_flip_time_on_the_vblank_clock(exe: Path) -> None:
     assert run(exe, "flip", "fifo", "7", "1010000000") == ["0"]  # fewer than 8 present waits: no clock yet
     assert run(exe, "flip", "immediate", "8", "1010000000") == ["0"]  # no vblanks in immediate (#886)
     assert run(exe, "flip", "immediate", "8", "1010000000", MKW_IMMEDIATE_AT_TIME="0") == ["1025000000"]
+
+
+def test_a_load_without_images_keeps_the_fixed_tick(exe: Path) -> None:
+    assert run(exe, "tick") == ["ok"]
+
+
+@pytest.mark.parametrize(("rate", "hz", "fg", "ns"), [
+    ("120", "239.76", True, 8341675),   # two refreshes
+    ("120", "239.76", False, 8333333),  # nothing made between: the rate asked for
+    ("90", "179.82", True, 11122233),
+    ("120", "144", True, 8333333),
+    ("237", "240", True, 4219409),      # a cap under the display's on purpose
+    ("120", "0", True, 8333333),        # unknown
+])  # fmt: skip
+def test_the_cap_is_whole_refreshes_with_frame_generation(exe: Path, rate: str, hz: str, fg: bool, ns: int) -> None:
+    assert run(exe, "period", rate, hz, **({"TEST_FG": "1"} if fg else {})) == [f"{ns} {ns}"]
+
+
+def test_images_held_at_60_keep_the_consoles_step(exe: Path) -> None:
+    # free images of 1/59.94 s in steps of 1/60 s: one of two steps each 8 s; the fixed tick's image is one step always
+    assert run(exe, "period", "60", "59.94", TEST_FG="1") == ["16666666 16683350"]
 
 
 def test_focus_holds_add_up(exe: Path) -> None:

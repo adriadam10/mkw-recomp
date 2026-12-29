@@ -330,6 +330,23 @@ static void pw_hold(int on) {   // a swapchain goes: nothing waits on it (g_pl h
     plat_mutex_unlock(&PW.m);
 }
 
+// n images a second as whole refreshes of a display at hz, where k of them are within 0.5 % of it; 0 where none are
+static uint64_t whole_refreshes_ns(double n, double hz) {
+    if (hz <= 40.0) return 0;
+    double k = floor(hz / n + 0.5);
+    return k >= 1.0 && fabs(hz / k - n) < 0.005 * n ? (uint64_t)(1e9 * k / hz + 0.5) : 0;
+}
+
+// An image of a free frame rate at its cap (frame_free_max). Locked to the display with frame generation, as the tick
+// below: 120 images a second with one made after each are 240 pictures for a display of 239.76, one too many each 4 s.
+// Not where the images are held at 60 (frame_free_max): they take the console's steps of 1/60 s there, and the 0.1 % of
+// a display of 59.94 would add up to an image of two steps each 8 s
+uint64_t gfx_free_period_ns(void) {
+    double n = frame_free_max();
+    uint64_t t = n != 60 && fg_pacing("MKW_VSYNC_LOCK") ? whole_refreshes_ns(n, vk_present_refresh_hz()) : 0;
+    return t ? t : (uint64_t)(1e9 / n);
+}
+
 uint64_t gfx_vsync_tick_ns(void) {
     static uint64_t told;
     static unsigned seen = ~0u;
@@ -337,23 +354,30 @@ uint64_t gfx_vsync_tick_ns(void) {
     unsigned v = cfg_version();
     if (v != seen) seen = v, on = fg_pacing("MKW_VSYNC_LOCK");
     // the tick is 1/MKW_LOGIC_HZ s (60 by default); locked, k display refreshes when the display runs at k times it
-    double hz = vk_present_refresh_hz(), n = (double)frame_logic_hz();
-    if (on && hz > 40.0) {
-        double k = floor(hz / n + 0.5);
-        if (k >= 1.0 && fabs(hz / k - n) < 0.3 * n / 60.0) {
-            uint64_t t = (uint64_t)(1e9 * k / hz + 0.5);
-            if (told != t) told = t, rt_log("gfx: vsync tick %.4f ms, locked to the display's %.3f Hz", t / 1e6, hz);
-            return t;
-        }
+    double hz = vk_present_refresh_hz();
+    uint64_t t = on ? whole_refreshes_ns(frame_logic_hz(), hz) : 0;
+    if (t) {
+        if (told != t) told = t, rt_log("gfx: vsync tick %.4f ms, locked to the display's %.3f Hz", t / 1e6, hz);
+        return t;
     }
     if (told) told = 0, rt_log("gfx: vsync tick back to %d Hz", frame_logic_hz());
     return VSYNC_NS / (uint64_t)frame_logic_hz();
 }
 
 // The vsync thread's: with a free frame rate the game must not wait for a tick 1/N s away, only nvn_api_obj.c's pacer
-// holds it at the most images a second. Only in a race: a load that presents nothing ran at 400 images a second with it,
-// and the game used an object it had already let go (main+0x678280; lib1, lib5, 24/12/2026)
-static uint64_t vsync_thread_tick_ns(void) { return frame_free() && race_scene_on() ? 1000000ull : gfx_vsync_tick_ns(); }
+// holds it at the most images a second. Out of a race only while images are presented: a load that presents nothing has
+// no pacer, ran at 400 images a second, and the game used an object it had already let go (main+0x678280; lib1, lib5,
+// 24/12/2026). The time without images that tells it from a slow one: longer than any image out of a race
+// (frame_free_steps_max, 33.3 ms), which would wait for the slow tick itself and take longer still
+#define PRESENTING_NS 50000000ull
+static uint64_t presented_at;
+void gfx_vsync_presented(uint64_t now) { __atomic_store_n(&presented_at, now, __ATOMIC_RELAXED); }
+
+static uint64_t vsync_thread_tick_ns(uint64_t now) {
+    if (!frame_free()) return gfx_vsync_tick_ns();
+    uint64_t at = __atomic_load_n(&presented_at, __ATOMIC_RELAXED);
+    return race_scene_on() || now < at + PRESENTING_NS ? 1000000ull : gfx_vsync_tick_ns();
+}
 
 // ---- swapchain and present state (g_pl)
 static PlatRMutex g_pl;
@@ -423,8 +447,8 @@ static void vsync_main(void *arg) {
     plat_thread_priority(PLAT_PRIO_HIGHEST);
     uint64_t n = 0, due = kern_now_ns();
     for (;;) {
-        due += vsync_thread_tick_ns() / (uint64_t)turbo_speed();
         uint64_t now = kern_now_ns();
+        due += vsync_thread_tick_ns(now) / (uint64_t)turbo_speed();
         if (now > due + 100000000ull) {                  // the process stalled: restart the schedule, no catch-up burst
             due = now;
         } else if (due > now) {

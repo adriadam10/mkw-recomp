@@ -135,6 +135,13 @@ int frame_fps_free(void) {
     return fps_free;
 }
 
+// The number MKW_FPS holds a free frame rate at, 0 for the monitor's and unlimited: frame generation goes with a number
+// alone, as its frames need room left on the display and images at an even distance
+int frame_fps_cap(void) {
+    int n = frame_fps_free() ? fps_free_asked(cfg_value("MKW_FPS")) : 0;
+    return n > 0 && n < FREE_FPS_TOP ? n : 0;
+}
+
 int frame_fps_free_chosen(void) { return fps_free_asked(cfg_value("MKW_FPS")) != 0; }
 
 // The menu's note: a free rate was chosen or left since the start. From one free rate to another it is live. Not where it
@@ -211,11 +218,9 @@ static _Atomic int last_interval = 1;
 // MKW_FREE_FPS=1 (with MKW_LOGIC_HZ over 60; an MKW_FPS over 60 sets both): the frame rate is free and the game's time is the
 // clock's. Each image is one step as long as the image before took, instead of a whole number of 1/N s, where an image
 // 0.1 ms late lost half the rate (120, 60, 40, 30). Below 50 fps it takes the console's steps, 1/60 s each and as many as
-// the clock asks for. patches.c host_logic_copy hands the steps to the game. At most MKW_FPS images a second in a race
-// (frame_free_max), 60 out of it, where the menus run at the console's step.
+// the clock asks for. patches.c host_logic_copy hands the steps to the game. At most MKW_FPS images a second
+// (frame_free_max).
 #define FREE_STEP_MAX (1.0 / 50)
-#define FREE_DT_MAX (FREE_STEPS_MAX / 60.0)   // a longer image (a load, a stall) runs in slow motion, as at a fixed rate
-
 static int free_mode(void) {
     if (free_on < 0) {
         free_on = rt_knob("FREE_FPS", frame_fps_free() ? "1" : "0");
@@ -224,15 +229,28 @@ static int free_mode(void) {
     return free_on && frame_logic_hz_set() != 60;
 }
 
-// Only in a race: with it on from the start most loads of a course ended in a null read at main+0x678280 (lib1, lib5,
-// car1-car3, lungo1, 24/12/2026), not with the fixed step
-int frame_free(void) { return free_mode() && race_scene_on() && frame_logic_hz() != 60; }
+// The menus and the loads too, but for a movie and a cup's opening, which take the console's interval
+// (host_frame_update). MKW_FREE_MENUS=0 (a test, not a setting) keeps it to the races. With it on from the start most
+// loads of a course ended in a null read at main+0x678280 (lib1, lib5, car1-car3, lungo1, 24/12/2026): a list there lets
+// go of an object once three images saw it, and a load that presents nothing made 400 a second. Its age counts 60 Hz
+// frames now (recomp/logic-frames-190.tsv 0x678984) and the vsync thread holds such a load (gfx_present.c
+// vsync_thread_tick_ns).
+static int menus_free(void) {
+    static int on = -1;
+    if (on < 0) on = rt_knob("FREE_MENUS", "1");
+    return on && !ov_movie_playing() && !skip_opening_playing();
+}
+
+int frame_free(void) { return free_mode() && (race_scene_on() || menus_free()) && frame_logic_hz() != 60; }
+
+// The most 1/60 s steps of an image: out of a race the console's 2 (OUT_OF_RACE_MAX), as no menu or load ever saw more
+int frame_free_steps_max(void) { return race_scene_on() ? FREE_STEPS_MAX : 2; }
 
 // Read live: from one free rate to another nothing restarts. The console's rate while a plugin holds the hacks' lock, for
 // the same race on every PC, and in a run that began at a free rate once a console's one is chosen. A test with
 // MKW_LOGIC_HZ has its own rate for it.
 double frame_free_max(void) {
-    if (!race_scene_on() || race_countdown() || hacks_locked()) return 60;
+    if (race_countdown() || hacks_locked()) return 60;
     const char *v = cfg_value("MKW_FPS");
     int max = fps_free_asked(v);
     if (max == FPS_MONITOR) {
@@ -252,7 +270,8 @@ double frame_free_image(int *console) {
     double real = last ? (double)(now - last) / 1e9 * turbo_speed() : 1.0 / 60;
     if (last && now - last > 1000000000ull) real = smooth = 1.0 / 60, owed = 0;   // another race, or a long stop
     last = now;
-    if (real > FREE_DT_MAX) real = FREE_DT_MAX;
+    const int most = frame_free_steps_max();   // a longer image (a load, a stall) runs in slow motion, as at a fixed rate
+    if (real > most / 60.0) real = most / 60.0;
     if (real < 1.0 / FREE_FPS_TOP) real = 1.0 / FREE_FPS_TOP;
     if (real > 2 * smooth || smooth > 2 * real) smooth = real;   // another rate (a scene change): no slow approach
     smooth += (real - smooth) * 0.1;
@@ -260,14 +279,14 @@ double frame_free_image(int *console) {
     *console = 0;
     if (race_countdown() || hacks_locked() || smooth > FREE_STEP_MAX) {
         int k = (int)((real + owed) * 60.0 + 0.5);
-        *console = k < 1 ? 1 : k > FREE_STEPS_MAX ? FREE_STEPS_MAX : k;
+        *console = k < 1 ? 1 : k > most ? most : k;
         dt = *console / 60.0;
         owed += real - dt;
         if (owed < -1.0 / 60 || owed > 1.0 / 60) owed = 0;
     } else {
         dt = smooth + owed * 0.05;
         if (dt < 1.0 / FREE_FPS_TOP) dt = 1.0 / FREE_FPS_TOP;
-        if (dt > FREE_DT_MAX) dt = FREE_DT_MAX;
+        if (dt > most / 60.0) dt = most / 60.0;
         owed += real - dt;
     }
     atomic_fetch_add_explicit(&free_total_ns, (uint64_t)(dt * 1e9), memory_order_relaxed);

@@ -493,6 +493,7 @@ static const CfgRow rows[] = {
     K("FRAME_TRACE"),
     K("FREEZE_IDLE"),
     K("FREE_FPS"),
+    K("FREE_MENUS"),
     K("FSR3_DEBUG"),
     K("FSR3_VIEW"),
     K("FSR4_LIBRARY"),
