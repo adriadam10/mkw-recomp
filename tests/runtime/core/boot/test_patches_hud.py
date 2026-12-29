@@ -459,6 +459,30 @@ def test_the_rally_selects_backdrop_spans_the_picture_and_its_row_is_known(hud, 
     assert rows[5] == pytest.approx((0, -417, 1)) and rows[6] == pytest.approx((0, -417, 1))  # the rallies stay
     monkeypatch.setenv("ROW_QUERY", "1")
     assert run(hud, "MenuSurvivalSelect_00", rally_tree(), scale, "menu") == [(5,)]
+def view_text_tree(places, parent="N_All_00"):
+    """The countdown's, FINISH's and the race texts' layout: a pane for each player (rows 2, 4..) with its part's below."""
+    tree = [("RootPane", -1, 0, 0, 1920, 1080), (parent, 0, 0, 0, 30, 40)]
+    for i, (x, y) in enumerate(places):
+        tree += [(f"N_Count_{i:02}", 1, x, y, 30, 40), (f"L_Count_{i:02}", len(tree), 0, 60, 1937, 732)]
+    return tree
+
+
+HALVES, QUARTERS = [(-480, 0), (480, 0)], [(-480, 240), (480, 240), (-480, -300), (480, -300)]
+
+
+# #1093: one layout over the whole picture, with each player's number on the middle of their view at 16:9 only
+@pytest.mark.parametrize("layout", ["rc_View_00", "RaceFinish_00", "RaceText_00"])
+@pytest.mark.parametrize("position", ["16:9", "edges"])
+@pytest.mark.parametrize("places", [HALVES, QUARTERS])
+@pytest.mark.parametrize("scale", [W21, W32, TALL])
+def test_each_players_countdown_is_in_the_middle_of_their_view(hud, monkeypatch, scale, places, position, layout):
+    monkeypatch.setenv("HUD_POSITION", position)
+    rows = run(hud, layout, view_text_tree(places), scale, "content", split=1)
+    dx, dy = (480 * (scale - 1), 0) if scale > 1 else (0, 270 * (1 / scale - 1))
+    for i, (x, y) in enumerate(places):
+        want = (x + (dx if x > 0 else -dx), y + (0 if y == 0 else dy if y > 0 else -dy))
+        assert rows[2 + 2 * i] == pytest.approx((*want, 1), abs=0.01)
+        assert rows[3 + 2 * i] == pytest.approx((want[0], want[1] + 60, 1), abs=0.01)  # the number goes with it
 
 
 @pytest.mark.parametrize(
@@ -478,6 +502,18 @@ def test_other_menus_and_views_have_no_rally_backdrop_or_row(hud, monkeypatch, s
     assert run(hud, layout, tree, scale, "menu")[2] == pytest.approx((0, 45, 1))
     monkeypatch.setenv("ROW_QUERY", "1")
     assert run(hud, layout, tree, scale, "menu") == [(-1,)]
+        (1, "rc_View_00", view_text_tree(HALVES), {}),  # 16:9
+        (W32, "rc_View_00", view_text_tree([(0, 0)]), {}),  # one player's, in the middle
+        (W32, "Dialog_00", view_text_tree(HALVES), {}),  # another layout with the same names
+        (W32, "rc_View_00", view_text_tree(HALVES, "N_Other_00"), {}),
+        (W32, "rc_View_00", view_text_tree(HALVES), {"VIEW_RECT": "0,0,640,720"}),  # already in a player's view
+    ],
+)
+def test_other_countdowns_stay(hud, monkeypatch, scale, layout, tree, env):
+    for key, value in {"HUD_POSITION": "16:9", **env}.items():
+        monkeypatch.setenv(key, value)
+    rows = run(hud, layout, tree, scale, "content", split=1)
+    assert rows[2::2] == [pytest.approx((x, y, 1)) for _, _, x, y, _, _ in tree[2::2]]
 
 
 @pytest.mark.parametrize("scale", [W21, W32])
