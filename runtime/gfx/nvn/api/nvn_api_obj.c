@@ -661,7 +661,7 @@ NVN_API(nvnWindowSetCrop) {
 uint64_t gfx_vsync_tick_ns(void);   // gfx_present.c: 1/MKW_LOGIC_HZ s, or locked to the display's refresh
 int64_t gfx_pace_nudge_take(void);   // gfx_present.c: a move of the present phase to make, once
 static uint64_t present_period(const win_t *o) {
-    if (frame_free()) return 1000000000ull / (uint64_t)frame_free_max() / (uint64_t)turbo_speed();
+    if (frame_free()) return (uint64_t)(1e9 / frame_free_max()) / (uint64_t)turbo_speed();
     return (o->interval > 0 ? (uint64_t)o->interval : 1ull) * gfx_vsync_tick_ns() / (uint64_t)turbo_speed();
 }
 

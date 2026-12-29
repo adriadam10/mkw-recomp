@@ -8,6 +8,8 @@ game, the settings and the race state:
 - frame_logic_hz: MKW_LOGIC_HZ only from the environment, a value in mkw.ini ignored (#817), 60 out of 30..480, with
   MKW_LAN, and in time trial unless MKW_LOGIC_HZ_TT.
 - MKW_FPS=120: 120 steps a second and a free frame rate in races, from the start, in 1.9.0 alone.
+- MKW_FPS over 60, "monitor" and "unlimited" (1.9.0): which start a free frame rate, and the most images a second each
+  allows, live; 60 while a plugin holds the hacks' lock; nothing asked of a game that is not loaded (start screen).
 - frame_step_present: the game clock in 60 Hz ticks whatever the step rate.
 - frame_ab_clock_us: without MKW_SEQ_UNTIL the A/B blocks count from the first race frame (#590).
 
@@ -35,8 +37,12 @@ HARNESS = r"""
 #include <string.h>
 
 typedef struct { uint64_t x[31]; } Cpu;
-typedef struct { uint64_t frame_update; const char *display; } RtVersion;
-static RtVersion version = {0x1000, "1.9.0"};
+typedef struct { uint64_t frame_update; } RtVersion;
+static const RtVersion version = {0x1000};
+static int game_version = 190;   // 0: no game code loaded yet
+static double refresh;
+static int rt_game_version_loaded(void) { return game_version; }
+static double vk_present_refresh_hz(void) { return refresh; }
 static const RtVersion *rt_version(void) { return &version; }
 static uint64_t rt_main_addr(uint64_t a) { return a; }
 static int calls;
@@ -164,11 +170,51 @@ static void rates(void) {   // MKW_FPS's interval at n Hz, 0 for a rate it does 
     puts("ok");
 }
 
+static double free_at(const char *fps) { return ini_fps = fps, frame_free_max(); }
+
+// What each MKW_FPS over 60 gives as the most images a second of a race, live
+static void free_rates(void) {
+    logic = NULL, in_race = 1;
+    for (const char **v = (const char *[]){"auto", "game", "60", "30", "15", "", NULL}; *v; v++) {
+        ini_fps = *v, frame_logic_hz_reread();
+        assert(!frame_fps_free() && !frame_fps_free_chosen() && frame_logic_hz() == 60 && !frame_free());
+    }
+    for (const char **v = (const char *[]){"90", "144", "monitor", "unlimited", "75", "45", NULL}; *v; v++) {
+        ini_fps = *v, frame_logic_hz_reread();
+        assert(frame_fps_free() && frame_fps_free_chosen() && frame_free() && !strcmp(fps_setting(), "auto"));
+    }
+    assert(free_at("90") == 90 && free_at("165") == 165 && free_at("75") == 75);
+    assert(free_at("unlimited") == 480 && free_at("2000") == 480);   // the shortest step there is
+    refresh = 143.98;
+    assert(free_at("monitor") == 143.98);
+    refresh = 0;
+    assert(free_at("monitor") == 60);        // not told by the system
+    assert(free_at("60") == 60 && free_at("30") == 30 && free_at("auto") == 60);   // a console's rate chosen meanwhile
+    locked = 1;
+    assert(free_at("240") == 60);            // the same race on every PC
+    int console;
+    now_ns = 1000000000, frame_free_image(&console);
+    for (int i = 0; i < 20; i++) now_ns += 16666667, frame_free_image(&console), assert(console == 1);
+    locked = 0;
+    // 1/480 s is the shortest: a faster image would not make the game run faster than the clock
+    ini_fps = "unlimited", game_s = 0;
+    double sum = 0;
+    for (int i = 0; i < 4800; i++) now_ns += 2083334, sum += frame_free_image(&console);
+    assert(sum > 9.9 && sum < 10.1 && !console);
+    game_version = 0;                        // the start screen, before the game code is loaded: unknown, and not loaded
+    frame_logic_hz_reread();
+    assert(frame_fps_free_here() == -1 && !frame_fps_free() && !frame_fps_after_restart());
+    game_version = 180;
+    frame_logic_hz_reread();
+    assert(frame_fps_free_here() == 0 && !frame_fps_free() && !frame_fps_after_restart());
+    puts("ok");
+}
+
 // MKW_FPS=120 from the menu: 120 Hz steps and a free frame rate, in 1.9.0's races alone, from the next start
 static void fps120_menu(void) {
     logic = NULL, ini_fps = "120";
     frame_logic_hz_reread();
-    assert(frame_logic_hz() == 120 && frame_fps120() && !frame_fps_after_restart() && !frame_free());
+    assert(frame_logic_hz() == 120 && frame_fps_free() && !frame_fps_after_restart() && !frame_free());
     auto_iv = 2;
     frame("120", 0, 2, 2);               // out of a race: 60 images a second, two steps each
     opening = 1;
@@ -203,14 +249,14 @@ static void fps120_menu(void) {
     time_trial = 0, ini_fps = "120", lan = 1;
     frame_logic_hz_reread();
     assert(frame_logic_hz() == 60 && !frame_free() && !strcmp(fps_setting(), "auto"));
-    lan = 0, version.display = "1.8.0";
+    lan = 0, game_version = 180;
     frame_logic_hz_reread();
     assert(frame_logic_hz() == 60 && !strcmp(fps_setting(), "auto"));
-    version.display = "1.9.0";
+    game_version = 190;
     frame_logic_hz_reread();
     frame_logic_hz();
     frame_logic_hz_60();                 // game code without the set
-    assert(frame_logic_hz() == 60 && !frame_fps120() && !frame_free());
+    assert(frame_logic_hz() == 60 && !frame_fps_free() && !frame_free());
     puts("ok");
 }
 
@@ -238,6 +284,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "logic")) logic_rate();
     if (!strcmp(argv[1], "rates")) rates();
     if (!strcmp(argv[1], "fps120")) fps120_menu();
+    if (!strcmp(argv[1], "free")) free_rates();
     if (!strcmp(argv[1], "ticks")) ticks_at(argv[2], atoi(argv[3]), atoi(argv[4]));
     if (!strcmp(argv[1], "ab")) seq = argc > 2 ? argv[2] : NULL, ab_clock();
     return 0;
@@ -250,7 +297,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {
         "defines.inc": srccut.between(SOURCE, "#define FRAME_FIXED", "#define SPEED_WINDOW_NS"),
         "clock.inc": srccut.between(SOURCE, "static _Atomic uint64_t ticks;", "// MKW has no save-load point"),
-        "logic.inc": srccut.between(SOURCE, "static int hz, hz_tt, fps120", "// MKW_FPS in effect"),
+        "logic.inc": srccut.between(SOURCE, "static int hz, hz_tt, fps_free", "// MKW_FPS in effect"),
         "fps_setting.inc": srccut.function(SOURCE, "static const char *fps_setting("),
         "present.inc": srccut.between(SOURCE, "static _Atomic int last_interval", "// MKW_FRAME_TRACE"),
         "fixed.inc": srccut.function(SOURCE, "static int fixed_interval("),
@@ -281,6 +328,11 @@ def test_logic_rate(exe: Path) -> None:
 
 def test_fps_120(exe: Path) -> None:
     r = srccut.run(exe, "fps120")
+    assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
+
+
+def test_free_rates(exe: Path) -> None:
+    r = srccut.run(exe, "free")
     assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
 
 

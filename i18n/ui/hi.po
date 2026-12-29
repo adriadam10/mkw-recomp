@@ -796,6 +796,28 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr "स्वचालित"
 
+msgctxt "UI_MENU_FPS_MONITOR"
+msgid "Monitor's rate"
+msgstr "मॉनिटर के बराबर"
+
+msgctxt "UI_MENU_FPS_UNLIMITED"
+msgid "Unlimited"
+msgstr "असीमित"
+
+msgctxt "UI_MENU_FPS_FREE"
+msgid ""
+"Experimental, game version 1.9.0 only. Races run as smoothly as your PC allows, up to this rate, "
+"always at their real speed. Menus, time trials and LAN games stay at 60. Frame generation is off "
+"meanwhile."
+msgstr ""
+"प्रायोगिक, केवल गेम संस्करण 1.9.0 में। रेस इस दर तक उतनी ही सहज चलती हैं जितना आपका PC कर सके, और "
+"हमेशा अपनी असली गति से। मेनू, टाइम ट्रायल और LAN गेम 60 पर ही रहते हैं। इस दौरान फ़्रेम जनरेशन "
+"बंद रहता है।"
+
+msgctxt "UI_MENU_FPS_VERSION"
+msgid "More than 60 needs game version 1.9.0."
+msgstr "60 से अधिक के लिए गेम संस्करण 1.9.0 चाहिए।"
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "जब तक कोई मॉड इसे लॉक रखे, स्वचालित।"

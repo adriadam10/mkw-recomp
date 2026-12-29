@@ -57,7 +57,8 @@ static const CfgRow rows[] = {
     S("VK_PRESENT", "display", "mailbox", "mailbox|fifo|immediate", LIVE),
     S("GPU_INDEX", "display", "", NULL, RESTART),
     S("PERF_OVERLAY", "display", "off", "off|fps|full", LIVE),
-    S("FPS", "display", "auto", "auto|game|120|60|30|20|15", LIVE),
+    // a number over 60 (or "monitor", "unlimited"): a free frame rate, 1.9.0 only (core/boot/game.c fps_free_asked)
+    S("FPS", "display", "auto", "auto|game|unlimited|monitor|240|165|144|120|90|60|30|20|15", LIVE),
     S("LOGIC_HZ", "display", "60", "60|120|144|240", RESTART),
     S("LOW_LATENCY", "display", "1", "0|1", LIVE),
     // Linux: the "performance" power profile held while the game runs (core/boot/power_hold.c, #1081)
@@ -492,7 +493,6 @@ static const CfgRow rows[] = {
     K("FRAME_TRACE"),
     K("FREEZE_IDLE"),
     K("FREE_FPS"),
-    K("FREE_FPS_MAX"),
     K("FSR3_DEBUG"),
     K("FSR3_VIEW"),
     K("FSR4_LIBRARY"),

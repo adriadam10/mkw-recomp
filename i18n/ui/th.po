@@ -792,6 +792,28 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr "อัตโนมัติ"
 
+msgctxt "UI_MENU_FPS_MONITOR"
+msgid "Monitor's rate"
+msgstr "ตามจอภาพ"
+
+msgctxt "UI_MENU_FPS_UNLIMITED"
+msgid "Unlimited"
+msgstr "ไม่จำกัด"
+
+msgctxt "UI_MENU_FPS_FREE"
+msgid ""
+"Experimental, game version 1.9.0 only. Races run as smoothly as your PC allows, up to this rate, "
+"always at their real speed. Menus, time trials and LAN games stay at 60. Frame generation is off "
+"meanwhile."
+msgstr ""
+"ทดลองใช้ เฉพาะเกมเวอร์ชัน 1.9.0 การแข่งขันจะลื่นไหลเท่าที่พีซีของคุณทำได้ สูงสุดถึงอัตรานี้ "
+"และวิ่งด้วยความเร็วจริงเสมอ เมนู ไทม์ไทรอัล และเกม LAN ยังคงอยู่ที่ 60 "
+"ระหว่างนี้การสร้างเฟรมจะปิดอยู่"
+
+msgctxt "UI_MENU_FPS_VERSION"
+msgid "More than 60 needs game version 1.9.0."
+msgstr "มากกว่า 60 ต้องใช้เกมเวอร์ชัน 1.9.0"
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "อัตโนมัติขณะที่ม็อดล็อกไว้"

@@ -61,7 +61,7 @@ static int rt_ab(void) { return 0; }
 static int rt_knob(const char *name, const char *def) { (void)name; return atoi(def); }
 static const char *cfg_get(const char *key) { (void)key; return NULL; }
 static int frame_logic_hz(void) { return 60; }
-static int frame_fps120(void) { return 0; }
+static int frame_fps_free(void) { return 0; }
 """
 
 MAIN = r"""

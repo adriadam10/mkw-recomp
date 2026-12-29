@@ -793,6 +793,28 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr "تلقائي"
 
+msgctxt "UI_MENU_FPS_MONITOR"
+msgid "Monitor's rate"
+msgstr "معدل الشاشة"
+
+msgctxt "UI_MENU_FPS_UNLIMITED"
+msgid "Unlimited"
+msgstr "بلا حد"
+
+msgctxt "UI_MENU_FPS_FREE"
+msgid ""
+"Experimental, game version 1.9.0 only. Races run as smoothly as your PC allows, up to this rate, "
+"always at their real speed. Menus, time trials and LAN games stay at 60. Frame generation is off "
+"meanwhile."
+msgstr ""
+"تجريبي، لإصدار اللعبة 1.9.0 فقط. تعمل السباقات بأقصى سلاسة يتيحها حاسوبك حتى هذا المعدل، وبسرعتها "
+"الحقيقية دائمًا. تبقى القوائم وسباقات الزمن وألعاب الشبكة المحلية عند 60. ويكون توليد الإطارات "
+"متوقفًا في تلك الأثناء."
+
+msgctxt "UI_MENU_FPS_VERSION"
+msgid "More than 60 needs game version 1.9.0."
+msgstr "أكثر من 60 يتطلب إصدار اللعبة 1.9.0."
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "تلقائي ما دام تعديل يقفله."

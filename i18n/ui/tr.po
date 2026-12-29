@@ -802,6 +802,28 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr "Otomatik"
 
+msgctxt "UI_MENU_FPS_MONITOR"
+msgid "Monitor's rate"
+msgstr "Monitörünki"
+
+msgctxt "UI_MENU_FPS_UNLIMITED"
+msgid "Unlimited"
+msgstr "Sınırsız"
+
+msgctxt "UI_MENU_FPS_FREE"
+msgid ""
+"Experimental, game version 1.9.0 only. Races run as smoothly as your PC allows, up to this rate, "
+"always at their real speed. Menus, time trials and LAN games stay at 60. Frame generation is off "
+"meanwhile."
+msgstr ""
+"Deneysel, yalnızca oyunun 1.9.0 sürümünde. Yarışlar, bu hıza kadar, PC'nizin elverdiği kadar "
+"akıcı ve her zaman gerçek hızında çalışır. Menüler, zamana karşı yarışlar ve LAN oyunları 60'ta "
+"kalır. Bu sırada kare üretimi kapalıdır."
+
+msgctxt "UI_MENU_FPS_VERSION"
+msgid "More than 60 needs game version 1.9.0."
+msgstr "60'tan fazlası için oyunun 1.9.0 sürümü gerekir."
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "Bir mod kilitlediği sürece otomatik."

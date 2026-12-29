@@ -592,15 +592,20 @@ static void tab_graphics(float scale) {
         opt_choice_list("MKW_VRS", UI_MENU_VRS, vals, names, 3, UI_MENU_VRS_DESC);
     }
     {   // the game's present interval (core/boot/game.c), live; "game" (its own 1-2 choice) is for A/B only
-        static const char *const vals[] = {"auto", "120", "60", "30", "20", "15"};
-        const char *names[6] = {menu_text(UI_MENU_FPS_AUTO), "120", "60", "30", "20", "15"};
+        // Over 60, "monitor" and "unlimited" are a free frame rate (game.c fps_free_asked), of game version 1.9.0: the
+        // others' rows end at 60, with why
+        static const char *const vals[] = {"auto", "15", "20", "30", "60", "90", "120", "144", "165", "240", "monitor", "unlimited"};
+        const char *names[12] = {menu_text(UI_MENU_FPS_AUTO), "15", "20", "30", "60", "90", "120", "144", "165", "240",
+                                 menu_text(UI_MENU_FPS_MONITOR), menu_text(UI_MENU_FPS_UNLIMITED)};
+        const int here = frame_fps_free_here();
         // automatic while a plugin holds the hacks' lock, whatever the row says (core/boot/game.c fps_setting)
         if (hacks_locked()) opt_disable_next(UI_MENU_FPS_LOCKED);
-        opt_choice_list("MKW_FPS", UI_MENU_FPS, vals, names, 6, UI_MENU_FPS_DESC);
-        if (!strcmp(cfg_value("MKW_FPS"), "120")) opt_text(UI_MENU_FPS_120);
-        if (frame_fps_after_restart()) opt_text(UI_MENU_AFTER_RESTART, true);
+        opt_choice_list("MKW_FPS", UI_MENU_FPS, vals, names, here ? 12 : 5, UI_MENU_FPS_DESC);
+        if (!here) opt_text(UI_MENU_FPS_VERSION);
+        else if (frame_fps_free_chosen()) opt_text(UI_MENU_FPS_FREE);
+        if (!opt_start_screen() && frame_fps_after_restart()) opt_text(UI_MENU_AFTER_RESTART, true);
     }
-    // No "Logic rate" row (UI_MENU_LOGIC_HZ) as 120 is a frame rate above: core/boot/game.c frame_logic_hz
+    // No "Logic rate" row (UI_MENU_LOGIC_HZ) as those are frame rates above: core/boot/game.c frame_logic_hz
     {   // frames made between the game's (gfx/vk/device/vk_framegen.c), live
         static const char *const vals[] = {"off", "auto", "2", "3", "4", "120"};
         const char *names[6] = {menu_text(UI_MENU_PERF_OFF), menu_text(UI_MENU_FPS_AUTO), "2x", "3x", "4x", "120 fps"};

@@ -802,6 +802,28 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr "Tự động"
 
+msgctxt "UI_MENU_FPS_MONITOR"
+msgid "Monitor's rate"
+msgstr "Theo màn hình"
+
+msgctxt "UI_MENU_FPS_UNLIMITED"
+msgid "Unlimited"
+msgstr "Không giới hạn"
+
+msgctxt "UI_MENU_FPS_FREE"
+msgid ""
+"Experimental, game version 1.9.0 only. Races run as smoothly as your PC allows, up to this rate, "
+"always at their real speed. Menus, time trials and LAN games stay at 60. Frame generation is off "
+"meanwhile."
+msgstr ""
+"Thử nghiệm, chỉ với phiên bản game 1.9.0. Cuộc đua chạy mượt hết mức PC của bạn cho phép, tối đa "
+"tới tốc độ này, luôn đúng tốc độ thật. Menu, đua tính giờ và chơi qua LAN vẫn ở 60. Trong lúc đó, "
+"tạo khung hình được tắt."
+
+msgctxt "UI_MENU_FPS_VERSION"
+msgid "More than 60 needs game version 1.9.0."
+msgstr "Hơn 60 cần phiên bản game 1.9.0."
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "Tự động khi một mod đang khóa."

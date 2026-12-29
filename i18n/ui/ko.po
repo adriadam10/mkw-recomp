@@ -756,6 +756,27 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr "자동"
 
+msgctxt "UI_MENU_FPS_MONITOR"
+msgid "Monitor's rate"
+msgstr "모니터에 맞춤"
+
+msgctxt "UI_MENU_FPS_UNLIMITED"
+msgid "Unlimited"
+msgstr "제한 없음"
+
+msgctxt "UI_MENU_FPS_FREE"
+msgid ""
+"Experimental, game version 1.9.0 only. Races run as smoothly as your PC allows, up to this rate, "
+"always at their real speed. Menus, time trials and LAN games stay at 60. Frame generation is off "
+"meanwhile."
+msgstr ""
+"실험적 기능이며 게임 버전 1.9.0에서만 작동합니다. 레이스는 이 값까지 PC가 허용하는 만큼 부드럽게, 항상 실제 속도로 진행됩니다. 메뉴, 타임 어택, LAN 플레이는 "
+"60으로 유지됩니다. 그동안 프레임 생성은 꺼집니다."
+
+msgctxt "UI_MENU_FPS_VERSION"
+msgid "More than 60 needs game version 1.9.0."
+msgstr "60을 넘기려면 게임 버전 1.9.0이 필요합니다."
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "모드가 잠그는 동안 자동."

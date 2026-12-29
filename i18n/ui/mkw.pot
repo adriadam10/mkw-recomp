@@ -704,8 +704,22 @@ msgctxt "UI_MENU_FPS_AUTO"
 msgid "Automatic"
 msgstr ""
 
-msgctxt "UI_MENU_FPS_120"
-msgid "In races the game runs as smoothly as your PC allows, up to 120 frames per second, always at its real speed. Menus, time trials and LAN games stay at 60. No frame generation. Game version 1.9.0 only."
+msgctxt "UI_MENU_FPS_MONITOR"
+msgid "Monitor's rate"
+msgstr ""
+
+msgctxt "UI_MENU_FPS_UNLIMITED"
+msgid "Unlimited"
+msgstr ""
+
+msgctxt "UI_MENU_FPS_FREE"
+msgid ""
+"Experimental, game version 1.9.0 only. Races run as smoothly as your PC allows, up to this rate, always at "
+"their real speed. Menus, time trials and LAN games stay at 60. Frame generation is off meanwhile."
+msgstr ""
+
+msgctxt "UI_MENU_FPS_VERSION"
+msgid "More than 60 needs game version 1.9.0."
 msgstr ""
 
 msgctxt "UI_MENU_FPS_LOCKED"

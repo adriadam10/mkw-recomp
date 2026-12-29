@@ -406,12 +406,15 @@ int race_countdown(void);   // patches.c: the racers wait on the grid for GO (fr
 int race_scene_races(void);   // race_scene.c: how many races began
 int race_scene_roam(void);   // race_scene.c: free roam, which has no GO
 int frame_pad_tick(void);                                  // patches.c: the pads may change in this image (always unless frame_free)
-int frame_free_max(void);                                  // the most images a second then (menus 60)
+double frame_free_max(void);                                // the most images a second then (menus 60)
 double frame_free_image(int *console);                     // game.c, once per image: its game time in seconds; its 1/60 s steps, or 0
 void frame_logic_hz_60(void);                              // patches.c: the version has no logichz set, 60 whatever it says
 void frame_logic_hz_reread(void);                          // the next frame_logic_hz reads the settings again
-int frame_fps120(void);                                    // game.c: this run is at MKW_FPS=120
-int frame_fps_after_restart(void);                         // the menu's note: 120 chosen or left since the start
+int frame_fps_free(void);                                  // game.c: this run is at a free frame rate (an MKW_FPS over 60)
+int frame_fps_free_here(void);                             // whether this game version can (1.9.0): -1 with no game loaded yet
+int rt_game_version_loaded(void);                          // gamelib.c: 100, 180, 190; 0 with no game code loaded
+int frame_fps_free_chosen(void);                           // the setting asks for one now, whatever this run is at
+int frame_fps_after_restart(void);                         // the menu's note: a free rate chosen or left since the start
 // In-launch A/B measurement: MKW_AB=<seconds> splits the A/B clock (frame_ab_clock_us) into blocks of that much
 // game time in the order A B B A (repeated; B A A B with MKW_AB_INVERT=1); rt_ab() is 1 in the B blocks, 0 in A
 // blocks, before the world clock and without MKW_AB. rt_knob(name, def) reads the switch MKW_<name> once per call
