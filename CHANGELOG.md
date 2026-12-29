@@ -4,6 +4,97 @@ Each version's section is that release's notes: `tools/build/notes.py` puts it i
 updating, known issues, reporting) for the GitHub release. A section has a summary paragraph, `### Changes` (each with
 its issue, #N), `### Tested` (what was run from the packages before publishing) and optionally `### Known issues`.
 
+## 0.1.29
+
+**More than 60 fps** on game 1.9.0 (experimental): 90, 120, 144, 165, 240, the monitor's rate or unlimited, with the game itself
+running that smoothly, menus too. **New options for a race**: laps, items, a key that finishes it and one that hides the HUD.
+**Each split-screen player sees their own controller's buttons**, DLSS with 3 and 4 players is fixed at 2160 lines, wide screens
+get their last pieces, and the game's code takes about a tenth less processor time.
+
+Thanks to @marcellomassardo-collab, @v4l3r10, @wazerxo, @AvenitaDev, @emilyastranova and @kirklandsig.
+
+### Changes
+
+#### For players
+
+From pull requests:
+
+- **#1456 by @marcellomassardo-collab: races above 60 fps on game 1.9.0** (#631, #817; Settings > Graphics > Frame rate, Automatic
+  stays the default): each picture is a step of the game as long as the picture itself, so a race keeps its real speed at any
+  rate. We took it to the menus and the loads, and made it live between one free rate and another. It is experimental: tell us what
+  looks or feels different from 60. Movies, time trials and LAN games stay at 60.
+- **#1465 by @marcellomassardo-collab: karts no longer brake when they land above 60 fps**: on two courses 26 % and 36 % of the long
+  jumps lost over a quarter of the speed, now 3-4 %, as at 60. Some sounds and effects no longer play twice.
+- **#1457 by @v4l3r10: the counters that were still wrong above 60 fps**, after reading over a thousand of the game's (#1433 to
+  #1453, below).
+- **#1454 by @marcellomassardo-collab: Detail distance has a Dynamic setting** (Settings > Graphics, off by default; game 1.8.0 and
+  1.9.0): it shortens only what costs time, and only while the pictures are late. The gain is small.
+- **#1455 by @marcellomassardo-collab: the start screen takes far less processor time behind another window**: 0.5-1.1 % of a
+  core instead of 17.
+- **#1426 by @wazerxo: each split-screen player sees their own controller's buttons** (#1400). It was tried with simulated
+  controllers: tell us how it goes with real ones.
+- **#1413 by @wazerxo: DLSS with 3 or 4 players at 2160 lines shows every view** (#1401), not one over all the others.
+- **#1417 by @wazerxo: Quality at 2160 lines draws the scene at 2560x1440** (#1414), not 2793x1571.
+- **#1461 by @wazerxo: the countdown and FINISH are in the middle of each player's view** on wide screens (#1093).
+- **#1460 by @wazerxo: the Knockout Tour's rally select fills a wide screen** (#1093).
+- **#1459 by @wazerxo: the world map's icons keep their place** with the HUD at the screen edges (#1093).
+- **#1404 by @wazerxo: the intro video's skip prompt is no longer hidden** on a wide screen with the HUD at the edges (#1093).
+- **#1412 by @AvenitaDev: the game's code is compiled with a trained profile**: 9 % less processor time a frame on Linux. Where
+  the graphics card is the limit the frame rate does not change.
+- **#1411 by @AvenitaDev: less bookkeeping in the game's code**: 5.5 % less time in the game's threads, and a smaller game library.
+- **#1409 by @AvenitaDev: with DLSS, FSR or XeSS on, the drawing work is shared between threads**: 6.8 ms less a frame with 4 players
+  and FSR 4 on a Ryzen 5 5600X, and a little less with 1 or 2.
+- **#1410 by @AvenitaDev: 1.2 ms less a frame with 4 players** on processors with 12 threads or more.
+- **#1419 by @AvenitaDev: 1.8 ms less a frame with 4 players**: two helper threads no longer wait for the one they help.
+- **#1420 by @AvenitaDev: 0.5 ms less a frame with 4 players**, as the data the draws share is copied once.
+- **#1421 by @AvenitaDev: about 1 ms less a frame with 4 players** on processors with 12 threads.
+- **#1408 by @AvenitaDev: game 1.0.0 draws the 3D above 1440 lines** when the resolution asks for it (#777); it was stretched.
+- **#1428 by @v4l3r10: textures are decoded with 15 % less GPU time** as a course loads.
+- **#1429 by @v4l3r10: textures that did not change are not sent to the card again**: some 11,000 times fewer in four races of a
+  card held to 4 GB.
+- **#1424 by @emilyastranova: no more 50 ms hitch when you go from the keyboard to the controller** or back.
+
+Ours:
+
+- **Frame generation goes on top of a free frame rate** when that is a number your display has room to double, like 120 on a
+  240 Hz one. With the monitor's rate or unlimited it stays off.
+- **The trained profile on Windows too** (#1293): 8 % less time in the game's code on an i5-8400, and a frame of 23.0 ms instead of
+  24.4 in a two-player race the processor limits.
+- **Four options for a race** (Settings > Hacks, off by default; game 1.8.0 and 1.9.0): F6 finishes it in the order everybody is
+  going, F7 hides the HUD, 1 to 9 laps on the courses of three, and item boxes with nothing, only mushrooms, only shells or
+  any item at any position. The controller has them with the hacks' shortcuts, on X and L.
+- **A Grand Prix cup can start at the race and on the course you choose** (`MKW_GP_RACE`, `MKW_GP_COURSE`), and **the end credits can
+  come after any cup** (Settings > Hacks).
+- **The end credits' music no longer stops and starts below 60 fps** (#1178), down to 30 fps, on game 1.8.0 and 1.9.0. The cause
+  was found by @wazerxo.
+- **The menus' lists are whole on wide screens** (#1418), in split screen too.
+- **The start screen opens in fullscreen if you left it so** (discussion #1403).
+- **An update is set up while you play on**, also when the version you come from did not note your graphics card.
+- **HDR on Wayland should no longer look too dark** (#1240): we have no such display, tell us how it looks.
+- **The minimap should no longer flash after DLSS is turned off in the menu** (#1402). We could not make it happen here: tell
+  us if it still does.
+- **The benchmark should no longer stop at the kart select on fast PCs** (#1463).
+- **Free Roam started from the title menu counts as driving**: Discord's profile no longer says "In the menus" there, and the
+  forces of a wheel and the DualSense's trigger resistance (#1399) should work as in a race. We have neither here: tell us.
+
+#### For developers
+
+- **#1433 to #1453 by @v4l3r10: twenty-one batches of 1.9.0's per-step code read by hand**, which the free frame rate is built on.
+- **#1398 by @wazerxo: the texture prefetch goes on near the video memory's limit** (`MKW_TEX_PREFETCH`, still off by default).
+- **#1422 by @AvenitaDev: zero-copy pools survive an arena the driver refuses** (`MKW_UDMABUF=1`, off by default).
+- **#1427 by @kirklandsig: the draws' transient buffers are coherent memory**, for GPUs like the Mali-G615, which lost draws. It
+  may be the dark square under the kart on Intel's Meteor Lake too (#1165).
+- **#1406 by @kirklandsig: a crash in the first pipeline with Mali's driver**.
+- **#1405 by @kirklandsig: spin waits on AArch64 pause with ISB**.
+- **`MKW_PGO=0`** compiles the game's code without its profile, and `tools/build/pgo.py` trains one.
+- **Diagnostics**: `priv_log` works without `trace = perf` (#1425, #1066), and `MKW_FN_WATCH` names every object.
+- **Switches to compare with the old behaviour**: `MKW_TEMPORAL_PAR=0`, `MKW_TEMPORAL_REST=0`, `MKW_HELPERS_APART=0`, `MKW_USNAP_DEDUP=0`,
+  `MKW_TEX_KEEP=0`, `MKW_PLAYER_ICONS=0`, `MKW_FREE_MENUS=0`.
+
+### Tested
+
+- (from the packages, after `prep_check.py --draft` on Linux and Windows)
+
 ## 0.1.28
 
 **Terrain that is no longer dark on 4 and 6 GB cards, AMD integrated GPUs and the Steam Deck**, **grass, flowers and
