@@ -349,3 +349,25 @@ def test_the_slots_end_below_the_host_calls() -> None:
     text = "".join(p.read_text(encoding="utf-8") for p in runtime.rglob("*.c"))
     hosts = [int(x, 16) for x in re.findall(r"^#define \w+_HOST +(0x[0-9a-f]+)", text, re.M)]
     assert hosts and logic_steps.SLOTS_END <= min(hosts)
+
+
+def test_lines_by_hand_use_slots_of_their_own():
+    """The generator renumbers its slots when a constant is added, so a line below its block that loads one of them
+    reads another constant after the next run (0xe0 went from 1.0 to 0.09 under 39 lines)."""
+    text = (ROOT / "recomp" / "patches-mkw-190.txt").read_text(encoding="utf-8")
+    block, hand = text.split("# end of logichz step constants", 1)
+    block = block[block.index("# logichz step constants: generated") :]
+    generated = {int(m[1], 16) for m in re.finditer(r"^slot (\w+) ", block, re.M)}
+    assert generated
+    wrong = []
+    for line in hand.splitlines():
+        code = line.split("#", 1)[0]
+        page = re.search(r"@page:x(\d+)", code)
+        if not code.startswith("site logichz ") or not page:
+            continue
+        for word in re.findall(r"\b[0-9a-f]{8}\b", code[page.end() :]):
+            w = int(word, 16)
+            load = w >> 22 in (0x2E5, 0x2F5) and w >> 5 & 0x1F == int(page[1])  # ldr w|s, [the page, #imm]
+            if load and (w >> 10 & 0xFFF) * 4 in generated:
+                wrong.append(line)
+    assert not wrong, wrong[:5]

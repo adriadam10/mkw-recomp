@@ -1577,11 +1577,21 @@ slot a2c decay 3f7d70a4
 slot a30 decay 3f723a2a
 slot a34 decay 3f7f3b64
 slot a38 decay 3f770a3d
+slot a3c scale 3f800000
+slot a40 lerp 3d4ccccd
+slot a44 lerp 3e19999a
+slot a48 lerp 3e99999a
+slot a4c decay 3f733333
+slot a50 lerp 3e4ccccd
+slot a54 lerp 3dcccccd
+slot a58 decay 3f7851ec
+slot a5c lerp 3cf5c28f
+slot a60 lerp 3ca3d70a
+slot a64 scale 3d23d70a
 site logichz main 641230 bd40de66 1e2e1006   # gravity while driving was applied with the inverse step (double at 120): as a plain force
 site logichz main 6412a4 bd40de63 1e2e1003   # same, slot 3
 site logichz main 20b6e4 bd468907 bd468907 bd40dab2 1e3208e7   # ground contact: 0.3 per step -> per frame
 site logichz main 20b7a0 2d401003 bd40daa3 1e230800 1e230821 1e230842 2d401003   # ground contact: force moved into the impulse, * dt
-site logichz main 64c3c8 b9003ec9 11000529 @page:x10 b940154a 4b0a0129 b9003ec9   # kart boost timer (f_7000649a70), per frame: type 1
 site logichz main 64a874 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # countdown +0xdc beside the boost timers
 site logichz main 64bd94 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # countdown +0x10c beside the boost timers
 site logichz main 64c71c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # countdown +0x2bc beside the boost timers
@@ -1784,9 +1794,9 @@ site logichz main 216384c 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0
 site logichz main 2163b08 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x260 frame counter of the state (f_2164360 family): the increments left out
 site logichz main 2163f30 11000509 f81f0ff0 @page:x16 b9401610 0b100109 f84107f0   # tick: +0x260 frame counter of the state (f_2164360 family): the increments left out
 site logichz main 2164684 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x260 frame counter of the state (f_2164360 family): the increments left out
-site logichz main 21787f0 bd423104 f81f0ff0 @page:x16 bd409a04 f84107f0   # 0.05 lerp a step: the follow of +0x98 (height)
-site logichz main 21788bc bd40ad06 f81f0ff0 @page:x16 bd407a06 f84107f0   # 0.15 lerp a step: +0x94..0x9c toward the target
-site logichz main 217aa3c bd468902 f81f0ff0 @page:x16 bd406a02 f84107f0   # 0.3 lerp a step: +0x164.. smoothing chain
+site logichz main 21787f0 bd423104 f81f0ff0 @page:x16 bd4a4204 f84107f0   # 0.05 lerp a step: the follow of +0x98 (height)
+site logichz main 21788bc bd40ad06 f81f0ff0 @page:x16 bd4a4606 f84107f0   # 0.15 lerp a step: +0x94..0x9c toward the target
+site logichz main 217aa3c bd468902 f81f0ff0 @page:x16 bd4a4a02 f84107f0   # 0.3 lerp a step: +0x164.. smoothing chain
 site logichz main 19ad4 1e222821 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0441 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_14758 += 0.1 a call, field +58
 site logichz main 40934 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_3fc20 += -0.05 a call, field +68
 site logichz main 40f34 1e212800 f81f0ff0 @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 f84107f0   # ramp: f_3fc20 += 0.05 a call, field +68
@@ -2129,6 +2139,12 @@ site logichz main 64a780 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 
 site logichz main 64c98c 51000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100108 f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
 site logichz main 64e010 51000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100108 f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
 site logichz main 64be28 11000509 f81f0ff0 @page:x16 b9401610 0b100109 f84107f0   # tick: +0x48 hop/landing age, ends at 0x14
+site logichz main 64bef4 1e38010a @page:x10 b940154a   # tick: +0xfc wait of a stored trick boost; int(step) is 0 above 60 fps, the boost was never given
+site logichz main 64e29c 0b080128 f81f0ff0 @page:x16 b9401610 1b102508 f84107f0   # tick: +0xa4 window of 90 steps, -1 or -3 a step
+site logichz main 64e2a0 11000549 f81f0ff0 @page:x16 b9401610 0b100149 f84107f0   # tick: +0xa8, its age
+site logichz main 20a7d8 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: kart +0x4a0, a wait counted up from below zero
+site logichz main 633884 1a88a548 f81f0ff0 @page:x16 b9401610 0b100108 1a88a148 f84107f0   # tick: +0xfc8, steps compared with 60, 90 and 150
+site logichz main 5c1104 51000909 f81f0ff0 @page:x16 b9401610 4b100509 f84107f0   # tick: item countdown +0x70, two a step
 site logichz main 64bf80 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x104 age, -1 idle
 site logichz main 6483f4 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x84
 site logichz main 20b8c0 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x138
@@ -2141,7 +2157,6 @@ site logichz main 633ed4 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0 
 site logichz main 20b548 1a8917e8 f81f0ff0 @page:x16 b9401610 0b100130 1a9013e8 f84107f0   # tick: +0x120 age, 0 when the condition holds
 site logichz main 641c94 1e23284c f81f0ff0 @page:x16 bd400a1b 1e27d017 1e370b7b 1f1b086c f84107f0   # ramp: fixed step a call -> per frame
 site logichz main 641cbc 1e222821 f81f0ff0 @page:x16 bd400a1b 1e27d017 1e370b7b 1f1b0441 f84107f0   # ramp: fixed step a call -> per frame
-site logichz main 645d5c 1e212801 f81f0ff0 @page:x16 bd400a1e 1e27d01d 1e3d0bde 1f1e0021 f84107f0   # ramp: fixed step a call -> per frame
 site logichz main 645fa0 1e222800 f81f0ff0 @page:x16 bd400a1e 1e27d01d 1e3d0bde 1f1e0040 f84107f0   # ramp: fixed step a call -> per frame
 site logichz main 64713c 1e212801 f81f0ff0 @page:x16 bd400a1e 1e27d01d 1e3d0bde 1f1e0021 f84107f0   # ramp: fixed step a call -> per frame
 site logichz main 649bf4 1e293800 f81f0ff0 @page:x16 bd400a1a 1e27d011 1e310b5a 1f1a8120 f84107f0   # ramp: fixed step a call -> per frame
@@ -2190,228 +2205,228 @@ site logichz main 2558504 d2c24de8 d2d851e8   # 0.008 per step -> 0.48 per secon
 site logichz main 255851c f2e78068 f2e7dea8   # same
 site logichz main 2558518 52800023 52800003   # times the step time, not raw
 site logichz main 1de96c 1e210842 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0842 bd400bff f84107f0   # decay 0.9 a step: f_1de350 x8+0
-site logichz main 1deacc 1e200842 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0842 bd400bff f84107f0   # decay 0.95 a step: f_1de350 x9+0
+site logichz main 1deacc 1e200842 f81f0ff0 bd000bff @page:x16 bd4a4e1f 1e3f0842 bd400bff f84107f0   # decay 0.95 a step: f_1de350 x9+0
 site logichz main 1deb04 1e200842 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0842 bd400bff f84107f0   # decay 0.9 a step: f_1de350 x8+0
 site logichz main 1e0ae0 1f020401 f81f0ff0 bd000bff @page:x16 bd4a061f 1f1f0401 bd400bff f84107f0   # lerp 0.25 a step: f_1de350 x21+22c
-site logichz main 1e1368 1f051064 f81f0ff0 bd000bff @page:x16 bd407a1f 1f1f1064 bd400bff f84107f0   # lerp 0.15 a step: f_1e12e0 x20+338
-site logichz main 1e76d8 1f040c42 f81f0ff0 bd000bff @page:x16 bd40621f 1f1f0c42 bd400bff f84107f0   # lerp 0.2 a step: f_1e7320 x0+60
-site logichz main 1e7864 1f040862 f81f0ff0 bd000bff @page:x16 bd40621f 1f1f0862 bd400bff f84107f0   # lerp 0.2 a step: f_1e7320 x0+54
-site logichz main 1e8064 1f020464 f81f0ff0 bd000bff @page:x16 bd407a1f 1f1f0464 bd400bff f84107f0   # lerp 0.15 a step: f_1e7f5c x0+1e4
-site logichz main 1e8068 1f220461 f81f0ff0 bd000bff @page:x16 bd407a1f 1f3f0461 bd400bff f84107f0   # lerp 0.15 a step: f_1e7f5c x0+1e4
+site logichz main 1e1368 1f051064 f81f0ff0 bd000bff @page:x16 bd4a461f 1f1f1064 bd400bff f84107f0   # lerp 0.15 a step: f_1e12e0 x20+338
+site logichz main 1e76d8 1f040c42 f81f0ff0 bd000bff @page:x16 bd4a521f 1f1f0c42 bd400bff f84107f0   # lerp 0.2 a step: f_1e7320 x0+60
+site logichz main 1e7864 1f040862 f81f0ff0 bd000bff @page:x16 bd4a521f 1f1f0862 bd400bff f84107f0   # lerp 0.2 a step: f_1e7320 x0+54
+site logichz main 1e8064 1f020464 f81f0ff0 bd000bff @page:x16 bd4a461f 1f1f0464 bd400bff f84107f0   # lerp 0.15 a step: f_1e7f5c x0+1e4
+site logichz main 1e8068 1f220461 f81f0ff0 bd000bff @page:x16 bd4a461f 1f3f0461 bd400bff f84107f0   # lerp 0.15 a step: f_1e7f5c x0+1e4
 site logichz main 1ed2bc 1e220866 f81f0ff0 bd000bff @page:x16 bd4a0a1f 1e3f0866 bd400bff f84107f0   # decay 0.8 a step: f_1ecbb0 x19+3c8
 site logichz main 1ed304 1e220863 f81f0ff0 bd000bff @page:x16 bd4a0a1f 1e3f0863 bd400bff f84107f0   # decay 0.8 a step: f_1ecbb0 x19+3cc
-site logichz main 1ed5e8 1f124610 f81f0ff0 bd000bff @page:x16 bd40621f 1f1f4610 bd400bff f84107f0   # lerp 0.2 a step: f_1ecbb0 x19+3c4
+site logichz main 1ed5e8 1f124610 f81f0ff0 bd000bff @page:x16 bd4a521f 1f1f4610 bd400bff f84107f0   # lerp 0.2 a step: f_1ecbb0 x19+3c4
 site logichz main 1ee65c 1e200920 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e200be0 bd400bff f84107f0   # decay 0.999 a step: f_1ee520 x8+0
 site logichz main 1ee660 1e210921 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e210be1 bd400bff f84107f0   # decay 0.999 a step: f_1ee520 x8+0
 site logichz main 1ee700 1e200920 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e200be0 bd400bff f84107f0   # decay 0.999 a step: f_1ee520 x8+0
 site logichz main 1ee704 1e210921 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e210be1 bd400bff f84107f0   # decay 0.999 a step: f_1ee520 x8+0
-site logichz main 1f2ffc 1f051042 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f1042 bd400bff f84107f0   # lerp 0.1 a step: f_1f27a0 x24+1f8
+site logichz main 1f2ffc 1f051042 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f1042 bd400bff f84107f0   # lerp 0.1 a step: f_1f27a0 x24+1f8
 site logichz main 1f5ce8 1f0d0040 f81f0ff0 bd000bff @page:x16 bd4a061f 1f1f0040 bd400bff f84107f0   # lerp 0.25 a step: f_1f57e0 x15+90
-site logichz main 1f7080 1f040821 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
-site logichz main 1f7084 1f040c00 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
-site logichz main 1f7178 1f040821 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
-site logichz main 1f717c 1f040c00 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
-site logichz main 1f7270 1f040821 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
-site logichz main 1f7274 1f040c00 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
-site logichz main 1f7368 1f040821 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
-site logichz main 1f736c 1f040c00 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
-site logichz main 1f96a8 1f040821 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f9440 x0+64
-site logichz main 1f96ac 1f040c00 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f9440 x0+64
+site logichz main 1f7080 1f040821 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f7084 1f040c00 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f7178 1f040821 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f717c 1f040c00 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f7270 1f040821 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f7274 1f040c00 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f7368 1f040821 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f736c 1f040c00 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f57e0 x21+64
+site logichz main 1f96a8 1f040821 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0821 bd400bff f84107f0   # lerp 0.1 a step: f_1f9440 x0+64
+site logichz main 1f96ac 1f040c00 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_1f9440 x0+64
 site logichz main 1ffcfc 1f020400 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0400 bd400bff f84107f0   # lerp 0.08 a step: f_1ff5bc x20+3460
 site logichz main 20a78c 1e2408a5 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e3f08a5 bd400bff f84107f0   # decay 0.999 a step: f_209c80 x19+4ac
 site logichz main 20a790 1e240863 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e3f0863 bd400bff f84107f0   # decay 0.999 a step: f_209c80 x19+4ac
 site logichz main 20a794 1e2408c4 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e3f08c4 bd400bff f84107f0   # decay 0.999 a step: f_209c80 x19+4ac
 site logichz main 20bf40 1e200821 f81f0ff0 bd000bff @page:x16 bd4a161f 1e3f0821 bd400bff f84107f0   # decay 0.925 a step: f_20ab90 x8+0
-site logichz main 2db480 1e210800 f81f0ff0 bd000bff @page:x16 bd40821f 1e3f0800 bd400bff f84107f0   # decay 0.97 a step: f_2d9340 x7+1084
-site logichz main 2db48c 1e210800 f81f0ff0 bd000bff @page:x16 bd40821f 1e3f0800 bd400bff f84107f0   # decay 0.97 a step: f_2d9340 x7+1088
-site logichz main 2db498 1e210800 f81f0ff0 bd000bff @page:x16 bd40821f 1e3f0800 bd400bff f84107f0   # decay 0.97 a step: f_2d9340 x7+108c
+site logichz main 2db480 1e210800 f81f0ff0 bd000bff @page:x16 bd4a5a1f 1e3f0800 bd400bff f84107f0   # decay 0.97 a step: f_2d9340 x7+1084
+site logichz main 2db48c 1e210800 f81f0ff0 bd000bff @page:x16 bd4a5a1f 1e3f0800 bd400bff f84107f0   # decay 0.97 a step: f_2d9340 x7+1088
+site logichz main 2db498 1e210800 f81f0ff0 bd000bff @page:x16 bd4a5a1f 1e3f0800 bd400bff f84107f0   # decay 0.97 a step: f_2d9340 x7+108c
 site logichz main 2dc6cc 1f020020 f81f0ff0 bd000bff @page:x16 bd4a1a1f 1f1f0020 bd400bff f84107f0   # lerp 0.025 a step: f_2d9340 x7+110c
 site logichz main 408ef4 1f020400 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0400 bd400bff f84107f0   # lerp 0.08 a step: f_402294 x19+2cac
 site logichz main 40a7bc 1e220862 f81f0ff0 bd000bff @page:x16 bd4a261f 1e3f0862 bd400bff f84107f0   # decay 0.993 a step: f_402294 x19+56c
-site logichz main 40db34 1f020020 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_402294 x19+474
-site logichz main 446154 1f040461 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0461 bd400bff f84107f0   # lerp 0.1 a step: f_4459a0 x19+a8
-site logichz main 446158 1f040800 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0800 bd400bff f84107f0   # lerp 0.1 a step: f_4459a0 x19+a8
-site logichz main 4a12e4 1e220821 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0821 bd400bff f84107f0   # decay 0.95 a step: f_4a0fc0 x19+78
-site logichz main 4a2464 1f0b0c21 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f0c21 bd400bff f84107f0   # lerp 0.3 a step: f_4a0fc0 x19+38
-site logichz main 4a2468 1f0b1000 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f1000 bd400bff f84107f0   # lerp 0.3 a step: f_4a0fc0 x19+38
-site logichz main 4ac158 1f040821 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f0821 bd400bff f84107f0   # lerp 0.3 a step: f_4abef0 x0+38
-site logichz main 4ac15c 1f040c00 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.3 a step: f_4abef0 x0+38
-site logichz main 5530cc 1f020400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_552f30 x19+10
-site logichz main 5ccca4 1f040461 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0461 bd400bff f84107f0   # lerp 0.1 a step: f_5cc720 x8+88
-site logichz main 5ccca8 1f040800 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0800 bd400bff f84107f0   # lerp 0.1 a step: f_5cc720 x8+88
+site logichz main 40db34 1f020020 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_402294 x19+474
+site logichz main 446154 1f040461 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0461 bd400bff f84107f0   # lerp 0.1 a step: f_4459a0 x19+a8
+site logichz main 446158 1f040800 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0800 bd400bff f84107f0   # lerp 0.1 a step: f_4459a0 x19+a8
+site logichz main 4a12e4 1e220821 f81f0ff0 bd000bff @page:x16 bd4a4e1f 1e3f0821 bd400bff f84107f0   # decay 0.95 a step: f_4a0fc0 x19+78
+site logichz main 4a2464 1f0b0c21 f81f0ff0 bd000bff @page:x16 bd4a4a1f 1f1f0c21 bd400bff f84107f0   # lerp 0.3 a step: f_4a0fc0 x19+38
+site logichz main 4a2468 1f0b1000 f81f0ff0 bd000bff @page:x16 bd4a4a1f 1f1f1000 bd400bff f84107f0   # lerp 0.3 a step: f_4a0fc0 x19+38
+site logichz main 4ac158 1f040821 f81f0ff0 bd000bff @page:x16 bd4a4a1f 1f1f0821 bd400bff f84107f0   # lerp 0.3 a step: f_4abef0 x0+38
+site logichz main 4ac15c 1f040c00 f81f0ff0 bd000bff @page:x16 bd4a4a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.3 a step: f_4abef0 x0+38
+site logichz main 5530cc 1f020400 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_552f30 x19+10
+site logichz main 5ccca4 1f040461 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0461 bd400bff f84107f0   # lerp 0.1 a step: f_5cc720 x8+88
+site logichz main 5ccca8 1f040800 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0800 bd400bff f84107f0   # lerp 0.1 a step: f_5cc720 x8+88
 site logichz main 633578 1f030040 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0040 bd400bff f84107f0   # lerp 0.08 a step: f_631b40 x0+ac
 site logichz main 643574 1e210800 f81f0ff0 bd000bff @page:x16 bd4a2a1f 1e3f0800 bd400bff f84107f0   # decay 0.995 a step: f_640ee0 x19+200
 site logichz main 64575c 1e210800 f81f0ff0 bd000bff @page:x16 bd4a2a1f 1e3f0800 bd400bff f84107f0   # decay 0.995 a step: f_640ee0 x19+200
 site logichz main 6471e8 1e200821 f81f0ff0 bd000bff @page:x16 bd4a0a1f 1e3f0821 bd400bff f84107f0   # decay 0.8 a step: f_646d80 x9+0
 site logichz main 647220 1e200821 f81f0ff0 bd000bff @page:x16 bd4a161f 1e3f0821 bd400bff f84107f0   # decay 0.925 a step: f_646d80 x8+0
 site logichz main 647b30 1e220962 f81f0ff0 bd000bff @page:x16 bd4a2e1f 1e220be2 bd400bff f84107f0   # decay 0.99 a step: f_646d80 x9+0
-site logichz main 647b6c 1e240824 f81f0ff0 bd000bff @page:x16 bd40d21f 1e240be4 bd400bff f84107f0   # decay 0.95 a step: f_646d80 x8+0
+site logichz main 647b6c 1e240824 f81f0ff0 bd000bff @page:x16 bd4a4e1f 1e240be4 bd400bff f84107f0   # decay 0.95 a step: f_646d80 x8+0
 site logichz main 649b18 1e220800 f81f0ff0 bd000bff @page:x16 bd4a0e1f 1e3f0800 bd400bff f84107f0   # decay 0.999 a step: f_649a70 x19+4c
 site logichz main 649b8c 1f020020 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0020 bd400bff f84107f0   # lerp 0.08 a step: f_649a70 x19+84
 site logichz main 649d28 1e210842 f81f0ff0 bd000bff @page:x16 bd4a321f 1e3f0842 bd400bff f84107f0   # decay 0.9462 a step: f_649a70 x8+0
 site logichz main 64bb2c 1e210800 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0800 bd400bff f84107f0   # decay 0.9 a step: f_649a70 x19+1d4
-site logichz main 64e1d0 1e2a0800 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_649a70 x19+164
-site logichz main 64e25c 1e2a0800 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_649a70 x19+168
+site logichz main 64e1d0 1e2a0800 f81f0ff0 bd000bff @page:x16 bd4a4e1f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_649a70 x19+164
+site logichz main 64e25c 1e2a0800 f81f0ff0 bd000bff @page:x16 bd4a4e1f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_649a70 x19+168
 site logichz main 650294 1e200821 f81f0ff0 bd000bff @page:x16 bd4a0a1f 1e3f0821 bd400bff f84107f0   # decay 0.8 a step: f_64ffc0 x8+0
 site logichz main 6502c8 1e200821 f81f0ff0 bd000bff @page:x16 bd4a161f 1e3f0821 bd400bff f84107f0   # decay 0.925 a step: f_64ffc0 x8+0
-site logichz main 6dd9cc 1f030040 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f0040 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+164
-site logichz main 6dd9dc 1f030882 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f0882 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+168
-site logichz main 6dd9ec 1f031021 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f1021 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+16c
-site logichz main 6dd9fc 1f031000 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f1000 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+170
-site logichz main 6dda0c 1f031042 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f1042 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+174
-site logichz main 6dda1c 1f031021 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f1021 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+178
-site logichz main 6dda2c 1f031000 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f1000 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+17c
-site logichz main 6dda3c 1f030040 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f0040 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+180
-site logichz main 6dda4c 1f030020 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f0020 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+184
-site logichz main 6ef0ac 1f020408 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0408 bd400bff f84107f0   # lerp 0.1 a step: f_6eed28 x19+f4
-site logichz main 6f198c 1f051042 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f1042 bd400bff f84107f0   # lerp 0.1 a step: f_6f1840 x19+1f8
-site logichz main 2153298 1e2608e7 f81f0ff0 bd000bff @page:x16 bd40be1f 1e3f08e7 bd400bff f84107f0   # lerp 0.03 a step: f_2152c80 x19+bc
-site logichz main 215329c 1e260821 f81f0ff0 bd000bff @page:x16 bd40be1f 1e3f0821 bd400bff f84107f0   # lerp 0.03 a step: f_2152c80 x19+bc
-site logichz main 21532a0 1e260800 f81f0ff0 bd000bff @page:x16 bd40be1f 1e3f0800 bd400bff f84107f0   # lerp 0.03 a step: f_2152c80 x19+bc
-site logichz main 21532d0 1e2008c1 f81f0ff0 bd000bff @page:x16 bd409a1f 1e3f08c1 bd400bff f84107f0   # lerp 0.05 a step: f_2152c80 x19+ac
-site logichz main 21532d4 1e200a06 f81f0ff0 bd000bff @page:x16 bd409a1f 1e3f0a06 bd400bff f84107f0   # lerp 0.05 a step: f_2152c80 x19+ac
-site logichz main 21532d8 1e200860 f81f0ff0 bd000bff @page:x16 bd409a1f 1e3f0860 bd400bff f84107f0   # lerp 0.05 a step: f_2152c80 x19+ac
-site logichz main 2170424 1f090400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_21701d8 x19+1d0
-site logichz main 21704b4 1f090400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_21701d8 x19+1d4
+site logichz main 6dd9cc 1f030040 f81f0ff0 bd000bff @page:x16 bd4a4a1f 1f1f0040 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+164
+site logichz main 6dd9dc 1f030882 f81f0ff0 bd000bff @page:x16 bd4a4a1f 1f1f0882 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+168
+site logichz main 6dd9ec 1f031021 f81f0ff0 bd000bff @page:x16 bd4a4a1f 1f1f1021 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+16c
+site logichz main 6dd9fc 1f031000 f81f0ff0 bd000bff @page:x16 bd4a4a1f 1f1f1000 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+170
+site logichz main 6dda0c 1f031042 f81f0ff0 bd000bff @page:x16 bd4a4a1f 1f1f1042 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+174
+site logichz main 6dda1c 1f031021 f81f0ff0 bd000bff @page:x16 bd4a4a1f 1f1f1021 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+178
+site logichz main 6dda2c 1f031000 f81f0ff0 bd000bff @page:x16 bd4a4a1f 1f1f1000 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+17c
+site logichz main 6dda3c 1f030040 f81f0ff0 bd000bff @page:x16 bd4a4a1f 1f1f0040 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+180
+site logichz main 6dda4c 1f030020 f81f0ff0 bd000bff @page:x16 bd4a4a1f 1f1f0020 bd400bff f84107f0   # lerp 0.3 a step: f_6dd970 x0+184
+site logichz main 6ef0ac 1f020408 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0408 bd400bff f84107f0   # lerp 0.1 a step: f_6eed28 x19+f4
+site logichz main 6f198c 1f051042 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f1042 bd400bff f84107f0   # lerp 0.1 a step: f_6f1840 x19+1f8
+site logichz main 2153298 1e2608e7 f81f0ff0 bd000bff @page:x16 bd4a5e1f 1e3f08e7 bd400bff f84107f0   # lerp 0.03 a step: f_2152c80 x19+bc
+site logichz main 215329c 1e260821 f81f0ff0 bd000bff @page:x16 bd4a5e1f 1e3f0821 bd400bff f84107f0   # lerp 0.03 a step: f_2152c80 x19+bc
+site logichz main 21532a0 1e260800 f81f0ff0 bd000bff @page:x16 bd4a5e1f 1e3f0800 bd400bff f84107f0   # lerp 0.03 a step: f_2152c80 x19+bc
+site logichz main 21532d0 1e2008c1 f81f0ff0 bd000bff @page:x16 bd4a421f 1e3f08c1 bd400bff f84107f0   # lerp 0.05 a step: f_2152c80 x19+ac
+site logichz main 21532d4 1e200a06 f81f0ff0 bd000bff @page:x16 bd4a421f 1e3f0a06 bd400bff f84107f0   # lerp 0.05 a step: f_2152c80 x19+ac
+site logichz main 21532d8 1e200860 f81f0ff0 bd000bff @page:x16 bd4a421f 1e3f0860 bd400bff f84107f0   # lerp 0.05 a step: f_2152c80 x19+ac
+site logichz main 2170424 1f090400 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_21701d8 x19+1d0
+site logichz main 21704b4 1f090400 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_21701d8 x19+1d4
 site logichz main 21a0a78 1e200821 f81f0ff0 bd000bff @page:x16 bd4a361f 1e3f0821 bd400bff f84107f0   # decay 0.997 a step: f_21a0a50 x0+60
 site logichz main 21a0a7c 1e200842 f81f0ff0 bd000bff @page:x16 bd4a361f 1e3f0842 bd400bff f84107f0   # decay 0.997 a step: f_21a0a50 x0+60
 site logichz main 21a0a80 1e200860 f81f0ff0 bd000bff @page:x16 bd4a361f 1e3f0860 bd400bff f84107f0   # decay 0.997 a step: f_21a0a50 x0+60
-site logichz main 21a4ff4 1f090400 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21a4f98 x19+3c
-site logichz main 21a5004 1f090040 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0040 bd400bff f84107f0   # lerp 0.05 a step: f_21a4f98 x19+3c
-site logichz main 21a500c 1f090441 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0441 bd400bff f84107f0   # lerp 0.05 a step: f_21a4f98 x19+3c
-site logichz main 21a50a4 1f040040 f81f0ff0 bd000bff @page:x16 bd407a1f 1f1f0040 bd400bff f84107f0   # lerp 0.15 a step: f_21a4f98 x19+48
-site logichz main 21a50b0 1f040441 f81f0ff0 bd000bff @page:x16 bd407a1f 1f1f0441 bd400bff f84107f0   # lerp 0.15 a step: f_21a4f98 x19+48
-site logichz main 21a8280 1f030400 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21a8190 x19+1e8c
-site logichz main 21a8298 1f030400 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21a8190 x19+1e90
-site logichz main 21a88d4 1e210800 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_21a88a0 x0+d8
+site logichz main 21a4ff4 1f090400 f81f0ff0 bd000bff @page:x16 bd4a421f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21a4f98 x19+3c
+site logichz main 21a5004 1f090040 f81f0ff0 bd000bff @page:x16 bd4a421f 1f1f0040 bd400bff f84107f0   # lerp 0.05 a step: f_21a4f98 x19+3c
+site logichz main 21a500c 1f090441 f81f0ff0 bd000bff @page:x16 bd4a421f 1f1f0441 bd400bff f84107f0   # lerp 0.05 a step: f_21a4f98 x19+3c
+site logichz main 21a50a4 1f040040 f81f0ff0 bd000bff @page:x16 bd4a461f 1f1f0040 bd400bff f84107f0   # lerp 0.15 a step: f_21a4f98 x19+48
+site logichz main 21a50b0 1f040441 f81f0ff0 bd000bff @page:x16 bd4a461f 1f1f0441 bd400bff f84107f0   # lerp 0.15 a step: f_21a4f98 x19+48
+site logichz main 21a8280 1f030400 f81f0ff0 bd000bff @page:x16 bd4a421f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21a8190 x19+1e8c
+site logichz main 21a8298 1f030400 f81f0ff0 bd000bff @page:x16 bd4a421f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21a8190 x19+1e90
+site logichz main 21a88d4 1e210800 f81f0ff0 bd000bff @page:x16 bd4a4e1f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_21a88a0 x0+d8
 site logichz main 21aaea0 1e200821 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0821 bd400bff f84107f0   # decay 0.9 a step: f_21aae70 x0+1f0c
 site logichz main 21aaf30 1e200820 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0820 bd400bff f84107f0   # decay 0.9 a step: f_21aae70 x19+1f10
-site logichz main 21acd44 1e210800 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_21acd10 x0+d0
+site logichz main 21acd44 1e210800 f81f0ff0 bd000bff @page:x16 bd4a4e1f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_21acd10 x0+d0
 site logichz main 21af598 1e230821 f81f0ff0 bd000bff @page:x16 bd4a3a1f 1e3f0821 bd400bff f84107f0   # decay 0.965 a step: f_21af3e0 x19+1d0
 site logichz main 21af59c 1e230883 f81f0ff0 bd000bff @page:x16 bd4a3a1f 1e3f0883 bd400bff f84107f0   # decay 0.965 a step: f_21af3e0 x19+1d0
 site logichz main 21b1504 1e200821 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0821 bd400bff f84107f0   # decay 0.9 a step: f_21b14b0 x0+2f8
 site logichz main 21b158c 1e200820 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0820 bd400bff f84107f0   # decay 0.9 a step: f_21b14b0 x19+2fc
-site logichz main 21b2ab0 1f020020 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0020 bd400bff f84107f0   # lerp 0.05 a step: f_21b29d0 x19+74
-site logichz main 21b328c 1f010c00 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_21b30d0 x19+bc
-site logichz main 21b344c 1f041400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f1400 bd400bff f84107f0   # lerp 0.1 a step: f_21b30d0 x19+bc
-site logichz main 21b3fac 1f050461 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0461 bd400bff f84107f0   # lerp 0.1 a step: f_21b3f10 x19+58
-site logichz main 21b3fb4 1f050862 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0862 bd400bff f84107f0   # lerp 0.1 a step: f_21b3f10 x19+58
-site logichz main 21b3fc4 1f050400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_21b3f10 x19+60
-site logichz main 21b522c 1f1018a5 f81f0ff0 bd000bff @page:x16 bd407a1f 1f1f18a5 bd400bff f84107f0   # lerp 0.15 a step: f_21b5140 x1+-28
-site logichz main 21b5230 1f101c84 f81f0ff0 bd000bff @page:x16 bd407a1f 1f1f1c84 bd400bff f84107f0   # lerp 0.15 a step: f_21b5140 x1+-28
-site logichz main 21b5240 1f101042 f81f0ff0 bd000bff @page:x16 bd407a1f 1f1f1042 bd400bff f84107f0   # lerp 0.15 a step: f_21b5140 x1+-20
+site logichz main 21b2ab0 1f020020 f81f0ff0 bd000bff @page:x16 bd4a421f 1f1f0020 bd400bff f84107f0   # lerp 0.05 a step: f_21b29d0 x19+74
+site logichz main 21b328c 1f010c00 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_21b30d0 x19+bc
+site logichz main 21b344c 1f041400 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f1400 bd400bff f84107f0   # lerp 0.1 a step: f_21b30d0 x19+bc
+site logichz main 21b3fac 1f050461 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0461 bd400bff f84107f0   # lerp 0.1 a step: f_21b3f10 x19+58
+site logichz main 21b3fb4 1f050862 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0862 bd400bff f84107f0   # lerp 0.1 a step: f_21b3f10 x19+58
+site logichz main 21b3fc4 1f050400 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_21b3f10 x19+60
+site logichz main 21b522c 1f1018a5 f81f0ff0 bd000bff @page:x16 bd4a461f 1f1f18a5 bd400bff f84107f0   # lerp 0.15 a step: f_21b5140 x1+-28
+site logichz main 21b5230 1f101c84 f81f0ff0 bd000bff @page:x16 bd4a461f 1f1f1c84 bd400bff f84107f0   # lerp 0.15 a step: f_21b5140 x1+-28
+site logichz main 21b5240 1f101042 f81f0ff0 bd000bff @page:x16 bd4a461f 1f1f1042 bd400bff f84107f0   # lerp 0.15 a step: f_21b5140 x1+-20
 site logichz main 21b61e0 1e200821 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0821 bd400bff f84107f0   # decay 0.9 a step: f_21b61b0 x0+1fc
 site logichz main 21b6270 1e200820 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0820 bd400bff f84107f0   # decay 0.9 a step: f_21b61b0 x19+200
-site logichz main 21b7784 1f030400 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21b7690 x19+1e8c
-site logichz main 21b779c 1f030400 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21b7690 x19+1e90
-site logichz main 21b82a4 1e210800 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_21b8270 x0+d8
+site logichz main 21b7784 1f030400 f81f0ff0 bd000bff @page:x16 bd4a421f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21b7690 x19+1e8c
+site logichz main 21b779c 1f030400 f81f0ff0 bd000bff @page:x16 bd4a421f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_21b7690 x19+1e90
+site logichz main 21b82a4 1e210800 f81f0ff0 bd000bff @page:x16 bd4a4e1f 1e3f0800 bd400bff f84107f0   # decay 0.95 a step: f_21b8270 x0+d8
 site logichz main 21ba480 1e200821 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0821 bd400bff f84107f0   # decay 0.9 a step: f_21ba450 x0+1f04
 site logichz main 21ba510 1e200820 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0820 bd400bff f84107f0   # decay 0.9 a step: f_21ba450 x19+1f08
-site logichz main 21bbec4 1e290821 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0821 bd400bff f84107f0   # decay 0.95 a step: f_21bbe30 x20+258
-site logichz main 21d1158 1e2a0800 f81f0ff0 bd000bff @page:x16 bd40821f 1e3f0800 bd400bff f84107f0   # decay 0.97 a step: f_21d0ea0 x20+14
-site logichz main 21e7150 1e260800 f81f0ff0 bd000bff @page:x16 bd40be1f 1e3f0800 bd400bff f84107f0   # lerp 0.03 a step: f_21e6fc0 x19+530
-site logichz main 21e7154 1e260821 f81f0ff0 bd000bff @page:x16 bd40be1f 1e3f0821 bd400bff f84107f0   # lerp 0.03 a step: f_21e6fc0 x19+530
-site logichz main 21e7158 1e260842 f81f0ff0 bd000bff @page:x16 bd40be1f 1e3f0842 bd400bff f84107f0   # lerp 0.03 a step: f_21e6fc0 x19+530
-site logichz main 21e7190 1e220800 f81f0ff0 bd000bff @page:x16 bd40621f 1e3f0800 bd400bff f84107f0   # lerp 0.2 a step: f_21e6fc0 x19+528
-site logichz main 21e7194 1e220863 f81f0ff0 bd000bff @page:x16 bd40621f 1e3f0863 bd400bff f84107f0   # lerp 0.2 a step: f_21e6fc0 x19+528
-site logichz main 21e7198 1e220821 f81f0ff0 bd000bff @page:x16 bd40621f 1e3f0821 bd400bff f84107f0   # lerp 0.2 a step: f_21e6fc0 x19+528
-site logichz main 220b170 1f020400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_220b0f0 x19+258
-site logichz main 220b230 1f020400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_220b1d0 x19+258
-site logichz main 22232c0 1f020400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_2223210 x19+2b0
-site logichz main 22234f4 1f020400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_22234a0 x19+288
-site logichz main 2223504 1f020400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_22234a0 x19+28c
-site logichz main 2223514 1f020400 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_22234a0 x19+290
-site logichz main 2272248 1e260800 f81f0ff0 bd000bff @page:x16 bd404a1f 1e3f0800 bd400bff f84107f0   # lerp 0.1 a step: f_2271cd0 x19+25c
-site logichz main 227224c 1e260842 f81f0ff0 bd000bff @page:x16 bd404a1f 1e3f0842 bd400bff f84107f0   # lerp 0.1 a step: f_2271cd0 x19+25c
-site logichz main 2272250 1e260863 f81f0ff0 bd000bff @page:x16 bd404a1f 1e3f0863 bd400bff f84107f0   # lerp 0.1 a step: f_2271cd0 x19+25c
-site logichz main 22794e0 1e260800 f81f0ff0 bd000bff @page:x16 bd404a1f 1e3f0800 bd400bff f84107f0   # lerp 0.1 a step: f_2279320 x19+430
-site logichz main 22794e4 1e260821 f81f0ff0 bd000bff @page:x16 bd404a1f 1e3f0821 bd400bff f84107f0   # lerp 0.1 a step: f_2279320 x19+430
-site logichz main 22794e8 1e260842 f81f0ff0 bd000bff @page:x16 bd404a1f 1e3f0842 bd400bff f84107f0   # lerp 0.1 a step: f_2279320 x19+430
-site logichz main 227d6f8 1f020400 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_227d040 x19+8c
+site logichz main 21bbec4 1e290821 f81f0ff0 bd000bff @page:x16 bd4a4e1f 1e3f0821 bd400bff f84107f0   # decay 0.95 a step: f_21bbe30 x20+258
+site logichz main 21d1158 1e2a0800 f81f0ff0 bd000bff @page:x16 bd4a5a1f 1e3f0800 bd400bff f84107f0   # decay 0.97 a step: f_21d0ea0 x20+14
+site logichz main 21e7150 1e260800 f81f0ff0 bd000bff @page:x16 bd4a5e1f 1e3f0800 bd400bff f84107f0   # lerp 0.03 a step: f_21e6fc0 x19+530
+site logichz main 21e7154 1e260821 f81f0ff0 bd000bff @page:x16 bd4a5e1f 1e3f0821 bd400bff f84107f0   # lerp 0.03 a step: f_21e6fc0 x19+530
+site logichz main 21e7158 1e260842 f81f0ff0 bd000bff @page:x16 bd4a5e1f 1e3f0842 bd400bff f84107f0   # lerp 0.03 a step: f_21e6fc0 x19+530
+site logichz main 21e7190 1e220800 f81f0ff0 bd000bff @page:x16 bd4a521f 1e3f0800 bd400bff f84107f0   # lerp 0.2 a step: f_21e6fc0 x19+528
+site logichz main 21e7194 1e220863 f81f0ff0 bd000bff @page:x16 bd4a521f 1e3f0863 bd400bff f84107f0   # lerp 0.2 a step: f_21e6fc0 x19+528
+site logichz main 21e7198 1e220821 f81f0ff0 bd000bff @page:x16 bd4a521f 1e3f0821 bd400bff f84107f0   # lerp 0.2 a step: f_21e6fc0 x19+528
+site logichz main 220b170 1f020400 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_220b0f0 x19+258
+site logichz main 220b230 1f020400 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_220b1d0 x19+258
+site logichz main 22232c0 1f020400 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_2223210 x19+2b0
+site logichz main 22234f4 1f020400 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_22234a0 x19+288
+site logichz main 2223504 1f020400 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_22234a0 x19+28c
+site logichz main 2223514 1f020400 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0400 bd400bff f84107f0   # lerp 0.1 a step: f_22234a0 x19+290
+site logichz main 2272248 1e260800 f81f0ff0 bd000bff @page:x16 bd4a561f 1e3f0800 bd400bff f84107f0   # lerp 0.1 a step: f_2271cd0 x19+25c
+site logichz main 227224c 1e260842 f81f0ff0 bd000bff @page:x16 bd4a561f 1e3f0842 bd400bff f84107f0   # lerp 0.1 a step: f_2271cd0 x19+25c
+site logichz main 2272250 1e260863 f81f0ff0 bd000bff @page:x16 bd4a561f 1e3f0863 bd400bff f84107f0   # lerp 0.1 a step: f_2271cd0 x19+25c
+site logichz main 22794e0 1e260800 f81f0ff0 bd000bff @page:x16 bd4a561f 1e3f0800 bd400bff f84107f0   # lerp 0.1 a step: f_2279320 x19+430
+site logichz main 22794e4 1e260821 f81f0ff0 bd000bff @page:x16 bd4a561f 1e3f0821 bd400bff f84107f0   # lerp 0.1 a step: f_2279320 x19+430
+site logichz main 22794e8 1e260842 f81f0ff0 bd000bff @page:x16 bd4a561f 1e3f0842 bd400bff f84107f0   # lerp 0.1 a step: f_2279320 x19+430
+site logichz main 227d6f8 1f020400 f81f0ff0 bd000bff @page:x16 bd4a421f 1f1f0400 bd400bff f84107f0   # lerp 0.05 a step: f_227d040 x19+8c
 site logichz main 229e9e0 1f020020 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0020 bd400bff f84107f0   # lerp 0.08 a step: f_229e8a0 x19+25c
 site logichz main 229e9f4 1f020020 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0020 bd400bff f84107f0   # lerp 0.08 a step: f_229e8a0 x19+260
 site logichz main 229ea10 1f020020 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0020 bd400bff f84107f0   # lerp 0.08 a step: f_229e8a0 x19+264
 site logichz main 22cde18 1f020400 f81f0ff0 bd000bff @page:x16 bd4a121f 1f1f0400 bd400bff f84107f0   # lerp 0.08 a step: f_22cdd10 x19+220
-site logichz main 22d765c 1f1140a5 f81f0ff0 bd000bff @page:x16 bd406a1f 1f1f40a5 bd400bff f84107f0   # lerp 0.3 a step: f_22d7400 x19+41c
-site logichz main 22dd2d8 1f040c00 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3b0
-site logichz main 22dd2e8 1f040020 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3b4
-site logichz main 22dd2f8 1f040020 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3b8
-site logichz main 22dd30c 1f040020 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3a4
-site logichz main 22dd320 1f040020 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3a8
-site logichz main 22dd334 1f040020 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3ac
-site logichz main 22dd478 1f050c83 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c83 bd400bff f84107f0   # lerp 0.1 a step: f_22dd3c0 x19+3a4
-site logichz main 22dd48c 1f050c83 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c83 bd400bff f84107f0   # lerp 0.1 a step: f_22dd3c0 x19+3a8
-site logichz main 22dd4a4 1f050c83 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c83 bd400bff f84107f0   # lerp 0.1 a step: f_22dd3c0 x19+3ac
-site logichz main 22dd4b8 1f031000 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f1000 bd400bff f84107f0   # lerp 0.05 a step: f_22dd3c0 x19+3b0
-site logichz main 22dd4c8 1f030020 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0020 bd400bff f84107f0   # lerp 0.05 a step: f_22dd3c0 x19+3b4
-site logichz main 22dd4d8 1f030020 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0020 bd400bff f84107f0   # lerp 0.05 a step: f_22dd3c0 x19+3b8
-site logichz main 22dd870 1f020028 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0028 bd400bff f84107f0   # lerp 0.1 a step: f_22dd7b0 x19+3c8
-site logichz main 22e9928 1e230842 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0842 bd400bff f84107f0   # decay 0.95 a step: f_22e9860 x19+2cc
-site logichz main 22e9964 1e220821 f81f0ff0 bd000bff @page:x16 bd40d21f 1e3f0821 bd400bff f84107f0   # decay 0.95 a step: f_22e9860 x19+2cc
-site logichz main 22f77a4 1f040800 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0800 bd400bff f84107f0   # lerp 0.1 a step: f_22f76e0 x19+68
-site logichz main 22f77a8 1f040c21 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0c21 bd400bff f84107f0   # lerp 0.1 a step: f_22f76e0 x19+68
-site logichz main 22f77bc 1f040020 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22f76e0 x19+70
-site logichz main 2325be8 1f031400 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1400 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+48
-site logichz main 2325bf8 1f031021 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1021 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+48
-site logichz main 2325bfc 1f031442 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1442 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+48
-site logichz main 2325c10 1f031000 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1000 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+50
-site logichz main 2325c14 1f031421 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1421 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+50
-site logichz main 2325c28 1f031042 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1042 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+58
-site logichz main 2325c2c 1f031400 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1400 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+58
-site logichz main 2325c40 1f0310c4 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f10c4 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+60
-site logichz main 2325c44 1f031421 f81f0ff0 bd000bff @page:x16 bd404e1f 1f1f1421 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+60
-site logichz main 232ed80 1f020400 f81f0ff0 bd000bff @page:x16 bd40be1f 1f1f0400 bd400bff f84107f0   # lerp 0.03 a step: f_232ec34 x19+2c8
-site logichz main 232f2c8 1f020020 f81f0ff0 bd000bff @page:x16 bd409a1f 1f1f0020 bd400bff f84107f0   # lerp 0.05 a step: f_232f134 x19+2c8
+site logichz main 22d765c 1f1140a5 f81f0ff0 bd000bff @page:x16 bd4a4a1f 1f1f40a5 bd400bff f84107f0   # lerp 0.3 a step: f_22d7400 x19+41c
+site logichz main 22dd2d8 1f040c00 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0c00 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3b0
+site logichz main 22dd2e8 1f040020 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3b4
+site logichz main 22dd2f8 1f040020 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3b8
+site logichz main 22dd30c 1f040020 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3a4
+site logichz main 22dd320 1f040020 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3a8
+site logichz main 22dd334 1f040020 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22dd290 x19+3ac
+site logichz main 22dd478 1f050c83 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0c83 bd400bff f84107f0   # lerp 0.1 a step: f_22dd3c0 x19+3a4
+site logichz main 22dd48c 1f050c83 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0c83 bd400bff f84107f0   # lerp 0.1 a step: f_22dd3c0 x19+3a8
+site logichz main 22dd4a4 1f050c83 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0c83 bd400bff f84107f0   # lerp 0.1 a step: f_22dd3c0 x19+3ac
+site logichz main 22dd4b8 1f031000 f81f0ff0 bd000bff @page:x16 bd4a421f 1f1f1000 bd400bff f84107f0   # lerp 0.05 a step: f_22dd3c0 x19+3b0
+site logichz main 22dd4c8 1f030020 f81f0ff0 bd000bff @page:x16 bd4a421f 1f1f0020 bd400bff f84107f0   # lerp 0.05 a step: f_22dd3c0 x19+3b4
+site logichz main 22dd4d8 1f030020 f81f0ff0 bd000bff @page:x16 bd4a421f 1f1f0020 bd400bff f84107f0   # lerp 0.05 a step: f_22dd3c0 x19+3b8
+site logichz main 22dd870 1f020028 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0028 bd400bff f84107f0   # lerp 0.1 a step: f_22dd7b0 x19+3c8
+site logichz main 22e9928 1e230842 f81f0ff0 bd000bff @page:x16 bd4a4e1f 1e3f0842 bd400bff f84107f0   # decay 0.95 a step: f_22e9860 x19+2cc
+site logichz main 22e9964 1e220821 f81f0ff0 bd000bff @page:x16 bd4a4e1f 1e3f0821 bd400bff f84107f0   # decay 0.95 a step: f_22e9860 x19+2cc
+site logichz main 22f77a4 1f040800 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0800 bd400bff f84107f0   # lerp 0.1 a step: f_22f76e0 x19+68
+site logichz main 22f77a8 1f040c21 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0c21 bd400bff f84107f0   # lerp 0.1 a step: f_22f76e0 x19+68
+site logichz main 22f77bc 1f040020 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0020 bd400bff f84107f0   # lerp 0.1 a step: f_22f76e0 x19+70
+site logichz main 2325be8 1f031400 f81f0ff0 bd000bff @page:x16 bd4a621f 1f1f1400 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+48
+site logichz main 2325bf8 1f031021 f81f0ff0 bd000bff @page:x16 bd4a621f 1f1f1021 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+48
+site logichz main 2325bfc 1f031442 f81f0ff0 bd000bff @page:x16 bd4a621f 1f1f1442 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+48
+site logichz main 2325c10 1f031000 f81f0ff0 bd000bff @page:x16 bd4a621f 1f1f1000 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+50
+site logichz main 2325c14 1f031421 f81f0ff0 bd000bff @page:x16 bd4a621f 1f1f1421 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+50
+site logichz main 2325c28 1f031042 f81f0ff0 bd000bff @page:x16 bd4a621f 1f1f1042 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+58
+site logichz main 2325c2c 1f031400 f81f0ff0 bd000bff @page:x16 bd4a621f 1f1f1400 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+58
+site logichz main 2325c40 1f0310c4 f81f0ff0 bd000bff @page:x16 bd4a621f 1f1f10c4 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+60
+site logichz main 2325c44 1f031421 f81f0ff0 bd000bff @page:x16 bd4a621f 1f1f1421 bd400bff f84107f0   # lerp 0.02 a step: f_2325b80 x20+60
+site logichz main 232ed80 1f020400 f81f0ff0 bd000bff @page:x16 bd4a5e1f 1f1f0400 bd400bff f84107f0   # lerp 0.03 a step: f_232ec34 x19+2c8
+site logichz main 232f2c8 1f020020 f81f0ff0 bd000bff @page:x16 bd4a421f 1f1f0020 bd400bff f84107f0   # lerp 0.05 a step: f_232f134 x19+2c8
 site logichz main 2557164 1e210800 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0800 bd400bff f84107f0   # decay 0.9 a step: f_2557000 x20+9c
 site logichz main 2557170 1e210800 f81f0ff0 bd000bff @page:x16 bd4a021f 1e3f0800 bd400bff f84107f0   # decay 0.9 a step: f_2557000 x19+9c
-site logichz main 255cbcc 1f030040 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0040 bd400bff f84107f0   # lerp 0.1 a step: f_255b670 x19+88
-site logichz main 255cbd8 1f030441 f81f0ff0 bd000bff @page:x16 bd404a1f 1f1f0441 bd400bff f84107f0   # lerp 0.1 a step: f_255b670 x19+88
-site logichz main 646f9c 1e222821 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 646fe4 1e202820 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0400 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 647030 1e212800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 647080 1e212800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 1dec08 1e2128c1 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f1821 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 1ed38c 1e2628a5 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f14c5 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 1ed3e8 1e212841 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0821 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 20a560 1e212801 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0021 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 31edf0 1e212800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 494234 1e222800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0040 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 494304 1e222800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0040 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 686058 1e232800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0060 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 686064 1e242820 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0480 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 685c3c 1e212800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 687904 1e2628a5 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f14c5 bd400bff f84107f0   # added every step -> every frame: clamped approach
-site logichz main 20bf44 1e222821 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: spring, second stage
-site logichz main 647224 1e222821 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: spring, second stage
-site logichz main 647b70 1e252884 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f10a4 bd400bff f84107f0   # added every step -> every frame: spring, second stage
-site logichz main 649d2c 1e232842 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0862 bd400bff f84107f0   # added every step -> every frame: spring, second stage
-site logichz main 649f84 1e232842 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0862 bd400bff f84107f0   # added every step -> every frame: spring, second stage
-site logichz main 64a150 1e222821 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: spring, second stage
-site logichz main 6502cc 1e222821 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: spring, second stage
-site logichz main 6471b0 1e2029e0 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f01e0 bd400bff f84107f0   # added every step -> every frame: spring, steady input
-site logichz main 647b04 1e2229a2 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f09a2 bd400bff f84107f0   # added every step -> every frame: spring, steady input
-site logichz main 649ccc 1e212801 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0401 bd400bff f84107f0   # added every step -> every frame: spring, steady input
-site logichz main 649f24 1e222802 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0802 bd400bff f84107f0   # added every step -> every frame: spring, steady input
-site logichz main 64a0f4 1e222802 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0802 bd400bff f84107f0   # added every step -> every frame: spring, steady input
-site logichz main 650260 1e202820 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0400 bd400bff f84107f0   # added every step -> every frame: spring, steady input
-site logichz main 20bf08 1e210801 f81f0ff0 bd000bff bd000ffe @page:x16 bd40e21f 1e2e101e 1e3f3bde 1f1f781e 1e210bc1 bd400bff bd400ffe f84107f0   # decay in a register, 1-(1-A)*60/N: spring, first stage
-site logichz main 649cf8 1e210941 f81f0ff0 bd000bff bd000ffe @page:x16 bd40e21f 1e2e101e 1e3f3bde 1f1f795e 1e210bc1 bd400bff bd400ffe f84107f0   # decay in a register, 1-(1-A)*60/N: spring, first stage
-site logichz main 649f50 1e220822 f81f0ff0 bd000bff bd000ffe @page:x16 bd40e21f 1e2e101e 1e3f3bde 1f1f783e 1e220bc2 bd400bff bd400ffe f84107f0   # decay in a register, 1-(1-A)*60/N: spring, first stage
-site logichz main 64a120 1e220822 f81f0ff0 bd000bff bd000ffe @page:x16 bd40e21f 1e2e101e 1e3f3bde 1f1f783e 1e220bc2 bd400bff bd400ffe f84107f0   # decay in a register, 1-(1-A)*60/N: spring, first stage
+site logichz main 255cbcc 1f030040 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0040 bd400bff f84107f0   # lerp 0.1 a step: f_255b670 x19+88
+site logichz main 255cbd8 1f030441 f81f0ff0 bd000bff @page:x16 bd4a561f 1f1f0441 bd400bff f84107f0   # lerp 0.1 a step: f_255b670 x19+88
+site logichz main 646f9c 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 646fe4 1e202820 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0400 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 647030 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 647080 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 1dec08 1e2128c1 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f1821 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 1ed38c 1e2628a5 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f14c5 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 1ed3e8 1e212841 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0821 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 20a560 1e212801 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0021 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 31edf0 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 494234 1e222800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0040 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 494304 1e222800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0040 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 686058 1e232800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0060 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 686064 1e242820 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0480 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 685c3c 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 687904 1e2628a5 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f14c5 bd400bff f84107f0   # added every step -> every frame: clamped approach
+site logichz main 20bf44 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 647224 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 647b70 1e252884 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f10a4 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 649d2c 1e232842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0862 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 649f84 1e232842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0862 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 64a150 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 6502cc 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 6471b0 1e2029e0 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f01e0 bd400bff f84107f0   # added every step -> every frame: spring, steady input
+site logichz main 647b04 1e2229a2 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f09a2 bd400bff f84107f0   # added every step -> every frame: spring, steady input
+site logichz main 649ccc 1e212801 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0401 bd400bff f84107f0   # added every step -> every frame: spring, steady input
+site logichz main 649f24 1e222802 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0802 bd400bff f84107f0   # added every step -> every frame: spring, steady input
+site logichz main 64a0f4 1e222802 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0802 bd400bff f84107f0   # added every step -> every frame: spring, steady input
+site logichz main 650260 1e202820 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0400 bd400bff f84107f0   # added every step -> every frame: spring, steady input
+site logichz main 20bf08 1e210801 f81f0ff0 bd000bff bd000ffe @page:x16 bd4a3e1f 1e2e101e 1e3f3bde 1f1f781e 1e210bc1 bd400bff bd400ffe f84107f0   # decay in a register, 1-(1-A)*60/N: spring, first stage
+site logichz main 649cf8 1e210941 f81f0ff0 bd000bff bd000ffe @page:x16 bd4a3e1f 1e2e101e 1e3f3bde 1f1f795e 1e210bc1 bd400bff bd400ffe f84107f0   # decay in a register, 1-(1-A)*60/N: spring, first stage
+site logichz main 649f50 1e220822 f81f0ff0 bd000bff bd000ffe @page:x16 bd4a3e1f 1e2e101e 1e3f3bde 1f1f783e 1e220bc2 bd400bff bd400ffe f84107f0   # decay in a register, 1-(1-A)*60/N: spring, first stage
+site logichz main 64a120 1e220822 f81f0ff0 bd000bff bd000ffe @page:x16 bd4a3e1f 1e2e101e 1e3f3bde 1f1f783e 1e220bc2 bd400bff bd400ffe f84107f0   # decay in a register, 1-(1-A)*60/N: spring, first stage
 site logichz main 64a14c 1e290821 f81f0ff0 bd000bff @page:x16 bd4a161f 1e3f0821 bd400bff f84107f0   # decay 0.925 a step: spring f_649a70
-site logichz main 64e1e0 1f020020 f81f0ff0 bd000bff @page:x16 bd40e21f 1e3f085f 1f1f0020 bd400bff f84107f0   # per step -> per frame: f_649a70 +164
-site logichz main 255e630 1f000441 f81f0ff0 bd000bff @page:x16 bd40e21f 1e3f081f 1f1f0441 bd400bff f84107f0   # per step -> per frame: approach of f_255b670 +10c0
-site logichz main 255e644 1f000441 f81f0ff0 bd000bff @page:x16 bd40e21f 1e3f081f 1f1f0441 bd400bff f84107f0   # per step -> per frame: approach of f_255b670 +10c0
-site logichz main 255e660 1f000440 f81f0ff0 bd000bff @page:x16 bd40e21f 1e3f081f 1f1f0440 bd400bff f84107f0   # per step -> per frame: approach of f_255b670 +10c0
-site logichz main 1e5cfc 1f020400 f81f0ff0 bd000bff @page:x16 bd40e21f 1e3f085f 1f1f0400 bd400bff f84107f0   # per step -> per frame: approach of f_1e53f8 +bc
-site logichz main 642810 bd420263 f81f0ff0 bd000bff @page:x16 bd40e21f 1e3f0842 1e3f0821 bd400bff f84107f0 bd420263   # largest rise and fall of the wanted speed (+0x200) a step -> a frame
-site logichz main 6182a8 bd4a4d00 @page:x8 bd409d00   # push out of a wall every contact step: 0.04 -> per frame
+site logichz main 64e1e0 1f020020 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f085f 1f1f0020 bd400bff f84107f0   # per step -> per frame: f_649a70 +164
+site logichz main 255e630 1f000441 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f081f 1f1f0441 bd400bff f84107f0   # per step -> per frame: approach of f_255b670 +10c0
+site logichz main 255e644 1f000441 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f081f 1f1f0441 bd400bff f84107f0   # per step -> per frame: approach of f_255b670 +10c0
+site logichz main 255e660 1f000440 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f081f 1f1f0440 bd400bff f84107f0   # per step -> per frame: approach of f_255b670 +10c0
+site logichz main 1e5cfc 1f020400 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f085f 1f1f0400 bd400bff f84107f0   # per step -> per frame: approach of f_1e53f8 +bc
+site logichz main 642810 bd420263 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f0842 1e3f0821 bd400bff f84107f0 bd420263   # largest rise and fall of the wanted speed (+0x200) a step -> a frame
+site logichz main 6182a8 bd4a4d00 @page:x8 bd4a6500   # push out of a wall every contact step: 0.04 -> per frame
 site logichz main 1eef70 1e233800 f81f0ff0 bd000bff 1e233800 bd40de7f 1e3f0800 bd400bff f84107f0   # +0x240 change of the forward speed a step -> a frame (times the inverse step +0xdc)
 site logichz main 1eef8c 1e213841 f81f0ff0 bd000bff 1e213841 bd40de7f 1e3f0800 1e3f0821 bd400bff f84107f0   # +0x328/+0x32c move a step -> a frame (times +0xdc): +0x364, its length, is compared with speeds
 site logichz main 1eefa0 1e233842 f81f0ff0 bd000bff 1e233842 bd40de7f 1e3f0842 bd400bff f84107f0   # +0x330 move a step -> a frame (times +0xdc)
-site logichz main 20c31c 1e202820 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0400 bd400bff f84107f0   # added every step -> every frame: the move added to a position every step
-site logichz main 20c324 1e212841 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0821 bd400bff f84107f0   # added every step -> every frame: the move added to a position every step
-site logichz main 20c338 1e212800 f81f0ff0 bd000bff @page:x16 bd40e21f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: the move added to a position every step
+site logichz main 20c31c 1e202820 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0400 bd400bff f84107f0   # added every step -> every frame: the move added to a position every step
+site logichz main 20c324 1e212841 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0821 bd400bff f84107f0   # added every step -> every frame: the move added to a position every step
+site logichz main 20c338 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # added every step -> every frame: the move added to a position every step
 site logichz main 1d94d0 1a9fc508 f81f0ff0 @page:x16 b9401610 4b100108 0aa87d08 11000508 f84107f0   # tick: countdown that stops at 0 (the sub #1 after it stays)
 site logichz main 1fa950 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
 site logichz main 1fd230 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown read by hand, a timer (26/12/2026)
