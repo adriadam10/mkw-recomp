@@ -2420,6 +2420,127 @@ site logichz main 255e644 1f000441 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f081f
 site logichz main 255e660 1f000440 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f081f 1f1f0440 bd400bff f84107f0   # per step -> per frame: approach of f_255b670 +10c0
 site logichz main 1e5cfc 1f020400 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f085f 1f1f0400 bd400bff f84107f0   # per step -> per frame: approach of f_1e53f8 +bc
 site logichz main 642810 bd420263 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f0842 1e3f0821 bd400bff f84107f0 bd420263   # largest rise and fall of the wanted speed (+0x200) a step -> a frame
+site logichz main 643a2c bd420660 bd420660 f81f0ff0 @page:x16 bd4a3e01 1e211800 f84107f0   # the wanted speed after a landing: its last change, per frame -> per step, before the limit of 0.01 a step
+site logichz main 643a48 1e220821 f81f0ff0 @page:x16 bd4a2e02 1e220821 f84107f0   # decay 0.99 a step of that change
+site logichz main 643a5c 1e214c00 1e214c00 f81f0ff0 @page:x16 bd4a3e02 1e220800 f84107f0   # and the change, per step -> per frame
+site logichz main 642a18 bd421662 bd421662 f81f0ff0 bd000bff @page:x16 bd4a3e04 1e240844 1e243842 1e2e101f 1e223be2 1e221882 bd400bff f84107f0   # the engine nears its speed by a share k a step, k rising from 0 to 1: k*dt/(1-k*(1-dt)), 1 where k is 1
+site logichz main 1ef4a4 1e240944 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e240944 1e3f0884 bd400bff f84107f0   # the brake for six steps after a small jump: 0.04 of the speed a step -> a frame
+site logichz main 19fac 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x58 -0.1 per step -> per frame
+site logichz main ce7e0 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x7c 0.05 per step -> per frame
+site logichz main 1dcb60 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x2c 0.1 per step -> per frame
+site logichz main 1dcd4c 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x24 0.03 per step -> per frame
+site logichz main 1dcdb4 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x28 0.04 per step -> per frame
+site logichz main 1e2388 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0xac 0.04 per step -> per frame
+site logichz main 1e6048 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x11c up per step -> per frame, the other branch of one above
+site logichz main 1ebf8c 1e212841 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0821 bd400bff f84107f0   # ramp: +0x5ec 0.03 per step -> per frame
+site logichz main 1ec180 1e232842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0862 bd400bff f84107f0   # ramp: +0x5ec -0.03 per step -> per frame
+site logichz main 1ed428 1e2728c6 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f18e6 bd400bff f84107f0   # ramp: +0x2f4 0.01 per step -> per frame
+site logichz main 1f7a4c 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0821 bd400bff f84107f0   # ramp: +0x50 up per step -> per frame, the other branch of one above
+site logichz main 1f7a60 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0821 bd400bff f84107f0   # ramp: +0x50 up per step -> per frame, the other branch of one above
+site logichz main 1f7a74 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0821 bd400bff f84107f0   # ramp: +0x50 up per step -> per frame, the other branch of one above
+site logichz main 1f7a88 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0821 bd400bff f84107f0   # ramp: +0x50 up per step -> per frame, the other branch of one above
+site logichz main 1f97ac 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0821 bd400bff f84107f0   # ramp: +0x50 up per step -> per frame, the other branch of one above
+site logichz main 20e0e0 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x21c 0.1 per step -> per frame
+site logichz main 2ecf64 1e202940 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f2800 bd400bff f84107f0   # ramp: +0x98 -0.02 per step -> per frame
+site logichz main 2ed26c 1e202940 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f2800 bd400bff f84107f0   # ramp: +0x98 0.02 per step -> per frame
+site logichz main 357238 1e222800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0040 bd400bff f84107f0   # ramp: +0x530 -0.1 per step -> per frame
+site logichz main 357328 1e222800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0040 bd400bff f84107f0   # ramp: +0x530 0.1 per step -> per frame
+site logichz main 35733c 1e212842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0442 bd400bff f84107f0   # ramp: +0x21c 0.1 per step -> per frame
+site logichz main 357384 1e222800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0040 bd400bff f84107f0   # ramp: +0x530 0.1 per step -> per frame
+site logichz main 368dfc 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x2d10 -0.125 per step -> per frame
+site logichz main 368e28 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x2d10 0.125 per step -> per frame
+site logichz main 3692d8 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x2d10 0.01 per step -> per frame
+site logichz main 3995fc 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x7c 0.05 per step -> per frame
+site logichz main 3f8070 1e202820 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0400 bd400bff f84107f0   # ramp: +0x2e24 -0.125 per step -> per frame
+site logichz main 3f80bc 1e232842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0862 bd400bff f84107f0   # ramp: +0x2e28 -0.125 per step -> per frame
+site logichz main 3f94f0 1e202820 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0400 bd400bff f84107f0   # ramp: +0x2e24 0.125 per step -> per frame
+site logichz main 3f96bc 1e202840 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0800 bd400bff f84107f0   # ramp: +0x2b84 per step -> per frame, the other branch of one above
+site logichz main 3f96d4 1e232842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0862 bd400bff f84107f0   # ramp: +0x2e28 0.125 per step -> per frame
+site logichz main 3f9778 1e202840 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0800 bd400bff f84107f0   # ramp: +0x2b84 -0.08 per step -> per frame
+site logichz main 3f9cb0 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x124 0.05 per step -> per frame
+site logichz main 3fb3a8 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x2de0 up, 0.3 per step -> per frame, the other branch of one above
+site logichz main 3fb3f4 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x124 0.05 per step -> per frame
+site logichz main 3fb834 1e202840 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0800 bd400bff f84107f0   # ramp: +0x2b84 0.08 per step -> per frame
+site logichz main 3fd188 1e213841 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f8821 bd400bff f84107f0   # ramp: +0x276c -0.05 per step -> per frame
+site logichz main 4086c8 1e212841 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0821 bd400bff f84107f0   # ramp: +0x120 up per step -> per frame, the other branch of one above
+site logichz main 43a72c 1e222822 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0442 bd400bff f84107f0   # ramp: +0x954 -0.01 per step -> per frame
+site logichz main 43e118 1e222822 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0442 bd400bff f84107f0   # ramp: +0x954 -0.01 per step -> per frame
+site logichz main 48e64c 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x22c -0.003 per step -> per frame
+site logichz main 48fb8c 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x58c 0.008 per step -> per frame
+site logichz main 490694 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x4d0 0.01 per step -> per frame
+site logichz main 4906bc 1e222822 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0442 bd400bff f84107f0   # ramp: +0x4d8 0.01 per step -> per frame
+site logichz main 490e38 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x4d0 0.01 per step -> per frame
+site logichz main 490e54 1e222822 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0442 bd400bff f84107f0   # ramp: +0x4d8 0.01 per step -> per frame
+site logichz main 493ff4 1e232842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0862 bd400bff f84107f0   # ramp: +0x9c up, 0.015 per step -> per frame, the other branch of one above
+site logichz main 4940ac 1e232842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0862 bd400bff f84107f0   # ramp: +0x9c -0.015 per step -> per frame
+site logichz main 4a6280 1e232843 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0863 bd400bff f84107f0   # ramp: +0x80 -0.1 per step -> per frame
+site logichz main 4ab754 1e232821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0461 bd400bff f84107f0   # ramp: +0x1b8 0.02 per step -> per frame
+site logichz main 4bbcc0 1e222800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0040 bd400bff f84107f0   # ramp: +0xdf8 -0.1 per step -> per frame
+site logichz main 50c318 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x34c -0.1 per step -> per frame
+site logichz main 5cb9fc 1e212801 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0021 bd400bff f84107f0   # ramp: +0x5c -0.05 per step -> per frame
+site logichz main 5cc994 1e302910 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f2210 bd400bff f84107f0   # ramp: +0x84 -0.05 per step -> per frame
+site logichz main 5ccd0c 1e302910 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f2210 bd400bff f84107f0   # ramp: +0x84 0.05 per step -> per frame
+site logichz main 5cea54 1e242863 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0c83 bd400bff f84107f0   # ramp: +0x0 0.15 per step -> per frame
+site logichz main 5cef68 1e242863 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0c83 bd400bff f84107f0   # ramp: +0x0 0.15 per step -> per frame
+site logichz main 633cf0 1f020400 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e220bff 1f1f0400 bd400bff f84107f0   # ramp: +0xf78 up, the stick times a step -> per frame
+site logichz main 643498 1e23284c f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f086c bd400bff f84107f0   # ramp: +0x400 0.004 per step -> per frame
+site logichz main 643554 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x404 0.004 per step -> per frame
+site logichz main 648234 1f020401 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e220bff 1f1f0401 bd400bff f84107f0   # ramp: +0x6c of a drift, the stick times 0.05 per step -> per frame
+site logichz main 6484f0 1f020401 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e220bff 1f1f0401 bd400bff f84107f0   # ramp: +0x68 of a drift, the stick times 0.05 per step -> per frame
+site logichz main 648c48 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x90 -0.02 per step -> per frame
+site logichz main 64a434 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x90 per step -> per frame, the other branch of one above
+site logichz main 64bec0 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x1b0 down, 1 per step -> per frame, the other branch of one above
+site logichz main 64c5ac 1e202960 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0160 bd400bff f84107f0   # ramp: +0x6c up, 0.05 per step -> per frame, the other branch of one above
+site logichz main 64e05c 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0xa0 0.1 per step -> per frame
+site logichz main 64e95c 1e203840 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f8800 bd400bff f84107f0   # ramp: +0x9c down per step -> per frame, the other branch of one above
+site logichz main 656af8 1f040c43 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e240bff 1f1f0c43 bd400bff f84107f0   # ramp: +0x1114, input times 0.02 per step -> per frame
+site logichz main 657df4 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x1130 -0.025 per step -> per frame
+site logichz main 658700 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x1134 -0.00174533 per step -> per frame
+site logichz main 658748 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x1134 0.00174533 per step -> per frame
+site logichz main 658764 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x1134 -0.00174533 per step -> per frame
+site logichz main 658b38 1e252884 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f10a4 bd400bff f84107f0   # ramp: +0x1150 -0.03 per step -> per frame
+site logichz main 658b88 1e202822 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0402 bd400bff f84107f0   # ramp: +0x1130 -0.001 per step -> per frame
+site logichz main 658c88 1e202822 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0402 bd400bff f84107f0   # ramp: +0x1130 0.001 per step -> per frame
+site logichz main 658d7c 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x1130 -0.006 per step -> per frame
+site logichz main 658da8 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x1130 -0.001 per step -> per frame
+site logichz main 658dcc 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x1130 0.001 per step -> per frame
+site logichz main 658f30 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x1130 0.001 per step -> per frame
+site logichz main 6862a0 1e252884 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f10a4 bd400bff f84107f0   # ramp: +0xa4 0.015 per step -> per frame
+site logichz main 6862bc 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0xa0 0.025 per step -> per frame
+site logichz main 6862d8 1e252863 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0ca3 bd400bff f84107f0   # ramp: +0x9c 0.015 per step -> per frame
+site logichz main 691c68 1e282800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0100 bd400bff f84107f0   # ramp: +0x70 up per step -> per frame, the other branch of one above
+site logichz main 6f0ae8 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0xfc 0.2 per step -> per frame
+site logichz main ab32f0 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x28 -0.1 per step -> per frame
+site logichz main 2182f20 1e202880 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f1000 bd400bff f84107f0   # ramp: +0x14 -0.1 per step -> per frame
+site logichz main 219f75c 1e232842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0862 bd400bff f84107f0   # ramp: +0x9c 0.02 per step -> per frame
+site logichz main 219f778 1e232842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0862 bd400bff f84107f0   # ramp: +0x9c -0.02 per step -> per frame
+site logichz main 219fb0c 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0xa0 -0.03 per step -> per frame
+site logichz main 219fcac 1e242863 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0c83 bd400bff f84107f0   # ramp: +0x64 -0.01 per step -> per frame
+site logichz main 219fec8 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0xa0 -0.03 per step -> per frame
+site logichz main 21a9020 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x1e98 -0.04 per step -> per frame
+site logichz main 21aa2f4 1e222800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0040 bd400bff f84107f0   # ramp: +0x2108 -0.01 per step -> per frame
+site logichz main 21aaba0 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x1f00 -0.2 per step -> per frame
+site logichz main 21ab010 1e242842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0882 bd400bff f84107f0   # ramp: +0x1f0c -0.004 per step -> per frame
+site logichz main 21ab064 1e252884 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f10a4 bd400bff f84107f0   # ramp: +0x1f10 -0.004 per step -> per frame
+site logichz main 21afad4 1e212801 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0021 bd400bff f84107f0   # ramp: +0x55c 0.033 per step -> per frame
+site logichz main 21afb40 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x598 -0.03 per step -> per frame
+site logichz main 21b10a4 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x288 -0.2 per step -> per frame
+site logichz main 21b16e4 1e242842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0882 bd400bff f84107f0   # ramp: +0x2f8 -0.004 per step -> per frame
+site logichz main 21b3604 1e202840 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0800 bd400bff f84107f0   # ramp: +0xb4 -0.005 per step -> per frame
+site logichz main 21b3644 1e242800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0080 bd400bff f84107f0   # ramp: +0xbc 0.001 per step -> per frame
+site logichz main 21b37b0 1e222800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0040 bd400bff f84107f0   # ramp: +0xbc -0.004 per step -> per frame
+site logichz main 21b3a58 1e222800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0040 bd400bff f84107f0   # ramp: +0xbc 0.004 per step -> per frame
+site logichz main 21b8a6c 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x1e94 -0.04 per step -> per frame
+site logichz main 21b8d7c 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x1f24 -0.05 per step -> per frame
+site logichz main 21ba18c 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x1ef8 -0.2 per step -> per frame
+site logichz main 21bd1dc 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x2d8 -0.02 per step -> per frame
+site logichz main 21d0ca0 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x140 0.001 per step -> per frame
+site logichz main 21d0cbc 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x140 -0.001 per step -> per frame
+site logichz main 21e7020 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x54c 0.25 per step -> per frame
+site logichz main 21e7584 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x54c 0.25 per step -> per frame
+site logichz main 22b7ac0 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # ramp: +0x6c -0.1 per step -> per frame
+site logichz main 255e158 1e212801 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0021 bd400bff f84107f0   # ramp: +0x74 -0.0333333 per step -> per frame
+site logichz main 29522f0 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0020 bd400bff f84107f0   # ramp: +0x7c 0.05 per step -> per frame
 site logichz main 6182a8 bd4a4d00 @page:x8 bd4a6500   # push out of a wall every contact step: 0.04 -> per frame
 site logichz main 1eef70 1e233800 f81f0ff0 bd000bff 1e233800 bd40de7f 1e3f0800 bd400bff f84107f0   # +0x240 change of the forward speed a step -> a frame (times the inverse step +0xdc)
 site logichz main 1eef8c 1e213841 f81f0ff0 bd000bff 1e213841 bd40de7f 1e3f0800 1e3f0821 bd400bff f84107f0   # +0x328/+0x32c move a step -> a frame (times +0xdc): +0x364, its length, is compared with speeds
