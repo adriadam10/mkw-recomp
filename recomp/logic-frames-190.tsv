@@ -5,7 +5,7 @@ main+0x2c8354	scale	load	0.2	threshold on a per-step displacement: dot(v*1/60, n
 main+0xa7d564	scale	load	0.2	the same threshold in main+0xa7d390 (fcmp at 0xa7d568)
 main+0xa4f50	tick	add	1	state 2 wait: +0x44 +1 per step, at >=8 calls f_70004dd580 (f_70000a3c00.c:510-516); UI/sequence state machine at +0x10
 main+0xa4fbc	tick	add	1	state 8 wait: +0x44 +1 per step, at >0x13 (20) goes to state 9 (f_70000a3c00.c:696-699)
-main+0xa50c4	tick	add	1	state 9: +0x44 +1 per step, acts when >1 (f_70000a3c00.c:744-750); 2-step delay
+main+0xa50c4	tick0	add	1	state 9: +0x44 +1 per step, acts when >1 (f_70000a3c00.c:744-750); 2-step delay; 0 (cbnz 0xa50a8) runs the entry, which takes the coins (0xbd08b0)
 main+0xaa7a8	lerp	load	0.100000001	x44 += (x54-x44)*0.1 (f_70000aa700.c:545-553; fmadd main+0xaad30 uses s8). Data word 0x7002d2760c (page 0x7002d27000 +0x60c), shared with main+0x19ad0 and 0xda164: patch by use not by data (from main+0xaa7a8)
 main+0xae54c	tick	add	1	+0x1f4 +1 per step, one-shot at ==5 (f_70000adaa0.c:208-213), reset 0 at :601; startup delay, low impact
 main+0xae6c8	tick	add	1	idle timer +0x318 +1 per step, fires at >0xe10 (3601 steps = 60 s), reset on input (f_70000adaa0.c:709-725)
@@ -166,7 +166,7 @@ main+0x1daa8a8	tick	add	1	+0x38 throttle: scan every 4th step while flag bit0 (o
 main+0x20d0b6c	tick	add	1	+0x20c step age of the effect, compared with a param-table duration (f_7001fa5320/afb710 value) at f_70020d0a10.c:80-98 (7 is the state compare +0x60); fires virtual +800 at >=
 main+0x20d42c8	tick	add	1	+0x20c same step age as 20d0b6c in f_70020d4180.c:48-61 (duration from param table, 7 = state +0x60); the +1 is before the compare
 main+0x20dd844	tick	add	1	+0x838 steps since spawn/reset: acts at >=180 (0xb2<old), else keeps counting; reset 0 at 20dc494; f_70020dd840.c:12-16
-main+0x20ef4cc	tick	add	1	+0x694 steps in current state: ==0 first-frame work (f_70020ef150.c:116) and >2 gate in state 2 (:186); +1 at :166. Literal 2 is a delay of 3 steps
+main+0x20ef4cc	tick0	add	1	+0x694 steps in current state: ==0 first-frame work (f_70020ef150.c:116) and >2 gate in state 2 (:186); +1 at :166. Literal 2 is a delay of 3 steps; 0 (cbnz 0x20ef36c) runs the entry
 main+0x20f1c44	tick	add	1	+0x20c step age compared with param-table duration iVar1 at f_70020f1a40.c:91-114 (>= then state change); 7 is the state compare +0x60
 main+0x214d33c	scale	load	0.0166666675	not a smoothing: dt 1/60 (ldr s2,[x8,#0xe90]=0x2d26e90) in pos(+0x14) += v*dt, f_700214d2c0.c:23. STEP class missed: 214d2d8/2e4/328 are patched (logic-steps-190.tsv:615-617), this one is not (from main+0x214d33c)
 main+0x2159e0c	lerp	fmov	0.125	fmov s6,#0.125 = k of +0x130/+0x134/+0x138 += (target(+0x118..)-x)*k, f_7002159890.c:539-547; s6 used only for these 3 lerps (disasm 2159e38-40) (from main+0x2159e0c)
@@ -580,7 +580,7 @@ main+0x64946c	tick	add	1	EXTRA: +0x94, up arm: +1 per step (0x649468-0x649470, f
 main+0x648b6c	tick	add	1	EXTRA: +0x80 countdown set to 10 at 0x2571a90-0x2571a94; the step it reaches 0 raises a one-step flag (cset eq 0x648b74), then it runs on below 0; test: eq; repeats: no
 main+0x6472e0	scale	load	-0.00999999978	EXTRA: +0x98 falls by 0.01 per step, clamped to 0..1 (fadd 0x6472e4, stored at 0x647308, f_7000646d80.c:1023); s3 is written again at 0x6472e8, so no other use (from main+0x6472e0)
 main+0x647340	scale	load	-0.0199999996	EXTRA: +0xa4 falls by 0.02 per step after 60 steps of +0x9c, clamped to 0..1 (fadd 0x647344, stored at 0x647360, f_7000646d80.c:1047); s2 is written again at 0x647348 (from main+0x647340)
-main+0x64b080	tick	add	1	+0xd4 of the object [+0x158]+0x38: steps since the last start (0 at 0x9ad7d0 and 0x9ad8cc), compared with the duration +0x2c (0x9ad81c-0x9ad820) at 0x2afe74-0x2afe80; == 0 (0x64b07c) only sets a flag; test: order
+main+0x64b080	tick0	add	1	+0xd4 of the object [+0x158]+0x38: steps since the last start (0 at 0x9ad7d0 and 0x9ad8cc), compared with the duration +0x2c (0x9ad81c-0x9ad820) at 0x2afe74-0x2afe80; == 0 (0x64b07c) sets +0x198 bit 5 of the kart, a boost started (its sound at 0x2cf7a4), so once; test: order
 main+0x64b090	tick	add	1	+0xd8 of the object [+0x158]+0x38: steps since a start of type 0x11 (0x9ad8d8), -1 when idle; returned by 0x256a800 and compared with a limit at 0x20ef098-0x20ef09c and 0x20f0094-0x20f0098, b.ge; test: order
 main+0x64b260	tick	add	1	+0x54: steps, compared with the duration +0x58 (7, set as a pair by 0x700000007 at 0x64c304) at 0x64b79c and 0x4a2e38-0x4a2e44; zeroed at 0x64a680 and 0x64cba4; test: order
 main+0x64c7c4	tick	add	1	+0x5c countdown from 7 (0x64c304); the step it is 1 (0x64c7bc-0x64c7c0) adds a velocity impulse (0x64cd5c-0x64cd8c), so a held 1 would add it on each held step; test: eq; repeats: yes
