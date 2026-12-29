@@ -318,8 +318,9 @@ def test_190_holds_on_1_say_they_read_a_tick0_before_its_add() -> None:
 def test_190_lines_that_complete_each_other_are_all_there() -> None:
     lines = (ROOT / "recomp/patches-mkw-190.txt").read_text(encoding="utf-8").splitlines()
     sites = {f[3] for f in map(str.split, lines) if f[:3] == ["site", "logichz", "main"]}
-    # the smoothing's k in s9 and the call that takes the real 0.1; the speed and age of an entry; a ramp's top and add
-    for group in (("21b5a10", "21b5a1c"), ("5533e8", "553424"), ("659198", "65919c", "6591a8")):
+    # the smoothing's k in s9 and the call that takes the real 0.1; the speed and age of an entry; two ramps' top and add
+    ramps = (("659198", "65919c", "6591a8"), ("6591b8", "6591bc", "6591c4"))
+    for group in (("21b5a10", "21b5a1c"), ("5533e8", "553424"), *ramps):
         assert len(sites & set(group)) in (0, len(group)), group
 
 

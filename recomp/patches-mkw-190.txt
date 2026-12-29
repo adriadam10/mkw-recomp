@@ -299,6 +299,10 @@ site logichz main 69cb20 f9003808 @page:x8 b9401d09 b9400108 290e2009   # str x8
 site logichz main 659198 52800069 @page:x9 b9402529 531e7d29 11000d29   # mov w9, #3 -> ldr w9, hold; lsr w9, w9, #30; add w9, w9, #3
 site logichz main 65919c 71000d1f 6b09011f   # cmp w8, #3 -> cmp w8, w9
 site logichz main 6591a8 11000508 @page:x10 b940154a 0b0a0108   # add w8, w8, #1 -> ldr w10, frames60; add w8, w8, w10
+# +0x1144 beside it rises by min(n, 9) + 1, and its fall at 0x655458 is a tick: the same way, its limit 9 + (hold >> 30).
+site logichz main 6591b8 7100253f @page:x10 b940254a 531e7d4a 1100254a 6b0a013f   # cmp w9, #9 -> ldr w10, hold; lsr w10, w10, #30; add w10, w10, #9; cmp w9, w10
+site logichz main 6591bc 5280012a d503201f   # mov w10, #9 -> nop
+site logichz main 6591c4 11000529 @page:x10 b940154a 0b0a0129   # add w9, w9, #1 -> ldr w10, frames60; add w9, w9, w10
 # The countdown +0x40 of the kart's action bit 9 loses +0x44, which each step sets to 1 for the next one.
 site logichz main 6468e8 52800029 @page:x9 b9401529   # mov w9, #1 -> ldr w9, frames60
 # The query 0xa6c3c0 keeps the real 0.1: s9 holds the smoothing's k from the row 0x21b5a10 on. x21 is the data page.
