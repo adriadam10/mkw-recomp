@@ -8,13 +8,15 @@
 // notes the event and calls the class's own method: no cost on any other call.
 //
 // The nodes and their roles: RACE_EVENTS in version.c. The map, the course intro and the opening arm it (out of the
-// race), the first IsSequenceFlag after them is the countdown (in), and a finish, a GP's end or a menu ends it.
+// race), the first IsSequenceFlag after them is the countdown (in), and a finish, a GP's end or a menu ends it. Free roam
+// from the title menu (Plus) starts neither ReadyFreeRun nor ChatUIReady, only IntoRace2 with none of the other nodes in
+// between: until 29/12/2026 the runtime did not know anybody was driving there (rel-free, 1.9.0; #1399's triggers).
 #include "host.h"
 #include "version.h"
 
 #define SLOT_ENTER 10
 
-static volatile int in_race, on_course, armed, free_armed, time_trial;
+static volatile int in_race, on_course, armed, free_armed, title_armed, time_trial;
 static uint64_t orig[RT_RACE_EVENTS];   // each patched class's own start method
 
 static int nraces;   // races begun
@@ -51,7 +53,10 @@ static void node_start(Cpu *c, int k) {
     // ChatUIReady starts at a race's finish (the standings over the course, vf1) and when free roam begins, right
     // after ReadyFreeRun (fl124a/b/f): free roam is driving, so it counts as a race
     else if (role == RT_RACE_CHAT) in_race = free_armed, free_armed = armed = 0;
-    __atomic_store_n(&roaming, in_race && (role == RT_RACE_CHAT || (was && roaming)), __ATOMIC_RELAXED);
+    int from_title = role == RT_RACE_INTO && title_armed;   // a race's IntoRace2 comes after its own menus and map
+    if (from_title) in_race = 1;
+    title_armed = !!(e->role & RT_RACE_TITLE);
+    __atomic_store_n(&roaming, in_race && (from_title || role == RT_RACE_CHAT || (was && roaming)), __ATOMIC_RELAXED);
     if (in_race && !was) __atomic_add_fetch(&nraces, 1, __ATOMIC_RELAXED);
     if (in_race) on_course = 1;
     else if (role == RT_RACE_ARM || role == RT_RACE_LEAVE || role == RT_RACE_FREE_ARM) on_course = 0;

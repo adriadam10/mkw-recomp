@@ -36,17 +36,19 @@
 // race_scene.c's nodes, by their name getter's vtable slot (build/seq_nodes.tsv, build/seq_nodes-180.tsv). A GP's
 // order (dn1, dn2, 15/11/2026): ReadyRace (the world map), StartIntroMovie, WaitIntroMovie (the cup opening), then
 // IsSequenceFlag ~130 frames after the movie (the countdown): the race; ChatUIReady at its finish, under the
-// standings (vf1). Free roam: ReadyFreeRun, then ChatUIReady as it begins. StartRace and WaitRaceStart never start.
+// standings (vf1). Free roam: ReadyFreeRun, then ChatUIReady as it begins; from the title menu, only IntoRace2, which a
+// race starts too, after its menus (rel-free, rel-bench, 29/12/2026). StartRace and WaitRaceStart never start.
 #define RACE_EVENTS(ready, start_movie, wait_movie, flag, finish, gp_end, gp_list, title, vs, tt, to_title, parts, \
-                    chat, free)                                                                               \
+                    chat, free, into)                                                                         \
     {{"ReadyRace", ready, RT_RACE_ARM}, {"StartIntroMovie", start_movie, RT_RACE_ARM},                       \
      {"WaitIntroMovie", wait_movie, RT_RACE_ARM}, {"IsSequenceFlag", flag, RT_RACE_START},                   \
      {"RaceFinishFaderOpenCheck", finish, RT_RACE_LEAVE}, {"GrandprixEndMovie", gp_end, RT_RACE_LEAVE},      \
-     {"GrandprixListup", gp_list, RT_RACE_LEAVE}, {"TitleMenuMain", title, RT_RACE_LEAVE | RT_RACE_TT_OFF},  \
+     {"GrandprixListup", gp_list, RT_RACE_LEAVE},                                                            \
+     {"TitleMenuMain", title, RT_RACE_LEAVE | RT_RACE_TT_OFF | RT_RACE_TITLE},                               \
      {"VSCourseSelect", vs, RT_RACE_LEAVE | RT_RACE_TT_OFF},                                                 \
      {"MenuTimeAttackMain", tt, RT_RACE_LEAVE | RT_RACE_TT_ON},                                              \
      {"ReturnToTitleMenu", to_title, RT_RACE_LEAVE | RT_RACE_TT_OFF}, {"PartsSelectEx", parts, RT_RACE_LEAVE}, \
-     {"ChatUIReady", chat, RT_RACE_CHAT}, {"ReadyFreeRun", free, RT_RACE_FREE_ARM}}
+     {"ChatUIReady", chat, RT_RACE_CHAT}, {"ReadyFreeRun", free, RT_RACE_FREE_ARM}, {"IntoRace2", into, RT_RACE_INTO}}
 
 static const RtVersion versions[] = {
     {
@@ -96,7 +98,7 @@ static const RtVersion versions[] = {
         .parts_select_slot = 0x316cfa8,
         .parts_select_fn = 0x8560d0,
         .race_events = RACE_EVENTS(0x316e2a0, 0x3172538, 0x3177780, 0x316ac10, 0x316dfb0, 0x31697c0, 0x3169910,
-                                   0x3174f08, 0x3176490, 0x316c268, 0x316f400, 0x316cf10, 0x3165fe0, 0x316e100),
+                                   0x3174f08, 0x3176490, 0x316c268, 0x316f400, 0x316cf10, 0x3165fe0, 0x316e100, 0x316a578),
         .sdk_name_pool = 0xb74c26,
         .sdk_name_offsets = 0xb79b90,
         .sdk_pointers = 0xd95168,
@@ -174,7 +176,7 @@ static const RtVersion versions[] = {
         .item_give_fn = 0xa7e140,
         .race_object = 0x37c9a30,
         .race_events = RACE_EVENTS(0x353f5c0, 0x35448c0, 0x354a5d8, 0x353b3a0, 0x353f180, 0x3539c68, 0x3539db8,
-                                   0x3547698, 0x35492e8, 0x353ce78, 0x35409c8, 0x353df10, 0x3534d90, 0x353f420),
+                                   0x3547698, 0x35492e8, 0x353ce78, 0x35409c8, 0x353df10, 0x3534d90, 0x353f420, 0x353aa58),
         .sdk_name_pool = 0xc26452,
         .sdk_name_offsets = 0xc2b870,
         .sdk_pointers = 0xe45aa8,
@@ -258,7 +260,7 @@ static const RtVersion versions[] = {
         .item_give_fn = 0xaeb390,
         .race_object = 0x37fb190,
         .race_events = RACE_EVENTS(0x35715e8, 0x3576a70, 0x357c788, 0x356d3c8, 0x35711a8, 0x356bc90, 0x356bde0,
-                                   0x3579848, 0x357b498, 0x356eea0, 0x3572b70, 0x356ff38, 0x3566db8, 0x3571448),
+                                   0x3579848, 0x357b498, 0x356eea0, 0x3572b70, 0x356ff38, 0x3566db8, 0x3571448, 0x356ca80),
         .sdk_name_pool = 0xc26452,
         .sdk_name_offsets = 0xc2b870,
         .sdk_pointers = 0xe45aa8,
