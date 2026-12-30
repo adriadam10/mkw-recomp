@@ -2,11 +2,12 @@
 // clears, event signals, counter reports and conditional rendering. vk_exec.c calls vk_exec_op_xfer for these ops.
 //
 // Buffers are guest memory: vk_mem_resolve maps an address to the VkBuffer behind its pool, textures are the vk_texture.c images
-// (linear texel layout, GENERAL layout; block-linear storage is only converted when a mirrored texture is uploaded). So a
-// copy is one Vulkan transfer command and the pitch of a buffer side comes from the payload (OP_COPY_STRIDE or the
-// tight row). Every copy ends the open pass and starts with a full barrier. Destinations: an image is marked
-// GPU-written at record time; a CPU-visible buffer range is reported to vk_gpu_written once the GPU is done (write
-// watch does not see GPU writes, textures stored there re-upload).
+// (linear texel layout, GENERAL layout; block-linear storage is converted when a mirrored texture is uploaded, and by
+// the copies that read the source's storage: copy_stored and those through vk_texture_astc_copy). So a copy is one
+// Vulkan transfer command (copy_stored: one for each 8 MiB) and the pitch of a buffer side comes from the payload
+// (OP_COPY_STRIDE or the tight row). Every copy ends the open pass and starts with a full barrier. Destinations: an
+// image is marked GPU-written at record time; a CPU-visible buffer range is reported to vk_gpu_written once the GPU is
+// done (write watch does not see GPU writes, textures stored there re-upload).
 //
 // Events and counters are CPU-visible side effects. Their values go into guest memory on the completion thread through
 // vk_completion_add, in submit order, as gfx_null.c does: event WRITE / ADD, counter {0, timestamp} for every type but
@@ -598,6 +599,27 @@ static void copy_buffer_image(VkExec *ex, const p_copy_b2t *p, int to_image) {
     else vk_mem_gpu_wrote(&m, size), note_gpu_write(ex, p->src, size);
 }
 
+// The source box of a texture copy in the game's own terms, for a copy that reads the storage: the source may have no
+// image. 0: not inside its level.
+typedef struct { uint32_t level, layer, x, y, w, h, n; } SrcBox;
+static int src_box(const p_copy_t2t *p, SrcBox *b) {
+    b->level = p->has_sv && p->sv.set_levels ? p->sv.base_level : 0;
+    b->layer = (p->has_sv && p->sv.set_layers ? p->sv.min_layer : 0) + (uint32_t)p->sr.zoffset;
+    uint32_t lw = max1(p->src->d.width >> b->level), lh = max1(p->src->d.height >> b->level);
+    b->x = (uint32_t)p->sr.xoffset, b->y = (uint32_t)p->sr.yoffset;
+    b->w = p->sr.width > 0 ? (uint32_t)p->sr.width : lw - b->x, b->h = p->sr.height > 0 ? (uint32_t)p->sr.height : lh - b->y;
+    b->n = p->sr.depth > 0 ? (uint32_t)p->sr.depth : 1;
+    return b->level < p->src->d.levels && b->x < lw && b->y < lh && b->w <= lw - b->x && b->h <= lh - b->y;
+}
+
+// A copy into a top level its sparse array goes without (vk_sparse_drop: the 8192x8192 terrain arrays where their tiles
+// may take less than 1792 MiB, as on cards under 7000 MiB and on AMD's integrated GPUs). No memory is bound there and
+// no view samples it, so what was copied there was lost.
+static int copy_lost(const p_copy_t2t *p) {
+    const VkTexImage *di = p->dst ? vk_texture_get(p->dst) : NULL;
+    return di && (p->has_dv && p->dv.set_levels ? p->dv.base_level : 0) < di->sparse_drop;
+}
+
 // An ASTC texture copied into a sparse texture re-encoded as BC7: MKW fills each layer of its 8192x8192x68 terrain
 // arrays, level by level, from an 8192x8192 ASTC texture it uses for nothing else (m19). The blocks are decoded from the
 // source's storage straight into the array (vk_texture_astc_copy), so the source never gets an image: 85 MiB of BC7
@@ -612,17 +634,13 @@ static int astc_into_sparse(const p_copy_t2t *p) {
     if (!sub_resolve(p->dst, &p->dv, p->has_dv, &p->dr, 1, &d, 1) || !vk_sparse_is(d.img->image) ||
         (d.img->format != VK_FORMAT_BC7_SRGB_BLOCK && d.img->format != VK_FORMAT_BC7_UNORM_BLOCK))
         return 0;
-    uint32_t level = p->has_sv && p->sv.set_levels ? p->sv.base_level : 0;
-    uint32_t layer = (p->has_sv && p->sv.set_layers ? p->sv.min_layer : 0) + (uint32_t)p->sr.zoffset;
-    uint32_t lw = max1(p->src->d.width >> level), lh = max1(p->src->d.height >> level);
-    uint32_t x = (uint32_t)p->sr.xoffset, y = (uint32_t)p->sr.yoffset;
-    uint32_t w = p->sr.width > 0 ? (uint32_t)p->sr.width : lw - x, h = p->sr.height > 0 ? (uint32_t)p->sr.height : lh - y;
-    uint32_t n = p->sr.depth > 0 ? (uint32_t)p->sr.depth : 1, dl0 = d.layer0 + (uint32_t)d.z;
-    if (level >= p->src->d.levels || x + w > lw || y + h > lh || w != d.w || h != d.h) return 0;
-    if (!vk_texture_astc_copy(p->src, level, layer, n, x, y, w, h, d.img, d.aspect, d.level, dl0, d.x, d.y, 1))
+    SrcBox b;
+    if (!src_box(p, &b) || b.w != d.w || b.h != d.h) return 0;
+    uint32_t dl0 = d.layer0 + (uint32_t)d.z;
+    if (!vk_texture_astc_copy(p->src, b.level, b.layer, b.n, b.x, b.y, b.w, b.h, d.img, d.aspect, d.level, dl0, d.x, d.y, 1))
         return 0;
     vk_texture_gpu_written(p->dst);
-    vk_sparse_written(d.img->image, d.level, dl0, n, d.x, d.y, w, h);
+    vk_sparse_written(d.img->image, d.level, dl0, b.n, d.x, d.y, b.w, b.h);
     return 1;
 }
 
@@ -645,14 +663,10 @@ static int astc_from_dropped(const p_copy_t2t *p) {
     if (!sub_resolve(p->dst, &p->dv, p->has_dv, &p->dr, 1, &d, 1) ||
         (d.img->format != VK_FORMAT_BC7_SRGB_BLOCK && d.img->format != VK_FORMAT_BC7_UNORM_BLOCK))
         return 0;
-    uint32_t layer = (p->has_sv && p->sv.set_layers ? p->sv.min_layer : 0) + (uint32_t)p->sr.zoffset;
-    uint32_t lw = max1(p->src->d.width >> level), lh = max1(p->src->d.height >> level);
-    uint32_t x = (uint32_t)p->sr.xoffset, y = (uint32_t)p->sr.yoffset;
-    uint32_t w = p->sr.width > 0 ? (uint32_t)p->sr.width : lw - x;
-    uint32_t h = p->sr.height > 0 ? (uint32_t)p->sr.height : lh - y;
-    uint32_t n = p->sr.depth > 0 ? (uint32_t)p->sr.depth : 1, dl0 = d.layer0 + (uint32_t)d.z;
-    if (level >= p->src->d.levels || x + w > lw || y + h > lh || w != d.w || h != d.h) return 0;
-    int ok = vk_texture_astc_copy(p->src, level, layer, n, x, y, w, h, d.img, d.aspect, d.level, dl0, d.x, d.y, 1);
+    SrcBox b;
+    if (!src_box(p, &b) || b.w != d.w || b.h != d.h) return 0;
+    uint32_t dl0 = d.layer0 + (uint32_t)d.z;
+    int ok = vk_texture_astc_copy(p->src, level, b.layer, b.n, b.x, b.y, b.w, b.h, d.img, d.aspect, d.level, dl0, d.x, d.y, 1);
     static volatile int32_t n_logged;
     int32_t k = plat_inc32(&n_logged);
     if (k <= 4 || (k & (k - 1)) == 0)
@@ -660,7 +674,84 @@ static int astc_from_dropped(const p_copy_t2t *p) {
                "source's storage (%d so far)", level, si->drop, di->width, di->height, ok ? "decoded" : "failed", k);
     if (!ok) return 0;
     vk_texture_gpu_written(p->dst);
-    vk_sparse_written(d.img->image, d.level, dl0, n, d.x, d.y, w, h);
+    vk_sparse_written(d.img->image, d.level, dl0, b.n, d.x, d.y, b.w, b.h);
+    return 1;
+}
+
+// MKW_REPLAY_PAR: the textures the submission's copies and clears write, noted by the walk ahead of their chunks
+// (vk_exec_par.c; NULL: a new submission). A chunk may be recorded before an earlier one, when the texture cache does
+// not know yet what that one writes.
+#define PLANNED 256
+static struct { int32_t n; const void *mem[PLANNED]; } planned;   // n over PLANNED: not all kept
+void vk_exec_xfer_plan(const tex_t *t) {
+    int32_t n = planned.n;
+    if (t && n < PLANNED) planned.mem[n] = t->mem;
+    __atomic_store_n(&planned.n, t ? n + 1 : 0, __ATOMIC_RELEASE);
+}
+static int planned_write(const tex_t *t) {
+    int32_t n = vk_exec_in_chunk() ? __atomic_load_n(&planned.n, __ATOMIC_ACQUIRE) : 0;   // in order: all are known
+    for (int32_t i = 0; i < n && i < PLANNED; i++)
+        if (planned.mem[i] == t->mem) return 1;
+    return n > PLANNED;
+}
+
+// A copy out of a texture no image was made of: its bytes go from the game's memory straight into the destination, as
+// astc_into_sparse does for those it re-encodes. MKW streams the light of a course as textures of 17 to 85 MiB, copies
+// three levels of each into its terrain arrays and lets go of it 3 or 4 frames later. With the card full an image of
+// each was system memory, and making the largest could stand the whole game still. With copy_lost, on 4 processors at
+// 30 fps with 4 GB of VRAM simulated, both ways inside each of two runs of two races (30/12/2026): race frames over 38
+// ms 48 before and 15 now, over 45 ms 15 and 4, over 50 ms 5 and 3.
+// In runs of block rows, so the staging comes from its pool, all read before anything is recorded: without room for one
+// the copy between images takes over. Recorded here, in order with the copies around it. Only out of block-compressed
+// textures that are not 3D (the one the game draws into, as #708 has it, is a 64x64x64 volume); planned_write knows
+// what the submission's own copies and clears write.
+#define STORED_RUN (8u << 20)
+#define STORED_RUNS 16   // 128 MiB; the 8192x8192 level of a light texture is 8 of them
+static int copy_stored(VkExec *ex, const p_copy_t2t *p) {
+    TexVkFormat f;
+    SrcBox b;
+    Sub d;
+    if (!p->src || !p->dst || p->src->d.format != p->dst->d.format || !tex_vk_format(p->src->d.format, &f) ||
+        f.vk != f.ideal || f.expand_rgb || f.astc_bw || p->src->d.target == NVN_TEXTURE_TARGET_3D ||
+        nvn_tex_is_linear(&p->src->d) || !src_box(p, &b) || b.n != 1 ||
+        !sub_resolve(p->dst, &p->dv, p->has_dv, &p->dr, 1, &d, 0))
+        return 0;
+    uint32_t bw = (uint32_t)d.bw, bh = (uint32_t)d.bh, bpb = (uint32_t)d.bpb;
+    uint32_t rb = (b.w + bw - 1) / bw * bpb, rows = (b.h + bh - 1) / bh, run = STORED_RUN / rb ? STORED_RUN / rb : 1;
+    uint32_t n = (rows + run - 1) / run, got = 0;
+    if (b.w != d.w || b.h != d.h || b.x % bw || b.y % bh || d.img->samples > 1 || d.img->type == VK_IMAGE_TYPE_3D ||
+        d.aspect != VK_IMAGE_ASPECT_COLOR_BIT || n > STORED_RUNS || bw == 1 || planned_write(p->src) ||
+        !vk_texture_stored(p->src, b.level, again))
+        return 0;
+    VkBuffer sb[STORED_RUNS];
+    VmaAllocation sa[STORED_RUNS];
+    for (int ok = 1; ok && got < n;) {
+        uint32_t r = got * run, k = rows - r < run ? rows - r : run;
+        uint8_t *m = vk_staging_try((VkDeviceSize)rb * k, &sb[got], &sa[got]);
+        ok = m && vk_texture_stored_rows(p->src, b.level, b.layer, b.x / bw * bpb, b.y / bh + r, rb, k, m);
+        if (m && !ok) vmaDestroyBuffer(vk_ctx()->vma, sb[got], sa[got]);
+        if (ok) vmaFlushAllocation(vk_ctx()->vma, sa[got++], 0, VK_WHOLE_SIZE);
+    }
+    if (got < n) {
+        while (got--) vmaDestroyBuffer(vk_ctx()->vma, sb[got], sa[got]);
+        return 0;
+    }
+    d.nz = 1;
+    VkExtent3D e = sub_extent_blocks(&d);
+    vk_exec_pass_end(ex);
+    vk_exec_barrier(ex);
+    uint32_t crumb = vk_crumb_op(ex->cb, "storage to image copy", d.w, d.h);
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t y = i * run * bh, h = i + 1 < n ? run * bh : e.height - y;
+        VkBufferImageCopy c = {.imageSubresource = sub_layers(&d), .imageOffset = {d.x, d.y + (int32_t)y, 0},
+                               .imageExtent = {e.width, h, 1}};
+        vkCmdCopyBufferToImage(ex->cb, sb[i], d.img->image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+        vk_defer_buffer(sb[i], sa[i]);
+    }
+    vk_crumb_end(ex->cb, VK_CRUMB_OP, crumb);
+    ex->recorded++;
+    vk_texture_gpu_written(p->dst);
+    vk_sparse_written(d.img->image, d.level, d.layer0 + (uint32_t)d.z, 1, d.x, d.y, b.w, b.h);
     return 1;
 }
 
@@ -678,7 +769,7 @@ static void copy_t2t(VkExec *ex, const p_copy_t2t *p) {
                p->dst->d.height, p->dst->d.depth, p->dst->d.format, p->dr.xoffset, p->dr.yoffset, p->dr.zoffset,
                p->dr.width, p->dr.height, p->dr.depth, p->has_dv && p->dv.set_levels ? p->dv.base_level : -1,
                p->has_dv && p->dv.set_layers ? p->dv.min_layer : -1);
-    if (astc_into_sparse(p) || astc_from_dropped(p)) return;
+    if (copy_lost(p) || astc_into_sparse(p) || astc_from_dropped(p) || copy_stored(ex, p)) return;
     if (!sub_resolve(p->src, &p->sv, p->has_sv, &p->sr, 1, &s, 1)) return;
     if (!sub_resolve(p->dst, &p->dv, p->has_dv, &p->dr, 1, &d, 1)) return;
     // ASTC decoded on upload (MKW fills its sparse ASTC arrays from 8192x8192 ASTC textures, run-sp1): a copy of the

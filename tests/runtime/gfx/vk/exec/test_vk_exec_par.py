@@ -7,6 +7,8 @@ second of lock waits when each chunk thread took it):
   list past its first 4096.
 - precheck checks only the slots noted since the last call, skips the ones the cache already checked in this epoch,
   and takes the lock once per call (none when nothing is new).
+- the walk tells vk_exec_xfer.c the texture each copy and clear writes, from an empty list in each submission: a chunk
+  recorded before an earlier one must not read the storage of a texture that one writes.
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_par.py
 """
@@ -108,3 +110,42 @@ def test_bound_texture_slots_are_noted(exe: Path) -> None:
 def test_precheck_checks_new_unchecked_slots_once_per_call(exe: Path) -> None:
     # 1 and 3 checked (2 was already), one lock; a call with nothing new takes none; then 5 (6 was already)
     assert out(exe, "pre") == ["check 0x1", "check 0x3", "locks 1 n_pre 2", "check 0x5", "locks 2 n_pre 3"]
+
+
+WALK = r"""
+#include <stdint.h>
+#include <stdio.h>
+
+typedef struct { int id; } tex_t;
+typedef struct { uint64_t src; const tex_t *tex; } p_copy_b2t;
+typedef struct { const tex_t *src, *dst; } p_copy_t2t;
+typedef struct { const tex_t *tex; } p_clear_tex;
+enum { OP_CLEAR_COLOR, OP_COPY_B2T, OP_COPY_T2T, OP_CLEAR_TEX };
+static void vk_exec_xfer_plan(const tex_t *t) { printf("%d\n", t ? t->id : -1); }
+static struct { uint64_t plan_ops; int tail; } P;
+#define vk_st_note(w, op, a) ((void)(w))
+
+static void walk(uint32_t op, const void *a) {
+    int eyes = 0, w = 0;
+    switch (op) {
+#include "walk.inc"
+    }
+}
+
+int main(void) {
+    tex_t t[4] = {{0}, {1}, {2}, {3}};
+#include "begin.inc"
+    walk(OP_CLEAR_COLOR, NULL), walk(OP_CLEAR_TEX, &(p_clear_tex){NULL});
+    walk(OP_COPY_B2T, &(p_copy_b2t){0, &t[1]});
+    walk(OP_COPY_T2T, &(p_copy_t2t){&t[1], &t[2]});
+    walk(OP_CLEAR_TEX, &(p_clear_tex){&t[3]});
+    return 0;
+}
+"""
+
+
+def test_the_walk_notes_the_texture_each_copy_writes(tmp_path: Path) -> None:
+    begin = srccut.between(SOURCE, "    P.plan_ops = 0, P.tail = 0;", "    if (!P.ew_now) vk_exec_early_begin")
+    walk = srccut.between(SOURCE, "        case OP_CLEAR_COLOR: case OP_COPY_B2T", "        // ---- Draws and")
+    exe = srccut.build(tmp_path, WALK, {"begin.inc": begin, "walk.inc": walk}, flags=("-std=gnu11", "-Wall", "-Werror"))
+    assert srccut.run(exe).stdout.splitlines() == ["-1", "1", "2", "3"]

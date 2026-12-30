@@ -332,6 +332,7 @@ typedef struct { const void *op; int on; } VkCondPlanned;
 int vk_exec_cond_plan(VkCondPlan *cp, uint32_t op, const void *payload);
 void vk_exec_cond_use(const VkCondPlanned *d, int n);
 void vk_exec_xfer_again(int on);   // vk_exec_xfer.c: this thread records a chunk again (no events, no reports)
+void vk_exec_xfer_plan(const tex_t *t);   // the walk: a copy or clear of the submission writes t (NULL: a new one)
 // vk_exec_xfer.c: samples-passed counting is on (its queries must stay in replay order: no chunks).
 int vk_exec_oq_busy(void);
 int vk_exec_oq_state(void);   // occlusion counting (bit 0) and a query open (bit 1): whether a draw begins one (MKW_REUSE)
