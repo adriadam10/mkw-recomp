@@ -287,6 +287,11 @@ static void piecewise(const char *bad) {
     size_t n;
     uint8_t *r = recording(6, &n);
     size_t body = 8 + 16 * 2, after = body + 16 * 3;
+    int take = !strncmp(bad, "take-", 5);
+    if (take) bad += 5;
+    if (!strcmp(bad, "end")) ((op_hdr *)(void *)(r + 8 + 16))->op = OP_END;
+    if (!strcmp(bad, "missing")) n -= 8;
+    if (!strcmp(bad, "partial")) n -= 4;
     if (!strcmp(bad, "own")) ((op_hdr *)(void *)(r + 8 + 16))->size = 12;
     if (!strcmp(bad, "body")) ((op_hdr *)(void *)(r + body))->size = 12;
     if (!strcmp(bad, "last")) ((op_hdr *)(void *)(r + after))->op = OP_COUNT_;
@@ -294,7 +299,13 @@ static void piecewise(const char *bad) {
     cmd_check_own(r, 0, body);
     cmd_check_own(r, after, after);   // two calls in a row: nothing of its own between them
     printf("called\n");
-    uint8_t *c = cmd_copy_flatten(r, n, after);
+    uint8_t *c;
+    if (take) {
+        size_t got;
+        uint8_t *seg = cmd_seg_resize(NULL, 0, 300 * KIB, &got);
+        memcpy(seg, r, n);
+        c = cmd_copy_take(seg, n, after);
+    } else c = cmd_copy_flatten(r, n, after);
     printf("ok %d\n", !memcmp(c, r, n));
 }
 
@@ -1011,6 +1022,17 @@ def test_a_caller_checks_its_own_records_once(exe: Path, bad: str, says: list[st
         assert out[-1].startswith("fatal: nvn: corrupt recording"), out
         out = out[:-1]
     assert out == says
+
+
+@pytest.mark.parametrize("path", ["", "take-"])
+@pytest.mark.parametrize("case", ["none", "end", "missing", "partial"])
+def test_end_only_at_the_end_of_a_closed_recording(exe: Path, path: str, case: str) -> None:
+    out = run_env(exe, None, f"call-{path}{case}")
+    if case == "none":
+        assert out == ["called", "ok 1"]
+    else:
+        assert out[:-1] == ([] if case == "end" else ["called"])
+        assert out[-1].startswith("fatal: nvn: ")
 
 
 def test_def_offs_attach_clone_and_deferred_free(exe: Path) -> None:

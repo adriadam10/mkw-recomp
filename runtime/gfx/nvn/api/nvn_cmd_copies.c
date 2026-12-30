@@ -379,18 +379,20 @@ uint64_t cmd_copy_touch(uint64_t handle, uint64_t now, const char *what) {
 // The records of the recording [p, p + n) from byte at on, to OP_END or, with n still open (not ended: end 0), to n: each
 // of a known kind and inside it. at 0: the first is OP_BEGIN. What is before at was checked already.
 static void check_records(const uint8_t *p, size_t at, size_t n, int end) {
-    while (end || at < n) {   // the records stay checked: a corrupt one stops here, not in the replay
+    while (at < n) {
         op_hdr h;
+        if (n - at < sizeof h) rt_fatal("nvn: truncated recording header at %zu of %zu bytes", at, n);
         memcpy(&h, p + at, sizeof h);
-        if (h.size < 8 || (h.size & 7) || h.op >= OP_COUNT_ || h.op == OP_JUMP || h.op == OP_CALL || at + h.size > n ||
-            (!at && h.op != OP_BEGIN))
+        if (h.size < 8 || (h.size & 7) || h.op >= OP_COUNT_ || h.op == OP_JUMP || h.op == OP_CALL || h.size > n - at ||
+            (!at && h.op != OP_BEGIN) || (!end && h.op == OP_END))
             rt_fatal("nvn: corrupt recording at %p (op %u size %u)", (const void *)(p + at), h.op, h.size);
         at += h.size;
         if (h.op == OP_END) {
             if (at != n) rt_fatal("nvn: recording at %p ends at %zu of %zu bytes", (const void *)p, at, n);
-            break;
+            return;
         }
     }
+    if (end || at != n) rt_fatal("nvn: corrupt recording at %p (no final OP_END at %zu bytes)", (const void *)p, n);
 }
 
 // A recording about to call another (nvn_api_cmd.c inline_recording): its own records of [checked, at). The called one's
