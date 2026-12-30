@@ -376,9 +376,10 @@ uint64_t cmd_copy_touch(uint64_t handle, uint64_t now, const char *what) {
     return bytes;
 }
 
-// The records of the recording [p, p + n), OP_BEGIN to OP_END, each of a known kind and inside it.
-static void check_records(const uint8_t *p, size_t n) {
-    for (size_t at = 0;;) {   // the records stay checked: a corrupt one stops here, not in the replay
+// The records of the recording [p, p + n) from byte at on, to OP_END or, with n still open (not ended: end 0), to n: each
+// of a known kind and inside it. at 0: the first is OP_BEGIN. What is before at was checked already.
+static void check_records(const uint8_t *p, size_t at, size_t n, int end) {
+    while (end || at < n) {   // the records stay checked: a corrupt one stops here, not in the replay
         op_hdr h;
         memcpy(&h, p + at, sizeof h);
         if (h.size < 8 || (h.size & 7) || h.op >= OP_COUNT_ || h.op == OP_JUMP || h.op == OP_CALL || at + h.size > n ||
@@ -392,14 +393,20 @@ static void check_records(const uint8_t *p, size_t n) {
     }
 }
 
+// A recording about to call another (nvn_api_cmd.c inline_recording): its own records of [checked, at). The called one's
+// were checked when it ended and go over as they are, so the caller's check goes on after them: the frame's recording,
+// most of it called ones, was read whole again (3-7 MiB) by the thread that ends it just before it is submitted, with
+// the race frame waiting for it.
+void cmd_check_own(const uint8_t *seg, size_t checked, size_t at) { check_records(seg, checked, at, 0); }
+
 // The recording [p, p + n), OP_BEGIN to OP_END (the recording buffer is one block: recording emits no OP_JUMP), copied
 // into one host block of its exact size. One allocation and one copy: growing the copy record by record cost the
 // game's main thread about 1 ms a frame in reallocations and small copies (1.4.3, field).
-uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n) {
+uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n, size_t checked) {
     uint8_t *out = (uint8_t *)block_get(n);
     if (!out) rt_fatal("nvn: command copy allocation");
     memcpy(out + sizeof(copy_prefix), p, n);
-    check_records(p, n);
+    check_records(p, checked, n, 1);
     uint64_t cap = ((copy_prefix *)out)->cap;
     *(copy_prefix *)out = (copy_prefix){COPY_MAGIC, n, 0, 0, 0, cap, NULL, 0, 0};
     return out + sizeof(copy_prefix);
@@ -450,8 +457,8 @@ int cmd_copy_takes(size_t n) {
 
 // The recording [seg, seg + n) in a buffer from cmd_seg_resize becomes the copy, checked as cmd_copy_flatten checks
 // its own; the buffer is the copy's from here on.
-uint8_t *cmd_copy_take(uint8_t *seg, size_t n) {
-    check_records(seg, n);
+uint8_t *cmd_copy_take(uint8_t *seg, size_t n, size_t checked) {
+    check_records(seg, checked, n, 1);
     copy_prefix *pf = (copy_prefix *)(void *)seg - 1;
     uint64_t cap = pf->cap;
     *pf = (copy_prefix){COPY_MAGIC, n, 0, 0, 0, cap, NULL, 0, 0};

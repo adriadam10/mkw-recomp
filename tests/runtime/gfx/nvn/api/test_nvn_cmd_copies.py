@@ -154,7 +154,7 @@ static uint8_t *recording(int k, size_t *n) {
 
 static uint8_t *copy_at(int by_command, uintptr_t lo, uintptr_t hi) {
     size_t n;
-    uint8_t *r = recording(2, &n), *c = cmd_copy_flatten(r, n);
+    uint8_t *r = recording(2, &n), *c = cmd_copy_flatten(r, n, 0);
     free(r);
     cmd_copy_add(by_command, lo, hi, c);
     return c;
@@ -277,8 +277,25 @@ static void records(const char *what) {
         memset(r + n, 0, 16);
         n += 16;
     }
-    uint8_t *c = cmd_copy_flatten(r, n);
+    uint8_t *c = cmd_copy_flatten(r, n, 0);
     printf("ok %zu %d\n", (size_t)nvn_copy_size((uintptr_t)c), !memcmp(c, r, n));
+}
+
+// a caller's recording: BEGIN, two draws of its own, a called body of three, one more of its own, END. bad: the record
+// broken before the call (own), in the called body (its own copy's check would have stopped it), after it (last)
+static void piecewise(const char *bad) {
+    size_t n;
+    uint8_t *r = recording(6, &n);
+    size_t body = 8 + 16 * 2, after = body + 16 * 3;
+    if (!strcmp(bad, "own")) ((op_hdr *)(void *)(r + 8 + 16))->size = 12;
+    if (!strcmp(bad, "body")) ((op_hdr *)(void *)(r + body))->size = 12;
+    if (!strcmp(bad, "last")) ((op_hdr *)(void *)(r + after))->op = OP_COUNT_;
+    if (!strcmp(bad, "nobegin")) ((op_hdr *)(void *)r)->op = OP_DRAW;
+    cmd_check_own(r, 0, body);
+    cmd_check_own(r, after, after);   // two calls in a row: nothing of its own between them
+    printf("called\n");
+    uint8_t *c = cmd_copy_flatten(r, n, after);
+    printf("ok %d\n", !memcmp(c, r, n));
 }
 
 static void handover(void) {
@@ -289,7 +306,7 @@ static void handover(void) {
     r = recording(5, &n);
     memcpy(seg, r, n);
     seg = cmd_seg_resize(seg, n, 600 * KIB, &got);   // grown: the records move with it
-    uint8_t *c = cmd_copy_take(seg, n);
+    uint8_t *c = cmd_copy_take(seg, n, 0);
     printf("same %d size %zu records %d room %d\n", c == seg, (size_t)nvn_copy_size((uintptr_t)c), !memcmp(c, r, n),
            got >= 600 * KIB);
 }
@@ -410,7 +427,7 @@ static void deferred_test(void) {
     for (int i = 0; i < BLOCK_N + 2; i++) {
         size_t n;
         uint8_t *r = recording(16384 + i * 8, &n);
-        uint8_t *c = cmd_copy_flatten(r, n);
+        uint8_t *c = cmd_copy_flatten(r, n, 0);
         free(r);
         uintptr_t lo = 0x200000u + (uintptr_t)i * 0x10000u;
         cmd_copy_add(0, lo, lo + 0x100u, c);
@@ -428,7 +445,7 @@ static void deferred_test(void) {
     // 3. cmd_copies_claim_async zombie sweep of a large copy
     size_t nl;
     uint8_t *rl = recording(16384, &nl);
-    uint8_t *la = cmd_copy_flatten(rl, nl);
+    uint8_t *la = cmd_copy_flatten(rl, nl, 0);
     free(rl);
     cmd_copy_add(0, 0x30000, 0x30100, la);
     uint64_t sub1 = cmd_submit_next();
@@ -470,12 +487,12 @@ static void deferred_test(void) {
 static void copy_check_test(void) {
     size_t n1, n2;
     uint8_t *r1 = recording(16384, &n1);
-    uint8_t *a = cmd_copy_flatten(r1, n1);
+    uint8_t *a = cmd_copy_flatten(r1, n1, 0);
     free(r1);
     cmd_copy_add(0, 0x10000, 0x10100, a);
 
     uint8_t *r2 = recording(2, &n2);
-    uint8_t *b = cmd_copy_flatten(r2, n2);
+    uint8_t *b = cmd_copy_flatten(r2, n2, 0);
     free(r2);
     cmd_copy_add(0, 0x20000, 0x20100, b);
     uint64_t sub1 = cmd_submit_next();
@@ -611,6 +628,7 @@ int main(int argc, char **argv) {
     else if (!strcmp(w, "zombies")) zombies_();
     else if (!strcmp(w, "clones")) clones();
     else if (!strcmp(w, "handover")) handover();
+    else if (!strncmp(w, "call-", 5)) piecewise(w + 5);
     else if (!strcmp(w, "stream")) stream();
     else if (!strcmp(w, "empty_maps")) empty_maps();
     else if (!strcmp(w, "non_overlap")) non_overlap();
@@ -708,7 +726,7 @@ static void run_worker(int tid) {
         int k = (it % 100 == 0) ? 16384 : 2;
         size_t n;
         uint8_t *r = make_recording(k, &n);
-        uint8_t *c = cmd_copy_flatten(r, n);
+        uint8_t *c = cmd_copy_flatten(r, n, 0);
         free(r);
         int by_cmd = it & 1;
         uintptr_t lo = base_t + (uintptr_t)(it % 16) * 0x10000u;
@@ -735,7 +753,7 @@ static void run_submit(void) {
     for (int s = 0; s < 4; s++) {
         size_t n;
         uint8_t *r = make_recording(2, &n);
-        uint8_t *c = cmd_copy_flatten(r, n);
+        uint8_t *c = cmd_copy_flatten(r, n, 0);
         free(r);
         uintptr_t lo = base_s + (uintptr_t)s * 0x10000u;
         cmd_copy_add(0, lo, lo + 0x100u, c);
@@ -749,7 +767,7 @@ static void run_submit(void) {
             cmd_copies_release(0, lo, lo + 0x100u);
             size_t n;
             uint8_t *r = make_recording((it % 40 == 0) ? 16384 : 2, &n);
-            uint8_t *c = cmd_copy_flatten(r, n);
+            uint8_t *c = cmd_copy_flatten(r, n, 0);
             free(r);
             cmd_copy_add(0, lo, lo + 0x100u, c);
             handles[slot] = (uintptr_t)c;
@@ -980,6 +998,19 @@ def test_a_copy_an_earlier_submit_reads_is_cloned(exe: Path) -> None:
 def test_a_corrupt_recording_stops_at_its_copy(exe: Path, bad: str) -> None:
     out = run_env(exe, None, bad)
     assert len(out) == 1 and out[0].startswith("fatal: nvn: "), out
+
+
+@pytest.mark.parametrize(
+    ("bad", "says"),
+    [("none", ["called", "ok 1"]), ("own", []), ("nobegin", []), ("last", ["called"]), ("body", ["called", "ok 1"])],
+)
+def test_a_caller_checks_its_own_records_once(exe: Path, bad: str, says: list[str]) -> None:
+    # its own before and after the call; the called one's body was checked when that recording ended
+    out = run_env(exe, None, f"call-{bad}")
+    if says[-1:] != ["ok 1"]:
+        assert out[-1].startswith("fatal: nvn: corrupt recording"), out
+        out = out[:-1]
+    assert out == says
 
 
 def test_def_offs_attach_clone_and_deferred_free(exe: Path) -> None:

@@ -76,11 +76,12 @@ const tex_t *cmd_tex_pin(const NVNtexture *nt);
 uint64_t cmd_pin_count(uint64_t *freed);   // texture pins kept and, freed not NULL, swept so far (MKW_PRIV_LOG)
 // nvn_cmd_copies.c: the recording copies behind command handles. by_command: keyed by command memory (a recording made
 // without control memory), released when the game adds that command memory again; otherwise by control memory.
-uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n);   // the recording [p, p + n) copied into one checked block
+uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n, size_t checked);   // the recording [p, p + n) copied into one checked block
 uint8_t *cmd_seg_resize(uint8_t *seg, size_t used, size_t cap, size_t *got);   // a recording buffer (a block)
 void cmd_seg_free(uint8_t *seg);
 int cmd_copy_takes(size_t n);                 // MKW_REC_HANDOVER: a recording of n bytes hands its buffer over
-uint8_t *cmd_copy_take(uint8_t *seg, size_t n);   // the recording in its buffer becomes the copy, checked
+uint8_t *cmd_copy_take(uint8_t *seg, size_t n, size_t checked);   // the recording in its buffer becomes the copy, checked
+void cmd_check_own(const uint8_t *seg, size_t checked, size_t at);   // a caller's own records, before it calls a recording
 void cmd_copy_set_def_offs(uint8_t *copy, const uint32_t *offs, uint32_t n);   // attach submit-time op offsets to copy
 int cmd_copy_def_list(uint64_t handle, const uint32_t **offs, uint32_t *n);    // 1 if copy has a valid side-list
 void cmd_copy_add(int by_command, uintptr_t lo, uintptr_t hi, uint8_t *copy);
