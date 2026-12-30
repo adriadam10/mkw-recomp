@@ -45,8 +45,13 @@ static struct { uint64_t draws_seen; } vk_exec_frame;
 static int knob = 1, vk_dump_armed;
 static uint64_t pos = 10, bind_gen;
 static prog_t progs[10];
-static int rt_knob(const char *n, const char *d) { (void)n, (void)d; return knob; }
-#define RT_KNOB_ON(m) (m)
+static int skip_mode, block, rt_trace, pt_on, secondary;
+#define RT_TRACE_DRAW 1
+static int mesh_on(void) { return 1; }
+static int vk_mesh_cs_on(void) { return 1; }
+static int vk_exec_sec_wanted(void) { return secondary; }
+static int rt_knob(const char *n, const char *d) { (void)d; return !strcmp(n, "MESH_SKIP") ? skip_mode : knob; }
+#define RT_KNOB_ON(m) ((m) == 2 ? block : (m))
 #define rt_log(...) (void)0
 #define rt_fatal(...) abort()
 static int vk_st_planned(void) { return 0; }
@@ -90,8 +95,15 @@ int main(int argc, char **argv) {
         *c == 'm' ? op(OP_DRAW_MESH, 1) : *c == 'n' ? op(OP_DRAW_MESH, 0) : *c == 't' ? op(OP_BIND_TEX, 7) : *c == 's' ? op(OP_SCISSOR, 0)
         : *c == 'b' ? op(OP_BARRIER, 0) : *c == 'e' ? op(OP_END, 0) : op(OP_BIND_PROGRAM, (uint64_t)(*c - '0'));
     knob = atoi(argv[3]), ex.render_disabled = atoi(argv[4]);
+    if (argc > 5) {
+        skip_mode = !strcmp(argv[5], "skip") ? 1 : !strncmp(argv[5], "ab", 2) ? 2 : 0;
+        block = !strcmp(argv[5], "ab-B");
+        rt_trace = !strcmp(argv[5], "trace");
+        pt_on = !strcmp(argv[5], "pass");
+        secondary = !strcmp(argv[5], "secondary");
+    }
     const op_hdr *next = NULL;
-    int n = vk_exec_mesh_batch(&ex, &ops[0].h, strtoull(argv[2], NULL, 0), &next);
+    int n = vk_exec_mesh_run(&ex, &ops[0].h, strtoull(argv[2], NULL, 0), &next);
     int at = next ? (int)(((const uint8_t *)next - (const uint8_t *)ops) / (int)sizeof ops[0]) : 0;
     printf("= %d ops, next %d, program %d, texture %d, position %d, seen %d\n", n, at, now(&ex), (int)ex.tex[0][0], (int)pos,
            (int)vk_exec_frame.draws_seen);
@@ -103,8 +115,10 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cut = "#define MESH_BATCH 128\n" + "".join(
-        srccut.function(SOURCE, name) for name in ("static int mesh_batch_op(", "int vk_exec_mesh_batch(")
+        srccut.function(SOURCE, name)
+        for name in ("static int mesh_batch_op(", "static int mesh_skip(", "int vk_exec_mesh_batch(")
     )
+    cut += srccut.function(ROOT / "runtime/gfx/vk/exec/vk_exec.c", "int vk_exec_mesh_run(")
     ops = srccut.between(ROOT / "runtime/gfx/nvn/api/nvn_obj.h", "    OP_END, OP_JUMP", "    OP_COUNT_")
     return srccut.build(
         tmp_path_factory.mktemp("batch"), HARNESS, {"batch.inc": cut, "ops.inc": f"enum {{\n{ops}}};\n"}
@@ -115,6 +129,19 @@ def run(exe: Path, ops: str, left: str = "0xffffffffffffffff", knob: str = "1", 
     r = srccut.run(exe, ops, left, knob, off)
     assert r.returncode == 0, r.stderr
     return r.stdout.strip()
+
+
+@pytest.mark.parametrize("mode", ["skip", "ab-B", "trace", "pass", "secondary"])
+def test_skip_timing_and_secondary_limits_keep_the_ordinary_walk(exe: Path, mode: str) -> None:
+    result = srccut.run(exe, "m2me", "4", "1", "0", mode)
+    assert result.returncode == 0
+    assert result.stdout.strip() == "= 0 ops, next 0, program 1, texture 5, position 10, seen 0"
+
+
+def test_mesh_skip_in_its_a_block_still_batches(exe: Path) -> None:
+    result = srccut.run(exe, "m2me", "4", "1", "0", "ab-A")
+    assert result.returncode == 0
+    assert result.stdout.strip() == run(exe, "m2me")
 
 
 def test_each_step_has_its_draws_state_and_position(exe: Path) -> None:

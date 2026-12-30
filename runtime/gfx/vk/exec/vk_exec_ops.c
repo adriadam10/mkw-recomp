@@ -613,14 +613,25 @@ static int mesh_batch_op(uint32_t op) {   // what may lie between the draws: sta
     }
 }
 
+// MKW_MESH_SKIP (diagnosis, default 0; "ab"): measure the GPU cost by omitting both single and grouped draws.
+static int mesh_skip(void) {
+    static _Thread_local int skip = -1;
+    if (skip < 0) skip = rt_knob("MESH_SKIP", "0");
+    return RT_KNOB_ON(skip);
+}
+
 int vk_exec_mesh_batch(VkExec *ex, const op_hdr *h, uint64_t left, const op_hdr **next) {
     static int mode = -1;
-    if (mode < 0) {
-        int m = rt_knob("MESH_BATCH", "1");
-        rt_log("vk: runs of task/mesh draws have their compute passes %s (MKW_MESH_BATCH)", !m ? "one draw at a time" : m > 1 ? "together in the B blocks" : "together");
-        mode = m;
+    int batch = __atomic_load_n(&mode, __ATOMIC_RELAXED);
+    if (batch < 0) {
+        int unset = -1;
+        batch = rt_knob("MESH_BATCH", "1");
+        if (__atomic_compare_exchange_n(&mode, &unset, batch, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+            rt_log("vk: runs of task/mesh draws have their compute passes %s (MKW_MESH_BATCH)",
+                   !batch ? "one draw at a time" : batch > 1 ? "together in selected blocks" : "together");
+        else batch = unset;
     }
-    if (!mode || !RT_KNOB_ON(mode) || ex->render_disabled || vk_dump_armed || vk_st_planned()) return 0;
+    if (!RT_KNOB_ON(batch) || mesh_skip() || ex->render_disabled || vk_dump_armed || vk_st_planned()) return 0;
     int nd = 0, n = 0, last = 0;   // draws, ops looked at, ops up to the last draw
     const op_hdr *e = h, *after = h;
     for (; (uint64_t)n < left && nd < MESH_BATCH; n++) {
@@ -795,11 +806,7 @@ int vk_exec_bind_state(VkExec *ex, uint32_t op, const void *payload) {
 void vk_exec_op_draw(VkExec *ex, uint32_t op, const void *payload) {
     if (!dtl_b) vk_exec_draw_thread();
     if (op == OP_DRAW_MESH) {
-        // MKW_MESH_SKIP (diagnosis, default 0; "ab": in the B blocks): task/mesh draws left out, to measure what they
-        // cost the GPU within one run (the mesh-as-compute form on a GTX 1050 Ti).
-        static int skip = -1;
-        if (skip < 0) skip = rt_knob("MESH_SKIP", "0");
-        if (RT_KNOB_ON(skip)) return;
+        if (mesh_skip()) return;
         if (vk_mesh_cs_on()) op_draw_mesh_cs(ex, payload);
         else op_draw_mesh(ex, payload);
         return;
