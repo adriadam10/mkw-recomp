@@ -229,7 +229,7 @@ main+0x563abc	60	movz	UNSURE	?	[P-dead-remat] mov w3,#0x42700000 repetido 47 vec
 main+0x563b14	60	movz	UNSURE	?	[P-dead-remat] mov w3,#0x42700000 repetido 47 veces; unico uso claro en 0x561c60 (50.0<=(+0x20 de x8)<=60.0, rango distancia/velocidad) ; el resto sin consumido
 main+0x563e68	60	movz	UNSURE	?	[P-dead-remat] mov w3,#0x42700000 repetido 47 veces; unico uso claro en 0x561c60 (50.0<=(+0x20 de x8)<=60.0, rango distancia/velocidad) ; el resto sin consumido
 main+0x5acf90	1/60	load	KEEP	motor	[os-wait] f_b02e0((long)((float)n*0.016666668))
-main+0x5bc368	60	movz	UNSURE	?	[P-fld/60] fVar27*(fVar18/60.0)
+main+0x5bc368	60	movz	KEEP	física	mass * acceleration / 60 pushed on a free body each step (main+0x4d9d20 adds it / mass to the velocity): gravity of an item that flies or lies, f_5bb8f0; its line is by hand, with the other lines for thrown items
 main+0x5bf208	60	movz	UNSURE	?	[P-cluster574] (+0x574)/60.0
 main+0x5bfbb0	60	movz	UNSURE	?	[P-cluster574] (+0x574)/60.0
 main+0x5c0238	60	movz	UNSURE	?	[P-cluster574] (+0x574)/60.0
@@ -368,7 +368,7 @@ main+0x898028	60	movz	UNSURE	?	[P-int/60] (float)uVar20/60.0 <=1.0; (float)(int)
 main+0x898664	60	movz	UNSURE	?	[P-int/60] (float)uVar20/60.0 <=1.0; (float)(int)(p[0x66])/60.0
 main+0x899e74	60	movz	UNSURE	?	[P-cmp] fVar13 < 60.0
 main+0x899fa4	60	movz	UNSURE	?	[P-cmp] fVar13 < 60.0
-main+0x89d648	60	movz	UNSURE	?	[P-fld/60] fVar26*(fVar25/60.0)
+main+0x89d648	60	movz	STEP	física	mass * acceleration / 60 pushed on a free body each step (main+0x4d9d20 adds it / mass to the velocity): a bob-omb's gravity, f_89cf50
 main+0x89f4b0	1/120	load	UNSURE	?	[vec/120] vec*0.008333334 a +0x90..0x98; puede ser dt/2 o unidad fija; falta ver el origen del vector
 main+0x8dea54	60	movz	KEEP	actor/mundo	[angle-range] 60.0 <= x; ((x-30)*60)/30+60: remapeo de rango
 main+0x8df05c	30	fmov	KEEP	actor/mundo	[angle-range] lerp (x-30)/30
@@ -395,7 +395,7 @@ main+0xa6bb3c	30	fmov	UNSURE	?	[P-cmp] fVar14 < (+0x40)+30.0
 main+0xa7d14c	60	movz	UNSURE	física	[P-delta60] (pos-(p4+0x88))*60.0 (diferencia*60)
 main+0xa7d4a8	1/60	load	STEP	física	[vel*dt] vec(+0x140..0x154)*0.016666668 a +0xa0..0xb4
 main+0xa802bc	1/60	load	STEP	física	[vel*dt] vector +0x140*1/60 guardado por paso (el (uint) es un cast del decompilador a un campo float) || dc/f_7000a80010.c:174
-main+0xa8b804	60	movz	UNSURE	?	[P-fld/60] (*pf/60.0)*(+0x194)
+main+0xa8b804	60	movz	STEP	física	mass * acceleration / 60 pushed on a free body each step (main+0x4d9d20 adds it / mass to the velocity): a hammer's gravity, f_a8b350
 main+0xa8fb5c	60	movz	UNSURE	?	[P-default] funcion grande (0xb50 bytes): (+0x24)=0x42700000
 main+0xa90f50	60	movz	UNSURE	física	[P-vec60] (+0x58..+0x60)*60.0
 main+0xa912d0	30	fmov	UNSURE	?	[P-cmp] fVar12 < 30.0
@@ -431,7 +431,7 @@ main+0xc2b9a0	30	movz	KEEP	?	[init-default] valor por defecto escrito en un obje
 main+0xc2ba3c	30	movz	KEEP	?	[init-default] valor por defecto escrito en un objeto en funcion pequena (0x80 bytes, tipo constructor/init); campo=0x41f00000 (store de 30.0 en un objeto)
 main+0xc2cac8	30	movz	UNSURE	?	[P-default] funcion grande (0x1f60 bytes): campo=0x41f00000 (store de 30.0 en un objeto)
 main+0xc302ec	60	movz	UNSURE	?	[P-cmp] fVar5 == 60.0
-main+0xc7ae0c	60	movz	UNSURE	?	[P-fld/60] (+0xf58)+(+0xf58)/60.0
+main+0xc7ae0c	60	movz	STEP	física	+0x1e7c += speed (+0x1eb0) / 60 each step: the way Kamek's magic has gone, f_c7a6c0
 main+0xcb8554	60	movz	KEEP	motor	[wallclock] ((dt dias*0x15180 s)/x)*60.0: reloj de pared (86400 s/dia)
 main+0xd18c08	60	movz	UNSURE	?	[P-arg] *pf*60.0 a f_bad730
 main+0xd91118	30	movz	KEEP	?	[init-default] valor por defecto escrito en un objeto en funcion pequena (0x60 bytes, tipo constructor/init); campo=0x41f00000 (store de 30.0 en un objeto)
@@ -590,12 +590,12 @@ main+0x20c2464	60	movz	UNSURE	?	fVar3*60.0 sin contexto || dc/f_70020c2420.c:21:
 main+0x20d0820	60	movz	UNSURE	?	param_1*60.0*fVar2*2.5 (entrada de stick?) || dc/f_70020d07d0.c:17: fStack_3c = param_1 * 60.0 * fVar2 * 2.5;
 main+0x20d28dc	1/60	load	STEP	física	[vel*dt] pos + v*dt + (param_5+0x18)*1/60 || dc/f_70020d2360.c:186
 main+0x20d5efc	60	movz	UNSURE	?	param_1*60.0*fStack_34 || dc/f_70020d5eb0.c:16: fStack_3c = param_1 * 60.0 * fStack_34;
-main+0x20dbf3c	60	movz	UNSURE	?	fVar9*(fVar8/60.0) || dc/f_70020dbdf0.c:108: fVar9 = fVar9 * (fVar8 / 60.0);
-main+0x20dd034	1/60	load	STEP	física	[vel*dt] pos += a*(+0x7ec)*1/60 || dc/f_70020dcf10.c:68
+main+0x20dbf3c	60	movz	STEP	física	mass * acceleration / 60 pushed on a free body each step (main+0x4d9d20 adds it / mass to the velocity): a dropped bob-omb's gravity, f_20dbdf0
+main+0x20dd034	1/60	load	KEEP	física	pos += v * 1/60, but its caller runs once per 60 Hz frame (a hand line at 0x89d7b0): a whole step, f_20dcf10
 main+0x20de098	1/60	load	STEP	física	fStack_dc += fVar12*1/60 (pos += v*dt) || dc/f_70020ddea0.c:112: fStack_dc = fStack_dc + fVar12 * 0.016666668;
 main+0x20ecec8	1/60	load	STEP	física	fStack_114..*=1/60 vector || dc/f_70020eccd0.c:148: fStack_114 = fStack_114 * 0.016666668;
 main+0x20ee2f8	60	movz	UNSURE	?	+0x574/60.0  || dc/f_70020ee260.c:39: fVar4 = *(float *)(param_1 + 0x574) / 60.0;
-main+0x20f547c	60	movz	UNSURE	?	fVar13*(fVar12/60.0) || dc/f_70020f4f30.c:291: fVar13 = fVar13 * (fVar12 / 60.0);
+main+0x20f547c	60	movz	STEP	física	mass * acceleration / 60 pushed on a free body each step (main+0x4d9d20 adds it / mass to the velocity): a feather's gravity, f_20f4f30
 main+0x211580c	30	fmov	UNSURE	?	fVar12=30.0 ; +0x40*30.0 || dc/f_70021156f0.c:72: fVar12 = 30.0;
 main+0x2115990	30	fmov	UNSURE	?	fVar12=30.0 || dc/f_70021156f0.c:72: fVar12 = 30.0;
 main+0x2116258	30	fmov	UNSURE	?	fVar11=30.0 ; fVar11*30.0 || dc/f_7002116160.c:79: fVar11 = 30.0;
