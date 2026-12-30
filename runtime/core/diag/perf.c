@@ -253,12 +253,27 @@ int rt_ab(void) {
     return (k == 1 || k == 2) != invert;
 }
 
+// The B blocks of "ab2" (A A B B B B A A) and "ab3" (A B A B B A B A), of the same length as rt_ab's
+int rt_ab_other(int mode) {
+    static int64_t period = -1;
+    static int invert;
+    if (period < 0) {
+        const char *e = cfg_get("MKW_AB"), *i = cfg_get("MKW_AB_INVERT");
+        period = e && *e ? (int64_t)(atof(e) * 1e6) : 0;
+        invert = i && *i && strcmp(i, "0");
+    }
+    int64_t w = period ? frame_ab_clock_us() : -1;
+    if (w < 0) return 0;
+    int k = (int)(w / period % 8), two = k >= 2 && k < 6;
+    return (mode == 4 ? two : two != (k % 4 == 1 || k % 4 == 2)) != invert;
+}
+
 int rt_knob(const char *name, const char *def) {
     char key[64];
     snprintf(key, sizeof key, "MKW_%s", name);
     const char *e = cfg_get(key);
     if (!e || !*e) e = def;
-    return !strcmp(e, "ab") ? 2 : !strcmp(e, "ba") ? 3 : strcmp(e, "0") != 0;
+    return !strcmp(e, "ab") ? 2 : !strcmp(e, "ba") ? 3 : !strcmp(e, "ab2") ? 4 : !strcmp(e, "ab3") ? 5 : strcmp(e, "0") != 0;
 }
 
 // MKW_ONE_PER_CORE=1: the process keeps the first logical processor of each physical core, so busy threads (the

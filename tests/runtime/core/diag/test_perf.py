@@ -3,7 +3,9 @@
 - the blocks follow the A/B clock (frame_ab_clock_us), which starts at the first race without MKW_SEQ_UNTIL; the
   world clock only our scripts start never ran on a release, so every frame was A (4764d50c, #590).
 - MKW_AB=S gives A B B A blocks of S seconds, MKW_AB_INVERT=1 B A A B; before the clock, A; MKW_AB unset, always A.
-- rt_knob: "ab" 2, "ba" 3, "0" 0, anything else 1, empty or unset its default.
+- "ab2" and "ab3" (rt_ab_other): A A B B B B A A and A B A B B A B A, so over 8 blocks each side of a switch meets each side
+  of the two others equally often.
+- rt_knob: "ab" 2, "ba" 3, "ab2" 4, "ab3" 5, "0" 0, anything else 1, empty or unset its default.
 - cpu_placement (MKW_ONE_PER_CORE): off, it never sets the process's processors (it set them all at the first present,
   over a replay thread already held to its own); on, one per core once; "ab", at each change of block.
 - priv_census (MKW_PRIV_LOG=N): a line every N frames with no other variable set, from perf_present before the branch
@@ -55,10 +57,16 @@ static int plat_process_affinity(uint64_t mask) { return printf("%llx,", (unsign
 // argv: MKW_AB MKW_AB_INVERT: rt_ab before the clock, then every 0.5 s for 4 s of a 1 s period
 int main(int argc, char **argv) {
     if (!strcmp(argv[1], "knob")) {
-        const char *v[] = {"ab", "ba", "0", "1", "yes", ""};
-        for (int i = 0; i < 6; i++) knob = v[i], printf("%d", rt_knob("TEST", "1"));
+        const char *v[] = {"ab", "ba", "0", "1", "yes", "", "ab2", "ab3"};
+        for (int i = 0; i < 8; i++) knob = v[i], printf("%d", rt_knob("TEST", "1"));
         knob = NULL;
         printf(" %d %d\n", rt_knob("TEST", "0"), rt_knob("TEST", "ab"));
+        return 0;
+    }
+    if (!strcmp(argv[1], "other")) {   // 8 blocks of each of the three
+        ab = "1";
+        for (int m = 3; m < 6; m++, printf("\n"))
+            for (int t = 0; t < 8; t++) ab_clock = t * 1000000, printf("%d", m == 3 ? rt_ab() : rt_ab_other(m));
         return 0;
     }
     if (!strcmp(argv[1], "priv")) {   // MKW_PRIV_LOG: 1000 presents
@@ -86,7 +94,7 @@ int main(int argc, char **argv) {
 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    names = ("int rt_ab(", "int rt_knob(", "static void cpu_placement(", "static void priv_census(")
+    names = ("int rt_ab(", "int rt_ab_other(", "int rt_knob(", "static void cpu_placement(", "static void priv_census(")
     cuts = {"ab.inc": "".join(srccut.function(SOURCE, name) for name in names)}
     return srccut.build(tmp_path_factory.mktemp("perf"), HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
 
@@ -106,7 +114,15 @@ def test_ab_blocks_follow_the_ab_clock(exe: Path, ab: str, invert: str, want: li
 
 
 def test_knob_values(exe: Path) -> None:
-    assert out(exe, "knob") == ["230111", "0", "2"]  # empty or unset: the default
+    assert out(exe, "knob") == ["23011145", "0", "2"]  # empty or unset: the default
+
+
+def test_three_switches_have_orthogonal_blocks(exe: Path) -> None:
+    rows = [[1 if c == "1" else -1 for c in r] for r in out(exe, "other")]
+    assert len(rows) == 3
+    for i, a in enumerate(rows):
+        assert sum(a) == 0
+        assert all(sum(x * y for x, y in zip(a, b, strict=True)) == 0 for b in rows[:i])
 
 
 @pytest.mark.parametrize(("knob", "want"), [("", "set:"), ("0", "set:"), ("1", "set:55,"), ("ab", "set:ff,55,ff,")])

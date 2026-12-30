@@ -428,7 +428,10 @@ int frame_fps_after_restart(void);                         // the menu's note: a
 int rt_ab(void);
 void power_hold_start(void);   // power_hold.c, from rt_boot: the "performance" power profile held (MKW_POWER_PROFILE)
 int rt_knob(const char *name, const char *def);
-#define RT_KNOB_ON(mode) ((mode) == 2 ? rt_ab() : (mode) == 3 ? !rt_ab() : (mode))
+// "ab2" (4) and "ab3" (5): B blocks of their own, orthogonal to rt_ab's and to a linear trend over 8 blocks, so one run
+// tells up to three switches apart (rt_ab_other)
+int rt_ab_other(int mode);
+#define RT_KNOB_ON(mode) ((mode) == 2 ? rt_ab() : (mode) == 3 ? !rt_ab() : (mode) > 3 ? rt_ab_other(mode) : (mode))
 extern volatile uint64_t nvn_timestamp_last; // nvn_ext.c: the counter timestamp the game read last (ticks)
 void frame_step_present(uint64_t display_ns, int interval); // nvnQueuePresentTexture: the frame's display time and
                                                            // present interval (vsync ticks of MKW_LOGIC_HZ)
