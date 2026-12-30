@@ -162,8 +162,8 @@ static uint64_t sync_fence;   // shadow_lock: the submission vk_mem_shadow_sync 
 
 // 1 when a pending GPU write over [a, b) belongs to a submission before the one being synced (MKW_SHADOW_LOST).
 static int spend_old(uint64_t a, uint64_t b) {
-    for (int i = 0; i < nspend; i++)
-        if (spend[i].lo < b && spend[i].hi > a && spend[i].fence != sync_fence) return 1;
+    for (int i = spend_next(0, a, b); i < nspend; i = spend_next(i + 1, a, b))
+        if (spend[i].fence != sync_fence) return 1;
     return 0;
 }
 
@@ -176,9 +176,9 @@ static int shadow_merge(PoolRec *r, uint64_t lo, uint64_t hi, const uint8_t *src
     uint8_t *bases[MAXB];
     uint64_t blo[MAXB];
     int n = 0;
-    for (int j = 0; j < nspend; j++) {
+    for (int j = spend_next(0, lo, hi); j < nspend; j = spend_next(j + 1, lo, hi)) {
         const SRange *e = &spend[j];
-        if (e->lo >= hi || e->hi <= lo || !spend_blocks(e)) continue;
+        if (!spend_blocks(e)) continue;
         if (!e->mbase || n >= MAXB - 1 || e->lo > lo || e->hi < hi) return 0;
         if (e->lazy) lazy_materialize(e->lazy, lo, hi);   // merge_in writes the base
         bases[n] = e->mbase, blo[n++] = e->lo;
@@ -199,9 +199,9 @@ static int shadow_merge(PoolRec *r, uint64_t lo, uint64_t hi, const uint8_t *src
 // shadow_lock held: [a, b) of r's shadow just changed by a copy-in: the early bases of this part's ranges over it
 // follow, as if they had been taken after it.
 static void base_follow(PoolRec *r, uint64_t a, uint64_t b) {
-    for (int i = 0; i < nspend; i++) {
+    for (int i = spend_next(0, a, b); i < nspend; i = spend_next(i + 1, a, b)) {
         const SRange *e = &spend[i];
-        if (e->part != s_part || !e->mbase || e->lo >= b || e->hi <= a) continue;
+        if (e->part != s_part || !e->mbase) continue;
         uint64_t lo = e->lo > a ? e->lo : a, hi = e->hi < b ? e->hi : b;
         if (e->lazy) {   // the base's pages there into its buffer first; the check copy follows too
             lazy_materialize(e->lazy, lo, hi);
@@ -215,8 +215,8 @@ static void base_follow(PoolRec *r, uint64_t a, uint64_t b) {
 // shadow_lock held: copies [a, b) into the shadow, leaving out the bytes of GPU writes not copied back yet (spend from
 // index i on), or merging them in by bytes. The bytes come from src (a submit-time capture) or, NULL, guest memory.
 static void shadow_copy(PoolRec *r, uint64_t a, uint64_t b, int i, const uint8_t *src) {
-    for (; i < nspend; i++)
-        if (spend[i].lo < b && spend[i].hi > a && spend_blocks(&spend[i])) {
+    for (i = spend_next(i, a, b); i < nspend; i = spend_next(i + 1, a, b))
+        if (spend_blocks(&spend[i])) {
             uint64_t lo = spend[i].lo > a ? spend[i].lo : a, hi = spend[i].hi < b ? spend[i].hi : b;
             int merged = spend[i].merge && shadow_merge(r, lo, hi, src ? src + (lo - a) : NULL);
             if (!merged && lost_on > 0 && !src) lost_skip(r, lo, hi, spend_old(lo, hi));
@@ -375,8 +375,11 @@ static void take_base(int i) {
     // Lazy (MKW_LAZY_BASE) when no pending write of another part is over it: its GPU bytes would be in the shadow and
     // not in guest memory yet.
     int alone = e->pool && lazy_base_on();
-    for (int j = 0; j < nspend && alone; j++)
-        if (j != i && spend[j].lo < e->hi && spend[j].hi > e->lo) alone = 0;
+    if (alone) {
+        int j = spend_next(0, e->lo, e->hi);
+        if (j == i) j = spend_next(i + 1, e->lo, e->hi);
+        alone = j == nspend;
+    }
     e->lazy = alone ? lazy_take(e->pool, e->lo, e->hi) : NULL;
     e->mbase = e->lazy ? lazy_buf(e->lazy) : merge_base(e->pool, e->lo, e->hi);
     *(e->mbase ? &s_based : &s_nobase) += 1;
@@ -410,8 +413,8 @@ static void early_bases(void) {   // shadow_lock held
             (!any && (e->pool->ssub != e->fence || e->pool->stouched)))
             continue;
         int other = 0;
-        for (int j = 0; j < nspend && !other; j++)
-            if (spend[j].part != s_part && spend[j].lo < e->hi && spend[j].hi > e->lo)
+        for (int j = spend_next(0, e->lo, e->hi); j < nspend && !other; j = spend_next(j + 1, e->lo, e->hi))
+            if (spend[j].part != s_part)
                 other = spend[j].lo == e->lo && spend[j].hi == e->hi ? 2 : 1;
         if (other) {
             spend[i].eother = (uint8_t)other;
@@ -516,8 +519,8 @@ void vk_mem_shadow_sync(uint64_t fence) {
     for (int i = 0; i < nspend; i++)
         if (spend[i].part == part && spend[i].merge && !spend[i].btried) {
             int why = 2;
-            for (int j = 0; j < nspend && why; j++)
-                if (spend[j].part != part && spend[j].lo < spend[i].hi && spend[j].hi > spend[i].lo) why = 0;
+            for (int j = spend_next(0, spend[i].lo, spend[i].hi); j < nspend && why; j = spend_next(j + 1, spend[i].lo, spend[i].hi))
+                if (spend[j].part != part) why = 0;
             for (int j = 0; j < n && why == 2; j++)
                 if (sbatch[j] == spend[i].pool) why = 1;
             uint64_t len = spend[i].hi - spend[i].lo;

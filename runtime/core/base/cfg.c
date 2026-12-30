@@ -733,6 +733,7 @@ static const CfgRow rows[] = {
     K("SPEC_ISA"),
     K("SPEC_MAX"),
     K("SPEC_STATS"),
+    K("SPEND_BOX"),    // vk_mem_wback.c: pending GPU writes searched by their ends in 512-byte steps first
     K("SPIN"),
     K("SPIN_HANDOFF_US"),
     K("SPIRV"),

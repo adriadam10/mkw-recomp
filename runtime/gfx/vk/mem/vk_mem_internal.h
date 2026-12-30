@@ -196,6 +196,7 @@ typedef struct {
 } SRange;
 extern SRange *spend;                    // shadow_lock: GPU writes recorded and not copied back yet
 extern int nspend;
+int spend_next(int i, uint64_t a, uint64_t b);   // shadow_lock: the first from i on that overlaps [a, b); nspend: none
 extern PlatMutex touch_lock;             // innermost: after shadow_lock (vk_mem_shadow.c)
 extern PlatCond touch_cv;
 extern uint64_t s_part, s_wb_bytes;      // shadow_lock (s_part also under touch_lock when it changes)
