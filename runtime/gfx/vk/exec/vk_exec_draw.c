@@ -105,6 +105,7 @@ static void stages_of(const prog_t *p, int8_t idx[8]) {
 #define STAGEM_SETS 512
 #define STAGEM_WAYS 4
 typedef struct { uint64_t serial; int8_t idx[8]; } StageM;
+_Static_assert(sizeof(StageM) * STAGEM_WAYS == 64, "a set of programs is one cache line");
 static _Thread_local StageM (*stagem)[STAGEM_WAYS];   // STAGEM_SETS per recording thread (vk_exec_draw_thread)
 
 int find_stage(const prog_t *p, int nvn_stage, const uint8_t **ctl, const uint8_t **code) {
@@ -303,11 +304,12 @@ static uint32_t attached_as(const VkExec *ex, const SubRange *r) {
 }
 
 // The subresource a texture slot samples, per texture id (bits 0..19 of the handle; the sampler in the upper bits
-// does not affect the sampled subresource), kept while its slot resolves the same (slot_still). Direct-mapped; 2048
-// entries (~96 KiB per thread) fit comfortably in L2 alongside TD.
+// does not affect the sampled subresource), kept while its slot resolves the same (slot_still), and the ph_period in
+// which it was noted for the passes to come (ph_sample). Direct-mapped, an entry a cache line.
 #define FM_N 2048
 #define FM_SHIFT 53
-typedef struct { uint64_t tok; uint32_t id, gen; SubRange r; } FeedMemo;
+typedef struct { _Alignas(64) uint64_t tok; uint64_t noted; uint32_t id, gen; SubRange r; } FeedMemo;
+_Static_assert(sizeof(FeedMemo) == 64, "a feedback memo entry is one cache line");
 static _Thread_local FeedMemo *FM;   // FM_N per recording thread (vk_exec_draw_thread): its hits are read without a lock
 
 // One lookup per texture lock: held over a draw's whole scan, the game's vk_texture_register waited for it (wlp2c,
@@ -328,6 +330,22 @@ static SubRange sampled_sub(uint64_t h) {
     return r;
 }
 
+// The memo's entry for handle h, looked up now unless its slot still resolves the same at slot generation gen.
+static FeedMemo *range_of(uint64_t h, uint32_t gen) {
+    uint32_t id = (uint32_t)(h & 0xfffff);
+    FeedMemo *f = &FM[((uint64_t)id * 0x9E3779B97F4A7C15ull) >> FM_SHIFT];
+    int memo = td_mode();
+    if (memo && f->tok && f->id == id && slot_still(&f->gen, f->tok, h, gen)) {
+        SubRange c;
+        if (memo == 2 && (c = sampled_sub(h), memcmp(&c, &f->r, sizeof c)))
+            rt_fatal("vk_exec: feedback memo of handle %#llx differs from a lookup", (unsigned long long)h);
+        return f;
+    }
+    uint64_t tok = token_of(h);   // before the lookup; 0: the next one looks it up again
+    *f = (FeedMemo){.tok = tok, .id = id, .gen = gen, .r = sampled_sub(h)};
+    return f;
+}
+
 // Attachments of the open pass the fragment shader fs samples; kept while the shader, the FS texture bindings and the
 // pass stay the same.
 static uint32_t feedback_scan(VkExec *ex, const GfxShader *fs) {
@@ -343,34 +361,18 @@ static uint32_t feedback_scan(VkExec *ex, const GfxShader *fs) {
     const GfxShaderRes *res;
     int n = gfx_shader_resources(fs, GFX_RES_TEX, &res);
     uint32_t m = 0, gen = vk_texture_slots_gen();   // before any lookup
-    int memo = td_mode();
     for (int r = 0; r < n; r++)
         for (int k = 0; k < (res[r].count ? res[r].count : 1); k++) {
             int slot = res[r].slot + k;
             uint64_t h = slot >= 0 && slot < 128 ? ex->tex[NVN_STAGE_FS][slot] : 0;
             if (!h) continue;
-            uint32_t id = (uint32_t)(h & 0xfffff);
-            typeof(FM[0]) *f = &FM[((uint64_t)id * 0x9E3779B97F4A7C15ull) >> FM_SHIFT];
-            SubRange sr;
-            if (memo && f->tok && f->id == id && slot_still(&f->gen, f->tok, h, gen)) {
-                if (memo == 2) {
-                    SubRange c = sampled_sub(h);
-                    if (memcmp(&c, &f->r, sizeof c))
-                        rt_fatal("vk_exec: feedback memo of handle %#llx differs from a lookup", (unsigned long long)h);
-                }
-                sr = f->r;
-            } else {
-                uint64_t tok = token_of(h);   // before the lookup
-                sr = sampled_sub(h);
-                if (tok) *f = (typeof(*f)){.tok = tok, .id = id, .gen = gen, .r = sr};
-                else f->tok = 0;
-            }
-            if (!sr.image) continue;
-            int hit = sr.image == dimg;
+            const SubRange *sr = &range_of(h, gen)->r;
+            if (!sr->image) continue;
+            int hit = sr->image == dimg;
             if (!hit)
                 for (uint32_t i = 0; i < nc; i++)
-                    if (cimg[i] == sr.image) { hit = 1; break; }
-            if (hit) m |= attached_as(ex, &sr);
+                    if (cimg[i] == sr->image) { hit = 1; break; }
+            if (hit) m |= attached_as(ex, sr);
         }
     ex->fb_fs = fs, ex->fb_serial = ex->fs_tex_serial, ex->fb_pass = ex->pass_serial, ex->fb_sampled = m;
     return m;
@@ -379,24 +381,20 @@ static uint32_t feedback_scan(VkExec *ex, const GfxShader *fs) {
 // MKW_PASS_HAZARDS: 1 when a texture the draw's shader s (stage st) samples was rendered without a barrier since.
 static int ph_textures(VkExec *ex, const GfxShader *s, int st) {
     const GfxShaderRes *res;
-    int n = gfx_shader_resources(s, GFX_RES_TEX, &res), hit = 0;
+    int n = gfx_shader_resources(s, GFX_RES_TEX, &res), hit = 0, check = td_mode() == 2;
     uint32_t gen = vk_texture_slots_gen();
     for (int r = 0; r < n; r++)
         for (int k = 0; k < (res[r].count ? res[r].count : 1); k++) {
             int slot = res[r].slot + k;
             uint64_t h = slot >= 0 && slot < 128 ? ex->tex[st][slot] : 0;
             if (!h) continue;
-            uint32_t id = (uint32_t)(h & 0xfffff);
-            typeof(FM[0]) *f = &FM[((uint64_t)id * 0x9E3779B97F4A7C15ull) >> FM_SHIFT];
-            SubRange sr;
-            if (td_mode() && f->tok && f->id == id && slot_still(&f->gen, f->tok, h, gen)) sr = f->r;
-            else {
-                uint64_t tok = token_of(h);
-                sr = sampled_sub(h);
-                if (tok) *f = (typeof(*f)){.tok = tok, .id = id, .gen = gen, .r = sr};
-                else f->tok = 0;
-            }
-            hit |= ph_sample(&sr);
+            FeedMemo *f = range_of(h, gen);
+            int known = f->noted == ph_period;
+            if (known && !check) continue;
+            int met = ph_sample(&f->r, &f->noted);
+            if (known && met) rt_fatal("vk_exec: the texture of handle %#llx, noted since the last barrier, was written",
+                                       (unsigned long long)h);
+            hit |= met;
         }
     if (gfx_shader_resources(s, GFX_RES_IMG, &res)) hit |= ph_stores();
     n = gfx_shader_resources(s, GFX_RES_SSBO, &res);

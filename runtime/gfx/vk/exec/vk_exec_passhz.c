@@ -44,6 +44,7 @@ static _Thread_local struct {
 } *P;
 
 _Thread_local uint32_t ph_gen = 1;   // bumped at every command buffer this thread begins (ph_new_cb)
+_Thread_local uint64_t ph_period = 1;
 
 enum { C_FRESH, C_CHAIN, C_DIRTY, C_TARGET_W, C_TARGET_R, C_BOUND, C_LEARNED, C_LEFT_OUT, C_RESTART_FIRST, C_RESTART_LATER,
        C_CLEAR_KEPT, C_CLEAR_OUT, C_FORCED, C_N };
@@ -94,6 +95,7 @@ static PhRange target(const VkExecTarget *t) {
 }
 
 static void reset(const VkExec *ex) {
+    ph_period++;
     P->ex = ex, P->cb = ex->cb, P->at = ex->recorded;
     P->nw = P->nr = P->w0 = 0, P->dirty = 0, P->bound_w = P->bound_r = 0;
 }
@@ -174,15 +176,21 @@ static int covers(const PhRange *r, const PhRange *s) {
     return r->image == s->image && r->l0 <= s->l0 && r->l1 >= s->l1 && r->a0 <= s->a0 && r->a1 >= s->a1;
 }
 
+// Whether one of the writes [i, n) meets s, or may share its memory.
+static int written(const PhRange *s, int i, int n) {
+    for (; i < n; i++)
+        if (meets(s, &P->w[i]) || (s->bound && P->w[i].bound && P->w[i].image != s->image)) return 1;
+    return 0;
+}
+
 // A draw of the open pass samples s: 1 when it was rendered or cleared since the last barrier, outside this pass.
-int ph_sample(const PhRange *s) {
-    if (!s->image) return 0;
-    for (int i = 0; i < P->w0; i++)
-        if (meets(s, &P->w[i])) return 1;
-    if (s->bound && P->bound_w) {
-        for (int i = 0; i < P->w0; i++)
-            if (P->w[i].bound && P->w[i].image != s->image) return 1;
-    }
+// *noted becomes ph_period when asking again would give 0 and add nothing for as long as that lasts: a pass or a clear
+// that writes s from here on meets the list and gets its barrier, which empties it. Not when the open pass renders s
+// itself: the next one may begin without a barrier, and then s was rendered outside it.
+int ph_sample(const PhRange *s, uint64_t *noted) {
+    if (!s->image) return *noted = ph_period, 0;
+    if (written(s, 0, P->w0)) return 1;
+    if (!written(s, P->w0, P->nw)) *noted = ph_period;
     if (P->dirty) return 0;   // the next pass and the next clear get their barrier whatever was sampled: nobody reads the list
     // The same texture again, nearly always: where it was found last, and the list only when that is something else now
     // (the list is emptied at a barrier and only grows between two, so an entry that covers s is as good as the scan's).
@@ -213,7 +221,7 @@ int ph_conflict(void) {
     if (ph_mode() == 3) {   // counted only: as if the barrier had come
         P->elided = 0;
         memmove(P->w, P->w + P->w0, (size_t)(P->nw - P->w0) * sizeof *P->w);   // the open pass's own targets stay
-        P->nw -= P->w0, P->w0 = P->nr = 0, P->bound_w = P->bound_r = 0;
+        P->nw -= P->w0, P->w0 = P->nr = 0, P->bound_w = P->bound_r = 0, ph_period++;
         for (int i = 0; i < P->nw; i++) P->bound_w |= (uint8_t)P->w[i].bound;
         return 0;
     }
