@@ -87,7 +87,7 @@ int shadow_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     return 1;
 }
 
-// MKW_SHADOW_TOUCH (default 1; 0 off), on Linux: a byte of every 64 KiB of a new shadow is read, first to last, before the
+// MKW_SHADOW_TOUCH (default 1; 0 off; "ab"), on Linux: a byte of every 64 KiB of a new shadow is read, first to last, before the
 // pool's bytes are copied into it. A mapping of the driver's gets its page table entries by page faults, each for the page
 // touched and the 15 after it. This copy ran from its last byte to its first (glibc's memcpy does that when both ends lie
 // alike in their 4 KiB pages), so in a block just mapped every page faulted alone, ~7 us each: in a 65 ms frame of Moo Moo
@@ -96,10 +96,11 @@ int shadow_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
 #define TOUCH_STEP 65536u   // TTM_BO_VM_NUM_PREFAULT pages
 static void pages_first(const volatile uint8_t *p, uint64_t n) {
 #ifdef __linux__
-    static int on = -1;
-    int v = __atomic_load_n(&on, __ATOMIC_RELAXED);
-    if (v < 0) __atomic_store_n(&on, v = rt_knob("SHADOW_TOUCH", "1") != 0, __ATOMIC_RELAXED);
-    for (uint64_t at = 0; v && at < n; at += TOUCH_STEP) (void)p[at];
+    static int mode = -1;
+    int v = __atomic_load_n(&mode, __ATOMIC_RELAXED);
+    if (v < 0) __atomic_store_n(&mode, v = rt_knob("SHADOW_TOUCH", "1"), __ATOMIC_RELAXED);
+    if (!RT_KNOB_ON(v)) return;   // one decision per new shadow, including after an A/B block change
+    for (uint64_t at = 0; at < n; at += TOUCH_STEP) (void)p[at];
 #else
     (void)p, (void)n;
 #endif

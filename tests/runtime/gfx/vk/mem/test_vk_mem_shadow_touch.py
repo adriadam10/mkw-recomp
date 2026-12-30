@@ -27,13 +27,16 @@ HARNESS = r"""
 #include <string.h>
 #include <sys/mman.h>
 
-static int knob;
-static int rt_knob(const char *name, const char *def) { return !strcmp(name, "SHADOW_TOUCH") && !strcmp(def, "1") && knob; }
+static int knob, block;
+static int rt_knob(const char *name, const char *def) {
+    if (strcmp(name, "SHADOW_TOUCH") || strcmp(def, "1")) abort();
+    return knob;
+}
+#define RT_KNOB_ON(m) ((m) == 2 ? block : (m) == 3 ? !block : (m))
 
 #include "touch.inc"
 
-int main(int argc, char **argv) {
-    knob = argc > 1 && atoi(argv[1]);
+static int fresh(void) {
     enum { PG = 4096, N = 40 * 65536 + 3 * PG };   // 40 steps and a piece of one
     uint8_t *p = mmap(NULL, N + PG, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
     unsigned char v[N / PG];
@@ -44,15 +47,26 @@ int main(int argc, char **argv) {
     int first = 0;
     for (int i = 0; i < N / PG; i += 65536 / PG) first += v[i] & 1;
     printf("%d of 41, byte %d\n", first, p[7 * 65536 + 5]);
+    return munmap(p, N + PG);
+}
+int main(int argc, char **argv) {
+    knob = argc > 1 ? atoi(argv[1]) : 1;
+    for (int i = 0; i < 4; i++) {
+        block = i == 1 || i == 2;
+        if (fresh()) return 1;
+    }
     return 0;
 }
 """
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the touch is Linux's")
-@pytest.mark.parametrize(("switch", "want"), [("1", "41 of 41, byte 99"), ("0", "1 of 41, byte 99")])
-def test_one_page_of_every_64_kib(tmp_path: Path, switch: str, want: str) -> None:
+@pytest.mark.parametrize(
+    ("switch", "want"),
+    [("1", [41] * 4), ("0", [1] * 4), ("2", [1, 41, 41, 1]), ("3", [41, 1, 1, 41])],  # on, off, ab, ba
+)
+def test_one_page_of_every_64_kib(tmp_path: Path, switch: str, want: list[int]) -> None:
     cut = srccut.between(SOURCE, "#define TOUCH_STEP", "// A shadow just allocated")
     r = srccut.run(srccut.build(tmp_path, HARNESS, {"touch.inc": cut}), switch)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.strip() == want
+    assert r.stdout.splitlines() == [f"{n} of 41, byte 99" for n in want]
