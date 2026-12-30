@@ -97,7 +97,7 @@ typedef struct {
 enum { WHY_REPORT, WHY_RESET, WHY_COND, WHY_QUEUE, WHY_FEW, WHY_BUSY, WHY_TEMPORAL, WHY_N };
 
 static struct {
-    int mode, walk_diag, threads, chunk_draws, chunk_draws_b, first_draws, reverse, warm, depth_off;
+    int mode, walk_diag, threads, chunk_draws, chunk_draws_b, chunk_limit, inpass_mult, first_draws, reverse, warm, depth_off;
     int order[MAX_CHUNKS], norder;   // MKW_REPLAY_PAR_ORDER=a,b,c...: the first chunks taken in that order
     int cut, cut_op;                 // MKW_REPLAY_PAR_CUT, MKW_REPLAY_PAR_CUT_OP
     int oplog[2];                    // MKW_REPLAY_PAR_OPLOG
@@ -471,6 +471,12 @@ static int head_stop(const op_hdr *h, const void *a) {
     return 0;
 }
 
+// The cost window and the walk must use the same limits, even across an A/B boundary during the prescan.
+static void chunk_limits(void) {
+    P.chunk_limit = P.chunk_draws_b && rt_ab() ? P.chunk_draws_b : P.chunk_draws;
+    P.inpass_mult = RT_KNOB_ON(P.inpass_one) ? 1 : 2;
+}
+
 static void cost_begin(int draws, int from);   // MKW_REPLAY_PAR_COST (below)
 
 // The serial head ends at op `at` (the replay state there is w's): chunk 0 starts there, and the prescan and slot
@@ -516,8 +522,8 @@ static int head_end(const Pos *at, const VkExec *w, int draws) {
 
 static int chunk_size(int k, int C) {
     if (P.first_draws <= 0) return C;
-    int s = P.first_draws << (k < 16 ? k : 16);
-    return s < C ? s : C;
+    int64_t s = (int64_t)P.first_draws << (k < 16 ? k : 16);
+    return s < C ? (int)s : C;
 }
 
 // MKW_REPLAY_PAR_COST (on with 8 to 12 logical CPUs, cost_default; "ab"): chunks cut by what their draws cost as well as
@@ -573,7 +579,7 @@ static void cost_begin(int draws, int from) {
     const float *ns = P.cost_prof[P.cost_slot].ns;
     double sum = 0, total = 0, win = 0, top = 0;
     int nb = 0, b0 = from / COST_CB;
-    int wb = ((RT_KNOB_ON(P.inpass_one) ? 1 : 2) * P.chunk_draws + COST_CB - 1) / COST_CB + 1;
+    int wb = (P.inpass_mult * P.chunk_limit + COST_CB - 1) / COST_CB + 1;
     for (int b = 0; b < COST_NB; b++)
         if (ns[b] > 0) sum += ns[b], nb++;
     if (!nb) return;
@@ -702,7 +708,6 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
     int head = P.head_now, ew = P.ew_now, pipe = P.pipe_now;
     int cut = P.cut, cut_op = P.cut_op, oplog1 = P.oplog[1];
     int trusted = pipe && !head, eyes = vk_st_planned();
-    int inpass_mult = RT_KNOB_ON(P.inpass_one) ? 1 : 2;
     uint64_t ops = 0;
     int upscales = vk_tmp_upscales(), stay = 0;   // stay: the upscaler began in the serial head, which goes on to the end
     while (trusted ? settle_trusted(&p, handles, n) : settle_fast(&p, handles, n)) {
@@ -903,7 +908,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
             if (P.cost_now) P.cost_run += cost_at(draws - 1);   // MKW_REPLAY_PAR_COST (past the head only)
             int due = 0, by_cost = 0;
             if (!head && !cut_op && !cut) {
-                due = (in_chunk += w->eye != 2 || vk_st_repeats(w)) >= inpass_mult * chunk_size(P.nch - 1, C);
+                due = (in_chunk += w->eye != 2 || vk_st_repeats(w)) >= P.inpass_mult * chunk_size(P.nch - 1, C);
                 if (!due) due = by_cost = cost_due();
             }
             if (due && P.dc_img && P.inpass) P.n_dchold++;
@@ -1266,6 +1271,19 @@ static int chunk_threads(uint32_t cpus) { return cpus >= 12 ? 5 : cpus >= 8 ? 4 
 // the barriers for nothing. Under 8 it is not measured.
 static const char *cost_default(uint32_t cpus) { return cpus >= 8 && cpus <= 12 ? "1" : "0"; }
 
+static int draw_limit(const char *name, int fallback) {
+    const char *s = cfg_get(name);
+    if (!s || !*s || !strcmp(s, "0")) return fallback;
+    char *end;
+    long long n = strtoll(s, &end, 10);
+    // A pass may take twice the limit, rounded up to a cost bucket.
+    if (!*end && n > 0 && n <= (INT32_MAX - COST_CB) / 2) return (int)n;
+    rt_log("vk: invalid %s=%s, using %d", name, s, fallback);
+    return fallback;
+}
+
+static int chunk_default(int cores) { return cores >= 8 ? CHUNK_DRAWS_8 : 384; }
+
 static void setup(void) {
     // On by default with 4+ physical cores: with the serial head it is neutral where the GPU sets the frame, with 1
     // player (hd3a/hd3b: +0.28 ms) and 2 (hd4a/hd4b: +0.50 ms, the recording 34 -> 30 ms), i5-8400 with 6 cores and
@@ -1278,16 +1296,15 @@ static void setup(void) {
     // took the game's CPU, 2 players 25.4 -> 22 fps (#449), before the head. Not measured on a Deck since, where the
     // APU's CPU and GPU share one power budget that a desktop CPU cannot show. 0 when the core count is unknown.
     uint64_t all, first;
-    P.mode = rt_knob("REPLAY_PAR", plat_cpu_cores(&all, &first) >= 4 ? "1" : "0");
+    int cores = plat_cpu_cores(&all, &first);
+    P.mode = rt_knob("REPLAY_PAR", cores >= 4 ? "1" : "0");
     const char *e = cfg_get("MKW_REPLAY_WALK");
     P.walk_diag = e && atoi(e) > 0;
-    e = cfg_get("MKW_REPLAY_PAR_DRAWS");
-    P.chunk_draws = e && atoi(e) > 0 ? atoi(e) : plat_cpu_cores(&all, &first) >= 8 ? CHUNK_DRAWS_8 : 384;
+    P.chunk_draws = draw_limit("MKW_REPLAY_PAR_DRAWS", chunk_default(cores));
     // MKW_REPLAY_PAR_DRAWS_B=N (with MKW_AB, a measurement): N draws a chunk in the B blocks. Why: on a Radeon 660M
     // two 384-draw chunks of ~14 us a draw (5-5.5 ms each, the others 0.2-2 ms) are what the heavy part of the
     // frame's GPU work waits for (pt9, hd660tl), and each cut inside a pass costs GPU time, so only an A/B decides.
-    e = cfg_get("MKW_REPLAY_PAR_DRAWS_B");
-    P.chunk_draws_b = e && atoi(e) > 0 ? atoi(e) : 0;
+    P.chunk_draws_b = draw_limit("MKW_REPLAY_PAR_DRAWS_B", 0);
     if (P.chunk_draws_b) rt_log("vk: replay chunks: %d draws a chunk in the A blocks, %d in the B blocks (MKW_REPLAY_PAR_DRAWS_B)", P.chunk_draws, P.chunk_draws_b);
     // MKW_REPLAY_PAR_WARM (120): submissions replayed serially first, so the lazily set up switches and caches settle.
     // mkw --replay sets 0: a capture holds 12-16 submissions, and with 120 none was ever recorded in chunks.
@@ -1446,6 +1463,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     // not known to have an upscale stay serial. In a 2-player race it rests.
     if (vk_tmp_in_order() || (vk_tmp_upscales() && vk_st_planned())) return P.n_serial[WHY_TEMPORAL]++, 0;
     uint64_t t0 = kern_now_ns();
+    chunk_limits();
     P.cost_now = 0, P.cost_run = 0;   // MKW_REPLAY_PAR_COST: set by cost_begin once a prescan knows the draws
     P.ew_now = RT_KNOB_ON(P.ew) && vk_exec_early_wanted();
     P.handles = handles, P.n = n, P.fence = ex->fence, P.ex = ex, P.sent = 0, P.avail = 0, P.qleft = 0;
@@ -1477,7 +1495,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
         P.qleft = nq;
     }
     P.t_walk = kern_now_ns(), P.wdraws = 0;
-    int r = plan(ex, handles, n, P.chunk_draws_b && rt_ab() ? P.chunk_draws_b : P.chunk_draws);
+    int r = plan(ex, handles, n, P.chunk_limit);
     P.plan_ns += kern_now_ns() - P.t_walk;
     if (r == 2) return P.n_serial[WHY_FEW]++, 2;   // the head took it all
     if (!r || P.nch < 2) {

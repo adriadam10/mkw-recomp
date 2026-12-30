@@ -37,9 +37,10 @@ typedef struct { int hi; } VkExecPos;
 
 #define RT_KNOB_ON(mode) ((mode) == 2 ? ab : (mode) == 3 ? !ab : (mode))
 static int ab;
+static int rt_ab(void) { return ab; }
 typedef struct { int d0; uint64_t ns; double pred0; } Chunk;
 static struct {
-    int cost, cost_now, cost_slot, threads, nch, plan_draws, head_at, chunk_draws, inpass_one;
+    int cost, cost_now, cost_slot, threads, nch, plan_draws, head_at, chunk_draws, chunk_draws_b, chunk_limit, inpass_mult, inpass_one, first_draws;
     double cost_run, cost_cap;
     float cost_mean;
     uint64_t n_costsub, n_costcut, n_costidle, subs;
@@ -74,6 +75,22 @@ static void walk(int draws, int from, int to) {
 int main(int argc, char **argv) {
     (void)argc;
     P.threads = 5, P.chunk_draws = 384, P.inpass_one = 1;
+    chunk_limits();
+    if (!strcmp(argv[1], "limits")) {
+        P.chunk_draws = 160, P.chunk_draws_b = 384, P.cost = 1;
+        P.nch = 1, P.plan_draws = 1800, P.subs++;
+        P.ch[0] = (Chunk){0, 1800ull * 1000, 0};
+        cost_learn();
+        for (int i = 0; i < 3; i++) {
+            ab = i == 1;
+            chunk_limits();
+            ab = !ab;   // the prescan crossed the block boundary
+            cost_begin(1800, 0);
+            printf("%d %d\n", chunk_size(0, P.chunk_limit), P.cost_now);
+        }
+        P.first_draws = 65536;
+        printf("grown %d\n", chunk_size(16, 384));
+    }
     if (!strcmp(argv[1], "learn")) {
         learn_three(4000);
         const float *ns = P.cost_prof[0].ns;
@@ -150,6 +167,8 @@ def run(tmp_path: Path, what: str) -> str:
         "cost.inc": "\n".join(
             srccut.function(SOURCE, head)
             for head in (
+                "static void chunk_limits(",
+                "static int chunk_size(",
                 "static int cost_find(",
                 "static double cost_at(",
                 "static double cost_bucket(",
@@ -163,6 +182,11 @@ def run(tmp_path: Path, what: str) -> str:
     r = srccut.run(exe, what)
     assert r.returncode == 0, r.stdout + r.stderr
     return r.stdout
+
+
+def test_draw_and_cost_limits_take_the_same_side_of_the_block(tmp_path: Path) -> None:
+    # 1800 even draws / six threads: the 160-draw window cannot reach 300, the 384-draw one can.
+    assert run(tmp_path, "limits").splitlines() == ["160 0", "384 1", "160 0", "grown 384"]
 
 
 def test_learn_spreads_each_chunk_over_its_draws(tmp_path: Path) -> None:
