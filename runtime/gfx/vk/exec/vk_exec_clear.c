@@ -202,6 +202,14 @@ void vk_exec_dc_stats(uint64_t *reads, uint64_t *skipped, uint64_t *ahead, uint6
     *by_layer = __atomic_exchange_n(&dc_cnt[3], 0, __ATOMIC_RELAXED);
 }
 
+// The clear is made for the target's own layers: they hold its value now, not the one they were cleared ahead to. Left
+// pending, a clear to another depth was followed by a skipped one back to the first.
+static int dc_by_layer(const VkExecTarget *t) {
+    if (DC.pending && DC.img == t->image)
+        DC.pending &= ~(((t->layers >= 32 ? 0u : 1u << t->layers) - 1u) << t->base_layer);
+    return 0;
+}
+
 // The whole-image path of a depth-only clear of one layer: 1 when done here (skipped, or every layer cleared).
 static int dc_layered(VkExec *ex, const VkExecTarget *t, VkImageAspectFlags asp, const VkClearDepthStencilValue *v) {
     if (dc_mode < 0) {
@@ -211,8 +219,8 @@ static int dc_layered(VkExec *ex, const VkExecTarget *t, VkImageAspectFlags asp,
     }
     if (!dc_mode || !RT_KNOB_ON(dc_mode) || !t->img || asp != VK_IMAGE_ASPECT_DEPTH_BIT || t->layers != 1 ||
         t->img->levels != 1 || t->img->layers < 2 || t->img->layers > 32 || (v->depth != 0.0f && v->depth != 1.0f))
-        return 0;
-    if (dc_seen(t->image)) return __atomic_add_fetch(&dc_cnt[3], 1, __ATOMIC_RELAXED), 0;
+        return dc_by_layer(t);
+    if (dc_seen(t->image)) return __atomic_add_fetch(&dc_cnt[3], 1, __ATOMIC_RELAXED), dc_by_layer(t);
     uint32_t bit = 1u << t->base_layer, *done = dc_seq(t->image);
     if (DC.img == t->image && DC.depth == v->depth && (DC.pending & bit)) {
         DC.pending &= ~bit, *done |= bit;
@@ -227,8 +235,8 @@ static int dc_layered(VkExec *ex, const VkExecTarget *t, VkImageAspectFlags asp,
                    DC.img != t->image ? "another image's clear" : DC.depth != v->depth ? "another depth"
                    : DC.dropped_by ? DC.dropped_by : "?", (unsigned long long)vk_exec_presented,
                    (unsigned long long)n);
-        *done |= bit;
-        return 0;
+        if (DC.img != t->image || DC.depth == v->depth) *done |= bit;   // (a clear to another depth and back is no new sequence)
+        return dc_by_layer(t);
     }
     vk_exec_barrier(ex);
     VkImageSubresourceRange r = {asp, 0, 1, 0, t->img->layers};
