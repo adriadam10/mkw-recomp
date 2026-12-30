@@ -206,7 +206,7 @@ static void push_buttons(S2Pad *p, uint64_t b, const int32_t st[4]) {
         if (raw & S2_L)      r |= 1ull << B_ZL;
         if (raw & S2_ZL)     r |= 1ull << B_ZR;
         if (raw & S2_LSTICK) r |= 1ull << B_STICK_L;
-        if (raw & S2_MINUS)  r |= 1ull << B_MINUS;
+        if (raw & S2_MINUS)  r |= 1ull << B_PLUS;   // sideways single Left Joy-Con: - pauses/acts as +
         b = r;
         lx = -st[1], ly = st[0], rx = 0, ry = 0;     // 90 deg CCW (rail on top)
     } else if (!p->pro && p->right && !p->left) {
