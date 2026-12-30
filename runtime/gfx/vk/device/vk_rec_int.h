@@ -57,10 +57,32 @@ extern VkCommandBuffer rec_cb;   // the part being recorded (set while the recor
 extern int rec_live;             // producer: rec_begin started the recorder for rec_cb
 extern uint32_t lz[256];         // MKW_REC_DIFF: words of the packet being built hashed as zero in the loose hash
 extern int nlz;
-#define OWNED(cb) (rec_live && (cb) == rec_cb)
+// A chunk thread's own buffer (MKW_REC_LOCAL, vk_rec.c): the packets of cb, whose calls this thread makes itself.
+typedef struct {
+    VkCommandBuffer cb, held;   // NULL: this thread makes its calls at once; held: cb while rec_suspend is on
+    uint64_t *w;
+    uint32_t n, cap;            // words used, room
+    int on;                     // the packet being built goes here, not into the ring
+} RecLocal;
+extern _Thread_local RecLocal rec_l;
+#define RING_OWNED(cb) (rec_live && (cb) == rec_cb)
+static inline int rec_owner(VkCommandBuffer cb) {
+    if (rec_l.cb && cb == rec_l.cb) return rec_l.on = 1;
+    if (!RING_OWNED(cb)) return 0;
+    rec_l.on = 0;
+    return 1;
+}
+#define OWNED(cb) rec_owner(cb)
 #define A8(x) (((x) + 7) & ~(size_t)7)
 void *rec_put(uint32_t op, size_t bytes);   // room for a packet of bytes of arguments; the caller fills it, then rec_pub
 void rec_pub(void);
+void *rec_local_put(uint32_t op, size_t bytes);
+// The same for a command buffer OWNED just said yes to: its thread's buffer or the ring. The buffer's packets are made
+// into calls when it is full or the chunk ends.
+static inline void *rec_any_put(uint32_t op, size_t bytes) {
+    return rec_l.on ? rec_local_put(op, bytes) : rec_put(op, bytes);
+}
+static inline void rec_any_pub(void) { if (!rec_l.on) rec_pub(); }
 void rec_fallback(void);                    // a call the ring takes no packet for: everything queued first
 // Copies arr after the fixed part at *at and returns where it went (NULL for none).
 void *rec_tail_copy(uint8_t **at, const void *arr, size_t bytes);

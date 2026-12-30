@@ -413,6 +413,7 @@ int vk_exec_seg_begin(VkExec *ex, const op_hdr *const *ops, int nops, int ndraws
         }
         if (ok) {
             vk_exec_sec_switch(ex, VK_NULL_HANDLE);
+            rec_local_sync();
             vkCmdExecuteCommands(ex->cb, 1, &e->cb);
             ex->recorded++;
             vk_exec_sec_resume(ex);

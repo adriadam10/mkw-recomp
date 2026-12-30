@@ -105,6 +105,7 @@ void vk_exec_sec_open(VkExec *ex) {
 static void sec_flush(VkExec *ex) {
     if (!S.sec) return;   // MKW_SEG: the primary records (a hit's vkCmdExecuteCommands)
     vkEndCommandBuffer(S.sec);
+    rec_local_sync();
     if (ex->recorded != S.rec0) vkCmdExecuteCommands(S.prim, 1, &S.sec);
     ex->cb = S.prim, S.sec = VK_NULL_HANDLE;
 }

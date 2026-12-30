@@ -6,8 +6,8 @@
 #include "vk_rec_diff.h"
 #include "vk_rec_int.h"
 
-#define put rec_put
-#define pub rec_pub
+#define put rec_any_put
+#define pub rec_any_pub
 #define tail_copy rec_tail_copy
 #define FALLBACK rec_fallback
 

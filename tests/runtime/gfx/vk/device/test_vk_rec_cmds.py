@@ -56,6 +56,7 @@ static size_t pk_bytes;
 static int npk, nfallback;
 VkCommandBuffer rec_cb;
 int rec_live;
+_Thread_local RecLocal rec_l;
 uint32_t lz[256];
 int nlz;
 void *rec_put(uint32_t op, size_t bytes) {
@@ -67,6 +68,7 @@ void *rec_put(uint32_t op, size_t bytes) {
     return pk;
 }
 void rec_pub(void) { npk++; }
+void *rec_local_put(uint32_t op, size_t bytes) { return rec_put(op, bytes); }   // no chunk thread here
 void rec_fallback(void) {
     nfallback++;
     printf("fallback\n");
