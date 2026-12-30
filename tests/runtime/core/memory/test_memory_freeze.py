@@ -37,7 +37,12 @@ static uint32_t thaw_ms[8];
 static volatile int32_t nfrz;
 static volatile int64_t frz_count[4];
 static int prot[8] = {2, 2, 2, 2, 2, 2, 2, 2};   /* a region's pages share one */
-static uint32_t plat_now_ms(void) { return 100000; }
+static uint32_t now = 100000;
+static uint32_t plat_now_ms(void) { return now; }
+// A write-back may refresh a timestamp without frz_lock. Count atomic accesses to this region in the locked paths.
+static int reads, writes;
+#define __atomic_load_n(p, order) (reads += (void *)(p) == (void *)&thaw_ms[4], __atomic_load_n(p, order))
+#define __atomic_store_n(p, v, order) (writes += (void *)(p) == (void *)&thaw_ms[4], __atomic_store_n(p, v, order))
 static int watched(uint64_t a, uint64_t n) { return a + n <= RT_ADDRESS_LIMIT; }
 static int plat_mem_state(uint64_t a, uint64_t limit, uint64_t *end) { *end = limit; return prot[a >> FRZ_SHIFT]; }
 static int plat_mem_protect(uint64_t a, uint64_t n, int p) { (void)n; prot[a >> FRZ_SHIFT] = p; return 1; }
@@ -56,6 +61,13 @@ int main(void) {
     EXPECT(mem_freeze(R(1)) && !mem_freeze(R(2)));      /* held until the last one goes */
     mem_freeze_hold(R(2) + 0x8000, 0x1000, 0);
     EXPECT(mem_freeze(R(2)));
+    now = UINT32_MAX - 100;   // the hold spans the timer wrapping
+    thaw_locked(4, 2);
+    EXPECT(writes == 1);
+    now += FRZ_HOLD_MS - 1;
+    EXPECT(!mem_freeze(R(4)) && reads == 1);
+    now++;
+    EXPECT(mem_freeze(R(4)) && reads == 2);
     printf(bad ? "bad\n" : "ok\n");
     return bad;
 }

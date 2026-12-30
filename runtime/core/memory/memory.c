@@ -77,8 +77,8 @@ static int reserve_at(uint64_t at, uint64_t size, int watch) { return plat_mem_r
 #define FRZ_SIZE (1ull << FRZ_SHIFT)
 #define FRZ_HOLD_MS 5000u
 static volatile uint8_t frz[RT_ADDRESS_LIMIT >> FRZ_SHIFT];
-static uint32_t thaw_ms[RT_ADDRESS_LIMIT >> FRZ_SHIFT];   // frz_lock, or an atomic store (mem_thaw_pages): GetTickCount of
-                                                          // the last thaw request, 0 never
+// mem_thaw_pages can refresh the hold without frz_lock. Only the timestamp is shared, so relaxed access suffices.
+static uint32_t thaw_ms[RT_ADDRESS_LIMIT >> FRZ_SHIFT];   // last thaw request in ms, 0 never
 static uint16_t no_frz[RT_ADDRESS_LIMIT >> FRZ_SHIFT];    // frz_lock: mem_freeze_hold holds, 0 none
 static volatile int32_t nfrz;
 PlatMutex frz_lock = PLAT_MUTEX_INIT;   // memory_int.h
@@ -92,7 +92,7 @@ int watched(uint64_t addr, uint64_t size) {   // memory_int.h
 
 // frz_lock held exclusively. why: 1 a write fault, 2 mem_thaw (holds the region thawed), 3 a mapping change here.
 static void thaw_locked(uint64_t r, int why) {
-    if (why == 2) thaw_ms[r] = (uint32_t)plat_now_ms() | 1;
+    if (why == 2) __atomic_store_n(&thaw_ms[r], (uint32_t)plat_now_ms() | 1, __ATOMIC_RELAXED);
     if (!frz[r]) return;
     // The read-only runs only: freeze_locked left reserved holes (heap pages given back) as they were. Every committed
     // page of a frozen region was read-write at the freeze, and mapping changes thaw before they run, so these are all
@@ -188,9 +188,10 @@ int mem_freeze(uint64_t a) {
     uint64_t r = a >> FRZ_SHIFT;
     int ok = 0;
     plat_mutex_lock(&frz_lock);
+    uint32_t last = __atomic_load_n(&thaw_ms[r], __ATOMIC_RELAXED);
     if (frz[r]) ok = 1;
     else if (no_frz[r]) ok = 0;
-    else if (thaw_ms[r] && (int32_t)((uint32_t)plat_now_ms() - thaw_ms[r]) < (int32_t)FRZ_HOLD_MS) ok = 0;   // |1 may be ahead
+    else if (last && (int32_t)((uint32_t)plat_now_ms() - last) < (int32_t)FRZ_HOLD_MS) ok = 0;   // |1 may be ahead
     else if (freeze_locked(r)) {
         __atomic_store_n(&frz[r], 1, __ATOMIC_RELEASE);
         plat_inc32(&nfrz);
