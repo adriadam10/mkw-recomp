@@ -405,7 +405,6 @@ slot 130 scale 3c8efa35
 slot 134 scale 3d99999a
 slot 138 scale 3cf5c28f
 slot 13c lerp 3c23d70a
-site logichz main da1e4 bd4e9103 @page:x8 bd400103 90016268   # 1/60 load, [dt] fVar8 = fVar5(mgr+0x160)*0.016666668*(float)param_2 (dt
 site logichz main 295b7c bd4e9102 @page:x8 bd400102 b0015488   # 1/60 load, [dt] mgr+0x158*1/60 y mgr+0x160*1/60 a buffer f_26e360 (mism
 site logichz main 2c8348 bd4e9108 @page:x8 bd400108 d00152e8   # 1/60 load, [vel*dt] vec(+0x140..0x154)*0.016666668 (velocidad por segun
 site logichz main 2d090c 52a84e08 @page:x8 b9400508   # 60 movz, [int-sec] iVar15=(int)(fVar26*60.0) y fVar26=(float)iVar15/6
@@ -425,7 +424,6 @@ site logichz main 4958a0 bd4e9132 @page:x9 bd400132 b0014489   # 1/60 load, [vel
 site logichz main 496bec bd4e9121 @page:x9 bd400121 90014489   # 1/60 load, [vel*dt] vector +0x140*1/60 -> +0x58 por paso || dc/f_700049
 site logichz main 4daaa8 bd4e9100 @page:x8 bd400100 90014268   # 1/60 load, [vel*dt] vec(+0x54..0x5c) *= 0.016666668 tras f_4dac20
 site logichz main 4db25c bd4e9100 @page:x8 bd400100 f0014248   # 1/60 load, [vel*dt] vec(+0x54..0x5c) *= 0.016666668
-site logichz main 5529b8 bd4e9100 @page:x8 bd400100 90013ea8   # 1/60 load, [vel*dt] x += a*b*0.016666668 (integracion)
 site logichz main 5c0d54 bd458d22 @page:x9 bd402122 f0013b29   # -1/60 load, [vel*dt] v*-0.016666668 / (fVar10*1/60)^2 (misma funcion que
 site logichz main 5c0f14 bd458d02 @page:x8 bd402102 f0013b28   # -1/60 load, [vel*dt] v*-0.016666668 / (fVar10*1/60)^2 (misma funcion que
 site logichz main 5c115c bd4e9105 @page:x8 bd400105 b0013b28   # 1/60 load, [vel*dt] v*-0.016666668 / (fVar10*1/60)^2 (misma funcion que
