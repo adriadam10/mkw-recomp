@@ -72,6 +72,7 @@ static void vram_log(int x) { (void)x; logs_now++; }
 static void vram_log_later(void) { logs_later++; }
 
 static _Alignas(4096) uint8_t guest[3 * 4096];
+static void pages_first(const volatile uint8_t *p, uint64_t n) { (void)p, (void)n; }   // test_vk_mem_shadow_touch.py
 static void shadow_flush(PoolRec *r, uint64_t lo, uint64_t hi) {
     flush_lo = lo, flush_hi = hi;
     flushed_ok = !memcmp(r->smap, (const void *)(uintptr_t)r->import_lo, (size_t)(hi - lo));   // after the copy

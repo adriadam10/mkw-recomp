@@ -87,12 +87,31 @@ int shadow_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     return 1;
 }
 
+// MKW_SHADOW_TOUCH (default 1; 0 off), on Linux: a byte of every 64 KiB of a new shadow is read, first to last, before the
+// pool's bytes are copied into it. A mapping of the driver's gets its page table entries by page faults, each for the page
+// touched and the 15 after it. This copy ran from its last byte to its first (glibc's memcpy does that when both ends lie
+// alike in their 4 KiB pages), so in a block just mapped every page faulted alone, ~7 us each: in a 65 ms frame of Moo Moo
+// Meadows (24 karts, a new part of the course) one chunk thread took 2,432 faults for 9.5 MiB, 17.7 ms of the frame. With
+// the pages read first, such frames have ~150 faults instead of ~2,000.
+#define TOUCH_STEP 65536u   // TTM_BO_VM_NUM_PREFAULT pages
+static void pages_first(const volatile uint8_t *p, uint64_t n) {
+#ifdef __linux__
+    static int on = -1;
+    int v = __atomic_load_n(&on, __ATOMIC_RELAXED);
+    if (v < 0) __atomic_store_n(&on, v = rt_knob("SHADOW_TOUCH", "1") != 0, __ATOMIC_RELAXED);
+    for (uint64_t at = 0; v && at < n; at += TOUCH_STEP) (void)p[at];
+#else
+    (void)p, (void)n;
+#endif
+}
+
 // A shadow just allocated (r->buf, r->smap) takes the pool's bytes and counts as live.
 void shadow_fill(PoolRec *r) {
     uint64_t n = r->import_hi - r->import_lo;
     gen_lock_x();
     r->sgen = gen_now;   // the copy below holds every write stamped so far; later stamps are copied again
     plat_mutex_unlock(&gen_lock);
+    pages_first(r->smap, n);
     memcpy(r->smap, (const void *)(uintptr_t)r->import_lo, n);
     vk_pool_diag_note(r->flags, 0, n);
     shadow_flush(r, r->import_lo, r->import_hi);
