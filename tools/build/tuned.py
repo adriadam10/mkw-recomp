@@ -14,7 +14,8 @@ Usage (Linux; clang, lld and compiler-rt of one version; a build is ~5 min of 16
       game's own exit
   uv run tools/build/tuned.py build --exefs DIR [--raw FILE.profraw ...]   # build/tuned/{mkw,mkwgame.so,mkwgame.id}
       without --raw, with the profile merged before (build/tuned/{game,runtime}.profdata)
-Options: --march (native), --gen DIR (the generated C; made in build/tuned/c without it), --only game|runtime.
+Options: --march (native), --gen DIR (reuse checked generated C, otherwise made in build/tuned/c), --only game|runtime.
+--jobs N limits generation and both builds. The ordinary build/dist folder stays untouched.
 
 Train and build at the same path, or mount it so in a container: clang keeps a static function's counts under the full path
 of its source, and a build elsewhere drops them without a word. That is 1,004 of the runtime's 3,341 entries, much of the
@@ -55,7 +56,9 @@ def game(args: argparse.Namespace, dest: Path, train: bool) -> None:
     gen = args.gen
     if not gen:
         gen = OUT / "c"
-        run([sys.executable, str(ROOT / "recomp/gen.py"), "--exefs", str(args.exefs), "--out", str(gen)])
+        jobs = ["--jobs", str(args.jobs)] if args.jobs else []
+        run([sys.executable, str(ROOT / "recomp/gen.py"), "--exefs", str(args.exefs), "--out", str(gen), *jobs])
+    build.check_gen(gen, args.exefs)
     obj = OUT / ("obj-train" if train else "obj")
     obj.mkdir(parents=True, exist_ok=True)
     flags = [f for f in build.GEN_FLAGS if not f.startswith("-march=")] + [f"-march={args.march}", "-fPIC", "-O2"]
@@ -96,8 +99,9 @@ def game(args: argparse.Namespace, dest: Path, train: bool) -> None:
 
 
 def runtime(args: argparse.Namespace, dest: Path, train: bool) -> None:
-    out = ROOT / "build/dist/linux/mkw"
-    out.unlink(missing_ok=True)  # every --out writes this one file: another's newer one would pass for ours
+    # --out keeps the objects apart. The executable needs its own target too, or one Ninja build can reuse another's.
+    obj = OUT / ("rt-train" if train else "rt")
+    dist = obj / "dist"
     flags = f"-march={args.march} " + ("-fprofile-generate" if train else "-flto=thin -fsplit-machine-functions")
     link = "" if train else " -Wl,-mllvm,-enable-ext-tsp-block-placement"
     env = os.environ | {"MKW_RT_CFLAGS": flags, "MKW_RT_LDFLAGS": flags + link}
@@ -107,16 +111,22 @@ def runtime(args: argparse.Namespace, dest: Path, train: bool) -> None:
             sys.executable,
             str(ROOT / "tools/build/build.py"),
             "--dist",
+            "--dist-dir",
+            str(dist),
             "--runtime-only",
             *pgo,
             "--out",
-            str(OUT / ("rt-train" if train else "rt")),
+            str(obj),
+            "--jobs",
+            str(args.jobs),
         ],
         env=env,
         cwd=ROOT,
     )
-    shutil.copy2(out, dest / "mkw")
-    shutil.copy2(out.with_name("mkwgame.id"), dest / "mkwgame.id")
+    shutil.copy2(dist / "mkw", dest / "mkw")
+    # --only runtime must not relabel an older game library as built against today's headers.
+    if not (dest / "mkwgame.so").exists():
+        shutil.copy2(dist / "mkwgame.id", dest / "mkwgame.id")
 
 
 def merge(raws: list[Path]) -> None:
@@ -143,8 +153,10 @@ def main() -> None:
     ap.add_argument("--march", default="native")
     ap.add_argument("--raw", type=Path, nargs="+", default=[], help="build: the races' .profraw files")
     ap.add_argument("--only", choices=("game", "runtime"))
-    ap.add_argument("--jobs", type=int, default=0)
+    ap.add_argument("--jobs", type=int, default=0, help="parallel generator and build jobs (0 for each tool's default)")
     args = ap.parse_args()
+    if args.jobs < 0:
+        ap.error("--jobs cannot be negative")
     args.exefs = args.exefs.expanduser().absolute()
     args.gen = args.gen and args.gen.expanduser().absolute()
     train = args.what == "train"

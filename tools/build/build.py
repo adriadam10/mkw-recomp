@@ -615,6 +615,7 @@ def main() -> None:
     ap.add_argument("--cpu", choices=("v3", "noavx2"), default="v3",
                     help="x86-64: v3 (AVX2, the default) or noavx2 (x86-64-v2: the package for CPUs without AVX2, #82)")  # fmt: skip
     ap.add_argument("--out", type=Path, help="object directory (default build/obj, build/obj-win for windows)")
+    ap.add_argument("--dist-dir", type=Path, help="with --dist, write the binaries and mkwgame.id here")
     ap.add_argument(
         "--dist", action="store_true",
         help="the player's build: runtime and game code library apart, in build/dist/<target> (objects in obj-dist)",
@@ -648,6 +649,8 @@ def main() -> None:
         help="runtime warnings fail the build (the CI: #1102 found 921 on Windows that nobody had seen)",
     )  # fmt: skip
     args = ap.parse_args()
+    if args.dist_dir and not args.dist:
+        ap.error("--dist-dir needs --dist")
     GEN_BASE_FLAGS[0] = GEN_FLAGS[0] = f"-O{args.gen_opt}"
     if args.gen is None and not args.runtime_only:
         try:
@@ -656,7 +659,7 @@ def main() -> None:
             ap.error(f"cannot detect the game version of {args.exefs}: {e}")
     # Absolute, not resolved (game/ is a link): ninja puts $in in each command and ccache hashes the input's path, so a
     # relative --gen next to the absolute default rebuilt all 623 objects for real on every switch (16/11/2026).
-    for name in ("gen", "exefs", "romfs", "out"):
+    for name in ("gen", "exefs", "romfs", "out", "dist_dir"):
         if getattr(args, name):
             setattr(args, name, getattr(args, name).absolute())
     if args.runtime_only and not args.dist:
@@ -683,7 +686,9 @@ def main() -> None:
     sys_ld = [*sys_flags, f"-L{args.sysroot.resolve()}/usr/local/lib"] if args.sysroot else []
     sys_ld += pgo_ld
     cross = ARCH != HOST_ARCH and target is LINUX  # another CPU's build: its own dist and object folders
-    dist = ROOT / "build/dist" / (args.target + (f"-{ARCH}" if cross else "") + nov) if args.dist else None
+    dist = args.dist_dir
+    if args.dist and not dist:
+        dist = ROOT / "build/dist" / (args.target + (f"-{ARCH}" if cross else "") + nov)
     args.out = args.out or ROOT / ("build/obj" + ("-dist" if dist else "") + ("-win" if target is WINDOWS else "")
                                    + (f"-{ARCH}" if cross else "") + nov)  # fmt: skip
     if HOST_WINDOWS and not shutil.which("ninja") and (MSYS2_UCRT64_BIN / "ninja.exe").is_file():
