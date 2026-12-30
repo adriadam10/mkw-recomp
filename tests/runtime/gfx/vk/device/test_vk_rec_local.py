@@ -35,6 +35,13 @@ static struct Cb chunk = {'c'}, ringcb = {'r'}, other = {'o'};
 #define RING_WORDS (1u << 12)
 #define RT_KNOB_ON(m) (m)
 #define rt_fatal(...) (printf(__VA_ARGS__), exit(3))
+static int warnings, initializations;
+#define rt_log(...) ((void)warnings++)
+typedef struct { int called; } PlatOnce;
+#define PLAT_ONCE_INIT {0}
+static void plat_once(PlatOnce *o, void (*fn)(void *), void *arg) {
+    if (!o->called) initializations++, fn(arg), o->called = 1;
+}
 static const char *knob, *kb_;
 static const char *cfg_get(const char *n) { return !strcmp(n, "MKW_REC_LOCAL_KB") ? kb_ : NULL; }
 static int rt_knob(const char *n, const char *def) { (void)n; return atoi(knob ? knob : def); }
@@ -58,6 +65,15 @@ int main(int argc, char **argv) {
     const char *t = argv[1];
     (void)argc;
     knob = strcmp(t, "default") ? "1" : NULL, kb_ = "4";   // 512 words
+    if (!strcmp(t, "size")) {
+        kb_ = argc > 2 ? argv[2] : NULL;
+        for (int i = 0; i < 2; i++) {
+            rec_local_begin(&chunk);
+            rec_local_end();
+        }
+        printf("%u %d %d", rec_l.cap / 128, warnings, initializations);
+        return 0;
+    }
     rec_local_begin(&chunk);
     if (!strcmp(t, "order") || !strcmp(t, "default")) {
         for (uint64_t i = 0; i < 3; i++) cmd(&chunk, 1, i, 8);
@@ -106,6 +122,14 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         + srccut.function(SOURCE, "void rec_resume("),
     }
     return srccut.build(tmp_path_factory.mktemp("rec_local"), HARNESS, cuts)
+
+
+@pytest.mark.parametrize("kb", [None, "", "4", "4096", "128", "3", "4097", "-1", "4x", "+5abc", "9" * 100])
+def test_size_is_checked_once(exe: Path, kb: str | None) -> None:
+    result = srccut.run(exe, "size", *([kb] if kb is not None else []))
+    valid = kb in ("4", "4096", "128")
+    assert result.returncode == 0
+    assert result.stdout == f"{kb if valid else 32} {int(bool(kb) and not valid)} 1"
 
 
 @pytest.mark.parametrize(

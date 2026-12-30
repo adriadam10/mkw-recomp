@@ -256,16 +256,31 @@ void *rec_local_put(uint32_t op, size_t bytes) {
     return w + 1;
 }
 
-void rec_local_begin(VkCommandBuffer cb) {
-    static int mode = -1, kb;
-    if (mode < 0) {
-        kb = cfg_get("MKW_REC_LOCAL_KB") ? atoi(cfg_get("MKW_REC_LOCAL_KB")) : 0;
-        if (kb < 4 || kb > 4096) kb = 32;
-        __atomic_store_n(&mode, rt_knob("REC_LOCAL", "0"), __ATOMIC_RELEASE);
+static int local_mode;
+static uint32_t local_words;
+
+static void local_init(void *arg) {
+    (void)arg;
+    local_mode = rt_knob("REC_LOCAL", "0");
+    const char *s = cfg_get("MKW_REC_LOCAL_KB");
+    long kb = 32;
+    if (s && *s) {
+        char *end;
+        kb = strtol(s, &end, 10);
+        if (*end || kb < 4 || kb > 4096) {
+            rt_log("vk: MKW_REC_LOCAL_KB=%s is outside 4..4096, using 32 KiB", s);
+            kb = 32;
+        }
     }
-    if (!RT_KNOB_ON(mode)) return;
+    local_words = (uint32_t)kb * 128;
+}
+
+void rec_local_begin(VkCommandBuffer cb) {
+    static PlatOnce once = PLAT_ONCE_INIT;   // first chunks can start together, including when the option is off
+    plat_once(&once, local_init, NULL);
+    if (!RT_KNOB_ON(local_mode)) return;
     if (!rec_l.w) {   // never freed: the chunk threads live for the run
-        rec_l.cap = (uint32_t)kb * 128;
+        rec_l.cap = local_words;
         if (!(rec_l.w = malloc((size_t)rec_l.cap * 8))) rt_fatal("vk: out of memory (a chunk's commands)");
     }
     rec_l.cb = cb, rec_l.n = 0;
