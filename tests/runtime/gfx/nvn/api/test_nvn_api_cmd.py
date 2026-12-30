@@ -87,6 +87,7 @@ static uint64_t rt_ticks(void) { return 12345; }
 static void nvn_guest_written(uint64_t addr, uint64_t size) { (void)addr, (void)size; }
 static const char *report;
 static const char *cfg_get(const char *k) { return !strcmp(k, "MKW_REPORT_AT_SUBMIT") ? report : NULL; }
+#define rt_knob(key, def) atoi(def)
 
 // the runtime around it: a log, the fatal error, the census hooks
 static void rt_log(const char *f, ...) { (void)f; }
