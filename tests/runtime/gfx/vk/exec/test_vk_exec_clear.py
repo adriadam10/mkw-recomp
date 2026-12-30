@@ -107,6 +107,12 @@ int main(int argc, char **argv) {
         clear(3, 0, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info_mip);   // mip levels
         clear(1, 0, 0.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
         clear(1, 1, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);   // another value: not the pending clear
+    } else if (!strcmp(w, "interleaved-back")) {
+        clear(1, 0, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);  // draw into layer 0
+        clear(2, 0, 0.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
+        clear(1, 1, 0.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
+        clear(1, 1, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
+        clear(2, 1, 0.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);  // image 2 is still pending
     } else if (!strcmp(w, "interleaved")) {   // two images taking turns keep their own sequences
         clear(1, 0, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
         clear(2, 0, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
@@ -178,6 +184,17 @@ def test_a_layer_cleared_to_another_value_and_back(exe: Path) -> None:
         "clear 1.1 to 1", "  clear image 1 layer 1 alone",  # not skipped, and layer 0 not wiped
         "clear 1.2 to 1",
         "skipped 1 ahead 1",
+    ]  # fmt: skip
+
+
+def test_another_images_depth_cannot_advance_the_first_sequence(exe: Path) -> None:
+    assert run(exe, "interleaved-back") == [
+        "clear 1.0 to 1", "  clear image 1 layers 0+3 to 1",
+        "clear 2.0 to 0", "  clear image 2 layers 0+3 to 0",
+        "clear 1.1 to 0", "  clear image 1 layer 1 alone",
+        "clear 1.1 to 1", "  clear image 1 layer 1 alone",
+        "clear 2.1 to 0",
+        "skipped 1 ahead 2",
     ]  # fmt: skip
 
 
