@@ -18,5 +18,6 @@ Tests of [`tools/mod/`](../../../tools/mod/), mirrored from the source tree ([te
 | `test_import_theme.py` | A mod that is only a theme of the new interface (theme.ini, or a Base16 theme.yaml) imports like any other. |
 | `test_ips.py` | tools/mod/ips.py's readers of a mod's exefs patches: good files parse, a damaged one is a PatchFailed that the import reports, never a traceback (import.py catches only PatchFailed and OSError). |
 | `test_merge_damaged.py` | A mod archive whose SARC header is cut short is served whole, like any file that is not an archive: it must not end the merge of the other mods (parse_sarc_ordered raises struct.error there, which only ValueError handlers caught). |
+| `test_merge_hook.py` | A mod's merge/merge.py hook can replace files the built-in merge cannot combine (non-SARC tables and byml/msbt tables changed by several mods), and its output supersedes those conflicts; a failing hook warns and leaves the built-in merge in place. |
 | `test_merge_source.py` | The mod merger must rebuild when the same enabled mods use a different original RomFS. |
 | `test_merge_utf8.py` | tools/mod/merge.py writes its event lines in UTF-8 whatever the Windows code page. |

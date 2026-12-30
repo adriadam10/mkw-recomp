@@ -13,6 +13,12 @@ Usage: merge.py --game EXEDIR --romfs ROMFSDIR --enable A,B [--choices PATH] [--
   Prints "merged <archive> <inners> auto=<n> conflicts=<n>", one "conflict <archive> <inner> <mods> <winner>"
   per contested inner file, "warn <text>", or "error <code> <detail>"; exit 0 done (or fresh), 1 failed.
   Writes .merged/conflicts.json for the Mods page's picker and .merged/state.json to skip fresh runs.
+
+  A mod may ship merge/merge.py for files this cannot merge (non-SARC files, or several mods changing the same inner
+  byml/msbt). It runs once per distinct script, in load order, after the built-in merge, with --game, --romfs,
+  --mods-dir, --enable (comma-separated enabled mods), --mod (the mod whose hook this is), --merged (the .merged root)
+  and --out (write replacement RomFS files here, relative paths). Successful output is copied into .merged/romfs and
+  its conflicts are dropped; a failed hook prints "warn hook <mod> ..." and leaves the built-in merge in place.
 """
 
 import argparse
@@ -20,8 +26,11 @@ import compression.zstd as zstd
 import hashlib
 import json
 import os
+import shutil
 import struct
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "prepare"))
@@ -36,7 +45,7 @@ def game_file(romfs, rel):
         return None
 
 HASH_KEY, DATA_ALIGN = 0x65, 0x100
-MERGE_CACHE_VERSION = 3  # the conflict picker needs to know whether each inner file has an original
+MERGE_CACHE_VERSION = 4  # the conflict picker needs to know whether each inner file has an original
 
 
 def align_up(v, a):
@@ -133,6 +142,48 @@ def fail(code, detail):
     return 1
 
 
+def run_hooks(enabled, mods_dir, game, romfs, merged, mromfs):
+    """Run each distinct <mod>/merge/merge.py; return the relative paths they replaced."""
+    seen, touched = set(), set()
+    for m in enabled:
+        script = os.path.join(mods_dir, m, "merge", "merge.py")
+        if not os.path.isfile(script):
+            continue
+        try:
+            digest = sha256_file(script)
+        except OSError as e:
+            print(f"warn hook {m}: {e}", flush=True)
+            continue
+        if digest in seen:
+            continue
+        seen.add(digest)
+        with tempfile.TemporaryDirectory(prefix="mkw-merge-hook-") as out:
+            cmd = [sys.executable, "-I", script, "--game", game, "--romfs", romfs,
+                   "--mods-dir", mods_dir, "--enable", ",".join(enabled), "--mod", m,
+                   "--merged", merged, "--out", out]
+            try:
+                result = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8",
+                                        errors="replace", timeout=600, check=False)
+            except (OSError, subprocess.SubprocessError) as e:
+                print(f"warn hook {m}: {e}", flush=True)
+                continue
+            if result.returncode != 0:
+                why = (result.stderr.strip().splitlines() or [f"exit {result.returncode}"])[-1]
+                print(f"warn hook {m}: {why[:200]}", flush=True)
+                continue
+            for root, _, files in os.walk(out):
+                for fn in sorted(files):
+                    full = os.path.join(root, fn)
+                    rel = os.path.relpath(full, out).replace(os.sep, "/")
+                    if rel == "manifest.tsv" or rel.startswith("../") or os.path.isabs(rel) or os.path.islink(full):
+                        continue
+                    dest = os.path.join(mromfs, rel.replace("/", os.sep))
+                    os.makedirs(os.path.dirname(dest), exist_ok=True)
+                    shutil.copyfile(full, dest)
+                    touched.add(rel)
+    return touched
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")  # mods.cpp reads this pipe as UTF-8
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -185,7 +236,6 @@ def main():
             return 0
     except (OSError, ValueError):
         pass
-    import shutil
     shutil.rmtree(merged, ignore_errors=True)
     os.makedirs(mromfs, exist_ok=True)
     if not enabled:
@@ -218,8 +268,7 @@ def main():
                 except (ValueError, struct.error):   # struct.error: a header cut short, which no one caught
                     continue   # not an archive (a texture etc.): the overlay serves it whole
                 per_archive.setdefault(rel, []).append((m, dict(inners), ver))
-    conflicts, merged_n, auto_n = [], 0, 0
-    manifest = []
+    conflicts, auto_n = [], 0
     for rel, versions in sorted(per_archive.items()):
         if len(versions) < 2:
             continue
@@ -281,9 +330,18 @@ def main():
             arc = zstd.compress(arc, level=4)
         with open(dest, "wb") as f:
             f.write(arc)
-        merged_n += 1
-        relq = rel
-        manifest.append((relq, dest))
+    touched = run_hooks(enabled, mods_dir, args.game, args.romfs, merged, mromfs)
+    if touched:
+        conflicts = [c for c in conflicts if c[0] not in touched]
+    manifest = []
+    for root, _, files in os.walk(mromfs):
+        for fn in sorted(files):
+            if fn == "manifest.tsv":
+                continue
+            full = os.path.join(root, fn)
+            rel = os.path.relpath(full, mromfs).replace(os.sep, "/")
+            manifest.append((rel, full))
+    merged_n = len(manifest)
     # manifest for the merged dir (same format the overlay loader reads)
     with open(manifest_path, "w", encoding="utf-8", newline="\n") as mf:
         for relq, dest in sorted(manifest):
