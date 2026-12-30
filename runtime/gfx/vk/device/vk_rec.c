@@ -4,7 +4,8 @@
 // it is. A packet never wraps: one that does not fit before the end is preceded by a pad. The producer publishes head
 // after each packet; the recorder makes the calls and advances tail, which the producer waits on when the ring is
 // full and in rec_drain (wait_tail: it spins for a short while, then sleeps on an event). The recorder is faster than the
-// producer: once it has made every packet it sleeps until WAKE_WORDS more are there (turn).
+// producer: once it has made every packet it sleeps until WAKE_WORDS more are there, and a drain that comes first makes
+// them itself (turn).
 // Design: Savage Wind Recomp #189 and LAS Recomp runtime/nvn/vulkan/record.c (https://github.com/peiikai/LASRecomp
 // @ a4b53a3, MIT, Copyright (c) 2026 Peiikai); the code is ours.
 #define VK_REC_IMPL
@@ -21,8 +22,9 @@
 #define RING_WORDS (1u << 21)   // 16 MiB: a part of a submission is ~1-2 MiB of packets in the town
 static uint64_t ring[RING_WORDS];
 static volatile uint64_t head, tail;   // words published by the producer / whose calls are made
-// Who makes the calls: the recorder; nobody, it sleeps on wake_ev; or the producer in its place (rec_drain).
-enum { RECORDER, NOBODY, PRODUCER };
+// Who makes the calls: the recorder; nobody, it sleeps on wake_ev; still nobody, it was called (wake) and has no
+// processor yet; or the producer in its place (rec_drain).
+enum { RECORDER, NOBODY, CALLED, PRODUCER };
 static volatile int32_t turn;
 static PlatEvent wake_ev;              // auto-reset
 static volatile uint64_t want;         // the tail the producer sleeps for on tail_ev, 0 when it does not
@@ -37,7 +39,7 @@ int nlz;
 static int rec_prio;                   // the submitting thread's priority, which the recorder takes
 
 // Producer statistics, logged by rec_stats_log.
-static struct { uint64_t packets, words, drains, fallbacks, drain_ns, full_waits, full_ns, parts, parts_on; } RS_;
+static struct { uint64_t packets, words, waits, wait_ns, own, own_ns, fallbacks, full_waits, full_ns, parts, parts_on; } RS_;
 
 static const char *const r_names[] = {
     "pad", "BeginQuery", "BeginRendering", "BindDescriptorSets", "BindIndexBuffer", "BindPipeline", "BindVertexBuffers2",
@@ -104,9 +106,9 @@ static void rec_main(void *arg) {
     for (;;) {
         while (unmade()) make_packets(__atomic_load_n(&head, __ATOMIC_ACQUIRE));
         __atomic_store_n(&turn, NOBODY, __ATOMIC_SEQ_CST);
-        // Until the producer gives it the turn (wake), or takes too long to: packets are left for at most 2 ms. The
-        // first look is for the one that came just before the store above, whose producer may already wait for it.
-        while (__atomic_load_n(&turn, __ATOMIC_ACQUIRE) != RECORDER && !(unmade() && take_turn(NOBODY, RECORDER)))
+        // Until the producer calls it (wake), or takes too long to: packets are left for at most 2 ms. The first look
+        // is for the one that came just before the store above, whose producer may already wait for it.
+        while (!take_turn(CALLED, RECORDER) && !(unmade() && take_turn(NOBODY, RECORDER)))
             plat_event_wait_ns(&wake_ev, 2000000);
     }
 }
@@ -118,7 +120,7 @@ static void rec_main(void *arg) {
 // processors, whose threads waited for one (a 5900X held to 2 cores and 4 threads, 60 fps, 30/12/2026).
 #define WAKE_WORDS 4096   // 32 KiB, some 300 packets: 0.2 ms of the recorder's work, twice as long to put there
 static void wake(void) {
-    if (take_turn(NOBODY, RECORDER)) plat_event_set(&wake_ev);
+    if (take_turn(NOBODY, CALLED)) plat_event_set(&wake_ev);
 }
 
 // Waits until tail reaches at: polls for TAIL_SPIN_NS, then sleeps until publish_tail wakes it. It yielded for as long
@@ -189,13 +191,16 @@ void rec_drain(void) {
     if (!rec_thread || __atomic_load_n(&tail, __ATOMIC_ACQUIRE) == put_h) return;
     uint64_t t0 = now_ns();
     __atomic_store_n(&head, put_h, __ATOMIC_SEQ_CST);
-    if (take_turn(NOBODY, PRODUCER)) {   // fewer than WAKE_WORDS are left: made here before the recorder would wake
+    // The recorder sleeps with fewer than WAKE_WORDS left, or was called and waits for a processor: they are made here
+    // before it would have one.
+    if (take_turn(NOBODY, PRODUCER) || take_turn(CALLED, PRODUCER)) {
         make_packets(put_h);
         __atomic_store_n(&turn, NOBODY, __ATOMIC_SEQ_CST);
+        RS_.own++, RS_.own_ns += now_ns() - t0;
     } else {
         wait_tail(put_h);
+        RS_.waits++, RS_.wait_ns += now_ns() - t0;
     }
-    RS_.drains++, RS_.drain_ns += now_ns() - t0;
 }
 
 int rec_suspend(void) {
@@ -243,11 +248,12 @@ void rec_end(void) {
 
 void rec_stats_log(void) {
     if (!(rt_trace & RT_TRACE_PERF) || !RS_.parts) return;
-    rt_log("vk_rec: %llu of %llu parts recorded by the recorder: %llu packets (%.1f MiB), %llu drains (%llu for a call "
-           "without a packet) waited %.2f ms in all, ring full %llu times (%.2f ms)",
+    rt_log("vk_rec: %llu of %llu parts recorded by the recorder: %llu packets (%.1f MiB); %llu drains waited for it, "
+           "%.2f ms in all, %llu made what was left themselves, %.2f ms (%llu of both for a call without a packet); ring "
+           "full %llu times (%.2f ms)",
            (unsigned long long)RS_.parts_on, (unsigned long long)RS_.parts, (unsigned long long)RS_.packets,
-           RS_.words * 8 / 1048576.0, (unsigned long long)RS_.drains, (unsigned long long)RS_.fallbacks,
-           RS_.drain_ns / 1e6, (unsigned long long)RS_.full_waits, RS_.full_ns / 1e6);
+           RS_.words * 8 / 1048576.0, (unsigned long long)RS_.waits, RS_.wait_ns / 1e6, (unsigned long long)RS_.own,
+           RS_.own_ns / 1e6, (unsigned long long)RS_.fallbacks, (unsigned long long)RS_.full_waits, RS_.full_ns / 1e6);
     memset(&RS_, 0, sizeof RS_);
 }
 
