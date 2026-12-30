@@ -90,9 +90,9 @@ main+0x4185a0	60	movz	UNSURE	?	[P-fld/60] fVar54*(x/60.0)
 main+0x41bf10	1/60	movz+movk	UNSURE	?	[P-dtrec] uStack_140=0x3c888889 en struct de pila pasado a f_6b93b0
 main+0x41d028	60	movz	UNSURE	?	[P-vec60] v*60.0+15.0 / v*6.0: posiciones a distancia fija (aspecto de distancia)
 main+0x41d0dc	60	movz	UNSURE	?	[P-vec60] v*60.0+15.0 / v*6.0: posiciones a distancia fija (aspecto de distancia)
-main+0x42e04c	1/60	movz+movk	UNSURE	?	[P-dtrec] +4 del buffer(+0x1c70) = 0x3c888889 junto a 0.9 y 1.0
+main+0x42e04c	1/60	movz+movk	KEEP	actor/mundo	the first contents of the uniforms that main+0x4335a0 fills again on each image (0x433794) || [P-dtrec] +4 del buffer(+0x1c70) = 0x3c888889 junto a 0.9 y 1.0
 main+0x432aac	1/60	load	UNSURE	?	[phase] fmodf(x*(+0xa8c)*0.016666668,10000.0): fase calculada, no acumulada a la vista
-main+0x433794	1/60	movz+movk	UNSURE	?	[P-dtrec] +4 del buffer(+0x1c70) = 0x3c888889 junto a 0.9
+main+0x433794	1/60	movz+movk	KEEP	actor/mundo	the step of Water's waves, a compute pass per image: the time scale r beside it (0x43370c, by hand) takes 60/N, and the pass multiplies this by r wherever it is a time but in the speed's loss, whose 0.9 (0x4337b0, by hand) takes 60/N || [P-dtrec] +4 del buffer(+0x1c70) = 0x3c888889 junto a 0.9
 main+0x43aeb8	60	movz	UNSURE	?	[P-sec-steps] *(p+0x7c)=param_1*60.0
 main+0x43cafc	60	movz	UNSURE	?	[P-fld/60] 60.0/(+0x2d4)
 main+0x45caf0	60	movz	UNSURE	?	[P-int/60] (float)uint/60.0 <= campo*60.0
