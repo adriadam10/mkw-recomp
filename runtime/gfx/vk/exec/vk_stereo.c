@@ -116,9 +116,8 @@ static int prog_is(Known *known, const prog_t *p, int stage, const uint64_t *key
     if (k->serial != p->serial) {
         const uint8_t *ctl, *code;
         uint8_t h[32];
-        uint32_t len;
         k->serial = p->serial, k->yes = 0;
-        if (find_stage(p, stage, &ctl, &code, &len)) {
+        if (find_stage(p, stage, &ctl, &code)) {
             uint64_t is = 0;
             nvn2_program_key(ctl, code, h);
             for (int i = 0; i < 8; i++) is = is << 8 | h[i];

@@ -357,9 +357,9 @@ TURN = r"""
 enum { NVN_STAGE_VS = 0, NVN_STAGE_FS = 1 };
 typedef struct { uint64_t serial; uint8_t code; } prog_t;
 static int hashed;
-static int find_stage(const prog_t *p, int st, const uint8_t **ctl, const uint8_t **code, uint32_t *len) {
+static int find_stage(const prog_t *p, int st, const uint8_t **ctl, const uint8_t **code) {
     (void)st;
-    *ctl = *code = &p->code, *len = 1;
+    *ctl = *code = &p->code;
     return p->code != 0;   // 0: a program without that stage
 }
 static void nvn2_program_key(const uint8_t *ctl, const uint8_t *code, uint8_t key[32]) {

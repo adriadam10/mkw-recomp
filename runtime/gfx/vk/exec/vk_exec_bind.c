@@ -267,8 +267,8 @@ static _Thread_local int ubo_kind;   // MKW_REUSE: what gave ubo_info's last ans
 // text VS took every glyph corner's u,v from the same entry (01/11/2026).
 static uint32_t c1_bytes(VkExec *ex, int st, const uint8_t **at) {
     const uint8_t *ctl, *code;
-    uint32_t len, c1_size, c1, total;
-    if (!ex->prog || !find_stage(ex->prog, st, &ctl, &code, &len)) return 0;
+    uint32_t c1_size, c1, total;
+    if (!ex->prog || !find_stage(ex->prog, st, &ctl, &code)) return 0;
     memcpy(&c1_size, ctl + 0x3c, 4), memcpy(&c1, ctl + 0x40, 4), memcpy(&total, ctl + 0x44, 4);
     if (!c1_size || c1 >= total || c1_size > total - c1) return 0;
     *at = code + c1;

@@ -85,51 +85,51 @@ void vk_exec_draw_forget(void) {
 typedef struct { uint64_t serial; int stage; int used; GfxShaderAnswers a; const GfxShader *s; } ShaderEnt;
 static _Thread_local ShaderEnt (*shader_tab)[SHADER_WAYS];   // per recording thread (vk_exec_draw_thread)
 
-static int find_stage_scan(const prog_t *p, int nvn_stage, const uint8_t **ctl, const uint8_t **code, uint32_t *len) {
+// The shader of p that serves each NVN stage 0-7 (6 task, 7 mesh), as its place in p->sd, -1 none. NVN2 (MKW) keeps the
+// stage in the control block (nvn2.c). This read NVN1's control +0x714, past the 0xd8-byte NVN2 control: stages from
+// garbage (run55: draws skipped as "no vertex stage", pipelines with a "stage mismatch").
+static void stages_of(const prog_t *p, int8_t idx[8]) {
+    memset(idx, -1, 8);
     for (uint32_t i = 0; i < p->nstage && i < 6; i++) {   // prog_t keeps 6 shaders
-        const uint8_t *c = p->sd[i].control;
-        if (!c || !p->sd[i].data) continue;
-        // NVN2 (MKW): the stage comes from the code's program header, the length from control+0x44 (nvn2.c); NVN1
-        // kept both in its 0x880-byte control section (+0x714, +0x704).
-        const uint8_t *data = (const uint8_t *)(uintptr_t)p->sd[i].data;
-        if (nvn2_program_stage(c, data) != nvn_stage) continue;
-        *len = nvn2_program_length(c, data);
-        *ctl = c, *code = data;
-        return 1;
+        if (!p->sd[i].control || !p->sd[i].data) continue;
+        int st = nvn2_program_stage(p->sd[i].control, (const uint8_t *)(uintptr_t)p->sd[i].data);
+        if (st >= 0 && st < 8 && idx[st] < 0) idx[st] = (int8_t)i;
     }
-    return 0;
 }
 
-// Which shader of a program serves each NVN stage, and its code length, per program serial (new at every
-// nvnProgramSetShaders): the scan reads two words of every stage's control block, cold guest cache lines, and runs
-// several times a draw. Direct-mapped; a collision only scans again.
-#define STAGEM_N 512
-typedef struct { uint64_t serial; int8_t idx[8]; uint32_t len[8]; } StageM;   // NVN stages 0-7 (6 task, 7 mesh)
-static _Thread_local StageM *stagem;   // STAGEM_N per recording thread (vk_exec_draw_thread)
+// stages_of per program serial (new at every nvnProgramSetShaders): it reads a word of every shader's control block,
+// cold guest cache lines, and a draw asks two or more times. The four programs of a set are one cache line, the last
+// one entered in front. The table before this one had 512 places for one program each, so the programs of a race frame
+// kept pushing each other out: 0.22 ms of the replay thread a frame went into finding their shaders again (a 1.9.0 race
+// at 60 fps on 4 processors, 30/12/2026).
+#define STAGEM_SETS 512
+#define STAGEM_WAYS 4
+typedef struct { uint64_t serial; int8_t idx[8]; } StageM;
+static _Thread_local StageM (*stagem)[STAGEM_WAYS];   // STAGEM_SETS per recording thread (vk_exec_draw_thread)
 
-int find_stage(const prog_t *p, int nvn_stage, const uint8_t **ctl, const uint8_t **code, uint32_t *len) {
-    if (!p->serial || (unsigned)nvn_stage >= 8) return find_stage_scan(p, nvn_stage, ctl, code, len);
-    typeof(stagem[0]) *m = &stagem[p->serial * 0x9E3779B97F4A7C15ull >> 55];
-    if (m->serial != p->serial) {
-        m->serial = p->serial;
-        memset(m->idx, -1, sizeof m->idx);
-        for (uint32_t i = 0; i < p->nstage && i < 6; i++) {   // prog_t keeps 6 shaders
-            const uint8_t *c = p->sd[i].control;
-            if (!c || !p->sd[i].data) continue;
-            // NVN2 as find_stage_scan: stage from the code's program header, length as extract.py cuts it. This read
-            // NVN1's control +0x714 / +0x704, past the 0xd8-byte NVN2 control: stages from garbage (run55: draws
-            // skipped as "no vertex stage", pipelines with a "stage mismatch").
-            const uint8_t *data = (const uint8_t *)(uintptr_t)p->sd[i].data;
-            int st = nvn2_program_stage(c, data);
-            if (st >= 0 && st < 8 && m->idx[st] < 0) m->idx[st] = (int8_t)i, m->len[st] = nvn2_program_length(c, data);
+int find_stage(const prog_t *p, int nvn_stage, const uint8_t **ctl, const uint8_t **code) {
+    if ((unsigned)nvn_stage >= 8) return 0;
+    int8_t now[8];
+    const int8_t *idx = now;
+    if (!p->serial) {   // released: nothing names what it holds
+        stages_of(p, now);
+    } else {
+        StageM *set = stagem[p->serial * 0x9E3779B97F4A7C15ull >> 55];
+        int w = 0;
+        while (w < STAGEM_WAYS && set[w].serial != p->serial) w++;
+        if (w == STAGEM_WAYS) {
+            memmove(&set[1], &set[0], (STAGEM_WAYS - 1) * sizeof *set);
+            set[w = 0].serial = p->serial;
+            stages_of(p, set[0].idx);
+            uint32_t present = 0;
+            for (int s = 0; s < 8; s++) present |= (uint32_t)(set[0].idx[s] >= 0) << s;
+            nvn_progw_present(p->serial, present);   // MKW_EARLY_SUBMASK (nvn_subw.c)
         }
-        uint32_t present = 0;
-        for (int s = 0; s < 8; s++) present |= (uint32_t)(m->idx[s] >= 0) << s;
-        nvn_progw_present(p->serial, present);   // MKW_EARLY_SUBMASK (nvn_subw.c)
+        idx = set[w].idx;
     }
-    int i = m->idx[nvn_stage];
+    int i = idx[nvn_stage];
     if (i < 0) return 0;
-    *ctl = p->sd[i].control, *code = (const uint8_t *)(uintptr_t)p->sd[i].data, *len = m->len[nvn_stage];
+    *ctl = p->sd[i].control, *code = (const uint8_t *)(uintptr_t)p->sd[i].data;
     return 1;
 }
 
@@ -194,9 +194,8 @@ static const GfxShader *cached_shader(VkExec *ex, int st, const uint8_t *ctl, co
 // *present: the program has this stage. Returns NULL when it has not or it has no prepared SPIR-V.
 const GfxShader *shader_for(VkExec *ex, int st, int *present) {
     const uint8_t *ctl, *code;
-    uint32_t len;
     *present = 0;
-    if (!ex->prog || !find_stage(ex->prog, st, &ctl, &code, &len)) return NULL;
+    if (!ex->prog || !find_stage(ex->prog, st, &ctl, &code)) return NULL;
     *present = 1;
     // the vertex stage's attribute types pick its integer-input variant (gfx_shader.c), the fragment stage's target
     // formats its integer-output variant, the compute stage's bound image formats its integer-image variant, read
@@ -234,8 +233,8 @@ static void spec_read(void *ctx, const uint32_t *idx, int n, uint32_t *val, uint
             looked |= 1u << bank, base[bank] = NULL, len[bank] = 0;
             if (bank == 1 && ex->prog) {
                 const uint8_t *ctl, *code;
-                uint32_t clen, c1_size, c1, total;
-                if (find_stage(ex->prog, c->st, &ctl, &code, &clen)) {
+                uint32_t c1_size, c1, total;
+                if (find_stage(ex->prog, c->st, &ctl, &code)) {
                     memcpy(&c1_size, ctl + 0x3c, 4), memcpy(&c1, ctl + 0x40, 4), memcpy(&total, ctl + 0x44, 4);
                     if (c1_size && c1 < total && c1_size <= total - c1) base[1] = code + c1, len[1] = c1_size;
                 }
@@ -917,19 +916,20 @@ int vk_exec_seg_fill(VkExec *ex, const SegDraw *d, uint32_t op, const void *payl
 }
 
 struct DrawTls {
+    _Alignas(64) StageM stagem[STAGEM_SETS][STAGEM_WAYS];   // a set is a cache line
     DrawB b;
     DrawSM sm;
     DrawPM pm;
     ShaderEnt shader_tab[SHADER_SETS][SHADER_WAYS];
-    StageM stagem[STAGEM_N];
     FeedMemo fm[FM_N];
 };
 
 // This thread's block, made at its first recording (never freed: the replay threads live for the run).
 void vk_exec_draw_thread(void) {
     if (dtl_b) return;
-    struct DrawTls *t = calloc(1, sizeof *t);
-    if (!t) rt_fatal("vk: out of memory (replay thread state)");
+    char *m = calloc(1, sizeof(struct DrawTls) + 63);
+    if (!m) rt_fatal("vk: out of memory (replay thread state)");
+    struct DrawTls *t = (struct DrawTls *)(((uintptr_t)m + 63) & ~(uintptr_t)63);
     t->sm.on = t->pm.on = -1;
     dtl_b = &t->b, dtl_sm = &t->sm, dtl_pm = &t->pm;
     shader_tab = t->shader_tab, stagem = t->stagem, FM = t->fm;

@@ -1,10 +1,13 @@
-"""MKW_WRITE_WATCH of runtime/gfx/nvn/procs/nvn2.c, cut from the source over a scripted page state:
+"""Two parts of runtime/gfx/nvn/procs/nvn2.c, cut from the source. MKW_WRITE_WATCH over a scripted page state:
 
 - `<addr>:<bytes>` arms its pages at every present, as before;
 - `first:<addr>:<bytes>,...` arms several ranges, and only the pages a commit has just given, so that each logs its
   first write and the busy ones do not fill the log;
 - only the committed read-write runs are made read-only: a hole would make Windows refuse the whole range;
 - the pages the kernel is about to write (a file read) are writable again first: it refuses a read-only one.
+
+And the code a program's key covers (nvn2_program_key), cut as tools/shaders/extract.py trim() cuts it: a key of other
+bytes names no prepared SPIR-V.
 
 Usage: uv run pytest tests/runtime/gfx/nvn/procs/test_nvn2.py
 """
@@ -72,3 +75,46 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 )
 def test_the_watch_arms_its_committed_pages(exe: Path, setting: str, armed: str) -> None:
     assert srccut.run(exe, setting).stdout == armed
+
+
+KEY_HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define rt_fatal(...) abort()
+static uint8_t control[0xd8], code[0x400];
+static void rt_sha256(const void *p, size_t n, uint8_t key[32]) {
+    (void)key;
+    const uint8_t *b = p;
+    if (memcmp(b, control, sizeof control) || memcmp(b + sizeof control, code, n - sizeof control)) abort();
+    printf(" %zx", n - sizeof control);
+}
+#include "key.inc"
+
+static void words(uint32_t at, uint32_t to, uint32_t word) {   // 16-byte words that begin with word
+    for (; at < to; at += 16) memset(code + at, 0x11, 16), memcpy(code + at, &word, 4);
+}
+
+int main(void) {
+    enum { HEADER = 1 | 4 << 5 | 1 << 10, NOP = 0x7918, ADD = 0x7210 };   // a vertex program's header, instructions
+    uint8_t key[32];
+    memset(control, 0x22, sizeof control), memcpy(control + 0x44, &(uint32_t){sizeof code}, 4);
+    words(0, sizeof code, ADD);
+    nvn2_program_key(control, code, key);                              // compute, to its size
+    memset(code + 0x200, 0, 16), nvn2_program_key(control, code, key);   // to the first zero word
+    words(0, 16, HEADER), memset(code + 0x40, 0, 16);
+    nvn2_program_key(control, code, key);                              // graphics: a zero word of the header is no end
+    words(0x100, 0x110, HEADER), nvn2_program_key(control, code, key);   // a header after an instruction is none either
+    words(0xf0, 0x100, NOP), nvn2_program_key(control, code, key);       // after padding it is the next program's
+    memcpy(control + 0x44, &(uint32_t){0xc8}, 4), nvn2_program_key(control, code, key);   // a size in mid word
+    return 0;
+}
+"""
+
+
+def test_a_key_covers_the_code_as_the_extractor_cuts_it(tmp_path: Path) -> None:
+    cut = srccut.between(SOURCE, "#define NVN2_CONTROL", "int nvn2_program_stage(")
+    cut += srccut.between(SOURCE, "static uint32_t program_length(", "// ---------- Mesh and task draws")
+    exe = srccut.build(tmp_path, KEY_HARNESS, {"key.inc": cut}, "key", flags=("-std=gnu11", "-Wall", "-Werror"))
+    assert srccut.run(exe).stdout == " 400 200 200 200 100 c8"

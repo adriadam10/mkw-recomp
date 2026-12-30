@@ -188,5 +188,4 @@ void nvn2_note_label(const prog_t *o, const char *label);                 // MKW
 uint64_t nvn2_sdk_proc(const char *name);    // the driver's own function for an NVN2 proc, or 0
 int nvn2_use_sdk_proc(const char *name);     // 1 when that function is a pure accessor the game may call directly
 int nvn2_program_stage(const uint8_t *control, const uint8_t *code);     // NVNshaderStage at control+0x56 (6 task, 7 mesh)
-uint32_t nvn2_program_length(const uint8_t *control, const uint8_t *code);   // code bytes, cut as extract.py does
 void nvn2_program_key(const uint8_t *control, const uint8_t *code, uint8_t key[32]);   // prepared SPIR-V name

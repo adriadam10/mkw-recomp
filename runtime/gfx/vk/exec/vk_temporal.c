@@ -815,9 +815,8 @@ int vk_tmp_blend_prog(const prog_t *p) {
     uint64_t *seen = &not_blend[serial % NOT_BLENDS];
     if (*seen == serial) return 0;
     const uint8_t *ctl, *code;
-    uint32_t len;
     GfxShaderAnswers a = {0};   // the generic shader: smaa_pass looks at its key
-    if (!find_stage(p, NVN_STAGE_FS, &ctl, &code, &len) || smaa_pass(gfx_shader_get(ctl, code, &a)) != 3) {
+    if (!find_stage(p, NVN_STAGE_FS, &ctl, &code) || smaa_pass(gfx_shader_get(ctl, code, &a)) != 3) {
         *seen = serial;
         return 0;
     }

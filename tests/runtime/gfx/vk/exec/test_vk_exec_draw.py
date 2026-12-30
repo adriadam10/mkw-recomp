@@ -10,6 +10,8 @@
 - feedback_prepare / feedback_scan / FeedMemo: early-outs when !fb_dirty && !fbl_mask && !dopt_img; keys FeedMemo by
   texture id (bits 0..19) so sampler-only handle changes hit without re-querying sampled_sub; memoizes feedback_scan
   on fs_tex_serial rather than tex_serial.
+- find_stage: a program's shaders are looked up once per serial, also with the 900 programs of a busy frame, and a
+  program without a serial (released), one pushed out of its set and one given new shaders get the right answer.
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_draw.py
 """
@@ -278,6 +280,89 @@ def fb_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def test_feedback_early_out_and_memo(fb_exe: Path) -> None:
     r = srccut.run(fb_exe)
+    assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
+
+
+STAGE_HARNESS = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct { uint64_t data; const void *control; } NVNshaderData;
+typedef struct { uint32_t magic, nstage; NVNshaderData sd[6]; uint64_t serial; } prog_t;
+enum { VS = 0, FS = 1, CS = 5, MESH = 7 };
+static int reads;   // control blocks read for their stage
+static int nvn2_program_stage(const uint8_t *control, const uint8_t *code) { (void)code; return reads++, *control; }
+static uint32_t said;
+static int says;
+static void nvn_progw_present(uint64_t serial, uint32_t stages) { (void)serial, said = stages, says++; }
+
+#include "stage.inc"
+
+static const uint8_t vs[2] = {VS, VS}, fs[2] = {FS, FS}, mesh = MESH, code[8];
+static _Alignas(64) StageM table[STAGEM_SETS][STAGEM_WAYS];
+static prog_t many[900];
+#define SHADER(control, n) {(uint64_t)(uintptr_t)&code[n], control}
+
+static int is(const prog_t *p, int stage, const uint8_t *control, int n) {   // the shader n of that control block
+    const uint8_t *ctl = NULL, *at = NULL;
+    return find_stage(p, stage, &ctl, &at) && ctl == control && at == &code[n];
+}
+static int none(const prog_t *p, int stage) {
+    const uint8_t *ctl, *at;
+    return !find_stage(p, stage, &ctl, &at);
+}
+
+int main(void) {
+    assert(sizeof table[0] == 64);   // a set is a cache line
+    stagem = table;
+
+    // the first shader of a stage serves it; one without a control block or code does not count
+    prog_t p = {.nstage = 6, .serial = 1,
+                .sd = {SHADER(&fs[0], 0), SHADER(NULL, 1), {0, &mesh}, SHADER(&vs[0], 3), SHADER(&fs[1], 4)}};
+    assert(is(&p, FS, &fs[0], 0) && is(&p, VS, &vs[0], 3) && none(&p, MESH) && none(&p, CS) && none(&p, 8) && none(&p, -1));
+    assert(reads == 3 && says == 1 && said == (1u << VS | 1u << FS));
+
+    // a program object given other shaders has a new serial, and answers with them
+    p = (prog_t){.nstage = 1, .serial = 2, .sd = {SHADER(&mesh, 5)}};
+    assert(is(&p, MESH, &mesh, 5) && none(&p, FS) && says == 2 && said == 1u << MESH);
+
+    // released: read again each time, nothing kept or said of it
+    p.serial = 0, reads = 0;
+    assert(is(&p, MESH, &mesh, 5) && is(&p, MESH, &mesh, 5) && none(&p, VS) && reads == 3 && says == 2);
+
+    // the programs of a busy frame, over two frames: the second one reads no control block
+    int n = sizeof many / sizeof *many;
+    for (int i = 0; i < n; i++)
+        many[i] = (prog_t){.nstage = 2, .serial = 1000 + 13 * (uint64_t)i, .sd = {SHADER(&vs[i & 1], 0), SHADER(&fs[i & 1], 1)}};
+    for (int frame = 0; frame < 2; frame++) {
+        reads = 0;
+        for (int i = 0; i < n; i++) assert(is(&many[i], VS, &vs[i & 1], 0) && is(&many[i], FS, &fs[i & 1], 1));
+        assert(reads == (frame ? 0 : 2 * n));
+    }
+
+    // one program more than a set holds: the first one entered leaves, is read again and is right
+    prog_t s[STAGEM_WAYS + 1];
+    uint64_t serial = 100000, set = serial * 0x9E3779B97F4A7C15ull >> 55;
+    for (int i = 0; i <= STAGEM_WAYS; i++, serial++) {
+        while (serial * 0x9E3779B97F4A7C15ull >> 55 != set) serial++;
+        s[i] = (prog_t){.nstage = 1, .serial = serial, .sd = {SHADER(&vs[i & 1], i)}};
+        assert(is(&s[i], VS, &vs[i & 1], i));
+    }
+    reads = 0;
+    for (int i = STAGEM_WAYS; i > 0; i--) assert(is(&s[i], VS, &vs[i & 1], i));
+    assert(reads == 0 && is(&s[0], VS, &vs[0], 0) && reads == 1);
+    puts("ok");
+    return 0;
+}
+"""
+
+
+def test_a_programs_shaders_are_looked_up_once(tmp_path: Path) -> None:
+    cut = srccut.between(SOURCE, "static void stages_of(", "// Which TEX/IMG bindings of a compute program have")
+    exe = srccut.build(tmp_path, STAGE_HARNESS, {"stage.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror"))
+    r = srccut.run(exe)
     assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
 
 
