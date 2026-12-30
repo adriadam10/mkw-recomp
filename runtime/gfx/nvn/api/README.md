@@ -7,7 +7,7 @@ operation logs for the back end (`../../vk/`).
 |---|---|
 | `nvn_api.h`, `nvn_api_core.c` | Device, queue, memory pools, buffers, syncs and events |
 | `nvn_api_obj.c` | Descriptor pools, textures, samplers, programs, windows and state objects |
-| `nvn_api_cmd.c`, `nvn_cmd_internal.h` | Command buffers: recording as operation logs and binds deferred to submit; the header, the shared recording helpers |
+| `nvn_api_cmd.c`, `nvn_cmd_internal.h` | Command buffers: recording as operation logs and binds deferred to submit; the walk for the early-read watch, after the submit is queued (`MKW_SUBMIT_FIRST`); the header, the shared recording helpers |
 | `nvn_cmd_copies.c` | The recording copies behind command handles: their release when the game adds that control (or command) memory again, the copies a queued submission still reads, the queue order's streams and the submit count |
 | `nvn_cmd_pins.c` | The immutable copies of textures that recordings point at, and the sweep that frees those no recording, queued submission or replay state refers to any more (`MKW_PIN_SWEEP=0` keeps them) |
 | `nvn_api_state.c` | The draw state commands (targets, binds, states), recorded as `nvn_obj.h` loads |

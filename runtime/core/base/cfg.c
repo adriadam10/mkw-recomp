@@ -748,6 +748,7 @@ static const CfgRow rows[] = {
     K("SUBMIT_APART"),
     K("SUBMIT_CATCHUP"),
     K("SUBMIT_DATA"),
+    K("SUBMIT_FIRST"),   // nvn_api_cmd.c: a submit is queued before the walk for the early-read watch
     K("SUBMIT_THREAD"),
     K("SWKBD_ANSWER"),
     K("SWKBD_TEST"),

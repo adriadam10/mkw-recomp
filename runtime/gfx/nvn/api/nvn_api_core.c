@@ -79,6 +79,7 @@ __attribute__((weak)) void nvn_event_cpu_signal(volatile uint32_t *val) { (void)
 __attribute__((weak)) void nvn_submit_prepare_async(const uint64_t *handles, uint64_t *out, int n) {
     memcpy(out, handles, sizeof *out * (size_t)n);
 }
+__attribute__((weak)) void nvn_submit_walk_late(const uint64_t *handles, int n) { (void)handles, (void)n; }
 __attribute__((weak)) int gfx_replay_async(void) { return 0; }
 __attribute__((weak)) uint64_t gfx_replayed_submits(void) { return nvn_submit_count(); }
 
@@ -935,6 +936,7 @@ NVN_API(nvnQueueSubmitCommands) {
     q->submits++;
     uint64_t f;
     int held = 0;
+    simtrace("qs", (uint64_t)n, n ? h[0] : 0, 0);   // MKW_SIMTRACE: the game submits (its sub comes when it is queued)
     if (gfx_replay_async()) {
         // Prepare and queue under one lock: submit numbers follow queue order (gfx_replayed_submits).
         static PlatMutex submit_lock = PLAT_MUTEX_INIT;
@@ -942,6 +944,7 @@ NVN_API(nvnQueueSubmitCommands) {
         if (!hs) rt_fatal("nvn: out of memory (submit of %d handles)", n);
         plat_mutex_lock(&submit_lock);
         nvn_submit_prepare_async(h, hs, n);
+        simtrace("qp", (uint64_t)n, 0, 0);   // prepared
         void *fe = NULL;
         held = gfx_backend()->submit_held && nvn_qorder_submit(q, hs, n, &fe);
         if (held && fe) {   // (work that waits for another queue's: nvn_qorder.c fills it in)
@@ -953,6 +956,8 @@ NVN_API(nvnQueueSubmitCommands) {
         } else {
             f = gfx_backend()->submit(hs, n);
         }
+        simtrace("qq", f, (uint64_t)n, (uint64_t)held);   // queued; what follows holds up the game's thread alone
+        nvn_submit_walk_late(hs, n);   // MKW_SUBMIT_FIRST
         early_watch_submit(f);
         simtrace("sub", f, (uint64_t)n, (uint64_t)held);   // MKW_SIMTRACE: in queue order, under the submit lock
         plat_mutex_unlock(&submit_lock);

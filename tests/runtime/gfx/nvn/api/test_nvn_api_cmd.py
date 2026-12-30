@@ -14,6 +14,8 @@ arguments, the recording copies' index and the recording buffer's allocator scri
 - cmd_rec_raw: inline bump-pointer allocation, trailing 8-byte alignment pad zeroing, and slow-path buffer growth.
 - def_offs side-list: recorded for submit-time ops, propagated and shifted through CallCommands inlining, and used by
   resolve_deferred for both empty and non-empty lists (skipping full-buffer scans when no diagnostic is active).
+- MKW_SUBMIT_FIRST: the walk after the submission is queued sees every op, with the program serials as they were before
+  it was queued (the game may change a program once the replay is done with it), and lets the copies go at its end.
 
 Usage: uv run pytest tests/runtime/gfx/nvn/api/test_nvn_api_cmd.py
 """
@@ -54,6 +56,7 @@ static uint32_t rt_trace;
 #define FITS(T, H)
 #define NVN_API(n) __attribute__((unused)) static void n(Cpu *c)
 #define NVN_LOG(...) ((void)0)
+#define RT_KNOB_ON(k) (k)
 
 #include "obj_ops.inc"
 #include "obj_push.inc"
@@ -66,6 +69,8 @@ typedef struct { uint64_t type; } p_reset_counter;
 typedef struct { uint64_t src, dst, size; } p_copy_b2b;
 typedef struct { uint64_t dst, size; uint8_t data[]; } p_update_ub;
 typedef struct { int32_t prim, itype; uint64_t ibuf, ind, count; int32_t max, stride; uint32_t snap[5]; int32_t snapped; } p_draw_idx_ind;
+typedef struct { uint64_t serial; } prog_t;
+typedef struct { const prog_t *prog; int32_t stages; } p_bind_program;
 typedef struct { int32_t bits, pad; } p_barrier;
 typedef struct { uint64_t addr, size; uint32_t value, pad; } p_clear_buf;
 typedef struct { int32_t stage, index; uint64_t addr, size; } p_bind_buf;
@@ -105,6 +110,12 @@ static void nvn_rc_end(const void *cmd, const uint8_t *copy) { (void)cmd, (void)
 static void nvn_rf_call(uint64_t handle) { (void)handle; }
 static int nvn_subw_on(void) { return fake_subw_on; }
 static void nvn_subw_op(uint32_t op, const uint8_t *p) { (void)op, (void)p; subw_ops_seen++; }
+static void nvn_subw_program(int known, uint64_t serial) {
+    if (known) printf("program %llu\n", (unsigned long long)serial);
+    else printf("program unknown\n");
+}
+static int holds;
+static void cmd_copies_unhold(void) { holds--; }
 static int nvn_rs_on(void) { return fake_rs_on; }
 static void nvn_rs_op(const uint8_t *p) { (void)p; }
 static uint64_t nvn_submit_count(void) { return 1; }
@@ -337,6 +348,41 @@ static void test_def_offs_and_resolve_case(void) {
     printf("walk nd %d subw_ops %d ev %u rep %u\n", nd_walk, subw_ops_seen, nvn_sub_events, nvn_sub_reports);
 }
 
+static void test_submit_first_case(void) {
+    quiet_copies = 1;
+    add_command(&pool, 0, 0x10000);
+    add_control(0x4000, 0x1000);
+    static prog_t a = {7}, b = {8};
+    const prog_t *binds[3] = {&a, &b, NULL};
+    Cpu c = cpu(0, 0, 0, 0);
+    nvnCommandBufferBeginRecording(&c);
+    for (int i = 0; i < 3; i++) {
+        p_bind_program *r = REC(&cmd, OP_BIND_PROGRAM, p_bind_program);
+        r->prog = binds[i];
+        cmd_def_note(&cmd, r);
+        push(0, 0, 0, 16);
+    }
+    nvnCommandBufferEndRecording(&c);
+    uint64_t h = c.x[0];
+
+    printf("off %d\n", walk_late_ok(&h, 1));   // nothing watches: the submit has no walk to put off
+    fake_subw_on = 1;
+    fake_rs_on = 1;
+    printf("census %d\n", walk_late_ok(&h, 1));
+    fake_rs_on = 0;
+    subw_ops_seen = 0, holds = 1, late_n = 0;
+    walk_late = walk_late_ok(&h, 1);
+    resolve_deferred((const uint8_t *)(uintptr_t)h, 0);
+    printf("late %d before %d\n", walk_late, subw_ops_seen);
+    a.serial = b.serial = 99;   // queued, replayed, and the game gave the programs other shaders
+    nvn_submit_walk_late(&h, 1);
+    printf("after %d holds %d\n", subw_ops_seen, holds);
+    nvn_submit_walk_late(&h, 1);   // nothing left to walk
+    printf("again %d holds %d\n", subw_ops_seen, holds);
+    walk_late = 1, late_n = 0, holds = 1;   // a bind the list lacks
+    nvn_submit_walk_late(&h, 1);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     base = (uintptr_t)storage;
@@ -391,6 +437,7 @@ int main(int argc, char **argv) {
     }
     if (!strcmp(s, "rec-raw")) test_rec_raw_case();
     if (!strcmp(s, "def-offs")) test_def_offs_and_resolve_case();
+    if (!strcmp(s, "submit-first")) test_submit_first_case();
     return 0;
 }
 """
@@ -413,7 +460,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ),
         "inline.inc": srccut.between(SOURCE, "static void inline_recording(", "// void nvnCommandBufferCopyBufferToBuffer"),
         "push.inc": srccut.between(SOURCE, "#define PUSH_STAGE_CS", "// ---------- submit"),
-        "submit.inc": srccut.between(SOURCE, "static uint64_t def_reads", "void nvn_submit_prepare("),
+        "submit.inc": srccut.between(SOURCE, "static uint64_t def_reads", "void nvn_submit_prepare(")
+        + srccut.between(SOURCE, "// MKW_SUBMIT_FIRST (default 1", "// Asynchronous replay: copies"),
     }
     return srccut.build(tmp_path_factory.mktemp("nvn_api_cmd"), HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
 
@@ -496,6 +544,21 @@ def test_def_offs_propagation_and_resolve_deferred_fast_path(exe: Path) -> None:
     ]
 
 
+def test_the_walk_after_the_queueing_uses_the_serials_from_before_it(exe: Path) -> None:
+    lines = [line for line in out(exe, "submit-first") if not line.startswith("op ")]  # (the pushes' own lines)
+    assert lines == [
+        "off 0",
+        "census 0",
+        "late 1 before 0",
+        "program 7",
+        "program 8",
+        "program 0",
+        "after 4 holds 0",  # OP_BEGIN and the three pushes
+        "again 4 holds 0",
+        *["program unknown"] * 3,
+    ]
+
+
 def test_every_deferred_op_recorder_calls_cmd_def_note() -> None:
     """Every recorder of a deferred op kind in runtime/gfx/nvn/api/ must call cmd_def_note so the side list is complete."""
     import re
@@ -508,6 +571,7 @@ def test_every_deferred_op_recorder_calls_cmd_def_note() -> None:
         "OP_BIND_TEX",
         "OP_BIND_IMG",
         "OP_BIND_SAMP",
+        "OP_BIND_PROGRAM",
     }
     api_dir = ROOT / "runtime/gfx/nvn/api"
     pat = re.compile(r"\bREC(?:N)?(?:_RAW)?\([^,]+,\s*(OP_[A-Z0-9_]+)\b")

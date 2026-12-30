@@ -201,8 +201,16 @@ static void defer_flush(defer_list *d) {
 static copy_prefix **zombies;
 static uint32_t nzombies, cap_zombies, z_count;
 // Set while cmd_copies_refs reads the copies it listed without copy_lock: none is freed meanwhile, those released wait
-// as zombies. Set under copy_lock shared, read under it exclusive.
+// as zombies. Raised under copy_lock shared, read under it exclusive. A count: a submit's late walk holds them too.
 static int refs_hold;
+
+void cmd_copies_hold(void) {
+    plat_mutex_lock_shared(&copy_lock);
+    __atomic_add_fetch(&refs_hold, 1, __ATOMIC_ACQ_REL);
+    plat_mutex_unlock_shared(&copy_lock);
+}
+
+void cmd_copies_unhold(void) { __atomic_sub_fetch(&refs_hold, 1, __ATOMIC_RELEASE); }
 static uint64_t z_min_used = UINT64_MAX, z_min_used_val = UINT64_MAX;
 
 static void zombie_add(copy_prefix *pf) {   // copy_lock held
@@ -621,13 +629,13 @@ void cmd_copies_refs(void (*walk)(const uint8_t *p, size_t n)) {
         cap = want;
         plat_mutex_lock_shared(&copy_lock);
     }
-    __atomic_store_n(&refs_hold, 1, __ATOMIC_RELEASE);
+    __atomic_add_fetch(&refs_hold, 1, __ATOMIC_ACQ_REL);
     for (uint32_t i = 0; i < copy_live.cap; i++)
         if (copy_live.slots[i].val) list[n++] = copy_live.slots[i].val;
     for (uint32_t i = 0; i < nzombies; i++) list[n++] = zombies[i];
     plat_mutex_unlock_shared(&copy_lock);
     for (size_t i = 0; i < n; i++) walk((const uint8_t *)(list[i] + 1), (size_t)list[i]->bytes);
-    __atomic_store_n(&refs_hold, 0, __ATOMIC_RELEASE);
+    __atomic_sub_fetch(&refs_hold, 1, __ATOMIC_RELEASE);
 }
 
 // Asynchronous replay, at submission now: every handle must be live; a copy a queued submission still reads keeps that

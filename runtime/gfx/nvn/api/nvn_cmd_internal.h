@@ -90,4 +90,6 @@ void cmd_copies_refs(void (*walk)(const uint8_t *p, size_t n));   // walk over e
 uint64_t cmd_copy_touch(uint64_t handle, uint64_t now, const char *what);   // marked used by submission now; its bytes
 uint64_t cmd_submit_next(void);                                             // the next submission's number
 void cmd_copies_claim_async(const uint64_t *handles, uint64_t *out, int n, uint64_t now);
+void cmd_copies_hold(void);     // no copy is freed until as many cmd_copies_unhold: a submit's late walk reads its own
+void cmd_copies_unhold(void);
 void cmd_copy_set_deferred(uint64_t handle, int some);

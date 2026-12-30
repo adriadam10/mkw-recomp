@@ -274,7 +274,8 @@ static void inline_recording(cmd_t *o, uint64_t handle, const char *what) {
             memcpy(&h, o->seg + off, sizeof h);
             if (h.size < 8) break;
             if (h.op == OP_REPORT_COUNTER || h.op == OP_SIGNAL_EVENT || h.op == OP_WAIT_EVENT ||
-                h.op == OP_DRAW_IDX_IND || h.op == OP_BIND_TEX || h.op == OP_BIND_IMG || h.op == OP_BIND_SAMP)
+                h.op == OP_DRAW_IDX_IND || h.op == OP_BIND_TEX || h.op == OP_BIND_IMG || h.op == OP_BIND_SAMP ||
+                h.op == OP_BIND_PROGRAM)
                 cmd_def_note(o, o->seg + off + 8);
             off += h.size;
         }
@@ -435,8 +436,27 @@ static void early_op(uint32_t op, const uint8_t *a) {
     }
 }
 
+static int walk_late;   // this submit's early-read walk comes after it is queued (nvn_submit_walk_late); the submit lock
+// The programs its binds name, by serial, read before it is queued: the program is the game's own object, which it may
+// finalize or give other shaders once the submission is done, and a small one may be done before the walk is.
+static struct { const uint8_t *op; uint64_t serial; } *late_prog;
+static uint32_t late_n, late_cap;
+
+static void late_prog_note(const uint8_t *p) {
+    if (late_n == late_cap) {
+        late_cap = late_cap ? late_cap * 2 : 1024;
+        if (!(late_prog = realloc(late_prog, sizeof *late_prog * late_cap)))
+            rt_fatal("nvn: out of memory (a submit's programs, %u)", late_cap);
+    }
+    const prog_t *g = ((const p_bind_program *)(uintptr_t)(p + 8))->prog;
+    late_prog[late_n].op = p, late_prog[late_n++].serial = g ? g->serial : 0;
+}
+
 static inline int resolve_submit_op(const uint8_t *p, uint32_t op, int rc_on) {
     switch (op) {
+    case OP_BIND_PROGRAM:
+        if (walk_late) late_prog_note(p);
+        return 0;
     case OP_BIND_TEX:
     case OP_BIND_IMG:
     case OP_BIND_SAMP: {
@@ -503,7 +523,7 @@ static inline int resolve_submit_op(const uint8_t *p, uint32_t op, int rc_on) {
 }
 
 static int resolve_deferred(const uint8_t *p, int depth) {   // returns the deferred binds and snapped draws
-    int ew = early_watch, subw = nvn_subw_on(), rs = nvn_rs_on(), rc = nvn_rc_on();
+    int ew = early_watch && !walk_late, subw = nvn_subw_on() && !walk_late, rs = nvn_rs_on(), rc = nvn_rc_on();
     // Fast path: when no full-stream diagnostic is active, iterate only the recorded submit-time op offsets instead
     // of scanning 3-7 MiB of ops on the game thread.
     if (depth == 0 && !ew && !subw && !rs) {
@@ -572,6 +592,43 @@ void nvn_submit_prepare(const uint64_t *handles, int n) {
     nvn_rf_submit();
 }
 
+// MKW_SUBMIT_FIRST (default 1; 0: before it, as it was; "ab"): the walk over every op of a submit for the early-read
+// watch (MKW_EARLY_READ, MKW_EARLY_SUBMASK) comes after the submission is queued. The replay needs only the deferred
+// binds, which the recording listed (cmd_copy_def_list); the walk of ~28,000 ops held it up. The watch itself was set
+// after the queueing before too, and no fence of the submission reaches the game until the submit returns, so what the
+// game may read is watched as early as it can ask for it. The replay may be done with a small submission before its walk
+// is: the copies are held meanwhile, and the programs' serials read before it is queued (late_prog_note).
+static int walk_late_ok(const uint64_t *h, int n) {
+    static int first = -1;   // the submit lock
+    if (first < 0) first = rt_knob("SUBMIT_FIRST", "1");
+    if (!RT_KNOB_ON(first) || !(early_watch || nvn_subw_on()) || nvn_rs_on()) return 0;
+    const uint32_t *offs;
+    uint32_t k;
+    for (int i = 0; i < n; i++)
+        if (!cmd_copy_def_list(h[i], &offs, &k)) return 0;
+    return 1;
+}
+
+void nvn_submit_walk_late(const uint64_t *handles, int n) {   // the submit queued; under the submit lock
+    if (!walk_late) return;
+    walk_late = 0;
+    int ew = early_watch, subw = nvn_subw_on();
+    uint32_t k = 0;
+    for (int i = 0; i < n; i++) {
+        const uint8_t *p = (const uint8_t *)(uintptr_t)handles[i];
+        for (op_hdr h;; p += h.size) {   // (a copy holds no OP_JUMP or OP_CALL and its records are checked: check_records)
+            memcpy(&h, p, sizeof h);
+            if (h.op == OP_END) break;
+            if (ew) early_op(h.op, p + 8);
+            if (!subw) continue;
+            if (h.op != OP_BIND_PROGRAM) nvn_subw_op(h.op, p + 8);
+            else if (k < late_n && late_prog[k].op == p) nvn_subw_program(1, late_prog[k++].serial);
+            else nvn_subw_program(0, 0);   // (not listed: what the submit writes counts as unknown)
+        }
+    }
+    cmd_copies_unhold();
+}
+
 // Asynchronous replay: copies a queued submission still reads get clones (cmd_copies_claim_async, nvn_cmd_copies.c).
 void nvn_submit_prepare_async(const uint64_t *handles, uint64_t *out, int n) {
     nvn_sub_sp_reports = nvn_sub_reports = nvn_sub_events = nvn_sub_waits = 0, nvn_sub_nevop = 0;
@@ -579,6 +636,8 @@ void nvn_submit_prepare_async(const uint64_t *handles, uint64_t *out, int n) {
     nvn_subw_begin();
     uint64_t now = cmd_submit_next();
     cmd_copies_claim_async(handles, out, n, now);
+    late_n = 0;
+    if ((walk_late = walk_late_ok(out, n))) cmd_copies_hold();
     uint64_t r0 = def_reads, c0 = def_changed;
     nvn_rc_submit(handles, n);
     nvn_rf_submit();
