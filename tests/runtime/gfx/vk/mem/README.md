@@ -6,7 +6,7 @@ Tests of [`runtime/gfx/vk/mem/`](../../../../../runtime/gfx/vk/mem/), mirrored f
 
 | File | What it checks |
 |---|---|
-| `test_vk_headroom.py` | The VRAM headroom's sizing and top-up of runtime/gfx/vk/mem/vk_headroom.c (block_size, vram_tight, anchor_size, room, top_up), cut from the real source over a scripted device (heaps, types, budgets) and VMA: |
+| `test_vk_headroom.py` | The VRAM headroom's sizing and top-up of runtime/gfx/vk/mem/vk_headroom.c (block_size, room, top_up), cut from the real source over a scripted device (heaps, types, budgets) and VMA: |
 | `test_vk_mem_back_lazy_pool.py` | Run lazy Vulkan pool backing with synthetic allocation results. |
 | `test_vk_mem_back_placed_pool.py` | A pool whose placed map fails keeps the game's bytes (placed_pool, runtime/gfx/vk/mem/vk_mem_back.c). |
 | `test_vk_mem_gen.py` | Double-buffered gen_drain, consecutive stamp coalescing, and batched write-watch snapshot checks in runtime/gfx/vk/mem/vk_mem_gen.c. |

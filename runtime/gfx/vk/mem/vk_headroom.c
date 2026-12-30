@@ -1,11 +1,10 @@
 // VRAM headroom: the next VMA block of a memory type is allocated on a background thread, not on the render thread.
 //
-// VMA places an allocation in an existing block of its memory type and allocates a new block (vkAllocateMemory, 32 to
-// 256 MiB) only when none has room. On the render thread that took 8-19 ms per block, several times in the first
+// VMA places an allocation in an existing block of its memory type and allocates a new block (vkAllocateMemory) only
+// when none has room. On the render thread that took 8-19 ms per block (32 to 256 MiB then), several times in the first
 // minute of play while VRAM grows (textures from create_tex, mirrors). A new VkDeviceMemory made by any other thread
-// (VMA's pfnAllocate callback) wakes this thread for its memory type, which it then checks every 500 ms. A check
-// allocates half a default block of that type (the largest size VMA still places in blocks, not in dedicated memory),
-// or a sixteenth for a host-visible type on a discrete GPU that does not grow in bursts (anchor_size).
+// (VMA's pfnAllocate callback) wakes this thread for its memory type, which it then checks every 125 ms. A check
+// allocates half a block of that type, the largest size VMA still places in blocks, not in dedicated memory.
 // When a block has that much room the allocation lands there and is freed at once. When none has, VMA allocates a new
 // block here, and the allocation stays as that block's anchor: VMA deletes an empty block at the next free of its
 // type (VmaBlockVector::Free, "we have another empty block"), so a spare block left empty lasted until the next
@@ -17,14 +16,25 @@
 // blocks it went at the next check, its block was deleted, and there was room for a new one again (a Steam Deck on
 // 0.1.27: ~240 blocks of 256 MiB made in ten minutes, 24/12/2026).
 // MKW_VRAM_HEADROOM=0 turns it off.
+//
+// A block is VK_MEM_BLOCK, 64 MiB, for every memory type on every card (a heap eighth on a heap of 1 GiB or less).
+// With VMA's 256 the whole game stood still for some 20 ms when a new block of system memory was asked for, no thread
+// of it running or waiting for a processor, whichever thread had asked. A probe that made and freed blocks of each size
+// in turn during two races on a full 4 GB card (simulated on an RTX 3080 Ti, 30 fps, 30/12/2026): a frame of more than
+// 40 ms followed 20 of 23 of 256 MiB (up to 79 ms), 5 of 22 of 128 and none of 65 of 64, 32 or 16. On a real 6 GB card
+// (RTX 4050 Laptop, MKW_TEX_PREFETCH=1, 27/12/2026) a frame of 181-243 ms followed each of 256. Of the game's own
+// blocks of 64, in four races on that 4 GB card, 6 of 30 came beside a frame of 41-67 ms, four of those as textures
+// streamed in (such moments without a block would give about one); the game as a whole stood still there no longer than
+// just before.
+// Not these: the texture pool's blocks, 256 MiB of VRAM each (vk_tex_image.c TEX_POOL_BLOCK), and a request over half a
+// block, which VMA gives memory of its own size on the thread that asks.
 
 #include "cfg.h"
 #include "host.h"
 #include "vk.h"
-#include "vk_mem_internal.h"
 #include "platform/platform.h"
 
-#define HR_PERIOD_MS 500
+#define HR_PERIOD_MS ((int)(VK_MEM_BLOCK * 1000 / (512ull << 20)))   // 512 MiB a second of a type, whatever the block
 #define HR_SMALL_HEAP (1ull << 30)   // VMA_SMALL_HEAP_MAX_SIZE: smaller heaps use blocks of a heap eighth
 
 static struct {
@@ -36,7 +46,7 @@ static struct {
     volatile uint32_t tid;      // the headroom thread's id
     volatile int64_t types;    // memory types a thread other than this one allocated device memory of
     volatile int64_t made;     // blocks this thread brought in
-    volatile int64_t other;    // device memory of 32 MiB or more other threads allocated (VMA blocks, large dedicated)
+    volatile int64_t other;    // device memory of 32 MiB or more other threads allocated (full blocks, large dedicated)
     VmaAllocation anchor[64]; // per memory type: the allocation that keeps the newest spare block from being deleted
 } H;
 
@@ -65,42 +75,7 @@ static VkDeviceSize block_size(const VkCtx *c, uint32_t type) {
     const VkPhysicalDeviceMemoryProperties *mp;
     vmaGetMemoryProperties(c->vma, &mp);
     VkDeviceSize heap = mp->memoryHeaps[mp->memoryTypes[type].heapIndex].size;
-    return heap <= HR_SMALL_HEAP ? (heap / 8 + 31) & ~31ull : 256ull << 20;   // VMA's default preferredLargeHeapBlockSize
-}
-
-// VRAM near its budget: what VMA cannot place there spills into system memory, a host-visible type on AMD and Intel,
-// which then grows as VRAM did. The largest device-local heap is VRAM; a small one beside it is the BAR's.
-static int vram_tight(const VkCtx *c) {
-    VmaBudget b[VK_MAX_MEMORY_HEAPS];
-    vmaGetHeapBudgets(c->vma, b);
-    uint32_t v = VK_MAX_MEMORY_HEAPS;
-    for (uint32_t h = 0; h < c->mem_props.memoryHeapCount && h < VK_MAX_MEMORY_HEAPS; h++)
-        if (c->mem_props.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT &&
-            (v == VK_MAX_MEMORY_HEAPS || c->mem_props.memoryHeaps[h].size > c->mem_props.memoryHeaps[v].size))
-            v = h;
-    return v < VK_MAX_MEMORY_HEAPS && b[v].budget && b[v].usage + 2 * (256ull << 20) > b[v].budget / 100 * 85;
-}
-
-// On a discrete GPU a host-visible type (system RAM, or VRAM behind the BAR) that does not grow in bursts is checked
-// with a sixteenth of a block. Half of one made VMA create a whole 256 MiB block (it halves a new block, down to an
-// eighth, only while the half outgrows every block it has and holds twice the request), resident or mapped in full,
-// for users that on Windows are a few fixed-size buffers (merge tables, uniform snapshots, transient chunks): the spare
-// blocks of types 3, 4 and 5 held 512 MiB of resident RAM and 768 MiB of commit at the title (RTX 3080 Ti, 23/11/2026).
-// With a sixteenth VMA makes the block it would make for an allocation of up to 16 MiB anyway, 32-64 MiB, which keeps
-// up with small allocations only. So half a block stays wherever host-visible memory grows in bursts: shadow copies
-// (Linux's default, or a pool whose import failed; the title's load made ~98 MiB of them in 0.6 s) and VRAM spilling
-// into system memory. VRAM keeps half a block too: the spare one then takes any allocation VMA places in blocks.
-// System memory the CPU cannot see (NVIDIA's type 0) holds only what VRAM had no room for, textures mostly, and gets a
-// sixteenth even then: each 256 MiB block of it made here during play was followed by a 181-243 ms frame the GPU stood
-// still in (5 of 5 in two runs, RTX 4050 Laptop 6 GB, Windows, MKW_TEX_PREFETCH=1). With 32-128 MiB blocks the worst
-// such frame in two runs was 122 ms, after a 128 MiB one (27/12/2026).
-static VkDeviceSize anchor_size(const VkCtx *c, uint32_t type, VkDeviceSize block) {
-    uint32_t flags = c->mem_props.memoryTypes[type].propertyFlags;
-    int host = (flags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) != 0;
-    int spill = !host && !(flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
-    int small = c->props.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU &&
-                (spill || (host && !__atomic_load_n(&shadow_live, __ATOMIC_RELAXED) && !vram_tight(c)));
-    return small ? block / 16 : block / 2;
+    return heap <= HR_SMALL_HEAP ? (heap / 8 + 31) & ~31ull : VK_MEM_BLOCK;
 }
 
 // Whether `more` bytes on top of the heap's use stay under 85 % of its budget.
@@ -124,7 +99,7 @@ static int top_up(const VkCtx *c, uint32_t type) {
         drop_anchor(c, type);
         return 1;
     }
-    VkMemoryRequirements req = {.size = anchor_size(c, type, block), .alignment = 256, .memoryTypeBits = 1u << type};
+    VkMemoryRequirements req = {.size = block / 2, .alignment = 256, .memoryTypeBits = 1u << type};
     VmaAllocationCreateInfo ai = {.flags = grow ? 0 : VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT,
                                   .usage = VMA_MEMORY_USAGE_UNKNOWN};
     VmaAllocation a;
@@ -147,7 +122,7 @@ static int top_up(const VkCtx *c, uint32_t type) {
     H.anchor[type] = a;
     static volatile int32_t logged;
     int32_t k = plat_inc32(&logged);
-    if (k <= 32 || !(k & (k - 1)))
+    if (k <= 128 || !(k & (k - 1)))   // the first 8 GiB of them
         rt_log("vk: headroom: a %.0f MiB block of memory type %u allocated ahead (anchor %.0f MiB; %lld so far; %lld "
                "allocations of 32 MiB or more on other threads)", (double)info.blockSize / 1048576.0,
                type, (double)req.size / 1048576.0, (long long)H.made, (long long)H.other);
