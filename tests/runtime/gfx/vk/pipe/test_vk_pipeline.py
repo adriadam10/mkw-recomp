@@ -12,6 +12,9 @@
   formats, and fragment-shader output map are unchanged, while still updating write masks when a new fragment shader
   has a different output map or target count grows; with a dynamic feedback flag it sets a draw's aspects when they
   change (a pipeline holding the flag has no prewarmed libraries: such draws were missing on a new install).
+- vertex_input and its use there: a layout holds every field of its entries whatever its memory held before, an
+  attribute without a format reads the zeroed buffer as the type the shader wants, and a draw sets the layout when a
+  used entry differs from the last one's and only then.
 
 Usage: uv run pytest tests/runtime/gfx/vk/pipe/test_vk_pipeline.py
 """
@@ -214,6 +217,7 @@ static VkCompareOp compare_op(int v) { return v; }
 static VkStencilOp stencil_op(int v) { return v; }
 static VkPolygonMode polygon_mode(unsigned v) { return (VkPolygonMode)v; }
 static void vertex_input(const VkPipeState *s, VtxInput *v) { (void)s; memset(v, 0, sizeof *v); }
+static int same_vertex_input(const VtxInput *v, const VtxInput *w) { return v->n_attr == w->n_attr; }
 static void vkCmdSetCullMode(VkCommandBuffer cb, VkCullModeFlags m) { (void)cb, (void)m; }
 static void vkCmdSetFrontFace(VkCommandBuffer cb, VkFrontFace f) { (void)cb, (void)f; }
 static void vkCmdSetPrimitiveTopology(VkCommandBuffer cb, VkPrimitiveTopology t) { (void)cb, (void)t; }
@@ -333,4 +337,113 @@ def dyn_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def test_dynamic_blend_early_out(dyn_exe: Path) -> None:
     r = srccut.run(dyn_exe)
+    assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
+
+
+VI_HARNESS = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef int VkFormat, VkStructureType, VkVertexInputRate;
+enum { VK_VERTEX_INPUT_RATE_VERTEX, VK_VERTEX_INPUT_RATE_INSTANCE };
+enum { VK_FORMAT_UNDEFINED, VK_FORMAT_R32_UINT = 98, VK_FORMAT_R32_SINT, VK_FORMAT_R32_SFLOAT,
+       VK_FORMAT_R32G32B32A32_SFLOAT = 109 };
+enum { VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT = 7, VK_STRUCTURE_TYPE_VERTEX_INPUT_ATTRIBUTE_DESCRIPTION_2_EXT };
+typedef struct { VkStructureType sType; void *pNext; uint32_t binding, stride; VkVertexInputRate inputRate;
+                 uint32_t divisor; } VkVertexInputBindingDescription2EXT;
+typedef struct { VkStructureType sType; void *pNext; uint32_t location, binding; VkFormat format; uint32_t offset; }
+    VkVertexInputAttributeDescription2EXT;
+typedef struct {
+    uint32_t n_attr, n_bind;
+    VkVertexInputAttributeDescription2EXT a[32];
+    VkVertexInputBindingDescription2EXT b[17];
+} VtxInput;
+enum { GFX_TYPE_FLOAT, GFX_TYPE_SINT, GFX_TYPE_UINT, VK_PIPE_ZERO_BINDING = 16, MESH_CS_VWORDS = 68 };
+typedef struct { uint8_t type, comps, packed; } GfxShaderIo;
+typedef struct { uint32_t used; uint8_t type; int mesh; } GfxShader;
+typedef struct { uint32_t fmt : 8, offset : 19, stream : 5; } va_st;
+typedef struct { uint32_t stride, divisor; } vs_st;
+typedef struct { const GfxShader *vs; uint32_t vattr[16]; vs_st vstream[16]; } VkPipeState;
+static uint32_t gfx_shader_inputs(const GfxShader *s, GfxShaderIo io[32]) {
+    for (int i = 0; io && i < 32; i++) io[i].type = s->type;
+    return s->used;
+}
+static int gfx_shader_is_mesh_cs_vs(const GfxShader *s) { return s->mesh; }
+static VkFormat vk_vertex_format(int nvn, int *type) { (void)type; return nvn == 0xff ? VK_FORMAT_UNDEFINED : 1000 + nvn; }
+#define LOG_ONCE(...) ((void)0)
+
+#include "vi.inc"
+
+// what vk_pipeline_set_dynamic does with two states' layouts
+static int differs(const VkPipeState *s, const VkPipeState *last) {
+    VtxInput v, w;
+    memset(&v, 0x11, sizeof v), memset(&w, 0x22, sizeof w);   // what a stack holds
+    vertex_input(s, &v), vertex_input(last, &w);
+    return !same_vertex_input(&v, &w);
+}
+static uint32_t attr(uint32_t fmt, uint32_t offset, uint32_t stream) {
+    uint32_t w;
+    va_st a = {fmt, offset, stream};
+    return memcpy(&w, &a, 4), w;
+}
+
+int main(void) {
+    static VtxInput v;
+    GfxShader vs = {.used = 1u << 0 | 1u << 3 | 1u << 5 | 1u << 20, .type = GFX_TYPE_UINT}, same = vs, more = vs, mesh = {.mesh = 1};
+    VkPipeState s = {.vs = &vs, .vstream = {[2] = {24, 0}, [4] = {64, 1}}};
+    s.vattr[0] = attr(1, 8, 2), s.vattr[3] = attr(2, 0, 4);   // 5 has no format, 20 is no attribute of NVN's
+    memset(&v, 0xab, sizeof v);
+    vertex_input(&s, &v);
+    enum { A = VK_STRUCTURE_TYPE_VERTEX_INPUT_ATTRIBUTE_DESCRIPTION_2_EXT, B = VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT };
+    const uint32_t want_a[4][4] = {{0, 2, 1001, 8}, {3, 4, 1002, 0}, {5, 16, VK_FORMAT_R32_UINT, 0}, {20, 16, VK_FORMAT_R32_UINT, 0}};
+    const uint32_t want_b[3][3] = {{2, 24, 0}, {4, 64, 1}, {16, 0, 0}};
+    assert(v.n_attr == 4 && v.n_bind == 3);
+    for (int i = 0; i < 4; i++)
+        assert(v.a[i].sType == A && !v.a[i].pNext && v.a[i].location == want_a[i][0] && v.a[i].binding == want_a[i][1] &&
+               (uint32_t)v.a[i].format == want_a[i][2] && v.a[i].offset == want_a[i][3]);
+    for (int i = 0; i < 3; i++)
+        assert(v.b[i].sType == B && !v.b[i].pNext && v.b[i].binding == want_b[i][0] && v.b[i].stride == want_b[i][1] &&
+               (uint32_t)v.b[i].inputRate == want_b[i][2] && v.b[i].divisor == 1);
+
+    // another shader with the same inputs, an attribute or a stream it does not read: the same layout
+    VkPipeState t = s;
+    t.vs = &same, t.vattr[1] = attr(9, 9, 9), t.vstream[7] = (vs_st){12, 1}, t.vstream[4].divisor = 3;
+    assert(!differs(&t, &s));
+    // each field it does read
+#define CHANGE(...) (t = s, __VA_ARGS__, assert(differs(&t, &s)))
+    CHANGE(t.vattr[0] = attr(3, 8, 2));
+    CHANGE(t.vattr[0] = attr(1, 12, 2));
+    CHANGE(t.vattr[0] = attr(1, 8, 4), t.vattr[3] = attr(2, 0, 2));   // the same streams, exchanged
+    CHANGE(t.vattr[0] = attr(1, 8, 3), t.vstream[3] = t.vstream[2]);
+    CHANGE(t.vattr[0] = attr(0xff, 8, 2));
+    CHANGE(t.vstream[2].stride = 28);
+    CHANGE(t.vstream[2].divisor = 1);
+    more.used |= 1u << 6;
+    CHANGE(t.vs = &more);
+    more.used = vs.used ^ 1u << 20;   // one fewer, the others alike
+    CHANGE(t.vs = &more);
+    more = vs, more.used ^= 1u << 5 | 1u << 6;
+    CHANGE(t.vs = &more);
+    more = vs, more.type = GFX_TYPE_SINT;
+    CHANGE(t.vs = &more);
+
+    // task and mesh as compute: the 17 vectors of the mesh pass's vertices, one buffer
+    VkPipeState m = {.vs = &mesh};
+    memset(&v, 0xab, sizeof v);
+    vertex_input(&m, &v);
+    assert(v.n_attr == 17 && v.n_bind == 1 && v.a[16].offset == 256 && !v.a[16].pNext && v.b[0].stride == 272 && !v.b[0].pNext);
+    assert(!differs(&m, &m) && differs(&m, &s));
+    puts("ok");
+    return 0;
+}
+"""
+
+
+def test_a_vertex_layout_is_its_used_entries(tmp_path: Path) -> None:
+    heads = ("static VkFormat zero_format(", "void vertex_input(", "static int same_vertex_input(")
+    cut = "".join(srccut.function(SOURCE, h) for h in heads)
+    exe = srccut.build(tmp_path, VI_HARNESS, {"vi.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror"))
+    r = srccut.run(exe)
     assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr

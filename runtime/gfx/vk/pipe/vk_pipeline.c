@@ -455,11 +455,13 @@ static VkFormat zero_format(int type) {
 }
 
 // Attributes for the Locations the vertex shader reads; one without a usable NVN attribute reads VK_PIPE_ZERO_BINDING.
+// Only the n_attr and n_bind entries in use are written: clearing the 1.6 KB of v first was half the cost of a layout
+// that uses a handful, twice for every draw that changes its vertex state (0.06 of 0.13 ms a race frame, 30/12/2026).
 void vertex_input(const VkPipeState *s, VtxInput *v) {
     GfxShaderIo io[32];
-    uint32_t used = gfx_shader_inputs(s->vs, io), streams = 0;
+    uint32_t used = gfx_shader_inputs(s->vs, NULL), streams = 0;
     int zero = 0;
-    memset(v, 0, sizeof *v);
+    v->n_attr = v->n_bind = 0;
     if (gfx_shader_is_mesh_cs_vs(s->vs)) {   // task/mesh as compute: the vertices its mesh pass wrote, one buffer
         uint32_t stride = s->vstream[0].stride ? s->vstream[0].stride : MESH_CS_VWORDS * 4;
         for (uint32_t l = 0; l < MESH_CS_VWORDS / 4; l++)
@@ -483,8 +485,8 @@ void vertex_input(const VkPipeState *s, VtxInput *v) {
             a->binding = va.stream, a->format = f, a->offset = va.offset;
             streams |= 1u << va.stream;
         } else {
+            if (!zero) gfx_shader_inputs(s->vs, io), zero = 1;   // the types it reads
             a->binding = VK_PIPE_ZERO_BINDING, a->format = zero_format(io[l].type);
-            zero = 1;
         }
     }
     for (uint32_t b = 0; b < 16; b++) {
@@ -499,6 +501,18 @@ void vertex_input(const VkPipeState *s, VtxInput *v) {
         v->b[v->n_bind++] = (VkVertexInputBindingDescription2EXT){
             .sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT, .binding = VK_PIPE_ZERO_BINDING,
             .stride = 0, .inputRate = VK_VERTEX_INPUT_RATE_VERTEX, .divisor = 1};
+}
+
+// The bindings are the ones the attributes use, in order: with equal attributes only a stride or a rate can differ.
+static int same_vertex_input(const VtxInput *v, const VtxInput *w) {
+    if (v->n_attr != w->n_attr) return 0;
+    for (uint32_t i = 0; i < v->n_attr; i++) {
+        const VkVertexInputAttributeDescription2EXT *a = &v->a[i], *b = &w->a[i];
+        if (a->location != b->location || a->binding != b->binding || a->format != b->format || a->offset != b->offset) return 0;
+    }
+    for (uint32_t i = 0; i < v->n_bind; i++)
+        if (v->b[i].stride != w->b[i].stride || v->b[i].inputRate != w->b[i].inputRate) return 0;
+    return 1;
 }
 
 int vk_pipeline_clamp_dynamic(void) { return ensure_init() && P.dyn_clamp; }
@@ -1191,9 +1205,9 @@ void vk_pipeline_set_dynamic(VkCommandBuffer cb, const VkPipeState *s, const VkP
         CHANGED(last->vs != s->vs || memcmp(s->vattr, last->vattr, sizeof s->vattr) ||
                 memcmp(s->vstream, last->vstream, sizeof s->vstream))) {
         VtxInput v, lv;
-        vertex_input(s, &v);   // it clears *v first
+        vertex_input(s, &v);
         int same = 0;
-        if (last && last->vs) vertex_input(last, &lv), same = !memcmp(&v, &lv, sizeof v);
+        if (last && last->vs) vertex_input(last, &lv), same = same_vertex_input(&v, &lv);
         if (!same) rec_vertex_input(P.set_vi, cb, v.n_bind, v.b, v.n_attr, v.a);
     }
     if (P.dyn_clamp && CHANGED((s->depth_clamp != 0) != (last->depth_clamp != 0)))
