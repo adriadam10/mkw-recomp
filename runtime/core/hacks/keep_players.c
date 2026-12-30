@@ -35,7 +35,14 @@ typedef struct { uint8_t v[KEPT]; } Choices;
 static const struct { const char *name; uint8_t at; } kept[KEPT] = {
     {"smart", 0}, {"accel", 2}, {"tilt", 1}, {"given", 7}};   // the file's names; the byte of the player's 8
 
-static int self_drive(void) { return rt_knob("SELF_DRIVE", "0") == 1; }   // a K row has no default for cfg_bool to read
+// This diagnostic has no menu default for cfg_bool. Require an explicit yes before touching the save.
+int self_drive(void) {
+    const char *v = cfg_get("MKW_SELF_DRIVE");
+    if (!v || !*v || !strcmp(v, "0") || !strcasecmp(v, "off") || !strcasecmp(v, "false") || !strcasecmp(v, "no")) return 0;
+    if (!strcmp(v, "1") || !strcasecmp(v, "on") || !strcasecmp(v, "true") || !strcasecmp(v, "yes")) return 1;
+    rt_log("MKW_SELF_DRIVE=%s is not a boolean, leaving self-drive off", v);
+    return 0;
+}
 
 static Choices store[PLAYERS];
 static int stored[PLAYERS];

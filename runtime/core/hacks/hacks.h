@@ -37,6 +37,7 @@ int unlock_save(uint8_t *save, uint64_t size);  // the changes made; 0 for a sav
 
 // ---- players 2 to 4's settings page kept between starts (keep_players.c): MKW_KEEP_PLAYERS=1
 void keep_players_init(void);              // boot.c: after race_scene_init, before hostfn_seal
+int self_drive(void);                      // MKW_SELF_DRIVE also presses L for the quick Grand Prix (input_script.c)
 
 // ---- a race's hacks (race.c, 1.8.0 and 1.9.0): F6 finishes it (MKW_FINISH_KEY=1), MKW_LAPS=1..9 on a course of 3,
 // MKW_ITEMS = game | none | mushrooms | shells | random; none in a time trial, with MKW_LAN or while the hacks are locked
