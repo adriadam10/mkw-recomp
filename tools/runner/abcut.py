@@ -95,7 +95,10 @@ def main() -> int:
     ap.add_argument("--idle", type=float, default=90.0, help="give up after the file stops growing this long (90 s)")
     ap.add_argument("--once", action="store_true", help="one look; exit 0 if decided")
     a = ap.parse_args()
-    requested = abstat.requested(os.environ, a.switch)
+    try:
+        requested = abstat.requested(os.environ, a.switch)
+    except ValueError as err:
+        ap.error(str(err))
     e = expect.parse(a.why)
     if not e and not a.target:
         print("abcut: nothing to decide on: no expect=LO..HI in the reason and no MKW_AB_TARGET", file=sys.stderr)

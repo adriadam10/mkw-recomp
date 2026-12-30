@@ -293,3 +293,18 @@ def test_switch_selection_drives_cli_and_run_report(tmp_path: Path, monkeypatch,
     assert report.ab(x, env | {"MKW_AB_SWITCH": "ab3"})["diff_ms"] == -2
     x.write_text(series(30))
     assert "never recorded" in report.ab(x, env)["text"]
+
+
+@pytest.mark.parametrize("mode", ["ab", "ba", "ab2", "ab3"])
+def test_timestamp_owner_is_a_fixed_mode(tmp_path: Path, mode: str) -> None:
+    import report
+
+    env = {"MKW_AB": "2", "MKW_REPORT_AT_SUBMIT": mode}
+    with pytest.raises(ValueError, match="MKW_REPORT_AT_SUBMIT"):
+        abstat.requested(env)
+    f = tmp_path / "frames.tsv"
+    f.write_text(series(60))
+    assert "no A/B verdict" in report.ab(f, env)["text"]
+    assert abstat.requested({"MKW_REPORT_AT_SUBMIT": "2", "MKW_OPT": mode}) == ("ab" if mode == "ba" else mode,)
+    with pytest.raises(ValueError, match="MKW_AB_SWITCH"):
+        abstat.requested({"MKW_AB_SWITCH": "abc"})

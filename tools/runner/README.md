@@ -36,3 +36,7 @@ One pair compares the four B block means with the four A block means. Allow at l
 a 95 % interval. The runner's `MKW_AB_MIN_PAIRS` counts these cycles too. `MKW_AB_SWITCH` selects the schedule for
 the expectation and early stop, defaulting to the first requested in the order `ab`, `ab2`, `ab3`. The selected result
 stays in `NAME.json` under `ab.by_metric`, with all schedules under `ab.by_switch`.
+
+Use a fixed `MKW_REPORT_AT_SUBMIT` value of `0`, `1` or `2` for a run. The submit and its completion can land in
+different blocks and must agree on who writes the timestamp. Earlier builds treated `ab` as the artificial spacing
+mode `2` throughout the run. Those traces cannot measure a change in this setting.

@@ -107,10 +107,14 @@ def switches(rows: Rows) -> tuple[str, ...]:
 
 def requested(env: Mapping[str, str], switch: str | None = None) -> tuple[str, ...]:
     """The first requested schedule decides the verdict and stop. Wait until all the requested ones are present."""
+    if env.get("MKW_REPORT_AT_SUBMIT") in (*SWITCHES, "ba"):
+        raise ValueError("MKW_REPORT_AT_SUBMIT needs a fixed 0, 1 or 2 for both the submit and its fence")
     values = {v for k, v in env.items() if k.startswith("MKW_") and k != "MKW_AB_SWITCH"}
     if "ba" in values:
         values.add("ab")
     first = switch or env.get("MKW_AB_SWITCH")
+    if first and first not in SWITCHES:
+        raise ValueError(f"unknown MKW_AB_SWITCH={first}, choose ab, ab2 or ab3")
     chosen = [first] if first else []
     chosen += [s for s in SWITCHES if s in values and s != first]
     return tuple(chosen) or ("ab",)

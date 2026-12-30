@@ -69,8 +69,7 @@ def ab(path: Path, env: dict[str, str]) -> dict | None:
         return None
     target = float(env["MKW_AB_TARGET"]) if env.get("MKW_AB_TARGET") else None
     metric = env.get("MKW_AB_METRIC") or "interval"
-    requested = abstat.requested(env)
-    switch = requested[0]
+    switch = env.get("MKW_AB_SWITCH") or "ab"
     rows = abstat.read_rows(path)
 
     def rounded(v: abstat.Verdict) -> dict:
@@ -80,6 +79,8 @@ def ab(path: Path, env: dict[str, str]) -> dict | None:
 
     # Keep the old verdict and by_metric keys for the schedule that decides the run.
     try:
+        requested = abstat.requested(env)
+        switch = requested[0]
         active = abstat.switches(rows)
         for s in requested:
             if s not in active:
