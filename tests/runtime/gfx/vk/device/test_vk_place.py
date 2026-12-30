@@ -17,6 +17,8 @@ on model CPUs (cores, L3 groups, fast and slow processors) that print each affin
   never raised while it is not held to one, and back to normal when it cannot be pinned.
 - MKW_FRAME_PRIO (default 1 on Windows with 4 processors or fewer, else 0): the replay and the chunk threads at
   PLAT_PRIO_HIGHEST, nothing placed.
+- MKW_PROC_PRIO (default 1 on Windows, 0 elsewhere): the process above other programs while its window is in front,
+  asked for at the present after each change only; a window that opens behind (ikb_foreground 0) asks for nothing.
 - the placement is redone only when something changed; a replay thread that cannot be pinned puts everything back.
 
 Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_place.py
@@ -77,6 +79,9 @@ static uint64_t plat_thread_affinity(PlatThread *t, uint64_t mask) {
     printf("%s %llx\n", t ? t->name : "replay", (unsigned long long)mask);
     return t || !self_fails-- ? all_m : 0;
 }
+static const char *in_front;   // the window at each present: 1 in front, 0 behind
+static int ikb_foreground(void) { return *in_front == '1'; }
+static void plat_process_above(int on) { printf("above %d\n", on); }
 enum { PLAT_PRIO_NORMAL = 0, PLAT_PRIO_HIGHEST = 2 };
 static void plat_thread_priority(int prio) { printf("priority %d\n", prio); }
 static int vk_exec_par_threads(void) { return nt_chunks; }
@@ -116,13 +121,16 @@ int main(int argc, char **argv) {
     nt_chunks = atoi(argv[5]);
     have = argv[6];
     self_fails = atoi(argv[7]);
+    in_front = argv[8];
     vk_replay_place();
     printf("--\n");
+    in_front++;
     vk_replay_place();   // nothing changed: nothing to do
     printf("--\n");
     char more[16];
     snprintf(more, sizeof more, "sp%s", have);
     have = more;         // the submit and present threads start
+    in_front++;
     vk_replay_place();
     printf("--\n");
     vk_place_helper(), vk_place_helper();   // two jobs of a helper (this thread, "replay" to the stub)
@@ -172,16 +180,15 @@ helper: list[list[str]] = []  # what the helper thread did in each run
 
 
 def run(exe: Path, cores: str, l3: str = "", fast: str = "0", slow: str = "0", nt: int = 0, have: str = "",
-        self_fails: int = 0, **knobs: str) -> list[list[str]]:
+        self_fails: int = 0, in_front: str = "111", **knobs: str) -> list[list[str]]:
     """The affinity calls of the first placement, of a second with nothing changed, of a third once "vk submit" and
-    "vk present" exist, and (run_helper) of a helper's two jobs. MKW_REPLAY_PRIO is off unless asked for ("default": left unset)."""
+    "vk present" exist, and (run_helper) of a helper's two jobs. MKW_REPLAY_PRIO and MKW_PROC_PRIO are off unless asked
+    for ("default": left unset). in_front: the window at each of the three."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("MKW_")}
-    knobs = {"REPLAY_PRIO": "0"} | knobs
-    if knobs["REPLAY_PRIO"] == "default":
-        del knobs["REPLAY_PRIO"]
-    env.update({f"MKW_{k}": v for k, v in knobs.items()})
+    knobs = {"REPLAY_PRIO": "0", "PROC_PRIO": "0"} | knobs
+    env.update({f"MKW_{k}": v for k, v in knobs.items() if v != "default"})
     r = subprocess.run(
-        [str(exe), cores, l3, fast, slow, str(nt), have, str(self_fails)],
+        [str(exe), cores, l3, fast, slow, str(nt), have, str(self_fails), in_front],
         capture_output=True, text=True, timeout=30, env=env,
     )
     assert r.returncode == 0, r.stderr
@@ -321,6 +328,20 @@ def test_replay_priority_only_when_held_to_one_processor(exe: Path) -> None:
 def test_replay_priority_not_raised_when_the_pin_fails(exe: Path) -> None:
     first = run(exe, SMT6, self_fails=1, REPLAY_CORE="1", REPLAY_PRIO="1")[0]
     assert first[-2:] == ["process fff", "replay fff"]
+
+
+@pytest.mark.parametrize(("in_front", "want"), [
+    ("111", [["above 1"], [], []]),
+    ("101", [["above 1"], ["above 0"], ["above 1"]]),
+    ("001", [[], [], ["above 1"]]),
+])  # fmt: skip
+def test_the_process_above_others_while_its_window_is_in_front(exe: Path, in_front: str, want: list[list[str]]) -> None:
+    assert run(exe, PLAIN6, in_front=in_front, PROC_PRIO="1") == want
+    assert run(exe, PLAIN6, in_front=in_front) == [[], [], []]
+
+
+def test_the_process_above_others_by_default_on_windows_only(exe: Path) -> None:
+    assert run(exe, PLAIN6, PROC_PRIO="default")[0] == (["above 1"] if os.name == "nt" else [])
 
 
 RAISED = ["chunks priority 2", "priority 2"]
