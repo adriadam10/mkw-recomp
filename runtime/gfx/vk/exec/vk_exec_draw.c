@@ -582,10 +582,11 @@ static void shadow_init(void) {
     const char *e = cfg_get("MKW_SHADOW_DRAWS");
     const char *r = cfg_get("MKW_SHADOW_AUTO_RUNS");
     if (r && atoi(r) > 0) auto_runs = atoi(r);
-    int m = e && !strcmp(e, "auto") ? 3 : rt_knob("SHADOW_DRAWS", "1");
+    int m = e && !strcmp(e, "auto") ? RT_KNOB_SPECIAL : rt_knob("SHADOW_DRAWS", "1");
     if (m != 1)
         rt_log("vk_exec: draws into the shadow map %s (MKW_SHADOW_DRAWS)",
-               m == 3 ? "skipped with 3 or more views (auto)" : m == 2 ? "skipped in the A blocks" : "skipped");
+               m == RT_KNOB_SPECIAL ? "skipped with 3 or more views (auto)"
+               : m == 3 ? "skipped in the B blocks" : m >= 2 ? "skipped in the A blocks" : "skipped");
     shadow_mode = m;
 }
 
@@ -674,7 +675,7 @@ static int shadow_note(VkExec *ex) {
         shadow_frame();
         shadow_count(&SH, ex, is_shadow, 1);
     }
-    return is_shadow && shadow_mode != 1 && !(shadow_mode == 2 && rt_ab()) && !(shadow_mode == 3 && !sh_many);
+    return is_shadow && (shadow_mode == RT_KNOB_SPECIAL ? sh_many : !RT_KNOB_ON(shadow_mode));
 }
 
 // Pass, shaders, pipeline, fixed state and resources for a draw. 0: the draw is skipped.

@@ -56,14 +56,15 @@ static int64_t cnt[C_N];
 
 static void count(int c) { __atomic_add_fetch(&cnt[c], 1, __ATOMIC_RELAXED); }
 
-int ph_mode(void) {   // 0 off, 1 on, 2 in the B blocks, 3 census
+int ph_mode(void) {   // 0 off, 1 on, A/B schedules or census
     static int mode = -1;
     int m = __atomic_load_n(&mode, __ATOMIC_RELAXED);
     if (m < 0) {
         const char *e = cfg_get("MKW_PASS_HAZARDS");
-        m = e && !strcmp(e, "census") ? 3 : rt_knob("PASS_HAZARDS", "1");
+        m = e && !strcmp(e, "census") ? RT_KNOB_SPECIAL : rt_knob("PASS_HAZARDS", "1");
         if (m) rt_log("vk: no barrier before passes independent of what came before%s (MKW_PASS_HAZARDS)",
-                      m == 2 ? " in the B blocks" : m == 3 ? ": counted only" : "");
+                      m == RT_KNOB_SPECIAL ? ": counted only"
+                      : m == 3 ? " in the A blocks" : m >= 2 ? " in the B blocks" : "");
         __atomic_store_n(&mode, m, __ATOMIC_RELAXED);
     }
     return m;
@@ -71,7 +72,7 @@ int ph_mode(void) {   // 0 off, 1 on, 2 in the B blocks, 3 census
 
 static int on(void) {
     int m = ph_mode();
-    return m == 3 ? 1 : RT_KNOB_ON(m);
+    return m == RT_KNOB_SPECIAL ? 1 : RT_KNOB_ON(m);
 }
 
 void ph_log(void) {
@@ -163,7 +164,7 @@ int ph_pass_begin(VkExec *ex, int fresh) {
     P->w0 = P->nw;
     for (int i = 0; i < n; i++) add_write(&t[i]);
     P->ex = ex, P->cb = ex->cb;
-    return out && ph_mode() != 3;
+    return out && ph_mode() != RT_KNOB_SPECIAL;
 }
 
 void ph_pass_end(VkExec *ex) {   // right after vkCmdEndRendering was counted
@@ -218,7 +219,7 @@ int ph_stores(void) {
 int ph_conflict(void) {
     count(P->drew ? C_RESTART_LATER : C_RESTART_FIRST);
     P->learn[((P->key & ~1ull) >> 40) % PH_LEARN] = P->key;
-    if (ph_mode() == 3) {   // counted only: as if the barrier had come
+    if (ph_mode() == RT_KNOB_SPECIAL) {   // counted only: as if the barrier had come
         P->elided = 0;
         memmove(P->w, P->w + P->w0, (size_t)(P->nw - P->w0) * sizeof *P->w);   // the open pass's own targets stay
         P->nw -= P->w0, P->w0 = P->nr = 0, P->bound_w = P->bound_r = 0, ph_period++;
@@ -239,7 +240,7 @@ int ph_clear(VkExec *ex, VkImage img, uint32_t level, uint32_t layer0, uint32_t 
     PhRange t = {img, level, level + 1, layer0, layer0 + layers, (uint32_t)bound};
     int out = !P->dirty && !write_meets(&t);
     count(out ? C_CLEAR_OUT : C_CLEAR_KEPT);
-    return ph_mode() == 3 ? -1 : out;
+    return ph_mode() == RT_KNOB_SPECIAL ? -1 : out;
 }
 
 void ph_cleared(VkExec *ex, VkImage img, uint32_t level, uint32_t layer0, uint32_t layers, int bound) {   // it is recorded

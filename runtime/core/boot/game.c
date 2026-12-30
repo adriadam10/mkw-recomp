@@ -363,12 +363,12 @@ static int auto_interval(uint64_t obj) {
     if (loss_mode < 0) {
         const char *e = cfg_get("MKW_FPS_AUTO_LOSS");
         loss_mode = rt_knob("FPS_AUTO_LOSS", "1");
-        if (e && *e && strcmp(e, "0") && strcmp(e, "1") && strcmp(e, "ab"))
-            rt_log("game: MKW_FPS_AUTO_LOSS=%s is not 0, 1 or ab: 1", e), loss_mode = 1;
+        if (e && *e && strcmp(e, "0") && strcmp(e, "1") && strcmp(e, "ab") && loss_mode < 4)
+            rt_log("game: MKW_FPS_AUTO_LOSS=%s is not 0, 1, ab, ab2 or ab3: 1", e), loss_mode = 1;
         if (loss_mode != 1)
             rt_log("game: auto moves up on the median alone%s (MKW_FPS_AUTO_LOSS)", loss_mode ? " in the A blocks" : "");
     }
-    int ab = loss_mode == 2, b = ab && rt_ab();
+    int ab = loss_mode >= 2, b = RT_KNOB_ON(loss_mode);
     if (ab && b != side) {
         if (side >= 0) {
             if (a.iv != 1)
@@ -377,7 +377,7 @@ static int auto_interval(uint64_t obj) {
         }
         side = b;
     }
-    a.median_up = !RT_KNOB_ON(loss_mode);
+    a.median_up = !b;
     fps_auto_cap(&a, race_scene_on() ? 0 : OUT_OF_RACE_MAX * n / 60);   // 20 and 15 only in a race (host_frame_update)
     uint64_t now = kern_now_ns(), t = atomic_load_explicit(&steps, memory_order_relaxed);
     double ms = (double)*(const int64_t *)(uintptr_t)(obj + FRAME_MEASURED) * RT_TICK_NS / 1e6;

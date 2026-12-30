@@ -31,8 +31,8 @@
 #define MARKS_SIZE (RT_ADDRESS_LIMIT / PAGE)
 
 static uint8_t *const marks = (uint8_t *)(uintptr_t)RT_MARKS_BASE;
-#define MODE_CHECK 4
-static int mode;   // rt_knob's 0 the OS, 1 the marks, 2 ab, 3 ba; MODE_CHECK
+#define MODE_CHECK RT_KNOB_SPECIAL
+static int mode;   // 0 the OS, 1 the marks, 2..5 rt_knob's A/B schedules, 6 check
 static uint8_t *missed_tab;   // check: a byte per page reported with no mark, until a GPU stamp or the next window
 static uint8_t *seen_tab;     // check: a byte per page reported or marked once since the game was given it
 static uint32_t *mark_ms, *os_ms;   // check: when a page's mark was last taken and when the OS last reported it (ms; 0 never)
@@ -78,7 +78,7 @@ void mem_marks_config(void) {
     if (mode == MODE_CHECK) missed_tab = plat_mem_alloc_lazy(MARKS_SIZE), seen_tab = plat_mem_alloc_lazy(MARKS_SIZE);
     if (mode == MODE_CHECK) mark_ms = plat_mem_alloc_lazy(4 * MARKS_SIZE), os_ms = plat_mem_alloc_lazy(4 * MARKS_SIZE);
     static const char *const what[] = {"", "answer the write tracking", "answer in the B blocks", "answer in the A blocks",
-                                       "checked against the OS"};
+                                       "answer in the ab2 B blocks", "answer in the ab3 B blocks", "checked against the OS"};
     if (mode) rt_log("mem: page marks %s (MKW_PAGE_MARKS)", what[mode]);
 }
 

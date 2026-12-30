@@ -21,6 +21,7 @@ import srccut
 ROOT = Path(__file__).resolve().parents[5]
 SOURCE = ROOT / "runtime/gfx/nvn/api/nvn_qorder.c"
 KNOB = ROOT / "runtime/core/diag/perf.c"
+HOST = ROOT / "runtime/core/base/host.h"
 
 MODE_HARNESS = r"""
 #include <stdio.h>
@@ -408,7 +409,8 @@ int main(void) {
 
 @pytest.fixture(scope="module")
 def mode_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cut = srccut.function(KNOB, "int rt_knob(") + srccut.function(SOURCE, "static int mode(void)")
+    cut = srccut.between(HOST, "#define RT_KNOB_SPECIAL", "#define RT_KNOB_ON")
+    cut += srccut.function(KNOB, "int rt_knob(") + srccut.function(SOURCE, "static int mode(void)")
     harness = (
         MODE_HARNESS.replace('setenv("MKW_QUEUE_WAITS", "0", 1)', '_putenv("MKW_QUEUE_WAITS=0")')
         if os.name == "nt"
@@ -420,11 +422,14 @@ def mode_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture(scope="module")
 def qorder_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     lines = SOURCE.read_text(encoding="utf-8").splitlines()
-    body = "\n".join(line for line in lines if not line.lstrip().startswith("#include")) + "\n"
+    body = srccut.between(HOST, "#define RT_KNOB_SPECIAL", "#define RT_KNOB_ON")
+    body += "\n".join(line for line in lines if not line.lstrip().startswith("#include")) + "\n"
     return srccut.build(tmp_path_factory.mktemp("qorder"), QORDER_HARNESS, {"qorder.inc": body})
 
 
-@pytest.mark.parametrize(("value", "mode"), [(None, 1), ("0", 0), ("1", 1), ("ab", 2), ("auto", 3)])
+@pytest.mark.parametrize(
+    ("value", "mode"), [(None, 1), ("0", 0), ("1", 1), ("ab", 2), ("ba", 3), ("ab2", 4), ("ab3", 5), ("auto", 6)]
+)
 def test_the_queue_order_mode(mode_exe: Path, monkeypatch: pytest.MonkeyPatch, value: str | None, mode: int) -> None:
     monkeypatch.delenv("MKW_QUEUE_WAITS", raising=False)
     if value is not None:

@@ -19,6 +19,7 @@ import ctl, report
 from paths import ROOT, Run
 
 import abcut
+import abstat
 import doomed
 import expect
 import memory
@@ -279,9 +280,10 @@ def ab_stop(plan: Plan, done: threading.Event, every: float = 5.0) -> None:
     replay, a wait: abstat.METRICS); MKW_SEQ_EXIT stays the limit."""
     metric = plan.env.get("MKW_AB_METRIC") or "interval"
     least = int(plan.env.get("MKW_AB_MIN_PAIRS") or STOP_MIN_PAIRS)
+    requested = abstat.requested(plan.env)
     e = expect.parse(plan.env.get("MKW_RUN_WHY"))
     while not done.wait(every):
-        if r := abcut.stop_reason(plan.run.frames, plan.settle, plan.target_ms, metric, least, e):
+        if r := abcut.stop_reason(plan.run.frames, plan.settle, plan.target_ms, metric, least, e, requested):
             plan.stop_note.append(r)
             try:
                 ctl.send(plan.run, ["exit"], timeout=5)

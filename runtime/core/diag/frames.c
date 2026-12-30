@@ -19,6 +19,7 @@ static const char *const cls[CPUCTR_N] = {"rep", "rout", "chk", "cout", "game"};
 static const char *const val[CPUCTR_V] = {"cpu_us", "kcyc", "kins", "miss", "rq_us", "wall_us", "wait_us", "held_us"};
 static const unsigned div_by[CPUCTR_V] = {1000, 1000, 1000, 1, 1000, 1000, 1000, 1000};
 static int state;   // 0: MKW_FRAMES not read yet; 1: writing; -1: off
+static int ab_columns;
 
 static int frames_open(void) {
     const char *path = cfg_get("MKW_FRAMES");
@@ -30,6 +31,9 @@ static int frames_open(void) {
     }
     setvbuf(out, NULL, _IOFBF, 1 << 16);
     fputs("frame\tworld_ms\thost_ms\tab\tinterval_us\treplay_us\tpipe_us\ttex_us\tfence_us\tpace_us", out);
+    const char *ab = cfg_get("MKW_AB");
+    ab_columns = ab && *ab;
+    if (ab_columns) fputs("\tab_block\tab2\tab3", out);
     // MKW_TRACE=perf: the GPU's busy time read back since the last row (vk_sync_ts.c), a frame or two behind the row's own
     if (rt_trace & RT_TRACE_PERF) fputs("\tgpu_us", out);
     // MKW_CPU_COUNTERS: per class of thread, CPU µs, thousands of cycles and of instructions, cache misses, run queue
@@ -46,12 +50,15 @@ void frames_row(uint64_t frame, uint64_t interval_ns, const uint64_t wait_ns[], 
     if (!state) state = frames_open();
     if (state < 0 || !interval_ns) return;   // the first present has no interval
     int64_t world = frame_ab_clock_us();   // tools/runner/abstat.py's blocks: the clock rt_ab splits
+    int side[3] = {0};
+    int64_t block = ab_columns ? rt_ab_block(world, side) : -1;
     fprintf(out, "%llu\t%.1f\t%.3f\t%d\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu", (unsigned long long)frame,
-            world < 0 ? -1.0 : world / 1e3, (double)plat_now_ns() / 1e6, rt_ab(), (unsigned long long)(interval_ns / 1000),
+            world < 0 ? -1.0 : world / 1e3, (double)plat_now_ns() / 1e6, side[0], (unsigned long long)(interval_ns / 1000),
             (unsigned long long)(replay_ns / 1000), (unsigned long long)(wait_ns[PERF_PIPE] / 1000),
             (unsigned long long)((wait_ns[PERF_TEX] + wait_ns[PERF_ASTC]) / 1000),
             (unsigned long long)((wait_ns[PERF_FENCE] + wait_ns[PERF_DRAIN]) / 1000),
             (unsigned long long)(wait_ns[PERF_PACE] / 1000));
+    if (ab_columns) fprintf(out, "\t%lld\t%d\t%d", (long long)block, side[1], side[2]);
     if (rt_trace & RT_TRACE_PERF) {
         static uint64_t gpu;
         uint64_t g = perf_gpu_busy_total();
