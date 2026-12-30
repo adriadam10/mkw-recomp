@@ -12,6 +12,11 @@
 // Smart Steering and Auto-Accelerate are what #1075 asks for. Tilt Controls and the "defaults given" byte go with them:
 // for some controllers the game itself turns Auto-Accelerate and Tilt Controls on, once per player, while that byte is 0
 // (main+0xa90a40), which would undo a remembered "off".
+//
+// MKW_SELF_DRIVE=1 (diagnosis): player 1 gets Smart Steering and Auto-Accelerate at the title menu, as in the benchmark, so a
+// measured Grand Prix (MKW_QUICK_RACE=gp) has a kart that stays on the road whatever the save says: with both off it
+// left the first bend for the grass and drove alone from ~20 s on, and the frames were lighter than a player's. The game's setters
+// write the choice to the save too: for runs on a copy of the profile.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +34,8 @@ enum { PLAYERS = 4, STRIDE = 8, KEPT = 4 };
 typedef struct { uint8_t v[KEPT]; } Choices;
 static const struct { const char *name; uint8_t at; } kept[KEPT] = {
     {"smart", 0}, {"accel", 2}, {"tilt", 1}, {"given", 7}};   // the file's names; the byte of the player's 8
+
+static int self_drive(void) { return rt_knob("SELF_DRIVE", "0") == 1; }   // a K row has no default for cfg_bool to read
 
 static Choices store[PLAYERS];
 static int stored[PLAYERS];
@@ -123,12 +130,14 @@ static void host_title_start(Cpu *c) {
     uint64_t arg[8];
     memcpy(arg, c->x, sizeof arg);
     uint8_t *all = game_bytes();
-    if (all && bench_on()) {   // the benchmark's kart drives itself; nothing of its run is saved (fs_host.c)
+    if (all && (bench_on() || self_drive())) {   // the benchmark's kart: nothing of its run is saved (fs_host.c)
         int32_t player = 0;
+        const Choices was = read_choices(all, 0);
         rt_call(c, rt_main_addr(v->players_set[0]), 2, (uint64_t)1, (uint64_t)(uintptr_t)&player);
         rt_call(c, rt_main_addr(v->players_set[1]), 2, (uint64_t)1, (uint64_t)(uintptr_t)&player);
         Choices now = read_choices(all, 0);
-        rt_log("benchmark: smart steering %s, auto-accelerate %s", now.v[0] ? "on" : "off", now.v[1] ? "on" : "off");
+        rt_log("%s: smart steering %s, auto-accelerate %s (the save: %s, %s)", bench_on() ? "benchmark" : "self drive",
+               now.v[0] ? "on" : "off", now.v[1] ? "on" : "off", was.v[0] ? "on" : "off", was.v[1] ? "on" : "off");
     }
     for (int p = 1; all && p < PLAYERS; p++) {
         Choices now = read_choices(all, p);
@@ -160,7 +169,7 @@ static int slot_holds(uint64_t slot_off, uint64_t fn_off) {
 // After race_scene_init (both take the title menu's start: this one calls that one) and before hostfn_seal
 void keep_players_init(void) {
     const int keep = cfg_bool("MKW_KEEP_PLAYERS");
-    if (!keep && !bench_on()) return;
+    if (!keep && !bench_on() && !self_drive()) return;
     const RtVersion *v = rt_version();
     uint64_t title = 0;
     for (int k = 0; k < RT_RACE_EVENTS && v->race_events[k].name_slot; k++)

@@ -687,6 +687,7 @@ static const CfgRow rows[] = {
     K("SEC_AB"),
     K("SEC_DRAWS"),
     K("SEG"),
+    K("SELF_DRIVE"),   // keep_players.c: player 1 with Smart Steering and Auto-Accelerate, for measured races
     K("SEQ_CTL"),
     K("SEQ_EXIT"),
     K("SEQ_HOLD"),

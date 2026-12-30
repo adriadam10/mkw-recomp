@@ -5,7 +5,8 @@ setters and the vtable slots it takes (#1075: players 2 to 4 lost their Smart St
   title menu; player 1's bytes and the others' other rows are never touched.
 - what the game sets by itself outside the page is not kept, and a page closed without a change writes nothing.
 - a line of the file that is not valid is told and ignored, and the valid ones still count.
-- a benchmark's kart drives itself: player 1 gets both at the title menu, with the option off too, and no page is taken.
+- a benchmark's kart drives itself: player 1 gets both at the title menu, with the option off too, and no page is taken;
+  MKW_SELF_DRIVE does the same for a measured race.
 - off, on a version without the addresses or with another method in either page slot, no slot changes: all or none.
 
 Usage: uv run pytest tests/runtime/core/hacks/test_keep_players.py
@@ -60,8 +61,14 @@ static const RtConfig *rt_config(void) { return &config; }
 static uint64_t rt_main_addr(uint64_t off) {
     return !off ? 0 : off >= FN_SMART ? off : (uint64_t)(uintptr_t)((uint8_t *)image + off);
 }
-static int cfg_bool(const char *k) { return !strcmp(k, "MKW_KEEP_PLAYERS") && on; }
-static int bench;
+static int bench, drive;
+// the real one ends the game for a name whose row has no default (cfg.c cfg_value): MKW_SELF_DRIVE's has none
+static int cfg_bool(const char *k) {
+    if (!strcmp(k, "MKW_KEEP_PLAYERS")) return on;
+    printf("no default: %s\n", k);
+    exit(4);
+}
+static int rt_knob(const char *k, const char *def) { return !strcmp(k, "SELF_DRIVE") && drive ? 1 : atoi(def); }
 static int bench_on(void) { return bench; }   // benchmark.c
 static void rt_log(const char *fmt, ...) {
     va_list a;
@@ -124,15 +131,15 @@ int main(int argc, char **argv) {
     config.profile = argv[1];
     image[1] = (uint64_t)(uintptr_t)object;
     image[2] = FN_VIEW, image[3] = FN_PARTS, image[4 + 10] = FN_TITLE;
-    if (!strcmp(s, "off") || !strcmp(s, "benchmark")) on = 0;
-    bench = !strcmp(s, "benchmark");
+    if (!strcmp(s, "off") || !strcmp(s, "benchmark") || !strcmp(s, "self drive")) on = 0;
+    bench = !strcmp(s, "benchmark"), drive = !strcmp(s, "self drive");
     if (!strcmp(s, "unknown")) version.players = 0;
     if (!strcmp(s, "view moved")) image[2] = 999;
     if (!strcmp(s, "parts moved")) image[3] = 999;
     memcpy(object + 4, defaults, 32);   // the game's start
     keep_players_init();
     printf("slots %d %d %d\n", image[2] >= 2000, image[3] >= 2000, image[4 + 10] >= 2000);
-    if (argc < 4 && strcmp(s, "start") && !bench) return 0;
+    if (argc < 4 && strcmp(s, "start") && !bench && !drive) return 0;
     run_slot((4 + 10) * 8);
     show("title");
     memcpy(page, object + 4, 32);
@@ -179,9 +186,10 @@ def test_the_character_select_keeps_too_and_players_add_up(exe: Path, tmp_path: 
 
 
 def test_a_benchmark_drives_itself(exe: Path, tmp_path: Path) -> None:
-    got = out(exe, str(tmp_path), "benchmark")
-    assert "slots 0 0 1" in got and f"title 10100010 {DEFAULTS} {DEFAULTS} {DEFAULTS}" in got
-    assert "benchmark: smart steering on, auto-accelerate on" in got and "wrote" not in got
+    for case in ("benchmark", "self drive"):  # MKW_SELF_DRIVE: the same for a measured race
+        got = out(exe, str(tmp_path), case)
+        assert "slots 0 0 1" in got and f"title 10100010 {DEFAULTS} {DEFAULTS} {DEFAULTS}" in got
+        assert f"{case}: smart steering on, auto-accelerate on (the save: on, off)" in got and "wrote" not in got
 
 
 @pytest.mark.parametrize("change", ["p1", "auto"])
