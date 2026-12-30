@@ -54,6 +54,12 @@
 #include <xxhash.h>
 
 #define MAX_CHUNKS VK_SPLIT_EXTRA
+// Draws a chunk with 8 or more physical cores (384 with fewer; MKW_REPLAY_PAR_DRAWS). A race's main pass came in chunks of
+// 300-384 draws and up to 4.5 ms, and every replay over ~7.5 ms waited for one of them with the other threads idle.
+// In-race A/B against 384, 24 karts, Ryzen 7 5700X3D and RX 7900 XT at 4K: frame -0.92 ms +-0.52, replay -0.73 +-0.40
+// (11 pairs of 4 s, 30/12/2026). Each cut inside a pass costs GPU time (MKW_REPLAY_PAR_INPASS below); that card gains in
+// all, a slow one next to such a CPU is not measured.
+#define CHUNK_DRAWS_8 160
 #define MAX_THREADS 16
 #define DIMG_MAX 128
 #define COST_CB 32       // MKW_REPLAY_PAR_COST: draws a bucket of the cost profile
@@ -1276,7 +1282,7 @@ static void setup(void) {
     const char *e = cfg_get("MKW_REPLAY_WALK");
     P.walk_diag = e && atoi(e) > 0;
     e = cfg_get("MKW_REPLAY_PAR_DRAWS");
-    P.chunk_draws = e && atoi(e) > 0 ? atoi(e) : 384;
+    P.chunk_draws = e && atoi(e) > 0 ? atoi(e) : plat_cpu_cores(&all, &first) >= 8 ? CHUNK_DRAWS_8 : 384;
     // MKW_REPLAY_PAR_DRAWS_B=N (with MKW_AB, a measurement): N draws a chunk in the B blocks. Why: on a Radeon 660M
     // two 384-draw chunks of ~14 us a draw (5-5.5 ms each, the others 0.2-2 ms) are what the heavy part of the
     // frame's GPU work waits for (pt9, hd660tl), and each cut inside a pass costs GPU time, so only an A/B decides.
