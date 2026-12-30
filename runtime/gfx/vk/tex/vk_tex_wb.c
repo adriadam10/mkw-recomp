@@ -55,6 +55,7 @@ static WbRead *read_slot(WbRead **rs, int n, int *cap) {
 // upload batch) and added to rs[*n].
 static void record_reads(Tex *e, VkCommandBuffer cb, WbRead **rs, int *n, int *cap) {
     const nvn_texdesc *d = &e->t.d;
+    int first = *n;
     int linear = nvn_tex_is_linear(d), is3d = d->target == NVN_TEXTURE_TARGET_3D;
     uint32_t levels = linear ? 1 : e->pub.levels, layers = linear || is3d ? 1 : e->pub.layers;
     for (uint32_t lv = 0; lv < levels; lv++)
@@ -66,9 +67,23 @@ static void record_reads(Tex *e, VkCommandBuffer cb, WbRead **rs, int *n, int *c
             w->r = (NVNcopyRegion){.width = (int)mip(d->width, nl),
                                    .height = d->target == 0 || d->target == 3 ? 1 : (int)mip(d->height, nl),
                                    .depth = is3d ? (int)mip(d->depth, nl) : 1};
-            if (region_of(&e->t, &v, &w->r, 0, 0, &w->g) &&
-                (cb ? image_read_record_in(cb, e, &w->g, &w->r, &w->rd) : image_read_record(e, &w->g, &w->r, &w->rd))) ++*n;
+            if (!region_of(&e->t, &v, &w->r, 0, 0, &w->g)) continue;
+            if (!cb) {
+                if (image_read_record(e, &w->g, &w->r, &w->rd)) ++*n;
+            } else if (image_read_prepare(e, &w->g, &w->r, &w->rd, 1)) ++*n;
+            else {
+                // No command yet refers to these buffers. Give them all back and let the fence read the whole image.
+                while (*n > first) {
+                    WbRead *unused = &(*rs)[--*n];
+                    image_read_rows(&unused->g, &unused->rd, NULL);
+                }
+                return;
+            }
         }
+    if (cb) for (int i = first; i < *n; i++) {
+        WbRead *w = &(*rs)[i];
+        image_read_record_in(cb, e, &w->g, &w->r, &w->rd);
+    }
 }
 
 // MKW_TEX_WB_PRE (default 1; 0: as before; "ab"; "check": 1, and every byte compared with a copy made as before): the
@@ -98,6 +113,13 @@ static void pre_drop(int i) {   // its fence is done: no GPU work writes the sta
     pre[i] = pre[--npre];
 }
 
+// No following submission to retire the last unused copies. The device is idle at vk_texture_shutdown.
+void tex_wb_shutdown(void) {
+    while (npre) pre_drop(npre - 1);
+    pre_mode = -1, pre_check = 0;
+    pre_used = pre_late = pre_unused = pre_cmp = pre_diff = 0;
+}
+
 static int pre_has(const Tex *e) {
     for (int i = 0; i < npre; i++)
         if (pre[i].e == e && pre[i].addr == e->pub.addr && pre[i].seq == e->gpu_seq) return 1;
@@ -108,15 +130,16 @@ static int pre_has(const Tex *e) {
 // fence is cut off from the rest of the submission (cut 1). A render already copied is not copied again; one made
 // after the cut is. Returns the commands recorded.
 int vk_texture_wb_prerecord(VkCommandBuffer cb, uint64_t fence, int cut) {
-    if (pre_mode < 0) pre_init();
-    if (!npre && (!RT_KNOB_ON(pre_mode) || !vk_texture_small_dirty())) return 0;
     int rec = 0;
-    lock();
+    lock();   // pre_take on the CPU also changes npre
+    if (pre_mode < 0) pre_init();
+    int on = RT_KNOB_ON(pre_mode);
+    if (!npre && (!on || !vk_texture_small_dirty())) { unlock(); return 0; }
     uint64_t done = vk_sync_fence_done();
     for (int i = npre - 1; i >= 0; i--)   // copies nobody took and nobody can any more
         if (pre[i].fence <= done && (!still_listed(pre[i].e, pre[i].addr) || pre[i].e->gpu_seq != pre[i].seq || !pre[i].e->gpu_dirty))
             pre_drop(i), pre_unused++;
-    if (RT_KNOB_ON(pre_mode)) {
+    if (on) {
         plat_mutex_lock_shared(&owned_lock);
         for (int i = 0; i < nowned && npre < PRE_MAX; i++) {
             Tex *e = owned[i];

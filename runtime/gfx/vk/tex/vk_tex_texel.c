@@ -84,40 +84,40 @@ static int image_region(const Tex *e, const Region *g, const NVNcopyRegion *r, R
     return 1;
 }
 
-// What a read copies, gd, w and h of its level, and the staging for it. 0: nothing to read.
-static int read_begin(const Tex *e, const Region *g, const NVNcopyRegion *r, TexRead *rd, VkImageAspectFlags *aspect, Region *gd,
-                      uint32_t *w, uint32_t *h) {
+// A speculative read holds the owned list for reading. Its allocator must never trim textures (which removes
+// entries from that list), nor wait for the very submission being recorded. The regular read can retry later.
+int image_read_prepare(const Tex *e, const Region *g, const NVNcopyRegion *r, TexRead *rd, int pre) {
     static volatile int32_t n_astc, n_ds;
     if (e->f.astc_bw) {
         log_limited(&n_astc, "ReadTexels of ASTC texture %#llx: the image holds decoded RGBA8; zeros returned",
                     (unsigned long long)e->pub.addr);
         return 0;
     }
-    if (!read_aspect(e, aspect)) {
+    if (!read_aspect(e, &rd->aspect)) {
         log_limited(&n_ds, "texels of packed depth-stencil format %#x are not copied", e->t.d.format);
         return 0;
     }
-    if (image_region(e, g, r, gd, w, h) <= 0) return 0;
-    rd->rgb = e->f.expand_rgb, rd->fmt = e->t.d.format, rd->w = *w;
+    Region gd;
+    if (image_region(e, g, r, &gd, &rd->w, &rd->h) <= 0) return 0;
+    rd->rgb = e->f.expand_rgb, rd->fmt = e->t.d.format, rd->level = gd.level;
     rd->ib = rd->rgb ? (size_t)g->bpb / 3 * 4 : 0;
-    rd->slice = rd->ib ? (size_t)*w * *h * rd->ib : g->wb * g->hb;
+    rd->slice = rd->ib ? (size_t)rd->w * rd->h * rd->ib : g->wb * g->hb;
     rd->sa = NULL;
-    rd->stg = vk_staging(rd->slice * (size_t)g->nz, &rd->sb, &rd->sa);
-    return 1;
+    size_t size = rd->slice * (size_t)g->nz;
+    rd->stg = pre ? vk_staging_try(size, &rd->sb, &rd->sa) : vk_staging(size, &rd->sb, &rd->sa);
+    return rd->stg != NULL;
 }
 
 int image_read_record(Tex *e, const Region *g, const NVNcopyRegion *r, TexRead *rd) {
-    VkImageAspectFlags aspect;
-    Region gd;
-    uint32_t w, h;
-    if (!read_begin(e, g, r, rd, &aspect, &gd, &w, &h)) return 0;
+    if (!image_read_prepare(e, g, r, rd, 0)) return 0;
     VkBufferImageCopy *rg = calloc((size_t)g->nz, sizeof *rg);
     if (!rg) rt_fatal("vk: out of memory for a texel read");
     for (int z = 0; z < g->nz; z++)
         rg[z] = (VkBufferImageCopy){.bufferOffset = rd->slice * (size_t)z,
-                                    .imageSubresource = {aspect, gd.level, g->is3d ? 0 : g->layer0 + (uint32_t)r->zoffset + (uint32_t)z, 1},
+                                    .imageSubresource = {rd->aspect, rd->level,
+                                                         g->is3d ? 0 : g->layer0 + (uint32_t)r->zoffset + (uint32_t)z, 1},
                                     .imageOffset = {r->xoffset, r->yoffset, g->is3d ? r->zoffset + z : 0},
-                                    .imageExtent = {w, h, 1}};
+                                    .imageExtent = {rd->w, rd->h, 1}};
     VkCommandBuffer cb = vk_upload_begin();
     barrier(cb, ALL_RW, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
     vkCmdCopyImageToBuffer(cb, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, rd->sb, (uint32_t)g->nz, rg);
@@ -130,12 +130,9 @@ int image_read_record(Tex *e, const Region *g, const NVNcopyRegion *r, TexRead *
 
 // The same at the end of the submission that rendered e (vk_tex_wb.c), in its command buffer: a level's layers or slices
 // one copy each, no upload batch.
-int image_read_record_in(VkCommandBuffer cb, Tex *e, const Region *g, const NVNcopyRegion *r, TexRead *rd) {
-    VkBufferImageCopy c = {.imageOffset = {r->xoffset, r->yoffset, 0}};
-    Region gd;
-    uint32_t w, h;
-    if (!read_begin(e, g, r, rd, &c.imageSubresource.aspectMask, &gd, &w, &h)) return 0;
-    c.imageExtent = (VkExtent3D){w, h, 1}, c.imageSubresource.mipLevel = gd.level, c.imageSubresource.layerCount = 1;
+void image_read_record_in(VkCommandBuffer cb, Tex *e, const Region *g, const NVNcopyRegion *r, const TexRead *rd) {
+    VkBufferImageCopy c = {.imageOffset = {r->xoffset, r->yoffset, 0}, .imageExtent = {rd->w, rd->h, 1},
+                           .imageSubresource = {rd->aspect, rd->level, 0, 1}};
     barrier(cb, ALL_RW, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
     for (int z = 0; z < g->nz; z++) {
         c.bufferOffset = rd->slice * (size_t)z;
@@ -145,7 +142,6 @@ int image_read_record_in(VkCommandBuffer cb, Tex *e, const Region *g, const NVNc
     }
     barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT,
             VK_ACCESS_2_HOST_READ_BIT);
-    return 1;
 }
 
 void image_read_rows(const Region *g, TexRead *rd, uint8_t *mem) {
