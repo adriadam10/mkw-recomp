@@ -848,6 +848,7 @@ static const CfgRow rows[] = {
     K("VSYNC_LOCK"),
     K("VS_OUTS"),
     K("WAIT_NS"),
+    K("WB_BATCH"),
     K("WB_CENSUS"),
     K("WB_ORDER"),
     K("WB_PAR"),

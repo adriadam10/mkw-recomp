@@ -178,6 +178,7 @@ void lazy_materialize(LazyBase *b, uint64_t a, uint64_t e);        // [a, e) int
 uint8_t *lazy_check(LazyBase *b);                                  // MKW_LAZY_BASE_CHECK's copy, or NULL
 uint8_t *lazy_buf(LazyBase *b);                                    // the base, [lo, hi) of the range
 int lazy_page_base(LazyBase *b, uint64_t x, const uint8_t *s, uint64_t n, uint8_t *tmp);
+void lazy_release(LazyBase *b);                                    // its pages writable again, before lazy_free
 void lazy_free(LazyBase *b);
 void lazy_log(void);
 void merge_census_log(void);   // MKW_WB_CENSUS

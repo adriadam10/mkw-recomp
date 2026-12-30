@@ -19,6 +19,8 @@ int mem_trap_init(void);                  // the trap map; 0 when traps are unav
 int mem_watch_init(void);                 // the map for early-read watches (trapped 2) only: also on Windows
 uint64_t mem_early_release_locked(uint64_t a, int access);   // the fence to wait for once unlocked, 0 none
 void mem_thaw_regions_locked(uint64_t a, uint64_t n);   // frz_lock held: no region over [a, a+n) stays frozen
+void mem_early_release_run_locked(uint64_t p, uint64_t n);   // frz_lock held: n watched pages from p, without a wait
+void mem_base_fill_run_locked(uint64_t p, uint64_t n);       // frz_lock held: mem_base_fill_locked of n pages from p
 void mem_base_fill_locked(uint64_t p);   // frz_lock held: a base-trapped page copied to its base, then writable
 void mem_spill_fill_locked(uint64_t p, int why);   // frz_lock held: a spilled page (and the next ones) back from the
                                                    // file, read-write; why 1: an access, 2: a thaw

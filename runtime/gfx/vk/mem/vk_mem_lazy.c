@@ -123,6 +123,9 @@ void lazy_materialize(LazyBase *b, uint64_t a, uint64_t e) {
     plat_mutex_unlock(&lazy_lock);
 }
 
+// The pages still trapped back to read-write at once: every page whose base is still needed is in the buffer.
+void lazy_release(LazyBase *b) { mem_base_release(b->plo, b->phi); }
+
 uint8_t *lazy_check(LazyBase *b) { return b->check; }
 
 uint8_t *lazy_buf(LazyBase *b) { return b->buf; }

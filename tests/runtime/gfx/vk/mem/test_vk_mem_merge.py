@@ -4,7 +4,8 @@ cut from the real source and checked against a byte-by-byte reference over rando
 - a write-back copies to guest memory exactly the bytes the GPU changed (shadow != base), less, with
   MKW_SHADOW_CPU_WINS, those the CPU changed since the base (guest != base); it counts the GPU's bytes and the copied
   ones. merge_back_runs (MKW_MERGE_SIMD, 3d67c711) and merge_back_bytes give the same memory and counts, unaligned and
-  across pages; MKW_WB_PAR's slices (f830c8a0, #641) the same as one pass, their stats combined.
+  across pages; MKW_WB_PAR's slices (f830c8a0, #641) the same as one pass, their stats combined; and MKW_WB_BATCH's
+  three steps the same too, with exactly the changed pages made writable, in one call.
 - with a lazy base a page still trapped is skipped and a page may take its base from lazy_page_base.
 - a sync (merge_in) takes the CPU's byte where the GPU left it at every base, updating the bases; a byte both changed
   goes to the CPU only with MKW_SHADOW_CPU_WINS, and a trapped page is left as it is.
@@ -42,7 +43,7 @@ static void plat_mutex_lock(PlatMutex *m) { (void)m; }
 static void plat_mutex_unlock(PlatMutex *m) { (void)m; }
 #define MERGE_MAX (4ull << 20)
 typedef struct { uint8_t *smap; uint64_t import_lo, import_hi; } PoolRec;
-typedef struct LazyBase { int dummy; } LazyBase;
+typedef struct LazyBase { uint8_t *base; uint64_t addr, size, inbuf; } LazyBase;   // inbuf: class 2 pages put in base
 static int rt_knob(const char *name, const char *def) {
     char key[64];
     snprintf(key, sizeof key, "MKW_%s", name);
@@ -52,9 +53,15 @@ static int rt_knob(const char *name, const char *def) {
 #define RT_KNOB_ON(m) (m)
 static void rt_log(const char *fmt, ...) { (void)fmt; }
 static int mem_early_waits(void) { return 1; }
+static int mem_fence_early;
 static uint64_t qpc(void) { return 0; }
 static uint64_t thaws;
 static void mem_thaw(uint64_t a, uint64_t n) { (void)a, (void)n; thaws++; }
+static uint64_t batches, batch_pages, released;
+static void mem_thaw_pages(uint64_t base, const uint64_t *bits, uint64_t n) {
+    (void)base, batches++;
+    for (uint64_t k = 0; k < n; k++) batch_pages += bits[k / 64] >> (k % 64) & 1;
+}
 static uint64_t trapped_page;   // merge_in: this page is trapped
 static int mem_trapped(uint64_t x) { return (x & ~0xfffull) == trapped_page; }
 static void mem_copy_out(uint8_t *dst, uint64_t addr, uint64_t len) { memcpy(dst, (const void *)(uintptr_t)addr, len); }
@@ -66,11 +73,17 @@ static int vk_wb_par_inside(void) { return 0; }
 static uint8_t alt(uint64_t x) { return (uint8_t)(x * 7 + 3); }
 static int page_class(uint64_t x) { return (int)((x >> 12) % 3); }
 static int lazy_page_base(LazyBase *b, uint64_t x, const uint8_t *s, uint64_t n, uint8_t *tmp) {
-    (void)b, (void)s;
+    (void)s;
     int c = page_class(x);
+    if (c == 2 && b->inbuf) return 1;
     if (c == 2) for (uint64_t k = 0; k < n; k++) tmp[k] = alt(x + k);
     return c;
 }
+static void lazy_materialize(LazyBase *b, uint64_t a, uint64_t e) {
+    for (uint64_t x = a; x < e; x++) b->base[x - b->addr] = alt(x);
+}
+static void lazy_release(LazyBase *b) { b->inbuf = 1, released++; }   // after the scan: every base needed is in the buffer
+static uint8_t *lazy_check(LazyBase *b) { (void)b; return NULL; }
 
 #include "merge.inc"
 
@@ -107,7 +120,7 @@ static int one(int impl, int cw, int lazy, uint64_t off, uint64_t size) {
         if (cw && before[i] != b) continue;
         want[i] = s[i], want_copy++;
     }
-    LazyBase lb;
+    LazyBase lb = {base, addr, size, 0};
     MergeStat st = {0};
     uint64_t copied;
     if (impl == 2) copied = merge_back(addr, size, s, base, lazy ? &lb : NULL), st.gpu = want_gpu;
@@ -146,6 +159,32 @@ static int sliced(uint64_t off, uint64_t size, int sparse) {
     return ok;
 }
 
+// merge_back_batched against merge_back_runs over the same bytes: the same memory and stats; pages made writable once
+static int batched(uint64_t off, uint64_t size, int every) {   // the GPU changed one page in every so many
+    uint8_t *buf = malloc(2 * (size + 8192)), *s = malloc(size), *base = malloc(size);
+    uint8_t *g1 = (uint8_t *)(((uintptr_t)buf + 4095) & ~(uintptr_t)4095) + off, *g2 = g1 + ((size + 8191) & ~4095ull);
+    uint64_t pages = 0, last = ~0ull;
+    for (uint64_t i = 0; i < size; i++) {
+        uint64_t k = (off + i) >> 12;
+        int hit = k % (uint64_t)every == 0;
+        base[i] = (uint8_t)rnd(), s[i] = hit && (off + i) % 7 == 0 ? (uint8_t)~base[i] : base[i];
+        if (s[i] != base[i] && k != last) pages++, last = k;
+    }
+    memcpy(g1, base, size), memcpy(g2, base, size);
+    for (uint64_t i = 0; i < size; i += 1 + rnd() % 97) g1[i] ^= 0x5a, g2[i] ^= 0x5a;   // the CPU's bytes
+    MergeStat a, b;
+    merge_back_runs((uintptr_t)g1, size, s, base, NULL, 1, &a);
+    uint64_t b0 = batches, p0 = batch_pages, t0 = thaws;
+    int did = merge_back_batched((uintptr_t)g2, size, s, base, NULL, 1, &b);
+    int ok = did && !memcmp(g1, g2, size) && a.lo == b.lo && a.hi == b.hi && a.gpu == b.gpu && a.copied == b.copied &&
+             batches - b0 == (pages != 0) && batch_pages - p0 == pages && thaws == t0;
+    if (!ok) printf("off %llu size %llu every %d: did %d pages %llu made writable %llu in %llu\n", (unsigned long long)off,
+                    (unsigned long long)size, every, did, (unsigned long long)pages, (unsigned long long)(batch_pages - p0),
+                    (unsigned long long)(batches - b0));
+    free(buf), free(s), free(base);
+    return ok;
+}
+
 int main(int argc, char **argv) {
     const char *w = argv[1];
     if (!strcmp(w, "back")) {
@@ -164,6 +203,17 @@ int main(int argc, char **argv) {
         uint8_t s[16] = {1}, base[16] = {0}, g[16] = {0};
         MergeStat st;
         printf("small %d items %d\n", merge_back_sliced((uintptr_t)g, 16, s, base, NULL, 0, &st), par_items);
+    } else if (!strcmp(w, "batched")) {
+        static const uint64_t sizes[] = {1, 64, 4096, 5000, 65536, 300000, 600 << 10, 1 << 20, 4 << 20};
+        int n = 0, ok = 0;
+        for (par_threads = 0; par_threads <= 4; par_threads += 4)
+            for (unsigned i = 0; i < sizeof sizes / sizeof *sizes; i++)
+                for (int every = 1; every <= 100; every *= 10)
+                    for (uint64_t off = 0; off < 4096; off += 1777) n++, ok += batched(off, sizes[i], every);
+        static uint8_t s[16], base[16];
+        MergeStat st;
+        printf("%d of %d, over the limit %d, slices %d\n", ok, n,
+               merge_back_batched(0x10000, MERGE_MAX + 1, s, base, NULL, 0, &st), par_items > 0);
     } else if (!strcmp(w, "in")) {   // merge_in over 8 bytes with two bases
         static uint8_t guest[8192] __attribute__((aligned(4096))), shadow[8192], b0[8], b1[8];
         PoolRec r = {shadow, (uintptr_t)guest, (uintptr_t)guest + 8192};
@@ -216,6 +266,18 @@ def test_write_back_matches_the_reference(exe: Path, impl: int, cw: int, lazy: i
 @pytest.mark.parametrize("cw", ["0", "1"])
 def test_merge_back_under_its_knobs(exe: Path, simd: str, cw: str) -> None:
     assert run(exe, "back", "2", cw, "0", MKW_MERGE_SIMD=simd, MKW_SHADOW_CPU_WINS=cw) == ["144 of 144"]
+
+
+@pytest.mark.parametrize("batch", ["0", "1"])
+@pytest.mark.parametrize("cw", ["0", "1"])
+@pytest.mark.parametrize("lazy", ["0", "1"], ids=["base", "lazy"])
+def test_merge_back_by_batches(exe: Path, batch: str, cw: str, lazy: str) -> None:
+    assert run(exe, "back", "2", cw, lazy, MKW_WB_BATCH=batch, MKW_SHADOW_CPU_WINS=cw) == ["144 of 144"]
+
+
+def test_a_batch_lifts_the_changed_pages_protection_once(exe: Path) -> None:
+    # the memory and the counts of merge_back_runs, mem_thaw_pages once with exactly the changed pages, mem_thaw never
+    assert run(exe, "batched") == ["162 of 162, over the limit 0, slices 1"]
 
 
 def test_slices_give_one_pass(exe: Path) -> None:
