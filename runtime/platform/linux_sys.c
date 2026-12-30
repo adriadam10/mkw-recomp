@@ -487,36 +487,30 @@ static int read_ahead_object(struct dl_phdr_info *o, size_t size, void *arg) {
 }
 static void read_ahead_main(void *arg) { dl_iterate_phdr(read_ahead_object, arg); }
 
-typedef struct { uintptr_t code, lo, exec, end; } CodeRange;
+typedef struct { uintptr_t code, exec, end; } CodeRange;
 static int code_range(struct dl_phdr_info *o, size_t size, void *arg) {
     (void)size;
     CodeRange *r = arg;
-    CodeRange got = {r->code, UINTPTR_MAX, 0, 0};
-    int ours = 0;
     for (int i = 0; i < o->dlpi_phnum; i++) {
         const ElfW(Phdr) *p = &o->dlpi_phdr[i];
-        if (p->p_type != PT_LOAD) continue;
+        if (p->p_type != PT_LOAD || (p->p_flags & (PF_R | PF_W | PF_X)) != (PF_R | PF_X)) continue;
         uintptr_t a = o->dlpi_addr + p->p_vaddr;
-        if (a < got.lo) got.lo = a;
-        if (!(p->p_flags & PF_X)) continue;
-        got.exec = a, got.end = a + p->p_filesz;
-        ours = r->code >= a && r->code < got.end;
-        if (ours) break;
+        if (r->code - a >= p->p_filesz || p->p_filesz > UINTPTR_MAX - a) continue;
+        r->exec = a, r->end = a + p->p_filesz;
+        return 1;
     }
-    if (ours) *r = got;
-    return ours;
+    return 0;
 }
 
-// The pages are private memory after this, no longer the file's: a file system without huge pages of its own (btrfs)
-// gives a library's code 4 KiB pages. The range widens to whole 2 MiB pages, into the read-only data before the code.
+// The pages are private memory after this, no longer the file's. Request huge pages only for complete 2 MiB spans
+// inside the readable code segment. A linker alignment gap before it can be mapped with no access at all.
 uint64_t plat_code_huge(const void *code, uint64_t bytes) {
     const uintptr_t H = 2u << 20;
     CodeRange r = {.code = (uintptr_t)code};
-    if (!dl_iterate_phdr(code_range, &r)) return 0;
-    uintptr_t a = r.exec & ~(H - 1), b = (r.exec + bytes + H - 1) & ~(H - 1);
-    if (a < r.lo) a += H;
-    if (b > r.end) b = r.end & ~(H - 1);
-    if (a >= b) return 0;
+    if (!bytes || !dl_iterate_phdr(code_range, &r) || r.exec > UINTPTR_MAX - (H - 1)) return 0;
+    if (bytes < r.end - r.exec) r.end = r.exec + bytes;
+    uintptr_t a = (r.exec + H - 1) & ~(H - 1), b = r.end & ~(H - 1);
+    if (a >= b || b - a > SIZE_MAX - H) return 0;
     // The copy is made ready elsewhere and then moved over the code whole, so a failure before that changes nothing.
     uint64_t n = b - a;
     char *all = mmap(NULL, n + H, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

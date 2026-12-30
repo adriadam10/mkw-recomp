@@ -1,6 +1,7 @@
 // The game code's tables (gamelib.h) and what the runtime reads from them. build/mkw links them in; the player's build
 // loads them from mkwgame.so / mkwgame.dll in the selected game folder, which the start screen's setup builds from their own
 // game files (SavageWindRecomp runtime/gamelib.c, MIT: same idea, one entry point found by name, an id check).
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,18 +14,26 @@
 
 static const RtGame *game;
 
-// MKW_GAMELIB_HUGE=N: the first N MiB of the game's code on 2 MiB pages (Linux); the hot functions come first (build.py
+// MKW_GAMELIB_HUGE=N: request huge pages within the first N MiB of code (Linux). The hot functions come first (build.py
 // hot_first). The segment taken is the one with main's first function, which runs every frame. 0: as mapped from the file.
 static void huge_pages(const RtGame *g) {
     const char *e = cfg_get("MKW_GAMELIB_HUGE");
-    double mib = e ? atof(e) : 0;
-    if (mib <= 0) return;
+    if (!e || !*e) return;
+    char *end;
+    errno = 0;
+    double mib = strtod(e, &end);
+    if (end == e || *end || errno == ERANGE || !(mib >= 0 && mib < 0x1p44)) {   // bytes must fit in uint64_t
+        rt_log("gamelib: invalid MKW_GAMELIB_HUGE=%s, leaving the code as mapped", e);
+        return;
+    }
+    if (!mib) return;
     const RtGameModule *m = &g->modules[0];
+    if (!*m->count) return;
     const void *code = (const void *)(uintptr_t)m->fns[0];
     for (uint64_t i = 0; i < *m->count && i < 64; i++)
         if (m->addrs[i] == m->base + 0x100) code = (const void *)(uintptr_t)m->fns[i];
     uint64_t t0 = plat_now_ns(), got = plat_code_huge(code, (uint64_t)(mib * 1048576));
-    rt_log("gamelib: %.0f MiB of code on 2 MiB pages (%.0f asked, MKW_GAMELIB_HUGE), %.0f ms", got / 1048576.0, mib,
+    rt_log("gamelib: %.0f MiB of code remapped, huge pages requested (MKW_GAMELIB_HUGE=%g), %.0f ms", got / 1048576.0, mib,
            (plat_now_ns() - t0) / 1e6);
 }
 

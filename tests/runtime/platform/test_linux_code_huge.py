@@ -1,6 +1,6 @@
-"""plat_code_huge of runtime/platform/linux_sys.c (MKW_GAMELIB_HUGE), cut from the real source: the start of a program's
-code moves to private memory on whole 2 MiB pages. The bytes stay the same and the code still runs, no more than asked for
-(rounded up to whole pages) moves, and an address in no loaded object, or too little code, changes nothing.
+"""plat_code_huge of runtime/platform/linux_sys.c (MKW_GAMELIB_HUGE), cut from the real source: only whole aligned ranges inside
+readable code move to private memory. Check a gap before the code, even with huge-page advice rejected. The bytes stay
+the same and the code still runs. An address in no loaded object, or too little code, changes nothing.
 
 Usage: uv run pytest tests/runtime/platform/test_linux_code_huge.py
 """
@@ -25,8 +25,15 @@ HARNESS = r"""
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include "sys.inc"
 #define MIB 1048576u
+static struct dl_phdr_info obj;
+static int iterate(int (*cb)(struct dl_phdr_info *, size_t, void *), void *arg) {
+    if (obj.dlpi_phnum) return cb(&obj, sizeof obj, arg);
+    return dl_iterate_phdr(cb, arg);
+}
+#define dl_iterate_phdr iterate
+#define madvise(a, n, how) ((void)0)   // the kernel can decline either advice
+#include "sys.inc"
 __asm__(".text\n.zero 9 * 1048576\n");   // the program's code: a little over 9 MiB
 static int answer(int x) { return x * 3; }
 
@@ -44,7 +51,30 @@ static uint64_t apart(uintptr_t lo, uintptr_t hi) {
     return n;
 }
 
+// A readable first segment, a guard page and code aligned for a larger host page size. Rounding down into the
+// gap would fault in memcpy. The code and each end outside the complete 2 MiB ranges must keep their permissions.
+static void gap(void) {
+    char *all = mmap(NULL, 10 * MIB, PROT_NONE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+    if (all == MAP_FAILED) abort();
+    uintptr_t base = ((uintptr_t)all + 2 * MIB - 1) & ~(uintptr_t)(2 * MIB - 1);
+    uintptr_t code = base + 65536;
+    if (mprotect((void *)code, 6 * MIB, PROT_READ | PROT_EXEC)) abort();
+    ElfW(Phdr) ph[] = {
+        {.p_type = PT_LOAD, .p_flags = PF_R, .p_filesz = 4096},
+        {.p_type = PT_LOAD, .p_flags = PF_X, .p_vaddr = 65536, .p_filesz = 6 * MIB},
+    };
+    obj = (struct dl_phdr_info){.dlpi_addr = base, .dlpi_phdr = ph, .dlpi_phnum = 2};
+    if (plat_code_huge((void *)code, 4 * MIB)) abort();   // no read permission
+    ph[1].p_flags |= PF_R;
+    if (plat_code_huge((void *)code, 0) || plat_code_huge((void *)code, MIB)) abort();
+    if (plat_code_huge((void *)code, 4 * MIB) != 2 * MIB) abort();
+    if (plat_code_huge((void *)code, UINT64_MAX) != 4 * MIB) abort();   // clamp before adding
+    if (munmap(all, 10 * MIB)) abort();
+    obj.dlpi_phnum = 0;
+}
+
 int main(void) {
+    gap();
     CodeRange r = {.code = (uintptr_t)answer};
     dl_iterate_phdr(code_range, &r);
     size_t n = r.end - r.exec;
@@ -53,7 +83,7 @@ int main(void) {
     uintptr_t lo = r.exec & ~(uintptr_t)(2 * MIB - 1);
     printf("elsewhere %d\n", (int)plat_code_huge(before, 4 * MIB));
     uint64_t got = plat_code_huge((const void *)(uintptr_t)answer, 4 * MIB);
-    printf("whole %d some %d most %d moved %d\n", !(got % (2 * MIB)), got >= 2 * MIB, got <= 6 * MIB,
+    printf("whole %d some %d most %d moved %d\n", !(got % (2 * MIB)), got >= 2 * MIB, got <= 4 * MIB,
            apart(lo, r.end) == got);
     printf("same %d runs %d\n", !memcmp(before, (void *)r.exec, n), answer(14));
     return 0;
