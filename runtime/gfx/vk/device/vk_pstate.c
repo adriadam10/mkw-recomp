@@ -295,7 +295,11 @@ void vk_pstate_frame(void) {
     if (P.dir[0] && ++P.frames % 300 == 0) power_check();
 }
 
-void vk_pstate_shutdown(void) {}
+// Back to amdgpu's own choice before the process goes. The kernel does the same when our context ends, but then while it
+// frees the process's memory: leaving a stable pstate turns the GPU's clock and power gating back on, with the SDMA engine
+// wiping the freed VRAM. An sdma1 ring timed out 2 s after a run's end once (RX 7900 XT, undervolted, kernel 7.3.9); that
+// this was the cause is not shown.
+void vk_pstate_shutdown(void) { apply(PSTATE_NONE); }
 void vk_pstate_activity(void) {}
 #elif defined(_WIN32)
 #include <stdio.h>

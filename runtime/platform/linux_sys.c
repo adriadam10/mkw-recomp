@@ -185,8 +185,11 @@ int plat_stderr_path(char *out, size_t cap) {
 extern int __llvm_profile_write_file(void) __attribute__((weak));
 void rt_gamelib_exit(void) __attribute__((weak));   // gamelib.c: the same for the game code library's own counts
 
+void vk_exit_idle(void) __attribute__((weak));   // vk_device.c; not in the probes' and tests' programs
+
 void plat_exit(int code) {
     wheel_ffb_shutdown();   // a racing wheel's forces stop before _exit (no atexit runs): wheel_ffb.c
+    if (code != 70 && code != 71 && vk_exit_idle) vk_exit_idle();   // not after a fatal error or a crash: vk_device.c
     if (__llvm_profile_write_file) __llvm_profile_write_file();
     if (rt_gamelib_exit) rt_gamelib_exit();
     fflush(stdout);

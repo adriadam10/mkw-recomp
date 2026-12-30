@@ -968,6 +968,28 @@ static void destroy_all(void) {
     memset(&g_vk, 0, sizeof g_vk);
 }
 
+// The process is about to end without the device's teardown (plat_exit is an _exit): nothing more is submitted, the GPU ends
+// what it has (a second at most) and its clocks go back to amdgpu before the kernel takes the memory away. It used to end
+// with the GPU mid-frame, which the kernel then had to tear down, wiping its VRAM meanwhile. MKW_EXIT_IDLE=0: as before.
+static void exit_idle(void *arg) {
+    (void)arg;
+    vk_queue_lock();   // never given back
+    vkQueueWaitIdle(g_vk.gfx_queue);
+    if (g_vk.xfer_queue && !g_vk.xfer_shared) vkQueueWaitIdle(g_vk.xfer_queue);
+    vk_pstate_shutdown();
+}
+
+void vk_exit_idle(void) {
+    const char *e = cfg_get("MKW_EXIT_IDLE");
+    if (!g_ready || !g_vk.gfx_queue || (e && !strcmp(e, "0"))) return;
+    uint64_t t0 = plat_now_ns();
+    PlatThread *t = plat_thread_new(exit_idle, NULL, "vk exit");   // of its own: this one may hold what it needs
+    int done = t && plat_thread_join_ns(t, 1000000000ull);
+    rt_log("vk: the GPU %s before the process ends (%.1f ms; MKW_EXIT_IDLE)", done ? "is idle" : "did not go idle",
+           (double)(plat_now_ns() - t0) / 1e6);
+    rt_log_sync();
+}
+
 long vk_validation_errors_total(void) { return g_errors_total + (g_ready ? g_vk.validation_errors : 0); }
 
 int vk_init(void) {
