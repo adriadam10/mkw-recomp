@@ -459,7 +459,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     # the game code of the player's build: position-independent in mkwgame.so; in mkwgame.dll it calls the runtime
     # through rt_imports (runtime/cpu/cpu.h), not an import of mkw.exe by name (#1283)
     gen_extra = (["-fPIC"] if target is LINUX else ["-DRT_GAME_IMPORTS"]) if dist else []
-    link_flags = list(target.link_flags) + (ld_extra or [])
+    link_flags = list(target.link_flags) + (ld_extra or []) + shlex.split(os.environ.get("MKW_RT_LDFLAGS", ""))
     if dist and target is LINUX:
         link_flags += [f"-Wl,--export-dynamic-symbol={s}" for s in RT_EXPORTS]
     elif dist:  # nothing exported: mkwgame.dll gets the runtime's services through rt_imports (runtime/cpu/cpu.h)
@@ -669,6 +669,9 @@ def main() -> None:
     if args.cpu == "noavx2" and args.arch != "x86_64":
         ap.error("--cpu noavx2 is x86_64 only")
     set_arch(args.arch, args.cpu == "noavx2")
+    # MKW_RT_CFLAGS, MKW_RT_LDFLAGS: more compile and link flags of the runtime for this build (-march=native, -flto=thin,
+    # -fprofile-generate). Its objects are the usual ones': --out keeps two such builds apart.
+    RT_FLAGS.extend(shlex.split(os.environ.get("MKW_RT_CFLAGS", "")))
     pgo_ld, pgo_libs = pgo_flags(args.pgo, target, args.dist) if args.pgo else ([], [])
     nov = "-noavx2" if args.cpu == "noavx2" else ""
     if args.pgo and not args.out:

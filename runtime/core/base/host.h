@@ -320,6 +320,7 @@ uint8_t *ldr_read_verified(const char *dir, const char *file, size_t *len);   //
 // as rt_game is (hacks_lock's MKW_HACK_CODE_MODS). Declared here, not in gamelib.h, which RT_GAME_ID hashes: a line
 // there makes every player's game code library be built again.
 int rt_game_code_mods(void);
+void rt_gamelib_exit(void);   // plat_exit: the counts of a game code library built to write a compiler profile (gamelib.c)
 
 // Written by tools/build/build.py into build/obj/rt/defaults.c (the game code's own tables: gamelib.h).
 extern const char rt_default_exefs[], rt_default_romfs[], rt_default_profile[];

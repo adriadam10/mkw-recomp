@@ -183,10 +183,12 @@ int plat_stderr_path(char *out, size_t cap) {
 // A game code build with --pgo gen (tools/build/build.py) carries clang's profile runtime: its counts are written here,
 // since the process ends without the atexit handler that would write them. Absent (NULL) in every other build.
 extern int __llvm_profile_write_file(void) __attribute__((weak));
+void rt_gamelib_exit(void) __attribute__((weak));   // gamelib.c: the same for the game code library's own counts
 
 void plat_exit(int code) {
     wheel_ffb_shutdown();   // a racing wheel's forces stop before _exit (no atexit runs): wheel_ffb.c
     if (__llvm_profile_write_file) __llvm_profile_write_file();
+    if (rt_gamelib_exit) rt_gamelib_exit();
     fflush(stdout);
     fflush(stderr);
     _exit(code);
