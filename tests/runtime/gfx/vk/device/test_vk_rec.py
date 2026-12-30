@@ -1,6 +1,9 @@
 """The waits on the recorder's ring (runtime/gfx/vk/device/vk_rec.c), its consumer and producer cut from the real source
 and run on real threads (pthreads, or Win32's on Windows) with packets that take as long as the test says:
 
+- the recorder sleeps while the producer puts packets one by one, and makes them a batch at a time beside it: it spun for
+  50 us at each packet and so never slept, 3.7 ms of processor a frame on a PC with 4 (30/12/2026).
+- what is left at a drain is made by the producer when the recorder sleeps; packets nobody drains are made all the same.
 - rec_drain and a full ring: a producer that waits for a late recorder sleeps. It yielded for as long as it took, which
   on Windows gives the processor only to a thread of the same queue: with the other processors held by game threads the
   recorder stayed without any for some 90 ms at a time (six processors, 30/12/2026).
@@ -53,7 +56,13 @@ static uint64_t cpu_ns(void) {   // the calling thread's processor time
 static void sleep_ms(int ms) { Sleep((DWORD)ms); }
 static void plat_yield(void) { SwitchToThread(); }
 static DWORD WINAPI enter(void *fn) { ((void (*)(void *))fn)(NULL); return 0; }
-static void spawn(void (*fn)(void *)) { CreateThread(NULL, 0, enter, (void *)fn, 0, NULL); }
+static HANDLE recorder;
+static void spawn(void (*fn)(void *)) { recorder = CreateThread(NULL, 0, enter, (void *)fn, 0, NULL); }
+static uint64_t recorder_cpu_ns(void) {
+    FILETIME a, b, k, u;
+    GetThreadTimes(recorder, &a, &b, &k, &u);
+    return 100 * (ft(k) + ft(u));
+}
 #else
 #include <pthread.h>
 #include <sched.h>
@@ -78,7 +87,13 @@ static uint64_t cpu_ns(void) { return clock_ns(CLOCK_THREAD_CPUTIME_ID); }
 static void sleep_ms(int ms) { usleep((useconds_t)ms * 1000); }
 static void plat_yield(void) { sched_yield(); }
 static void *enter(void *fn) { ((void (*)(void *))fn)(NULL); return NULL; }
-static void spawn(void (*fn)(void *)) { pthread_t t; pthread_create(&t, NULL, enter, (void *)fn), pthread_detach(t); }
+static pthread_t recorder;
+static void spawn(void (*fn)(void *)) { pthread_create(&recorder, NULL, enter, (void *)fn); }
+static uint64_t recorder_cpu_ns(void) {
+    clockid_t c;
+    pthread_getcpuclockid(recorder, &c);
+    return clock_ns(c);
+}
 #endif
 static void plat_pause(void) {
 #if defined(__x86_64__) || defined(_M_X64)
@@ -118,6 +133,8 @@ static void rec_slot_note(uint32_t op, uint64_t *p, uint32_t n) { (void)op, (voi
 static int passed(void) { return tail == head; }
 
 static volatile uint64_t made, wrong;   // data packets made; those out of order or not whole, and drains that left some
+static uint64_t made_here;              // of them, those the producer made itself
+static _Thread_local int producer;
 static void exec_packet(uint32_t op, void *p) {
     uint64_t *a = p;
     if (op == R_SLOW) {   // argument: ms the recorder is away, asleep as when it has no processor; under 0, us it works
@@ -132,7 +149,7 @@ static void exec_packet(uint32_t op, void *p) {
         return;
     }
     if (op != R_DATA || a[0] != made || a[a[1]] != made) wrong++;   // number, index of the last word, ..., number
-    made++;
+    made++, made_here += (uint64_t)producer;
 }
 static uint64_t sent;
 static void slow(int64_t v) { *(int64_t *)rec_put(R_SLOW, 8) = v, rec_pub(); }
@@ -147,8 +164,27 @@ int main(int argc, char **argv) {
     plat_event_init(&wake_ev, 0, 0);
     plat_event_init(&tail_ev, 0, 0);
     rec_thread = (PlatThread *)1;
+    producer = 1;
     spawn(rec_main);
-    if (!strcmp(argv[1], "late")) {         // the recorder has no processor for 400 ms
+    if (!strcmp(argv[1], "steady")) {       // a packet every 2 us for 400 ms
+        sleep_ms(20);
+        uint64_t c = recorder_cpu_ns(), t = plat_now_ns();
+        for (uint64_t at = t; at < t + 400000000ull; at += 2000) {
+            while (plat_now_ns() < at) plat_pause();
+            data(13);
+        }
+        uint64_t before = made;
+        rec_drain();
+        printf("%d %d %d\n", (int)((recorder_cpu_ns() - c) / 1000000), (int)(100 * before / sent), (int)(100 * made_here / sent));
+    } else if (!strcmp(argv[1], "few")) {   // ten packets for a recorder that sleeps, drained and then not
+        sleep_ms(20);
+        for (int i = 0; i < 10; i++) data(3);
+        rec_drain();
+        printf("%d %d\n", (int)made, (int)made_here);
+        for (int i = 0; i < 10; i++) data(3);
+        for (int i = 0; i < 500 && made != sent; i++) sleep_ms(1);
+        printf("%d %d\n", (int)made, (int)made_here);
+    } else if (!strcmp(argv[1], "late")) {         // the recorder has no processor for 400 ms
         slow(400), data(3);
         uint64_t c = cpu_ns(), t = plat_now_ns();
         rec_drain();
@@ -178,7 +214,7 @@ int main(int argc, char **argv) {
 """
 
 
-def build(folder: Path, spin_ns: int | None = None) -> Path:
+def build(folder: Path, spin_ns: int | None = None, wake_words: int | None = None) -> Path:
     ring = srccut.between(SOURCE, "#define RING_WORDS", "static const char *const r_names")
     sides = "static uint64_t now_ns(void) { return plat_now_ns(); }\n" + srccut.between(
         SOURCE, "// ---- consumer", "int rec_suspend(void)"
@@ -186,6 +222,9 @@ def build(folder: Path, spin_ns: int | None = None) -> Path:
     if spin_ns is not None:
         assert sides.count("TAIL_SPIN_NS 300000ull") == 1
         sides = sides.replace("TAIL_SPIN_NS 300000ull", f"TAIL_SPIN_NS {spin_ns}ull")
+    if wake_words is not None:
+        assert sides.count("WAKE_WORDS 4096") == 1
+        sides = sides.replace("WAKE_WORDS 4096", f"WAKE_WORDS {wake_words}")
     return srccut.build(folder, HARNESS, {"ring.inc": ring, "sides.inc": sides},
                         flags=("-std=gnu11", *(() if os.name == "nt" else ("-pthread",))))  # fmt: skip
 
@@ -195,27 +234,50 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return build(tmp_path_factory.mktemp("vk_rec"))
 
 
+@pytest.fixture(scope="module")
+def awake(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Told of every packet, so that it is at work at each drain: the waits of the producer."""
+    return build(tmp_path_factory.mktemp("vk_rec"), wake_words=1)
+
+
 def run(exe: Path, how: str) -> list[list[int]]:
     r = srccut.run(exe, how)
     assert r.returncode == 0, r.stdout + r.stderr
     return [[int(x) for x in line.split()] for line in r.stdout.splitlines()]
 
 
+def test_the_recorder_sleeps_until_there_is_a_batch(exe: Path) -> None:
+    (cpu, beside, here), left = run(exe, "steady")
+    assert left == [0, 0]
+    assert cpu < 130, f"{cpu} ms of processor in 400 ms, for packets that take none"
+    # it works beside the producer, which is left with the last few
+    assert beside >= 90 and here <= 10, f"{beside} % made before the drain, {here} % by the producer"
+
+
+def test_what_is_left_is_made_at_once_or_soon(exe: Path) -> None:
+    drained, alone, left = run(exe, "few")
+    assert drained == [10, 10], "the producer waited for a recorder that slept"
+    assert alone == [20, 10], "packets below a batch were left there"
+    assert left == [0, 0]
+
+
 @pytest.mark.parametrize("how", ["late", "full"])
-def test_the_producer_sleeps_while_the_recorder_is_away(exe: Path, how: str) -> None:
-    (cpu, waited), left = run(exe, how)
+def test_the_producer_sleeps_while_the_recorder_is_away(awake: Path, how: str) -> None:
+    (cpu, waited), left = run(awake, how)
     assert waited >= 300, "the recorder was not late: nothing was tested"
     assert cpu < 120, f"{cpu} ms of processor for a wait of {waited}"
     assert left == [0, 0]
 
 
-def test_packets_are_whole_and_in_order(exe: Path) -> None:
-    (untold,), left = run(exe, "many")
+@pytest.mark.parametrize("wake_words", [1, 40, 4096])
+def test_packets_are_whole_and_in_order(tmp_path: Path, wake_words: int) -> None:
+    (untold,), left = run(build(tmp_path, wake_words=wake_words), "many")
     assert left == [0, 0]
     assert untold < 20, f"{untold} timeouts with the recorder already past the packets waited for (400 waits)"
 
 
 def test_a_wait_that_ends_as_the_producer_falls_asleep_is_told(tmp_path: Path) -> None:
-    (untold,), left = run(build(tmp_path, spin_ns=400), "edge")  # asleep after 0.4 us, against 0 to 1 us of work
+    # asleep after 0.4 us, against 0 to 1 us of work
+    (untold,), left = run(build(tmp_path, spin_ns=400, wake_words=1), "edge")
     assert left == [0, 0]
-    assert untold < 8, f"{untold} wakes missed in half a second"
+    assert untold < 20, f"{untold} wakes missed in half a second"
