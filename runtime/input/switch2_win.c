@@ -284,6 +284,7 @@ static int parse_guid(const char *s, GUID *g) {
 static ICryptographicBufferStatics *bytes_to_buffer;
 static uint8_t host[6];   // the adapter's address, little endian (what the controllers wake toward)
 static int trace;         // MKW_SWITCH2=2
+static volatile int32_t s2_stop, s2_stopped;
 
 // ---- links
 
@@ -651,6 +652,14 @@ static void bt_main(void *arg) {
            host[5], host[4], host[3], host[2], host[1], host[0]);
     int scanning = 1;
     for (uint64_t next_tick = 0;;) {
+        if (s2_stop) {
+            if (scanning) IBluetoothLEAdvertisementWatcher_Stop(watcher), scanning = 0;
+            npending = 0;
+            while (links) drop(links);
+            rt_log("input: Switch 2 controllers released before exit");
+            plat_xchg32(&s2_stopped, 1);
+            return;
+        }
         int want_on = cfg_int("MKW_SWITCH2");
         trace = want_on >= 2;
         if (!want_on) {
@@ -688,6 +697,7 @@ static void bt_main(void *arg) {
 
 void switch2_start(void) {
     static volatile int32_t started;
+    if (s2_stop) return;
     int on = cfg_int("MKW_SWITCH2");
     trace = on >= 2;
     if (!on || plat_xchg32(&started, 1)) return;
@@ -695,4 +705,10 @@ void switch2_start(void) {
         plat_xchg32(&started, 0);
         rt_log("input: Switch 2 controllers off: no thread");
     }
+}
+
+void switch2_shutdown(void) {
+    if (!cfg_int("MKW_SWITCH2") || s2_stopped) return;
+    plat_xchg32(&s2_stop, 1);
+    for (int i = 0; i < 400 && !s2_stopped; i++) Sleep(5);
 }

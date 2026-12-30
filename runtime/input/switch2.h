@@ -8,6 +8,9 @@
 #include <stdint.h>
 
 void switch2_start(void);   // input.c's start: the transport's thread, when MKW_SWITCH2=1
+// Stops the BLE transport and closes active links before the launcher's SDL_Quit() so the child game process
+// can take over the Joy-Con 2 instead of the launcher holding them open.
+void switch2_shutdown(void);
 // The battery of the virtual gamepad with this SDL joystick id (SDL keeps no power state for a virtual one): its band
 // (S2_BATTERY_*, switch2_proto.h; 0 not ours or none reported yet) and *mv its voltage. Any thread.
 int switch2_battery(uint32_t sdl_id, int *mv);

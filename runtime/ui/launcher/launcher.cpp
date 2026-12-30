@@ -73,6 +73,7 @@ extern "C" {
 #include "cfg.h"
 #include "gamelib.h"
 #include "input.h"
+#include "switch2.h"
 #include "input_sdl.h"
 #ifdef __linux__
 #include "linux_power.h"
@@ -2151,6 +2152,7 @@ static bool open_window(void) {
     }
     rt_log("launcher: opening: controllers");
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) rt_log("launcher: SDL gamepad init failed: %s", SDL_GetError());
+    else switch2_start();   // connect Switch 2 BLE controllers on the home screen without opening Input settings
     float ds = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (!(ds > 0)) ds = 1;
     // A window: the game's MKW_FULLSCREEN is the game's; the start screen goes fullscreen by its own F11, opens as the
@@ -2529,6 +2531,7 @@ extern "C" int launcher_run(void) {
     // at Play: SDL_DINPUT_HapticDestroyEffect reading 0x30)
     wheel_ffb_shutdown();
     input_pads_stop();   // the pads' thread reads the gamepads SDL_Quit frees (input.c)
+    switch2_shutdown();  // release BLE links so the launched game process can connect them
     SDL_Quit();
     if (L.directory_restart) plat_reexec();
     rt_log("launcher: %s", L.result == LAUNCHER_PLAY ? "play" : L.relaunch ? "the update starts" : "quit");
