@@ -43,7 +43,13 @@ static nvn_hmap64 copy_pages;   // page -> copy_bucket
 static nvn_hmap64 cmd_pages;
 static nvn_hmap64 copy_live;    // handle -> copy_prefix of a live copy
 static uint32_t copy_pages_n, cmd_pages_n;   // atomic mirrors of copy_pages.n / cmd_pages.n (exclusive copy_lock writes)
-static uint64_t ncopies, copy_bytes, copies_made, nsubmits;
+static uint64_t ncopies, copy_bytes, copies_made;
+static uint64_t nsubmits;   // advanced outside copy_lock, even readers holding that lock need an atomic load
+
+uint64_t cmd_submit_next(void) { return __atomic_add_fetch(&nsubmits, 1, __ATOMIC_RELAXED); }
+
+uint64_t nvn_submit_count(void) { return __atomic_load_n(&nsubmits, __ATOMIC_RELAXED); }
+
 // MKW_COPY_CACHE (default 1; 0: as before; "ab"): the blocks of copies, clones and streams of BLOCK_MIN bytes or more
 // are kept when they are freed and given to the next one that fits (a block up to half as large again), instead of
 // going back to the allocator. A four-player race frame ends ~76 recordings, the largest 7.3 MiB, and its queue order
@@ -271,7 +277,7 @@ static void copy_free_defer(copy_prefix *pf, uint64_t replayed, int who, defer_l
     uint32_t i = chk_n++ % CHK_RING;
     void *old = chk[i].pf;
     chk[i].pf = pf, chk[i].bytes = pf->bytes, chk[i].used_at = pf->used_at, chk[i].replayed = replayed;
-    chk[i].at = __atomic_load_n(&nsubmits, __ATOMIC_RELAXED), chk[i].who = who;
+    chk[i].at = nvn_submit_count(), chk[i].who = who;
     // Zero under copy_lock so 4096 subsequent evictions on another thread cannot free pf before memset completes.
     memset(pf + 1, 0, pf->bytes);
     if (d) defer_free(d, old);
@@ -291,7 +297,7 @@ void nvn_copy_explain(const void *addr) {   // before a fatal: no lock, the proc
         return;
     }
     rt_log("nvn: %p is in no command copy freed lately (MKW_COPY_CHECK): submit %llu, the replay has done %llu", addr,
-           (unsigned long long)__atomic_load_n(&nsubmits, __ATOMIC_RELAXED), (unsigned long long)gfx_replayed_submits());
+           (unsigned long long)nvn_submit_count(), (unsigned long long)gfx_replayed_submits());
 }
 
 static void zombie_sweep(uint64_t replayed, defer_list *d) {   // copy_lock held
@@ -484,7 +490,7 @@ void cmd_copy_add(int by_command, uintptr_t lo, uintptr_t hi, uint8_t *copy) {
     uint64_t page = lo >> COPY_PAGE_SHIFT;
     plat_mutex_lock(&copy_lock);
     if (hi <= lo) n_noctl++, noctl_bytes += pf->bytes;
-    pf->made_at = nsubmits;
+    pf->made_at = nvn_submit_count();
     copy_bucket *b = nvn_hm64_get(pages, page);
     if (!b) {
         b = calloc(1, sizeof *b);
@@ -503,7 +509,7 @@ void cmd_copy_add(int by_command, uintptr_t lo, uintptr_t hi, uint8_t *copy) {
     copy_bytes += pf->bytes;
     if (++copies_made % 20000 == 0)
         NVN_LOG("recording copies: %llu made, %llu live, %.1f MiB, submit %llu", (unsigned long long)copies_made,
-                (unsigned long long)ncopies, copy_bytes / 1048576.0, (unsigned long long)nsubmits);
+                (unsigned long long)ncopies, copy_bytes / 1048576.0, (unsigned long long)pf->made_at);
     plat_mutex_unlock(&copy_lock);
 }
 
@@ -615,10 +621,6 @@ void cmd_copies_refs(void (*walk)(const uint8_t *p, size_t n)) {
     __atomic_store_n(&refs_hold, 0, __ATOMIC_RELEASE);
 }
 
-uint64_t cmd_submit_next(void) { return __atomic_add_fetch(&nsubmits, 1, __ATOMIC_RELAXED); }
-
-uint64_t nvn_submit_count(void) { return __atomic_load_n(&nsubmits, __ATOMIC_RELAXED); }
-
 // Asynchronous replay, at submission now: every handle must be live; a copy a queued submission still reads keeps that
 // submission's deferred binds, so when it holds deferred binds (or is not known to hold none) this submission gets a
 // clone in out[i], freed after its replay. Otherwise out[i] is the handle itself.
@@ -685,7 +687,8 @@ uint64_t nvn_stream_commit(uint8_t *ops, size_t n) {
     memcpy(p, &b, sizeof b);
     memcpy(ops + n, &e, sizeof e);
     plat_mutex_lock(&copy_lock);
-    *pf = (copy_prefix){0, n + 16, nsubmits, nsubmits, 1, pf->cap, NULL, 0, 0};
+    uint64_t now = nvn_submit_count();
+    *pf = (copy_prefix){0, n + 16, now, now, 1, pf->cap, NULL, 0, 0};
     zombie_add(pf);
     plat_mutex_unlock(&copy_lock);
     return (uintptr_t)p;

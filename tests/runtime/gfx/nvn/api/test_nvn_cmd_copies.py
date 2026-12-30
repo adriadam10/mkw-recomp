@@ -713,8 +713,11 @@ static void run_worker(int tid) {
         int by_cmd = it & 1;
         uintptr_t lo = base_t + (uintptr_t)(it % 16) * 0x10000u;
         uintptr_t hi = lo + 0x100u;
+        uint64_t before = nvn_submit_count();
         cmd_copy_add(by_cmd, lo, hi, c);
         uint64_t sub = nvn_submit_count();
+        uint64_t made = ((copy_prefix *)c - 1)->made_at;
+        if (made < before || made > sub) abort();   // the submit thread advances without copy_lock
         cmd_copy_touch((uintptr_t)c, sub, "worker");
         // Non-overlapping probe on empty page & disjoint offset on same page
         cmd_copies_release(by_cmd, base_t + 0x08000000u, base_t + 0x08010000u);
@@ -756,7 +759,9 @@ static void run_submit(void) {
         cmd_copy_set_deferred(handles[it % 4], (it % 3) == 0);
         uint8_t *ops = nvn_stream_alloc(32);
         memset(ops, 0x5a, 32);
-        nvn_stream_commit(ops, 32);
+        uint64_t stream = nvn_stream_commit(ops, 32);
+        const copy_prefix *pf = (const copy_prefix *)(uintptr_t)stream - 1;
+        if (pf->made_at != now || pf->used_at != now) abort();   // the same submit, still ahead of replay
         if (now > 3) __atomic_store_n(&replayed_now, now - 3, __ATOMIC_RELEASE);
         cmd_copies_release(0, base_s + 0x08000000u, base_s + 0x08010000u);
     }
