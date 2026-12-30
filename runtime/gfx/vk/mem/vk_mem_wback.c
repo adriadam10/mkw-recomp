@@ -61,7 +61,12 @@ static int spend_box = -1;
 static int32_t box(uint64_t x) { return x >> 9 > INT32_MAX ? INT32_MAX : (int32_t)(x >> 9); }
 
 static void sbox_set(int i) {
-    while (csbox * 16 <= i) vk_mem_grow((void **)&sbox, &csbox, sizeof *sbox);
+    while (csbox <= i / 16) {
+        int old = csbox;
+        vk_mem_grow((void **)&sbox, &csbox, sizeof *sbox);
+        // spend_next checks all 16 lanes, even in a box that has never been full.
+        memset(sbox + old, 0, (size_t)(csbox - old) * sizeof *sbox);
+    }
     sbox[i / 16].lo[i % 16] = box(spend[i].lo), sbox[i / 16].hi[i % 16] = box(spend[i].hi);
 }
 

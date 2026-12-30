@@ -28,8 +28,10 @@ static int nspend, cspend, nsnew, csnew, n_want, n_mbase, knob = 1;
 #define RT_KNOB_ON(k) ((k) & 1)
 static void lazy_free(void *l) { (void)l; }
 static void vk_mem_grow(void **arr, int *cap, size_t elem) {
+    size_t old = (size_t)*cap * elem;
     *cap = *cap ? *cap * 2 : 16;
     if (!(*arr = realloc(*arr, (size_t)*cap * elem))) abort();
+    memset((uint8_t *)*arr + old, 0xa5, (size_t)*cap * elem - old);
 }
 int spend_next(int i, uint64_t a, uint64_t b);
 #include "next.inc"
@@ -49,6 +51,16 @@ static uint64_t base(void) {
     return at[rnd(5)] + rnd(1 << 20);
 }
 int main(int argc, char **argv) {
+    if (argc > 1 && !strcmp(argv[1], "tail")) {
+        for (int i = 0; i <= 256; i++) {   // a partial box at first allocation and again after the table grows
+            note(4096u * (uint64_t)(i + 1), 512, 1);
+            spend_take_locked();
+            const SBox *s = &sbox[i / 16];
+            for (int k = i % 16 + 1; k < 16; k++) if (s->lo[k] || s->hi[k]) return 1;
+            if (spend_next(0, 4096, 4097) != 0) return 2;   // earlier entries survive growth
+        }
+        return 0;
+    }
     if (argc > 1 && !strcmp(argv[1], "bench")) {
         for (int i = 0; i < 850; i++) note(0x4200000000ull + (uint64_t)i * 4096, 4096, 1);
         spend_take_locked();
@@ -108,6 +120,10 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_every_answer_is_the_plain_loops(exe: Path) -> None:
     r = srccut.run(exe)
     assert (r.returncode, r.stdout.strip()) == (0, "checks 1, with an overlap some")
+
+
+def test_unused_lanes_are_initialized_on_growth(exe: Path) -> None:
+    assert srccut.run(exe, "tail").returncode == 0
 
 
 def test_bench_runs(exe: Path) -> None:
