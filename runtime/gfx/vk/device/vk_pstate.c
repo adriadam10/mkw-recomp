@@ -66,6 +66,12 @@ static struct {
     int (*op)(void *ctx, uint32_t op, uint32_t flags, uint32_t *out);
 } S = {.mode = PSTATE_NONE};
 
+// Clock changes, including the last one at exit, run one at a time. A frame already queued or an adaptive tick waking
+// after shutdown sees S.ctx cleared. Wake the adaptive thread on shutdown instead of waiting half a second for its tick.
+static PlatMutex clock_lock = PLAT_MUTEX_INIT;
+static PlatCond clock_wake = PLAT_COND_INIT;
+static PlatThread *clock_thread;
+
 // The render node of the Vulkan device: /sys/class/drm/renderD*/device by its vendor, device id and, when Vulkan
 // gives it (VK_EXT_pci_bus_info), its PCI slot. Its name goes to node[] (sized 64).
 static int find_node(const VkPhysicalDeviceProperties *p, const char *slot, char *node) {
@@ -192,19 +198,23 @@ static void adapt_worker(void *arg) {
     PstateAdapt a;
     uint64_t t = kern_now_ns(), f = perf_fence_total();
     pstate_adapt_init(&a, (int64_t)t);
+    plat_mutex_lock(&clock_lock);
     while (S.ctx) {
-        plat_sleep_ms(ADAPT_TICK_NS / 1000000);
+        if (plat_cond_wait_ns(&clock_wake, &clock_lock, ADAPT_TICK_NS)) continue;
+        if (!S.ctx) break;
         uint64_t t1 = kern_now_ns(), f1 = perf_fence_total();
         double share = t1 > t ? (double)(f1 - f) / (double)(t1 - t) : 0;
         t = t1, f = f1;
         int was = a.state, want = pstate_adapt_tick(&a, (int64_t)t1, share);
         if (want == was) continue;
         apply(want);
+        if (!S.ctx) break;
         if (want == PSTATE_PEAK)
             rt_log("vk: GPU clocks: adaptive: peak (the render thread waited for the GPU %.1f%% of the last look; held "
                    "%.0f s before the standard is tried again)", a.share * 100, a.hold / 1e9);
         else rt_log("vk: GPU clocks: adaptive: standard (tried after %.0f s at the peak)", a.hold / 1e9);
     }
+    plat_mutex_unlock(&clock_lock);
 }
 
 static int has_pci_bus_info(VkPhysicalDevice phys) {
@@ -272,16 +282,18 @@ void vk_pstate_init(VkPhysicalDevice phys) {
     }
     const char *why = "";
     if (!open_ctx(node, &why)) { rt_log("vk: GPU clocks: no amdgpu context of our own (%s); amdgpu chooses them", why); return; }
+    S.set = PSTATE_NONE;
     if (S.mode > 0) apply(S.mode);
     if (S.mode == MODE_ADAPT) {
         apply(PSTATE_STANDARD);
-        if (S.ctx && !plat_thread_spawn(adapt_worker, NULL, "gpu clocks", 0)) {
+        if (!S.ctx) return;
+        clock_thread = plat_thread_new(adapt_worker, NULL, "gpu clocks");
+        if (!clock_thread) {
             rt_log("vk: GPU clocks: no thread for MKW_GPU_CLOCKS=adaptive; held at the standard stable pstate");
             return;
         }
-        if (S.ctx)
-            rt_log("vk: GPU clocks: adaptive: the standard stable pstate, the peak while the render thread waits for "
-                   "the GPU more than %.0f%% of the time (MKW_GPU_CLOCKS=adaptive)", ADAPT_UP * 100);
+        rt_log("vk: GPU clocks: adaptive: the standard stable pstate, the peak while the render thread waits for "
+               "the GPU more than %.0f%% of the time (MKW_GPU_CLOCKS=adaptive)", ADAPT_UP * 100);
         return;
     }
     if (S.ctx)
@@ -291,7 +303,11 @@ void vk_pstate_init(VkPhysicalDevice phys) {
 }
 
 void vk_pstate_frame(void) {
-    if (S.mode == MODE_AB && S.ctx) apply(rt_ab() ? PSTATE_PEAK : PSTATE_NONE);
+    if (S.mode == MODE_AB) {
+        plat_mutex_lock(&clock_lock);
+        if (S.ctx) apply(rt_ab() ? PSTATE_PEAK : PSTATE_NONE);
+        plat_mutex_unlock(&clock_lock);
+    }
     if (P.dir[0] && ++P.frames % 300 == 0) power_check();
 }
 
@@ -299,7 +315,14 @@ void vk_pstate_frame(void) {
 // frees the process's memory: leaving a stable pstate turns the GPU's clock and power gating back on, with the SDMA engine
 // wiping the freed VRAM. An sdma1 ring timed out 2 s after a run's end once (RX 7900 XT, undervolted, kernel 7.3.9); that
 // this was the cause is not shown.
-void vk_pstate_shutdown(void) { apply(PSTATE_NONE); }
+void vk_pstate_shutdown(void) {
+    plat_mutex_lock(&clock_lock);
+    apply(PSTATE_NONE);
+    S.ctx = NULL;
+    if (clock_thread) plat_cond_signal(&clock_wake);
+    plat_mutex_unlock(&clock_lock);
+    if (clock_thread) plat_thread_join(clock_thread), clock_thread = NULL;
+}
 void vk_pstate_activity(void) {}
 #elif defined(_WIN32)
 #include <stdio.h>
