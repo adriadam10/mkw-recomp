@@ -922,12 +922,17 @@ struct DrawTls {
     FeedMemo fm[FM_N];
 };
 
-// This thread's block, made at its first recording (never freed: the replay threads live for the run).
+// A recording thread's block of n bytes, zero, on a cache line (never freed: the replay threads live for the run).
+void *vk_exec_thread_block(size_t n) {
+    char *m = calloc(1, n + 63);
+    if (!m) rt_fatal("vk: out of memory (replay thread state)");
+    return (void *)(((uintptr_t)m + 63) & ~(uintptr_t)63);
+}
+
+// This thread's blocks, made at its first recording.
 void vk_exec_draw_thread(void) {
     if (dtl_b) return;
-    char *m = calloc(1, sizeof(struct DrawTls) + 63);
-    if (!m) rt_fatal("vk: out of memory (replay thread state)");
-    struct DrawTls *t = (struct DrawTls *)(((uintptr_t)m + 63) & ~(uintptr_t)63);
+    struct DrawTls *t = vk_exec_thread_block(sizeof *t);
     t->sm.on = t->pm.on = -1;
     dtl_b = &t->b, dtl_sm = &t->sm, dtl_pm = &t->pm;
     shader_tab = t->shader_tab, stagem = t->stagem, FM = t->fm;

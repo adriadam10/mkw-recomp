@@ -11,6 +11,8 @@ from the source with replay scratch as a counted arena and vk_c0_fill filling th
   same storage buffers and base instance takes no new range.
 - a mesh stage with the task stage's storage buffers gets them at its own place of the bank, not the task stage's.
 - a bank made by a submission's first range, which clears what the thread keeps, holds its bytes all the same.
+- a texture's descriptor (tex_info_any) is looked up once, and again when its slot, the samplers, or what it is asked
+  for change; the layout is that of the moment, and a slot's storage is checked once per submission.
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_bind.py
 """
@@ -208,4 +210,128 @@ def test_a_draws_constant_bank_is_its_own(tmp_path: Path) -> None:
     cuts = {"fill.inc": fill, "banks.inc": srccut.between(SOURCE, "static int c24_on(void);", "// The buffer range limits")}
     exe = srccut.build(tmp_path, TYPES + DRAW_HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function"))
     r = srccut.run(exe)
+    assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
+
+
+TEX_HARNESS = r"""
+#include <assert.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef uint64_t VkImage, VkSampler, VkImageView;
+typedef enum { VK_IMAGE_LAYOUT_GENERAL = 1, VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT = 7 } VkImageLayout;
+typedef struct { VkSampler sampler; VkImageView imageView; VkImageLayout imageLayout; } VkDescriptorImageInfo;
+typedef struct { uint16_t type; } GfxShaderRes;
+typedef struct { int nfbl; VkImage fbl_img[9]; } VkExec;
+static int pd_on, ru_cap, memo = 1, checked, lookups, checks, scene;
+static uint32_t gen = 1, epoch = 1, sgen = 1;
+static uint64_t moved;   // the slot was registered again
+static VkImage skipped;
+static uint64_t plat_cycles(void) { return 0; }
+static void vk_texture_lock(void) {}
+static void vk_texture_lock_shared(void) {}
+static void vk_texture_unlock_shared(void) {}
+static int td_mode(void) { return memo; }
+static int vk_tmp_hl_redo(void) { return 0; }
+static void vk_tmp_hl_seen(VkImage i) { (void)i; }
+static void vk_exec_dc_read(VkImage i) { (void)i; }
+static void ru_note_tex(uint64_t h, VkImage i, int storage) { (void)h, (void)i, (void)storage; }
+static uint32_t vk_texture_slots_gen(void) { return gen; }
+static uint32_t vk_texture_epoch(void) { return epoch; }
+static uint32_t vk_sampler_gen(void) { return sgen; }
+static int vk_tmp_scene_draw(void) { return scene; }
+static int vk_tmp_memo_skip(VkImage i) { return i == skipped; }
+static const char *cfg_get(const char *name) { (void)name; return NULL; }
+static int vk_texture_checked(int id, uint32_t ep) { (void)id, (void)ep; return checked; }
+static void vk_texture_by_id_locked(int id, void *view, int *has) { (void)id, (void)view, (void)has, checks++; }
+static uint64_t token_of(uint64_t h) { return (h & 0xfffff) + 100 + moved; }
+static int slot_still(uint32_t *egen, uint64_t etok, uint64_t h, uint32_t g) {
+    if (*egen == g) return 1;
+    if (token_of(h) != etok) return 0;
+    *egen = g;
+    return 1;
+}
+static int in_fbl(const VkExec *ex, VkImage i) { return ex->fbl_img[0] == i; }
+#define rt_fatal(...) (printf(__VA_ARGS__), exit(9))
+// what the full lookup gives: the image by the slot, the view by what is asked, the sampler by the handle's upper bits
+static VkDescriptorImageInfo full(const GfxShaderRes *r, uint64_t h, int separate, VkImage *image) {
+    *image = (h & 0xfffff) * 16 + moved;
+    return (VkDescriptorImageInfo){(h >> 20) + 1000 * sgen + (uint64_t)scene, *image * 64 + r->type * 2 + (uint64_t)separate,
+                                   VK_IMAGE_LAYOUT_GENERAL};
+}
+static void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate, VkDescriptorImageInfo *out,
+                          VkImage *image) {
+    (void)ex, (void)storage;
+    lookups++, *out = full(r, h, separate, image);
+}
+static int tex_info_full_shared(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate,
+                                VkDescriptorImageInfo *out, VkImage *image) {
+    (void)ex, (void)r, (void)h, (void)storage, (void)separate, (void)out, (void)image;
+    return 0;
+}
+#include "tex.inc"
+
+static VkExec ex;
+static uint16_t type = 3;
+static int separate, storage;
+static int ask(uint64_t h) {   // the lookups one draw's binding of h makes, its descriptor checked
+    int was = lookups, locked = 0;
+    GfxShaderRes r = {type};
+    VkImage image, got;
+    VkDescriptorImageInfo out, want = full(&r, h, separate, &image);
+    got = tex_info_any(&ex, &r, h, storage, separate, &out, &locked);
+    assert(got == image && out.sampler == want.sampler && out.imageView == want.imageView);
+    assert(out.imageLayout == (ex.nfbl && lookups == was ? VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT : VK_IMAGE_LAYOUT_GENERAL));
+    return lookups - was;
+}
+
+int main(void) {
+    TD = aligned_block(sizeof *TD * TD_N);
+    enum { A = 0x123 };
+    assert(ask(A) == 1 && ask(A) == 0 && !checks);
+    epoch++;   // another submission: its storage is checked at the first draw that binds it
+    assert(ask(A) == 0 && checks == 1 && ask(A) == 0 && checks == 1);
+    epoch++, checked = 1;   // unless another thread did
+    assert(ask(A) == 0 && checks == 1);
+    assert(ask(A | 5ull << 20) == 1 && ask(A | 5ull << 20) == 0 && ask(A) == 0);   // another sampler
+    type = 4;
+    assert(ask(A) == 1 && ask(A) == 0);
+    separate = 1;
+    assert(ask(A) == 1 && ask(A) == 0);
+    scene = 1;
+    assert(ask(A) == 1 && ask(A) == 0);
+    type = 3, separate = scene = 0;
+    assert(ask(A) == 0);
+    sgen++;   // a sampler was registered
+    assert(ask(A) == 1 && ask(A) == 0);
+    gen++;   // another slot was
+    assert(ask(A) == 0);
+    gen++, moved = 1;   // this one
+    assert(ask(A) == 1 && ask(A) == 0);
+    ex.nfbl = 1, ex.fbl_img[0] = A * 16 + moved;   // its image is a target of the open pass in the feedback layout
+    assert(ask(A) == 0);
+    ex.nfbl = 0;
+    assert(ask(A) == 0);
+    skipped = 0x77 * 16 + moved;   // the image the upscaler swaps: never kept
+    assert(ask(0x77) == 1 && ask(0x77) == 1);
+    skipped = 0;   // nor what was given for it, once it is an image like the others
+    assert(ask(0x77) == 1 && ask(0x77) == 0);
+    for (uint32_t i = 0; i < 1u << 16; i++) type = (uint16_t)i, ask(A);   // eight times the places there are
+    storage = 1;
+    assert(ask(A) == 1 && ask(A) == 1);
+    storage = 0, memo = 0;
+    assert(ask(A) == 1 && ask(0) == 1);
+    puts("ok");
+    return 0;
+}
+"""
+
+
+def test_a_textures_descriptor_is_looked_up_once(tmp_path: Path) -> None:
+    cut = srccut.between(SOURCE, "#define TD_N", "// Whose split-screen part") + srccut.function(SOURCE, "static VkImage tex_info_any(")
+    block = srccut.function(ROOT / "runtime/gfx/vk/exec/vk_exec_draw.c", "void *vk_exec_thread_block(")
+    harness = TEX_HARNESS.replace('#include "tex.inc"', '#include "tex.inc"\n' + block.replace("vk_exec_thread_block", "aligned_block"))
+    r = srccut.run(srccut.build(tmp_path, harness, {"tex.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror")))
     assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
