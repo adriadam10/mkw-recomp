@@ -486,6 +486,56 @@ static int read_ahead_object(struct dl_phdr_info *o, size_t size, void *arg) {
     return ours;
 }
 static void read_ahead_main(void *arg) { dl_iterate_phdr(read_ahead_object, arg); }
+
+typedef struct { uintptr_t code, lo, exec, end; } CodeRange;
+static int code_range(struct dl_phdr_info *o, size_t size, void *arg) {
+    (void)size;
+    CodeRange *r = arg;
+    CodeRange got = {r->code, UINTPTR_MAX, 0, 0};
+    int ours = 0;
+    for (int i = 0; i < o->dlpi_phnum; i++) {
+        const ElfW(Phdr) *p = &o->dlpi_phdr[i];
+        if (p->p_type != PT_LOAD) continue;
+        uintptr_t a = o->dlpi_addr + p->p_vaddr;
+        if (a < got.lo) got.lo = a;
+        if (!(p->p_flags & PF_X)) continue;
+        got.exec = a, got.end = a + p->p_filesz;
+        ours = r->code >= a && r->code < got.end;
+        if (ours) break;
+    }
+    if (ours) *r = got;
+    return ours;
+}
+
+// The pages are private memory after this, no longer the file's: a file system without huge pages of its own (btrfs)
+// gives a library's code 4 KiB pages. The range widens to whole 2 MiB pages, into the read-only data before the code.
+uint64_t plat_code_huge(const void *code, uint64_t bytes) {
+    const uintptr_t H = 2u << 20;
+    CodeRange r = {.code = (uintptr_t)code};
+    if (!dl_iterate_phdr(code_range, &r)) return 0;
+    uintptr_t a = r.exec & ~(H - 1), b = (r.exec + bytes + H - 1) & ~(H - 1);
+    if (a < r.lo) a += H;
+    if (b > r.end) b = r.end & ~(H - 1);
+    if (a >= b) return 0;
+    // The copy is made ready elsewhere and then moved over the code whole, so a failure before that changes nothing.
+    uint64_t n = b - a;
+    char *all = mmap(NULL, n + H, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (all == MAP_FAILED) return 0;
+    char *copy = (char *)(((uintptr_t)all + H - 1) & ~(H - 1));
+    if (copy > all) munmap(all, (size_t)(copy - all));
+    if (all + H > copy) munmap(copy + n, (size_t)(all + H - copy));
+    madvise(copy, n, MADV_HUGEPAGE);
+    memcpy(copy, (void *)a, n);
+#ifdef MADV_COLLAPSE
+    madvise(copy, n, MADV_COLLAPSE);
+#endif
+    if (mprotect(copy, n, PROT_READ | PROT_EXEC) ||
+        mremap(copy, n, n, MREMAP_MAYMOVE | MREMAP_FIXED, (void *)a) == MAP_FAILED) {
+        munmap(copy, n);
+        return 0;
+    }
+    return b - a;
+}
 void plat_lib_read_ahead(const void *code) { plat_thread_spawn(read_ahead_main, (void *)(uintptr_t)code, "read ahead", 0); }
 
 // ---- machine load: /proc/stat and /proc/self/stat for the CPU, hwmon for the temperature, the amdgpu sysfs files of
