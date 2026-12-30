@@ -50,6 +50,10 @@ static int mesh_on(void) {
     return on;
 }
 
+int vk_exec_mesh_run(VkExec *ex, const op_hdr *h, uint64_t left, const op_hdr **next) {
+    return h->op == OP_DRAW_MESH && mesh_on() && vk_mesh_cs_on() ? vk_exec_mesh_batch(ex, h, left, next) : 0;
+}
+
 // MKW_DRAW_SKIP_CEIL=1|ab (measurement, image wrong on purpose): MKW_DRAW_SKIP_PCT (72) % of the OP_DRAW/OP_DRAW_IDX,
 // spread evenly, are not recorded at all. The ceiling of translating the game's fixed recordings once and reusing
 // them (sim2-rcen2: 71-72 % of a 2-player race submit's draws come from recordings over 1 s old): if skipping their
@@ -828,6 +832,11 @@ static void walk(VkExec *ex, const op_hdr *h, int depth) {
             rt_fatal("vk: corrupt command record at %p: op %u size %u", (const void *)h, h->op, h->size);
         }
         const void *a = nvn_op_payload(h);
+        const op_hdr *next;
+        if (h->op == OP_DRAW_MESH && vk_exec_mesh_run(ex, h, UINT64_MAX, &next)) {
+            h = next;
+            continue;
+        }
         uint64_t c0 = op_timing ? plat_cycles() : 0;
         int drew = 0;
         switch (h->op) {

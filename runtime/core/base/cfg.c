@@ -566,6 +566,7 @@ static const CfgRow rows[] = {
     K("MENU_TEST_SET"),
     K("MERGE_SIMD"),
     K("MESH"),
+    K("MESH_BATCH"),
     K("MESH_COMPUTE"),
     K("MESH_SKIP"),
     K("MINIMAL_LAYOUT"),
