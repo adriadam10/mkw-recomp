@@ -24,8 +24,8 @@ what already shipped is in the [CHANGELOG](../../CHANGELOG.md).
 ## 4. 60 fps in races
 
 - A race frame is a chain: the game's frame, then the Vulkan back end records its big submit, then the GPU runs it. Recording is on the critical path, so it needs less CPU.
-- Done: recording overlapped with the game, submits on their own thread, AMD GPU clocks held on Linux, waits by address, hybrid-CPU core placement, the shadow write-back compared with AVX2, recording split over chunk threads (`MKW_REPLAY_PAR`), the replay thread on a core of its own on Windows too (CPU sets), and fewer write-watch queries a frame (the mirror's pre-snap by each pool's sync period, rewritten regions peeked instead of reset).
-- Next: the page marks (`MKW_PAGE_MARKS`, already in place of the OS's write watch on Linux x86-64) on Windows too, once measured there; the chunk threads' recording cost per draw, about twice the serial recorder's (the texture lock is not contended), the fence's completion work, the kernel's global lock. Profile-guided optimization of the game's code was tried ([#722](https://github.com/adriadam10/mkw-recomp/pull/722)) and gained nothing measurable on a Radeon 660M.
+- Done: recording overlapped with the game, submits on their own thread, AMD GPU clocks held on Linux, waits by address, hybrid-CPU core placement, the shadow write-back compared with AVX2, recording split over chunk threads (`MKW_REPLAY_PAR`), the replay thread on a core of its own on Windows too (CPU sets), and fewer write-watch queries a frame (the mirror's pre-snap by each pool's sync period, rewritten regions peeked instead of reset), the page marks in place of the OS's write watch on x86-64 (`MKW_PAGE_MARKS`), and the game's code compiled with a trained profile ([#1412](https://github.com/adriadam10/mkw-recomp/pull/1412)).
+- Next: the chunk threads' recording cost per draw, about twice the serial recorder's (the texture lock is not contended), the fence's completion work, the kernel's global lock.
 
 ## 5. Loading and the player's side
 
@@ -35,7 +35,7 @@ what already shipped is in the [CHANGELOG](../../CHANGELOG.md).
 
 ## 6. Game versions
 
-- Game logic above 60 Hz (the `logichz` patch set, 1.9.0 only, off by default): each fixed 1/60 s step is being rescaled site by site; the remaining sites are open to contributors in [docs/logic-hz](../logic-hz/README.md).
+- Game logic above 60 Hz (1.9.0 only, experimental, off by default): races, menus and loads run at a free frame rate since 0.1.29; movies, time trials and LAN games stay at 60. Each fixed 1/60 s step is rescaled site by site; the remaining sites are open to contributors in [docs/logic-hz](../logic-hz/README.md).
 - 1.0.0, 1.8.0 and 1.9.0 work, with the same patch sets (ultrawide aspect, shadow map size, fixed seed). Each update is a different executable, so another version needs someone who owns it to run the tools on their own dump and contribute the result ([#19](https://github.com/adriadam10/mkw-recomp/issues/19)).
 
 <!-- [[[end]]] -->
