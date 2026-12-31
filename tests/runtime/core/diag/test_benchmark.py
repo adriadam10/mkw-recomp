@@ -173,7 +173,7 @@ def test_a_race_that_never_comes_is_given_up(exe: Path, tmp_path: Path, monkeypa
 def test_its_settings_leave_with_it(exe: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     out = run(exe, tmp_path, "race", 1, monkeypatch)
     assert re.search(r"^env [1-9]\d* fps 60$", out, re.M) and "env after 0, benchmark off" in out
-    assert "asked on, a normal Play off\n" in out   # the start screen's two ways in
+    assert "asked on, a normal Play off\n" in out  # the start screen's two ways in
 
 
 def test_a_normal_run_is_left_alone(exe: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

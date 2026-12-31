@@ -422,6 +422,7 @@ void rt_boot(void) {
     keep_players_init();   // core/hacks/keep_players.c: after race_scene_init, before hostfn_seal
     impcensus_init();
     fncensus_init();
+    gamejobs_init();
     cb_addr[0] = hostfn_register("<rtld loader_ready>", cb_loader_ready);
     cb_addr[1] = hostfn_register("<rtld module_inits>", cb_module_inits);
     cb_addr[2] = hostfn_register("<rtld module_finis>", cb_module_finis);

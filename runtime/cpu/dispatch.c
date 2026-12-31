@@ -135,7 +135,13 @@ void rt_register_host(uint64_t addr, GuestFn fn) {
 int rt_dispatch_override(uint64_t addr, GuestFn fn) {
     if (g_ready || !addr || (addr & 3) || !fn) return 0;
     for (int i = 0; i < g_novr; i++)
-        if (g_ovr[i].addr == addr) { g_ovr[i].fn = fn; return 1; }   // a later plugin wins
+        if (g_ovr[i].addr == addr) {   // a later plugin wins
+            if (g_ovr[i].fn != fn)
+                rt_log("dispatch: %#llx was overridden already: only the later override runs (two mods, or MKW_GAME_JOBS and "
+                       "one)", (unsigned long long)addr);
+            g_ovr[i].fn = fn;
+            return 1;
+        }
     if (g_novr == g_cap_ovr) {
         g_cap_ovr = g_cap_ovr ? g_cap_ovr * 2 : 32;
         if (!(g_ovr = realloc(g_ovr, (size_t)g_cap_ovr * sizeof *g_ovr))) rt_fatal("rt_dispatch_override: out of memory");
