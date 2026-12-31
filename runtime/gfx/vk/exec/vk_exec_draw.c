@@ -62,6 +62,7 @@ void vk_exec_draw_new_cb(void) {
     vk_exec_draw_thread();
     ph_new_cb();
     memset(&B, 0, sizeof B);
+    bind_gen++;   // the state may be another chunk's or queue's, which no bind op of this thread's brought (bind_sig)
 }
 
 // What is bound is not known any more (MKW_REUSE emitted packets of its own); the memos of this command buffer's

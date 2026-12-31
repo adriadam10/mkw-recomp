@@ -3,6 +3,9 @@ vk_usnap_drop_pos and drop_apply, MKW_PLAN_DROP, #1294): recording that write st
 after it with the bindings of the one before would keep the copy's old data. The first position stays the lowest, and
 a later write into the same region changes nothing.
 
+The whole snapshot that takes the first batch's place (p2_join) changes the generation too, once: a block's copy is
+another from there on.
+
 Usage: uv run pytest tests/runtime/gfx/vk/mem/test_vk_usnap_drop.py
 """
 
@@ -68,3 +71,44 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 )
 def test_the_write_changes_the_generation_once(exe: Path, steps: tuple[str, ...], says: str) -> None:
     assert srccut.run(exe, *steps).stdout.strip() == says
+
+
+JOIN = r"""
+#include <assert.h>
+typedef struct { uint64_t addr, n, pos; } Pend;
+typedef int PlatMutex, PlatCond;
+static int held;
+static void plat_mutex_lock(PlatMutex *m) { *m = 1, held++; }
+static void plat_mutex_unlock(PlatMutex *m) { *m = 0, held--; }
+static struct { PlatMutex lock; PlatCond cv; int state, ok; } P2;
+static void plat_cond_wait(PlatCond *c, PlatMutex *m) { assert(*m), (void)c, P2.state = 2; }   // "vk usnap" ends meanwhile
+static PlatMutex drop_lock;
+static Pend pend[4];
+static int npend, split_now;
+#define simtrace(...) ((void)0)
+#include "join.c"
+int main(int argc, char **argv) {   // the whole snapshot made or not, still being made or not, the writes waiting for it
+    P2.ok = atoi(argv[1]), P2.state = atoi(argv[2]), npend = atoi(argv[3]), split_now = 1;
+    for (int i = 0; i < npend; i++) pend[i] = (Pend){0x1080, 16, 7 + (uint64_t)i};
+    for (int i = 0; i < 2; i++) p2_join(), printf("%llu:%d ", (unsigned long long)U.gen, U.nreg);
+    assert(!held && !npend && !split_now && argc);
+    puts(regs[0].drop_at == 7 ? "dropped" : "kept");
+    return 0;
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("args", "says"),
+    [
+        (("1", "2", "0"), "1:2 1:2 kept"),  # joined with no write waiting: another copy all the same
+        (("1", "1", "1"), "2:2 2:2 dropped"),  # after a wait, and the write that waited for it
+        (("0", "2", "1"), "1:0 1:0 kept"),  # no whole snapshot: no copies
+    ],
+)
+def test_the_whole_snapshot_changes_the_generation_once(tmp_path: Path, args: tuple[str, ...], says: str) -> None:
+    drop, join = (srccut.function(SOURCE, h) for h in ("static void drop_apply(uint64_t addr, uint64_t n, uint64_t pos) {",
+                                                       "static void p2_join("))  # fmt: skip
+    head = HARNESS.split("int main(", 1)[0]
+    r = srccut.run(srccut.build(tmp_path, head + JOIN, {"cut.c": drop, "join.c": join}), *args)
+    assert r.returncode == 0 and r.stdout.strip() == says, r.stdout + r.stderr
