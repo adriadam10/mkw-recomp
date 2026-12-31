@@ -2,8 +2,10 @@
 //
 // VMA places an allocation in an existing block of its memory type and allocates a new block (vkAllocateMemory) only
 // when none has room. On the render thread that took 8-19 ms per block (32 to 256 MiB then), several times in the first
-// minute of play while VRAM grows (textures from create_tex, mirrors). A new VkDeviceMemory made by any other thread
-// (VMA's pfnAllocate callback) wakes this thread for its memory type, which it then checks every 125 ms. A check
+// minute of play while VRAM grows (textures from create_tex, mirrors). Device memory of half a block or more made by
+// any other thread (VMA's pfnAllocate callback) wakes this thread for its memory type, which it then checks every 125
+// ms. VMA starts a type with smaller blocks (8, 16 MiB on a heap over 1 GiB), so one that only ever holds a few small
+// buffers there gets no spare, unless a pool of its own has blocks of that type (the staging buffers). A check
 // allocates half a block of that type, the largest size VMA still places in blocks, not in dedicated memory.
 // When a block has that much room the allocation lands there and is freed at once. When none has, VMA allocates a new
 // block here, and the allocation stays as that block's anchor: VMA deletes an empty block at the next free of its
@@ -28,6 +30,13 @@
 // just before.
 // Not these: the texture pool's blocks, 256 MiB of VRAM each (vk_tex_image.c TEX_POOL_BLOCK), and a request over half a
 // block, which VMA gives memory of its own size on the thread that asks.
+//
+// VRAM the CPU also sees (NVIDIA's type 5) is another matter. The same probe on it (31/12/2026, 60 fps, about 12 blocks
+// of each size a race): the longest frame around a new block was, in the median, 224 ms for 64 MiB, 168 for 32 and 22
+// for 16 on 24 processors with 12 GB, and 95, 60 and 20 on 4 with 4 GB. The same moments without one gave 17-18, and
+// blocks of 64 of system memory the CPU sees (type 4) 17 and 19. In play the 4 MiB buffers of the uniform copies asked
+// for blocks of 64 of that VRAM, with a frame of 46 and 49 ms beside two of the three recorded: now they are made with
+// the first (vk_usnap.c ARENAS). Anything else that grows in that VRAM in a race would still get these blocks.
 
 #include "cfg.h"
 #include "host.h"
@@ -44,20 +53,31 @@ static struct {
     int started;
     PlatEvent ev;               // auto-reset: another thread allocated, or stop
     volatile uint32_t tid;      // the headroom thread's id
-    volatile int64_t types;    // memory types a thread other than this one allocated device memory of
+    volatile int64_t types;    // memory types a thread other than this one allocated half a block or more of
     volatile int64_t made;     // blocks this thread brought in
-    volatile int64_t other;    // device memory of 32 MiB or more other threads allocated (full blocks, large dedicated)
+    volatile int64_t other;    // how often that was (full blocks, large dedicated)
     VmaAllocation anchor[64]; // per memory type: the allocation that keeps the newest spare block from being deleted
 } H;
 
+// VMA's own block size for the type (CalcPreferredBlockSize), from its heap sizes: MKW_GPU_MEM_LIMIT caps them. With
+// the device's, the 256 MiB BAR heap of an AMD integrated GPU capped to 233 MiB asked for 16 MiB where half a block is
+// 14.6: VMA gave each one dedicated memory, no room for anyone, and every check made another (24/12/2026).
+static VkDeviceSize block_size(VmaAllocator vma, uint32_t type) {
+    const VkPhysicalDeviceMemoryProperties *mp;
+    vmaGetMemoryProperties(vma, &mp);
+    VkDeviceSize heap = mp->memoryHeaps[mp->memoryTypes[type].heapIndex].size;
+    return heap <= HR_SMALL_HEAP ? (heap / 8 + 31) & ~31ull : VK_MEM_BLOCK;
+}
+
 static void VKAPI_PTR on_allocate(VmaAllocator a, uint32_t type, VkDeviceMemory m, VkDeviceSize size, void *user) {
-    (void)a, (void)m, (void)size, (void)user;
+    (void)m, (void)user;
     if (!H.on || type >= 64) return;
     if (plat_thread_id() == H.tid) {
         plat_inc64(&H.made);
         return;
     }
-    if (size >= 32ull << 20) plat_inc64(&H.other);
+    if (size < block_size(a, type) / 2) return;   // one of the small blocks a type starts with: no spare for it yet
+    plat_inc64(&H.other);
     plat_or64(&H.types, (int64_t)(1ull << type));
     plat_event_set(&H.ev);
 }
@@ -66,16 +86,6 @@ const VmaDeviceMemoryCallbacks *vk_headroom_callbacks(void) {
     static const VmaDeviceMemoryCallbacks cb = {.pfnAllocate = on_allocate};
     H.on = !cfg_get("MKW_VRAM_HEADROOM") || cfg_bool("MKW_VRAM_HEADROOM");
     return H.on ? &cb : NULL;
-}
-
-// VMA's own block size for the type (CalcPreferredBlockSize), from its heap sizes: MKW_GPU_MEM_LIMIT caps them. With
-// the device's, the 256 MiB BAR heap of an AMD integrated GPU capped to 233 MiB asked for 16 MiB where half a block is
-// 14.6: VMA gave each one dedicated memory, no room for anyone, and every check made another (24/12/2026).
-static VkDeviceSize block_size(const VkCtx *c, uint32_t type) {
-    const VkPhysicalDeviceMemoryProperties *mp;
-    vmaGetMemoryProperties(c->vma, &mp);
-    VkDeviceSize heap = mp->memoryHeaps[mp->memoryTypes[type].heapIndex].size;
-    return heap <= HR_SMALL_HEAP ? (heap / 8 + 31) & ~31ull : VK_MEM_BLOCK;
 }
 
 // Whether `more` bytes on top of the heap's use stay under 85 % of its budget.
@@ -91,9 +101,9 @@ static void drop_anchor(const VkCtx *c, uint32_t type) {
     H.anchor[type] = NULL;
 }
 
-// 0: checking this type again is no use until another thread allocates device memory of it.
+// 0: checking this type again is no use until another thread allocates half a block or more of it.
 static int top_up(const VkCtx *c, uint32_t type) {
-    VkDeviceSize block = block_size(c, type);
+    VkDeviceSize block = block_size(c->vma, type);
     int grow = room(c, type, 2 * block);
     if (!grow && (!H.anchor[type] || !room(c, type, 0))) {
         drop_anchor(c, type);
@@ -124,7 +134,7 @@ static int top_up(const VkCtx *c, uint32_t type) {
     int32_t k = plat_inc32(&logged);
     if (k <= 128 || !(k & (k - 1)))   // the first 8 GiB of them
         rt_log("vk: headroom: a %.0f MiB block of memory type %u allocated ahead (anchor %.0f MiB; %lld so far; %lld "
-               "allocations of 32 MiB or more on other threads)", (double)info.blockSize / 1048576.0,
+               "allocations of half a block or more on other threads)", (double)info.blockSize / 1048576.0,
                type, (double)req.size / 1048576.0, (long long)H.made, (long long)H.other);
     return 1;
 }
@@ -182,7 +192,7 @@ void vk_headroom_start(void) {
         return;
     }
     H.started = 1;
-    rt_log("vk: headroom: the next VMA block of each memory type in use is allocated on a background thread "
+    rt_log("vk: headroom: the next VMA block of each memory type that grows is allocated on a background thread "
            "(MKW_VRAM_HEADROOM=0 turns it off)");
 }
 

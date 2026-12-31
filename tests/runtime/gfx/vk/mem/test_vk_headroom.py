@@ -1,10 +1,13 @@
-"""The VRAM headroom's sizing and top-up of runtime/gfx/vk/mem/vk_headroom.c (block_size, room, top_up), cut from the
-real source over a scripted device (heaps, types, budgets) and VMA:
+"""The VRAM headroom's sizing and top-up of runtime/gfx/vk/mem/vk_headroom.c (block_size, on_allocate, room, top_up),
+cut from the real source over a scripted device (heaps, types, budgets) and VMA:
 
 - a block is 64 MiB, or a heap eighth on a heap of 1 GiB or less, and the anchor half a block, for every memory type:
   the whole game stood still when a 256 MiB block of system memory was asked for. VMA is given the same size.
 - the block size is VMA's, from the heap sizes MKW_GPU_MEM_LIMIT caps (vmaGetMemoryProperties), not the device's: past
   half of VMA's block every request got dedicated memory, 16 MiB made and freed twice a second.
+- a memory type is looked after from the first device memory of half a block or more another thread makes of it: the
+  small blocks a few fixed buffers live in bring no spare (two of 64 MiB of VRAM the CPU sees, made in a race, had a
+  frame of 46 and 49 ms beside them).
 - a top-up that lands in an existing block frees it at once; one that brings a new block keeps it as the type's
   anchor, freeing the previous one; dedicated memory is no headroom: freed, and the type is not checked again.
 - a new block needs two blocks under 85 % of the budget; the anchor held stays until the use itself passes it (the
@@ -48,7 +51,19 @@ typedef struct { VkDeviceSize usage, budget; } VmaBudget;
 typedef struct { VkDeviceSize size, alignment; uint32_t memoryTypeBits; } VkMemoryRequirements;
 typedef struct { int usage, flags; } VmaAllocationCreateInfo;
 typedef struct { VkDeviceSize blockSize; int dedicatedMemory; } VmaAllocationInfo2;
-typedef int PlatMutex, PlatEvent;
+typedef int PlatMutex, PlatEvent, VkDeviceMemory;
+#define VKAPI_PTR
+typedef struct {
+    void (*pfnAllocate)(VmaAllocator, uint32_t, VkDeviceMemory, VkDeviceSize, void *);
+} VmaDeviceMemoryCallbacks;
+static uint32_t me = 1;   // the thread that asks
+static int woken;
+static const char *cfg_get(const char *k) { (void)k; return NULL; }
+static int cfg_bool(const char *k) { (void)k; return 1; }
+static uint32_t plat_thread_id(void) { return me; }
+static void plat_inc64(volatile int64_t *p) { ++*p; }
+static void plat_or64(volatile int64_t *p, int64_t v) { *p |= v; }
+static void plat_event_set(PlatEvent *e) { (void)e; woken++; }
 static struct {
     int on, stop; volatile int32_t drop; PlatMutex lock; int started; PlatEvent ev; volatile uint32_t tid;
     volatile int64_t types, made, other; VmaAllocation anchor[64];
@@ -94,7 +109,9 @@ int main(void) {
     budget[0] = (VmaBudget){1000 * MIB, 8000 * MIB};
     budget[1] = (VmaBudget){0, 256 * MIB};
     budget[2] = (VmaBudget){2000 * MIB, 16000 * MIB};
-    printf("block %llu %llu %llu\n", block_size(&c, 0) / MIB, block_size(&c, 1) / MIB, block_size(&c, 2) / MIB);
+    printf("block");
+    for (uint32_t t = 0; t < 3; t++) printf(" %llu", block_size(c.vma, t) / MIB);
+    puts("");
     for (uint32_t t = 0; t < 4; t++) top_up(&c, t);
     printf("anchors %llu %llu %llu %llu\n", H.anchor[0]->size / MIB, H.anchor[1]->size / MIB, H.anchor[2]->size / MIB,
            H.anchor[3]->size / MIB);
@@ -124,11 +141,21 @@ int main(void) {
     top_up(&c, 0);
     printf("full anchor %d allocs %d\n", H.anchor[0] ? H.anchor[0]->id : 0, allocs);
     vma_props.memoryHeaps[1].size = 233 * MIB;   // the BAR heap of an AMD integrated GPU under MKW_GPU_MEM_LIMIT
-    printf("capped %d\n", block_size(&c, 1) >= 233 * MIB / 8 && block_size(&c, 1) < 233 * MIB / 8 + 32);
+    printf("capped %d\n", block_size(c.vma, 1) >= 233 * MIB / 8 && block_size(c.vma, 1) < 233 * MIB / 8 + 32);
     dedicated = 1;
     budget[1].usage = 0;
     int again = top_up(&c, 1);
     printf("dedicated again %d anchor %d\n", again, H.anchor[1] ? H.anchor[1]->id : 0);
+
+    vma_props.memoryHeaps[1].size = 256 * MIB;
+    H.made = 0, H.tid = 7;
+    void (*made)(VmaAllocator, uint32_t, VkDeviceMemory, VkDeviceSize, void *) = vk_headroom_callbacks()->pfnAllocate;
+    made(c.vma, 0, 0, 16 * MIB, NULL), made(c.vma, 1, 0, 8 * MIB, NULL), made(c.vma, 2, 0, 4 * MIB, NULL);
+    printf("small watched %#llx other %lld woken %d\n", (long long)H.types, (long long)H.other, woken);
+    made(c.vma, 0, 0, 32 * MIB, NULL), made(c.vma, 1, 0, 16 * MIB, NULL);
+    printf("half watched %#llx other %lld woken %d\n", (long long)H.types, (long long)H.other, woken);
+    me = 7, made(c.vma, 3, 0, 64 * MIB, NULL);
+    printf("own watched %#llx made %lld woken %d\n", (long long)H.types, (long long)H.made, woken);
     return 0;
 }
 """
@@ -166,4 +193,10 @@ def test_the_spare_block_does_not_evict_itself(out: list[str]) -> None:
 
 
 def test_capped_heap_and_dedicated_memory(out: list[str]) -> None:
-    assert out[14:] == ["capped 1", "free 6", "dedicated again 0 anchor 0"]
+    assert out[14:17] == ["capped 1", "free 6", "dedicated again 0 anchor 0"]
+
+
+def test_a_type_is_looked_after_from_half_a_block(out: list[str]) -> None:
+    assert out[17] == "small watched 0 other 0 woken 0"
+    assert out[18] == "half watched 0x3 other 2 woken 2"  # 32 MiB of VRAM, 16 of a heap whose blocks are 32
+    assert out[19:] == ["own watched 0x3 made 1 woken 2"]  # the spare block itself
