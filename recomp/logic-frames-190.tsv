@@ -251,6 +251,8 @@ main+0x22ff144	tick	add	1	EXTRA: f+0x348 set to 10 (f_70022fef10.c:36) then subs
 main+0x2303524	lerp	load	0.0500000007	EXTRA: f+0x4e8 += (t-x)*0.05 per step (f_70023033b0.c:83), ldr [0x2d27230]; k only used here (from main+0x2303524)
 main+0x2303578	lerp	load	0.100000001	EXTRA: f+0x4ec += (0-x)*0.1 per step when not bVar1 (f_70023033b0.c:120), ldr [0x2d2760c] (from main+0x2303578)
 main+0x23035a0	tick	add	1	EXTRA: f+0x4f0 +1 per step = sine phase counter (sin(2pi/period*n), f_70023033b0.c:96); period from data. Fix +frames60
+main+0x2308ec4	tick	add	1	Pukupuku +0x1f4: age in the air, converted to seconds at 0x2308ecc and compared with the scheduled flight at 0x2308ef4. Age 1 fires pJump via w23, gated at 0x2308ec8.
+main+0x2308f1c	tick	add	1	Pukupuku +0x1f8: wait after landing until the next jump (0x2308f28). +0x1f0 selects the next of 20 entries and still increments by one.
 main+0x23092ec	lerp	fmov	0.5	fmov s6,#0.5 is k for 3 axes f+0x34/38/3c (f_7002309210.c:53-57), only use of s6 (hand-written, in disasm 0x2309320-0x230933c) (from main+0x23092ec)
 main+0x2309354	lerp	load	0.300000012	EXTRA: f+0x4c/0x50 += (t-x)*0.3 (f_7002309210.c:61), ldr [0x2d27688]; progress input count f+500/total also steps, set elsewhere (from main+0x2309354)
 main+0x230ac44	tick	add	1	f+0x158 +1 per step while f+0x154==1, f+0x150=n/30, ends at ==0x1e (f_700230abb0.c:66-69; fmov s1,#30 at 0x230ac40 must follow N)

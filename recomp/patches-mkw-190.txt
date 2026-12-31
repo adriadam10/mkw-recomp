@@ -313,6 +313,9 @@ site logichz main 6591a8 11000508 @page:x10 b940154a 0b0a0108   # add w8, w8, #1
 site logichz main 6591b8 7100253f @page:x10 b940254a 531e7d4a 1100254a 6b0a013f   # cmp w9, #9 -> ldr w10, hold; lsr w10, w10, #30; add w10, w10, #9; cmp w9, w10
 site logichz main 6591bc 5280012a d503201f   # mov w10, #9 -> nop
 site logichz main 6591c4 11000529 @page:x10 b940154a 0b0a0129   # add w9, w9, #1 -> ldr w10, frames60; add w9, w9, w10
+# Koopa Troopa Beach: a Pukupuku requests pJump at 0x23091d4 while the old flight age is 1. The tick at 0x2308ec4
+# preserves the compare at 0x2308ec0. Select frames60 on equality so only the step advancing past 1 fires the event.
+site logichz main 2308ec8 1a9f17f7 @page:x23 b94016f7 1a9f02f7
 # The countdown +0x40 of the kart's action bit 9 loses +0x44, which each step sets to 1 for the next one.
 site logichz main 6468e8 52800029 @page:x9 b9401529   # mov w9, #1 -> ldr w9, frames60
 # The query 0xa6c3c0 keeps the real 0.1: s9 holds the smoothing's k from the row 0x21b5a10 on. x21 is the data page.
@@ -568,7 +571,6 @@ site logichz main 22ed278 bd4e9103 @page:x8 bd400103 b00051c8   # 1/60 load, [ra
 site logichz main 22ed604 bd4e910a @page:x8 bd40010a b00051c8   # 1/60 load, fVar25/(fVar23*1/60) || dc/f_70022ed3d0.c:187: fVar25 = fVar
 site logichz main 22edb98 bd4e9101 @page:x8 bd400101 b00051c8   # 1/60 load, [vel*dt] *pfVar*1/60 como componente de velocidad por paso e
 site logichz main 22f30f0 bd4e9120 @page:x9 bd400120 f0005189   # 1/60 load, vel*1/60*5.0 + pos (prediccion) || dc/f_70022f30a0.c:31: (*(
-site logichz main 2308eb0 bd4e9161 @page:x11 bd400161 d00050eb   # 1/60 load, [count-sec] t=(float)contador*0.016666668; contador++ por pa
 site logichz main 230c798 bd4e9104 @page:x8 bd400104 d00050c8   # 1/60 load, [vel*dt] vector +0x140*1/60, (+0x144-8)*1/60 por paso || dc/
 site logichz main 231c9b8 bd4e9100 @page:x8 bd400100 d0005048   # 1/60 load, [dt] vfunc+0x28(x*y*0.016666668)
 site logichz main 231cca8 bd4e9101 @page:x8 bd400101 d0005048   # 1/60 load, [vel*dt] (vel . dir)*1/60/escala: componente de velocidad po
@@ -859,6 +861,8 @@ site logichz main 22ff144 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10
 site logichz main 2303524 bd423102 @page:x8 bd409d02 90005128   # 0.0500000007 load, lerp slot 0x9c: EXTRA: f+0x4e8 += (t-x)*0.05 per step (f_700
 site logichz main 2303578 bd460d02 @page:x8 bd404902 90005128   # 0.100000001 load, lerp slot 0x48: EXTRA: f+0x4ec += (0-x)*0.1 per step when no
 site logichz main 23035a0 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA: f+0x4f0 +1 per step = sine phase counter (sin(2pi/period*n), f_
+site logichz main 2308ec4 1100054a @page:x16 b9401610 0b10014a   # tick: Pukupuku +0x1f4: age in the air, converted to seconds at 0x2308ecc and
+site logichz main 2308f1c 1100054a @page:x16 b9401610 0b10014a   # tick: Pukupuku +0x1f8: wait after landing until the next jump (0x2308f28). +
 site logichz main 23092ec 1e2c1006 @page:x16 bd40b606   # 0.5 fmov, lerp slot 0xb4: fmov s6,#0.5 is k for 3 axes f+0x34/38/3c (f
 site logichz main 2309354 bd468903 @page:x8 bd406903 d00050e8   # 0.300000012 load, lerp slot 0x68: EXTRA: f+0x4c/0x50 += (t-x)*0.3 (f_700230921
 site logichz main 230ac44 11000508 @page:x16 b9401610 0b100108   # tick: f+0x158 +1 per step while f+0x154==1, f+0x150=n/30, ends at ==0x1e (f_
