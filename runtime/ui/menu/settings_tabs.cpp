@@ -29,6 +29,7 @@ extern "C" {
 #include "input.h"
 #include "input_map.h"
 #include "platform/platform.h"
+#include "presence.h"
 #include "sysinfo.h"
 #include "ui/menu/menu.h"
 #include "sdk/ov/ov_lanif.h"
@@ -842,6 +843,8 @@ static void tab_general(float scale) {
         const char *mfps_names[3] = {menu_text(UI_MENU_MENU_FPS_GAME), "30 fps", "60 fps"};
         opt_choice_list("MKW_MENU_FPS", UI_MENU_MENU_FPS, mfps_vals, mfps_names, 3, UI_MENU_MENU_FPS_DESC, -1);
     }
+    // off while a plugin shows its own status, whatever the row says (presence.c presence_held, mkw_presence.h)
+    if (presence_held()) opt_disable_next(UI_MENU_DISCORD_PLUGIN);
     opt_toggle("MKW_DISCORD", UI_MENU_DISCORD, UI_MENU_DISCORD_DESC);   // core/presence/presence.c
     opt_end();
 }

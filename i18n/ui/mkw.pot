@@ -3846,6 +3846,10 @@ msgid ""
 "you are racing or in the menus. Your Discord friends see it too."
 msgstr ""
 
+msgctxt "UI_MENU_DISCORD_PLUGIN"
+msgid "Off while a mod shows its own Discord status."
+msgstr ""
+
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
 msgstr ""

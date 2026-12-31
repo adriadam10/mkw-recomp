@@ -14,6 +14,9 @@
 // Nothing of this runs on a game thread: the hooks only store the phase in atomics; one thread of its own connects,
 // writes and reads. Without Discord, plat_ipc_open fails at once and the thread retries every RETRY_MS; a write that
 // fails drops the connection the same way. The game never waits for Discord.
+//
+// A plugin that shows a Discord status of its own holds this one off (the "presence" extension, plugin/mkw_presence.h):
+// while any plugin holds it the thread acts as if MKW_DISCORD were off, and the player's setting is left as it is.
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -311,6 +314,28 @@ const char *presence_describe(void) {
 
 int presence_connected(void) { return atomic_load_explicit(&connected, memory_order_relaxed); }
 
+// ---- plugins that show a status of their own (MkwPresenceApi.step_aside, through plugin.c's extension)
+//
+// Two writers of one process's activity take turns on the profile, each SET_ACTIVITY replacing the other's. A bit per
+// plugin slot (plugin.c's MAX_PLUGINS is 32), so a plugin lets go of its own hold only, and holding twice is holding
+// once. The thread reads it each tick; whoever calls never waits for it.
+static _Atomic uint32_t held_by;
+
+int presence_step_aside(int slot, int hold, const char *who) {
+    if (slot < 0 || slot >= 32) return __builtin_popcount(atomic_load_explicit(&held_by, memory_order_relaxed));
+    uint32_t bit = 1u << slot;
+    uint32_t was = hold ? atomic_fetch_or(&held_by, bit) : atomic_fetch_and(&held_by, ~bit);
+    uint32_t now = hold ? was | bit : was & ~bit;
+    if (!was && now)
+        rt_log("discord: a plugin (%s) shows its own Discord status; the runtime's steps aside", who ? who : "?");
+    else if (was && !now)
+        rt_log("discord: a plugin (%s) let go of the Discord status; the runtime's is back (MKW_DISCORD %s)",
+               who ? who : "?", cfg_bool("MKW_DISCORD") ? "on" : "off");
+    return __builtin_popcount(now);
+}
+
+int presence_held(void) { return atomic_load_explicit(&held_by, memory_order_relaxed) != 0; }
+
 // SET_ACTIVITY with what the player does now; on == 0 clears the activity.
 static int send_activity(Conn *c, int on, int64_t start_s) {
     static unsigned nonce;
@@ -341,7 +366,8 @@ static void presence_main(void *arg) {
     int menu_was = 0;   // menu_is_open() at the last tick: the F1 menu (ui/menu)
     int course_was = 0;   // race_scene_course() at the last tick
     for (;; plat_sleep_ms(TICK_MS)) {
-        int on = cfg_bool("MKW_DISCORD");
+        int held = presence_held();   // a plugin shows its own status: as if the setting were off
+        int on = !held && cfg_bool("MKW_DISCORD");
         uint64_t now = plat_now_ms();
         if (!c) {
             if (!on || now < next_try) continue;
@@ -351,6 +377,8 @@ static void presence_main(void *arg) {
             if (!c) continue;
             shown = 0;
             atomic_store_explicit(&connected, 1, memory_order_relaxed);
+            held = presence_held();   // the handshake takes up to READY_MS: a plugin may have taken it meanwhile
+            on = on && !held;
         }
         int ok = pump(c);
         int menu = menu_is_open();
@@ -360,7 +388,7 @@ static void presence_main(void *arg) {
         unsigned ch = atomic_load_explicit(&changes, memory_order_relaxed);
         if (ok && !on) {
             send_activity(c, 0, start_s);   // the setting turned off: clear the activity, then let go of Discord
-            rt_log("discord: off (MKW_DISCORD=0)");
+            rt_log("discord: off (%s)", held ? "a plugin shows its own status" : "MKW_DISCORD=0");
             ok = 0;
         } else if (ok && (!shown || ch != sent_changes) && now - last_sent >= MIN_UPDATE_MS) {
             sent_changes = ch;

@@ -409,7 +409,8 @@ typedef struct MkwPluginApi {
 
     // ---- named extensions (no version of their own in MKW_PLUGIN_API_VERSION: there when size reaches it)
     // The table of the extension name at version or newer (an extension only grows, as this table), NULL when this
-    // runtime has none: "ui" is mkw_ui.h's MkwUiApi (pages, tabs, home items and toasts drawn by the runtime). The
+    // runtime has none: "ui" is mkw_ui.h's MkwUiApi (pages, tabs, home items and toasts drawn by the runtime),
+    // "presence" mkw_presence.h's MkwPresenceApi (the runtime's Discord status steps aside for the plugin's own). The
     // table is this plugin's and stays valid until the process ends. Any thread, from mkw_plugin_init on.
     const void *(*extension)(const char *name, uint32_t version);
 
