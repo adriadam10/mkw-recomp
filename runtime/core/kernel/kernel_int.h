@@ -91,11 +91,12 @@ struct RtThread {
     uint64_t blk_at, wd[4];    // MKW_TRACE=sched: when the wait began; waits signalled within 20 us, 100 us, 1 ms, later
     uint64_t sp_n, sp_ho, sp_site;   // spin wait passes and core handoffs, the last loop head (the thread writes them)
     RtThread *target;          // as a core waiter: the owner core_kick asked to give its core up for it (holding G)
-    // MKW_ASYNC_PREEMPT (holding G)
+    // MKW_ASYNC_PREEMPT (holding G; ap_rip and ap_pending are set by the one who has stopped the thread)
     PlatIntr *hthr;            // the host thread, for plat_intr_stop / resume; open while it may own a core
     uint64_t ap_rip;           // the interrupted host rip kern_ap_stub returns to
     uint64_t ap_last;          // the last redirect attempt on this owner
     int ap_pending;            // redirected to kern_ap_stub, which has not reached kern_ap_yield yet
+    int ap_busy;               // another thread is stopping it without G (thr_stop): not freed, not stopped again
     // MKW_CORE_DIAG (holding G, except dg_host_end, which only the thread itself writes)
     uint64_t dg_since;         // as a waiter: core wait start
     int dg_cls;                // as a waiter: DG_* class at the start of the wait
@@ -126,7 +127,13 @@ static inline void unlock(void) { plat_mutex_unlock(&G); }
 // session covers the same game time at any frame rate.
 typedef struct { uint64_t ts, obj; uint32_t a, b; uint16_t kind, st; uint32_t pad; } CritEv;
 enum { CRIT_STATE, CRIT_WAKE, CRIT_FRAME };   // a: thread; b: its waker (STATE), the waker (WAKE); st: new S_* state
-#define AP_FIRST_NS 250000ull   // the waiter spins this long before the first interruption (most waits end sooner)
+// The waiter spins this long before it interrupts the owner and sleeps: about what a sleep and its wake cost (on Linux
+// the stop itself waits up to INTR_WAIT_NS more for an owner without a processor, platform/linux.c). Of 360,000
+// waits of a run on 4 processors 58 % ended within 20 us and 16 % took over 250 us; with 250 us here the waiters burnt
+// 1.65 ms of processor a frame that the owners they waited for could have used. In-run A/B and its inverted twin, a Ryzen
+// 9 5900X held to 4 processors, 60 fps, from GO to the goal, 250 us holding G | 20 us without it (30/12/2026): frames
+// over 20 ms 39 | 26 a minute, 1% low 49.8 | 51.1 fps.
+#define AP_FIRST_NS 20000ull
 enum { AP_NONE, AP_RETRY, AP_SENT };
 enum { DG_GAME, DG_HOST, DG_EQ, DG_NOCORE, DG_N };
 
@@ -192,4 +199,6 @@ void ap_init(void);   // kernel_preempt.c
 int prio_of(const RtThread *t);   // kernel_preempt.c
 volatile uint16_t *ap_tlr(const RtThread *t);   // kernel_preempt.c
 int ap_disabled(const RtThread *t);   // kernel_preempt.c
+int thr_stop(RtThread *o, uint64_t *rip, uint64_t *rsp);   // kernel_preempt.c
+int thr_resume(RtThread *o, uint64_t to);   // kernel_preempt.c
 int ap_try(RtThread *w);   // kernel_preempt.c

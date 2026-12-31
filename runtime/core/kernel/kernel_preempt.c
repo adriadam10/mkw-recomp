@@ -14,7 +14,7 @@
 // Here a better waiter only marks the owner, which gives the core up at its next SVC or indirect call; an owner in a
 // stretch of game code with neither keeps it (MKW_CORE_DIAG: 0.5-1.1 ms of thread-time per frame, waits to 16 ms and
 // more). With it on, three parts, all of which MacNativeGames found necessary:
-// - The waiter interrupts the owner (plat_intr_stop) when it has waited AP_FIRST_NS, then every
+// - The waiter interrupts the owner (thr_stop) when it has waited AP_FIRST_NS, then every
 //   millisecond: if the owner's host rip is in the lifted modules' code (g_gen_lo..g_gen_hi) and its host depth is 0
 //   (not in a host call or SVC, nor in game code a host call made), it holds no host lock, so its rip is moved to
 //   kern_ap_stub, which saves every volatile register, gives the core up like a checkpoint (kern_ap_yield) and jumps
@@ -368,12 +368,38 @@ __asm__(".text\n"
 #endif
 
 
-// The waiter w interrupts its target owner if that runs top-level game code (holding G; the owner is stopped only
-// between plat_intr_stop and plat_intr_resume, during which nothing here takes a lock).
+// Stops o, a thread with a virtual core, and says where it is; thr_resume lets it run on, at `to` unless that is 0.
+// thr_stop is called holding G and returns 1 without it, or 0 still holding it; thr_resume is called without it and
+// returns holding it. The OS stops only a thread that runs: when o had lost its processor, the one stopping it held G,
+// and every thread that needed G stood, until o got one back (on 4 processors one stop in five took 0.1 to 6 ms,
+// 30/12/2026).
+// Between the two o may hold any lock, so nothing there takes one.
+// A thread that is being stopped stops nobody: with G let go two could stop each other, and neither would ever run on.
+// It takes a priority that changes meanwhile (another thread waits for a lock o holds): o gives its core up to the
+// caller and, now the better of the two, wants it back.
+int thr_stop(RtThread *o, uint64_t *rip, uint64_t *rsp) {
+    if (!o->hthr || o->ap_busy || (tcur && tcur->ap_busy)) return 0;
+    o->ap_busy = 1;   // thread_finish waits for it
+    unlock();
+    if (plat_intr_stop(o->hthr, rip, rsp)) return 1;
+    lock();
+    o->ap_busy = 0;
+    return 0;
+}
+
+int thr_resume(RtThread *o, uint64_t to) {
+    int ok = plat_intr_resume(o->hthr, to);
+    lock();
+    o->ap_busy = 0;
+    return ok;
+}
+
+// The waiter w interrupts its target owner if that runs top-level game code. Holding G, but for the stop itself: w may
+// have its core when this returns.
 int ap_try(RtThread *w) {
     RtThread *o = w->target;
     if (!o || o->cur_core < 0 || !o->preempt) return AP_NONE;
-    if (!o->hthr || o->ap_pending) return AP_RETRY;
+    if (!o->hthr || o->ap_pending || o->ap_busy) return AP_RETRY;
     volatile uint16_t *tl = ap_tlr(o);
     if (__atomic_load_n(&o->host_depth, __ATOMIC_RELAXED) > 0) {
         g_ap_host++;
@@ -388,36 +414,35 @@ int ap_try(RtThread *w) {
     uint64_t now = kern_now_ns();
     if (o->ap_last && now - o->ap_last < AP_GAP_NS) return AP_RETRY;
     o->ap_last = now;
-    uint64_t rip, rsp;
-    if (!plat_intr_stop(o->hthr, &rip, &rsp)) {
-        g_ap_fail++;
+    uint64_t rip, rsp, to = 0, *refused = &g_ap_fail;
+    if (thr_stop(o, &rip, &rsp)) {
+        if (rip < g_gen_lo || rip > g_gen_hi) {
+            refused = &g_ap_pc;
+        } else if (__atomic_load_n(&o->host_depth, __ATOMIC_RELAXED) > 0) {
+            refused = &g_ap_host;
+        } else if (tl[0]) {
+            tl[1] = 1;
+            refused = &g_ap_deferred;
+        } else {
+            o->ap_rip = rip;
+            o->ap_pending = 1;
+            to = (uint64_t)(uintptr_t)kern_ap_stub;
+        }
+        if (!thr_resume(o, to)) {   // it runs on where it was
+            o->ap_pending = 0;
+            to = 0;
+            refused = &g_ap_fail;
+        }
+    }
+    if (!to) {
+        ++*refused;
         return AP_RETRY;
     }
-    int r = AP_RETRY;
-    uint64_t to = 0;
-    if (rip < g_gen_lo || rip > g_gen_hi)
-        g_ap_pc++;
-    else if (__atomic_load_n(&o->host_depth, __ATOMIC_RELAXED) > 0)
-        g_ap_host++;
-    else if (tl[0]) {
-        tl[1] = 1;
-        g_ap_deferred++;
-    } else {
-        o->ap_rip = rip;
-        o->ap_pending = 1;
-        to = (uint64_t)(uintptr_t)kern_ap_stub;
-    }
-    if (!plat_intr_resume(o->hthr, to)) {
-        o->ap_pending = 0;
-        g_ap_fail++;
-    } else if (to) {
-        g_ap_sent++;
-        r = AP_SENT;
-    }
-    if (r == AP_SENT && g_ap_log < AP_LOG_N) {
+    g_ap_sent++;
+    if (g_ap_log < AP_LOG_N) {
         g_ap_log++;
         rt_log("kernel: interrupt %#x p%d at exe+%#llx rsp %#llx for %#x p%d", o->handle, o->prio,
-               (unsigned long long)(o->ap_rip - plat_exe_base()), (unsigned long long)rsp, w->handle, w->prio);
+               (unsigned long long)(rip - plat_exe_base()), (unsigned long long)rsp, w->handle, w->prio);
     }
-    return r;
+    return AP_SENT;
 }

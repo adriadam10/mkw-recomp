@@ -8,7 +8,7 @@
 // another's way, not of threads waited for.
 //
 // A thread of its own sleeps until the frame in progress is past 1.5 times its interval, 25 ms at least; then, every
-// 2 ms until the present, it stops each thread that holds a virtual core and runs game code (plat_intr_stop, as the
+// 2 ms until the present, it stops each thread that holds a virtual core and runs game code (thr_stop, as the
 // asynchronous preemption does), reads where it is and lets it go on. The time goes to the function when that thread is
 // the only one in game code, to "several" when there are more, and to "none" when all wait (for the GPU, the replay,
 // the disk) or are in host calls. A frame in time costs nothing but one wake of this thread.
@@ -133,20 +133,25 @@ static void late_stood(int c, RtThread *o, uint64_t rip, uint32_t fn) {
     stood[c].since = 0, lines++;
 }
 
-// The functions the threads on the virtual cores are in now, in at[]; how many are in game code. Holding G.
+// The functions the threads on the virtual cores are in now, in at[]; how many are in game code. Holding G, but for each
+// stop itself (thr_stop): a thread that has left its core by the end of the pass does not count, or one that changed core
+// meanwhile would count twice.
 static int late_sample(uint32_t *at) {
-    int n = 0;
+    const RtThread *on[NCORE];
+    int core[NCORE], n = 0, still = 0;
     for (int c = 0; c < NCORE; c++) {
         RtThread *o = g_core_owner[c];
         uint64_t rip, rsp;
-        if (!o || !o->hthr || o->ap_pending || __atomic_load_n(&o->host_depth, __ATOMIC_RELAXED) > 0) continue;
-        if (!plat_intr_stop(o->hthr, &rip, &rsp)) continue;
-        plat_intr_resume(o->hthr, 0);
+        if (!o || o->ap_pending || __atomic_load_n(&o->host_depth, __ATOMIC_RELAXED) > 0) continue;
+        if (!thr_stop(o, &rip, &rsp)) continue;
+        thr_resume(o, 0);
         if (rip < g_gen_lo || rip > g_gen_hi) continue;
-        at[n++] = fn_at(rip);
-        late_stood(c, o, rip, at[n - 1]);
+        on[n] = o, core[n] = c, at[n] = fn_at(rip);
+        late_stood(c, o, rip, at[n++]);
     }
-    return n;
+    for (int i = 0; i < n; i++)
+        if (g_core_owner[core[i]] == on[i]) at[still++] = at[i];
+    return still;
 }
 
 static volatile int64_t frame_t0, frame_late;   // the frame in progress: its start, and when it is late

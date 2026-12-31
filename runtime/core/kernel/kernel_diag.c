@@ -174,14 +174,14 @@ void dg_done(RtThread *t) {
 }
 
 // Once per long DG_GAME or DG_HOST wait: where the owner's host thread runs (module and offset), its latest SVC and
-// its guest lr. Holding G; the owner is resumed before anything that could take a lock it holds.
+// its guest lr. Holding G, but for the stop itself (thr_stop).
 void dg_sample(RtThread *t) {
     RtThread *o = t->target;
-    if (!o || o->cur_core < 0 || !o->hthr || g_dg_samples >= DG_SAMPLES) return;
+    if (!o || o->cur_core < 0 || g_dg_samples >= DG_SAMPLES) return;
     uint64_t rip, rsp;
-    if (!plat_intr_stop(o->hthr, &rip, &rsp)) return;
+    if (!thr_stop(o, &rip, &rsp)) return;
     int depth = __atomic_load_n(&o->host_depth, __ATOMIC_RELAXED);
-    plat_intr_resume(o->hthr, 0);
+    thr_resume(o, 0);
     g_dg_samples++;
     char mn[256] = "?";
     uintptr_t m = 0;
