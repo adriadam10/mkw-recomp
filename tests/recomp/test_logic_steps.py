@@ -345,6 +345,32 @@ def test_a_skip_row_makes_no_line() -> None:
     assert lines == [] and made == []
 
 
+@pytest.mark.parametrize("hz", [60, 90, 120, 144, 165, 240])
+def test_ui_sound_windows_count_time_without_merging_adjacent_updates(hz: int) -> None:
+    # The raw stamp at +0x84 still increments, and w21 and w23 still identify one update.
+    # The 60 Hz clock lives at patch page +0x3c, between the grid marker and the float slots.
+    text = (ROOT / "recomp" / "patches-mkw-190.txt").read_text(encoding="utf-8")
+    assert "site logichz main 589ff4 b9008668 b9008668 @page:x16 " in text
+    assert hand_words("589ff4")[1:] == [0xB9401611, 0xB9403E09, 0x0B110129, 0xB9003E09]
+    assert "site logichz main cf081c b9408515 b9408515 @page:x24 b9403f18" in text
+    assert hand_words("cf0ca4") == [0xB9004518]  # remember the priority sound's w24
+    for site in ("cf0c90", "cf0cd8", "cf0cf0", "cf0e04"):
+        assert f"site logichz main {site} " not in text
+    sample = hand_words("cf081c")[1:]
+    update = hand_words("589ff4")[1:-1]
+    for site, limit in (("cf0b0c", 30), ("cf0b54", 30), ("cf0b98", 1), ("cf0c08", 30), ("cf0c48", 60), ("cf0ce0", 6)):
+        words = hand_words(site)
+        for phase in (0, hz // 2, hz - 1):
+            stamp = tick = 0xFFFFFFFE
+            owed = phase
+            for step in range(1, hz * 2):
+                amount, owed = divmod(owed + 60, hz)
+                tick = run(update, {}, {(16, 0x14): amount, (16, 0x3C): tick})[9]
+                now = run(sample, {}, {(24, 0x3C): tick})[24]
+                elapsed = run(words, {8: stamp, 21: stamp + step, 24: now}, {})[8]
+                assert (elapsed <= limit) == ((step * 60 + phase) // hz <= limit)
+
+
 def test_a_counter_by_two_is_a_tick_only_when_its_row_says_so() -> None:
     m = Model({0x700: 0x71000908, 0x704: 0x528000B1}, [], set())  # subs w8, w8, #2; mov w17, #5
     got, why = logic_steps.tick_line(m, {"site": "main+0x700", "note": "x"})

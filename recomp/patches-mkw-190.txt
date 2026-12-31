@@ -286,6 +286,19 @@ site logichz main 80448 b9000509 d503201f   # str w9, [x8, #4] (1.0) -> nop; 1.8
 # main+0x70f940 builds a module's steps as a graph, one round per vsync of the frame object's own interval (+0x214), not
 # of the step record's: with one step an image it went on running two (time trial's clock at 2x, lhz120-190h).
 site logichz main 70f98c b942153c @page:x28 b9402f9c   # ldr w28, [x9, #0x214] -> LogicData.steps
+# UI sounds have two clocks. The update stamp (+0x84) still identifies simultaneous requests. Also count
+# elapsed 60 Hz ticks at page +0x3c (after the grid marker, below the slots). x9/x16/x17 are dead at return.
+site logichz main 589ff4 b9008668 b9008668 @page:x16 b9401611 b9403e09 0b110129 b9003e09
+# In the UI filter, w24 is saved at cf071c and unused until cf0d8c. Only the elapsed windows use it.
+# Keep w21 for the same-update checks against main+0x37e7048 and use ticks for main+0x37e7044 throughout.
+site logichz main cf081c b9408515 b9408515 @page:x24 b9403f18
+site logichz main cf0b0c 4b0802a8 4b080308   # map
+site logichz main cf0b54 4b0802a8 4b080308   # dialog
+site logichz main cf0b98 4b0802a8 4b080308   # photo mode
+site logichz main cf0c08 4b0802a8 4b080308   # dialog
+site logichz main cf0c48 4b0802a8 4b080308   # pause
+site logichz main cf0ca4 b9004515 b9004518   # save the tick of the last priority sound
+site logichz main cf0ce0 4b0802a8 4b080308   # seven ticks after a priority sound
 # The pads' ring, which main+0x242cd9c repeats per vsync the same way (1.0.0's main+0x4627e8), the loop's test included.
 site logichz main 242cd9c b9421508 @page:x8 b9402d08   # ldr w8, [x8, #0x214] -> LogicData.steps
 site logichz main 242cddc b9421508 @page:x8 b9402d08   # the same
