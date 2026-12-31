@@ -850,6 +850,7 @@ uint64_t vk_sync_submit(const uint64_t *handles, int n);   // records with vk_ex
 uint64_t vk_sync_reserve(void);            // asynchronous replay: the value the next queued submission signals
 int vk_sync_fence_wait(uint64_t value, uint64_t timeout_ns);   // 1 when done; 0 on timeout or a value never submitted
 uint64_t vk_sync_fence_done(void);         // highest done value
+uint64_t vk_sync_done_at(uint64_t value);  // when it was seen done, 0 not yet (one long past: a later moment)
 uint64_t vk_sync_fence_queued(void);       // newest value with a part on the GPU queue
 uint64_t vk_mem_wb_need_take(uint64_t fence);   // MKW_WB_ORDER: the earlier value whose write-back the part waits for
 // vk_timeline.c (MKW_TRACE_TL=1, a measurement): each frame's submissions on one clock, a line every 600 frames.

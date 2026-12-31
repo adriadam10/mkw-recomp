@@ -5,9 +5,12 @@
 
 #include "platform.h"
 
-// The present thread used this policy locally. Share it with image acquisition: millisecond Sleep overshoots by
-// several ms with TIMER_1MS=0 on Windows, while a shorter high-resolution guard can still wake after the deadline.
+// The one wait of the presents for a moment, and of the image acquisition with MKW_ACQUIRE_HIRES. Millisecond Sleep
+// overshoots by several ms with TIMER_1MS=0 on Windows, while a shorter high-resolution guard can still wake after the
+// deadline.
 // Keep twice the platform's expected late wake-up as margin; yield there rather than occupying a core with PAUSE.
+// Half the margin took 0.1-0.4 ms less of processor a wait and ended 0.13-0.25 ms later on
+// average (Windows, 4 processors, alone and beside 4 and 6 busy threads, both margins in turn, 31/12/2026).
 void plat_sleep_until_ns(uint64_t deadline) {
     const uint64_t guard = 2ull * PLAT_WAIT_LATE_NS;
     uint64_t now = plat_now_ns();
