@@ -65,6 +65,7 @@ static const char *gfx_window_present_mode(void) { return "immediate"; }
 static int vk_present_ahead_max(void) { return spare; }
 static double vk_present_refresh_hz(void) { return 0; }
 static uint64_t vk_present_flip_time(uint64_t t) { (void)t; return 0; }
+static void vk_frame_thread(void) {}
 static uint64_t gpu_end[4];   // by timeline value
 static uint64_t vk_sync_fence_done(void) {
     uint64_t v = 0;
