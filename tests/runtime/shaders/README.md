@@ -8,4 +8,5 @@ Tests of [`runtime/shaders/`](../../../runtime/shaders/), mirrored from the sour
 |---|---|
 | [aa/](aa/) | Tests of `runtime/shaders/aa/` |
 | [texture/](texture/) | Tests of `runtime/shaders/texture/` |
+| [framegen/](framegen/) | Tests of `runtime/shaders/framegen/` |
 | [vrs/](vrs/) | Tests of `runtime/shaders/vrs/` |
