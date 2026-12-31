@@ -836,7 +836,7 @@ static int astc_record(VkCommandBuffer cb, VkBuffer src, const VkAstcRegion *rg,
                 pc.out_base = r->layer + (uint32_t)r->offset.z, pc.oy = (uint32_t)r->offset.y, pc.ox = (uint32_t)r->offset.x;
             }
             vkCmdPushConstants(cb, dec_direct ? G.layout_dec_img : G.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, &pc);
-            uint32_t bpw = bw * bh <= 64 ? 64 / (bw * bh) : 1;   // blocks per workgroup, as astc_decode.comp main
+            uint32_t bpw = bw * bh < 64 ? 4 : 1;   // blocks per workgroup, as astc_decode.comp main
             vkCmdDispatch(cb, (bx + bpw - 1) / bpw, by, r->slices);
             copies[i - i0] = (VkBufferImageCopy){.bufferOffset = cap_in + ob, .bufferRowLength = r->w,
                                                  .bufferImageHeight = r->h,
