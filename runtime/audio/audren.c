@@ -125,7 +125,8 @@ static void update_voice(AudioRenderer *r, unsigned slot, const AudrenVoiceIn *i
 // stream's empty last buffer does not hold up the buffers queued behind it.
 int audio_buffer_empty(const AudrenWaveBuffer *b) { return !b->address || !b->size || b->end <= b->start; }
 
-static void skip_empty(AudioRenderer *r, ServerVoice *v) {
+// Return 1 at the end of a stream. Mid-block, the mixer stops there too (audio_mixer.c walk_skip_empty).
+static int skip_empty(AudioRenderer *r, ServerVoice *v) {
     while (v->valid[v->index] && audio_buffer_empty(&v->buffers[v->index])) {
         const AudrenWaveBuffer *b = &v->buffers[v->index];
         if (b->loop && b->loop_count < 0) break;   // an endless empty loop starves the voice, as on the DSP
@@ -137,9 +138,10 @@ static void skip_empty(AudioRenderer *r, ServerVoice *v) {
         r->empty_played++;
         if (b->end_of_stream) {
             v->played = 0;
-            break;
+            return 1;
         }
     }
+    return 0;
 }
 
 // Each render frame, before mixing (Ryujinx VoiceInfo.UpdateParametersForCommandGeneration): flush, stop, start.
@@ -353,7 +355,7 @@ static void advance_voice(AudioRenderer *r, ServerVoice *v, double out_seconds) 
             v->played = 0;
             break;
         }
-        skip_empty(r, v);
+        if (skip_empty(r, v)) break;
     }
 }
 
