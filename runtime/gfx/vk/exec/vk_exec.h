@@ -244,6 +244,8 @@ uint64_t vk_rtstats_hits(int rule);    // targets that broke the rule so far, lo
 void vk_c0_fill(uint8_t bank[VK_C0_BYTES], int stage, const p_bind_buf ssbo[16], const p_bind_buf ubo[16],
                 const uint32_t dispatch[3], uint32_t base_instance, const uint8_t *cs_table, const uint64_t *tex,
                 const uint64_t *img);
+// Another draw's storage slots and base instance in a bank vk_c0_fill made for the same stage, not the compute one.
+void vk_c0_draw(uint8_t bank[VK_C0_BYTES], int stage, const p_bind_buf ssbo[16], uint32_t base_instance);
 
 // ---- MKW_REPLAY_PAR (vk_exec_par.c): one submission recorded as chunks on several threads
 #define VK_EXEC_CALL_DEPTH 8   // OP_CALL nesting

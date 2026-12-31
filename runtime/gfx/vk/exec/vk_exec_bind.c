@@ -181,6 +181,8 @@ static int c0_on(void) {   // MKW_FIX_C0=0: c0 reads zeros instead of the driver
 
 static int c24_on(void);
 
+static VkDescriptorBufferInfo c0_kept(int k) { return (VkDescriptorBufferInfo){B.c0_buf[k], B.c0_off[k], VK_C0_BYTES}; }
+
 // c0 from replay scratch; a bank equal to the stage's previous one reuses its range, so it costs no copy.
 // An NVN2 compute program reads its pushed constants in c0 from byte 0x10, as many words as its control section says
 // (+0xa9, gfx_shader.c cs_res), before its resource table: there they go (OP_PUSH_CONST of stage NVN_STAGE_CS). The
@@ -190,31 +192,37 @@ static VkDescriptorBufferInfo c0_info(VkExec *ex, int st) {
     int k = st == NVN_STAGE_VS ? 0 : st == NVN_STAGE_FS ? 1 : 2;
     // vk_c0_fill reads the storage slots, and the uniform slots and dispatch size for compute or the base instance for
     // graphics: equal inputs give the same bank, so neither the fill nor the 2 KiB compare is needed.
-    // Fast path for VS/FS (k = 0, 1): avoid zeroing and comparing the ~2 KiB compute-only fields (ubo/tex/img/pc).
-    const uint8_t *table = NULL;
-    if (st == NVN_STAGE_VS || st == NVN_STAGE_FS) {
+    if (k < 2) {
+        // The vertex and the fragment stage have a bank each, so a draw's goes over the last one's (0.20 ms of a race
+        // frame's replay went into these banks, half of it clearing, comparing and copying whole ones; 30/12/2026).
         if (B.c0_valid[k] && B.c0_in[k].binst == c0_binst && !memcmp(B.c0_in[k].ssbo, ex->ssbo[st], sizeof ex->ssbo[st]))
-            return (VkDescriptorBufferInfo){B.c0_buf[k], B.c0_off[k], VK_C0_BYTES};
+            return c0_kept(k);
+        // the range first: a submission's first one clears B (cb_res_new), the bank with it
+        uint8_t *to = scratch(ex, VK_C0_BYTES, &B.c0_buf[k], &B.c0_off[k]);
         memcpy(B.c0_in[k].ssbo, ex->ssbo[st], sizeof ex->ssbo[st]);
         B.c0_in[k].binst = c0_binst;
-    } else {
-        typeof(B.c0_in[0]) in;
-        memset(&in, 0, sizeof in);
-        memcpy(in.ssbo, ex->ssbo[st], sizeof in.ssbo);
-        if (st == NVN_STAGE_CS) {
-            memcpy(in.ubo, ex->ubo[st], sizeof in.ubo), memcpy(in.dim, c0_dim, sizeof in.dim);
-            if ((table = gfx_shader_cs_table(c0_cs))) {   // NVN2 packed table: its handles are part of the bank
-                memcpy(in.table, table, 5);
-                memcpy(in.tex, ex->tex[st], sizeof in.tex), memcpy(in.img, ex->img[st], sizeof in.img);
-                if (c24_on()) memcpy(in.pc, ex->c24[st == NVN_STAGE_CS], sizeof in.pc);
-            }
-        } else {
-            in.binst = c0_binst;
-        }
-        if (B.c0_valid[k] && !memcmp(&in, &B.c0_in[k], sizeof in))
-            return (VkDescriptorBufferInfo){B.c0_buf[k], B.c0_off[k], VK_C0_BYTES};
-        B.c0_in[k] = in;
+        if (B.c0_valid[k]) vk_c0_draw(B.c0[k], st, ex->ssbo[st], c0_binst);
+        else vk_c0_fill(B.c0[k], st, ex->ssbo[st], ex->ubo[st], c0_dim, c0_binst, NULL, NULL, NULL);
+        memcpy(to, B.c0[k], VK_C0_BYTES);
+        B.c0_valid[k] = 1;
+        return c0_kept(k);
     }
+    const uint8_t *table = NULL;
+    typeof(B.c0_in[0]) in;
+    memset(&in, 0, sizeof in);
+    memcpy(in.ssbo, ex->ssbo[st], sizeof in.ssbo);
+    if (st == NVN_STAGE_CS) {
+        memcpy(in.ubo, ex->ubo[st], sizeof in.ubo), memcpy(in.dim, c0_dim, sizeof in.dim);
+        if ((table = gfx_shader_cs_table(c0_cs))) {   // NVN2 packed table: its handles are part of the bank
+            memcpy(in.table, table, 5);
+            memcpy(in.tex, ex->tex[st], sizeof in.tex), memcpy(in.img, ex->img[st], sizeof in.img);
+            if (c24_on()) memcpy(in.pc, ex->c24[st == NVN_STAGE_CS], sizeof in.pc);
+        }
+    } else {
+        in.binst = c0_binst;
+    }
+    if (B.c0_valid[k] && !memcmp(&in, &B.c0_in[k], sizeof in)) return c0_kept(k);
+    B.c0_in[k] = in;
     uint8_t tmp[VK_C0_BYTES];
     vk_c0_fill(tmp, st, ex->ssbo[st], ex->ubo[st], c0_dim, c0_binst, table, ex->tex[st], ex->img[st]);
     if (table) {   // the pushed constants, before the table vk_c0_fill wrote past them
@@ -227,7 +235,7 @@ static VkDescriptorBufferInfo c0_info(VkExec *ex, int st) {
         memcpy(B.c0[k], tmp, VK_C0_BYTES);
         B.c0_valid[k] = 1;
     }
-    return (VkDescriptorBufferInfo){B.c0_buf[k], B.c0_off[k], VK_C0_BYTES};
+    return c0_kept(k);
 }
 
 static int c24_on(void) {   // MKW_PUSH_CONST=0: c24 reads zeros, as before the push constants were passed
