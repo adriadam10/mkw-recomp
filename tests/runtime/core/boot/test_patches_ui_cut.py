@@ -1,6 +1,7 @@
 """The 2D's scissors and captures on a wider output (#1418): the hook sites of the three versions, and the real
 host_ui_scissor / host_ui_capture of patches.c over authored DrawInfo and register fixtures; no game required."""
 
+import math
 import re
 import subprocess
 import sys
@@ -122,6 +123,22 @@ def game_cut(lo, hi, out, v0, v1, canvas):
     return [min(max((v0 + v1) / 2 + x * out / canvas, 0), out) for x in (lo, hi)]
 
 
+def inwards(lo, hi):
+    """The whole pixels a cut is given: never outside its place, where the list's fade does not reach."""
+    return [math.ceil(lo - 0.01), math.floor(hi + 0.01)]
+
+
+# #1093: one player's character list (S_Scissor_00 of CharaSelect_00) and its fades (P_Cap_00, P_Cap_01), from the layout
+@pytest.mark.parametrize("wide", [3440 / 1440, 21 / 9, 32 / 9, 2560 / 1080, 5294 / 2216])
+def test_a_list_does_not_show_beside_its_fades(cut, wide):
+    scale, unit = wide / (16 / 9), 1280 / 1920 / (wide / (16 / 9))  # the game's output: 1280x720 whatever the window's
+    x = game_cut(-908.5, 78.5, 1280, 0, 1280, 1920)
+    left, right, _, _ = cut("scissor", scale, 1280, 720, 0, 1280, 1920, 1080, 0, *x, 40, 680)
+    assert (left, right) == (round(left), round(right))  # so the game's own rounding leaves them
+    assert 640 - 909 * unit <= left <= 640 - 908.5 * unit + 1
+    assert 640 + 78.5 * unit - 1 <= right <= 640 + 79 * unit
+
+
 @pytest.mark.parametrize("source", [0, 1])
 @pytest.mark.parametrize("scale", [21 / 9 / (16 / 9), WIDE])
 def test_a_list_is_cut_where_its_names_are_drawn(cut, scale, source):
@@ -138,6 +155,8 @@ def test_each_players_half_is_cut_about_its_own_middle(cut, out):
     x = game_cut(-440, 440, out, out / 2, out, 1920)  # the character list
     got = cut("scissor", WIDE, out, 720, out / 2, out, 1920, 1080, 0, *x, 100, 600)
     assert got == pytest.approx([mid - 440 * unit, mid + 440 * unit, 100, 600], abs=0.01)
+    got = cut("scissor", f"{WIDE}/{WIDE / 2}", out, 720, out / 2, out, 1920, 1080, 0, *x, 100, 600)
+    assert got == pytest.approx([*inwards(mid - 440 * unit, mid + 440 * unit), 100, 600], abs=0.01)
 
 
 def test_a_half_narrower_than_16_9_is_cut_at_full_height(cut):
@@ -149,6 +168,14 @@ def test_a_half_narrower_than_16_9_is_cut_at_full_height(cut):
     assert got == pytest.approx([1260 - 400 * unit, 1260 + 220 * unit, 160, 493], abs=0.01)
     # the copy: the canvas is the whole output's, 1680x720 pixels
     assert cut("capture", wide, 100, 1000, 1680, 720, 1920, 1080) == pytest.approx([0.5, 1680 / unit, 1080], rel=1e-4)
+    y = game_cut(-300, 200, 720, 0, 720, 1080)
+    got = cut("scissor", f"{wide}/{wide / 2}", 1680, 720, 840, 1680, 1920, 1080, 0, *x, *y)
+    x, y = inwards(1260 - 400 * unit, 1260 + 220 * unit), inwards(360 - 300 * unit, 360 + 200 * unit)
+    assert got == pytest.approx([*x, *y], abs=0.01)
+    # the copy: the canvas is the whole output's, 1680x720; the half's units are 1920 over 840 pixels
+    assert cut("capture", f"{wide}/{wide / 2}", 100, 1000, 1680, 720, 1920, 1080) == pytest.approx(
+        [0.5, 1680 / unit, 720 / unit], rel=1e-4
+    )
 
 
 def test_sides_on_the_views_edge_stay_there(cut):
