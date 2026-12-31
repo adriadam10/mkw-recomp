@@ -9,6 +9,7 @@ run over a fake clock, a scripted race and a queue of registrations:
   its image (image_in_gaps, vk_tex_image.c) takes a gap in a VRAM block or none: no new block, no system memory (nor a pool there), and it goes back when what
   it really takes leaves the draws less than PF_SPARE.
 - the room is asked again after the wait for the batch before it: the draws may have taken it.
+- one it made can be copied from (vk_tex_same.c) once the cache has it, under the texture lock.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_prefetch.py
 """
@@ -250,6 +251,48 @@ int main(int argc, char **argv) {
     return 0;
 }
 """
+
+
+PUT = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef struct { uint64_t addr; } TexKey;
+typedef struct Tex { int uploaded, filed; uint8_t pf, pf_init; uint32_t checked, seen; struct Tex *next_at; } Tex;
+static struct { Tex *e; } by_addr, by_key;
+static int locked, tex_pf_failed, there;
+static uint32_t submit_epoch = 9;
+static void lock(void) { locked = 1; }
+static void unlock(void) { locked = 0; }
+static int present_at(const TexKey *k) { (void)k; return there; }
+#define nvn_hm_put(m, k, v) ((m)->e = (v))
+static void tex_gen_bump(uint64_t a) { (void)a; }
+static void tex_same_note(Tex *e) { e->filed = locked && by_key.e == e; }   // under the lock, once others can find it
+static void put(Tex *e, int create_only) {
+    TexKey k = {1};
+#include "put.inc"
+}
+
+int main(int argc, char **argv) {
+    (void)argc;
+    Tex e = {.uploaded = 1};
+    there = atoi(argv[1]);
+    put(&e, 0);
+    printf("%s, %s\n", by_key.e ? "in the cache" : "left out", e.filed ? "filed" : "not filed");
+    return 0;
+}
+"""
+
+
+def test_a_texture_made_ahead_is_a_source_once_the_cache_has_it(tmp_path: Path) -> None:
+    exe = srccut.build(
+        tmp_path,
+        PUT,
+        {"put.inc": srccut.between(SOURCE, "    int keep = !tex_pf_failed", "    if (create_only) plat_sleep_ns")},
+    )
+    assert run(exe, 0) == ["in the cache, filed"]
+    assert run(exe, 1) == ["left out, not filed"]
 
 
 @pytest.fixture(scope="module")

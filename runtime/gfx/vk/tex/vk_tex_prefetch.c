@@ -215,6 +215,7 @@ static void prefetch_one(const tex_t *t) {
         nvn_hm_put(&by_addr, &k.addr, e);
         nvn_hm_put(&by_key, &k, e);
         tex_gen_bump(k.addr);
+        tex_same_note(e);
         e = NULL;
     }
     unlock();

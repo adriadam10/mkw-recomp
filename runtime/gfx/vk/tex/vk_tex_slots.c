@@ -548,11 +548,13 @@ void vk_texture_new_submit(void) {
                (unsigned long long)n_alias_uninit);
         n_alias_copied = n_alias_upload = n_alias_uninit = 0;
         rt_log("perf: frame %llu: texture re-uploads %llu (%.1f MiB, %.2f ms), after WriteTexels %llu (%.1f MiB, %.2f ms); "
-               "kept, only a neighbour written %llu (%.1f MiB), the same bytes again %llu (%.1f MiB)",
+               "kept, only a neighbour written %llu (%.1f MiB), the same bytes again %llu (%.1f MiB); copied from "
+               "another texture's image %llu (%.1f M texels)",
                (unsigned long long)f * 60, (unsigned long long)ru_n, ru_bytes / 1048576.0, ru_ns / 1e6,
                (unsigned long long)ru_wt_n, ru_wt_bytes / 1048576.0, ru_wt_ns / 1e6, (unsigned long long)keep_edge_n,
-               keep_edge_bytes / 1048576.0, (unsigned long long)keep_all_n, keep_all_bytes / 1048576.0);
-        keep_edge_n = keep_edge_bytes = keep_all_n = keep_all_bytes = 0;
+               keep_edge_bytes / 1048576.0, (unsigned long long)keep_all_n, keep_all_bytes / 1048576.0,
+               (unsigned long long)same_n, same_texels / 1e6);
+        keep_edge_n = keep_edge_bytes = keep_all_n = keep_all_bytes = same_n = same_texels = 0;
         ru_n = ru_bytes = ru_ns = ru_wt_n = ru_wt_bytes = ru_wt_ns = 0;
         uint64_t ck, calls, untr;
         vk_mem_snap_stats(&ck, &calls, &untr);

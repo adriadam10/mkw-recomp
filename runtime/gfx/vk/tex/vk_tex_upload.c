@@ -256,6 +256,7 @@ static void upload(Tex *e) {
     uint64_t t0 = tt_begin();
     upload_(e);
     tex_keep_read(e);
+    if (!tex_pf_thread) tex_same_note(e);   // the prefetch thread's, once the cache has it
     tt_end(TT_UPLOAD, t0);
 }
 
@@ -291,7 +292,7 @@ static void upload_(Tex *e) {
     uint32_t drop = e->pub.drop;   // NVN level = image level + drop
     uint64_t wb_h = 0, wb_size = 0;   // the cache missed: the texture's hash and BC bytes, for the write-back
     int wb_try = agpu && e->f.astc_bc7 && !acheck && !linear && !drop && vk_texpre_on();
-    if (wb_try && upload_texpre(e, levels, layers, &wb_h, &wb_size)) goto counted;
+    if (tex_same_copy(e) || (wb_try && upload_texpre(e, levels, layers, &wb_h, &wb_size))) goto counted;
     VkBufferImageCopy *rg = calloc(n, sizeof *rg);
     VkAstcRegion *ar = agpu ? calloc(n, sizeof *ar) : NULL;
     VkDeviceSize total = 0, decoded = 0;
