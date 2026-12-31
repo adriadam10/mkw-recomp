@@ -20,6 +20,7 @@
 - of 1.9.0's rows, an `== 1` read after its counter's add goes with a plain tick, and what a hand line completes is
   there with it;
 - a 1/60 multiplied by the image's steps stays as it is: the water flows and the grass drifts as far at any rate;
+- the 1.9.0 acoustic probe and room reverb ramps scale both signs and the threshold for snapping to the target;
 - a site whose replacement breaks the generator's flag rule (one flag word, the original's kind) is left out.
 
 Usage: uv run pytest tests/recomp/test_logic_steps.py
@@ -29,6 +30,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import struct
 import sys
 from pathlib import Path
 
@@ -455,6 +457,39 @@ def test_the_slots_end_below_the_host_calls() -> None:
     text = "".join(p.read_text(encoding="utf-8") for p in runtime.rglob("*.c"))
     hosts = [int(x, 16) for x in re.findall(r"^#define \w+_HOST +(0x[0-9a-f]+)", text, re.M)]
     assert hosts and logic_steps.SLOTS_END <= min(hosts)
+
+
+def scale_slots() -> dict[int, float]:
+    """The 60 Hz amounts whose slots logic_slots_fill multiplies by 60/N. Slot offsets can change on regeneration."""
+    text = (ROOT / "recomp/patches-mkw-190.txt").read_text(encoding="utf-8")
+    slots = re.findall(r"^slot ([0-9a-f]+) scale ([0-9a-f]{8})", text, re.M)
+    return {int(offset, 16): struct.unpack(">f", bytes.fromhex(bits))[0] for offset, bits in slots}
+
+
+def float_load_offset(site: str) -> int:
+    load = hand_words(site)[0]
+    assert load & 0xFFC00000 == 0xBD400000  # ldr sT, [page, #offset]
+    return (load >> 10 & 0xFFF) * 4
+
+
+def test_190_acoustic_probe_ramps_scale_both_directions() -> None:
+    # Four pairs of fields share these constants. Each positive step is also its ramp's snap threshold.
+    slots = scale_slots()
+    assert float_load_offset("3f4544") == logic_steps.FIELD["1/60"]
+    assert slots[float_load_offset("3f453c")] == pytest.approx(-1 / 60)
+    assert slots[float_load_offset("3f4504")] == pytest.approx(-1 / 3)
+    assert slots[float_load_offset("3f450c")] == pytest.approx(1 / 3)
+
+
+def test_190_room_reverb_ramp_takes_half_a_second_in_either_direction() -> None:
+    # 0x3f4eb8 indexes the two signed steps. The snap threshold must match their magnitude at every rate.
+    slots = scale_slots()
+    assert float_load_offset("3f4ec0") == logic_steps.FIELD["1/30"]
+    assert hand_words("3f4e90") == []  # @page only
+    (add,) = hand_words("3f4e94")
+    assert add & 0xFFC003FF == 0x91000129  # add x9, x9, #offset
+    table = add >> 10 & 0xFFF
+    assert (slots[table], slots[table + 4]) == pytest.approx((-1 / 30, 1 / 30))
 
 
 def test_lines_by_hand_use_slots_of_their_own():
