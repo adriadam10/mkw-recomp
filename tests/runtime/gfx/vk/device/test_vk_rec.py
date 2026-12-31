@@ -136,7 +136,7 @@ static void gives_up(void) {    // called there in the source (build): a moment 
 
 typedef void *VkCommandBuffer;
 typedef struct PlatThread PlatThread;
-static void plat_thread_priority(int p) { (void)p; }
+static void vk_frame_thread(void) {}
 static _Noreturn void rt_fatal(const char *fmt, ...) { puts(fmt); exit(2); }
 enum { R_PAD, R_Dispatch = 100, R_DrawIndirectCount, R_DrawMesh, R_SLOW, R_WORK, R_DATA };
 static int rec_diff_on, rec_slots_on;

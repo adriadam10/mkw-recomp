@@ -37,7 +37,6 @@ static PlatThread *rec_thread;
 static uint64_t last_pk;               // producer: the header word of the last packet (MKW_REC_DIFF)
 uint32_t lz[256];
 int nlz;
-static int rec_prio;                   // the submitting thread's priority, which the recorder takes
 
 // Producer statistics, logged by rec_stats_log.
 static struct { uint64_t packets, words, waits, wait_ns, own, own_ns, fallbacks, full_waits, full_ns, parts, parts_on; } RS_;
@@ -103,8 +102,8 @@ static int unmade(void) { return __atomic_load_n(&head, __ATOMIC_SEQ_CST) != __a
 
 static void rec_main(void *arg) {
     (void)arg;
-    plat_thread_priority(rec_prio);
     for (;;) {
+        vk_frame_thread();
         while (unmade()) make_packets(__atomic_load_n(&head, __ATOMIC_ACQUIRE));
         __atomic_store_n(&turn, NOBODY, __ATOMIC_SEQ_CST);
         // Until the producer calls it (wake), or takes too long to: packets are left for at most 2 ms. The first look
@@ -304,7 +303,6 @@ void rec_begin(VkCommandBuffer cb) {
         if (mode) {
             plat_event_init(&wake_ev, 0, 0);
             plat_event_init(&tail_ev, 0, 0);
-            rec_prio = plat_thread_priority_get();
             rec_thread = plat_thread_new(rec_main, NULL, "vk recorder");
             if (!rec_thread) {
                 rt_log("vk_rec: no recorder thread: the replay makes its Vulkan calls itself");

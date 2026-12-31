@@ -436,6 +436,7 @@ static int frame(void) {
 static void vr_main(void *arg) {
     (void)arg;
     while (!__atomic_load_n(&V.quit, __ATOMIC_ACQUIRE) && events()) {
+        vk_frame_thread();
         if (!V.running) plat_sleep_ms(50);
         else if (!frame()) break;
     }

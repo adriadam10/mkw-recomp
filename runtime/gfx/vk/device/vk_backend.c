@@ -215,6 +215,7 @@ static void flip_main(void *arg) {
         while (!fl_n) plat_cond_wait(&fl_cv, &fl_m);
         FlipJob f = fl_q[fl_head];
         plat_mutex_unlock(&fl_m);
+        vk_frame_thread();
         uint64_t t0 = kern_now_ns();
         // On the vblank clock (gfx_present.c, from the presents' display times), each flip is half a refresh before
         // the first vblank that can carry its requested-step target. One refresh per flip was twice too fast for
@@ -354,6 +355,7 @@ static void present_main(void *arg) {
         busy = 1;
         plat_cond_broadcast(&pcv);
         plat_mutex_unlock(&pl);
+        vk_frame_thread();
         if (flight_on) vk_thumbs_frame(j.frame);
         // MKW_MENU_FPS=30 while the game runs faster (e.g. 60 fps): skip blitting intermediate game frames so the
         // opaque native overlay paces at 30 fps while the game's timeline value and pacing stay intact.

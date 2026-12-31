@@ -166,6 +166,7 @@ static void submit_main(void *arg) {
     for (;;) {
         while (!__atomic_load_n(&pend_n, __ATOMIC_ACQUIRE)) plat_cond_wait(&pend_cv, &pend_mx);
         plat_mutex_unlock(&pend_mx);
+        vk_frame_thread();
         vk_queue_lock();   // sends them
         vk_queue_unlock();
         plat_mutex_lock(&pend_mx);
@@ -300,6 +301,7 @@ static void completion_main(void *arg) {
         if (issued > done) {
             uint64_t want = done + 1;
             plat_mutex_unlock(&st_lock);
+            vk_frame_thread();
             VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
                                       .pSemaphores = &c->timeline, .pValues = &want};
             __atomic_store_n(&comp_gpu_since, (int64_t)kern_now_ns(), __ATOMIC_RELAXED);

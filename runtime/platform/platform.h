@@ -92,7 +92,6 @@ enum { PLAT_PRIO_IDLE = -15, PLAT_PRIO_LOWEST = -2, PLAT_PRIO_BELOW_NORMAL = -1,
 void plat_thread_priority(int prio);
 void plat_thread_set_priority(PlatThread *t, int prio);
 void plat_thread_set_priority_tid(uint32_t tid, int prio);   // by host thread id (plat_thread_id); a gone thread: no-op
-int plat_thread_priority_get(void);       // the calling thread's level
 // Every thread of the process one step above other programs' normal one (1) or level with it (0), their order among
 // themselves unchanged. Another class than normal, the player's choice, stays. Windows only; elsewhere nothing.
 void plat_process_above(int on);

@@ -1,6 +1,7 @@
 """The thread that builds a pipeline library for a waiting draw (lib_helper in runtime/gfx/vk/pipe/vk_pipe_keys.c), cut
 from the real source: the replay thread starts it, and a thread starts on its creator's processors, so it goes to the
 frame's processors before it takes the lock and builds. Otherwise a draw's two helpers share the replay's one processor.
+It does not take the priority of the frame's threads: a build is the driver's, and may take minutes (#36).
 
 Usage: uv run pytest tests/runtime/gfx/vk/pipe/test_vk_pipe_keys_helper.py
 """
@@ -22,6 +23,7 @@ typedef struct { int b, kind, s, k, l; } LibJob;
 static struct { int lock; } P;
 static struct { int helpers; } U = {1};
 static void vk_place_helper(void) { puts("place"); }
+void vk_frame_thread(void) { puts("priority"); }
 static void plat_mutex_lock(int *m) { (void)m, puts("lock"); }
 static void plat_mutex_unlock(int *m) { (void)m, puts("unlock"); }
 static void lib_build(int b, int kind, int *s, int *k, int l) { (void)b, (void)kind, (void)s, (void)k, (void)l, puts("build"); }
