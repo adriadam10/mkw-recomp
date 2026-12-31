@@ -2,7 +2,7 @@
 built against a fake SDL and a thread the harness runs by hand: 3 s without a request close the device and open it from
 another thread, the render thread goes on meanwhile, the wait doubles up to a minute while it stays silent and comes
 back to 3 s after 10 s of sound, a failed open leaves no SDL reference behind, and neither a device that keeps asking
-nor MKW_AUDIO=none ever reopens.
+nor MKW_AUDIO=none ever reopens. A prefill up to 500 ms starts on the first request with enough audio queued.
 
 Usage: uv run pytest tests/runtime/audio/test_audio_output_reopen.py
 """
@@ -60,7 +60,7 @@ static struct PlatThread the_thread;
 static PlatThreadFn job; static void *job_arg;
 static Pull pull; static void *pull_user;
 static int refs, opens, closes, open_fails, threads, stalled; static uint64_t now;
-static const char *audio_mode;
+static const char *audio_mode, *prefill;
 
 bool SDL_InitSubSystem(unsigned f) { (void)f; refs++; return true; }
 void SDL_QuitSubSystem(unsigned f) { (void)f; refs--; }
@@ -91,14 +91,18 @@ static void run_job(void) { if (job) job(job_arg); job = NULL; }
 void plat_thread_join(PlatThread *t) { (void)t; run_job(); }
 uint64_t kern_now_ns(void) { return now; }
 void rt_log(const char *f, ...) { (void)f; }
-const char *cfg_get(const char *n) { return !strcmp(n, "MKW_AUDIO") ? audio_mode : NULL; }
+const char *cfg_get(const char *n) {
+    if (prefill && !strcmp(n, "MKW_AUDIO_PREFILL_MS")) return prefill;
+    return !strcmp(n, "MKW_AUDIO") ? audio_mode : NULL;
+}
 const char *cfg_value(const char *n) { (void)n; return "2"; }
 
 static AudioOutput o;
 static int blocks;
 // `ms` of game: a 5 ms block pushed each time, and the device asking 960 frames every 20 ms unless it stalled
 static void play(int ms) {
-    static float lr[480];
+    float lr[480];
+    for (int i = 0; i < 480; i++) lr[i] = 0.25f;
     for (int t = 0; t < ms; t += 5) {
         audio_output_push(&o, lr, 240);
         now += 5000000;
@@ -160,6 +164,27 @@ int main(void) {
     play(10000);
     CHECK(threads == was && refs == 0, "MKW_AUDIO=none never opens a device");
     audio_output_close(&o);
+
+    // 68 whole blocks fit in 16384 frames. With a 341 ms prefill SDL used to wait forever for the 69th.
+    audio_mode = NULL;
+    stalled = 0;
+    const struct { const char *ms; int first_pull_ms; } cases[] = {
+        {"0", 40}, {"340", 340}, {"341", 360}, {"500", 500},
+    };
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        o = none;
+        blocks = 0;
+        prefill = cases[i].ms;
+        audio_output_open(&o, 240, 48000, 1);
+        play(cases[i].first_pull_ms - 20);
+        CHECK(!atomic_load(&o.callback_nonzero), "started before the configured prefill");
+        play(20);
+        CHECK(atomic_load(&o.callback_nonzero) == 960, "missed the first playable request");
+        play(10000);
+        CHECK(atomic_load(&o.callback_nonzero) == 480960, "the rest of the stream plays");
+        CHECK(!atomic_load(&o.overruns) && !atomic_load(&o.underruns), "room for whole blocks");
+        audio_output_close(&o);
+    }
     return 0;
 }
 """

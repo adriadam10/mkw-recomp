@@ -7,11 +7,10 @@
 
 #include "platform/platform.h"
 
-#define RING_FRAMES 16384            // output frames (2 or 6 channels each), about 340 ms at 48 kHz
-
 typedef struct AudioOutput {
     SDL_AudioStream *stream; int device_ok, rate, frame, ch;   // frame: a render block; ch: audio_output_channels
-    float ring[RING_FRAMES * 6];
+    float *ring;
+    uint32_t capacity;                            // frames, power of two, fixed until the output closes
     _Atomic uint64_t wr, rd, underruns, overruns, missing_frames, callback_frames, callback_nonzero;
     _Atomic int playing; int ready;                // ready: the callback's own state
     _Atomic uint64_t flush_until; _Atomic unsigned stop_epoch; unsigned callback_epoch;
