@@ -40,7 +40,9 @@ def renderer_update(tmp_path_factory: pytest.TempPathFactory) -> Path:
     includes = [f"-I{ROOT / 'runtime' / folder}" for folder in ("audio", "core/base", "cpu", "platform")]
     includes += [f"-I{ROOT / 'runtime'}", f"-I{d}"]
     exe = d / "update.exe"
-    subprocess.run([*command, "-O1", *includes, str(ROOT / "tests/runtime/audio/test_audren_update.c"), "-o", str(exe)], check=True)
+    source = ROOT / "tests/runtime/audio/test_audren_update.c"
+    libs = [] if os.name == "nt" else ["-lm"]
+    subprocess.run([*command, "-O1", *includes, str(source), "-o", str(exe), *libs], check=True)
     return exe
 
 
