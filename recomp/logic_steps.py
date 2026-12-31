@@ -332,9 +332,16 @@ def clock_line(m: Main, row: dict) -> tuple[str | None, str]:
     """A float clock's + 1.0 a step (recomp/logic-frames-<version>.tsv, form clock): floor(clock) + clock60."""
     off = int(row["site"].split("+")[1], 16)
     w, at = m.word(off), off + 4
-    while (m.word(at) & 0xFFC00000) == 0xF9400000 or (m.word(at) & 0xFF800000) == 0x52800000:
-        at += 4  # an ldr xN or a movz wN scheduled in between touches neither float
-    add = m.word(at)
+    restored = set()
+    while True:
+        add = m.word(at)
+        # The kart's sound clock sits in an epilogue. An ldr dN can overwrite
+        # either float in the sum. An ldr/ldp of integers or a movz cannot.
+        if (add & 0xFFC00000) == 0xFD400000:
+            restored.add(add & 31)
+        elif (add & 0xFFC00000) not in (0xF9400000, 0xA9400000) and (add & 0xFF800000) != 0x52800000:
+            break
+        at += 4
     one = w & 0x1F
     if (w & 0xFFFFFFE0) != 0x1E2E1000:  # fmov sM, #1.0
         return None, f"{row['site']}: not an fmov s, #1.0 ({w:#010x})"
@@ -344,6 +351,8 @@ def clock_line(m: Main, row: dict) -> tuple[str | None, str]:
     if s is None:
         return None, f"{row['site']}: clock with no free register"
     n = add >> 5 & 0x1F
+    if n in restored or one in restored:
+        return None, f"{row['site']}: a load overwrites a clock operand"
     repl = [f"{0x1E254000 | n << 5 | n:08x}", f"@page:x{s}", f"{ldr_imm(True, one, s, CLOCK60):08x}"]  # frintm sN, sN
     return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # clock: {row['note'][:70]}", ""
 

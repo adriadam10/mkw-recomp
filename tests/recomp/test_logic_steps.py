@@ -256,6 +256,24 @@ def test_an_equality_holds_once_per_count() -> None:
     assert "not a b.eq" in tick(m, "hold")
 
 
+def test_clock_survives_unrelated_register_restores() -> None:
+    # The engine clock is advanced in the epilogue, with a double and two integer
+    # registers restored between the 1.0 and the add. A load into s0 or s1 is unsafe.
+    m = Model({0x700: 0x1E2E1001, 0x704: 0xFD4003EA, 0x708: 0xA94153F3, 0x70C: 0x1E212800}, [], set())
+    assert " 1e2e1001 1e254000 @page:x16 bd403201 " in tick(m, "clock")
+    for d in (0, 1):
+        m.words[0x704] = 0xFD4003E0 | d
+        assert "overwrites" in tick(m, "clock")
+
+
+@pytest.mark.parametrize("offset", ("2ce850", "2ced10", "2cf134"))
+def test_190_vehicle_sound_clocks_advance_in_60_hz_frames(offset: str) -> None:
+    # Clock at +0x18 (dash and water), voice age +0x74, blend duration +0x7c.
+    rows = {r[0]: r[1] for r in rows_190("logic-frames-190.tsv")}
+    assert rows.get(f"main+0x{offset}") == "clock"
+    assert hand_words(offset) == [0x1E254000, 0xBD403201]  # floor(s0), load LogicData.clock60 into s1
+
+
 def test_a_float_clock_adds_the_steps_frames_to_its_whole_part() -> None:
     # fmov s1, #1.0; fadd s0, s0, s1 -> frintm s0, s0; ldr s1, [x16, #48] (LogicData.clock60)
     m = Model({0x700: 0x1E2E1001, 0x704: 0x1E212800}, [], set())
@@ -309,6 +327,16 @@ def test_an_equality_on_1_after_the_add_needs_a_plain_tick(hz: int) -> None:
 def rows_190(name: str) -> list[list[str]]:
     text = (ROOT / "recomp" / name).read_text(encoding="utf-8")
     return [line.split("\t") for line in text.splitlines()[1:]]
+
+
+@pytest.mark.parametrize("offset", ("2d090c", "2d0c68", "2d16b0"))
+def test_190_engine_curve_uses_audio_time(offset: str) -> None:
+    # The cue, seek and playback tracker all index one curve at 60 entries per second.
+    # Seeking entry 120 at 120 Hz used to select 1 second and the tracker read back entry 60.
+    steps = {r[0]: r[1:4] for r in rows_190("logic-steps-190.tsv")}
+    assert steps[f"main+0x{offset}"] == ["60", "movz", "KEEP"]
+    text = (ROOT / "recomp/patches-mkw-190.txt").read_text(encoding="utf-8")
+    assert f"site logichz main {offset} " not in text
 
 
 def test_190_holds_on_1_say_they_read_a_tick0_before_its_add() -> None:
@@ -371,10 +399,28 @@ def test_a_replacement_keeps_to_one_flag_word_of_the_original_kind() -> None:
     assert "writes flags" in logic_steps.flags_fit(m, "site logichz main 700 11000508 @page:x16 b9401610 2b100108")
 
 
+@pytest.mark.parametrize("hz", [60, 90, 120, 144, 165, 240])
+def test_190_airborne_engine_pitch_changes_once_at_tick_27(hz: int) -> None:
+    # Both sides of the crossing must use the same tick. The first airborne step
+    # branches to 0x2d0090 and compares the blend to s2, which must still be 1.0.
+    tick = [0xBD401602, 0x7E21D842]  # ldr s2, [x16, #20] (frames60), then ucvtf s2, s2
+    assert hand_words("2cf878") == [*tick, 0x1E222800, 0x1E2E1002]  # add, restore 1.0
+    assert hand_words("2cf890") == [*tick, 0x1E214042]  # negate the same increment
+    for phase in range(hz):
+        count, owed, crossings = 0, phase, []
+        for image in range(1, hz + 1):
+            step, owed = divmod(owed + 60, hz)
+            count += step
+            if image > 1 and count - step < 27 <= count:
+                crossings.append(image)
+        assert crossings == [(27 * hz - phase + 59) // 60]
+
+
 def test_a_skip_row_makes_no_line() -> None:
     m = Model({0x700: 0x11000508}, [], set())
-    lines, made = logic_steps.frames_lines(m, [{"site": "main+0x700", "form": "skip", "kind": "-", "value": "-",
-                                               "note": "a register with two roles"}])
+    lines, made = logic_steps.frames_lines(
+        m, [{"site": "main+0x700", "form": "skip", "kind": "-", "value": "-", "note": "a register with two roles"}]
+    )
     assert lines == [] and made == []
 
 
@@ -416,12 +462,34 @@ def test_a_counter_by_two_is_a_tick_only_when_its_row_says_so() -> None:
 
 def test_per_step_constants_share_a_slot_per_rule_and_value() -> None:
     m = Model({0x800: 0x1E2C1000, 0x804: 0x1E2C1001, 0x808: 0x1E2C1002}, [], set())  # fmov s0|s1|s2, #0.5
-    rows = [{"site": f"main+{a:#x}", "form": f, "kind": "fmov", "value": "0.5", "note": "n"}
-            for a, f in ((0x800, "lerp"), (0x804, "lerp"), (0x808, "decay"))]
+    rows = [
+        {"site": f"main+{a:#x}", "form": f, "kind": "fmov", "value": "0.5", "note": "n"}
+        for a, f in ((0x800, "lerp"), (0x804, "lerp"), (0x808, "decay"))
+    ]
     slots, made = logic_steps.frames_lines(m, rows)
     assert slots == ["slot 40 lerp 3f000000", "slot 44 decay 3f000000"]
-    assert [line.split()[5:7] for line, _ in made] == [["@page:x16", "bd404200"], ["@page:x16", "bd404201"],
-                                                       ["@page:x16", "bd404602"]]  # ldr sN, [x16, #0x40|#0x44]
+    assert [line.split()[5:7] for line, _ in made] == [
+        ["@page:x16", "bd404200"],
+        ["@page:x16", "bd404201"],
+        ["@page:x16", "bd404602"],
+    ]  # ldr sN, [x16, #0x40|#0x44]
+
+
+@pytest.mark.parametrize(("offset", "reg"), (("2cad14", 12), ("2cb918", 9), ("2cbae0", 8)))
+def test_190_ground_contact_speed_uses_the_step_rate(offset: str, reg: int) -> None:
+    # The two point displacements and the angle change are relative to the last update.
+    rows = {r[0]: r[1:4] for r in rows_190("logic-steps-190.tsv")}
+    assert rows[f"main+0x{offset}"] == ["60", "movz", "STEP"]
+    assert hand_words(offset) == [logic_steps.ldr_imm(False, reg, reg, 4)]  # LogicData.rate
+
+
+def test_190_ground_contact_clock_preserves_the_elapsed_time_windows() -> None:
+    # The 6 and 90 thresholds are in 60 Hz frames. The independent four-second
+    # timer has both countdowns patched already, so its initial value stays 240.
+    assert hand_words("2ca9b4") == [0x1E254000, 0xBD403201]  # floor(s0), load clock60
+    text = (ROOT / "recomp/patches-mkw-190.txt").read_text(encoding="utf-8")
+    for site in ("2ccdec", "2cd05c"):
+        assert f"site logichz main {site} " not in text
 
 
 def test_a_table_of_constants_moves_to_consecutive_slots() -> None:
@@ -429,8 +497,10 @@ def test_a_table_of_constants_moves_to_consecutive_slots() -> None:
     page = adrp(BASE + 0x900, BASE + 0x2000, 27)
     words = {0x900: page, 0x904: 0x91000000 | 0x30 << 10 | 27 << 5 | 27, 0x2030: 0x3D889A03, 0x2034: 0x3CA3D70A}
     m = Model(words, [], set())
-    rows = [{"site": "main+0x800", "form": "scale", "kind": "fmov", "value": "0.5", "note": "n"},
-            {"site": "main+0x904", "form": "scale2", "kind": "table", "value": "0.0667,0.02", "note": "g"}]
+    rows = [
+        {"site": "main+0x800", "form": "scale", "kind": "fmov", "value": "0.5", "note": "n"},
+        {"site": "main+0x904", "form": "scale2", "kind": "table", "value": "0.0667,0.02", "note": "g"},
+    ]
     m.words[0x800] = 0x1E2C1000  # fmov s0, #0.5
     slots, made = logic_steps.frames_lines(m, rows)
     assert slots == ["slot 40 scale 3f000000", "slot 44 scale2 3d889a03", "slot 48 scale2 3ca3d70a"]
@@ -446,8 +516,9 @@ def test_a_hoisted_page_load_with_no_free_register_goes_through_its_own_and_give
     m = Model({0x900: page, 0x950: 0xBD48C1C0}, [], {"x16", "x17"})
     m.func = lambda off: (0x800, 0xA00)
     m.word = lambda off: m.words.get(off, 0x8B0F0129 if off > 0x950 else 0xD503201F)  # add x9..x15 after: all read
-    got, why = logic_steps.site_line(m, {"site": "main+0x950", "kind": "load", "const": "0.7", "clase": "STEP",
-                                         "field": 0x50})
+    got, why = logic_steps.site_line(
+        m, {"site": "main+0x950", "kind": "load", "const": "0.7", "clase": "STEP", "field": 0x50}
+    )
     assert why == "" and got.split()[5:8] == ["@page:x14", "bd4051c0", f"{adrp(BASE + 0x950, BASE + 0x3000, 14):08x}"]
 
 
@@ -540,7 +611,12 @@ def run(
         d, n, m = w & 31, w >> 5 & 31, w >> 16 & 31
         if w >> 22 == 0x2E5:
             regs[d] = mem[n, (w >> 10 & 0xFFF) * 4]
-        elif w & 0xFFC00000 in (0x11000000, 0x51000000):
+        elif w & 0xFFE0FC00 == 0x1B007C00:  # mul
+            regs[d] = regs[n] * regs[m] & 0xFFFFFFFF
+        elif w & 0xFFFFFC00 == 0x1A9FC000:  # csel wD, wN, wzr, gt
+            assert condition is not None
+            regs[d] = regs[n] if condition else 0
+        elif w & 0xFFC00000 in (0x11000000, 0x51000000, 0x71000000):  # add, sub, subs
             imm = w >> 10 & 0xFFF
             regs[d] = regs[n] + (imm if w >> 30 == 0 else -imm) & 0xFFFFFFFF
         elif w & 0xFFE0FC00 in (0x0B000000, 0x4B000000):
@@ -588,6 +664,31 @@ def test_beach_fish_jump_and_wait_in_console_frames(hz: int) -> None:
                 assert age + rest == elapsed % (flight + wait)
                 assert jumps == (elapsed + flight + wait - 2) // (flight + wait)
                 assert landings == (elapsed + wait) // (flight + wait)
+
+
+@pytest.mark.parametrize("hz", [30, 45, 60, 90, 120, 144, 165, 240, 480])
+def test_190_water_sound_uses_two_60_hz_intervals_and_only_new_samples(hz: int) -> None:
+    """A 1.5 rad/s rise clears 0.035 over two 60 Hz intervals. At 120 Hz two updates used to give only 0.025.
+    While pitch uses the held pair, a new water contact must not fire the sound from a stale rise."""
+    pop, gate = hand_words("2cf048"), hand_words("2cf100")
+    assert pop[-1] == 0x7100054A  # subs w10, w10, #1 sets the flags for b.lt
+    history = [0.0, 0.0, 0.0]  # prefilled by 0x98dbac
+    owed = samples = 0
+    angle = 0.0
+    for _ in range(hz):
+        whole, owed = divmod(owed + 60, hz)
+        # Long images run multiple full steps. Short ones carry a fractional remainder.
+        for _ in range(max(1, whole)):
+            tick = int(whole != 0)
+            angle += 1.5 / max(60, hz)
+            result = run(pop, {9: len(history)}, {(10, 20): tick})
+            assert result == {9: 3, 10: 2 if tick else 0xFFFFFFFF}
+            if result[10] == 2:
+                history = [*history[1:], angle]
+                samples += 1
+            rising = history[-1] - history[-3] > 0.035
+            assert run(gate, {}, {(11, 20): tick}, condition=rising) == {11: tick if samples >= 2 else 0}
+    assert samples == 60
 
 
 @pytest.mark.parametrize("count", [0, 1, 2, 3])

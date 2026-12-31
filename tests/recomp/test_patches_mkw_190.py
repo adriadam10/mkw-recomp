@@ -43,8 +43,12 @@ def test_sites_replace_bls_to_multiframe_with_one_host_slot():
 
 @pytest.mark.skipif(not DB.exists(), reason="needs build/bindb-190.sqlite (the game's 1.9.0 main)")
 def test_every_function_calling_multiframe_with_a_bl_has_a_site():
-    out = subprocess.run([sys.executable, str(ROOT / "tools/analisis/bin/q.py"), "callers", f"main+{MULTIFRAME:#x}",
-                          "--db", str(DB)], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(
+        [sys.executable, str(ROOT / "tools/analisis/bin/q.py"), "callers", f"main+{MULTIFRAME:#x}", "--db", str(DB)],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
     callers = [int(m, 16) for m in re.findall(r"^\s+main\+(0x[0-9a-f]+)\s*$", out, re.M)]
     assert callers, out
     sites = [a for a, _, _ in zstd_sites()]

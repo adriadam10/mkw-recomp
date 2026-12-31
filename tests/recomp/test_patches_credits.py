@@ -21,7 +21,7 @@ def test_any_cup_is_the_special_one(version: str) -> None:
     rows = re.findall(r"^site credits main (\w+) (\w+) (\w+)\s", text, re.M)
     assert len(rows) == 1
     _, original, patched = (int(x, 16) for x in rows[0])
-    assert original >> 21 == patched >> 21 == 0x6B000000 >> 21   # cmp wN, wM (subs wzr)
+    assert original >> 21 == patched >> 21 == 0x6B000000 >> 21  # cmp wN, wM (subs wzr)
     register = lambda w: (w >> 5 & 31, w >> 16 & 31)  # noqa: E731
     assert original & 31 == patched & 31 == 31
     assert len(set(register(original))) == 2 and set(register(patched)) == {register(original)[0]}
