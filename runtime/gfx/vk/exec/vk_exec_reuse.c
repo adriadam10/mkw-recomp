@@ -542,6 +542,7 @@ static int replay_hit(VkExec *ex, RuEnt *e) {
         at += set_bytes(h->n);
     }
     LAP(3);
+    vk_crumb_draw(ex->cb, NULL, NULL, 0);
     rec_win_emit(ex->cb, w, e->npk - 1, e->npk);
     ex->recorded += e->npk + e->nset;
     ex->fb_dirty |= e->fb_after;   // the attachments the draw writes

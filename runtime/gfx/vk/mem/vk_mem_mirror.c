@@ -613,7 +613,9 @@ void vk_mem_mirror_prologue(VkCommandBuffer cb) {
     psend = a, csend = cap;
     plat_mutex_unlock(&use_lock);
     if (!n) {   // only the bases of the merged write-backs (vk_mem_mmerge.c), which need no barrier before them
+        uint32_t crumb = vk_crumb_op(cb, "mirror merge bases at the submission's start", 0, 0);
         mmerge_prologue(cb, 0);
+        vk_crumb_end(cb, VK_CRUMB_OP, crumb);
         return;
     }
     // A shadowed pool's mirror is copied from its shadow, which holds the writes stamped up to its sgen only. A pool
@@ -752,6 +754,7 @@ static int verify_record(VkCommandBuffer cb, uint64_t fence) {
 int vk_mem_mirror_end(VkCommandBuffer cb, uint64_t fence) {
     if (!vk_mirror_on) return 0;
     int rec = 0, tq = nwbl ? mmerge_time_begin(cb) : -1;
+    uint32_t crumb = nwbl ? vk_crumb_op(cb, "mirror write-back at the submission's end", (uint32_t)nwbl, 0) : 0;
     if (mm_active) rec += mmerge_end(cb, fence, &mrep.wb_bytes);   // the ranges in wbl, by bytes
     if (nwbl) {
         for (int i = 0; i < nwbl; i++) wbl[i].r->wb_sub = msub;
@@ -784,6 +787,7 @@ int vk_mem_mirror_end(VkCommandBuffer cb, uint64_t fence) {
                      VK_ACCESS_2_HOST_READ_BIT | VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
         nwbl = 0;
     }
+    vk_crumb_end(cb, VK_CRUMB_OP, crumb);
     mmerge_time_end(cb, tq, fence, mm_active);
     if (mirror_verify) rec += verify_record(cb, fence);
     plat_mutex_lock(&mirror_stat_lock);

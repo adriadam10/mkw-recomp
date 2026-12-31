@@ -272,13 +272,10 @@ void clear_ds(VkExec *ex, const p_clear_ds *c) {
     float d = c->depth < 0.0f ? 0.0f : c->depth > 1.0f ? 1.0f : c->depth;
     VkClearDepthStencilValue v = {d, (uint32_t)c->stencil & 0xff};
     static int n_dslog;   // MKW_PASS_TIMING: the first depth clears of large targets, for the fast-clear conditions
-    if (pt_on > 0 && t->width >= 2048 && n_dslog < 12 && t->img)
+    if (vk_pt_enabled() && t->width >= 2048 && n_dslog < 12 && t->img)
         n_dslog++, rt_log("vk: depth clear %ux%u layers %u+%u of %u, level %u of %u, depth %g, stencil %s, whole %d",
                           t->width, t->height, t->base_layer, t->layers, t->img->layers, t->level, t->img->levels, d,
                           asp & VK_IMAGE_ASPECT_STENCIL_BIT ? "yes" : "no", whole_target(ex, t));
-    if (pt_on > 0 && !ex->in_pass)   // MKW_PASS_TIMING: by path (bit 28: the whole image) and target size
-        vk_pt_mark(ex->cb, 1u << 29 | (uint32_t)whole_target(ex, t) << 28 | (t->width >> 4 & 0x3fff) << 14 |
-                               (t->height >> 4 & 0x3fff));
     if (whole_target(ex, t)) {
         if (dc_layered(ex, t, asp, &v)) return;
         if (clear_load_op_on() && t->layers == ex->pass_layers) {

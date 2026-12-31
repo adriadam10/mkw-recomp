@@ -380,6 +380,7 @@ int cap_replay_main(int argc, char **argv) {
             rt_log("cap: present %llu -> %s", (unsigned long long)(m.first_frame + presents - 1), png);
             snprintf(png + strlen(png) - 4, 8, "-3d.png");   // both eyes' pictures (MKW_STEREO), left and right
             if (vk_st_save_png(t, png)) rt_log("cap: present %llu, both eyes -> %s", (unsigned long long)(m.first_frame + presents - 1), png);
+            if (presents == 1) b->finish(), vk_pt_flush(m.first_frame, 1);   // its GPU time apart too: it loads everything
             break;
         }
         case CAP_WTEX: {
@@ -434,7 +435,7 @@ int cap_replay_main(int argc, char **argv) {
     }
     cap_in_close(in);
     b->finish();
-    vk_pt_flush(frame, presents);   // MKW_PASS_TIMING: the GPU time of the replayed frames
+    vk_pt_flush(frame, presents);   // MKW_PASS_TIMING: the GPU time of the frames after the first
     vk_mem_replay_log(presents);    // mirror and shadow traffic per presented frame (MKW_MEMORY=mirror)
     long errors = vk_validation_errors_total();
     vk_exec_par_log();   // how many submissions went in chunks: a replay that never chunks compares serial with serial

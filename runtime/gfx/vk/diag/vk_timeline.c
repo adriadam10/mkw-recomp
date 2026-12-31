@@ -43,7 +43,6 @@ static int every = 600;   // MKW_TRACE_TL=N (N > 1): a line every N frames; race
 static uint64_t pres[TL_LAG + 2];   // the values of the last presents, newest at pres[0]
 static uint32_t npres;
 static PlatMutex lock = PLAT_MUTEX_INIT;
-static PFN_vkGetCalibratedTimestampsKHR p_cal;
 static double cal_period;            // ns per GPU tick
 static int64_t cal_off;              // CLOCK_MONOTONIC ns = ticks * cal_period + cal_off
 static uint64_t cal_at;              // frame of the last calibration
@@ -62,16 +61,12 @@ int vk_tl_on(void) {
     return on;
 }
 
-static void calibrate(void) {
+int vk_tl_clock(double *ns_per_tick, int64_t *off) {
     VkCtx *c = vk_ctx();
-    if (!c->has_calibrated) return;
-    if (!p_cal) {
-        p_cal = (PFN_vkGetCalibratedTimestampsKHR)vkGetDeviceProcAddr(c->device, "vkGetCalibratedTimestampsKHR");
-        VkPhysicalDeviceProperties pp;
-        vkGetPhysicalDeviceProperties(c->phys, &pp);
-        cal_period = pp.limits.timestampPeriod;
-        if (!p_cal) return;
-    }
+    PFN_vkGetCalibratedTimestampsKHR p_cal =
+        c->has_calibrated ? (PFN_vkGetCalibratedTimestampsKHR)vkGetDeviceProcAddr(c->device, "vkGetCalibratedTimestampsKHR") : NULL;
+    if (!p_cal) return 0;
+    double period = c->props.limits.timestampPeriod;
     // plat_now_ns's clock: CLOCK_MONOTONIC on Linux, QPC ticks on Windows (wtl1: GPU times of -44 million ms with
     // the Linux domain asked there)
 #ifdef _WIN32
@@ -82,11 +77,12 @@ static void calibrate(void) {
     VkCalibratedTimestampInfoKHR ci[2] = {{.sType = VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_KHR, .timeDomain = VK_TIME_DOMAIN_DEVICE_KHR},
                                           {.sType = VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_KHR, .timeDomain = host}};
     uint64_t ts[2], dev;
-    if (p_cal(c->device, 2, ci, ts, &dev) != VK_SUCCESS) return;
+    if (p_cal(c->device, 2, ci, ts, &dev) != VK_SUCCESS) return 0;
 #ifdef _WIN32
     ts[1] = (uint64_t)((double)ts[1] * 1e9 / (double)plat_counter_hz());
 #endif
-    cal_off = (int64_t)ts[1] - (int64_t)((double)ts[0] * cal_period);
+    *ns_per_tick = period, *off = (int64_t)ts[1] - (int64_t)((double)ts[0] * period);
+    return 1;
 }
 
 static TlRec *rec(uint64_t f) {
@@ -232,7 +228,7 @@ void vk_tl_present(uint64_t f, uint64_t frame) {
     if (vk_tl_on() <= 0) return;
     // every 16 frames: on RADV (Radeon 660M) the device clock drifted ~14 ms from the host's in 200 frames (pt9), which
     // put a part's GPU begin before its vkQueueSubmit
-    if (!cal_at || frame >= cal_at + 16) cal_at = frame, calibrate();
+    if (!cal_at || frame >= cal_at + 16) cal_at = frame, vk_tl_clock(&cal_period, &cal_off);
     plat_mutex_lock(&lock);
     memmove(pres + 1, pres, sizeof pres - sizeof pres[0]);
     pres[0] = f;

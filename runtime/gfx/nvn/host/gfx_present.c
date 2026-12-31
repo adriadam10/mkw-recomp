@@ -1201,7 +1201,9 @@ static int present_image(VkImage src, int layers, VkImageLayout layout, VkFormat
     VkImage dst = g_sc_img[idx];
     // #43 and #50 (RADV) hung on this thread's submission with every earlier mark finished: this one says whether the
     // GPU reached it and got through the swapchain image's transition and clear
-    uint32_t prep = vk_crumb_op(cb, "present: swapchain image transition", g_sc_ext.width, g_sc_ext.height);
+    // (a menu redraw comes in the middle of the next frame's work: a mark named "present" is the last frame's, vk_passtime.c)
+    uint32_t prep = vk_crumb_op(cb, menu_only ? "menu redraw: swapchain image transition" : "present: swapchain image transition",
+                                g_sc_ext.width, g_sc_ext.height);
     sync_barrier(cb, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
                  VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     const int rect[4] = {cx, cy, cw, ch};
@@ -1243,7 +1245,8 @@ static int present_image(VkImage src, int layers, VkImageLayout layout, VkFormat
                          VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0);
     }
     vk_crumb_end(cb, VK_CRUMB_OP, crumb);
-    uint32_t tail = vk_crumb_op(cb, "present: overlay and hand-off to the display", g_sc_ext.width, g_sc_ext.height);
+    uint32_t tail = vk_crumb_op(cb, menu_only ? "menu redraw: overlay and hand-off to the display"
+                                              : "present: overlay and hand-off to the display", g_sc_ext.width, g_sc_ext.height);
     // last: the image's layout, and the stage and access of its last write, as each step leaves it
     VkImageLayout last = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     VkPipelineStageFlags2 last_stage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
@@ -1439,7 +1442,7 @@ int vk_present_ahead_max(void) { return __atomic_load_n(&g_ahead, __ATOMIC_RELAX
 
 // The queue of the blits that follow (the present thread; VK_NULL_HANDLE: the game's). Frame generation's blits read
 // only its own images, written on its queue: they go there, and their presents too, behind no game work.
-void vk_present_queue(VkQueue q) { g_blit_q = q; }
+void vk_present_queue(VkQueue q) { g_blit_q = q, vk_pt_away(q != VK_NULL_HANDLE); }
 
 uint64_t vk_present_flip(void) {
     plat_rmutex_lock(&g_pl);

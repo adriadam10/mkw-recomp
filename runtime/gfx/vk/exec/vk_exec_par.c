@@ -17,7 +17,7 @@
 // - Conditional rendering is a CPU-side decision at record time (vk_exec_xfer.c): the walk decides each condition in op
 //   order, with the submission's own earlier reports as pending, and the chunks use its decisions (a race frame has one).
 // - Kept serial: samples-passed counters (queries and their completion order; none in a race, walk1), and every
-//   diagnosis that times ops or passes or dumps a frame.
+//   diagnosis that times ops or dumps a frame.
 // - The uniform snapshot drops (vk_usnap_drop, ~0.5 per submission, walk1) are made where a chunk records them: a later
 //   chunk recorded first would bind the copy instead of the GPU's bytes (img-rev: whole frames black). Drops carry
 //   their replay position (vk_usnap.c), and the join records again, in order, each chunk that bound a copy at a

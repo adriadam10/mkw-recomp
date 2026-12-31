@@ -76,7 +76,7 @@ typedef struct VkCtx {
         has_depth_clip_control,             // VK_EXT_depth_clip_control: -1..1 depth by negativeOneToOne, else the
                                             // vertex or mesh shader converts it (vk_spirv_depth.c)
         has_astc_ldr,                       // textureCompressionASTC_LDR (enabled when reported)
-        has_calibrated,                     // VK_KHR_calibrated_timestamps, with MKW_TRACE_TL=1 only
+        has_calibrated,                     // VK_KHR_calibrated_timestamps, with MKW_TRACE_TL or MKW_PASS_TIMING only
         has_emh,                            // VK_EXT_external_memory_host: pools imported when a shadow does not fit
         has_dma_buf,                        // VK_EXT_external_memory_dma_buf: zero-copy pools (MKW_UDMABUF, Linux)
         has_placed,                         // VK_EXT_map_memory_placed with unmap-reserve: pools as driver memory
@@ -706,7 +706,8 @@ void vk_crumb_end(VkCommandBuffer cb, int kind, uint32_t id);
 // static string, and its w x h. End it with vk_crumb_end(cb, VK_CRUMB_OP, id).
 uint32_t vk_crumb_op(VkCommandBuffer cb, const char *what, uint32_t w, uint32_t h);
 // MKW_GPU_CRUMBS_DRAW=1 (off by default: two marks per draw): each draw marked with its program keys (fs NULL for
-// none), so a loss names the program, not only the pass. =list also logs every mark as it is recorded.
+// none), so a loss names the program, not only the pass. =list also logs every mark as it is recorded. The timer
+// (MKW_PASS_TIMING) learns a pass's draws and programs from it; vs NULL: a draw replayed whole, its programs not known.
 void vk_crumb_draw(VkCommandBuffer cb, const uint8_t *vs, const uint8_t *fs, uint32_t count);
 int vk_crumb_draws(void);   // that setting is on
 // MKW_ADDR_REPORT=1 (diag/vk_addr_report.c): the driver's binds and unbinds of GPU addresses kept, so a device fault's
@@ -873,6 +874,8 @@ void vk_tl_reached(uint64_t from, uint64_t to, int done);   // (from, to] reache
 void vk_tl_gpu(uint64_t f, uint64_t s, uint64_t e);      // a timed part of f: begin and end timestamps (ticks)
 void vk_tl_wait(uint64_t f, int64_t t0, int64_t t1);     // a blocking wait for f
 void vk_tl_present(uint64_t f, uint64_t frame);          // the replay thread presents value f
+// The GPU's clock on the host's, for now: plat_now_ns() = ticks * *ns_per_tick + *off. 0 without has_calibrated.
+int vk_tl_clock(double *ns_per_tick, int64_t *off);
 enum { VK_TL_IDLE, VK_TL_SUBMIT, VK_TL_PRESENT, VK_TL_RELEASE, VK_TL_REG, VK_TL_KINDS };
 void vk_tl_replay_time(int kind, int64_t ns);             // the replay thread's time waiting for items or on one kind
 uint64_t vk_sync_issued(void);             // newest submitted value (the one being recorded is this + 1)
@@ -896,19 +899,13 @@ VkCommandBuffer vk_sync_split(void);
 // submitted right after the part, in order, before the next part; they are ended here.
 #define VK_SPLIT_EXTRA 64
 VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra);
-// MKW_PASS_TIMING (vk_passtime.c): GPU timestamps around render passes, summed by pass size.
-int vk_pt_on(void);
-void vk_pt_mark(VkCommandBuffer cb, uint32_t key);   // outside a pass; key: w << 16 | h of the pass beginning, else 0
-int vk_pt_op(uint32_t op);                           // the op being replayed (a mark with key 0 counts for it); 1: mark it
-void vk_pt_submit_begin(VkCommandBuffer cb);
-void vk_pt_part_end(VkCommandBuffer cb);             // around a split of the submission: the GPU's wait between parts
-void vk_pt_part_begin(VkCommandBuffer cb);
-void vk_pt_submit_end(VkCommandBuffer cb, uint64_t fence);
-void vk_pt_frame(uint64_t frame);                    // at a present: the log line every 600
-void vk_pt_flush(uint64_t frame, uint64_t frames);   // the line now, over that many frames (end of a replay)
-int vk_pt_enabled(void);                             // vk_pt_on's answer without starting it
-int vk_pt_draw_mode(void);                           // MKW_PASS_TIMING=draw: marks per draw, summed by program pair
-void vk_pt_draw(VkCommandBuffer cb, const GfxShader *a, const GfxShader *b);   // before a draw or dispatch, any place
+// MKW_PASS_TIMING, MKW_GPU_PHASES (vk_passtime.c): GPU timestamps at the breadcrumbs, the GPU's time phase by phase.
+int vk_pt_asked(void);                               // a setting asks for it (before the device exists)
+int vk_pt_enabled(void);                             // marks are being timed
+int vk_pt_draw_mode(void);                           // MKW_PASS_TIMING=draw: each draw too, by its programs
+uint32_t vk_ts_bits(void);                           // vk_sync_ts.c: the bits of a graphics queue's timestamp that count, 0 none
+void vk_pt_away(int on);                             // this thread's marks go to another queue than the game's: no times
+void vk_pt_flush(uint64_t frame, uint64_t frames);   // the log lines now, over that many frames (end of a replay)
 // Runs fn(arg) on the completion thread once fence is done on the GPU (event writes, counter reports, sync state).
 // Callbacks run in the order they were added, after those of earlier values; a value already done runs at once there.
 void vk_completion_add(uint64_t fence, void (*fn)(void *), void *arg);

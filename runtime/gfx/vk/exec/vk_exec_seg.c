@@ -347,7 +347,7 @@ static void release(SegEnt *e, uint64_t fence) {   // back to the free list; reu
 }
 
 static int ready(VkExec *ex) {   // what a segment may begin in
-    return vk_exec_sec_active() && !vk_exec_oq_state() && ru_on <= 0 && !vk_dump_armed && !vk_pt_enabled() &&
+    return vk_exec_sec_active() && !vk_exec_oq_state() && ru_on <= 0 && !vk_dump_armed && !vk_pt_draw_mode() &&
            !vk_spec_census_on() && !vk_spec_mode() && !ph_following() && !(rt_trace & RT_TRACE_DRAW) && !xb_mode() &&
            !ex->pass_noatt;
 }
@@ -417,6 +417,8 @@ int vk_exec_seg_begin(VkExec *ex, const op_hdr *const *ops, int nops, int ndraws
             vkCmdExecuteCommands(ex->cb, 1, &e->cb);
             ex->recorded++;
             vk_exec_sec_resume(ex);
+            for (int i = 0; i < e->ndraws; i++)   // the pass's draws and programs, for its mark
+                vk_crumb_draw(ex->cb, gfx_shader_key(e->d[i].vs), e->d[i].fs ? gfx_shader_key(e->d[i].fs) : NULL, 0);
             e->used = ex->fence;
             __atomic_add_fetch(&C.n_hit, 1, __ATOMIC_RELAXED);
             __atomic_add_fetch(&C.draws_hit, (uint64_t)ndraws, __ATOMIC_RELAXED);

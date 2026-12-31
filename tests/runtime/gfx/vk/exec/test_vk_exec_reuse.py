@@ -124,6 +124,9 @@ static int vk_spec_mode(void) { return 0; }
 static int vk_spec_census_on(void) { return 0; }
 static int vk_pt_enabled(void) { return 0; }
 static int vk_pt_draw_mode(void) { return 0; }
+static void vk_crumb_draw(VkCommandBuffer cb, const uint8_t *vs, const uint8_t *fs, uint32_t count) {
+    (void)cb, printf("  mark a draw of %s\n", vs || fs || count ? "?" : "programs not known");
+}
 static uint64_t plat_cycles(void) { return 0; }
 static int vk_exec_oq_state(void) { return 0; }
 static void vk_texture_lock(void) {}
@@ -399,7 +402,8 @@ def stats(exe: Path, what: str, *cfg: str) -> str:
 
 def test_a_hit_emits_the_state_binds_its_sets_then_draws(exe: Path) -> None:
     out = run(exe, "hit", "MKW_REUSE=1")
-    hit = ["  emit 0..1: 9", "  bind set 0 (2 descriptors, the first of kind 1)", "  emit 1..2: 42", "draw 1: hit"]
+    hit = ["  emit 0..1: 9", "  bind set 0 (2 descriptors, the first of kind 1)",
+           "  mark a draw of programs not known", "  emit 1..2: 42", "draw 1: hit"]  # fmt: skip
     assert out[2:] == ["draw 1: replayed", "submission", *hit, *hit, "recorded 6 draws 2"]
 
 
