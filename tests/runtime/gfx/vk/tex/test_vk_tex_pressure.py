@@ -187,6 +187,7 @@ def test_race_purge_stops_when_a_race_starts(exe: Path, monkeypatch: pytest.Monk
         "drain start",
         "drain step at 66500 ms",
         "drain end: cut short by a race",
+        "headroom drop",  # the spare blocks go all the same
     ]
 
 

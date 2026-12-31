@@ -211,7 +211,10 @@ static void tex_race_purge(VkCtx *c) {
     if (!mode) return;
     uint64_t now = plat_now_ms();
     if (race_scene_on()) {
-        if (drain.on) drain_end("cut short by a race");
+        if (drain.on) {
+            drain_end("cut short by a race");
+            vk_headroom_drop();   // the spare blocks go all the same
+        }
         was_race = 1, due_ms = 0;
         return;
     }
