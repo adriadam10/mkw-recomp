@@ -72,7 +72,6 @@ static const RtVersion versions[] = {
         .ui_renderer_vtable = 0x32d6300,   // 1.8.0's 36b1340: its destructor's twin (slot 2), the same member offsets
         .ui_canvas = 0x33d6be0,
         .ui_capture_v = {6, 7, 3},
-        .ui_capture_info_sp = 0x20,
         .fx_group_lr = 0x14e328,    // main+0x14df10's bl to main+0xd58f8, which copies the view in main+0xd60a0
         .fx_group_frame = 2,        // main+0x14df10's w3 in x27, saved by main+0xd58f8's prologue at [x29 + 0x18]
         .fx_group_word = 3,
@@ -127,7 +126,6 @@ static const RtVersion versions[] = {
         .ui_renderer_vtable = 0x36b1340,
         .ui_canvas = 0x37b84b0,
         .ui_capture_v = {4, 3, 5},
-        .ui_capture_info_sp = 0x18,
         .fx_group_lr = 0x137f4c,    // main+0x137b40's (1.0.0's 14df10) bl to main+0x139570, which copies the view in
                                     // main+0x139aa0; its twin main+0x136f30 (return 13734c) draws the world's group 12
         .fx_group_frame = 1,        // the group as a mask (w4 = 1 << w3) in w22 of main+0x139570, saved by
@@ -212,7 +210,6 @@ static const RtVersion versions[] = {
         .ui_renderer_vtable = 0x36e42e0,   // 1.8.0's 36b1340: the same five slots' twins
         .ui_canvas = 0x37e9c10,
         .ui_capture_v = {4, 3, 5},
-        .ui_capture_info_sp = 0x18,
         .fx_group_lr = 0x1c5f7c,    // 1.8.0's 137f4c: bl main+0x16e3d0 (1.8.0's 139570), the view copy in main+0x16e900
         .fx_group_frame = 1,
         .fx_group_word = 6,
