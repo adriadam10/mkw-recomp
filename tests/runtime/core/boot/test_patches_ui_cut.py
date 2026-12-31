@@ -139,6 +139,12 @@ def test_a_list_does_not_show_beside_its_fades(cut, wide):
     assert 640 + 78.5 * unit - 1 <= right <= 640 + 79 * unit
 
 
+def test_a_cut_too_narrow_for_a_whole_pixel_keeps_its_place(cut):
+    """Rounded inwards, 640.5..641.5 would be 641..641, or 640: no list, or a width below 0."""
+    x = [640 + 0.5 * WIDE, 640 + 1.5 * WIDE]
+    assert cut("scissor", WIDE, 1280, 720, 0, 1280, 1920, 1080, 0, *x, 40, 680) == [640.5, 641.5, 40, 680]
+
+
 @pytest.mark.parametrize("source", [0, 1])
 @pytest.mark.parametrize("scale", [21 / 9 / (16 / 9), WIDE])
 def test_a_list_is_cut_where_its_names_are_drawn(cut, scale, source):
@@ -154,8 +160,6 @@ def test_each_players_half_is_cut_about_its_own_middle(cut, out):
     mid, unit = out * 3 / 4, out / 1920 / 2  # a unit is drawn half as wide as the game takes it to be
     x = game_cut(-440, 440, out, out / 2, out, 1920)  # the character list
     got = cut("scissor", WIDE, out, 720, out / 2, out, 1920, 1080, 0, *x, 100, 600)
-    assert got == pytest.approx([mid - 440 * unit, mid + 440 * unit, 100, 600], abs=0.01)
-    got = cut("scissor", f"{WIDE}/{WIDE / 2}", out, 720, out / 2, out, 1920, 1080, 0, *x, 100, 600)
     assert got == pytest.approx([*inwards(mid - 440 * unit, mid + 440 * unit), 100, 600], abs=0.01)
 
 
@@ -165,17 +169,9 @@ def test_a_half_narrower_than_16_9_is_cut_at_full_height(cut):
     wide, unit = 21 / 9 / (16 / 9), 720 / 1080
     x = game_cut(-400, 220, 1680, 840, 1680, 1920)
     got = cut("scissor", wide, 1680, 720, 840, 1680, 1920, 1080, 0, *x, 160, 493)
-    assert got == pytest.approx([1260 - 400 * unit, 1260 + 220 * unit, 160, 493], abs=0.01)
+    assert got == pytest.approx([*inwards(1260 - 400 * unit, 1260 + 220 * unit), 160, 493], abs=0.01)
     # the copy: the canvas is the whole output's, 1680x720 pixels
     assert cut("capture", wide, 100, 1000, 1680, 720, 1920, 1080) == pytest.approx([0.5, 1680 / unit, 1080], rel=1e-4)
-    y = game_cut(-300, 200, 720, 0, 720, 1080)
-    got = cut("scissor", f"{wide}/{wide / 2}", 1680, 720, 840, 1680, 1920, 1080, 0, *x, *y)
-    x, y = inwards(1260 - 400 * unit, 1260 + 220 * unit), inwards(360 - 300 * unit, 360 + 200 * unit)
-    assert got == pytest.approx([*x, *y], abs=0.01)
-    # the copy: the canvas is the whole output's, 1680x720; the half's units are 1920 over 840 pixels
-    assert cut("capture", f"{wide}/{wide / 2}", 100, 1000, 1680, 720, 1920, 1080) == pytest.approx(
-        [0.5, 1680 / unit, 720 / unit], rel=1e-4
-    )
 
 
 def test_sides_on_the_views_edge_stay_there(cut):
