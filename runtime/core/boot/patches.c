@@ -1446,15 +1446,27 @@ static void hud_dock(uint64_t pane, float *g, int layout, int depth) {
     g[3] += dx, g[7] += dy;
 }
 
-// The two-player footer bands belong to the shared background; widen each about the shared origin so it
-// fills its player half. Sort prompts belong to the player layout and need only the added margin of its viewport.
+// The players' footer bands: P_Base_2P1_00 and 2P2 with two players, P_Base_4P1_00 to 4P4 with three and four.
+static int ui_split_footer(const char *name) {
+    return (!strncmp(name, "P_Base_2P", 9) && (name[9] == '1' || name[9] == '2') && !strcmp(name + 10, "_00")) ||
+           (!strncmp(name, "P_Base_4P", 9) && name[9] >= '1' && name[9] <= '4' && !strcmp(name + 10, "_00"));
+}
+
+// The footer bands belong to the shared background; on a wider output each is widened about the shared origin, to fill
+// its player's half or quarter (the quarters' ended at the 16:9 picture's sides, #1093). On a taller one they fill it
+// as they are. Sort prompts belong to the player layout and need only the added margin of its viewport.
 static void ui_split_menu_place(uint64_t pane, float *g, int layout, int depth, uint64_t context) {
     if (layout < 0) return;
     const char *name = pane_name(pane), *screen = hud_layouts[layout].name;
-    if (!strcmp(screen, "CharacterSelectBG_00") &&
-        (!strcmp(name, "P_Base_2P1_00") || !strcmp(name, "P_Base_2P2_00")) &&
-        pane_parent(pane) && !strcmp(pane_name(pane_parent(pane)), "N_Screen_00")) {
-        for (int i = 0; i < 4; i++) g[i] *= aspect_scale;
+    if (!strcmp(screen, "CharacterSelectBG_00") && ui_split_footer(name) && pane_parent(pane) &&
+        !strcmp(pane_name(pane_parent(pane)), "N_Screen_00")) {
+        for (int i = 0; aspect_scale > 1 && i < 4; i++) g[i] *= aspect_scale;
+    } else if (!strcmp(screen, "SplitLine_00")) {
+        // The lines between the views, as long as the 16:9 picture: the one across (1920) goes on to the sides of a
+        // wider output, the one down (1080, turned) to the top and bottom of a taller one.
+        int across = !strcmp(name, "P_Line_01") && aspect_scale > 1, down = !strcmp(name, "P_Line_00") && aspect_scale < 1;
+        for (int i = 0; across && i < 3; i++) g[i] *= aspect_scale;
+        for (int i = 4; down && i < 7; i++) g[i] /= aspect_scale;
     } else if ((!strcmp(screen, "CharaSelect_00") || !strcmp(screen, "MachineSelect_00")) &&
                !strcmp(name, "A_alignment_00") && hud_anchor_of(pane, layout, depth)) {
         float rect[4];
@@ -1580,7 +1592,9 @@ static void host_pane_matrix(Cpu *c) {
     int ax;
     ui_mask_mark(pane, -1);
     if (split) {
-        if (layout < 0 && (!strncmp(pane_name(pane), "P_Base_2P", 9) || !strcmp(pane_name(pane), "A_alignment_00")))
+        const char *name = pane_name(pane);
+        if (layout < 0 &&
+            (ui_split_footer(name) || !strncmp(name, "P_Line_0", 8) || !strcmp(name, "A_alignment_00")))
             layout = hud_layout_of(pane, &depth);
         ui_split_menu_place(pane, g, layout, depth, info);
         return;   // race HUD and prompts keep their per-player place
