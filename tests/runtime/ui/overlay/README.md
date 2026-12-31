@@ -7,5 +7,6 @@ Tests of [`runtime/ui/overlay/`](../../../../runtime/ui/overlay/), mirrored from
 | File | What it checks |
 |---|---|
 | [golden/](golden/) | Images the tests here compare with |
+| `test_overlay_fonts.py` | Which fonts the in-game overlay ends up with (runtime/ui/overlay/overlay_host.cpp overlay_fonts), cut from the source with a model of ImGui's atlas: Build picks a width from the glyphs' surface unless TexDesiredWidth asks for one, and the height is the power of two that holds the rest. |
 | `test_overlay_view.cpp` | The program `test_overlay_view.py` builds |
 | `test_overlay_view.py` | The native in-game overlay's view (runtime/ui/overlay) without a window, GPU, SDL or runtime: test_overlay_view.cpp is built with the view (overlay_view.cpp, overlay_anim.h), the game's text entry (overlay_entry.cpp), the start screen's renderer of a mod's descriptors and its routes (shell_modpage.cpp, shell_stack.cpp), the real UI registry (registry.c, compiled as C), the UI kit, ImGui's four .cpp files and the rasteriser of tests/_lib/ui; the Settings page and the runtime's state are stubs inside the test. |

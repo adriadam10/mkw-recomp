@@ -280,7 +280,11 @@ void overlay_fonts(float scale) {
         kit::FreeFonts(H.fonts);
         menu_look_fonts(scale); // the atlas again, as the menu left it
         H.fonts = shell::AddMenuFonts(atlas, scale, true, &H.keep, shell::kCompactBakeScale);
+        // As wide as it may be: ImGui made Korean's 2048 wide between some 1440 and 1800 lines, and so over 4096 high,
+        // and the menu went without its font (#1470). The same glyphs take 4096 x 4096.
+        atlas->TexDesiredWidth = kMaxAtlas;
         built = H.fonts && atlas->Build();
+        atlas->TexDesiredWidth = 0;
     }
     if (built && H.keep.merged && oversized()) {
         rt_log("overlay: the font atlas with the system's font is %d x %d: without it", atlas->TexWidth, atlas->TexHeight);
