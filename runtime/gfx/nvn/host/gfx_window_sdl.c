@@ -503,6 +503,19 @@ int gfx_window_vk_presentable(VkInstance inst, VkPhysicalDevice pd, uint32_t fam
 // ---- gfx_wsys.h
 static int open_ok;
 
+// A Windows session open for weeks can refuse windows at random with most of the memory free: SDL's first SetProp failed
+// for 2 new windows of 3 (31/12/2026, 18 days after the start, in any program), and the game ended there. The next window
+// may be taken, so one that is refused is asked for again for a second.
+#define WINDOW_TRIES 40
+static SDL_Window *create_window(int w, int h, SDL_WindowFlags flags) {
+    for (int i = 1;; i++) {
+        SDL_Window *win = SDL_CreateWindow("MKW Recomp", w, h, flags);
+        if (!win) rt_log("gfx: SDL_CreateWindow failed (%s), try %d of %d", SDL_GetError(), i, WINDOW_TRIES);
+        if (win || i == WINDOW_TRIES) return win;
+        plat_sleep_ms(25);
+    }
+}
+
 static void open_window(void *arg) {
     (void)arg;
     int w, h;
@@ -514,13 +527,9 @@ static void open_window(void *arg) {
     const char *bg = cfg_get("MKW_BACKGROUND_WINDOW");
     int background = bg && strcmp(bg, "0"), hidden = bg && !strcmp(bg, "hidden");
     if (background) SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");
-    g_win = SDL_CreateWindow("MKW Recomp", w, h,
-                             SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
-                                 (background ? SDL_WINDOW_NOT_FOCUSABLE : 0) | (hidden ? SDL_WINDOW_HIDDEN : 0));
-    if (!g_win) {
-        rt_log("gfx: SDL_CreateWindow failed (%s)", SDL_GetError());
-        return;
-    }
+    g_win = create_window(w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                                    (background ? SDL_WINDOW_NOT_FOCUSABLE : 0) | (hidden ? SDL_WINDOW_HIDDEN : 0));
+    if (!g_win) return;
     app_icon_set(g_win);
     set_pixel_size(w, h);   // w x h were window units; the setting is in pixels
     move_to_chosen_display(1);   // MKW_DISPLAY: before the size, density and refresh of its display are read

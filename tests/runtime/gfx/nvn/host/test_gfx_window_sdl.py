@@ -9,6 +9,7 @@
   text scale (dcd8cbbe: 2560x1440 at 125 % opened 2048x1152 on Windows).
 - exclusive_mode, chosen_display and list_modes (#1307): what MKW_FULLSCREEN_MODE and MKW_DISPLAY name, the display's
   16:9 modes once each, and nothing (borderless, the system's display) for a value that names none.
+- create_window: a window the system refuses is asked for again for a second, then given up.
 
 Usage: uv run pytest tests/runtime/gfx/nvn/host/test_gfx_window_sdl.py
 """
@@ -101,6 +102,15 @@ static void SDL_free(void *p) { (void)p; }
 static SDL_Window *g_win;
 static float SDL_GetWindowPixelDensity(SDL_Window *w) { return w->density; }
 static bool SDL_SetWindowSize(SDL_Window *w, int x, int y) { w->w = x, w->h = y; return true; }
+typedef uint64_t SDL_WindowFlags;
+static int refusals, asked_for, naps_ms;
+static SDL_Window made;
+static SDL_Window *SDL_CreateWindow(const char *title, int w, int h, SDL_WindowFlags f) {
+    (void)title;
+    asked_for++, made.w = w, made.h = h;
+    return refusals-- > 0 || f != 5 ? NULL : &made;
+}
+static void plat_sleep_ms(uint32_t ms) { naps_ms += (int)ms; }
 
 #define getenv(k) start_display
 #include "pieces.inc"
@@ -175,6 +185,13 @@ int main(void) {
     display_v = "3";
     assert(chosen_display(0) == 0);                      // no such display: the system's
 
+    assert(create_window(640, 360, 5) == &made && made.w == 640 && made.h == 360);
+    assert(asked_for == 1 && !naps_ms);                  // taken at once: no wait
+    refusals = 7, asked_for = 0;
+    assert(create_window(640, 360, 5) == &made && asked_for == 8);
+    refusals = 1000, asked_for = naps_ms = 0;
+    assert(!create_window(640, 360, 5) && asked_for > 20 && naps_ms >= 900 && naps_ms <= 1100);   // a second, then no window
+
     char v[8][24];
     assert(list_modes(1, v, 8) == 3);                    // 16:9 only, 119.88 and 120 Hz once
     assert(!strcmp(v[0], "3840x2160@60") && !strcmp(v[1], "1920x1080@120") && !strcmp(v[2], "1920x1080@60"));
@@ -196,6 +213,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "static int list_modes(",
     )
     pieces = "".join(srccut.function(SOURCE, h) for h in heads)
+    pieces += srccut.between(SOURCE, "#define WINDOW_TRIES", "static void open_window(")
     return srccut.build(tmp_path_factory.mktemp("gfx_window_sdl"), HARNESS, {"pieces.inc": pieces},
                         flags=("-std=gnu11", "-Wall", "-Werror"))  # fmt: skip
 
