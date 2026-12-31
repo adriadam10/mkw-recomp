@@ -2255,6 +2255,7 @@ site logichz main 64bef4 1e38010a @page:x10 b940154a   # tick: +0xfc wait of a s
 site logichz main 64e29c 0b080128 f81f0ff0 @page:x16 b9401610 1b102508 f84107f0   # tick: +0xa4 window of 90 steps, -1 or -3 a step
 site logichz main 64e2a0 11000549 f81f0ff0 @page:x16 b9401610 0b100149 f84107f0   # tick: +0xa8, its age
 site logichz main 20a7d8 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: kart +0x4a0, a wait counted up from below zero
+site logichz main 633808 1a8ab7e8 f81f0ff0 @page:x16 b9401610 0b100150 1a90b3e8 f84107f0   # tick: +0xfdc, steps compared with 150
 site logichz main 633884 1a88a548 f81f0ff0 @page:x16 b9401610 0b100108 1a88a148 f84107f0   # tick: +0xfc8, steps compared with 60, 90 and 150
 site logichz main 5c1104 51000909 f81f0ff0 @page:x16 b9401610 4b100509 f84107f0   # tick: item countdown +0x70, two a step
 site logichz main 64bf80 11000508 f81f0ff0 @page:x16 b9401610 0b100108 f84107f0   # tick: +0x104 age, -1 idle
@@ -2513,6 +2514,11 @@ site logichz main 647224 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 
 site logichz main 647b70 1e252884 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f10a4 bd400bff f84107f0   # added every step -> every frame: spring, second stage
 site logichz main 649d2c 1e232842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0862 bd400bff f84107f0   # added every step -> every frame: spring, second stage
 site logichz main 649f84 1e232842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0862 bd400bff f84107f0   # added every step -> every frame: spring, second stage
+site logichz main 649f80 1e210842 f81f0ff0 bd000bff @page:x16 bd4a321f 1e3f0842 bd400bff f84107f0   # decay 0.9462 a step: f_649a70, the drift's spring (+0x3a8 of the kart), the twin of 649d28
+site logichz main 1de934 1e220822 f81f0ff0 bd000bff bd000ffe @page:x16 bd4a3e1f 1e2e101e 1e3f3bde 1f1f783e 1e220bc2 bd400bff bd400ffe f84107f0   # decay in a register, 1-(1-A)*60/N: spring f_1de350, first stage
+site logichz main 1de938 1e232842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0862 bd400bff f84107f0   # added every step -> every frame: spring f_1de350, steady inputs (0x1de880, 0x1de8f8)
+site logichz main 1de970 1e232842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0862 bd400bff f84107f0   # added every step -> every frame: spring f_1de350, second stage
+site logichz main 1deb08 1e232842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0862 bd400bff f84107f0   # added every step -> every frame: spring f_1de350, second stage
 site logichz main 64a150 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: spring, second stage
 site logichz main 6502cc 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # added every step -> every frame: spring, second stage
 site logichz main 6471b0 1e2029e0 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f01e0 bd400bff f84107f0   # added every step -> every frame: spring, steady input
@@ -2951,3 +2957,21 @@ site logichz main 24e3b78 7102d11f f81f0ff0 @page:x16 b9402610 2a100110 7102d21f
 site logichz main 250e568 7104b11f f81f0ff0 @page:x16 b9402610 2a100110 7104b21f f84107f0   # hold: +0xe38 == 300: once
 site logichz main 250e5f4 7102d11f f81f0ff0 @page:x16 b9402610 2a100110 7102d21f f84107f0   # hold: +0xe38 == 180: once
 site logichz main 20d4f0 b9409268 b9409268 b9408a69 4b090109 531f7d29 51000508 0b090108 b9009268   # ground normals: ring of the last 3 at +0x80 (size +0x88, count +0x90), the oldest one used. A jump of the normal fills it with three pushes; the third one waits for a 60 Hz frame (0x20c120), so a landing between two of them kept the normal of the take-off and lost speed as if hitting a slope. Room is made here, so the third push always goes in
+site logichz main 4a2360 1e203961 1e203961 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f1821 bd400bff f84107f0   # the bots' stick, f_4a0fc0, x: what is left to the target, as a change per 1/60 s
+site logichz main 4a2370 1e230c85 1e230c85 f81f0ff0 bd000bff bd000ffe @page:x16 bd4a3e1f 1e250bff 1e3f28a5 1e2c101e 1e3e08a5 1e20c0de 1e3e38a5 1e3f68a5 bd400bff bd400ffe f84107f0   # same: the change grows by at most 0.1 a step: with r = 60/N, max(0.1 * r, 0.1 * (1 + r) / 2 - |change|), which gives the 60 Hz path at any rate
+site logichz main 4a23ac 1e212801 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0021 bd400bff f84107f0   # same: a step adds its share of the change
+site logichz main 4a2388 1e223910 1e223910 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f1a10 bd400bff f84107f0   # the bots' stick, f_4a0fc0, y: what is left to the target, as a change per 1/60 s
+site logichz main 4a23b8 1e230c83 1e230c83 f81f0ff0 bd000bff bd000ffe @page:x16 bd4a3e1f 1e230bff 1e3f2863 1e2c101e 1e3e0863 1e20c0fe 1e3e3863 1e3f6863 bd400bff bd400ffe f84107f0   # same: the change grows by at most 0.1 a step: with r = 60/N, max(0.1 * r, 0.1 * (1 + r) / 2 - |change|), which gives the 60 Hz path at any rate
+site logichz main 4a23ec 1e232840 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0860 bd400bff f84107f0   # same: a step adds its share of the change
+site logichz main 4ac048 1e213842 1e213842 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f1842 bd400bff f84107f0   # the bots' stick, f_4ac020, x: what is left to the target, as a change per 1/60 s
+site logichz main 4ac064 1e240ca6 1e240ca6 f81f0ff0 bd000bff bd000ffe @page:x16 bd4a3e1f 1e260bff 1e3f28c6 1e2c101e 1e3e08c6 1e20c0fe 1e3e38c6 1e3f68c6 bd400bff bd400ffe f84107f0   # same: the change grows by at most 0.1 a step: with r = 60/N, max(0.1 * r, 0.1 * (1 + r) / 2 - |change|), which gives the 60 Hz path at any rate
+site logichz main 4ac09c 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0441 bd400bff f84107f0   # same: a step adds its share of the change
+site logichz main 4ac04c 1e203863 1e203863 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f1863 bd400bff f84107f0   # the bots' stick, f_4ac020, y: what is left to the target, as a change per 1/60 s
+site logichz main 4ac0a8 1e240ca4 1e240ca4 f81f0ff0 bd000bff bd000ffe @page:x16 bd4a3e1f 1e240bff 1e3f2884 1e2c101e 1e3e0884 1e20c21e 1e3e3884 1e3f6884 bd400bff bd400ffe f84107f0   # same: the change grows by at most 0.1 a step: with r = 60/N, max(0.1 * r, 0.1 * (1 + r) / 2 - |change|), which gives the 60 Hz path at any rate
+site logichz main 4ac0dc 1e232800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0060 bd400bff f84107f0   # same: a step adds its share of the change
+site logichz main 4a6438 bd468904 f81f0ff0 @page:x16 bd4a4a04 f84107f0   # lerp 0.3 a step: f_4a0fc0 x19+a4, the direction a bot swerves to
+site logichz main 4add64 1e202829 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0409 bd400bff f84107f0   # ramp: +0x168 += +0x170 / 180 a step -> per frame: a bot's arc through the air
+# A spring's turn of the body: the integrator takes +0x314 of the kart as a turn per 1/60 s (63fcc8 multiplies it by the step), the springs add what they moved in this step
+site logichz main 649e64 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f183f 1e222be1 bd400bff f84107f0   # turn per step -> per 1/60 s: spring +0x3a4
+site logichz main 64a094 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f183f 1e222be1 bd400bff f84107f0   # turn per step -> per 1/60 s: spring +0x3a8, the angle a drift opens
+site logichz main 64a24c 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f181f 1e212be0 bd400bff f84107f0   # turn per step -> per 1/60 s: spring +0x3ac
