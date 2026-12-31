@@ -4271,6 +4271,10 @@ msgstr ""
 "Trong khi game chạy, hồ sơ Discord của bạn cho thấy bạn đang chơi, đã bao lâu, và bạn đang đua "
 "hay đang ở menu. Bạn bè Discord của bạn cũng thấy điều đó."
 
+msgctxt "UI_MENU_DISCORD_PLUGIN"
+msgid "Off while a mod shows its own Discord status."
+msgstr ""
+
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
 msgstr "Hồ sơ"

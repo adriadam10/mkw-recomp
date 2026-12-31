@@ -4004,6 +4004,10 @@ msgid ""
 "you are racing or in the menus. Your Discord friends see it too."
 msgstr "遊戲執行時，你的 Discord 個人檔案會顯示你正在遊玩、已遊玩多久，以及你在比賽中還是在選單中。你的 Discord 好友也看得到。"
 
+msgctxt "UI_MENU_DISCORD_PLUGIN"
+msgid "Off while a mod shows its own Discord status."
+msgstr ""
+
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
 msgstr "檔案"

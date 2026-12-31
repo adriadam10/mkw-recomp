@@ -4217,6 +4217,10 @@ msgstr ""
 "أثناء تشغيل اللعبة، يظهر ملفك في Discord أنك تلعب، ومنذ متى، وهل أنت في سباق أم في القوائم. "
 "ويراها أصدقاؤك في Discord أيضا."
 
+msgctxt "UI_MENU_DISCORD_PLUGIN"
+msgid "Off while a mod shows its own Discord status."
+msgstr ""
+
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
 msgstr "الملفات الشخصية"

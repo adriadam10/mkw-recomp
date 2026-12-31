@@ -4077,6 +4077,10 @@ msgid ""
 "you are racing or in the menus. Your Discord friends see it too."
 msgstr "게임이 실행되는 동안 Discord 프로필에 플레이 중이라는 것, 플레이 시간, 레이스 중인지 메뉴에 있는지가 표시됩니다. Discord 친구에게도 보입니다."
 
+msgctxt "UI_MENU_DISCORD_PLUGIN"
+msgid "Off while a mod shows its own Discord status."
+msgstr ""
+
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
 msgstr "프로필"

@@ -4326,6 +4326,10 @@ msgstr ""
 "Mentre il gioco è aperto, il tuo profilo Discord mostra che stai giocando, da quanto tempo e se "
 "sei in gara o nei menu. Lo vedono anche i tuoi amici su Discord."
 
+msgctxt "UI_MENU_DISCORD_PLUGIN"
+msgid "Off while a mod shows its own Discord status."
+msgstr ""
+
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
 msgstr "Profili"

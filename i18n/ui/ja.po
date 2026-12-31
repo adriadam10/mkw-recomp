@@ -4044,6 +4044,10 @@ msgid ""
 "you are racing or in the menus. Your Discord friends see it too."
 msgstr "ゲームの実行中、Discordのプロフィールに、プレイ中であること、プレイ時間、レース中かメニュー中かが表示されます。Discordのフレンドにも表示されます。"
 
+msgctxt "UI_MENU_DISCORD_PLUGIN"
+msgid "Off while a mod shows its own Discord status."
+msgstr ""
+
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
 msgstr "プロフィール"

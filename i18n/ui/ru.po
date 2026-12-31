@@ -4287,6 +4287,10 @@ msgstr ""
 "Пока игра запущена, ваш профиль Discord показывает, что вы играете, как давно и находитесь ли вы "
 "в гонке или в меню. Ваши друзья в Discord тоже это видят."
 
+msgctxt "UI_MENU_DISCORD_PLUGIN"
+msgid "Off while a mod shows its own Discord status."
+msgstr ""
+
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
 msgstr "Профили"
