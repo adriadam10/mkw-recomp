@@ -40,7 +40,7 @@ static int ab;
 static int rt_ab(void) { return ab; }
 typedef struct { int d0; uint64_t ns; double pred0; } Chunk;
 static struct {
-    int cost, cost_now, cost_slot, threads, nch, plan_draws, head_at, chunk_draws, chunk_draws_b, chunk_limit, inpass_mult, inpass_one, first_draws;
+    int cost, cost_now, cost_slot, threads, nch, plan_draws, head_at, chunk_draws, chunk_draws_b, chunk_limit, chunk_auto, inpass_mult, inpass_one, first_draws;
     double cost_run, cost_cap;
     float cost_mean;
     uint64_t n_costsub, n_costcut, n_costidle, subs;
@@ -88,6 +88,16 @@ int main(int argc, char **argv) {
             cost_begin(1800, 0);
             printf("%d %d\n", chunk_size(0, P.chunk_limit), P.cost_now);
         }
+        P.chunk_draws = 160, P.chunk_draws_b = 0;
+        for (int set = 0; set < 2; set++)   // the default, then MKW_REPLAY_PAR_DRAWS=160
+            for (int d = 3000; d <= 24000; d *= 2) {
+                P.chunk_auto = !set;
+                chunk_limits(), chunk_fit(d);
+                printf("%d%s", P.chunk_limit, d == 24000 ? "\n" : " ");
+            }
+        P.chunk_auto = 1, P.chunk_draws = 384;
+        chunk_limits(), chunk_fit(24000);
+        printf("slow CPU %d\n", P.chunk_limit);
         P.first_draws = 65536;
         printf("grown %d\n", chunk_size(16, 384));
     }
@@ -163,11 +173,12 @@ int main(int argc, char **argv) {
 
 def run(tmp_path: Path, what: str) -> str:
     cuts = {
-        "defs.inc": srccut.between(SOURCE, "#define COST_CB", "\n\ntypedef struct {") + "\n",
+        "defs.inc": srccut.between(SOURCE, "#define CHUNKS_BY_DRAWS", "\n\ntypedef struct {") + "\n",
         "cost.inc": "\n".join(
             srccut.function(SOURCE, head)
             for head in (
                 "static void chunk_limits(",
+                "static void chunk_fit(",
                 "static int chunk_size(",
                 "static int cost_find(",
                 "static double cost_at(",
@@ -186,7 +197,15 @@ def run(tmp_path: Path, what: str) -> str:
 
 def test_draw_and_cost_limits_take_the_same_side_of_the_block(tmp_path: Path) -> None:
     # 1800 even draws / six threads: the 160-draw window cannot reach 300, the 384-draw one can.
-    assert run(tmp_path, "limits").splitlines() == ["160 0", "384 1", "160 0", "grown 384"]
+    assert run(tmp_path, "limits").splitlines() == [
+        "160 0",
+        "384 1",
+        "160 0",
+        "160 187 375 384",  # four players: 12,000 draws would fill the 64 chunks at 160 (#1499)
+        "160 160 160 160",
+        "slow CPU 384",
+        "grown 384",
+    ]
 
 
 def test_learn_spreads_each_chunk_over_its_draws(tmp_path: Path) -> None:

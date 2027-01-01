@@ -50,6 +50,7 @@ static void tid_reset(void) { nnoted = 0; }
 static void tid_note(const uint64_t *h, int n) { for (int i = 0; i < n; i++) if (h[i]) noted[nnoted++] = (uint32_t)h[i]; }
 static void precheck(void) {}
 static void early_walk_join(void) {}
+static void chunk_fit(int draws) { (void)draws; }
 static void cost_begin(int draws, int from) { cost_draws = draws, cost_from = from; }
 static uint64_t kern_now_ns(void) { return 0; }
 #define simtrace(...) ((void)0)

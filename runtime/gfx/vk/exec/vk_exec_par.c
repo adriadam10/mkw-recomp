@@ -60,6 +60,11 @@
 // (11 pairs of 4 s, 30/12/2026). Each cut inside a pass costs GPU time (MKW_REPLAY_PAR_INPASS below); that card gains in
 // all, a slow one next to such a CPU is not measured.
 #define CHUNK_DRAWS_8 160
+// A submission with more than 32 of those gets longer chunks, up to the 384 before (chunk_fit). Why: a four-player race
+// reached MAX_CHUNKS in every one of 1,486 submissions at 160 and the rest went into one chunk of ~1,800 draws; at 384
+// none did, with 55 at most, and the frame was 1.8 ms shorter (#1499, RX 7900 XT, 01/01/2027). The other chunks are cut
+// at target changes and queue switches, about 26 there.
+#define CHUNKS_BY_DRAWS 32
 #define MAX_THREADS 16
 #define DIMG_MAX 128
 #define COST_CB 32       // MKW_REPLAY_PAR_COST: draws a bucket of the cost profile
@@ -99,7 +104,7 @@ typedef struct {
 enum { WHY_REPORT, WHY_RESET, WHY_COND, WHY_QUEUE, WHY_FEW, WHY_BUSY, WHY_TEMPORAL, WHY_N };
 
 static struct {
-    int mode, walk_diag, threads, chunk_draws, chunk_draws_b, chunk_limit, inpass_mult, first_draws, reverse, warm, depth_off;
+    int mode, walk_diag, threads, chunk_draws, chunk_draws_b, chunk_limit, chunk_auto, inpass_mult, first_draws, reverse, warm, depth_off;
     int order[MAX_CHUNKS], norder;   // MKW_REPLAY_PAR_ORDER=a,b,c...: the first chunks taken in that order
     int cut, cut_op;                 // MKW_REPLAY_PAR_CUT, MKW_REPLAY_PAR_CUT_OP
     int oplog[2];                    // MKW_REPLAY_PAR_OPLOG
@@ -480,6 +485,14 @@ static void chunk_limits(void) {
     P.inpass_mult = RT_KNOB_ON(P.inpass_one) ? 1 : 2;
 }
 
+// The draws that go in chunks are known: the default limit grows so that they fit (CHUNKS_BY_DRAWS).
+static void chunk_fit(int draws) {
+    if (!P.chunk_auto || P.chunk_limit != P.chunk_draws) return;   // MKW_REPLAY_PAR_DRAWS (_B) as given
+    int need = draws / CHUNKS_BY_DRAWS;
+    if (need > 384) need = 384;
+    if (P.chunk_limit < need) P.chunk_limit = need;
+}
+
 static void cost_begin(int draws, int from);   // MKW_REPLAY_PAR_COST (below)
 
 // The serial head ends at op `at` (the replay state there is w's): chunk 0 starts there, and the prescan and slot
@@ -509,6 +522,7 @@ static int head_end(const Pos *at, const VkExec *w, int draws) {
     } else all = prescan(at, P.handles, P.n, &nupd, &ncond, &nq), P.pre_draws += draws;
     P.prescan_ns += kern_now_ns() - ps0;
     if (!all) return 0;
+    chunk_fit(P.pre_draws - draws);
     cost_begin(P.pre_draws, draws);   // MKW_REPLAY_PAR_COST: the chunks start here
     c->pred0 = P.cost_run;
     if (P.precheck) precheck();
@@ -941,6 +955,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
                     if (fits && !stay && draws >= P.head_draws) {
                         P.plan_ops = ops;
                         if (!head_end(&at, w, draws)) return 0;
+                        C = P.chunk_limit;   // chunk_fit
                         in_chunk = 0, head = 0, trusted = pipe;
                     }
                 } else if (!cut && !cut_op && fits) {
@@ -1307,7 +1322,9 @@ static void setup(void) {
     P.mode = rt_knob("REPLAY_PAR", cores >= 4 ? "1" : "0");
     const char *e = cfg_get("MKW_REPLAY_WALK");
     P.walk_diag = e && atoi(e) > 0;
-    P.chunk_draws = draw_limit("MKW_REPLAY_PAR_DRAWS", chunk_default(cores));
+    P.chunk_draws = draw_limit("MKW_REPLAY_PAR_DRAWS", 0);
+    P.chunk_auto = !P.chunk_draws;
+    if (P.chunk_auto) P.chunk_draws = chunk_default(cores);
     // MKW_REPLAY_PAR_DRAWS_B=N (with MKW_AB, a measurement): N draws a chunk in the B blocks. Why: on a Radeon 660M
     // two 384-draw chunks of ~14 us a draw (5-5.5 ms each, the others 0.2-2 ms) are what the heavy part of the
     // frame's GPU work waits for (pt9, hd660tl), and each cut inside a pass costs GPU time, so only an A/B decides.
@@ -1505,6 +1522,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
         Pos p0 = {0, 0, nvn_op_first(handles[0]), {0}};
         if (!prescan(&p0, handles, n, &nupd, &ncond, &nq)) return 0;
         P.prescan_ns += kern_now_ns() - ps0;
+        chunk_fit(P.pre_draws);
         cost_begin(P.pre_draws, 0);   // MKW_REPLAY_PAR_COST (without a head the chunks start at the first op)
         // Every slot checked here in one batch before plan() hands out chunk 0 (at ~0.05 ms), so workers start
         // recording immediately during plan() without contending on tex_lock.
