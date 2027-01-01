@@ -4,7 +4,7 @@
   world clock only our scripts start never ran on a release, so every frame was A (4764d50c, #590).
 - MKW_AB=S gives A B B A blocks of S seconds, MKW_AB_INVERT=1 B A A B; before the clock, A; MKW_AB unset, always A.
 - "ab2" and "ab3" (rt_ab_other): A A B B B B A A and A B B A B A A B. Each triple occurs once.
-  The shadow-draw and page-mark decisions follow all three schedules.
+  The low-latency, shadow-draw and page-mark decisions follow all three schedules.
 - ba is distinct from shadow auto, pane checks, pass census and early-read diff, even with the perf trace.
 - rt_knob: "ab" 2, "ba" 3, "ab2" 4, "ab3" 5, "0" 0, anything else 1, empty or unset its default.
 - cpu_placement (MKW_ONE_PER_CORE): off, it never sets the process's processors (it set them all at the first present,
@@ -79,6 +79,8 @@ static int rt_trace;
 static int plat_cpu_cores(uint64_t *all, uint64_t *one) { return *all = 0xff, *one = 0x55, 4; }
 static int plat_process_affinity(uint64_t mask) { return printf("%llx,", (unsigned long long)mask); }
 
+static const char *cfg_value(const char *key) { return knob; }
+static int cfg_bool(const char *key) { return !strcmp(knob, "1"); }
 #include "ab.inc"
 
 // argv: MKW_AB MKW_AB_INVERT: rt_ab before the clock, then every 0.5 s for 4 s of a 1 s period
@@ -98,11 +100,15 @@ int main(int argc, char **argv) {
             for (int t = 0; t < 8; t++) {
                 ab_clock = t * 1000000;
                 int on = RT_KNOB_ON(mode);
+                if (jit_on() != on) return 2;
                 if (shadow_note(NULL) == on || mem_marks_written(0, 1, NULL, 0, 0) != (uint64_t)on) return 1;
                 printf("%d", on);
             }
         }
-        return 0;
+        knob = "0";
+        if (jit_on()) return 3;
+        knob = "1";
+        return !jit_on();
     }
     if (!strcmp(argv[1], "modes")) {
         ab = "1", knob = argv[2], shadow_mode = -1;
@@ -154,6 +160,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     early = ROOT / "runtime/core/memory/memory_early.c"
     cut = srccut.between(ROOT / "runtime/core/base/host.h", "#define RT_KNOB_SPECIAL", "extern volatile uint64_t nvn_timestamp_last")
     cut += srccut.between(SOURCE, "static int64_t ab_period(", "// MKW_ONE_PER_CORE=1")
+    cut += srccut.function(ROOT / "runtime/core/boot/frame_jit.c", "static int jit_on(")
     cut += srccut.function(SOURCE, "static void cpu_placement(") + srccut.function(SOURCE, "static void priv_census(")
     cut += srccut.function(shadow, "static void shadow_init(") + srccut.function(shadow, "static int shadow_note(")
     cut += srccut.between(marks, "#define MODE_CHECK", "static int mode;") + srccut.function(marks, "uint64_t mem_marks_written(")

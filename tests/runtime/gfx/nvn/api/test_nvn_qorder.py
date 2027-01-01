@@ -410,6 +410,7 @@ int main(void) {
 @pytest.fixture(scope="module")
 def mode_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cut = srccut.between(HOST, "#define RT_KNOB_SPECIAL", "#define RT_KNOB_ON")
+    cut += srccut.function(KNOB, "int rt_ab_mode(")
     cut += srccut.function(KNOB, "int rt_knob(") + srccut.function(SOURCE, "static int mode(void)")
     harness = (
         MODE_HARNESS.replace('setenv("MKW_QUEUE_WAITS", "0", 1)', '_putenv("MKW_QUEUE_WAITS=0")')

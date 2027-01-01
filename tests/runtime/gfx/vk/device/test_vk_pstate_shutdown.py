@@ -36,7 +36,8 @@ static int operation(void *ctx, uint32_t op, uint32_t state, uint32_t *out) {
     printf("%u ", state);
     return 0;
 }
-static int rt_ab(void) { return 1; }
+static int selected;
+#define RT_KNOB_ON(mode) ((mode) == selected)
 static struct { char dir[300]; unsigned frames; } P;
 static void power_check(void) {}
 static pthread_barrier_t ready;
@@ -68,7 +69,8 @@ int main(int argc, char **argv) {
         vk_pstate_shutdown();
         pthread_barrier_destroy(&ready);
     } else {
-        S.mode = MODE_AB;
+        selected = !strcmp(argv[1], "ab2") ? 4 : !strcmp(argv[1], "ab3") ? 5 : 2;
+        S.mode = -selected;
         vk_pstate_frame();
         vk_pstate_shutdown();
         vk_pstate_frame();
@@ -90,7 +92,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return srccut.build(tmp_path_factory.mktemp("pstate"), HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror", "-pthread"))
 
 
-@pytest.mark.parametrize(("mode", "expected"), [("ab", "4 0"), ("adaptive", "4 0 joined")])
+@pytest.mark.parametrize(("mode", "expected"), [("ab", "4 0"), ("ab2", "4 0"), ("ab3", "4 0"), ("adaptive", "4 0 joined")])
 def test_release_is_last(exe: Path, mode: str, expected: str) -> None:
     r = srccut.run(exe, mode)
     assert r.returncode == 0, r.stderr

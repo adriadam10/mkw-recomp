@@ -9,7 +9,7 @@
 // The budget is measured, per frame: from the acquire's return to the GPU finishing the frame's last picture (its slot
 // minus the slack the present thread saw, vk_backend.c). An acquire waits until the next slot minus the 90th
 // percentile of the last 32 budgets and MARGIN_NS; never before what the window already waits for. A slow frame raises
-// the percentile; nothing integrates, so nothing swings. With MKW_LOW_LATENCY=ab it is on in MKW_AB's B blocks only.
+// the percentile; nothing integrates, so nothing swings. With ab, ab2 or ab3 it is on in the chosen schedule's B blocks.
 #include <stdlib.h>
 #include <string.h>
 
@@ -30,8 +30,8 @@ static int64_t work[WORKS];
 static unsigned work_n, lates, frames;
 
 static int jit_on(void) {
-    const char *v = cfg_value("MKW_LOW_LATENCY");   // "ab" from the environment only: the menu writes 0 or 1
-    return !strcmp(v, "ab") ? rt_ab() : cfg_bool("MKW_LOW_LATENCY");
+    int mode = rt_ab_mode(cfg_value("MKW_LOW_LATENCY"));   // the menu writes 0 or 1, live
+    return mode ? RT_KNOB_ON(mode) : cfg_bool("MKW_LOW_LATENCY");
 }
 
 void frame_jit_present(uint64_t slot, uint64_t acquired) {
