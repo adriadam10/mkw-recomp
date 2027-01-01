@@ -143,6 +143,7 @@ static int frame(int lines) {
 
 int main() {
     ImGui::CreateContext();
+    ImGui::GetIO().IniFilename = nullptr;   // no imgui.ini in the folder the test runs from
     if (!ImGui_ImplVulkan_LoadFunctions(VK_API_VERSION_1_3, loader)) return puts("load failed"), 1;
     ImGui_ImplVulkan_InitInfo ii = {};
     ii.ApiVersion = VK_API_VERSION_1_3;
