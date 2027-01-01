@@ -109,7 +109,7 @@ static int nvn_fmt_bpb(uint32_t f, int *bw, int *bh) {
 
 // guest memory: 64 KiB from 0x100000, written on 4 KiB pages
 #define GUEST 0x100000ull
-static uint8_t guest[1 << 16];
+static uint8_t guest[1 << 20];
 static uint64_t plat_page_size(void) { return 4096; }
 static void mem_copy_out(void *dst, uint64_t addr, uint64_t n) { memcpy(dst, guest + (addr - GUEST), n); }
 static int changed;   // what the write watch says: 1 written, 0 clean, -1 not tracked
@@ -587,13 +587,13 @@ def test_new_entry_copies_from_released_gpu_alias_before_destroying_it(exe: Path
                 "gpu_owned 1 dirty 1 wr_fence 50 gpu_fence 40 seq 1 base 1 small_pending 1 ticket 0",
             ],
         ),
-        # #72: a pitch texture of 1 MiB goes back at the fence too
+        # #72: a pitch texture of 1 MiB goes back at the fence too, its bytes kept
         (
             "pitch",
             [
                 "fresh 1",
                 "owned 1",
-                "gpu_owned 1 dirty 1 wr_fence 50 gpu_fence 40 seq 1 base 0 small_pending 1 ticket 0",
+                "gpu_owned 1 dirty 1 wr_fence 50 gpu_fence 40 seq 1 base 1 small_pending 1 ticket 0",
             ],
         ),
         (

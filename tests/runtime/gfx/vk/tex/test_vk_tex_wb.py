@@ -2,7 +2,8 @@
 the texture table, the fences and the copies scripted: the copy recorded with the submission is what goes to storage, with
 no batch and no wait after the fence; a render is copied once however often its submission asks; a copy recorded before a
 fence cut may be taken at the cut, one from the submission's end only once all of it is done; a render made since the copy
-is copied anew and the old copy given back once its fence is done; and with the switch off all is copied after the fence.
+is copied anew and the old copy given back once its fence is done; with the switch off all is copied after the fence; and
+the rows written for one render are no write of the game's that drops a newer one recorded meanwhile.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_wb.py
 """
@@ -42,6 +43,7 @@ typedef struct Tex {
     tex_t t;
     struct { uint64_t addr; uint32_t levels, layers, drop; } pub;
     uint8_t gpu_dirty;
+    uint32_t gpu_gen, gen;   // the storage's writes up to the last render; all of them
     uint64_t gpu_seq, gpu_fence;
     int image, storage;   // what the GPU rendered last; what the CPU sees
 } Tex;
@@ -62,7 +64,9 @@ static int wb_at_fence(const nvn_texdesc *d, uint64_t n) { (void)d; return n <= 
 static int nvn_tex_is_linear(const nvn_texdesc *d) { (void)d; return 0; }
 static uint32_t mip(int v, uint32_t l) { return (uint32_t)v >> l; }
 static int owned_lower(uint64_t a) { int i = 0; while (i < nowned && owned[i]->pub.addr < a) i++; return i; }
-static int rewritten_since_gpu(const Tex *e) { (void)e; return 0; }
+static int rewritten_since_gpu(const Tex *e) { return e->gen != e->gpu_gen; }
+static int storage_rewritten(const Tex *e, uint32_t since, uint32_t *now) { *now = e->gen; return e->gen != since; }
+static void gpu_base_note(Tex *e) { (void)e; }
 static int region_of(const tex_t *t, const view_t *v, const NVNcopyRegion *r, uint64_t a, uint64_t b, Region *g) {
     (void)t, (void)v, (void)r, (void)a, (void)b;
     *g = (Region){sizeof(int), 1};
@@ -94,15 +98,23 @@ static void image_read_rows(const Region *g, TexRead *rd, uint8_t *mem) {
 static int storage_texels(const tex_t *t, const Region *g, const NVNcopyRegion *r, uint8_t *mem, int w) {
     (void)g, (void)r, (void)w;
     memcpy(&((Tex *)(uintptr_t)t)->storage, mem, sizeof(int));
+    ((Tex *)(uintptr_t)t)->gen++;
     return 1;
 }
-static uint64_t vk_upload_flush(int w) { (void)w; flushes++; return 0; }
+static void render(int i, int value, uint64_t fence);
+static int meanwhile;   // what the replay renders while a write-back waits for the GPU without the texture lock
+static uint64_t vk_upload_flush(int w) {
+    (void)w, flushes++;
+    if (meanwhile) render(0, meanwhile, 6), meanwhile = 0;
+    return 0;
+}
 static uint64_t gpu_writes;
 
 #include "wb.inc"
 
 static void render(int i, int value, uint64_t fence) {
     tx[i].image = value, tx[i].gpu_dirty = 1, tx[i].gpu_seq = ++gpu_writes, tx[i].gpu_fence = fence;
+    tx[i].gpu_gen = tx[i].gen;
 }
 static void at_fence(int i) {   // the game waited for a fence: tx[i] goes back
     Tex *hit[1] = {&tx[i]};
@@ -112,7 +124,7 @@ static void at_fence(int i) {   // the game waited for a fence: tx[i] goes back
 int main(int argc, char **argv) {
     (void)argc;
     const char *c = argv[1];
-    knob = strcmp(c, "off") != 0;
+    knob = strcmp(c, "off") && strcmp(c, "newer");
     for (int i = 0; i < 2; i++)
         tx[i] = (Tex){.t = {{8, 8, 1, 1}, {256}}, .pub = {0x1000 * (uint64_t)(i + 1), 1, 1, 0}};
     render(0, 11, 5);
@@ -153,6 +165,12 @@ int main(int argc, char **argv) {
         return 0;
     }
     fence_now = strcmp(c, "early") ? 5 : 4;
+    if (!strcmp(c, "newer")) {
+        meanwhile = 22;
+        at_fence(0);
+        printf("%d %d ", tx[0].storage, tx[0].gpu_dirty);
+        fence_now = 6;
+    }
     at_fence(0);
     printf("%d %d %d %d %d", tx[0].storage, copies, flushes, live, tx[0].gpu_dirty);
     return 0;
@@ -180,6 +198,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("cut", "1"),  # recorded before the cut: there at the cut
         ("end", "0"),  # recorded at the end: not before the whole submission is done
         ("again", "22 2 0 1"),  # the newer render goes back; the first copy's staging is freed later
+        ("newer", "11 1 22 2 2 0 0"),  # rendered again during the wait: both go back, each in its turn
     ],
 )
 def test_what_goes_back_at_the_fence(exe: Path, case: str, says: str) -> None:

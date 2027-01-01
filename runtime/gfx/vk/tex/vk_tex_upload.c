@@ -666,6 +666,19 @@ static int fills_no_page(const Tex *e) {
     return hi <= lo && e->t.L.size <= 2 * watch_page() && e->t.L.size <= BASE_MAX;
 }
 
+// What goes back at the fence (wb_at_fence: small targets, and pitch textures, whose layout is asked for so that the CPU
+// reads the texels in place) is judged by its bytes too, whatever pages it fills: a render dropped here is one the game
+// never sees. The page only says that its storage may have been written: memory mapped anew counts as written
+// (vk_mem_back.c), and so do the rows the runtime wrote for the render before. mkw-recomp-rg557 e67c226a (MIT), whose
+// Android write watch also leaves a page written often open: on a Mali-G615 that dropped 717 of ~1,000 renders in a
+// race's first half minute, and in none had a byte changed (29/12/2026): the water's height map (256x256, every frame),
+// and, in about half the races, the poses of an animated character (vk_tex_wb.c), made once as it is loaded: its bones
+// then came from what the heap held before, giant triangles over the whole picture for as long as the race went on.
+#define KEPT_MAX (1u << 20)   // bytes copied at a GPU write, on the replay thread
+static int keeps_base(const Tex *e) {
+    return fills_no_page(e) || (wb_at_fence(&e->t.d, e->t.L.size) && e->t.L.size <= KEPT_MAX);
+}
+
 // MKW_TEX_WB_BYTES (default 1; 0: the page decides, as before 21/11/2026; --probe-vkexec's pitch page part fails then)
 static int wb_bytes(void) {
     static int on = -1;
@@ -677,17 +690,20 @@ static int wb_bytes(void) {
 }
 
 void gpu_base_note(Tex *e) {
-    if (!fills_no_page(e)) return;
-    size_t cap = 2 * watch_page() < BASE_MAX ? 2 * watch_page() : BASE_MAX;   // 8 KiB with 4 KiB pages, as always
-    if (!e->gpu_base && !(e->gpu_base = malloc(cap))) rt_fatal("vk: out of memory for a texture's storage copy");
+    if (!keeps_base(e)) return;
+    if (!e->gpu_base && !(e->gpu_base = malloc(e->t.L.size))) rt_fatal("vk: out of memory for a texture's storage copy");
     mem_copy_out(e->gpu_base, e->pub.addr, e->t.L.size);
 }
 
 int gpu_base_kept(const Tex *e) {
-    if (!fills_no_page(e) || !e->gpu_base) return -1;
+    if (!keeps_base(e) || !e->gpu_base) return -1;
     uint8_t now[BASE_MAX];
-    mem_copy_out(now, e->pub.addr, e->t.L.size);
-    return !memcmp(now, e->gpu_base, e->t.L.size);
+    for (uint64_t at = 0, n; at < e->t.L.size; at += n) {
+        n = e->t.L.size - at < BASE_MAX ? e->t.L.size - at : BASE_MAX;
+        mem_copy_out(now, e->pub.addr + at, n);
+        if (memcmp(now, e->gpu_base + at, n)) return 0;
+    }
+    return 1;
 }
 
 int rewritten_since_gpu(const Tex *e) {
@@ -695,8 +711,8 @@ int rewritten_since_gpu(const Tex *e) {
     if (storage_rewritten(e, e->gpu_gen, &now) != 1) return 0;
     if (!wb_bytes() || gpu_base_kept(e) != 1) return 1;
     static volatile int32_t n_kept;
-    log_limited(&n_kept, "texture %#llx %ux%u format %#x (%llu bytes, its page shared): a neighbour was written, its own "
-                "bytes were not, so the GPU render goes back (MKW_TEX_WB_BYTES)", (unsigned long long)e->pub.addr,
+    log_limited(&n_kept, "texture %#llx %ux%u format %#x (%llu bytes): a page of it counts as written, its own bytes are the "
+                "same, so the GPU render goes back (MKW_TEX_WB_BYTES)", (unsigned long long)e->pub.addr,
                 e->t.d.width, e->t.d.height, e->t.d.format, (unsigned long long)e->t.L.size);
     return 0;
 }

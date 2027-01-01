@@ -226,6 +226,10 @@ static void write_back_hits(Tex **hit, int k) {
         if (buf && pre_check && taken && !now) pre_compare(w, buf);
         if (buf) storage_texels(&w->e->t, &w->g, &w->r, buf, 1), free(buf);
     }
+    // A newer render recorded meanwhile: the rows just written are no CPU write after it (none was, w->ok), or it would
+    // be dropped for them.
+    for (int i = 0; i < n; i++)
+        if (rs[i].ok && rs[i].e->gpu_dirty) storage_rewritten(rs[i].e, 0, &rs[i].e->gpu_gen), gpu_base_note(rs[i].e);
     free(rs);
     static uint64_t calls;
     if ((rt_trace & RT_TRACE_PERF || pre_check) && ++calls % 1200 == 0) {

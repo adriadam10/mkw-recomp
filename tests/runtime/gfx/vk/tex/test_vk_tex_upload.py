@@ -5,7 +5,8 @@ guest memory and its write watch scripted:
   1.0f for float, 1 for integers) and back.
 - up_group: an upload's regions grouped into runs of at most 8 MiB of staging, offsets made relative to each run.
 - storage_rewritten / rewritten_since_gpu: storage that fills no whole page is judged by its own bytes, so a write to
-  a neighbour on the page does not throw away the GPU's render (#740), with 4 KiB and 16 KiB host pages (#914);
+  a neighbour on the page does not throw away the GPU's render (#740), with 4 KiB and 16 KiB host pages (#914); so is
+  what goes back at the fence, up to 1 MiB, whose page may count as written with no byte changed;
   MKW_TEX_WB_BYTES=0 lets the page decide.
 - same_storage: without a write watch the storage's hash, once per submission, tells a rewrite apart (#241).
 - vk_texture_stored: a copy reads a level from the game's memory only where no image was made of the texture and the GPU
@@ -39,12 +40,14 @@ typedef uint64_t VkDeviceSize;
 typedef struct { VkDeviceSize bufferOffset; } VkBufferImageCopy;
 typedef struct {
     struct { uint64_t addr; } pub;
-    struct { struct { uint64_t size; } L; struct { uint32_t width, height, format; } d; const uint8_t *mem; } t;
+    struct { struct { uint64_t size; } L; struct { uint32_t width, height, format, linear; } d; const uint8_t *mem; } t;
     uint8_t *gpu_base;
     uint32_t gpu_gen, shash_epoch;
     uint64_t shash;
 } Tex;
-static uint8_t guest[0x20000];   // guest memory: an address is an offset into it
+static uint8_t guest[0x200000];   // guest memory: an address is an offset into it
+enum { WB_SMALL = 64 << 10 };
+#define wb_at_fence(d, size) ((size) <= WB_SMALL || (d)->linear)
 static uint64_t page = 0x1000;
 static uint64_t plat_page_size(void) { return page; }
 static void mem_copy_out(void *dst, uint64_t addr, uint64_t n) { memcpy(dst, guest + addr, n); }
@@ -111,7 +114,7 @@ static void groups(void) {
 }
 
 static Tex tex(uint64_t addr, uint64_t size) {
-    Tex e = {{addr}, {{size}, {16, 1, 0x30}, guest + addr}, NULL, 0, 0, 0};
+    Tex e = {{addr}, {{size}, {16, 1, 0x30, 0}, guest + addr}, NULL, 0, 0, 0};
     return e;
 }
 
@@ -132,6 +135,35 @@ static void pages(void) {
     changed = 0;
     assert(rewritten_since_gpu(&small) == 0);
     free(small.gpu_base);
+
+    // 1.8.0's poses of an animated character: 10x184 RGBA16F, 0x80 bytes a row, six pages. A page of it that counts as
+    // written with no byte changed does not drop the render.
+    Tex pose = tex(0x10000, 184 * 0x80);
+    changed = 1;
+    memset(guest + 0x10000, 0xCD, 184 * 0x80);
+    gpu_base_note(&pose);
+    assert(rewritten_since_gpu(&pose) == (getenv("MKW_TEX_WB_BYTES") ? 1 : 0));
+    guest[0x10000 + 184 * 0x80] = 1;                 // past its end, on its last page
+    assert(rewritten_since_gpu(&pose) == (getenv("MKW_TEX_WB_BYTES") ? 1 : 0));
+    guest[0x10000 + 184 * 0x80 - 1] = 1;             // its last byte: the game's own data is newer
+    assert(rewritten_since_gpu(&pose) == 1);
+    gpu_base_note(&pose);                            // rendered again
+    assert(rewritten_since_gpu(&pose) == (getenv("MKW_TEX_WB_BYTES") ? 1 : 0));
+    free(pose.gpu_base);
+    Tex water = tex(0x40000, 256 * 256 * 8);         // the water's height map, more than one BASE_MAX
+    water.t.d.linear = 1;
+    gpu_base_note(&water);
+    assert(rewritten_since_gpu(&water) == (getenv("MKW_TEX_WB_BYTES") ? 1 : 0));
+    guest[0x40000 + 0x7fff8] ^= 1;
+    assert(rewritten_since_gpu(&water) == 1);
+    free(water.gpu_base);
+    Tex block = tex(0x40000, 0x10080);               // over 64 KiB and block linear: not back at the fence, the page decides
+    gpu_base_note(&block);
+    assert(!block.gpu_base && rewritten_since_gpu(&block) == 1);
+    Tex target = tex(0x40000, (1 << 20) + 0x80);     // a large pitch target is not copied
+    target.t.d.linear = 1;
+    gpu_base_note(&target);
+    assert(!target.gpu_base && rewritten_since_gpu(&target) == 1);
 }
 
 static void hashing(void) {
