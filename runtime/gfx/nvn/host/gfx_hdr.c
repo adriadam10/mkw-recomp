@@ -24,6 +24,7 @@
 
 enum { NITS_SCRGB_ONE = 80, WHITE_DEFAULT = 203, PEAK_DEFAULT = 1000 };   // scRGB 1.0; BT.2408 paper white
 enum { PQ_RANGE = 9990 };   // PQ ends at 10000 nits, less what the headroom's rounding takes
+enum { LATE_LOOKS = 10 };   // gfx_hdr_late
 
 static volatile int32_t g_on;              // the swapchain is HDR10
 static volatile uint32_t g_peak, g_white;  // nits, as told to the game
@@ -106,6 +107,8 @@ static const VkSurfaceFormatKHR *hdr10_format(const VkSurfaceFormatKHR *fmts, ui
     return NULL;
 }
 
+static int g_late;   // the looks left for an HDR10 format the surface did not have yet (gfx_hdr_late)
+
 int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR *out) {
     snprintf(g_cfg, sizeof g_cfg, "%s", cfg_value("MKW_HDR"));
     float white = 0, headroom = 0;
@@ -115,6 +118,9 @@ int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR 
     const VkSurfaceFormatKHR *hdr10 = vk_ctx()->has_colorspace ? hdr10_format(fmts, n) : NULL;
     int vr = vr_on();   // the headset takes the window's picture as it is, and it has no HDR10
     if (strcmp(g_cfg, "off") && sys != 0 && hdr10 && !vr) *out = *hdr10, found = 1;
+    static int asked;
+    if (!asked && !found && sys != 0 && strcmp(g_cfg, "off") && !vr && vk_ctx()->has_colorspace) asked = 1, g_late = LATE_LOOKS;
+    if (found) g_late = 0;
     uint32_t w = white > 0 ? (uint32_t)(white * NITS_SCRGB_ONE + 0.5f) : WHITE_DEFAULT;
     uint32_t p = white > 0 && headroom > 1 ? (uint32_t)(white * headroom * NITS_SCRGB_ONE + 0.5f) : PEAK_DEFAULT;
     // All of PQ's range is the format's, not a display's peak: labwc describes its HDR output so (#1240)
@@ -135,6 +141,25 @@ int gfx_hdr_pick(const VkSurfaceFormatKHR *fmts, uint32_t n, VkSurfaceFormatKHR 
     }
     __atomic_store_n(&g_on, found, __ATOMIC_RELEASE);
     remember_system();
+    return found;
+}
+
+// On Wayland NVIDIA's surface lists no HDR10 format until the window is on its output (14 formats, then 24: #1240), and
+// then no event may come to make the swapchain again. With the display in HDR, or unknown, and no such format, the list
+// is read again once a second for LATE_LOOKS seconds, once a run. 1: HDR10 is there now, make the swapchain again.
+int gfx_hdr_late(VkPhysicalDevice phys, VkSurfaceKHR surface, uint64_t now_ns) {
+    static uint64_t next;
+    if (g_late <= 0) return 0;
+    if (!next) next = now_ns + 1000000000ull;
+    if (now_ns < next) return 0;
+    next = now_ns + 1000000000ull, g_late--;
+    uint32_t n = 0;
+    vkGetPhysicalDeviceSurfaceFormatsKHR(phys, surface, &n, NULL);
+    VkSurfaceFormatKHR *fmts = n ? malloc(n * sizeof *fmts) : NULL;
+    if (fmts) vkGetPhysicalDeviceSurfaceFormatsKHR(phys, surface, &n, fmts);
+    int found = fmts && hdr10_format(fmts, n);
+    free(fmts);
+    if (found) g_late = 0;
     return found;
 }
 

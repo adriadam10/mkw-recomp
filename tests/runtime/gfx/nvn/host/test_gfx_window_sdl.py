@@ -1,8 +1,8 @@
 """The window decisions of runtime/gfx/nvn/host/gfx_window_sdl.c, cut from the real source against a scripted SDL:
 
 - wsys_hdr_of: HDR as SDL reports it for the window; SDR on X11, unknown (the surface decides) inside gamescope
-  (bfa056a1) and anywhere with MKW_HDR_FORCE=1 (#788: a Wayland window SDL called SDR on a display in HDR). On Wayland a
-  white SDL did not read is HDR10's 203 nits, not 80 (#1240).
+  (bfa056a1) and anywhere with MKW_HDR_FORCE=1 (#788: a Wayland window SDL called SDR on a display in HDR), or on Wayland
+  when SDL says so of its output. On Wayland a white SDL did not read is HDR10's 203 nits, not 80 (#1240).
 - steam_video_driver: started by Steam on a Wayland desktop, SDL's X11 driver (Steam can give it the controller) only
   when the picture is SDR: MKW_HDR off or no display in HDR (ae4170f6); native Wayland keeps HDR otherwise.
 - set_pixel_size: the window size setting is in pixels: divided by the window's pixel density, not the display's
@@ -60,6 +60,7 @@ static const char *cfg_value(const char *k) {
 }
 static const char *cfg_steam_video_driver(void) { return steam_drv; }
 static void rt_log(const char *fmt, ...) { (void)fmt; }
+static SDL_DisplayID SDL_GetDisplayForWindow(SDL_Window *w) { (void)w; return 1; }
 static bool SDL_SetHint(const char *k, const char *v) { (void)k, (void)v; return true; }
 static bool SDL_ResetHint(const char *k) { (void)k; return true; }
 static bool SDL_InitSubSystem(int f) { (void)f; inits++; return true; }
@@ -133,6 +134,11 @@ int main(void) {
     driver = "wayland", win.white = 203, win.headroom = 4.5f;
     win.hdr = 0;
     assert(hdr(&win) == 0);                              // Wayland says SDR
+    display_hdr = 1;
+    assert(hdr(&win) == -1);                             // the window SDR on an output in HDR (labwc, #1240)
+    driver = "x11";
+    assert(hdr(&win) == 0);
+    driver = "wayland", display_hdr = 0;
     force = "1";
     assert(hdr(&win) == -1);                             // MKW_HDR_FORCE: the surface decides (#788)
     force = "0";

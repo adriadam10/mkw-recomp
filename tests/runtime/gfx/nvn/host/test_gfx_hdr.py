@@ -56,7 +56,7 @@ PICK = r"""
 #include <string.h>
 enum { VK_COLOR_SPACE_SRGB_NONLINEAR_KHR = 0, VK_COLOR_SPACE_HDR10_ST2084_EXT = 9 };
 enum { VK_FORMAT_B8G8R8A8_UNORM = 44, VK_FORMAT_A2R10G10B10_UNORM_PACK32 = 58, VK_FORMAT_A2B10G10R10_UNORM_PACK32 = 64 };
-enum { NITS_SCRGB_ONE = 80, WHITE_DEFAULT = 203, PEAK_DEFAULT = 1000, PQ_RANGE = 9990 };
+enum { NITS_SCRGB_ONE = 80, WHITE_DEFAULT = 203, PEAK_DEFAULT = 1000, PQ_RANGE = 9990, LATE_LOOKS = 10 };
 typedef struct { int format, colorSpace; } VkSurfaceFormatKHR;
 typedef struct { int has_colorspace; } VkCtx;
 static VkCtx ctx = {1};
@@ -74,6 +74,14 @@ static int wsys_hdr(float *white, float *headroom) {
     if (getenv("TEST_LABWC")) *white = 203 / 80.0f, *headroom = 10000 / 203.0f;
     return sys;
 }
+typedef int VkPhysicalDevice, VkSurfaceKHR;
+static int reads, hdr10_from = 1 << 30;   // the surface lists HDR10 from that read on
+static void vkGetPhysicalDeviceSurfaceFormatsKHR(int p, int s, uint32_t *n, VkSurfaceFormatKHR *out) {
+    (void)p, (void)s;
+    if (!out) { reads++, *n = reads >= hdr10_from ? 2 : 1; return; }
+    out[0] = (VkSurfaceFormatKHR){VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+    if (*n > 1) out[1] = (VkSurfaceFormatKHR){VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_COLOR_SPACE_HDR10_ST2084_EXT};
+}
 static void rt_log(const char *f, ...) {
     va_list a;
     va_start(a, f);
@@ -88,6 +96,14 @@ int main(int argc, char **argv) {   // MKW_HDR DISPLAY_HDR FORMAT...  (each HDR1
     hdr_cfg = argv[1], sys = atoi(argv[2]);
     for (int i = 3; i < argc; i++) f[n++] = (VkSurfaceFormatKHR){atoi(argv[i]), VK_COLOR_SPACE_HDR10_ST2084_EXT};
     int found = gfx_hdr_pick(f, n, &out);
+    if (getenv("TEST_LATE")) {   // 30 s of presents at 60 a second
+        hdr10_from = atoi(getenv("TEST_LATE"));
+        int at = -1;
+        for (int i = 0; i < 1800 && at < 0; i++)
+            if (gfx_hdr_late(1, 1, 5000000000ull + (uint64_t)i * 16666667)) at = i / 60;
+        printf("late at %d s, %d reads\n", at, reads);
+        return 0;
+    }
     printf("%d format %d white %u peak %u\n", found, out.format, g_white, g_peak);
     return 0;
 }
@@ -96,9 +112,9 @@ int main(int argc, char **argv) {   // MKW_HDR DISPLAY_HDR FORMAT...  (each HDR1
 
 @pytest.fixture(scope="module")
 def pick(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cut = srccut.function(SOURCE, "static const VkSurfaceFormatKHR *hdr10_format(") + srccut.function(
-        SOURCE, "int gfx_hdr_pick("
-    )
+    cut = srccut.function(SOURCE, "static const VkSurfaceFormatKHR *hdr10_format(")
+    cut += "static int g_late;\n" + srccut.function(SOURCE, "int gfx_hdr_pick(")
+    cut += srccut.function(SOURCE, "int gfx_hdr_late(")
     return srccut.build(tmp_path_factory.mktemp("pick"), PICK, {"pick.inc": cut})
 
 
@@ -127,6 +143,23 @@ def test_sdr_says_what_sdl_read_and_what_the_surface_has(pick: Path) -> None:
     r = srccut.run(pick, "auto", "0", "64")
     assert "not in HDR (SDL: white 1.00, headroom 1.00; an HDR10 format among 2)" in r.stdout  # #1240
     assert "no HDR10 format among 1" in srccut.run(pick, "auto", "0").stdout
+
+
+@pytest.mark.parametrize(
+    ("args", "first", "says"),
+    [
+        (("auto", "-1"), 3, "late at 3 s, 3 reads"),  # #1240: no HDR10 format until the window is on its output
+        (("auto", "1"), 99, "late at -1 s, 10 reads"),  # a display in HDR whose driver has none: given up
+        (("auto", "0"), 1, "late at -1 s, 0 reads"),  # an SDR display is not asked again
+        (("off", "1"), 1, "late at -1 s, 0 reads"),
+        (("auto", "1", "64"), 1, "late at -1 s, 0 reads"),  # HDR10 at once
+    ],
+)
+def test_an_hdr10_format_that_comes_late(
+    pick: Path, monkeypatch: pytest.MonkeyPatch, args: tuple[str, ...], first: int, says: str
+) -> None:
+    monkeypatch.setenv("TEST_LATE", str(first))
+    assert srccut.run(pick, *args).stdout.splitlines()[-1] == says
 
 
 def test_sdr_with_a_vr_headset(pick: Path, monkeypatch: pytest.MonkeyPatch) -> None:

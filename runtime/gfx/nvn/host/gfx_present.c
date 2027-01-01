@@ -1097,6 +1097,7 @@ static int present_image(VkImage src, int layers, VkImageLayout layout, VkFormat
     plat_rmutex_lock(&g_pl);
     if (defer != 2 || g_flip_n >= g_ahead) flip_locked();   // (no more acquired images than the swapchain spares)
     if (gfx_hdr_cfg_changed()) plat_xchg32(&g_dirty, 1);   // MKW_HDR switched in the menu: HDR10 or SDR from now on
+    if (g_sc && gfx_hdr_late(c->phys, g_surface, kern_now_ns())) plat_xchg32(&g_dirty, 1);
     if (!g_sc || plat_cas32(&g_dirty, 0, 0)) {
         if (!wsys_minimized() && !create_swapchain() && !g_sc) goto out;
     }

@@ -594,6 +594,11 @@ int wsys_hdr_of(void *window, float *sdr_white, float *headroom) {
     int forced = force && *force && strcmp(force, "0");
     int on = SDL_GetBooleanProperty(p, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false);
     if (!on && (gamescope || forced)) return -1;
+    // A compositor may leave the window described as SDR while its output is described as HDR: labwc, hours into a
+    // session, until a reboot (#1240, 01/01/2027). The output decides, with the surface's formats.
+    if (!on && drv && !strcmp(drv, "wayland") &&
+        SDL_GetBooleanProperty(SDL_GetDisplayProperties(SDL_GetDisplayForWindow(win)), SDL_PROP_DISPLAY_HDR_ENABLED_BOOLEAN, false))
+        return -1;
     *sdr_white = SDL_GetFloatProperty(p, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 0.0f);
     *headroom = SDL_GetFloatProperty(p, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 0.0f);
     // On Wayland SDL up to 3.4 reads only the headroom of the compositor's description and leaves the white at 1.0, which
