@@ -17,6 +17,9 @@
 #include "cfg.h"
 #include "host.h"
 
+#define RING_MIN 16384   // frames, about 340 ms at 48 kHz
+#define MAX_PERIOD (RING_MIN / 2)
+
 // stall_watch, in seconds
 #define STALL_FIRST 3
 #define STALL_MOST 60
@@ -60,7 +63,9 @@ static void ring_pull(AudioOutput *o, float *out, uint32_t frames, uint32_t need
         if (prefill < period) prefill = period;
         if (prefill < need) prefill = need;
         if (prefill < frames) prefill = frames;
-        if (prefill > RING_FRAMES) prefill = RING_FRAMES;
+        // An unusually large request can exceed the ring. It fills in whole render blocks only.
+        uint64_t full = o->capacity - o->capacity % (uint32_t)o->frame;
+        if (prefill > full) prefill = full;
         if (have < prefill) {
             memset(out, 0, (size_t)frames * o->ch * sizeof(float));
             return;
@@ -70,7 +75,7 @@ static void ring_pull(AudioOutput *o, float *out, uint32_t frames, uint32_t need
     uint32_t n = frames < have ? frames : (uint32_t)have;
     uint64_t nonzero = 0;
     for (uint32_t i = 0; i < n; i++) {
-        uint64_t k = (rd + i) % RING_FRAMES;
+        uint64_t k = (rd + i) & (o->capacity - 1u);
         int any = 0;
         for (int c = 0; c < o->ch; c++) any |= (out[o->ch * i + c] = o->ring[o->ch * k + c]) != 0;
         nonzero += any;
@@ -160,7 +165,7 @@ static void device_open(AudioOutput *o) {
     SDL_AudioSpec got = {0};
     int period = 0;
     if (!SDL_GetAudioDeviceFormat(dev, &got, &period) || period < 0) period = 0;
-    if (period > RING_FRAMES / 2) period = RING_FRAMES / 2;
+    if (period > MAX_PERIOD) period = MAX_PERIOD;
     o->device_frames = period;
     const char *name = SDL_GetAudioDeviceName(dev);
     int prefill_ms = o->prefill * 5, floor_ms = (period + o->frame) * 1000 / o->rate;
@@ -183,6 +188,15 @@ void audio_output_open(AudioOutput *o, int frame, int rate, int playing) {
     const char *mode = cfg_get("MKW_AUDIO");
     if ((mode && !strcmp(mode, "none")) || cfg_get("MKW_AUDIO_OFF")) {
         rt_log("audio: MKW_AUDIO=none: mixing without a device");
+        return;
+    }
+    // At 48 kHz a 500 ms prefill needs 24000 frames. Leave room for the extra device period that
+    // rate_match targets. Keep the same allocation across device reopens while the mixer keeps writing.
+    o->capacity = RING_MIN;
+    while (o->capacity < (uint32_t)(frame * o->prefill + MAX_PERIOD)) o->capacity *= 2;
+    o->ring = calloc((size_t)o->capacity * (size_t)o->ch, sizeof *o->ring);
+    if (!o->ring) {
+        rt_log("audio: ring allocation failed: mixing without a device");
         return;
     }
     device_open(o);
@@ -236,6 +250,9 @@ static void rate_match(AudioOutput *o) {
     double device = o->rm_frames / o->rm_secs;
     double start = (double)o->frame * o->prefill, floor = (double)o->device_frames + o->frame;
     double target = (start > floor ? start : floor) + o->device_frames;
+    // A bursty device can drain a period at once. Reserve half a period above the mean plus a whole block.
+    double high = (double)o->capacity - o->frame - 0.5 * o->device_frames;
+    if (target > high) target = high;
     double fix = (queued - target) / (4.0 * o->rate);   // the excess drained over about 4 s
     if (fix > 0.01) fix = 0.01;
     if (fix < -0.01) fix = -0.01;
@@ -297,12 +314,12 @@ static void stall_watch(AudioOutput *o, int frames) {
 // Render thread only.
 static void output_push(AudioOutput *o, const float *lr, int frames) {
     uint64_t wr = atomic_load(&o->wr), rd = atomic_load_explicit(&o->rd, memory_order_acquire);
-    if (o->device_ok && wr + (uint64_t)frames - rd > RING_FRAMES) {   // device stalled: drop this frame
+    if (o->device_ok && wr + (uint64_t)frames - rd > o->capacity) {   // device stalled: drop this frame
         atomic_fetch_add(&o->overruns, 1);
         return;
     }
-    for (int i = 0; i < frames; i++) {
-        uint64_t k = (wr + (uint64_t)i) % RING_FRAMES;
+    if (o->ring) for (int i = 0; i < frames; i++) {
+        uint64_t k = (wr + (uint64_t)i) & (o->capacity - 1u);
         memcpy(o->ring + o->ch * k, lr + o->ch * i, (size_t)o->ch * sizeof(float));
     }
     atomic_store_explicit(&o->wr, wr + (uint64_t)frames, memory_order_release);
@@ -327,4 +344,6 @@ void audio_output_set_running(AudioOutput *o, int running) {
 void audio_output_close(AudioOutput *o) {
     if (o->reopen) plat_thread_join(o->reopen), o->reopen = NULL;
     device_close(o);
+    free(o->ring);
+    o->ring = NULL;
 }
