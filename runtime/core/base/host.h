@@ -1,7 +1,9 @@
 // Interface of the host runtime: guest memory, modules, kernel, file system and boot.
 //
 // Guest addresses are host addresses. Every guest-visible region lies below 2^39 (Horizon's IPC buffer descriptors carry 39
-// address bits; the SDK keeps that limit). Fixed parts of the guest address map:
+// address bits; the SDK keeps that limit), and so does everything else at a fixed address: some ARM64 kernels give a
+// process no more than that. Fixed parts of the guest address map:
+//   page marks        RT_MARKS_BASE (cpu.h), 128 MiB: the runtime's own, a byte per page (memory_marks.c)
 //   modules           MOD_<X>_BASE from layout.h, from 0x70_0000_0000
 //   kernel region     RT_KERNEL_BASE, 256 MiB: TLR, TLS blocks, host objects the guest reads (mem_kernel_alloc)
 //   host functions    RT_HOSTFN_BASE, 1 MiB, never accessible: synthetic addresses of host functions

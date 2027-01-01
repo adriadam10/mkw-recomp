@@ -18,9 +18,10 @@
 #include "fn_table.h"   // g_fns (every lifted function, by address) and g_images, written by fn_diff.py
 
 enum { ARENA = 0x20000, STACK = 0x10000, SPAN = ARENA + STACK, MAX_INSNS = 20000, TEMPLATES = 8 };
-#define ARENA_AT 0x600000000000ull
+// Below 2^39, as the game's memory: the objects are the build's, and their page marks table (cpu.h RT_MARKS_BASE) ends there
+#define ARENA_AT 0x6000000000ull
 #define THREAD_AT (ARENA_AT + 0x100)   // the console's thread-local region: [+0x1f8] the thread object, its handle at +0x1b0
-#define RETURN_AT 0x610000000000ull   // the return address: Unicorn stops there
+#define RETURN_AT 0x6100000000ull   // the return address: Unicorn stops there
 
 volatile int g_fnprof;
 static sigjmp_buf g_out;
@@ -200,7 +201,7 @@ static void worker(int me, int workers, int cases, uint64_t seed) {
 int main(int argc, char **argv) {
     if (argc != 4) { fprintf(stderr, "usage: fn_diff WORKERS CASES SEED (run by tools/cpu/fn_diff.py)\n"); return 2; }
     int workers = atoi(argv[1]), cases = atoi(argv[2]);
-    map(RT_MARKS_BASE, 1ull << 36, PROT_READ | PROT_WRITE);
+    map(RT_MARKS_BASE, 1ull << 27, PROT_READ | PROT_WRITE);
     g_seed = strtoull(argv[3], NULL, 0);
     for (int i = 0; i < IMAGES; i++) {
         const Image *m = &g_images[i];

@@ -241,8 +241,8 @@ uint64_t plat_page_size(void);
 // more accessible than asked (plat_page_size); 0 with 4 KiB host pages.
 uint64_t plat_mem_loose_pages(uint64_t addr, uint64_t n);
 enum { PLAT_MEM_FREE = -2, PLAT_MEM_RESERVED = -1 };   // plat_mem_state besides PLAT_PROT_* for committed pages
-// Reserves [addr, addr + n) inaccessible, exactly there: 0 when any of it is taken. watch: writes to its pages are
-// tracked for plat_mem_written.
+// Reserves [addr, addr + n) inaccessible, exactly there: 0 when any of it is taken, or (Linux) above 2^39, which some
+// ARM64 kernels do not have. watch: writes to its pages are tracked for plat_mem_written.
 int plat_mem_reserve(uint64_t addr, uint64_t n, int watch);
 // n bytes of read-write memory anywhere, zero, backed only as pages are first written (plat_mem_protect may seal them);
 // NULL on failure. Kept until exit.

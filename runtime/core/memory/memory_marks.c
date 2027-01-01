@@ -29,6 +29,9 @@
 
 #define PAGE 0x1000ull
 #define MARKS_SIZE (RT_ADDRESS_LIMIT / PAGE)
+_Static_assert(RT_MARKS_BASE + MARKS_SIZE <= RT_ADDRESS_LIMIT, "the page marks table needs more than 39 address bits");
+_Static_assert(RT_MARKS_BASE + MARKS_SIZE <= RT_KERNEL_BASE || RT_MARKS_BASE >= RT_HOSTFN_BASE + RT_HOSTFN_SIZE,
+               "the page marks table overlaps the kernel region or the host functions");
 
 static uint8_t *const marks = (uint8_t *)(uintptr_t)RT_MARKS_BASE;
 #define MODE_CHECK RT_KNOB_SPECIAL

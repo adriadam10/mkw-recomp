@@ -134,7 +134,13 @@ extern uint8_t rt_patch_on[] __attribute__((visibility("hidden")));
 // write tracking reads and clears them instead of asking the OS (GetWriteWatch, PAGEMAP_SCAN). After the store, so a
 // reader that clears a mark and then copies the page never misses it: a store the copy missed marks the page again.
 // The idea is Longshot's (builder/rt/a64.h A64_MARK; GPL-3.0, the idea only: docs/project/research.md).
-#define RT_MARKS_BASE 0x500000000000ull
+// Below RT_ADDRESS_LIMIT, in every build: a kernel with 39-bit user addresses (most Android ones) has nothing above it
+// (#1458, 0x500000000000: every start died there). 0x6f00000000 is under the module window, above where such a kernel
+// loads the program (341-405 GiB) and below its libraries and mappings (from about 448 GiB up), and one AArch64 movz.
+// A harness whose guest memory is its own memory (tools/cpu/lifted_fn.py) needs a larger table and defines it elsewhere.
+#ifndef RT_MARKS_BASE
+#define RT_MARKS_BASE 0x6f00000000ull
+#endif
 // A harness that runs lifted code without the table (tools/cpu/lift_diff.py, lift_game_diff.py) defines RT_MARK before
 // this header: the helpers below (stx, stl, the atomics) expand it here, so an #undef after the #include is too late.
 #ifndef RT_MARK

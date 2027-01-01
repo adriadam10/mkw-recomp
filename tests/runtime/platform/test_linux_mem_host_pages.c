@@ -140,11 +140,13 @@ int main(void) {
     CHECK(t && (t[0] = 7) && plat_mem_protect((uint64_t)(uintptr_t)t, 3 * hp + 100, PLAT_PROT_READ) &&
               plat_mem_readable((uint64_t)(uintptr_t)t, 3 * hp + 100) && t[0] == 7 && !writable((uint64_t)(uintptr_t)t),
           "memory of plat_mem_alloc sealed read-only is not exactly that");
-    // a table at a fixed address above the guest's window (the page marks, RT_MARKS_BASE 0x500000000000): every start
-    // of 06/12/2026 died on it, reserve refused all but ranges below the window
-    uint64_t hi = 0x500000000000ull, hn = 1ull << 27;
-    CHECK(plat_mem_reserve(hi, hn, 0) && plat_mem_commit(hi, hn), "a range above the guest's window cannot be reserved");
-    if (!failures) ((volatile uint8_t *)(uintptr_t)hi)[hn - 1] = 1;
+    // the page marks table (RT_MARKS_BASE): every start of 06/12/2026 died when reserve refused it
+    uint64_t at = 0x6f00000000ull, n = 1ull << 27;
+    CHECK(plat_mem_reserve(at, n, 0) && plat_mem_commit(at, n), "the page marks table cannot be reserved");
+    if (!failures) ((volatile uint8_t *)(uintptr_t)at)[n - 1] = 1;
+    // above 2^39 or across it: refused on every kernel, as one with 39-bit addresses does (#1458)
+    CHECK(!plat_mem_reserve(0x500000000000ull, n, 0) && !plat_mem_reserve((1ull << 39) - PG, 2 * PG, 0),
+          "a range above 2^39 was reserved");
     if (failures) return 1;
     printf("ok\n");
     return 0;

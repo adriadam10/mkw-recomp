@@ -34,6 +34,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "recomp"), str(ROOT / "tools/build")]
 
+# The page marks table covers this program's own memory too (47-bit addresses), 64 GiB from a base with that much room:
+# the game's (cpu.h) is 128 MiB just below its modules.
+MARKS = "-DRT_MARKS_BASE=0x500000000000ull"
 HEADER = """// Written by tools/cpu/lifted_fn.py.
 #pragma once
 #include <stdio.h>
@@ -170,6 +173,7 @@ def main() -> int:
     include = [
         f"-I{d}" for d in (a.out, ROOT / "runtime/cpu", ROOT / "runtime", ROOT / "runtime/core/base", *a.include)
     ]
+    include.append(MARKS)
     lifted, harness, exe = a.out / "lifted.o", a.out / "harness.o", a.out / "bench"
     subprocess.run(["clang", *build.GEN_FLAGS, *include, "-c", str(a.out / "lifted.c"), "-o", str(lifted)], check=True)
     subprocess.run(["clang", *build.RT_FLAGS, *include, "-c", str(a.harness), "-o", str(harness)], check=True)
