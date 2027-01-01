@@ -25,3 +25,7 @@ the dynamic path when supported.
 The feedback-loop flag of a draw that samples its own attachment is dynamic state too where the driver has
 `VK_EXT_attachment_feedback_loop_dynamic_state`: in the pipeline it kept those draws from the prewarm's libraries, and a
 new install left them out until each pipeline was compiled. `MKW_VK_DYN_FEEDBACK=0` puts it back in the pipeline.
+
+On AMD's own driver (`vk_dyn_vertex_unstored`) the vertex input is part of the pipeline instead of dynamic state: that
+driver stores no pipeline with `VK_DYNAMIC_STATE_VERTEX_INPUT_EXT`, in the cache file nor in its own, and every start on
+Windows built thousands of them again. `MKW_VK_DYN_VERTEX=0/1` forces either on any device.

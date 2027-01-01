@@ -161,13 +161,16 @@ int ensure_init(void) {
         rt_log("vk_pipeline: descriptor update templates unavailable: sets are written with write structs");
     }
     // MKW_VK_DYN_VERTEX=0/1 forces dynamic vertex input off or on. Default off on Intel's frozen Windows driver
-    // (vk_intel_frozen), which draws nothing with it; LAS Recomp turns it off there for the same reason.
+    // (vk_intel_frozen), which draws nothing with it; LAS Recomp turns it off there for the same reason. Off too on
+    // AMD's own driver, which never stores a pipeline that has it (vk_dyn_vertex_unstored).
     const char *dv = cfg_get("MKW_VK_DYN_VERTEX");   // no fixed default: it depends on the GPU, see above
-    int intel_legacy = vk_intel_frozen(&c->props);
-    int dv_on = dv && *dv ? strcmp(dv, "0") != 0 : !intel_legacy;
+    int unstored = vk_dyn_vertex_unstored(vk_caps.driver_id, vk_caps.gpl, c->has_mesh);
+    int dv_on = dv && *dv ? strcmp(dv, "0") != 0 : !vk_intel_frozen(&c->props) && !unstored;
     P.dyn_vi = dv_on && c->has_vertex_input_dynamic_state && PROC(set_vi, "vkCmdSetVertexInputEXT");
     if (!dv_on && c->has_vertex_input_dynamic_state)
-        rt_log("vk_pipeline: dynamic vertex input off (%s)", dv && *dv ? "MKW_VK_DYN_VERTEX=0" : "Intel's older Windows driver draws nothing with it");
+        rt_log("vk_pipeline: dynamic vertex input off (%s)", dv && *dv ? "MKW_VK_DYN_VERTEX=0"
+               : unstored ? "AMD's driver never stores a pipeline that has it: each start would build them all again"
+                          : "Intel's older Windows driver draws nothing with it");
     // Ellesmere's legacy AMD Windows driver stipples transparent UI with dynamic alpha-to-coverage, even when the
     // command sets it false. On RX 570, baking only this state fixes the character-select capture (zero VVL errors,
     // byte-identical to baking all optional EDS3 states). Keep a2c in the pipeline key: enabled coverage still works.

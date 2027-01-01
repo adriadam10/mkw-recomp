@@ -139,6 +139,16 @@ static inline int vk_amd_polaris(const VkPhysicalDeviceProperties *p) {
 static inline int vk_intel_frozen(const VkPhysicalDeviceProperties *p) {
     return p->vendorID == 0x8086 && p->apiVersion <= VK_MAKE_API_VERSION(0, 1, 3, 215);
 }
+// AMD's own driver does not store a pipeline whose vertex input is dynamic, neither in the application's pipeline cache
+// nor in its own on the disk, so every start built them all again: 21 s of wait on a median Windows start and up to 91
+// (logs of 0.1.27 to 0.1.30: 0 of 614 to 5,293 pipelines found in the cache, at 50-500 ms of processor each). Its
+// open source (GPUOpen-Drivers/xgl, MIT, vk_graphics_pipeline.cpp CreatePipelineBinaries) skips the store for the "uber
+// fetch shader" that state asks for (pipeline_compiler.cpp); a Radeon 890M without pipeline libraries missed them too. With
+// the vertex input in the pipeline they are stored, and the libraries of a fast link still serve every vertex input.
+// gpl, mesh: the cards of its current branch; the one Vega and Polaris are kept on does store them.
+static inline int vk_dyn_vertex_unstored(VkDriverId id, int gpl, int mesh) {
+    return (id == VK_DRIVER_ID_AMD_PROPRIETARY || id == VK_DRIVER_ID_AMD_OPEN_SOURCE) && (gpl || mesh);
+}
 void vk_caps_features(VkPhysicalDeviceFeatures *f);   // before vkCreateDevice (MKW_VK_NO_FLOAT64 clears shaderFloat64)
 // Before vkCreateDevice, with the driver's graphics pipeline library feature and properties: sets vk_caps.gpl,
 // 1 = enable the extensions (VK_KHR_pipeline_library, VK_EXT_graphics_pipeline_library) and the feature. driver_version
