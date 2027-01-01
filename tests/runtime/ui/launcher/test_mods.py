@@ -6,6 +6,8 @@ theme_only), cut from the source and run on real folders:
   switches, code): a mod the game loads, which keeps its row;
 - no theme file: a mod like any other.
 
+And a `warn` line of merge.py (a failed merge hook) is written to the log (merge_line).
+
 Usage: uv run pytest tests/runtime/ui/launcher/test_mods.py
 """
 
@@ -91,3 +93,43 @@ def test_no_theme_file_is_a_mod_like_any_other(exe: Path, tmp_path: Path) -> Non
     assert theme_only(exe, mod(tmp_path, ("mod.json",), ("romfs",))) == "0"
     (tmp_path / "empty").mkdir()
     assert theme_only(exe, tmp_path / "empty") == "0"
+
+
+MERGE_HARNESS = r"""
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
+
+static void SDL_LockMutex(int) {}
+static void SDL_UnlockMutex(int) {}
+static struct { int lock; char mcode[32], merror[256]; } G;
+static void rt_log(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    vprintf(fmt, ap);
+    va_end(ap);
+    putchar('\n');
+}
+
+#include "cut.inc"
+
+int main(int argc, char **argv) {   // LINE: one of merge.py's event lines
+    char line[2048];
+    snprintf(line, sizeof line, "%s", argv[1]);
+    merge_line(line);
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def merge_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cut = srccut.function(SOURCE, "static void merge_line(char *line)")
+    return srccut.build(tmp_path_factory.mktemp("merge-line"), MERGE_HARNESS, {"cut.inc": cut},
+                        flags=("-x", "c++", "-std=c++17"))
+
+
+def test_a_failed_merge_hook_reaches_the_log(merge_exe: Path) -> None:
+    r = srccut.run(merge_exe, "warn hook Blue Shell: KeyError: 'rows'")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.strip() == "mods: merge warning: hook Blue Shell: KeyError: 'rows'"
