@@ -53,6 +53,7 @@ IOP(+) IOP(-) IOP(*) IOP(/)
 #define FOP(o) static vec2 operator o(vec2 a, vec2 b) { return vec2(a.x o b.x, a.y o b.y); } \
     static vec3 operator o(vec3 a, vec3 b) { return vec3(a.r o b.r, a.g o b.g, a.b o b.b); }
 FOP(+) FOP(-) FOP(*)
+static bool operator!=(vec2 a, vec2 b) { return a.x != b.x || a.y != b.y; }
 static vec2 operator/(float a, vec2 b) { return vec2(a / b.x, a / b.y); }
 static vec4 operator+(vec4 a, vec4 b) { return vec4(a.r + b.r); }
 static float dot(vec2 a, vec2 b) { return a.x * b.x + a.y * b.y; }

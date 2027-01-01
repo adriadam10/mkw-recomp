@@ -34,18 +34,27 @@ bool scene_moves(ivec2 size) {
     return n >= 13;
 }
 
+// The sample at p stands out from here in both frames
+bool apart(ivec2 p, vec3 here, ivec2 size) {
+    ivec2 q = clamp(p, ivec2(0), size - 1);
+    return diff(texelFetch(fa, q, 0).rgb, here) > DETAIL && diff(texelFetch(fb, q, 0).rgb, here) > DETAIL;
+}
+
 // It stands out from what is around it in both frames, up to 16 pixels away at 1080 lines (inside a large digit).
 // What is around may change: a shadow that crosses the list darkens the rows behind the letters.
 bool detail(ivec2 p, vec3 here, ivec2 size) {
     const ivec2 way[8] = {ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1),
                           ivec2(1, 1), ivec2(-1, -1), ivec2(1, -1), ivec2(-1, 1)};
     int unit = max(1, (size.y + 540) / 1080);
-    int n = 0;
+    // A ring of 8 first: none apart, as over most of the picture, and the 40 are not read (0.35 ms of 0.9 at 2160p)
+    bool ring = false;
+    for (int k = 0; k < 8; k++) ring = ring || apart(p + way[k] * (k < 4 ? 8 : 4) * unit, here, size);
+    if (!ring) return false;
+    int n = 0, left = 40;
     for (int r = 1; r <= 16; r *= 2)
         for (int k = 0; k < 8; k++) {
-            ivec2 q = clamp(p + way[k] * r * unit, ivec2(0), size - 1);
-            vec3 a = texelFetch(fa, q, 0).rgb;
-            if (diff(a, here) > DETAIL && diff(texelFetch(fb, q, 0).rgb, here) > DETAIL && ++n == ENOUGH) return true;
+            if (apart(p + way[k] * r * unit, here, size) && ++n == ENOUGH) return true;
+            if (n + --left < ENOUGH) return false;   // out of reach
         }
     return false;
 }
