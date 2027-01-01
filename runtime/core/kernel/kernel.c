@@ -326,6 +326,11 @@ static void thread_finish(RtThread *t) {
     lock();
     core_put(t);
     acct(t, S_OFF);
+    while (t->ap_busy) {   // a thread that chose t while it had a core is stopping it (thr_stop)
+        unlock();
+        plat_sleep_ms(1);
+        lock();
+    }
     if (t->hthr) plat_intr_free(t->hthr);   // no waiter interrupts a thread without a core
     t->hthr = NULL;
     t->exited = 1;

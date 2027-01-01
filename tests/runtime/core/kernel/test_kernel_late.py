@@ -2,7 +2,8 @@
 sampling and the report cut from the source over made-up threads.
 
 - a sample is the function whose code holds the thread's instruction pointer, up to the next function's start.
-- a thread in a host call, one being preempted, one that does not stop and one outside the lifted code do not count.
+- a thread in a host call, one being preempted, one that does not stop and one outside the lifted code do not count, and
+  one that changes core during the pass counts once.
 - a function counts in a frame it held for 4 ms or more: tenths of a millisecond in each of a thousand frames are the
   game's steady work, not what holds one.
 - the report names the functions by their time, the longest first, with their frames, the most in one and which, and starts
@@ -35,8 +36,12 @@ typedef struct { uint64_t rip; int stops, resumed; } PlatIntr;
 typedef struct { PlatIntr *hthr; int ap_pending, host_depth; } RtThread;
 static RtThread *g_core_owner[NCORE];
 static uintptr_t g_gen_lo = 0x10000, g_gen_hi = 0x40000;
-static int plat_intr_stop(PlatIntr *t, uint64_t *rip, uint64_t *rsp) { return *rip = t->rip, *rsp = 0, t->stops; }
-static int plat_intr_resume(PlatIntr *t, uint64_t to) { return t->resumed += to == 0, 1; }
+static RtThread *moves;   // it goes from core 0 to core 5 while core 4's thread is being stopped
+static int thr_stop(RtThread *o, uint64_t *rip, uint64_t *rsp) {
+    if (moves && o == g_core_owner[4]) g_core_owner[5] = moves, g_core_owner[0] = moves = NULL;
+    return *rip = o->hthr->rip, *rsp = 0, o->hthr->stops;
+}
+static int thr_resume(RtThread *o, uint64_t to) { return o->hthr->resumed += to == 0, 1; }
 static uint64_t clock_ns = 1000000;
 static uint64_t kern_now_ns(void) { return clock_ns; }
 static const char *does = "waiting, reason 9 for a page from the disk";
@@ -68,7 +73,10 @@ int main(void) {
     printf("%d %x %x resumed %d%d%d%d%d%d\n", n, at[0], at[1], in[0].resumed, in[1].resumed, in[2].resumed, in[3].resumed,
            in[4].resumed, in[5].resumed);
     g_core_owner[5] = NULL;
-    printf("%d\n", late_sample(at));
+    printf("%d", late_sample(at));
+    moves = &t[0];
+    printf(" %d\n", late_sample(at));
+    g_core_owner[0] = &t[0], g_core_owner[5] = NULL;
     late_report();   // nothing late: no line
     here_frame = 7, late_frames = 2, alone_ns = 90000000, several_ns = 4000000, none_ns = 6000000;
     for (int f = 0; f < 1000; f++) here_add(0x830120, 2000000), frame_end();
@@ -95,7 +103,7 @@ def test_samples_and_report(tmp_path: Path) -> None:
     cut = text[text.index("#define LATE_NS") : text.index("static volatile int64_t frame_t0")]
     exe = srccut.build(tmp_path, HARNESS, {"late.inc": cut}, "late", ("-std=gnu11", "-O2", "-Wall", "-Werror"))
     lines = srccut.run(exe).stdout.splitlines()
-    assert lines[:3] == ["100 100 513500 2183410", "2 513500 2183410 resumed 100011", "1"]
+    assert lines[:3] == ["100 100 513500 2183410", "2 513500 2183410 resumed 100011", "1 1"]
     assert lines[3] == (
         "late: 2 late frames; past their time, in ms: one thread alone in game code 90, several 4, none 6; functions that held "
         "one, ms (frames, most in one at frame): main+0x513500 45 (2, 40 at 7), main+0x100 20 (1, 20 at 7), "
