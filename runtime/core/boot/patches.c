@@ -1719,10 +1719,16 @@ static float ui_cut_stretch(float cw, float ch) {
 
 // A side on the edge of the view v0..v1, or past it, stays there: what it hid is outside a 16:9 picture, not of the list.
 // Not for a list whose ends are masked at the canvas's sides (all): it ends there too.
+// The game rounds the sides to whole pixels of its 1280x720, several of the output's. A list's fade begins half a
+// canvas unit outside its cut, so a side rounded outwards let a line of the list show beside it (#1093, at 3440x1440:
+// 189.46 to 189, the fade from 189.02). Rounded inwards here, it stays under the fade; 0.01 is for a side that is whole. A cut with no whole pixel inside is not rounded.
 static void ui_cut_sides(float *l, float *r, float v0, float v1, float k, int all) {
-    float mid = (v0 + v1) / 2;
-    if (all || *l > v0 + 0.75f) *l = mid + (*l - mid) / k;
-    if (all || *r < v1 - 0.75f) *r = mid + (*r - mid) / k;
+    float mid = (v0 + v1) / 2, l1 = mid + (*l - mid) / k, r1 = mid + (*r - mid) / k;
+    if (!all && *l <= v0 + 0.75f) l1 = *l;
+    if (!all && *r >= v1 - 0.75f) r1 = *r;
+    float in_l = l1 == *l ? l1 : ceilf(l1 - 0.01f), in_r = r1 == *r ? r1 : floorf(r1 + 0.01f);
+    if (!all && in_l < in_r) l1 = in_l, r1 = in_r;   // all: host_ui_scissor takes a pixel more
+    *l = l1, *r = r1;
 }
 
 // In place of `fsub s3, s16, s6` in ScissorPane's draw, where its sides are known (left s6, top s7, right s16, bottom
