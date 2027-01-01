@@ -954,6 +954,19 @@ static void snap_fresh_locked(void) {
             plat_cond_broadcast(&snap_done);   // the other polls waiting go on too
         }
     }
+    // A stuck upload may never reach the next publish to report the missed reads. Warn once per sample at 100 ms,
+    // well past the 8.2 ms uploads above. A poll that woke for a newer sample can have t0 before snap_at.
+    static uint64_t warned_at;
+    static int warnings;
+    if (snap_sending && !snap_late_at && t0 >= snap_at + 100000000ull && warned_at != snap_at && warnings < 64) {
+        uint64_t age = t0 - snap_at;
+        warned_at = snap_at;
+        warnings++;
+        plat_mutex_unlock(&snap_lock);
+        rt_log("input: the gamepads were not read for %.0f ms (still sending rumble or trigger effects to SDL): "
+               "the game is using the last sample", age / 1e6);
+        plat_mutex_lock(&snap_lock);
+    }
 }
 
 // The start of a poll of player p's gamepad (state 1). 0: *s is its sample, no lock held. 1: the caller reads the

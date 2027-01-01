@@ -4,6 +4,7 @@ driver that keeps the rumble call until it is told to answer (InputPlumber's vir
 
 - MKW_RUMBLE_NOWAIT=1: a poll in that time goes on at once with the last sample, also one that was already waiting when
   the thread began to send, and the thread reads a new sample for it as soon as the driver answers;
+- if the driver keeps the call for 100 ms the polls warn once per upload, while the driver is still holding it.
 - MKW_RUMBLE_NOWAIT=0: it waits SNAP_WAIT_MS and goes on with the same sample, as before;
 - without rumble a poll gets a sample made after it asked, with either.
 
@@ -43,12 +44,23 @@ typedef pthread_cond_t PlatCond;
 #define PLAT_PRIO_HIGHEST 0
 #define plat_thread_priority(p) ((void)0)
 #define plat_inc32(p) (++*(p))
-#define rt_log(...) ((void)0)
+#define rt_log(...) do { \
+    int held = __atomic_load_n(&sending_now, __ATOMIC_ACQUIRE); \
+    if (held) { if (pthread_mutex_trylock(&snap_lock)) abort(); plat_mutex_unlock(&snap_lock); } \
+    fprintf(stderr, "%s ", held ? "sending" : "answered"); \
+    fprintf(stderr, __VA_ARGS__); fputc('\n', stderr); \
+} while (0)
 #define RT_KNOB_ON(m) (m)
 #define INPUT_MAX_PLAYERS 2
 #define DS5_EFFECTS 4
 static int rt_knob(const char *n, const char *d) { (void)n; const char *e = getenv("MKW_RUMBLE_NOWAIT"); return atoi(e ? e : d); }
-static uint64_t plat_now_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec; }
+static __thread uint64_t poll_time;
+static uint64_t plat_now_ns(void) {
+    if (poll_time) return poll_time;
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
+}
 static __thread int polling;
 static int timeouts;   // of the polls' waits
 static int sending_now, answer;   // the driver: in the call, may return
@@ -80,10 +92,12 @@ static void SDL_RumbleGamepadTriggers(SDL_Gamepad *g, uint16_t l, uint16_t h, ui
 static void snap_publish_locked(uint64_t want);
 static void snap_collect(PadSnap out[INPUT_MAX_PLAYERS]) { memset(out, 0, sizeof(PadSnap) * INPUT_MAX_PLAYERS); out[0].on = out[0].rumble = 1, out[0].seq = ++samples; }
 #include "snap.inc"
-static int poll(void) {   // the sample a poll takes
+static int poll(unsigned age_ms) {   // set the age only for a poll that will not wait on the clock
     polling = 1;
     plat_mutex_lock(&snap_lock);
+    if (age_ms) poll_time = snap_at + age_ms * 1000000ull;
     snap_fresh_locked();
+    poll_time = 0;
     int s = snap[0].seq;
     plat_mutex_unlock(&snap_lock);
     return s;
@@ -99,24 +113,28 @@ static void *run(void *a) { pads_main(a); return NULL; }
 int main(void) {
     pthread_t t;
     pthread_create(&t, NULL, run, NULL);
-    int a = poll();
+    int a = poll(0);
     usleep(1000);   // past SNAP_REUSE_NS
-    int b = poll();
+    int b = poll(0);
     printf("plain newer %d timeouts %d\n", b > a, timeouts);
-    rumble();
-    while (!__atomic_load_n(&sending_now, __ATOMIC_ACQUIRE)) usleep(100);
-    usleep(1000);
-    int last = have(), c = poll();
-    usleep(1000);
-    int d = poll();
-    printf("sending same %d %d timeouts %d\n", c == last, d == last, timeouts);
-    __atomic_store_n(&answer, 1, __ATOMIC_RELEASE);
-    int n = 0;
-    while (have() == last && n < 20000) usleep(100), n++;
-    printf("answered: a new sample %d sending %d\n", have() > last, snap_sending);
-    usleep(1000);
-    int before = have(), t0 = timeouts, e = poll();
-    printf("after newer %d timeouts %d\n", e > before, timeouts - t0);
+    int nowait = rumble_nowait();
+    for (int i = 0; i < 2; i++) {
+        int t0 = timeouts;
+        rumble();
+        while (!__atomic_load_n(&sending_now, __ATOMIC_ACQUIRE)) usleep(100);
+        usleep(1000);
+        int last = have(), c = poll(nowait ? 8 : 0);
+        int d = poll(nowait ? 99 : 0);
+        if (nowait && (poll(100) != last || poll(200) != last)) return 1;
+        printf("sending same %d %d timeouts %d\n", c == last, d == last, timeouts - t0);
+        __atomic_store_n(&answer, 1, __ATOMIC_RELEASE);
+        int n = 0;
+        while (have() == last && n < 20000) usleep(100), n++;
+        printf("answered: a new sample %d sending %d\n", have() > last, snap_sending);
+        usleep(1000);
+        int before = have(), t1 = timeouts, e = poll(0);
+        printf("after newer %d timeouts %d\n", e > before, timeouts - t1);
+    }
     plat_mutex_lock(&snap_lock);
     pads_stop = 1;
     plat_cond_signal(&snap_req);
@@ -149,9 +167,16 @@ def test_a_poll_while_rumble_is_sent(exe: Path, nowait: str, timeouts: int) -> N
     r = subprocess.run(
         [str(exe)], capture_output=True, text=True, timeout=60, env=os.environ | {"MKW_RUMBLE_NOWAIT": nowait}
     )
-    assert r.stdout.splitlines() == [
-        "plain newer 1 timeouts 0",
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ["plain newer 1 timeouts 0"] + 2 * [
         f"sending same 1 1 timeouts {timeouts}",
         "answered: a new sample 1 sending 0",
         "after newer 1 timeouts 0",
     ], r.stderr
+    lines = r.stderr.splitlines()
+    assert len(lines) == 2, lines
+    for line in lines:
+        if nowait == "1":
+            assert "sending input: the gamepads were not read for 100 ms" in line and "rumble" in line
+        else:
+            assert line.startswith("answered input: the gamepads were not read for ")
