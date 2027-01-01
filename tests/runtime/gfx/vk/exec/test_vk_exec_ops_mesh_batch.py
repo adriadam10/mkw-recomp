@@ -45,11 +45,12 @@ static struct { uint64_t draws_seen; } vk_exec_frame;
 static int knob = 1, vk_dump_armed;
 static uint64_t pos = 10, bind_gen;
 static prog_t progs[10];
-static int skip_mode, block, rt_trace, pt_on, secondary;
+static int skip_mode, block, rt_trace, secondary, timed;
 #define RT_TRACE_DRAW 1
 static int mesh_on(void) { return 1; }
 static int vk_mesh_cs_on(void) { return 1; }
 static int vk_exec_sec_wanted(void) { return secondary; }
+static int vk_pt_draw_mode(void) { return timed; }
 static int rt_knob(const char *n, const char *d) { (void)d; return !strcmp(n, "MESH_SKIP") ? skip_mode : knob; }
 #define RT_KNOB_ON(m) ((m) == 2 ? block : (m))
 #define rt_log(...) (void)0
@@ -99,7 +100,7 @@ int main(int argc, char **argv) {
         skip_mode = !strcmp(argv[5], "skip") ? 1 : !strncmp(argv[5], "ab", 2) ? 2 : 0;
         block = !strcmp(argv[5], "ab-B");
         rt_trace = !strcmp(argv[5], "trace");
-        pt_on = !strcmp(argv[5], "pass");
+        timed = !strcmp(argv[5], "draw");
         secondary = !strcmp(argv[5], "secondary");
     }
     const op_hdr *next = NULL;
@@ -131,7 +132,7 @@ def run(exe: Path, ops: str, left: str = "0xffffffffffffffff", knob: str = "1", 
     return r.stdout.strip()
 
 
-@pytest.mark.parametrize("mode", ["skip", "ab-B", "trace", "pass", "secondary"])
+@pytest.mark.parametrize("mode", ["skip", "ab-B", "trace", "draw", "secondary"])
 def test_skip_timing_and_secondary_limits_keep_the_ordinary_walk(exe: Path, mode: str) -> None:
     result = srccut.run(exe, "m2me", "4", "1", "0", mode)
     assert result.returncode == 0

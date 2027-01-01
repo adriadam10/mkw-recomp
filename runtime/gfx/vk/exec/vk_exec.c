@@ -52,7 +52,7 @@ static int mesh_on(void) {
 
 int vk_exec_mesh_run(VkExec *ex, const op_hdr *h, uint64_t left, const op_hdr **next) {
     // Individual ops own the timing marks. The chunk walker also checks the draw limit of each secondary.
-    if (h->op != OP_DRAW_MESH || (rt_trace & RT_TRACE_DRAW) || pt_on > 0 || vk_exec_sec_wanted()) return 0;
+    if (h->op != OP_DRAW_MESH || (rt_trace & RT_TRACE_DRAW) || vk_pt_draw_mode() || vk_exec_sec_wanted()) return 0;
     return mesh_on() && vk_mesh_cs_on() ? vk_exec_mesh_batch(ex, h, left, next) : 0;
 }
 
