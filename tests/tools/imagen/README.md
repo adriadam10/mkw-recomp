@@ -6,5 +6,6 @@ Tests of [`tools/imagen/`](../../../tools/imagen/), mirrored from the source tre
 
 | File | What it checks |
 |---|---|
+| `test_clip_pops.py` | tools/imagen/clip_pops.py: a tree missing for one frame is found in its view though the whole picture moves, and the movement alone is not taken for one (#1535: two such frames in a clip of 2,194 passed as clean). |
 | `test_pieces.py` | tools/imagen/pieces.py: a small fault is found where it is, though the frame's mean error hardly moves; dircmp.py orders two folders of frames by it, so that a frame with one broken square comes before one a shade darker all over. |
 | `test_sheet.py` | tools/imagen/sheet.py puts any pictures on one sheet, each with its name, cut and scaled as asked. |
