@@ -303,6 +303,16 @@ msgctxt "UI_MENU_LAPS_DESC"
 msgid "On the courses of three laps, from the next race on. Not in time trials."
 msgstr "तीन चक्कर वाले ट्रैक पर, अगली रेस से। टाइम ट्रायल में नहीं।"
 
+msgctxt "UI_MENU_RACERS"
+msgid "Racers"
+msgstr "रेसर"
+
+msgctxt "UI_MENU_RACERS_DESC"
+msgid ""
+"How many race in Grand Prix and VS, you included, from the next race you set up. The other modes "
+"keep 24."
+msgstr "Grand Prix और VS में आप समेत कितने रेसर दौड़ेंगे, अगली रेस से। बाकी मोड में 24 ही रहते हैं।"
+
 msgctxt "UI_MENU_ITEMS"
 msgid "Items"
 msgstr "आइटम"

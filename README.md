@@ -166,8 +166,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
   Roam without its minimap (a second view of the world, for a slow graphics card), players 2 to 4's Smart Steering,
   Auto-Accelerate and Tilt Controls kept between starts, Grand Prix cups that start on the course or at the race you
   choose, the last one if you like, and the end credits after any cup. In a race (game 1.8.0 and 1.9.0): F6 finishes it
-  now, F7 hides the HUD, 1 to 9 laps on the courses of three, and item boxes with nothing, only mushrooms, only shells or
-  any item at any position.
+  now, F7 hides the HUD, 1 to 9 laps on the courses of three, 8, 12 or 16 racers instead of 24 in Grand Prix and VS, and
+  item boxes with nothing, only mushrooms, only shells or any item at any position.
 - **Languages**: menus in 25 languages; the game also in Catalan, Galician, Basque, Turkish, Vietnamese, Ukrainian,
   Indonesian, Arabic and Hindi.
 - **Benchmark**: a race that plays itself, the same on every PC, and measures how fast yours runs it with your settings;

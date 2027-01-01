@@ -173,6 +173,9 @@ static const RtVersion versions[] = {
         .item_draw_fn = 0xa7cf90,
         .item_give_fn = 0xa7e140,
         .race_object = 0x37c9a30,
+        .race_totals = 0x37cfbc8,      // main+0xded5a0 writes 26, 4 and 24 there at start
+        .racers_fn = 0xd92dc0,
+        .cup_kind_fn = 0x554d60,
         .race_events = RACE_EVENTS(0x353f5c0, 0x35448c0, 0x354a5d8, 0x353b3a0, 0x353f180, 0x3539c68, 0x3539db8,
                                    0x3547698, 0x35492e8, 0x353ce78, 0x35409c8, 0x353df10, 0x3534d90, 0x353f420, 0x353aa58),
         .sdk_name_pool = 0xc26452,
@@ -256,6 +259,9 @@ static const RtVersion versions[] = {
         .item_draw_fn = 0xae83a0,
         .item_give_fn = 0xaeb390,
         .race_object = 0x37fb190,
+        .race_totals = 0x3801328,      // main+0x9e3210
+        .racers_fn = 0xcd3110,
+        .cup_kind_fn = 0x544d80,
         .race_events = RACE_EVENTS(0x35715e8, 0x3576a70, 0x357c788, 0x356d3c8, 0x35711a8, 0x356bc90, 0x356bde0,
                                    0x3579848, 0x357b498, 0x356eea0, 0x3572b70, 0x356ff38, 0x3566db8, 0x3571448, 0x356ca80),
         .sdk_name_pool = 0xc26452,

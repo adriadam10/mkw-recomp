@@ -305,6 +305,18 @@ msgctxt "UI_MENU_LAPS_DESC"
 msgid "On the courses of three laps, from the next race on. Not in time trials."
 msgstr "Üç turluk pistlerde, sonraki yarıştan itibaren. Zamana karşı yarışta çalışmaz."
 
+msgctxt "UI_MENU_RACERS"
+msgid "Racers"
+msgstr "Yarışçılar"
+
+msgctxt "UI_MENU_RACERS_DESC"
+msgid ""
+"How many race in Grand Prix and VS, you included, from the next race you set up. The other modes "
+"keep 24."
+msgstr ""
+"Grand Prix ve VS'de sen dahil kaç kişinin yarışacağı, hazırladığın bir sonraki yarıştan itibaren. "
+"Diğer modlarda 24 kalır."
+
 msgctxt "UI_MENU_ITEMS"
 msgid "Items"
 msgstr "Eşyalar"

@@ -97,9 +97,11 @@ typedef struct {
     uint64_t setting_view_slot, setting_view_fn, parts_select_slot, parts_select_fn;
     // core/hacks/race.c: the vtables of the racers' finish strategies (two of the knockout, two of laps), the method each
     // has in slot 25, the draw of a box's item, what starts its roulette, and the pointer to the race's object (its laps
-    // at +0x128); 0: none of those hacks
+    // at +0x128); 0: none of those hacks. The racers: the pointer to the game's totals (+8 the racers, 24), what chooses
+    // who takes part in a race, and what says whether a cup id is of the knockout; the rules are in the object `players`
     uint64_t finish_vtables[RT_FINISH_SLOTS], finished_fn[RT_FINISH_SLOTS];
     uint64_t item_draw_fn, item_give_fn, race_object;
+    uint64_t race_totals, racers_fn, cup_kind_fn;
     RtRaceEvent race_events[RT_RACE_EVENTS];   // race_scene.c; none: 20 and 15 fps apply everywhere
     // sdk offsets: the NVN2 driver's proc table (tools/gpu/nvn2_procs.py TABLES, the same rows)
     uint64_t sdk_name_pool, sdk_name_offsets, sdk_pointers;

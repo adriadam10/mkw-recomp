@@ -1034,6 +1034,10 @@ static void tab_hacks(float scale) {
     opt_toggle("MKW_FINISH_KEY", UI_MENU_FINISH_KEY, UI_MENU_FINISH_KEY_DESC);
     locked_next();
     opt_slider("MKW_LAPS", UI_MENU_LAPS, 1, 9, UI_MENU_LAPS_DESC, 1, "%.0f");
+    static const char *const racers[] = {"8", "12", "16", "24"};
+    const char *racer_names[] = {"8", "12", "16", "24"};
+    locked_next();
+    opt_choice_list("MKW_RACERS", UI_MENU_RACERS, racers, racer_names, 4, UI_MENU_RACERS_DESC);
     static const UiTextId items[] = {UI_MENU_ITEMS_GAME, UI_MENU_ITEMS_NONE, UI_MENU_ITEMS_MUSHROOMS, UI_MENU_ITEMS_SHELLS,
                                      UI_MENU_ITEMS_RANDOM};
     locked_next();

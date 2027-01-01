@@ -40,7 +40,7 @@ void keep_players_init(void);              // boot.c: after race_scene_init, bef
 int self_drive(void);                      // MKW_SELF_DRIVE also presses L for the quick Grand Prix (input_script.c)
 
 // ---- a race's hacks (race.c, 1.8.0 and 1.9.0): F6 finishes it (MKW_FINISH_KEY=1), MKW_LAPS=1..9 on a course of 3,
-// MKW_ITEMS = game | none | mushrooms | shells | random; none in a time trial, with MKW_LAN or while the hacks are locked
+// MKW_RACERS = 8 | 12 | 16 | 24 in Grand Prix and VS, MKW_ITEMS = game | none | mushrooms | shells | random; none in a time trial, with MKW_LAN or while the hacks are locked
 void race_hacks_init(void);                 // boot.c: before hostfn_seal
 void race_hacks_poll(void);                 // once per game present: the key
 void race_finish(void);                     // the key's work; ctl finish

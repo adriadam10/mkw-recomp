@@ -306,6 +306,7 @@ static const CfgRow rows[] = {
     S("SHOW_CREDITS", "hacks", "0", "0|1", RESTART),   // set credits (recomp/patches-mkw*.txt): the credits after any cup
     S("FINISH_KEY", "hacks", "0", "0|1", LIVE),   // core/hacks/race.c: F6 finishes the race
     S("LAPS", "hacks", "3", "1..9", LIVE),        // core/hacks/race.c: of a course of 3, from the next race on
+    S("RACERS", "hacks", "24", "8|12|16|24", LIVE),   // core/hacks/race.c: of a Grand Prix or VS race, from the next one on
     S("ITEMS", "hacks", "game", "game|none|mushrooms|shells|random", LIVE),   // core/hacks/race.c
     S("HUD_KEY", "hacks", "0", "0|1", LIVE),      // core/hacks/hide_hud.c: F7 hides the race's HUD
     S("CLASSIC_GP", "hacks", "0", "0|1", LIVE),   // core/hacks/classic.c: the cups' intermissions become laps on one course

@@ -410,6 +410,7 @@ int frame_free(void);                                      // game.c MKW_FREE_FP
 int frame_free_begin(void);                                // patches.c, as an image begins: its game time; how many steps it takes
 int race_countdown(void);   // patches.c: the racers wait on the grid for GO (free frame rate: steps of 1/60 s)
 int race_scene_races(void);   // race_scene.c: how many races began
+int race_scene_title(void);  // race_scene.c: the title menu is open
 int race_scene_roam(void);   // race_scene.c: free roam, which has no GO
 int frame_pad_tick(void);                                  // patches.c: the pads may change in this image (always unless frame_free)
 double frame_free_max(void);                                // the most images a second then

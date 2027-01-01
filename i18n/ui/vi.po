@@ -307,6 +307,18 @@ msgctxt "UI_MENU_LAPS_DESC"
 msgid "On the courses of three laps, from the next race on. Not in time trials."
 msgstr "Trên các đường đua ba vòng, từ cuộc đua sau. Không dùng trong đua tính giờ."
 
+msgctxt "UI_MENU_RACERS"
+msgid "Racers"
+msgstr "Số tay đua"
+
+msgctxt "UI_MENU_RACERS_DESC"
+msgid ""
+"How many race in Grand Prix and VS, you included, from the next race you set up. The other modes "
+"keep 24."
+msgstr ""
+"Số người đua trong Grand Prix và VS, tính cả bạn, từ cuộc đua tiếp theo. Các chế độ khác vẫn là "
+"24."
+
 msgctxt "UI_MENU_ITEMS"
 msgid "Items"
 msgstr "Vật phẩm"

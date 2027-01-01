@@ -1,5 +1,5 @@
-// Hacks of a race (1.8.0 and 1.9.0): finish it now (F6, MKW_FINISH_KEY), its number of laps (MKW_LAPS) and the items the
-// boxes give (MKW_ITEMS). None in a time trial, whose times are records, with MKW_LAN on or while a plugin locks the
+// Hacks of a race (1.8.0 and 1.9.0): finish it now (F6, MKW_FINISH_KEY), its number of laps (MKW_LAPS), its racers
+// (MKW_RACERS) and the items the boxes give (MKW_ITEMS). None in a time trial, whose times are records, with MKW_LAN on or while a plugin locks the
 // hacks (lock.c). Addresses in version.h; the sites are patch set racehacks (recomp/patches-mkw-180.txt, -190.txt).
 //
 // Finish: each racer has a strategy object that says when it is done. Its slot 25, "finished?", is asked every frame of
@@ -10,6 +10,11 @@
 // Laps: the race's object holds them (3 as it is made, which a cup's first course keeps; 0 or 1 is a route from place to
 // place, counted in stretches). Until the race begins, a 3 there becomes the number chosen, and goes back to 3 when the
 // hack does not apply any more: the object outlives the race. A route, or a course of another number, keeps its own.
+//
+// Racers: the game keeps its totals in one object (26 places, 4 local players, 24 racers) and fills a race with COMs up to
+// the third; the teams and the standings divide and count by it too. It is changed there for a Grand Prix or a VS race
+// (#1348), and is 24 for any other: the knockout's cuts, battles and free roam are made for that many. VS has its own
+// constant for "everyone", which takes the total too. With "No COM" the game itself races with fewer.
 //
 // Items: one function draws the item of a box and gives the caller the mask of the items the roulette may show. Its two
 // callers call here: the game's own draw runs, and with a choice the item is another of the chosen mask, whatever the
@@ -26,8 +31,11 @@
 
 #define ITEM_DRAW_HOST 0xbe0   // patch page offsets (set racehacks): bl of the item's draw (manager, u64 *mask, request)
 #define ITEM_GIVE_HOST 0xbd0   // bl of what starts a box's roulette (item holder, ...): 1 when it did
+#define RACERS_HOST 0xbb0      // bl of what chooses who takes part in a race (its sequence node)
+#define RACER_MASK_HOST 0xba0  // mov w9, #0xffffff: VS's mask of everyone
 
 enum { SLOT_FINISHED = 25, SLOT_FINISH = 31, FINISH_TICKS = 60, COURSE_LAPS = 3, LAPS_AT = 0x128, DRAW_STATE = 0x68 };
+enum { RACERS = 24, RACERS_AT = 8, RULE_NOW = 0xe0, MODE_CUP = 1, MODE_VS = 2 };   // rule: mode, cup id, ...
 
 static int hacks_apply(void) { return !hacks_locked() && !cfg_bool("MKW_LAN") && !race_scene_time_trial(); }
 
@@ -100,9 +108,45 @@ static void laps_poll(void) {
     ours = want == COURSE_LAPS ? 0 : (uint32_t)want;
 }
 
+// ---- racers
+
+static uint32_t *racer_total(void) {
+    const RtVersion *v = rt_version();
+    uint64_t totals = v->race_totals ? *(const uint64_t *)(uintptr_t)rt_main_addr(v->race_totals) : 0;
+    return totals ? (uint32_t *)(uintptr_t)(totals + RACERS_AT) : NULL;
+}
+
+static void racers_set(int ours) {
+    uint32_t *total = racer_total(), want = ours && hacks_apply() ? (uint32_t)cfg_int("MKW_RACERS") : RACERS;
+    if (want != 8 && want != 12 && want != 16) want = RACERS;
+    if (!total || !*total || *total == want) return;   // 0: the game has not written it yet
+    rt_log("race hacks: a race has %u racers (MKW_RACERS)", want);
+    *total = want;
+    mem_mark((uint64_t)(uintptr_t)total, 4);
+}
+
+// A race is being set up, its rules known only now (in the VS rules' pages the mode is still 0: the COMs are shared out
+// among the teams for 24, always to the team with the most room, so the first ones leave the teams even too)
+static void host_racers(Cpu *c) {
+    const RtVersion *v = rt_version();
+    uint64_t node = c->x[0], rules = *(const uint64_t *)(uintptr_t)rt_main_addr(v->players);
+    const uint32_t *rule = rules ? *(const uint32_t *const *)(uintptr_t)(rules + RULE_NOW) : NULL;
+    int ours = rule && rule[0] == MODE_VS;
+    if (rule && rule[0] == MODE_CUP)   // 0: a cup of the Grand Prix, 1: a rally of the knockout
+        ours = !(uint32_t)rt_call(c, rt_main_addr(v->cup_kind_fn), 1, (uint64_t)(uintptr_t)&rule[1]);
+    racers_set(ours);
+    rt_call(c, rt_main_addr(v->racers_fn), 1, node);
+}
+
+static void host_racer_mask(Cpu *c) {
+    const uint32_t *total = racer_total();
+    c->x[9] = (1u << (total ? *total : RACERS)) - 1;
+}
+
 void race_hacks_poll(void) {
     static int was;
     laps_poll();
+    if (race_scene_title()) racers_set(0);   // whatever is chosen next counts on 24 until its race is set up
     int down = cfg_bool("MKW_FINISH_KEY") && input_hack_key(HACK_KEY_FINISH);
     if (down && !was) race_finish();
     was = down;
@@ -164,4 +208,6 @@ static void host_item_give(Cpu *c) {
 void race_hacks_host(uint64_t patch_page) {
     rt_register_host(patch_page + ITEM_DRAW_HOST, host_item_draw);
     rt_register_host(patch_page + ITEM_GIVE_HOST, host_item_give);
+    rt_register_host(patch_page + RACERS_HOST, host_racers);
+    rt_register_host(patch_page + RACER_MASK_HOST, host_racer_mask);
 }

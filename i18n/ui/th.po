@@ -300,6 +300,16 @@ msgctxt "UI_MENU_LAPS_DESC"
 msgid "On the courses of three laps, from the next race on. Not in time trials."
 msgstr "ในสนามที่มีสามรอบ ตั้งแต่การแข่งครั้งถัดไป ใช้ไม่ได้ในไทม์ไทรอัล"
 
+msgctxt "UI_MENU_RACERS"
+msgid "Racers"
+msgstr "จำนวนผู้แข่ง"
+
+msgctxt "UI_MENU_RACERS_DESC"
+msgid ""
+"How many race in Grand Prix and VS, you included, from the next race you set up. The other modes "
+"keep 24."
+msgstr "จำนวนผู้แข่งใน Grand Prix และ VS รวมคุณด้วย ตั้งแต่การแข่งครั้งถัดไป โหมดอื่นยังคงเป็น 24"
+
 msgctxt "UI_MENU_ITEMS"
 msgid "Items"
 msgstr "ไอเทม"

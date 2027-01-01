@@ -279,6 +279,16 @@ msgctxt "UI_MENU_LAPS_DESC"
 msgid "On the courses of three laps, from the next race on. Not in time trials."
 msgstr "用於三圈的賽道，從下一場比賽開始。計時賽中無效。"
 
+msgctxt "UI_MENU_RACERS"
+msgid "Racers"
+msgstr "參賽人數"
+
+msgctxt "UI_MENU_RACERS_DESC"
+msgid ""
+"How many race in Grand Prix and VS, you included, from the next race you set up. The other modes "
+"keep 24."
+msgstr "大獎賽和VS中的參賽人數（包括你），從下一場比賽起生效。其他模式仍為24人。"
+
 msgctxt "UI_MENU_ITEMS"
 msgid "Items"
 msgstr "道具"

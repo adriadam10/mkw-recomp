@@ -285,6 +285,16 @@ msgctxt "UI_MENU_LAPS_DESC"
 msgid "On the courses of three laps, from the next race on. Not in time trials."
 msgstr "세 바퀴 코스에서 다음 레이스부터 적용됩니다. 타임 어택에는 적용되지 않습니다."
 
+msgctxt "UI_MENU_RACERS"
+msgid "Racers"
+msgstr "레이서 수"
+
+msgctxt "UI_MENU_RACERS_DESC"
+msgid ""
+"How many race in Grand Prix and VS, you included, from the next race you set up. The other modes "
+"keep 24."
+msgstr "그랑프리와 VS에서 달리는 레이서 수(본인 포함)로, 다음에 시작하는 레이스부터 적용됩니다. 다른 모드는 24명 그대로입니다."
+
 msgctxt "UI_MENU_ITEMS"
 msgid "Items"
 msgstr "아이템"

@@ -302,6 +302,17 @@ msgctxt "UI_MENU_LAPS_DESC"
 msgid "On the courses of three laps, from the next race on. Not in time trials."
 msgstr "في الحلبات ذات اللفات الثلاث، بدءًا من السباق التالي. لا يعمل في سباق الزمن."
 
+msgctxt "UI_MENU_RACERS"
+msgid "Racers"
+msgstr "المتسابقون"
+
+msgctxt "UI_MENU_RACERS_DESC"
+msgid ""
+"How many race in Grand Prix and VS, you included, from the next race you set up. The other modes "
+"keep 24."
+msgstr ""
+"عدد المتسابقين في Grand Prix و VS وأنت منهم، بدءًا من السباق التالي. تبقى الأوضاع الأخرى على 24."
+
 msgctxt "UI_MENU_ITEMS"
 msgid "Items"
 msgstr "الأدوات"

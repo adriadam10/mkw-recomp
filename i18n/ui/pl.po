@@ -307,6 +307,18 @@ msgctxt "UI_MENU_LAPS_DESC"
 msgid "On the courses of three laps, from the next race on. Not in time trials."
 msgstr "Na trasach z trzema okrążeniami, od następnego wyścigu. Nie w jeździe na czas."
 
+msgctxt "UI_MENU_RACERS"
+msgid "Racers"
+msgstr "Zawodnicy"
+
+msgctxt "UI_MENU_RACERS_DESC"
+msgid ""
+"How many race in Grand Prix and VS, you included, from the next race you set up. The other modes "
+"keep 24."
+msgstr ""
+"Ilu zawodników ściga się w Grand Prix i VS, razem z tobą, od następnego wyścigu. W innych trybach "
+"nadal jest ich 24."
+
 msgctxt "UI_MENU_ITEMS"
 msgid "Items"
 msgstr "Przedmioty"

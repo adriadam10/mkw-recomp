@@ -2936,6 +2936,12 @@ site racehacks main aeb6ac 97fff33d 94b4d54d   # bl main+0xae83a0 -> bl host_ite
 site racehacks main 20fa428 97a7b7de 945c99ee   # same; 1.8.0's 20c63b8
 site racehacks main 36f700 941def24 94d2c534   # bl main+0xaeb390 -> bl host_item_give (patch page + 0xbd0); 1.8.0's 4d5bac
 site racehacks main aee2bc 97fff435 94b4ca45   # same; 1.8.0's a811ec
+# The racers of a race (MKW_RACERS): what chooses who takes part, called from two places; the total it reads is set before.
+# In VS its mask of everyone is a constant: taken from the total too. At 24 these are the game's own values.
+site racehacks main cd3dd4 97fffccf 94ad3377   # bl main+0xcd3110 -> bl host_racers (patch page + 0xbb0)
+site racehacks main cd3ff4 97fffc47 94ad32ef   # same
+site racehacks main cd34e4 12bfe009 94ad35af   # mov w9, #0xffffff -> bl host_racer_mask (patch page + 0xba0): w9 the mask
+site racehacks main cd3510 32005d08 b85fc3a9 2a080128   # orr w8, w8, #0xffffff -> ldur w9, [x29, #-4]; orr w8, w9, w8: the COMs just chosen
 
 # The race without its HUD (core/hacks/hide_hud.c, MKW_HUD_KEY): where main+0x3247c0, which readies a 2D layer layout by
 # layout, reads the layout's method for it. On only while the HUD is hidden.

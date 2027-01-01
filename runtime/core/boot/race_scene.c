@@ -23,6 +23,8 @@ static int nraces;   // races begun
 int race_scene_races(void) { return __atomic_load_n(&nraces, __ATOMIC_RELAXED); }
 
 static int roaming;   // free roam: driving with no GO to wait for
+// The title menu is the last of these nodes to start: its own pages (the modes and their rules) are open
+int race_scene_title(void) { return __atomic_load_n(&title_armed, __ATOMIC_RELAXED); }
 int race_scene_roam(void) { return __atomic_load_n(&roaming, __ATOMIC_RELAXED); }
 
 int race_scene_on(void) { return __atomic_load_n(&in_race, __ATOMIC_RELAXED); }
