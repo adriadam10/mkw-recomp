@@ -443,8 +443,9 @@ void vk_pool_diag_log(uint64_t frame);
 int vk_mem_vram(uint64_t *used, uint64_t *budget, int *exact);
 void vram_log_now(void);                                  // the "mem: vram" report now (vk_texture.c on image failures)
 // VRAM headroom (vk_headroom.c): the VMA callbacks that see new device memory, and the thread that allocates the next
-// block of each memory type in use ahead of the render thread.
+// block of each memory type that grows ahead of the render thread.
 const VmaDeviceMemoryCallbacks *vk_headroom_callbacks(void);
+#define VK_MEM_BLOCK (64ull << 20)   // VMA's shared blocks, on every card (vk_headroom.c); the texture pool has its own
 void vk_headroom_start(void);
 void vk_tex_pool_stats(uint64_t *block_bytes, uint64_t *alloc_bytes);   // the pool's blocks and allocations (vk_tex_image.c)
 VmaPool vk_tex_pool_handle(uint32_t *type);   // the texture pool (NULL until made) and its memory type

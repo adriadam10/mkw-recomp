@@ -31,6 +31,11 @@
 #include "vk_usnap_int.h"
 
 #define ARENA_MIN (4u << 20)
+// With one player the submissions in flight hold two, and three when the GPU runs late: never more in 442 recorded runs
+// (893 Grand Prix races, 31/12/2026). The first of a size brings them all: 262 of those runs made the third while
+// driving, and new memory that the CPU and the card both see can stop the game (vk_headroom.c). With four players 4 of
+// 26 runs made a fourth: it finds room in the third's block.
+#define ARENAS 3
 
 int vk_usnap_host_wanted;   // a reader of the host copy besides MKW_SPEC: ubo_ptr, MKW_IND_CHECK_SETS
 
@@ -72,6 +77,7 @@ static _Thread_local VkUsnapLog *ulog;   // MKW_REPLAY_PAR: this thread's snapsh
 static void log_add(int **a, int *n, int *cap, int v);
 
 static Arena *free_arenas;
+static uint64_t arenas_made;   // free_lock: the largest size made so far
 static PlatMutex free_lock = PLAT_MUTEX_INIT;
 
 static void *grow(void *p, int *cap, size_t elem) {
@@ -82,19 +88,10 @@ static void *grow(void *p, int *cap, size_t elem) {
     return q;
 }
 
-static Arena *arena_get(uint64_t need) {
-    plat_mutex_lock(&free_lock);
-    Arena **pp = &free_arenas, *a = NULL;
-    for (; *pp; pp = &(*pp)->next)
-        if ((*pp)->size >= need) {
-            a = *pp, *pp = a->next;
-            break;
-        }
-    plat_mutex_unlock(&free_lock);
-    if (a) return a;
-    a = calloc(1, sizeof *a);
+static Arena *arena_new(uint64_t size) {
+    Arena *a = calloc(1, sizeof *a);
     if (!a) rt_fatal("vk_usnap: out of memory");
-    a->size = need < ARENA_MIN ? ARENA_MIN : (need + (1u << 20) - 1) & ~(uint64_t)((1u << 20) - 1);
+    a->size = size;
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = a->size,
                              // storage too: a bank's word view (vk_pipe_layout.c flags 2) binds the same copy
                              .usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
@@ -106,7 +103,7 @@ static Arena *arena_get(uint64_t need) {
     VmaAllocationInfo info;
     VkResult res = vmaCreateBuffer(vk_ctx()->vma, &bi, &ai, &a->buf, &a->alloc, &info);
     if (res != VK_SUCCESS) {
-        rt_log("vk_usnap: arena of %llu bytes failed (%d): this submission binds live memory",
+        rt_log("vk_usnap: arena of %llu bytes failed (%d): a submission without one binds live memory",
                (unsigned long long)a->size, (int)res);
         free(a);
         return NULL;
@@ -121,6 +118,29 @@ static void arena_done(void *arg) {   // completion thread: the GPU has read it
     plat_mutex_lock(&free_lock);
     a->next = free_arenas, free_arenas = a;
     plat_mutex_unlock(&free_lock);
+}
+
+static Arena *arena_get(uint64_t need) {
+    uint64_t size = ARENA_MIN;
+    while (size < need) size *= 2;
+    plat_mutex_lock(&free_lock);
+    Arena **pp = &free_arenas, *a = NULL;
+    for (; *pp; pp = &(*pp)->next)
+        if ((*pp)->size >= need) {
+            a = *pp, *pp = a->next;
+            break;
+        }
+    plat_mutex_unlock(&free_lock);
+    if (a || !(a = arena_new(size))) return a;
+    plat_mutex_lock(&free_lock);
+    int first = size > arenas_made;
+    if (first) arenas_made = size;
+    plat_mutex_unlock(&free_lock);
+    for (int i = 1; first && i < ARENAS; i++) {
+        Arena *more = arena_new(size);
+        if (more) arena_done(more);
+    }
+    return a;
 }
 
 // The largest storage or vertex buffer of the snapshot: MKW_USNAP_SSBO, MKW_USNAP_VBUF in KiB, 0 none. Not set: none with
@@ -919,6 +939,6 @@ void vk_usnap_summary(void) { summary(1); }
 void vk_usnap_shutdown(void) {
     plat_mutex_lock(&free_lock);
     for (Arena *a = free_arenas, *next; a; a = next) next = a->next, vmaDestroyBuffer(vk_ctx()->vma, a->buf, a->alloc), free(a);
-    free_arenas = NULL;
+    free_arenas = NULL, arenas_made = 0;
     plat_mutex_unlock(&free_lock);
 }

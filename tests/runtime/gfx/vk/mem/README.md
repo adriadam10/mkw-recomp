@@ -6,7 +6,7 @@ Tests of [`runtime/gfx/vk/mem/`](../../../../../runtime/gfx/vk/mem/), mirrored f
 
 | File | What it checks |
 |---|---|
-| `test_vk_headroom.py` | The VRAM headroom's sizing and top-up of runtime/gfx/vk/mem/vk_headroom.c (block_size, vram_tight, anchor_size, room, top_up), cut from the real source over a scripted device (heaps, types, budgets) and VMA: |
+| `test_vk_headroom.py` | The VRAM headroom's sizing and top-up of runtime/gfx/vk/mem/vk_headroom.c (block_size, on_allocate, room, top_up), cut from the real source over a scripted device (heaps, types, budgets) and VMA: |
 | `test_vk_mem_back_lazy_pool.py` | Run lazy Vulkan pool backing with synthetic allocation results. |
 | `test_vk_mem_back_placed_pool.py` | A pool whose placed map fails keeps the game's bytes (placed_pool, runtime/gfx/vk/mem/vk_mem_back.c). |
 | `test_vk_mem_gen.py` | Double-buffered gen_drain, consecutive stamp coalescing, and batched write-watch snapshot checks in runtime/gfx/vk/mem/vk_mem_gen.c. |
@@ -30,6 +30,7 @@ Tests of [`runtime/gfx/vk/mem/`](../../../../../runtime/gfx/vk/mem/), mirrored f
 | `test_vk_memory.py` | The pool census of the "mem: vram" line (runtime/gfx/vk/mem/vk_memory.c vk_pool_census_log), cut from the source over a model pool index: |
 | `test_vk_memory_fini.py` | vk_pool_fini (runtime/gfx/vk/mem/vk_memory.c), cut from the source over a model GPU: finalizing a pool whose storage is ours does not wait for the upload batches, and its storage is freed only once both the submissions issued and those batches are done. |
 | `test_vk_usnap.py` | Which storage buffers go into the submit-time snapshot (runtime/gfx/vk/mem/vk_usnap.c usnap_ssbo_wanted, usnap_dynamic), cut from the source with two NVN pools, the game's per-frame ring (CPU_UNCACHED) and a cached one: |
+| `test_vk_usnap_arena.py` | The buffers the snapshot of uniform blocks copies into (runtime/gfx/vk/mem/vk_usnap.c arena_get, arena_done), cut from the source over a scripted allocator: |
 | `test_vk_usnap_collect.py` | The ranges a submission's bindings leave in the snapshot's list (runtime/gfx/vk/mem/vk_usnap.c collect_add), cut from the source and fed scripted bindings: |
 | `test_vk_usnap_drop.py` | A GPU write into the snapshot of uniforms whose position the walk stamped ahead (runtime/gfx/vk/mem/vk_usnap.c vk_usnap_drop_pos and drop_apply, MKW_PLAN_DROP, #1294): recording that write still changes the generation, or a draw after it with the bindings of the one before would keep the copy's old data. |
 | `test_vk_usnap_take.py` | The submit-time take of runtime/gfx/vk/mem/vk_usnap_take.c (MKW_USNAP_AT_SUBMIT), cut from the real source over a scripted guest memory and submissions whose handles name their uniform ranges: |
