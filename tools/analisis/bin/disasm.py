@@ -12,7 +12,6 @@ the tool was rewritten six times in a day for 1.9.0.
 """
 
 import argparse
-import os
 import sqlite3
 import subprocess
 import sys
@@ -23,7 +22,7 @@ from capstone import CS_ARCH_ARM64, CS_MODE_ARM, Cs
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT / "recomp"), str(ROOT / "tools/analisis/bin")]
 from nso import Nso
-from version_files import NAMES, version_files
+from version_files import game_args, game_files
 
 
 def demangle(names: list[str]) -> list[str]:
@@ -51,15 +50,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("addr", nargs="+")
     ap.add_argument("--count", type=int)
-    ap.add_argument("--game", type=int, choices=NAMES, help="a version's database and copy")
-    ap.add_argument("--exefs", type=Path)
-    ap.add_argument("--db", type=Path, help="1.8.0: build/bindb-180.sqlite")
+    game_args(ap)
     a = ap.parse_args()
-    db_path, exefs = ROOT / "build/bindb.sqlite", Path(os.environ.get("MKW_GAME", "game")) / "exefs"
-    if a.game:
-        db_path, exefs = version_files(a.game)
-    exefs = a.exefs or exefs
-    db = sqlite3.connect(a.db or db_path)
+    db_path, exefs = game_files(a)
+    db = sqlite3.connect(db_path)
     base = {m: b for m, b in db.execute("SELECT name, base FROM module")}
     names = {}
     for t, n in db.execute("SELECT addr, name FROM plt WHERE name IS NOT NULL"):

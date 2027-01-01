@@ -4,13 +4,12 @@ word that holds it (ADRP+LDR, from build/bindb.sqlite's references), counted per
 Why: the census of a game constant (1/60 s, 60.0, 1/30) before changing what it means. findf.py finds the data words
 only; MKW builds most of its floats in the code (main+0x15a0a8: mov w9, #0x8889; movk w9, #0x3c88, lsl #16).
 
-Usage: uv run tools/analisis/bin/consts.py VALUE... [--module main] [--list] [--exefs DIR] [--db DB]
+Usage: uv run tools/analisis/bin/consts.py VALUE... [--module main] [--list] [--game 190] [--exefs DIR] [--db DB]
 VALUE is a float (0.0166667, 1/60) or raw bits (0x3c888889). --list prints every site, not only the per-function
 counts.
 """
 
 import argparse
-import os
 import sqlite3
 import struct
 import sys
@@ -20,8 +19,9 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "recomp"))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / "recomp")]
 from nso import Nso  # noqa: E402
+from version_files import game_args, game_files  # noqa: E402
 
 MOVZ_W, MOVK_W, FMOV_S = 0x52800000, 0x72800000, 0x1E201000
 
@@ -72,9 +72,9 @@ def main() -> None:
     ap.add_argument("values", nargs="+")
     ap.add_argument("--module", default="main")
     ap.add_argument("--list", action="store_true")
-    ap.add_argument("--exefs", type=Path, default=Path(os.environ.get("MKW_GAME", "game")) / "exefs")
-    ap.add_argument("--db", type=Path, default=ROOT / "build/bindb.sqlite", help="1.8.0: build/bindb-180.sqlite")
+    game_args(ap)
     a = ap.parse_args()
+    a.db, a.exefs = game_files(a)
     db = sqlite3.connect(a.db)
     base, text_lo, text_hi = db.execute("SELECT base, text_lo, text_hi FROM module WHERE name=?", (a.module,)).fetchone()
     img = bytes(Nso(str(a.exefs / a.module)).image)

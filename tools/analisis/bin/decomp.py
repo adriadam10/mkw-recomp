@@ -16,7 +16,7 @@ Needs Ghidra (pacman -S ghidra; GHIDRA_INSTALL_DIR, default /opt/ghidra) and the
 project is kept in build/ghidra/ (one per build id; the first run builds it, ~1 min). Nothing of the game is written
 outside --out.
 
-Usage: uv run tools/analisis/bin/decomp.py ADDR... [--callers N] [--out DIR] [--db DB] [--exefs DIR]
+Usage: uv run tools/analisis/bin/decomp.py ADDR... [--callers N] [--out DIR] [--game 190] [--db DB] [--exefs DIR]
   ADDR: 0x7000123456, main+0x21071d0, f_70021071d0 (a lifted function's name), a symbol or an NVN2 proc name.
   --callers N  also decompile the direct callers (BL/B) of each function, N levels up.
   Writes OUT/<name>.c per function (default build/decomp/), with its address, callers and callees in a header.
@@ -37,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from nso import R_AARCH64_RELATIVE, Nso  # noqa: E402
 from q import Bin  # noqa: E402
+from version_files import game_args, game_files  # noqa: E402
 
 MODULES = ("main", "sdk")
 LANG = "AARCH64:LE:64:v8A"
@@ -191,9 +192,9 @@ def main() -> None:
     ap.add_argument("addrs", nargs="+")
     ap.add_argument("--callers", type=int, default=0)
     ap.add_argument("--out", type=Path, default=ROOT / "build/decomp")
-    ap.add_argument("--db", type=Path, default=ROOT / "build/bindb.sqlite", help="1.8.0: build/bindb-180.sqlite")
-    ap.add_argument("--exefs", type=Path, default=Path(os.environ.get("MKW_GAME", ROOT / "game")) / "exefs")
+    game_args(ap)
     a = ap.parse_args()
+    a.db, a.exefs = game_files(a)
 
     b = Bin(a.db)
     funcs: dict[int, int] = {}  # function start -> distance from what was asked

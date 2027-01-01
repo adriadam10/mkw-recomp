@@ -17,14 +17,13 @@ Usage: uv run tools/analisis/bin/argtrace.py SEED... [--reg x1] [--field 8] [--t
                                              [--json OUT] [--db DB] [--exefs DIR]
   SEED: main+0xOFF (or a file of them, one per line, with @FILE); the pointer is in --reg at its entry.
   --this-slot OFF: x0 of each seed is an object whose vtable holds the seed at byte offset OFF (resolves this->vcall).
-  1.9.0: --db build/bindb-190.sqlite --exefs ~/Juegos/mkw-copias/1.9.0/exefs
+  1.9.0: --game 190
 Prints per function its accesses through P (offset, size, load or store), the uses of V (compare, add, loop counter,
 convert) and the indirect calls left unresolved; --json writes the whole walk.
 """
 
 import argparse
 import json
-import os
 import sqlite3
 import sys
 from collections import deque
@@ -38,6 +37,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / "recomp")]
 from fields import CLOBBER, reg64  # noqa: E402
 from nso import Nso  # noqa: E402
+from version_files import game_args, game_files  # noqa: E402
 
 ARGS = [f"x{i}" for i in range(8)]
 CMP = ("cmp", "cmn", "tst", "ccmp", "ccmn", "cbz", "cbnz", "tbz", "tbnz", "fcmp")
@@ -336,9 +336,9 @@ def main() -> None:
     ap.add_argument("--this-slot", help="vtable byte offset of the seed in its class (resolves this->vcall)")
     ap.add_argument("--depth", type=int, default=8)
     ap.add_argument("--json", type=Path)
-    ap.add_argument("--db", type=Path, default=ROOT / "build/bindb.sqlite")
-    ap.add_argument("--exefs", type=Path, default=Path(os.environ.get("MKW_GAME", ROOT / "game")) / "exefs")
+    game_args(ap)
     a = ap.parse_args()
+    a.db, a.exefs = game_files(a)
     b = Bin(a.db, a.exefs)
     words = []
     for s in a.seeds:

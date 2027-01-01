@@ -6,6 +6,7 @@
 - common_env: another binary (MKW_RUN_BIN) writes its own resolution overlay instead of build/'s (61301495).
 - ini_inherited: what a run takes from the mkw.ini beside its binary, the launcher's section and the keys the run sets
   left out, so nothing is inherited unseen (e247246e: framegen = auto measured 108 ms frames).
+- prepare: the log of the run before with that name is emptied, as its other files go.
 - race_env, default, cpu_ticks, and refusals for a script binary (the questions asked before any host check).
 
 Usage: uv run pytest tests/tools/runner/test_launch.py
@@ -142,6 +143,14 @@ UNITS = ["job-build.service", "loaded", "active", "running", "job-race.scope"]
 
 
 # a run beside other jobs: refused from a shell, let through inside its own job, where the queue gave it the turn
+def test_a_run_starts_with_an_empty_log() -> None:
+    plan = launch.make_plan("t-again", "live", None, {"MKW_RUN_BIN": FAKE})
+    plan.run.dir.mkdir(parents=True)
+    plan.run.log.write_text("[host] seq: enter PartsSelectEx frame 524 at 16.0 s\n")
+    launch.prepare(plan)
+    assert plan.run.log.read_text() == ""
+
+
 def test_a_shell_waits_for_the_jobs() -> None:
     cgroup = "0::/user.slice/user-1000.slice/session.scope\n"
     assert launch.other_jobs(UNITS, cgroup) == ["job-build.service", "job-race.scope"]

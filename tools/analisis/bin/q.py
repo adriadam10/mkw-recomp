@@ -5,7 +5,7 @@ printed as module+offset with the function's name when it has one.
 
 Addresses: absolute hex (0x7000123456), module+offset (main+0x19e5df0) or a symbol name (exact or demangled).
 
-Usage: uv run tools/analisis/bin/q.py <command> <arg> [--limit N]
+Usage: uv run tools/analisis/bin/q.py <command> <arg> [--limit N] [--game 190]
   at ADDR         function containing ADDR, its size and name
   fn ADDR         function summary: callers, callees (named first), strings and data it references
   callers ADDR    who calls the function at ADDR (BL and tail B)
@@ -24,8 +24,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[3]
-DB = ROOT / "build/bindb.sqlite"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from version_files import game_args, game_files  # noqa: E402
 
 
 class Bin:
@@ -234,9 +234,9 @@ def main() -> None:
     ap.add_argument("command", choices=COMMANDS)
     ap.add_argument("arg")
     ap.add_argument("--limit", type=int, default=20)
-    ap.add_argument("--db", type=Path, default=DB)
+    game_args(ap, exefs=False)
     args = ap.parse_args()
-    COMMANDS[args.command](Bin(args.db), args.arg, args.limit)
+    COMMANDS[args.command](Bin(game_files(args)[0]), args.arg, args.limit)
 
 
 if __name__ == "__main__":

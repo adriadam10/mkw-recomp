@@ -11,12 +11,17 @@ Usage: uv run tools/analisis/bin/fields.py --off 0x50c [--off 0x214]            
        uv run tools/analisis/bin/fields.py --via 0x58 --field 0 --field 4 --field 8   fields of P = [R, #0x58]
        uv run tools/analisis/bin/fields.py --vcall 0x1a8 --field 8                  fields of x0 after blr via [vt, #0x1a8]
        uv run tools/analisis/bin/fields.py --arg 1 --funcs F --field 8             fields of argument x1 from each entry
-       [--list] every site; [--exefs DIR] [--db DB] (1.8.0: --db build/bindb-180.sqlite --exefs .../1.8.0/exefs)
+       uv run tools/analisis/bin/fields.py --global main+0x3801328 --field 8       fields of the object a global points to
+       [--list] every site; [--game 190] the version's files, or [--exefs DIR] [--db DB]
+
+--global is for a manager or a table the code reaches through a pointer in the data, straight or through its GOT entry
+(who uses the 24 racers, 01/01/2027: four scripts by hand until one saw them all). It starts at each reference to the
+pointer; the references it could not follow to a load are listed at the end, to read by hand.
 """
 
 import argparse
-import os
 import sqlite3
+import struct
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -26,8 +31,9 @@ from capstone import CS_ARCH_ARM64, CS_MODE_ARM, Cs
 from capstone.arm64 import ARM64_OP_MEM, ARM64_OP_REG
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / "recomp"))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / "recomp")]
 from nso import Nso  # noqa: E402
+from version_files import game_args, game_files  # noqa: E402
 
 # load/store (unsigned immediate) opcodes by size: (mask 0xFFC00000 value, bytes)
 LDST = {
@@ -84,6 +90,43 @@ def defs(ins) -> list[str]:
     return [reg64(ins.reg_name(r)) for r in written]
 
 
+def got_entries(img: bytes, data: tuple[int, int], off: int) -> list[int]:
+    """Offsets of the data words that hold the address of `off`: its GOT entries."""
+    lo = data[0] + 7 & ~7
+    words = np.frombuffer(img[lo : lo + (data[0] + data[1] - lo) // 8 * 8], dtype="<u8")
+    return [lo + 8 * int(i) for i in np.nonzero(words == off)[0]]
+
+
+def object_fields(code, steps: int, fields: list[int]) -> tuple[list[tuple[int, str]], bool]:
+    """The accesses to `fields` of the object whose pointer the first instruction goes for, `steps` loads away from
+    what it writes, and whether the object was reached at all. Linear, to the end of `code`."""
+    left: dict[str, int] = {}  # register -> loads left to the object (0: it holds the object)
+    out: list[tuple[int, str]] = []
+    reached = False
+    for n, ins in enumerate(code):
+        if n == 0:
+            left = {r: steps - ins.mnemonic.startswith("ldr") for r in defs(ins)}
+            continue
+        acc = mem_access(ins)
+        new: dict[str, int] = {}
+        if acc and acc[0] in left:
+            if left[acc[0]] == 0:
+                reached = True
+                size = 8 if acc[2].split()[1][0] in "xd" else 4
+                span = size * (2 if acc[2].startswith(("ldp", "stp")) else 1)
+                out += [(ins.address, f"{acc[2]}, [P, #{acc[1]:#x}]") for f in fields if acc[1] <= f < acc[1] + span]
+            elif acc[1] == 0 and acc[2].startswith("ldr x"):
+                new = {acc[2].split()[1]: left[acc[0]] - 1}
+        elif ins.mnemonic == "mov" and len(ins.operands) == 2 and ins.operands[1].type == ARM64_OP_REG:
+            if (src := reg64(ins.reg_name(ins.operands[1].reg))) in left:
+                new = {reg64(ins.reg_name(ins.operands[0].reg)): left[src]}
+        gone = set(defs(ins)) | (CLOBBER if ins.mnemonic.startswith("bl") else set())
+        left = {r: k for r, k in left.items() if r not in gone} | new
+        if not left:
+            break
+    return out, reached
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--off", type=lambda s: int(s, 0), action="append", default=[])
@@ -94,12 +137,14 @@ def main() -> None:
     ap.add_argument("--field", type=lambda s: int(s, 0), action="append", default=[])
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--funcs", type=Path, help="only these functions: a file of main+0xOFF, one per line")
-    ap.add_argument("--exefs", type=Path, default=Path(os.environ.get("MKW_GAME", "game")) / "exefs")
-    ap.add_argument("--db", type=Path, default=ROOT / "build/bindb.sqlite")
+    ap.add_argument("--global", dest="glob", type=lambda s: int(s.split("+")[-1], 0), help="main+OFF: a pointer in the data")
+    game_args(ap)
     a = ap.parse_args()
+    a.db, a.exefs = game_files(a)
     db = sqlite3.connect(a.db)
     base, text_lo, text_hi = db.execute("SELECT base, text_lo, text_hi FROM module WHERE name='main'").fetchone()
-    img = bytes(Nso(str(a.exefs / "main")).image)
+    nso = Nso(str(a.exefs / "main"))
+    img = bytes(nso.image)
     words = np.frombuffer(img[text_lo - base : (text_hi - base) // 4 * 4], dtype="<u4")
     funcs = db.execute("SELECT addr, end FROM func WHERE module='main' ORDER BY addr").fetchall()
     starts = np.array([f[0] for f in funcs], dtype=np.int64)
@@ -110,7 +155,20 @@ def main() -> None:
         k = int(np.searchsorted(starts, addr, side="right")) - 1
         return funcs[k] if k >= 0 and funcs[k][1] > addr else None
 
-    if a.arg is not None:
+    sites: dict[int, list[tuple[int, str]]] = defaultdict(list)
+    lost: list[int] = []
+    if a.glob is not None:
+        for off, steps in [(a.glob, 1), *((g, 2) for g in got_entries(img, nso.data, a.glob))]:
+            for (site,) in db.execute("SELECT DISTINCT site FROM ref WHERE target=?", (base + off,)).fetchall():
+                if not (f := func_of(site)):
+                    continue
+                found, reached = object_fields(cs.disasm(img[site - base : f[1] - base], site), steps, a.field)
+                sites[f[0]] += [s for s in found if s not in sites[f[0]]]
+                if not reached:
+                    lost.append(site)
+        sites = defaultdict(list, {f: sorted(s) for f, s in sites.items() if s})
+        fs = set()
+    elif a.arg is not None:
         if not a.funcs:
             sys.exit("--arg needs --funcs")
         fs = {func_of(base + int(t.split("+")[-1], 16)) for t in a.funcs.read_text().split()} - {None}
@@ -123,7 +181,6 @@ def main() -> None:
     if a.funcs:
         only = {base + int(t.split("+")[-1], 16) for t in a.funcs.read_text().split()}
         fs = {f for f in fs if f[0] in only}
-    sites: dict[int, list[tuple[int, str]]] = defaultdict(list)
     for f0, f1 in sorted(fs):
         code = img[f0 - base : f1 - base]
         tracked: set[str] = {f"x{a.arg}"} if a.arg is not None else set()  # registers holding the followed pointer
@@ -169,6 +226,8 @@ def main() -> None:
         if a.list:
             for addr, s in lst:
                 print(f"      main+{addr - base:#x}  {s}")
+    if lost:
+        print(f"not followed to the object ({len(lost)}):", " ".join(f"main+{s - base:#x}" for s in sorted(lost)))
 
 
 if __name__ == "__main__":

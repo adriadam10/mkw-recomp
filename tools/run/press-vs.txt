@@ -1,0 +1,8 @@
+# One player to the VS races' pages (MKW_SEQ_WATCH=1), by phase: the title menu's fourth entry, after Grand Prix, Knockout
+# Tour and Time Trials. A from there on takes what each page offers (tools/run/races.py presses it).
+TitleWait+40 A 6
+TitleMenuMain+40 A 6
+TitleMenuMain+160 DOWN 6
+TitleMenuMain+190 DOWN 6
+TitleMenuMain+220 DOWN 6
+TitleMenuMain+260 A 6
