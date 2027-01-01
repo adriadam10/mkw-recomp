@@ -4,6 +4,7 @@
   Circuit / Mario Bros. Circuit 2) and without that press the run never left it (#1132: no ReadyRace in 240 s).
 - the kart select and the cup list keep pressing A until the next screen starts: with the turbo at 3.4x their one press
   came before the screen took it, and the benchmark stayed on the karts (#1463).
+- the quick Grand Prix adds an item press only when self-drive was requested.
 
 Usage: uv run pytest tests/runtime/input/test_input_script.py
 """
@@ -14,6 +15,8 @@ from pathlib import Path
 import re
 
 import pytest
+
+import srccut
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "runtime/input/input_script.c"
@@ -47,3 +50,34 @@ def test_tt_picks_the_course_layout_before_the_time_trial_menu():
     pre = phases.index("MenuTimeAttackPre")
     assert lines[pre].split()[1] == "A"
     assert pre < phases.index("MenuTimeAttackMain")
+
+
+def test_only_the_self_driven_gp_uses_items(tmp_path: Path):
+    harness = r"""
+#include <stdio.h>
+#include <string.h>
+static const char *drive;
+static const char *cfg_get(const char *name) { return !strcmp(name, "MKW_SELF_DRIVE") ? drive : NULL; }
+static void rt_log(const char *fmt, ...) {}
+static int script_n;
+typedef int ScriptEv;
+static int script_parse(char *line, int n, ScriptEv *e) {
+    *e = n;
+    if (strstr(line, " L ")) puts(line);
+    return 1;
+}
+static void script_add(ScriptEv *e) { script_n++; }
+#include "quick.inc"
+int main(int argc, char **argv) {
+    drive = argv[2];
+    script_load_quick(argv[1]);
+    return 0;
+}
+"""
+    quick = srccut.function(ROOT / "runtime/core/hacks/keep_players.c", "int self_drive(")
+    quick += srccut.between(SOURCE, "static const char *const quick_tt", "static void script_load(void)")
+    exe = srccut.build(tmp_path, harness, {"quick.inc": quick})
+    for mode, value in (("gp", "off"), ("gp", "false"), ("gp", "oops"), ("gp", "1"), ("free", "1"), ("tt", "1")):
+        r = srccut.run(exe, mode, value)
+        assert r.returncode == 0, r.stderr
+        assert r.stdout.splitlines() == (["IntoRace2+900 L 4320000 90"] if (mode, value) == ("gp", "1") else [])

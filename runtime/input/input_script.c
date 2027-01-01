@@ -179,6 +179,9 @@ static const char *const quick_gp[] = {
 };
 // The last line holds A and lets it go for 0.1 s every 1.5 s to the end: phase lines fire on a node's first start
 // only, and a held A never leaves the race results (mem6b, 24/11/2026: the cup sat on the first race's results until A was pressed by ctl).
+// MKW_SELF_DRIVE (diagnosis; core/hacks/keep_players.c): the kart steers itself and uses its items, one press every 1.5 s: it kept
+// three mushrooms around it for a whole race and stayed in 20th to 23rd place.
+static const char quick_items[] = "IntoRace2+900 L 4320000 90";
 static const char *const quick_free[] = {"TitleWait+40 A 6", "TitleMenuMain+60 PLUS 6"};
 
 static void script_load_quick(const char *mode) {
@@ -192,6 +195,12 @@ static void script_load_quick(const char *mode) {
         ScriptEv e;
         snprintf(line, sizeof line, "%s", lines[i]);
         if (script_parse(line, i + 1, &e) > 0) script_add(&e);
+    }
+    if (gp && self_drive()) {
+        char line[64];
+        ScriptEv e;
+        snprintf(line, sizeof line, "%s", quick_items);
+        if (script_parse(line, n + 1, &e) > 0) script_add(&e);
     }
     rt_log("input: MKW_QUICK_RACE=%s, %d presses by phase", mode, script_n);
 }
