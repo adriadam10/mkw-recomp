@@ -556,7 +556,7 @@ def test_190_a_skidding_wheel_turns_by_the_step(site: str, hz: int) -> None:
     ("1f6de4", "1f6e48", "1f6eac", "1f6f10"),  # the same running down to its rest angle
     ("1f6e10", "1f6e74", "1f6ed8", "1f6f3c"),  # the spring that brings it there
     ("1f7cd0", "1f7d44", "1f7db8", "1f7e2c"),  # and its least speed
-    ("20a40c", "20a398"), ("20dc58",),  # sums of the kart's own step
+    ("20dc58",),  # a blend of the kart's
     ("2db40c",), ("2db41c",), ("2db424",), ("7fc65c",), ("7fc664",), ("7fc66c",),  # effects with a vehicle's speed
     ("31f420",), ("31fee8",), ("31fec0",), ("3209b0",), ("3f87ac",), ("3f97bc",), ("3f87cc",), ("3f978c",),  # ramps
     ("428d58",), ("428d5c",), ("428d70",), ("428e84",), ("428e88",), ("428eb0",),  # where a hanging part is
@@ -571,7 +571,15 @@ def test_190_sums_of_an_amount_per_step_take_it_by_the_step(sites: tuple[str, ..
         assert scale_slots()[(factor >> 10 & 0xFFF) * 4] == 1.0
         assert fused & 0xFF200000 == 0x1F000000 and fused >> 16 & 0x1F == factor & 0x1F  # fmadd|fmsub by the slot
         made.append(fused)
-    assert len(set(made)) <= (2 if "20a40c" in sites else 1)
+    assert len(set(made)) == 1
+
+
+@pytest.mark.parametrize("site", ("20a40c", "20a398", "20a754", "409418", "409428", "409438"))
+def test_190_an_amount_added_to_what_each_step_makes_anew_stays_whole(site: str) -> None:
+    """The turn a step adds up (+0x310) is cleared as it is read and multiplied by the step, and a driver's place is
+    copied from its body before its offset goes on: scaled as well, the karts lost 8 % of ground at 120 fps."""
+    assert {r[0]: r[1] for r in rows_190("logic-frames-190.tsv")}[f"main+0x{site}"] == "skip"
+    assert f"site logichz main {site} " not in (ROOT / "recomp/patches-mkw-190.txt").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize(("offset", "reg"), (("2cad14", 12), ("2cb918", 9), ("2cbae0", 8)))
@@ -916,7 +924,7 @@ def test_a_spring_of_the_kart_follows_the_same_curve_at_every_rate(spring: tuple
 
 
 @pytest.mark.parametrize("hz", [120, 144, 240])
-@pytest.mark.parametrize("add", [("649e64", 1, 2), ("64a094", 1, 2), ("64a24c", 0, 1)])
+@pytest.mark.parametrize("add", [("649e64", 1, 2), ("64a094", 1, 2), ("64a24c", 0, 1), ("20a56c", 0, 2)])
 def test_a_spring_turns_the_body_as_far_at_every_rate(add: tuple, hz: int) -> None:
     """The integrator turns the body by +0x314 times the step. The springs of 0x649a70 add how far they moved in the step:
     added as it is, that counted for half at 120 Hz, and a drift's hop turned the kart a third less."""

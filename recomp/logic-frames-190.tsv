@@ -1094,8 +1094,9 @@ main+0x1f7cd0	plus	s0	1	the run down at its least speed +-0.02 until the rest an
 main+0x1f7d44	plus	s0	1	the run down at its least speed, second copy
 main+0x1f7db8	plus	s0	1	the run down at its least speed, third copy
 main+0x1f7e2c	plus	s0	1	the run down at its least speed, fourth copy
-main+0x20a40c	plus	s0	1	#1543's class: kart +0x310 += +0x394 on every step while the countdown +0x38c (60 Hz ticks, 0x20a418) runs
-main+0x20a398	plus	s0	1	the same sum in the countdown's last 49 frames, by its ramp (+0x390, 0x20a3a0)
+main+0x20a40c	skip	-	-	left whole on purpose: +0x310 is the turn the step adds up, read and cleared at 0x63fb30-0x63fb3c by the integrator, which multiplies it by the step (+0xd8); by 60/N too it was halved twice. With the rows below and +0x318's turn (0x20a56c) put right, the karts cover 2.0 % less ground in 45 s at 120 than at 60; 7.6 % less before (three seeds, #1543)
+main+0x20a398	skip	-	-	left whole on purpose: the same +0x310 in the countdown's last 49 frames
+main+0x20a754	skip	-	-	left whole on purpose: the turn +0x314 towards where the kart goes, a speed (angle * 0.08, at most 0.04) that the integrator clears and multiplies by the step, as +0x310
 main+0x20dc58	plus	s1	1	kart blend +0x29c += +0x2a0 per step up to 1 (f_700020ab90.c:2014); +0x2a0 is copied from a parameter at main+0x224010
 main+0x173ec	plus	s0	1	#1543's class: a bouncing height's fall, speed +0x60 -= gravity [+0x64] each step (f_7000014750.c:2033)
 main+0x173f4	plus	s0	1	the same bounce: height +0x5c += speed +0x60
@@ -1117,9 +1118,9 @@ main+0x3f87ac	plus	s1	1	ramp +0x2b88 down by 0.1 each step (f_70003f7b80.c:1906)
 main+0x3f97bc	plus	s1	1	the same ramp going up
 main+0x3f87cc	plus	s3	1	ramp +0x2b8c down by 0.08 or 0.01 each step
 main+0x3f978c	plus	s3	1	the same ramp going up
-main+0x409418	plus	s1	1	a driver's offset +0x40c += its correction +0x418, made again each step (f_7000402260.c:6213)
-main+0x409428	plus	s1	1	the same offset, y
-main+0x409438	plus	s1	1	the same offset, z
+main+0x409418	skip	-	-	left whole on purpose: +0x40c is copied from the body anew each step (the memcpy to +0x3e8), so the offset +0x418 adds up nowhere; the turn beside it (+0x424) is whole too
+main+0x409428	skip	-	-	left whole on purpose: the same offset, y
+main+0x409438	skip	-	-	left whole on purpose: the same offset, z
 main+0x428d14	plus	s0	1	a hanging part (main+0x428cc0): force +0x84 += the settings' pull +0xe4, zeroed each step
 main+0x428d24	plus	s0	1	the hanging part's pull, y
 main+0x428d30	plus	s0	1	the hanging part's pull, z
@@ -1135,8 +1136,8 @@ main+0x428e98	plus	s7	1	the return's speed, z
 main+0x428e84	plus	s3	1	the return: position += its speed each step
 main+0x428e88	plus	s5	1	the return's position, y
 main+0x428eb0	plus	s4	1	the return's position, z
-main+0x48e660	plus	s0	1	a trail's length +0x238 += its speed +0x22c, whose own ramp is scaled (0x48e644)
-main+0x4901c4	plus	s0	1	the same length in state 2
+main+0x48e660	plus	s0	1	a traffic car's distance along its road +0x238 += its speed +0x22c, whose own ramp is scaled (0x48e644): #1543, at 120 steps a second the cars went twice as fast
+main+0x4901c4	plus	s0	1	the same distance in state 2
 main+0x49453c	plus	s1	1	level +0x120 down to its target by the parameter +0x11c each step (f_7000494420.c:94)
 main+0x4945a0	plus	s1	1	the same level going up, by +0x128
 main+0x4db45c	plus	s0	1	an angle +0x550 -= the parameter +0x50 each step

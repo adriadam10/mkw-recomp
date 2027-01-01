@@ -1726,8 +1726,6 @@ site logichz main 1f7cd0 1e202840 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0800 
 site logichz main 1f7d44 1e202840 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0800 bd400bff f84107f0   # plus slot 0x10c: the run down at its least speed, second copy
 site logichz main 1f7db8 1e202840 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0800 bd400bff f84107f0   # plus slot 0x10c: the run down at its least speed, third copy
 site logichz main 1f7e2c 1e202840 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0800 bd400bff f84107f0   # plus slot 0x10c: the run down at its least speed, fourth copy
-site logichz main 20a40c 1e212800 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0400 bd400bff f84107f0   # plus slot 0x10c: #1543's class: kart +0x310 += +0x394 on every step while the countdown
-site logichz main 20a398 1e202820 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0400 bd400bff f84107f0   # plus slot 0x10c: the same sum in the countdown's last 49 frames, by its ramp (+0x390, 0
 site logichz main 20dc58 1e222821 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0821 bd400bff f84107f0   # plus slot 0x10c: kart blend +0x29c += +0x2a0 per step up to 1 (f_700020ab90.c:2014); +0
 site logichz main 173ec 1e203820 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f8400 bd400bff f84107f0   # plus slot 0x10c: #1543's class: a bouncing height's fall, speed +0x60 -= gravity [+0x64
 site logichz main 173f4 1e222809 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0809 bd400bff f84107f0   # plus slot 0x10c: the same bounce: height +0x5c += speed +0x60
@@ -1749,9 +1747,6 @@ site logichz main 3f87ac 1e213841 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f8821 
 site logichz main 3f97bc 1e222821 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0821 bd400bff f84107f0   # plus slot 0x10c: the same ramp going up
 site logichz main 3f87cc 1e233821 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f8461 bd400bff f84107f0   # plus slot 0x10c: ramp +0x2b8c down by 0.08 or 0.01 each step
 site logichz main 3f978c 1e212861 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0461 bd400bff f84107f0   # plus slot 0x10c: the same ramp going up
-site logichz main 409418 1e212800 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0020 bd400bff f84107f0   # plus slot 0x10c: a driver's offset +0x40c += its correction +0x418, made again each ste
-site logichz main 409428 1e212800 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0020 bd400bff f84107f0   # plus slot 0x10c: the same offset, y
-site logichz main 409438 1e212800 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0020 bd400bff f84107f0   # plus slot 0x10c: the same offset, z
 site logichz main 428d14 1e202823 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0403 bd400bff f84107f0   # plus slot 0x10c: a hanging part (main+0x428cc0): force +0x84 += the settings' pull +0xe
 site logichz main 428d24 1e202825 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0405 bd400bff f84107f0   # plus slot 0x10c: the hanging part's pull, y
 site logichz main 428d30 1e202884 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f1004 bd400bff f84107f0   # plus slot 0x10c: the hanging part's pull, z
@@ -1767,8 +1762,8 @@ site logichz main 428e98 1e2728c6 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f18e6 
 site logichz main 428e84 1e232823 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0463 bd400bff f84107f0   # plus slot 0x10c: the return: position += its speed each step
 site logichz main 428e88 1e252801 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f00a1 bd400bff f84107f0   # plus slot 0x10c: the return's position, y
 site logichz main 428eb0 1e242840 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0880 bd400bff f84107f0   # plus slot 0x10c: the return's position, z
-site logichz main 48e660 1e212801 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0401 bd400bff f84107f0   # plus slot 0x10c: a trail's length +0x238 += its speed +0x22c, whose own ramp is scaled
-site logichz main 4901c4 1e212800 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0400 bd400bff f84107f0   # plus slot 0x10c: the same length in state 2
+site logichz main 48e660 1e212801 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0401 bd400bff f84107f0   # plus slot 0x10c: a traffic car's distance along its road +0x238 += its speed +0x22c, wh
+site logichz main 4901c4 1e212800 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0400 bd400bff f84107f0   # plus slot 0x10c: the same distance in state 2
 site logichz main 49453c 1e213841 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f8821 bd400bff f84107f0   # plus slot 0x10c: level +0x120 down to its target by the parameter +0x11c each step (f_7
 site logichz main 4945a0 1e222821 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0821 bd400bff f84107f0   # plus slot 0x10c: the same level going up, by +0x128
 site logichz main 4db45c 1e203820 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f8400 bd400bff f84107f0   # plus slot 0x10c: an angle +0x550 -= the parameter +0x50 each step
@@ -2028,7 +2023,6 @@ site logichz main 1e0384 1e222821 f81f0ff0 @page:x16 bd400a1d 1e27d01b 1e3b0bbd 
 site logichz main 1e518c 1e202820 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0400 f84107f0   # ramp: f_1e49e0 += 0.02 a call, field +29c
 site logichz main 1e6fcc 1e203820 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f8400 f84107f0   # ramp: f_1e53f8 += 0.1 a call, field +11c
 site logichz main 1e9b84 1e202820 f81f0ff0 @page:x16 bd400a1f 1e27d01d 1e3d0bff 1f1f0400 f84107f0   # ramp: f_1e8f00 += 0.02 a call, field +29c
-site logichz main 20a754 1e202820 f81f0ff0 @page:x16 bd400a1d 1e27d01b 1e3b0bbd 1f1d0400 f84107f0   # ramp: f_209c80 += 0.04 a call, field +314
 site logichz main 20c150 1e212800 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_20ab90 += -0.1 a call, field +1a0
 site logichz main 2afed4 1e212800 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_2afdf0 += -0.1 a call, field +c8
 site logichz main 2b08d8 1e212800 f81f0ff0 bd000bff bd000ffe @page:x16 bd400a1f 1e27d01e 1e3e0bff 1f1f0020 bd400bff bd400ffe f84107f0   # ramp (two registers spilled beside x16): f_2afdf0 += 0.2 a call, field +c8
@@ -3159,3 +3153,4 @@ site logichz main 4add64 1e202829 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1f1f0409 
 site logichz main 649e64 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f183f 1e222be1 bd400bff f84107f0   # turn per step -> per 1/60 s: spring +0x3a4
 site logichz main 64a094 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f183f 1e222be1 bd400bff f84107f0   # turn per step -> per 1/60 s: spring +0x3a8, the angle a drift opens
 site logichz main 64a24c 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f181f 1e212be0 bd400bff f84107f0   # turn per step -> per 1/60 s: spring +0x3ac
+site logichz main 20a56c 1e202840 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f181f 1e3f2840 bd400bff f84107f0   # turn per step -> per 1/60 s: what the lean +0x39c moved (0x20a560, by the step), added to +0x318
