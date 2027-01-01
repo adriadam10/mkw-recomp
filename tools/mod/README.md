@@ -29,7 +29,8 @@ Timer/
 ├── plugin/           optional: native libraries (.so, .dll) the runtime loads with the mod on
 │                     (runtime/plugin/mkw_plugin.h; mod.json "has_plugin", and the page warns)
 ├── merge/            optional: merge/merge.py runs when the mod is enabled, to combine files the archive merge
-│                     cannot (merge.py's docstring has the arguments and output directory; it runs code, like plugin/)
+│                     cannot (merge.py's docstring has the arguments and output directory; it runs code, like plugin/,
+│                     so import.py imports such a mod switched off and the page warns)
 └── i18n/             optional: the texts of the plugin's pages, one <lang>.json per menu language (en.json,
                       pt-BR.json...), a flat JSON object of key and text; the runtime reads them for the plugin
                       (runtime/plugin/mkw_ui.h "Languages"). Lower case; import.py copies it with the mod
@@ -84,6 +85,7 @@ Timer/
 | `name` | the folder name; what `MODS` lists and the menu toggles |
 | `title` | what the row shows (a rename sets it) |
 | `has_romfs`, `romfs_files`, `has_exefs`, `exefs_builds`, `exefs_match` | written by `import.py` from what it found: shown in the row, and `exefs_match` is false when the shipped `.ips` names another game build |
+| `has_plugin`, `has_merge` | written by `import.py`: a `plugin/` native library the runtime loads, or a `merge/merge.py` hook the launcher runs when the mod is on. The Mods page warns for both; a mod imported with `has_merge` stays off until the player turns it on |
 | `switches` | bare switch names, **without** `MKW_`: enabling the mod sets `MKW_<name>=<value>` for the next start. Every switch a patch set uses must appear here, or enabling the mod would not turn its code on |
 | `patches.sites` | one instruction replaced: `set` (the patch set's name), `env` (its `MKW_` switch), `module`, `off` (hex offset inside that module), `orig` (the word the binary must hold), `repl` (the words to run instead, same count as `orig` - one) |
 | `patches.spans` | a region the switch skips whole, for a mod whose patch is a branch over code (a site cannot be a branch): `set`, `env`, `module`, `off`, `words` (every original word, in order). With the switch on, the region is jumped over; with it off, it runs as shipped |

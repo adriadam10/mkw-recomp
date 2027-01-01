@@ -16,4 +16,5 @@ Tests of [`runtime/ui/launcher/`](../../../../runtime/ui/launcher/), mirrored fr
 | `test_launcher_setup.py` | runtime/ui/launcher/launcher_setup.cpp's check that the package's setup/ came with this program, cut from the real source and run against a fake recomplauncher.json. |
 | `test_launcher_update_check.py` | Check the launcher updater's handling of manual and automatic release checks without a live server. |
 | `test_mods.py` | The classic Mods page leaves out a mod that is only a theme of the new interface (runtime/ui/launcher/mods.cpp, theme_only), cut from the source and run on real folders: |
+| `test_mods_import.py` | An imported mod with a merge/merge.py hook stays off until the player turns it on (runtime/ui/launcher/mods.cpp, auto_enable_after_import), so its code never runs before the Mods page has warned about it; other imported mods still come on. |
 | `test_mods_original_choice.py` | Check Original conflict choices against real synthetic SARC data and the launcher's conflict reader. |

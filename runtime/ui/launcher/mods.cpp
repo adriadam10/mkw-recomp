@@ -162,6 +162,14 @@ void mods_code_built(void) {
     remove(path);
 }
 
+// An imported mod is turned on, except one whose merge hook would run before the player has seen the Mods page's
+// warning: that one stays off until the player turns it on (a plugin only loads when the game starts, a hook at once).
+static int auto_enable_after_import(const char *name) {
+    for (int i = 0; i < G.n; i++)
+        if (!strcmp(G.mods[i].name, name)) return !G.mods[i].has_merge;
+    return 1;
+}
+
 void mods_poll(void) {
     if (!G.lock) return;
     char enable[64];
@@ -171,7 +179,11 @@ void mods_poll(void) {
     G.pending_enable[0] = 0, G.pending_refresh = 0;
     SDL_UnlockMutex(G.lock);
     if (enable[0] || refresh) mods_refresh(G.exe_dir);   // the new mod is on disk; conflicts.json changed
-    if (enable[0]) set_enabled(enable, 1);                 // imported means enabled: its switches apply and it merges
+    if (enable[0] && auto_enable_after_import(enable)) {
+        set_enabled(enable, 1);   // imported means enabled: its switches apply and it merges
+    } else if (enable[0]) {
+        rt_log("mods: %s has a merge hook: it stays off until the player turns it on", enable);
+    }
 }
 
 ModsState mods_state(void) {
@@ -239,7 +251,8 @@ static void json_switches(const char *json, Mod *m) {
 static int theme_only(const char *dir, const Mod *m) {
     char p[PLAT_PATH_MAX * 2 + 48];
     int theme = 0;
-    static const char *const themes[] = {"theme.ini", "theme.yaml"}, *const loaded[] = {"romfs", "exefs", "plugin"};
+    static const char *const themes[] = {"theme.ini", "theme.yaml"}, *const loaded[] = {"romfs", "exefs", "plugin",
+                                                                                          "merge"};
     for (const char *f : themes) {
         snprintf(p, sizeof p, "%s/%s", dir, f);
         theme |= plat_file_exists(p);
@@ -274,6 +287,7 @@ static int list_cb(const char *name, int kind, uint64_t, void *) {
         if (json_value(json, "romfs_files", v, sizeof v)) m->romfs_files = atoi(v);
         if (json_value(json, "has_exefs", v, sizeof v)) m->has_exefs = !strcmp(v, "true") || !strcmp(v, "1");
         if (json_value(json, "has_plugin", v, sizeof v)) m->has_plugin = !strcmp(v, "true") || !strcmp(v, "1");
+        if (json_value(json, "has_merge", v, sizeof v)) m->has_merge = !strcmp(v, "true") || !strcmp(v, "1");
         if (json_value(json, "exefs_match", v, sizeof v)) m->exefs_match = !strcmp(v, "true") || !strcmp(v, "1");
         m->code = strstr(json, "\"image\"") || strstr(json, "\"patches\"");
         const char *warn = strstr(json, "\"warnings\"");   // a list of names; ours, so a search is enough
@@ -297,6 +311,11 @@ static int list_cb(const char *name, int kind, uint64_t, void *) {
         char plugin[PLAT_PATH_MAX * 2 + 32];
         snprintf(plugin, sizeof plugin, "%s/mods/%s/plugin", cfg_game_dir(), name);
         m->has_plugin = plat_dir_exists(plugin);
+    }
+    if (!m->has_merge) {   // the same for a merge hook copied in by hand
+        char hook[PLAT_PATH_MAX * 2 + 48];
+        snprintf(hook, sizeof hook, "%s/mods/%s/merge/merge.py", cfg_game_dir(), name);
+        m->has_merge = plat_file_exists(hook);
     }
     char dir[PLAT_PATH_MAX * 2 + 16];
     snprintf(dir, sizeof dir, "%s/mods/%s", cfg_game_dir(), name);
