@@ -267,6 +267,7 @@ static void early_walk(void *u) {
         while (!EW.go) plat_cond_wait(&EW.cv, &EW.m);
         EW.go = 0;
         plat_mutex_unlock(&EW.m);
+        vk_frame_thread();
         vk_place_helper();
         const Pos first = {0, 0, nvn_op_first(EW.handles[0]), {0}};
         if (EW.scan) EW.all = prescan(&first, EW.handles, EW.n, &EW.nupd, &EW.ncond, &EW.nqueue);
@@ -1205,9 +1206,6 @@ void vk_exec_par_place(const uint64_t *masks, int n, int active) {
     __atomic_add_fetch(&place_gen, 1, __ATOMIC_RELEASE);
 }
 
-static int thread_prio;   // PLAT_PRIO_NORMAL
-void vk_exec_par_priority(int prio) { __atomic_store_n(&thread_prio, prio, __ATOMIC_RELAXED); }
-
 int vk_exec_par_threads(void) { return P.subs ? P.threads : 0; }
 
 // A thread late from the previous job takes nothing of the next one: an index is claimed only while P.next still holds
@@ -1238,7 +1236,6 @@ static void take_chunks(int t, uint32_t gen) {
 static void worker_main(void *arg) {
     int t = (int)(intptr_t)arg;
     uint32_t seen = 0, placed = 0;
-    int prio = PLAT_PRIO_NORMAL;
     for (;;) {
         plat_mutex_lock(&P.lock);
         while (P.gen == seen) plat_cond_wait(&P.work, &P.lock);
@@ -1250,8 +1247,7 @@ static void worker_main(void *arg) {
             if (m) plat_thread_affinity(NULL, m);
             placed = pg;
         }
-        int want = __atomic_load_n(&thread_prio, __ATOMIC_RELAXED);
-        if (want != prio) plat_thread_priority(want), prio = want;
+        vk_frame_thread();
         if (t <= __atomic_load_n(&P.threads_now, __ATOMIC_ACQUIRE)) take_chunks(t, seen);
     }
 }

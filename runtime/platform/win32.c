@@ -450,7 +450,6 @@ void plat_thread_set_priority_tid(uint32_t tid, int prio) {
     SetThreadPriority(h, prio);
     CloseHandle(h);
 }
-int plat_thread_priority_get(void) { return GetThreadPriority(GetCurrentThread()); }
 // Up only from normal, and down only what this raised: another class is the player's choice (Task Manager) and stays.
 // SetPriorityClass also ends the foreground mode of the program in front (a thread that waited runs two priorities
 // higher, a turn lasts three times as long) until its window is activated again. Keeping it, with ntdll's

@@ -605,6 +605,7 @@ static void p2_main(void *arg) {
     for (;;) {
         while (P2.state != 1) plat_cond_wait(&P2.cv, &P2.lock);
         plat_mutex_unlock(&P2.lock);
+        vk_frame_thread();
         vk_place_helper();
         int ok = snap_full(P2.handles, P2.n, P2.fence, NULL);
         plat_mutex_lock(&P2.lock);

@@ -13,10 +13,9 @@ on model CPUs (cores, L3 groups, fast and slow processors) that print each affin
 - MKW_REPLAY_L3 (an L3 of 4 cores or more and 4 or more outside it): one recording chunk thread on each core of the
   replay's L3 from the last down, one on the replay core's sibling, the rest of the chunks and the process outside it.
 - MKW_CHAIN_FAST (off by default, #1081): the frame's chain on the fast cores, the rest off the low-power E-cores.
-- MKW_REPLAY_PRIO (default 1 on Windows, 0 elsewhere): the replay thread, held to one processor, at PLAT_PRIO_HIGHEST;
-  never raised while it is not held to one, and back to normal when it cannot be pinned.
-- MKW_FRAME_PRIO (default 1 on Windows with 4 processors or fewer, else 0): the replay and the chunk threads at
-  PLAT_PRIO_HIGHEST, nothing placed.
+- MKW_FRAME_PRIO (default 1 on Windows, 0 elsewhere): every thread a picture passes through at PLAT_PRIO_HIGHEST on any
+  CPU, placed or not. Each asks for it itself before its next job (vk_frame_thread), once. A helper's placement asks
+  for none: "pipe lib", which builds in the driver, gets the same one.
 - MKW_PROC_PRIO (default 1 on Windows, 0 elsewhere): the process above other programs while its window is in front,
   asked for at the present after each change only; a window that opens behind (ikb_foreground 0) asks for nothing.
 - the placement is redone only when something changed; a replay thread that cannot be pinned puts everything back.
@@ -42,6 +41,21 @@ HARNESS = r"""
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(_WIN32)
+#include <windows.h>
+static DWORD WINAPI start(LPVOID fn) { ((void (*)(void))fn)(); return 0; }
+static void on_a_thread(void (*fn)(void)) {
+    HANDLE h = CreateThread(NULL, 0, start, (LPVOID)fn, 0, NULL);
+    WaitForSingleObject(h, INFINITE), CloseHandle(h);
+}
+#else
+#include <pthread.h>
+static void *start(void *fn) { ((void (*)(void))fn)(); return NULL; }
+static void on_a_thread(void (*fn)(void)) {
+    pthread_t t;
+    pthread_create(&t, NULL, start, (void *)fn), pthread_join(t, NULL);
+}
+#endif
 
 typedef struct PlatThread { const char *name; } PlatThread;
 static PlatThread t_submit = {"submit"}, t_present = {"present"}, t_rec = {"recorder"}, t_comp = {"completion"},
@@ -85,7 +99,6 @@ static void plat_process_above(int on) { printf("above %d\n", on); }
 enum { PLAT_PRIO_NORMAL = 0, PLAT_PRIO_HIGHEST = 2 };
 static void plat_thread_priority(int prio) { printf("priority %d\n", prio); }
 static int vk_exec_par_threads(void) { return nt_chunks; }
-static void vk_exec_par_priority(int prio) { printf("chunks priority %d\n", prio); }
 static void vk_exec_par_place(const uint64_t *masks, int n, int active) {
     if (!n) return;   // before the first submission: no chunk thread to place
     printf("chunks %d active %d:", n, active);
@@ -99,8 +112,10 @@ static int rt_knob(const char *name, const char *def) {
     if (!v) v = def;
     return !strcmp(v, "ab") ? 2 : atoi(v);
 }
-#define RT_KNOB_ON(mode) ((mode) == 2 ? 0 : (mode) == 3 ? 1 : (mode))   // A blocks: "ab" is off
+static int ab;   // 1 in a B block
+#define RT_KNOB_ON(mode) ((mode) == 2 ? ab : (mode) == 3 ? !ab : (mode))
 static void rt_log(const char *fmt, ...) { (void)fmt; }
+void vk_frame_thread(void);
 
 #include "place.inc"
 
@@ -109,6 +124,8 @@ static int masks(const char *s, uint64_t *out) {
     for (char *e; *s; s = *e ? e + 1 : e) out[n++] = strtoull(s, &e, 16);
     return n;
 }
+
+static void two_jobs(void) { vk_frame_thread(), vk_frame_thread(); }
 
 int main(int argc, char **argv) {
     (void)argc;
@@ -134,6 +151,11 @@ int main(int argc, char **argv) {
     vk_replay_place();
     printf("--\n");
     vk_place_helper(), vk_place_helper();   // two jobs of a helper (this thread, "replay" to the stub)
+    printf("--\n");
+    on_a_thread(vk_place_helper);   // a helper that asked for no priority: none
+    on_a_thread(two_jobs);   // of another thread of the picture's
+    ab = 1, two_jobs();      // a B block
+    ab = 0, two_jobs();
     return 0;
 }
 """
@@ -177,15 +199,16 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 helper: list[list[str]] = []  # what the helper thread did in each run
+others: list[list[str]] = []  # another thread, then the first one in a B block and in an A block
 
 
 def run(exe: Path, cores: str, l3: str = "", fast: str = "0", slow: str = "0", nt: int = 0, have: str = "",
         self_fails: int = 0, in_front: str = "111", **knobs: str) -> list[list[str]]:
     """The affinity calls of the first placement, of a second with nothing changed, of a third once "vk submit" and
-    "vk present" exist, and (run_helper) of a helper's two jobs. MKW_REPLAY_PRIO and MKW_PROC_PRIO are off unless asked
+    "vk present" exist, and (helper) of a helper's two jobs. MKW_FRAME_PRIO and MKW_PROC_PRIO are off unless asked
     for ("default": left unset). in_front: the window at each of the three."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("MKW_")}
-    knobs = {"REPLAY_PRIO": "0", "PROC_PRIO": "0"} | knobs
+    knobs = {"FRAME_PRIO": "0", "PROC_PRIO": "0"} | knobs
     env.update({f"MKW_{k}": v for k, v in knobs.items() if v != "default"})
     r = subprocess.run(
         [str(exe), cores, l3, fast, slow, str(nt), have, str(self_fails), in_front],
@@ -193,6 +216,7 @@ def run(exe: Path, cores: str, l3: str = "", fast: str = "0", slow: str = "0", n
     )
     assert r.returncode == 0, r.stderr
     parts = [part.strip().splitlines() for part in r.stdout.split("--\n")]
+    others.append(parts.pop())
     helper.append(parts.pop())
     return parts
 
@@ -301,33 +325,27 @@ def test_chain_fast_off_by_default(exe: Path) -> None:
 
 
 def test_replay_thread_not_pinned_puts_everything_back(exe: Path) -> None:
-    first = run(exe, SMT6, self_fails=1, REPLAY_CORE="1")[0]
+    first, again, _ = run(exe, SMT6, self_fails=1, REPLAY_CORE="1")
     others = bits(range(0, 5), range(6, 11))
     assert first == [f"process {others}", "replay 20", "process fff", "replay fff"]
+    assert again == []  # and not a second time
 
 
-def test_replay_priority_raised_once_with_the_core(exe: Path) -> None:
-    first, again, helpers = run(exe, SMT6, REPLAY_CORE="1", REPLAY_PRIO="1")
-    others = bits(range(0, 5), range(6, 11))
-    assert first == [f"process {others}", "replay 20", "priority 2"]
+def test_frame_priority_by_default_on_windows_on_any_cpu(exe: Path) -> None:
+    raised = ["priority 2"] if os.name == "nt" else []
+    for cores in (SMT2, PLAIN4, PLAIN6, SMT6, R3700, I7, "0"):  # "0": over 64 processors Windows gives no mask
+        parts = run(exe, cores, FRAME_PRIO="default", REPLAY_CORE="0")
+        assert parts == [raised, [], []]  # raised once, no thread placed
+        assert helper[-1] == []  # the same thread to the harness
+        assert others[-1] == raised
+
+
+def test_frame_priority_beside_the_placement(exe: Path) -> None:
+    first, again, helpers = run(exe, SMT6, REPLAY_CORE="1", FRAME_PRIO="1")
+    rest = bits(range(0, 5), range(6, 11))
+    assert first == ["priority 2", f"process {rest}", "replay 20"]
     assert again == []
-    assert helpers == [f"submit {others}", f"present {others}"]
-
-
-def test_replay_priority_by_default_on_windows_only(exe: Path) -> None:
-    first = run(exe, SMT6, REPLAY_CORE="1", REPLAY_PRIO="default")[0]
-    assert ("priority 2" in first) == (os.name == "nt")
-
-
-def test_replay_priority_only_when_held_to_one_processor(exe: Path) -> None:
-    assert run(exe, SMT6, REPLAY_CORE="0", REPLAY_PRIO="1") == [[], [], []]
-    chain = run(exe, PTL, fast=bits(range(4)), slow=bits(range(12, 16)), have="rcg", CHAIN_FAST="1", REPLAY_PRIO="1")
-    assert not [line for part in chain for line in part if line.startswith("priority")]
-
-
-def test_replay_priority_not_raised_when_the_pin_fails(exe: Path) -> None:
-    first = run(exe, SMT6, self_fails=1, REPLAY_CORE="1", REPLAY_PRIO="1")[0]
-    assert first[-2:] == ["process fff", "replay fff"]
+    assert helpers == [f"submit {rest}", f"present {rest}"]
 
 
 @pytest.mark.parametrize(("in_front", "want"), [
@@ -344,21 +362,35 @@ def test_the_process_above_others_by_default_on_windows_only(exe: Path) -> None:
     assert run(exe, PLAIN6, PROC_PRIO="default")[0] == (["above 1"] if os.name == "nt" else [])
 
 
-RAISED = ["chunks priority 2", "priority 2"]
-
-
-def test_frame_priority_by_default_with_few_processors_on_windows(exe: Path) -> None:
-    for cores in (PLAIN4, SMT2):
-        assert run(exe, cores) == [RAISED if os.name == "nt" else [], [], []]  # raised once, no thread placed
-    assert run(exe, PLAIN5) == [[], [], []]
-    assert run(exe, "0") == [[], [], []]  # over 64 processors Windows gives no mask
-
-
-def test_frame_priority_by_knob(exe: Path) -> None:
-    assert run(exe, PLAIN4, FRAME_PRIO="0") == [[], [], []]
-    assert run(exe, PLAIN6, FRAME_PRIO="1") == [RAISED, [], []]
-
 
 def test_frame_priority_stays_when_the_pin_fails(exe: Path) -> None:
-    first = run(exe, SMT6, self_fails=1, REPLAY_CORE="1", REPLAY_PRIO="1", FRAME_PRIO="1")[0]
-    assert [line for line in first if "priority" in line] == RAISED
+    first = run(exe, SMT6, self_fails=1, REPLAY_CORE="1", FRAME_PRIO="1")[0]
+    assert [line for line in first if "priority" in line] == ["priority 2"]
+
+
+def test_frame_priority_off_and_in_the_b_blocks_only(exe: Path) -> None:
+    assert run(exe, PLAIN4, FRAME_PRIO="0") == [[], [], []] and others[-1] == []
+    assert run(exe, PLAIN4, FRAME_PRIO="ab") == [[], [], []]
+    assert others[-1] == ["priority 2", "priority 0"]  # the other thread ran in an A block
+
+
+@pytest.mark.parametrize(
+    ("source", "loop", "call"),
+    [
+        ("device/vk_place.c", "void vk_replay_place(", "vk_frame_thread();"),
+        ("exec/vk_exec_par.c", "static void worker_main(", "vk_frame_thread();"),
+        ("device/vk_rec.c", "static void rec_main(", "vk_frame_thread();"),
+        ("device/vk_sync.c", "static void submit_main(", "vk_frame_thread();"),
+        ("device/vk_sync.c", "static void completion_main(", "vk_frame_thread();"),
+        ("device/vk_backend.c", "static void present_main(", "vk_frame_thread();"),
+        ("device/vk_backend.c", "static void flip_main(", "vk_frame_thread();"),
+        ("exec/vk_exec_par.c", "static void early_walk(", "vk_frame_thread();"),
+        ("mem/vk_usnap.c", "static void p2_main(", "vk_frame_thread();"),
+        ("../../vr/vr_session.c", "static void vr_main(", "vk_frame_thread();"),
+        ("exec/vk_exec_par.c", "static void early_walk(", "vk_place_helper();"),
+        ("mem/vk_usnap.c", "static void p2_main(", "vk_place_helper();"),
+        ("pipe/vk_pipe_keys.c", "static void lib_helper(", "vk_place_helper();"),
+    ],
+)
+def test_every_thread_a_picture_passes_through_asks_for_it(source: str, loop: str, call: str) -> None:
+    assert srccut.function(SOURCE.parents[1] / source, loop).count(call) == 1

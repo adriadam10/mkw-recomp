@@ -713,15 +713,6 @@ void plat_thread_priority(int prio) { renice((pid_t)syscall(SYS_gettid), prio); 
 void plat_thread_set_priority(PlatThread *t, int prio) { renice(__atomic_load_n(&t->tid, __ATOMIC_ACQUIRE), prio); }
 void plat_thread_set_priority_tid(uint32_t tid, int prio) { renice((pid_t)tid, prio); }
 
-int plat_thread_priority_get(void) {
-    errno = 0;
-    int nice = getpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid));
-    if (errno) return PLAT_PRIO_NORMAL;
-    return nice >= 19 ? PLAT_PRIO_IDLE : nice >= 4 ? PLAT_PRIO_LOWEST : nice >= 2 ? PLAT_PRIO_BELOW_NORMAL
-         : nice >= 0 ? PLAT_PRIO_NORMAL : nice >= -2 ? PLAT_PRIO_ABOVE_NORMAL : nice >= -5 ? PLAT_PRIO_HIGHEST
-         : PLAT_PRIO_TIME_CRITICAL;
-}
-
 // Real time for a thread that must run every few ms. nice values need a right no desktop gives (RLIMIT_NICE is 0) and
 // only count between threads of one control group: RealtimeKit (or the desktop portal), asked by SDL, gives
 // SCHED_RR, which PipeWire's own threads have, and needs neither. How late a 5 ms thread ran at most on an i7-14700F
