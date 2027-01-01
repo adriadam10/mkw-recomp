@@ -192,7 +192,7 @@ NVN_API(nvnCommandBufferBeginRecording) {
     if (o->recording) rt_log("nvn: BeginRecording on command buffer %p while it records", (void *)o);
     o->recording = 1;
     o->cur = o->seg;   // the previous recording was copied at EndRecording, or took the buffer that one had
-    o->def_n = 0;
+    o->def_n = 0, o->checked = 0;
     (void)cmd_rec_raw(o, OP_BEGIN, 0);
     o->hw_used -= 8;   // BEGIN and END have no hardware equivalent
     o->hw_start = o->hw_used;
@@ -213,10 +213,10 @@ NVN_API(nvnCommandBufferEndRecording) {
     uint8_t *copy, *next;
     // MKW_REC_HANDOVER: a large recording keeps its buffer as its copy, and the next one gets a buffer about its size
     if (cmd_copy_takes(rec_n) && (next = cmd_seg_resize(NULL, 0, rec_n + rec_n / 16, &next_cap))) {
-        copy = cmd_copy_take(o->seg, rec_n);
+        copy = cmd_copy_take(o->seg, rec_n, o->checked);
         o->seg = o->cur = next, o->end = next + next_cap;
     } else {
-        copy = cmd_copy_flatten(o->seg, rec_n);
+        copy = cmd_copy_flatten(o->seg, rec_n, o->checked);
     }
     cmd_copy_set_def_offs(copy, o->def_offs, o->def_n);
     // Finalizing the recorder does not retire its handle; only reusing the control memory it was recorded in does.
@@ -255,6 +255,8 @@ static void inline_recording(cmd_t *o, uint64_t handle, const char *what) {
     size_t body = (size_t)bytes - 16;
     if (__builtin_expect(!o->seg || o->cur + body + CMD_OP_RESERVE > o->end, 0)) cmd_reserve_slow(o, body);
     size_t base = (size_t)(o->cur - o->seg);
+    cmd_check_own(o->seg, o->checked, base);
+    o->checked = (uint32_t)(base + body);   // its records were checked when it ended
     memcpy(o->cur, (const uint8_t *)(uintptr_t)handle + 8, body);
     const uint32_t *coffs = NULL;
     uint32_t cn = 0;

@@ -123,8 +123,10 @@ static uint8_t *cmd_seg_resize(uint8_t *seg, size_t used, size_t cap, size_t *go
     return realloc(seg, cap);
 }
 static int cmd_copy_takes(size_t n) { (void)n; return 0; }
-static uint8_t *cmd_copy_take(uint8_t *seg, size_t n) { (void)seg, (void)n; return NULL; }
-static uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n) {
+static uint8_t *cmd_copy_take(uint8_t *seg, size_t n, size_t checked) { (void)seg, (void)n, (void)checked; return NULL; }
+static void cmd_check_own(const uint8_t *seg, size_t checked, size_t at) { (void)seg, (void)checked, (void)at; }
+static uint8_t *cmd_copy_flatten(const uint8_t *p, size_t n, size_t checked) {
+    (void)checked;
     FakeCopyPrefix *pf = calloc(1, sizeof *pf + n);
     pf->bytes = n;
     memcpy(pf + 1, p, n);
