@@ -610,6 +610,7 @@ static const CfgRow rows[] = {
     K("PRIV_LOG"),
     K("PROBE"),
     K("PROBE_NO_NGX"),
+    K("PROC_PRIO"),
     K("PROFILE"),
     K("PROFILE_AT"),
     K("PROFILE_CHAINS"),

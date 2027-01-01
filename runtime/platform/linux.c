@@ -669,6 +669,8 @@ uint64_t plat_thread_affinity(PlatThread *t, uint64_t mask) {
     return prev;
 }
 
+void plat_process_above(int on) { (void)on; }   // most desktops give no right to it (platform.h)
+
 uint32_t plat_cpu_count(void) {
     cpu_set_t set;
     if (!sched_getaffinity(0, sizeof set, &set) && CPU_COUNT(&set) > 0) return (uint32_t)CPU_COUNT(&set);

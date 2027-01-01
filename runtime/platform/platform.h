@@ -93,6 +93,9 @@ void plat_thread_priority(int prio);
 void plat_thread_set_priority(PlatThread *t, int prio);
 void plat_thread_set_priority_tid(uint32_t tid, int prio);   // by host thread id (plat_thread_id); a gone thread: no-op
 int plat_thread_priority_get(void);       // the calling thread's level
+// Every thread of the process one step above other programs' normal one (1) or level with it (0), their order among
+// themselves unchanged. Another class than normal, the player's choice, stays. Windows only; elsewhere nothing.
+void plat_process_above(int on);
 // Real time for the calling thread, 1 when it got it: one thread at a time, one that works for less than its period and
 // then sleeps (100 ms without sleeping end it). Linux only (linux.c says how); elsewhere 0 and HIGHEST is the way.
 // Before the thread returns it calls plat_thread_realtime_end, for a later thread to be able to ask.

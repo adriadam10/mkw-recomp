@@ -445,6 +445,20 @@ void plat_thread_set_priority_tid(uint32_t tid, int prio) {
     CloseHandle(h);
 }
 int plat_thread_priority_get(void) { return GetThreadPriority(GetCurrentThread()); }
+// Up only from normal, and down only what this raised: another class is the player's choice (Task Manager) and stays.
+// SetPriorityClass also ends the foreground mode of the program in front (a thread that waited runs two priorities
+// higher, a turn lasts three times as long) until its window is activated again. Keeping it, with ntdll's
+// NtSetInformationProcess, gave the same races: 12.4 frames over 25 ms a minute with it and 12.5 without, 1 over 50 ms
+// each (4 processors, one of each core, beside two busy programs, in-run A/B and its inverted twin, 30/12/2026).
+void plat_process_above(int on) {
+    static int raised;
+    DWORD now = GetPriorityClass(GetCurrentProcess());
+    if (on && now == NORMAL_PRIORITY_CLASS)
+        raised = SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS) != 0;
+    if (!on && raised && now == ABOVE_NORMAL_PRIORITY_CLASS)
+        SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
+    if (!on) raised = 0;
+}
 int plat_thread_realtime(void) { return 0; }
 void plat_thread_realtime_end(void) {}
 

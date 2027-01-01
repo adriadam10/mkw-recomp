@@ -7,6 +7,7 @@
 #include "vk.h"
 #include "vk_exec.h"
 #include "vk_rec.h"
+#include "input/input_wsys.h"
 #include "platform/platform.h"
 
 // MKW_REPLAY_CORE (default 1 with 6 physical cores or more and SMT, else 0; "ab" switches it with the A/B blocks): the
@@ -168,6 +169,37 @@ static int frame_prio(uint64_t all) {
     return on;
 }
 
+// MKW_PROC_PRIO (default 1 on Windows, 0 elsewhere; "ab": after the first B block its A blocks lack Windows' boost for
+// the program in front, win32.c, and are worse than the game without this): while the window is in front, every thread
+// of the game one step above other programs' (their order among themselves stays), level with them again at the first
+// present after it is not (a paused game, F5, presents nothing and keeps the step until it goes on). With few
+// processors a thread that has used up its turn waits while whatever else runs there has its own. In front is what the
+// keyboard's focus says: gfx_window_focused is 1 for a window that opened behind the others and was never in front.
+// In-run A/B and its inverted twin, Windows, a Ryzen 9 5900X held to 4 processors (2 cores with SMT) beside two
+// programs busy half of the time, that boost given back in the A blocks, the new waits of the job dispatcher
+// (rt_spin_gate) and of the recorder (vk_rec.c) on both sides, races at 150cc from GO to the goal, over 5 minutes a
+// side (30/12/2026). 60 fps: the game's speed 93.7 -> 98.9 %, frames over 25 ms 397 -> 81. 30 fps: frames over 42 ms 39
+// -> 14, waits for a processor among them 16 -> 3, the 1% low 26.8 -> 28.2 fps. The price: the two programs got 0.24
+// processors instead of 0.62 at 60 fps, 0.53 instead of 0.72 at 30, and one that wakes every 10 ms was over 20 ms late
+// 6 to 7 times a minute instead of never. An earlier version, which kept that boost: with nothing else running the
+// differences were within chance; beside four such programs on 8 processors, at 2.2 GHz and 60 fps, the game's speed
+// went 83.8 -> 86.1 %, its long frames were no fewer, and the four got 1.25 processors instead of 1.56.
+static void proc_prio(void) {
+    static int mode = -1, above;
+    if (mode < 0) {
+#if defined(_WIN32)
+        mode = rt_knob("PROC_PRIO", "1");
+        if (mode)
+            rt_log("vk: the game above other programs while its window is in front%s (MKW_PROC_PRIO)",
+                   mode == 2 ? ", in the B blocks" : "");
+#else
+        mode = rt_knob("PROC_PRIO", "0");   // plat_process_above does nothing there
+#endif
+    }
+    int want = RT_KNOB_ON(mode) && ikb_foreground();
+    if (want != above) plat_process_above(want), above = want;
+}
+
 void vk_replay_place(void) {
     static int mode = -1, fmode = 0, smode = 0, lmode = 0, lsib = 1, applied = 0, placed = 0, c = -1, nchunk = -1;
     static int cmode = 0, cplaced = 0, tick = 0, pmode = 0;
@@ -250,6 +282,7 @@ void vk_replay_place(void) {
                        (unsigned long long)crest, cmode == 2 ? ", in the B blocks" : "");
         }
     }
+    proc_prio();
     int up = frame_prio(all);
     int on = RT_KNOB_ON(mode), fon = fmode ? RT_KNOB_ON(fmode) : 0, son = smode ? RT_KNOB_ON(smode) : 0,
         lon = on && lmode && RT_KNOB_ON(lmode), con = cmode ? RT_KNOB_ON(cmode) : 0,
