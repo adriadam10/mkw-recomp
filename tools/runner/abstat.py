@@ -41,6 +41,7 @@ METRICS = ("interval", "replay", "pipe", "tex", "fence", "pace")
 WAITS = ("pipe", "tex", "fence", "pace")   # the columns that are waits: tails()
 TAIL_MS = 1.0
 SWITCHES = ("ab", "ab2", "ab3")
+AB_COLUMNS = (*SWITCHES, "ab_block", "ab_requested")
 Rows = list[dict[str, float]]
 # A block's value is its 20 % trimmed mean: a stutter of a few 200 ms frames in a 1 s block moved its mean by more than
 # the effects measured (gpaa1, A/A in a Grand Prix, 25/11/2026, 1 s blocks: replay ±3.4 ms with the mean, ±0.74 trimmed)
@@ -100,16 +101,28 @@ def period_ms(rows: list[dict[str, float]]) -> float | None:
     return None
 
 
+def has_ab(path: Path) -> bool:
+    """The runtime may have read MKW_AB from mkw.ini. Check the header before reading an ordinary trace."""
+    if not path.exists():
+        return False
+    with path.open(newline="") as f:
+        return "ab_block" in next(csv.reader(f, delimiter="\t"), [])
+
+
 def switches(rows: Rows) -> tuple[str, ...]:
     """Alternate schedules are -1 until first used. A legacy file carries only ab."""
     return ("ab", *(s for s in SWITCHES[1:] if rows and rows[-1].get(s, -1) >= 0))
 
 
-def requested(env: Mapping[str, str], switch: str | None = None) -> tuple[str, ...]:
+def requested(env: Mapping[str, str], switch: str | None = None, rows: Rows | None = None) -> tuple[str, ...]:
     """The first requested schedule decides the verdict and stop. Wait until all the requested ones are present."""
-    if env.get("MKW_REPORT_AT_SUBMIT") in (*SWITCHES, "ba"):
+    mask = rows[0].get("ab_requested", 0) if rows else 0
+    if mask == -1 or env.get("MKW_REPORT_AT_SUBMIT") in (*SWITCHES, "ba"):
         raise ValueError("MKW_REPORT_AT_SUBMIT needs a fixed 0, 1 or 2 for both the submit and its fence")
     values = {v for k, v in env.items() if k.startswith("MKW_") and k != "MKW_AB_SWITCH"}
+    if mask not in range(8):
+        raise ValueError("invalid A/B request mask")
+    values.update(s for i, s in enumerate(SWITCHES) if int(mask) & (1 << i))
     if "ba" in values:
         values.add("ab")
     first = switch or env.get("MKW_AB_SWITCH")
@@ -122,7 +135,7 @@ def requested(env: Mapping[str, str], switch: str | None = None) -> tuple[str, .
 
 def extra_metrics(paths: list[Path]) -> list[str]:
     """Only measurements present in every file. gpu_us and the per-thread counters are optional."""
-    std = {"frame", "world_ms", "host_ms", "ab_block", *SWITCHES, *(f"{m}_us" for m in METRICS)}
+    std = {"frame", "world_ms", "host_ms", *AB_COLUMNS, *(f"{m}_us" for m in METRICS)}
     common = None
     for path in paths:
         with path.open(newline="") as f:
@@ -134,6 +147,9 @@ def extra_metrics(paths: list[Path]) -> list[str]:
 def groups(rows: Rows, settle: int, switch: str) -> dict[int, Rows]:
     """Keep the same settled blocks for every metric. A partial cycle can give an interaction to the wrong switch."""
     active = switches(rows)
+    for s in requested({}, rows=rows):
+        if s not in active:
+            raise ValueError(f"{s} was requested but never recorded")
     if switch not in active:
         raise ValueError(f"{switch} was not recorded in this trace")
     # The first row of block k lands just after k * period. Use the tightest upper bound from the exact indices,
@@ -184,7 +200,7 @@ def means(grouped: dict[int, Rows], metric: str, switch: str) -> list[Block]:
         return []
     first = next(iter(grouped.values()))[0]
     col = f"{metric}_us" if f"{metric}_us" in first else metric
-    if col not in first or col in (*SWITCHES, "ab_block"):
+    if col not in first or col in AB_COLUMNS:
         raise ValueError(f"metric {metric!r} was not recorded in every trace")
     width = 8 if any(first.get(s, -1) >= 0 for s in SWITCHES[1:]) else 2
     return [Block(k, statistics.mode(int(r[switch]) for r in rs), len(rs), trimmed([r[col] for r in rs]) / 1000, width)
@@ -232,20 +248,24 @@ def verdict(diffs: list[float], bs: list[Block], target: float | None = None) ->
 
 
 def comparisons(paths: list[Path], settle: int, target: float | None, metrics: tuple[str, ...],
-                switch: str) -> dict[str, tuple[Verdict, list[str]]]:
+                switch: str | None) -> dict[str, tuple[Verdict, list[str]]]:
     """Read each file once for all columns. Pair within a file before pooling, never across two runs."""
     diffs = {m: [] for m in metrics}
     every = {m: [] for m in metrics}
     lines = {m: [] for m in metrics}
-    active = None
+    active = wanted = None
     for p in paths:
         rows = read_rows(p)
-        if active is not None and active != switches(rows):
+        # Even --switch selects only the result. Every trace must have exercised the same requested schedules.
+        asked = requested({}, rows=rows)
+        recorded = switches(rows)
+        if active is not None and (active != recorded or wanted != asked):
             raise ValueError("cannot pool traces with different A/B schedules")
-        active = switches(rows)
-        grouped = groups(rows, settle, switch)
+        active, wanted = recorded, asked
+        selected = switch or asked[0]
+        grouped = groups(rows, settle, selected)
         for m in metrics:
-            bs = means(grouped, m, switch)
+            bs = means(grouped, m, selected)
             ds = pair_diffs(bs)
             diffs[m] += ds
             every[m] += bs
@@ -261,7 +281,7 @@ def comparisons(paths: list[Path], settle: int, target: float | None, metrics: t
 
 
 def analyse(paths: list[Path], settle: int = 5, target: float | None = None,
-            metric: str = "interval", switch: str = "ab") -> tuple[Verdict, list[str]]:
+            metric: str = "interval", switch: str | None = None) -> tuple[Verdict, list[str]]:
     return comparisons(paths, settle, target, (metric,), switch)[metric]
 
 
@@ -286,7 +306,8 @@ def tails(paths: list[Path], settle: int = 5, switch: str = "ab") -> list[str]:
     return out
 
 
-def by_metric(paths: list[Path], settle: int = 5, target: float | None = None, switch: str = "ab") -> dict[str, Verdict]:
+def by_metric(paths: list[Path], settle: int = 5, target: float | None = None,
+              switch: str | None = None) -> dict[str, Verdict]:
     """Every column's verdict: a change can move the replay or a wait without moving the paced interval. Only the
     chosen metric decides: with six columns at 95 %, one of them reads "significant" by chance in about a quarter of
     A/A runs (gpaa1: fence "B faster", 25/11/2026)."""
@@ -301,14 +322,14 @@ def main() -> None:
     ap.add_argument("--target", type=float, help="the half-width wanted, ms: prints how many pairs it needs")
     ap.add_argument("--metric", default="interval", help=f"the column judged (interval; {', '.join(METRICS)} or an "
                     "extra column such as MKW_CPU_COUNTERS's rep_kcyc)")
-    ap.add_argument("--switch", choices=SWITCHES, help="schedule to compare (default all in text, ab in JSON)")
+    ap.add_argument("--switch", choices=SWITCHES, help="schedule to compare (default all in text, first requested in JSON)")
     ap.add_argument("--json", action="store_true", help="the verdict as JSON")
     args = ap.parse_args()
     try:
         if args.settle < 0:
             ap.error("--settle cannot be negative")
         if args.json:
-            v, _ = analyse(args.frames, args.settle, args.target, args.metric, args.switch or "ab")
+            v, _ = analyse(args.frames, args.settle, args.target, args.metric, args.switch)
             json.dump({k: None if isinstance(x, float) and math.isnan(x) else x for k, x in asdict(v).items()},
                       sys.stdout, indent=1)
             print()

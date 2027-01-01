@@ -322,10 +322,11 @@ def ab_stop(plan: Plan, done: threading.Event, every: float = 5.0) -> None:
     replay, a wait: abstat.METRICS); MKW_SEQ_EXIT stays the limit."""
     metric = plan.env.get("MKW_AB_METRIC") or "interval"
     least = int(plan.env.get("MKW_AB_MIN_PAIRS") or STOP_MIN_PAIRS)
-    requested = abstat.requested(plan.env)
     e = expect.parse(plan.env.get("MKW_RUN_WHY"))
     while not done.wait(every):
-        if r := abcut.stop_reason(plan.run.frames, plan.settle, plan.target_ms, metric, least, e, requested):
+        if not plan.env.get("MKW_AB") and not abstat.has_ab(plan.run.frames):
+            continue
+        if r := abcut.stop_reason(plan.run.frames, plan.settle, plan.target_ms, metric, least, e, env=plan.env):
             plan.stop_note.append(r)
             try:
                 ctl.send(plan.run, ["exit"], timeout=5)
@@ -408,7 +409,7 @@ def race(plan: Plan) -> dict:
     done = threading.Event()
     every = float(plan.env.get("MKW_AB_CHECK_S") or 5)
     stopper = threading.Thread(target=ab_stop, args=(plan, done, every), daemon=True)
-    if plan.env.get("MKW_AB") and (plan.target_ms or expect.parse(plan.env.get("MKW_RUN_WHY"))):
+    if plan.target_ms or expect.parse(plan.env.get("MKW_RUN_WHY")):
         stopper.start()
     threading.Thread(target=useless_stop, args=(plan, done), daemon=True).start()
     t0 = time.monotonic()

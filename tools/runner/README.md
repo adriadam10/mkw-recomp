@@ -29,7 +29,13 @@ occurs once. `MKW_AB_INVERT=1` flips all three. Two switches given the same sche
 
 `uv run tools/runner/abstat.py build/run/NAME.frames.tsv --switch ab2 --metric gpu` selects the second switch and the
 GPU busy time from `MKW_TRACE=perf`. Without `--switch` the text report shows each recorded schedule. JSON defaults to
-`ab`. Older traces support only `ab`. Pooled runs must use the same schedules. Only columns present in every file count.
+the first requested schedule in the trace, or `ab` for traces without request metadata. Pooled runs must use the same
+schedules. Only columns present in every file count.
+
+The runtime records `ab_requested` when the trace opens. Each row carries the same mask, with bits 1, 2 and 4 for
+`ab` (also `ba`), `ab2` and `ab3`. An invalid schedule for `MKW_REPORT_AT_SUBMIT` gives −1. Environment overrides
+take precedence over `mkw.ini`. This lets the analyzer see a schedule even when the launcher has no setting for it.
+The report and early stop wait until every requested alternate has been used.
 
 For alternate schedules the analyzer drops the first `--settle` frames of each block and skips incomplete cycles.
 One pair compares the four B block means with the four A block means. Allow at least three eight-block cycles for

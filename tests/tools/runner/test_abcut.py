@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "tools/runner"))
 
 import abcut  # noqa: E402
 import expect  # noqa: E402
-from test_abstat import factorial, series  # noqa: E402
+from test_abstat import factorial, from_ini, series  # noqa: E402
 
 
 def write(tmp_path: Path, text: str) -> Path:
@@ -49,3 +49,11 @@ def test_alternate_stop_waits_for_complete_cycles_and_its_column(tmp_path):
     assert abcut.stop_reason(f, 5, 1, "gpu", 4, None, ("ab3",)) is None
     f.write_text(series(180))
     assert abcut.stop_reason(f, 5, 100, "interval", 4, None, ("ab", "ab3")) is None
+
+
+def test_stop_uses_the_ini_schedule_and_waits_for_every_requested_switch(tmp_path):
+    f = write(tmp_path, from_ini())
+    assert "ab2 interval" in abcut.stop_reason(f, 5, 1, "interval", 4, None)
+    assert "ab3 interval" in abcut.stop_reason(f, 5, 1, "interval", 4, None, env={"MKW_AB_SWITCH": "ab3"})
+    f.write_text(from_ini(missing=True))
+    assert abcut.stop_reason(f, 5, 1, "interval", 4, None) is None

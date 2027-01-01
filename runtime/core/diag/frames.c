@@ -7,6 +7,7 @@
 // host_ms: CLOCK_MONOTONIC at the row (plat_now_ns), the clock tools/runner records perf with (-k CLOCK_MONOTONIC), so
 // a run's profile splits by A/B block (tools/run/perf_ab.py).
 #include <stdio.h>
+#include <string.h>
 
 #include "cfg.h"
 #include "host.h"
@@ -19,7 +20,23 @@ static const char *const cls[CPUCTR_N] = {"rep", "rout", "chk", "cout", "game"};
 static const char *const val[CPUCTR_V] = {"cpu_us", "kcyc", "kins", "miss", "rq_us", "wall_us", "wait_us", "held_us"};
 static const unsigned div_by[CPUCTR_V] = {1000, 1000, 1000, 1, 1000, 1000, 1000, 1000};
 static int state;   // 0: MKW_FRAMES not read yet; 1: writing; -1: off
-static int ab_columns;
+static int ab_columns, ab_requested;
+
+// Record the schedules asked for at startup, even if a feature first runs much later. cfg_each_active visits
+// mkw.ini before the environment overrides. The trace needs only the three bits, never the keys or their values.
+static void ab_setting(const char *key, const char *value, int from_env, void *ctx) {
+    int *mask = ctx;
+    int bit = !strcmp(value, "ab") || !strcmp(value, "ba") ? 1 :
+              !strcmp(value, "ab2") ? 2 : !strcmp(value, "ab3") ? 4 : 0;
+    if (!bit || *mask < 0 || !strcmp(key, "AB_SWITCH")) return;
+    if (!from_env) {
+        char name[80];
+        snprintf(name, sizeof name, "MKW_%s", key);
+        if (cfg_from_env(name)) return;
+    }
+    if (!strcmp(key, "REPORT_AT_SUBMIT")) *mask = -1;   // timestamp ownership must stay fixed for the run
+    else *mask |= bit;
+}
 
 static int frames_open(void) {
     const char *path = cfg_get("MKW_FRAMES");
@@ -33,7 +50,10 @@ static int frames_open(void) {
     fputs("frame\tworld_ms\thost_ms\tab\tinterval_us\treplay_us\tpipe_us\ttex_us\tfence_us\tpace_us", out);
     const char *ab = cfg_get("MKW_AB");
     ab_columns = ab && *ab;
-    if (ab_columns) fputs("\tab_block\tab2\tab3", out);
+    if (ab_columns) {
+        cfg_each_active(ab_setting, &ab_requested);
+        fputs("\tab_block\tab2\tab3\tab_requested", out);
+    }
     // MKW_TRACE=perf: the GPU's busy time read back since the last row (vk_sync_ts.c), a frame or two behind the row's own
     if (rt_trace & RT_TRACE_PERF) fputs("\tgpu_us", out);
     // MKW_CPU_COUNTERS: per class of thread, CPU µs, thousands of cycles and of instructions, cache misses, run queue
@@ -58,7 +78,7 @@ void frames_row(uint64_t frame, uint64_t interval_ns, const uint64_t wait_ns[], 
             (unsigned long long)((wait_ns[PERF_TEX] + wait_ns[PERF_ASTC]) / 1000),
             (unsigned long long)((wait_ns[PERF_FENCE] + wait_ns[PERF_DRAIN]) / 1000),
             (unsigned long long)(wait_ns[PERF_PACE] / 1000));
-    if (ab_columns) fprintf(out, "\t%lld\t%d\t%d", (long long)block, side[1], side[2]);
+    if (ab_columns) fprintf(out, "\t%lld\t%d\t%d\t%d", (long long)block, side[1], side[2], ab_requested);
     if (rt_trace & RT_TRACE_PERF) {
         static uint64_t gpu;
         uint64_t g = perf_gpu_busy_total();

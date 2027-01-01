@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import sys
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -159,3 +160,22 @@ def test_a_shell_waits_for_the_jobs() -> None:
 
 def test_a_queued_run_has_its_turn() -> None:
     assert launch.other_jobs(UNITS, "0::/user.slice/app.slice/job-build.service\n") == []
+
+
+def test_stop_checks_the_runtime_schedule_when_ab_is_only_in_ini(monkeypatch: pytest.MonkeyPatch) -> None:
+    from test_abstat import from_ini, series
+
+    plan = launch.make_plan("t-ini", "live", None, {"MKW_AB_TARGET": "1", "MKW_AB_MIN_PAIRS": "4"})
+    plan.run.dir.mkdir(parents=True, exist_ok=True)
+    send = Mock()
+    monkeypatch.setattr(launch.ctl, "send", send)
+    done = Mock()
+    done.wait.side_effect = [False, True]
+    plan.run.frames.write_text(series(180, noise_ms=0))
+    launch.ab_stop(plan, done)
+    send.assert_not_called()
+    done.wait.side_effect = [False, True]
+    plan.run.frames.write_text(from_ini())
+    launch.ab_stop(plan, done)
+    send.assert_called_once_with(plan.run, ["exit"], timeout=5)
+    assert "ab2 interval" in plan.stop_note[0]

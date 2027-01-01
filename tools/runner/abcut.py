@@ -22,6 +22,7 @@ import argparse
 import os
 import sys
 import time
+from collections.abc import Mapping
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -36,15 +37,16 @@ MIN_PAIRS = 10
 
 def stop_reason(
     frames: Path, settle: int, target: float | None, metric: str, least: int, e: expect.Expect | None,
-    requested: tuple[str, ...] = ("ab",),
+    requested: tuple[str, ...] = (), *, env: Mapping[str, str] | None = None,
 ) -> str | None:
     """Why the A/B can stop now, or None while it is undecided (or there is nothing to judge)."""
     if not frames.exists() or (not e and not target):
         return None
     rows = abstat.read_rows(frames)
-    if not set(requested).issubset(abstat.switches(rows)):
-        return None
     try:
+        requested = requested or abstat.requested(env or {}, rows=rows)
+        if not set(requested).issubset(abstat.switches(rows)):
+            return None
         blocks = abstat.blocks(rows, settle, metric, requested[0])
     except ValueError:  # an unavailable column or confounded schedules cannot decide the run
         return None
@@ -95,8 +97,11 @@ def main() -> int:
     ap.add_argument("--idle", type=float, default=90.0, help="give up after the file stops growing this long (90 s)")
     ap.add_argument("--once", action="store_true", help="one look; exit 0 if decided")
     a = ap.parse_args()
+    settings = dict(os.environ)
+    if a.switch:
+        settings["MKW_AB_SWITCH"] = a.switch
     try:
-        requested = abstat.requested(os.environ, a.switch)
+        abstat.requested(settings)
     except ValueError as err:
         ap.error(str(err))
     e = expect.parse(a.why)
@@ -104,7 +109,7 @@ def main() -> int:
         print("abcut: nothing to decide on: no expect=LO..HI in the reason and no MKW_AB_TARGET", file=sys.stderr)
         return 2
     if a.once:
-        r = stop_reason(a.frames, a.settle, a.target, a.metric, a.min_pairs, e, requested)
+        r = stop_reason(a.frames, a.settle, a.target, a.metric, a.min_pairs, e, env=settings)
         print(r or "abcut: undecided")
         return 0 if r else 1
     if not a.ctl:
@@ -119,7 +124,7 @@ def main() -> int:
         elif time.monotonic() - last > a.idle:
             print(f"abcut: {a.frames.name} has not grown for {a.idle:.0f} s: the game ended undecided")
             return 1
-        r = stop_reason(a.frames, a.settle, a.target, a.metric, a.min_pairs, e, requested)
+        r = stop_reason(a.frames, a.settle, a.target, a.metric, a.min_pairs, e, env=settings)
         if r:
             print(f"abcut: {r}; exit sent")
             try:
