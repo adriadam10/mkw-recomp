@@ -234,9 +234,10 @@ typedef struct {
     uint32_t steps;      // of the image, for what takes its count from the frame object (main+0x70f98c, 0x242cd9c)
     float clock60;       // what a clock kept in 60 Hz frames as a float adds to its whole part each step: the step's
                          // frames plus the part of the next one already run (120 fps: 0.5, 1, 0.5, 1)
+    float item_bias;     // extra lead of a green shell's or fireball's target when all steps read the same clock60
 } LogicData;
 #define LOGIC_GRID 0x38   // after LogicData and below the slots: not 0 when a racer on the grid ran a step (main+0x643ad0)
-_Static_assert(sizeof(LogicData) == 52, "recomp/patches-mkw*.txt load LogicData's fields at these offsets");
+_Static_assert(sizeof(LogicData) == LOGIC_GRID, "recomp/patches-mkw*.txt load LogicData's fields at these offsets");
 static uint64_t logic_page;               // the patch page, from logic_hz_set
 static uint32_t logic_acc[2];             // 60 Hz frames owed times MKW_LOGIC_HZ, below it, by the images up to 1/60 s and
 static uint32_t logic_acc_hz;             // by the longer ones (logic_data): the game thread alone runs them
@@ -280,7 +281,7 @@ static void logic_data(LogicData *d, uint32_t hz, uint32_t interval) {
     *d = (LogicData){1.0f / n, n, 2.0f / n, n / 2.0f, 0.5f / n, console ? 1 : frames,
                      console ? (float)frames : 60.0f / n, n * (59.999996f / 60.0f), -1.0f / n, frames ? 0 : 1u << 30, frames,
                      console ? frames : 1,
-                     (float)(console ? 1 : frames) + (float)logic_acc[0] / (float)hz};
+                     (float)(console ? 1 : frames) + (float)logic_acc[0] / (float)hz, 0};
 }
 
 // The logichz set where the frame's delegate copies NVN's present interval to the ModuleSystem (1.0.0 main+0x45e790
@@ -355,7 +356,7 @@ int frame_free_begin(void) {
     const uint32_t most = (uint32_t)frame_free_steps_max();
     if (whole > most) whole = most;
     free_image.dt = dt < most / 60.0 ? dt : most / 60.0;
-    free_image.whole = whole, free_image.steps = whole > 1 ? whole : 1, free_image.part = acc < PART_MAX ? acc : PART_MAX;
+    free_image.whole = whole, free_image.steps = whole > 1 ? whole : 1, free_image.part = acc;
     free_image.ready = 1;
     return (int)free_image.steps;
 }
@@ -366,15 +367,33 @@ int frame_free_begin(void) {
 // a step, at most 60 times a second as on the console; the picture still moves in every image.
 int frame_pad_tick(void) { return !frame_free() || free_image.whole != 0; }
 
+// A green shell or fireball moves its own target one metre per tick at 60 m/s. Its body closes h = 60 * step of
+// the gap each time, leaving q = 1 - h. The target lead computed from the image's final phase fits the last step.
+// With k steps left after this one, its ideal lead is k*q more and its effect on the final position weighs q^k.
+// All steps share one page, so give them the weighted mean. Two steps need q*q/(1+q) extra (without it a 58 Hz
+// image averaged 53 m/s and the next 67). This fixes distance across the image. If the following image has no
+// tick the body keeps the last step's velocity. Only long-running clocks need PART_MAX, so restore any clipped phase.
+static float item_bias(uint32_t steps, double dt, double clipped) {
+    if (steps == 1) return (float)clipped;
+    double q = 1 - 60 * dt / steps, weight = 1, total = 1, extra = 0;
+    for (uint32_t k = 1; k < steps; k++) {
+        weight *= q;
+        total += weight;
+        extra += weight * k * q;
+    }
+    return (float)(clipped + extra / total);
+}
+
 static void logic_data_free(LogicData *d) {
     if (!free_image.ready) frame_free_begin();
     free_image.ready = 0;
     uint32_t steps = free_image.steps, whole = free_image.whole, frame = whole != 0;
+    double part = free_image.part < PART_MAX ? free_image.part : PART_MAX;
     float step = (float)(free_image.dt / steps), n = 1.0f / step;
     logic_slots_fill(60.0f * step);
     *d = (LogicData){step, n, 2.0f * step, n / 2.0f, step / 2.0f, frame, (float)(free_image.dt * 60.0),
                      n * (59.999996f / 60.0f), -step, frame ? 0 : 1u << 30, whole, steps,
-                     (float)(frame + free_image.part)};
+                     (float)(frame + part), item_bias(steps, free_image.dt, free_image.part - part)};
     free_ran = 1;
     free_world_step(step);
 }

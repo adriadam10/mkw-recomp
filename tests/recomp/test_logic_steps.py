@@ -15,7 +15,7 @@
 - the per-step constants (lerp, decay, scale) load a patch page slot from 0x40, one per rule and value;
 - a counter whose 0 runs an entry leaves 0 on the first step (tick0); its `== n`, the list it picks and the flag it
   inverts act once per count, not on each step that sees it (hold, gate, toggle);
-- the lines of 1.9.0 for the ring of ground normals and for three entries on 0 are run word by word: a push always finds
+- the lines of 1.9.0 for the ring of ground normals and for four entries on 0 are run word by word: a push always finds
   room, an entry runs on one image;
 - the kart's springs (a drift's angle, its body's lean) follow the curve of 60 Hz at every rate;
 - of 1.9.0's rows, an `== 1` read after its counter's add goes with a plain tick, and what a hand line completes is
@@ -704,10 +704,10 @@ def test_a_new_ground_normal_always_finds_room_in_the_ring(count: int) -> None:
 
 
 @pytest.mark.parametrize("hz", [60, 120, 144, 240])
-@pytest.mark.parametrize("site", ["20ef4cc", "a50c4", "64b080"])
+@pytest.mark.parametrize("site", ["20ef4cc", "a50c4", "64b080", "5bc148"])
 def test_the_first_step_of_a_state_runs_on_one_image(site: str, hz: int) -> None:
-    """Three counters whose 0 runs an entry: the kart's first-frame work, the coins a hit takes, a boost's start (its
-    sound). Left at 0 by an image without a 60 Hz frame, the entry ran on two images."""
+    """Zero runs a kart's first-frame work, takes coins on a hit, starts a boost sound or handles an item landing.
+    Leaving the counter at 0 on an image without a 60 Hz frame repeats the entry."""
     for phase in range(hz // 12):
         n, entries, owed = 0, 0, phase * 60 % hz
         for _ in range(hz // 6):

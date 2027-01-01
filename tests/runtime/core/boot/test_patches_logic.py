@@ -154,6 +154,30 @@ int main(int argc, char **argv) {
     }
     if (!strcmp(argv[2], "clock")) return clock_(argc, argv), 0;
     if (!strcmp(argv[2], "play")) return play(argc, argv), 0;
+    if (!strcmp(argv[2], "item")) {   // straight motion at one metre per 60 Hz tick
+        is_free = 1;
+        double body = 0, target = 0, speed = 1, worst = 0;
+        unsigned pairs = 0;
+        for (int i = 0; i < 600; i++) {
+            free_dt = 1.0 / (i < 120 ? 120 : i < 360 ? 58 : 59.5);  // two steps at 58, clock clipped near 1 at 59.5
+            image(1);
+            const LogicData *d = data();
+            double start = body, h = 60.0 * d->step;
+            if (d->clock60 - d->frames60 > PART_MAX) abort();
+            pairs += d->steps == 2;
+            for (uint32_t k = 0; k < d->steps; k++) {
+                if (d->frames60) {
+                    double lead = 1 + (d->clock60 - d->frames60) - h + d->item_bias;
+                    speed = ++target + lead - body;
+                }
+                body += speed * h;
+            }
+            double error = fabs((body - start) / free_dt - 60);
+            if (error > worst) worst = error;
+        }
+        printf("%u %.6f\n", pairs, worst);
+        return 0;
+    }
     if (!strcmp(argv[2], "free")) {   // images of 11, 8, 17 and 40 ms in turn, the last in the console's steps
         static const double ms[] = {11, 8, 17, 40};
         double real = 0, time = 0;
@@ -256,6 +280,12 @@ def test_a_second_of_any_images_counts_60_frames_and_lasts_a_second(tmp_path: Pa
 def test_only_a_race_waits_for_go(tmp_path: Path) -> None:
     # the menus after a time trial took it for a race that began, and stayed at 60 fps for 15 s
     assert run(tmp_path, "120", "grid") == ["0 1 2 0 1 0"]
+
+
+def test_an_item_keeps_its_speed_when_a_free_image_needs_two_steps(tmp_path: Path) -> None:
+    pairs, worst = run(tmp_path, "120", "item")[0].split()
+    assert int(pairs) > 0
+    assert float(worst) < 0.001
 
 
 def test_a_float_clock_keeps_the_images_time_at_any_rate(tmp_path: Path) -> None:

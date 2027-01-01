@@ -11,6 +11,7 @@ Tests of [`recomp/`](../../recomp/), mirrored from the source tree ([tests/READM
 | `test_marks.py` | recomp/marks.py, the page marks of the lifted stores (plan), over lifted C and over random rows of stores: |
 | `test_patches.py` | recomp/patches.py's slot lines, the patch page's floats the runtime derives when the logic rate changes (fps-libres): |
 | `test_patches_credits.py` | The credits set (MKW_SHOW_CREDITS) in the tables of 1.8.0 and 1.9.0: off by default, and its one site turns the compare of the cup played with the Special Cup into one of the cup with itself. |
+| `test_patches_items.py` | The lines of recomp/patches-mkw-190.txt for thrown items (#1467), run word by word over a model of an item, its body and the physics world: at 60, 120, 144 and 240 fps and at a free rate an item covers the console's distance. |
 | `test_patches_mkw_190.py` | MKW 1.9.0 routes zstd calls without a dictionary to `host_multiframe` and keeps sound play counts independent of the logic clock. |
 | `test_patches_mods.py` | Code patches shipped by mods (recomp/patches.py load_mods): a mod.json's spans and sites merged into the table. |
 | `test_patches_order.py` | The patch sets of the last release keep their place in the three tables: a new set goes after them. |
