@@ -59,8 +59,8 @@ typedef struct { int blend; } GfxShader;
 typedef struct { int x; } GfxShaderAnswers;
 #define NVN_STAGE_FS 1
 static int lookups;
-static int find_stage(const prog_t *p, int st, const uint8_t **ctl, const uint8_t **code, uint32_t *len) {
-    (void)st, *ctl = *code = (const uint8_t *)&p->blend, *len = 4;
+static int find_stage(const prog_t *p, int st, const uint8_t **ctl, const uint8_t **code) {
+    (void)st, *ctl = *code = (const uint8_t *)&p->blend;
     return p->blend >= 0;
 }
 static const GfxShader *gfx_shader_get(const uint8_t *ctl, const uint8_t *code, const GfxShaderAnswers *a) {

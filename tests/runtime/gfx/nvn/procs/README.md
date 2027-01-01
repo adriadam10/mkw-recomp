@@ -6,4 +6,4 @@ Tests of [`runtime/gfx/nvn/procs/`](../../../../../runtime/gfx/nvn/procs/), mirr
 
 | File | What it checks |
 |---|---|
-| `test_nvn2.py` | MKW_WRITE_WATCH of runtime/gfx/nvn/procs/nvn2.c, cut from the source over a scripted page state: |
+| `test_nvn2.py` | Two parts of runtime/gfx/nvn/procs/nvn2.c, cut from the source. |

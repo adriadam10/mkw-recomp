@@ -26,6 +26,14 @@ static void c0_table(uint8_t *at, const p_bind_buf b[16], int n_slots) {
     }
 }
 
+void vk_c0_draw(uint8_t bank[VK_C0_BYTES], int stage, const p_bind_buf ssbo[16], uint32_t base_instance) {
+    int base = c0_ssbo_base(stage);
+    if (base < 0) return;
+    // Mesh's table at 0x770 has room for 8 slots in c0 (MKW's mesh programs read slots 0-4).
+    c0_table(bank + base, ssbo, base + 0x100 <= (int)VK_C0_BYTES ? 16 : ((int)VK_C0_BYTES - base) / 16);
+    memcpy(bank + 0x644, &base_instance, 4);
+}
+
 // The driver constant bank c0 as GLSLC-compiled shaders read it. Storage-buffer tables {u64 address, u32 size} every
 // 16 bytes at 0x110 (vertex), 0x510 (fragment), 0x310 (compute): Ryujinx's GlobalToStorage fallback loads each
 // candidate base from here and compares the global pointer against it. Compute: dispatch size at 0x4 (NVN2), the uniform
@@ -36,11 +44,9 @@ void vk_c0_fill(uint8_t bank[VK_C0_BYTES], int stage, const p_bind_buf ssbo[16],
                 const uint32_t dispatch[3], uint32_t base_instance, const uint8_t *cs_table, const uint64_t *tex,
                 const uint64_t *img) {
     memset(bank, 0, VK_C0_BYTES);
-    int base = c0_ssbo_base(stage);
-    if (base < 0) return;
-    // Mesh's table at 0x770 has room for 8 slots in c0 (MKW's mesh programs read slots 0-4).
-    c0_table(bank + base, ssbo, base + 0x100 <= (int)VK_C0_BYTES ? 16 : ((int)VK_C0_BYTES - base) / 16);
+    if (c0_ssbo_base(stage) < 0) return;
     if (stage == NVN_STAGE_CS) {
+        c0_table(bank + c0_ssbo_base(stage), ssbo, 16);
         // NVN2: the group counts at 0x4/0x8/0xc (MKW's compute SASS, 31/10/2026: e0e78a51 indexes groups as
         // ctaid.y * c[0][0x4] + ctaid.x, 1591f2fb divides by c[0][0x4] * 32 for 32-thread groups); NVN1 had them at
         // 0x200, which no MKW compute reads.
@@ -62,7 +68,7 @@ void vk_c0_fill(uint8_t bank[VK_C0_BYTES], int stage, const p_bind_buf ssbo[16],
     }
     const float max_point = 2047.0f;   // every graphics stage: the task and mesh tables start past it (0x670, 0x770)
     memcpy(bank + 0x610, &max_point, 4);
-    memcpy(bank + 0x644, &base_instance, 4);
+    vk_c0_draw(bank, stage, ssbo, base_instance);
 }
 
 // The inline uniform updates of the submission being replayed, newest last (a ring of UPD_N). op_update_ub writes them

@@ -6,6 +6,13 @@ from the source with replay scratch as a counted arena and vk_c0_fill filling th
 - MKW_PUSH_CONST=0 puts zeros back there.
 - the push-constant bank c24 holds what the stage pushed, from scratch only when it changed (8169dffa: the docked
   upscale pass sampled a cropped region with a zero scale).
+- the vertex and the fragment stage's c0, written over the last draw's, is at each draw what vk_c0_fill (here the real
+  one of vk_exec_ubuf.c) makes from nothing, for the shader and for the replay's own reads (ubo_host); a draw with the
+  same storage buffers and base instance takes no new range.
+- a mesh stage with the task stage's storage buffers gets them at its own place of the bank, not the task stage's.
+- a bank made by a submission's first range, which clears what the thread keeps, holds its bytes all the same.
+- a texture's descriptor (tex_info_any) is looked up once, and again when its slot, the samplers, or what it is asked
+  for change; the layout is that of the moment, and a slot's storage is checked once per submission.
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_bind.py
 """
@@ -20,8 +27,10 @@ import srccut
 
 ROOT = Path(__file__).resolve().parents[5]
 SOURCE = ROOT / "runtime/gfx/vk/exec/vk_exec_bind.c"
+FILL = ROOT / "runtime/gfx/vk/exec/vk_exec_ubuf.c"
+HEADER = ROOT / "runtime/gfx/vk/exec/vk_draw_internal.h"
 
-HARNESS = r"""
+TYPES = r"""
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,8 +49,8 @@ enum { NVN_C24_BYTES = 256 };
 #define NVN_STAGE_FS 1
 #define NVN_STAGE_CS 5
 typedef struct {
-    p_bind_buf ssbo[6][16], ubo[6][18];
-    uint64_t tex[6][128], img[6][32];
+    p_bind_buf ssbo[8][16], ubo[8][18];
+    uint64_t tex[8][128], img[8][32];
     uint8_t c24[2][NVN_C24_BYTES];
 } VkExec;
 static struct {
@@ -49,8 +58,8 @@ static struct {
     VkBuffer c0_buf[3];
     VkDeviceSize c0_off[3];
     int c0_valid[3];
-    struct { p_bind_buf ssbo[16], ubo[16]; uint32_t dim[3], binst; uint8_t table[5]; uint64_t tex[128], img[32];
-             uint8_t pc[NVN_C24_BYTES]; } c0_in[3];
+    struct { p_bind_buf ssbo[16], ubo[16]; uint32_t dim[3], binst; uint8_t table[5]; uint64_t tex[128],
+             img[32]; uint8_t pc[NVN_C24_BYTES]; } c0_in[3];
     uint8_t c24[3][NVN_C24_BYTES];
     VkBuffer c24_buf[3];
     VkDeviceSize c24_off[3];
@@ -60,22 +69,27 @@ static uint32_t c0_dim[3], c0_binst;
 static const GfxShader *c0_cs;
 static uint8_t table5[5] = {1, 2, 0, 0, 8}, arena[1 << 16];
 static size_t used;
-static int fills, knob = 1;
+static int knob = 1, fresh;   // fresh: the submission's first range is still to come
 static const uint8_t *gfx_shader_cs_table(const GfxShader *s) { (void)s; return table5; }
-static void vk_c0_fill(uint8_t *o, int st, const p_bind_buf *ssbo, const p_bind_buf *ubo, const uint32_t *dim,
-                       uint32_t binst, const uint8_t *table, const uint64_t *tex, const uint64_t *img) {
-    (void)st, (void)ssbo, (void)ubo, (void)dim, (void)binst, (void)table, (void)tex, (void)img;
-    memset(o, 0xee, VK_C0_BYTES), fills++;
-}
 static uint8_t *scratch(VkExec *ex, uint64_t size, VkBuffer *buf, VkDeviceSize *off) {
     (void)ex;
+    if (fresh) fresh = 0, memset(&B, 0, sizeof B);   // cb_res_new
     *buf = 1, *off = used, used += size;
     return arena + *off;
 }
 static int rt_knob(const char *name, const char *def) { (void)name, (void)def; return knob; }
 static int rt_ab(void) { return 0; }
 #define RT_KNOB_ON(mode) ((mode) == 2 ? rt_ab() : (mode) == 3 ? !rt_ab() : (mode))
+"""
 
+HARNESS = r"""
+static int fills;
+static void vk_c0_fill(uint8_t *o, int st, const p_bind_buf *ssbo, const p_bind_buf *ubo, const uint32_t *dim,
+                       uint32_t binst, const uint8_t *table, const uint64_t *tex, const uint64_t *img) {
+    (void)st, (void)ssbo, (void)ubo, (void)dim, (void)binst, (void)table, (void)tex, (void)img;
+    memset(o, 0xee, VK_C0_BYTES), fills++;
+}
+static void vk_c0_draw(uint8_t *o, int st, const p_bind_buf *ssbo, uint32_t binst) { (void)o, (void)st, (void)ssbo, (void)binst; }
 #include "banks.inc"
 
 static VkExec ex;
@@ -115,7 +129,7 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {"banks.inc": srccut.between(SOURCE, "static int c24_on(void);", "// The buffer range limits")}
-    return srccut.build(tmp_path_factory.mktemp("bind"), HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
+    return srccut.build(tmp_path_factory.mktemp("bind"), TYPES + HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
 
 
 def out(exe: Path, *args: str) -> list[int]:
@@ -136,3 +150,188 @@ def test_push_const_off_puts_zeros_back(exe: Path) -> None:
 
 def test_c24_holds_what_the_stage_pushed(exe: Path) -> None:
     assert out(exe, "c24") == [1, 256, 1, 1, 9]  # 8169dffa
+
+
+DRAW_HARNESS = r"""
+#include <assert.h>
+enum { VK_C0_DISPATCH = 4, TASK = 6, MESH = 7 };
+#include "fill.inc"
+#include "banks.inc"
+
+static VkExec ex;
+
+static const uint8_t *draw(int st, int fresh_range) {   // the bank a draw's stage reads, checked against one from nothing
+    static uint8_t want[VK_C0_BYTES];
+    size_t was = used;
+    VkDescriptorBufferInfo i = c0_info(&ex, st);
+    assert(i.buffer == 1 && i.range == VK_C0_BYTES && used - was == (fresh_range ? VK_C0_BYTES : 0));
+    vk_c0_fill(want, st, ex.ssbo[st], ex.ubo[st], c0_dim, c0_binst, NULL, NULL, NULL);
+    assert(!memcmp(arena + i.offset, want, VK_C0_BYTES));
+    assert(!memcmp(B.c0[st < 2 ? st : 2], want, VK_C0_BYTES));   // what ubo_host reads
+    return arena + i.offset;
+}
+static uint64_t at(const uint8_t *bank, int offset) { uint64_t v; return memcpy(&v, bank + offset, 8), v; }
+
+int main(void) {
+    memset(arena, 0xab, sizeof arena), memset(B.c0, 0xcd, sizeof B.c0);   // a bank's first draw finds anything there
+    for (int st = 0; st < 2; st++) {
+        int table = st == NVN_STAGE_VS ? 0x110 : 0x510;
+        p_bind_buf *b = ex.ssbo[st];
+        b[0] = (p_bind_buf){st, 0, 0x1234567890ull + st, 0x100}, b[15] = (p_bind_buf){st, 15, 0x7700, 0x40}, c0_binst = 3;
+        assert(at(draw(st, 1), table) == 0x1234567890ull + st && at(draw(st, 0), table + 0xf0) == 0x7700);
+        b[0] = (p_bind_buf){0}, b[4] = (p_bind_buf){st, 4, 0x9000, 0x20};   // slot 0 unbound, another bound
+        assert(!at(draw(st, 1), table) && at(draw(st, 0), table + 0x40) == 0x9000);
+        c0_binst = 70;   // another base instance alone
+        assert((uint32_t)at(draw(st, 1), 0x644) == 70);
+    }
+    c0_binst = 3;
+    assert((uint32_t)at(draw(NVN_STAGE_VS, 1), 0x644) == 3);   // the vertex stage's bank after the fragment one's
+
+    // a submission's first range is a bank's (MKW_SEG: a segment's draws are filled before any other)
+    for (int st = 0; st < 2; st++) ex.ssbo[st][4].addr = 0xa000, fresh = 1, draw(st, 1), draw(st, 0);
+
+    // the task and the mesh stage of a draw with the same buffer bound: each slot says whose it is
+    ex.ssbo[TASK][0] = (p_bind_buf){TASK, 0, 0x5000, 0x10}, ex.ssbo[MESH][0] = (p_bind_buf){MESH, 0, 0x5000, 0x10};
+    assert(at(draw(TASK, 1), 0x670) == 0x5000 && at(draw(MESH, 1), 0x770) == 0x5000 && at(draw(MESH, 0), 0x670) == 0);
+
+    static uint8_t cs[VK_C0_BYTES];   // a compute stage's fixed tables
+    ex.ssbo[NVN_STAGE_CS][2].addr = 0x6000, ex.ubo[NVN_STAGE_CS][3].addr = 0x8000;
+    vk_c0_fill(cs, NVN_STAGE_CS, ex.ssbo[NVN_STAGE_CS], ex.ubo[NVN_STAGE_CS], c0_dim, 9, NULL, NULL, NULL);
+    assert(at(cs, 0x330) == 0x6000 && at(cs, 0x240) == 0x8000 && !at(cs, 0x640));
+    puts("ok");
+    return 0;
+}
+"""
+
+
+def test_a_draws_constant_bank_is_its_own(tmp_path: Path) -> None:
+    fill = srccut.function(HEADER, "static inline int c0_ssbo_base(").replace("inline ", "")
+    fill += srccut.between(FILL, "static void c0_table(", "// The inline uniform updates")
+    cuts = {"fill.inc": fill, "banks.inc": srccut.between(SOURCE, "static int c24_on(void);", "// The buffer range limits")}
+    exe = srccut.build(tmp_path, TYPES + DRAW_HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function"))
+    r = srccut.run(exe)
+    assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
+
+
+TEX_HARNESS = r"""
+#include <assert.h>
+#include <stdarg.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef uint64_t VkImage, VkSampler, VkImageView;
+typedef enum { VK_IMAGE_LAYOUT_GENERAL = 1, VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT = 7 } VkImageLayout;
+typedef struct { VkSampler sampler; VkImageView imageView; VkImageLayout imageLayout; } VkDescriptorImageInfo;
+typedef struct { uint16_t type; } GfxShaderRes;
+typedef struct { int nfbl; VkImage fbl_img[9]; } VkExec;
+static int pd_on, ru_cap, memo = 1, checked, lookups, checks, scene;
+static uint32_t gen = 1, epoch = 1, sgen = 1;
+static uint64_t moved;   // the slot was registered again
+static VkImage skipped;
+static uint64_t plat_cycles(void) { return 0; }
+static void vk_texture_lock(void) {}
+static void vk_texture_lock_shared(void) {}
+static void vk_texture_unlock_shared(void) {}
+static int td_mode(void) { return memo; }
+static int vk_tmp_hl_redo(void) { return 0; }
+static void vk_tmp_hl_seen(VkImage i) { (void)i; }
+static void vk_exec_dc_read(VkImage i) { (void)i; }
+static void ru_note_tex(uint64_t h, VkImage i, int storage) { (void)h, (void)i, (void)storage; }
+static uint32_t vk_texture_slots_gen(void) { return gen; }
+static uint32_t vk_texture_epoch(void) { return epoch; }
+static uint32_t vk_sampler_gen(void) { return sgen; }
+static int vk_tmp_scene_draw(void) { return scene; }
+static int vk_tmp_memo_skip(VkImage i) { return i == skipped; }
+static const char *cfg_get(const char *name) { (void)name; return NULL; }
+static int vk_texture_checked(int id, uint32_t ep) { (void)id, (void)ep; return checked; }
+static void vk_texture_by_id_locked(int id, void *view, int *has) { (void)id, (void)view, (void)has, checks++; }
+static uint64_t token_of(uint64_t h) { return (h & 0xfffff) + 100 + moved; }
+static int slot_still(uint32_t *egen, uint64_t etok, uint64_t h, uint32_t g) {
+    if (*egen == g) return 1;
+    if (token_of(h) != etok) return 0;
+    *egen = g;
+    return 1;
+}
+static int in_fbl(const VkExec *ex, VkImage i) { return ex->fbl_img[0] == i; }
+#define rt_fatal(...) (printf(__VA_ARGS__), exit(9))
+// what the full lookup gives: the image by the slot, the view by what is asked, the sampler by the handle's upper bits
+static VkDescriptorImageInfo full(const GfxShaderRes *r, uint64_t h, int separate, VkImage *image) {
+    *image = (h & 0xfffff) * 16 + moved;
+    return (VkDescriptorImageInfo){(h >> 20) + 1000 * sgen + (uint64_t)scene, *image * 64 + r->type * 2 + (uint64_t)separate,
+                                   VK_IMAGE_LAYOUT_GENERAL};
+}
+static void tex_info_full(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate, VkDescriptorImageInfo *out,
+                          VkImage *image) {
+    (void)ex, (void)storage;
+    lookups++, *out = full(r, h, separate, image);
+}
+static int tex_info_full_shared(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage, int separate,
+                                VkDescriptorImageInfo *out, VkImage *image) {
+    (void)ex, (void)r, (void)h, (void)storage, (void)separate, (void)out, (void)image;
+    return 0;
+}
+#include "tex.inc"
+
+static VkExec ex;
+static uint16_t type = 3;
+static int separate, storage;
+static int ask(uint64_t h) {   // the lookups one draw's binding of h makes, its descriptor checked
+    int was = lookups, locked = 0;
+    GfxShaderRes r = {type};
+    VkImage image, got;
+    VkDescriptorImageInfo out, want = full(&r, h, separate, &image);
+    got = tex_info_any(&ex, &r, h, storage, separate, &out, &locked);
+    assert(got == image && out.sampler == want.sampler && out.imageView == want.imageView);
+    assert(out.imageLayout == (ex.nfbl && lookups == was ? VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT : VK_IMAGE_LAYOUT_GENERAL));
+    return lookups - was;
+}
+
+int main(void) {
+    TD = aligned_block(sizeof *TD * TD_N);
+    enum { A = 0x123 };
+    assert(ask(A) == 1 && ask(A) == 0 && !checks);
+    epoch++;   // another submission: its storage is checked at the first draw that binds it
+    assert(ask(A) == 0 && checks == 1 && ask(A) == 0 && checks == 1);
+    epoch++, checked = 1;   // unless another thread did
+    assert(ask(A) == 0 && checks == 1);
+    assert(ask(A | 5ull << 20) == 1 && ask(A | 5ull << 20) == 0 && ask(A) == 0);   // another sampler
+    type = 4;
+    assert(ask(A) == 1 && ask(A) == 0);
+    separate = 1;
+    assert(ask(A) == 1 && ask(A) == 0);
+    scene = 1;
+    assert(ask(A) == 1 && ask(A) == 0);
+    type = 3, separate = scene = 0;
+    assert(ask(A) == 0);
+    sgen++;   // a sampler was registered
+    assert(ask(A) == 1 && ask(A) == 0);
+    gen++;   // another slot was
+    assert(ask(A) == 0);
+    gen++, moved = 1;   // this one
+    assert(ask(A) == 1 && ask(A) == 0);
+    ex.nfbl = 1, ex.fbl_img[0] = A * 16 + moved;   // its image is a target of the open pass in the feedback layout
+    assert(ask(A) == 0);
+    ex.nfbl = 0;
+    assert(ask(A) == 0);
+    skipped = 0x77 * 16 + moved;   // the image the upscaler swaps: never kept
+    assert(ask(0x77) == 1 && ask(0x77) == 1);
+    skipped = 0;   // nor what was given for it, once it is an image like the others
+    assert(ask(0x77) == 1 && ask(0x77) == 0);
+    for (uint32_t i = 0; i < 1u << 16; i++) type = (uint16_t)i, ask(A);   // eight times the places there are
+    storage = 1;
+    assert(ask(A) == 1 && ask(A) == 1);
+    storage = 0, memo = 0;
+    assert(ask(A) == 1 && ask(0) == 1);
+    puts("ok");
+    return 0;
+}
+"""
+
+
+def test_a_textures_descriptor_is_looked_up_once(tmp_path: Path) -> None:
+    cut = srccut.between(SOURCE, "#define TD_N", "// Whose split-screen part") + srccut.function(SOURCE, "static VkImage tex_info_any(")
+    block = srccut.function(ROOT / "runtime/gfx/vk/exec/vk_exec_draw.c", "void *vk_exec_thread_block(")
+    harness = TEX_HARNESS.replace('#include "tex.inc"', '#include "tex.inc"\n' + block.replace("vk_exec_thread_block", "aligned_block"))
+    r = srccut.run(srccut.build(tmp_path, harness, {"tex.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror")))
+    assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr

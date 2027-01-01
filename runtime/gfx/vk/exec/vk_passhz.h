@@ -9,12 +9,13 @@ typedef struct { VkImage image; uint32_t l0, l1, a0, a1, bound; } PhRange;
 int ph_mode(void);
 void ph_log(void);
 extern _Thread_local uint32_t ph_gen;
+extern _Thread_local uint64_t ph_period;   // from one emptying of this thread's lists to the next; never 0
 void ph_new_cb(void);
 void ph_barrier(const VkExec *ex);
 int ph_pass_begin(VkExec *ex, int fresh);
 void ph_pass_end(VkExec *ex);
 int ph_following(void);
-int ph_sample(const PhRange *s);
+int ph_sample(const PhRange *s, uint64_t *noted);
 int ph_stores(void);
 int ph_conflict(void);
 void ph_drew(void);

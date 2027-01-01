@@ -52,7 +52,7 @@ typedef struct {
     VkBuffer sup_buf;
     VkDeviceSize sup_off;
     int sup_valid;
-    uint8_t c0[3][VK_C0_BYTES];          // last c0 bank per stage (vertex, fragment, compute) and where it lives
+    uint8_t c0[3][VK_C0_BYTES];          // last c0 bank per stage (vertex, fragment, any other) and where it lives
     VkBuffer c0_buf[3];
     VkDeviceSize c0_off[3];
     int c0_valid[3];
@@ -83,7 +83,7 @@ extern _Thread_local int pd_on DRAW_SHARED;            // MKW_TRACE=draw timing 
 // MKW_BIND_STATS counters (bind_stats).
 typedef struct {
     int on;
-    uint64_t draws, bind[2], desc[2], push, push_skip, set_new, set_reuse, same_prog, same_all, bind_skip, ubo_skip;
+    uint64_t draws, bind[2], desc[2], push, push_skip, set_new, set_reuse, same_prog, same_all, bind_skip, bind_some, ubo_skip;
     uint64_t miss[8];   // graphics builds not skipped, by the first input of bind_sig that differed (bind_stats)
 } DrawBS;
 extern _Thread_local DrawBS BS DRAW_SHARED;
@@ -230,7 +230,8 @@ int tex_info_full_shared(VkExec *ex, const GfxShaderRes *r, uint64_t h, int stor
 // GFX_TYPE_* of the view TEX/IMG resource r gets for handle h (FLOAT when nothing is bound): shader_for's answers
 int vk_exec_res_numeric(uint64_t h, const GfxShaderRes *r, int storage);
 // vk_exec_draw.c
-int find_stage(const prog_t *p, int nvn_stage, const uint8_t **ctl, const uint8_t **code, uint32_t *len);
+void *vk_exec_thread_block(size_t n);
+int find_stage(const prog_t *p, int nvn_stage, const uint8_t **ctl, const uint8_t **code);   // 0: p has no such stage
 const GfxShader *shader_for(VkExec *ex, int st, int *present);
 uint64_t vk_exec_ssbo_wbits(const GfxShader *s, int st);   // vk_exec_bind.c: MKW_EARLY_SUBMASK, what s writes
 void spec_census(VkExec *ex, const GfxShader *s, int st);

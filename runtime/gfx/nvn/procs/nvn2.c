@@ -387,46 +387,16 @@ int nvn2_program_stage(const uint8_t *control, const uint8_t *code) {
     return st < 8 ? st : 5;
 }
 
-static uint32_t program_length_scan(const uint8_t *code, uint32_t size);
-
-// The scan reads the whole program in 16-byte steps, and the replay asks again whenever a program gets a new serial
-// (nvnProgramSetShaders: vk_exec_draw.c find_stage), 0.6-0.9 % of a race's CPU samples (rt-k0). Kept per code address
-// and size, with the first 64 bytes after the header as a fingerprint against another program loaded at the same place.
-#define PLEN_N 4096
-static struct { const uint8_t *code; uint32_t size, len; uint64_t fp; } plen[PLEN_N];
-static PlatMutex plen_lock = PLAT_MUTEX_INIT;
-
-static uint64_t program_fp(const uint8_t *code, uint32_t size) {
-    uint32_t at = nvn2_sph_stage(code) >= 0 ? NVN2_SPH : 0;
-    uint64_t h = 0xcbf29ce484222325ull, w;
-    for (uint32_t i = at; i + 8 <= at + 64 && i + 8 <= size; i += 8) memcpy(&w, code + i, 8), h = (h ^ w) * 0x100000001b3ull;
-    return h;
-}
-
-uint32_t nvn2_program_length(const uint8_t *control, const uint8_t *code) {
+// Code bytes of a program as extract.py's trim() cuts them, from the size at control+0x44 (SPH included).
+static uint32_t program_length(const uint8_t *control, const uint8_t *code) {
     uint32_t size;
     memcpy(&size, control + 0x44, 4);
-    uint64_t fp = program_fp(code, size);
-    typeof(plen[0]) *e = &plen[((uintptr_t)code >> 4) * 0x9E3779B97F4A7C15ull >> 52];
-    plat_mutex_lock(&plen_lock);
-    int hit = e->code == code && e->size == size && e->fp == fp;
-    uint32_t len = e->len;
-    plat_mutex_unlock(&plen_lock);
-    if (hit) return len;
-    len = program_length_scan(code, size);
-    plat_mutex_lock(&plen_lock);
-    e->code = code, e->size = size, e->fp = fp, e->len = len;
-    plat_mutex_unlock(&plen_lock);
-    return len;
-}
-
-static uint32_t program_length_scan(const uint8_t *code, uint32_t size) {
-    int graphics = nvn2_sph_stage(code) >= 0;
+    uint32_t start = nvn2_sph_stage(code) >= 0 ? NVN2_SPH : 0;
     static const uint8_t zero[16];
-    for (uint32_t at = graphics ? NVN2_SPH : 0; at + 16 <= size; at += 16) {
+    for (uint32_t at = start; at + 16 <= size; at += 16) {
         if (!memcmp(code + at, zero, 16)) return at;
         uint16_t prev;
-        if (at > (graphics ? NVN2_SPH : 0u)) {
+        if (at > start) {
             memcpy(&prev, code + at - 16, 2);
             if (prev == NVN2_NOP_LOW16 && nvn2_sph_stage(code + at) >= 0) return at;
         }
@@ -435,7 +405,7 @@ static uint32_t program_length_scan(const uint8_t *code, uint32_t size) {
 }
 
 void nvn2_program_key(const uint8_t *control, const uint8_t *code, uint8_t key[32]) {
-    uint32_t len = nvn2_program_length(control, code);
+    uint32_t len = program_length(control, code);
     uint8_t *buf = malloc(NVN2_CONTROL + len);
     if (!buf) rt_fatal("nvn2: program key buffer");
     memcpy(buf, control, NVN2_CONTROL);

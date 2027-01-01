@@ -253,7 +253,7 @@ typedef struct {
     VkVertexInputAttributeDescription2EXT a[32];
     VkVertexInputBindingDescription2EXT b[17];
 } VtxInput;
-void vertex_input(const VkPipeState *s, VtxInput *v);
+void vertex_input(const VkPipeState *s, VtxInput *v);   // the entries past n_attr and n_bind are left as they were
 uint32_t vs_union_missing(const VkPipeState *s, GfxShaderIo fin[32]);
 // vk_pipe_gpl.c
 uint64_t pipe_qpc(void);

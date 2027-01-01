@@ -623,6 +623,7 @@ static void p2_join(void) {   // replay thread
     plat_mutex_unlock(&P2.lock);
     plat_mutex_lock(&drop_lock);
     split_now = 0;
+    U.gen++;   // a block the first batch holds has another copy now, or none, and a write drops only that (bind_sig)
     if (!ok) U.nreg = 0;
     for (int i = 0; i < npend; i++) drop_apply(pend[i].addr, pend[i].n, pend[i].pos);
     npend = 0;
