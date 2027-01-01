@@ -5,9 +5,13 @@ boot prewarm reads them from (runtime/gfx/nvn/host/gfx_shader.c prepared_read).
 Why: the prewarm loads every program of the copy, 23 124 small files. With the file cache cold (any start after a
 reboot) the Windows PC took 24.0 s for them, the 7 loading threads no faster than one; the same 349 MB as one file read
 cold in 0.68 s (prep-pack, 18/11/2026). The loose files stay: the tools and an update's --base read them.
+Each file is a zstd frame since version 2: the setup's O0 SPIR-V is 858 MiB, 238 compressed, and in 25 of 337 starts of
+players on Windows reading it held the game over 5 s (01/01/2027). Level 1: 3 and 6 save no more than 5 % (and take 2 to
+4 times as long).
 
 Format (little-endian): "MKWSPK1\\0", u32 version, u32 count; count entries of 72 bytes sorted by key (key[32], then
-offset u64 and length u32 of the .spv, the .res.json and the .cs.spv; length 0 = no such file); then the data. Written
+offset u64 and stored length u32 of the .spv, the .res.json and the .cs.spv; length 0 = no such file); then the data,
+each file a zstd frame that holds its size (version 1, which the runtime reads too: the bytes as they are). Written
 beside, renamed, then its last write time set to now: while it is current the folder's last write time is never later
 than the pack's. Any file written, renamed or removed in the folder afterwards (put() of translate.py renames) moves the
 folder's time past it, and the runtime then reads the loose files.
@@ -21,11 +25,13 @@ Usage: python3 tools/shaders/pack.py [--dir build/spirv]   (seconds)
 import argparse
 import os
 import struct
+from compression import zstd
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 MAGIC = b"MKWSPK1\0"
-VERSION = 1
+VERSION = 2
+LEVEL = 1
 NAME = "shaders.pack"
 ENTRY = struct.Struct("<32sQIQIQI4x")
 SUFFIXES = (".spv", ".res.json", ".cs.spv")
@@ -59,7 +65,8 @@ def pack(folder: Path) -> tuple[int, int]:
     tmp = folder / (NAME + ".tmp")
 
     def read(name: str) -> bytes:
-        return (folder / name).read_bytes() if name in names else b""
+        b = (folder / name).read_bytes() if name in names else b""
+        return zstd.compress(b, LEVEL) if b else b""
 
     with tmp.open("wb") as f, ThreadPoolExecutor(THREADS) as pool:
         f.seek(data_off)

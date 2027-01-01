@@ -6,6 +6,7 @@ Usage: uv run pytest tests/tools/shaders/test_pack.py
 import os
 import struct
 import sys
+from compression import zstd
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -27,7 +28,7 @@ def test_pack_indexes_each_program_by_key_and_a_later_write_makes_it_stale(tmp_p
     entries = [pack.ENTRY.unpack_from(data, 16 + i * pack.ENTRY.size) for i in range(2)]
     assert [e[0].hex() for e in entries] == [b, a]  # sorted by key bytes, the runtime's bsearch
     key, *spans = entries[0]
-    files = [data[off : off + n] for off, n in zip(spans[::2], spans[1::2])]
+    files = [zstd.decompress(data[off : off + n]) for off, n in zip(spans[::2], spans[1::2])]
     assert files == [b"spv b", b'{"stage": "cs"}', b"cs b"]
     assert entries[1][5:7] == (0, 0)  # a program without a .cs.spv
     st = (tmp_path / pack.NAME).stat()
