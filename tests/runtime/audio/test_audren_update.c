@@ -72,7 +72,39 @@ int main(int argc, char **argv) {
     need(!voices[0].in.in_use && voices[0].state == SV_STOPPED, "cleared slot 0 kept playing");
     need(voices[1].in.in_use && voices[1].state == SV_STARTED && !voices[1].played, "new voice slot was not reset");
     need(!voices[1].tag_addr && !voices[1].tag_gen && !voices[1].tag_cat, "new voice slot kept stale audio tag");
+
+    // One render block has room for 140 samples past the first buffer. With an end-of-stream marker
+    // the mixer leaves those silent, so the clock must leave the next sound at sample zero.
+    r.param.sample_rate = 48000;
+    r.param.sample_count = 240;
+    int16_t first[100], next[480];
+    for (int i = 0; i < 100; i++) first[i] = 8192;
+    for (int i = 0; i < 480; i++) next[i] = (int16_t)(16384 + i);
+    float samples[6][MAX_FRAME];
+    memset(vdata, 0, h.voices);
+    active.id = 0;
+    active.is_new = 1;
+    active.sample_format = FMT_PCM16;
+    for (int empty = 0; empty <= 1; empty++) for (int eos = 0; eos <= 1; eos++) {
+        active.wave_buffer_count = 2 + empty;
+        active.wave_buffers[0] = (AudrenWaveBuffer){.address = (uintptr_t)first, .size = sizeof first, .end = 100};
+        if (empty) active.wave_buffers[1] = (AudrenWaveBuffer){0};
+        active.wave_buffers[empty].end_of_stream = eos;
+        active.wave_buffers[1 + empty] = (AudrenWaveBuffer){.address = (uintptr_t)next, .size = sizeof next, .end = 480};
+        set_voice(vdata, rev, &active);
+        request_update(&r, input, h.total, output, sizeof output, 0);
+        voices_prepare(&r);
+        voice_render(&r, &voices[0], samples, r.param.sample_count);
+        advance_voice(&r, &voices[0], (double)r.param.sample_count / r.param.sample_rate);
+        need(samples[0][99] == 0.25f, "lost the end of the first buffer");
+        need(samples[0][100] == (eos ? 0 : 0.5f), "wrong output at stream boundary");
+        need(voices[0].consumed == (uint32_t)(1 + empty), "wrong number of released buffers");
+        need(voices[0].played == (eos ? 0u : 240u), "clock advanced past the end of the stream");
+        voices_prepare(&r);
+        voice_render(&r, &voices[0], samples, r.param.sample_count);
+        need(samples[0][0] == next[eos ? 0 : 140] / 32768.0f, "wrong first sample of next block");
+    }
     free(input);
-    puts("voice slots passed");
+    puts("voice slots and stream boundaries passed");
     return 0;
 }
