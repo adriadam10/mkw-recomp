@@ -125,6 +125,7 @@ typedef struct {
     uint32_t cs_wide;                  // requiredSubgroupSize for game compute shaders without the pin (0: none)
     int gpl;                           // VK_EXT_graphics_pipeline_library enabled with fast linking (MKW_GPL=0: off)
     VkDriverId driver_id;              // VkPhysicalDeviceDriverProperties.driverID
+    int exact_pos;                     // positions the same to the last bit in every program (vk_spirv_exact.c)
 } VkCaps;
 extern VkCaps vk_caps;
 

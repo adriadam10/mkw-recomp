@@ -537,10 +537,13 @@ void pin_subgroup32(VkPipelineShaderStageCreateInfo *st, VkPipelineShaderStageRe
     st->pNext = rq;
 }
 
-VkShaderModule make_module(const uint32_t *w, uint64_t words) {
+static VkShaderModule module_of(const uint32_t *w, uint64_t words, int positions) {
     uint64_t fixed_n = 0;
+    uint32_t *exact = vk_caps.exact_pos ? spirv_exact_position(w, words, positions, &fixed_n) : NULL;
+    if (exact) w = exact, words = fixed_n;
     uint32_t *fixed = spirv_fixup(w, words, &fixed_n);
-    if (fixed) w = fixed, words = fixed_n;
+    if (fixed) w = fixed, words = fixed_n, free(exact);
+    else fixed = exact;
     uint32_t from = 0, to = 0, smax = P.smem_limit;
     uint32_t *clamped = spirv_clamp_shared(w, words, smax, &fixed_n, &from, &to);
     if (clamped) {
@@ -556,6 +559,9 @@ VkShaderModule make_module(const uint32_t *w, uint64_t words) {
     free(fixed);
     return r == VK_SUCCESS ? m : VK_NULL_HANDLE;
 }
+
+VkShaderModule make_module(const uint32_t *w, uint64_t words) { return module_of(w, words, 0); }
+VkShaderModule make_position_module(const uint32_t *w, uint64_t words) { return module_of(w, words, 1); }
 
 int depth_convert(int minus_w, const GfxShader *sh, const uint32_t **code, uint64_t *words, uint32_t **owned) {
     if (!minus_w || vk_ctx()->has_depth_clip_control) return 0;

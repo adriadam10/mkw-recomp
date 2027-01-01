@@ -22,6 +22,8 @@ uint32_t *spirv_add_outputs(const uint32_t *w, uint64_t n, uint32_t missing, con
 uint32_t *spirv_alpha_test(const uint32_t *w, uint64_t n, int func, uint64_t *out_n);
 // NEAR_IS_MINUS_W depth without VK_EXT_depth_clip_control: z = (z + w) / 2 at the end (vk_spirv_depth.c)
 uint32_t *spirv_depth_minus_w(const uint32_t *w, uint64_t n, uint64_t *out_n);
+// A position's bits the same in two programs (a depth pass and its EQUAL colour pass): vk_spirv_exact.c
+uint32_t *spirv_exact_position(const uint32_t *w, uint64_t n, int compute, uint64_t *out_n);
 uint32_t *spirv_fixup(const uint32_t *w, uint64_t n, uint64_t *out_n);
 uint32_t *spirv_clamp_shared(const uint32_t *w, uint64_t n, uint32_t limit, uint64_t *out_n, uint32_t *from,
                              uint32_t *to);

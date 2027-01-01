@@ -228,6 +228,8 @@ int ensure_init(void);
 void pin_subgroup32(VkPipelineShaderStageCreateInfo *st, VkPipelineShaderStageRequiredSubgroupSizeCreateInfo *rq,
                            const uint32_t *w, uint64_t words);
 VkShaderModule make_module(const uint32_t *w, uint64_t words);
+// The module of a compute program whose output is another draw's positions (a mesh program run as one)
+VkShaderModule make_position_module(const uint32_t *w, uint64_t words);
 // NEAR_IS_MINUS_W depth (minus_w) on a device without VK_EXT_depth_clip_control: the module of sh that writes the
 // position, converted (vk_spirv_depth.c). 0: nothing to do; 1: *code and *words are the malloc'd copy now in *owned
 // (the copy it held before freed); -1: it cannot be converted (logged): no pipeline, rather than draws at a wrong depth.

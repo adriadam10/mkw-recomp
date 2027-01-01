@@ -8,6 +8,7 @@ of the GPUs that needed them:
 - RADV on GFX9 is a minimum subgroup size of 64 with the min/max component mapping, not RDNA or Polaris on RADV
   (a20e1c17, #708, #815: courses went dark on GPUs that never had the crash).
 - the 32-lane pin needs the size control, MKW_VK_SUBGROUP_PIN and 32 within the driver's range.
+- Intel's drivers, Windows and Mesa, get exact positions; the others only with MKW_VK_EXACT_POS=1 (#640, #1054).
 
 Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_caps.py
 """
@@ -36,6 +37,8 @@ typedef int VkDriverId;
 #define VK_SHADER_STAGE_COMPUTE_BIT 0x20u
 #define VK_DRIVER_ID_AMD_PROPRIETARY 1
 #define VK_DRIVER_ID_MESA_RADV 3
+#define VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS 5
+#define VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA 6
 typedef struct {
     int float64;
     uint32_t sbuf_align, sg_size;
@@ -43,12 +46,15 @@ typedef struct {
     uint32_t cs_wide;
     int gpl;
     VkDriverId driver_id;
+    int exact_pos;
 } VkCaps;
 static VkCaps vk_caps = {.float64 = 1, .sg_size = 32};
 static int vk_radv_gfx9;
 
-static const char *env_cs, *env_pin = "1";
-static const char *cfg_get(const char *k) { return !strcmp(k, "MKW_VK_CS_SUBGROUP") ? env_cs : NULL; }
+static const char *env_cs, *env_pin = "1", *env_exact;
+static const char *cfg_get(const char *k) {
+    return !strcmp(k, "MKW_VK_CS_SUBGROUP") ? env_cs : !strcmp(k, "MKW_VK_EXACT_POS") ? env_exact : NULL;
+}
 static int cfg_bool(const char *k) { return !strcmp(k, "MKW_VK_SUBGROUP_PIN") && *env_pin == '1'; }
 __attribute__((format(printf, 1, 2))) static void rt_log(const char *fmt, ...) { (void)fmt; }
 static uint32_t env_u32(const char *name, uint32_t def) {
@@ -57,7 +63,7 @@ static uint32_t env_u32(const char *name, uint32_t def) {
 }
 #include "gfx9.inc"
 
-// argv: vendor driver_id min max required_stages size_control minmax_mapping [MKW_VK_CS_SUBGROUP [PIN]]
+// argv: vendor driver_id min max required_stages size_control minmax_mapping [MKW_VK_CS_SUBGROUP [PIN [EXACT_POS]]]
 int main(int argc, char **argv) {
     struct { struct { uint32_t vendorID; } props; } ctx = {{(uint32_t)strtoul(argv[1], NULL, 0)}}, *c = &ctx;
     struct { VkDriverId driverID; } drv = {atoi(argv[2])};
@@ -67,9 +73,10 @@ int main(int argc, char **argv) {
     struct { VkBool32 filterMinmaxImageComponentMapping; } mm = {(VkBool32)atoi(argv[7])};
     if (argc > 8) env_cs = argv[8];
     if (argc > 9) env_pin = argv[9];
+    if (argc > 10) env_exact = argv[10];
 #include "decide.inc"
-    printf("%u %#x %u %d %d\n", vk_caps.sg_size, (unsigned)vk_caps.sg_pin_stages, vk_caps.cs_wide, (int)vk_caps.driver_id,
-           vk_radv_gfx9);
+    printf("%u %#x %u %d %d %d\n", vk_caps.sg_size, (unsigned)vk_caps.sg_pin_stages, vk_caps.cs_wide, (int)vk_caps.driver_id,
+           vk_radv_gfx9, vk_caps.exact_pos);
     return 0;
 }
 """
@@ -97,6 +104,8 @@ VEGA_RADV = ("0x1002", "3", "64", "64", "0x20", "1", "1")
 RDNA_RADV = ("0x1002", "3", "32", "64", "0x20", "1", "1")
 POLARIS_RADV = ("0x1002", "3", "64", "64", "0x20", "1", "0")
 GTX1050 = ("0x10de", "4", "32", "32", "0x20", "1", "1")
+ARC_WIN = ("0x8086", "5", "16", "32", "0x20", "1", "1")
+ARC_MESA = ("0x8086", "6", "8", "32", "0x20", "1", "1")
 
 
 def test_adreno_runs_compute_at_its_widest_subgroup(exe: Path) -> None:
@@ -118,6 +127,13 @@ def test_radv_on_gfx9_is_vega_not_rdna_or_polaris(exe: Path) -> None:
     assert caps(exe, *RDNA_RADV)[4] == "0"  # #708, #815
     assert caps(exe, *POLARIS_RADV)[4] == "0"
     assert caps(exe, *RX7600_WIN[:6], "1")[4] == "0"  # AMD's own driver
+
+
+def test_exact_positions_are_for_intel(exe: Path) -> None:
+    assert [caps(exe, *gpu)[5] for gpu in (ARC_WIN, ARC_MESA)] == ["1", "1"]  # #640, #1054
+    assert [caps(exe, *gpu)[5] for gpu in (GTX1050, RX7600_WIN, RDNA_RADV, ADRENO)] == ["0"] * 4
+    assert caps(exe, *ARC_WIN, "", "1", "0")[5] == "0"  # MKW_VK_EXACT_POS=0
+    assert caps(exe, *RDNA_RADV, "", "1", "1")[5] == "1"
 
 
 def test_the_32_lane_pin(exe: Path) -> None:

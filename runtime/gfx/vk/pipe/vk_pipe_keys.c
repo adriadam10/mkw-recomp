@@ -945,7 +945,7 @@ void prebuild_start(void) {
 static VkPipeline compute_create(const GfxShader *cs, const Layout *l, uint32_t first) {
     uint64_t words;
     const uint32_t *code = gfx_shader_spirv(cs, &words);
-    VkShaderModule m = make_module(code, words);
+    VkShaderModule m = gfx_shader_cs_of_mesh(cs) ? make_position_module(code, words) : make_module(code, words);
     if (!m) return VK_NULL_HANDLE;
     VkPipelineShaderStageRequiredSubgroupSizeCreateInfo rqc;
     VkComputePipelineCreateInfo ci = {.sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,

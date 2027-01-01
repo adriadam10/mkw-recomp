@@ -14,6 +14,7 @@ Pipelines: creation and cache, pipeline library, key file and prewarm, SPIR-V re
 | `vk_spirv_patch.c`, `vk_spirv_patch.h` | Rewrites of the translated SPIR-V before the module is created: bindings and set for the pipeline library, dual-source blending, missing outputs, fixes for every module |
 | `vk_spirv_alpha.c` | NVN's alpha test as a rewrite of the fragment shader (declared in `vk_spirv_patch.h`) |
 | `vk_spirv_depth.c` | NVN's -1..1 depth as a rewrite of the vertex or mesh shader, where the device has no `VK_EXT_depth_clip_control` (declared in `vk_spirv_patch.h`) |
+| `vk_spirv_exact.c` | A position's math with one result in every program, for Intel's drivers: the depth pass and the EQUAL colour pass must agree to the last bit (declared in `vk_spirv_patch.h`) |
 | `vk_spec.c` | MKW's own: shader variants with the stable words of the constant bank fixed (`MKW_SPEC`, off); `MKW_CB_CENSUS` census |
 
 On Windows with AMD's proprietary driver and a Polaris card (`vk_amd_polaris`, tested on RX 570), alpha-to-coverage

@@ -121,6 +121,11 @@ void vk_caps_init(VkCtx *c) {
     if (vk_caps.cs_wide) rt_log("vk caps: compute shaders at subgroup size %u (MKW_VK_CS_SUBGROUP)", vk_caps.cs_wide);
 
     vk_caps.driver_id = drv.driverID;
+    // Intel's compiler rounds the same position its own way in each program (vk_spirv_exact.c); the others keep the
+    // translator's. MKW_VK_EXACT_POS=0/1 forces it off or on.
+    vk_caps.exact_pos = env_u32("MKW_VK_EXACT_POS", drv.driverID == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS ||
+                                                        drv.driverID == VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA) != 0;
+    if (vk_caps.exact_pos) rt_log("vk caps: positions with separate, exact multiply and add (MKW_VK_EXACT_POS)");
     vk_radv_gfx9 = vk_tex_radv_gfx9(drv.driverID == VK_DRIVER_ID_MESA_RADV, c->props.vendorID, p13.minSubgroupSize,
                                     mm.filterMinmaxImageComponentMapping);
     if (vk_radv_gfx9) rt_log("vk caps: RADV on GFX9 (minimum subgroup size 64, min/max filter component mapping)");
