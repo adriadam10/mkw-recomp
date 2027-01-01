@@ -22,8 +22,11 @@
 // not stored, so the file stayed as it was and every start missed it again (RTX 4050, 24/12/2026: 1,727 hits of 16,278
 // creations; a file built anew had the same keys, no entry with the same bytes, and all hits). Only an empty cache
 // takes them. The old files stay until the new cache has enough to replace them (GIVE_UP_MIN entries): a run that ends
-// before leaves them as they were. The file built that way is marked in the index and not given up again until a run read most of it: a
-// driver that misses for another reason, or does not report its hits, loses its file once and not at every start.
+// before leaves them as they were. The file built that way is marked in the index until a run read most of it. The
+// dictionary may change again before that: an RTX 5070 on 621.47 read a file at some starts and not at others, and one
+// built anew missed 15,684 of 16,910 at its first start and, given up once only, at every one after (#1543,
+// 01/01/2027). So it may be given up again, GIVE_UP_TRIES times in a row: a driver that misses for another reason stops
+// there, and one that reports no hit at all loses its file once.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,7 +68,7 @@ static void cache_tmp_cleanup(void) {
 
 typedef struct { char magic[8]; uint32_t version, vendor, device; uint8_t uuid[VK_UUID_SIZE]; } IdxHeader;
 #define IDX_VERSION 1
-#define IDX_REBUILT 2   // as version 1, of a cache file built after a give-up and not read since (rebuilt)
+#define GIVE_UP_TRIES 3   // the file's version is 1 + rebuilt: 2 to 4 for a cache file no run has read since a give-up
 #define TAG_MASK 3ull
 
 static PlatMutex idx_lock = PLAT_MUTEX_INIT;
@@ -77,7 +80,7 @@ static int incremental;                    // 1: P.cache is frozen unless misses
 static uint64_t fb_n[2], fb_hit[2];        // creations with feedback into P.cache / P.delta, and their cache hits
 #define GIVE_UP_MIN 2048                   // creations sent to the cache file before it is judged (file_unread), and
                                            // entries of the cache that replaces it before the file is dropped
-static int rebuilt;                        // the cache file is a give-up's and no run has read most of it yet
+static int rebuilt;                        // give-ups in a row since a run last read most of the cache file
 static VkPipelineCache given_up[3];        // the caches of files given up: creations may still be inside them
 static int given_up_file;                  // its index and new pipelines' file still exist: the next save drops them
 static uint64_t dirty[3], dirty_saved[3];  // misses (or unverified new builds) into P.cache / P.delta / P.delta_old
@@ -121,7 +124,7 @@ static void id_add(uint64_t e) {   // caller holds idx_lock; e is not in the tab
 static IdxHeader idx_header(void) {
     const VkPhysicalDeviceProperties *p = &vk_ctx()->props;
     IdxHeader h = {{'M', 'K', 'W', '_', 'P', 'I', 'D', 'X'}, IDX_VERSION, p->vendorID, p->deviceID, {0}};
-    if (rebuilt) h.version = IDX_REBUILT;
+    h.version += (uint32_t)rebuilt;
     memcpy(h.uuid, p->pipelineCacheUUID, VK_UUID_SIZE);
     return h;
 }
@@ -169,10 +172,10 @@ static int idx_load(void) {
     int ok = d && n >= sizeof f;
     if (ok) {
         memcpy(&f, d, sizeof f);
-        int again = f.version == IDX_REBUILT;
-        if (again) f.version = IDX_VERSION;
+        uint32_t tries = f.version - IDX_VERSION;
+        if (tries <= GIVE_UP_TRIES) f.version = IDX_VERSION;
         ok = !memcmp(&f, &h, sizeof f);
-        rebuilt = ok && again;
+        rebuilt = ok ? (int)tries : 0;
     }
     for (uint64_t at = sizeof f; ok && at + 8 <= n; at += 8) {
         uint64_t e;
@@ -223,7 +226,8 @@ uint64_t cache_id_cs(const GfxShader *cs, uint32_t first) { return mix(mix(FNV0 
 // and a useful one may miss at first. Later costs more: what missed until then is built again at the next start.
 // Caller holds idx_lock.
 static int file_unread(void) {
-    return incremental && !rebuilt && fb_n[0] >= GIVE_UP_MIN && fb_hit[0] * 5 < fb_n[0] * 2;
+    int may = !rebuilt || (rebuilt < GIVE_UP_TRIES && fb_hit[0]);
+    return incremental && may && fb_n[0] >= GIVE_UP_MIN && fb_hit[0] * 5 < fb_n[0] * 2;
 }
 
 // A rebuilt file is read: three quarters of a run's creations hit, more than any file that was given up or that
@@ -399,7 +403,7 @@ static void cache_give_up(void) {
     if (go) {
         given_up[0] = P.cache, given_up[1] = P.delta, given_up[2] = P.delta_old;
         P.cache = fresh, P.delta = P.delta_old = VK_NULL_HANDLE;
-        incremental = 0, given_up_file = 1, rebuilt = 1;
+        incremental = 0, given_up_file = 1, rebuilt++;
         memset(tab, 0, tab_cap * sizeof *tab);
         tab_n = ids_n = ids_saved = 0;
         memset(fb_n, 0, sizeof fb_n), memset(fb_hit, 0, sizeof fb_hit);
@@ -514,12 +518,12 @@ static void cache_save_ex(int save_delta, int save_base) {
             plat_mutex_unlock(&idx_lock);
         }
         plat_mutex_lock(&idx_lock);
-        int proved = ids_saved == n && file_proved();
+        int proved = ids_saved == n && file_proved(), tries = rebuilt;
         if (proved) rebuilt = 0;
         plat_mutex_unlock(&idx_lock);
         if (proved && !idx_rewrite(n)) {   // asked again at the next save
             plat_mutex_lock(&idx_lock);
-            rebuilt = 1;
+            rebuilt = tries;
             plat_mutex_unlock(&idx_lock);
         }
         if (fn[0] + fn[1])

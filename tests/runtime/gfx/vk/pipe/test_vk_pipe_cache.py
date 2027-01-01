@@ -9,7 +9,8 @@ Vulkan pipeline cache and real files on disk:
   pipeline-cache.bin instead of being discarded at exit and recompiled on every boot (#1121 on v0.1.25);
 - a cache file the driver no longer reads, and whose entries it does not replace either (NVIDIA 621.47 with another
   compression dictionary, #1121), is given up and rebuilt from an empty cache; one that serves most creations is kept,
-  whatever the order of its misses, and a rebuilt one is not given up again before a run has read it;
+  whatever the order of its misses, and a rebuilt one the next start does not read either is given up again, three
+  times in a row at most (#1543), once when the driver reports no hit at all;
 - autosave throttles repeated base-cache rewrites by autosave_wait_ms while keeping P.delta saves fast.
 
 Usage: uv run pytest tests/runtime/gfx/vk/pipe/test_vk_pipe_cache.py
@@ -97,7 +98,7 @@ typedef struct { uint32_t v; } FoKey;
 enum { LIB_VI, LIB_PR, LIB_FS, LIB_FO };
 
 struct MockCache {
-    uint8_t data[65536];
+    uint8_t data[131072];
     size_t size;
     int fixed_size;
     int unread;   // made from a file whose entries this driver neither reads nor replaces
@@ -121,6 +122,7 @@ static int g_race_on = 0;
 static int g_fixed_driver = 0;
 static int g_unread_driver = 0;
 static int g_silent_driver = 0;
+static int g_few_driver = 0;
 static int g_hits = 0, g_misses = 0;
 static int g_indexed_write = 0;   // the last write of the cache file found an index beside it
 static int g_copy_calls = 0;
@@ -281,7 +283,8 @@ static void mock_add_entry(VkPipelineCache pc, uint64_t tag_byte, int mutate_mod
 static void mock_build(uint64_t id) {
     VkPipelineCache pc = cache_for(id);
     int hit = 0;
-    for (size_t at = sizeof(VkPipelineCacheHeaderVersionOne); !pc->unread && !hit && at + 8 <= pc->size; at += 8)
+    int read = !pc->unread || (g_few_driver && id % 64 == 0);
+    for (size_t at = sizeof(VkPipelineCacheHeaderVersionOne); read && !hit && at + 8 <= pc->size; at += 8)
         hit = !memcmp(pc->data + at, &id, 8);
     if (!hit) mock_add_entry(pc, id, !pc->unread);
     *(hit ? &g_hits : &g_misses) += 1;
@@ -292,7 +295,8 @@ static void mock_build(uint64_t id) {
 
 // Scripted driver commands via argv:
 //   DIR MODE CMD...
-// MODE: grow | fixed | unread | silent (reads its cache as grow does, but never reports a hit)
+// MODE: grow | fixed | unread | few (unread but for one entry in 64) | silent (reads its cache as grow does, but never
+// reports a hit)
 // CMDs:
 //   load                 -> cache_load(&ctx)
 //   hit:ID               -> cache_for(ID), cache_built(ID, pc, valid+hit)
@@ -308,7 +312,8 @@ static void mock_build(uint64_t id) {
 int main(int argc, char **argv) {
     snprintf(g_game_dir, sizeof g_game_dir, "%s", argv[1]);
     g_fixed_driver = strcmp(argv[2], "fixed") == 0;
-    g_unread_driver = strcmp(argv[2], "unread") == 0;
+    g_few_driver = strcmp(argv[2], "few") == 0;
+    g_unread_driver = g_few_driver || strcmp(argv[2], "unread") == 0;
     g_silent_driver = strcmp(argv[2], "silent") == 0;
     P.ready = 1;
     P.device = ctx.device;
@@ -550,6 +555,18 @@ def test_a_rebuilt_file_is_given_up_again_only_after_a_run_read_it(exe: Path, tm
     st = run_session(exe, tmp_path, "grow", "load", "build:1:7001", "save")
     assert (st["hits"], st["misses"]) == (7000, 0)
     assert run_session(exe, tmp_path, "unread", "load", "build:1:7001", "save")["inc"] == 0
+
+
+def test_a_rebuilt_file_the_next_start_does_not_read_is_given_up_again(exe: Path, tmp_path: Path) -> None:
+    """#1543: a file built anew hit 1,226 of 16,910 at its first start and stayed so, 12 s of prewarm at every start."""
+    full = ("load", "build:1:12001", "save")  # each give-up leaves the creations before it to the next start
+    run_session(exe, tmp_path, "grow", *full)
+    runs = [(run_session(exe, tmp_path, "few", *full)["inc"], index_version(tmp_path)) for _ in range(5)]
+    assert runs == [(0, 2), (0, 3), (0, 4), (1, 4), (1, 4)]  # three times in a row, no more
+
+    run_session(exe, tmp_path, "grow", *full)
+    assert index_version(tmp_path) == 1  # read: it starts again
+    assert run_session(exe, tmp_path, "few", *full)["inc"] == 0
 
 
 def test_a_driver_that_reports_no_hits_gives_its_file_up_once(exe: Path, tmp_path: Path) -> None:
