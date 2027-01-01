@@ -832,6 +832,10 @@ msgctxt "UI_MENU_FPS_LAN"
 msgid "Not over 60 while LAN play is on."
 msgstr "LAN प्ले चालू रहने पर 60 से अधिक नहीं।"
 
+msgctxt "UI_MENU_POWER_LOW"
+msgid "Windows is saving power: the processor runs slower."
+msgstr "Windows बिजली बचा रहा है: प्रोसेसर धीमा चल रहा है।"
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "जब तक कोई मॉड इसे लॉक रखे, स्वचालित।"

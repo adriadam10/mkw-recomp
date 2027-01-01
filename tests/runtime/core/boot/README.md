@@ -34,5 +34,6 @@ Tests of [`runtime/core/boot/`](../../../../runtime/core/boot/), mirrored from t
 | `test_patches_vertplus_gate.py` | Old generated game tables must not silently enable a tall crop with a newer runtime. |
 | `test_path_score.py` | The score of a stretch of the course against its paths, on the host (runtime/core/boot/path_score.c, patch set paths), cut from the real source and run over a made-up course. |
 | `test_photo_pointer.py` | The photo mode's pointer moved by the PC's mouse (runtime/core/boot/photo_pointer.c, MKW_MOUSE_POINTER): what the mouse's motion does to the game's pointer object, cut from the real source, and the pointer sites of the 1.8.0 and 1.9.0 patch tables against version.c, without a game. |
+| `test_power_hold_mode.py` | Windows' power mode in the log and for the menu (runtime/core/boot/power_hold.c, runtime/platform/win32_sys.c), cut from the real sources and built on any host against a made-up powrprof.dll: |
 | `test_race_scene.py` | Whether somebody is driving, from the game's sequence nodes (runtime/core/boot/race_scene.c, whole, with the node table's macro of version.c and vtables of a few words): |
 | `test_scene_order.py` | The haze map's draw waits for the main view's scene block (runtime/core/boot/scene_order.c, whole, with a game made of a few words of memory and a clock that each wait moves on): |

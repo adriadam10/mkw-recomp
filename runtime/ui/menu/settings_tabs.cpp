@@ -606,6 +606,9 @@ static void tab_graphics(float scale) {
         else if (frame_fps_free_chosen() && cfg_bool("MKW_LAN")) opt_text(UI_MENU_FPS_LAN, true);   // #1543: 60 and nothing said why
         else if (frame_fps_free_chosen()) opt_text(UI_MENU_FPS_FREE);
         if (!opt_start_screen() && frame_fps_after_restart()) opt_text(UI_MENU_AFTER_RESTART, true);
+#ifdef _WIN32
+        if (power_mode_low()) opt_text(UI_MENU_POWER_LOW, true);   // core/boot/power_hold.c, live (#1541)
+#endif
     }
     // No "Logic rate" row (UI_MENU_LOGIC_HZ) as those are frame rates above: core/boot/game.c frame_logic_hz
     {   // frames made between the game's (gfx/vk/device/vk_framegen.c), live

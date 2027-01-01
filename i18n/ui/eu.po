@@ -857,6 +857,10 @@ msgctxt "UI_MENU_FPS_LAN"
 msgid "Not over 60 while LAN play is on."
 msgstr "Ez du 60 gainditzen LAN jokoa piztuta dagoen bitartean."
 
+msgctxt "UI_MENU_POWER_LOW"
+msgid "Windows is saving power: the processor runs slower."
+msgstr "Windows energia aurrezten ari da: prozesadorea motelago doa."
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "Automatikoa, mod batek blokeatzen duen bitartean."

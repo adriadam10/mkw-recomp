@@ -577,6 +577,9 @@ uint64_t plat_code_huge(const void *code, uint64_t bytes);
 // cookie, or the reason it could not. Windows: 0 (the process opts out of power throttling instead, win32.c).
 int plat_power_hold(const char *profile, const char *reason, const char *app, char *why, size_t n);
 void plat_power_release(void);
+// Calls fn with the system's power mode, now and at each change, on any thread; low: a mode that keeps the processor at
+// a low clock (battery saver, best power efficiency). 0 when the system does not tell it. Windows only (win32_sys.c).
+int plat_power_mode_watch(void (*fn)(const char *mode, int low));
 
 // ---- machine load for the performance overlay (perfmon.c's sampling thread; each call can take milliseconds). A number
 // the system does not give is -1.

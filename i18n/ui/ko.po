@@ -791,6 +791,10 @@ msgctxt "UI_MENU_FPS_LAN"
 msgid "Not over 60 while LAN play is on."
 msgstr "LAN 플레이가 켜져 있으면 60을 넘지 않습니다."
 
+msgctxt "UI_MENU_POWER_LOW"
+msgid "Windows is saving power: the processor runs slower."
+msgstr "Windows가 절전 중이어서 프로세서가 느리게 작동합니다."
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "모드가 잠그는 동안 자동."

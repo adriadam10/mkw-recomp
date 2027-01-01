@@ -737,3 +737,22 @@ int plat_power_hold(const char *profile, const char *reason, const char *app, ch
 }
 void plat_power_release(void) {}
 
+// The mode as it is now and at each change: PowerRegisterForEffectivePowerModeNotifications, Windows 10 1809 (version 2 of
+// the modes, 2004). Its callback comes on a thread of the system's pool, the first time while it registers.
+static const char *const power_modes[] = {"battery saver", "best power efficiency", "balanced", "better performance",
+                                          "best performance", "game mode", "mixed reality"};
+static void (*power_mode_fn)(const char *mode, int low);
+static void WINAPI power_mode_cb(int mode, void *ctx) {
+    (void)ctx;
+    int known = mode >= 0 && mode < (int)(sizeof power_modes / sizeof *power_modes);
+    power_mode_fn(known ? power_modes[mode] : "unknown", known && mode <= 1);
+}
+int plat_power_mode_watch(void (*fn)(const char *mode, int low)) {
+    HMODULE lib = LoadLibraryExW(L"powrprof.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    HRESULT (WINAPI *reg)(ULONG, void (WINAPI *)(int, void *), void *, void **) =
+        lib ? (void *)GetProcAddress(lib, "PowerRegisterForEffectivePowerModeNotifications") : NULL;
+    static void *handle;   // for the life of the process
+    power_mode_fn = fn;
+    return reg && (reg(2, power_mode_cb, NULL, &handle) >= 0 || reg(1, power_mode_cb, NULL, &handle) >= 0);
+}
+
