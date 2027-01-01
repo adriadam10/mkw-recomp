@@ -3,7 +3,7 @@
 // call's arguments; its pointers point into the packet itself, so the recorder passes the payload to the driver as
 // it is. A packet never wraps: one that does not fit before the end is preceded by a pad. The producer publishes head
 // after each packet; the recorder makes the calls and advances tail, which the producer waits on when the ring is
-// full and in rec_drain. While a part is recorded the recorder spins on head; idle, it sleeps on an event.
+// full and in rec_drain (wait_tail). Either side spins for a short while on the other's word, then sleeps on an event.
 // Design: Savage Wind Recomp #189 and LAS Recomp runtime/nvn/vulkan/record.c (https://github.com/peiikai/LASRecomp
 // @ a4b53a3, MIT, Copyright (c) 2026 Peiikai); the code is ours.
 #define VK_REC_IMPL
@@ -22,6 +22,8 @@ static uint64_t ring[RING_WORDS];
 static volatile uint64_t head, tail;   // words published by the producer / consumed by the recorder
 static volatile int32_t sleeping;         // the recorder waits for wake_ev
 static PlatEvent wake_ev;              // auto-reset
+static volatile uint64_t want;         // the tail the producer sleeps for on tail_ev, 0 when it does not
+static PlatEvent tail_ev;              // auto-reset
 static uint64_t put_h;                 // producer: words written (published up to head)
 VkCommandBuffer rec_cb;
 int rec_live;
@@ -69,6 +71,9 @@ static inline void publish_tail(uint64_t t) {
     __builtin_ia32_sfence();
 #endif
     __atomic_store_n(&tail, t, __ATOMIC_RELEASE);
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);
+    uint64_t w = __atomic_load_n(&want, __ATOMIC_RELAXED);
+    if (w && t >= w) plat_event_set(&tail_ev);
 }
 
 static void rec_main(void *arg) {
@@ -111,13 +116,33 @@ static void wake(void) {
     if (__atomic_load_n(&sleeping, __ATOMIC_RELAXED)) plat_event_set(&wake_ev);
 }
 
+// Waits until tail reaches at: polls for TAIL_SPIN_NS, then sleeps until publish_tail wakes it. It yielded for as long
+// as the recorder took, and Windows gives a yielded processor only to a thread that waits in the same queue: at most
+// four processors share one, and a thread that may not run on all of them waits in the queue of one (Windows Internals,
+// 7th edition, part 1, chapter 4). With game threads on the other processors and the recorder ready behind one of them,
+// the replay yielded in vain until that thread's turn ended, up to 95 ms later. A processor left idle takes a thread
+// from any queue. A 5900X held to 6 processors (3 cores), 60 fps, both waits inside each of two runs, 5.6 minutes a
+// side (30/12/2026): recordings held up by 25 ms or more without work of their own 22 before and 2 now, race frames
+// over 50 ms 20 and 6.
+#define TAIL_SPIN_NS 300000ull   // a wait takes 0.02 to 0.19 ms on average; asleep it would end some 6 us later
+static void wait_tail(uint64_t at) {
+    for (uint64_t t0 = now_ns(); now_ns() - t0 < TAIL_SPIN_NS;) {
+        if (__atomic_load_n(&tail, __ATOMIC_ACQUIRE) >= at) return;
+        plat_pause();
+    }
+    __atomic_store_n(&want, at, __ATOMIC_SEQ_CST);
+    // no wake is missed (the fence in publish_tail): the timeout is a safety net
+    while (__atomic_load_n(&tail, __ATOMIC_SEQ_CST) < at) plat_event_wait_ns(&tail_ev, 2000000);
+    __atomic_store_n(&want, 0, __ATOMIC_RELAXED);
+}
+
 static void wait_space(uint64_t need) {
     if (put_h + need - __atomic_load_n(&tail, __ATOMIC_ACQUIRE) <= RING_WORDS) return;
     RS_.full_waits++;
     uint64_t t0 = now_ns();
     __atomic_store_n(&head, put_h, __ATOMIC_RELEASE);
     wake();
-    while (put_h + need - __atomic_load_n(&tail, __ATOMIC_ACQUIRE) > RING_WORDS) plat_pause();
+    wait_tail(put_h + need - RING_WORDS);
     RS_.full_ns += now_ns() - t0;
 }
 
@@ -159,9 +184,7 @@ void rec_drain(void) {
     uint64_t t0 = now_ns();
     __atomic_store_n(&head, put_h, __ATOMIC_RELEASE);
     wake();
-    for (int i = 0; __atomic_load_n(&tail, __ATOMIC_ACQUIRE) != put_h; i++)
-        if (i < 20000) plat_pause();
-        else plat_yield();
+    wait_tail(put_h);
     RS_.drains++, RS_.drain_ns += now_ns() - t0;
 }
 
@@ -182,6 +205,7 @@ void rec_begin(VkCommandBuffer cb) {
         mode = rt_knob("VK_RECORDER", "1");
         if (mode) {
             plat_event_init(&wake_ev, 0, 0);
+            plat_event_init(&tail_ev, 0, 0);
             rec_prio = plat_thread_priority_get();
             rec_thread = plat_thread_new(rec_main, NULL, "vk recorder");
             if (!rec_thread) {
