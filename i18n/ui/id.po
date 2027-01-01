@@ -4292,6 +4292,10 @@ msgstr ""
 "Saat game berjalan, profil Discord-mu menunjukkan bahwa kamu sedang bermain, sudah berapa lama, "
 "dan apakah kamu sedang balapan atau di menu. Teman Discord-mu juga melihatnya."
 
+msgctxt "UI_MENU_DISCORD_PLUGIN"
+msgid "Off while a mod shows its own Discord status."
+msgstr "Mati selama sebuah mod menampilkan status Discord-nya sendiri."
+
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
 msgstr "Profil"

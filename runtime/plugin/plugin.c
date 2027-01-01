@@ -16,10 +16,12 @@
 #include "host.h"
 #include "input_wsys.h"
 #include "mkw_plugin.h"
+#include "mkw_presence.h"
 #include "mod_page_ui.h"
 #include "mod_settings.h"
 #include "plugin.h"
 #include "players.h"
+#include "presence.h"
 #include "ui_ext.h"
 #include "ui_text.h"
 #include "version.h"
@@ -346,9 +348,23 @@ int plugins_menu_redirect(void) {
     return 0;
 }
 
-// ---- named extensions: "ui" is ui_ext.c's (mkw_ui.h). One entry per plugin slot, as setting_get: the table has no
-// context argument (the extension's own table has one).
+// ---- named extensions: "ui" is ui_ext.c's (mkw_ui.h), "presence" core/presence's (mkw_presence.h). One entry per
+// plugin slot, as setting_get: the table has no context argument ("ui"'s own table has one; "presence"'s has none
+// either, so each slot has its own table too, and a hold is the slot's).
+#define SLOT(i) static int aside##i(int hold) { return presence_step_aside(i, hold, plugins[i].mod_name); }
+SLOT(0) SLOT(1) SLOT(2) SLOT(3) SLOT(4) SLOT(5) SLOT(6) SLOT(7) SLOT(8) SLOT(9) SLOT(10) SLOT(11) SLOT(12) SLOT(13)
+SLOT(14) SLOT(15) SLOT(16) SLOT(17) SLOT(18) SLOT(19) SLOT(20) SLOT(21) SLOT(22) SLOT(23) SLOT(24) SLOT(25) SLOT(26)
+SLOT(27) SLOT(28) SLOT(29) SLOT(30) SLOT(31)
+#undef SLOT
+#define S(i) {.size = sizeof(MkwPresenceApi), .step_aside = aside##i}
+static const MkwPresenceApi presence_slot[MAX_PLUGINS] = {
+    S(0), S(1), S(2), S(3), S(4), S(5), S(6), S(7), S(8), S(9), S(10), S(11), S(12), S(13), S(14), S(15),
+    S(16), S(17), S(18), S(19), S(20), S(21), S(22), S(23), S(24), S(25), S(26), S(27), S(28), S(29), S(30), S(31)};
+#undef S
+
 static const void *extension_of(int i, const char *name, uint32_t version) {
+    if (name && !strcmp(name, MKW_PRESENCE_EXT_NAME))
+        return version && version <= MKW_PRESENCE_VERSION ? &presence_slot[i] : NULL;
     return ui_ext_api(plugins[i].mod_name, plugins[i].mod_dir, plugins[i].file, name, version);
 }
 #define SLOT(i) static const void *ext##i(const char *n, uint32_t v) { return extension_of(i, n, v); }
@@ -471,6 +487,7 @@ static int load_one(const char *name, void *ctx) {
         snprintf(why, sizeof why, "%s (code %d)", message && *message ? message : "it declined to start", r);
         plugin_problem(q, why);
         ui_ext_drop(q->mod_name, q->file);   // what it registered through extension("ui") goes
+        presence_step_aside(nplugins, 0, q->mod_name);   // and its hold of extension("presence"): the slot is reused
         return 1;   // its overrides stay: a plugin declines before it installs any
     }
     rt_log("plugin: %s/plugin/%s loaded (API %d)", q->mod_name, name, MKW_PLUGIN_API_VERSION);

@@ -4296,6 +4296,10 @@ msgstr ""
 "Gdy gra jest uruchomiona, Twój profil na Discordzie pokazuje, że grasz, od jak dawna i czy jesteś "
 "w wyścigu, czy w menu. Widzą to też Twoi znajomi z Discorda."
 
+msgctxt "UI_MENU_DISCORD_PLUGIN"
+msgid "Off while a mod shows its own Discord status."
+msgstr "Wyłączone, dopóki mod pokazuje własny status na Discordzie."
+
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
 msgstr "Profile"

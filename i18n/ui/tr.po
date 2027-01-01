@@ -4285,6 +4285,10 @@ msgstr ""
 "Oyun açıkken Discord profilin oynadığını, ne kadar süredir oynadığını ve yarışta mı yoksa "
 "menülerde mi olduğunu gösterir. Discord arkadaşların da bunu görür."
 
+msgctxt "UI_MENU_DISCORD_PLUGIN"
+msgid "Off while a mod shows its own Discord status."
+msgstr "Bir mod kendi Discord durumunu gösterdiği sürece kapalı."
+
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
 msgstr "Profiller"

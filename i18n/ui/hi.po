@@ -4264,6 +4264,10 @@ msgstr ""
 "गेम चलने के दौरान आपकी Discord प्रोफ़ाइल दिखाती है कि आप खेल रहे हैं, कितनी देर से, और रेस में "
 "हैं या मेन्यू में। आपके Discord दोस्त भी यह देखते हैं।"
 
+msgctxt "UI_MENU_DISCORD_PLUGIN"
+msgid "Off while a mod shows its own Discord status."
+msgstr "जब तक कोई मॉड अपना Discord स्टेटस दिखाए, बंद।"
+
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
 msgstr "प्रोफ़ाइल"

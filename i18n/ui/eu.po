@@ -4348,6 +4348,10 @@ msgstr ""
 "Jokoa irekita dagoen bitartean, zure Discord profilak jokatzen ari zarela erakusten du, noiztik "
 "eta lasterketan ala menuetan zauden. Zure Discord lagunek ere ikusten dute."
 
+msgctxt "UI_MENU_DISCORD_PLUGIN"
+msgid "Off while a mod shows its own Discord status."
+msgstr "Itzalita, mod batek bere Discord egoera erakusten duen bitartean."
+
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
 msgstr "Profilak"

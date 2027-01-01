@@ -4316,6 +4316,10 @@ msgstr ""
 "Zolang de game draait, toont je Discord-profiel dat je speelt, hoe lang al en of je in een race "
 "zit of in de menu's. Je Discord-vrienden zien het ook."
 
+msgctxt "UI_MENU_DISCORD_PLUGIN"
+msgid "Off while a mod shows its own Discord status."
+msgstr "Uit zolang een mod zijn eigen Discord-status toont."
+
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
 msgstr "Profielen"
