@@ -13,7 +13,7 @@
 #include "platform/platform.h"
 
 // ---------------------------------------------------------------- upload batches and deferred destruction
-typedef struct { VkBuffer buf; VmaAllocation alloc; } Staging;
+typedef struct { VkBuffer buf; VmaAllocation alloc; VmaAllocator vma; } Staging;
 typedef struct {
     VkCommandBuffer cb;
     VkFence fence;
@@ -60,8 +60,8 @@ void vk_mem_grow(void **arr, int *cap, size_t elem) {
     *arr = n;
 }
 
-static void free_staging(VkCtx *c, Batch *b) {
-    for (int i = 0; i < b->nstg; i++) vmaDestroyBuffer(c->vma, b->stg[i].buf, b->stg[i].alloc);
+static void free_staging(Batch *b) {
+    for (int i = 0; i < b->nstg; i++) vmaDestroyBuffer(b->stg[i].vma, b->stg[i].buf, b->stg[i].alloc);
     b->nstg = 0;
 }
 
@@ -80,7 +80,7 @@ static void retire(VkCtx *c, int wait_all) {
         Batch *b = &inflight[k];
         if (wait_all) batch_wait(c, b->fence);
         else if (vkGetFenceStatus(c->device, b->fence) != VK_SUCCESS) break;
-        free_staging(c, b);
+        free_staging(b);
         vk_uptime_done(b->ut, b->seq, b->stg_bytes, b->texels, b->calls);
         done_seq = b->seq;
         if (nspare == cap_spare) vk_mem_grow((void **)&spare, &cap_spare, sizeof *spare);
@@ -203,6 +203,30 @@ static void wait_and_collect(VkCtx *c) {
     mirror_retire_wait();
 }
 
+// A batch's staging past MKW_GPU_MEM_LIMIT, the last try before the game stops. An integrated GPU's cap is ours, not the
+// driver's, and a full heap comes back in pieces: a BC-250 capped at 6400 MiB of its 14 GB trimmed 530 MiB of textures,
+// found no 64 MiB in one piece and ended there (#1475). An allocator without the cap, a memory of its own per buffer, so
+// it goes back to the driver with the batch. cmd_lock held (a batch is open).
+static VkResult staging_past_cap(const VkCtx *c, const VkBufferCreateInfo *bi, VmaAllocationCreateInfo aci, Staging *out,
+                                 VmaAllocationInfo *info) {
+    static VmaAllocator past;
+    static int n;
+    if (!c->mem_cap_mib) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    if (!past) {
+        VmaAllocatorCreateInfo ai = {.physicalDevice = c->phys, .device = c->device, .instance = c->instance,
+                                     .vulkanApiVersion = VK_API_VERSION_1_3};
+        if (vmaCreateAllocator(&ai, &past) != VK_SUCCESS) return past = NULL, VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    }
+    aci.pool = NULL, aci.flags |= VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+    VkResult r = vmaCreateBuffer(past, bi, &aci, &out->buf, &out->alloc, info);
+    out->vma = past;
+    n++;
+    if (!(n & (n - 1)))
+        rt_log("vk: staging of %llu bytes past the memory cap: %s (%d asked so far)", (unsigned long long)bi->size,
+               r == VK_SUCCESS ? "made" : "no memory there either", n);
+    return r;
+}
+
 // NULL when out of memory and fatal is 0.
 static void *staging(VkDeviceSize size, VkBuffer *buf, VmaAllocation *alloc, int fatal) {
     VkCtx *c = vk_ctx();
@@ -251,6 +275,9 @@ static void *staging(VkDeviceSize size, VkBuffer *buf, VmaAllocation *alloc, int
     // No retry in device-local host-visible memory: outside a pool VMA already tries every memory type that fits once
     // the preferred one fails (heap1's host-visible types on the Radeon 660M; h0b, 07/11/2026: heap0 at 200 MiB
     // replays the race without failing). cap-race1, cap-race6 and img-par4 died with both heaps at their caps.
+    Staging s = {.vma = c->vma};
+    if (r != VK_SUCCESS && fatal && !alloc && (r = staging_past_cap(c, &bi, aci, &s, &info)) == VK_SUCCESS)
+        b = s.buf, a = s.alloc;
     if (r != VK_SUCCESS) {
         vram_log(0);
         if (!fatal) return NULL;
@@ -260,7 +287,7 @@ static void *staging(VkDeviceSize size, VkBuffer *buf, VmaAllocation *alloc, int
     if (alloc) *alloc = a;   // the caller destroys it (vmaDestroyBuffer) after vk_upload_flush(1)
     else {
         if (open_b.nstg == open_b.cap) vk_mem_grow((void **)&open_b.stg, &open_b.cap, sizeof *open_b.stg);
-        open_b.stg[open_b.nstg++] = (Staging){b, a};
+        open_b.stg[open_b.nstg++] = (Staging){b, a, s.vma};
         open_b.stg_bytes += size;
     }
     return info.pMappedData;
