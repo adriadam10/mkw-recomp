@@ -66,16 +66,15 @@ int main(int argc, char **argv) {
         spend_take_locked();
         for (int on = 0; on < 2; on++) {
             spend_box = on;
-            struct timespec s, e;
             uint64_t sum = 0;
-            clock_gettime(CLOCK_MONOTONIC, &s);
+            clock_t s = clock();   // standard C: Windows has no clock_gettime
             for (int r = 0; r < 200; r++)
                 for (int i = 0; i < nspend; i++) {
                     int j = spend_next(0, spend[i].lo, spend[i].hi);
                     sum += (uint64_t)(j == i ? spend_next(i + 1, spend[i].lo, spend[i].hi) : j);
                 }
-            clock_gettime(CLOCK_MONOTONIC, &e);
-            printf("box %d: %.3f ms for 850 ranges (%llu)\n", on, ((double)(e.tv_sec - s.tv_sec) * 1e3 + (double)(e.tv_nsec - s.tv_nsec) / 1e6) / 200,
+            clock_t e = clock();
+            printf("box %d: %.3f ms for 850 ranges (%llu)\n", on, (double)(e - s) * 1e3 / CLOCKS_PER_SEC / 200,
                    (unsigned long long)sum);
         }
         return 0;
