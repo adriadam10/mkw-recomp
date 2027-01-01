@@ -1,4 +1,5 @@
 /* Logical warps, system registers and task/mesh IO; glsl/thread.py is the reference and provenance. */
+#include <stdlib.h>
 #include "builder.h"
 static const char *pred_field(StBuilder *b, const StInsn *i, const char *s, int u) {
     return st_pred(b, V(s), V(F("%s@not", s)), u);
@@ -25,6 +26,24 @@ static const char *sr_value(const char *name) {
         if (EQ(name, names[j]))
             return expr[j];
     return NULL;
+}
+// A GLSL unsigned constant ("0x1c03u", "0u") to *v; 0 when the operand is anything else.
+static int const_u(const char *s, unsigned *v) {
+    char *end;
+    if (*s < '0' || *s > '9')
+        return 0;
+    *v = (unsigned)strtoul(s, &end, 0);
+    return EQ(end, "u");
+}
+// The quad operation of a SHFL whose constants keep it inside the 2x2 pixels, or NULL (thread.py quad_read).
+static const char *quad_read(StBuilder *b, const char *x, const char *y, const char *z, int mode) {
+    static const char *const swap[] = {"Horizontal", "Vertical", "Diagonal"};
+    unsigned src, ctl;
+    if (!const_u(y, &src) || !const_u(z, &ctl) || (ctl & 0x1f03) != 0x1c03 || src > 3)
+        return NULL;
+    if (mode == 0)
+        return F("subgroupQuadBroadcast(%s, %uu)", x, src);
+    return mode == 3 && src ? F("subgroupQuadSwap%s(%s)", swap[src - 1], x) : NULL;
 }
 const char *st_thread(StBuilder *b, const StInsn *i) {
     const char *op = i->op;
@@ -129,11 +148,19 @@ const char *st_thread(StBuilder *b, const StInsn *i) {
         int mode = EQ(s, "IDX") ? 0 : EQ(s, "UP") ? 1 : EQ(s, "DOWN") ? 2 : EQ(s, "BFLY") ? 3 : -1;
         if (mode < 0)
             st_fail(b->c, "SHFL.%s", s);
-        b->uses_subgroup = b->uses_shfl = 1;
+        b->uses_subgroup = 1;
         long long pu = V("Pu"), n = V("Rd");
         const char *x = st_src(b, i, 'a'), *y = st_src(b, i, 'b'), *z = st_src(b, i, 'c');
         StLines out = {0};
-        st_line(b->c, &out, F("uint sr = shfl(%s, %s, %s, %du, sok);", x, y, z, mode));
+        const char *quad = EQ(b->stage, "ps") ? quad_read(b, x, y, z, mode) : NULL;
+        if (quad) {
+            b->uses_quad = 1;
+            st_line(b->c, &out, F("uint sr = %s;", quad));
+            st_line(b->c, &out, "sok = true;");
+        } else {
+            b->uses_shfl = 1;
+            st_line(b->c, &out, F("uint sr = shfl(%s, %s, %s, %du, sok);", x, y, z, mode));
+        }
         if (n != 255) {
             b->regs[n] = 1;
             st_line(b->c, &out, F("r%lld = sr;", n));

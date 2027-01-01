@@ -47,6 +47,8 @@ def declarations(b, stage: str, shape: tuple[int, int, int, int] | None) -> list
         ]
         if b.uses_arith:
             head.append("#extension GL_KHR_shader_subgroup_arithmetic : require")  # fmt: skip
+        if b.uses_quad:
+            head.append("#extension GL_KHR_shader_subgroup_quad : require")
         head.append(WARP_FN)
     if stage == "cs":
         # Workgroup and shared memory size from the program's control section (compute_shape). They were

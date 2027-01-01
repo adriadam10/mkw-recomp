@@ -60,6 +60,7 @@ class Builder(AluOps, MemOps, TexOps, ThreadOps):
         self.uregs: set[int] = set()
         self.uses_lop3 = False
         self.uses_subgroup = self.uses_shfl = self.uses_shared = self.uses_prmt = self.uses_arith = False
+        self.uses_quad = False
         self.uses_nminmax = False
         self.txq_tex: set[tuple[int, int]] = set()  # textures TXQ reads the size of (txqsz_* functions)
         self.txq_levels: set[tuple[int, int]] = set()  # textures TXQ reads the level count of (txqlv_* functions)

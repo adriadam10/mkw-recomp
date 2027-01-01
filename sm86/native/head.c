@@ -48,6 +48,8 @@ StLines st_declarations(StBuilder *b) {
         st_line(b->c, &head, "#extension GL_KHR_shader_subgroup_shuffle : require");
         if (b->uses_arith)
             st_line(b->c, &head, "#extension GL_KHR_shader_subgroup_arithmetic : require");
+        if (b->uses_quad)
+            st_line(b->c, &head, "#extension GL_KHR_shader_subgroup_quad : require");
         st_line(b->c, &head, st_WARP_FN);
     }
     if (EQ(b->stage, "cs"))

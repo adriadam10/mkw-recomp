@@ -29,7 +29,7 @@ typedef struct {
     unsigned uses_lop3 : 1, uses_subgroup : 1, uses_shfl : 1, uses_shared : 1, uses_prmt : 1, uses_arith : 1,
         uses_nminmax : 1;
     unsigned uses_shadow_lod : 1, uses_demote : 1, task : 1, mesh : 1, zombie : 1, predicated : 1, uses_ldsm : 1,
-        uses_hmma : 1, uses_movm : 1;
+        uses_hmma : 1, uses_movm : 1, uses_quad : 1;
     unsigned gsearch_load : 1, gsearch_store : 1, ipa_dyn : 1, specialize : 1;
     int lmem_bytes, clip;
     const char *reflection;

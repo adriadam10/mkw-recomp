@@ -75,6 +75,58 @@ int main() {
 """)
 
 
+def test_reads_inside_the_quad_are_quad_operations(tmp_path: Path) -> None:
+    # Vulkan leaves a triangle edge's helper pixels inactive for subgroupShuffle; not for the quad operations
+    class Instruction:
+        def __init__(self, source: str, control: str, mode: str):
+            self.operands, self.mode = {"a": "v", "b": source, "c": control}, mode
+
+        def sym(self, name: str) -> str:
+            return self.mode
+
+        def v(self, name: str) -> int:
+            return {"Pu": 0, "Rd": 7}[name]
+
+    class Builder(ThreadOps):
+        def __init__(self, stage: str):
+            self.stage, self.regs = stage, set()
+
+        def src_u(self, instruction, operand):
+            return instruction.operands[operand]
+
+    def emit(stage: str, source: str, control: str, mode: str) -> str:
+        return Builder(stage).shfl(Instruction(source, control, mode))
+
+    quad = r"""
+uint at(uint k) { return values[(gl_SubgroupInvocationID & ~3u) | k]; }
+uint subgroupQuadBroadcast(uint, uint k) { return at(k); }
+uint subgroupQuadSwapHorizontal(uint) { return at((gl_SubgroupInvocationID & 3u) ^ 1u); }
+uint subgroupQuadSwapVertical(uint) { return at((gl_SubgroupInvocationID & 3u) ^ 2u); }
+uint subgroupQuadSwapDiagonal(uint) { return at((gl_SubgroupInvocationID & 3u) ^ 3u); }
+"""
+    checks = []
+    for number, mode in enumerate(["IDX", "UP", "DOWN", "BFLY"]):
+        for source in range(5):
+            for control in [0x1C03, 0x1C1F, 0x1F, 0x1803, 0x1C02]:
+                src, ctl = f"{source:#x}u" if source else "0u", f"{control:#x}u"
+                code = emit("ps", src, ctl, mode)
+                inside = control & 0x1F03 == 0x1C03 and (source < 4 if mode == "IDX" else 0 < source < 4)
+                assert ("subgroupQuad" in code) == (inside and mode in ("IDX", "BFLY")), code
+                checks.append(f"{{ uint r7; bool p0, ok; {code} uint want = shfl(v, {src}, {ctl}, {number}u, ok);"
+                              "  if (r7 != want || p0 != ok) return 1; }")  # fmt: skip
+    assert "subgroupQuad" not in emit("cs", "0x1u", "0x1c03u", "IDX")  # a dispatch has no quads of pixels
+    assert "subgroupQuad" not in emit("ps", "r3", "0x1c03u", "IDX") + emit("ps", "0x1u", "r3", "IDX")
+    run_helpers(tmp_path, quad + r"""
+int main() {
+    for (uint size : {8u, 16u, 32u, 64u, 128u}) {
+        gl_SubgroupSize = size;
+        for (uint k = 0; k < size; k++) values[k] = k * 17 + 5;
+        for (uint lane = 0; lane < size; lane++) {
+            gl_SubgroupInvocationID = lane;
+            uint v = values[lane];
+""" + "\n".join(checks) + "\n}}}\n")
+
+
 def test_ballots_and_votes_use_the_callers_warp(tmp_path: Path) -> None:
     assert hasattr(common, "WARP_FN"), "wide subgroups need logical-warp ballot helpers"
     run_helpers(tmp_path, r"""

@@ -1,6 +1,7 @@
 """SM86 -> GLSL, glsl.core.Builder methods for threads and subgroups, system values, task/mesh outputs and EXIT. A mixin: it
 uses the Builder's operand helpers (src_u, dst...) and state."""
 
+import re
 from typing import ClassVar
 
 from program import Insn
@@ -120,16 +121,38 @@ class ThreadOps:
         mode = {"IDX": 0, "UP": 1, "DOWN": 2, "BFLY": 3}.get(i.sym("shflmd"))
         if mode is None:
             raise Unsupported(f"SHFL.{i.sym('shflmd')}")
-        self.uses_subgroup = self.uses_shfl = True
+        self.uses_subgroup = True
         pu, n = i.v("Pu"), i.v("Rd")
-        call = f"shfl({self.src_u(i, 'a')}, {self.src_u(i, 'b')}, {self.src_u(i, 'c')}, {mode}u, sok)"
-        out = [f"uint sr = {call};"]
+        a, b, c = self.src_u(i, "a"), self.src_u(i, "b"), self.src_u(i, "c")
+        quad = self.quad_read(a, b, c, mode) if self.stage == "ps" else None
+        if quad:
+            self.uses_quad = True
+            out = [f"uint sr = {quad};", "sok = true;"]
+        else:
+            self.uses_shfl = True
+            out = [f"uint sr = shfl({a}, {b}, {c}, {mode}u, sok);"]
         if n != RZ:
             self.regs.add(n)
             out.append(f"r{n} = sr;")
         if pu != PT:
             out.append(f"p{pu} = sok;")
         return "{ bool sok; " + " ".join(out) + " }"
+
+    @staticmethod
+    def quad_read(a: str, b: str, c: str, mode: int) -> str | None:
+        """The quad operation of a SHFL whose constants keep it inside the 2x2 pixels (segment mask 28, clamp 3: 37 of
+        MKW's fragment programs, for derivatives with FSWZADD), or None. Vulkan lets the helper pixels of a triangle's
+        edge be inactive for subgroupShuffle, which then reads an undefined value; for the quad operations it does not
+        ("Helper Invocations", "Quad Group Operations"). A lane's place in the quad is its two low bits in both."""
+        if not (re.fullmatch(r"(0x[0-9a-f]+|[0-9]+)u", b) and re.fullmatch(r"(0x[0-9a-f]+|[0-9]+)u", c)):
+            return None
+        src, ctl = int(b[:-1], 0), int(c[:-1], 0)
+        if ctl & 0x1F03 != 0x1C03 or src > 3:
+            return None
+        if mode == 0:
+            return f"subgroupQuadBroadcast({a}, {src}u)"
+        swap = {1: "Horizontal", 2: "Vertical", 3: "Diagonal"}.get(src) if mode == 3 else None
+        return f"subgroupQuadSwap{swap}({a})" if swap else None
 
     def match(self, i: Insn) -> str:
         """MATCH.ANY: the mask of the active lanes whose Ra equals this lane's; MATCH.ALL: the active mask and Pu set
