@@ -405,12 +405,18 @@ slot 130 scale 3c8efa35
 slot 134 scale 3d99999a
 slot 138 scale 3cf5c28f
 slot 13c lerp 3c23d70a
+slot 140 scale beaaaaab
+slot 144 scale 3eaaaaab
+slot 148 scale bc888889
+slot 14c scale bd088889
+slot 150 scale 3d088889
 site logichz main 295b7c bd4e9102 @page:x8 bd400102 b0015488   # 1/60 load, [dt] mgr+0x158*1/60 y mgr+0x160*1/60 a buffer f_26e360 (mism
 site logichz main 2c8348 bd4e9108 @page:x8 bd400108 d00152e8   # 1/60 load, [vel*dt] vec(+0x140..0x154)*0.016666668 (velocidad por segun
 site logichz main 2d090c 52a84e08 @page:x8 b9400508   # 60 movz, [int-sec] iVar15=(int)(fVar26*60.0) y fVar26=(float)iVar15/6
 site logichz main 2d0c68 52a84e08 @page:x8 b9400508   # 60 movz, [int-sec] fVar26=(float)iVar15/60.0 (contador de pasos)
 site logichz main 2eb604 bd4e9155 @page:x10 bd400155 f00151ca   # 1/60 load, [vel*dt] vec(+0x140)*0.016666668 escrito en +0x50..+0x58
-site logichz main 3f4544 bd4e9116 @page:x8 bd400116 d0014988   # 1/60 load, [rate-limit] paso maximo ±0.016666668 por iteracion al acerc
+site logichz main 3f4544 bd4e9116 @page:x8 bd400116 d0014988   # 1/60 load, Probe rise and snap at +0x2ac/2bc/2cc/2dc, see 0x3f453c.
+site logichz main 3f4ec0 bd42e505 @page:x8 bd400905 f0014988   # 1/30 load, RoomReverb weight at +0x648 snaps within one step (0x3f4ed0)
 site logichz main 3f85d4 bd458d64 @page:x11 bd402164 f001496b   # -1/60 load, [timer] +0x2b74 += o -= 0.016666668 hacia 0 (contador por pa
 site logichz main 3f8650 bd458d64 @page:x11 bd402164 f001496b   # -1/60 load, [timer] +0x2b74 += o -= 0.016666668 hacia 0 (contador por pa
 site logichz main 3fb4b0 bd4e9124 @page:x9 bd400124 f0014949   # 1/60 load, [timer] t = x±0.016666668; if 0<t (contador por paso)
@@ -1644,6 +1650,11 @@ site logichz main 450194 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 
 site logichz main dc6318 11000509 @page:x16 b9401610 0b100109   # tick: EXTRA, in no batch: +0x2c frames in state (state at +0x28); measured x
 site logichz main f7bfe0 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA, in no batch: +0x2c frames in state (state at +0x28); measured x
 site logichz main 3fc1b8 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA, in no batch: racer +0x210, acts at 200 (0x3fc4f8) and resets
+site logichz main 3f4504 bd42e912 @page:x16 bd414212   # -0.333333343 load, scale slot 0x140: Probe fall at +0x2a8/2b8/2c8/2d8 is -1/3.
+site logichz main 3f450c bd4dc115 @page:x8 bd414515 d0014988   # 0.333333343 load, scale slot 0x144: Rise and snap for the same four probes.
+site logichz main 3f453c bd458d04 @page:x16 bd414a04   # -0.0166666675 load, scale slot 0x148: Probe fall at -1/60 paired with 0x3f4544.
+site logichz main 3f4e90 b0014789 @page:x9   # scale table, slots 0x14c: RoomReverb weight +0x648 uses the sign of the difference to pick a step at 0x3f4eb8. The snap threshold at 0x3f4ec0 must match.
+site logichz main 3f4e94 91164129 91053129   # scale table, slots 0x14c: RoomReverb weight +0x648 uses the sign of the difference to pick a step at 0x3f4eb8. The snap threshold at 0x3f4ec0 must match.
 # end of logichz step constants
 # The rest of the logichz set, by hand: per-step smoothings, springs, countdowns and contact pushes that the tables of
 # recomp/logic_steps.py have no kind for. Their slots start at 0xa00, clear of the generated ones.

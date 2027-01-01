@@ -75,8 +75,8 @@ main+0x363ec4	30	fmov	UNSURE	?	[P-select] fVar31=30.0 (fcsel con 60.0)
 main+0x3a4f64	60	movz	UNSURE	?	[P-int/60] (float)(iVar2-iVar4)/60.0
 main+0x3a4f80	30	fmov	UNSURE	?	[P-int/60] (float)iVar2/30.0 a +0x6c
 main+0x3eccf0	30	fmov	UNSURE	?	[P-fld/30] (x+x)/30.0 + -1.0 (normaliza a -1..1)
-main+0x3f4544	1/60	load	STEP	?	[rate-limit] paso maximo ±0.016666668 por iteracion al acercar +0x2ac al objetivo (abs(d)<=1/60 pasa d)
-main+0x3f4ec0	1/30	load	UNSURE	?	[rate-limit] abs(d)<=1/30 si no paso = paso = tabla UNK_7002ce5590[±]: hay que ver si la tabla tambien lleva 1/30
+main+0x3f4544	1/60	load	STEP	audio	Probe rise and snap at +0x2ac/2bc/2cc/2dc, see 0x3f453c.
+main+0x3f4ec0	1/30	load	STEP	audio	RoomReverb weight at +0x648 snaps within one step (0x3f4ed0). Both table entries at 0x2ce5590 are 1/30 in magnitude.
 main+0x3f7a9c	60	movz	UNSURE	?	[P-arg] uVar15=0x42700000 pasado por registro
 main+0x3f85d4	-1/60	load	STEP	actor/mundo	[timer] +0x2b74 += o -= 0.016666668 hacia 0 (contador por paso, como 3fb4b0) || dc/f_70003f7b80.c:1764
 main+0x3f8650	-1/60	load	STEP	actor/mundo	[timer] +0x2b74 += o -= 0.016666668 hacia 0 (contador por paso, como 3fb4b0) || dc/f_70003f7b80.c:1764
