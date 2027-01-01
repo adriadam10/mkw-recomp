@@ -13,7 +13,6 @@
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <timeapi.h>
-#include <tlhelp32.h>
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
@@ -286,30 +285,45 @@ int plat_mem_replace_anon(uint64_t addr, uint64_t n) { (void)addr, (void)n; retu
 void plat_mem_name(const void *p, size_t n, const char *name) { (void)p, (void)n, (void)name; }
 int64_t plat_mem_resident(const void *p, size_t n) { (void)p, (void)n; return -1; }
 
+// The live thread of this process after prev, which is closed (NULL: the first one), opened with that access; NULL
+// after the last. ntdll's NtGetNextThread walks this process alone, ended threads included while someone keeps a handle
+// to them: those are stepped over. Toolhelp lists the whole machine's threads and maps a section for each one it steps
+// over: with 4400 of them 20 ms on a Ryzen 9 5900X, 50 beside a thread that commits memory (at half its speed
+// meanwhile), against 1.8 ms. In races at 60 fps on 4 processors of it (2 cores with SMT) a list took 61 to 68 ms and
+// 5 of 7 had 2 or 3 frames over 20 ms on them, against 2 to 7 ms and none of 7 (30/12/2026). PssCaptureSnapshot, which
+// is documented, lists one process too, but not the names: with a handle opened for each it takes twice as long as this
+// walk, and of the two Wine implements only NtGetNextThread.
+HANDLE win32_next_thread(HANDLE prev, DWORD access) {
+    typedef LONG(NTAPI * NtGetNextThread_t)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, HANDLE *);
+    HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+    NtGetNextThread_t next = nt ? (NtGetNextThread_t)(void *)GetProcAddress(nt, "NtGetNextThread") : NULL;
+    DWORD code;
+    do {
+        HANDLE th = NULL;
+        if (next && next(GetCurrentProcess(), prev, access, 0, 0, &th) < 0) th = NULL;
+        if (prev) CloseHandle(prev);   // only now: its place in the list is where the walk goes on
+        prev = th;
+    } while (prev && GetExitCodeThread(prev, &code) && code != STILL_ACTIVE);
+    return prev;
+}
+
 // The threads' names are their descriptions (SetThreadDescription in plat_thread_new_ex).
 int plat_threads_cpu(PlatThreadCpu *out, int cap) {
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snap == INVALID_HANDLE_VALUE) return 0;
-    DWORD pid = GetCurrentProcessId();
     int n = 0;
-    THREADENTRY32 te = {.dwSize = sizeof te};
-    for (BOOL ok = Thread32First(snap, &te); ok && n < cap; ok = Thread32Next(snap, &te)) {
-        if (te.th32OwnerProcessID != pid) continue;
-        HANDLE th = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, te.th32ThreadID);
-        if (!th) continue;
+    HANDLE th = NULL;
+    while (n < cap && (th = win32_next_thread(th, THREAD_QUERY_LIMITED_INFORMATION))) {
         PWSTR desc = NULL;
         FILETIME a, b, k, u;
         if (GetThreadTimes(th, &a, &b, &k, &u)) {
             PlatThreadCpu *t = &out[n++];
-            t->id = te.th32ThreadID, t->cpu_ns = (int64_t)((ft64(k) + ft64(u)) * 100), t->name[0] = 0;
+            t->id = GetThreadId(th), t->cpu_ns = (int64_t)((ft64(k) + ft64(u)) * 100), t->name[0] = 0;
             if (SUCCEEDED(GetThreadDescription(th, &desc)) && desc)
                 WideCharToMultiByte(CP_UTF8, 0, desc, -1, t->name, sizeof t->name, NULL, NULL);
             t->name[sizeof t->name - 1] = 0;   // a longer name is cut, without its end
             if (desc) LocalFree(desc);
         }
-        CloseHandle(th);
     }
-    CloseHandle(snap);
+    if (th) CloseHandle(th);   // stopped at cap
     return n;
 }
 

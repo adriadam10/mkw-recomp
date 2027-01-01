@@ -276,7 +276,7 @@ int plat_mem_share(uint64_t addr, uint64_t n, const PlatShared *s, uint64_t off)
 uint8_t *plat_mem_shared_at(uint64_t addr);   // the view of the page of addr when plat_mem_share put it there, or NULL
 int64_t plat_threads_cpu_ns_named(const char *name);   // CPU time of this process's threads so named; -1 unknown
 // This process's threads: id, name (empty: none given, a driver's or a library's) and CPU time, user and system. How
-// many went to out, at most cap. Takes milliseconds on Windows (a snapshot of the whole machine's threads).
+// many went to out, at most cap. About 2 ms for 150 threads on Windows (a handle and a name for each).
 typedef struct { uint32_t id; char name[32]; int64_t cpu_ns; } PlatThreadCpu;
 int plat_threads_cpu(PlatThreadCpu *out, int cap);
 // A write-fault hook that runs before the others and also gets the faulting host instruction (diagnostic write

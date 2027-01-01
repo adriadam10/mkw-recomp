@@ -27,7 +27,6 @@
 // sample, and `tstack <tid> <ms into the window> <rip>...` lines that keep the thread and the time. At most 64 dumps.
 #include <windows.h>
 #include <psapi.h>
-#include <tlhelp32.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +36,7 @@
 #include "gfx.h"
 #include "host.h"
 #include "perfmon.h"
+#include "platform/win32_int.h"
 #include "prof.h"
 
 #define render_tid prof_render_tid
@@ -192,26 +192,22 @@ static uint8_t name_role(HANDLE h) {
 
 // Re-lists the process's threads: keeps the handle of a thread seen before, opens new ones, closes the gone ones.
 static void refresh_threads(DWORD self) {
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snap == INVALID_HANDLE_VALUE) return;
     static ThreadSlot next[PROF_THREADS];
     int n = 0;
-    THREADENTRY32 te = {.dwSize = sizeof te};
-    DWORD pid = GetCurrentProcessId();
-    for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te)) {
-        if (te.th32OwnerProcessID != pid || te.th32ThreadID == self || n == PROF_THREADS) continue;
+    for (HANDLE th = NULL; (th = win32_next_thread(th, THREAD_QUERY_LIMITED_INFORMATION));) {
+        DWORD tid = GetThreadId(th);
+        if (tid == self || n == PROF_THREADS) continue;
         ThreadSlot *old = NULL;
         for (int i = 0; i < n_threads; i++)
-            if (threads[i].tid == te.th32ThreadID) old = &threads[i];
+            if (threads[i].tid == tid) old = &threads[i];
         if (old) {
             next[n++] = *old;
             old->h = NULL;
         } else {
-            HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, te.th32ThreadID);
-            if (h) next[n++] = (ThreadSlot){.tid = te.th32ThreadID, .h = h, .role = name_role(h)};
+            HANDLE h = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid);
+            if (h) next[n++] = (ThreadSlot){.tid = tid, .h = h, .role = name_role(h)};
         }
     }
-    CloseHandle(snap);
     for (int i = 0; i < n_threads; i++)
         if (threads[i].h) CloseHandle(threads[i].h);   // exited; its counts are lost with the slot
     memcpy(threads, next, sizeof(ThreadSlot) * n);

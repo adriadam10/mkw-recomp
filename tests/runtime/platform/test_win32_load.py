@@ -2,7 +2,10 @@
 Wine): what the log's `cpu:` line (runtime/core/diag/cpuload.c) reads.
 
 - plat_threads_cpu: every thread of this process with its id, description and CPU time, at most cap; a description
-  longer than the field is cut and ended.
+  longer than the field is cut and ended. The list is Toolhelp's for this process, made without Toolhelp: walking the
+  whole machine's threads for it kept a processor for 61 to 68 ms in the game on 4 processors (30/12/2026), once a
+  minute for the log and four times a second for the full performance overlay. A thread that has ended is not listed,
+  whoever keeps its handle.
 - plat_threads_cpu_ns_named: the sum for a name, -1 for one no thread has.
 - plat_load_open_cpu: plat_cpu_load gives both percentages from its second call on, and no temperature.
 - busy_pct (any system): the share not idle; the process's own when idle grew by more than the whole.
@@ -45,7 +48,28 @@ static uint64_t ft64(FILETIME f) { return (uint64_t)f.dwHighDateTime << 32 | f.d
 static struct { PDH_STATUS (WINAPI *collect)(PDH_HQUERY); } pdh;
 static PDH_FMT_COUNTERVALUE_ITEM_W *pdh_items(PDH_HCOUNTER c, DWORD *n) { return (void)c, *n = 0, NULL; }
 
+// Toolhelp, for the test's own list; the runtime's use of it is counted
+static int toolhelp;
+static HANDLE WINAPI counted_snapshot(DWORD flags, DWORD pid) {
+    return toolhelp++, CreateToolhelp32Snapshot(flags, pid);
+}
+#define CreateToolhelp32Snapshot counted_snapshot
 #include "load.inc"
+#undef CreateToolhelp32Snapshot
+
+// How many of this process's threads Toolhelp lists, and how many of them are in t
+static void same_as_toolhelp(const PlatThreadCpu *t, int n) {
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    THREADENTRY32 te = {.dwSize = sizeof te};
+    int all = 0, found = 0;
+    for (BOOL ok = Thread32First(snap, &te); ok; ok = Thread32Next(snap, &te)) {
+        if (te.th32OwnerProcessID != GetCurrentProcessId()) continue;
+        all++;
+        for (int i = 0; i < n; i++) found += t[i].id == te.th32ThreadID;
+    }
+    CloseHandle(snap);
+    printf("same %d %d\n", all == n && found == n, toolhelp);
+}
 
 static volatile LONG spun, leave;
 static DWORD WINAPI spin(void *name) {   // 400 ms of CPU, then asleep until the end
@@ -56,6 +80,8 @@ static DWORD WINAPI spin(void *name) {   // 400 ms of CPU, then asleep until the
     while (!leave) Sleep(1);
     return 0;
 }
+
+static DWORD WINAPI ends(void *p) { return (void)p, 0; }
 
 int main(void) {
     float all, game, temp;
@@ -69,8 +95,16 @@ int main(void) {
     Sleep(50);
     plat_cpu_load(l, &all, &game, &temp);
     printf("second %d %d %d\n", all > 0 && all <= 100, game > 0 && game <= 100, temp < 0);
-    static PlatThreadCpu t[64];
+    HANDLE gone = CreateThread(NULL, 0, ends, NULL, 0, NULL);
+    WaitForSingleObject(gone, INFINITE);   // its handle stays open: NtGetNextThread still lists it
+    static PlatThreadCpu t[64], again[64];
+    DWORD before = 0, after = 0;
+    GetProcessHandleCount(GetCurrentProcess(), &before);
     int n = plat_threads_cpu(t, 64);
+    for (int i = 0; i < 80; i++) plat_threads_cpu(again, i % 4 == 3 ? 64 : i % 4);   // cut short at 0, 1, 2, and whole
+    GetProcessHandleCount(GetCurrentProcess(), &after);
+    printf("handles %d\n", (int)(after - before) < 10);
+    same_as_toolhelp(t, n);
     printf("count %d %d\n", n >= 3, plat_threads_cpu(t + 60, 1));
     for (int i = 0; i < n; i++) {
         if (t[i].id == id) printf("named %s %d\n", t[i].name, t[i].cpu_ns >= 300000000 && t[i].cpu_ns < 5000000000);
@@ -108,8 +142,14 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
         pytest.skip("Win32 calls: Windows, or llvm-mingw (tools/build/windeps.py) and Wine")
     cut = srccut.between(SOURCE, "struct PlatLoad {", "static uint8_t g_luid") + "".join(
         srccut.function(SOURCE, head)
-        for head in ("static float busy_pct(", "PlatLoad *plat_load_open_cpu(", "void plat_cpu_load(", "int plat_threads_cpu(",
-                     "int64_t plat_threads_cpu_ns_named(")  # fmt: skip
+        for head in (
+            "static float busy_pct(",
+            "PlatLoad *plat_load_open_cpu(",
+            "void plat_cpu_load(",
+            "HANDLE win32_next_thread(",
+            "int plat_threads_cpu(",
+            "int64_t plat_threads_cpu_ns_named(",
+        )  # fmt: skip
     )
     exe = srccut.build(tmp_path_factory.mktemp("load"), HARNESS, {"load.inc": cut},
                        cc=None if os.name == "nt" else str(MINGW))  # fmt: skip
@@ -132,6 +172,14 @@ def test_load_from_the_second_call_on(out: dict[str, str]) -> None:
 def test_threads_with_their_descriptions_and_cpu_time(out: dict[str, str]) -> None:
     assert out["count"] == "1 1"
     assert out["named"] == "vk replay 1"
+
+
+def test_the_list_is_this_process_alone_and_whole(out: dict[str, str]) -> None:
+    assert out["same"] == "1 0"
+
+
+def test_no_thread_handle_is_left_open(out: dict[str, str]) -> None:
+    assert out["handles"] == "1"
 
 
 def test_a_long_description_is_cut_and_ended(out: dict[str, str]) -> None:
