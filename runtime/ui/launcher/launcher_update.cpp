@@ -183,7 +183,7 @@ static void prepare_next(void) {
     snprintf(script, sizeof script, "%s/setup/src/tools/prepare/nextsetup.py", s.path);
     bool can = plat_file_exists(script);   // a package from before --next: its start sets up as before
     snprintf(script, sizeof script, "%s/setup/src/tools/prepare/prepare.py", s.path);
-    const char *args[] = {python, "-I", script, "--game", g_game, "--runtime", s.path, "--next", "--port", ver, nullptr};
+    const char *args[] = {python, SETUP_PY_FLAGS, script, "--game", g_game, "--runtime", s.path, "--next", "--port", ver, nullptr};
 #else
     bool can = true;   // only newer releases are offered, and every one since this has the AppRun entry
     const char *args[] = {s.path, "--prepare-next", "--game", g_game, "--port", ver, nullptr};
@@ -397,7 +397,7 @@ static void backup_saves(const char *exe_dir, const char *why) {
     if (!base[0] || !setup_tool(exe_dir, "prepare/saves.py", python, script, sizeof python)) return;
     snprintf(dest, sizeof dest, "%s/backups", cfg_game_dir());
     snprintf(name, sizeof name, "%s-%s", why, rt_port_version);
-    const char *args[] = {python, "-I", script, "backup", "--profile", base, "--dest", dest, "--name", name, nullptr};
+    const char *args[] = {python, SETUP_PY_FLAGS, script, "backup", "--profile", base, "--dest", dest, "--name", name, nullptr};
     SDL_Process *p = proc_spawn(args, false);
     if (!p) {
         rt_log("update: save backup not started: %s", SDL_GetError());

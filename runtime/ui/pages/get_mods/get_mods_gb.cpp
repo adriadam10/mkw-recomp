@@ -84,7 +84,7 @@ std::vector<std::string> Args(GbKind kind, std::vector<std::string> rest) {
 bool Command(const char *exe_dir, const std::vector<std::string> &rest, std::vector<std::string> *argv) {
     char python[1200], script[1200];
     if (!setup_tool(exe_dir, "mod/gamebanana.py", python, script, sizeof python)) return false;
-    argv->assign({python, "-I", script, "--cache", CacheDir()});
+    argv->assign({python, SETUP_PY_FLAGS, script, "--cache", CacheDir()});
     argv->insert(argv->end(), rest.begin(), rest.end());
     return true;
 }

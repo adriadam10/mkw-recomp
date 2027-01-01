@@ -58,7 +58,7 @@ void finddumps_start(const char *exe_dir, const char *game_dir) {
     g_lock = SDL_CreateMutex();
     char python[1200], script[1200];
     if (!setup_tool(exe_dir, "prepare/finddumps.py", python, script, sizeof python)) return;
-    const char *args[] = {python, "-I", script, "--game", game_dir && *game_dir ? game_dir : ".", nullptr};
+    const char *args[] = {python, SETUP_PY_FLAGS, script, "--game", game_dir && *game_dir ? game_dir : ".", nullptr};
     g_proc = proc_spawn(args, true);
     if (!g_proc) {
         rt_log("launcher: cannot look for the game's copies: %s", SDL_GetError());

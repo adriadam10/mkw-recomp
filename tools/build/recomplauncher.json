@@ -19,7 +19,7 @@
   "prepare": {
     "program": ["setup/python/python.exe"],
     "args": [
-      "-I", "{install}/setup/src/tools/prepare/prepare.py", "--recomplauncher",
+      "-X", "utf8", "-I", "{install}/setup/src/tools/prepare/prepare.py", "--recomplauncher",
       "--source={input:game}", "--game", "{data}", "--romfs", "copy"
     ],
     "label": "Build the game and shaders from your dump",

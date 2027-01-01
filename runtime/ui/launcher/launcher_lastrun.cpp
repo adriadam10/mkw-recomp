@@ -50,7 +50,7 @@ void lastrun_start(const char *exe_dir, const char *game_dir) {
     if (!g_lock) g_lock = SDL_CreateMutex();
     char python[1200], script[1200];
     if (!game_dir || !*game_dir || !setup_tool(exe_dir, "prepare/lastrun.py", python, script, sizeof python)) return;
-    const char *args[] = {python, "-I", script, "--game", game_dir, "--version", rt_port_version, nullptr};
+    const char *args[] = {python, SETUP_PY_FLAGS, script, "--game", game_dir, "--version", rt_port_version, nullptr};
     g_proc = proc_spawn(args, true);
     if (!g_proc) {
         rt_log("launcher: cannot read the last run: %s", SDL_GetError());

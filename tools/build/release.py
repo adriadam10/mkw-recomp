@@ -73,7 +73,7 @@ here=$(dirname "$(readlink -f "$0")")
 export LD_LIBRARY_PATH="$here/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 if [ "${RECOMPLAUNCHER:-}" = 1 ] && [ "${1:-}" = --recomplauncher ]; then
     # RecompLauncher's setup step (Easy Setup): this package's tools, in this folder
-    exec "$here/setup/python/bin/python3" -I "$here/setup/src/tools/prepare/prepare.py" --runtime "$here" "$@"
+    exec "$here/setup/python/bin/python3" -X utf8 -I "$here/setup/src/tools/prepare/prepare.py" --runtime "$here" "$@"
 fi
 if [ "${RECOMPLAUNCHER:-}" = 1 ] || { [ -z "${APPIMAGE:-}" ] && [ -w "$here" ]; }; then
     # Unpacked: by RecompLauncher (it unpacks every AppImage it installs, and never sets APPIMAGE) or by
@@ -84,7 +84,7 @@ if [ "${1:-}" = --prepare-next ]; then
     # the start screen of the version still played sets this one up beside it (prepare.py --next): this package's
     # tools, and no copy of its mkw over the one running
     shift
-    exec "$here/setup/python/bin/python3" -I "$here/setup/src/tools/prepare/prepare.py" --runtime "$here" --next "$@"
+    exec "$here/setup/python/bin/python3" -X utf8 -I "$here/setup/src/tools/prepare/prepare.py" --runtime "$here" --next "$@"
 fi
 home=${XDG_DATA_HOME:-$HOME/.local/share}/mkw-recomp
 mkdir -p "$home"
@@ -160,7 +160,7 @@ def launcher_manifest(version: str, *, windows: bool) -> str:
     if not windows:
         manifest["start"]["program"] = ["AppRun"]
         prepare["program"] = ["AppRun"]
-        prepare["args"] = prepare["args"][2:]  # AppRun supplies the bundled Python and script.
+        prepare["args"] = prepare["args"][4:]  # AppRun supplies the bundled Python and script.
         prepare["done"] = [path.removesuffix(".dll") + ".so" if path.endswith(".dll") else path
                            for path in prepare["done"]]
     else:

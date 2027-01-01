@@ -319,7 +319,7 @@ def capture(nvdisasm: Path, lib: Path, work: Path, out: Path) -> str:
     # funnel.py is kept as DocumentSASS has it: its "\d" strings warn on Python 3.12+, and that warning hid the real
     # error in the report's first line (issue #810)
     p = subprocess.run([sys.executable, "-W", "ignore::SyntaxWarning", str(HERE / "funnel.py"),
-                        str(work / "sm_86_intercept.txt")], capture_output=True, text=True)  # fmt: skip
+                        str(work / "sm_86_intercept.txt")], capture_output=True, text=True, errors="replace")  # fmt: skip
     if p.returncode:
         return f"funnel.py: {p.stderr[-2000:]}"
     stage = work / "spec"
@@ -335,7 +335,7 @@ def capture(nvdisasm: Path, lib: Path, work: Path, out: Path) -> str:
     # Exit 1 means "something was reported", not "no spec": the one known report (a missing separator in
     # f2f_f32_upconvert__RCR_RCR) is repaired by the parser itself, so anything beyond it fails.
     p = subprocess.run([sys.executable, str(HERE / "parse_sidl.py"), str(spec_txt), "-o", str(stage)],
-                       capture_output=True, text=True)  # fmt: skip
+                       capture_output=True, text=True, errors="replace")  # fmt: skip
     out.mkdir(parents=True, exist_ok=True)
     (out / "parse.log").write_text(p.stdout + p.stderr)  # the last try's, accepted or not, for a report
     if p.returncode > 1 or not re.search(r"^unparsed / suspect items: [01]$", p.stdout, re.M):

@@ -195,9 +195,10 @@ static void start(const char *exe_dir, int job, const char *const *rest) {
         return;
     }
     snprintf(cache, sizeof cache, "%s/mods/.gamebanana", cfg_game_dir());
-    const char *args[16] = {python, "-I", script, "--cache", cache};
-    int na = 5;
-    for (; rest[na - 5] && na < 15; na++) args[na] = rest[na - 5];
+    const char *args[20] = {python, SETUP_PY_FLAGS, script, "--cache", cache};
+    const int head = 7;   // what is set above
+    int na = head;
+    for (; rest[na - head] && na < 19; na++) args[na] = rest[na - head];
     args[na] = nullptr;
     SDL_LockMutex(G.lock);
     G.job = job, G.running = 1, G.finished = 0, G.error[0] = 0;
@@ -332,13 +333,14 @@ static void pic_tick(const char *exe_dir, SDL_Renderer *ren) {    for (int i = 0
     char python[1200], script[1200], cache[PLAT_PATH_MAX];
     if (!setup_tool(exe_dir, "mod/gamebanana.py", python, script, sizeof python)) return;
     snprintf(cache, sizeof cache, "%s/mods/.gamebanana", cfg_game_dir());
-    const char *args[32] = {python, "-I", script, "--cache", cache, "images"};
-    int na = 6;
+    const char *args[36] = {python, SETUP_PY_FLAGS, script, "--cache", cache, "images"};
+    const int head = 8;   // what is set above
+    int na = head;
     SDL_LockMutex(G.lock);
-    for (int i = 0; i < P.n && na < 30; i++)
+    for (int i = 0; i < P.n && na < 34; i++)
         if (P.pics[i].state == 0) args[na++] = P.pics[i].url, P.pics[i].state = 1;
     SDL_UnlockMutex(G.lock);
-    if (na == 6) return;
+    if (na == head) return;
     args[na] = nullptr;
     P.running = 1;
     P.proc = proc_spawn(args, true);

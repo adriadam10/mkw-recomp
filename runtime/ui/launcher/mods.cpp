@@ -695,8 +695,8 @@ void mods_import_start(const char *exe_dir) {
     exefs_root(exefs, sizeof exefs);
     const char *kind = G.pick_is_zip ? "--zip" : "--folder";
     // the name and the variant are optional: each pair only when it has a value
-    const char *args[16] = {python, "-I", script, "--game", cfg_game_dir(), "--romfs", romfs, "--exefs", exefs, kind, G.pick};
-    int na = 11;
+    const char *args[20] = {python, SETUP_PY_FLAGS, script, "--game", cfg_game_dir(), "--romfs", romfs, "--exefs", exefs, kind, G.pick};
+    int na = 13;
     if (G.name[0]) args[na++] = "--name", args[na++] = G.name;
     if (G.variant[0]) args[na++] = "--variant", args[na++] = G.variant;
     args[na] = nullptr;
@@ -794,7 +794,7 @@ void mods_merge_start(const char *exe_dir) {
     const char *list = cfg_get("MKW_MODS");
     snprintf(mods, sizeof mods, "%s", list ? list : "");
     snprintf(choices, sizeof choices, "%s/mods/choices.json", cfg_game_dir());
-    const char *args[] = {python, "-I", script, "--game", cfg_game_dir(), "--romfs", romfs,
+    const char *args[] = {python, SETUP_PY_FLAGS, script, "--game", cfg_game_dir(), "--romfs", romfs,
                           "--enable", mods, "--choices", choices, nullptr};
     rt_log("mods: merge %s", mods);
     G.mproc = proc_spawn(args, true);
@@ -981,7 +981,7 @@ void mods_merge_sync(const char *exe_dir) {
     const char *list = cfg_get("MKW_MODS");
     snprintf(mods, sizeof mods, "%s", list ? list : "");
     snprintf(choices, sizeof choices, "%s/mods/choices.json", cfg_game_dir());
-    const char *args[] = {python, "-I", script, "--game", cfg_game_dir(), "--romfs", romfs,
+    const char *args[] = {python, SETUP_PY_FLAGS, script, "--game", cfg_game_dir(), "--romfs", romfs,
                           "--enable", mods, "--choices", choices, nullptr};
     rt_log("mods: merge at Play %s", mods);
     SDL_Process *proc = proc_spawn(args, false);   // output inherits ours: the log shows it

@@ -222,7 +222,7 @@ def compile_check(gl: Path, spv: Path, stage: str) -> str:
     else:
         tmp = own_tmp(spv)
         r = subprocess.run([GLSLC, "--target-env=vulkan1.3", f"-fshader-stage={GLSLC_STAGE[stage]}", f"-O{GLSLC_O}", str(gl),
-                            "-o", str(tmp)], capture_output=True, text=True, check=False)  # fmt: skip
+                            "-o", str(tmp)], capture_output=True, text=True, errors="replace", check=False)  # fmt: skip
         err = r.stderr if r.returncode else ""
         if not err:
             os.replace(tmp, spv)
@@ -233,7 +233,7 @@ def compile_check(gl: Path, spv: Path, stage: str) -> str:
     if not VALIDATE:
         return "ok"
     v = subprocess.run(
-        ["spirv-val", "--target-env", "vulkan1.3", str(spv)], capture_output=True, text=True, check=False
+        ["spirv-val", "--target-env", "vulkan1.3", str(spv)], capture_output=True, text=True, errors="replace", check=False
     )
     return "ok" if not v.returncode else f"spirv-val: {v.stderr.strip()[:100]}"
 

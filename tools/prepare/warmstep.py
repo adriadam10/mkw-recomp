@@ -23,7 +23,7 @@ def gpu_key(game: Path, runtime: Path | None = None) -> str:
     exe = runtime_exe(runtime or game)
     try:
         p = subprocess.run([str(exe), "--gpu-key"], env=dict(os.environ, MKW_GAME_DIR=str(game)), capture_output=True,
-                           text=True, timeout=60, check=False)  # fmt: skip
+                           text=True, errors="replace", timeout=60, check=False)  # fmt: skip
     except (OSError, subprocess.TimeoutExpired):
         return ""
     key = (p.stdout or "").strip()

@@ -95,7 +95,7 @@ static void start_locked(const char *features) {
 #else
     const char *dest = cfg_game_dir();   // the AppImage's own folder is read-only: the game folder (vk_temporal.c)
 #endif
-    const char *args[] = {python, "-I", script, "fetch", "--features", features, "--dir", dest, nullptr};
+    const char *args[] = {python, SETUP_PY_FLAGS, script, "fetch", "--features", features, "--dir", dest, nullptr};
     g_proc = proc_spawn(args, true);
     if (!g_proc) return fail_locked(SDL_GetError());
     SDL_DetachThread(SDL_CreateThread(reader, "libs-fetch", nullptr));

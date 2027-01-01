@@ -14,7 +14,7 @@ extern "C" {
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 }
 
-enum { MAX_ARGS = 16 };
+enum { MAX_ARGS = 18 };
 
 static SDL_Mutex *g_lock;
 static ToolState g_state;
@@ -52,7 +52,7 @@ static int SDLCALL run(void *) {
     bool ok = code == 0 && is_done;
     const char *rest = is_done ? line + 4 : is_err ? line + 5 : line;
     while (*rest == ' ') rest++;
-    rt_log("tools: %s %s: %s", g_cmd.argv[2], ok ? "done" : "failed", rest);
+    rt_log("tools: %s %s: %s", g_cmd.argv[4], ok ? "done" : "failed", rest);
     finish(ok ? TOOL_DONE : TOOL_FAILED, rest);
     SDL_free(out);
     return 0;
@@ -64,7 +64,7 @@ int tool_start(const char *exe_dir, int job, const char *script, const char *con
     char python[1200], path[1200];
     if (!setup_tool(exe_dir, script, python, path, sizeof python)) return 0;
     int n = 0;
-    const char *head[] = {python, "-I", path};
+    const char *head[] = {python, SETUP_PY_FLAGS, path};
     for (const char *a : head) snprintf(g_cmd.store[n++], sizeof g_cmd.store[0], "%s", a);
     for (; args && *args && n < MAX_ARGS; args++) snprintf(g_cmd.store[n++], sizeof g_cmd.store[0], "%s", *args);
     for (int i = 0; i < n; i++) g_cmd.argv[i] = g_cmd.store[i];

@@ -13,6 +13,7 @@ Tests of [`runtime/ui/launcher/`](../../../../runtime/ui/launcher/), mirrored fr
 | `test_launcher_paths.py` | Setup's saved RomFS must reach mod imports in the same launcher session. |
 | `test_launcher_players.py` | Profile removal changes the selected player only if the folder move succeeds. |
 | `test_launcher_proc.py` | Every child process of runtime/ goes through ui/launcher/launcher_proc.cpp. |
+| `test_launcher_python_flags.py` | Every Python tool the launcher starts reads and writes UTF-8, whatever the machine's code page (launcher_setup.h, SETUP_PY_FLAGS), and so do the package's own ways in: the RecompLauncher manifest and the AppImage's AppRun. |
 | `test_launcher_setup.py` | runtime/ui/launcher/launcher_setup.cpp's check that the package's setup/ came with this program, cut from the real source and run against a fake recomplauncher.json. |
 | `test_launcher_update_check.py` | Check the launcher updater's handling of manual and automatic release checks without a live server. |
 | `test_mods.py` | The classic Mods page leaves out a mod that is only a theme of the new interface (runtime/ui/launcher/mods.cpp, theme_only), cut from the source and run on real folders: |

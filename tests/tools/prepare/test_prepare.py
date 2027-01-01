@@ -271,6 +271,14 @@ def test_package_sources_import(tmp_path: Path) -> None:
     assert p.returncode == 0, p.stderr
 
 
+def test_the_tools_it_starts_run_in_utf8_and_without_the_players_python(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(os, "environ", dict(os.environ, PYTHONPATH="/other", PYTHONUTF8="0"))
+    monkeypatch.setattr(sys, "argv", ["prepare.py", "--help"])
+    with pytest.raises(SystemExit):
+        prepare.main()
+    assert {k: v for k, v in os.environ.items() if k.startswith("PYTHON")} == {"PYTHONUTF8": "1"}
+
+
 def test_package_tools_stay_beside_launcher(tmp_path: Path) -> None:
     sys.path.insert(0, str(ROOT / "tools/build"))
     import dist  # noqa: PLC0415

@@ -75,8 +75,10 @@ def probe(tmp_path_factory):
     path = tmp_path_factory.mktemp("update-backup")
     text = (ROOT / "runtime/ui/launcher/launcher_update.cpp").read_text(encoding="utf-8")
     body = text[text.index("static void backup_saves(") : text.index("int update_apply(")]
+    header = (ROOT / "runtime/ui/launcher/launcher_setup.h").read_text(encoding="utf-8")
+    flags = next(line for line in header.splitlines() if line.startswith("#define SETUP_PY_FLAGS "))
     source, exe = path / "backup.cpp", path / "backup"
-    source.write_text(STUBS + body + DRIVER, encoding="utf-8")
+    source.write_text(flags + STUBS + body + DRIVER, encoding="utf-8")
     probe_build.build([cxx, str(source), "-o", str(exe)])
     return exe
 

@@ -291,11 +291,11 @@ def main():
             # and locations the runtime's reflection of the game's program names (11801bf9 on main 7e49ba8: 0 of 24
             # edited without it, 19/11/2026)
             ospv = os.path.join(tmp, key + ".opt.spv")
-            r = subprocess.run([opt, "-O", "--strip-debug", spv, "-o", ospv], capture_output=True, text=True)
+            r = subprocess.run([opt, "-O", "--strip-debug", spv, "-o", ospv], capture_output=True, text=True, errors="replace")
             if r.returncode:
                 skipped.append((key, "spirv-opt: " + r.stderr.strip()[:80]))
                 continue
-            r = subprocess.run([cross, ospv], capture_output=True, text=True)
+            r = subprocess.run([cross, ospv], capture_output=True, text=True, errors="replace")
             if r.returncode:
                 skipped.append((key, "spirv-cross: " + r.stderr.strip()[:80]))
                 continue
@@ -312,10 +312,10 @@ def main():
             c = subprocess.run(
                 [glslang, "-V", "--target-env", "vulkan1.3", "-S", "frag", "-o", dst, src],
                 capture_output=True,
-                text=True,
+                text=True, errors="replace",
             )
             if c.returncode == 0:
-                c = subprocess.run([val, "--target-env", "vulkan1.3", dst], capture_output=True, text=True)
+                c = subprocess.run([val, "--target-env", "vulkan1.3", dst], capture_output=True, text=True, errors="replace")
             if c.returncode:
                 msg = [l for l in (c.stdout + c.stderr).splitlines() if "ERROR" in l or "error" in l]
                 skipped.append((key, "build: " + (msg[0] if msg else "failed")[:140]))
