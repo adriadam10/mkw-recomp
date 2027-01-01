@@ -516,6 +516,7 @@ void vk_sparse_counts(int64_t *slots, int64_t *failed, int64_t *host_blocks);
 uint64_t vk_sparse_slot_bytes(const VkImage *img, int n);   // of the live tile slots those images name, each once
 void vk_sparse_binds_now(void);   // issues the pending binds (vk_upload_flush, before its batch)
 void vk_sparse_remap(uint64_t addr, uint64_t size);
+void vk_sparse_tick(void);   // every submission: the terrain arrays kept under MKW_SPARSE_MIB
 // A copy or a pass wrote the region (w == 0: the whole level) of img: counted when img is sparse.
 void vk_sparse_written(VkImage img, uint32_t level, uint32_t layer0, uint32_t layers, int32_t x, int32_t y, uint32_t w,
                        uint32_t h);
@@ -670,8 +671,8 @@ typedef struct {
     VkFormat twin;                 // its sRGB / UNORM twin, the only other format a view of it may have (listed)
     uint8_t drop;                  // NVN levels left out at the top (vk_tex_image.c tex_drop): image level = NVN level - drop;
                                    // copies, uploads and render targets of a dropped level are skipped
-    uint8_t sparse_drop;           // top levels of a sparse array without tiles (vk_sparse_drop): sampled views start
-                                   // below, texture copies into them are skipped
+    uint8_t sparse;                // tiles of its own (vk_sparse.c): sampled views start below vk_sparse_drop's levels,
+                                   // texture copies into them are skipped
     uint8_t fb_learned;            // a draw sampled it while it was a written attachment of the open pass: its passes
                                    // attach it in ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT (vk_exec.c vk_exec_pass_begin)
     uint8_t depth_sampled;         // a draw sampled it while its pass had it as depth in the optimal layout: its

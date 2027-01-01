@@ -64,9 +64,11 @@ enum { NVN_TEXTURE_SWIZZLE_ZERO, NVN_TEXTURE_SWIZZLE_ONE, NVN_TEXTURE_SWIZZLE_R,
 enum { NVN_TEXTURE_DEPTH_STENCIL_MODE_DEPTH, NVN_TEXTURE_DEPTH_STENCIL_MODE_STENCIL };
 typedef struct {
     VkImage image; VkFormat format; VkImageType type; VkImageViewType view_type; VkImageUsageFlags usage;
-    uint32_t samples, levels, layers, width, height, drop, sparse_drop, aspect;
+    uint32_t samples, levels, layers, width, height, drop, sparse, aspect;
     uint8_t swz[4], chan[4], alpha_one, listed, block_views, astc_store;
 } VkTexImage;
+static uint32_t bare_levels;   // vk_sparse.c's answer, which may grow during a race
+static uint32_t vk_sparse_drop(uint32_t w, uint32_t h, uint32_t levels) { (void)w, (void)h, (void)levels; return bare_levels; }
 typedef struct {
     uint8_t set_levels, set_layers, set_swizzle, set_format, set_dsmode;
     uint32_t base_level, nlevels, min_layer, nlayers, dsmode;
@@ -125,7 +127,7 @@ int main(int argc, char **argv) {
     for (int i = 2; argv[1][0] && i < argc; i++) {
         const char *a = argv[i];
         if (!strncmp(a, "drop=", 5)) img.drop = (uint32_t)atoi(a + 5), img.levels = 10 - img.drop;
-        else if (!strncmp(a, "sparse=", 7)) img.sparse_drop = (uint32_t)atoi(a + 7);
+        else if (!strncmp(a, "sparse=", 7)) img.sparse = 1, bare_levels = (uint32_t)atoi(a + 7);
         else if (!strncmp(a, "levels=", 7)) hv = 1, v.set_levels = 1, sscanf(a + 7, "%u+%u", &v.base_level, &v.nlevels);
         else if (!strcmp(a, "storage")) storage = 1;
         else if (!strcmp(a, "both")) both = 1, img.levels = 1, img.astc_store = 1;

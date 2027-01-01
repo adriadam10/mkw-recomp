@@ -201,6 +201,7 @@ void tex_pressure(void) {
     int mode;
     VkCtx *c = vk_ctx();
     if (!c || !c->vma) return;
+    vk_sparse_tick();
     tex_race_purge(c);
     tex_yield_pass(c);
     uint32_t line = idle_line(c, &mode);

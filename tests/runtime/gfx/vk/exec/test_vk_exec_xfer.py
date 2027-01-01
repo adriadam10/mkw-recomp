@@ -194,8 +194,10 @@ typedef struct {
     uint32_t aspect, drop, width, height, depth, levels, layers, type;
     VkFormat format;
     VkImage image;
-    uint32_t samples, sparse_drop;
+    uint32_t samples, sparse;
 } VkTexImage;
+static uint32_t bare_levels;
+static uint32_t vk_sparse_drop(uint32_t w, uint32_t h, uint32_t levels) { return (void)levels, w == 8192 && h == 8192 ? bare_levels : 0; }
 typedef struct { int format, target, width, height, levels, depth, flags; } nvn_desc;
 typedef struct { nvn_desc d; int id; void *mem; } tex_t;
 typedef struct { uint8_t set_levels, set_layers; uint32_t base_level, min_layer; } view_t;
@@ -396,7 +398,8 @@ int main(int argc, char **argv) {
                              vol ? VK_IMAGE_TYPE_3D : VK_IMAGE_TYPE_2D, astc ? VK_FORMAT_BC7_UNORM_BLOCK : a[0],
                              &images[0], 1, 0};
     images[1] = (VkTexImage){VK_IMAGE_ASPECT_COLOR_BIT, 0, 8192, 8192, 1, 12, 68, VK_IMAGE_TYPE_2D,
-                             astc ? VK_FORMAT_BC7_UNORM_BLOCK : fmt, &images[1], 1, (uint32_t)a[6]};
+                             astc ? VK_FORMAT_BC7_UNORM_BLOCK : fmt, &images[1], 1, 1};
+    bare_levels = (uint32_t)a[6];
     stored = a[7], room = a[8];
     view_t v = {1, 0, (uint32_t)a[3], 0};
     int w = a[5] ? a[5] : (int)max1((uint32_t)a[1] >> a[3]) - a[4], h = (int)max1((uint32_t)a[2] >> a[3]);
