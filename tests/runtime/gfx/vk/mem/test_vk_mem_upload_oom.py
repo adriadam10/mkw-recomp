@@ -188,7 +188,7 @@ VkResult vmaCreateBuffer(VmaAllocator v, const VkBufferCreateInfo *bi, const Vma
     return VK_SUCCESS;
 }
 void vmaDestroyBuffer(VmaAllocator v, VkBuffer b, VmaAllocation a) { (void)b, (void)a; printf("freed in allocator %d\n", v->id); }
-static int vk_texture_trim(uint64_t n) { (void)n; return 0; }
+static int vk_texture_trim(uint64_t n, int last) { (void)n, (void)last; return 0; }
 static void vk_mem_collect(void) {}
 static int retiring_count(void) { return 0; }
 static int dead_pending(void) { return 0; }

@@ -379,6 +379,7 @@ static const CfgRow rows[] = {
     K("CAP_SUBLIST"),
     K("CAP_SYNC"),   // =1: a replay waits for the GPU after every submission, for pictures equal bit for bit
     K("CB_CENSUS"),
+    K("CB_FAIL"),
     K("CHAIN_FAST"),
     K("CLEAR_CENSUS"),
     K("CLEAR_LOAD_OP"),

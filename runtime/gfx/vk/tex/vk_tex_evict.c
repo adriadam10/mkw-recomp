@@ -91,8 +91,9 @@ VkResult evict_idle(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCr
 // targets back at the next scene. On a card with 4 GB (an RTX 3080 Ti held to it, shadow maps of 4096, 23/12/2026) a
 // 16 MiB pool chunk dropped the released shadow map, 96 MiB and the oldest entry; the next scene made it again on the
 // full card, in system memory, and the race ran with 23-26 ms of GPU a frame instead of 6-9 (tf-4096-*: 3 runs of 4,
-// against none of 4 in this order).
-int vk_texture_trim(uint64_t bytes) {
+// against none of 4 in this order). last = 0: not even then, for a caller that asks for little and has a second try
+// (vk_mem_relieve_back).
+int vk_texture_trim(uint64_t bytes, int last) {
     VkCtx *c = vk_ctx();
     if (!c || !trylock_excl()) return 0;
     int dropped = 0;
@@ -108,7 +109,7 @@ int vk_texture_trim(uint64_t bytes) {
         destroy_idle(e);
         i--;   // the table shifted an entry into this slot
     }
-    if (freed < bytes) freed += drop_released(c, bytes - freed, 1, &dropped);
+    if (last && freed < bytes) freed += drop_released(c, bytes - freed, 1, &dropped);
     unlock();
     return freed > 0 || dropped;
 }

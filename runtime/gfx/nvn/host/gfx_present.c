@@ -1192,9 +1192,7 @@ static int present_image(VkImage src, int layers, VkImageLayout layout, VkFormat
 
     VkCommandBuffer cb = g_cb[slot];
     vkResetCommandBuffer(cb, 0);
-    VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-                                   .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-    vkBeginCommandBuffer(cb, &bi);
+    vk_cb_begin(cb, "the present", 0);
     // The plugins' overlay textures (plugin/plugin_overlay.cpp): pixels staged since the last present go into their
     // images here, before the overlay's pass samples them; with none pending, two loads
     plugins_overlay_record(cb, g_frame, (uint32_t)g_frames);
@@ -1346,7 +1344,7 @@ static int present_image(VkImage src, int layers, VkImageLayout layout, VkFormat
     }
     vk_crumb_end(cb, VK_CRUMB_OP, tail);
     sync_barrier(cb, dst, last, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, last_stage, last_write, VK_PIPELINE_STAGE_2_NONE, 0);
-    vkEndCommandBuffer(cb);
+    int whole = vk_cb_end(cb, "the present");
 
     VkSemaphoreSubmitInfo wait = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = g_acquire[slot],
                                   .stageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT};
@@ -1354,7 +1352,7 @@ static int present_image(VkImage src, int layers, VkImageLayout layout, VkFormat
                                  .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT};
     VkCommandBufferSubmitInfo cbi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb};
     VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .waitSemaphoreInfoCount = 1, .pWaitSemaphoreInfos = &wait,
-                        .commandBufferInfoCount = 1, .pCommandBufferInfos = &cbi, .signalSemaphoreInfoCount = 1,
+                        .commandBufferInfoCount = (uint32_t)whole, .pCommandBufferInfos = &cbi, .signalSemaphoreInfoCount = 1,
                         .pSignalSemaphoreInfos = &sig};
     VkQueue bq = g_blit_q ? g_blit_q : c->gfx_queue;
     vk_queue_lock();

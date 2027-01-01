@@ -77,6 +77,7 @@ typedef struct {
     int upd0, cond0;      // inline uniform updates and conditions of the submission before it
     int dimg0;            // depth images bound before it (P.dimg; -1: more than DIMG_MAX)
     VkCommandBuffer cb;
+    int bad;              // its recording failed (out of memory): cb must not be submitted
     uint64_t ns;          // its first recording's time (MKW_REPLAY_PAR_COST learns from it)
     double pred0;         // the walk's predicted cost at its start (MKW_REPLAY_PAR_COST, P.cost_run)
     uint64_t drops;       // uniform snapshot drops it made
@@ -1054,9 +1055,7 @@ static VkCommandBuffer chunk_cb(int t, uint64_t fence) {
         if (vkAllocateCommandBuffers(c->device, &ai, &s->cb) != VK_SUCCESS) rt_fatal("vk: replay chunk command buffer");
     }
     s->fence = fence;
-    VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-                                   .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-    vkBeginCommandBuffer(s->cb, &bi);
+    vk_cb_begin(s->cb, "a replay chunk", 1);
     if (vk_guard_on()) vk_guard_cb_begin(s->cb);
     return s->cb;
 }
@@ -1158,7 +1157,7 @@ static void chunk_record(int k, int t, int again) {
     rec_local_end();
     // Ended here, on the thread whose pool it comes from: the replay thread that submits it must not touch it, as this
     // thread may then be recording its next chunk from the same pool (vk_sync_split_with).
-    vkEndCommandBuffer(c->cb);
+    c->bad = vkEndCommandBuffer(c->cb) != VK_SUCCESS || vk_cb_fail_now(again);
     if (t) vk_exec_draw_timing_chunk();   // MKW_REPLAY_PAR_DRAW_TIMES: its stage times, apart from the replay thread's
     vk_mem_count_flush();   // MKW_COUNT_LOCAL: this chunk's census counts
     vk_exec_cond_use(NULL, 0);
@@ -1397,6 +1396,15 @@ static int wrong_hits(const Chunk *c) {
     return 0;
 }
 
+// A chunk whose recording ran out of memory (Pit Stop b2cc2e7b, MIT: vk_sync.c vk_cb_begin) records again on this thread
+// once memory is freed; failing again, it is left out: a frame lacks its draws.
+static void chunk_failed(int k, const Chunk *c) {
+    static int n;
+    if (++n <= 32 || !(n & (n - 1)))
+        rt_log("vk: replay chunk %d of %d: recording failed, %s (%d so far)", k, P.nch,
+               c->bad ? "again too: its draws are left out" : "recorded again", n);
+}
+
 // Chunks from the next unsent one while they are ready, then sent together; wait: until every chunk is sent. A chunk's
 // wrong_hits is known once the chunks up to it are recorded: a drop is kept at its lowest position (vk_usnap_drop),
 // and later chunks only drop at positions after its own.
@@ -1415,7 +1423,10 @@ static void send_ready(int wait) {
             }
             Chunk *c = &P.ch[k];
             // the first recording was ended by its thread (chunk_record); the second is on this thread's pool
-            if (vk_usnap_regions() && wrong_hits(c)) chunk_record(k, 0, 1), P.n_again++;
+            int failed = c->bad;
+            if (failed) vk_mem_relieve_back(16ull << 20, "a replay chunk");
+            if (failed || (vk_usnap_regions() && wrong_hits(c))) chunk_record(k, 0, 1), P.n_again++;
+            if (failed || c->bad) chunk_failed(k, c);
             vk_exec_frame_add(&c->counters);
             for (int i = 0; i < c->done.n; i++) vk_completion_add(c->done.e[i].fence, c->done.e[i].fn, c->done.e[i].arg);
             if (c->drops && k < P.nch - 1) P.drops_early += c->drops;
@@ -1423,7 +1434,9 @@ static void send_ready(int wait) {
         }
         if (P.sent == from) return;
         VkCommandBuffer cbs[MAX_CHUNKS];
-        for (int k = from; k < P.sent; k++) cbs[k - from] = P.ch[k].cb;
+        int ncb = 0;
+        for (int k = from; k < P.sent; k++)
+            if (!P.ch[k].bad) cbs[ncb++] = P.ch[k].cb;
         // The part before ends outside a pass, and with its feedback-layout targets back in GENERAL: the chunks begin
         // with none (vk_exec_chunk_begin), so a depth target the head left in ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT was
         // attached by chunk 0 in GENERAL (the validation layer at vkQueueSubmit2: expects GENERAL, current layout
@@ -1437,7 +1450,7 @@ static void send_ready(int wait) {
         // less: an op cut at a chunk's start counts in it)
         int nx = P.sent < __atomic_load_n(&P.avail, __ATOMIC_ACQUIRE);
         vk_sync_split_cover(nx && P.ch[P.sent].op0 ? P.ch[P.sent].op0 - 1 : 0);
-        P.ex->cb = vk_sync_split_with(cbs, P.sent - from);
+        P.ex->cb = vk_sync_split_with(cbs, ncb);
         if (!wait) return;
     }
 }

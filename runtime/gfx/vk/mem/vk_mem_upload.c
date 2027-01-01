@@ -144,9 +144,7 @@ VkCommandBuffer vk_upload_begin(void) {
             vkCreateFence(c->device, &fi, NULL, &open_b.fence) != VK_SUCCESS)
             rt_fatal("vk: upload command buffer");
     }
-    VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-                                   .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-    vkBeginCommandBuffer(open_b.cb, &bi);
+    vk_cb_begin(open_b.cb, "an upload batch", 0);   // cmd_lock held
     open_b.seq = ++next_seq;
     open_b.crumb = vk_crumb_begin(open_b.cb, VK_CRUMB_UPLOAD, (uint32_t)open_b.seq, 0, 0, 0, NULL, 0);
     open_b.calls = 1;
@@ -258,7 +256,7 @@ static void *staging(VkDeviceSize size, VkBuffer *buf, VmaAllocation *alloc, int
     // Out of memory: the default pool (the staging pool's blocks may all be in use), then idle textures given back
     // (run-race6 stopped on a 341 KiB staging buffer with the heap full of them).
     if (r != VK_SUCCESS && aci.pool) aci.pool = NULL, r = vmaCreateBuffer(c->vma, &bi, &aci, &b, &a, &info);
-    for (int round = 0; r != VK_SUCCESS && round < 4 && vk_texture_trim(bi.size * 2 + (8ull << 20)); round++) {
+    for (int round = 0; r != VK_SUCCESS && round < 4 && vk_texture_trim(bi.size * 2 + (8ull << 20), 1); round++) {
         vk_mem_collect();
         r = vmaCreateBuffer(c->vma, &bi, &aci, &b, &a, &info);
     }
@@ -315,12 +313,12 @@ int vk_upload_held(void) { return __atomic_load_n(&cmd_lock.owner, __ATOMIC_RELA
 // another's: the lock waits for it), the open batch is sent and waited for; then the GPU and the batches in flight are
 // waited for and what they held is freed. What was released or evicted while the batch was open waits for it (defer),
 // and nothing inside the batch can send it (tt4, 09/11/2026: 978 releases still pending after waiting for the GPU).
-void vk_mem_relieve(uint64_t bytes, const char *what) {
+static void relieve(uint64_t bytes, const char *what, int last) {
     static volatile int32_t n_logged;
     VkCtx *c = vk_ctx();
     if (!c) return;
     uint64_t t0 = plat_now_ns();
-    vk_texture_trim(bytes);
+    vk_texture_trim(bytes, last);
     plat_once(&cmd_once, cmd_init, NULL);
     if (!vk_upload_held()) vk_sparse_binds_now();   // as vk_upload_flush
     plat_rmutex_lock(&cmd_lock);
@@ -333,6 +331,14 @@ void vk_mem_relieve(uint64_t bytes, const char *what) {
                (unsigned long long)bytes, outside ? "open upload batch sent" : "inside an upload batch",
                (plat_now_ns() - t0) / 1e6);
 }
+
+void vk_mem_relieve(uint64_t bytes, const char *what) { relieve(bytes, what, 1); }
+
+// For a command buffer, which needs little and is asked for while a frame is recorded: the released renders stay. With
+// few other textures released they were all that was left to drop, and the game takes them back in the next frame: one
+// failed recording of a race lost the shadow maps and the fog of the frame after (race replayed with MKW_CB_FAIL=7:
+// 0.037 from the same frames without it, 0.0003 with this, as two equal replays).
+void vk_mem_relieve_back(uint64_t bytes, const char *what) { relieve(bytes, what, 0); }
 
 // vk_upload_begin and the caller's staging buffer, before it records anything; out of memory with no other
 // vk_upload_begin of this thread open, vk_mem_relieve outside the batch and both are tried again.
@@ -383,8 +389,8 @@ uint64_t vk_upload_flush(int wait) {
         for (int i = 0; i < open_b.nstg; i++) vmaFlushAllocation(c->vma, open_b.stg[i].alloc, 0, VK_WHOLE_SIZE);
         vk_uptime_end(open_b.cb, open_b.ut);
         vk_crumb_end(open_b.cb, VK_CRUMB_UPLOAD, open_b.crumb);
-        vkEndCommandBuffer(open_b.cb);
-        VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &open_b.cb};
+        VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .pCommandBuffers = &open_b.cb};
+        si.commandBufferCount = (uint32_t)vk_cb_end(open_b.cb, "an upload batch");
         vk_queue_lock();
         VkSparseOrder so = vk_sparse_order(0, 0);   // ordered with the sparse binds like every graphics-queue submission
         VkPipelineStageFlags ws = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;

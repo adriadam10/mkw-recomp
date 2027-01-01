@@ -241,7 +241,7 @@ int main(int argc, char **argv) {
         add(0, 0, 96, 9, 1), add(1, 96, 16, 0, 1), add(2, 112, 16, 0, 1);
         add(3, 128, 32, 0, 0);
         add(4, 160, 32, 0, 0)->seen = submit_epoch - 64;   // not idle long enough
-        int r = vk_texture_trim(mib((uint64_t)atoll(argv[2])));
+        int r = vk_texture_trim(mib((uint64_t)atoll(argv[2])), argc < 4);
         printf("result %d left %d %llu\n", r, nreleased, (unsigned long long)(released_bytes >> 20));
     }
     if (!strcmp(s, "create")) {   // argv[2] entries must go before the image fits; the passes of create_tex, in its order
@@ -367,6 +367,11 @@ def test_evict_idle_frees_idle_mirrors_only(exe: Path) -> None:
 )
 def test_trim_drops_a_released_render_target_last(exe: Path, asked: str, gone: list[int], end: str) -> None:
     assert out(exe, "trim", asked) == [f"destroy {n} idle" for n in gone] + [end]
+
+
+def test_trim_for_a_command_buffer_keeps_the_released_render_targets(exe: Path) -> None:
+    # one failed recording lost the shadow maps and the fog of the frame after
+    assert out(exe, "trim", "100", "back") == [f"destroy {n} idle" for n in (1, 2, 3)] + ["result 1 left 1 96"]
 
 
 @pytest.mark.parametrize(

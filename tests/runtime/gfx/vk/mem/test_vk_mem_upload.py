@@ -1,7 +1,7 @@
 """Lock order and deferred destruction of runtime/gfx/vk/mem/vk_mem_upload.c, cut from the source with the upload
 lock and the sparse binds stubbed to record what ran in which order:
 
-- vk_upload_flush and vk_mem_relieve run the pending sparse binds before taking cmd_lock, and not when this thread
+- vk_upload_flush and relieve (vk_mem_relieve) run the pending sparse binds before taking cmd_lock, and not when this thread
   already holds it (73968b7f: a copy into a tile mapped since the last submission was lost; the binds take sp_lock, which
   was then held around cmd_lock).
 - an object destroyed while a submission is recorded waits for that submission, one released idle only for what was
@@ -53,7 +53,7 @@ static void plat_rmutex_unlock(void *m) { (void)m; if (!--cmd_lock.depth) cmd_lo
 static void vk_sparse_binds_now(void) { ev('S'); }
 static VkCtx *vk_ctx(void) { return &ctx; }
 static uint64_t plat_now_ns(void) { return 0; }
-static void vk_texture_trim(uint64_t b) { (void)b; }
+static void vk_texture_trim(uint64_t b, int last) { (void)b, (void)last; }
 static int vk_guard_on(void) { return 0; }
 static void vk_guard_tie(const char *k, uint64_t h, int x, uint64_t use, uint64_t tl) { (void)k, (void)h, (void)x, (void)use, (void)tl; }
 static void vk_mem_grow(void **arr, int *cap, size_t elem) {
@@ -82,10 +82,10 @@ int main(int argc, char **argv) {
         printf("%s\n", events);
     }
     if (!strcmp(s, "relieve")) {
-        vk_mem_relieve(1, "t");
+        relieve(1, "t", 1);
         printf("%s ", events);
         events[0] = 0;
-        plat_rmutex_lock(&cmd_lock), vk_mem_relieve(1, "t"), plat_rmutex_unlock(&cmd_lock);
+        plat_rmutex_lock(&cmd_lock), relieve(1, "t", 1), plat_rmutex_unlock(&cmd_lock);
         printf("%s\n", events);
     }
     if (!strcmp(s, "defer")) {   // recording submission 5; idle; a fence of 9 set; nested 11 then restored
@@ -114,7 +114,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {
         "flush_head.inc": srccut.function(SOURCE, "int vk_upload_held(void)")
         + srccut.between(SOURCE, "uint64_t vk_upload_flush(int wait) {", "    VkCtx *c = vk_ctx();"),
-        "relieve_head.inc": srccut.between(SOURCE, "void vk_mem_relieve(", "    int outside = !depth;"),
+        "relieve_head.inc": srccut.between(SOURCE, "static void relieve(uint64_t bytes", "    int outside = !depth;"),
         "defer.inc": srccut.between(SOURCE, "static _Thread_local VmaAllocator defer_vma;", "int dead_pending(void)")
         + srccut.function(SOURCE, "void vk_defer_view("),
     }

@@ -1523,15 +1523,13 @@ int vk_fg_frame(VkImage src, int sw, int sh, const int crop[4], uint64_t at, VkI
         F.q_mult[slot] = 0;
     }
     vkResetCommandBuffer(cb, 0);
-    VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-                                   .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-    vkBeginCommandBuffer(cb, &bi);
+    vk_cb_begin(cb, "frame generation", 0);
     if (F.qp) {
         vkCmdResetQueryPool(cb, F.qp, 2 * slot, 2);
         vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, F.qp, 2 * slot);
     }
     VkCommandBuffer xcb = F.split ? F.xcb[slot] : VK_NULL_HANDLE;
-    if (xcb) vkResetCommandBuffer(xcb, 0), vkBeginCommandBuffer(xcb, &bi);
+    if (xcb) vkResetCommandBuffer(xcb, 0), vk_cb_begin(xcb, "frame generation's copies", 0);
     F.rec_x = xcb;
     // MKW_FG_OCCUPANCY="priority,throttling" (VK_NV_compute_occupancy_priority; "off"): the generation's compute
     // takes fewer of the GPU's SMs beside the game's work. The game waits for its GPU work inside its frame, and a
@@ -1563,20 +1561,20 @@ int vk_fg_frame(VkImage src, int sw, int sh, const int crop[4], uint64_t at, VkI
     int n = fg_record(cb, src, sw, sh, crop, m - 1, fallback_m - 1, out, w, h);
     vk_crumb_end(gcb, VK_CRUMB_OP, crumb);
     F.rec_x = VK_NULL_HANDLE;
-    if (xcb) vkEndCommandBuffer(xcb);
+    int xwhole = !xcb || vk_cb_end(xcb, "frame generation's copies");
     if (F.qp) {
         vkCmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, F.qp, 2 * slot + 1);
         F.q_mult[slot] = n;
     }
     int dump = n && dump_record(cb, out, n, *w, *h, F.compare_native);
-    vkEndCommandBuffer(cb);
+    int whole = vk_cb_end(cb, "frame generation");   // failed, its submissions go empty: the semaphores go on
     if (!n) {   // recorded nothing; preserve ordering when normal graphics resumes without a copy submission
         bypass_order();
         return 0;
     }
     vkResetFences(c->device, 1, &F.fence[slot]);
     VkCommandBufferSubmitInfo cbi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb};
-    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = 1, .pCommandBufferInfos = &cbi};
+    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = (uint32_t)whole, .pCommandBufferInfos = &cbi};
     VkResult r;
     if (xcb) {   // the copies on the game's queue after the last generation; the rest on fg_queue after the copies
         VkCommandBufferSubmitInfo xi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = xcb};
@@ -1591,7 +1589,7 @@ int vk_fg_frame(VkImage src, int sw, int sh, const int crop[4], uint64_t at, VkI
         static int xwait = -1;   // MKW_FG_XWAIT=0 (measuring only, unsafe): the copies do not wait for the last generation
         if (xwait < 0) xwait = !(cfg_get("MKW_FG_XWAIT") && !strcmp(cfg_get("MKW_FG_XWAIT"), "0"));
         VkSubmitInfo2 xsi = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .waitSemaphoreInfoCount = F.fval && xwait ? 1u : 0u,
-                             .pWaitSemaphoreInfos = &xw, .commandBufferInfoCount = 1, .pCommandBufferInfos = &xi,
+                             .pWaitSemaphoreInfos = &xw, .commandBufferInfoCount = (uint32_t)xwhole, .pCommandBufferInfos = &xi,
                              .signalSemaphoreInfoCount = 1, .pSignalSemaphoreInfos = &xs};
         VkSemaphoreSubmitInfo waits[2] = {fw};
         si.waitSemaphoreInfoCount = 1, si.pWaitSemaphoreInfos = waits;

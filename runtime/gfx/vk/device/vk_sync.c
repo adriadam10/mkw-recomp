@@ -11,6 +11,7 @@
 // Side effects written after GPU completion, as MacNativeGames does: games/totk/third_party/d2r_gfx/gfx/nvn/hle_nvn.c:7-9
 // (https://github.com/ly05010419/MacNativeGames @ b75be8cfa704df3701e86130c8ced268e79d6b11, MIT, Copyright (c) 2026
 // jhaizhou; origin d2r-mobile).
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -92,12 +93,12 @@ static int qhead, qn, qcap;
 // part takes its place in queue order on the replay thread (sparse order, under the queue lock) and waits in parts[];
 // whoever takes the queue lock next submits the waiting parts first (vk_queue_lock), so every other queue operation
 // (upload batches, sparse binds, the present, the submission's last part) still comes after them.
+enum { PART_CBS = 4 + VK_SPLIT_EXTRA };
 typedef struct {
-    // The prologue, the part's own buffer, VK_SPLIT_EXTRA chunk buffers and the timestamp tail: vk_sync_split_with's
-    // count is (pro ? 2 : 1) + nextra + (tail ? 1 : 0), one more than 2 + VK_SPLIT_EXTRA with both. One short, the
-    // memcpy below wrote past the array and the tail buffer was read out of the wait/signal fields (sparse images add
-    // that wait; without them the overflow happened to hold the tail itself).
-    VkCommandBufferSubmitInfo cbi[3 + VK_SPLIT_EXTRA];
+    // The prologue, the part's own buffer, VK_SPLIT_EXTRA chunk buffers, the early write-back and the timestamp tail, as
+    // vk_sync_split_with's own array. One short, the memcpy below wrote past the array and the tail buffer was read out
+    // of the wait/signal fields (sparse images add that wait; without them the overflow happened to hold the tail itself).
+    VkCommandBufferSubmitInfo cbi[PART_CBS];
     VkSemaphoreSubmitInfo wait, sig[2];
     VkSubmitInfo2 si;
     uint64_t fence, at;   // at: when it was deferred (kern_now_ns), for the wait the perf line gives
@@ -425,6 +426,53 @@ void vk_sync_start(void) {
     plat_mutex_unlock(&start_lock);
 }
 
+// MKW_CB_FAIL=<n> (a test, default 0): every nth command buffer begin reports out of memory once, and every nth chunk of
+// MKW_REPLAY_PAR once at its end; negative: a chunk's second try fails too.
+int vk_cb_fail_now(int again) {
+    static int every = INT_MIN;
+    static volatile int32_t n;
+    int e = __atomic_load_n(&every, __ATOMIC_RELAXED);
+    if (e == INT_MIN) {
+        const char *v = cfg_get("MKW_CB_FAIL");
+        e = v ? atoi(v) : 0;
+        if (e < -1000000 || e > 1000000) e = 0;
+        __atomic_store_n(&every, e, __ATOMIC_RELAXED);
+        if (e) rt_log("vk: every %dth command buffer recording fails%s (MKW_CB_FAIL, a test)", abs(e), e < 0 ? ", twice" : "");
+    }
+    if (!e) return 0;
+    if (again) return e < 0;
+    return plat_inc32(&n) % abs(e) == 0;
+}
+
+// vkBeginCommandBuffer and vkEndCommandBuffer, whose failures were ignored: the driver takes a buffer's memory while it
+// is begun and recorded, and with none left the GPU could be sent half a recording (a hang or a lost device, far from
+// its cause). From Pit Stop b2cc2e7b (https://github.com/exploitizm/mkw-pit-stop, MIT).
+// relieve: memory is freed first (vk_mem_relieve_back; not for a caller inside cmd_lock or on the present thread), then the
+// buffer is begun once more. Still failing, its vkEndCommandBuffer fails as well and the caller leaves that part out.
+VkResult vk_cb_begin(VkCommandBuffer cb, const char *what, int relieve) {
+    static volatile int32_t n_logged;
+    VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+                                   .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
+    VkResult r = vk_cb_fail_now(0) ? VK_ERROR_OUT_OF_DEVICE_MEMORY : vkBeginCommandBuffer(cb, &bi);
+    if (r == VK_SUCCESS) return r;
+    VkResult first = r;
+    if (relieve) vk_mem_relieve_back(16ull << 20, "a command buffer");
+    vkResetCommandBuffer(cb, VK_COMMAND_BUFFER_RESET_RELEASE_RESOURCES_BIT);
+    r = vkBeginCommandBuffer(cb, &bi);
+    if (plat_inc32(&n_logged) <= 32)
+        rt_log("vk: %s: vkBeginCommandBuffer failed (%d), the second try %s", what, (int)first,
+               r == VK_SUCCESS ? "worked" : "failed too");
+    return r;
+}
+
+int vk_cb_end(VkCommandBuffer cb, const char *what) {
+    static volatile int32_t n_logged;
+    VkResult r = vkEndCommandBuffer(cb);
+    if (r != VK_SUCCESS && plat_inc32(&n_logged) <= 32)
+        rt_log("vk: %s: its command buffer's recording failed (%d): left out, the frame lacks it", what, (int)r);
+    return r == VK_SUCCESS;
+}
+
 // The index of a command buffer the GPU no longer uses, claimed for value `fence`. Called with sub_lock held; may move
 // slots[].
 static int claim_slot(VkCtx *c, uint64_t fence) {
@@ -478,15 +526,12 @@ static VkCommandBuffer prologue(VkCtx *c, uint64_t fence) {
     if (!vk_mem_mirror_pending()) return VK_NULL_HANDLE;
     int i = claim_slot(c, fence);   // before reading slots: the claim may move it
     VkCommandBuffer cb = slots[i].cb;
-    VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-                                   .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-    vkBeginCommandBuffer(cb, &bi);
+    vk_cb_begin(cb, "a part's prologue", 1);
     if (vk_guard_on()) vk_guard_cb_begin(cb);
     int pair = vk_ts_open(cb);
     vk_mem_mirror_prologue(cb);
     vk_ts_close(cb, pair, fence);
-    vkEndCommandBuffer(cb);
-    return cb;
+    return vk_cb_end(cb, "a part's prologue") ? cb : VK_NULL_HANDLE;
 }
 
 // MKW_TRACE=perf: where a submission's time goes, summed per log line (every 1200 submissions): waiting for sub_lock
@@ -572,13 +617,11 @@ static int early_part(VkCtx *c, VkCommandBuffer *cb, uint64_t *pages) {
     if (!(n = k)) return 0;
     int ei = claim_slot(c, cur_fence);
     *cb = slots[ei].cb;
-    VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-                                   .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-    vkBeginCommandBuffer(*cb, &bi);
+    vk_cb_begin(*cb, "an early write-back", 1);
     if (vk_guard_on()) vk_guard_cb_begin(*cb);
     int cand = n;
     n = vk_mem_mirror_early(*cb, pages, n, cur_fence, ops);
-    vkEndCommandBuffer(*cb);
+    if (!vk_cb_end(*cb, "an early write-back")) *cb = VK_NULL_HANDLE, n = 0;   // nothing of it is published
     static uint64_t wp = 1;   // MKW_TRACE_WPAGE (diagnosis): that page's publications, the first 64 (in MKW_PROBE's window)
     static int nwp;
     if (wp == 1) wp = cfg_get("MKW_TRACE_WPAGE") ? strtoull(cfg_get("MKW_TRACE_WPAGE"), NULL, 16) & ~0xfffull : 0;
@@ -604,6 +647,17 @@ static int early_part(VkCtx *c, VkCommandBuffer *cb, uint64_t *pages) {
     return n;
 }
 
+// A part's command buffers in queue order, without those there are none of (or whose recording failed: vk_cb_end).
+static int part_cbs(VkCommandBufferSubmitInfo *cbi, VkCommandBuffer pro, VkCommandBuffer cb, const VkCommandBuffer *extra,
+                    int nextra, VkCommandBuffer early, VkCommandBuffer tail) {
+    int n = 0;
+    for (int i = -2; i < nextra + 2; i++) {
+        VkCommandBuffer b = i == -2 ? pro : i == -1 ? cb : i < nextra ? extra[i] : i == nextra ? early : tail;
+        if (b) cbi[n++] = (VkCommandBufferSubmitInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = b};
+    }
+    return n;
+}
+
 VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra) {
     simtrace("sp", cur_fence, (uint64_t)nextra, 0);   // MKW_SIMTRACE: a part of the submit goes (chunks after it)
     VkCtx *c = vk_ctx();
@@ -623,16 +677,14 @@ VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra) {
     if (nextra && vk_ts_pending()) {
         int ti = claim_slot(c, cur_fence);   // first, on its own: it may move slots (cb was read before)
         tail = slots[ti].cb;
-        VkCommandBufferBeginInfo tbi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-                                        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
-        vkBeginCommandBuffer(tail, &tbi);
+        vk_cb_begin(tail, "a part's end timestamp", 1);
         if (vk_guard_on()) vk_guard_cb_begin(tail);
         vk_ts_end(tail, cur_fence);
-        vkEndCommandBuffer(tail);
+        if (!vk_cb_end(tail, "a part's end timestamp")) tail = VK_NULL_HANDLE;
     } else {
         vk_ts_end(cb, cur_fence);   // with chunks but untimed, this only forgets the part's (unused) pair
     }
-    vkEndCommandBuffer(cb);
+    int whole = vk_cb_end(cb, "a part");
     if (ss) q1 = kern_now_ns(), ss_ns[SS_SPLIT_END] += q1 - q0, q0 = q1;
     vk_queue_lock();
     vk_sparse_order(cur_fence, 2);   // its sparse binds first: the uploads may copy into the levels they bind
@@ -645,18 +697,11 @@ VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra) {
     VkCommandBuffer ecb;
     int nep = early_part(c, &ecb, epages);   // after the prologue: it records the bases the early merges read
     if (ss) q1 = kern_now_ns(), ss_ns[SS_SPLIT_PRO] += q1 - q0, q0 = q1;
-    VkCommandBufferSubmitInfo cbi[4 + VK_SPLIT_EXTRA] = {
-        {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = pro},
-        {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = cb}};
+    VkCommandBufferSubmitInfo cbi[PART_CBS];
     if (nextra > VK_SPLIT_EXTRA) rt_fatal("vk: %d command buffers after a part (at most %d)", nextra, VK_SPLIT_EXTRA);
-    for (int i = 0; i < nextra; i++)
-        cbi[2 + i] = (VkCommandBufferSubmitInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = extra[i]};
-    int ncb = 2 + nextra;
-    if (ecb) cbi[ncb++] = (VkCommandBufferSubmitInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = ecb};
-    if (tail) cbi[ncb++] = (VkCommandBufferSubmitInfo){.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = tail};
-    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2,
-                        .commandBufferInfoCount = (uint32_t)ncb - (pro ? 0u : 1u),
-                        .pCommandBufferInfos = pro ? cbi : cbi + 1};
+    int ncb = part_cbs(cbi, pro, whole ? cb : VK_NULL_HANDLE, extra, nextra, ecb, tail);
+    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = (uint32_t)ncb,
+                        .pCommandBufferInfos = cbi};
     VkSemaphoreSubmitInfo sig[2] = {{.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = part_sem,
                                      .value = part_val + 1, .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT}};
     wb_wait(cur_fence);
@@ -674,7 +719,7 @@ VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra) {
     uint64_t k0 = ss ? kern_now_ns() : 0;
     if (submit_on < 0) submit_on = rt_knob("SUBMIT_THREAD", "1");
     if (RT_KNOB_ON(submit_on)) {
-        part_defer(&si, pro ? cbi : cbi + 1, (int)si.commandBufferInfoCount, sig, cur_fence);
+        part_defer(&si, cbi, ncb, sig, cur_fence);
     } else {
         VkResult r = queue_submit(c->gfx_queue, &si);
         part_sent(cur_fence, r);
@@ -686,10 +731,8 @@ VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra) {
     vk_mem_note_submit(++part_val);   // objects destroyed from here on may be in use by the part just submitted
     if (ss) k0 = kern_now_ns();
     CmdSlot *s = take_slot(c, cur_fence);   // the submitted part keeps its slot until the value is reached
-    VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-                                   .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     if (ss) q1 = kern_now_ns(), ss_ns[SS_SPLIT_CLAIM] += q1 - k0, k0 = q1;
-    vkBeginCommandBuffer(s->cb, &bi);
+    vk_cb_begin(s->cb, "a part", 1);
     if (ss) ss_ns[SS_SPLIT_BEGIN] += kern_now_ns() - k0;
     if (vk_guard_on()) vk_guard_cb_begin(s->cb);
     vk_ts_begin(s->cb);
@@ -722,12 +765,10 @@ uint64_t vk_sync_submit(const uint64_t *handles, int n) {
     cur_fence = fence;
     vk_mem_recording(fence);
     CmdSlot *s = take_slot(c, fence);
-    VkCommandBufferBeginInfo bi = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-                                   .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
     cpuctr_tick(CPUCTR_REPLAY_OUT);   // MKW_CPU_COUNTERS: the replay thread outside its recordings
     uint64_t t0 = perf_begin();
     simtrace("rb", fence, (uint64_t)n, 0);   // MKW_SIMTRACE: the replay starts recording this submit
-    vkBeginCommandBuffer(s->cb, &bi);
+    vk_cb_begin(s->cb, "a submission", 1);
     if (vk_guard_on()) vk_guard_cb_begin(s->cb);
     vk_ts_begin(s->cb);
     rec_begin(s->cb);
@@ -737,7 +778,7 @@ uint64_t vk_sync_submit(const uint64_t *handles, int n) {
     rec_end();
     if (recorded) vk_ts_end(s->cb, fence);
     else vk_ts_drop();
-    vkEndCommandBuffer(s->cb);
+    if (!vk_cb_end(s->cb, "a submission")) recorded = 0;
     perf_replay(t0);
     // MKW_TRACE_WPAGE with MKW_PROBE (diagnosis): each submission's length in ops in the window, so a write's op
     // position (vk_exec_cb.c wpage_note) reads as early or late in its submission; serial replay (MKW_REPLAY_PAR=0)

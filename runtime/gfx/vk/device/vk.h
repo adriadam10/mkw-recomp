@@ -281,7 +281,7 @@ void vk_texture_register(int id, const tex_t *t, const view_t *v);  // texture d
 uint32_t vk_texture_reg_serial(void);
 extern uint32_t vk_tex_reg_limit;
 void vk_sampler_register(int id, const samp_par *s);                // sampler descriptor slot (copied)
-int  vk_texture_trim(uint64_t bytes);      // out of memory: released and idle mirrored textures go (vk_staging)
+int  vk_texture_trim(uint64_t bytes, int last);   // out of memory: released and idle mirrored textures go (vk_staging)
 void vk_texture_release(const tex_t *t);   // TextureFinalize: the image stays for slots that still name its storage
 void vk_read_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r, uint8_t *dst, uint64_t row, uint64_t img);
 void vk_write_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r, const uint8_t *src, uint64_t row, uint64_t img);
@@ -553,6 +553,7 @@ void *vk_staging_try(VkDeviceSize size, VkBuffer *buf, VmaAllocation *alloc);
 // Out of memory for what (a log name): textures trimmed, the open batch sent when no vk_upload_begin is open, the GPU
 // waited for and what it held freed; the caller tries once more
 void vk_mem_relieve(uint64_t bytes, const char *what);
+void vk_mem_relieve_back(uint64_t bytes, const char *what);   // the same, without losing a render
 // vk_upload_begin plus vk_staging(size, buf, NULL) into *map, sending the open batch first when out of memory
 VkCommandBuffer vk_upload_begin_staging(VkDeviceSize size, VkBuffer *buf, void **map);
 uint64_t vk_upload_flush(int wait);
@@ -900,6 +901,9 @@ VkCommandBuffer vk_sync_split(void);
 // submitted right after the part, in order, before the next part; they are ended here.
 #define VK_SPLIT_EXTRA 64
 VkCommandBuffer vk_sync_split_with(const VkCommandBuffer *extra, int nextra);
+VkResult vk_cb_begin(VkCommandBuffer cb, const char *what, int relieve);   // begun for one submission, once more if it fails (vk_sync.c)
+int vk_cb_end(VkCommandBuffer cb, const char *what);   // 0: its recording failed, it must not be submitted
+int vk_cb_fail_now(int again);   // MKW_CB_FAIL: 1 when this recording counts as failed
 // MKW_PASS_TIMING, MKW_GPU_PHASES (vk_passtime.c): GPU timestamps at the breadcrumbs, the GPU's time phase by phase.
 int vk_pt_asked(void);                               // a setting asks for it (before the device exists)
 int vk_pt_enabled(void);                             // marks are being timed
