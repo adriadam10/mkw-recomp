@@ -500,6 +500,25 @@ def test_190_menu_animations_and_the_wheels_cap_go_by_the_step(site: str) -> Non
     assert product == 0x1E200800 | temp << 16 | held << 5 | held  # fmul sT, sT, sM
 
 
+@pytest.mark.parametrize("hz", (60, 120, 144, 240))
+@pytest.mark.parametrize("site", ("1db5cc", "1e32e0"))
+def test_190_a_skidding_wheel_turns_by_the_step(site: str, hz: int) -> None:
+    """#1543: a wheel that skids advances by the kart's speed, which is per 60 Hz frame, instead of by the distance of
+    the step: at 120 fps it took a whole frame's advance in half the time."""
+    add, load, thirty, *products = hand_words(site)
+    assert add & 0xFFE0FC00 == 0x1E202800  # fadd, the original
+    s = {add >> 5 & 31: 0.4, add >> 16 & 31: 0.1}
+    s[add & 31] = s[add >> 5 & 31] + s[add >> 16 & 31]
+    assert load & ~31 == logic_steps.ldr_imm(True, 0, 8, 8)  # LogicData.step2, x8 free: both paths load it next
+    s[load & 31] = 2 / hz
+    assert thirty & ~31 == 0x1E27D000  # fmov #30.0
+    s[thirty & 31] = 30.0
+    for w in products:
+        assert w & 0xFFE0FC00 == 0x1E200800  # fmul
+        s[w & 31] = s[w >> 5 & 31] * s[w >> 16 & 31]
+    assert s[add & 31] == pytest.approx(0.5 * 60 / hz)
+
+
 @pytest.mark.parametrize(("offset", "reg"), (("2cad14", 12), ("2cb918", 9), ("2cbae0", 8)))
 def test_190_ground_contact_speed_uses_the_step_rate(offset: str, reg: int) -> None:
     # The two point displacements and the angle change are relative to the last update.

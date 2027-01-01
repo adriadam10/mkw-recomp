@@ -314,6 +314,10 @@ site logichz main 553424 1e230843 1e280842 1e230843   # fmul s3, s2, s3 -> fmul 
 # 0x1f2994 multiplies it by the step (+0xd8). Multiply just this push by the reciprocal stored alongside
 # the step at 0x1dd37c. The continuous correction joins it at 0x1e03cc. The next path reloads s1 at 0x1e02dc.
 site logichz main 1e0524 1e200960 1e200960 bd40de81 1e210800   # s0 *= s11, then s0 *= [x20 + 0xdc]
+# A skidding wheel's advance is the kart's speed plus a part of another (0x1db5b4, 0x1db5b8), not the distance of the
+# step: times 60/N. x8 and the two registers are free there, the code both paths join at (0x1dae50, 0x1e2b54) sets them.
+site logichz main 1db5cc 1e21280a 1e21280a @page:x8 bd400900 1e27d001 1e210800 1e20094a   # fadd s10, s0, s1; s0 = step2 * 30; s10 *= s0
+site logichz main 1e32e0 1e232849 1e232849 @page:x8 bd400902 1e27d003 1e230842 1e220929   # the same in main+0x1e25e0: s9, with s2 and s3
 # The kart's water sound uses a rise > 0.035 radians in two samples (0x2cf0f8). Engine pitch uses the last
 # pair (0x2d09a4). Sample both at 60 Hz. The ring starts full (0x98dbac). With no tick, b.lt reaches
 # 0x2cf068 with the full count in w9, skipping the pop and push. Only a fresh rise can fire pPressOnWater.
