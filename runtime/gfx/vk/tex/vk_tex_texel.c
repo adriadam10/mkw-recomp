@@ -140,7 +140,9 @@ void image_read_record_in(VkCommandBuffer cb, Tex *e, const Region *g, const NVN
         else c.imageSubresource.baseArrayLayer = g->layer0 + (uint32_t)r->zoffset + (uint32_t)z;
         vkCmdCopyImageToBuffer(cb, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, rd->sb, 1, &c);
     }
-    barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_HOST_BIT,
+    // For the CPU, and for what is recorded next: a later submission may render into e, which has to wait for the copy.
+    barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            VK_PIPELINE_STAGE_2_HOST_BIT | VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
             VK_ACCESS_2_HOST_READ_BIT);
 }
 

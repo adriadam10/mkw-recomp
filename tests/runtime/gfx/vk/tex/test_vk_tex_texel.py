@@ -45,6 +45,7 @@ enum { VK_IMAGE_TYPE_2D = 1, VK_IMAGE_TYPE_3D = 2, VK_IMAGE_LAYOUT_GENERAL = 1, 
 #define VK_NULL_HANDLE NULL
 #define VK_PIPELINE_STAGE_2_COPY_BIT 1ull
 #define VK_PIPELINE_STAGE_2_HOST_BIT 2ull
+#define VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT 128ull
 #define VK_ACCESS_2_TRANSFER_READ_BIT 4ull
 #define VK_ACCESS_2_TRANSFER_WRITE_BIT 8ull
 #define VK_ACCESS_2_HOST_READ_BIT 16ull
@@ -151,8 +152,10 @@ static void vk_upload_flush(int wait) { (void)wait; }
 static void vk_upload_flush_over(uint64_t n) { (void)n; }
 static void vmaInvalidateAllocation(void *v, VmaAllocation a, VkDeviceSize o, VkDeviceSize n) { (void)v, (void)a, (void)o, (void)n; }
 static void vmaDestroyBuffer(void *v, VkBuffer b, VmaAllocation a) { (void)v, (void)b, (void)a; }
+static VkPipelineStageFlags2 last_dst;
 static void barrier(VkCommandBuffer cb, VkPipelineStageFlags2 a, VkAccessFlags2 b, VkPipelineStageFlags2 c, VkAccessFlags2 d) {
-    (void)cb, (void)a, (void)b, (void)c, (void)d;
+    (void)cb, (void)a, (void)b, (void)d;
+    last_dst = c;
 }
 static void copies(const char *dir, uint32_t n, const VkBufferImageCopy *rg) {
     for (uint32_t k = 0; k < n; k++)
@@ -225,6 +228,8 @@ int main(int argc, char **argv) {
         fail_try = 0;
         if (!image_read_prepare(&the, &g, &r, &rd, 1)) abort();
         image_read_record_in((VkCommandBuffer)1, &the, &g, &r, &rd);
+        printf("then wait:%s%s\n", last_dst & VK_PIPELINE_STAGE_2_HOST_BIT ? " cpu" : "",
+               last_dst & VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT ? " gpu" : "");
         image_read_rows(&g, &rd, NULL);
     }
     if (!strcmp(s, "region")) {   // BC7 (16-byte 4x4 blocks): x,y,z w,h,d, view level and layer, row, img
@@ -319,7 +324,13 @@ def out(exe: Path, *args: str) -> list[str]:
 
 
 def test_preparation_never_calls_the_trimming_allocator(exe: Path) -> None:
-    assert out(exe, "pre") == ["try 128", "try 128", "image read level 0 layer 0+1 at 8,4,0 16x2x1 from 0"]
+    # the CPU, and a later submission that renders into the texture, both wait for the copy
+    assert out(exe, "pre") == [
+        "try 128",
+        "try 128",
+        "image read level 0 layer 0+1 at 8,4,0 16x2x1 from 0",
+        "then wait: cpu gpu",
+    ]
 
 
 def test_region_of_sizes_rows_in_whole_blocks_and_refuses_bad_ones(exe: Path) -> None:
