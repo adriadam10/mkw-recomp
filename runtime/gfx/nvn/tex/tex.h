@@ -58,6 +58,7 @@ typedef void TexParFn(void *ctx, uint32_t i);
 void tex_par_for(uint32_t n, TexParFn *fn, void *ctx);
 // The calling thread does its own jobs from now on, leaving the pool to the replay (vk_tex_prefetch.c's thread)
 void tex_par_solo_here(void);
+void tex_par_solo_set(int on);   // 0: the pool again, for one large piece of work
 int tex_par_threads(void);   // the threads a job runs on, the caller included (1: no workers)
 
 // ---- vk_formats.c (LAS Recomp runtime/nvn/vulkan/textures.c format table, MIT) ----

@@ -11,6 +11,7 @@ with the texture table, the storage's texel walk and the upload batch scripted (
 - an ASTC texture decoded into RGBA8, BC7 or BC1 gives a capture its image's own bytes per level and layer and takes
   them back in the replay, where the image then counts as newer than its storage; another format or size copies
   nothing.
+- each copy from or into the image follows the batch of the texture queue that made it (tex_after_queue).
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_texel.py
 """
@@ -90,6 +91,7 @@ typedef struct Tex {
     uint64_t wr_fence;
     struct { uint64_t addr; } key;
     uint8_t outrun;
+    int upq;
 } Tex;
 static inline void tex_gen_bump(uint64_t a) { (void)a; }
 typedef struct { unsigned level, layer0; int nz, is3d, bw, bh, bpb; size_t wb, hb, row, img, x0, y0; } Region;
@@ -126,6 +128,7 @@ static void lock(void) {}
 static void unlock(void) {}
 
 // the upload batch: staging buffers hold 0x5a, copies are printed
+static int after;   // the texture queue's batch asked for
 static uint8_t staging[1 << 20];
 static VkCtx *vk_ctx(void) { static VkCtx c; return &c; }
 static uint8_t *vk_staging(VkDeviceSize n, VkBuffer *b, VmaAllocation *a) {
@@ -143,10 +146,12 @@ static uint8_t *vk_staging_try(VkDeviceSize n, VkBuffer *b, VmaAllocation *a) {
 }
 static VkCommandBuffer vk_upload_begin_staging(VkDeviceSize n, VkBuffer *b, void **p) {
     printf("staging %llu\n", (unsigned long long)n);
+    if (after) printf("begun after %d\n", after);
     *b = (VkBuffer)1, *p = staging;
     return (VkCommandBuffer)1;
 }
-static VkCommandBuffer vk_upload_begin(void) { return (VkCommandBuffer)1; }
+static VkCommandBuffer vk_upload_begin(void) { if (after) printf("begun after %d\n", after); return (VkCommandBuffer)1; }
+static void tex_after_queue(const Tex *e) { after = e->upq; }
 static void vk_upload_end(void) {}
 static void vk_upload_flush(int wait) { (void)wait; }
 static void vk_upload_flush_over(uint64_t n) { (void)n; }
@@ -250,7 +255,7 @@ int main(int argc, char **argv) {
         int write = !strcmp(argv[2], "write");
         tex_t t = tex(1, 64, 64);
         image(&t, strcmp(argv[3], "image") != 0, !strcmp(argv[3], "gpu"));
-        the.uploaded = 1;
+        the.uploaded = 1, the.upq = argc > 4 ? atoi(argv[4]) : 0;
         NVNcopyRegion r = {8, 4, 0, 16, 2, 1};
         if (write) vk_write_texels(&t, NULL, &r, rows, 0, 0);
         else vk_read_texels(&t, NULL, &r, rows, 0, 0);
@@ -299,6 +304,7 @@ int main(int argc, char **argv) {
         image(&t, 1, 0);
         the.f.astc_bw = 6, the.pub.format = VK_FORMAT_BC7_UNORM_BLOCK, the.pub.levels = 3, the.pub.layers = 6;
         int write = !strcmp(argv[2], "write");
+        the.upq = argc > 8 ? atoi(argv[8]) : 0;
         memset(rows, 0x33, 16);
         int ok = vk_texture_decoded_copy(&t, (VkFormat)atoi(argv[3]), (uint32_t)atoi(argv[4]), (uint32_t)atoi(argv[5]),
                                          (uint32_t)atoi(argv[6]), rows, (uint64_t)atoll(argv[7]), write);
@@ -489,3 +495,17 @@ def test_decoded_copy_reads_and_writes_the_image(exe: Path) -> None:
 )
 def test_decoded_copy_of_another_image_copies_nothing(exe: Path, args: tuple[str, ...]) -> None:
     assert out(exe, "decoded-copy", "write", *args) == ["result 0 gpu_owned 0 uploaded 0 wgen 0 first byte 0"]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("rw", "read", "image", "6"),
+        ("rw", "write", "image", "6"),
+        ("decoded-copy", "read", "145", "1", "4", "2", "3328", "6"),
+        ("decoded-copy", "write", "145", "1", "4", "2", "3328", "6"),
+    ],
+)
+def test_a_copy_follows_the_batch_that_made_the_image(exe: Path, args: tuple[str, ...]) -> None:
+    lines = out(exe, *args)
+    assert lines.index("begun after 6") == next(i for i, x in enumerate(lines) if x.startswith("image ")) - 1

@@ -776,9 +776,44 @@ static uint64_t image_bytes(void) {
 static int overlaps(uint64_t a, uint64_t n, uint64_t b, uint64_t m) { return a < b + m && b < a + n; }
 static int inside(uint64_t a, uint64_t n, RtRange r) { return a >= r.base && n <= r.size && a - r.base <= r.size - n; }
 
+// mem_pin_read: what threads of the runtime read while the game goes on (textures made ahead, vk_tex_ahead.c)
+#define PINS 16   // more at once than there are such threads
+static struct { uint64_t a, n; } pins[PINS];
+static PlatCond pin_free = PLAT_COND_INIT;
+static int guest_readable(uint64_t a, uint64_t n, int alias);
+
+int mem_pin_read(uint64_t a, uint64_t n) {
+    plat_mutex_lock(&lock);
+    int i = 0;
+    while (i < PINS && pins[i].n) i++;
+    if (i < PINS) pins[i].a = a, pins[i].n = n;
+    plat_mutex_unlock(&lock);
+    if (i == PINS) return 0;
+    if (guest_readable(a, n, 1)) return i + 1;   // an unmap from here on waits; one before is seen
+    mem_unpin_read(i + 1);
+    return 0;
+}
+
+void mem_unpin_read(int pin) {
+    if (!pin) return;
+    plat_mutex_lock(&lock);
+    pins[pin - 1].n = 0;
+    plat_cond_broadcast(&pin_free);
+    plat_mutex_unlock(&lock);
+}
+
+static void pins_wait(uint64_t a, uint64_t n) {   // lock held; left and taken again while waiting
+    for (int i = 0; i < PINS; i++)
+        if (pins[i].n && overlaps(a, n, pins[i].a, pins[i].n)) {
+            plat_cond_wait(&pin_free, &lock);
+            i = -1;   // the lock was free meanwhile: from the first again
+        }
+}
+
 // ---- 0x01 SetHeapSize
 uint32_t mem_set_heap_size(uint64_t size, uint64_t *addr) {
     plat_mutex_lock(&lock);
+    if (size < heap_size) pins_wait(L.heap.base + size, heap_size - size);   // first: the lock is free meanwhile
     if (size > HEAP_CAP || size % 0x200000 || size + image_bytes() > L.pool) {
         plat_mutex_unlock(&lock);
         return R_INVALID_STATE;
@@ -886,6 +921,7 @@ static uint32_t stack_move(int unmap, uint64_t dst, uint64_t src, uint64_t n) {
     int in_alias = inside(src, n, L.alias);
     if (!in_heap && !in_alias) return R_INVALID_REGION;
     plat_mutex_lock(&lock);
+    if (!unmap) pins_wait(src, n);   // its pages are closed below
     uint32_t r = R_OK;
     if (in_alias && !alias_all_mapped(src, n)) {
         r = R_INVALID_REGION;
@@ -956,6 +992,7 @@ static uint32_t alias_map(int unmap, uint64_t a, uint64_t n) {
     plat_mutex_lock(&lock);
     uint32_t r = R_OK;
     if (unmap) {
+        pins_wait(a, n);
         for (unsigned i = 0; i < nstack_maps; i++)
             if (overlaps(a, n, stack_maps[i].src, stack_maps[i].size)) {
                 r = R_INVALID_REGION;

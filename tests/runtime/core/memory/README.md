@@ -9,5 +9,6 @@ Tests of [`runtime/core/memory/`](../../../../runtime/core/memory/), mirrored fr
 | `test_memory_freeze.py` | A region the GPU reads as host memory is not frozen read-only (mem_freeze_hold, runtime/core/memory/memory.c). |
 | `test_memory_lazy_fault.py` | Check Windows' lazy commit hook on every page state. |
 | `test_memory_marks.py` | Page marks (MKW_PAGE_MARKS, runtime/core/memory/memory_marks.c) without the game: every store the lifter makes marks each 4 KiB page it changes, and the table's reader gives back exactly the marked pages. |
+| `test_memory_pin.py` | Memory a thread of the runtime reads while the game goes on (mem_pin_read, runtime/core/memory/memory.c), cut from the real source. |
 | `test_memory_spill.py` | A spill leaves no write mark (runtime/core/memory/memory_spill.c, built with the real write watch of runtime/platform/linux_mem.c). |
 | `test_memory_thaw_pages.py` | Page protections lifted and set by runs (MKW_WB_BATCH): mem_thaw_pages of runtime/core/memory/memory.c, the run releases of memory_early.c and memory_btrap.c and the watch of memory_early.c, cut from the real sources over a scripted page table: |

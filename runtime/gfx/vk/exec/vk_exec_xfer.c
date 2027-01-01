@@ -769,7 +769,9 @@ static void copy_t2t(VkExec *ex, const p_copy_t2t *p) {
                p->dst->d.height, p->dst->d.depth, p->dst->d.format, p->dr.xoffset, p->dr.yoffset, p->dr.zoffset,
                p->dr.width, p->dr.height, p->dr.depth, p->has_dv && p->dv.set_levels ? p->dv.base_level : -1,
                p->has_dv && p->dv.set_layers ? p->dv.min_layer : -1);
-    if (copy_lost(p) || astc_into_sparse(p) || astc_from_dropped(p) || copy_stored(ex, p)) return;
+    if (copy_lost(p) || astc_into_sparse(p) || astc_from_dropped(p)) return;
+    vk_tex_copy_source(p->src);   // first: a source still to be made ahead is not made any more, and the next copy needs none
+    if (copy_stored(ex, p)) return;
     if (!sub_resolve(p->src, &p->sv, p->has_sv, &p->sr, 1, &s, 1)) return;
     if (!sub_resolve(p->dst, &p->dv, p->has_dv, &p->dr, 1, &d, 1)) return;
     // ASTC decoded on upload (MKW fills its sparse ASTC arrays from 8192x8192 ASTC textures, run-sp1): a copy of the

@@ -58,6 +58,7 @@ typedef struct Tex {
     uint8_t st_bound;             // bound as a storage image at least once (vk_texture_storage_bound_locked's census)
     VkSparseTail sparse_tail;      // privately backed small mips; zeroed at image initialization, without touching shared tiles
     uint64_t use;                 // MKW_GPU_GUARD: newest submission part that looked it up (vk_guard_note)
+    uint64_t upq;                 // the texture queue's batch that made it (vk_upq.c), 0: made on the graphics queue
     uint8_t pf;                   // made by vk_tex_prefetch.c and not looked up by a draw yet
     uint8_t pf_init;              // made ahead without its first barrier (MKW_TEX_PREFETCH=create): the first use
                                   // records it (tex_pf_init_first), so the prefetch thread never takes the upload lock
@@ -200,8 +201,24 @@ static inline uint32_t mip(uint32_t v, unsigned lv) { return umax(v >> lv, 1); }
 extern _Thread_local int tex_pf_thread, tex_pf_failed;
 extern _Thread_local int tex_pf_gaps;   // VRAM near its budget: its images only where VRAM's blocks have a gap (vma_image)
 int tex_pf_room(uint64_t size);         // VRAM's room for size more bytes made ahead: 1 under the limit, 2 in gaps only, 0 none
+int tex_pf_eligible(const tex_t *t, uint64_t max);
+int tex_pf_make(const tex_t *t, int whole);
+int tex_pf_tight(void);           // VRAM nearly full
+// Before an upload batch reads or writes e's image: the batch follows the texture queue's that made it (vk_upq.c)
+static inline void tex_after_queue(const Tex *e) { if (e->upq) vk_upq_need(e->upq), vk_upload_after_q(e->upq); }
 void tex_pf_first_use(Tex *e, uint32_t uploads_before);   // a draw's first lookup of a prefetched entry (counted)
 void tex_pf_init_first(Tex *e);   // under tex_lock, before anything records GPU work on a =create entry: its first barrier
+
+// vk_tex_ahead.c, vk_tex_copyahead.c: MKW_TEX_PREFETCH=bind
+int tex_ahead_start(void);        // 1 when its threads run
+typedef struct { tex_t src; uint32_t level, layer, n, x, y, w, h; } TexCopyAsk;   // a recorded copy: n layers of a box
+int tex_copy_asked(const TexCopyAsk *c);   // w 0: all of the source, for a copy from its image. 0: asked already
+int tex_copy_next(void);                   // makes the next one; 0 when none is left
+void tex_copy_expire(void);                // lets go of what no copy came for
+void tex_copy_stop(void);                  // of all of it: its threads are gone
+int tex_copy_ready(const TexCopyAsk *c, const VkTexImage *dst, VkImageAspectFlags aspect, uint32_t dlevel, uint32_t dlayer,
+                   int32_t dx, int32_t dy);   // the replay's copy, from the blocks made ahead; 0: it makes it itself
+int tex_slot_copy(int id, tex_t *t);       // vk_tex_slots.c: the texture registered in slot id; 0: none
 
 // MKW_TEX_TIMING=1 (diagnosis): where a frame's texture creation and upload time goes, one line per frame past 5 ms
 enum { TT_CREATE, TT_ALPHA, TT_IMAGE, TT_UPLOAD, TT_STAGE, TT_DESW, TT_ASTC, TT_FLUSH, TT_ASTC_CPU, TT_ASTC_REC, TT_ASTC_REG, TT_ASTC_CALLS, TT_AX_IN, TT_AX_DEC, TT_AX_ENC, TT_AX_IMG, TT_AX_SLICES, TT_AX_TEXELS, TT_N };

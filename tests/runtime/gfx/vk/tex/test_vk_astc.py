@@ -9,6 +9,10 @@
   vkDestroyDevice, VUID-vkDestroyDevice-device-05137).
 - the table that gives a block's colour quantization from its value count and the bits left holds what the specification's
   search from the finest level down finds, where the shader (astc_decode.comp) reads it.
+- on the texture queue (vk_upq.c) the chunks are smaller on a card with little memory, chosen once per device (its scratch
+  is made for them); the graphics queue's never change. Each queue's first batch writes a copy of the tables of its own.
+- a request for the BC blocks (vk_astc_bc_readback) stays with the thread that made it: the replay's own decode on the
+  other queue took it.
 
 Which images take the direct store is checked at start on the player's driver: test_vk_astc_check.py.
 
@@ -33,6 +37,11 @@ HARNESS = r"""
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <pthread.h>
+#endif
 
 // a fix undone (tools/tests/undo_fix.py) leaves its stub unused
 #pragma GCC diagnostic ignored "-Wunused-function"
@@ -45,7 +54,9 @@ typedef struct { uint64_t bufferOffset; uint32_t bufferRowLength, bufferImageHei
 typedef struct { uint64_t src; uint32_t w, h, slices, level, layer; VkOffset3D offset; uint32_t lw, lh; } VkAstcRegion;
 typedef uintptr_t VkDevice, VkDescriptorSetLayout, VkPipelineLayout, VkPipeline, VkBuffer, VkQueryPool;
 typedef struct VmaAlloc *VmaAllocation;
-typedef uintptr_t VkPhysicalDevice, VkInstance;
+typedef uintptr_t VkPhysicalDevice, VkInstance, VkCommandBuffer;
+typedef uint64_t VkDeviceSize;
+typedef struct { VkDeviceSize srcOffset, dstOffset, size; } VkBufferCopy;
 typedef void (*PFN_vkCmdPushDescriptorSetKHR)(void);
 typedef struct Vma { VkDevice dev; } *VmaAllocator;
 typedef struct { VkPhysicalDevice physicalDevice; VkDevice device; VkInstance instance; uint32_t vulkanApiVersion; } VmaAllocatorCreateInfo;
@@ -78,7 +89,50 @@ static void plat_once(PlatOnce *o, void (*fn)(void *), void *arg) {
     if (!o->state) o->state = 1, fn(arg);
 }
 
+static int upq;                // on the texture queue
+static uint64_t live_budget;   // 0: the driver does not say
+static int vk_upq_here(void) { return upq; }
+static int vk_vram_live(uint64_t *usage, uint64_t *budget) {
+    *usage = 0, *budget = live_budget;
+    return live_budget != 0;
+}
+static int refuse;   // no memory for the texture queue's staging
+static uint8_t staging_mem[1 << 16];
+static uint8_t *vk_staging(VkDeviceSize n, VkBuffer *buf, VmaAllocation *a) {
+    (void)n, *buf = 7, printf(a ? "waits " : "in the graphics batch ");
+    return staging_mem;
+}
+static uint8_t *vk_staging_try(VkDeviceSize n, VkBuffer *buf, VmaAllocation *a) {
+    (void)n, (void)a, *buf = 8;
+    return refuse ? NULL : staging_mem;
+}
+static void vk_defer_buffer(VkBuffer b, VmaAllocation a) { (void)a, printf("let go%d ", (int)b); }
+#define VK_WHOLE_SIZE (~0ull)
+static void vmaFlushAllocation(VmaAllocator v, VmaAllocation a, VkDeviceSize o, VkDeviceSize n) { (void)v, (void)a, (void)o, (void)n; }
+static void vkCmdCopyBuffer(VkCommandBuffer cb, VkBuffer from, VkBuffer to, uint32_t n, const VkBufferCopy *c) {
+    (void)cb, (void)from, (void)n, (void)c;
+    printf("%d ", (int)to);
+}
+
 #include "state.inc"
+
+static void tables(void) { printf("%d,", (int)tables_for(0)); }   // a recording: the copy it writes, the one it reads
+
+static int seen = -1;   // the request another thread's decode finds
+#ifdef _WIN32
+static DWORD WINAPI decodes(void *arg) { return (void)arg, seen = (int)bc_back, 0; }
+static void on_a_thread(void) {
+    HANDLE t = CreateThread(NULL, 0, decodes, NULL, 0, NULL);
+    WaitForSingleObject(t, INFINITE);
+}
+#else
+static void *decodes(void *arg) { return seen = (int)bc_back, arg; }
+static void on_a_thread(void) {
+    pthread_t t;
+    pthread_create(&t, NULL, decodes, NULL);
+    pthread_join(t, NULL);
+}
+#endif
 
 static void extent(const VkAstcRegion *r, VkBufferImageCopy *out) {
     VkBufferImageCopy copies[1] = {{.imageOffset = r->offset, .imageExtent = {r->w, r->h, r->slices}}};
@@ -103,6 +157,24 @@ int main(int argc, char **argv) {
         vk_astc_release();
         for (int i = 0; i < n; i++) bad += n_gone[i] != 1;
         printf("%d of %d\n", bad, n);
+    } else if (argv[1][0] == 'c') {   // c UPQ MIB...: the chunk in MiB at each budget; "r": another device
+        upq = atoi(argv[2]);
+        for (int i = 3; i < argc; i++) {
+            if (argv[i][0] == 'r') { vk_astc_release(); continue; }
+            live_budget = strtoull(argv[i], NULL, 10) << 20;
+            printf("%d ", (int)(chunk_out() >> 20));
+        }
+    } else if (argv[1][0] == 't') {   // t UPQ...: recordings on these queues
+        G.tab[0].buf = 1, G.tab[1].buf = 2;
+        for (int i = 2; i < argc; i++) {   // "f": no memory for this one
+            refuse = argv[i][0] == 'f';
+            upq = refuse ? 1 : atoi(argv[i]), tables();
+        }
+    } else if (argv[1][0] == 'b') {   // one thread asks for the BC blocks, another decodes, the first takes its count
+        vk_astc_bc_readback(9), bc_back_bytes = 5;
+        on_a_thread();
+        printf("%d ", seen);
+        printf("%d\n", (int)vk_astc_bc_readback_take());
     } else if (argv[1][0] == 'q') {   // the colour quantization table: where it is, then its bytes
         static uint8_t t[TAB_SIZE];
         fill_tables(t);
@@ -132,9 +204,11 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         + srccut.between(SOURCE, "static PlatMutex g_lock", "static uint64_t n_dispatch")
         + srccut.between(SOURCE, "static PlatMutex t_lock", "static double t_ns_per_tick")
         + srccut.between(SOURCE, "static VmaAllocator svma_;", "// One scratch buffer")
-        + srccut.between(SOURCE, "static VkBuffer fx_buf;", "static int fx_tried;")
-        + "static int fx_tried;\n"
+        + srccut.between(SOURCE, "typedef struct { VkBuffer buf;", "// vk_texpre.c write-back")
+        + srccut.between(SOURCE, "static _Thread_local VkBuffer bc_back;", "// Direct store: an image")
+        + srccut.between(SOURCE, "void vk_astc_bc_readback(VkBuffer buf)", "// ")
         + srccut.function(SOURCE, "void vk_astc_release(void)")
+        + srccut.function(SOURCE, "static VkBuffer tables_for(")
     )
     # the region's lines between the dispatch's buffer layout and the next region
     cut = srccut.between(
@@ -187,3 +261,37 @@ def test_the_colour_quantization_table_is_the_search_it_replaces(exe: Path) -> N
         for bits in range(per)
     ]
     assert list(map(int, out[1].split())) == want
+
+
+@pytest.mark.parametrize(
+    ("queue", "budgets", "says"),
+    [
+        (0, ["3328", "11264"], "32 32"),  # the graphics queue: the same on every card
+        (1, ["3328"], "8"),  # the simulated 4 GB card's budget
+        (1, ["6143"], "8"),
+        (1, ["6144"], "32"),
+        (1, ["11264", "3328"], "32 32"),  # the scratch is made: a budget that falls later changes nothing
+        (1, ["0"], "32"),  # the driver does not say
+        (1, ["11264", "r", "3328"], "32 8"),  # another device chooses again
+    ],
+)
+def test_the_texture_queue_takes_smaller_chunks_on_a_small_card(
+    exe: Path, queue: int, budgets: list[str], says: str
+) -> None:
+    r = srccut.run(exe, "c", str(queue), *budgets)
+    assert r.returncode == 0 and r.stdout.split() == says.split(), r.stderr
+
+
+def test_each_queue_writes_its_own_tables_once(exe: Path) -> None:
+    r = srccut.run(exe, "t", "1", "1", "0", "0", "1")
+    assert r.returncode == 0 and r.stdout == "2 let go8 2,2,waits 1 let go7 1,1,2,", r.stderr
+
+
+def test_the_tables_are_written_again_when_there_was_no_memory(exe: Path) -> None:
+    r = srccut.run(exe, "t", "f", "1", "1")
+    assert r.returncode == 0 and r.stdout == "0,2 let go8 2,2,", r.stderr
+
+
+def test_a_blocks_request_stays_with_its_thread(exe: Path) -> None:
+    r = srccut.run(exe, "b")
+    assert r.returncode == 0 and r.stdout.split() == ["0", "5"], r.stderr

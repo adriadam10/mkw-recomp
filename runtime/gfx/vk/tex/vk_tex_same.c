@@ -57,11 +57,12 @@ void tex_same_forget(Tex *e) {
 
 // In an upload, once tex_keep_note has the storage's hash: 1 when e's image is copied from another one. Not from one
 // the GPU wrote, one that is no longer what its storage gave (its hash was dropped, vk_tex_keep.c), or one whose texels
-// a cache read still has to bring (vk_texpre.c).
+// a cache read still has to bring (vk_texpre.c). Nor on the texture queue (vk_upq.c): only what it made itself is shared
+// with it, and the source may be the graphics queue's alone. A source it did make is waited for here.
 int tex_same_copy(Tex *e) {
     int mode = same_mode(), n = (int)e->pub.levels;
     VkImageCopy rg[16];   // 16384 texels a side make 15 levels
-    if (!RT_KNOB_ON(mode) || !e->keep_all || !e->f.astc_bw || e->sparse || n > 16) return 0;
+    if (!RT_KNOB_ON(mode) || !e->keep_all || !e->f.astc_bw || e->sparse || n > 16 || vk_upq_here()) return 0;
     TexKey k = same_key(e, e->keep_all);
     vk_upload_flush_over(64ull << 20);   // as every upload
     lock();                              // the prefetch thread uploads without it
@@ -75,6 +76,7 @@ int tex_same_copy(Tex *e) {
                                    .extent = {mip(e->pub.width, lv), mip(e->pub.height, lv), mip(e->pub.depth, lv)}};
             same_texels += (uint64_t)rg[lv].extent.width * rg[lv].extent.height * rg[lv].extent.depth * e->pub.layers;
         }
+        tex_after_queue(a);
         VkCommandBuffer cb = vk_upload_begin();
         barrier(cb, ALL_RW, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
         vkCmdCopyImage(cb, a->pub.image, VK_IMAGE_LAYOUT_GENERAL, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)n, rg);

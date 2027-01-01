@@ -29,6 +29,7 @@ Tests of [`runtime/gfx/vk/mem/`](../../../../../runtime/gfx/vk/mem/), mirrored f
 | `test_vk_mem_zc.py` | When the zero-copy pools say the GPU may read the game's own pages (runtime/gfx/vk/mem/vk_mem_zc.c vk_mem_zero_copy, MKW_UDMABUF), cut from the source. |
 | `test_vk_memory.py` | The pool census of the "mem: vram" line (runtime/gfx/vk/mem/vk_memory.c vk_pool_census_log), cut from the source over a model pool index: |
 | `test_vk_memory_fini.py` | vk_pool_fini (runtime/gfx/vk/mem/vk_memory.c), cut from the source over a model GPU: finalizing a pool whose storage is ours does not wait for the upload batches, and its storage is freed only once both the submissions issued and those batches are done. |
+| `test_vk_upq.py` | The texture queue (runtime/gfx/vk/mem/vk_upq.c), the whole file over a recorded Vulkan: |
 | `test_vk_usnap.py` | Which storage buffers go into the submit-time snapshot (runtime/gfx/vk/mem/vk_usnap.c usnap_ssbo_wanted, usnap_dynamic), cut from the source with two NVN pools, the game's per-frame ring (CPU_UNCACHED) and a cached one: |
 | `test_vk_usnap_arena.py` | The buffers the snapshot of uniform blocks copies into (runtime/gfx/vk/mem/vk_usnap.c arena_get, arena_done), cut from the source over a scripted allocator: |
 | `test_vk_usnap_collect.py` | The ranges a submission's bindings leave in the snapshot's list (runtime/gfx/vk/mem/vk_usnap.c collect_add), cut from the source and fed scripted bindings: |

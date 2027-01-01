@@ -1207,6 +1207,7 @@ const GfxBackend gfx_vulkan_backend = {
 
 void vk_backend_shutdown(void) {
     replay_drain(DR_FINISH);
+    vk_tex_ahead_stop();   // its threads submit, and ask vk_sync.c what is done
     gfx_exit_log();
     vk_present_drain();
     vk_sync_shutdown();

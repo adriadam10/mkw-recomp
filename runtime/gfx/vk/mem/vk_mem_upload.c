@@ -30,7 +30,7 @@ typedef struct {
 enum { DEAD_IMAGE = 1, DEAD_IMAGE_VMA, DEAD_VIEW, DEAD_BUFFER_VMA, DEAD_CALL };
 // seq: the upload batch, tl: the submission part (vk_sync_part_done) and fence: the submission (timeline value) that may
 // still use it; vma: NULL = the runtime's; use: MKW_GPU_GUARD, the newest part that named it (vk_mem_defer_use)
-typedef struct { int kind; uint64_t handle; VmaAllocation alloc; uint64_t seq, tl, fence; VmaAllocator vma; uint64_t use; } Dead;
+typedef struct { int kind; uint64_t handle; VmaAllocation alloc; uint64_t seq, tl, fence; VmaAllocator vma; uint64_t use, q; } Dead;   // q: the texture queue's batch
 
 static PlatRMutex cmd_lock;
 static int depth;                     // vk_upload_begin calls not yet ended: a flush inside one would end its cb
@@ -95,9 +95,10 @@ static void collect_locked(VkCtx *c) {
     uint64_t tl = vk_sync_part_done(), fdone = 0;
     if (c->timeline) vkGetSemaphoreCounterValue(c->device, c->timeline, &fdone);
     int k = 0;
+    uint64_t qd = vk_upq_done();
     for (int i = 0; i < ndead; i++) {
         Dead *d = &dead[i];
-        if (d->seq > done_seq || d->tl > tl || d->fence > fdone) { dead[k++] = *d; continue; }
+        if (d->seq > done_seq || d->tl > tl || d->fence > fdone || d->q > qd) { dead[k++] = *d; continue; }
         if (d->use && d->kind != DEAD_CALL)
             vk_guard_dead(d->kind == DEAD_VIEW ? "image view" : d->kind == DEAD_BUFFER_VMA ? "buffer" : "image",
                           d->handle, 0, d->use);
@@ -113,6 +114,7 @@ static void collect_locked(VkCtx *c) {
 }
 
 VkCommandBuffer vk_upload_begin(void) {
+    if (vk_upq_here()) return vk_upq_begin();
     plat_once(&cmd_once, cmd_init, NULL);
     plat_rmutex_lock(&cmd_lock);
     VkCtx *c = vk_ctx();
@@ -157,6 +159,7 @@ VkCommandBuffer vk_upload_begin(void) {
 }
 
 void vk_upload_end(void) {
+    if (vk_upq_here()) { vk_upq_end(); return; }
     depth--;
     plat_rmutex_unlock(&cmd_lock);
 }
@@ -173,6 +176,7 @@ int vk_upload_done(uint64_t seq) {
 }
 
 void vk_upload_work(uint64_t texels) {
+    if (vk_upq_here()) { vk_upq_work(texels); return; }
     plat_rmutex_lock(&cmd_lock);
     if (open_active) open_b.texels += texels;
     plat_rmutex_unlock(&cmd_lock);
@@ -196,6 +200,7 @@ static void wait_and_collect(VkCtx *c) {
     uint64_t parts = tl_noted;
     plat_rmutex_unlock(&cmd_lock);
     vk_sync_part_wait(parts);
+    vk_upq_wait();
     plat_rmutex_lock(&cmd_lock);
     retire(c, 1);
     collect_locked(c);
@@ -358,7 +363,18 @@ VkCommandBuffer vk_upload_begin_staging(VkDeviceSize size, VkBuffer *buf, void *
 // barrier, the GPU-only ones a clear of the whole image). Not inside a vk_upload_begin.
 #define UPLOAD_TEXELS (64ull << 20)
 #define UPLOAD_CALLS 128
+// The open batch writes a texture that batch v of the texture queue (vk_upq.c) made: it waits for it. Its other batches need
+// not, the frame's submission behind them does.
+static uint64_t open_qwait;   // cmd_lock
+void vk_upload_after_q(uint64_t v) {
+    plat_once(&cmd_once, cmd_init, NULL);
+    plat_rmutex_lock(&cmd_lock);
+    if (v > open_qwait) open_qwait = v;
+    plat_rmutex_unlock(&cmd_lock);
+}
+
 void vk_upload_flush_over(VkDeviceSize limit) {
+    if (vk_upq_here()) { vk_upq_flush(1); return; }
     plat_once(&cmd_once, cmd_init, NULL);
     plat_rmutex_lock(&cmd_lock);
     int over = open_active && !depth &&
@@ -367,7 +383,19 @@ void vk_upload_flush_over(VkDeviceSize limit) {
     if (over) vk_upload_flush(0);
 }
 
+// What the open batch waits for on the GPU, cmd_lock and the queue lock held: the sparse binds before it, and the texture
+// queue's batch it writes behind.
+static uint32_t batch_waits(const VkSparseOrder *so, VkSemaphore sem[2], uint64_t val[2]) {
+    uint32_t n = 0;
+    VkSemaphoreSubmitInfo q;
+    if (so->ssem && so->wait) sem[n] = so->wsem, val[n++] = so->wait;
+    if (open_qwait && vk_upq_take(&q)) sem[n] = q.semaphore, val[n++] = q.value;
+    open_qwait = 0;
+    return n;
+}
+
 uint64_t vk_upload_flush(int wait) {
+    if (vk_upq_here()) { vk_upq_flush(0); return 0; }
     plat_once(&cmd_once, cmd_init, NULL);
     // The sparse binds still pending first, as a frame part does (vk_sync.c): a copy in this batch into a tile mapped
     // since the last submission (WriteTexels) landed on unbound memory and was lost (probe-vkmem's sparse tile,
@@ -387,12 +415,16 @@ uint64_t vk_upload_flush(int wait) {
         VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .commandBufferCount = 1, .pCommandBuffers = &open_b.cb};
         vk_queue_lock();
         VkSparseOrder so = vk_sparse_order(0, 0);   // ordered with the sparse binds like every graphics-queue submission
-        VkPipelineStageFlags ws = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
+        const VkPipelineStageFlags ws[2] = {VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT};
+        VkSemaphore wsem[2];
+        uint64_t wval[2];
+        uint32_t nw = batch_waits(&so, wsem, wval);
         VkTimelineSemaphoreSubmitInfo tl = {.sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO,
-                                            .waitSemaphoreValueCount = so.wait ? 1u : 0u, .pWaitSemaphoreValues = &so.wait,
-                                            .signalSemaphoreValueCount = 1, .pSignalSemaphoreValues = &so.signal};
+                                            .waitSemaphoreValueCount = nw, .pWaitSemaphoreValues = wval,
+                                            .signalSemaphoreValueCount = so.ssem ? 1u : 0u, .pSignalSemaphoreValues = &so.signal};
+        if (nw) si.pNext = &tl;
         if (so.ssem) si.pNext = &tl, si.signalSemaphoreCount = 1, si.pSignalSemaphores = &so.ssem;
-        if (so.ssem && so.wait) si.waitSemaphoreCount = 1, si.pWaitSemaphores = &so.wsem, si.pWaitDstStageMask = &ws;
+        if (nw) si.waitSemaphoreCount = nw, si.pWaitSemaphores = wsem, si.pWaitDstStageMask = ws;
         VkResult r;
         int ms = 0;
         do r = vkQueueSubmit(c->gfx_queue, 1, &si, open_b.fence);
@@ -437,6 +469,8 @@ static _Thread_local uint64_t defer_fence;   // vk_mem_defer_fence: the submissi
 void vk_mem_recording(uint64_t fence) { rec_fence = fence; }
 void vk_mem_defer_idle(int on) { idle_defer += on ? 1 : -1; }
 void vk_mem_defer_use(uint64_t use) { defer_use = vk_guard_on() ? use : 0; }
+static _Thread_local uint64_t defer_queue;   // made there and maybe never used: no submission of the graphics queue covers it
+void vk_mem_defer_queue(uint64_t batch) { defer_queue = batch; }
 uint64_t vk_mem_defer_fence(uint64_t fence) {
     uint64_t prev = defer_fence;
     defer_fence = fence;
@@ -452,9 +486,11 @@ static void defer(int kind, uint64_t handle, VmaAllocation alloc) {
         vk_guard_tie(kind == DEAD_VIEW ? "image view" : kind == DEAD_BUFFER_VMA ? "buffer" : "image", handle, 0,
                      defer_use, tl_noted);
     if (ndead == cap_dead) vk_mem_grow((void **)&dead, &cap_dead, sizeof *dead);
+    uint64_t q = vk_upq_defers();
+    if (defer_queue > q) q = defer_queue;
     // The open batch may record into the object: it counts as the newest user.
     dead[ndead++] = (Dead){kind, handle, alloc, open_active ? open_b.seq : next_seq, tl_noted,
-                           fence, defer_vma, defer_use};
+                           fence, defer_vma, defer_use, q};
     plat_rmutex_unlock(&cmd_lock);
 }
 
@@ -524,7 +560,7 @@ void upload_shutdown(VkCtx *c) {
     retire(c, 1);
     uint64_t keep = tl_noted;
     tl_noted = 0;
-    for (int i = 0; i < ndead; i++) dead[i].seq = dead[i].tl = dead[i].fence = 0;   // the device is idle
+    for (int i = 0; i < ndead; i++) dead[i].seq = dead[i].tl = dead[i].fence = dead[i].q = 0;   // the device is idle
     collect_locked(c);
     tl_noted = keep;
     for (int i = 0; i < nspare; i++) {
@@ -532,6 +568,7 @@ void upload_shutdown(VkCtx *c) {
         free(spare[i].stg);
     }
     nspare = 0;
+    vk_upq_shutdown();
     if (cmd_pool) vkDestroyCommandPool(c->device, cmd_pool, NULL);
     cmd_pool = VK_NULL_HANDLE;
     if (stg_pool) vmaDestroyPool(c->vma, stg_pool);   // after retire: no staging buffer is left in it

@@ -20,6 +20,9 @@ real source and built against a stand-in Vulkan (the names the cuts use, no head
   RGBX8_SRGB -> RGBX8), while compressed sRGB formats (BC7_SRGB) keep their own format.
 - image_never_fits: an image larger than every heap fails without the out-of-memory relief (#1244: an RX 580's 22.9 GB
   terrain array with sparse images off trimmed every texture and waited for the GPU each frame, 3 fps).
+- vma_image: with VRAM nearly full a texture made ahead of its first draw (MKW_TEX_PREFETCH=bind) takes only room the
+  blocks already have; new blocks doubled a simulated 4 GB card's late race frames (13 -> 27, p4-1..4, 27/12/2026).
+  The replay's own images, and the other prefetch modes', go on as before.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_image.py
 """
@@ -486,3 +489,74 @@ def test_format_list_by_driver(tmp_path: Path, driver: int, device: int, expecte
     cut = {"list_default.inc": srccut.function(SOURCE, "static int format_list_default(")}
     exe = srccut.build(tmp_path, LIST_DEFAULT, cut, flags=("-std=gnu11", "-Wall", "-Werror"))
     assert srccut.run(exe, str(driver), str(device)).stdout.strip() == expected
+
+
+AHEAD = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+typedef int VkResult, VkFormat;
+typedef void *VkImage, *VmaAllocation, *VmaAllocator, *VmaPool;
+enum { VK_SUCCESS = 0, VK_ERROR_OUT_OF_DEVICE_MEMORY = -2, VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT = 1,
+       VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT = 2, VK_IMAGE_CREATE_SPARSE_BINDING_BIT = 1 };
+enum { TEX_PLACE_DEFAULT, TEX_PLACE_POOL, TEX_PLACE_RT, TEX_PLACE_YIELD };
+enum { PF_OFF, PF_REGISTERED, PF_CREATE, PF_AHEAD };
+#define TEX_POOL_BLOCK (64ull << 20)
+typedef struct { VkFormat format; int flags; } VkImageCreateInfo;
+enum { VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT = 1 };
+typedef struct { VmaPool pool; int flags, requiredFlags; float priority; } VmaAllocationCreateInfo;
+typedef struct { VmaAllocator vma; int tex_prefetch; } VkCtx;
+static VmaPool tex_pool;
+static uint32_t tex_pool_type, rt_block;
+static int tl_rt, tl_remake, tl_place, tl_yblock, tight;
+static _Thread_local int tex_pf_thread, tex_pf_gaps;
+static int tex_pf_tight(void) { return tight; }
+static VkResult image_in_gaps(VkCtx *c, VmaPool p, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *a, VkImage *i, VmaAllocation *al) { (void)c, (void)p, (void)ci, (void)a, (void)i, (void)al; return -3; }
+static int vmaFindMemoryTypeIndexForImageInfo(VmaAllocator v, const VkImageCreateInfo *c, const VmaAllocationCreateInfo *a, uint32_t *t) { (void)v, (void)c, (void)a; *t = 0; return VK_SUCCESS; }
+static VmaPool rt_pool(VkCtx *c, uint32_t t) { (void)c, (void)t; return NULL; }
+static uint64_t image_bytes(VkCtx *c, const VkImageCreateInfo *ci) { (void)c, (void)ci; return 0; }
+static float rt_priority(void) { return 1; }
+static int tex_yield_on(void) { return 0; }
+static int tex_yield_room(uint64_t n) { (void)n; return 1; }
+static int tex_yield_image(VkCtx *c, const VkImageCreateInfo *ci, VkImage *i, VmaAllocation *a) { (void)c, (void)ci, (void)i, (void)a; return 0; }
+static int format_compressed(VkFormat f) { (void)f; return 1; }
+static VkResult image_past_budget(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *a, VkImage *i, VmaAllocation *al) { (void)c, (void)ci, (void)a, (void)i, (void)al; return -2; }
+static int room;   // in the blocks there are
+static VkResult vmaCreateImage(VmaAllocator v, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *a, VkImage *i, VmaAllocation *al, void *inf) {
+    (void)v, (void)ci, (void)i, (void)al, (void)inf;
+    int held = a->flags & VMA_ALLOCATION_CREATE_NEVER_ALLOCATE_BIT;
+    printf(held ? "held " : "new ");
+    if (held && !a->pool && !(a->requiredFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) printf("in system memory ");   // VMA goes on there
+    return held && !room ? VK_ERROR_OUT_OF_DEVICE_MEMORY : VK_SUCCESS;
+}
+#include "vma_image.inc"
+int main(int argc, char **argv) {   // THREAD MODE TIGHT ROOM
+    (void)argc;
+    tex_pf_thread = atoi(argv[1]), tight = atoi(argv[3]), room = atoi(argv[4]);
+    VkCtx c = {0, atoi(argv[2])};
+    VmaAllocationCreateInfo a = {0};
+    VkImageCreateInfo ci = {0};
+    VkImage i;
+    VmaAllocation al;
+    printf("%d\n", vma_image(&c, &ci, &a, &i, &al));
+    return 0;
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("thread", "mode", "tight", "room", "expected"),
+    [
+        (1, 3, 1, 1, "held 0"),
+        (1, 3, 1, 0, "held -2"),  # left to the replay, which may ask for a block
+        (1, 3, 0, 0, "new 0"),  # VRAM to spare
+        (1, 1, 1, 0, "new 0"),  # MKW_TEX_PREFETCH=1 has its own threshold
+        (0, 3, 1, 0, "new 0"),  # the replay thread
+    ],
+)
+def test_made_ahead_takes_no_new_block_near_the_budget(
+    tmp_path: Path, thread: int, mode: int, tight: int, room: int, expected: str
+) -> None:
+    cut = {"vma_image.inc": srccut.function(SOURCE, "VkResult vma_image(")}
+    exe = srccut.build(tmp_path, AHEAD, cut)
+    assert srccut.run(exe, *(str(a) for a in (thread, mode, tight, room))).stdout.strip() == expected

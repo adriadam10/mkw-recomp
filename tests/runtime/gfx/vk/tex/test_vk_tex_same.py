@@ -10,6 +10,7 @@ storage's bytes changed by its format, in one slice for each level and layer, so
 - only ASTC, hashed at its first upload whatever its size; over 4 MiB with its creation's hash alone, which no later check
   compares.
 - one made on the prefetch thread is filed when the cache has it, not before.
+- none is copied on the texture queue, and one that queue made is waited for.
 - MKW_TEX_SAME=0 and MKW_ASTC=check convert every texture.
 - 200 000 random loads, changes, GPU writes, releases and draws leave no image other than its storage's.
 
@@ -62,6 +63,9 @@ static void unlock(void) { locked--; }
 enum { VK_ASTC_CHECK = 3 };
 static int vk_astc_mode(void) { return astc_mode; }
 
+static int on_queue;              // the texture queue records (vk_upq.c)
+static int vk_upq_here(void) { return on_queue; }
+static const Tex *waited_for;     // the source whose batch the next one follows
 typedef int VkCommandBuffer;
 typedef struct { int aspectMask; uint32_t mipLevel, baseArrayLayer, layerCount; } VkImageSubresourceLayers;
 typedef struct { int x, y, z; } VkOffset3D;
@@ -78,6 +82,7 @@ enum { VK_IMAGE_LAYOUT_GENERAL = 1, ALL = 2, VK_PIPELINE_STAGE_2_COPY_BIT = 4, R
 #define ALL_RW ALL, RW
 static int in_batch, copied;      // copied: 0 nothing recorded, 1 the barrier before, 2 the copy, 3 the barrier after
 static VkCommandBuffer vk_upload_begin(void) { CHECK(!in_batch++); copied = 0; return 7; }
+static void tex_after_queue(const Tex *e) { CHECK(locked && !in_batch); waited_for = e; }
 static void vk_upload_end(void) { CHECK(in_batch-- == 1 && copied == 3); }
 static void vk_upload_flush_over(uint64_t limit) { CHECK(limit && !in_batch); }
 static void barrier(VkCommandBuffer cb, int src, int sa, int dst, int da) {
@@ -285,6 +290,11 @@ int main(int argc, char **argv) {
         Tex *d = tex(C, SMALL, 0);
         torn = 1, draw(d);                 // copied from bytes that were gone meanwhile and came back
         CHECK(draw(d) >= 0 && draw(d) == -1);
+    } else if (!strcmp(t, "queue")) {
+        on_queue = 1;                      // the source may be the graphics queue's alone
+        CHECK(draw(b) == 0 && !waited_for);
+        on_queue = 0;
+        CHECK(draw(c) == 1 && waited_for == b);   // the newest, made on that queue: its batch first
     } else if (!strcmp(t, "ahead")) {
         tex_pf_thread = 1;                 // vk_tex_prefetch.c: no lock held, nobody else knows the entry
         CHECK(vk_mem_changed(B, SMALL, 0, &b->wgen) >= 0);
@@ -364,7 +374,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 CASES = ("copied", "swizzle", "gpu", "other", "sparse", "gone", "loaded_over", "itself", "plain", "big", "torn", "ahead",
-         "check", "random")  # fmt: skip
+         "queue", "check", "random")  # fmt: skip
 
 
 def run(exe: Path, case: str, **env: str) -> None:
