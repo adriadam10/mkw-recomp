@@ -215,6 +215,21 @@ static void describe(uint32_t id, char *o, size_t size) {
     }
 }
 
+// The first mark after `from` and up to `last` recorded into the command buffer of mark `id`; 0 when there is none. Ids
+// are taken by several threads at once (MKW_REPLAY_PAR), so only the marks of one command buffer run in id order.
+// Why: issue #1171's reports listed every id between the two ends as unfinished work, in three of them with the last
+// finished mark above the last started; marks of command buffers recorded meanwhile stood among them.
+static uint32_t next_in_cb(const Mark *r, uint32_t n, uint32_t id, uint32_t from, uint32_t last) {
+    const Mark *m = &r[id % n];
+    if (m->id != id) return 0;   // a later mark took its slot
+    for (uint32_t k = from + 1; k && k <= last && k - id < n; k++) {
+        const Mark *t = &r[k % n];
+        if (t->id == k && t->cb == m->cb && t->frame == m->frame &&
+            (t->kind == VK_CRUMB_UPLOAD) == (m->kind == VK_CRUMB_UPLOAD)) return k;
+    }
+    return 0;
+}
+
 // NVIDIA: the last checkpoint each pipeline stage of the graphics queue (uploads and the replay both) executed. A
 // checkpoint is a mark's id times 2, plus 1 at its end: the top-of-pipe one is the newest point the GPU reached, the
 // bottom-of-pipe one the newest before which everything had finished.
@@ -237,6 +252,22 @@ static void nv_report(void) {
         describe((uint32_t)(v >> 1), a, sizeof a);
         rt_log("vk:   stage %#x last ran the %s of mark %s", (unsigned)d[i].stage, v & 1 ? "end" : "start", a);
     }
+    // What follows the newest mark whose end was reached, in the order the GPU runs it: the first is the suspect. Why: #1537
+    // (UHD 630) ended 7 marks before the last one made, and only the finished pass was named
+    uint32_t fin = 0, last = __atomic_load_n(&seq, __ATOMIC_RELAXED);
+    for (uint32_t i = 0; i < n; i++) {
+        uint64_t v = (uint64_t)(uintptr_t)d[i].pCheckpointMarker;
+        if ((v & 1) && (uint32_t)(v >> 1) > fin) fin = (uint32_t)(v >> 1);
+    }
+    if (!fin) return;
+    int k = 0;
+    uint32_t past = ring[fin % RING].past;   // a pass's draws, done before it
+    for (uint32_t id = past > fin ? past : fin; k < 20 && (id = next_in_cb(ring, RING, fin, id, last)); k++) {
+        char a[256];
+        describe(id, a, sizeof a);
+        rt_log("vk:     after it, in order: %s", a);
+    }
+    if (!k) rt_log("vk:     after it: no more marks in its command buffer");
 }
 
 static void marker_report(void);
@@ -259,21 +290,6 @@ void vk_crumbs_report_hang(void) {
 
 // Both rings' newest started mark had also finished, and some mark was made: no marked work was running.
 static int crumbs_idle(const volatile uint32_t *w) { return w[0] == w[1] && w[2] == w[3] && (w[0] || w[2]); }
-
-// The first mark after `from` and up to `last` recorded into the command buffer of mark `id`; 0 when there is none. Ids
-// are taken by several threads at once (MKW_REPLAY_PAR), so only the marks of one command buffer run in id order.
-// Why: issue #1171's reports listed every id between the two ends as unfinished work, in three of them with the last
-// finished mark above the last started; marks of command buffers recorded meanwhile stood among them.
-static uint32_t next_in_cb(const Mark *r, uint32_t n, uint32_t id, uint32_t from, uint32_t last) {
-    const Mark *m = &r[id % n];
-    if (m->id != id) return 0;   // a later mark took its slot
-    for (uint32_t k = from + 1; k && k <= last && k - id < n; k++) {
-        const Mark *t = &r[k % n];
-        if (t->id == k && t->cb == m->cb && t->frame == m->frame &&
-            (t->kind == VK_CRUMB_UPLOAD) == (m->kind == VK_CRUMB_UPLOAD)) return k;
-    }
-    return 0;
-}
 
 static void marker_report(void) {
     static const char *const what[2] = {"upload batches", "replay passes and dispatches"};
