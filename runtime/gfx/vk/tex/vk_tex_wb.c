@@ -127,13 +127,14 @@ static int pre_has(const Tex *e) {
 }
 
 // The replay's thread, after the last barrier of submission fence (vk_exec_record), and before that where the game's
-// fence is cut off from the rest of the submission (cut 1). A render already copied is not copied again; one made
-// after the cut is. Returns the commands recorded.
-int vk_texture_wb_prerecord(VkCommandBuffer cb, uint64_t fence, int cut) {
+// fence would be cut off from the rest of it (cut_ok). Clear *cut_ok when the game needs a copy that is missing.
+// Earlier commands still count toward the full submission. A render already copied is not copied again.
+int vk_texture_wb_prerecord(VkCommandBuffer cb, uint64_t fence, int *cut_ok) {
     int rec = 0;
     lock();   // pre_take on the CPU also changes npre
     if (pre_mode < 0) pre_init();
     int on = RT_KNOB_ON(pre_mode);
+    if (cut_ok && !on && vk_texture_small_dirty()) *cut_ok = 0;
     if (!npre && (!on || !vk_texture_small_dirty())) { unlock(); return 0; }
     uint64_t done = vk_sync_fence_done();
     for (int i = npre - 1; i >= 0; i--)   // copies nobody took and nobody can any more
@@ -141,14 +142,21 @@ int vk_texture_wb_prerecord(VkCommandBuffer cb, uint64_t fence, int cut) {
             pre_drop(i), pre_unused++;
     if (on) {
         plat_mutex_lock_shared(&owned_lock);
-        for (int i = 0; i < nowned && npre < PRE_MAX; i++) {
+        for (int i = 0; i < nowned; i++) {
             Tex *e = owned[i];
             if (!e->gpu_dirty || e->gpu_fence != fence || !wb_at_fence(&e->t.d, e->t.L.size) || pre_has(e)) continue;
-            Pre p = {.e = e, .addr = e->pub.addr, .seq = e->gpu_seq, .fence = fence, .cut = cut};
+            if (npre == PRE_MAX) {
+                if (cut_ok) *cut_ok = 0;
+                break;
+            }
+            Pre p = {.e = e, .addr = e->pub.addr, .seq = e->gpu_seq, .fence = fence, .cut = cut_ok != NULL};
             int cap = 0;
             record_reads(e, cb, &p.rs, &p.n, &cap);
             if (p.n) pre[npre++] = p, rec += 3 * p.n;
-            else free(p.rs);   // nothing of it can be read back
+            else {
+                free(p.rs);   // unsupported format or no staging
+                if (cut_ok) *cut_ok = 0;
+            }
         }
         plat_mutex_unlock_shared(&owned_lock);
     }
@@ -191,7 +199,7 @@ static void pre_compare(WbRead *w, const uint8_t *buf) {
 static void write_back_hits(Tex **hit, int k) {
     WbRead *rs = NULL;
     int n = 0, cap = 0, now = 0, taken = 0;
-    uint64_t done = npre ? vk_sync_fence_done() : 0, game = done;   // no cut here: a submission is done as a whole
+    uint64_t done = npre ? vk_sync_fence_done() : 0, game = npre ? vk_sync_game_done() : 0;
     for (int i = 0; i < k; i++) {
         Tex *e = hit[i];
         int n0 = n;

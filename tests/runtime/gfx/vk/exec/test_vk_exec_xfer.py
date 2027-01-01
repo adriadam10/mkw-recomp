@@ -14,7 +14,7 @@ images scripted:
   made of goes from the storage into the destination in runs of 8 MiB, in whole blocks, unless it is recorded in a chunk
   of a submission that writes that texture too; every other one is between images.
 - counter_cb: a timestamp moved to its GPU end at the fence marks its page (MKW_PAGE_MARKS), and one a later submit
-  wrote over is left alone, unmarked.
+  wrote over is left alone, unmarked. A cut accounts for turbo and a following uncut report never steps back.
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_xfer.py
 """
@@ -145,7 +145,17 @@ typedef int PlatMutex;
 #define RT_KNOB_ON(m) ((m) == 1)
 static int gpu_end_mode(void) { return 1; }
 static int nvn_report_at_submit(void) { return 1; }
-static uint64_t rt_ticks(void) { return 150; }
+#define RT_TICK_NS 32u
+static uint64_t rest_ns;   // MKW_FENCE_CUT: the GPU's work after the cut
+static uint64_t vk_sync_cut_rest_ns(void) { return rest_ns; }
+static uint64_t real = 150, rate = 1;
+static uint64_t *rewrite;
+static uint64_t rt_ticks_real(void) {
+    if (rewrite) *rewrite = 555;   // another submit arrived during the clock read
+    return real;
+}
+static uint64_t turbo_clock(uint64_t t) { return t * rate; }
+static uint64_t rt_ticks(void) { return turbo_clock(rt_ticks_real()); }
 static void write_counter(uint64_t addr, uint64_t counter) { (void)addr, (void)counter; }
 static uint64_t marked, bytes;
 static void mem_mark(uint64_t a, uint64_t n) { marked = a, bytes = n; }
@@ -163,6 +173,16 @@ int main(void) {
     uint64_t rec[2] = {0, 90};
     report(rec, 90);   // 50 ticks after the fence's last one
     report(rec, 90);   // now holds another value: a later submit's
+    rest_ns = 3200, rec[1] = 90;   // at a cut, 100 ticks before the submission's end
+    report(rec, 90);
+    rest_ns = 0, real = 170, rec[1] = 90;   // uncut, earlier than predicted: no step backwards
+    report(rec, 90);
+    real = 280, rec[1] = 90;   // the clock has caught up
+    report(rec, 90);
+    rest_ns = 3200, rate = 4, rec[1] = 90;   // 100 host ticks give 400 guest ticks
+    report(rec, 90);
+    rec[1] = 90, rewrite = &rec[1];
+    report(rec, 90);   // no write or page mark over a newer submit
     return 0;
 }
 """
@@ -170,11 +190,12 @@ int main(void) {
 
 def test_a_timestamp_moved_at_the_fence_marks_its_page(tmp_path: Path) -> None:
     cut = (
-        srccut.between(SOURCE, "typedef struct { uint64_t fence, last;", "static int gpu_end_mode(")
+        srccut.function(SOURCE, "static uint64_t report_ticks(")
+        + srccut.between(SOURCE, "typedef struct { uint64_t fence, last;", "static int gpu_end_mode(")
         + srccut.function(SOURCE, "static void counter_cb(")
     )  # fmt: skip
     r = srccut.run(srccut.build(tmp_path, COUNTER, {"counter.inc": cut}))
-    assert r.stdout.splitlines() == ["140 1 8", "140 0 0"], r.stderr
+    assert r.stdout.splitlines() == ["140 1 8", "140 0 0", "240 1 8", "240 1 8", "270 1 8", "1510 1 8", "555 0 0"], r.stderr
 
 
 COPIES = r"""

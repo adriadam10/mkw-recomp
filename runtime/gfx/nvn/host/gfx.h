@@ -171,6 +171,9 @@ typedef struct {
     void (*held_fill)(void *slot, const uint64_t *handles, int n);   // copies the handles; slot is the back end's again
     int  (*fence_wait)(uint64_t value, uint64_t timeout_ns);   // 1 reached; caller has given its core up
     uint64_t (*fence_done)(void);                          // highest value whose side effects are written
+    // The same for a value's whole GPU work: fence_done may be ahead of it by what the game does not read (MKW_FENCE_CUT)
+    int  (*frame_wait)(uint64_t value, uint64_t timeout_ns);
+    uint64_t (*frame_done)(void);
     uint64_t (*fence_queued)(void);                        // newest value the GPU may be running (a part queued)
     // 1 once every part of value is recorded and handed to the GPU queue (MKW_FENCE_EARLY); NULL: no such point
     int  (*fence_wait_issued)(uint64_t value, uint64_t timeout_ns);

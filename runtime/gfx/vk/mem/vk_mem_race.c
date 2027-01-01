@@ -43,6 +43,7 @@ static uint64_t ctmp;
 // srace lines). The game, told a fence is done once recorded, rewrote such bytes when the GPU ran behind (fe3: 20
 // copies at the first frame of a B block, the GPU 6 submissions behind); a wait before every part cost 7.7 ms each (fe1).
 static uint64_t r_waits, r_wait_ns;   // shadow_lock: since the last log
+static uint64_t r_last_lo, r_last_hi;    // race_lock: the noted range the last such copy changed
 
 // MKW_SHADOW_RACE=frame (race_on 3): could the game build frame N+1 while frame N is still being recorded and drawn?
 // Today it cannot: it waits for N's fence first (nvnSyncWait, ~14 ms a frame in split screen, sim2-crit). Here the
@@ -61,14 +62,21 @@ static void frame_log(uint64_t frame);
 static uint8_t *mark;
 static uint64_t cmark;
 
+// MKW_FENCE_CUT without MKW_FENCE_EARLY: the game only runs beside what comes after a submission's cut (vk_exec_tail), so
+// only those reads are noted, on the replay thread; everything before it is done when the game goes on.
+static int cut_guard, tail_only;
+
 int race_level(void) {
     if (race_on < 0) {
         const char *e = cfg_get("MKW_SHADOW_RACE"), *fe = cfg_get("MKW_FENCE_EARLY"), *g = cfg_get("MKW_FENCE_EARLY_GUARD");
+        // FENCE_EARLY_GUARD selects a policy for FENCE_EARLY. Its coarse wait does not cover a cut.
+        cut_guard = rt_knob("FENCE_CUT", "0") != 0;
         race_on = e && !strcmp(e, "frame") ? 3 : e && *e && strcmp(e, "0") ? 1
-                  : fe && *fe && strcmp(fe, "0") && (!g || atoi(g) == 2) ? 2 : 0;
+                  : cut_guard || (fe && *fe && strcmp(fe, "0") && (!g || atoi(g) == 2)) ? 2 : 0;
+        tail_only = race_on == 2 && !(fe && *fe && strcmp(fe, "0"));
         if (race_on == 3) rt_log("mem: shadow copies over ranges the frames before read are counted (MKW_SHADOW_RACE=frame)");
         if (race_on == 1) rt_log("mem: shadow copies over ranges a running submission reads are logged (MKW_SHADOW_RACE)");
-        if (race_on == 2) rt_log("mem: shadow copies over ranges a running submission reads wait for it while fences end early (MKW_FENCE_EARLY)");
+        if (race_on == 2) rt_log("mem: shadow copies over ranges a running submission reads wait for it while fences end early (MKW_FENCE_EARLY, MKW_FENCE_CUT)");
     }
     return race_on;
 }
@@ -76,17 +84,35 @@ int race_level(void) {
 // shadow_lock held: race_check found the copy changes bytes that fence, not done, reads; with fences ending early, the
 // copy waits for its GPU work (the timeline itself: done also waits for write-backs, which may need shadow_lock).
 void race_wait(uint64_t fence) {
-    if (!fence || !mem_fence_early) return;
+    if (!fence || race_on != 2) return;
     uint64_t t0 = kern_now_ns();
     VkCtx *c = vk_ctx();
     VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
                               .pSemaphores = &c->timeline, .pValues = &fence};
-    vkWaitSemaphores(c->device, &wi, 2000000000ull);
+    // A completion callback may itself be waiting for shadow_lock. Report the hang here too, and never
+    // let the copy write through a reader whose timeline has not advanced.
+    VkResult rc = vkWaitSemaphores(c->device, &wi, 2000000000ull);
+    if (rc == VK_TIMEOUT) {
+        vk_crumbs_report_hang();
+        rt_fatal("vk: shadow wait for fence %llu timed out after 2 s", (unsigned long long)fence);
+    }
+    if (rc != VK_SUCCESS) rt_fatal("vk: shadow wait for fence %llu failed (%d)", (unsigned long long)fence, (int)rc);
     r_waits++, r_wait_ns += kern_now_ns() - t0;
+}
+
+// race_lock held: the finished notes at the front of a bucket go.
+static void notes_drop(__typeof__(bucket[0]) *bk, uint64_t done) {
+    while (bk->head < bk->n && bk->v[bk->head].fence <= done) bk->head++;
+    if (bk->head == bk->n) bk->head = bk->n = 0;
+    else if (bk->head > 64 && bk->head * 2 > bk->n) {   // noted out of order (chunk threads): a done one may linger
+        memmove(bk->v, bk->v + bk->head, (size_t)(bk->n - bk->head) * sizeof *bk->v);
+        bk->n -= bk->head, bk->head = 0;
+    }
 }
 
 // Recording thread, at a resolve of shadow pool r.
 void race_note(const PoolRec *r, uint64_t lo, uint64_t hi) {
+    if (tail_only && !vk_exec_tail) return;
     uint64_t f = vk_exec_recording_fence();
     if (!f || hi <= lo) return;
     plat_mutex_lock(&race_lock);
@@ -94,6 +120,9 @@ void race_note(const PoolRec *r, uint64_t lo, uint64_t hi) {
     int *n = &nnotes, *c = &cnotes, first = 0;
     if (race_on != 3) {
         int b = bucket_of(r);
+        // A pool the CPU writes no more is never asked about (race_check), and its notes stayed for good: 3,000 to 20,800
+        // of them in 72 s of a race with MKW_FENCE_CUT (Rainbow Road, 24 karts, 30/12/2026).
+        if (bucket[b].n == bucket[b].c) notes_drop(&bucket[b], vk_sync_fence_done());
         v = &bucket[b].v, n = &bucket[b].n, c = &bucket[b].c, first = bucket[b].head;
     }
     for (int i = *n - 1; i >= first && i >= *n - 8; i--)
@@ -160,7 +189,9 @@ static void frame_check(const PoolRec *r, uint64_t a, uint64_t b, uint64_t sync,
 
 // shadow_lock held, before [a, b) of r is copied in from guest memory for the submission with fence sync; or, old not
 // NULL, after a merge by bytes changed it (vk_mem_merge.c): old holds the shadow's bytes from before.
-uint64_t race_check(const PoolRec *r, uint64_t a, uint64_t b, uint64_t sync, const uint8_t *old) {
+// A merge or a captured copy (whole) need not write the bytes now in guest memory. Wait before they touch the shadow.
+// Also guard every overlapping write with a cut, even if a first look at the guest bytes happens to match.
+uint64_t race_check(const PoolRec *r, uint64_t a, uint64_t b, uint64_t sync, const uint8_t *old, int whole) {
     uint64_t done = vk_sync_fence_done(), wait = 0;
     plat_mutex_lock(&race_lock);
     if (race_on == 3) {
@@ -169,12 +200,7 @@ uint64_t race_check(const PoolRec *r, uint64_t a, uint64_t b, uint64_t sync, con
         return 0;
     }
     __typeof__(bucket[0]) *bk = &bucket[bucket_of(r)];
-    while (bk->head < bk->n && bk->v[bk->head].fence <= done) bk->head++;   // the finished ones go
-    if (bk->head == bk->n) bk->head = bk->n = 0;
-    else if (bk->head > 64 && bk->head * 2 > bk->n) {   // noted out of order (chunk threads): a done one may linger
-        memmove(bk->v, bk->v + bk->head, (size_t)(bk->n - bk->head) * sizeof *bk->v);
-        bk->n -= bk->head, bk->head = 0;
-    }
+    notes_drop(bk, done);
     for (int i = bk->head; i < bk->n; i++) {
         const RNote *n = &bk->v[i];
         if (n->r != r || n->fence <= done || n->fence >= sync || n->lo >= b || n->hi <= a) continue;
@@ -185,15 +211,15 @@ uint64_t race_check(const PoolRec *r, uint64_t a, uint64_t b, uint64_t sync, con
         if (race_on == 2 && n->fence <= wait) continue;
         uint64_t lo = n->lo > a ? n->lo : a, hi = n->hi < b ? n->hi : b, len = hi - lo;
         const uint8_t *s = r->smap + (lo - r->import_lo);
-        if (race_on == 2 && old) {
-            if (memcmp(old + (lo - a), s, len)) r_hits++, wait = n->fence;
+        if (race_on == 2 && (whole || cut_guard)) {
+            r_hits++, wait = n->fence, r_last_lo = n->lo, r_last_hi = n->hi;
             continue;
         }
         if (len > ctmp && !(tmp = realloc(tmp, ctmp = len))) rt_fatal("vk: out of memory (MKW_SHADOW_RACE)");
         if (old) memcpy(tmp, old + (lo - a), len);
         else mem_copy_out(tmp, lo, len);
         if (race_on == 2) {
-            if (memcmp(tmp, s, len)) r_hits++, wait = n->fence;
+            if (memcmp(tmp, s, len)) r_hits++, wait = n->fence, r_last_lo = n->lo, r_last_hi = n->hi;
             continue;
         }
         uint64_t diff = 0, first = UINT64_MAX, last = 0;
@@ -210,6 +236,12 @@ uint64_t race_check(const PoolRec *r, uint64_t a, uint64_t b, uint64_t sync, con
     }
     plat_mutex_unlock(&race_lock);
     return wait;
+}
+
+// Some draws and copies resolve just the first byte to discover the available span. A later copy can
+// overlap the rest without touching that byte. A direct import already cancelled the cut at the lookup.
+void vk_mem_tail_read(const VkMemSpan *sp, uint64_t addr, uint64_t size) {
+    if (sp->pool && size > 1) race_note(sp->pool, addr + 1, addr + size);
 }
 
 // race_lock held: MKW_SHADOW_RACE=frame, every 120 frames.
@@ -248,6 +280,9 @@ void race_log(uint64_t frame) {
     rt_log("mem: shadow race at frame %llu: %llu copies over ranges a running submission reads, %llu bytes changed; "
            "%d ranges noted; %llu copies waited for it, %.1f ms", (unsigned long long)frame, (unsigned long long)r_hits,
            (unsigned long long)r_bytes, live_notes(), (unsigned long long)r_waits, r_wait_ns / 1e6);
+    if (r_waits)
+        rt_log("mem: shadow race: the last such copy changed what was read at [%#llx, %#llx)", (unsigned long long)r_last_lo,
+               (unsigned long long)r_last_hi);
     r_hits = r_bytes = r_waits = r_wait_ns = 0;
     plat_mutex_unlock(&race_lock);
 }

@@ -100,6 +100,7 @@ DONE_AT = r"""
 static uint64_t done, now;
 static uint64_t kern_now_ns(void) { return now; }
 static uint64_t vk_sync_fence_done(void) { return done; }
+static void game_reached(uint64_t v) { assert(v == done); }
 #include "done_at.inc"
 
 static void reach(uint64_t reached, uint64_t at) {

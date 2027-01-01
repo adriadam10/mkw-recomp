@@ -59,9 +59,9 @@ static void collect_locked(VkCtx *c) { (void)c; collected++; }
 static uint64_t done;
 static PlatCond cv_done;
 static int vk_tl_on(void) { return 0; }
-static void vk_tl_reached(uint64_t a, uint64_t b, int c) { (void)a, (void)b, (void)c; }
 static void cb_log(uint64_t n) { (void)n; }
 static void done_note(uint64_t a, uint64_t b) { (void)a, (void)b; }
+static void game_reached(uint64_t v) { (void)v; }
 static void completed(uint64_t reached) {   // completion_main with the GPU at `reached`
     plat_mutex_lock(&st_lock);
 #include "completion.c"

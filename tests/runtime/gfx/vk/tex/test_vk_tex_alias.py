@@ -222,6 +222,8 @@ static void init_image(Tex *e, int u) { (void)u; printf("init %d\n", e->id); }
 static int pre_failed;
 static uint64_t gpu_writes, recording = 40;
 static int small_pending;
+static int vk_exec_tail;   // MKW_FENCE_CUT: recording after the cut
+static void vk_sync_cut_cancel(void) { printf("cut called off\n"); }
 static void vk_texpre_reads_wait(void) { printf("reads wait\n"); }
 static int vk_texpre_failed(uint64_t t) { (void)t; return pre_failed; }
 static void upload_again(Tex *e) { printf("upload again %d\n", e->id); }
@@ -400,6 +402,8 @@ int main(int argc, char **argv) {
         if (!strcmp(w, "plain")) e->pub.mirrored = 0;
         if (!strcmp(w, "failed-read")) e->texpre_ticket = 9, pre_failed = 1;
         if (!strcmp(w, "outrun")) e->outrun = 1, e->pub.mirrored = 0;
+        if (!strncmp(w, "cut", 3)) vk_exec_tail = 1;
+        if (!strcmp(w, "cut-big")) e->t.L.size = 1 << 20, e->pub.addr = GUEST;
         e->wr_fence = 50;
         gpu_written_locked(e);
         printf("gpu_owned %d dirty %d wr_fence %llu gpu_fence %llu seq %llu base %d small_pending %d ticket %llu\n",
@@ -624,6 +628,24 @@ def test_new_entry_copies_from_released_gpu_alias_before_destroying_it(exe: Path
         ),
         (
             "big",
+            [
+                "fresh 1",
+                "owned 1",
+                "gpu_owned 1 dirty 1 wr_fence 50 gpu_fence 40 seq 1 base 0 small_pending 0 ticket 0",
+            ],
+        ),
+        # after MKW_FENCE_CUT's cut: the game reads a small one at its fence, so that waits for all of the submission
+        (
+            "cut",
+            [
+                "fresh 1",
+                "cut called off",
+                "owned 1",
+                "gpu_owned 1 dirty 1 wr_fence 50 gpu_fence 40 seq 1 base 1 small_pending 1 ticket 0",
+            ],
+        ),
+        (
+            "cut-big",
             [
                 "fresh 1",
                 "owned 1",

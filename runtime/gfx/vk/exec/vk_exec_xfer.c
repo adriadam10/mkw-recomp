@@ -40,6 +40,7 @@
 #include <string.h>
 
 #include "cfg.h"
+#include "hacks.h"
 #include "host.h"
 #include "nvn_api.h"
 #include "nvn_tex.h"
@@ -81,8 +82,9 @@ static void note_gpu_write(VkExec *ex, uint64_t addr, uint64_t size) {
     Range *r = malloc(sizeof *r);
     if (!r) rt_fatal("vk: out of memory");
     *r = (Range){addr, size};
+    if (vk_exec_tail) vk_sync_cut_cancel();   // MKW_FENCE_CUT: the game may read what comes after the cut
     vk_mem_gpu_pending(addr, size);
-    vk_completion_add(ex->fence, guest_written_cb, r);
+    vk_completion_add_game(ex->fence, guest_written_cb, r);
 }
 
 typedef struct { volatile uint32_t *val; uint32_t mode, value; } EventWrite;
@@ -97,8 +99,20 @@ static void event_cb(void *arg) {
 
 // NVNcounterData = {counter, timestamp}; timestamps are GetSystemTick ticks (RT_TICK_HZ) of the game's clock (rt_ticks:
 // with the turbo, ahead of the host's).
+// Project the remaining host time through the guest clock, including turbo. An estimate can overshoot a short tail.
+// Subsequent reports must not step back if the next submission finishes sooner or its cut is called off.
+static uint64_t report_ticks(uint64_t before_end) {
+    static _Thread_local uint64_t predicted;   // completion thread, until the clock catches up
+    uint64_t rest = vk_sync_cut_rest_ns();
+    uint64_t end = rest ? turbo_clock(rt_ticks_real() + rest / RT_TICK_NS) : rt_ticks();
+    uint64_t stamp = end > before_end ? end - before_end : 0;
+    if (stamp < predicted) return predicted;
+    predicted = rest ? stamp : 0;
+    return stamp;
+}
+
 static void write_counter(uint64_t addr, uint64_t counter) {
-    uint64_t rec[2] = {counter, rt_ticks()};
+    uint64_t rec[2] = {counter, report_ticks(0)};
     memcpy((void *)(uintptr_t)addr, rec, sizeof rec);
     mem_mark(addr, sizeof rec);   // a host write the OS's write watch sees (memory_marks.c)
 }
@@ -127,16 +141,17 @@ static void counter_cb(void *arg) {
     ReportCb *r = arg;
     if (!nvn_report_at_submit()) write_counter(r->addr, 0);   // written at the submit instead (nvn_api_cmd.c)
     else if (r->g) {
-        uint64_t now = rt_ticks(), *ts = (uint64_t *)(uintptr_t)(r->addr + 8);
+        uint64_t *ts = (uint64_t *)(uintptr_t)(r->addr + 8);
         plat_mutex_lock(&pending_lock);
         uint64_t last = r->g->last;
         int done = !--r->g->refs;
         if (done && group_cur == r->g) group_cur = NULL;
         plat_mutex_unlock(&pending_lock);
         // Only the value this report wrote: a later submit may have reported to the same address since.
-        if (now > last && __atomic_load_n(ts, __ATOMIC_RELAXED) == r->ts && RT_KNOB_ON(gpu_end_mode())) {
-            __atomic_store_n(ts, r->ts + (now - last), __ATOMIC_RELAXED);
-            mem_mark((uint64_t)(uintptr_t)ts, 8);   // as write_counter
+        if (__atomic_load_n(ts, __ATOMIC_RELAXED) == r->ts && RT_KNOB_ON(gpu_end_mode())) {
+            uint64_t stamp = report_ticks(last - r->ts);
+            if (stamp > r->ts && __atomic_compare_exchange_n(ts, &r->ts, stamp, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+                mem_mark((uint64_t)(uintptr_t)ts, 8);   // as write_counter
         }
         if (done) free(r->g);
     }
@@ -286,7 +301,8 @@ static void oq_segment(VkExec *ex, uint64_t addr, int reset) {
     s->addr = addr, s->reset = reset, s->lost = oq_lost, s->n = oq_nseg;
     memcpy(s->q, oq_seg, sizeof *s->q * oq_nseg);
     oq_nseg = 0, oq_lost = 0;
-    vk_completion_add(ex->fence, oq_cb, s);
+    if (vk_exec_tail) vk_sync_cut_cancel();
+    vk_completion_add_game(ex->fence, oq_cb, s);
 }
 
 static void reset_counter(VkExec *ex, const p_reset_counter *p) {
@@ -317,7 +333,7 @@ static void signal_event(VkExec *ex, const p_signal_event *p) {
     EventWrite *e = malloc(sizeof *e);
     if (!e) rt_fatal("vk: out of memory");
     *e = (EventWrite){p->val, p->mode, p->value};
-    vk_completion_add(ex->fence, event_cb, e);
+    vk_completion_add_game(ex->fence, event_cb, e);
 }
 
 static void report_counter(VkExec *ex, const p_report_counter *p) {
@@ -328,7 +344,7 @@ static void report_counter(VkExec *ex, const p_report_counter *p) {
         return;
     }
     VkMemSpan m;
-    if (!vk_mem_resolve(p->addr, sizeof(NVNcounterData), &m))
+    if (!vk_mem_resolve_cpu(p->addr, sizeof(NVNcounterData), &m))   // (counter_cb and oq_cb write it, on the CPU)
         rt_fatal("vk: counter report at %#llx is in no memory pool", (unsigned long long)p->addr);
     vk_mem_count(m.cls, VK_MUSE_GPU_WRITE, sizeof(NVNcounterData));
     if (samples) oq_report(ex, p->addr);
@@ -350,7 +366,7 @@ static void report_counter(VkExec *ex, const p_report_counter *p) {
             r->g->refs++;
             if (r->ts > r->g->last) r->g->last = r->ts;
         }
-        vk_completion_add(ex->fence, counter_cb, r);
+        vk_completion_add_game(ex->fence, counter_cb, r);
     }
     pending[pending_head++ % PENDING] = (typeof(pending[0])){p->addr, ex->fence, samples};
     plat_mutex_unlock(&pending_lock);
@@ -360,13 +376,13 @@ static void report_counter(VkExec *ex, const p_report_counter *p) {
 
 // 1: *v read, 0: not readable, 2: a samples-passed report not done yet (unknown)
 static int counter_word(uint64_t addr, uint64_t *v) {
-    uint64_t done = vk_sync_fence_done();
+    uint64_t done = vk_sync_game_done();   // (a report's callback is one of the game's side effects)
     for (unsigned k = 1; k <= PENDING; k++) {   // newest first: the last report to addr decides
         unsigned i = (pending_head - k) % PENDING;
         if (pending[i].addr == addr && pending[i].fence > done) return *v = 0, pending[i].unknown ? 2 : 1;
     }
     VkMemSpan m;
-    if (nvn_gpu_only(addr) || !vk_mem_resolve(addr, sizeof *v, &m)) return 0;
+    if (nvn_gpu_only(addr) || !vk_mem_resolve_cpu(addr, sizeof *v, &m)) return 0;
     memcpy(v, (const void *)(uintptr_t)addr, sizeof *v);
     vk_mem_count(m.cls, VK_MUSE_CPU_READ, sizeof *v);
     return 1;
@@ -411,7 +427,7 @@ int vk_exec_cond_plan(VkCondPlan *cp, uint32_t op, const void *payload) {
     if (op == OP_REPORT_COUNTER) {
         const p_report_counter *p = payload;
         VkMemSpan m;
-        if (nvn_gpu_only(p->addr) || !vk_mem_resolve(p->addr, sizeof(NVNcounterData), &m)) return -1;
+        if (nvn_gpu_only(p->addr) || !vk_mem_resolve_cpu(p->addr, sizeof(NVNcounterData), &m)) return -1;
         if (cp->n == VK_COND_PLAN_REPORTS) memmove(cp->addr, cp->addr + 1, sizeof cp->addr[0] * --cp->n),
                                            memmove(cp->unknown, cp->unknown + 1, (size_t)cp->n);
         cp->addr[cp->n] = p->addr, cp->unknown[cp->n++] = p->type == NVN_COUNTER_TYPE_SAMPLES_PASSED;
@@ -856,6 +872,7 @@ static void copy_b2b(VkExec *ex, const p_copy_b2b *p) {
         }
         uint64_t n = left < s.avail ? left : s.avail;
         if (n > d.avail) n = d.avail;
+        if (vk_exec_tail) vk_mem_tail_read(&s, src, n);
         VK_MEM_PICK(s);
         VK_MEM_PICK(d);
         if (s.buffer == d.buffer && s.offset < d.offset + n && d.offset < s.offset + n) {

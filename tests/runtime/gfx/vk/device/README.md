@@ -17,6 +17,7 @@ Tests of [`runtime/gfx/vk/device/`](../../../../../runtime/gfx/vk/device/), mirr
 | `test_vk_device.py` | The device extensions FSR 4's Linux library needs, decided in runtime/gfx/vk/device/vk_device.c (fsr4_device_exts), cut from the real source and given each case: VK_EXT_descriptor_buffer and VK_KHR_compute_shader_derivatives only when the start rule holds (MKW_TEMPORAL fsr4 at the start, the library found) and the GPU has them; never for anyone else, whatever the GPU has; MKW_FFX_COMPUTE_DERIV=0 keeps the derivatives off; the older rule (MKW_FFX_LIBRARY or MKW_FFX_FG_LIBRARY, source-provider experiments) still enables the derivatives on its own. |
 | `test_vk_device_exit.py` | The wait before Linux exits (runtime/gfx/vk/device/vk_device.c, MKW_EXIT_IDLE), with a scripted driver and worker. |
 | `test_vk_device_mem_limit_mib.py` | Check how MKW_GPU_MEM_LIMIT and MKW_VRAM_MARGIN are parsed. |
+| `test_vk_fence_cut.py` | What the game's fence waits see (gdone in runtime/gfx/vk/device/vk_sync.c, MKW_FENCE_CUT), cut from the real source: |
 | `test_vk_framegen.py` | Compile the production frame-generation rate selector with display/game stubs, without Vulkan or game files. |
 | `test_vk_fsr.py` | FSR's intermediate images (runtime/gfx/vk/device/vk_fsr.c ensure_images), cut from the source with Vulkan stood in: |
 | `test_vk_gpl.py` | When the graphics pipeline library is used (runtime/gfx/vk/device/vk_caps.c vk_caps_gpl) and how it is taken out of the device's lists when it is not (vk_device.c gpl_drop), both cut from the source: |
