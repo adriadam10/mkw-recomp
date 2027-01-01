@@ -179,16 +179,16 @@ void clear_color(VkExec *ex, const p_clear_color *c) {
 int dc_mode = -1;
 static uint64_t dc_mid;   // clears of one layer in the middle of a sequence (logged)
 
-static uint32_t *dc_seq(VkImage img) {
+static struct DcSeq *dc_seq(VkImage img) {
     int i = 0;
     while (i < 3 && DC.seq[i].img != img) i++;
     if (DC.seq[i].img != img) DC.seq[i].img = img, DC.seq[i].done = 0;   // the last entry is the one recycled
     if (i) {   // most recent first
-        __typeof__(DC.seq[0]) e = DC.seq[i];
+        struct DcSeq e = DC.seq[i];
         memmove(&DC.seq[1], &DC.seq[0], (size_t)i * sizeof e);
         DC.seq[0] = e;
     }
-    return &DC.seq[0].done;
+    return &DC.seq[0];
 }
 
 void vk_exec_dc_read(VkImage img) {
@@ -202,6 +202,14 @@ void vk_exec_dc_stats(uint64_t *reads, uint64_t *skipped, uint64_t *ahead, uint6
     *by_layer = __atomic_exchange_n(&dc_cnt[3], 0, __ATOMIC_RELAXED);
 }
 
+// The clear is made for the target's own layers: they hold its value now, not the one they were cleared ahead to. Left
+// pending, a clear to another depth was followed by a skipped one back to the first.
+static int dc_by_layer(const VkExecTarget *t) {
+    if (DC.pending && DC.img == t->image)
+        DC.pending &= ~(((t->layers >= 32 ? 0u : 1u << t->layers) - 1u) << t->base_layer);
+    return 0;
+}
+
 // The whole-image path of a depth-only clear of one layer: 1 when done here (skipped, or every layer cleared).
 static int dc_layered(VkExec *ex, const VkExecTarget *t, VkImageAspectFlags asp, const VkClearDepthStencilValue *v) {
     if (dc_mode < 0) {
@@ -211,24 +219,25 @@ static int dc_layered(VkExec *ex, const VkExecTarget *t, VkImageAspectFlags asp,
     }
     if (!dc_mode || !RT_KNOB_ON(dc_mode) || !t->img || asp != VK_IMAGE_ASPECT_DEPTH_BIT || t->layers != 1 ||
         t->img->levels != 1 || t->img->layers < 2 || t->img->layers > 32 || (v->depth != 0.0f && v->depth != 1.0f))
-        return 0;
-    if (dc_seen(t->image)) return __atomic_add_fetch(&dc_cnt[3], 1, __ATOMIC_RELAXED), 0;
-    uint32_t bit = 1u << t->base_layer, *done = dc_seq(t->image);
-    if (DC.img == t->image && DC.depth == v->depth && (DC.pending & bit)) {
-        DC.pending &= ~bit, *done |= bit;
+        return dc_by_layer(t);
+    if (dc_seen(t->image)) return __atomic_add_fetch(&dc_cnt[3], 1, __ATOMIC_RELAXED), dc_by_layer(t);
+    uint32_t bit = 1u << t->base_layer;
+    struct DcSeq *seq = dc_seq(t->image);
+    if (DC.img == t->image && seq->depth == v->depth && (DC.pending & bit)) {
+        DC.pending &= ~bit, seq->done |= bit;
         __atomic_add_fetch(&dc_cnt[1], 1, __ATOMIC_RELAXED);
         return 1;
     }
-    if (*done && !(*done & bit)) {   // the sequence goes on with its pending layers dropped: this layer only
+    if (seq->done && !(seq->done & bit)) {   // the sequence goes on with its pending layers dropped: this layer only
         uint64_t n = __atomic_add_fetch(&dc_mid, 1, __ATOMIC_RELAXED);
         if (n <= 32 || !(n & 63))
             rt_log("vk: layered depth clear of layer %u in the middle of a sequence (layers %#x cleared, pending dropped "
-                   "by %s): this layer only, f%llu (%llu so far)", t->base_layer, *done,
-                   DC.img != t->image ? "another image's clear" : DC.depth != v->depth ? "another depth"
+                   "by %s): this layer only, f%llu (%llu so far)", t->base_layer, seq->done,
+                   DC.img != t->image ? "another image's clear" : seq->depth != v->depth ? "another depth"
                    : DC.dropped_by ? DC.dropped_by : "?", (unsigned long long)vk_exec_presented,
                    (unsigned long long)n);
-        *done |= bit;
-        return 0;
+        if (seq->depth == v->depth) seq->done |= bit;   // (a clear to another depth and back is no new sequence)
+        return dc_by_layer(t);
     }
     vk_exec_barrier(ex);
     VkImageSubresourceRange r = {asp, 0, 1, 0, t->img->layers};
@@ -238,8 +247,8 @@ static int dc_layered(VkExec *ex, const VkExecTarget *t, VkImageAspectFlags asp,
     ex->recorded++;
     ph_cleared(ex, t->image, 0, 0, t->img->layers, t->img->bound);
     vk_texture_gpu_written(t->tex);
-    DC.img = t->image, DC.depth = v->depth, DC.pending = ((t->img->layers == 32 ? 0u : 1u << t->img->layers) - 1u) & ~bit;
-    DC.dropped_by = NULL, *done = bit;
+    DC.img = t->image, DC.pending = ((t->img->layers == 32 ? 0u : 1u << t->img->layers) - 1u) & ~bit;
+    DC.dropped_by = NULL, seq->depth = v->depth, seq->done = bit;
     __atomic_add_fetch(&dc_cnt[2], 1, __ATOMIC_RELAXED);
     return 1;
 }

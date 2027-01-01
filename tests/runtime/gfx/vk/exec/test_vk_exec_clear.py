@@ -7,6 +7,8 @@ real source with the real ExecDC state of vk_exec_internal.h, over a model of th
 - pending layers dropped (a copy, a new submission) in the middle of a sequence: the next layer is cleared alone, not
   every layer again (tclose1, tclose4, 08/11/2026: that wiped the layers drawn before it, the kart's shadow missing for
   a frame); a layer cleared again starts a new sequence. Each image keeps its own sequence, the 4 most recent.
+- a layer cleared ahead and then cleared to another value holds that one: a clear back to the first is made, for that
+  layer alone (it was skipped, the layer keeping the other value).
 - an image an earlier MKW_REPLAY_PAR chunk bound is cleared layer by layer (car shadows flickered, 07/11/2026).
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_clear.py
@@ -93,6 +95,11 @@ int main(int argc, char **argv) {
         dc_drop("a copy");
         clear(1, 2, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
         clear(1, 0, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);   // the next frame: a new sequence
+    } else if (!strcmp(w, "back")) {   // layer 1 to another value and back while it was cleared ahead
+        clear(1, 0, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
+        clear(1, 1, 0.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
+        clear(1, 1, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
+        clear(1, 2, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
     } else if (!strcmp(w, "others")) {
         clear(1, 0, 0.5f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);   // not 0 or 1
         clear(1, 0, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT, &info3);
@@ -100,6 +107,12 @@ int main(int argc, char **argv) {
         clear(3, 0, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info_mip);   // mip levels
         clear(1, 0, 0.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
         clear(1, 1, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);   // another value: not the pending clear
+    } else if (!strcmp(w, "interleaved-back")) {
+        clear(1, 0, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);  // draw into layer 0
+        clear(2, 0, 0.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
+        clear(1, 1, 0.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
+        clear(1, 1, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
+        clear(2, 1, 0.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);  // image 2 is still pending
     } else if (!strcmp(w, "interleaved")) {   // two images taking turns keep their own sequences
         clear(1, 0, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
         clear(2, 0, 1.0f, VK_IMAGE_ASPECT_DEPTH_BIT, &info3);
@@ -160,6 +173,27 @@ def test_dropped_pending_layers_clear_the_next_one_alone(exe: Path) -> None:
         "clear 1.1 to 1",
         "clear 1.2 to 1", "  clear image 1 layer 2 alone",  # tclose1: not every layer, wiping layers 0 and 1
         "clear 1.0 to 1", "  clear image 1 layers 0+3 to 1",
+        "skipped 1 ahead 2",
+    ]  # fmt: skip
+
+
+def test_a_layer_cleared_to_another_value_and_back(exe: Path) -> None:
+    assert run(exe, "back") == [
+        "clear 1.0 to 1", "  clear image 1 layers 0+3 to 1",
+        "clear 1.1 to 0", "  clear image 1 layer 1 alone",
+        "clear 1.1 to 1", "  clear image 1 layer 1 alone",  # not skipped, and layer 0 not wiped
+        "clear 1.2 to 1",
+        "skipped 1 ahead 1",
+    ]  # fmt: skip
+
+
+def test_another_images_depth_cannot_advance_the_first_sequence(exe: Path) -> None:
+    assert run(exe, "interleaved-back") == [
+        "clear 1.0 to 1", "  clear image 1 layers 0+3 to 1",
+        "clear 2.0 to 0", "  clear image 2 layers 0+3 to 0",
+        "clear 1.1 to 0", "  clear image 1 layer 1 alone",
+        "clear 1.1 to 1", "  clear image 1 layer 1 alone",
+        "clear 2.1 to 0",
         "skipped 1 ahead 2",
     ]  # fmt: skip
 

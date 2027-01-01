@@ -21,12 +21,12 @@ extern int pt_on EXEC_SHARED;   // MKW_PASS_TIMING (vk_passtime.c)
 typedef struct {   // MKW_DEPTH_CLEAR_ALL (dc_layered); per recording thread (MKW_REPLAY_PAR)
     VkImage img;
     uint32_t pending;   // layers cleared ahead and untouched since; dropped (dc_drop) when something may write them
-    float depth;
     const char *dropped_by;   // what dropped pending last (the mid-sequence log)
     // Per image, the layers whose clear came (made or skipped) since its last clear of every layer. Unlike pending it
     // outlives submissions, copies and queue switches: a clear of a layer not in it while others are continues the
     // sequence, and clearing every layer there would wipe the layers already drawn (the kart's shadow, 08/11/2026).
-    struct { VkImage img; uint32_t done; } seq[4];
+    // Only clears to this image's own initial depth advance its sequence, even while another image is pending.
+    struct DcSeq { VkImage img; uint32_t done; float depth; } seq[4];
     // A MKW_REPLAY_PAR chunk: the depth images earlier chunks bound (nseen -1: any). Which of their layers an earlier
     // chunk cleared ahead or drew into is not known here, and clearing every layer would wipe what it drew (car shadows
     // flickered, 07/11/2026): those clear layer by layer. An image no earlier chunk bound is as in the serial replay.
