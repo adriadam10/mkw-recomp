@@ -777,6 +777,7 @@ static const CfgRow rows[] = {
     K("TEMPORAL_NGX"),
     K("TEMPORAL_PAR"),
     K("TEMPORAL_REST"),
+    K("TEMPORAL_R11"),
     K("TEMPORAL_RETARGET"),
     K("TEMPORAL_SIZES"),
     K("TEMPORAL_TRACE"),

@@ -1799,6 +1799,23 @@ static int hdr_scene(void) {
     return gfx_hdr_output(&peak, &white);
 }
 
+// MKW_TEMPORAL_R11 (default 1): FSR 3.1 writes its picture in the game's own R11G11B10F when the target it is blitted
+// into has that format: half the bytes, and nothing lost that the blit would have kept (its alpha is always 1). Any
+// other target, and the upscalers that are closed libraries, keep RGBA16F. totk-pc-recomp (MIT) faa71d5 does it for any
+// picture that is not HDR: 2.3 % of the GPU's frame on its RX 9070 at 4K.
+static VkFormat out_format(int engine, VkFormat target) {
+    static int on = -1;
+    if (on < 0) {
+        VkFormatProperties fp;
+        vkGetPhysicalDeviceFormatProperties(vk_ctx()->phys, VK_FORMAT_B10G11R11_UFLOAT_PACK32, &fp);
+        on = rt_knob("TEMPORAL_R11", "1") && fp.optimalTilingFeatures & VK_FORMAT_FEATURE_STORAGE_IMAGE_BIT;
+    }
+    if (engine != VK_TMP_FSR3 || target != VK_FORMAT_B10G11R11_UFLOAT_PACK32 || !on) return VK_FORMAT_R16G16B16A16_SFLOAT;
+    static int logged;
+    if (!logged++) rt_log("temporal: FSR 3.1 writes its picture as R11G11B10F, as the game's (MKW_TEMPORAL_R11)");
+    return target;
+}
+
 // The upscaler in the place of the game's upscale (dispatch) or of its SMAA blend into the screen target (draw).
 static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned view, int via_draw) {
     if (!T.depth.image || T.depth.w != color->w || T.depth.h != color->h) {
@@ -1938,13 +1955,15 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
     T.last.eval_ns = now;
     int ok = 0;
     // the upscaler writes an image of its own, blitted into the game's target (any format, any usage)
-    VkFormat of = VK_FORMAT_R16G16B16A16_SFLOAT;
+    VkFormat of = T.cas >= 0.f ? VK_FORMAT_R16G16B16A16_SFLOAT : out_format(T.engine, out->format);   // CAS reads and writes RGBA16F
     if (!own_image(&R.outimg, uw, uh, of)) {
         rec_resume(rec_saved);
         return 0;
     }
     float jx = T.debug == 3 ? 0.f : T.jx * T.jsign[0], jy = T.debug == 3 ? 0.f : T.jy * T.jsign[1];
     int reset_was = T.last.reset;
+    // neither the SDKs' dispatches nor the blit had a mark: a crash in them had no name, and MKW_PASS_TIMING left their time out
+    uint32_t crumb = vk_crumb_op(cb, "temporal upscale", uw, uh);
     if (T.debug == 1 || T.debug == 2) {
         // the motion vectors (or the depth) scaled into the output, for a look: blit of the vector image
         VkImageBlit bl = {{VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {{0, 0, 0}, {(int32_t)w, (int32_t)h, 1}},
@@ -2075,6 +2094,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
         memcpy(FS[slot].m, m, sizeof m);
         fs_end(&FS[slot]);
     }
+    vk_crumb_end(cb, VK_CRUMB_OP, crumb);
     rec_resume(rec_saved);
     vk_exec_draw_forget();
     ex->dirty = VK_EXEC_DIRTY_ALL;
