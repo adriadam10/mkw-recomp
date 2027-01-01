@@ -123,8 +123,10 @@ BUSY = r"""
 #include <stdio.h>
 #include "busy.inc"
 int main(void) {   // whole, idle, this process's own
-    printf("%.0f %.0f %.0f %.0f\n", busy_pct(1000, 400, 100), busy_pct(1000, 1001, 250), busy_pct(1000, 0, 0),
-           busy_pct(1000, 1500, 1200));
+    int over = 0;   // no idle time at all: 100, not 100.00001, for every length of the whole
+    for (uint64_t total = 100000; total < 3000000; total += 15625) over += busy_pct(total, 0, 0) > 100;
+    printf("%.0f %.0f %.0f %.0f %d\n", busy_pct(1000, 400, 100), busy_pct(1000, 1001, 250), busy_pct(1000, 0, 0),
+           busy_pct(1000, 1500, 1200), over);
     return 0;
 }
 """
@@ -132,7 +134,7 @@ int main(void) {   // whole, idle, this process's own
 
 def test_idle_time_over_the_whole_is_not_a_wrapped_number(tmp_path: Path) -> None:
     exe = srccut.build(tmp_path, BUSY, {"busy.inc": srccut.function(SOURCE, "static float busy_pct(")})
-    assert srccut.run(exe).stdout.split() == ["60", "25", "100", "100"]
+    assert srccut.run(exe).stdout.split() == ["60", "25", "100", "100", "0"]
 
 
 @pytest.fixture(scope="module")
