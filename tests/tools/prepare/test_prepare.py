@@ -842,6 +842,29 @@ def test_lastrun_reads_how_the_last_game_ended() -> None:
     assert (ROOT / "tools/github/signatures.toml").is_file()
 
 
+def test_lastrun_reads_signatures_under_any_code_page(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                                      capsys: pytest.CaptureFixture[str]) -> None:
+    """lastrun.py reads signatures.toml naming no encoding, so io.text_encoding gives it the machine's code page: the
+    file's ellipses (…) are UTF-8 and cp936, a Chinese Windows machine's, cannot (byte 0xa6 at 8600), and the
+    last-run notice dies at every start there (launcher_lastrun.cpp reads nothing). The code page a machine without
+    PYTHONUTF8 gives io.text_encoding(None) runs here."""
+    import io
+
+    import lastrun
+
+    game = tmp_path / "game"
+    (game / "logs").mkdir(parents=True)
+    (game / "logs/mkw.log").write_text("[host] vk: device fault: Instruction pointer invalid\n", encoding="utf-8")
+    monkeypatch.setattr(io, "text_encoding", lambda encoding=None, /: encoding or "cp936")
+    argv = sys.argv
+    sys.argv = ["lastrun.py", "--game", str(game), "--version", "0.1.30"]
+    try:
+        lastrun.main()
+    finally:
+        sys.argv = argv
+    assert capsys.readouterr().out.strip() == "known 22"
+
+
 @pytest.mark.parametrize("text", ['{"meta": {', "{}"])
 def test_broken_spec_not_reused(tmp_path: Path, text: str) -> None:
     """A spec the decoder rejects is built again, not reused by every later setup (issue #325)."""
