@@ -89,7 +89,8 @@ static int ov_movie_playing(void) { return movie; }
 static int skip_opening_playing(void) { return opening; }
 static uint64_t kern_now_ns(void) { return now_ns; }
 static int64_t seqwatch_since_us(void) { return (int64_t)seq_us; }
-static int vk_fg_wanted(void) { return strcmp(ini_framegen, "off") != 0; }   // vk_framegen.c's, without 3D
+static int screen_fits = 1;   // the screen splits 60 or 30 fps evenly
+static int vk_fg_can_show(void) { return strcmp(ini_framegen, "off") != 0 && screen_fits; }   // vk_framegen.c's, for auto
 static int auto_interval(uint64_t obj) { (void)obj; return auto_iv; }   // fps_auto.c's controller, tested on its own
 
 #include "defines.inc"
@@ -137,6 +138,9 @@ static void update(void) {
     frame("auto", 0, 0, 7);
     ini_framegen = "auto", auto_iv = 2;
     frame("auto", 0, 2, 2);              // frame generation keeps the controller's whole interval
+    screen_fits = 0;
+    frame("auto", 0, 0, 7);              // no made frame can be shown (144 Hz): the game's choice, as without it
+    screen_fits = 1;
     ini_framegen = "off", in_race = 1, locked = 1, auto_iv = 1;
     frame("15", 0, 0, 7);                // a plugin's lock: auto whatever MKW_FPS says
     locked = 0;

@@ -957,13 +957,14 @@ static double shown_frame_s(void) {
     return frame_free() && took > s * 1.1 ? took : s;
 }
 
-static int fits(int m) {
+static int fits_in(double s, int m) {   // s: the game frame's time in seconds
     double hz = vk_present_refresh_hz();
     if (hz <= 0) return 1;
-    double k = hz * game_frame_s() / m;
+    double k = hz * s / m;
     // a free rate the pacer could not lock to the display (gfx_free_period_ns) slips against it: no 3 % for it
     return k >= 0.97 && fabs(k - round(k)) < (frame_free() ? 0.005 : 0.03) * round(k);
 }
+static int fits(int m) { return fits_in(game_frame_s(), m); }
 
 // A partial provider result remains the result: vendor and native frames have different temporal positions. Only a
 // provider that made none retains the existing native-flow fallback at its full requested factor.
@@ -1101,6 +1102,19 @@ static int mult_now(void) { int fallback; return mult_choice(&fallback); }
 // already. With a free frame rate, only one held at a number (game.c frame_fps_cap).
 int vk_fg_wanted(void) {
     return strcmp(cfg_value("MKW_FRAMEGEN"), "off") != 0 && !vk_st_mode() && !vr_on() && (!frame_fps_free() || frame_fps_cap());
+}
+
+// Whether a made frame can be shown at all, at 60 or at 30 fps: what holding the game to one of them is for (game.c
+// auto_want). Auto makes none on a screen neither of them splits evenly (75, 144 and 165 Hz), and holding cost seconds
+// at 30 fps after each hitch with no made frame to show for it: a player's log of 0.1.29 (RTX 5070, 144 Hz) has a minute
+// with 39 s at 30 fps, and went back to 60 on frames of 9 to 17 ms.
+int vk_fg_can_show(void) {
+    if (!vk_fg_wanted()) return 0;
+    if (strcmp(cfg_value("MKW_FRAMEGEN"), "auto") || vrr()) return 1;
+    int most = provider_mult(), room = vk_present_ahead_max();
+    for (int m = 2; m <= most && m <= room; m++)
+        if (fits_in(1 / 60.0, m) || fits_in(1 / 30.0, m)) return 1;
+    return 0;
 }
 
 // The menu's note: frames are asked for and none are made, for want of GPU memory (ensure_images tries again).

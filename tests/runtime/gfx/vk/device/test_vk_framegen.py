@@ -96,6 +96,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (number("TEST_SHOWN")) return printf("%.2f\n", shown_frame_s() * 1000), 0;
+    if (number("TEST_CAN_SHOW")) return printf("%d\n", vk_fg_can_show()), 0;
     F.fit.level = level;
     int fallback;
     int selected = mult_choice(&fallback);
@@ -265,6 +266,34 @@ def test_auto_gives_way_to_the_game(
     args = [mode, iv, hz, 4, vrr, 0, 1, "flow", 0, 0, 0, level, late]
     out = subprocess.run([str(selector), *map(str, args)], capture_output=True, text=True, check=True)
     assert int(out.stdout.split()[0]) == expected
+
+
+@pytest.mark.parametrize(
+    ("mode", "hz", "room", "vrr", "engine", "expected"),
+    [
+        ("auto", 144.006, 4, 0, "flow", 0),  # 2.4 refreshes at 60 fps, 4.8 at 30: held at 30 for seconds for nothing
+        ("auto", 165, 4, 0, "flow", 0),
+        ("auto", 75, 4, 0, "flow", 0),
+        ("auto", 60, 4, 0, "flow", 1),  # 30 fps x2
+        ("auto", 90, 4, 0, "flow", 1),  # 30 fps x3
+        ("auto", 90, 4, 0, "fsr3", 0),  # FSR makes one: 2x would judder
+        ("auto", 90, 2, 0, "flow", 0),  # two swapchain slots
+        ("auto", 240, 4, 0, "flow", 1),
+        ("auto", 144, 4, 1, "flow", 1),  # a variable refresh shows any rate
+        ("auto", 0, 4, 0, "flow", 1),  # unknown display rate
+        ("2", 144, 4, 0, "flow", 1),  # a factor the player chose is made, even or not
+        ("off", 60, 4, 0, "flow", 0),
+    ],
+)
+def test_whether_the_screen_can_show_a_made_frame(
+    selector: Path, mode: str, hz: float, room: int, vrr: int, engine: str, expected: int
+) -> None:
+    # the answer does not move with the game's interval, which it decides (game.c auto_want)
+    for iv in (1, 2):
+        args = [mode, iv, hz, room, vrr, 0, 1, engine, 1, 0, 0, 2, 0]
+        env = {**os.environ, "TEST_CAN_SHOW": "1"}
+        out = subprocess.run([str(selector), *map(str, args)], capture_output=True, text=True, check=True, env=env)
+        assert int(out.stdout) == expected
 
 
 def test_none_with_two_eyes_or_a_headset(selector: Path) -> None:

@@ -397,12 +397,12 @@ static int auto_interval(uint64_t obj) {
 // forced ran it in slow motion (#442, #446: auto at 2 on 20-25 ms frames; v0.1.12). Below 30 the game's choice stops
 // at 2 and the race ran at 0.75-0.83x (Radeon 660M, 36 ms frames), so there the controller's 3 or 4 (only in a race).
 // Frame generation keeps the controller's whole interval: its factor follows the game's interval (vk_framegen.c fits),
-// which would change from one frame to the next.
+// which would change from one frame to the next. Not where the screen can show no made frame (vk_fg_can_show).
 // At MKW_LOGIC_HZ other than 60 the game's own choice is wrong: it compares its frame with 1/60 s, so a 12 ms frame
 // got interval 1 at 120 Hz, 1/120 s of game time, and the game ran at half speed; the controller's interval always.
 static int auto_want(uint64_t obj) {
     int iv = auto_interval(obj);
-    if (vk_fg_wanted() || frame_logic_hz() != 60) return iv;
+    if (vk_fg_can_show() || frame_logic_hz() != 60) return iv;
     return iv > OUT_OF_RACE_MAX && race_scene_on() ? iv : 0;
 }
 
