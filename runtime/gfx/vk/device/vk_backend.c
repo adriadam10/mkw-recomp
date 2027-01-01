@@ -17,7 +17,7 @@
 // order; the replay thread runs the synchronous submit and present bodies in that order, so every value is signalled
 // by the submission it was handed out for. The game runs at most one frame ahead: queueing present N waits until the
 // replay thread handled present N-1. Calls that read or free GPU state that queued work may use drain the queue first
-// (replay_drain), each cause counted.
+// (replay_drain), each cause counted: all of it, or up to a submission held for the other queue's (nvn_qorder.c).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -650,14 +650,19 @@ static uint64_t submit_sync(const uint64_t *handles, int n) {
 // race it let go 760-1760 waits per 1,500 submits (none on v0.1.18), and the views drew with each other's distance fog,
 // the sky and the far scenery flickering; at 30 and 100 none were let go, the longest wait was 32 ms and the speed the
 // same. Replay thread, rl not held.
-static uint64_t hd_items, hd_waited, hd_forced, hd_ns, hd_max_ns, hd_presents, hd_drains;
+static uint64_t hd_items, hd_waited, hd_forced, hd_ns, hd_max_ns, hd_presents, hd_drains, hd_left;
+static const Held *r_held;   // rl: the held submission the replay thread waits for, with all before it submitted
 static void held_wait(Held *h) {
     static int hold_ms = -1;
     if (hold_ms < 0) hold_ms = cfg_get("MKW_QUEUE_HOLD_MS") ? atoi(cfg_get("MKW_QUEUE_HOLD_MS")) : 50;
     plat_mutex_lock(&rl);
     uint64_t t0 = kern_now_ns(), d = 0;
     hd_items++;
-    if (!h->ready) hd_waited++;
+    if (!h->ready) {
+        hd_waited++;
+        r_held = h;
+        plat_cond_broadcast(&rcv);   // (replay_drain)
+    }
     while (!h->ready) {
         d = kern_now_ns() - t0;
         uint64_t limit = (uint64_t)hold_ms * 1000000u;
@@ -670,6 +675,7 @@ static void held_wait(Held *h) {
         gfx_held_force();
         plat_mutex_lock(&rl);
     }
+    r_held = NULL;
     d = kern_now_ns() - t0;
     hd_ns += d;
     if (d > hd_max_ns) hd_max_ns = d;
@@ -829,22 +835,33 @@ static uint64_t replay_enqueue(ReplayItem *it) {
     return it->value;
 }
 
-// Returns once every queued item was replayed and submitted. Back-end entries only: the replay thread never calls them.
+// rl held: queued work the drain still waits for. With whole 0, none once the replay has come to a held submission
+// whose work is not there yet: all before it was submitted.
+static int drain_left(int whole) { return (rq_n || r_busy) && (whole || !r_held || r_held->ready); }
+
+// Returns once every queued item was replayed and submitted, or every one before a submission held for the other queue's
+// next (nvn_qorder.c): its fence has not been signalled, so the game, which frees or rewrites what the GPU used only
+// after waiting for it, is not freeing what that work uses. nvnQueueFinish and the check take the held work too, which
+// then goes as it stands, its waits broken: the submit it waits for may come only after this returns. Every drain did
+// that, and a pool finalized by a loading thread between the two queues' submits drew a split-screen view with the
+// other player's list of trees: one frame without any, every few seconds (#1535: 388 waits let go in a run; #986).
+// Back-end entries only: the replay thread never calls them.
 static void replay_drain(int why) {
     if (!gfx_replay_async()) return;
-    int let_go = gfx_held_force();   // (held work waits for a submit that may come only after this returns)
+    int whole = why == DR_FINISH || why == DR_CHECK, let_go = whole ? gfx_held_force() : 0;
     plat_mutex_lock(&rl);
     hd_drains += (uint64_t)let_go;
     dr_calls[why]++, dr_tcalls[why]++;
-    if (rq_n || r_busy) {
+    if (drain_left(whole)) {
         uint64_t p0 = perf_begin();
         int away = core_away_unlocked();
         simtrace("wb", r_presents_queued, 4, (uint64_t)why);   // MKW_SIMTRACE: 4, a drain (everything queued replayed)
-        while (rq_n || r_busy) plat_cond_wait(&rcv, &rl);
+        while (drain_left(whole)) plat_cond_wait(&rcv, &rl);
         simtrace("we", r_presents_queued, 4, (uint64_t)why);
         wait_counted(why, p0);
         core_back_unlocked(&away);
     }
+    if (rq_n || r_busy) hd_left++;
     plat_mutex_unlock(&rl);
 }
 
@@ -865,8 +882,9 @@ static void replay_log(uint64_t frame, int total) {
     if (hd_items && k < (int)sizeof buf - 200)   // (run totals)
         k += snprintf(buf + k, sizeof buf - (size_t)k, "; held submissions (run): %llu, %llu reached empty, %llu let go "
                       "after MKW_QUEUE_HOLD_MS, waited %.1f ms (%.2f at most); waits let go at presents %llu, at drains "
-                      "%llu", (unsigned long long)hd_items, (unsigned long long)hd_waited, (unsigned long long)hd_forced,
-                      hd_ns / 1e6, hd_max_ns / 1e6, (unsigned long long)hd_presents, (unsigned long long)hd_drains);
+                      "%llu; %llu drains up to held work", (unsigned long long)hd_items, (unsigned long long)hd_waited,
+                      (unsigned long long)hd_forced, hd_ns / 1e6, hd_max_ns / 1e6, (unsigned long long)hd_presents,
+                      (unsigned long long)hd_drains, (unsigned long long)hd_left);
     memset(dr_calls, 0, sizeof dr_calls);
     memset(dr_waits, 0, sizeof dr_waits);
     memset(dr_ns, 0, sizeof dr_ns);

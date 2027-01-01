@@ -13,7 +13,8 @@
 // than on the console, never earlier. A CPU signal (nvnEventSignal) can let a queue on too.
 //
 // Let go as it stands, as before (gfx_held_force): when the replay reaches a held submission still empty and waits
-// MKW_QUEUE_HOLD_MS (vk_backend.c), the oldest waiting queue goes past its wait, the others as far as theirs allow.
+// MKW_QUEUE_HOLD_MS (vk_backend.c), the oldest waiting queue goes past its wait, the others as far as theirs allow. A
+// pool or a program freed meanwhile does not (replay_drain): it broke the order for one frame each time (#1535).
 // MKW_QUEUE_WAITS=0 only counts the waits the submit order breaks (the census of wc1), one line every 1,500 submits.
 // On by default since #430: in a split-screen race both views' culling blocks run on the compute queue and write the
 // same buffers, each followed on the console by its own view; in submit order the second block ran before the first

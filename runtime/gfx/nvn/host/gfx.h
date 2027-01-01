@@ -194,7 +194,7 @@ typedef struct {
 } GfxBackend;
 extern const GfxBackend gfx_null_backend, gfx_vulkan_backend;
 // The front end fills every held submission now (nvn_qorder.c), as they stand: the back end's replay reached one still
-// empty and waited MKW_QUEUE_HOLD_MS, a present or a drain is queued behind them. Not under a back-end lock: it fills
+// empty and waited MKW_QUEUE_HOLD_MS, a present or a finish is queued behind them. Not under a back-end lock: it fills
 // through held_fill. Returns the waits it let go.
 int gfx_held_force(void);
 const GfxBackend *gfx_backend(void);                       // MKW_GPU=null|vulkan (default vulkan)
