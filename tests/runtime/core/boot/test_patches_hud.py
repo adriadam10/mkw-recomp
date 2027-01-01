@@ -162,7 +162,7 @@ int main(int argc, char **argv) {
         if (getenv("BAD_PANE")) c.x[22]++;
         printf("%d\n", ui_map_content(&c)); return 0;
     }
-    for (int i = 0; i < n; i++) printf("%.3f %.3f %.4f\n", G(i)[3], G(i)[7], G(i)[0]);
+    for (int i = 0; i < n; i++) printf("%.3f %.3f %.4f\n", G(i)[3], G(i)[7], G(i)[getenv("DOWN") ? 5 : 0]);
 }
 """
     out = tmp_path_factory.mktemp("hud")
@@ -714,11 +714,35 @@ def test_the_default_position_moves_nothing(hud, monkeypatch, position):
     assert run(hud, "RaceInfo_1", tree, W21, "hud")[-2][:2] == pytest.approx((-753, 400))
 
 
-@pytest.mark.parametrize("pane,x", [("P_Base_2P1_00", -480), ("P_Base_2P2_00", 480)])
-def test_split_character_footer_spans_its_player_half(hud, monkeypatch, pane, x):
-    tree = simple(pane, "N_Screen_00", x, -537, 960, 120)
-    rows = run(hud, "CharacterSelectBG_00", tree, 2, cls="menu", split=1)
-    assert rows[-2] == pytest.approx((x * 2, -537, 2))
+FOOTERS = [("P_Base_2P1_00", -480, -537), ("P_Base_2P2_00", 480, -537),
+           ("P_Base_4P1_00", -480, 0), ("P_Base_4P2_00", 480, 0),
+           ("P_Base_4P3_00", -480, -540), ("P_Base_4P4_00", 480, -540)]  # fmt: skip
+
+
+@pytest.mark.parametrize("position", ["16:9", "edges"])
+@pytest.mark.parametrize("scale", [W21, 2, TALL])
+@pytest.mark.parametrize("pane,x,y", FOOTERS)
+def test_split_character_footer_spans_its_players_view(hud, monkeypatch, position, scale, pane, x, y):
+    monkeypatch.setenv("HUD_POSITION", position)
+    tree = simple(pane, "N_Screen_00", x, y, 960, 120 if "2P" in pane else 50)
+    rows = run(hud, "CharacterSelectBG_00", tree, scale, cls="menu", split=1)
+    wide = max(scale, 1)  # a taller output shows the 16:9 width whole
+    assert rows[-2] == pytest.approx((x * wide, y, wide), abs=0.05)
+
+
+# The line across is 1920 long and the one down 1080: a wider output adds to the width alone, a taller one to the height
+@pytest.mark.parametrize("position", ["16:9", "edges"])
+@pytest.mark.parametrize("scale", [W21, W32, TALL])
+@pytest.mark.parametrize("line,down", [("P_Line_00", True), ("P_Line_01", False)])
+def test_the_lines_between_the_views_reach_the_pictures_sides(hud, monkeypatch, position, scale, line, down):
+    monkeypatch.setenv("HUD_POSITION", position)
+    rows = {}
+    for axis in ("across", "down"):
+        if axis == "down":
+            monkeypatch.setenv("DOWN", "1")
+        rows[axis] = run(hud, "SplitLine_00", simple(line, "N_All_00", 0, 0, 1920, 3), scale, cls="split", split=1)[-2]
+    assert rows["across"] == pytest.approx((0, 0, 1 if down else max(scale, 1)), abs=0.001)
+    assert rows["down"] == pytest.approx((0, 0, max(1 / scale, 1) if down else 1), abs=0.001)
 
 
 # Each player's canvas is their view's share of the 1920x1080 one: to a side of its middle 480 at 16:9 and 630 at 21:9,
