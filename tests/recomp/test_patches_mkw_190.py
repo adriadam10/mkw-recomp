@@ -1,5 +1,6 @@
-"""recomp/patches-mkw-190.txt's zstd sites: every bl to ZSTD_decompressMultiFrame (main+0xf340) without a DDict goes
-to host_multiframe.
+"""MKW 1.9.0 routes zstd calls without a dictionary to `host_multiframe` and keeps sound play counts independent of the logic clock.
+
+- Sound containers count finished plays, including on images between two 60 Hz ticks.
 
 - the `site zstd` rows whose expected word is a bl to main+0xf340 all replace it with a bl to one patch page slot.
 - with the 1.9.0 binary DB (build/bindb-190.sqlite, tools/analisis/bin/bindb.py; skipped without it), every function
@@ -50,3 +51,14 @@ def test_every_function_calling_multiframe_with_a_bl_has_a_site():
     # a site belongs to the closest caller start at or below it
     owners = {max(c for c in callers if c <= a) for a in sites if any(c <= a for c in callers)}
     assert sorted(set(callers) - owners) == [], f"callers of MultiFrame without a site: {out}"
+
+
+@pytest.mark.parametrize("site", [0x5E7D0, 0x5E89C, 0x673DC, 0x77528C, 0xC7A214])
+def test_sound_play_counts_do_not_depend_on_the_logic_clock(site: int) -> None:
+    """The child just ended. Its last play must take +0x28 from 1 to 0 even when frames60 is 0.
+
+    At 0x5e7d8 a remaining play branches to 0x5ea0c and starts the sound again. The other
+    container paths make the same decision. Keep their original subtraction on every completion.
+    """
+    scaled = re.findall(r"^site\s+logichz\s+main\s+([0-9a-fA-F]+)\s", TABLE.read_text(), re.M)
+    assert site not in {int(address, 16) for address in scaled}, f"play count at main+{site:#x} scaled as a timer"

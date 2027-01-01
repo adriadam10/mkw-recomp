@@ -2674,9 +2674,10 @@ site pointer main 3af584 94970417 94d1c5bf   # same, in main+0x3aeff0; 1.8.0's 4
 # is 1; the set reads 0 there, the value the game itself asks for when it closes the map.
 set submap MKW_HIDE_FREE_MAP 0
 site submap main 991fc8 b940094a 2a1f03ea   # ldr w10, [x10, #8] -> mov w10, wzr
-site logichz main 5e7d0 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown [x19+28], stored away from the subtraction
-site logichz main 5e89c 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown [x0+28], stored away from the subtraction
-site logichz main 673dc 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown [x19+28], stored away from the subtraction
+
+# The countdowns below exclude the XLink play counts at +0x28 (5e7d0, 5e89c, 673dc, 77528c, c7a214).
+# They lose one when a child finishes. Subtracting frames60 there can leave one play outstanding and
+# start the child again (5e7d8 -> 5ea0c), e.g. the 750 ms dash sound every 783 ms at 120 fps.
 site logichz main aeea4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+19c], stored away from the subtraction
 site logichz main 353c0c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+740], stored away from the subtraction
 site logichz main 3b7f48 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+38], stored away from the subtraction
@@ -2684,7 +2685,6 @@ site logichz main 48e9bc 7100054b f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01151 
 site logichz main 48f3c4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x20+588], stored away from the subtraction
 site logichz main 58a474 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+ec], stored away from the subtraction
 site logichz main 760d00 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+174], stored away from the subtraction
-site logichz main 77528c 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown [x19+28], stored away from the subtraction
 site logichz main 7aafe8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2254], stored away from the subtraction
 site logichz main 89d1bc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+744], stored away from the subtraction
 site logichz main 991de4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+1c], stored away from the subtraction
@@ -2696,7 +2696,6 @@ site logichz main a53f78 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 
 site logichz main aa64e8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+3a0], stored away from the subtraction
 site logichz main bd762c 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+3c], stored away from the subtraction
 site logichz main bd77a4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x0+34], stored away from the subtraction
-site logichz main c7a214 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown [x19+28], stored away from the subtraction
 site logichz main ca43e8 71000569 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b100169 f84107f1 f84107f0   # tick: countdown [x8+e0], stored away from the subtraction
 site logichz main ca446c 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: countdown [x8+e0], stored away from the subtraction
 site logichz main d196dc 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown [x19+2d8], stored away from the subtraction

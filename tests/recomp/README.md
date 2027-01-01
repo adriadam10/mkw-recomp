@@ -11,7 +11,7 @@ Tests of [`recomp/`](../../recomp/), mirrored from the source tree ([tests/READM
 | `test_marks.py` | recomp/marks.py, the page marks of the lifted stores (plan), over lifted C and over random rows of stores: |
 | `test_patches.py` | recomp/patches.py's slot lines, the patch page's floats the runtime derives when the logic rate changes (fps-libres): |
 | `test_patches_credits.py` | The credits set (MKW_SHOW_CREDITS) in the tables of 1.8.0 and 1.9.0: off by default, and its one site turns the compare of the cup played with the Special Cup into one of the cup with itself. |
-| `test_patches_mkw_190.py` | recomp/patches-mkw-190.txt's zstd sites: every bl to ZSTD_decompressMultiFrame (main+0xf340) without a DDict goes to host_multiframe. |
+| `test_patches_mkw_190.py` | MKW 1.9.0 routes zstd calls without a dictionary to `host_multiframe` and keeps sound play counts independent of the logic clock. |
 | `test_patches_mods.py` | Code patches shipped by mods (recomp/patches.py load_mods): a mod.json's spans and sites merged into the table. |
 | `test_patches_order.py` | The patch sets of the last release keep their place in the three tables: a new set goes after them. |
 | `test_patches_spins.py` | The job dispatcher's spin wait in recomp/patches-mkw-180.txt and recomp/patches-mkw-190.txt, which name it by hand: |
