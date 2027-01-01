@@ -49,6 +49,7 @@ static VkCommandBuffer rec_cb = &ringcb;
 static int rec_live = 1;
 #include "local_type.inc"
 static void make_call(VkCommandBuffer cb, uint32_t op, void *p) { printf("%c%u:%llu ", cb->name, op, (unsigned long long)*(uint64_t *)p); }
+static struct { int mem; } vk_lean;   // vk_lean.h: what the barriers keep count of
 #include "local.inc"
 static void ring_put(uint32_t op, uint64_t v) { printf("ring%u:%llu ", op, (unsigned long long)v); }
 

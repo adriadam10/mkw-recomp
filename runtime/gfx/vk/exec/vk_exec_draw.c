@@ -30,6 +30,7 @@
 #include "vk_exec.h"
 #include "vk_stereo.h"
 #include "vk_passhz.h"
+#include "../device/vk_lean.h"
 #include "vk_reuse.h"
 #include "vk_seg.h"
 #include "platform/platform.h"
@@ -61,6 +62,7 @@ _Thread_local int pd_on;
 void vk_exec_draw_new_cb(void) {
     vk_exec_draw_thread();
     ph_new_cb();
+    vk_lean_reset(&vk_lean);
     memset(&B, 0, sizeof B);
     bind_gen++;   // the state may be another chunk's or queue's, which no bind op of this thread's brought (bind_sig)
 }

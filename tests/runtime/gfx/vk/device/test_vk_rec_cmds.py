@@ -73,6 +73,8 @@ void rec_fallback(void) {
     nfallback++;
     printf("fallback\n");
 }
+static int vk_lean;   // vk_lean.h: what the barriers keep count of
+static void vk_lean_mark(int *l, VkCommandBuffer cb) { (void)cb, ++*l; }
 #include "tail_copy.inc"
 #include "cmds.inc"
 

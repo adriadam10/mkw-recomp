@@ -1854,7 +1854,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
     float fov = p11 > 0 ? 2.f * atanf(1.f / p11) : 1.f;
     VkCommandBuffer cb = ex->cb;
     vk_exec_pass_end(ex);
-    vk_exec_barrier(ex);
+    vk_exec_barrier_whole(ex);
     // NGX and FFX call Vulkan through their own function pointers, while the replay's vkCmd* wrappers enqueue packets.
     // Keep the whole temporal section direct: otherwise both threads record the same command buffer and command pool.
     int rec_saved = rec_suspend();

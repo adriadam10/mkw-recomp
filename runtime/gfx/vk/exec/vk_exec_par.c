@@ -1442,7 +1442,7 @@ static void send_ready(int wait) {
         // attached by chunk 0 in GENERAL (the validation layer at vkQueueSubmit2: expects GENERAL, current layout
         // ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT, depth and stencil aspects, val1 17/11/2026).
         if (!from) {
-            if (P.ex->nfbl || P.ex->dopt_img) vk_exec_barrier(P.ex);
+            if (P.ex->nfbl || P.ex->dopt_img) vk_exec_barrier_whole(P.ex);
             else vk_exec_pass_end(P.ex);
             P.first_ns += kern_now_ns() - P.t_job;
         }

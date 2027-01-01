@@ -135,6 +135,8 @@ void vk_exec_pass_end(VkExec *ex);
 // Full memory barrier (all commands, all memory); ends the open pass first. Copies and dispatches order themselves with
 // it. Skipped when nothing was recorded since the last one.
 void vk_exec_barrier(VkExec *ex);
+void vk_exec_barrier_whole(VkExec *ex);   // the same, never lean (MKW_BARRIER_LEAN, device/vk_lean.h): the last of a recording
+int64_t vk_exec_lean_kept(void);   // barriers that kept L2 since the last log line; -1: MKW_BARRIER_LEAN is off
 void wpage_note(const VkExec *ex, uint64_t addr, uint64_t size, const char *what);   // MKW_TRACE_WPAGE (vk_exec_cb.c)
 // vk_texture.c (MKW_TEX_ALIAS): commands that must run at the replay's current position. vk_exec_inline_begin returns
 // the command buffer being recorded after a full barrier (an open pass is ended; *reopen says so), or VK_NULL_HANDLE

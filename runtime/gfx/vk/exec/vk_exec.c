@@ -37,6 +37,7 @@
 
 #include "vk_exec_internal.h"
 #include "vk_passhz.h"
+#include "../device/vk_lean.h"
 #include "vk_rec_diff.h"
 #include "vk_reuse.h"
 #include "vk_seg.h"
@@ -140,11 +141,12 @@ void vk_exec_frame_written(const tex_t *t) {
 }
 
 uint64_t vk_exec_presented;
+static void lean_log(void);   // MKW_BARRIER_LEAN, below
 
 void vk_exec_frame_log(const tex_t *p, uint64_t frame) {
     vk_exec_presented = frame;
     vk_mem_lost_log(frame);
-    if (frame % 600 == 0) ph_log(), vk_texture_storage_census_log();
+    if (frame % 600 == 0) ph_log(), lean_log(), vk_texture_storage_census_log();
     if (!(rt_trace & RT_TRACE_GFX)) return;
     VkExecFrame *f = &vk_exec_frame_all;
     int hit = 0;
@@ -235,10 +237,38 @@ static int pass_nobarrier = -1;
 _Thread_local ExecDC DC;   // MKW_DEPTH_CLEAR_ALL (vk_exec_clear.c dc_layered); per recording thread
 uint64_t dc_cnt[4];
 
+// MKW_BARRIER_LEAN (device/vk_lean.h): the barriers recorded since the last line, those that kept L2 and the whole ones.
+static int lean_mode = -1;
+static int64_t lean_n[2];
+
+static int lean_on(void) {
+    int m = __atomic_load_n(&lean_mode, __ATOMIC_RELAXED);
+    if (m < 0) {
+        m = rt_knob("BARRIER_LEAN", "1");
+        int radv = vk_caps.driver_id == VK_DRIVER_ID_MESA_RADV;
+        if (m && (radv || cfg_get("MKW_BARRIER_LEAN")))
+            rt_log("vk: full barriers between passes and dispatches keep the GPU's L2 cache%s (MKW_BARRIER_LEAN)",
+                   !radv ? ": not with this driver, off" : m == 2 ? " in the B blocks" : "");
+        if (!radv) m = 0;
+        __atomic_store_n(&lean_mode, m, __ATOMIC_RELAXED);
+    }
+    return RT_KNOB_ON(m);
+}
+
+int64_t vk_exec_lean_kept(void) { return lean_mode > 0 ? __atomic_load_n(&lean_n[1], __ATOMIC_RELAXED) : -1; }
+
+static void lean_log(void) {
+    if (lean_mode <= 0) return;
+    rt_log("vk: full barriers since the last line: %lld kept L2, %lld whole (MKW_BARRIER_LEAN)",
+           (long long)__atomic_exchange_n(&lean_n[1], 0, __ATOMIC_RELAXED),
+           (long long)__atomic_exchange_n(&lean_n[0], 0, __ATOMIC_RELAXED));
+}
+
+// whole: the recording's last barrier, or one that others' commands or a submission follow: it must empty L2 as well.
 // The layouts of the next pass (or GENERAL, for a barrier outside passes): the feedback-layout targets want and the
 // depth target in the optimal layout dwant (VK_NULL_HANDLE: none); every other image is in GENERAL outside its pass.
 static void barrier_to(VkExec *ex, const VkImage *want, const VkImageAspectFlags *wasp, int nwant, int pass, VkImage dwant,
-                       VkImageAspectFlags dasp) {
+                       VkImageAspectFlags dasp, int whole) {
     vk_exec_pass_end(ex);
     VkImageMemoryBarrier2 ib[20];
     uint32_t n = 0;
@@ -259,7 +289,7 @@ static void barrier_to(VkExec *ex, const VkImage *want, const VkImageAspectFlags
     ex->dopt_img = dwant, ex->dopt_aspect = dasp;
     for (int i = 0; i < nwant; i++) ex->fbl_img[i] = want[i], ex->fbl_aspect[i] = wasp[i];
     ex->nfbl = nwant;
-    if (ex->barrier_at == ex->recorded && !n) {
+    if (ex->barrier_at == ex->recorded && !n && !(whole && vk_lean_owes(&vk_lean, ex->cb))) {
         if (pass) ph_pass_begin(ex, 1);
         return;
     }
@@ -271,22 +301,28 @@ static void barrier_to(VkExec *ex, const VkImage *want, const VkImageAspectFlags
     }
     if (pass && !n && pass_nobarrier && RT_KNOB_ON(pass_nobarrier)) return;
     vk_exec_frame.fb_layouts += n;
+    int lean = lean_on() && vk_lean_may(&vk_lean, ex->cb, whole || n);
     VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2,
                            .srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-                           .srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT,
+                           .srcAccessMask = vk_lean_src(lean),
                            .dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                            .dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT};
     VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb,
                            .imageMemoryBarrierCount = n, .pImageMemoryBarriers = ib};
     vkCmdPipelineBarrier2(ex->cb, &di);
+    vk_lean_done(&vk_lean, ex->cb, lean);
+    if (lean_mode > 0) __atomic_add_fetch(&lean_n[lean], 1, __ATOMIC_RELAXED);
     ex->barrier_at = ++ex->recorded;
     if (!pass) ph_barrier(ex);   // before a pass: ph_pass_begin
 }
 
-void vk_exec_barrier(VkExec *ex) {
+static void barrier_outside(VkExec *ex, int whole) {
     if (ex->pend_clr_mask) vk_exec_flush_clears(ex);
-    barrier_to(ex, NULL, NULL, 0, 0, VK_NULL_HANDLE, 0);
+    barrier_to(ex, NULL, NULL, 0, 0, VK_NULL_HANDLE, 0, whole);
 }
+
+void vk_exec_barrier(VkExec *ex) { barrier_outside(ex, 0); }
+void vk_exec_barrier_whole(VkExec *ex) { barrier_outside(ex, 1); }
 
 void vk_exec_pass_begin(VkExec *ex) {
     if (ex->in_pass) return;
@@ -313,7 +349,7 @@ void vk_exec_pass_begin(VkExec *ex) {
         else if (dt->img->depth_sampled) vk_exec_frame.dopt_sampled++;
         else if (!has_image(want, nwant, dt->image)) dwant = dt->image;
     }
-    barrier_to(ex, want, wasp, nwant, 1, dwant, dwant ? dt->img->aspect : 0);   // passes, clears, copies and dispatches see each other's results
+    barrier_to(ex, want, wasp, nwant, 1, dwant, dwant ? dt->img->aspect : 0, 0);   // passes, clears, copies and dispatches see each other's results
     if (dwant) vk_exec_frame.dopt_passes++;
     ex->fbl_mask = fbl;
     ex->fb_dirty = 0;
@@ -420,7 +456,7 @@ VkCommandBuffer vk_exec_inline_begin(int *reopen) {
     if (!ex || !ex->cb) return VK_NULL_HANDLE;
     *reopen = ex->in_pass;
     split_ending = ex->in_pass;
-    vk_exec_barrier(ex);   // ends the pass; feedback-layout targets go back to GENERAL
+    vk_exec_barrier_whole(ex);   // ends the pass; feedback-layout targets go back to GENERAL
     split_ending = 0;
     return ex->cb;
 }
@@ -883,7 +919,7 @@ void vk_exec_chunk_end(VkExec *ex) {
     if (ex->pend_clr_mask) vk_exec_flush_clears(ex);
     vk_exec_pass_end(ex);
     vk_exec_sec_chunk(0);
-    if (ex->recorded) vk_exec_barrier(ex);
+    if (ex->recorded) vk_exec_barrier_whole(ex);
     views_release(ex);
     free(ex->views);
     ex->views = NULL, ex->cap_views = 0;
@@ -955,6 +991,7 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     if (!x_ready) state_reset(ex), vk_dump_init(), vk_rtstats_init(), x_ready = 1;
     vk_exec_draw_thread();
     ph_new_cb();
+    vk_lean_reset(&vk_lean);
     ex->cb = cb;
     ex->fence = fence;
     ex->recorded = 0;
@@ -998,7 +1035,7 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     vk_exec_pass_end(ex);
     vk_st_end(ex);   // 3D: the right eye's picture
     x_cur = x_here_ex = NULL;
-    if (ex->recorded) vk_exec_barrier(ex);   // later submissions see this one's writes
+    if (ex->recorded) vk_exec_barrier_whole(ex);   // later submissions see this one's writes
     if (sd_t0) sd_e = kern_now_ns();
     if (n) ex->recorded += vk_texture_wb_prerecord(ex->cb, fence, 0);   // what the CPU reads of its renders at the fence
     if (n) ex->recorded += vk_mem_mirror_end(ex->cb, fence), vk_usnap_end(fence);   // VRAM mirror bytes the GPU wrote go back to guest memory

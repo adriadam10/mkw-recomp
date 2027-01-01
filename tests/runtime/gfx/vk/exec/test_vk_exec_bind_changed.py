@@ -150,6 +150,8 @@ static uint32_t slots_gen = 1, tex_epoch = 1, samp_gen = 1, mem_gen = 1, scene, 
 static uint64_t bind_gen = 1, hidden;
 static void vk_exec_draw_thread(void) {}
 static void ph_new_cb(void) {}
+static int vk_lean;
+static void vk_lean_reset(int *l) { *l = 0; }   // what the barriers keep count of (vk_lean.h)
 static uint32_t vk_texture_slots_gen(void) { return slots_gen; }
 static uint32_t vk_texture_epoch(void) { return tex_epoch; }
 static uint32_t vk_sampler_gen(void) { return samp_gen; }

@@ -266,6 +266,58 @@ static int test_clear(const GfxBackend *b, uint8_t *guest, int *n_inside) {
     return 0;
 }
 
+// Two targets rendered in turns in one submission, a copy between them half way: what each pass wrote is there for the
+// next one and for the copy. The passes' barriers are those MKW_BARRIER_LEAN makes lean (device/vk_lean.h).
+#define TS_TURNS 16
+static int test_target_switch(const GfxBackend *b, uint8_t *guest) {
+    pool_t pool = {.magic = NVN_POOL_MAGIC, .flags = 0x22, .mem = guest + 0x400000, .size = 0x200000,
+                   .game_mem = guest + 0x400000};
+    CHECK(b->pool_init(&pool), "pool_init of a CPU-visible pool for the target switches");
+    static tex_t t[2];
+    init_tex(&t[0], &pool, 0, NVN_FORMAT_RGBA8), init_tex(&t[1], &pool, 0x100000, NVN_FORMAT_RGBA8);
+    t[0].serial = 301, t[1].serial = 302;
+    static uint32_t want[2][TEX_W * TEX_H], px[TEX_W * TEX_H];
+    static _Alignas(8) uint8_t stream[16384];
+    uint8_t *p = put(stream, OP_BEGIN, NULL, 0);
+    for (int i = 0; i < TS_TURNS + 2; i++) {   // the first two: a whole clear of each
+        int k = i & 1, turn = i - 2, y0 = turn < 0 ? 0 : turn * 4, rows = turn < 0 ? TEX_H : 6;
+        p_set_rt rt;
+        memset(&rt, 0, sizeof rt);
+        rt.n = 1, rt.color[0] = &t[k];
+        p = put(p, OP_SET_RT, &rt, sizeof rt);
+        const p_scissor sc = turn < 0 ? (p_scissor){0, 0, 1 << 20, 1 << 20} : (p_scissor){0, y0, TEX_W, rows};
+        p = put(p, OP_SCISSOR, &sc, sizeof sc);
+        const p_clear_color c = {0, 0xf, {(float)(i * 8) / 255.0f, (float)k, 0.0f, 1.0f}};
+        p = put(p, OP_CLEAR_COLOR, &c, sizeof c);
+        for (int n = y0 * TEX_W; n < (y0 + rows) * TEX_W && n < TEX_W * TEX_H; n++)
+            want[k][n] = 0xff000000u | (k ? 0xff00u : 0) | (uint32_t)(i * 8);
+        if (turn == TS_TURNS / 2) {   // the copy takes what the last passes left in t[0]
+            p_copy_t2t tt;
+            memset(&tt, 0, sizeof tt);
+            tt.src = &t[0], tt.dst = &t[1], tt.sr = tt.dr = (NVNcopyRegion){0, 0, 0, TEX_W, TEX_H, 1};
+            p = put(p, OP_COPY_T2T, &tt, sizeof tt);
+            memcpy(want[1], want[0], sizeof want[1]);
+        }
+    }
+    const p_scissor full = {0, 0, 1 << 20, 1 << 20};
+    p = put(p, OP_SCISSOR, &full, sizeof full);
+    p = put(p, OP_END, NULL, 0);
+    CHECK(p <= stream + sizeof stream, "op stream overflow");
+    int64_t kept = vk_exec_lean_kept();
+    uint64_t handle = (uint64_t)(uintptr_t)stream, f = b->submit(&handle, 1);
+    CHECK(b->fence_wait(f, 5000000000ull), "fence_wait of the target switches timed out");
+    NVNcopyRegion r = {0, 0, 0, TEX_W, TEX_H, 1};
+    for (int k = 0; k < 2; k++) {
+        b->read_texels(&t[k], NULL, &r, (uint8_t *)px, TEX_W * 4, TEX_W * TEX_H * 4);
+        for (int n = 0; n < TEX_W * TEX_H; n++)
+            CHECK(px[n] == want[k][n], "target %d texel (%d,%d) is %08x, expected %08x", k, n % TEX_W, n / TEX_W, px[n], want[k][n]);
+    }
+    b->texture_release(&t[0]), b->texture_release(&t[1]);
+    b->pool_fini(&pool);
+    if (kept >= 0) printf("probe-vkexec: target switches: %lld barriers kept L2\n", (long long)(vk_exec_lean_kept() - kept));
+    return 0;
+}
+
 void vk_exec_draw_shutdown(void);   // vk_exec_view.c: the stand-in resources; the device must be idle
 void vk_exec_xfer_shutdown(void);   // vk_exec_xfer.c: the occlusion query pool; the device must be idle
 
@@ -934,6 +986,7 @@ int probe_vkexec(void) {
     if (!bad) bad = test_sync(b, guest, &first, &last) || test_present(b, guest, &w, &h);
     int sync_bad = bad;
     if (!bad) bad = test_clear(b, guest, &inside);
+    if (!bad) bad = test_target_switch(b, guest);
     if (!bad) bad = test_xfer(b, guest, &xfer_bytes);
     int pitch_bytes = 0;
     if (!bad) bad = test_pitch(b, guest, &pitch_bytes);
