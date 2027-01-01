@@ -4006,7 +4006,7 @@ msgstr "遊戲執行時，你的 Discord 個人檔案會顯示你正在遊玩、
 
 msgctxt "UI_MENU_DISCORD_PLUGIN"
 msgid "Off while a mod shows its own Discord status."
-msgstr ""
+msgstr "模組顯示自己的 Discord 狀態期間關閉。"
 
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"

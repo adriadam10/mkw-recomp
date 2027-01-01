@@ -4266,7 +4266,7 @@ msgstr ""
 
 msgctxt "UI_MENU_DISCORD_PLUGIN"
 msgid "Off while a mod shows its own Discord status."
-msgstr ""
+msgstr "जब तक कोई मॉड अपना Discord स्टेटस दिखाए, बंद।"
 
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"

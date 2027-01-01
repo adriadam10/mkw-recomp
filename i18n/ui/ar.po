@@ -4219,7 +4219,7 @@ msgstr ""
 
 msgctxt "UI_MENU_DISCORD_PLUGIN"
 msgid "Off while a mod shows its own Discord status."
-msgstr ""
+msgstr "متوقف ما دام تعديل يعرض حالة Discord الخاصة به."
 
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"

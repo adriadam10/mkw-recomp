@@ -4341,7 +4341,7 @@ msgstr ""
 
 msgctxt "UI_MENU_DISCORD_PLUGIN"
 msgid "Off while a mod shows its own Discord status."
-msgstr ""
+msgstr "Désactivé tant qu'un mod affiche son propre statut Discord."
 
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"

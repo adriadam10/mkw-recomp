@@ -4079,7 +4079,7 @@ msgstr "게임이 실행되는 동안 Discord 프로필에 플레이 중이라�
 
 msgctxt "UI_MENU_DISCORD_PLUGIN"
 msgid "Off while a mod shows its own Discord status."
-msgstr ""
+msgstr "모드가 자체 Discord 상태를 표시하는 동안 꺼짐."
 
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"

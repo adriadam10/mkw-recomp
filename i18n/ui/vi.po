@@ -4273,7 +4273,7 @@ msgstr ""
 
 msgctxt "UI_MENU_DISCORD_PLUGIN"
 msgid "Off while a mod shows its own Discord status."
-msgstr ""
+msgstr "Tắt khi một mod đang hiển thị trạng thái Discord riêng."
 
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"

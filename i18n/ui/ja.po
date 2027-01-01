@@ -4046,7 +4046,7 @@ msgstr "ゲームの実行中、Discordのプロフィールに、プレイ中�
 
 msgctxt "UI_MENU_DISCORD_PLUGIN"
 msgid "Off while a mod shows its own Discord status."
-msgstr ""
+msgstr "Modが独自のDiscordステータスを表示している間はオフ。"
 
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"

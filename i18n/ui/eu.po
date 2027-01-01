@@ -4350,7 +4350,7 @@ msgstr ""
 
 msgctxt "UI_MENU_DISCORD_PLUGIN"
 msgid "Off while a mod shows its own Discord status."
-msgstr ""
+msgstr "Itzalita, mod batek bere Discord egoera erakusten duen bitartean."
 
 msgctxt "UI_LAUNCH_PLAYERS"
 msgid "Profiles"
