@@ -37,7 +37,7 @@ class WindowsProbe:
         # background services to close a capture pipe after the short-lived probe has already exited.
         with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
             p = subprocess.run([*self.runner, windows_path(self.exe), *args], env=self.env, stdout=out,
-                               stderr=err, timeout=60)
+                               stderr=err, timeout=180)   # a new worktree makes its Wine prefix here first
             out.seek(0)
             err.seek(0)
             assert p.returncode == 0, err.read().decode("utf-8", errors="replace")
