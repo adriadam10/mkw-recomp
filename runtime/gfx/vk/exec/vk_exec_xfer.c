@@ -613,11 +613,11 @@ static int src_box(const p_copy_t2t *p, SrcBox *b) {
 }
 
 // A copy into a top level its sparse array goes without (vk_sparse_drop: the 8192x8192 terrain arrays where their tiles
-// may take less than 1792 MiB, as on cards under 7000 MiB and on AMD's integrated GPUs). No memory is bound there and
-// no view samples it, so what was copied there was lost.
+// may take less than 1792 MiB, as on cards under 7000 MiB and on AMD's integrated GPUs, or are about to reach their cap).
+// No memory is bound there and no view samples it, so what was copied there was lost.
 static int copy_lost(const p_copy_t2t *p) {
     const VkTexImage *di = p->dst ? vk_texture_get(p->dst) : NULL;
-    return di && (p->has_dv && p->dv.set_levels ? p->dv.base_level : 0) < di->sparse_drop;
+    return di && di->sparse && (p->has_dv && p->dv.set_levels ? p->dv.base_level : 0) < vk_sparse_drop(di->width, di->height, di->levels);
 }
 
 // An ASTC texture copied into a sparse texture re-encoded as BC7: MKW fills each layer of its 8192x8192x68 terrain

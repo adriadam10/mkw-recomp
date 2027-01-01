@@ -95,6 +95,7 @@ typedef struct SparseImg {
                                              // levels nlev..tail_end-1
     VkSparseImageMemoryRequirements tail_req;
     int tail_pending;                 // bound by the next flush
+    int refused;                      // a mapped block got no slot: asked for again (vk_sparse_tick)
     uint32_t tail_written;            // levels outside the tiles a copy or pass wrote (bit per level), for the log
     // The submission whose completion means every bind issued for s has run (vk_sparse_destroy). Binds are queue
     // operations, not parts: a texture destroyed while idle waits only for the parts already sent (vk_tex_evict.c), and
@@ -125,6 +126,7 @@ static uint64_t order_val, bind_val;
 static int binary_pending;        // MKW_SPARSE_ORDER=0: a bind signalled bind_sem for the submission being made   // last value handed out; value of the last bind (0: none yet)
 static uint64_t sparse_va;   // address space the live sparse images reserve (their memory requirements' size)
 static int64_t n_slots, n_failed, n_binds, n_images, n_blocks, n_over, n_written, n_tail_writes, n_host_blocks;
+static int n_refused;             // images with a refused block (SparseImg.refused)
 // The newest vkQueueBindSparse (vk_sparse_last_bind_log): atomics, read at a device loss without sp_lock, which the
 // loss may be reported under (vk_sparse_order).
 static uint64_t last_bind_ns, last_bind_n;
@@ -264,15 +266,20 @@ static void va_hint(void) {
 }
 
 // MKW_SPARSE_DROP=auto|0|1|2: top levels of the terrain arrays that get no slots; their sampled views start below
-// (VkTexImage.sparse_drop). A tile past the cap reads as zero, and the one missing may be of any level: at 768 MiB the
+// (vk_exec_view.c). A tile past the cap reads as zero, and the one missing may be of any level: at 768 MiB the
 // road of the capture boosky is dark, and lit with one level out; a Grand Prix goes from 16,384 tiles left out to none.
-// Taken only where the arrays do not fit the cap (vk_default_sparse_drop).
+// Taken only where the arrays do not fit the cap (vk_default_sparse_drop). That is not enough for two players in a rally:
+// their tiles grow along the route and filled 1280 MiB with one level out, so the road, trees and grass went black
+// (#1535). more_drop: the levels vk_sparse_tick lets go beyond it when the cap is about to be reached.
+#define DROP_MAX 3
+static volatile int32_t more_drop, drop_set;
 static uint32_t drop_levels(void) {
     static int v = -1;
     if (v < 0) {
         const char *e = cfg_get("MKW_SPARSE_DROP");
         int set = e && e[0] >= '0' && e[0] <= '2' && !e[1];
         uint64_t cap = budget();
+        drop_set = set;
         v = set ? e[0] - '0' : (int)vk_default_sparse_drop(cap == UINT64_MAX ? 0 : cap >> 20);
         rt_log("vk: sparse: terrain arrays without their %d top level(s) (MKW_SPARSE_DROP%s)", v,
                set ? "" : " auto, from the tile cap");
@@ -283,7 +290,7 @@ static uint32_t drop_levels(void) {
 // Only the 8192x8192 arrays: the other big one (D16 512x512x101) is not what fills the cap.
 uint32_t vk_sparse_drop(uint32_t w, uint32_t h, uint32_t levels) {
     if (w < DROP_SIDE || h < DROP_SIDE || levels < 2) return 0;
-    uint32_t n = drop_levels();
+    uint32_t n = drop_levels() + (uint32_t)more_drop;
     return n < levels ? n : levels - 1;
 }
 
@@ -720,6 +727,7 @@ static void bind_page(VkCtx *c, SparseImg *s, uint64_t p) {
             if (x >= lw || y >= lh) continue;
             size_t i = (size_t)layer * s->nblk + s->blk0[l] + (y / s->gh) * s->bx[l] + x / s->gw;
             Slot *want = mapped ? slot_get(c, s, pa, sy * (s->ntw / s->gw) + sx, L, s->bx[l] - x / s->gw) : NULL;
+            if (mapped && !want && !s->refused) s->refused = 1, n_refused++;
             if (want == s->bound[i]) continue;
             if (want) want->refs++;
             if (s->bound[i]) slot_unref(s->bound[i]);
@@ -1096,6 +1104,49 @@ uint64_t vk_sparse_slot_bytes(const VkImage *img, int n) {
     }
     plat_mutex_unlock(&sp_lock);
     return bytes;
+}
+
+// Every submission (tex_pressure, the texture lock held): keeps the terrain arrays under the cap, one level at a time.
+// Past 15/16 of it their views start a level below at once; DROP_WAIT submissions later, when nothing in flight samples
+// that level, its slots go; and the blocks refused meanwhile (s->refused) get theirs once the cap has room again. Each
+// try that is refused again (no memory left) waits twice as long for the next: it walks every layer.
+// A level let go stays out for the run: its texels are gone. MKW_SPARSE_DROP=0|1|2 keeps to that many.
+#define DROP_WAIT 32
+void vk_sparse_tick(void) {
+    static uint64_t drop_at, retry_at, retry_wait = DROP_WAIT;   // sp_lock, as the rest
+    static int32_t let_go;
+    uint64_t cap = budget(), high = cap / 16 * 15;
+    uint64_t live = (uint64_t)__atomic_load_n(&n_slots, __ATOMIC_RELAXED) * PAGE;
+    if (let_go == more_drop && live < high && !__atomic_load_n(&n_refused, __ATOMIC_RELAXED)) return;
+    plat_mutex_lock(&sp_lock);
+    VkCtx *c = vk_ctx();
+    uint64_t at = vk_sync_issued();
+    if (let_go < more_drop) {
+        if (at >= drop_at) {
+            for (SparseImg *s = images; s; s = s->next) {
+                uint32_t drop = vk_sparse_drop(s->w, s->h, s->nlev);
+                for (size_t i = 0; drop && i < (size_t)s->layers * s->nblk; i++)
+                    if (s->bound[i] && i % s->nblk < s->blk0[drop])
+                        slot_unref(s->bound[i]), s->bound[i] = NULL, mark_dirty(s, i);
+            }
+            let_go = more_drop, drop_at = at + DROP_WAIT;   // the slots are free once the GPU is past the unbinds
+        }
+    } else if (live >= high && at >= drop_at && images && !drop_set && drop_levels() + (uint32_t)more_drop < DROP_MAX) {
+        more_drop++, drop_at = at + DROP_WAIT;
+        rt_log("vk: sparse: %llu of %llu MiB of tiles: terrain arrays without their %d top levels from here on",
+               (unsigned long long)(live >> 20), (unsigned long long)(cap >> 20), (int)drop_levels() + more_drop);
+    } else if (live < high && n_refused && at >= retry_at) {
+        n_refused = 0;
+        for (SparseImg *s = images; s; s = s->next) {
+            if (!s->refused) continue;
+            s->refused = 0;
+            bind_range(c, s, s->addr, s->addr + s->size);
+        }
+        retry_wait = n_refused ? retry_wait * 2 : DROP_WAIT, retry_at = at + retry_wait;
+    }
+    int pending = nfills;
+    plat_mutex_unlock(&sp_lock);
+    if (pending) fills_drain();
 }
 
 void vk_sparse_remap(uint64_t lo, uint64_t size) {

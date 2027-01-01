@@ -39,6 +39,7 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     body = srccut.between(SOURCE, "#define DROP_SIDE", "\n") + "\n"
+    body += srccut.between(SOURCE, "#define DROP_MAX", "static uint32_t drop_levels(void) {")
     body += srccut.function(SOURCE, "static uint32_t drop_levels(void) {")
     body += srccut.function(SOURCE, "uint32_t vk_sparse_drop(uint32_t w, uint32_t h, uint32_t levels) {")
     return srccut.build(tmp_path_factory.mktemp("drop"), HARNESS, {"drop.inc": body})
