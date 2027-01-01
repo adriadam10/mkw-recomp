@@ -930,7 +930,7 @@ main+0x2304e0c	60	movz	UNSURE	?	((f+*pfVar5)/60.0)*n*0.5 (param) || dc/f_7002304
 main+0x2305924	60	movz	UNSURE	?	*pfVar7/60.0 (param) || dc/f_70023057c0.c:130: fVar13 = *pfVar7 / 60.0;
 main+0x2308894	30	movz	UNSURE	?	movz 30.0 en w24 sin pseudo-C
 main+0x2308948	30	movz	KEEP	?	30.0 escrito en [x19+0x18]
-main+0x2308eb0	1/60	load	STEP	efectos	[count-sec] t=(float)contador*0.016666668; contador++ por paso; caida 0.5*70*t^2
+main+0x2308eb0	1/60	load	KEEP	actor/mundo	Pukupuku: +0x1f4 counts 60 Hz frames (0x2308ec4). Each frame is still 1/60 s on the jump's parabola.
 main+0x230ac40	30	fmov	UNSURE	?	[P-int/30] (float)iVar8/30.0 a +0x150
 main+0x230b9ec	60	movz	UNSURE	?	[P-fld/60] (+0x248)/60.0 a f_214ba00
 main+0x230c4c0	30	fmov	UNSURE	?	[P-int/30] (float)iVar1/30.0

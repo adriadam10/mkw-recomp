@@ -439,7 +439,9 @@ def hand_words(site: str) -> list[int]:
     return [int(w, 16) for w in found[1].split() if not w.startswith("@")]
 
 
-def run(words: list[int], regs: dict[int, int], mem: dict[tuple[int, int], int]) -> dict[int, int]:
+def run(
+    words: list[int], regs: dict[int, int], mem: dict[tuple[int, int], int], *, condition: bool | None = None
+) -> dict[int, int]:
     """The few 32-bit words of these lines; memory by (base register, offset), pushes and pops of a register skipped."""
     regs = dict(regs)
     for w in words:
@@ -451,6 +453,9 @@ def run(words: list[int], regs: dict[int, int], mem: dict[tuple[int, int], int])
             regs[d] = regs[n] + (imm if w >> 30 == 0 else -imm) & 0xFFFFFFFF
         elif w & 0xFFE0FC00 in (0x0B000000, 0x4B000000):
             regs[d] = regs[n] + (regs[m] if w >> 30 == 0 else -regs[m]) & 0xFFFFFFFF
+        elif w & 0xFFFFFC00 == 0x1A9F0000:  # csel wD, wN, wzr, eq
+            assert condition is not None
+            regs[d] = regs[n] if condition else 0
         elif w & 0xFFFFFC00 == 0x5AC01000:  # clz
             regs[d] = 32 - regs[n].bit_length()
         elif w & 0xFFE00000 == 0x2A000000:  # orr, lsl
@@ -462,6 +467,35 @@ def run(words: list[int], regs: dict[int, int], mem: dict[tuple[int, int], int])
         else:
             assert w in (0xF81F0FF0, 0xF81F0FF1, 0xF84107F0, 0xF84107F1), f"{w:08x}"
     return regs
+
+
+@pytest.mark.parametrize("hz", [60, 90, 120, 144, 165, 240])
+def test_beach_fish_jump_and_wait_in_console_frames(hz: int) -> None:
+    """The fish tests its OLD flight age for the jump event. Holding 1 for two updates must not play it twice."""
+    text = (ROOT / "recomp" / "patches-mkw-190.txt").read_text(encoding="utf-8")
+    assert "site logichz main 2308eb0 " not in text  # height uses age/60, even at higher rates
+    event, air, wait_step = (hand_words(site) for site in ("2308ec8", "2308ec4", "2308f1c"))
+    for phase in (0, hz // 2, hz - 1):
+        for flight, wait in ((18, 0), (26, 1), (35, 0), (43, 4)):
+            age = rest = jumps = landings = 0
+            owed = phase
+            for step in range(hz * 3):
+                frame, owed = divmod(owed + 60, hz)
+                page = {(16, 0x14): frame, (23, 0x14): frame}
+                if age < flight:
+                    flag = run(event, {}, page, condition=age == 1)[23]
+                    assert flag == (age == 1 and frame == 1)
+                    jumps += flag
+                    age = run(air, {10: age}, page)[10]
+                    landings += age == flight
+                else:
+                    rest = run(wait_step, {10: rest}, page)[10]
+                if age == flight and rest == wait:
+                    age = rest = 0
+                elapsed = ((step + 1) * 60 + phase) // hz
+                assert age + rest == elapsed % (flight + wait)
+                assert jumps == (elapsed + flight + wait - 2) // (flight + wait)
+                assert landings == (elapsed + wait) // (flight + wait)
 
 
 @pytest.mark.parametrize("count", [0, 1, 2, 3])
