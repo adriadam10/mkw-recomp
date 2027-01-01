@@ -117,6 +117,13 @@ def test_mem_commits_the_range_before_writing(exe: Path, tmp_path: Path) -> None
     assert out.read_bytes() == bytes(i * 3 for i in range(64))
 
 
+def test_mem_where_nothing_is_mapped_writes_nothing(exe: Path, tmp_path: Path) -> None:
+    """A tool that follows the game's pointers reads a stale one sooner or later: the run died of it (#1543)."""
+    out = tmp_path / "mem.bin"
+    assert ctl(exe, f"mem 3f8 8 {out}", "frame")[1:] == [f"ctl: mem 0x3f8: 0 bytes to {out}", "ctl: frame 42"]
+    assert out.read_bytes() == b""
+
+
 def test_mem_without_a_path_is_refused(exe: Path) -> None:
     assert ctl(exe, "mem 1000 10") == ["ctl: mem 1000 10: needs ADDR SIZE PATH (hex) and a writable path"]
 
