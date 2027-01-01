@@ -6,7 +6,7 @@
 - common_env: another binary (MKW_RUN_BIN) writes its own resolution overlay instead of build/'s (61301495).
 - ini_inherited: what a run takes from the mkw.ini beside its binary, the launcher's section and the keys the run sets
   left out, so nothing is inherited unseen (e247246e: framegen = auto measured 108 ms frames).
-- prepare: the log of the run before with that name is emptied, as its other files go.
+- prepare: the log of the run before with that name goes, as its other files do.
 - race_env, default, cpu_ticks, and refusals for a script binary (the questions asked before any host check).
 
 Usage: uv run pytest tests/tools/runner/test_launch.py
@@ -143,12 +143,12 @@ UNITS = ["job-build.service", "loaded", "active", "running", "job-race.scope"]
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="a run's control FIFO: launch.py starts games on Linux only")
-def test_a_run_starts_with_an_empty_log() -> None:
+def test_a_run_starts_without_the_log_of_the_one_before() -> None:
     plan = launch.make_plan("t-again", "live", None, {"MKW_RUN_BIN": FAKE})
     plan.run.dir.mkdir(parents=True)
     plan.run.log.write_text("[host] seq: enter PartsSelectEx frame 524 at 16.0 s\n")
     launch.prepare(plan)
-    assert plan.run.log.read_text() == ""
+    assert not plan.run.log.exists()   # empty, it told watch.py that the game had started (test_doomed.py)
 
 
 # a run beside other jobs: refused from a shell, let through inside its own job, where the queue gave it the turn

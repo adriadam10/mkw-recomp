@@ -360,9 +360,10 @@ def useless_stop(plan: Plan, done: threading.Event, every: float = 1.0) -> None:
 def prepare(plan: Plan) -> dict:
     run = plan.run
     run.dir.mkdir(parents=True, exist_ok=True)
-    for p in (run.json, run.frames, run.stopped, run.fifo):
+    # the log too: a live run's job makes it seconds later, and until then the one of before was read as this run's. Not
+    # emptied: a log that is there tells watch.py the game has started (01/01/2027: it said "ended" before the start)
+    for p in (run.json, run.frames, run.stopped, run.fifo, run.log):
         p.unlink(missing_ok=True)
-    run.log.write_bytes(b"")   # a live run's job opens it seconds later: the one of before was read as this run's (01/01/2027)
     os.mkfifo(run.fifo)
     if is_runtime(plan.binary):   # the KWin rule that keeps our window minimized and without focus
         subprocess.run([str(ROOT / "tools/run/kwin-rule.sh"), "--ensure"], capture_output=True, check=False)
