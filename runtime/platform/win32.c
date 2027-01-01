@@ -196,10 +196,16 @@ static ULONG cpu_set_ids(uint64_t mask, ULONG ids[64]) {
     return n;
 }
 
-// The processors of the CPU sets thread h has selected; 0: none (it follows the process's default sets).
+// The processors of the CPU sets thread h has selected; 0: none (it follows the process's default sets), or not known.
+// The call is looked up as it runs: Wine, 11.23 too, has the others used here and not this one, and ends a program that
+// imports it at its first call (#1473: exception 0x80000100 in the chunk threads, while the game loads).
 static uint64_t thread_set_mask(HANDLE h) {
+    typedef BOOL(WINAPI * GetThreadSelectedCpuSets_t)(HANDLE, PULONG, ULONG, PULONG);
+    HMODULE k32 = GetModuleHandleW(L"kernel32.dll");
+    GetThreadSelectedCpuSets_t selected =
+        k32 ? (GetThreadSelectedCpuSets_t)(void *)GetProcAddress(k32, "GetThreadSelectedCpuSets") : NULL;
     ULONG ids[64], n = 0, len;
-    if (!GetThreadSelectedCpuSets(h, ids, 64, &n) || !n) return 0;
+    if (!selected || !selected(h, ids, 64, &n) || !n) return 0;
     uint64_t mask = 0;
     SYSTEM_CPU_SET_INFORMATION *info = cpu_sets_read(&len);
     for (ULONG at = 0; info && at + sizeof *info <= len;) {
