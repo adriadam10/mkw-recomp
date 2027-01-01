@@ -239,6 +239,7 @@ int add_stage(Bindings *B, const GfxShader *s, uint32_t off);
 int layout_covers(const VkPipeState *s, const Layout *l, uint32_t fs_off, char *why, size_t cap);
 Layout *layout_get(Bindings *B);
 Layout *layout_pair(Bindings *B, Bindings *F);
+void neutral_destroy(void);   // vk_pipeline_neutral_layout's objects, at shutdown
 uint32_t vs_outs(const GfxShader *vs, const GfxShader *fs, GfxShaderIo io[32]);
 Pipe *pipe_find(const void *key, size_t size, uint64_t h);
 Pipe *pipe_add(const void *key, size_t size, uint64_t h, VkPipeline pipeline, const Layout *l, const Bindings *B,

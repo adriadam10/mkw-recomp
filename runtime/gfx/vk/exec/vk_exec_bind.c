@@ -1303,6 +1303,28 @@ static void bind_changed(VkExec *ex, const VkPipeInfo *info, const RsList *l) {
     ex->recorded++;
 }
 
+// A graphics draw whose pipeline has another layout: the sets bound before may be disturbed.
+//
+// Under the validation layer, an empty set is bound at 1 first, with a layout of no pipeline. The layer (SDK 1.4.363,
+// PipelineLayoutCompatDef::operator==) takes any two INDEPENDENT_SETS layouts as compatible, so a push keeps the push
+// set it made for an earlier layout and drops writes to bindings that layout lacks (false
+// VUID-vkCmdDrawIndexed-None-08114, then an access violation inside the layer). A bind that disturbs the set pushed
+// drops it, and the next push gets a new one. Binding the pipeline's own set 1 first did that too, but not always: the
+// layer tells a disturbed set by an id it looks up in a hash set with that same comparison, so two layouts whose hashes
+// (of pointers, others at each start) meet there share one id and nothing is disturbed: 4 starts of 22 crashed. The
+// neutral layout is not INDEPENDENT_SETS, which the comparison does check: it never shares an id with a pipeline's.
+static void new_layout(VkExec *ex, const VkPipeInfo *info, uint32_t n_sets) {
+    B.ds_layout = info->layout;
+    B.ds_bound[0] = B.ds_bound[1] = VK_NULL_HANDLE;
+    B.ds_pushed[0] = B.ds_pushed[1] = 0;
+    if (n_sets != 2 || !vk_ctx()->validation) return;
+    VkDescriptorSet set;
+    VkPipelineLayout neutral = vk_pipeline_neutral_layout(&set);
+    if (!neutral) return;
+    vkCmdBindDescriptorSets(ex->cb, info->bind_point, neutral, 1, 1, &set, 0, NULL);
+    RS.cmds++;
+}
+
 void bind_resources(VkExec *ex, const VkPipeInfo *info) {
     br_on = (rt_trace & RT_TRACE_DRAW) != 0;
     if (br_on) br_t = plat_cycles();
@@ -1377,34 +1399,14 @@ void bind_resources(VkExec *ex, const VkPipeInfo *info) {
                 seg_bad(SEGB_DESC);
         }
     }
+    if (gfx && info->layout != B.ds_layout) new_layout(ex, info, n_sets);   // before the rows, which bind set 2
     if (info->bl) vk_exec_bl_rows(ex, info, d);
     if (xkey) xb_put(xkey, info, d, nd, xkeep, xb == 1 ? xhad : NULL);
     BR_MARK(BR_CHECK);
     vk_dcache_probe(info, d, nd);
     trace_binds(ex, info, d);
-    // Under the validation layer, a new graphics layout binds set 1 before set 0 is pushed or bound. The layer (SDK
-    // 1.4.363, PipelineLayoutCompatDef::operator==) takes any two INDEPENDENT_SETS layouts as compatible, so
-    // vkCmdPushDescriptorSetKHR keeps the push set it made for an earlier layout and drops writes to bindings that
-    // layout lacks (false VUID-vkCmdDrawIndexed-None-08114, then an access violation inside the layer). A bind at set 1
-    // disturbs set 0 by its canonical id, which drops the layer's push set: the push after it gets a new one.
-    int set1_first = 0;
-    if (gfx && info->layout != B.ds_layout) {   // another layout: sets bound before may be disturbed
-        B.ds_layout = info->layout;
-        B.ds_bound[0] = B.ds_bound[1] = VK_NULL_HANDLE;
-        B.ds_pushed[0] = B.ds_pushed[1] = 0;
-        set1_first = n_sets == 2 && vk_ctx()->validation;
-    }
-    for (uint32_t k = 0; k < n_sets; k++) {
-        uint32_t s = set1_first ? 1 - k : k;
-        if (!s || l->hi[s] > l->lo[s]) {
-            put_set(ex, info, l, s);
-        } else if (set1_first) {   // no fragment stage: set 1 is empty and unused, bound only to drop the layer's push set
-            VkDescriptorSet set = alloc_set(ex, info->set_layout1);
-            vkCmdBindDescriptorSets(ex->cb, info->bind_point, info->layout, 1, 1, &set, 0, NULL);
-            B.ds_bound[1] = set, B.ds_pushed[1] = 0;
-            RS.cmds++;
-        }
-    }
+    for (uint32_t s = 0; s < n_sets; s++)
+        if (!s || l->hi[s] > l->lo[s]) put_set(ex, info, l, s);
     if (skip) {
         RS.rec = 0;
         count_sets();

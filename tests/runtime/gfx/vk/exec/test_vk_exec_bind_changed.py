@@ -11,6 +11,8 @@ command buffer that keeps what each set number holds:
 - a draw that samples the upscaler's picture still says so (vk_tmp_hl_seen) when its uniform blocks change.
 - MKW_BIND_SKIP=check stops when a binding whose inputs are the last draw's gets another descriptor, and not when the
   uniform snapshot's first batch gives way to the whole one between two draws.
+- under the validation layer every push reaches the layer's own push set with the bindings of its layout, also when the
+  layer takes two layouts for one (its compatibility ids meet); without the layer nothing is bound for it.
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_bind_changed.py
 """
@@ -204,9 +206,41 @@ static Data sets[SETS], bound[2][2];
 static VkPipelineLayout bound_layout[2][2];
 static VkDescriptorSet bound_set[2][2];
 static uint32_t nsets;
+
+// What the validation layer keeps of the graphics sets (1.4.363, cmd_buffer_state.cpp PushDescriptorSetState and
+// UpdateLastBoundDescriptorSets): the id of the layout each set was given with, and the push set with the layout it was
+// made for. Any two pipeline layouts of two sets compare equal; their ids are equal as well when their hashes meet,
+// which "meet" has all of them do. The neutral layout is not INDEPENDENT_SETS, so it has an id of its own.
+enum { NEUTRAL = 99, NEUTRAL_SET = SETS - 1 };
+static int meet;
+static uint64_t neutral_binds;
+static struct { uint64_t id[2]; VkPipelineLayout made; int at; } layer = {.at = -1};
+static int pair_of_sets(VkPipelineLayout l) { return l != 2 && l != NEUTRAL; }   // infos[]: layout 2 has one set
+static uint64_t layer_id(VkPipelineLayout l) { return meet && pair_of_sets(l) ? 1000 : l; }
+static void layer_reset(void) { memset(&layer, 0, sizeof layer), layer.at = -1; }
+static void layer_given(VkPipelineLayout l, uint32_t s) {
+    for (uint32_t k = 0; k < s; k++)
+        if (layer.id[k] != layer_id(l)) layer.id[k] = layer_id(l), layer.at = layer.at == (int)k ? -1 : layer.at;
+    if (!s && layer.id[0] != layer_id(l)) layer.id[1] = 0, layer.at = layer.at == 1 ? -1 : layer.at;
+    layer.id[s] = layer_id(l);
+}
+static void layer_push(VkPipelineLayout l, uint32_t s) {
+    if (!ctx.validation) return;
+    uint64_t id = layer.id[s];
+    int equal = id && (id == layer_id(l) || (pair_of_sets(l) && id != 2 && id != NEUTRAL));
+    if (layer.at < 0 || !equal) layer.made = l;
+    layer_given(l, s);
+    layer.at = (int)s;
+    if (layer.made != l)
+        rt_fatal("the layer writes the push of layout %d to the set it made for layout %d", (int)l, (int)layer.made);
+}
+static VkPipelineLayout vk_pipeline_neutral_layout(VkDescriptorSet *set) {
+    neutral_binds++;
+    return *set = NEUTRAL_SET, NEUTRAL;
+}
 static VkDescriptorSet alloc_set(VkExec *ex, VkDescriptorSetLayout l) {
     (void)ex, (void)l;
-    nsets = nsets % (SETS - 1) + 1;
+    nsets = nsets % (NEUTRAL_SET - 1) + 1;
     memset(&sets[nsets], 0xaa, sizeof sets[0]);
     return nsets;
 }
@@ -215,6 +249,7 @@ static void rec_push_tpl(int fn, VkCommandBuffer cb, VkDescriptorUpdateTemplate 
                          const void *d, uint32_t bytes) {
     (void)fn, (void)cb, (void)tpl;
     put(&bound[0][s], d, bytes), bound_layout[0][s] = layout, bound_set[0][s] = 0;
+    layer_push(layout, s);
 }
 static void unpack(Data *t, uint32_t n, const VkWriteDescriptorSet *w) {
     t->n = 0;
@@ -231,6 +266,7 @@ static void rec_push(int fn, VkCommandBuffer cb, VkPipelineBindPoint bp, VkPipel
                      const VkWriteDescriptorSet *w) {
     (void)fn, (void)cb;
     unpack(&bound[bp][s], n, w), bound_layout[bp][s] = layout, bound_set[bp][s] = 0;
+    if (bp == VK_PIPELINE_BIND_POINT_GRAPHICS) layer_push(layout, s);
 }
 static void update_tpl(VkDevice dev, VkDescriptorSet set, VkDescriptorUpdateTemplate tpl, const void *d) {
     (void)dev;
@@ -256,6 +292,7 @@ static void vkCmdBindDescriptorSets(VkCommandBuffer cb, VkPipelineBindPoint bp, 
     (void)cb, (void)nd, (void)dyn;
     assert(n == 1);
     bound[bp][s] = sets[*set], bound_layout[bp][s] = layout, bound_set[bp][s] = *set;
+    if (bp == VK_PIPELINE_BIND_POINT_GRAPHICS) layer_given(layout, s), layer.at = layer.at == (int)s ? -1 : layer.at;
 }
 static int vk_guard_on(void) { return 1; }
 static void vk_guard_pushed(VkCommandBuffer cb, VkPipelineBindPoint bp, uint32_t s) { (void)cb, (void)bp, (void)s; }
@@ -388,6 +425,8 @@ int main(int argc, char **argv) {
     dtl_ds = &ds, dtl_rs = &rs, dtl_bra = &bra, rs.on = -1;
     mode = argv[1], push_keep = argc < 3 || strcmp(argv[2], "push");
     int hide = argc > 2 && !strcmp(argv[2], "hidden");
+    meet = argc > 2 && !strcmp(argv[2], "meet");
+    ctx.validation = meet || (argc > 2 && !strcmp(argv[2], "layer"));
     uint64_t kept = 0, said = 0;
     for (int i = 0; i < 4; i++) ex.sup[i] = 1;
     const VkPipeInfo *info = &infos[0];
@@ -410,6 +449,7 @@ int main(int argc, char **argv) {
         if (rnd(100) < 1) mem_gen++;
         if (rnd(100) < 1) {   // another command buffer, half the time of a chunk whose slots no bind op brought
             vk_exec_draw_new_cb(), memset(bound, 0x55, sizeof bound), memset(bound_layout, 0, sizeof bound_layout);
+            layer_reset();
             if (rnd(2)) {
                 VkExec was = ex;
                 ex = other, other = was;
@@ -444,6 +484,7 @@ int main(int argc, char **argv) {
         if (BS.bind_skip == skipped || *mode == 'c') assert(hl_saw == picture), said += (uint64_t)picture;
         kept += BS.bind_skip != skipped;
     }
+    assert(ctx.validation ? neutral_binds > 10000 : !neutral_binds);
     printf("ok %llu %llu %llu %llu\n", (unsigned long long)made, (unsigned long long)kept, (unsigned long long)BS.bind_some,
            (unsigned long long)said);
     return 0;
@@ -484,6 +525,11 @@ def test_every_draws_sets_hold_what_its_state_gives(exe: Path) -> None:
 def test_without_the_push_memo_only_pipelines_without_a_push_set_are_kept(exe: Path) -> None:
     _, kept, some, _ = counts(exe, "1", "push")
     assert kept < 45000 and some < 20000   # two pipelines in six have no push set, or an empty one
+
+
+@pytest.mark.parametrize("ids", ["layer", "meet"])
+def test_the_validation_layer_makes_a_push_set_for_every_layout(exe: Path, ids: str) -> None:
+    counts(exe, "1", ids)
 
 
 def test_check_finds_a_descriptor_that_changed_with_the_same_inputs(exe: Path) -> None:

@@ -1075,6 +1075,9 @@ PFN_vkCmdPushDescriptorSetKHR vk_pipeline_push_fn(void);  // after the first vk_
 PFN_vkCmdPushDescriptorSetWithTemplateKHR vk_pipeline_push_tpl_fn(void);
 PFN_vkUpdateDescriptorSetWithTemplate vk_pipeline_update_tpl_fn(void);
 int vk_pipeline_draw_cache(void);   // MKW_DRAW_CACHE (vk_pipeline.c)
+// A layout of two empty sets that is no pipeline's, and an empty set for either (vk_exec_bind.c new_layout: the
+// validation layer only); VK_NULL_HANDLE when it could not be made. After the first vk_pipeline_* call.
+VkPipelineLayout vk_pipeline_neutral_layout(VkDescriptorSet *set);
 typedef struct { uint64_t graphics, compute, failures, hits, layouts, push_layouts, dyn_over, async_built, pending_skips; } VkPipeStats;
 void vk_pipeline_stats(VkPipeStats *s);
 void vk_pipeline_save(void);               // writes the pipelines this run added (pipeline-cache-new.bin and the index

@@ -1309,6 +1309,7 @@ void vk_pipeline_shutdown(void) {
         }
         layouts[i] = NULL;
     }
+    neutral_destroy();
     cache_destroy();
     memset(&P.stats, 0, sizeof P.stats);
     plat_xchg32(&P.ready, 0);
