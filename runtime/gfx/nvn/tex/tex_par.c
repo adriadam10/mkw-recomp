@@ -5,8 +5,12 @@
 // decode); it now serves every such job.
 //
 // One job at a time: a second caller while the pool is busy (another thread, or an item that calls tex_par_for itself)
-// does its items on its own thread, so nothing waits on the pool and nesting cannot deadlock. Every worker joins each
-// job once and the caller returns when all of them have, so items must be coarse (tens of microseconds or more).
+// does its items on its own thread, so nothing waits on the pool and nesting cannot deadlock. A worker joins a job at
+// most once, and only while items are left: the caller returns when those that joined have finished, without waiting
+// for one that has not come yet. It waited for every worker: on a PC with 4 processors the one worker was ready
+// without a processor for 0.4 to 0.8 ms a frame and worked 0.05 to 0.08, and a caller whose own items were done stood
+// until it had come (a 5900X held to 2 cores with SMT, races at 60 fps, four runs, 30 and 31/12/2026). Items must be
+// coarse (tens of microseconds or more): waking the workers costs a few each.
 //
 // Placement: the workers are background threads (plat_thread_background), on every processor the process had, a hybrid
 // CPU's efficiency cores included, whoever starts them. Left to inheritance they took the mask of their creator: the
@@ -27,8 +31,9 @@ static struct {
     PlatMutex lock;
     PlatCond work, done;
     int threads;      // workers, the caller not counted
-    uint64_t gen;     // bumped per job; a worker joins each generation once
-    int active;       // workers that have not finished the current generation
+    uint64_t gen;     // bumped per job; a worker joins each generation at most once
+    int open;         // the current job has items left: workers may join
+    int active;       // workers that joined it and have not finished
     // the current job (written under lock before gen is bumped)
     TexParFn *fn;
     void *ctx;
@@ -46,8 +51,9 @@ static void worker(void *arg) {
     uint64_t seen = 0;
     plat_mutex_lock(&P.lock);
     for (;;) {
-        while (P.gen == seen) plat_cond_wait(&P.work, &P.lock);
+        while (!P.open || P.gen == seen) plat_cond_wait(&P.work, &P.lock);
         seen = P.gen;
+        P.active++;
         plat_mutex_unlock(&P.lock);
         claim();
         plat_mutex_lock(&P.lock);
@@ -90,12 +96,12 @@ void tex_par_for(uint32_t n, TexParFn *fn, void *ctx) {
     }
     plat_mutex_lock(&P.lock);
     P.fn = fn, P.ctx = ctx, P.n = (int32_t)n, P.next = 0;
-    P.active = P.threads;
-    P.gen++;
+    P.gen++, P.open = 1;
     plat_cond_broadcast(&P.work);
     plat_mutex_unlock(&P.lock);
     claim();
     plat_mutex_lock(&P.lock);
+    P.open = 0;   // every item is claimed
     while (P.active) plat_cond_wait(&P.done, &P.lock);
     plat_mutex_unlock(&P.lock);
     plat_mutex_unlock(&P.busy);
