@@ -252,6 +252,7 @@ static const CfgRow rows[] = {
     S("PIPE_WAIT", "performance", "default", "default|draw", RESTART),
     S("PIPE_SKIP", "performance", "fullscreen", "strict|any|fullscreen", RESTART),
     S("PIPE_PREBUILD", "performance", "1", "0|1", RESTART),
+    S("PREWARM_BEHIND", "performance", "1", "0|1", RESTART),   // boot.c: the game starts while the prewarm goes on
     S("GPL", "performance", "1", "0|1", RESTART),
     // textures and memory
     S("ASTC", "performance", "auto", "auto|gpu|native|cpu", RESTART),

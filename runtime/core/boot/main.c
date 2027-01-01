@@ -401,6 +401,7 @@ static void crash_handler(const PlatCrash *x) {
     }
     __atomic_store_n(&crash_done, 1, __ATOMIC_RELEASE);
     fflush(stderr);
+    rt_boot_died();
     plat_exit(71);
 }
 

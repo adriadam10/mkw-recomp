@@ -68,6 +68,7 @@ static void fast_entry(Cpu *c) { printf("fast %#llx\n", (unsigned long long)c->p
 static void ovr_fn(Cpu *c) { printf("ovr %#llx\n", (unsigned long long)c->pc); }
 
 static uintptr_t plat_exe_base(void) { return (uintptr_t)host_fn; }
+static void rt_boot_died(void) {}
 static _Noreturn void plat_exit_now(int code) { fflush(stdout), fflush(stderr), _Exit(code); }
 #include "dispatch.inc"
 

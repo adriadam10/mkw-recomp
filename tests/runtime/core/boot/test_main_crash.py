@@ -69,6 +69,7 @@ static uint32_t plat_thread_id(void) { return tid(); }
 static void plat_sleep_ms(uint32_t ms) { sleep_ms(ms); }
 static int plat_mem_readable(uint64_t a, uint64_t n) { (void)a, (void)n; return 0; }
 static uint64_t LD64(uint64_t a) { (void)a; return 0; }
+static void rt_boot_died(void) {}
 static uint32_t first_tid;
 static void plat_exit(int code) { printf("exit %d from %s\n", code, tid() == first_tid ? "first" : "second"); fflush(stdout); _exit(0); }
 

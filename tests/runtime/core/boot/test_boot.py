@@ -11,6 +11,8 @@ printed):
 - rt_boot's order: the profile lock first; the race scene after seqwatch, whose slots it reads (ff023bf7); the
   pipeline cache autosave once the prewarm is joined, before the guest starts (#1071); the window opened black before
   the guest's first image (#36, #20); the VR headset found before the prewarm and the overlays ask for it; a --shot run without asynchronous pipelines.
+- MKW_PREWARM_BEHIND: the guest starts first and the prewarm's end opens rt_boot_gate, which holds its first submission
+  alone; a guest that dies meanwhile leaves no mark of a death in the driver; off, --shot and the null GPU wait as before.
 
 Usage: uv run pytest tests/runtime/core/boot/test_boot.py
 """
@@ -91,6 +93,24 @@ STEP(check_npdm) STEP(presence_start) STEP(power_hold_start) STEP(vk_pipeline_as
 STEP(rt_patches_init) STEP(seqwatch_init) STEP(impcensus_init) STEP(fncensus_init) STEP(gamejobs_init)
 STEP(plugins_game_loaded) STEP(hostfn_seal)
 STEP(vr_open) STEP(plugins_started) STEP(vk_pipeline_prewarm) STEP(vk_pipeline_autosave) STEP(gfx_window_early)
+STEP(vk_init) STEP(vk_pipeline_prewarm_abandon)
+static int behind;
+static int cfg_bool(const char *k) { return !strcmp(k, "MKW_PREWARM_BEHIND") && behind; }
+typedef struct { int set; } PlatEvent;
+static void (*waiter)(void *);   // the thread that waits for the prewarm: it runs when the guest blocks on the event
+static void *waiter_arg;
+static void plat_event_init(PlatEvent *e, int manual, int set) { (void)manual, e->set = set; }
+static void plat_event_set(PlatEvent *e) { e->set = 1; puts("event set"); }
+static void plat_event_wait(PlatEvent *e) { puts("event wait"); if (waiter) waiter(waiter_arg); if (!e->set) exit(9); }
+static int spawn_ok = 1;
+static int plat_thread_spawn(void (*fn)(void *), void *arg, const char *name, size_t stack) {
+    (void)stack;
+    if (spawn_ok) waiter = fn, waiter_arg = arg, printf("spawn %s\n", name);
+    return spawn_ok;
+}
+static int32_t plat_xchg32(volatile int32_t *p, int32_t v) { return __atomic_exchange_n(p, v, __ATOMIC_SEQ_CST); }
+static int on_guest;
+static Cpu *kern_cpu(void) { return on_guest ? (Cpu *)&game : NULL; }
 static void ldr_load(const char *p) { printf("ldr_load %s\n", p); }
 static void race_scene_init(uint64_t page) { printf("race_scene_init %#llx\n", (unsigned long long)page); }
 static void scene_order_init(uint64_t page) { printf("scene_order_init %#llx\n", (unsigned long long)page); }
@@ -131,10 +151,22 @@ static uint64_t plat_process_uptime_ns(void) { return 0; }
 static uint64_t kern_now_ns(void) { return 0; }
 uint64_t rt_guest_start_ns;   // read by the kernel, which is not here
 static void guest_main(Cpu *c) { (void)c; }
-static void kern_run_on_guest_main(void (*fn)(Cpu *)) { (void)fn; printf("guest starts\n"); exit(0); }
+static void guest(void);
+static void kern_run_on_guest_main(void (*fn)(Cpu *)) { (void)fn; printf("guest starts\n"); guest(); exit(0); }
 
 #include "png.inc"
 #include "boot.inc"
+
+static int guest_runs, guest_dies;
+static void guest(void) {   // --guest: makes its device, submits twice; --dies: another thread's end, then its own
+    if (guest_dies) rt_boot_died(), on_guest = 1, puts("on the guest"), rt_boot_died();
+    if (!guest_runs) return;
+    rt_boot_device();
+    rt_boot_gate();
+    puts("submit");
+    rt_boot_gate();
+    puts("submit");
+}
 
 int main(int argc, char **argv) {
     const char *s = argv[1];
@@ -162,6 +194,10 @@ int main(int argc, char **argv) {
         for (int i = 2; i < argc; i++) {
             if (!strcmp(argv[i], "--shot")) config.shot = 1;
             else if (!strcmp(argv[i], "--null")) config.gpu = "null";
+            else if (!strcmp(argv[i], "--behind")) behind = 1;
+            else if (!strcmp(argv[i], "--no-thread")) spawn_ok = 0;
+            else if (!strcmp(argv[i], "--guest")) guest_runs = 1;
+            else if (!strcmp(argv[i], "--dies")) guest_dies = 1;
             else if (!strncmp(argv[i], "--polls=", 8)) join_polls = atoi(argv[i] + 8);
         }
         rt_boot();
@@ -298,6 +334,31 @@ def test_slow_prewarm_shows_progress_before_autosave_and_early_window(exe: Path)
     assert steps.count("gfx_window_prewarm 2 20/100") == 1
     assert at("gfx_window_prewarm 2 10/100") < at("gfx_window_prewarm 2 20/100")
     assert at("gfx_window_prewarm 2 20/100") < at("join prewarm") < at("vk_pipeline_autosave") < at("gfx_window_early")
+
+
+def test_the_game_starts_while_the_prewarm_goes_on(exe: Path) -> None:
+    steps = out(exe, "boot", "--behind", "--guest", "--polls=1")
+    at = steps.index
+    assert at("spawn prewarm wait") < at("guest starts") < at("vk_init") < at("event wait")
+    # the progress is drawn, the cache starts being saved and the window goes black, and only then the game submits
+    assert at("event wait") < at("gfx_window_prewarm 2 10/100") < at("vk_pipeline_autosave") < at("gfx_window_early")
+    assert at("gfx_window_early") < at("event set") < at("submit")
+    assert steps.count("event wait") == 1 and steps.count("submit") == 2  # the gate is open after the first
+
+
+@pytest.mark.parametrize("args", [(), ("--behind", "--shot"), ("--behind", "--null"), ("--behind", "--no-thread")])
+def test_the_game_waits_for_the_prewarm(exe: Path, args: tuple[str, ...]) -> None:
+    steps = out(exe, "boot", *args, "--guest")
+    at = steps.index
+    assert at("join prewarm") < at("vk_pipeline_autosave") < at("guest starts") < at("submit")
+    assert "event wait" not in steps and "vk_init" not in steps
+
+
+def test_a_game_that_dies_during_the_prewarm_is_no_death_of_the_driver(exe: Path) -> None:
+    steps = out(exe, "boot", "--behind", "--dies")
+    assert steps.index("on the guest") < steps.index("vk_pipeline_prewarm_abandon")
+    assert steps.count("vk_pipeline_prewarm_abandon") == 1  # not for a thread of the driver's or the prewarm's
+    assert "vk_pipeline_prewarm_abandon" not in out(exe, "boot", "--dies")
 
 
 def test_null_gpu_never_opens_prewarm_progress_window(exe: Path) -> None:

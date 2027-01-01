@@ -421,6 +421,59 @@ static void wait_prewarm(PlatThread *warm) {
     } while (!plat_thread_join_ns(warm, PREWARM_UI_STEP_NS));
 }
 
+// The prewarm done: what it built starts being saved and the window goes black until the game's first image.
+// The autosave from here, not from the first present (vk_backend.c): what the prewarm built is saved while the game
+// loads. A start that ended before its first frame compiled it all again at the next (#1071, RX 6600 on Windows:
+// 4262 pipelines in 120 s, then a mod's RomFS fatal, with no "cache saved" line).
+static void warm_finish(PlatThread *warm) {
+    wait_prewarm(warm);
+    vk_pipeline_autosave();
+    gfx_window_early();
+}
+
+// MKW_PREWARM_BEHIND: the game starts while the prewarm goes on and waits for it at its first submission to the GPU
+// (rt_boot_gate), so no draw runs without its pipelines, as before. Until then it loads for about 4 s without drawing
+// (4.2 s on a Radeon 660M, 01/01/2027); the prewarm took a median of 5.3 s of each Windows start before the game's
+// first instruction (337 starts of 0.1.26 to 0.1.30). 0: the game starts after the prewarm.
+static PlatEvent warm_done;
+static int warm_behind;   // set before the guest starts
+
+static void warm_behind_main(void *arg) {
+    warm_finish(arg);
+    plat_event_set(&warm_done);
+}
+
+static int warm_start_behind(PlatThread *warm) {
+    const char *gpu = rt_config()->gpu;
+    if (!warm || (gpu && !strcmp(gpu, "null")) || rt_config()->shot || !cfg_bool("MKW_PREWARM_BEHIND")) return 0;
+    plat_event_init(&warm_done, 1, 0);
+    return plat_thread_spawn(warm_behind_main, warm, "prewarm wait", 0);
+}
+
+// nvnDeviceInitialize: what the game makes next (memory pools, textures) is made on the Vulkan device, which the prewarm
+// may still be creating: vk_init waits for it.
+void rt_boot_device(void) {
+    if (warm_behind) vk_init();
+}
+
+// The game's first submission or present, on its thread with its core given up: returns once the prewarm is done.
+void rt_boot_gate(void) {
+    static volatile int32_t open;
+    if (!warm_behind || __atomic_load_n(&open, __ATOMIC_ACQUIRE)) return;
+    uint64_t t0 = plat_now_ms();
+    plat_event_wait(&warm_done);
+    if (!plat_xchg32(&open, 1))
+        rt_log("boot: the game's first submission %llu ms after process start (%llu ms of it waiting for the prewarm)",
+               (unsigned long long)(plat_process_uptime_ns() / 1000000), (unsigned long long)(plat_now_ms() - t0));
+}
+
+// The process ends on an error of the thread that calls (rt_fatal, the crash report). The game's own while the prewarm
+// goes on behind it is no death of the driver's: without this two of them (a mod's RomFS) would skip the prewarm for
+// good on that GPU (vk_pipe_keys.c PREWARM_DEATHS).
+void rt_boot_died(void) {
+    if (warm_behind && kern_cpu()) vk_pipeline_prewarm_abandon();
+}
+
 void rt_boot(void) {
     lock_profile();
     check_npdm();
@@ -428,7 +481,7 @@ void rt_boot(void) {
     power_hold_start();   // power_hold.c: the "performance" power profile on Linux, on a thread of its own
     if (!rt_config()->shot) vk_pipeline_async_enable();   // a --shot image must not depend on build timing
     vr_open();   // before the prewarm's Vulkan and the resolution's overlay, which both ask it
-    // Shaders and pipelines recorded in earlier runs are made ready while the modules load; the guest waits for them.
+    // Shaders and pipelines recorded in earlier runs are made ready while the modules load and the game starts.
     PlatThread *warm = plat_thread_new(prewarm_main, NULL, "prewarm");
     plugins_load();   // the enabled mods' native plugins: their overrides by name go in before the loader binds
     ldr_load(rt_config()->exefs);
@@ -449,15 +502,11 @@ void rt_boot(void) {
     hostfn_seal();
     plugins_started();
     uint64_t held = plat_now_ms();
-    wait_prewarm(warm);
+    if (!(warm_behind = warm_start_behind(warm))) warm_finish(warm);
     held = plat_now_ms() - held;
-    rt_log("boot: guest starts %llu ms after process start (%llu ms of it waiting for the prewarm)",
-           (unsigned long long)(plat_process_uptime_ns() / 1000000), (unsigned long long)held);
-    // The autosave from here, not from the first present (vk_backend.c): what the prewarm built is saved while the game
-    // loads. A start that ended before its first frame compiled it all again at the next (#1071, RX 6600 on Windows:
-    // 4262 pipelines in 120 s, then a mod's RomFS fatal, with no "cache saved" line).
-    vk_pipeline_autosave();
-    gfx_window_early();
+    rt_log("boot: guest starts %llu ms after process start (%llu ms of it waiting for the prewarm)%s",
+           (unsigned long long)(plat_process_uptime_ns() / 1000000), (unsigned long long)held,
+           warm_behind ? "; the prewarm goes on behind it" : "");
     rt_guest_start_ns = kern_now_ns();
     kern_run_on_guest_main(guest_main);
     rt_fatal("boot: the guest main thread ended");

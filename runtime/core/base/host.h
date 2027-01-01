@@ -372,6 +372,9 @@ void kern_signal_system_event(uint64_t ev);                // any thread
 int kern_svc(Cpu *c, uint32_t imm);                        // thread/sync SVCs; 1 if handled
 uint64_t kern_now_ns(void);
 extern uint64_t rt_guest_start_ns;   // kern_now_ns when the guest started (boot.c), 0 before
+void rt_boot_device(void);           // nvnDeviceInitialize: the Vulkan device is there when it returns (boot.c)
+void rt_boot_died(void);             // rt_fatal and the crash report, before the process ends (boot.c)
+void rt_boot_gate(void);             // the game's submissions and presents: waits for a boot prewarm still running (boot.c)
 typedef struct { uint64_t svcs, threads, host_calls; } RtStats;
 RtStats rt_stats(void);                                    // host_calls: hostfn_calls()
 

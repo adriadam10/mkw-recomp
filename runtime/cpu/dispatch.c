@@ -70,6 +70,7 @@ void rt_fatal(const char *fmt, ...) {
     plat_commit_info(&com, &com_lim);
     rt_log("FATAL: memory: process %.0f MiB resident, %.0f MiB private; system %.0f of %.0f MiB in use, commit %llu of "
            "%llu MiB", res / 1048576.0, prv / 1048576.0, used, total, (unsigned long long)com, (unsigned long long)com_lim);
+    rt_boot_died();
     plat_exit_now(70);
 }
 
