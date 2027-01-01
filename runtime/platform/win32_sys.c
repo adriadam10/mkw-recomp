@@ -726,6 +726,7 @@ static void read_ahead_main(void *arg) {
            (unsigned long long)(GetTickCount64() - t0), failed ? " (refused in part)" : "");
 }
 void plat_lib_read_ahead(const void *code) { plat_thread_spawn(read_ahead_main, (void *)(uintptr_t)code, "read ahead", 0); }
+uint64_t plat_code_huge(const void *code, uint64_t bytes) { (void)code, (void)bytes; return 0; }   // needs a privilege
 
 // No documented call holds the system's power mode for a process and drops it when the process ends; changing the
 // mode by hand would outlive a crash. The process opts out of power throttling (EcoQoS) instead (win32.c).

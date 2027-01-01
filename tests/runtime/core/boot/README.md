@@ -14,6 +14,7 @@ Tests of [`runtime/core/boot/`](../../../../runtime/core/boot/), mirrored from t
 | `test_gamelib_game_dir.c` | The program `test_gamelib_game_dir.py` builds |
 | `test_gamelib_game_dir.py` | Installation selection survives launcher restarts and isolates settings and prepared-library discovery. |
 | `test_gamelib_game_dir_windows.py` | Windows installation selection must leave room below MAX_PATH for prepared files and save/cache paths. |
+| `test_gamelib_huge.py` | The optional code remap of runtime/core/boot/gamelib.c accepts only a byte count that fits. |
 | `test_lod_distance.py` | MKW_DETAIL_DISTANCE multiplies the game's own distances (runtime/core/boot/lod_distance.c, whole, with a game made of a few words of memory): |
 | `test_main_crash.py` | The crash report of runtime/core/boot/main.c (crash_handler), cut from the real source: |
 | `test_movie_rate.py` | The full-screen movies and the end credits' names on frames of two ticks (runtime/core/boot/movie_rate.c, patch set movierate, #1178), cut from the real source, and the sites of the 1.8.0 and 1.9.0 patch tables, without a game. |

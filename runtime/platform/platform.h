@@ -569,6 +569,9 @@ void *plat_lib_sym(void *lib, const char *name);
 // Reads the file of the library (or executable) that holds code into memory, on a thread of its own: its pages come
 // from the disk now, in order, and not one by one the first time each is run. They stay reclaimable (file cache).
 void plat_lib_read_ahead(const void *code);
+// Request huge pages within the first bytes of the segment that contains code (Linux, before the library runs).
+// Returns the remapped byte count, 0 if none. The kernel decides how much of it gets huge pages.
+uint64_t plat_code_huge(const void *code, uint64_t bytes);
 
 // ---- power profile: the system's power profile ("performance", "power-saver") held while the process runs, released
 // when it ends (Linux: power-profiles-daemon's HoldProfile, linux_power.c). 1 when held; why gets the daemon and its

@@ -79,6 +79,8 @@ const RtGame *rt_game_builtin(void) { return NULL; }
 void *plat_lib_open(const char *path) { (void)path; return NULL; }
 void *plat_lib_sym(void *lib, const char *name) { (void)lib; (void)name; return NULL; }
 void plat_lib_read_ahead(const void *code) { (void)code; }
+uint64_t plat_now_ns(void) { return 0; }
+uint64_t plat_code_huge(const void *code, uint64_t bytes) { (void)code, (void)bytes; return 0; }   // MKW_GAMELIB_HUGE
 #ifdef _WIN32   // what gamelib.c hands mkwgame.dll (cpu.h RtImports); never called here
 void rt_dispatch(Cpu *c) { (void)c; }
 void rt_sj_owner(Cpu *c, GuestFn body, uint64_t lo, uint64_t hi) { (void)c, (void)body, (void)lo, (void)hi; }

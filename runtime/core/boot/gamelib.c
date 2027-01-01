@@ -1,6 +1,7 @@
 // The game code's tables (gamelib.h) and what the runtime reads from them. build/mkw links them in; the player's build
 // loads them from mkwgame.so / mkwgame.dll in the selected game folder, which the start screen's setup builds from their own
 // game files (SavageWindRecomp runtime/gamelib.c, MIT: same idea, one entry point found by name, an id check).
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,29 @@
 #include "platform/platform.h"
 
 static const RtGame *game;
+
+// MKW_GAMELIB_HUGE=N: request huge pages within the first N MiB of code (Linux). The hot functions come first (build.py
+// hot_first). The segment taken is the one with main's first function, which runs every frame. 0: as mapped from the file.
+static void huge_pages(const RtGame *g) {
+    const char *e = cfg_get("MKW_GAMELIB_HUGE");
+    if (!e || !*e) return;
+    char *end;
+    errno = 0;
+    double mib = strtod(e, &end);
+    if (end == e || *end || errno == ERANGE || !(mib >= 0 && mib < 0x1p44)) {   // bytes must fit in uint64_t
+        rt_log("gamelib: invalid MKW_GAMELIB_HUGE=%s, leaving the code as mapped", e);
+        return;
+    }
+    if (!mib) return;
+    const RtGameModule *m = &g->modules[0];
+    if (!*m->count) return;
+    const void *code = (const void *)(uintptr_t)m->fns[0];
+    for (uint64_t i = 0; i < *m->count && i < 64; i++)
+        if (m->addrs[i] == m->base + 0x100) code = (const void *)(uintptr_t)m->fns[i];
+    uint64_t t0 = plat_now_ns(), got = plat_code_huge(code, (uint64_t)(mib * 1048576));
+    rt_log("gamelib: %.0f MiB of code remapped, huge pages requested (MKW_GAMELIB_HUGE=%g), %.0f ms", got / 1048576.0, mib,
+           (plat_now_ns() - t0) / 1e6);
+}
 
 static const char *check(const RtGame *g) {
     if (g->abi != RT_GAME_ABI || !g->id || strcmp(g->id, RT_GAME_ID)) return "built for another version of the runtime";
@@ -42,6 +66,7 @@ static const RtGame *load_library(const char **why) {
     // SATA SSD, alternated: worst frame of the race load 702, 819 and 362 ms without it, 205 and 231 with it (25/12/2026).
     plat_lib_read_ahead((const void *)(uintptr_t)entry);
     plat_lib_read_ahead((const void *)(uintptr_t)load_library);
+    huge_pages(g);
     return g;
 }
 
