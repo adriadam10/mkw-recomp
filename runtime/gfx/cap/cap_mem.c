@@ -192,6 +192,11 @@ uint64_t cap_mem_delta(CapOut *o) {
 int cap_mem_snapshot(CapOut *o) {
     uint64_t probe[1][2];
     if (plat_mem_populated(mem_layout()->heap.base, PAGE, probe, 1) == UINT64_MAX) return 0;
+    // From nothing: against the hashes the run's last capture left, a second one held only the pages written since
+    // (545 of 4,285 MiB, 30/12/2026), and its replay read a pool object in a page that was never there.
+    for (int i = 0; i < nregions; i++)
+        for (uint64_t ci = 0; ci < regions[i].size / CHUNK; ci++) free(regions[i].hash[ci]), regions[i].hash[ci] = NULL;
+    snapped = 0;
     cap_mem_delta(o);
     return 1;
 }

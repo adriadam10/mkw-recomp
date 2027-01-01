@@ -2,7 +2,7 @@
 
 Frame capture and its replay without the game: what the Vulkan back end receives over a few frames (game memory,
 pools, mappings, registered textures and samplers, submits and presents) goes to a file, and `build/mkw --replay DIR`
-hands it to the back end again in seconds.
+hands it to the back end again in seconds. One run can take several (`ctl capture DIR` again), each whole.
 
 | File | What it is |
 |---|---|
