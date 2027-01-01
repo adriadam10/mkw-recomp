@@ -709,6 +709,7 @@ static const CfgRow rows[] = {
     K("SHADOW_MERGE"),
     K("SHADOW_RACE"),
     K("SHADOW_SUBMIT"),
+    K("SHADOW_TOUCH"),
     K("SHADOW_WATCH"),
     K("SHADOW_WB_DEFER"),
     K("SHARED_FONTS"),
