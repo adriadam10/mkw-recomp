@@ -270,7 +270,8 @@ double frame_free_max(void) {
 static int free_slow(void) {
     static int k;
     if (!k) {
-        k = rt_knob("FREE_SLOW", "1");
+        const char *e = cfg_get("MKW_FREE_SLOW");   // not rt_knob: that one only says on or off
+        k = e ? atoi(e) : 1;
         if (k < 1) k = 1;
         if (k > 1) rt_log("game: free frame rate on a clock %d times slower (MKW_FREE_SLOW)", k);
     }

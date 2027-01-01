@@ -65,16 +65,14 @@ static void rt_log(const char *fmt, ...) { lan_said += strstr(fmt, "with MKW_LAN
 static const char *ini_fps = "auto", *ini_framegen = "off", *logic = NULL, *seq = NULL;
 static int logic_from_env, lan, logic_tt, locked, in_race, time_trial, movie, opening, auto_iv = 1;
 static uint64_t now_ns, seq_us;
+static const char *slow;
 static const char *cfg_get(const char *k) {
-    return !strcmp(k, "MKW_LOGIC_HZ") ? logic : !strcmp(k, "MKW_SEQ_UNTIL") ? seq : NULL;
+    return !strcmp(k, "MKW_LOGIC_HZ") ? logic : !strcmp(k, "MKW_SEQ_UNTIL") ? seq : !strcmp(k, "MKW_FREE_SLOW") ? slow : NULL;
 }
 static const char *cfg_value(const char *k) { return !strcmp(k, "MKW_FPS") ? ini_fps : ini_framegen; }
 static int cfg_from_env(const char *k) { (void)k; return logic_from_env; }
 static int cfg_bool(const char *k) { (void)k; return lan; }
-static int slow = 1;
-static int rt_knob(const char *k, const char *d) {
-    return !strcmp(k, "LOGIC_HZ_TT") ? logic_tt : !strcmp(k, "FREE_SLOW") ? slow : atoi(d);
-}
+static int rt_knob(const char *k, const char *d) { return strcmp(k, "LOGIC_HZ_TT") ? atoi(d) : logic_tt; }
 static int hacks_locked(void) { return locked; }
 static int race_scene_on(void) { return in_race; }
 static int countdown;
@@ -284,7 +282,7 @@ static void fps120_menu(void) {
 
 // MKW_FREE_SLOW=3: 50 images a second, which alone take the console's steps, give the steps of 150
 static void slow_clock(void) {
-    slow = 3, logic = NULL, ini_fps = "unlimited", in_race = 1;
+    slow = "3", logic = NULL, ini_fps = "unlimited", in_race = 1;
     frame_logic_hz_reread();
     int console;
     double sum = 0;
