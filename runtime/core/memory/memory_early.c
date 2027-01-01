@@ -253,10 +253,24 @@ void mem_early_invalidate(uint64_t a, uint64_t n) {
     plat_mutex_unlock(&frz_lock);
 }
 
+// MKW_WB_BATCH (vk_mem_merge.c; "ab"): the pages a submit watches lose their access a run at a time, not one by one: 48
+// protection calls of one page each a frame of a 24-kart Grand Prix, 0.34 ms of the thread that submits, and each stops
+// every core that runs one of our threads (the TLB). [*lo, hi) has trapped and meta set already; 0 pages: nothing.
+static void watch_run_locked(uint64_t *lo, uint64_t hi) {
+    if (*lo >= hi) return;
+    if (plat_mem_protect(*lo, hi - *lo, PLAT_PROT_NONE)) mem_early_pages += (int64_t)((hi - *lo) / PAGE);
+    else memset(trapped + *lo / PAGE, 0, (hi - *lo) / PAGE);
+    *lo = hi;
+}
+
 void mem_early_watch(uint64_t a, uint64_t n, uint64_t fence, int kind) {
     if (!n || !mem_early_on() || !watched(a, n)) return;
     static int skip = -1;   // MKW_EARLY_READ_SKIP (default 1; "ab"): the rule below
     if (skip < 0) skip = rt_knob("EARLY_READ_SKIP", "1");
+    static int batch = -1;
+    if (batch < 0) batch = rt_knob("WB_BATCH", "1");
+    int runs = RT_KNOB_ON(batch);
+    uint64_t lo = 0, hi = 0;   // the run marked and not protected yet
     uint64_t done = wait_mode == 2 && mem_fence_done && RT_KNOB_ON(skip) ? mem_fence_done() : 0;
     plat_mutex_lock(&frz_lock);
     for (uint64_t p = a & ~(PAGE - 1); p < a + n; p += PAGE) {
@@ -285,13 +299,29 @@ void mem_early_watch(uint64_t a, uint64_t n, uint64_t fence, int kind) {
         // state then (mem_early_release_locked)
         uint64_t sc = st == PLAT_PROT_RW || mem_frozen(p) ? EW_FROZEN : (uint64_t)st;
         meta[p / PAGE] = fence << 8 | (uint64_t)kind << 4 | sc;
-        if (!plat_mem_protect(p, PAGE, PLAT_PROT_NONE)) {
-            trapped[p / PAGE] = 0;
-            continue;
-        }
-        mem_early_pages++;
+        if (p != hi) watch_run_locked(&lo, hi), lo = p;
+        hi = p + PAGE;
+        if (!runs) watch_run_locked(&lo, hi);
     }
+    watch_run_locked(&lo, hi);
     plat_mutex_unlock(&frz_lock);
+}
+
+// The protection a watched page goes back to (why: mem_early_release_locked).
+static int own_prot(uint64_t p) {
+    uint64_t m = meta[p / PAGE] & 0xf;
+    return m != EW_FROZEN ? (int)m : mem_frozen(p) ? PLAT_PROT_READ : PLAT_PROT_RW;
+}
+
+void mem_early_release_run_locked(uint64_t p, uint64_t n) {
+    for (uint64_t a = p, end = p + n * PAGE, b; a < end; a = b) {
+        int prot = own_prot(a);
+        for (b = a + PAGE; b < end && own_prot(b) == prot; b += PAGE) {}
+        if (!plat_mem_protect(a, b - a, prot))
+            rt_fatal("memory: early-read watch: pages %#llx+%#llx kept no access", (unsigned long long)a, (unsigned long long)(b - a));
+        memset(trapped + a / PAGE, 0, (b - a) / PAGE);
+        mem_early_pages -= (int64_t)((b - a) / PAGE);
+    }
 }
 
 uint64_t mem_early_release_locked(uint64_t a, int access) {
@@ -304,8 +334,7 @@ uint64_t mem_early_release_locked(uint64_t a, int access) {
     // faulted with nothing to undo it ("fault at ...: page state 1, not trapped", seen with the game running ahead
     // of the GPU); a freeze meanwhile left it writable in a frozen region, a write the watch missed.
     // Any other read-only page (not by a freeze) gets its own protection back.
-    int prot = (m & 0xf) != EW_FROZEN ? (int)(m & 0xf) : mem_frozen(p) ? PLAT_PROT_READ : PLAT_PROT_RW;
-    if (!plat_mem_protect(p, PAGE, prot)) rt_fatal("memory: early-read watch: page %#llx kept no access", (unsigned long long)p);
+    if (!plat_mem_protect(p, PAGE, own_prot(p))) rt_fatal("memory: early-read watch: page %#llx kept no access", (unsigned long long)p);
     trapped[p / PAGE] = 0;
     mem_early_pages--;
     if (!access || kind >= EW_KINDS) return 0;

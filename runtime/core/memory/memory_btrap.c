@@ -6,6 +6,8 @@
 // it, an early-read watch), the hook copies the page into the base's buffer (vk_mem_lazy.c), then it is writable.
 // Under frz_lock, like the read traps; the hook takes only its own leaf lock. Linux only: it needs the trap map
 // (mem_trap_init), which Windows does not have.
+#include <string.h>
+
 #include "host.h"
 #include "memory_int.h"
 
@@ -26,6 +28,15 @@ void mem_base_fill_locked(uint64_t p) {
         rt_fatal("memory: giving back the base-trapped page %#llx failed", (unsigned long long)p);
     trapped[p / PAGE] = 0;
     nbase--;
+}
+
+// The same for n pages from p, all base-trapped: one protection call for the run.
+void mem_base_fill_run_locked(uint64_t p, uint64_t n) {
+    for (uint64_t k = 0; base_hook && k < n; k++) base_hook(p + k * PAGE);
+    if (!plat_mem_protect(p, n * PAGE, PLAT_PROT_RW))
+        rt_fatal("memory: giving back the base-trapped pages %#llx+%#llx failed", (unsigned long long)p, (unsigned long long)(n * PAGE));
+    memset(trapped + p / PAGE, 0, n);
+    nbase -= (int64_t)n;
 }
 
 // The whole read-write pages of [lo, hi) with no other trap become base traps; bit k of bits says page lo + k*PAGE
@@ -62,6 +73,9 @@ int mem_base_trap(uint64_t lo, uint64_t hi, uint64_t *bits) {
 // The pages of [lo, hi) still base-trapped go back to read-write without a copy: their base is no longer needed.
 void mem_base_release(uint64_t lo, uint64_t hi) {
     if (!trapped || !__atomic_load_n(&nbase, __ATOMIC_RELAXED)) return;
+    uint64_t q0 = lo;   // none left (a write-back gives its range back first, vk_mem_merge.c): no lock
+    while (q0 < hi && __atomic_load_n(&trapped[q0 / PAGE], __ATOMIC_ACQUIRE) != 3) q0 += PAGE;
+    if (q0 >= hi) return;
     plat_mutex_lock(&frz_lock);
     for (uint64_t a = lo; a < hi;) {
         while (a < hi && trapped[a / PAGE] != 3) a += PAGE;

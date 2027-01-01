@@ -200,6 +200,7 @@ void mem_freeze_hold(uint64_t a, uint64_t n, int on);      // on 1: the regions 
                                                            // until the matching call with 0 (holds are counted)
 int mem_frozen(uint64_t a);                                // the 2 MiB region of a is frozen: no page in it changed
                                                            // since its freeze
+void mem_thaw_pages(uint64_t base, const uint64_t *bits, uint64_t n);   // mem_thaw of the pages whose bit is set, by runs
 void mem_thaw(uint64_t a, uint64_t n);                     // makes the frozen regions over [a, a+n) writable again;
                                                            // before a kernel write (file read, socket receive) into
                                                            // guest memory (mem_io_begin);
