@@ -1081,6 +1081,7 @@ static void chunk_record(int k, int t, int again) {
     if (again) *ex = *c->ex0, memset(&c->counters, 0, sizeof c->counters);   // the first recording is not submitted
     else *c->ex0 = *ex;
     ex->cb = c->cb = chunk_cb(t, P.fence);
+    rec_local_begin(c->cb);   // MKW_REC_LOCAL
     ex->fence = P.fence;
     vk_mem_recording(P.fence);
     vk_completion_defer(&c->done);
@@ -1136,6 +1137,7 @@ static void chunk_record(int k, int t, int again) {
     }
     vk_exec_chunk_end(ex);
     vk_tmp_chunk(0);
+    rec_local_end();
     // Ended here, on the thread whose pool it comes from: the replay thread that submits it must not touch it, as this
     // thread may then be recording its next chunk from the same pool (vk_sync_split_with).
     vkEndCommandBuffer(c->cb);
