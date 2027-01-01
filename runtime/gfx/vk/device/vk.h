@@ -867,12 +867,12 @@ uint64_t vk_sync_reserve(void);            // asynchronous replay: the value the
 int vk_sync_fence_wait(uint64_t value, uint64_t timeout_ns);   // 1 when done; 0 on timeout or a value never submitted
 uint64_t vk_sync_fence_done(void);         // highest done value
 uint64_t vk_sync_done_at(uint64_t value);  // when it was seen done, 0 not yet (one long past: a later moment)
-// The same for what the game waits for: ahead of done while a submission cut before the temporal upscaler finishes
+// The game can resume after the last part is submitted and the GPU reaches the cut before the temporal upscaler
 // (MKW_FENCE_CUT, vk_exec.c vk_exec_fence_cut). What the GPU still reads or draws after the cut goes by done.
 int vk_sync_game_wait(uint64_t value, uint64_t timeout_ns);
 uint64_t vk_sync_game_done(void);
 uint64_t vk_sync_game_submit(const uint64_t *handles, int n);   // vk_sync_submit for a submission of the game
-VkCommandBuffer vk_sync_cut(void);         // vk_sync_split whose part ends what the game waits for
+VkCommandBuffer vk_sync_cut(void);         // remember a proposed cut until the whole recording is submitted
 void vk_sync_cut_cancel(void);             // the submission being recorded: it does not, after all
 uint64_t vk_sync_cut_rest_ns(void);        // estimated host nanoseconds left at a cut callback, zero otherwise
 extern _Thread_local int vk_exec_tail;     // replay thread: recording what comes after the cut
