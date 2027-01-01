@@ -6,6 +6,7 @@ minute apart, then the thread ends.
   "unnamed".
 - a thread's time is what it used since the last sample; an id taken by a new thread counts from zero.
 - the core clock is a real number of this machine, not the script's.
+- the `memory:` line beside it: a log that ends out of memory says whether the run grew (#1548).
 
 Usage: uv run pytest tests/runtime/core/diag/test_cpuload.py
 """
@@ -62,6 +63,9 @@ static int plat_threads_cpu(PlatThreadCpu *out, int cap) {
     memcpy(out, second ? b : a, (size_t)n * sizeof *out);
     return n <= cap ? n : 0;
 }
+static void plat_process_memory(uint64_t *res, uint64_t *prv) { *res = 7398ull << 20, *prv = 15405ull << 20; }
+static void plat_mem_info(float *used, float *total, float *proc) { *used = 23463, *total = 30505, *proc = 7398; }
+static void plat_commit_info(uint64_t *com, uint64_t *lim) { *com = 30514, *lim = 30521; }
 static int plat_thread_spawn(void (*fn)(void *), void *arg, const char *name, size_t stack) {
     (void)name, (void)stack;
     fn(arg);
@@ -78,20 +82,42 @@ static void rt_log(const char *fmt, ...) {
 
 #include "cpuload.inc"
 
-int main(void) { cpuload_start(); return 0; }
+static uint64_t gpu(void) { return 4096ull << 20; }
+int main(int argc, char **argv) {
+    (void)argv;
+    if (argc > 1) gpu_memory_bytes = gpu;
+    cpuload_start();
+    return 0;
+}
 """
 
 
 @pytest.fixture(scope="module")
-def line(tmp_path_factory: pytest.TempPathFactory) -> str:
+def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     code = re.sub(r'^#include "[^"]+"\n', "", SOURCE.read_text(encoding="utf-8"), flags=re.M)
     flags = ("-std=gnu11", "-Wall", "-Werror", "-O2")
-    exe = srccut.build(tmp_path_factory.mktemp("cpuload"), HARNESS, {"cpuload.inc": code}, flags=flags)
-    r = srccut.run(exe)
+    return srccut.build(tmp_path_factory.mktemp("cpuload"), HARNESS, {"cpuload.inc": code}, flags=flags)
+
+
+def lines(exe: Path, *args: str) -> list[str]:
+    r = srccut.run(exe, *args)
     assert r.returncode == 0, r.stderr
-    lines = r.stdout.splitlines()
-    assert len(lines) == 1, "one line a sample, none for the first"
-    return lines[0]
+    out = r.stdout.splitlines()
+    assert len(out) == 2, "two lines a sample, none for the first"
+    return out
+
+
+@pytest.fixture(scope="module")
+def line(exe: Path) -> str:
+    return lines(exe)[0]
+
+
+def test_memory(exe: Path) -> None:
+    assert lines(exe, "gpu")[1] == (
+        "memory: this game 7398 MiB resident, 15405 MiB private, 4096 MiB allocated for the GPU; system 23463 of 30505 MiB "
+        "in use, commit 30514 of 30521 MiB"
+    )
+    assert " 0 MiB allocated for the GPU;" in lines(exe)[1]  # no back end yet
 
 
 def test_other_programs_are_the_rest(line: str) -> None:

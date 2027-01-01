@@ -2,6 +2,8 @@
 // the core clock, and the game's busiest threads. A frame rate that falls with the minutes while the replay and the
 // GPU stay as fast (#1324: 60 to 26 fps, a video frame's decode from 0.25 to 3.25 ms) has three causes the other lines
 // cannot tell apart: another program taking the processors, threads of ours piling up, or a CPU that lowers its clock.
+// And the `memory:` line: a run that ended out of memory said how much it held only then, so nobody could tell one that
+// grows from one that started too big for the PC (#1548).
 // Its own thread, asleep between samples: nothing here runs on a thread of the frame.
 #include <stdio.h>
 #include <stdlib.h>
@@ -78,6 +80,19 @@ static double core_ghz(void) {
     return best == ~0ull ? 0 : 3.0 * MULS / (double)best;
 }
 
+uint64_t (*gpu_memory_bytes)(void);
+
+static void memory_line(void) {
+    uint64_t res, prv, com, com_lim, gpu = gpu_memory_bytes ? gpu_memory_bytes() : 0;
+    float used, total, proc;
+    plat_process_memory(&res, &prv);
+    plat_mem_info(&used, &total, &proc);
+    plat_commit_info(&com, &com_lim);
+    rt_log("memory: this game %.0f MiB resident, %.0f MiB private, %.0f MiB allocated for the GPU; system %.0f of %.0f MiB in "
+           "use, commit %llu of %llu MiB", (double)res / 1048576, (double)prv / 1048576, (double)gpu / 1048576, used, total,
+           (unsigned long long)com, (unsigned long long)com_lim);
+}
+
 static void cpuload_main(void *arg) {
     (void)arg;
     plat_thread_background();
@@ -104,6 +119,7 @@ static void cpuload_main(void *arg) {
             rt_log("cpu: %.0f s: the machine %.0f%% busy: this game %.0f%%, other programs %.0f%% (of %u processors); core "
                    "clock %.2f GHz; %d threads, the busiest in %% of one processor: %s", (double)(t1 - t0) / 1e9, all,
                    game, others, plat_cpu_count(), core_ghz(), n, top);
+        memory_line();
         PlatThreadCpu *swap = old;
         old = now, now = swap, nold = n, t0 = t1;
     }

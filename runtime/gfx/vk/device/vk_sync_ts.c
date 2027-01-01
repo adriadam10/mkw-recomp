@@ -144,13 +144,23 @@ static void gpu_stats(PerfGpu *g) {
     g->have_vram = vk_mem_vram(&g->vram_used, &g->vram_budget, &g->vram_exact);
 }
 
+static uint64_t gpu_memory(void) {
+    VkCtx *c = vk_ctx();
+    VmaBudget b[VK_MAX_MEMORY_HEAPS];
+    uint64_t n = 0;
+    if (!c) return 0;
+    vmaGetHeapBudgets(c->vma, b);
+    for (uint32_t h = 0; h < c->mem_props.memoryHeapCount && h < VK_MAX_MEMORY_HEAPS; h++) n += b[h].statistics.blockBytes;
+    return n;
+}
+
 void vk_ts_start(VkCtx *c) {
     if (!ts_state && perf_gpu_timing()) ts_setup(c);
-    perf_gpu_stats = gpu_stats;
+    perf_gpu_stats = gpu_stats, gpu_memory_bytes = gpu_memory;
 }
 
 void vk_ts_shutdown(VkCtx *c) {
-    perf_gpu_stats = NULL;
+    perf_gpu_stats = NULL, gpu_memory_bytes = NULL;
     if (c && ts_pool) vkDestroyQueryPool(c->device, ts_pool, NULL);
     ts_pool = VK_NULL_HANDLE;
     ts_state = 0;

@@ -38,7 +38,8 @@ extern unsigned rt_trace;                       // from MKW_TRACE=svc,host,fs,gf
 // PERF_TEX: texture uploads on the render thread (deswizzle, decode, staging), PERF_ASTC included
 enum { PERF_PACE, PERF_FENCE, PERF_DRAIN, PERF_PIPE, PERF_TEX, PERF_ASTC, PERF_N };
 void prof_start(void);
-void cpuload_start(void);   // the log's `cpu:` line, every minute from a thread of its own (cpuload.c)
+void cpuload_start(void);   // the log's `cpu:` and `memory:` lines, every minute from a thread of its own (cpuload.c)
+extern uint64_t (*gpu_memory_bytes)(void);   // what the back end has from the driver, all heaps; NULL without one (cpuload.c)
 void prof_write(void);                          // idempotent; boot.c calls it before _exit
 uint64_t perf_begin(void);                      // start time of a wait; pair with perf_end
 void perf_end(int kind, uint64_t t0);           // counts render-thread time only
