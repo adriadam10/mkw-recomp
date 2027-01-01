@@ -107,3 +107,12 @@ def test_a_serial_replay_refuses_the_settings_of_chunks(
     monkeypatch.setattr("sys.argv", ["replay_ab.py", "race", "--par", "--b", "MKW_REPLAY_PAR_COST=1", "--pairs", "0"])
     ab.main()
     assert ran == ["par", "par"]
+
+
+def test_a_repeated_side_keeps_every_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[list[str]] = []
+    monkeypatch.setattr(ab, "replay", lambda *a: seen.append(a[2]) or "")
+    argv = ["replay_ab.py", "race", "--a", "MKW_X=1", "--a", "MKW_Y=0", "--b", "MKW_X=1", "MKW_Y=1", "--pairs", "0"]
+    monkeypatch.setattr("sys.argv", argv)
+    ab.main()
+    assert seen == [["MKW_X=1", "MKW_Y=0"], ["MKW_X=1", "MKW_Y=1"]]

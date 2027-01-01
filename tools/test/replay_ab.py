@@ -101,8 +101,9 @@ def replay(cap: Path, name: str, sets: list[str], binary: Path | None, mode: str
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("captures", help="names in build/cap or folders, with commas")
-    ap.add_argument("--a", nargs="*", default=[], metavar="MKW_X=Y")
-    ap.add_argument("--b", nargs="*", default=[], metavar="MKW_X=Y")
+    # extend: with "--a X --a Y" only Y counted, and one side ran without the setting under test (01/01/2027)
+    ap.add_argument("--a", nargs="*", action="extend", default=[], metavar="MKW_X=Y")
+    ap.add_argument("--b", nargs="*", action="extend", default=[], metavar="MKW_X=Y")
     ap.add_argument("--bin-b", type=Path)
     ap.add_argument("--pairs", type=int, default=6)
     ap.add_argument("--par", action="store_true", help="record in chunks (MKW_REPLAY_PAR=1)")
