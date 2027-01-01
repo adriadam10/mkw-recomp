@@ -166,7 +166,9 @@ int motion_read(MotionFusion *m, MotionState *out, int max, uint64_t now_ns);   
 void motion_restart(MotionFusion *m);   // angle and direction start over at the next sample
 // The shake action over n states read newest first (motion_read, or a controller at rest): the states from held_ns
 // back to the press get a shake of SHAKE_HZ (acceleration and a flick about the x axis) on top of what they read, so
-// a pad without a gyro and a DualSense or Switch controller held still both shake. A state at rest (delta_ns 0) gets
-// a sample time, a number from now_ns (rising from one read to the next) and the connected bit, so the game takes it
-// as a live sensor. Pure.
+// a pad without a gyro and a DualSense or Switch controller held still both shake. The states at rest go live
+// (motion_rest_live). Pure.
 void motion_shake(MotionState *s, int n, int64_t held_ns, uint64_t now_ns);
+// States at rest (delta_ns 0) get a sample time, a number from now_ns (rising from one read to the next) and the
+// connected bit, so the game takes them as a live sensor lying still. Pure.
+void motion_rest_live(MotionState *s, int n, uint64_t now_ns);

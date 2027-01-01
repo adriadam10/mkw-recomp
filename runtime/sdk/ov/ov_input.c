@@ -514,6 +514,7 @@ static void ov_six_stop(Cpu *c) {
 // All max entries, newest first: the game reads all 16 it asks for and ignores the count (main+0x2a268e0). A short
 // history repeats its oldest sample. No motion (sensor not started, no gamepad, one without a gyro, MKW_MOTION=0):
 // a controller lying still, not marked connected.
+#define SHAKE_REST_NS 500000000ull
 static int six_fill(MotionState *s, int max, const uint32_t *h, const char *fn) {
     if (max <= 0) return 0;
     if (!s) rt_fatal("nn::hid::detail::%s: null output", fn);
@@ -526,8 +527,13 @@ static int six_fill(MotionState *s, int max, const uint32_t *h, const char *fn) 
     } else
         for (int i = n; i < max; i++) s[i] = s[n - 1];
     // The shake action (MKW_BIND_SHAKE): on top of a live sensor, or of the controller at rest (no gyro, motion off)
+    // and after it a while of rest: the game takes only the samples numbered past the last one it saw
+    // (main+0x296cf68 in 1.9.0), so at rest's 0 it never saw the hand stop, and no later shake began (#1466).
+    static uint64_t shaken[INPUT_MAX_PLAYERS];   // the game's input thread only
     int64_t shake = p >= 0 ? input_shake_ns(p) : -1;
-    if (shake >= 0) motion_shake(s, max, shake, kern_now_ns());
+    uint64_t now = kern_now_ns();
+    if (shake >= 0) motion_shake(s, max, shake, now), shaken[p] = now;
+    else if (p >= 0 && shaken[p] && now - shaken[p] < SHAKE_REST_NS) motion_rest_live(s, max, now);
     static volatile int32_t first_rest, first_live;
     if (!n && live) once(&first_rest, "hid: six-axis read with no motion samples: at rest (%u states)", (uint32_t)max);
     if (n) once(&first_live, "hid: first six-axis read with live motion (%u samples)", (uint32_t)n);

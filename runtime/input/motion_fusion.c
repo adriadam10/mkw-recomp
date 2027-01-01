@@ -157,14 +157,19 @@ void motion_restart(MotionFusion *m) {
 #define SHAKE_REV 1.5
 enum { SHAKE_STEP_NS = 5000000 };
 
+void motion_rest_live(MotionState *s, int n, uint64_t now_ns) {
+    for (int i = 0; i < n; i++) {
+        if (s[i].delta_ns) continue;
+        s[i].delta_ns = SHAKE_STEP_NS;
+        s[i].sampling = (int64_t)(now_ns / SHAKE_STEP_NS) - i;
+        s[i].attributes |= 1;
+    }
+}
+
 void motion_shake(MotionState *s, int n, int64_t held_ns, uint64_t now_ns) {
     int64_t t = held_ns;   // this state's time since the press: the newest is now, each older one its delta before
+    if (held_ns >= 0) motion_rest_live(s, n, now_ns);
     for (int i = 0; i < n && held_ns >= 0 && t >= 0; i++) {
-        if (!s[i].delta_ns) {
-            s[i].delta_ns = SHAKE_STEP_NS;
-            s[i].sampling = (int64_t)(now_ns / SHAKE_STEP_NS) - i;
-            s[i].attributes |= 1;
-        }
         double ph = 2.0 * M_PI * SHAKE_HZ * (double)t / 1e9;
         s[i].acc[1] += (float)(SHAKE_G * sin(ph));
         s[i].gyro[0] += (float)(SHAKE_REV * cos(ph));
