@@ -109,6 +109,7 @@ static void plat_event_set(PlatEvent *e) { EV_LOCK(e), e->set = 1, EV_SIGNAL(e),
 static PlatEvent tail_ev, wake_ev;  // the source's own: here for the lines below, and for a source without them to build
 static volatile int late_ms;        // how long the recorder has no processor once called
 static volatile int only_called;    // the recorder's waits end when it is called, never by their time
+static volatile int asleep;         // it is in such a wait
 static int quick;                   // the producer's are polled and end after 50 us: many more in the same time
 static int untold, passed(void);   // timeouts of a producer whose words were all read: the recorder did not wake it
 static int plat_event_wait_ns(PlatEvent *e, uint64_t ns) {
@@ -118,7 +119,7 @@ static int plat_event_wait_ns(PlatEvent *e, uint64_t ns) {
     while (poll && !__atomic_load_n(&e->set, __ATOMIC_ACQUIRE) && plat_now_ns() < end) plat_pause();
     EV_LOCK(e);
     while (!poll && !e->set && ((now = plat_now_ns()) < end || (rec && only_called)))
-        ev_sleep(e, now < end ? end - now : 1000000);
+        asleep |= rec && only_called, ev_sleep(e, now < end ? end - now : 1000000);
     int got = e->set;
     e->set = 0;
     EV_UNLOCK(e);
@@ -129,6 +130,12 @@ static int plat_event_wait_ns(PlatEvent *e, uint64_t ns) {
 }
 static volatile int given_up;   // times the recorder had no more to make and was about to give the turn up
 static int linger;
+// From here on the recorder sleeps until it is called. Waited for: its thread can take over 20 ms to begin on a busy PC, and
+// one that begins after the call finds the turn given and never sleeps (Windows CI, 01/01/2027)
+static void until_asleep(void) {
+    only_called = 1;
+    while (!asleep) sleep_ms(1);
+}
 static void gives_up(void) {    // called there in the source (build): a moment in which a drain can come, if linger
     given_up++;
     for (uint64_t end = plat_now_ns() + 20000; linger && plat_now_ns() < end;) plat_pause();
@@ -191,7 +198,7 @@ int main(int argc, char **argv) {
     producer = 1;
     spawn(rec_main);
     if (!strcmp(argv[1], "steady")) {       // a packet every 2 us for 400 ms
-        only_called = 1, sleep_ms(20);
+        until_asleep();
         uint64_t c = recorder_cpu_ns(), t = plat_now_ns();
         for (uint64_t at = t; at < t + 400000000ull; at += 2000) {
             while (plat_now_ns() < at) plat_pause();
@@ -201,7 +208,7 @@ int main(int argc, char **argv) {
         rec_drain();
         printf("%d %d %d\n", (int)((recorder_cpu_ns() - c) / 1000000), (int)(100 * before / sent), (int)(100 * made_here / sent));
     } else if (!strcmp(argv[1], "few")) {   // ten packets for a recorder that sleeps, drained and then not
-        only_called = 1, sleep_ms(20);
+        until_asleep();
         for (int i = 0; i < 10; i++) data(3);
         rec_drain();
         printf("%d %d\n", (int)made, (int)made_here);
@@ -210,7 +217,7 @@ int main(int argc, char **argv) {
         for (int i = 0; i < 500 && made != sent; i++) sleep_ms(1);
         printf("%d %d\n", (int)made, (int)made_here);
     } else if (!strcmp(argv[1], "called")) {   // a batch for a recorder that then has no processor for 400 ms
-        only_called = 1, late_ms = 400, sleep_ms(20);
+        late_ms = 400, until_asleep();
         uint64_t t = plat_now_ns();
         for (int i = 0; i < 200; i++) data(30);
         rec_drain();
