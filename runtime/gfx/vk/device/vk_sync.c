@@ -270,6 +270,24 @@ static uint64_t hang_ns(const VkCtx *c) {
     return ms * 1000000ull;
 }
 
+// When the completion thread saw each of the last values done: the present thread reads there how long before its slot a
+// frame was ready, instead of looking at the timeline twice a millisecond while it waits for the slot.
+#define DONE_AT_N 64
+static uint64_t done_at[DONE_AT_N];
+
+static void done_note(uint64_t was, uint64_t reached) {   // before done moves
+    uint64_t t = kern_now_ns();
+    for (uint64_t v = reached - was > DONE_AT_N ? reached - DONE_AT_N : was; v < reached;)
+        v++, __atomic_store_n(&done_at[v % DONE_AT_N], t, __ATOMIC_RELAXED);
+}
+
+uint64_t vk_sync_done_at(uint64_t value) {
+    uint64_t d = vk_sync_fence_done();
+    if (value > d) return 0;
+    if (d - value >= DONE_AT_N) value = d - DONE_AT_N + 1;   // its own moment is written over: a later one's
+    return __atomic_load_n(&done_at[value % DONE_AT_N], __ATOMIC_RELAXED);
+}
+
 static void completion_main(void *arg) {
     VkCtx *c = arg;
     const uint64_t hang = hang_ns(c);
@@ -352,6 +370,7 @@ static void completion_main(void *arg) {
             // Waiters are released first: freeing what the completed work used is not a side effect the guest sees,
             // and the game's main thread waits on these fences (nvnSyncWait 40% of it in the cup movie, live33).
             uint64_t was = done;
+            done_note(was, reached);
             __atomic_store_n(&done, reached, __ATOMIC_RELEASE);
             plat_cond_broadcast(&cv_done);
             plat_mutex_unlock(&st_lock);

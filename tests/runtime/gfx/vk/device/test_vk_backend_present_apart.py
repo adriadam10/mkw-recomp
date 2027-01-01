@@ -51,8 +51,7 @@ static uint64_t kern_now_ns(void) {
     clock_gettime(CLOCK_MONOTONIC, &t);
     return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
 }
-static void plat_wait_ns(uint64_t ns) { usleep((useconds_t)(ns / 1000)); }
-static void plat_yield(void) { usleep(50); }
+static void plat_sleep_until_ns(uint64_t at) { while (kern_now_ns() < at) usleep(50); }
 static void *enter(void *p) { ((void (*)(void *))p)(NULL); return NULL; }
 static int plat_thread_spawn(void (*fn)(void *), void *arg, const char *name, int prio) {
     (void)arg, (void)name, (void)prio;
@@ -72,6 +71,7 @@ static uint64_t vk_sync_fence_done(void) {
     while (v + 1 < 4 && kern_now_ns() >= gpu_end[v + 1]) v++;
     return v;
 }
+static uint64_t vk_sync_done_at(uint64_t v) { return vk_sync_fence_done() < v ? 0 : gpu_end[v]; }
 static void vk_sync_fence_wait(uint64_t v, uint64_t ns) { (void)ns; while (vk_sync_fence_done() < v) usleep(50); }
 static uint64_t flip_at[4];
 static int n_flips;
@@ -89,7 +89,8 @@ static void vk_rfx_present_end(uint64_t f) { (void)f; }
 static uint64_t vk_present_game_id(uint64_t f) { return f; }
 static void vk_al_present(uint64_t f) { (void)f; }
 static void vk_lat_flip(uint64_t s, int a, int b, uint64_t id) { (void)s, (void)a, (void)b, (void)id; }
-static void frame_jit_slack(uint64_t at, int64_t s) { (void)at, (void)s; }
+static int late;   // pictures whose GPU work was not done at their slot
+static void frame_jit_slack(uint64_t at, int64_t s) { (void)at, late += s < 0; }
 #include "flips.inc"
 
 #define MS 1000000ull
@@ -113,6 +114,7 @@ int main(int argc, char **argv) {
     printf("after the gpu %d\n", n_flips == 2 && flip_at[0] >= gpu_end[1] && flip_at[1] >= gpu_end[2]);
     // the 40 ms between the slots less 1/16
     printf("spaced %d\n", flip_at[1] - flip_at[0] >= 37 * MS);
+    printf("late %d\n", late);
     return 0;
 }
 """
@@ -121,7 +123,7 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     text = SOURCE.read_text(encoding="utf-8")
-    start = text.index("static void wait_until(uint64_t at)")
+    start = text.index("static int64_t ready_slack(uint64_t at, uint64_t value)")
     end = text.index("static int fl_pending(void)")
     tmp = tmp_path_factory.mktemp("apart")
     return srccut.build(
@@ -145,6 +147,7 @@ def test_a_late_picture_leaves_room_for_the_next_blit(exe: Path) -> None:
         "third waits for the first 1",
         "after the gpu 1",
         "spaced 1",
+        "late 2",
     ]
 
 
