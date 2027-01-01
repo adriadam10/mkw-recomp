@@ -64,11 +64,13 @@ static void busiest(char *out, size_t cap, const PlatThreadCpu *old, int nold, c
 }
 
 // The clock of the core this thread is on, in GHz: a chain of multiplications, 3 cycles each on every x86-64 CPU of
-// the last decade. The best of 5 ms of short rounds: a core coming out of idle, or a thread taken off it, reads low.
+// the last decade. The best of 40 ms of short rounds: a core coming out of idle, or a thread taken off it, reads low.
+// 5 ms were too few for a governor that looks every 10 ms or more: a Xeon read its lowest clock, 1.20 GHz, for two whole
+// races while /proc/cpuinfo had its busy cores at 2.89 (#1244, 01/01/2027).
 static double core_ghz(void) {
     enum { MULS = 20000 };
     uint64_t start = plat_now_ns(), best = ~0ull, x = 3;
-    for (uint64_t t0 = start; t0 - start < 5000000;) {
+    for (uint64_t t0 = start; t0 - start < 40000000;) {
         for (int i = 0; i < MULS; i++) {
             x *= x;
             __asm__ volatile("" : "+r"(x));
