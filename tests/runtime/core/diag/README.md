@@ -11,6 +11,7 @@ Tests of [`runtime/core/diag/`](../../../../runtime/core/diag/), mirrored from t
 | `test_cpuload.py` | The log's `cpu:` line (runtime/core/diag/cpuload.c), the whole file built against a scripted machine: two samples a minute apart, then the thread ends. |
 | `test_fncensus.py` | runtime/core/diag/fncensus.c, the census of listed functions (MKW_FN_CENSUS), cut from the source and run without the game: |
 | `test_frames.py` | The per-present rows of MKW_FRAMES (runtime/core/diag/frames.c frames_row), cut from the source with the clocks and the file stood in: |
+| `test_gamejobs.py` | runtime/core/diag/gamejobs.c, the times of the engine's jobs (MKW_GAME_JOBS), over a small engine of its own: a worker thread, a graph with the states of who works on it, owners of jobs, functions called through the dispatcher. |
 | `test_perf.py` | The A/B switches (runtime/core/diag/perf.c rt_ab, rt_knob), cut from the source with the clocks stubbed: |
-| `test_prof_win.py` | The counting and the frame window of the Windows sampling profiler, runtime/core/diag/prof_win.c (count_rip, count_stack, the MKW_PROFILE_FRAMES parsing, prof_sampler_frame), cut from the real source and built without windows.h, so it runs on every CI: |
+| `test_prof_win.py` | The counting and the frame window of the Windows sampling profiler, runtime/core/diag/prof_win.c (count_rip, count_stack, running_now, window_tick, thread_ended, write_threads, the MKW_PROFILE_FRAMES parsing, prof_sampler_frame), cut from the real source and built without windows.h, so it runs on every CI: |
 | `test_seqwatch.py` | Where the menu phase watch reads its table (runtime/core/diag/seqwatch.c seqwatch_init), the lines cut from the source and run in a folder of the test: |

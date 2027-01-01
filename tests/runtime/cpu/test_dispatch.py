@@ -74,6 +74,13 @@ static _Noreturn void plat_exit_now(int code) { fflush(stdout), fflush(stderr), 
 int main(int argc, char **argv) {
     Cpu c = {strtoull(argv[2], NULL, 0)};
     if (argv[1][0] == 'f') rt_fatal("dispatch: %s %d", "bad", 5);
+    if (argv[1][0] == 'o') {   // the overrides of an address: one, the same again, another's
+        g_ready = false;
+        GuestFn who[] = {host_fn, host_fn, ovr_fn};
+        for (int i = 0; i < 3; i++) printf("%d\n", rt_dispatch_override(c.pc, who[i]));
+        printf("%d %s\n", g_novr, g_ovr[0].fn == ovr_fn ? "the later" : "the first");
+        return 0;
+    }
     if (argv[1][0] == 'u') {   // three hooks on a page, the one at pc called
         char out[256];
         g_ready = false;
@@ -114,8 +121,10 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
             "static GuestFn host_lookup(",
             "int rt_host_uncalled(",
             "void rt_register_host(",
+            "int rt_dispatch_override(",
         )
     )
+    cut = srccut.between(SOURCE, "typedef struct { uint64_t addr; GuestFn fn, original; }", "void rt_fatal(") + cut
     slow = srccut.function(SOURCE, "__attribute__((noinline)) static void dispatch_slow(")
     return srccut.build(tmp_path_factory.mktemp("dispatch"), HARNESS, {"dispatch.inc": cut + slow})
 
@@ -145,6 +154,13 @@ def test_the_hooks_never_called(exe: Path) -> None:
     # #1418, 28/12/2026: a fix in a hook those menus never call, two runs before it was seen
     assert srccut.run(exe, "u", "0x9c30").stdout.strip() == "2 +0xc20 exe+0 +0xc40 exe+0"
     assert srccut.run(exe, "u", "0xa000").stdout.startswith("3 +0xc20")
+
+
+def test_an_override_of_an_override_is_said(exe: Path) -> None:
+    # MKW_GAME_JOBS and a mod at one function: the mod's stopped running, or the function had no time, without a word
+    out = srccut.run(exe, "o", "0x7000001000").stdout.splitlines()
+    assert out[:2] == ["1", "1"] and out[2].startswith("dispatch: 0x7000001000 was overridden already: only the later")
+    assert out[3:] == ["1", "1 the later"]
 
 
 def test_a_fatal_logs_the_memory_in_use_and_exits_70(exe: Path) -> None:

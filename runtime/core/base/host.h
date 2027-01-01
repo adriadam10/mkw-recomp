@@ -301,6 +301,8 @@ void fncensus_init(void);                                  // MKW_FN_CENSUS=<lis
 void fncensus_hit(uint64_t addr, uint64_t lr);             // from fnprof_hit, while fncensus_on
 void fncensus_write(void);                                 // <list>.out, every 600 frames and at exit (prof_write)
 extern volatile int fncensus_on;
+void gamejobs_init(void);                                  // MKW_GAME_JOBS=<list>: the engine's jobs, timed (gamejobs.c)
+uint32_t gamejobs_running(uint32_t tid);                   // the job that thread is in, for prof_win.c, which has stopped it
 void hostfn_time_report(uint64_t frame);                   // MKW_HOST_TIME=1: host functions by time, every 600 presents
 void hostfn_time_window(uint64_t frame);                   // the same since the last report, now (seqwatch.c MKW_SEQ_EXIT)
 void seqwatch_frame(uint64_t frame);                       // each present: phases whose update stopped have ended

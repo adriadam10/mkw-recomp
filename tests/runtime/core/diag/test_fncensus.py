@@ -92,7 +92,13 @@ def test_callers(tmp_path: Path) -> None:
 def test_calls_and_frames(tmp_path: Path) -> None:
     lst = census(tmp_path, "# candidates\nmain+0x100\tper step\nmain+0x200\nmain+0x400\n")
     assert not Path(f"{lst}.callers").exists()
-    rows = {line.split("\t")[0]: line.split("\t")[1:] for line in (tmp_path / "list.txt.out").read_text().splitlines()
-            if not line.startswith("#")}
-    assert rows == {"main+0x100": ["30", "10", "1", "10", "10"], "main+0x200": ["2", "2", "3", "7", "10"],
-                    "main+0x400": ["0", "0", "0", "0", "10"]}
+    rows = {
+        line.split("\t")[0]: line.split("\t")[1:]
+        for line in (tmp_path / "list.txt.out").read_text().splitlines()
+        if not line.startswith("#")
+    }
+    assert rows == {
+        "main+0x100": ["30", "10", "1", "10", "10"],
+        "main+0x200": ["2", "2", "3", "7", "10"],
+        "main+0x400": ["0", "0", "0", "0", "10"],
+    }
