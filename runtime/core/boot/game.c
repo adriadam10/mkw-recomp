@@ -265,13 +265,25 @@ double frame_free_max(void) {
     return max < FREE_FPS_TOP ? max : FREE_FPS_TOP;
 }
 
+// MKW_FREE_SLOW=K (a test): the free rate's clock runs K times slower, so a GPU that makes 60 images a second gives the
+// game the short, uneven steps of one that makes K times as many (#1543: a player at 145 fps, a Radeon 660M at 60)
+static int free_slow(void) {
+    static int k;
+    if (!k) {
+        k = rt_knob("FREE_SLOW", "1");
+        if (k < 1) k = 1;
+        if (k > 1) rt_log("game: free frame rate on a clock %d times slower (MKW_FREE_SLOW)", k);
+    }
+    return k;
+}
+
 // The images' real lengths jitter by a millisecond or two: smoothed, with what the smoothing owes the clock paid back,
 // so the sum stays the clock's. *console: the 1/60 s steps of an image that takes those, 0 for one step of its length.
 double frame_free_image(int *console) {
     static uint64_t last;
     static double smooth = 1.0 / 60, owed;
     uint64_t now = kern_now_ns();
-    double real = last ? (double)(now - last) / 1e9 * turbo_speed() : 1.0 / 60;
+    double real = last ? (double)(now - last) / 1e9 * turbo_speed() / free_slow() : 1.0 / 60;
     if (last && now - last > 1000000000ull) real = smooth = 1.0 / 60, owed = 0;   // another race, or a long stop
     last = now;
     const int most = frame_free_steps_max();   // a longer image (a load, a stall) runs in slow motion, as at a fixed rate

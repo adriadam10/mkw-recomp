@@ -71,7 +71,10 @@ static const char *cfg_get(const char *k) {
 static const char *cfg_value(const char *k) { return !strcmp(k, "MKW_FPS") ? ini_fps : ini_framegen; }
 static int cfg_from_env(const char *k) { (void)k; return logic_from_env; }
 static int cfg_bool(const char *k) { (void)k; return lan; }
-static int rt_knob(const char *k, const char *d) { return strcmp(k, "LOGIC_HZ_TT") ? atoi(d) : logic_tt; }
+static int slow = 1;
+static int rt_knob(const char *k, const char *d) {
+    return !strcmp(k, "LOGIC_HZ_TT") ? logic_tt : !strcmp(k, "FREE_SLOW") ? slow : atoi(d);
+}
 static int hacks_locked(void) { return locked; }
 static int race_scene_on(void) { return in_race; }
 static int countdown;
@@ -279,6 +282,19 @@ static void fps120_menu(void) {
     puts("ok");
 }
 
+// MKW_FREE_SLOW=3: 50 images a second, which alone take the console's steps, give the steps of 150
+static void slow_clock(void) {
+    slow = 3, logic = NULL, ini_fps = "unlimited", in_race = 1;
+    frame_logic_hz_reread();
+    int console;
+    double sum = 0;
+    now_ns = 1000000000, frame_free_image(&console);
+    for (int i = 0; i < 50; i++) now_ns += 20000000, frame_free_image(&console);
+    for (int i = 0; i < 300; i++) now_ns += 20000000, sum += frame_free_image(&console), assert(!console);
+    assert(sum > 1.98 && sum < 2.02);
+    puts("ok");
+}
+
 static void ticks_at(const char *v, int interval, int frames) {
     logic = v, logic_from_env = 1;
     frame_logic_hz_reread();
@@ -304,6 +320,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[1], "rates")) rates();
     if (!strcmp(argv[1], "fps120")) fps120_menu();
     if (!strcmp(argv[1], "free")) free_rates();
+    if (!strcmp(argv[1], "slow")) slow_clock();
     if (!strcmp(argv[1], "ticks")) ticks_at(argv[2], atoi(argv[3]), atoi(argv[4]));
     if (!strcmp(argv[1], "ab")) seq = argc > 2 ? argv[2] : NULL, ab_clock();
     return 0;
@@ -352,6 +369,11 @@ def test_fps_120(exe: Path) -> None:
 
 def test_free_rates(exe: Path) -> None:
     r = srccut.run(exe, "free")
+    assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
+
+
+def test_free_slow_clock(exe: Path) -> None:
+    r = srccut.run(exe, "slow")
     assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
 
 
