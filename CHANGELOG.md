@@ -4,6 +4,127 @@ Each version's section is that release's notes: `tools/build/notes.py` puts it i
 updating, known issues, reporting) for the GitHub release. A section has a summary paragraph, `### Changes` (each with
 its issue, #N), `### Tested` (what was run from the packages before publishing) and optionally `### Known issues`.
 
+## 0.1.30
+
+**Fewer long frames on PCs with few processors or little video memory**, above all on Windows, and a race that costs less on AMD
+cards on Linux. **Races with 8, 12 or 16 racers**, if you want them. **Above 60 fps on game 1.9.0, thrown items, drifts, water and
+sounds keep the game's own speed.** Split screen gets its last pieces on wide screens, and two players in a rally keep their ground.
+
+Thanks to @the-cashman, @v4l3r10, @wazerxo, @marcellomassardo-collab, @victoria4dx and @anarqz.
+
+### Changes
+
+#### For players
+
+Above 60 fps, game 1.9.0 (still experimental), from pull requests:
+
+- **#1471 by @the-cashman: thrown items keep their speed** (#1467): shells, fireballs, boomerangs and bob-ombs flew about twice as fast
+  at 120 fps.
+- **#1468 by @marcellomassardo-collab: drifts open to their whole angle**, for you and for the opponents, who took a wider line out of
+  the hop.
+- **#1477 by @the-cashman: the water flows and the grass drifts at the right speed**; at 120 fps they went at half of it.
+- **#1497 by @the-cashman: the waves karts make on water spread at the right speed**, without twice the foam.
+- **#1503 by @the-cashman: a sound no longer plays again and again**: one item box could be heard six times at 120 fps.
+- **#1510 by @the-cashman: the karts' sounds are in time**: the engine, the jumps, the dashes and the wheels on the ground. The splashes
+  of a kart on water are still fewer than at 60.
+- **#1508 by @the-cashman: the fish of Koopa Troopa Beach jump at the right pace**, and so does their sound.
+- **#1507 by @the-cashman: the echo of a place comes and goes as slowly as at 60**.
+- **#1509 by @the-cashman: a menu sound that silences others does so for as long as at 60**.
+
+Smoother, from pull requests:
+
+- **#1482 by @v4l3r10: far fewer long frames on PCs with 4 or 6 processors**: in races held to 6, frames over 50 ms went from 20 to 6 and the
+  1 % low from 43.7 to 48.3 fps.
+- **#1485 by @v4l3r10: other programs take less from the game on Windows** while its window is in front: beside two busy programs on 4
+  processors the game ran at 98.9 % of its speed, not 93.7.
+- **#1518 by @v4l3r10: pictures that are ready reach the screen on time on Windows**: on 4 processors the 1 % low on screen went from 52.8 to
+  59.0 fps.
+- **#1484 by @v4l3r10: no more hitch when textures need memory of the PC**: with the card's memory full the whole game stood still each
+  time.
+- **#1483 by @v4l3r10: the light on the terrain loads with fewer hitches**: frames over 38 ms went from 48 to 15 on a card held to 4 GB.
+- **#1514 by @v4l3r10: small textures are decoded up to 8 times faster** when the card's memory is full, where one frame could lose
+  35 ms to them.
+- **#1523 by @v4l3r10: a texture the game loads again is copied on the card**, not decoded again. It is meant for slow cards; we have
+  only measured a fast one, where it changes nothing.
+- **#1481 by @v4l3r10: the stops of about 100 ms on 4 processors are gone** (10 of them in six minutes, now none). Frames a little over
+  20 ms are some more.
+- **#1516 by @v4l3r10: the game's threads wait without using the processor** and do not stop one another: fewer frames over 20 ms on 4
+  processors.
+- **#1517 by @v4l3r10: the thread that talks to the graphics driver sleeps when it has nothing to do**; it was nearly half of its time.
+- **#1519 by @v4l3r10: a texture job does not wait for help that comes late**, on PCs with few processors.
+- **#1522 by @v4l3r10: each thing drawn costs less processor time**.
+- **#1524 by @v4l3r10: waiting for the moment of a picture takes less processor time**.
+- **#1515 by @v4l3r10: the sound takes less processor time**, and is the same to the bit.
+- **#1476 by @v4l3r10: no more hitch once a minute on Windows**, from the log's line about the processor.
+- **#1486 by @the-cashman: 1.4 to 1.5 ms less a frame on AMD cards on Linux** (RX 7900 XT at 4K, 24 karts).
+- **#1487 by @the-cashman: 0.8 to 1.0 ms less a frame** in the same races, as what the card writes comes back in fewer steps.
+- **#1499 by @the-cashman: 0.2 to 0.9 ms less a frame** with 8 or more physical cores.
+- **#1490 by @the-cashman: about 0.5 ms less a frame**, as the game's drawing is handed over before it is looked at.
+- **#1489 by @the-cashman: 0.2 to 0.6 ms less a frame**, from a faster search of what the card has yet to write.
+- **#1492 by @the-cashman: about 0.3 ms less a frame**, from textures the game reads back.
+- **#1495 by @the-cashman: 0.1 ms less a frame**: what was checked once is not checked again.
+- **#1493 by @the-cashman: less work when a new part of the course comes in**. The mean frame does not change.
+- **#1496 by @the-cashman: the game does not wait for a controller that is taking its rumble**, which could be 4 ms.
+
+Fixed, from pull requests:
+
+- **#1542 by @wazerxo: two players in a rally keep their ground** on cards with little video memory (#1535); the road and the grass turned
+  black.
+- **#1534 by @wazerxo: the results' text is whole with frame generation** (#1472).
+- **#1511 by @wazerxo: two players' character and kart lists are whole at 21:9** (#1093).
+- **#1512 by @wazerxo: four players' bars and the split lines reach the sides of a wide screen** (#1093).
+- **#1513 by @wazerxo: the black after a fall covers a player's whole view** in split screen on wide screens (#1093).
+- **#1527 by @wazerxo: no thin line beside the character list** on some wide windows (#1093).
+- **#1532 by @wazerxo: the in-game menu is readable in Korean at 1440 to 1800 lines** (#1470).
+- **#1538 by @victoria4dx: RenHDrum 0.9.1**, the HD rumble library, which now follows player 1 when players trade controllers.
+- **#1505 by @the-cashman: a sound right after another starts at its beginning**; it could lose its first instants.
+- **#1506 by @the-cashman: the longest sound buffer (500 ms) plays**; it stayed silent.
+- **#1498 by @the-cashman: the graphics card finishes its work before the game closes**, and gets its own clocks back on Linux.
+- **#1520 by @v4l3r10: the game opens on a Windows that has been on for weeks** and refuses a window at the first try.
+- **#1531 by @anarqz: a mod can show its own Discord status** and the game's steps aside meanwhile.
+
+Ours:
+
+- **Fewer racers in a race** (discussion #1348; Settings > Hacks > Racers, game 1.8.0 and 1.9.0): 8, 12 or 16 instead of 24, in Grand Prix
+  and VS, from the next race on. 24 stays the default.
+- **A Hammer Bro's hammers should keep their speed above 60 fps too** (#1467, game 1.9.0). Tell us if you see them fly too fast.
+- **Automatic frame rate should no longer stay at 30 fps with frame generation on 75, 144 and 165 Hz screens**, where it made no frames
+  to show for it. We have no such screen: tell us how it goes.
+- **The frame rate's row says that LAN play keeps the game at 60** (#1543).
+- **Every press of the shake key should be a new shake** on controllers without motion sensors (#1466).
+- **The wheel's force direction test should find the direction at the first push** (#1539). We have no wheel here: tell us.
+- **A race should no longer end with a "staging buffer" error on integrated graphics** (#1475).
+- **The Windows version should get past loading under Wine** (#1473).
+- **The game should start on ARM64 systems with 39-bit addresses**, most of Android's (#1458).
+- **The full performance overlay costs less on Windows** (discussion #1541).
+- **Close game and Restart game let the graphics card finish first** on Linux.
+- **The trained profile of game 1.9.0 is made again** for this version's code.
+
+The game's code is compiled again once after the update.
+
+#### For developers
+
+- **#1480 by @the-cashman: `tools/build/tuned.py`** compiles the game's library and the runtime for one machine, trained with its own races.
+- **#1478 by @the-cashman: `MKW_SELF_DRIVE`**, a measured race's kart drives itself.
+- **#1479 by @the-cashman: one A/B run tells three switches apart**, with the GPU's time per frame.
+- **#1525 by @v4l3r10: the GPU's time phase by phase**, with the frame recorded as the game records it.
+- **#1526 by @v4l3r10: every job of the game's engine, timed**, and the Windows profile in ms a frame by thread and by job.
+- **#1521 by @v4l3r10: a run's second capture holds the whole memory**, not only what changed since the first.
+- **#1502 by @the-cashman: the submit count is read atomically**, a race ThreadSanitizer found.
+- **#1494 by @the-cashman: a shadow layer cleared to another depth and back is cleared again**. Found by a test, not seen in the game.
+- **#1491 by @the-cashman: `MKW_REC_LOCAL=1`** (off by default) has each drawing thread make its Vulkan calls some tens of draws at a time:
+  0.4 ms less a frame on an RX 7900 XT.
+- **#1488 by @the-cashman: `MKW_GAMELIB_HUGE`** (Linux, off by default) puts the game's busiest code on 2 MiB pages.
+- **#1540 by @dependabot: numpy 2.6.0** in the tools.
+- **Test runs are refused while another tool holds the machine** (`build/run/hold`), and the setup's log says where a file's error came from.
+- **Switches to compare with the old behaviour**: `MKW_MESH_BATCH=0`, `MKW_WB_BATCH=0`, `MKW_TEX_WB_PRE=0`, `MKW_SPEND_BOX=0`, `MKW_SHADOW_TOUCH=0`,
+  `MKW_SUBMIT_FIRST=0`, `MKW_RUMBLE_NOWAIT=0`, `MKW_TEX_SAME=0`, `MKW_REPLAY_PAR_DRAWS=384`, `MKW_EXIT_IDLE=0`, and on Windows `MKW_PROC_PRIO=0` and
+  `MKW_FRAME_PRIO=0`.
+
+### Tested
+
+- (from the packages, after `prep_check.py --draft` on Linux and Windows)
+
 ## 0.1.29
 
 **More than 60 fps** on game 1.9.0 (experimental): 90, 120, 144, 165, 240, the monitor's rate or unlimited, with the game itself
