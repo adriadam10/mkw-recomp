@@ -11,6 +11,9 @@ L_ItemWarning_00 in a race, v180p3b-probe5-tall), which must not change the layo
       the names-only pane tree of every layout in the package's Layout/*.blarc.zs (one "== NAME WxH" line per layout,
       then one line per pane: two spaces per depth, type, name, "<parent>", and " part=NAME" for a part pane); it
       stays on the machine that holds the game
+  hud_layouts.py places GAME.nup NAME...
+      the tree of those layouts with each pane's place on its parent, its size (and its scale, when not 1) and the edge
+      of it that stands there: what a wider picture has to move or widen (#1093), read without a run
   hud_layouts.py signatures TREE > recomp/hud-layouts-180.tsv   (1.0.0: recomp/hud-layouts-100.tsv; 1.9.0:
       recomp/hud-layouts-190.tsv keeps only the rows that are new or differ from 1.8.0's: the replay list's six
       layouts and MenuPlayModeSelect_00, whose new classes are in recomp/hud-classes-190.tsv)
@@ -96,8 +99,17 @@ def sarc_files(d):
     return out
 
 
-def bflyt_tree(d):
-    """A .bflyt's root size and its pane lines (the TREE format)."""
+def place(d, o):
+    """Where the pane at o stands: its translation, size and scale, and its own edge there (the origin byte)."""
+    x, y = struct.unpack_from("<ff", d, o + 44)
+    sx, sy, w, h = struct.unpack_from("<4f", d, o + 68)
+    edge = ["", " left", " right", ""][d[o + 9] & 3] + ["", " top", " bottom", ""][d[o + 9] >> 2 & 3]
+    scale = f" scale {sx:g},{sy:g}" if (sx, sy) != (1, 1) else ""
+    return f" at {x:g},{y:g} size {w:g}x{h:g}{scale}{edge and ' from its' + edge}"
+
+
+def bflyt_tree(d, places=False):
+    """A .bflyt's root size and its pane lines (the TREE format; places: each with where it stands)."""
     (hs,) = struct.unpack_from("<H", d, 6)
     (sections,) = struct.unpack_from("<H", d, 0x10)
     o, size, lines, stack, last = hs, (0, 0), [], [], None
@@ -110,7 +122,8 @@ def bflyt_tree(d):
             if magic == b"prt1":  # pane block, property count, magnify x/y, 40-byte properties, the part's name
                 (props,) = struct.unpack_from("<I", d, o + 0x54)
                 part = " part=" + cstr(d[o + 0x60 + props * 40 : o + length])
-            lines.append("  " * len(stack) + f"{PANE_TYPES[magic]} {last} <{stack[-1] if stack else ''}>{part}")
+            lines.append("  " * len(stack) + f"{PANE_TYPES[magic]} {last} <{stack[-1] if stack else ''}>{part}"
+                         + (place(d, o) if places else ""))  # fmt: skip
         elif magic == b"pas1":
             stack.append(last)
         elif magic == b"pae1":
@@ -119,7 +132,8 @@ def bflyt_tree(d):
     return size, lines
 
 
-def dump_tree(nup_path):
+def dump_tree(nup_path, names=()):
+    """Every layout's tree, or those of names with their places."""
     sys.path.insert(0, str(ROOT / "tools/prepare"))
     from compression import zstd
 
@@ -131,9 +145,10 @@ def dump_tree(nup_path):
         if not (path.startswith("Layout/") and path.endswith(".blarc.zs")):
             continue
         for name, data in sorted(sarc_files(zstd.decompress(nup.read(files[path]), options=ZSTD_OPTIONS)).items()):
-            if name.endswith(".bflyt"):
-                size, lines = bflyt_tree(data)
-                print(f"== {name.rsplit('/', 1)[-1][:-6]} {int(size[0])}x{int(size[1])}")
+            layout = name.rsplit("/", 1)[-1][:-6]
+            if name.endswith(".bflyt") and (not names or layout in names):
+                size, lines = bflyt_tree(data, bool(names))
+                print(f"== {layout} {int(size[0])}x{int(size[1])}")
                 print("\n".join(lines))
 
 
@@ -217,6 +232,8 @@ def header_text():
 def main(argv):
     if argv[:1] == ["tree"] and len(argv) == 2:
         dump_tree(argv[1])
+    elif argv[:1] == ["places"] and len(argv) > 2:
+        dump_tree(argv[1], argv[2:])
     elif argv[:1] == ["signatures"] and len(argv) == 2:
         layouts = parse_tree(Path(argv[1]).read_text())
         print("# layout\troot size\tsignature (recomp/hud_layouts.py signatures)")

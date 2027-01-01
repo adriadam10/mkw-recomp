@@ -7,6 +7,7 @@ Tests of [`recomp/`](../../recomp/), mirrored from the source tree ([tests/READM
 | File | What it checks |
 |---|---|
 | `test_gen.py` | The recompiler's driver recomp/gen.py on hand-assembled code and scripted files: |
+| `test_hud_layouts.py` | recomp/hud_layouts.py reads a layout: the pane tree, and with `places` where each pane stands on its parent. |
 | `test_logic_steps.py` | recomp/logic_steps.py, the logichz set's constant sites, over a model main (ARM64 words encoded here): |
 | `test_marks.py` | recomp/marks.py, the page marks of the lifted stores (plan), over lifted C and over random rows of stores: |
 | `test_patches.py` | recomp/patches.py's slot lines, the patch page's floats the runtime derives when the logic rate changes (fps-libres): |
