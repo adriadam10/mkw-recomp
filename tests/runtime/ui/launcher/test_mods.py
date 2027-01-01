@@ -2,8 +2,8 @@
 theme_only), cut from the source and run on real folders:
 
 - theme.ini or theme.yaml and nothing else: a theme only (turning it on in the classic page did nothing);
-- with a romfs/, exefs/ or plugin/ folder, or with what mod.json says it holds (romfs, exefs, plugin, switches, code):
-  a mod the game loads, which keeps its row;
+- with a romfs/, exefs/, plugin/ or merge/ folder, or with what mod.json says it holds (romfs, exefs, plugin,
+  switches, code): a mod the game loads, which keeps its row;
 - no theme file: a mod like any other.
 
 Usage: uv run pytest tests/runtime/ui/launcher/test_mods.py
@@ -77,7 +77,7 @@ def test_a_theme_alone_is_left_out(exe: Path, tmp_path: Path, theme: str) -> Non
     assert theme_only(exe, mod(tmp_path, (theme,))) == "1"
 
 
-@pytest.mark.parametrize("folder", ["romfs", "exefs", "plugin"])
+@pytest.mark.parametrize("folder", ["romfs", "exefs", "plugin", "merge"])
 def test_a_theme_with_a_folder_the_game_loads_keeps_its_row(exe: Path, tmp_path: Path, folder: str) -> None:
     assert theme_only(exe, mod(tmp_path, ("theme.ini",), (folder,))) == "0"
 

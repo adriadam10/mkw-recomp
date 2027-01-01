@@ -3871,6 +3871,15 @@ msgstr ""
 "Plugin natif : exécute son propre programme sur votre ordinateur à côté du jeu. Activez-le "
 "seulement si vous faites confiance à sa provenance"
 
+#. Under a mod with a merge/merge.py hook: the launcher runs that code when the mod is enabled.
+msgctxt "UI_MOD_MERGE"
+msgid ""
+"Merge hook: runs its own program on your computer when the mod is enabled, before the game "
+"starts. Enable it only if you trust where it comes from"
+msgstr ""
+"Programme de fusion : exécute son propre programme sur votre ordinateur quand le mod est activé, "
+"avant le démarrage du jeu. Activez-le seulement si vous faites confiance à sa provenance"
+
 #. A mod's button beside Delete: opens the options page its plugin draws (runtime/ui/launcher/mod_page.cpp).
 msgctxt "UI_MOD_OPTIONS"
 msgid "Options"

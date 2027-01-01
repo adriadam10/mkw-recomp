@@ -3549,6 +3549,13 @@ msgid ""
 "trust where it comes from"
 msgstr "原生插件：会在你的电脑上与游戏一同运行它自己的程序。仅在信任其来源时启用"
 
+#. Under a mod with a merge/merge.py hook: the launcher runs that code when the mod is enabled.
+msgctxt "UI_MOD_MERGE"
+msgid ""
+"Merge hook: runs its own program on your computer when the mod is enabled, before the game "
+"starts. Enable it only if you trust where it comes from"
+msgstr "合并程序：启用该模组时，会在游戏启动前于你的电脑上运行它自己的程序。仅在信任其来源时启用"
+
 #. A mod's button beside Delete: opens the options page its plugin draws (runtime/ui/launcher/mod_page.cpp).
 msgctxt "UI_MOD_OPTIONS"
 msgid "Options"

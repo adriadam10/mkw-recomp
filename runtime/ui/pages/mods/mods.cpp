@@ -165,11 +165,12 @@ class RuntimeMods final : public ModsSource {
             item.title = m->title;
             item.detail = Detail(*m);
             item.enabled = m->enabled != 0;
-            item.code = m->has_plugin || m->code;
+            item.code = m->has_plugin || m->has_merge || m->code;
             // files the port treats its own way (import.py), and code that runs on the player's computer
             if (m->warn_graphics) item.warnings.push_back(menu_text(UI_MOD_WARN_GRAPHICS));
             if (m->warn_shaders) item.warnings.push_back(menu_text(UI_MOD_WARN_SHADERS));
             if (m->has_plugin) item.warnings.push_back(menu_text(UI_MOD_PLUGIN));
+            if (m->has_merge) item.warnings.push_back(menu_text(UI_MOD_MERGE));
             if (m->has_plugin) {
                 if (shell::FindModPage(item.name, "options", nullptr)) item.options_page = "mod:" + item.name + "/options";
                 else item.legacy_options = true;

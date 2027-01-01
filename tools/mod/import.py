@@ -5,7 +5,9 @@ GameBanana has them: zip, rar or 7z, with those folders at the root, under one f
 atmosphere/contents/<title id>/. The port reads a mod from <game>/mods/<name>/ with a manifest.tsv over its romfs/
 (runtime/sdk/fs/romfs.c) and a mod.json the Mods page shows. This copies the mod in as it comes, checks the exefs
 patches name this game's build id, and writes both files. A mod's plugin/ (native libraries, runtime/plugin) is copied
-as it is: the runtime loads it when the mod is on.
+as it is: the runtime loads it when the mod is on. A mod's merge/merge.py (merge.py's hook for files the archive merge
+cannot combine) is copied too and sets mod.json's has_merge: such a mod is imported switched off, so its code only runs
+after the player has seen the Mods page's warning and turned the mod on.
 
 Usage: import.py --game EXEDIR --romfs ROMFS [--exefs DIR] [--build-id HEX] (--zip FILE | --folder DIR)
                  [--name NAME] [--variant PATH]
@@ -17,7 +19,7 @@ Usage: import.py --game EXEDIR --romfs ROMFS [--exefs DIR] [--build-id HEX] (--z
   An archive downloaded by the Get Mods page has <archive>.gamebanana.json beside it (gamebanana.py): its details and
   picture go into the mod's .gamebanana/ folder (keep_gamebanana), which only the Mods page reads.
   Prints "done <name>" with the mod's file counts, or "error <code> <detail>"; exit 0 done, 1 failed,
-  2 bad command line. Codes: layout (no romfs/, exefs/, plugin/ or theme inside), variants (several; the detail lists them,
+  2 bad command line. Codes: layout (no romfs/, exefs/, plugin/, merge/ or theme inside), variants (several; the detail lists them,
   tab-separated), name (nothing usable), io (a copy or hash failed), big (over the unpacking limits),
   unpack (a rar or 7z with no tar that reads it). An exefs .ips that names another build id is kept and
   listed as incompatible.
@@ -122,8 +124,8 @@ def mod_roots(top):
 
 
 # a mod's parts: romfs/ overlays the game's files, exefs/ patches its code, plugin/ holds native libraries the runtime
-# loads with the mod on (runtime/plugin/mkw_plugin.h)
-PARTS = ("romfs", "exefs", "plugin")
+# loads with the mod on (runtime/plugin/mkw_plugin.h), merge/ a hook the launcher runs before it starts (merge.py)
+PARTS = ("romfs", "exefs", "plugin", "merge")
 # a theme of the new interface (runtime/ui/shell/host/shell_themes.h): ours, or a Base16 scheme; a mod may be only that
 THEMES = ("theme.ini", "theme.yaml")
 
@@ -234,7 +236,7 @@ def main():
         if args.variant:
             roots = [r for r in roots if os.path.relpath(r, top).replace(os.sep, "/") == args.variant]
         if not roots:
-            return fail("layout", "no romfs/, exefs/, plugin/ or theme inside")
+            return fail("layout", "no romfs/, exefs/, plugin/, merge/ or theme inside")
         if len(roots) > 1:
             return fail("variants", "\t".join(os.path.relpath(r, top).replace(os.sep, "/") for r in roots))
         src = roots[0]
@@ -254,6 +256,7 @@ def main():
         has_romfs = os.path.isdir(os.path.join(src, "romfs"))
         has_exefs = os.path.isdir(os.path.join(src, "exefs"))
         has_plugin = os.path.isdir(os.path.join(src, "plugin"))
+        has_merge = os.path.isfile(os.path.join(src, "merge", "merge.py"))
 
         name = clean_name(args.name) if args.name else clean_name(default)
         if not name:
@@ -328,7 +331,8 @@ def main():
         # stands in when the mod keeps its own folder name
         title = name if (args.name or default != name) else (shipped.get("title") or name)
         meta = {"name": name, "title": title, "has_romfs": has_romfs,
-                "romfs_files": n_romfs, "has_exefs": has_exefs, "has_plugin": has_plugin, "exefs_builds": builds,
+                "romfs_files": n_romfs, "has_exefs": has_exefs, "has_plugin": has_plugin,
+                "has_merge": has_merge, "exefs_builds": builds,
                 "exefs_match": matching if has_exefs else True, "switches": switches,
                 "warnings": sorted(warnings)}
         if shipped.get("patches"):

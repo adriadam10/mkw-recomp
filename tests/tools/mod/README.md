@@ -14,9 +14,11 @@ Tests of [`tools/mod/`](../../../tools/mod/), mirrored from the source tree ([te
 | `test_import_archive_links.py` | Archive links must not be copied into a mod by following their targets. |
 | `test_import_encoding.py` | The mod importer's pipe protocol must use UTF-8, independently of Windows' active code page. |
 | `test_import_events.py` | Imported names must reach the Mods page intact, including their spaces. |
+| `test_import_merge.py` | import.py records a mod's merge/merge.py hook in mod.json's has_merge, so the Mods page can warn and the launcher does not enable it before the player has seen that warning. |
 | `test_import_tar.py` | tools/mod/import.py reads rar, 7z and tar mods with bsdtar, on Windows the one in System32 (tar.exe). |
 | `test_import_theme.py` | A mod that is only a theme of the new interface (theme.ini, or a Base16 theme.yaml) imports like any other. |
 | `test_ips.py` | tools/mod/ips.py's readers of a mod's exefs patches: good files parse, a damaged one is a PatchFailed that the import reports, never a traceback (import.py catches only PatchFailed and OSError). |
 | `test_merge_damaged.py` | A mod archive whose SARC header is cut short is served whole, like any file that is not an archive: it must not end the merge of the other mods (parse_sarc_ordered raises struct.error there, which only ValueError handlers caught). |
+| `test_merge_hook.py` | A mod's merge/merge.py hook can replace files the built-in merge cannot combine (non-SARC tables and byml/msbt tables changed by several mods), and its output supersedes those conflicts; a failing hook warns and leaves the built-in merge in place. |
 | `test_merge_source.py` | The mod merger must rebuild when the same enabled mods use a different original RomFS. |
 | `test_merge_utf8.py` | tools/mod/merge.py writes its event lines in UTF-8 whatever the Windows code page. |
