@@ -120,9 +120,13 @@ def test_every_written_page_is_marked(marks: ModuleType) -> None:
             elif kind == 1:  # pre-index
                 codes.append(store(reg, off, 64, f" {reg} = ea;"))
             elif kind == 2:  # post-index, as ldst_reg writes it
-                codes.append(f"{{ uint64_t ea = {reg}; ST64(ea, c->x[9]); {reg} = {reg} {'-' if step < 0 else '+'} {abs(step)}; }}")
+                codes.append(
+                    f"{{ uint64_t ea = {reg}; ST64(ea, c->x[9]); {reg} = {reg} {'-' if step < 0 else '+'} {abs(step)}; }}"
+                )
             else:  # a pair, post-index, as ldst_pair writes it
-                codes.append(f"{{ uint64_t ea = {reg}; ST64(ea, c->x[9]); ST64(ea + 8, c->x[9]); {reg} = ea + {abs(step)}; }}")
+                codes.append(
+                    f"{{ uint64_t ea = {reg}; ST64(ea, c->x[9]); ST64(ea + 8, c->x[9]); {reg} = ea + {abs(step)}; }}"
+                )
         merged = marks.plan(codes, set())
         new = [merged.get(i, c) for i, c in enumerate(codes)]
         start = {X1: 0x10000 + rng.randrange(4096), X2: 0x90000 + rng.randrange(4096)}

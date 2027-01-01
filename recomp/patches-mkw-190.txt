@@ -310,8 +310,20 @@ site logichz main 285322c 1e204008 @page:x9 bd400128   # the same
 # main+0x5530f0's entries: position += direction * speed (+0x18) each step, the speed per 60 Hz frame; s8 is the age's
 # 1.0 (0x5533e8), already 60/N. The second product, 0x553428, takes the same s2.
 site logichz main 553424 1e230843 1e280842 1e230843   # fmul s3, s2, s3 -> fmul s2, s2, s8; fmul s3, s2, s3
+# The kart's water sound uses a rise > 0.035 radians in two samples (0x2cf0f8). Engine pitch uses the last
+# pair (0x2d09a4). Sample both at 60 Hz. The ring starts full (0x98dbac). With no tick, b.lt reaches
+# 0x2cf068 with the full count in w9, skipping the pop and push. Only a fresh rise can fire pPressOnWater.
+site logichz main 2cf048 7100052a @page:x10 b940154a 1b0a7d2a 7100054a   # subs w10, (count * frames60), #1
+site logichz main 2cf100 1a9fd7eb @page:x11 b940156b 1a9fc16b   # w11 = gt ? frames60 : 0
+# The kart's airborne engine pitch changes once as +0x78 crosses 27. Add frames60, then recover the old
+# value with the same increment. On takeoff 0x2d0090 still compares the blend with 1.0 in s2.
+site logichz main 2cf878 1e222800 @page:x16 bd401602 7e21d842 1e222800 1e2e1002   # s0 += (float)frames60, s2 = 1.0
+site logichz main 2cf890 1e3e1002 @page:x16 bd401602 7e21d842 1e214042   # s2 = -(float)frames60 for the crossing test
 # An animation frame (+0x94) += 1.0 each step, whose 1.0 (0x4cce18) is also a count's (0x4cd23c): 60/N as 2/N * 30.
 site logichz main 4cce28 1e212809 @page:x16 bd400a09 1e27d01e 1e3e0929 1e292809   # fadd s9, s0, s1 -> ldr s9, step2; fmov s30, #30; fmul; fadd s9, s0, s9
+# Floor contact sound timing. The +0x2c clock gates tire sounds after 6 frames and contacts within 90.
+# x16 is dead here in the epilogue. It is used elsewhere in this function so clock_line finds no scratch register.
+site logichz main 2ca9b4 1e2e1001 1e254000 @page:x16 bd403201   # floor(s0) plus LogicData.clock60 in the following add
 # A fade (+0x84) -= 0.05 each step, the 0.05 being all that main+0x23abcc0 returns: 0.05 * 60/N as 2/N * 1.5.
 site logichz main 5a57d4 9478193b @page:x16 bd400a00 1e2f1001 1e210800   # bl 23abcc0 -> ldr s0, step2; fmov s1, #1.5; fmul s0, s0, s1
 # The rate 59.999996 and step 1/60 that main+0x69cae0 gives the object at main+0x3800f28 each step, one 64-bit store.
@@ -412,8 +424,9 @@ slot 14c scale bd088889
 slot 150 scale 3d088889
 site logichz main 295b7c bd4e9102 @page:x8 bd400102 b0015488   # 1/60 load, [dt] mgr+0x158*1/60 y mgr+0x160*1/60 a buffer f_26e360 (mism
 site logichz main 2c8348 bd4e9108 @page:x8 bd400108 d00152e8   # 1/60 load, [vel*dt] vec(+0x140..0x154)*0.016666668 (velocidad por segun
-site logichz main 2d090c 52a84e08 @page:x8 b9400508   # 60 movz, [int-sec] iVar15=(int)(fVar26*60.0) y fVar26=(float)iVar15/6
-site logichz main 2d0c68 52a84e08 @page:x8 b9400508   # 60 movz, [int-sec] fVar26=(float)iVar15/60.0 (contador de pasos)
+site logichz main 2cad14 52a84e0c @page:x12 b940058c   # 60 movz, FloorContact_Tire velocity at 0x2caff0 from position changes
+site logichz main 2cb918 52a84e09 @page:x9 b9400529   # 60 movz, FloorContact_Head velocity at 0x2cb93c from position changes
+site logichz main 2cbae0 52a84e08 @page:x8 b9400508   # 60 movz, FloorContact angular velocity from the last angle at +0x114.
 site logichz main 2eb604 bd4e9155 @page:x10 bd400155 f00151ca   # 1/60 load, [vel*dt] vec(+0x140)*0.016666668 escrito en +0x50..+0x58
 site logichz main 3f4544 bd4e9116 @page:x8 bd400116 d0014988   # 1/60 load, Probe rise and snap at +0x2ac/2bc/2cc/2dc, see 0x3f453c.
 site logichz main 3f4ec0 bd42e505 @page:x8 bd400905 f0014988   # 1/30 load, RoomReverb weight at +0x648 snaps within one step (0x3f4ed0)
@@ -1330,6 +1343,9 @@ site logichz main 89d584 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 
 site logichz main a518b4 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x620 set from a parameter (main+0x1f77340) with flag +0x61c at 0x5b9
 site logichz main a518c8 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x624 set from a parameter (main+0x1f773a0) with flag +0x61f at 0xa8e
 site logichz main a920c8 71000529 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129   # tick: [+0x18]+0x23c hold, set to 5 by the object's other update main+0x48e12
+site logichz main 2ce850 1e2e1001 1e254000 @page:x16 bd403201   # clock: kart +0x18 times the dash seek and 4-frame water sound cooldown
+site logichz main 2ced10 1e2e1001 1e254000 @page:x16 bd403201   # clock: voice age +0x74 drives the 4-frame window and 30/90-second ramps
+site logichz main 2cf134 1e2e1001 1e254000 @page:x16 bd403201   # clock: engine blend +0x7c over frames 8 to 30, reset at 0x2cf4c0
 site logichz main 2b2ecc 1e2e1001 1e254000 @page:x16 bd403201   # clock: REPLAY: the recorder takes its step from the integer part, and a step 
 site logichz main 2b3034 1e2e1001 1e254000 @page:x16 bd403201   # clock: REPLAY: played back step by step, as main+0x2b2ecc; float +0x184 += 1.
 site logichz main c37ecc 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x740 set to a length read by main+0xa21100 (float +0x94 of the entry

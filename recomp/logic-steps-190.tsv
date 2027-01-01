@@ -42,17 +42,17 @@ main+0x2b10a8	1/60	load	KEEP	motor	[os-wait] f_b02e0((long)((float)n*0.016666668
 main+0x2beaf0	1/60	load	KEEP	motor	[os-wait] ConvertToTimeSpan((long)((float)n*0.016666668))
 main+0x2c1260	30	fmov	UNSURE	?	[P-vec30] *pf*30.0
 main+0x2c8348	1/60	load	STEP	física	[vel*dt] vec(+0x140..0x154)*0.016666668 (velocidad por segundo a por paso)
-main+0x2cad14	60	movz	UNSURE	?	[P-nouse] (int)((rand*0+4.0)*60.0) segundos->pasos aleatorio, sin consumidor visible
-main+0x2cb918	60	movz	UNSURE	física	[P-vec60] sqrt(dx²+dy²+dz²)*60.0: desplazamiento (¿por paso?)->por segundo; falta confirmar que dx es por paso
-main+0x2cbae0	60	movz	UNSURE	física	[P-vec60] sqrt(dx²+dy²+dz²)*60.0 (idem)
-main+0x2ccdec	60	movz	UNSURE	física	[P-vec60] 10.0 <= v*60.0 / v*60.0 (idem)
-main+0x2cd05c	60	movz	UNSURE	física	[P-vec60] v*60.0 (idem)
+main+0x2cad14	60	movz	STEP	audio	FloorContact_Tire velocity at 0x2caff0 from position changes. The last position (+0xc..0x14) is updated at 0x2cb004 and speed tested at 0x2cbf64.
+main+0x2cb918	60	movz	STEP	audio	FloorContact_Head velocity at 0x2cb93c from position changes. The last position (+0x5c..0x64) is updated at 0x2cb948 and speed tested at 0x2cb9ac.
+main+0x2cbae0	60	movz	STEP	audio	FloorContact angular velocity from the last angle at +0x114. The change in angle (0x2ca33c to 0x2ca35c) converted to degrees per second is compared with 10 at 0x2cbaf0.
+main+0x2ccdec	60	movz	KEEP	audio	Four seconds as 240 ticks at +0x250. Both countdowns already use frames60 (0x2ca468 and 0x2cb2e8).
+main+0x2cd05c	60	movz	KEEP	audio	Second initializer for the same +0x250 countdown as 0x2ccdec.
 main+0x2cee48	60	movz	UNSURE	actor/mundo	[P-cmp] (+0xc)-(+0x84) < 60.0
 main+0x2cfb20	60	movz	UNSURE	actor/mundo	[P-fld/60] (+0x74 float)/60.0
 main+0x2cfb3c	30	fmov	KEEP	actor/mundo	[sec-thresh] 30.0 <= fVar26 con fVar26=(+0x74)/60.0 ya en segundos; (f-30)*0.125 rampa: umbral en segundos reales
-main+0x2d090c	60	movz	STEP	actor/mundo	[int-sec] iVar15=(int)(fVar26*60.0) y fVar26=(float)iVar15/60.0 en la misma funcion (contador de pasos)
-main+0x2d0c68	60	movz	STEP	actor/mundo	[int-sec] fVar26=(float)iVar15/60.0 (contador de pasos)
-main+0x2d16b0	60	movz	UNSURE	?	[anim-idx] fVar12*60.0 vs (n-1): segundos->indice de keyframe (contenido a 60 fps: probable KEEP)
+main+0x2d090c	60	movz	KEEP	audio	Engine_Main cue in audio seconds (0x2d08bc, default 6 s) to curve index at 60 entries/s, clamped at 0x2d04cc. Fallback index 360 at 0x2d0720.
+main+0x2d0c68	60	movz	KEEP	audio	Engine_Main curve index from 0x2d0c34 or its length (+0x170) to seconds for the seek at 0x2d0cfc. The playback tracker reads the same curve at 60 Hz (0x2d16b0).
+main+0x2d16b0	60	movz	KEEP	audio	Voice position in samples / sample rate (0x2d16ac) to curve index at 60 entries/s. The curve built by 0x98ebc0 depends on the vehicle parameter, independent of logic rate.
 main+0x2eb604	1/60	load	STEP	física	[vel*dt] vec(+0x140)*0.016666668 escrito en +0x50..+0x58
 main+0x2ed998	60	movz	UNSURE	?	[P-int/60] (float)(+0x1fc int)/60.0
 main+0x2f1714	1/60	load	KEEP	motor	[os-wait] ConvertToTimeSpan((long)((float)n*0.016666668))
