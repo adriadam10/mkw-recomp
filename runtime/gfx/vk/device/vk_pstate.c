@@ -1,4 +1,4 @@
-// MKW_GPU_CLOCKS (auto|peak|standard|adaptive|off|ab; default auto: peak on a discrete AMD GPU on Linux but the RX 9000,
+// MKW_GPU_CLOCKS (auto|peak|standard|adaptive|off|ab|ab2|ab3; default auto: peak on a discrete AMD GPU on Linux but the RX 9000,
 // standard on the Steam Deck; on Windows a discrete AMD GPU gets the clock keeper at the end of this file; off elsewhere;
 // adaptive, Linux only: the standard pstate, the peak while the render thread waits for the GPU, vk_pstate_adapt.h; not
 // a default anywhere yet: on the Radeon 660M the peak cost the frame 1.9 ms even with the GPU waited for, gc-ab3
@@ -23,7 +23,7 @@
 // and the peak GPU clock takes it from the game's threads. Radeon 660M (Ryzen 5 6600H, RADV, 1280x720), in-run A/B
 // with MKW_FPS=60 and its inverted twin over 40 s of race: +1.9 ms a frame with the peak held (scene balanced), the
 // GPU 2.2-3.1 ms faster and the recording CPU 1.1-1.4 ms slower (gc-ab3, gc-ab3i, 17/11/2026); at the game's own
-// pace the race stayed at 15 fps either way (gc-ab1). "ab" holds the peak pstate in the B blocks only (MKW_AB).
+// pace the race stayed at 15 fps either way (gc-ab1). The A/B schedules hold the peak pstate in their B blocks only (MKW_AB).
 // The Steam Deck (Van Gogh, RADV names it VANGOGH: LCD and OLED) is the exception, at the standard pstate: amdgpu's
 // automatic choice kept its GPU at 200-1040 MHz in split screen, the standard pstate holds 1100 MHz (of 1600, the peak,
 // which costs the CPU its clock within the 15 W). 2 players handheld at MKW_FPS=60, game 1.8.0 at 720 lines, separate
@@ -56,11 +56,11 @@
 #include "vk_pstate_adapt.h"
 
 enum { PSTATE_NONE = 0, PSTATE_STANDARD = 1, PSTATE_PEAK = 4 };   // AMDGPU_CTX_STABLE_PSTATE_* (amdgpu_drm.h)
-enum { MODE_AB = -1, MODE_ADAPT = -2 };
+enum { MODE_AB = -2, MODE_ADAPT = -1 };
 enum { OP_SET_STABLE_PSTATE = 6 };                                // AMDGPU_CTX_OP_SET_STABLE_PSTATE
 
 static struct {
-    int mode;                 // PSTATE_* held, MODE_AB (switched each block) or MODE_ADAPT (vk_pstate_adapt.h)
+    int mode;                 // PSTATE_* held, MODE_ADAPT or a negated rt_ab_mode (MODE_AB or below)
     int set;                  // the pstate set now
     void *ctx;                // amdgpu_context_handle
     int (*op)(void *ctx, uint32_t op, uint32_t flags, uint32_t *out);
@@ -185,9 +185,8 @@ static int mode_from_cfg(const char *e, int discrete, int deck, int rdna4) {
         return rdna4 ? PSTATE_NONE : discrete ? PSTATE_PEAK : deck ? PSTATE_STANDARD : PSTATE_NONE;
     if (!strcmp(e, "peak") || !strcmp(e, "1")) return PSTATE_PEAK;
     if (!strcmp(e, "standard")) return PSTATE_STANDARD;
-    if (!strcmp(e, "ab")) return MODE_AB;
     if (!strcmp(e, "adaptive")) return MODE_ADAPT;
-    return PSTATE_NONE;
+    return -rt_ab_mode(e);
 }
 
 // MKW_GPU_CLOCKS=adaptive: a tick every half second on a thread of its own, as amdgpu takes 5-11 ms to change the
@@ -299,13 +298,13 @@ void vk_pstate_init(VkPhysicalDevice phys) {
     if (S.ctx)
         rt_log("vk: GPU clocks held at the %s stable pstate%s (MKW_GPU_CLOCKS: amdgpu left a GPU this frame chain keeps "
                "half busy at its lowest clock)", S.mode == PSTATE_STANDARD ? "standard" : "peak",
-               S.mode == MODE_AB ? " in the B blocks" : "");
+               S.mode <= MODE_AB ? " in the B blocks" : "");
 }
 
 void vk_pstate_frame(void) {
-    if (S.mode == MODE_AB) {
+    if (S.mode <= MODE_AB) {
         plat_mutex_lock(&clock_lock);
-        if (S.ctx) apply(rt_ab() ? PSTATE_PEAK : PSTATE_NONE);
+        if (S.ctx) apply(RT_KNOB_ON(-S.mode) ? PSTATE_PEAK : PSTATE_NONE);
         plat_mutex_unlock(&clock_lock);
     }
     if (P.dir[0] && ++P.frames % 300 == 0) power_check();
@@ -335,7 +334,7 @@ void vk_pstate_activity(void) {}
 #define WIN_CLK_QUIET_NS 100000000ull
 
 static struct {
-    int mode;                    // 0 off, 1 hold/fill, -1 ab (active in B blocks)
+    int mode;                    // 0 off, 1 hold/fill, negated rt_ab_mode (active in B blocks)
     volatile int active, stop;
     volatile uint64_t last_act_ns;
     uint32_t pulse_us, idle_us, gap_us, iters;
@@ -367,8 +366,7 @@ static uint32_t u32_cfg(const char *name, uint32_t def, uint32_t lo, uint32_t hi
 static int win_mode_from_cfg(const char *e, int discrete) {
     if (!e || !*e || !strcmp(e, "auto")) return discrete ? 1 : 0;
     if (!strcmp(e, "peak") || !strcmp(e, "fill") || !strcmp(e, "standard") || !strcmp(e, "1")) return 1;
-    if (!strcmp(e, "ab")) return -1;
-    return 0;
+    return -rt_ab_mode(e);
 }
 
 static int submit_pulse(uint32_t iters, double *out_ms) {
@@ -516,7 +514,7 @@ void vk_pstate_init(VkPhysicalDevice phys) {
 }
 
 void vk_pstate_frame(void) {
-    if (W.mode < 0 && W.thr) __atomic_store_n(&W.active, rt_ab() ? 1 : 0, __ATOMIC_RELEASE);
+    if (W.mode < 0 && W.thr) __atomic_store_n(&W.active, RT_KNOB_ON(-W.mode) ? 1 : 0, __ATOMIC_RELEASE);
 }
 
 void vk_pstate_activity(void) {

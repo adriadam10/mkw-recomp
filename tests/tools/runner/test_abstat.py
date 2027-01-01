@@ -308,3 +308,73 @@ def test_timestamp_owner_is_a_fixed_mode(tmp_path: Path, mode: str) -> None:
     assert abstat.requested({"MKW_REPORT_AT_SUBMIT": "2", "MKW_OPT": mode}) == ("ab" if mode == "ba" else mode,)
     with pytest.raises(ValueError, match="MKW_AB_SWITCH"):
         abstat.requested({"MKW_AB_SWITCH": "abc"})
+
+
+def from_ini(mask: int = 6, *, missing: bool = False) -> str:
+    lines = factorial().splitlines()
+    out = [lines[0] + "\tab_requested"]
+    for line in lines[1:]:
+        fields = line.split("\t")
+        if missing:
+            fields[-2] = "-1"
+        out.append("\t".join([*fields, str(mask)]))
+    return "\n".join(out) + "\n"
+
+
+def test_ini_schedules_drive_report_and_json_without_the_launch_environment(tmp_path: Path, monkeypatch, capsys) -> None:
+    import report
+
+    x = tmp_path / "ini"
+    x.write_text(from_ini())
+    assert abstat.extra_metrics([x]) == ["gpu"]
+    with pytest.raises(ValueError, match="metric"):
+        abstat.analyse([x], metric="ab_requested")
+    doc = report.ab(x, {})
+    assert doc["switch"] == "ab2" and doc["diff_ms"] == 3
+    assert report.ab(x, {"MKW_AB_SWITCH": "ab3"})["diff_ms"] == -2
+    assert report.ab(x, {"MKW_AB": "1", "MKW_TEST": "ba"})["switch"] == "ab"
+    monkeypatch.setattr(sys, "argv", ["abstat.py", str(x), "--json"])
+    abstat.main()
+    assert json.loads(capsys.readouterr().out)["diff_ms"] == pytest.approx(3)
+    x.write_text(factorial())  # legacy trace with no request metadata
+    assert report.ab(x, {"MKW_AB": "1"})["switch"] == "ab"
+    x.write_text(series(30))  # no A/B requested and no indexed blocks
+    assert report.ab(x, {}) is None
+
+
+def test_ini_cannot_give_a_verdict_for_an_unrecorded_switch(tmp_path: Path) -> None:
+    import report
+
+    x = tmp_path / "late"
+    x.write_text(from_ini(missing=True))
+    assert "ab3 was requested but never recorded" in report.ab(x, {"MKW_AB": "1"})["text"]
+    with pytest.raises(ValueError, match="ab3"):
+        abstat.analyse([x], switch="ab2")
+    x.write_text(from_ini(-1))
+    assert "MKW_REPORT_AT_SUBMIT" in report.ab(x, {})["text"]
+
+
+@pytest.mark.parametrize("switch", [None, "ab", "ab2"])
+def test_pool_checks_each_trace_even_with_an_explicit_switch(tmp_path: Path, switch: str | None) -> None:
+    x, y = tmp_path / "x", tmp_path / "y"
+    x.write_text(from_ini(6))
+    y.write_text(from_ini(6))
+    v, _ = abstat.analyse([x, y], switch=switch)
+    assert v.pairs == 8 and v.diff_ms == pytest.approx(0 if switch == "ab" else 3)
+    for mask, error in ((7, "different A/B schedules"), (-1, "MKW_REPORT_AT_SUBMIT"), (8, "invalid A/B")):
+        y.write_text(from_ini(mask))
+        with pytest.raises(ValueError, match=error):
+            abstat.by_metric([x, y], switch=switch)
+    y.write_text(from_ini(missing=True))
+    with pytest.raises(ValueError, match="different A/B schedules"):
+        abstat.analyse([x, y], switch=switch)
+
+
+@pytest.mark.parametrize("options", [[], ["--switch", "ab2"], ["--switch", "ab", "--json"]])
+def test_cli_never_skips_an_invalid_schedule(tmp_path: Path, monkeypatch, capsys, options: list[str]) -> None:
+    x = tmp_path / "x"
+    x.write_text(from_ini(-1))
+    monkeypatch.setattr(sys, "argv", ["abstat.py", str(x), *options])
+    with pytest.raises(SystemExit) as err:
+        abstat.main()
+    assert err.value.code == 2 and "MKW_REPORT_AT_SUBMIT" in capsys.readouterr().err

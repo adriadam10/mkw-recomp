@@ -292,12 +292,18 @@ int64_t rt_ab_block(int64_t world, int side[3]) {
     return block;
 }
 
+int rt_ab_mode(const char *value) {
+    if (!value || *value != 'a') return 0;
+    return !strcmp(value, "ab") ? 2 : !strcmp(value, "ab2") ? 4 : !strcmp(value, "ab3") ? 5 : 0;
+}
+
 int rt_knob(const char *name, const char *def) {
     char key[64];
     snprintf(key, sizeof key, "MKW_%s", name);
     const char *e = cfg_get(key);
     if (!e || !*e) e = def;
-    return !strcmp(e, "ab") ? 2 : !strcmp(e, "ba") ? 3 : !strcmp(e, "ab2") ? 4 : !strcmp(e, "ab3") ? 5 : strcmp(e, "0") != 0;
+    int mode = rt_ab_mode(e);
+    return mode ? mode : !strcmp(e, "ba") ? 3 : strcmp(e, "0") != 0;
 }
 
 // MKW_ONE_PER_CORE=1: the process keeps the first logical processor of each physical core, so busy threads (the

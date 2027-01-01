@@ -39,6 +39,15 @@ static const char *cfg_get(const char *name) {
     if (!strcmp(name, "MKW_FRAMES")) return "frames.tsv";
     return !strcmp(name, "MKW_AB") ? ab : NULL;
 }
+static const char *extra;
+static int cfg_from_env(const char *name) { return !strcmp(name, "MKW_GPU_CLOCKS"); }
+static void cfg_each_active(void (*cb)(const char *, const char *, int, void *), void *ctx) {
+    cb("GPU_CLOCKS", "ab", 0, ctx);
+    cb("LOW_LATENCY", "ab2", 0, ctx);
+    cb("GPU_CLOCKS", "ab3", 1, ctx);
+    cb("AB_SWITCH", "ab", 1, ctx);
+    if (extra) cb(extra, "ba", 0, ctx);
+}
 #define rt_log(...) ((void)0)
 #define fopen(path, mode) stdout
 static unsigned rt_trace;
@@ -54,6 +63,7 @@ int main(int argc, char **argv) {
     ab_clock = atoll(argv[1]);
     if (argc > 2) rt_trace = RT_TRACE_PERF;
     if (argc > 3) ab = "1";
+    if (argc > 4) extra = argv[4];
     uint64_t waits[PERF_N] = {1000000, 2000000, 3000000, 4000000, 5000000, 6000000};
     frames_row(1, 0, waits, 0);   // the first present: no interval
     frames_row(2, 16666000, waits, 7000000);
@@ -94,7 +104,15 @@ def test_clock_and_switches_stay_aligned_after_the_header(exe: Path) -> None:
         assert r.returncode == 0, r.stderr
         header, first, second = [line.split("\t") for line in r.stdout.splitlines()]
         before, after = (dict(zip(header, row, strict=True)) for row in (first, second))
+        assert before["ab_requested"] == after["ab_requested"] == "6"  # ini ab2 and env ab3, overriding ab
         assert before["ab2"] == before["ab3"] == "-1"
         assert after["ab_block"] == str(block)
         assert tuple(after[k] for k in ("ab", "ab2", "ab3")) == sides
         assert before["gpu_us"] == after["gpu_us"] == "6500"
+
+
+@pytest.mark.parametrize(("key", "mask"), [("SHADOW_DRAWS", "7"), ("REPORT_AT_SUBMIT", "-1")])
+def test_reverse_schedule_and_fixed_timestamp_owner(exe: Path, key: str, mask: str) -> None:
+    r = srccut.run(exe, "5000", "perf", "ab", key)
+    head, row = r.stdout.splitlines()[:2]
+    assert dict(zip(head.split("\t"), row.split("\t"), strict=True))["ab_requested"] == mask

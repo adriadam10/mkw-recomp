@@ -446,7 +446,8 @@ def test_the_default_by_host_and_with_a_plugin(tmp_path: Path, host: str) -> Non
     oses = (("__linux__", host.startswith("linux")), ("_WIN32", host.startswith("windows")))
     for macro, on in (*oses, ("__x86_64__", host.endswith("x86"))):
         cut = cut.replace(f"defined({macro})", "1" if on else "0")
-    knob = srccut.function(ROOT / "runtime/core/diag/perf.c", "int rt_knob(")
+    perf = ROOT / "runtime/core/diag/perf.c"
+    knob = srccut.function(perf, "int rt_ab_mode(") + srccut.function(perf, "int rt_knob(")
     out = srccut.run(srccut.build(tmp_path, CONFIG, {"config.inc": cut, "knob.inc": knob}))
     default = "10 10" if host.endswith("x86") else "00 00"
     assert out.stdout.strip() == f"{default} 00 11 22 33 44 55 66", out.stderr

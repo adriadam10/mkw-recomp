@@ -433,6 +433,7 @@ int frame_fps_after_restart(void);                         // the menu's note: a
 // compares the windows that are wholly A or wholly B).
 int rt_ab(void);
 void power_hold_start(void);   // power_hold.c, from rt_boot: the "performance" power profile held (MKW_POWER_PROFILE)
+int rt_ab_mode(const char *value);   // "ab", "ab2" or "ab3" for switches with their own other values, 0 otherwise
 int rt_knob(const char *name, const char *def);
 // Over eight blocks all eight combinations occur. rt_ab_block reports all three sides from the row's own clock,
 // with -1 for each alternate schedule until a knob first uses it.

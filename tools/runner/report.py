@@ -65,7 +65,7 @@ def frame_stats(path: Path) -> dict | None:
 
 
 def ab(path: Path, env: dict[str, str]) -> dict | None:
-    if not env.get("MKW_AB") or not path.exists():
+    if not path.exists() or not (env.get("MKW_AB") or abstat.has_ab(path)):
         return None
     target = float(env["MKW_AB_TARGET"]) if env.get("MKW_AB_TARGET") else None
     metric = env.get("MKW_AB_METRIC") or "interval"
@@ -79,7 +79,7 @@ def ab(path: Path, env: dict[str, str]) -> dict | None:
 
     # Keep the old verdict and by_metric keys for the schedule that decides the run.
     try:
-        requested = abstat.requested(env)
+        requested = abstat.requested(env, rows=rows)
         switch = requested[0]
         active = abstat.switches(rows)
         for s in requested:
