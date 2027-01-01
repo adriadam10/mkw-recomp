@@ -230,6 +230,13 @@ void nvn_subw_op(uint32_t op, const uint8_t *a) {
     if (S.on) nvn_subw_walk_op(S.w, op, a);
 }
 
+// MKW_SUBMIT_FIRST: an OP_BIND_PROGRAM of the submit, its program's serial read earlier (known 0: it was not).
+void nvn_subw_program(int known, uint64_t serial) {
+    if (!S.on || S.w->unknown) return;
+    if (!known) unknown(S.w, UNK_BIND);
+    else S.w->other = 0, S.w->b->serial = serial, S.w->b->prog_set = 1;
+}
+
 void nvn_subw_commit(uint64_t fence) {
     if (!S.on) return;
     n_sub++;

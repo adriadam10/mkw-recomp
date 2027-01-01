@@ -66,6 +66,7 @@ void nvn_submit_prepare(const uint64_t *handles, int n);   // weak no-op; the co
 // Asynchronous replay: as nvn_submit_prepare, writing the handles to replay to out (a clone where a still queued
 // submission uses the same recording with other deferred binds)
 void nvn_submit_prepare_async(const uint64_t *handles, uint64_t *out, int n);
+void nvn_submit_walk_late(const uint64_t *handles, int n);   // MKW_SUBMIT_FIRST: the early-read walk it left for after
 int gfx_replay_async(void);                                // 1: the back end replays submissions on its own thread
 uint64_t gfx_replayed_submits(void);                       // newest submit number (nvn_submit_count) replayed
 #define NVN_HANDLE_TEX(h) ((int)((h) & 0xfffff))           // combined texture handle = texture id | sampler id << 20
@@ -151,6 +152,7 @@ extern uint32_t nvn_subw_align;   // vk_caps.c: storage buffers bind from their 
 int nvn_subw_on(void);
 void nvn_subw_begin(void);
 void nvn_subw_op(uint32_t op, const uint8_t *payload);
+void nvn_subw_program(int known, uint64_t serial);   // OP_BIND_PROGRAM, its program's serial read before (MKW_SUBMIT_FIRST)
 void nvn_subw_commit(uint64_t fence);
 // The same walk over any op stream (MKW_EARLY_PART: the replay's of its submission, OP_QUEUE marks included): each range
 // a draw, dispatch, copy, clear, counter or uniform update writes goes to sink (other: not a draw's or dispatch's).

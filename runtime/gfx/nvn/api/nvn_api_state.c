@@ -125,7 +125,10 @@ NVN_API(nvnCommandBufferSetRenderEnableConditional) {
 }
 // void nvnCommandBufferBindProgram(NVNcommandBuffer *cmd, const NVNprogram *program, int stages)
 NVN_API(nvnCommandBufferBindProgram) {
-    *REC(cmd_of(c), OP_BIND_PROGRAM, p_bind_program) = (p_bind_program){arg_p(c, 1), (int)arg_x(c, 2)};
+    cmd_t *o = cmd_of(c);
+    p_bind_program *r = REC(o, OP_BIND_PROGRAM, p_bind_program);
+    *r = (p_bind_program){arg_p(c, 1), (int)arg_x(c, 2)};
+    cmd_def_note(o, r);   // MKW_SUBMIT_FIRST: its serial is read at the submit
 }
 // void nvnCommandBufferBind{Blend,Color,ChannelMask,Multisample,Polygon,DepthStencil}State(NVNcommandBuffer *cmd,
 // const NVN*State *state): the state object's bytes are copied (p_bind_state.kind order)
