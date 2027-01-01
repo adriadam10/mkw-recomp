@@ -1131,7 +1131,8 @@ void vk_sparse_tick(void) {
             }
             let_go = more_drop, drop_at = at + DROP_WAIT;   // the slots are free once the GPU is past the unbinds
         }
-    } else if (live >= high && at >= drop_at && images && !drop_set && drop_levels() + (uint32_t)more_drop < DROP_MAX) {
+    } else if (live >= high && at >= drop_at && images && drop_levels() + (uint32_t)more_drop < DROP_MAX && !drop_set) {
+        // drop_levels() first: its first call is what reads the switch into drop_set
         more_drop++, drop_at = at + DROP_WAIT;
         rt_log("vk: sparse: %llu of %llu MiB of tiles: terrain arrays without their %d top levels from here on",
                (unsigned long long)(live >> 20), (unsigned long long)(cap >> 20), (int)drop_levels() + more_drop);

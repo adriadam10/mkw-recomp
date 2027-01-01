@@ -86,6 +86,8 @@ int main(int argc, char **argv) {
     if (argv[1][0] == 'u') {   // under the line
         for (int i = 0; i < 20; i++) img.bound[64 + i] = &one, n_slots++;
         run(100), show("under");
+    } else if (argv[1][0] == 'e') {   // other textures' tiles fill the cap before any view asked for the levels
+        n_slots = 64, run(1), printf("given up %d;", (int)more_drop);
     } else if (argv[1][0] == 'm') {   // refused with room under the cap: the memory itself is full
         for (int i = 0; i < 168; i++) if (i % 84 >= 80) img.bound[i] = &one, n_slots++;
         no_memory = 1, img.refused = n_refused = 1;
@@ -132,6 +134,11 @@ def test_a_full_cap_gives_up_the_top_level_and_binds_what_was_refused(exe: Path)
 
 def test_a_level_count_set_by_hand_stays(exe: Path) -> None:
     assert play(exe, "full", "0").endswith("later: from level 0, tiles 64 0 0;")
+
+
+@pytest.mark.parametrize(("knob", "given_up"), [("", 1), ("0", 0), ("1", 0), ("2", 0)])
+def test_a_count_set_by_hand_stays_when_the_cap_fills_before_it_is_read(exe: Path, knob: str, given_up: int) -> None:
+    assert play(exe, "early", knob) == f"given up {given_up};"
 
 
 def test_with_no_memory_left_the_tries_grow_apart(exe: Path) -> None:
