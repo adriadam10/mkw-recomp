@@ -11,20 +11,28 @@
 // So the draw waits for the bit. Its virtual method's vtable slot points at a host function, as race_scene.c does (no
 // cost on any other call, and the game code library stays as it is), which waits and calls the game's own. Both lists
 // have to end before the frame is submitted, so waiting for a list that started late does not make the frame longer.
+//
+// The bit alone comes too early: the game's fill sets it before it writes the block and stores the block's address last,
+// so a map drawn in between took a block half written: clouds and haze gone for one frame. The fill's method goes through
+// a host function as well, and the block counts as ready once that has returned. Found by mkw-recomp-rg557 e9beea9f
+// (MIT), whose code this is: on a Mali-G615, with every fill made 2 ms late, 5 such maps in 15 s of a race and none since.
 #include "host.h"
 #include "version.h"
 #include "platform/platform.h"
 
 #define SCENE_ORDER_HOST 0xc90   // patch page offset of host_haze_map
+#define SCENE_FILL_HOST 0xbf0    // and of host_scene_fill
 // A wait that long: the frame has no such block. Measured with two copies of the game running: that happens once at some
 // changes of scene, never in a race, whose waits took 3 ms on average and 19 ms at most.
 #define WAIT_MAX_NS 20000000ull
 #define WAIT_MAX_RACE_NS 100000000ull
 #define YIELD_NS 200000ull       // the first part of a wait only yields; the rest sleeps
 #define DRAW_STAGE 1             // x2 of the method: the pass that draws (the others return at once)
+#define FILL_STAGE 4             // x1 of the fill's method: the one that fills
 #define MAIN_VIEW 1u             // view 0, whose block the map is drawn with (two players: no flash seen, waiting or not)
 
-static uint64_t orig;            // the game's own method
+static uint64_t orig, fill_orig; // the game's own methods
+static int filling;              // the main view's block is being filled
 static int mode;                 // MKW_SCENE_ORDER (rt_knob): 0 leaves the race as it is, ab measures what the waits cost
 static int gave_up;              // the last wait ended without the bit: no more waits until the bit is seen in time
 static uint64_t waits, timeouts, longest_ns;
@@ -37,7 +45,7 @@ static uint64_t scene_blocks(void) {
 
 static int ready(uint64_t o) {
     const uint32_t *w = (const uint32_t *)(uintptr_t)(o + rt_version()->scene_ready);
-    return (__atomic_load_n(w, __ATOMIC_ACQUIRE) & MAIN_VIEW) != 0;
+    return (__atomic_load_n(w, __ATOMIC_ACQUIRE) & MAIN_VIEW) && !__atomic_load_n(&filling, __ATOMIC_ACQUIRE);
 }
 
 static void scene_order_wait(void) {
@@ -71,7 +79,17 @@ static void host_haze_map(Cpu *c) {
     rt_call(c, orig, 8, c->x[0], c->x[1], c->x[2], c->x[3], c->x[4], c->x[5], c->x[6], c->x[7]);
 }
 
-void scene_order_host(uint64_t patch_page) { rt_register_host(patch_page + SCENE_ORDER_HOST, host_haze_map); }
+static void host_scene_fill(Cpu *c) {   // x3: the view, its number in a byte at +8
+    const int main_view = (uint32_t)c->x[1] == FILL_STAGE && !(LD32(c->x[3] + 8) & 0xff);
+    if (main_view) __atomic_store_n(&filling, 1, __ATOMIC_SEQ_CST);   // seen before the bit the game sets next
+    rt_call(c, fill_orig, 8, c->x[0], c->x[1], c->x[2], c->x[3], c->x[4], c->x[5], c->x[6], c->x[7]);
+    if (main_view) __atomic_store_n(&filling, 0, __ATOMIC_RELEASE);
+}
+
+void scene_order_host(uint64_t patch_page) {
+    rt_register_host(patch_page + SCENE_ORDER_HOST, host_haze_map);
+    rt_register_host(patch_page + SCENE_FILL_HOST, host_scene_fill);
+}
 
 // With main relocated, before the game runs
 void scene_order_init(uint64_t patch_page) {
@@ -91,4 +109,11 @@ void scene_order_init(uint64_t patch_page) {
     }
     orig = *slot;
     *slot = patch_page + SCENE_ORDER_HOST;
+    uint64_t *fill = v->scene_fill_slot ? (uint64_t *)(uintptr_t)rt_main_addr(v->scene_fill_slot) : NULL;
+    if (!fill || *fill != rt_main_addr(v->scene_fill_fn)) {
+        rt_log("scene order: the scene block's fill is not known for game version %s: a wait may end before it", v->display);
+        return;
+    }
+    fill_orig = *fill;
+    *fill = patch_page + SCENE_FILL_HOST;
 }

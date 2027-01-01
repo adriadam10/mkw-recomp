@@ -82,8 +82,9 @@ typedef struct {
     // (pointer object); 0: the version has no such pointer (1.0.0)
     uint64_t pointer_pad_fn;
     // scene_order.c: the vtable slot of the haze density map's draw and the method in it; the global holding the object
-    // with the views' scene blocks, and in it the mask of the blocks ready this frame and last frame's; 0: no wait
-    uint64_t haze_map_slot, haze_map_fn, scene_blocks;
+    // with the views' scene blocks, and in it the mask of the blocks ready this frame and last frame's; 0: no wait. And
+    // the slot and the method that fills a view's block (0: a wait ends at the mask's bit)
+    uint64_t haze_map_slot, haze_map_fn, scene_blocks, scene_fill_slot, scene_fill_fn;
     uint16_t scene_ready, scene_ready_last;
     // lod_distance.c: the vtable slot of the levels of detail's preparation, once a frame, and the method in it; 0: the
     // detail distance is only what the RomFS overlay says at start
