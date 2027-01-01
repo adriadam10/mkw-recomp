@@ -12,7 +12,7 @@ main+0xae6c8	tick	add	1	idle timer +0x318 +1 per step, fires at >0xe10 (3601 ste
 main+0xda164	lerp	load	0.100000001	x168 += (x16c-x168)*0.1 (f_70000da130.c:49-51) and same s8 also passed as k to f_7000448d50 (dir lerp, :19); same data word as main+0xaa7a8 (from main+0xda164)
 main+0x152400	lerp	load	0.0199999996	s10 loaded from page 0x7002d27 +0x71c; x+0xc += (target x+8 - x+0xc)*0.02 (f_7000151e20.c:240), then field +4 integrates it (:242) (from main+0x152400)
 main+0x1c10d8	tick	add	1	age counter +0x12c4: min(x,9)+1 per step, 0 when inactive (f_70001c1000.c:151-191); readers elsewhere not found, saturation 10 steps; medium doubt
-main+0x1e02c8	tick	add	1	random blink countdown +0x348 -1 per step, reloaded to rand in [15..40) or [10..20) steps (f_70001de2e0.c:1508-1521)
+main+0x1e02c8	tick	add	1	kart pitch on water, +0x348 countdown to the push at 0x1e0524, reloaded to [15..40) or [10..20) at 0x1e04fc
 main+0x1e63e4	tick	add	1	+0x1d8 +1 per step, clears flag 0x1c5 when >4 (f_70001e53e0.c:354-358), reset to 0 at :577
 main+0x1faa40	tick	add	1	phase counter +0xc 0..5 then toggles +8 (blink period 6 steps), f_70001fa9a0.c:73-79; +0x14 is a second countdown from 5 (:85-92)
 main+0x205e50	decay	load	0.699999988	block of 24x6 floats *0.7 per step when entry state==2 (f_7000205a20.c:476-520); s0 loaded from [x14+0x8c0] (from main+0x205e50)

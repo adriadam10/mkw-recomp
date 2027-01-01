@@ -310,6 +310,10 @@ site logichz main 285322c 1e204008 @page:x9 bd400128   # the same
 # main+0x5530f0's entries: position += direction * speed (+0x18) each step, the speed per 60 Hz frame; s8 is the age's
 # 1.0 (0x5533e8), already 60/N. The second product, 0x553428, takes the same s2.
 site logichz main 553424 1e230843 1e280842 1e230843   # fmul s3, s2, s3 -> fmul s2, s2, s8; fmul s3, s2, s3
+# The kart's +0x348 countdown gives its pitch a single push on water. The angular velocity update at
+# 0x1f2994 multiplies it by the step (+0xd8). Multiply just this push by the reciprocal stored alongside
+# the step at 0x1dd37c. The continuous correction joins it at 0x1e03cc. The next path reloads s1 at 0x1e02dc.
+site logichz main 1e0524 1e200960 1e200960 bd40de81 1e210800   # s0 *= s11, then s0 *= [x20 + 0xdc]
 # The kart's water sound uses a rise > 0.035 radians in two samples (0x2cf0f8). Engine pitch uses the last
 # pair (0x2d09a4). Sample both at 60 Hz. The ring starts full (0x98dbac). With no tick, b.lt reaches
 # 0x2cf068 with the full count in w9, skipping the pop and push. Only a fresh rise can fire pPressOnWater.
@@ -661,7 +665,7 @@ site logichz main ae6c8 11000509 @page:x16 b9401610 0b100109   # tick: idle time
 site logichz main da164 bd460d08 @page:x8 bd404908 b0016268   # 0.100000001 load, lerp slot 0x48: x168 += (x16c-x168)*0.1 (f_70000da130.c:49-5
 site logichz main 152400 bd471d0a @page:x8 bd404d0a b0015ea8   # 0.0199999996 load, lerp slot 0x4c: s10 loaded from page 0x7002d27 +0x71c; x+0xc
 site logichz main 1c10d8 11000508 @page:x16 b9401610 0b100108   # tick: age counter +0x12c4: min(x,9)+1 per step, 0 when inactive (f_70001c100
-site logichz main 1e02c8 5100052a @page:x16 b9401610 4b10012a   # tick: random blink countdown +0x348 -1 per step, reloaded to rand in [15..40
+site logichz main 1e02c8 5100052a @page:x16 b9401610 4b10012a   # tick: kart pitch on water, +0x348 countdown to the push at 0x1e0524, reloade
 site logichz main 1e63e4 11000509 @page:x17 b9401631 0b110109   # tick: +0x1d8 +1 per step, clears flag 0x1c5 when >4 (f_70001e53e0.c:354-358)
 site logichz main 1faa40 11000508 @page:x16 b9401610 0b100108   # tick: phase counter +0xc 0..5 then toggles +8 (blink period 6 steps), f_7000
 site logichz main 205e50 bd48c1c0 @page:x14 bd4051c0 d001590e   # 0.699999988 load, decay slot 0x50: block of 24x6 floats *0.7 per step when ent
