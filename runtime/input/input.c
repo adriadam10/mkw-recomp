@@ -820,6 +820,19 @@ static int rumble_waiting;
 static uint64_t snap_want, snap_have;   // samples asked for and published
 static uint64_t snap_at;                // when the last one was published (ns)
 static uint64_t snap_late_at;           // since when the thread has not answered in time (ns); 0: it answers
+static int snap_sending;                // the thread is handing rumble or trigger effects to SDL (rumble_nowait)
+
+// MKW_RUMBLE_NOWAIT (default 1; 0 as before; "ab"): a poll does not wait for a new sample while the thread sends rumble,
+// but takes the one published just before it. On Linux the upload of an effect to a virtual gamepad (InputPlumber, Steam
+// Input) ends when that program answers, and SDL holds its joystick lock meanwhile: in a 24-kart Grand Prix 31 uploads a
+// second, 4.0 ms each at the median and 8.2 at most, and the game's main thread, asking for its sample in one of them,
+// stood still until the answer or SNAP_WAIT_MS, with no other thread at work (30/12/2026). The sample is as old as the
+// one it went on with after SNAP_WAIT_MS; the thread reads a new one as soon as the upload ends.
+static int rumble_nowait(void) {
+    static int on = -1;
+    if (on < 0) on = rt_knob("RUMBLE_NOWAIT", "1");
+    return RT_KNOB_ON(on);
+}
 
 // Under lock, state 1: every open gamepad as a poll reads it.
 static void snap_collect(PadSnap out[INPUT_MAX_PLAYERS]) {
@@ -856,6 +869,9 @@ static void snap_publish_locked(uint64_t want) {
     memcpy(rq, rumble_q, sizeof rq);
     memset(rumble_q, 0, sizeof rumble_q);
     rumble_waiting = 0;
+    int sending = force_send;
+    for (int p = 0; p < INPUT_MAX_PLAYERS; p++) sending |= rq[p].pending;
+    snap_sending = sending != 0;
     memcpy(snap, out, sizeof snap);
     if (want > snap_have) snap_have = want;
     uint64_t now = plat_now_ns(), late = snap_late_at;
@@ -872,6 +888,10 @@ static void snap_publish_locked(uint64_t want) {
         SDL_RumbleGamepad(g, rq[p].low, rq[p].high, rq[p].ms);
         if (rq[p].pending == 2) SDL_RumbleGamepadTriggers(g, rq[p].high, rq[p].high, rq[p].ms);   // unsupported pads return false: ignored
     }
+    if (!sending) return;
+    plat_mutex_lock(&snap_lock);
+    snap_sending = 0;
+    plat_mutex_unlock(&snap_lock);
 }
 
 static void pads_main(void *arg) {
@@ -926,7 +946,7 @@ static void snap_fresh_locked(void) {
     if (t0 - snap_at < SNAP_REUSE_NS) return;
     uint64_t want = ++snap_want;
     plat_cond_signal(&snap_req);
-    while (!snap_late_at && snap_have < want) {
+    while (!snap_late_at && snap_have < want && !(snap_sending && rumble_nowait())) {
         plat_cond_wait_ms(&snap_done, &snap_lock, SNAP_WAIT_MS);
         if (snap_have < want && !snap_late_at && plat_now_ns() - t0 >= SNAP_WAIT_MS * 1000000ull) {
             snap_late_at = t0;
