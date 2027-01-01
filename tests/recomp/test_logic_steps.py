@@ -669,6 +669,22 @@ def test_beach_fish_jump_and_wait_in_console_frames(hz: int) -> None:
                 assert landings == (elapsed + wait) // (flight + wait)
 
 
+@pytest.mark.parametrize("step", [1.0, 60 / 90, 0.5, 60 / 144, 60 / 165, 0.25, 0.125, 0.517])
+def test_190_water_pitch_impulse_survives_the_fractional_step(step: float) -> None:
+    """The +0x348 timer applies its kick once. Its contribution to angular velocity gets one step at 0x1f2994."""
+    strength = 0.75
+    s = {0: 0.035, 11: strength}
+    for word in hand_words("1e0524"):
+        dst, left, right = word & 31, word >> 5 & 31, word >> 16 & 31
+        if word == logic_steps.ldr_imm(True, 1, 20, 0xDC):  # reciprocal step paired with +0xd8
+            s[dst] = 1 / step
+        else:
+            assert word & 0xFFE0FC00 == 0x1E200800  # fmul
+            s[dst] = s[left] * s[right]
+    assert s[0] * step == pytest.approx(0.035 * strength)
+    assert s.keys() == {0, 1, 11} and s[11] == strength
+
+
 @pytest.mark.parametrize("hz", [30, 45, 60, 90, 120, 144, 165, 240, 480])
 def test_190_water_sound_uses_two_60_hz_intervals_and_only_new_samples(hz: int) -> None:
     """A 1.5 rad/s rise clears 0.035 over two 60 Hz intervals. At 120 Hz two updates used to give only 0.025.
