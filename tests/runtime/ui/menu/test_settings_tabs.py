@@ -333,13 +333,18 @@ FPS = r"""
 #include <stdio.h>
 #include <stdlib.h>
 #define IDS(X) X(UI_MENU_FPS_AUTO) X(UI_MENU_FPS_MONITOR) X(UI_MENU_FPS_UNLIMITED) X(UI_MENU_FPS_LOCKED) X(UI_MENU_FPS) \
-    X(UI_MENU_FPS_DESC) X(UI_MENU_FPS_VERSION) X(UI_MENU_FPS_FREE) X(UI_MENU_FPS_LAN) X(UI_MENU_AFTER_RESTART)
+    X(UI_MENU_FPS_DESC) X(UI_MENU_FPS_VERSION) X(UI_MENU_FPS_FREE) X(UI_MENU_FPS_LAN) X(UI_MENU_AFTER_RESTART) \
+    X(UI_MENU_POWER_LOW)
+#ifndef _WIN32
+#define _WIN32   // after the headers: the row's Windows note, built on every system
+#endif
 #define ENUM(x) x,
 #define NAME(x) #x,
 enum UiTextId { IDS(ENUM) };
 static const char *const ids[] = {IDS(NAME)};
-static int here, chosen, lan;
+static int here, chosen, lan, low;
 static const char *menu_text(UiTextId id) { return ids[id]; }
+static int power_mode_low() { return low; }
 static int frame_fps_free_here() { return here; }
 static int frame_fps_free_chosen() { return chosen; }
 static int frame_fps_after_restart() { return here > 0 && !lan && chosen; }
@@ -349,8 +354,8 @@ static bool opt_start_screen() { return false; }
 static void opt_disable_next(UiTextId) {}
 static void opt_choice_list(const char *, UiTextId, const char *const *, const char **, int n, UiTextId) { printf("%d rows\n", n); }
 static void opt_text(UiTextId id, bool warn = false) { printf("%s%s\n", ids[id], warn ? " warn" : ""); }
-int main(int, char **argv) {
-    here = atoi(argv[1]), chosen = atoi(argv[2]), lan = atoi(argv[3]);
+int main(int argc, char **argv) {
+    here = atoi(argv[1]), chosen = atoi(argv[2]), lan = atoi(argv[3]), low = argc > 4;
     {
 #include "fps.inc"
     }
@@ -365,6 +370,7 @@ int main(int, char **argv) {
         (("1", "1", "1"), ["12 rows", "UI_MENU_FPS_LAN warn"]),  # #1543: 120 chosen, 60 shown and nothing said why
         (("1", "1", "0"), ["12 rows", "UI_MENU_FPS_FREE", "UI_MENU_AFTER_RESTART warn"]),
         (("1", "0", "1"), ["12 rows"]),
+        (("1", "0", "0", "low"), ["12 rows", "UI_MENU_POWER_LOW warn"]),  # #1541: Windows saving power
         (("0", "1", "1"), ["5 rows", "UI_MENU_FPS_VERSION"]),
     ],
 )
