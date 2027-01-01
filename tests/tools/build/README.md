@@ -14,5 +14,6 @@ Tests of [`tools/build/`](../../../tools/build/), mirrored from the source tree 
 | `test_pgo_train.py` | tools/build/pgo.py train: the worktree is built instrumented with the package's LLVM, each race has to leave a profile, and the packed one goes to tools/pgo. |
 | `test_recomplauncher.py` | RecompLauncher's copy check (tools/build/recomplauncher.json, written into each package by release.py): the game input lists Mario Kart World's title ID so the launcher refuses another game's copy and shows the verified badge (its Launcher Support box, "Checks the Player's Copy", 10/12/2026), and the Open Mods Folder button opens the mods folder of the game folder the runtime reads under the launcher ({data}, plugin.c's cfg_game_dir()/mods). |
 | `test_syntax.py` | tools/build/syntax.py: the flags it keeps of a compile command, and which command a file takes. |
+| `test_tuned.py` | tools/build/tuned.py checks reused sources and keeps both builds clear of the ordinary distribution. |
 | `test_windeps_unpack.py` | tools/build/windeps.py unpack_deps: an MSYS2 package member never writes outside build/win/deps. |
 | `test_wt_sync.py` | `wt.py sync` (tools/build/wt.py) leaves a worktree with the main checkout's files as they are now: uncommitted changes, new files and deletions, and its mkw.ini; what git ignores stays behind. |
