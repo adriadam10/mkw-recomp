@@ -507,6 +507,20 @@ def test_an_amount_used_on_after_its_sum_is_scaled_in_the_sum() -> None:
     assert made_of(0x900, "s3") is None and made_of(0x90C, "s2") is None  # not one of its terms; not a sum
 
 
+def test_a_damping_from_memory_goes_by_the_step() -> None:
+    m = Model({0xA00: 0x1E210800, 0xA04: 0x1E2408C5, 0xA08: 0x1E242820}, [], set())  # fmul s0, s0, s1; fmul s5, s6, s4
+    row = {"site": "main+0xa00", "form": "damp", "kind": "s0", "value": "1", "note": "n"}
+    slots, made = logic_steps.frames_lines(m, [row])
+    assert slots == ["slot 40 scale 3f800000"]
+    # ldr s31, [x16, #0x40]; fnmsub s31, s0, s31, s31: (f - 1) * scale; fmadd s0, s1, s31, s1: v + v * that
+    assert made[0][0].split()[4:13] == ["1e210800", "f81f0ff0", "bd000bff", "@page:x16", "bd40421f", "1f3ffc1f",
+                                        "1f1f0420", "bd400bff", "f84107f0"]  # fmt: skip
+    other = logic_steps.frames_lines(m, [{**row, "site": "main+0xa04", "kind": "s4"}])[1][0][0]
+    assert other.split()[9:11] == ["1f3ffc9f", "1f1f18c5"]  # s5 = s6 + s6 * (s4 - 1) * scale
+    assert logic_steps.frames_lines(m, [{**row, "kind": "s2"}])[1][0][0] is None  # not one of its factors
+    assert logic_steps.frames_lines(m, [{**row, "site": "main+0xa08"}])[1][0][0] is None  # not a product
+
+
 @pytest.mark.parametrize("site", ("99180", "989bc", "269add4", "1dafb4", "1e2ca8"))
 def test_190_menu_animations_and_the_wheels_cap_go_by_the_step(site: str) -> None:
     """#1543: a layout's animations took a whole 60 Hz frame on each step, and a wheel could turn as far in a step of
@@ -535,6 +549,29 @@ def test_190_a_skidding_wheel_turns_by_the_step(site: str, hz: int) -> None:
         assert w & 0xFFE0FC00 == 0x1E200800  # fmul
         s[w & 31] = s[w >> 5 & 31] * s[w >> 16 & 31]
     assert s[add & 31] == pytest.approx(0.5 * 60 / hz)
+
+
+@pytest.mark.parametrize("sites", (
+    ("1f6278", "1f63d8", "1f6538", "1f6690"),  # a vehicle's fan or propeller, four by part slot: its angle
+    ("1f6de4", "1f6e48", "1f6eac", "1f6f10"),  # the same running down to its rest angle
+    ("1f6e10", "1f6e74", "1f6ed8", "1f6f3c"),  # the spring that brings it there
+    ("1f7cd0", "1f7d44", "1f7db8", "1f7e2c"),  # and its least speed
+    ("20a40c", "20a398"), ("20dc58",),  # sums of the kart's own step
+    ("2db40c",), ("2db41c",), ("2db424",), ("7fc65c",), ("7fc664",), ("7fc66c",),  # effects with a vehicle's speed
+    ("31f420",), ("31fee8",), ("31fec0",), ("3209b0",), ("3f87ac",), ("3f97bc",), ("3f87cc",), ("3f978c",),  # ramps
+    ("428d58",), ("428d5c",), ("428d70",), ("428e84",), ("428e88",), ("428eb0",),  # where a hanging part is
+    ("48e660",), ("4901c4",), ("4db45c",), ("4dd3b4",), ("695270",), ("69527c",),  # a trail, two angles, a bounce
+))  # fmt: skip
+def test_190_sums_of_an_amount_per_step_take_it_by_the_step(sites: tuple[str, ...]) -> None:
+    """#1543's class: at 120 fps each ran twice as fast. Every copy of a sum is there, or one part of four spins wrong."""
+    made = []
+    for site in sites:
+        words = [w for w in hand_words(site) if w & 0xFFFFFC00 not in (0xF81F0C00, 0xF8410400)]
+        factor, fused = next(w for w in words if w & 0xFFC00000 == 0xBD400000 and w >> 5 & 0x1F == 16), words[-2]
+        assert scale_slots()[(factor >> 10 & 0xFFF) * 4] == 1.0
+        assert fused & 0xFF200000 == 0x1F000000 and fused >> 16 & 0x1F == factor & 0x1F  # fmadd|fmsub by the slot
+        made.append(fused)
+    assert len(set(made)) <= (2 if "20a40c" in sites else 1)
 
 
 @pytest.mark.parametrize(("offset", "reg"), (("2cad14", 12), ("2cb918", 9), ("2cbae0", 8)))

@@ -1078,3 +1078,75 @@ main+0x1db5d8	lerp	movz+movk	0.3	#1543: the same, when the height is not over 0
 main+0x1e2acc	lerp	movz+movk	0.06	#1543: the same in main+0x1e25e0
 main+0x1e2ad8	lerp	movz+movk	0.3	#1543: the same in main+0x1e25e0
 main+0x1e32ec	lerp	movz+movk	0.3	#1543: the same in main+0x1e25e0, when the height is not over 0
+main+0x1f6278	plus	s1	1	#1543's class: a kart part that spins (fan, propeller): angle +0x54 += speed +0x50 each step, four copies by part slot (f_70001f57e0.c:1018)
+main+0x1f63d8	plus	s1	1	the same spin, second copy
+main+0x1f6538	plus	s1	1	the same spin, third copy
+main+0x1f6690	plus	s1	1	the same spin, fourth copy
+main+0x1f6de4	plus	s1	1	the same part running down to its rest angle +0x58: angle += speed (f_70001f57e0.c:958)
+main+0x1f6e48	plus	s1	1	the run down, second copy
+main+0x1f6eac	plus	s1	1	the run down, third copy
+main+0x1f6f10	plus	s1	1	the run down, fourth copy
+main+0x1f6e10	plus	s2	1	the run down's spring: speed += speed * -0.3 + (rest - angle) * 0.2 each step (f_70001f57e0.c:980)
+main+0x1f6e74	plus	s2	1	the run down's spring, second copy
+main+0x1f6ed8	plus	s2	1	the run down's spring, third copy
+main+0x1f6f3c	plus	s2	1	the run down's spring, fourth copy
+main+0x1f7cd0	plus	s0	1	the run down at its least speed +-0.02 until the rest angle is met (f_70001f57e0.c:972)
+main+0x1f7d44	plus	s0	1	the run down at its least speed, second copy
+main+0x1f7db8	plus	s0	1	the run down at its least speed, third copy
+main+0x1f7e2c	plus	s0	1	the run down at its least speed, fourth copy
+main+0x20a40c	plus	s0	1	#1543's class: kart +0x310 += +0x394 on every step while the countdown +0x38c (60 Hz ticks, 0x20a418) runs
+main+0x20a398	plus	s0	1	the same sum in the countdown's last 49 frames, by its ramp (+0x390, 0x20a3a0)
+main+0x20dc58	plus	s1	1	kart blend +0x29c += +0x2a0 per step up to 1 (f_700020ab90.c:2014); +0x2a0 is copied from a parameter at main+0x224010
+main+0x173ec	plus	s0	1	#1543's class: a bouncing height's fall, speed +0x60 -= gravity [+0x64] each step (f_7000014750.c:2033)
+main+0x173f4	plus	s0	1	the same bounce: height +0x5c += speed +0x60
+main+0x17378	damp	s0	1	the same bounce: speed *= [+0x74] each step
+main+0x2db40c	plus	s3	1	effect left behind by a vehicle: position +0x1078 += its speed +0x1084, the vehicle's [+0x58], per 60 Hz frame (f_70002d9340.c:3149)
+main+0x2db41c	plus	s5	1	the same effect, z
+main+0x2db424	plus	s1	1	the same effect, x
+main+0x2db478	decay	load	0.97	the same effect's speed *= 0.97 each step
+main+0x2e0568	plus	s0	1	an offset += the vehicle's speed [+0x264] each step (f_70002d9340.c:2288)
+main+0x2e0574	plus	s1	1	the same offset, y
+main+0x2e0580	plus	s1	1	the same offset, z
+main+0x31f420	plus	s1	1	ramp +0x6c down to its target by 0.01 or 0.006 each step (f_700031ed70.c:683)
+main+0x31fee8	plus	s1	1	the same ramp going up
+main+0x31fec0	plus	s2	1	the same ramp down to 0.06, by -0.01
+main+0x3209b0	plus	s0	1	the same ramp up to 0.06, by 0.01
+main+0x3af810	times	s2	1	held buttons' time +0x30 (and the test of their repeat) += a global 1.0 each step; s2 is set at 0x3af824
+main+0x3afbb0	times	s1	1	idle time +0x110 += the same global; s1 is loaded next
+main+0x3f87ac	plus	s1	1	ramp +0x2b88 down by 0.1 each step (f_70003f7b80.c:1906)
+main+0x3f97bc	plus	s1	1	the same ramp going up
+main+0x3f87cc	plus	s3	1	ramp +0x2b8c down by 0.08 or 0.01 each step
+main+0x3f978c	plus	s3	1	the same ramp going up
+main+0x409418	plus	s1	1	a driver's offset +0x40c += its correction +0x418, made again each step (f_7000402260.c:6213)
+main+0x409428	plus	s1	1	the same offset, y
+main+0x409438	plus	s1	1	the same offset, z
+main+0x428d14	plus	s0	1	a hanging part (main+0x428cc0): force +0x84 += the settings' pull +0xe4, zeroed each step
+main+0x428d24	plus	s0	1	the hanging part's pull, y
+main+0x428d30	plus	s0	1	the hanging part's pull, z
+main+0x428d58	plus	s6	1	the hanging part: position +0x60 += speed +0x78 each step
+main+0x428d5c	plus	s7	1	the hanging part's position, y
+main+0x428d70	plus	s16	1	the hanging part's position, z
+main+0x428d7c	damp	s4	1	the hanging part: speed *= the settings' +0xf0 each step
+main+0x428d80	damp	s4	1	the hanging part's damping, y
+main+0x428d84	damp	s4	1	the hanging part's damping, z
+main+0x428dd4	plus	s6	1	the hanging part's return to rest: speed +0x6c += the settings' +0xd0 each step
+main+0x428e34	plus	s7	1	the return's speed, y
+main+0x428e98	plus	s7	1	the return's speed, z
+main+0x428e84	plus	s3	1	the return: position += its speed each step
+main+0x428e88	plus	s5	1	the return's position, y
+main+0x428eb0	plus	s4	1	the return's position, z
+main+0x48e660	plus	s0	1	a trail's length +0x238 += its speed +0x22c, whose own ramp is scaled (0x48e644)
+main+0x4901c4	plus	s0	1	the same length in state 2
+main+0x49453c	plus	s1	1	level +0x120 down to its target by the parameter +0x11c each step (f_7000494420.c:94)
+main+0x4945a0	plus	s1	1	the same level going up, by +0x128
+main+0x4db45c	plus	s0	1	an angle +0x550 -= the parameter +0x50 each step
+main+0x4dd3b4	plus	s0	1	an angle +0x520 += the parameter +0x34 each step
+main+0x5c374c	plus	s0	1	level +0x580 += the parameter +0x48 each step (f_70005c3540.c:229)
+main+0x694090	plus	s0	1	an element's countdown +0x68 -= its speed +0x34 each step (f_70006927a0.c:1938)
+main+0x6940bc	plus	s0	1	the same element's swing +0x6c to 0 by 1.0 each step
+main+0x694100	plus	s0	1	the same swing from below
+main+0x695270	plus	s0	1	the same element's bounce: speed +0x134 -= +0x138 each step (f_70006927a0.c:2173)
+main+0x69527c	plus	s1	1	the same bounce: height +0x130 += its speed
+main+0x7fc65c	plus	s2	1	an effect's position +0x48 += the vehicle's speed it was given (f_70007fc560.c)
+main+0x7fc664	plus	s2	1	the same effect, y
+main+0x7fc66c	plus	s4	1	the same effect, z

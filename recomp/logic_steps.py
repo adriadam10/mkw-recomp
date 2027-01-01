@@ -40,6 +40,8 @@ value, note):
   plus              the fadd or fsub that puts an amount per step into what it adds up, where the amount's register goes on
                     to other uses (an angle += its speed, and the speed is stored back): kind names the amount's register,
                     and the sum becomes fmadd|fmsub with the slot of scale 1, in a float register saved around it
+  damp              the fmul v * f of a per-step damping whose f is in the game's memory: kind names f's register, and it
+                    becomes v + v * (f - 1) * scale, which is f at 60 Hz and close to f^(60/N) for an f near 1
   lerp|decay|scale|scale2  the constant k of x += (t - x) * k, f of v *= f, an amount per step, or an acceleration
                     per step of a per-step velocity (v += a; x += v): loads a slot of the
                     patch page (recomp/patches.py slot line, from 0x40, one per rule and value) that the runtime
@@ -402,6 +404,21 @@ def plus_line(m: Main, row: dict, field: int) -> tuple[str | None, str]:
     return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # plus slot {field:#x}: {row['note'][:70].rstrip()}", ""
 
 
+def damp_line(m: Main, row: dict, field: int) -> tuple[str | None, str]:
+    """A damping whose factor no constant of the code makes (form damp): v + v * (f - 1) * 60 / N instead of v * f."""
+    off, factor = int(row["site"].split("+")[1], 16), int(row["kind"].removeprefix("s"))
+    w = m.word(off)
+    rd, rn, rm = w & 0x1F, w >> 5 & 0x1F, w >> 16 & 0x1F
+    if (w & 0xFFE0FC00) != 0x1E200800 or rn == rm or factor not in (rn, rm):  # fmul sD, sN, sM
+        return None, f"{row['site']}: not an fmul by s{factor} ({w:#010x})"
+    tmp, v = next(r for r in (31, 30, 29, 28) if r not in (rd, rn, rm)), rn + rm - factor
+    repl = ["f81f0ff0", f"{0xBD000BE0 | tmp:08x}", "@page:x16", f"{ldr_imm(True, tmp, 16, field):08x}",  # push x16, sM
+            f"{0x1F208000 | tmp << 16 | tmp << 10 | factor << 5 | tmp:08x}",  # fnmsub sM, sF, sM, sM: (f - 1) * scale
+            f"{0x1F000000 | tmp << 16 | v << 10 | v << 5 | rd:08x}",  # fmadd sD, sV, sM, sV
+            f"{0xBD400BE0 | tmp:08x}", "f84107f0"]
+    return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # damp slot {field:#x}: {row['note'][:70].rstrip()}", ""
+
+
 def hoisted_page(m: Main, off: int, n: int) -> int | None:
     """The page the nearest `adrp xN` before off in its function makes. The load at off reads the classified constant
     only if xN holds that page on every path to it (frames_merge.py checked the value from this adrp), so giving xN
@@ -475,13 +492,14 @@ def frames_lines(m: Main, frames: list[dict]) -> tuple[list[str], list[tuple[str
             made += table_lines(m, row, first)
             continue
         bits = struct.unpack("<I", struct.pack("<f", float(row["value"])))[0]
-        key = ("scale" if row["form"] in ("times", "plus") else row["form"], bits)
+        by_scale = {"times": times_line, "plus": plus_line, "damp": damp_line}.get(row["form"])
+        key = ("scale" if by_scale else row["form"], bits)
         if key not in slots:
             slots[key] = SLOTS + 4 * len(slots)
             if slots[key] >= SLOTS_END:
                 sys.exit(f"{row['site']}: no room for another slot in the patch page")
-        if row["form"] in ("times", "plus"):
-            made.append((times_line if row["form"] == "times" else plus_line)(m, row, slots[key]))
+        if by_scale:
+            made.append(by_scale(m, row, slots[key]))
             continue
         made.append(site_line(m, {**row, "const": row["value"], "field": slots[key],
                                   "motivo": f"{row['form']} slot {slots[key]:#x}: {row['note']}"}))
