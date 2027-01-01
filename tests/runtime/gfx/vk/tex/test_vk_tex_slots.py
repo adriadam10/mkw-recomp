@@ -10,6 +10,10 @@ from the real source with NVN's enums from runtime/gfx/nvn/procs/nvn.h and Vulka
   sampler's (the shadow maps'); a compare sampler maps its function and takes no min/max reduction.
 - the scene's samplers under a temporal upscaler (vk_sampler_scene_*): the bias is added to the game's on mipmapped
   samplers without a compare, and a new bias drops the kept ones once.
+- a texture made ahead during a submission has its first use at that submission's lookup, single and batched: marked as
+  checked already, it was drawn without waiting for the queue that made it (validation, 28/12/2026).
+- a slot whose texture was made ahead and never used shows what one never made would: the live texture at its storage
+  when there is one, itself otherwise; and a slot without its own texture never shows one made ahead for another.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_slots.py
 """
@@ -24,6 +28,7 @@ import srccut
 
 ROOT = Path(__file__).resolve().parents[5]
 SOURCE = ROOT / "runtime/gfx/vk/tex/vk_tex_slots.c"
+PREFETCH = ROOT / "runtime/gfx/vk/tex/vk_tex_prefetch.c"
 NVN = ROOT / "runtime/gfx/nvn/procs/nvn.h"
 
 HARNESS = r"""
@@ -196,9 +201,11 @@ typedef struct Tex {
     tex_t t;
     uint32_t wgen, checked, seen, n_up;
     int uploaded, last_ch, texpre_ticket;
-    uint8_t pf;
+    uint8_t pf, pf_init;
     uint64_t use;
+    struct Tex *next_at;
 } Tex;
+typedef struct { uint64_t addr; } TexKey;
 typedef struct {
     Tex *ce;
     uint32_t cgen, cepoch;
@@ -220,6 +227,8 @@ static uint64_t sinfo_buf[4], schk_buf[4];
 static uint64_t *sinfo = sinfo_buf, *schk = schk_buf;
 static uint32_t submit_epoch = 5, vk_tex_reg_limit = 0, slots_gen = 1, reg_serial = 1;
 static int tex_tt_on = 0;
+static int renamed = -1;   // the slot whose next bind names a new texture (vk_tex_ahead.c)
+static void vk_tex_named_reset(int id) { renamed = id; }
 static int64_t tex_lead_n[6], tex_lead_bytes[6];
 static uint64_t *tex_reg_ns = NULL;
 static int n_shared_lock, n_excl_lock, n_slots_unlock, n_slots_relock, n_slots_sh_lock, n_fresh;
@@ -242,7 +251,8 @@ static void vk_guard_test_free(uint64_t u) { (void)u; }
 static uint64_t plat_now_ns(void) { return 0; }
 static void unresolved_note(int id, const TexSlot *s) { (void)id, (void)s; }
 static void late_note(int id, const TexSlot *s) { (void)id, (void)s; }
-static void tex_pf_first_use(Tex *e, uint32_t n) { (void)e, (void)n; }
+static int n_first_use;
+static void tex_pf_first_use(Tex *e, uint32_t n) { (void)n; e->pf = 0, n_first_use++; }
 static Tex *slot_resolve(TexSlot *s, view_t *view, int *has_view) {
     *view = s->v, *has_view = s->has_view;
     return &e_main;
@@ -280,6 +290,16 @@ static void make_fresh_snap(Tex *e) {
 
 const VkTexImage *vk_texture_by_id_locked(int id, view_t *view, int *has_view);
 #include "rw_slots.inc"
+
+// vk_tex_prefetch.c puts e_main in the tables
+static int by_addr, by_key, taken;
+static void lock(void) {}
+static void unlock(void) {}
+static int present_at(const TexKey *k) { (void)k; return taken; }
+static void nvn_hm_put(int *m, const void *k, Tex *e) { (void)m, (void)k, (void)e; }
+static void tex_gen_bump(uint64_t addr) { agen[agen_idx(addr)]++; }
+static void tex_same_note(Tex *e) { (void)e; }
+#include "pf_put.inc"
 
 int main(void) {
     // 1. Shared hit: resolved slot in current agen + submit_epoch skips exclusive lock
@@ -334,12 +354,13 @@ int main(void) {
     vk_texture_register(2, &ta, &va);
     if (n_slots_sh_lock != 1 || n_slots_relock != 0 || n_stripe_ex != 1 || slots_gen != sg0 + 1 || !tslots[2].used)
         return 10;
+    renamed = -1;
     tslots[2].ce = &e_main, schk[2] = 0x1234;
     n_slots_sh_lock = n_slots_relock = n_stripe_sh = n_stripe_ex = 0;
     sg0 = slots_gen;
     vk_texture_register(2, &ta, &va);
     if (n_slots_sh_lock != 1 || n_slots_relock != 0 || n_stripe_sh != 1 || n_stripe_ex != 0 ||
-        slots_gen != sg0 || tslots[2].ce != &e_main || schk[2] != 0x1234 || vk_tex_reg_same != 1)
+        slots_gen != sg0 || tslots[2].ce != &e_main || schk[2] != 0x1234 || vk_tex_reg_same != 1 || renamed != -1)
         return 11;
     // Changing descriptor updates slot under stripe exclusive without taking slots_lock exclusive
     n_slots_sh_lock = n_slots_relock = n_stripe_sh = n_stripe_ex = 0;
@@ -347,6 +368,10 @@ int main(void) {
     if (n_slots_sh_lock != 1 || n_slots_relock != 0 || n_stripe_ex != 1 ||
         slots_gen != sg0 + 1 || tslots[2].ce != NULL || schk[2] != 0)
         return 12;
+    // ... and its next bind names a new texture, which another thread reads from the slot (vk_tex_ahead.c)
+    tex_t got = {0};
+    if (renamed != 2 || !tex_slot_copy(2, &got) || memcmp(&got, &tb, sizeof got) || tex_slot_copy(3, &got) || tex_slot_copy(99, &got))
+        return 14;
 
     // 6. Batched precheck: clean mirrored slot checked via batch without make_fresh_snap; dirty slot falls back
     e_main = (Tex){.pub = {.mirrored = 1, .gpu_owned = 0, .addr = 0x2000}, .t = {.L = {.size = 4096}}, .uploaded = 1, .checked = 7};
@@ -362,6 +387,22 @@ int main(void) {
     uint32_t checked = vk_texture_precheck_batch(tids, 2);
     if (checked != 2 || n_batch_snap != 1 || n_fresh != 1 || tslots[0].cepoch != 9 || tslots[1].cepoch != 9)
         return 13;
+
+    // 7. Made ahead during submission 9: that submission's lookup is its first use, and the only one; so is the batch's
+    for (int batch = 0; batch < 2; batch++) {
+        e_main = (Tex){.pub = {.mirrored = 1, .addr = 0x3000}, .uploaded = 1, .checked = 9};   // checked: as created
+        const TexKey k = {0x3000};
+        n_first_use = 0;
+        taken = 1;
+        if (pf_put(&e_main, &k, 0) || e_main.pf) return 15;
+        taken = 0;
+        if (!pf_put(&e_main, &k, 0) || !e_main.pf || e_main.seen != 9) return 16;
+        tslots[0] = (TexSlot){.ce = batch ? &e_main : NULL, .cgen = agen[3], .used = 1};
+        for (int i = 0; i < 2; i++)
+            if (batch) vk_texture_precheck_batch(tids, 1);
+            else vk_texture_by_id_locked(0, &v, &hv);
+        if (n_first_use != 1 || e_main.pf) return 17 + batch;
+    }
     return 0;
 }
 """
@@ -380,7 +421,8 @@ def rw_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         + srccut.function(SOURCE, "int vk_sampler_point_by_id_shared(")
         + srccut.function(SOURCE, "int vk_sampler_game_by_id_shared(")
     )
-    return srccut.build(tmp_path_factory.mktemp("slots_rw"), RW_HARNESS, {"rw_slots.inc": cut})
+    put = srccut.function(PREFETCH, "static int pf_put(")
+    return srccut.build(tmp_path_factory.mktemp("slots_rw"), RW_HARNESS, {"rw_slots.inc": cut, "pf_put.inc": put})
 
 
 def test_shared_slot_and_sampler_fast_paths(rw_exe: Path) -> None:
@@ -434,3 +476,75 @@ def test_the_scene_samplers_take_the_bias_on_top_of_the_games(tmp_path: Path) ->
         "1 0 950 1000 1000 0 1",  # a new bias: every kept sampler and descriptor is asked for again
         "1 1 950 1000 1000 0 1",  # the same one: nothing changes
     ]
+
+
+RESOLVE_HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct { int swizzle_r, swizzle_g, swizzle_b, swizzle_a, format; } nvn_texdesc;
+typedef struct { nvn_texdesc d; void *mem; } tex_t;
+typedef struct { uint8_t swz[4]; uint16_t format; uint8_t set_swizzle, set_format; } view_t;
+typedef struct { uint64_t addr; int shape, swizzle; } TexKey;
+typedef struct { int vk; } TexVkFormat;
+typedef struct Tex { TexKey key; struct { uint8_t swz[4]; int format; } pub; uint8_t pf, released; struct Tex *next_at; } Tex;
+typedef struct { tex_t t; view_t v; int has_view; } TexSlot;
+enum { NVN_TEXTURE_SWIZZLE_R = 2, NVN_TEXTURE_SWIZZLE_G, NVN_TEXTURE_SWIZZLE_B, NVN_TEXTURE_SWIZZLE_A };
+static int by_key, by_addr;
+static Tex pool[8], *first_at, made;
+static void make_key(const tex_t *t, TexKey *k) { *k = (TexKey){(uintptr_t)t->mem, t->d.format, 0}; }
+static Tex *nvn_hm_get(int *m, const void *k) {
+    if (m == &by_addr) return first_at;
+    for (Tex *p = first_at; p; p = p->next_at) if (!memcmp(&p->key, k, sizeof p->key)) return p;
+    return NULL;
+}
+static int same_but_swizzle(const TexKey *a, const TexKey *b) { return a->shape == b->shape && a->swizzle != b->swizzle; }
+static Tex *released_newest(const TexKey *k) { (void)k; return NULL; }
+static Tex *entry_of(const tex_t *t) { (void)t; return &made; }
+static int tex_vk_format(int f, TexVkFormat *o) { o->vk = f; return 1; }
+static int vk_srgb_twin(int f) { (void)f; return -1; }
+#include "resolve.inc"
+
+// the entries at the slot's address, newest first: SHAPE[s: another swizzle][p: made ahead][r: released]; the slot's is 1
+int main(int argc, char **argv) {
+    TexSlot s = {.t = {.d = {.format = 1}, .mem = (void *)0x1000}};
+    for (int i = argc - 1; i > 0; i--) {
+        Tex *e = &pool[i];
+        *e = (Tex){.key = {0x1000, atoi(argv[i]), strchr(argv[i], 's') != NULL}, .pf = strchr(argv[i], 'p') != NULL,
+                   .released = strchr(argv[i], 'r') != NULL, .next_at = first_at};
+        first_at = e;
+    }
+    view_t v;
+    int hv;
+    Tex *e = slot_resolve(&s, &v, &hv);
+    printf("%s\n", e == &made ? "made now" : e ? argv[e - pool] : "none");
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def resolve_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cut = srccut.function(SOURCE, "static Tex *slot_resolve(")
+    return srccut.build(tmp_path_factory.mktemp("resolve"), RESOLVE_HARNESS, {"resolve.inc": cut})
+
+
+@pytest.mark.parametrize(
+    ("there", "shows"),
+    [
+        ([], "made now"),
+        (["2", "1"], "1"),  # its own, used before
+        (["1p"], "1p"),  # its own, made ahead: nothing else is there
+        (["2p", "1p"], "1p"),
+        (["2", "1p"], "2"),  # a render target made there since the bind
+        (["2", "1s", "1p"], "1s"),
+        (["2p"], "made now"),  # another slot's, never used
+        (["2p", "3", "1r"], "3"),  # finalized: the live one, not what was made ahead for another slot
+        (["2p", "1r"], "1r"),
+    ],
+)
+def test_what_a_slot_shows(resolve_exe: Path, there: list[str], shows: str) -> None:
+    r = srccut.run(resolve_exe, *there)
+    assert r.returncode == 0 and r.stdout.strip() == shows, r.stderr

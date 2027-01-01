@@ -58,7 +58,7 @@ typedef struct Tex {
     struct Tex *next_at;
     uint8_t gpu_dirty, sparse, listed;
     uint8_t *gpu_base;
-    uint64_t wr_fence, rel_bytes, use;
+    uint64_t wr_fence, rel_bytes, use, upq;
     struct Tex *rel_prev, *rel_next;
     int id;
 } Tex;
@@ -102,6 +102,8 @@ static uint64_t vk_sync_issued(void) { return issued; }
 static uint64_t vk_mem_defer_fence(uint64_t f) { uint64_t p = fence; fence = f; return p; }
 static void vk_mem_defer_idle(int on) { idle = on; }
 static void vk_mem_defer_use(uint64_t u) { (void)u; }
+static uint64_t queue;
+static void vk_mem_defer_queue(uint64_t b) { queue = b; }
 static void vk_exec_image_gone(VkImage i) { (void)i; }
 static void vk_kart_shadow_image(const void *t, int made) { (void)t, (void)made; }
 static void tex_twin_destroy(Tex *e) { (void)e; }
@@ -115,6 +117,7 @@ static void vk_defer_image(VkImage img, VmaAllocation a) {
     (void)a;
     ndestroyed++;
     if (forgotten != (Tex *)img) printf("still a source: ");
+    if (queue) printf("batch %llu ", (unsigned long long)queue);
     printf("destroy %d%s%s", ((Tex *)img)->id, idle ? " idle" : "", fence ? "" : "\n");
     if (fence) printf(" fence %llu\n", (unsigned long long)fence);
 }
@@ -222,6 +225,10 @@ int main(int argc, char **argv) {
         e->sparse = 1, sparse_binds = 40, sparse_tail = 1, fence = 30;
         destroy_tex(e);
         printf("fence after %llu\n", (unsigned long long)fence);
+    }
+    if (!strcmp(s, "ahead")) {   // made by batch 4 of the texture queue, then one the replay made
+        add(0, 0, 1, 0, 0)->upq = 4, add(1, 1, 1, 0, 0);
+        destroy_tex(slots[0]), destroy_tex(slots[1]);
     }
     if (!strcmp(s, "evict")) {
         Tex *a = add(0, 0, 8, 0, 0), *b = add(1, 8, 8, 0, 0), *d = add(2, 16, 8, 0, 0);
@@ -393,3 +400,8 @@ def test_create_tex_drops_in_that_order() -> None:
 def test_an_entry_the_recording_submission_saw_waits_for_it(exe: Path) -> None:
     # issued 500: the entry the submission being recorded looked up goes behind fence 501, not as idle
     assert out(exe, "seen", MKW_TEX_RELEASED_MIB="256") == ["destroy 0 fence 501"]
+
+
+def test_an_image_waits_for_the_batch_that_made_it(exe: Path) -> None:
+    # maybe never used: no submission of the graphics queue covers it; the next one is not tied to that batch
+    assert out(exe, "ahead") == ["batch 4 destroy 0", "destroy 1"]

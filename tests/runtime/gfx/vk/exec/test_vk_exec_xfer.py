@@ -350,7 +350,13 @@ static int stored, room, staged;   // the storage may be read; staging buffers t
 static _Thread_local int again;
 static int chunk;
 #define vk_exec_in_chunk() chunk
-static int vk_texture_stored(const tex_t *t, uint32_t level, int again) { (void)t, (void)level, (void)again; return stored; }
+static const tex_t *settled;   // the source no thread is still to make ahead (vk_tex_copyahead.c)
+static void vk_tex_copy_source(const tex_t *t) { settled = t; }
+static int vk_texture_stored(const tex_t *t, uint32_t level, int again) {
+    (void)level, (void)again;
+    if (settled != t) printf("asked while the source could still be made ahead\n");
+    return stored;
+}
 static void *vk_staging_try(VkDeviceSize n, VkBuffer *b, VmaAllocation *a) {
     static char mem[1];
     if (n > 8u << 20 || !room) return NULL;

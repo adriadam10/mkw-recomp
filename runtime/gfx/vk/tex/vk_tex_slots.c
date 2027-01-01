@@ -54,6 +54,21 @@ static void slot_write(int id, const tex_t *t, const view_t *v) {
     uint32_t rs = __atomic_add_fetch(&reg_serial, 1, __ATOMIC_ACQ_REL);
     if (!rs) rs = __atomic_add_fetch(&reg_serial, 1, __ATOMIC_ACQ_REL);
     __atomic_store_n(&sinfo[id], (uint64_t)rs << 16 | agen_idx((uintptr_t)t->mem), __ATOMIC_RELEASE);
+    vk_tex_named_reset(id);   // its next bind names a new texture (vk_tex_ahead.c)
+}
+
+// Slot id's texture as the game registered it, for a thread that is not the replay's (vk_tex_ahead.c); 0: none
+int tex_slot_copy(int id, tex_t *t) {
+    int ok = 0;
+    lock_slots_shared();
+    if (id < ntslots) {
+        PlatMutex *st = slot_stripe(id);
+        plat_mutex_lock_shared(st);
+        if ((ok = tslots[id].used)) *t = tslots[id].t;
+        plat_mutex_unlock_shared(st);
+    }
+    unlock_slots_shared();
+    return ok;
 }
 
 uint64_t vk_tex_reg_all, vk_tex_reg_same;   // atomic; read unlocked by a diagnosis
@@ -142,7 +157,10 @@ static Tex *slot_resolve(TexSlot *s, view_t *view, int *has_view) {
     *has_view = s->has_view;
     TexKey k;
     make_key(&s->t, &k);
-    Tex *e = nvn_hm_get(&by_key, &k);
+    Tex *e = nvn_hm_get(&by_key, &k), *ahead = NULL;
+    // Made ahead and used by nothing yet (vk_tex_ahead.c): it is there only if nothing else is, as when the first use makes
+    // it. Else a texture bound and never drawn, or finalized since, would stand for the live one at its storage.
+    if (e && e->pf && !e->released) ahead = e, e = NULL;
     if (!e || e->released) {   // MNG hle_nvn.c: a finalized slot follows the live texture at its storage
         // Prefer the live entry that differs from the slot descriptor only in its swizzle: transient render targets
         // share storage, and the newest one at the address is usually another size. The map screen samples its
@@ -150,7 +168,7 @@ static Tex *slot_resolve(TexSlot *s, view_t *view, int *has_view) {
         Tex *own = e, *any = NULL;
         e = NULL;
         for (Tex *p = nvn_hm_get(&by_addr, &k.addr); p; p = p->next_at) {
-            if (p->released) continue;
+            if (p->released || p->pf) continue;
             if (!any) any = p;
             if (same_but_swizzle(&p->key, &k)) { e = p; break; }
         }
@@ -158,7 +176,7 @@ static Tex *slot_resolve(TexSlot *s, view_t *view, int *has_view) {
         if (any && own) e = own;
         else if (!e) e = any ? any : own;
     }
-    if (!e) e = s->t.mem ? entry_of(&s->t) : NULL;
+    if (!e) e = ahead ? ahead : s->t.mem ? entry_of(&s->t) : NULL;
     // A followed texture is another descriptor at the same storage: its image holds the content, but sampling takes the
     // slot descriptor's swizzle. The UI renders text into RGBA8 and samples it through a (A,A,A,A) descriptor; with the
     // render target's RGBA swizzle the text blur saw R = 1 everywhere and drew solid boxes behind tips and labels.

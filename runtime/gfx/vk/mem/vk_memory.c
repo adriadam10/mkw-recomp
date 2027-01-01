@@ -505,6 +505,7 @@ void vk_mem_stats(VkMemStats *s) {
 void vk_mem_shutdown(void) {
     VkCtx *c = vk_ctx();
     if (!c) return;
+    vk_tex_ahead_stop();   // the probes' only call; vk_backend_shutdown made it earlier
     vk_upload_flush(1);
     vk_queue_lock();
     vkDeviceWaitIdle(c->device);

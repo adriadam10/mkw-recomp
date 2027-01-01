@@ -199,8 +199,9 @@ void vk_headroom_start(void) {
 // Asked of the driver now (VK_EXT_memory_budget itself, not VMA's, which MKW_GPU_MEM_LIMIT and MKW_VRAM_MARGIN lower),
 // on the largest device-local heap. 0 without the extension or a budget, and on an integrated GPU: its VRAM heap is a
 // carve-out that spills into system memory as a matter of course.
-int vk_vram_live(uint64_t *usage, uint64_t *budget) {
-    const VkCtx *c = vk_ctx();
+int vk_vram_live(uint64_t *usage, uint64_t *budget) { return vk_vram_live_of(vk_ctx(), usage, budget); }
+
+int vk_vram_live_of(const VkCtx *c, uint64_t *usage, uint64_t *budget) {
     if (!c || !c->has_memory_budget || c->props.deviceType != VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU) return 0;
     VkPhysicalDeviceMemoryBudgetPropertiesEXT b = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
     VkPhysicalDeviceMemoryProperties2 p2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2, .pNext = &b};

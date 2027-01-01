@@ -87,6 +87,7 @@ int tex_par_threads(void) {
 
 static _Thread_local int solo;
 void tex_par_solo_here(void) { solo = 1; }
+void tex_par_solo_set(int on) { solo = on; }
 
 void tex_par_for(uint32_t n, TexParFn *fn, void *ctx) {
     if (n > 1 && !solo) tex_par_start();

@@ -54,6 +54,9 @@ typedef struct VkCtx {
                                             // else gfx_queue; submitted to under vk_queue_lock as well
     VkQueue of_queue;                       // dedicated optical-flow engine, NULL unless explicitly enabled
     uint32_t clk_family;                    // dedicated compute-only family for AMD clock keeper, VK_QUEUE_FAMILY_IGNORED
+    int tex_prefetch;                       // PF_* (vk_tex_prefetch_mode)
+    uint32_t texq_family;                   // the family of texq
+    VkQueue texq;                           // the compute queue of the textures made ahead (vk_upq.c), NULL: none
     VkQueue clk_queue;                      // dedicated compute-only queue for AMD clock keeper, NULL when absent
     int has_oflow;
     int xfer_shared;                        // 1: no separate queue; serialise with gfx_queue
@@ -489,6 +492,7 @@ size_t vk_rt_reserve_min_blocks(int discrete, int set_by_user, int blocks);
 void vk_headroom_stop(void);   // before vmaDestroyAllocator
 // The driver's count of this process and its live budget on a discrete GPU's VRAM heap, asked now; 0 without them.
 int vk_vram_live(uint64_t *usage, uint64_t *budget);
+int vk_vram_live_of(const VkCtx *c, uint64_t *usage, uint64_t *budget);   // the same before vk_ctx() answers
 void vk_headroom_drop(void);   // the spare blocks held ahead go (MKW_TEX_RACE_PURGE)
 int vk_mem_resolve(uint64_t addr, uint64_t size, VkMemSpan *out);   // 1 when all of [addr, addr+size) is backed
 int vk_mem_virt_phys(uint64_t addr, uint64_t *phys);   // virtual pool page at addr: 1 and the GPU address it maps to
@@ -547,6 +551,24 @@ void vk_mem_snap_stats(uint64_t *checks, uint64_t *calls, uint64_t *untracked); 
 int vk_fix_zero(void);
 VkCommandBuffer vk_upload_begin(void);
 void vk_upload_end(void);
+// The texture queue (vk_upq.c): what a thread records between enter and leave goes there. A batch is a number; 0 is none
+uint32_t vk_upq_pick(const VkCtx *c, const VkQueueFamilyProperties *qp, uint32_t n, uint32_t *index);
+int vk_upq_on(void);
+int vk_upq_here(void);
+void vk_upq_enter(void);
+void vk_upq_leave(void);
+uint64_t vk_upq_last(void);                   // the newest batch, open or sent
+uint64_t vk_upq_done(void);                   // the newest one the GPU is done with
+uint64_t vk_upq_defers(void);                 // the one this thread's deferred objects wait for
+void vk_upq_wait(void);                       // for the batches sent
+void vk_upq_flush(int over);                  // sends the open batch; over: only a large one
+void vk_upq_need(uint64_t v);                 // the graphics queue's next submission follows batch v
+int vk_upq_take(VkSemaphoreSubmitInfo *w);    // the queue lock held: what the submission being made waits for; 0: nothing
+void vk_upload_after_q(uint64_t v);           // the open upload batch writes what batch v made: it follows it
+VkCommandBuffer vk_upq_begin(void);           // vk_upload_begin, _end and _work of a thread that entered
+void vk_upq_end(void);
+void vk_upq_work(uint64_t texels);
+void vk_upq_shutdown(void);
 void *vk_staging(VkDeviceSize size, VkBuffer *buf, VmaAllocation *alloc);
 // A caller-owned staging buffer, or NULL with nothing trimmed, sent or waited for (vk_tex_prefetch.c: it can wait)
 void *vk_staging_try(VkDeviceSize size, VkBuffer *buf, VmaAllocation *alloc);
@@ -631,6 +653,7 @@ void vk_mem_recording(uint64_t fence);             // this thread records submis
                                                    // waits for the whole submission
 void vk_mem_defer_idle(int on);                    // around destroying what the submission being recorded does not use
 void vk_mem_defer_use(uint64_t use);               // around a deferred destruction: MKW_GPU_GUARD's last part using it
+void vk_mem_defer_queue(uint64_t batch);           // around a deferred destruction: the texture queue's batch that made it (0: off)
 uint64_t vk_mem_defer_fence(uint64_t fence);       // returns the previous value; around a deferred destruction: wait for that submission (0: off)
 void vk_mem_collect(void);                         // frees what has completed
 void vk_mem_collect_try(void);                     // the same, or nothing while another thread is inside an upload
@@ -823,6 +846,15 @@ void vk_tex_timing_frame(uint64_t frame);   // MKW_TEX_TIMING (vk_texture.c)
 void vk_tex_reg_note(int id);
 void vk_tex_prefetch_note(const tex_t *t);   // vk_tex_prefetch.c: the game registered t in a slot
 void vk_tex_prefetch_replay(void);           // mkw --replay: guest memory is the capture's, not the heap's
+enum { PF_OFF, PF_REGISTERED, PF_CREATE, PF_AHEAD };   // MKW_TEX_PREFETCH: 0, 1, create, bind
+int vk_tex_prefetch_mode(uint32_t vendor, uint64_t vram);
+// =bind (vk_tex_ahead.c, vk_tex_copyahead.c), as the game records: textures bound by handle, a texture copy
+void vk_tex_named(const uint64_t *h, int n);
+void vk_tex_copy_named(const tex_t *src, const tex_t *dst, const view_t *sv, int has_sv, const NVNcopyRegion *sr,
+                       const view_t *dv, int has_dv, const NVNcopyRegion *dr);
+void vk_tex_named_reset(int id);             // slot id holds another texture now
+void vk_tex_ahead_stop(void);
+void vk_tex_copy_source(const tex_t *src);   // the replay, before a copy from src's image: waits if it is being made
 // Entries now, live and released (TextureFinalize, kept until sweep_released), with the bytes of their own memory
 // (images not bound into pool memory).
 typedef struct {

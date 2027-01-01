@@ -255,3 +255,11 @@ def test_a_copy_reads_a_level_of_the_last_texture_from_storage_once(tmp_path: Pa
         "a render: 0",
         "not the CPU's: 0",
     ], r.stderr
+
+
+def test_a_conversion_that_fails_ahead_is_left_to_the_replay() -> None:
+    # tex_pf_make drops a texture with tex_pf_failed set; put in the tables it would have shown an empty image
+    after = srccut.between(SOURCE, "            checked = vk_astc_record(", "ASTC texture %#llx")
+    assert "tex_pf_failed = 1;" in after.partition("if (!checked) {")[2]
+    make = srccut.function(ROOT / "runtime/gfx/vk/tex/vk_tex_prefetch.c", "int tex_pf_make(")
+    assert "int keep = !tex_pf_failed &&" in make
