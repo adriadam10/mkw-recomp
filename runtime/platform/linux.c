@@ -335,8 +335,10 @@ __attribute__((constructor)) static void note_born_fds(void) {
 // (another thread may open more meanwhile; the runtime's own opens are O_CLOEXEC). Those the process was started with
 // stay (from the AppImage: closing its runtime's pipe ends the mount, and the start screen's own libraries with it).
 // And this thread goes back to the processors the process started with: a new program's threads all inherit the mask
-// of the thread that became it.
+// of the thread that became it. First what a normal end does too: without it the GPU was left at work on a frame, and an
+// AMD one on the clocks the game had asked for, while the kernel took its memory away.
 void plat_exec_fresh(void) {
+    linux_game_ends(1);
     DIR *d = opendir("/proc/self/fd");
     if (d) {
         for (struct dirent *e; (e = readdir(d));) {

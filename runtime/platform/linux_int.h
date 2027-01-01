@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 int read_u64_file(const char *path, uint64_t *v);   // linux_sys.c: a decimal number from a sysfs or /proc file
+void linux_game_ends(int clean);   // linux_sys.c: before the process ends or becomes another program; 0 after a crash
 // linux_mem.c: the state of each guest page (pstate), and the write watch over a fresh mapping
 #define PS_LIMIT (1ull << 39)
 enum { PS_FREE, PS_RESERVED, PS_NONE, PS_READ, PS_RW };   // PS_NONE.. are committed: PLAT_PROT_* + PS_NONE

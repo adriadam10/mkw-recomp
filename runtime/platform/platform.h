@@ -318,10 +318,10 @@ int plat_start_again(void);
 // Waits until the process pid has ended, at most timeout_ms (Windows: plat_start_again's new process waits for the one
 // that started it, which still holds the profile's lock and its GPU memory). Nothing on Linux, where nobody needs it.
 void plat_wait_process(uint32_t pid, uint32_t timeout_ms);
-// Before plat_reexec in a process that had the game running (Linux): the files it has open besides stdin, stdout and
-// stderr close when the new program replaces it, and the calling thread is on the processors the process started
-// with again (plat_process_affinity), so the start screen inherits no window, lock, socket or processor choice of
-// the game's. Nothing on Windows, where the new program is a process the game's has no part in.
+// Before plat_reexec in a process that had the game running (Linux): the GPU finishes and a wheel's forces stop, as in
+// plat_exit; the files it has open besides stdin, stdout and stderr close when the new program replaces it, and the
+// calling thread is on the processors the process started with again (plat_process_affinity), so the start screen
+// inherits no window, lock, socket or processor choice of the game's. Nothing on Windows, where the new program is a process the game's has no part in.
 void plat_exec_fresh(void);
 
 // A crash in this executable's own code (an access violation, an illegal instruction, a division by zero, a stack
