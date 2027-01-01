@@ -374,7 +374,7 @@ static uint64_t def_reads, def_changed;
 // reports, other reports and event signals, for MKW_SUBMIT_CATCHUP=report and its census (nvn_api_core.c).
 uint32_t nvn_sub_sp_reports, nvn_sub_reports, nvn_sub_events, nvn_sub_waits;
 
-// MKW_REPORT_AT_SUBMIT (default 1; "ab"): counter reports other than samples passed (timestamps) are written
+// MKW_REPORT_AT_SUBMIT (default 1; fixed for the run): counter reports other than samples passed (timestamps) are written
 // at the submit, on the game thread, and not again at the fence. Ours went in at the fence with the host time, about a
 // frame late and with every report of a submission at nearly the same time; a game that times the GPU with them reads
 // old or equal ones (hypothesis for the dark trees, 06/11/2026: the CPU picks another instance set for one frame).
@@ -383,12 +383,18 @@ uint32_t nvn_sub_sp_reports, nvn_sub_reports, nvn_sub_events, nvn_sub_waits;
 // 0: written at the fence with the host time, as before.
 int nvn_report_at_submit(void) {
     static int on = -1;
-    if (on < 0) {
-        const char *e = cfg_get("MKW_REPORT_AT_SUBMIT");
-        on = e && !strcmp(e, "2") ? 2 : rt_knob("REPORT_AT_SUBMIT", "1");
-        rt_log("nvn: timestamp reports written %s (MKW_REPORT_AT_SUBMIT=%d)", on ? "at the submit" : "at the fence", on);
-    }
-    return on;
+    int mode = __atomic_load_n(&on, __ATOMIC_RELAXED);
+    if (mode >= 0) return mode;
+    // A submit and its fence can fall on opposite sides of a block boundary. Both must agree on who writes.
+    // rt_knob's "ab" also used to select 2 here, giving every block the artificial 1 us spacing.
+    const char *e = cfg_get("MKW_REPORT_AT_SUBMIT");
+    int valid = !e || !*e || (e[0] >= '0' && e[0] <= '2' && !e[1]);
+    mode = valid && e && *e ? e[0] - '0' : 1;
+    int unset = -1;
+    if (!__atomic_compare_exchange_n(&on, &unset, mode, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return unset;
+    if (!valid) rt_log("nvn: MKW_REPORT_AT_SUBMIT=%s needs a fixed 0, 1 or 2, using 1", e);
+    rt_log("nvn: timestamp reports written %s (MKW_REPORT_AT_SUBMIT=%d)", mode ? "at the submit" : "at the fence", mode);
+    return mode;
 }
 volatile uint32_t *nvn_sub_event_val[64];   // the first 64 events the submission signals
 const uint8_t *nvn_sub_evop[NVN_SUB_EVOPS];

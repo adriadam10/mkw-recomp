@@ -7,7 +7,8 @@ pipe (\\\\.\\pipe\\NAME), elsewhere to its FIFO.
 
 The decision, as run.py's: with `expect=LO..HI` in MKW_RUN_WHY, once the always-valid 95 % interval of B - A lies
 inside or wholly outside the range (expect.decided); with MKW_AB_TARGET, once the t interval's half-width is at most
-that. Never before MKW_AB_MIN_PAIRS pairs (10). MKW_AB_METRIC picks the column (interval).
+that. Never before MKW_AB_MIN_PAIRS pairs (10). MKW_AB_METRIC picks the column (interval) and MKW_AB_SWITCH
+the schedule. With alternate schedules one pair needs a complete cycle of eight blocks.
 
 Usage: uv run tools/runner/abcut.py FRAMES --ctl mkw-ctl [--why "... expect=-10..-3"] [--target 1] [--metric replay]
        uv run tools/runner/abcut.py FRAMES --once ...   one look: prints the reason and exits 0 if decided, else 1
@@ -34,20 +35,29 @@ MIN_PAIRS = 10
 
 
 def stop_reason(
-    frames: Path, settle: int, target: float | None, metric: str, least: int, e: expect.Expect | None
+    frames: Path, settle: int, target: float | None, metric: str, least: int, e: expect.Expect | None,
+    requested: tuple[str, ...] = ("ab",),
 ) -> str | None:
     """Why the A/B can stop now, or None while it is undecided (or there is nothing to judge)."""
     if not frames.exists() or (not e and not target):
         return None
     rows = abstat.read_rows(frames)
-    diffs = abstat.pair_diffs(abstat.blocks(rows, settle, metric))
+    if not set(requested).issubset(abstat.switches(rows)):
+        return None
+    try:
+        blocks = abstat.blocks(rows, settle, metric, requested[0])
+    except ValueError:  # an unavailable column or confounded schedules cannot decide the run
+        return None
+    diffs = abstat.pair_diffs(blocks)
+    if requested[0] != "ab":
+        metric = f"{requested[0]} {metric}"
     if e and len(diffs) >= least and (d := expect.decided(e, diffs)):
         return (
             f"expect={e.text()} decided on {metric}: {d[0]} at {len(diffs)} pairs"
             f" (B - A {d[1]:+.2f} ±{d[2]:.2f}, always-valid 95 %)"
         )
     if target:
-        v, _ = abstat.analyse([frames], settle, target, metric)
+        v = abstat.verdict(diffs, blocks, target)
         if v.half_ms is not None and v.half_ms <= target and v.pairs >= least:
             return f"MKW_AB_TARGET {target} ms on {metric} reached at {v.pairs} pairs (±{v.half_ms:.2f})"
     return None
@@ -78,18 +88,23 @@ def main() -> int:
         "--target", type=float, default=float(env("MKW_AB_TARGET") or 0) or None, help="half-width that stops it, ms"
     )
     ap.add_argument("--metric", default=env("MKW_AB_METRIC") or "interval")
+    ap.add_argument("--switch", choices=abstat.SWITCHES, help="schedule to judge (MKW_AB_SWITCH)")
     ap.add_argument("--min-pairs", type=int, default=int(env("MKW_AB_MIN_PAIRS") or MIN_PAIRS))
     ap.add_argument("--settle", type=int, default=5, help="frames left out at the start of each block (5)")
     ap.add_argument("--every", type=float, default=5.0, help="seconds between looks (5)")
     ap.add_argument("--idle", type=float, default=90.0, help="give up after the file stops growing this long (90 s)")
     ap.add_argument("--once", action="store_true", help="one look; exit 0 if decided")
     a = ap.parse_args()
+    try:
+        requested = abstat.requested(os.environ, a.switch)
+    except ValueError as err:
+        ap.error(str(err))
     e = expect.parse(a.why)
     if not e and not a.target:
         print("abcut: nothing to decide on: no expect=LO..HI in the reason and no MKW_AB_TARGET", file=sys.stderr)
         return 2
     if a.once:
-        r = stop_reason(a.frames, a.settle, a.target, a.metric, a.min_pairs, e)
+        r = stop_reason(a.frames, a.settle, a.target, a.metric, a.min_pairs, e, requested)
         print(r or "abcut: undecided")
         return 0 if r else 1
     if not a.ctl:
@@ -104,7 +119,7 @@ def main() -> int:
         elif time.monotonic() - last > a.idle:
             print(f"abcut: {a.frames.name} has not grown for {a.idle:.0f} s: the game ended undecided")
             return 1
-        r = stop_reason(a.frames, a.settle, a.target, a.metric, a.min_pairs, e)
+        r = stop_reason(a.frames, a.settle, a.target, a.metric, a.min_pairs, e, requested)
         if r:
             print(f"abcut: {r}; exit sent")
             try:

@@ -238,19 +238,58 @@ static void priv_census(uint64_t frame) {
 
 // MKW_AB_INVERT=1 swaps the blocks (B A A B): a race's stretches are not equally heavy (sl-ab1, 06/11/2026: texture
 // queries, which no switch changed, 8 % more in B), so a run and its inverted twin put each stretch once on each side.
-int rt_ab(void) {
-    static int64_t period = -1;   // us of the A/B clock (frame_ab_clock_us); 0: off
-    static int invert;
-    if (period < 0) {
-        const char *e = cfg_get("MKW_AB"), *i = cfg_get("MKW_AB_INVERT");
-        period = e && *e ? (int64_t)(atof(e) * 1e6) : 0;
-        invert = i && *i && strcmp(i, "0");
-        if (period && invert) rt_log("perf: A/B blocks in the order B A A B (MKW_AB_INVERT)");
+// The period and inversion go together even on threads that first read them at the same time.
+static int64_t ab_period(void) {
+    static int64_t cached = INT64_MIN;   // µs, negative for inverted, 0 for off
+    int64_t p = __atomic_load_n(&cached, __ATOMIC_RELAXED);
+    if (p != INT64_MIN) return p;
+    const char *e = cfg_get("MKW_AB"), *i = cfg_get("MKW_AB_INVERT");
+    p = 0;
+    if (e && *e) {
+        char *end;
+        double us = strtod(e, &end) * 1e6;
+        if (!*end && us >= 1 && us < 0x1p63) p = (int64_t)us;
+        else if (*end || us != 0) rt_log("perf: invalid MKW_AB=%s, leaving A/B off", e);
     }
-    int64_t w = period ? frame_ab_clock_us() : -1;
-    if (w < 0) return 0;   // before the A/B clock: A
-    int64_t k = w / period % 4;
-    return (k == 1 || k == 2) != invert;
+    if (p && i && *i && strcmp(i, "0")) {
+        p = -p;
+        rt_log("perf: A/B blocks in the order B A A B (MKW_AB_INVERT)");
+    }
+    __atomic_store_n(&cached, p, __ATOMIC_RELAXED);
+    return p;
+}
+
+// Bits 0..2 are ab (01100110), ab2 (00111100) and ab3 (01101001). Each triple occurs once, and the block
+// indices on each side of each switch sum to 14, cancelling a linear trend. XOR of the first two repeats four triples.
+static int ab_sides(int64_t block, int invert) {
+    static const int sides[] = {0, 5, 7, 2, 6, 3, 1, 4};
+    return block < 0 ? 0 : sides[block % 8] ^ (invert ? 7 : 0);
+}
+
+static int ab_now(void) {
+    int64_t p = ab_period();
+    int64_t w = p ? frame_ab_clock_us() : -1;
+    return w < 0 ? 0 : ab_sides(w / (p < 0 ? -p : p), p < 0);
+}
+
+int rt_ab(void) { return ab_now() & 1; }
+
+// A knob may first be used after frames.c wrote the header. Only mark a schedule when a feature actually tests it.
+static int ab_used;
+int rt_ab_other(int mode) {
+    int bit = mode == 4 ? 2 : 4;
+    if (!(__atomic_load_n(&ab_used, __ATOMIC_RELAXED) & bit)) __atomic_fetch_or(&ab_used, bit, __ATOMIC_RELAXED);
+    return (ab_now() & bit) != 0;
+}
+
+int64_t rt_ab_block(int64_t world, int side[3]) {
+    int64_t p = ab_period();
+    int64_t block = p && world >= 0 ? world / (p < 0 ? -p : p) : -1;
+    int used = __atomic_load_n(&ab_used, __ATOMIC_RELAXED), bits = ab_sides(block, p < 0);
+    side[0] = bits & 1;
+    side[1] = used & 2 ? (bits >> 1) & 1 : -1;
+    side[2] = used & 4 ? (bits >> 2) & 1 : -1;
+    return block;
 }
 
 int rt_knob(const char *name, const char *def) {
@@ -258,7 +297,7 @@ int rt_knob(const char *name, const char *def) {
     snprintf(key, sizeof key, "MKW_%s", name);
     const char *e = cfg_get(key);
     if (!e || !*e) e = def;
-    return !strcmp(e, "ab") ? 2 : !strcmp(e, "ba") ? 3 : strcmp(e, "0") != 0;
+    return !strcmp(e, "ab") ? 2 : !strcmp(e, "ba") ? 3 : !strcmp(e, "ab2") ? 4 : !strcmp(e, "ab3") ? 5 : strcmp(e, "0") != 0;
 }
 
 // MKW_ONE_PER_CORE=1: the process keeps the first logical processor of each physical core, so busy threads (the

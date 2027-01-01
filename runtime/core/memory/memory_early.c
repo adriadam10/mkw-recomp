@@ -372,16 +372,16 @@ uint64_t mem_early_release_locked(uint64_t a, int access) {
             if (known == 2) piece_cnt[3]++;
             if (known && !hit && range_on()) return 0;
         }
-        static int dry = -1;   // 1 skip (2 in the B blocks), 3 ("diff") wait and log what the wait changed
+        static int dry = -1;   // 1 skip, "diff" wait and log what the wait changed
         if (dry < 0) {
             const char *e = cfg_get("MKW_EARLY_READ_DRY");
-            dry = e && !strcmp(e, "diff") ? 3 : rt_knob("EARLY_READ_DRY", "0");
+            dry = e && !strcmp(e, "diff") ? RT_KNOB_SPECIAL : rt_knob("EARLY_READ_DRY", "0");
         }
-        if (w && dry < 3 && RT_KNOB_ON(dry)) {
+        if (w && dry != RT_KNOB_SPECIAL && RT_KNOB_ON(dry)) {
             mem_early_ev_note(0, a, w, done, at);
             return 0;
         }
-        wq.addr = a, wq.diff = dry == 3;
+        wq.addr = a, wq.diff = dry == RT_KNOB_SPECIAL;
         return w;
     }
     return 0;

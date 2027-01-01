@@ -69,19 +69,36 @@ def ab(path: Path, env: dict[str, str]) -> dict | None:
         return None
     target = float(env["MKW_AB_TARGET"]) if env.get("MKW_AB_TARGET") else None
     metric = env.get("MKW_AB_METRIC") or "interval"
-    every = abstat.by_metric([path], target=target)
+    switch = env.get("MKW_AB_SWITCH") or "ab"
+    rows = abstat.read_rows(path)
 
     def rounded(v: abstat.Verdict) -> dict:
         # NaN (no pair, or a wait that is 0 on side A) is not JSON: null, so a strict reader takes NAME.json
         return {k: (None if isinstance(x, float) and math.isnan(x) else round(x, 3) if isinstance(x, float) else x)
                 for k, x in v.__dict__.items()}
 
-    # "metric" is the one that decides (and stops the run); "by_metric" has every column's verdict
-    out = {"metric": metric, **rounded(every[metric]), "by_metric": {m: rounded(v) for m, v in every.items()}}
+    # Keep the old verdict and by_metric keys for the schedule that decides the run.
+    try:
+        requested = abstat.requested(env)
+        switch = requested[0]
+        active = abstat.switches(rows)
+        for s in requested:
+            if s not in active:
+                raise ValueError(f"{s} was requested but never recorded")
+        by_switch = {s: {m: rounded(v) for m, v in abstat.by_metric([path], target=target, switch=s).items()}
+                     for s in active}
+        if metric not in by_switch[switch]:
+            raise ValueError(f"metric {metric!r} was not recorded")
+    except ValueError as err:
+        return {"metric": metric, "switch": switch, **rounded(abstat.verdict([], [])), "by_metric": {},
+                "text": f"no A/B verdict: {err}"}
+    out = {"metric": metric, **by_switch[switch][metric], "by_metric": by_switch[switch]}
+    if len(active) > 1:
+        out.update(switch=switch, by_switch=by_switch)
     # The prediction written before the run (expect.py), scored with the always-valid interval: hit, miss or open
     e = expect.parse(env.get("MKW_RUN_WHY"))
     if e:
-        diffs = abstat.pair_diffs(abstat.blocks(abstat.read_rows(path), 5, metric))
+        diffs = abstat.pair_diffs(abstat.blocks(rows, 5, metric, switch))
         d = expect.decided(e, diffs)
         out["expect"] = {"range_ms": [e.lo, e.hi], "judge": d[0] if d else "open",
                          "text": f"expect={e.text()}: " + (f"{d[0]} (B - A {d[1]:+.2f} ±{d[2]:.2f}, always-valid 95 %)"
@@ -136,7 +153,12 @@ def lines(doc: dict) -> list[str]:
                    f" p95 {race['p95_ms']}, p99 {race['p99_ms']}")
     if doc.get("ab"):
         ab_doc = doc["ab"]
-        out.append(f"  A/B ({ab_doc.get('metric', 'interval')}): {ab_doc['text']}")
+        metric = ab_doc.get("metric", "interval")
+        chosen = f"{ab_doc['switch']} " if "switch" in ab_doc else ""
+        out.append(f"  A/B ({chosen}{metric}): {ab_doc['text']}")
+        for s, verdicts in ab_doc.get("by_switch", {}).items():
+            if s != ab_doc["switch"]:
+                out.append(f"    {s} {metric}: {verdicts[metric]['text']}")
         if ab_doc.get("expect"):
             out.append(f"  {ab_doc['expect']['text']}")
         for m, v in ab_doc.get("by_metric", {}).items():

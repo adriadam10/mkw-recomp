@@ -655,23 +655,23 @@ static int is_16x9(const float *m) {
 // check asks both and keeps the platform's answer, counting where they differ. With MKW_TRACE=perf, or in check mode,
 // a line every 10 s counts the checks, those the books answered and the platform's calls with their time.
 enum { PANE_CHECKS, PANE_BOOKS, PANE_ASKED, PANE_ASK_NS, PANE_ASK_MAX_NS, PANE_BOOKS_ONLY, PANE_PLAT_ONLY, PANE_STATS };
-static volatile int64_t pane_stat[2][PANE_STATS];   // [rt_ab()]
+static volatile int64_t pane_stat[2][PANE_STATS];   // [schedule side]
 static volatile int64_t pane_report_ns;              // plat_now_ns of the last line, 0 before the first check
-static volatile int pane_mode_v = -1;                // 0, 1, 2 (ab), 3 (check)
+static volatile int pane_mode_v = -1;                // 0, 1, A/B schedules or check
 
 static int pane_mode(void) {
     int m = __atomic_load_n(&pane_mode_v, __ATOMIC_ACQUIRE);
     if (m >= 0) return m;
     const char *e = cfg_get("MKW_UI_PANE_MAP");
-    m = e && !strcmp(e, "check") ? 3 : rt_knob("UI_PANE_MAP", "1");
+    m = e && !strcmp(e, "check") ? RT_KNOB_SPECIAL : rt_knob("UI_PANE_MAP", "1");
     int unset = -1;
     if (!__atomic_compare_exchange_n(&pane_mode_v, &unset, m, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) return unset;
-    if (e && *e && strcmp(e, "0") && strcmp(e, "1") && strcmp(e, "ab") && strcmp(e, "check"))
-        rt_log("patches: MKW_UI_PANE_MAP=%s is not 0, 1, ab or check: 1", e);
+    if (m == 1 && e && *e && strcmp(e, "1"))
+        rt_log("patches: MKW_UI_PANE_MAP=%s is not 0, 1, ab, ba, ab2, ab3 or check: 1", e);
     if (m != 1)
-        rt_log("patches: UI pane checks by %s (MKW_UI_PANE_MAP)", m == 0 ? "the platform"
-                                                                  : m == 2 ? "the game's books in the B blocks"
-                                                                           : "both, the platform's answer kept");
+        rt_log("patches: UI pane checks by %s (MKW_UI_PANE_MAP)",
+               m == 0 ? "the platform" : m == RT_KNOB_SPECIAL ? "both, the platform's answer kept"
+               : m == 3 ? "the game's books in the A blocks" : "the game's books in the B blocks");
     return m;
 }
 
@@ -687,7 +687,7 @@ static void pane_report(void) {
         for (int k = 0; k < PANE_STATS; k++) v[k] = plat_xchg64(&pane_stat[b][k], 0);
         if (!v[PANE_CHECKS]) continue;
         char differ[96] = "";
-        if (pane_mode() == 3)
+        if (pane_mode() == RT_KNOB_SPECIAL)
             snprintf(differ, sizeof differ, "; readable to the books only %lld, to the platform only %lld",
                      (long long)v[PANE_BOOKS_ONLY], (long long)v[PANE_PLAT_ONLY]);
         rt_log("patches: UI pane checks%s in %.1f s: %lld, %lld by the game's books, %lld asked the platform (%.2f ms, "
@@ -700,12 +700,14 @@ static void pane_report(void) {
 
 static int pane_readable(uint64_t a, uint64_t n) {
     if (a + n < a) return 0;   // past 2^64: Linux's plat_mem_readable says 1 to such a range (its loop never runs)
-    int mode = pane_mode();
-    if (mode != 3 && !(rt_trace & RT_TRACE_PERF))
-        return (RT_KNOB_ON(mode) && mem_guest_readable(a, n)) || plat_mem_readable(a, n);
-    int b = rt_ab(), books = (mode == 3 || (mode == 2 ? b : mode)) && mem_guest_readable(a, n), plat = 0;
+    int mode = pane_mode(), checking = mode == RT_KNOB_SPECIAL;
+    int use_books = checking || RT_KNOB_ON(mode);
+    if (!checking && !(rt_trace & RT_TRACE_PERF))
+        return (use_books && mem_guest_readable(a, n)) || plat_mem_readable(a, n);
+    int b = mode == 4 || mode == 5 ? use_books : rt_ab();
+    int books = use_books && mem_guest_readable(a, n), plat = 0;
     volatile int64_t *s = pane_stat[b];
-    if (mode == 3 || !books) {
+    if (checking || !books) {
         uint64_t t0 = plat_now_ns();
         plat = plat_mem_readable(a, n);
         int64_t ns = (int64_t)(plat_now_ns() - t0), max = __atomic_load_n(&s[PANE_ASK_MAX_NS], __ATOMIC_RELAXED);
@@ -716,9 +718,9 @@ static int pane_readable(uint64_t a, uint64_t n) {
     }
     plat_inc64(&s[PANE_CHECKS]);
     if (books) plat_inc64(&s[PANE_BOOKS]);
-    if (mode == 3 && books != plat) plat_inc64(&s[books ? PANE_BOOKS_ONLY : PANE_PLAT_ONLY]);
+    if (checking && books != plat) plat_inc64(&s[books ? PANE_BOOKS_ONLY : PANE_PLAT_ONLY]);
     pane_report();
-    return mode == 3 ? plat : books || plat;
+    return checking ? plat : books || plat;
 }
 
 // The pane whose material host_ui_proj sets up: the panes' draws (main+0x16ac070...) pass its global matrix (pane +

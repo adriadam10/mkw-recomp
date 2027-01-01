@@ -7,9 +7,12 @@ and most of its 85 verdicts to 25/11/2026 were noise (projects pruebas/partidas-
 Usage: uv run pytest tests/tools/runner
 """
 
+import json
 import random
 import sys
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/runner"))
@@ -152,7 +155,6 @@ def test_metric_picks_its_column(tmp_path: Path) -> None:
 
 def test_summary_json_is_strict(tmp_path: Path) -> None:
     """A column that is 0 on both sides (pipe without its trace) gives no percentage: null in NAME.json, never NaN."""
-    import json
     import report
 
     p = tmp_path / "z.frames.tsv"
@@ -191,3 +193,118 @@ def test_a_wait_of_a_few_frames_shows_in_the_tails(tmp_path: Path) -> None:
     (line,) = abstat.tails([p])
     assert line.startswith("  fence over 1 ms: A 0.0 %, B ") and "p99 A 0.3, B 12.0 ms" in line
     assert 4 < float(line.split("B ")[1].split(" %")[0]) < 9
+
+
+def factorial(n: int = 32, *, invert: bool = False, perf: bool = True, confounded: bool = False) -> str:
+    """Every 1 s block has 20 rows. The first five settling frames carry a false effect on the first switch."""
+    out = [HEADER.rstrip() + "\tab_block\tab2\tab3" + ("\tgpu_us" if perf else "")]
+    for k in range(n):
+        a, b, c = [int(s[k % 8]) ^ int(invert) for s in ("01100110", "00111100", "01101001")]
+        if confounded:
+            c = a ^ b
+        for j in range(20):
+            i = k * 20 + j
+            # The first switch does nothing. A cost of b XOR c aliased it completely in the old schedule.
+            us = 30000 + 100 * k + 3000 * b - 2000 * c + 4000 * (b ^ c) + (20000 * a if j < 5 else 0)
+            out.append(f"{i}\t{i * 50}\t{a}\t{us}\t0\t0\t0\t0\t0\t{k}\t{b}\t{c}" + (f"\t{5000 + 1500 * c}" if perf else ""))
+    return "\n".join(out) + "\n"
+
+
+def test_three_switches_cancel_interactions_and_trend(tmp_path: Path) -> None:
+    x, y = tmp_path / "x", tmp_path / "y"
+    x.write_text(factorial(39))  # seven more blocks must not move even the reported side means
+    y.write_text(factorial(32, invert=True))
+    for switch, effect in (("ab", 0), ("ab2", 3), ("ab3", -2)):
+        v, _ = abstat.analyse([x, y], switch=switch)
+        assert v.pairs == 8 and abs(v.diff_ms - effect) < 1e-10 and v.half_ms < 1e-10
+        assert v.significant == (switch != "ab")
+        assert v.a_ms == pytest.approx(abstat.analyse([y], switch=switch)[0].a_ms)
+    assert abstat.analyse([x], settle=0)[0].diff_ms > 0
+    assert abstat.by_metric([x], switch="ab3")["gpu"].diff_ms == 1.5
+    assert abstat.extra_metrics([x]) == ["gpu"]
+
+
+def test_mixed_perf_and_plain_traces_keep_only_common_metrics(tmp_path: Path) -> None:
+    perf, plain = tmp_path / "perf", tmp_path / "plain"
+    perf.write_text(factorial())
+    plain.write_text(factorial(perf=False))
+    for order in ([perf, plain], [plain, perf]):
+        every = abstat.by_metric(order, switch="ab2")
+        assert set(every) == set(abstat.METRICS)
+        assert every["interval"].diff_ms == pytest.approx(3)
+        with pytest.raises(ValueError, match="gpu"):
+            abstat.analyse(order, metric="gpu")
+
+
+def test_confounded_and_unrecorded_switches_are_refused(tmp_path: Path) -> None:
+    x, old = tmp_path / "x", tmp_path / "old"
+    old.write_text(series(30))
+    with pytest.raises(ValueError, match="ab3"):
+        abstat.analyse([old], switch="ab3")
+    x.write_text(factorial(confounded=True))
+    with pytest.raises(ValueError, match="confounded"):
+        abstat.by_metric([x])
+    x.write_text(factorial())
+    with pytest.raises(ValueError, match="different A/B schedules"):
+        abstat.analyse([x, old])
+    x.write_text(factorial(7))
+    assert abstat.analyse([x])[0].pairs == 0
+
+
+def test_partial_last_block_and_late_first_use_drop_only_their_cycles(tmp_path: Path) -> None:
+    rows = factorial().splitlines()
+    # A live file with 15 of the last block's 20 frames, and the ab3 switch first used in the second block.
+    for i in range(1, 21):
+        fields = rows[i].split("\t")
+        fields[-2] = "-1"
+        rows[i] = "\t".join(fields)
+    f = tmp_path / "late"
+    f.write_text("\n".join(rows[:-5]) + "\n")
+    for switch in abstat.SWITCHES:
+        v, _ = abstat.analyse([f], switch=switch)
+        assert v.pairs == 2
+
+
+def test_unused_alternates_keep_legacy_pairing(tmp_path: Path) -> None:
+    rows = factorial(12).splitlines()
+    for i in range(1, len(rows)):
+        fields = rows[i].split("\t")
+        fields[-3:-1] = ["-1", "-1"]
+        rows[i] = "\t".join(fields)
+    f = tmp_path / "ordinary"
+    f.write_text("\n".join(rows) + "\n")
+    assert abstat.analyse([f])[0].pairs == 6
+    assert abstat.extra_metrics([f]) == ["gpu"]
+
+
+def test_switch_selection_drives_cli_and_run_report(tmp_path: Path, monkeypatch, capsys) -> None:
+    import report
+
+    x = tmp_path / "x"
+    x.write_text(factorial())
+    monkeypatch.setattr(sys, "argv", ["abstat.py", str(x), "--metric", "gpu", "--switch", "ab3", "--json"])
+    abstat.main()
+    assert json.loads(capsys.readouterr().out)["diff_ms"] == 1.5
+    env = {"MKW_AB": "1", "MKW_FOO": "ab2", "MKW_BAR": "ab3"}
+    doc = report.ab(x, env)
+    json.dumps(doc, allow_nan=False)
+    assert doc["switch"] == "ab2" and doc["diff_ms"] == 3
+    assert doc["by_switch"]["ab3"]["interval"]["diff_ms"] == -2
+    assert report.ab(x, env | {"MKW_AB_SWITCH": "ab3"})["diff_ms"] == -2
+    x.write_text(series(30))
+    assert "never recorded" in report.ab(x, env)["text"]
+
+
+@pytest.mark.parametrize("mode", ["ab", "ba", "ab2", "ab3"])
+def test_timestamp_owner_is_a_fixed_mode(tmp_path: Path, mode: str) -> None:
+    import report
+
+    env = {"MKW_AB": "2", "MKW_REPORT_AT_SUBMIT": mode}
+    with pytest.raises(ValueError, match="MKW_REPORT_AT_SUBMIT"):
+        abstat.requested(env)
+    f = tmp_path / "frames.tsv"
+    f.write_text(series(60))
+    assert "no A/B verdict" in report.ab(f, env)["text"]
+    assert abstat.requested({"MKW_REPORT_AT_SUBMIT": "2", "MKW_OPT": mode}) == ("ab" if mode == "ba" else mode,)
+    with pytest.raises(ValueError, match="MKW_AB_SWITCH"):
+        abstat.requested({"MKW_AB_SWITCH": "abc"})

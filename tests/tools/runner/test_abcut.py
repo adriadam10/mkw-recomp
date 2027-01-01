@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "tools/runner"))
 
 import abcut  # noqa: E402
 import expect  # noqa: E402
-from test_abstat import series  # noqa: E402
+from test_abstat import factorial, series  # noqa: E402
 
 
 def write(tmp_path: Path, text: str) -> Path:
@@ -38,3 +38,14 @@ def test_never_before_least_pairs_nor_without_a_rule(tmp_path):
     f = write(tmp_path, series(240, effect_ms=-8, noise_ms=2))
     assert abcut.stop_reason(f, 5, None, "interval", 10, None) is None
     assert abcut.stop_reason(tmp_path / "none.tsv", 5, 2.0, "interval", 10, None) is None
+
+
+def test_alternate_stop_waits_for_complete_cycles_and_its_column(tmp_path):
+    f = write(tmp_path, factorial(31))
+    assert abcut.stop_reason(f, 5, 1, "gpu", 4, None, ("ab3",)) is None
+    f.write_text(factorial(32))
+    assert "ab3 gpu" in abcut.stop_reason(f, 5, 1, "gpu", 4, None, ("ab3",))
+    f.write_text(factorial(32, perf=False))
+    assert abcut.stop_reason(f, 5, 1, "gpu", 4, None, ("ab3",)) is None
+    f.write_text(series(180))
+    assert abcut.stop_reason(f, 5, 100, "interval", 4, None, ("ab", "ab3")) is None

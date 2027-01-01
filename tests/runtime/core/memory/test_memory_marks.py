@@ -287,7 +287,7 @@ CHECK = r"""
 #include <string.h>
 #define PAGE 0x1000ull
 #define RT_ADDRESS_LIMIT (64 * PAGE)
-#define MODE_CHECK 4
+#define MODE_CHECK 6
 #define RT_KNOB_ON(m) ((m) == 1)
 #define TOP_N 12
 #define rt_log(...) ((void)0)
@@ -411,7 +411,7 @@ CONFIG = r"""
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#define MODE_CHECK 4
+#define MODE_CHECK 6
 #define MARKS_SIZE 1
 #define rt_log(...) ((void)0)
 #define plat_mem_alloc_lazy(n) NULL
@@ -423,8 +423,8 @@ static const char *cfg_get(const char *k) { return strcmp(k, "MKW_PAGE_MARKS") ?
 #include "knob.inc"
 #include "config.inc"
 int main(void) {
-    static const char *const v[] = {NULL, "", "0", "1", "ab", "check"};
-    for (int i = 0; i < 6; i++) {
+    static const char *const v[] = {NULL, "", "0", "1", "ab", "ba", "ab2", "ab3", "check"};
+    for (int i = 0; i < 9; i++) {
         value = v[i];
         mem_marks_config();
         int before = mode;
@@ -449,7 +449,7 @@ def test_the_default_by_host_and_with_a_plugin(tmp_path: Path, host: str) -> Non
     knob = srccut.function(ROOT / "runtime/core/diag/perf.c", "int rt_knob(")
     out = srccut.run(srccut.build(tmp_path, CONFIG, {"config.inc": cut, "knob.inc": knob}))
     default = "10 10" if host.endswith("x86") else "00 00"
-    assert out.stdout.strip() == f"{default} 00 11 22 44", out.stderr
+    assert out.stdout.strip() == f"{default} 00 11 22 33 44 55 66", out.stderr
 
 
 PENDING = r"""
@@ -469,7 +469,7 @@ static uint64_t plat_mem_written(uint64_t a, uint64_t n, uint64_t *p, uint64_t m
 }
 #include "pending.inc"
 int main(void) {
-    for (mode = 0; mode < 5; mode++) {   // 0 the OS, 1 the marks, ab, ba, check
+    for (mode = 0; mode < 7; mode++) {   // 0 the OS, 1 the marks, ab, ba, ab2, ab3, check
         mark = 0, os = 1, printf("%d", mem_marks_pending(0, 1));
         mark = 1, os = 0, printf("%d ", mem_marks_pending(0, 1));
     }
@@ -482,4 +482,4 @@ int main(void) {
 def test_a_pending_write_is_asked_of_the_source_that_answers(tmp_path: Path) -> None:
     cut = srccut.function(SOURCE, "int mem_marks_pending(")
     out = srccut.run(srccut.build(tmp_path, PENDING, {"pending.inc": cut}))
-    assert out.stdout == "10 01 10 10 10 1", out.stderr
+    assert out.stdout == "10 01 10 10 10 10 10 1", out.stderr

@@ -85,8 +85,9 @@ static const op_hdr *nvn_op_next(const op_hdr *h) { return (const op_hdr *)(cons
 static int nvn_gpu_only(uint64_t a) { (void)a; return 0; }
 static uint64_t rt_ticks(void) { return 12345; }
 static void nvn_guest_written(uint64_t addr, uint64_t size) { (void)addr, (void)size; }
-static const char *cfg_get(const char *k) { (void)k; return NULL; }
-static int rt_knob(const char *k, const char *def) { (void)k; return atoi(def); }
+static const char *report;
+static const char *cfg_get(const char *k) { return !strcmp(k, "MKW_REPORT_AT_SUBMIT") ? report : NULL; }
+#define rt_knob(key, def) atoi(def)
 
 // the runtime around it: a log, the fatal error, the census hooks
 static void rt_log(const char *f, ...) { (void)f; }
@@ -387,6 +388,13 @@ int main(int argc, char **argv) {
     (void)argc;
     base = (uintptr_t)storage;
     const char *s = argv[1];
+    if (!strcmp(s, "report")) {
+        report = argv[2];
+        printf("%d ", nvn_report_at_submit());
+        report = "0";   // a later fence sees the same policy
+        printf("%d", nvn_report_at_submit());
+        return 0;
+    }
     if (!strcmp(s, "no-control")) {   // the 1.8.0 buffer: command memory only, recorded every frame
         add_command(&pool, 0x200, 0x1000);
         record(1);
@@ -441,6 +449,12 @@ int main(int argc, char **argv) {
     return 0;
 }
 """
+
+
+@pytest.mark.parametrize(("mode", "value"), [("0", 0), ("1", 1), ("2", 2), ("ab", 1), ("ba", 1), ("ab2", 1), ("ab3", 1), ("2x", 1)])
+def test_reports_use_the_same_fixed_mode_at_submit_and_completion(exe: Path, mode: str, value: int) -> None:
+    r = srccut.run(exe, "report", mode)
+    assert (r.returncode, r.stdout.strip()) == (0, f"{value} {value}")
 
 
 @pytest.fixture(scope="module")

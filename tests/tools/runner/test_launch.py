@@ -107,6 +107,8 @@ def test_refusals_for_a_script_binary(tmp_path: Path) -> None:
     assert any("MKW_RUN_WHY" in x for x in out)
     out = launch.refusals(run, Path(FAKE), {**base, "CLAUDECODE": "1", "MKW_RUN_WHY": "w", "MKW_AB": "30"})
     assert any("expect=LO..HI" in x for x in out)
+    out = launch.refusals(run, Path(FAKE), {**base, "MKW_AB": "2", "MKW_REPORT_AT_SUBMIT": "ab"})
+    assert any("MKW_REPORT_AT_SUBMIT" in x for x in out)
     assert not launch.is_runtime(Path(FAKE)) and not launch.is_runtime(tmp_path / "missing")
 
 

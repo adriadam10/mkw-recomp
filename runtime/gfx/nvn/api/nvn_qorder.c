@@ -96,9 +96,10 @@ static int mode(void) {
     static int m = -1;
     if (m < 0) {
         const char *e = cfg_get("MKW_QUEUE_WAITS");
-        m = e && !strcmp(e, "auto") ? 3 : rt_knob("QUEUE_WAITS", "1");
+        m = e && !strcmp(e, "auto") ? RT_KNOB_SPECIAL : rt_knob("QUEUE_WAITS", "1");
         rt_log("nvn: the queues' work ordered by their event waits%s (MKW_QUEUE_WAITS)",
-               !m ? ": off, a census only" : m == 3 ? " with multiple views (auto)" : m == 2 ? " in the B blocks" : "");
+               !m ? ": off, a census only" : m == RT_KNOB_SPECIAL ? " with multiple views (auto)"
+               : m == 3 ? " in the A blocks" : m >= 2 ? " in the B blocks" : "");
     }
     return m;
 }
@@ -399,7 +400,7 @@ int nvn_qorder_submit(const void *queue, const uint64_t *handles, int n, void **
     log_line();
     // Never change auto's choice during an open episode: finish its held work in order first.
     static int auto_order = 1;
-    if (m == 3 && !nslots) {
+    if (m == RT_KNOB_SPECIAL && !nslots) {
         int views = __atomic_load_n(&player_views, __ATOMIC_RELAXED);
         if ((views > 1) != auto_order) {
             uint64_t at = __atomic_load_n(&views_frame, __ATOMIC_RELAXED), now = gfx_frame_next();
@@ -410,7 +411,7 @@ int nvn_qorder_submit(const void *queue, const uint64_t *handles, int n, void **
         }
         auto_order = views > 1;
     }
-    int order = m == 3 ? auto_order : RT_KNOB_ON(m);
+    int order = m == RT_KNOB_SPECIAL ? auto_order : RT_KNOB_ON(m);
     if (!order) {
         if (nslots) force();   // (the B block ended)
         if (nvn_sub_events || nvn_sub_waits)

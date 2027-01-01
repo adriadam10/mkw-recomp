@@ -8,11 +8,15 @@ pairs: the order A B | B A | A B ... puts a linear trend of the scene once on ea
 the pairs' B - A and only widens their spread. The interval is Student's t at 95 % over the pairs. Several files (a
 plain run and its MKW_AB_INVERT twin, or more) pool their pairs.
 
+With ab2 or ab3 each pair compares the four A and four B block means of one complete eight-block cycle. Each switch
+then sees the others equally on both sides. Adjacent pairs would compare the same side for ab2. The text output
+shows each schedule, --switch picks one for the verdict. Pooled files must use the same schedules.
+
 The frame interval is paced to whole vblanks (33.3, 50, 66.7 ms at 60 Hz), so its block means jump in steps and a
 change smaller than a step shows only as how often the pace drops; --metric picks another column, and the text
 output prints every column's verdict (aa1, 25/11/2026: the same 22 pairs gave ±3.2 ms on the interval, ±1.2 on replay).
 
-Usage: uv run tools/runner/abstat.py build/run/NAME.frames.tsv [...] [--settle N] [--target MS] [--metric COL] [--json]
+Usage: uv run tools/runner/abstat.py build/run/NAME.frames.tsv [...] [--settle N] [--target MS] [--metric COL] [--switch ab|ab2|ab3] [--json]
 """
 
 from __future__ import annotations
@@ -23,6 +27,8 @@ import json
 import math
 import statistics
 import sys
+from collections import Counter
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -34,6 +40,8 @@ MIN_PAIRS = 3   # below this the spread itself is a guess
 METRICS = ("interval", "replay", "pipe", "tex", "fence", "pace")
 WAITS = ("pipe", "tex", "fence", "pace")   # the columns that are waits: tails()
 TAIL_MS = 1.0
+SWITCHES = ("ab", "ab2", "ab3")
+Rows = list[dict[str, float]]
 # A block's value is its 20 % trimmed mean: a stutter of a few 200 ms frames in a 1 s block moved its mean by more than
 # the effects measured (gpaa1, A/A in a Grand Prix, 25/11/2026, 1 s blocks: replay ±3.4 ms with the mean, ±0.74 trimmed)
 TRIM = 0.2
@@ -55,6 +63,7 @@ class Block:
     side: int         # 0: A, 1: B
     frames: int       # counted, after the settle
     mean_ms: float    # trimmed mean of the metric (TRIM)
+    width: int = 2    # physical blocks per pair of means, eight with alternate switches
 
 
 @dataclass
@@ -91,45 +100,108 @@ def period_ms(rows: list[dict[str, float]]) -> float | None:
     return None
 
 
+def switches(rows: Rows) -> tuple[str, ...]:
+    """Alternate schedules are -1 until first used. A legacy file carries only ab."""
+    return ("ab", *(s for s in SWITCHES[1:] if rows and rows[-1].get(s, -1) >= 0))
+
+
+def requested(env: Mapping[str, str], switch: str | None = None) -> tuple[str, ...]:
+    """The first requested schedule decides the verdict and stop. Wait until all the requested ones are present."""
+    if env.get("MKW_REPORT_AT_SUBMIT") in (*SWITCHES, "ba"):
+        raise ValueError("MKW_REPORT_AT_SUBMIT needs a fixed 0, 1 or 2 for both the submit and its fence")
+    values = {v for k, v in env.items() if k.startswith("MKW_") and k != "MKW_AB_SWITCH"}
+    if "ba" in values:
+        values.add("ab")
+    first = switch or env.get("MKW_AB_SWITCH")
+    if first and first not in SWITCHES:
+        raise ValueError(f"unknown MKW_AB_SWITCH={first}, choose ab, ab2 or ab3")
+    chosen = [first] if first else []
+    chosen += [s for s in SWITCHES if s in values and s != first]
+    return tuple(chosen) or ("ab",)
+
+
 def extra_metrics(paths: list[Path]) -> list[str]:
-    """The columns past the standard ones, as their own metrics: MKW_CPU_COUNTERS's per-class counters (rep_cpu_us,
-    rep_kcyc, …). Their "ms" are the column's units over 1000 (CPU ms, millions of cycles or instructions)."""
-    with paths[0].open(newline="") as f:
-        head = next(csv.reader(f, delimiter="\t"), [])
-    std = {"frame", "world_ms", "host_ms", "ab", *(f"{m}_us" for m in METRICS)}
-    return [c.removesuffix("_us") if c.endswith("_us") else c for c in head if c not in std]
+    """Only measurements present in every file. gpu_us and the per-thread counters are optional."""
+    std = {"frame", "world_ms", "host_ms", "ab_block", *SWITCHES, *(f"{m}_us" for m in METRICS)}
+    common = None
+    for path in paths:
+        with path.open(newline="") as f:
+            head = next(csv.reader(f, delimiter="\t"), [])
+        common = head if common is None else [c for c in common if c in head]
+    return [c.removesuffix("_us") for c in common or [] if c not in std]
 
 
-def blocks(rows: list[dict[str, float]], settle: int, metric: str = "interval") -> list[Block]:
-    col = f"{metric}_us" if rows and f"{metric}_us" in rows[0] else metric
-    period = period_ms(rows)
+def groups(rows: Rows, settle: int, switch: str) -> dict[int, Rows]:
+    """Keep the same settled blocks for every metric. A partial cycle can give an interaction to the wrong switch."""
+    active = switches(rows)
+    if switch not in active:
+        raise ValueError(f"{switch} was not recorded in this trace")
+    # The first row of block k lands just after k * period. Use the tightest upper bound from the exact indices,
+    # including when the chosen period isn't a multiple of 100 ms. Older traces need the original estimate.
+    indexed = rows and "ab_block" in rows[0]
+    period = (min((r["world_ms"] / r["ab_block"] for r in rows if r["ab_block"] > 0), default=None)
+              if indexed else period_ms(rows))
     if not period:
-        return []
-    groups: dict[int, list[dict[str, float]]] = {}
+        return {}
+    by_index: dict[int, Rows] = {}
     for r in rows:
         if r["world_ms"] >= 0:
-            groups.setdefault(int(r["world_ms"] // period), []).append(r)
-    out = []
-    for k, rs in sorted(groups.items()):
-        kept = rs[settle:]
-        span = rs[-1]["world_ms"] - rs[0]["world_ms"]
-        if not kept or span < 0.5 * period:   # the run's last block, cut short
+            k = int(r["ab_block"]) if indexed else int(r["world_ms"] // period)
+            if k >= 0:
+                by_index.setdefault(k, []).append(r)
+    kept = {k: rs[settle:] for k, rs in by_index.items()
+            if len(rs) > settle and rs[-1]["world_ms"] - rs[0]["world_ms"] >= 0.5 * period}
+    if len(active) == 1:
+        return kept
+    # At a live stop the eighth block can be only half written. Wait for its boundary, allowing one frame on
+    # either edge because the clock is sampled at presents.
+    last = max(by_index, default=-1)
+    if last in kept:
+        rs = by_index[last]
+        step = statistics.median(b["world_ms"] - a["world_ms"] for a, b in zip(rs, rs[1:]))
+        if rs[-1]["world_ms"] - rs[0]["world_ms"] + 2 * step < period:
+            del kept[last]
+    out = {}
+    for start in sorted({k // 8 * 8 for k in kept}):
+        cycle = range(start, start + 8)
+        if any(k not in kept for k in cycle):
             continue
-        side = statistics.mode(int(r["ab"]) for r in kept)
-        out.append(Block(k, side, len(kept), trimmed([r[col] for r in kept]) / 1000))
+        if any(by_index[start][0][s] < 0 for s in active):  # the first use came partway through this cycle
+            continue
+        sides = {k: tuple(kept[k][0][s] for s in active) for k in cycle}
+        if any(v not in (0, 1) for side in sides.values() for v in side):
+            raise ValueError(f"invalid A/B sides in blocks {start}..{start + 7}")
+        counts = Counter(sides.values())
+        # All combinations in equal numbers. The old ab3 = ab XOR ab2 looked balanced in pairs but failed here.
+        if len(counts) != 2 ** len(active) or len(set(counts.values())) != 1:
+            raise ValueError(f"confounded A/B schedules in blocks {start}..{start + 7}")
+        out.update((k, kept[k]) for k in cycle)
     return out
 
 
+def means(grouped: dict[int, Rows], metric: str, switch: str) -> list[Block]:
+    if not grouped:
+        return []
+    first = next(iter(grouped.values()))[0]
+    col = f"{metric}_us" if f"{metric}_us" in first else metric
+    if col not in first or col in (*SWITCHES, "ab_block"):
+        raise ValueError(f"metric {metric!r} was not recorded in every trace")
+    width = 8 if any(first.get(s, -1) >= 0 for s in SWITCHES[1:]) else 2
+    return [Block(k, statistics.mode(int(r[switch]) for r in rs), len(rs), trimmed([r[col] for r in rs]) / 1000, width)
+            for k, rs in sorted(grouped.items())]
+
+
+def blocks(rows: Rows, settle: int, metric: str = "interval", switch: str = "ab") -> list[Block]:
+    return means(groups(rows, settle, switch), metric, switch)
+
+
 def pair_diffs(bs: list[Block]) -> list[float]:
-    """B - A of blocks (0,1), (2,3)...: each pair holds one block of each side."""
-    by_index = {b.index: b for b in bs}
-    diffs = []
-    for k in range(0, max(by_index, default=-1) + 1, 2):
-        x, y = by_index.get(k), by_index.get(k + 1)
-        if x and y and x.side != y.side:
-            a, b = (x, y) if x.side == 0 else (y, x)
-            diffs.append(b.mean_ms - a.mean_ms)
-    return diffs
+    """B - A for each adjacent pair, or each complete cycle of eight when the switches vary together."""
+    pairs: dict[int, tuple[list[float], list[float]]] = {}
+    width = bs[0].width if bs else 2
+    for b in bs:
+        pairs.setdefault(b.index // width, ([], []))[b.side].append(b.mean_ms)
+    return [statistics.fmean(b) - statistics.fmean(a) for a, b in pairs.values() if len(a) == len(b) == width // 2]
 
 
 def verdict(diffs: list[float], bs: list[Block], target: float | None = None) -> Verdict:
@@ -159,36 +231,51 @@ def verdict(diffs: list[float], bs: list[Block], target: float | None = None) ->
     return Verdict(n, a_ms, b_ms, d, half, pct, sig, need, text)
 
 
-def analyse(paths: list[Path], settle: int = 5, target: float | None = None,
-            metric: str = "interval") -> tuple[Verdict, list[str]]:
-    diffs: list[float] = []
-    every: list[Block] = []
-    lines = []
+def comparisons(paths: list[Path], settle: int, target: float | None, metrics: tuple[str, ...],
+                switch: str) -> dict[str, tuple[Verdict, list[str]]]:
+    """Read each file once for all columns. Pair within a file before pooling, never across two runs."""
+    diffs = {m: [] for m in metrics}
+    every = {m: [] for m in metrics}
+    lines = {m: [] for m in metrics}
+    active = None
     for p in paths:
-        bs = blocks(read_rows(p), settle, metric)
-        ds = pair_diffs(bs)
-        diffs += ds
-        every += bs
-        lines.append(f"{p.name}: {len(bs)} blocks, {len(ds)} pairs, B - A per pair: "
-                     + (" ".join(f"{x:+.1f}" for x in ds) or "none"))
-    return verdict(diffs, every, target), lines
+        rows = read_rows(p)
+        if active is not None and active != switches(rows):
+            raise ValueError("cannot pool traces with different A/B schedules")
+        active = switches(rows)
+        grouped = groups(rows, settle, switch)
+        for m in metrics:
+            bs = means(grouped, m, switch)
+            ds = pair_diffs(bs)
+            diffs[m] += ds
+            every[m] += bs
+            unit = "eight-block cycles" if len(active) > 1 else "pairs"
+            lines[m].append(f"{p.name}: {len(bs)} blocks, {len(ds)} {unit}, B - A per pair: "
+                            + (" ".join(f"{x:+.1f}" for x in ds) or "none"))
+    results = {m: (verdict(diffs[m], every[m], target), lines[m]) for m in metrics}
+    if active and len(active) > 1:
+        for v, _ in results.values():
+            if not v.pairs:
+                v.text = "no complete eight-block A/B cycle"
+    return results
 
 
-def tails(paths: list[Path], settle: int = 5) -> list[str]:
+def analyse(paths: list[Path], settle: int = 5, target: float | None = None,
+            metric: str = "interval", switch: str = "ab") -> tuple[Verdict, list[str]]:
+    return comparisons(paths, settle, target, (metric,), switch)[metric]
+
+
+def tails(paths: list[Path], settle: int = 5, switch: str = "ab") -> list[str]:
     """Each wait's share of frames over TAIL_MS and its 99th percentile, by side, over the whole blocks. The verdicts
     trim each block's slowest and fastest frames, which is what a wait of a few frames is made of: pready1 read "+0.3 ms"
     on 13/12/2026 with 6.5 % of B's frames waiting over 1 ms against 1.0 % of A's (seen on 26/12). No verdict: a look."""
     sides: dict[str, tuple[list[float], list[float]]] = {m: ([], []) for m in WAITS}
     for p in paths:
-        rows = read_rows(p)
-        since = 0
-        for prev, r in zip([None, *rows], rows):
-            since = since + 1 if prev and prev["ab"] == r["ab"] else 0
-            if r["world_ms"] < 0 or since < settle:
-                continue
-            for m in WAITS:
-                if f"{m}_us" in r:
-                    sides[m][int(r["ab"])].append(r[f"{m}_us"] / 1000)
+        for rs in groups(read_rows(p), settle, switch).values():
+            for r in rs:
+                for m in WAITS:
+                    if f"{m}_us" in r:
+                        sides[m][int(r[switch])].append(r[f"{m}_us"] / 1000)
     out = []
     for m, (a, b) in sides.items():
         if a and b and max(max(a), max(b)) > TAIL_MS:
@@ -199,11 +286,12 @@ def tails(paths: list[Path], settle: int = 5) -> list[str]:
     return out
 
 
-def by_metric(paths: list[Path], settle: int = 5, target: float | None = None) -> dict[str, Verdict]:
+def by_metric(paths: list[Path], settle: int = 5, target: float | None = None, switch: str = "ab") -> dict[str, Verdict]:
     """Every column's verdict: a change can move the replay or a wait without moving the paced interval. Only the
     chosen metric decides: with six columns at 95 %, one of them reads "significant" by chance in about a quarter of
     A/A runs (gpaa1: fence "B faster", 25/11/2026)."""
-    return {m: analyse(paths, settle, target, m)[0] for m in (*METRICS, *extra_metrics(paths))}
+    all_metrics = comparisons(paths, settle, target, (*METRICS, *extra_metrics(paths)), switch)
+    return {m: v for m, (v, _) in all_metrics.items()}
 
 
 def main() -> None:
@@ -213,19 +301,35 @@ def main() -> None:
     ap.add_argument("--target", type=float, help="the half-width wanted, ms: prints how many pairs it needs")
     ap.add_argument("--metric", default="interval", help=f"the column judged (interval; {', '.join(METRICS)} or an "
                     "extra column such as MKW_CPU_COUNTERS's rep_kcyc)")
+    ap.add_argument("--switch", choices=SWITCHES, help="schedule to compare (default all in text, ab in JSON)")
     ap.add_argument("--json", action="store_true", help="the verdict as JSON")
     args = ap.parse_args()
-    v, lines = analyse(args.frames, args.settle, args.target, args.metric)
-    if args.json:
-        json.dump(asdict(v), sys.stdout, indent=1)
-        print()
-        return
-    print("\n".join(lines))
-    print(f"{args.metric}: A {v.a_ms:.2f} ms, B {v.b_ms:.2f} ms per frame; {v.text}")
-    for m, o in by_metric(args.frames, args.settle, args.target).items():
-        if m != args.metric:
-            print(f"  {m}: A {o.a_ms:.2f}, B {o.b_ms:.2f}; {o.text}")
-    print("\n".join(tails(args.frames, args.settle)))
+    try:
+        if args.settle < 0:
+            ap.error("--settle cannot be negative")
+        if args.json:
+            v, _ = analyse(args.frames, args.settle, args.target, args.metric, args.switch or "ab")
+            json.dump({k: None if isinstance(x, float) and math.isnan(x) else x for k, x in asdict(v).items()},
+                      sys.stdout, indent=1)
+            print()
+            return
+        metrics = (*METRICS, *extra_metrics(args.frames))
+        if args.metric not in metrics:
+            ap.error(f"metric {args.metric!r} was not recorded in every trace")
+        active = switches(read_rows(args.frames[0]))
+        for switch in (args.switch,) if args.switch else active:
+            results = comparisons(args.frames, args.settle, args.target, metrics, switch)
+            if len(active) > 1:
+                print(f"{switch} (one pair per complete eight-block cycle)")
+            v, lines = results[args.metric]
+            print("\n".join(lines))
+            print(f"{args.metric}: A {v.a_ms:.2f} ms, B {v.b_ms:.2f} ms per frame; {v.text}")
+            for m, (o, _) in results.items():
+                if m != args.metric:
+                    print(f"  {m}: A {o.a_ms:.2f}, B {o.b_ms:.2f}; {o.text}")
+            print("\n".join(tails(args.frames, args.settle, switch)))
+    except ValueError as err:
+        ap.error(str(err))
 
 
 if __name__ == "__main__":

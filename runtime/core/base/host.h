@@ -422,13 +422,19 @@ int frame_fps_after_restart(void);                         // the menu's note: a
 // game time in the order A B B A (repeated; B A A B with MKW_AB_INVERT=1); rt_ab() is 1 in the B blocks, 0 in A
 // blocks, before the world clock and without MKW_AB. rt_knob(name, def) reads the switch MKW_<name> once per call
 // (def when unset): 0 off, 2 for "ab" (on in the B blocks only), 3 for "ba" (on in the A blocks only: a switch that is
-// on by default turned off in B, beside others turned on there), 1 for anything else;
+// on by default turned off in B, beside others turned on there), 4 for "ab2", 5 for "ab3", 1 for anything else;
 // callers keep it and test it with RT_KNOB_ON. The perf line counts the B frames of its window (tools/ab_summary.py
 // compares the windows that are wholly A or wholly B).
 int rt_ab(void);
 void power_hold_start(void);   // power_hold.c, from rt_boot: the "performance" power profile held (MKW_POWER_PROFILE)
 int rt_knob(const char *name, const char *def);
-#define RT_KNOB_ON(mode) ((mode) == 2 ? rt_ab() : (mode) == 3 ? !rt_ab() : (mode))
+// Over eight blocks all eight combinations occur. rt_ab_block reports all three sides from the row's own clock,
+// with -1 for each alternate schedule until a knob first uses it.
+int rt_ab_other(int mode);
+int64_t rt_ab_block(int64_t world, int side[3]);
+// For a feature's extra mode (auto, check, census or diff). Test it separately from the schedules above.
+#define RT_KNOB_SPECIAL 6
+#define RT_KNOB_ON(mode) ((mode) == 2 ? rt_ab() : (mode) == 3 ? !rt_ab() : ((mode) == 4 || (mode) == 5) ? rt_ab_other(mode) : (mode))
 extern volatile uint64_t nvn_timestamp_last; // nvn_ext.c: the counter timestamp the game read last (ticks)
 void frame_step_present(uint64_t display_ns, int interval); // nvnQueuePresentTexture: the frame's display time and
                                                            // present interval (vsync ticks of MKW_LOGIC_HZ)

@@ -19,6 +19,7 @@ import ctl, report
 from paths import ROOT, Run
 
 import abcut
+import abstat
 import doomed
 import expect
 import memory
@@ -164,6 +165,11 @@ def refusals(run: Run, binary: Path, env: dict[str, str], measure: bool = False)
                    f"change is checked on a capture in seconds: tools/test/replay.sh build/cap/<name> ({caps})")
     # 06/12/2026: thirteen Windows runs for page marks with the rule above in place; need.py checks what it can.
     out += need.refusals(env, run.dir, run.name, need.tree_of(binary), checks=is_runtime(binary))
+    if env.get("MKW_AB"):
+        try:
+            abstat.requested(env)
+        except ValueError as err:
+            out.append(str(err))
     if env.get("CLAUDECODE") and env.get("MKW_AB"):
         # 28/11/2026: 34 of 114 split-screen measurements were A/Bs that showed nothing. An A/B says the number it
         # expects (tools/runner/expect.py), is refused when it cannot tell that number from zero, and stops once decided.
@@ -279,9 +285,10 @@ def ab_stop(plan: Plan, done: threading.Event, every: float = 5.0) -> None:
     replay, a wait: abstat.METRICS); MKW_SEQ_EXIT stays the limit."""
     metric = plan.env.get("MKW_AB_METRIC") or "interval"
     least = int(plan.env.get("MKW_AB_MIN_PAIRS") or STOP_MIN_PAIRS)
+    requested = abstat.requested(plan.env)
     e = expect.parse(plan.env.get("MKW_RUN_WHY"))
     while not done.wait(every):
-        if r := abcut.stop_reason(plan.run.frames, plan.settle, plan.target_ms, metric, least, e):
+        if r := abcut.stop_reason(plan.run.frames, plan.settle, plan.target_ms, metric, least, e, requested):
             plan.stop_note.append(r)
             try:
                 ctl.send(plan.run, ["exit"], timeout=5)
