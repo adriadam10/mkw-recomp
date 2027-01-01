@@ -114,6 +114,7 @@ def compile_game(
     v2 = cpu_level() == "v2"
     if v2:
         flags = [f.replace("-march=x86-64-v3", "-march=x86-64-v2") for f in flags]
+        flags += build.nofma_flags(flags)
     profile = game_profile(exefs, target)
     if profile:
         unpacked = build.unpack_profile(profile, work / "pgo")
@@ -135,7 +136,7 @@ def compile_game(
     srcs = sorted(p for mod in build.gen_modules(gen) for p in (gen / mod).glob("*.c"))
     obj.mkdir(parents=True, exist_ok=True)
     (obj / "modules.c").write_text(build.module_glue(gen, exefs, True))
-    gid = f'-DRT_GAME_ID="{build.game_id()}"'
+    gid = f'-DRT_GAME_ID="{build.game_id(v2)}"'
     # every folder with a runtime header the package carries (runtime/cpu, runtime/core/boot for gamelib.h), as build.py
     # does: a fixed list missed gamelib.h when it moved to core/boot (issue #1, v0.1.1)
     inc = [f"-I{d}" for d in sorted({p.parent for p in (ROOT / "runtime").rglob("*.h")})] + [f"-I{gen}"]
@@ -152,7 +153,7 @@ def compile_game(
     # patches.h, which no chunk includes, and recompiled all 359 of them (PR 450 on 16/11/2026, 9 min on the 6-thread
     # Windows PC). modules.c sees every folder and keeps the whole list.
     base_all = common_key(cc, sorted((ROOT / "runtime").rglob("*.h")) + sorted(gen.rglob("*.h")))
-    base_cpu = common_key(cc, sorted(cpu.rglob("*.h")))
+    base_cpu = common_key(cc, sorted(cpu.rglob("*.h")) + ([build.FMA_VEC] if v2 else []))
     gen_headers = sorted(gen.rglob("*.h"))
     compiled: list[Path] = []
     legacy = legacy_compilers(cc, game)
@@ -213,7 +214,7 @@ def compile_game(
         raise Failed(f"linking the game code failed: {r.stderr.strip()[-300:]}")
     part.replace(lib)
     emit("progress", total, total)
-    (dest / "mkwgame.id").write_text(build.game_id())  # runtime/core/boot/gamelib.c rt_game_present
+    (dest / "mkwgame.id").write_text(build.game_id(v2))  # runtime/core/boot/gamelib.c rt_game_present
 
 
 def compile_one(

@@ -79,7 +79,7 @@ def test_link_cache_failure_names_cache(tmp_path: Path, monkeypatch: pytest.Monk
     monkeypatch.setenv("ZIG_GLOBAL_CACHE_DIR", cache)
     monkeypatch.setattr(gamecode.build, "gen_modules", lambda _: [])
     monkeypatch.setattr(gamecode.build, "module_glue", lambda *args: "int x;")
-    monkeypatch.setattr(gamecode.build, "game_id", lambda: "test")
+    monkeypatch.setattr(gamecode.build, "game_id", lambda v2=None: "test")
     monkeypatch.setattr(gamecode.fastcc, "setup", lambda *args: None)
     monkeypatch.setattr(gamecode, "legacy_compilers", lambda *args: [])
     monkeypatch.setattr(gamecode, "common_key", lambda *args, **kwargs: "key")

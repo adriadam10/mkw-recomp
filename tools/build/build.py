@@ -58,8 +58,10 @@ WIN = ROOT / "build/win"  # tools/build/windeps.py
 ARCH_FLAGS = {"x86_64": ["-march=x86-64-v3"], "aarch64": ["-march=armv8.2-a+fp16+rcpc+dotprod+crc"]}
 GEN_ARCH_FLAGS = {"x86_64": [], "aarch64": ["-ffixed-x18"]}
 # --cpu noavx2 (x86-64 only): SSE4.2 without AVX2, FMA or BMI2, for an AMD FX or an Intel Core before Haswell (#82). Its own
-# object and dist folders (build/dist/<target>-noavx2); runtime/cpu/fma.c then supplies the correctly rounded fma.
+# object and dist folders (build/dist/<target>-noavx2); runtime/cpu/fma.c then supplies the correctly rounded fma, and
+# FMA_VEC the game code's single-precision ones inline (nofma_flags).
 NOAVX2_FLAGS = ["-march=x86-64-v2"]
+FMA_VEC = RUNTIME / "cpu/fma_vec.inc"
 HOST_ARCH = {"amd64": "x86_64", "x64": "x86_64", "arm64": "aarch64"}.get(platform.machine().lower(),
                                                                           platform.machine().lower())  # fmt: skip
 ARCH = HOST_ARCH if HOST_ARCH in ARCH_FLAGS else "x86_64"
@@ -195,16 +197,24 @@ def c_string(s: str) -> str:
     return json.dumps(s)
 
 
-def game_id() -> str:
+def nofma_flags(flags: list[str]) -> list[str]:
+    """What the generated C also takes with these flags: FMA_VEC before its headers, for x86-64-v2 alone."""
+    return ["-include", str(FMA_VEC)] if NOAVX2_FLAGS[0] in flags else []
+
+
+def game_id(v2: bool | None = None) -> str:
     """RT_GAME_ID: the headers the generated code is compiled against and its flags. A game code library built with
-    another id is not loaded (runtime/core/boot/gamelib.c)."""
-    # the noavx2 level counts as v3: the id ties a library to the runtime's headers, and the package of each level
-    # builds its own game code (tools/prepare/gamecode.py compiles for v2 and writes the same id as a v3 build)
+    another id is not loaded (runtime/core/boot/gamelib.c). v2: for x86-64-v2 (default: as GEN_FLAGS says)."""
+    # the noavx2 level's flags count as v3's: the id ties a library to the runtime's headers, and the package of each
+    # level builds its own game code (tools/prepare/gamecode.py)
     h = hashlib.sha256(" ".join(f.replace("x86-64-v2", "x86-64-v3") for f in GEN_FLAGS).encode())
     for p in sorted([*(RUNTIME / "cpu").glob("*.h"), RUNTIME / "core/boot/gamelib.h"]):
         # without CRs: Git for Windows checks out with CRLF (core.autocrlf=true), and a runtime built from such a clone
         # refused the release's mkwgame.dll of the same headers as "built for another version" (16/11/2026)
         h.update(p.read_bytes().replace(b"\r\n", b"\n"))
+    # FMA_VEC only where it is used: a change to it must not make every other player compile the game code again
+    if NOAVX2_FLAGS[0] in GEN_FLAGS if v2 is None else v2:
+        h.update(FMA_VEC.read_bytes().replace(b"\r\n", b"\n"))
     return h.hexdigest()[:16]
 
 
@@ -473,7 +483,7 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     hot = "".join(f" {f}" for f in hot_first(out)) if PROFILE_USE and dist and target is LINUX else ""
     lines = [
         f"builddir = {out}",
-        f"genflags = {' '.join(GEN_FLAGS + PROFILE_USE + light + gen_extra + (sys_flags or []))} -I{RUNTIME / 'cpu'}",
+        f"genflags = {' '.join(GEN_FLAGS + nofma_flags(GEN_FLAGS) + PROFILE_USE + light + gen_extra + (sys_flags or []))} -I{RUNTIME / 'cpu'}",
         f"rtflags = {' '.join(RT_FLAGS + PROFILE_USE + target.rt_flags + rt_extra)} {gid} {inc} {gen_inc} -I{out / 'rt'} -isystem {target.vma}",
         f"tabflags = {' '.join(GEN_FLAGS + PROFILE_USE + light + gen_extra + (sys_flags or []))} {gid} {inc} {gen_inc}",
         f"ldflags = {' '.join(link_flags)}",
