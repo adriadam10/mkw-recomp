@@ -533,6 +533,7 @@ int input_pad_can_move_up(int p) {
 // Under lock: players a and b trade gamepads (either may have none).
 static void pads_trade(int a, int b) {
     int at[2] = {a, b};
+    if ((!a || !b) && pad) renhdrum_detach(pad);   // RenHDrum plays player 1's gamepad: it follows the trade
     for (int i = 0; i < 2; i++)   // the game stops a rumble on the player that has the gamepad: the one left behind would go on
         if (*pad_slot(at[i])) SDL_RumbleGamepad(*pad_slot(at[i]), 0, 0, 0), SDL_RumbleGamepadTriggers(*pad_slot(at[i]), 0, 0, 0);
     SDL_Gamepad *g = *pad_slot(a);
@@ -543,7 +544,7 @@ static void pads_trade(int a, int b) {
         sensor_pad[p] = 0, sensor_ok[p] = 0;   // the motion thread sets its sensors up again
         g = *pad_slot(p);
         if (!p) {
-            if (g) pad_adopt();
+            if (g) pad_adopt(), renhdrum_attach(g);
             else pad_lost();
         } else if (g) extra_adopt(p);
         else labels_set(p, NULL);
