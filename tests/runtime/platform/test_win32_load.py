@@ -6,7 +6,6 @@ Wine): what the log's `cpu:` line (runtime/core/diag/cpuload.c) reads.
   whole machine's threads for it kept a processor for 61 to 68 ms in the game on 4 processors (30/12/2026), once a
   minute for the log and four times a second for the full performance overlay. A thread that has ended is not listed,
   whoever keeps its handle.
-- plat_threads_cpu_ns_named: the sum for a name, -1 for one no thread has.
 - plat_load_open_cpu: plat_cpu_load gives both percentages from its second call on, and no temperature.
 - busy_pct (any system): the share not idle; the process's own when idle grew by more than the whole.
 
@@ -110,7 +109,6 @@ int main(void) {
         if (t[i].id == id) printf("named %s %d\n", t[i].name, t[i].cpu_ns >= 300000000 && t[i].cpu_ns < 5000000000);
         if (!strncmp(t[i].name, "a desc", 6)) printf("cut %d\n", (int)strlen(t[i].name));
     }
-    printf("sum %d %d\n", plat_threads_cpu_ns_named("vk replay") >= 300000000, (int)plat_threads_cpu_ns_named("nobody"));
     leave = 1;
     WaitForSingleObject(a, INFINITE), WaitForSingleObject(b, INFINITE);
     return 0;
@@ -150,7 +148,6 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
             "void plat_cpu_load(",
             "HANDLE win32_next_thread(",
             "int plat_threads_cpu(",
-            "int64_t plat_threads_cpu_ns_named(",
         )  # fmt: skip
     )
     exe = srccut.build(tmp_path_factory.mktemp("load"), HARNESS, {"load.inc": cut},
@@ -186,7 +183,3 @@ def test_no_thread_handle_is_left_open(out: dict[str, str]) -> None:
 
 def test_a_long_description_is_cut_and_ended(out: dict[str, str]) -> None:
     assert out["cut"] == "31"
-
-
-def test_sum_by_name(out: dict[str, str]) -> None:
-    assert out["sum"] == "1 -1"

@@ -628,8 +628,8 @@ uint64_t plat_gpu_vram_mib(uint32_t vendor, uint32_t device, const uint8_t *luid
     return mib;
 }
 
-PlatLoad *plat_load_open(const uint8_t *gpu_luid) {
-    (void)gpu_luid;
+PlatLoad *plat_load_open(const uint8_t *gpu_luid, unsigned gpu) {
+    (void)gpu_luid, (void)gpu;   // both are a small file of amdgpu's each
     PlatLoad *l = calloc(1, sizeof *l);
     if (!l) return NULL;
     find_cpu_temp(l->temp, sizeof l->temp);
@@ -768,16 +768,6 @@ int plat_threads_cpu(PlatThreadCpu *out, int cap) {
     }
     closedir(d);
     return n;
-}
-
-// CPU time (user + system) of this process's threads with that name (/proc/self/task/*/stat), summed; -1 when none.
-int64_t plat_threads_cpu_ns_named(const char *name) {
-    PlatThreadCpu *t = malloc(512 * sizeof *t);
-    int64_t total = -1;
-    for (int i = 0, n = t ? plat_threads_cpu(t, 512) : 0; i < n; i++)
-        if (!strcmp(t[i].name, name)) total = (total < 0 ? 0 : total) + t[i].cpu_ns;
-    free(t);
-    return total;
 }
 
 // ---- desktop shortcut: the desktop folder from XDG_DESKTOP_DIR in ~/.config/user-dirs.dirs ("$HOME/Escritorio" on a

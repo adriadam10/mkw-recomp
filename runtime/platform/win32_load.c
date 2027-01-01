@@ -63,7 +63,7 @@ static void pdh_query(PdhQuery *pq, const wchar_t *c0, const wchar_t *c1) {
         pq->q = NULL;
         return;
     }
-    if (pdh.add(pq->q, c0, 0, &pq->c[0]) != ERROR_SUCCESS) pq->c[0] = NULL;
+    if (!c0 || pdh.add(pq->q, c0, 0, &pq->c[0]) != ERROR_SUCCESS) pq->c[0] = NULL;
     if (!c1 || pdh.add(pq->q, c1, 0, &pq->c[1]) != ERROR_SUCCESS) pq->c[1] = NULL;
     if (!pq->c[0] && !pq->c[1]) {
         pdh.close(pq->q);
@@ -142,7 +142,7 @@ uint64_t plat_gpu_process_vram_mib(void) {
     return mib;
 }
 
-PlatLoad *plat_load_open(const uint8_t *gpu_luid) {
+PlatLoad *plat_load_open(const uint8_t *gpu_luid, unsigned gpu) {
     PlatLoad *l = calloc(1, sizeof *l);
     if (!l) return NULL;
     if (gpu_luid) {   // Vulkan's deviceLUID is the LUID struct's memory: LowPart, then HighPart
@@ -152,7 +152,9 @@ PlatLoad *plat_load_open(const uint8_t *gpu_luid) {
         swprintf(l->luid, sizeof l->luid / sizeof *l->luid, L"luid_0x%08x_0x%08x", hi, lo);
     }
     pdh_query(&l->thermal, L"\\Thermal Zone Information(*)\\Temperature", NULL);
-    pdh_query(&l->gpu, L"\\GPU Engine(*)\\Utilization Percentage", L"\\GPU Adapter Memory(*)\\Dedicated Usage");
+    const wchar_t *engines = gpu & PLAT_GPU_LOAD ? L"\\GPU Engine(*)\\Utilization Percentage" : NULL;
+    const wchar_t *memory = gpu & PLAT_GPU_VRAM ? L"\\GPU Adapter Memory(*)\\Dedicated Usage" : NULL;
+    if (engines || memory) pdh_query(&l->gpu, engines, memory);
     return l;
 }
 
@@ -326,17 +328,6 @@ int plat_threads_cpu(PlatThreadCpu *out, int cap) {
     }
     if (th) CloseHandle(th);   // stopped at cap
     return n;
-}
-
-// CPU time (user + kernel) of this process's threads with that name, summed; -1 when none. GetThreadTimes ticks at
-// ~15.6 ms: the overlay sums seconds of it.
-int64_t plat_threads_cpu_ns_named(const char *name) {
-    PlatThreadCpu *t = malloc(512 * sizeof *t);
-    int64_t total = -1;
-    for (int i = 0, n = t ? plat_threads_cpu(t, 512) : 0; i < n; i++)
-        if (!strcmp(t[i].name, name)) total = (total < 0 ? 0 : total) + t[i].cpu_ns;
-    free(t);
-    return total;
 }
 
 // ---- desktop shortcut: IShellLinkW saved through its IPersistFile, on the user's Desktop (FOLDERID_Desktop, which

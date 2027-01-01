@@ -276,7 +276,6 @@ void plat_shared_close(PlatShared *s);   // pages still mapped by plat_mem_share
 // 1 on success; 0: nothing changed; -1: the range is lost.
 int plat_mem_share(uint64_t addr, uint64_t n, const PlatShared *s, uint64_t off);
 uint8_t *plat_mem_shared_at(uint64_t addr);   // the view of the page of addr when plat_mem_share put it there, or NULL
-int64_t plat_threads_cpu_ns_named(const char *name);   // CPU time of this process's threads so named; -1 unknown
 // This process's threads: id, name (empty: none given, a driver's or a library's) and CPU time, user and system. How
 // many went to out, at most cap. About 2 ms for 150 threads on Windows (a handle and a name for each).
 typedef struct { uint32_t id; char name[32]; int64_t cpu_ns; } PlatThreadCpu;
@@ -582,9 +581,11 @@ void plat_power_release(void);
 // ---- machine load for the performance overlay (perfmon.c's sampling thread; each call can take milliseconds). A number
 // the system does not give is -1.
 typedef struct PlatLoad PlatLoad;
-// Opens the counters: CPU times, the thermal zones, and the GPU engine and memory counters of the adapter whose LUID is
-// gpu_luid (8 bytes, Vulkan's deviceLUID; NULL: the busiest adapter). Never NULL.
-PlatLoad *plat_load_open(const uint8_t *gpu_luid);
+// Opens the counters: CPU times, the thermal zones, and what gpu asks for (PLAT_GPU_*; 0 none) of the GPU adapter whose
+// LUID is gpu_luid (8 bytes, Vulkan's deviceLUID; NULL: the busiest adapter). On Windows PLAT_GPU_LOAD reads a counter
+// for each engine of each process of the machine, far more than the rest together. NULL: no memory.
+enum { PLAT_GPU_LOAD = 1, PLAT_GPU_VRAM = 2 };
+PlatLoad *plat_load_open(const uint8_t *gpu_luid, unsigned gpu);
 // The same for the two CPU percentages of plat_cpu_load alone: no counters to open, no temperature. NULL: no memory.
 PlatLoad *plat_load_open_cpu(void);
 void plat_load_close(PlatLoad *l);
@@ -592,7 +593,7 @@ void plat_load_close(PlatLoad *l);
 // logical processors, and the hottest ACPI thermal zone in degrees Celsius.
 void plat_cpu_load(PlatLoad *l, float *total_pct, float *proc_pct, float *temp_c);
 // Since the previous call on l: the busiest GPU engine type in percent (as Task Manager shows it), and the adapter's
-// dedicated memory in use in MB. Any GPU vendor.
+// dedicated memory in use in MB. Any GPU vendor; -1 for what plat_load_open was not asked for (Windows).
 void plat_gpu_load(PlatLoad *l, float *load_pct, float *vram_used_mb);
 // The GPU's own memory in MiB (an integrated GPU's carve-out, set in the firmware: memory the system does not count as
 // its RAM), for the adapter with Vulkan's vendor and device ids (Linux: amdgpu's mem_info_vram_total) or deviceLUID

@@ -66,6 +66,10 @@ static void cfg_set(const char *k, const char *v) {
     version++;
 }
 
+static int measuring, block;   // MKW_PERF_AB and the A/B clock's block (perf.c)
+static int rt_knob(const char *name, const char *def) { (void)name, (void)def; return measuring; }
+static int rt_ab(void) { return block; }
+
 static int vk_fg_wanted(void) { return strcmp(framegen, "off") != 0; }   // vk_framegen.c's, without 3D
 
 // perfmon: the lows and the mode, printed when they change
@@ -117,6 +121,15 @@ int main(int argc, char **argv) {
             printf("mode %s %d saved %d\n", overlay, g_perf_mode, g_perf_save.load());
         }
     }
+    if (!strcmp(s, "ab")) {   // MKW_PERF_AB=ab with full: blocks A, B, B, A
+        cfg_set("MKW_PERF_OVERLAY", "full");
+        measuring = 2;
+        for (int i = 0; i < 4; i++) {
+            block = i == 1 || i == 2;
+            run(2, 16666667, 1, &t);
+            printf("block %c mode %d\n", "AB"[block], g_perf_mode);
+        }
+    }
     if (!strcmp(s, "vk")) {   // a success, then 25 failures
         vk_check(VK_SUCCESS);
         for (int i = 0; i < 25; i++) vk_check(VK_ERROR_OUT_OF_DEVICE_MEMORY);
@@ -145,7 +158,12 @@ def out(exe: Path, *args: str) -> list[str]:
 
 def test_fps_line_over_half_second_windows(exe: Path) -> None:
     # the first present starts the window; 30 more at 60 fps close it, the lows of 29 game frames after it
-    assert out(exe, "fps", "fps", "off") == ["lows reset", "perfmon mode 1", "60 FPS  1% 41  0.1% 28"]
+    assert out(exe, "fps", "fps", "off") == [
+        "log: overlay: performance display fps",
+        "lows reset",
+        "perfmon mode 1",
+        "60 FPS  1% 41  0.1% 28",
+    ]
 
 
 def test_frame_generation_shows_game_frames_and_presents(exe: Path) -> None:
@@ -155,6 +173,7 @@ def test_frame_generation_shows_game_frames_and_presents(exe: Path) -> None:
 def test_full_panel_counts_the_rates_too(exe: Path) -> None:
     # 78bbaae6: the full panel's "60/120 fps" with frame generation needs the window counted in full mode
     assert out(exe, "fps", "full", "2x") == [
+        "log: overlay: performance display full",
         "lows reset",
         "gpu named",
         "perfmon mode 2",
@@ -166,21 +185,39 @@ def test_full_panel_counts_the_rates_too(exe: Path) -> None:
 def test_a_stall_starts_the_window_again(exe: Path) -> None:
     # 20 frames at 60 do not fill the window; after 3 s without a frame, 16 at 30 fps (533 ms) give 30, not an
     # average with the stall
-    assert out(exe, "stall")[2:] == ["30 FPS  1% 41  0.1% 28"]
+    assert out(exe, "stall")[3:] == ["30 FPS  1% 41  0.1% 28"]
 
 
 def test_f10_cycles_off_fps_full_and_saves(exe: Path) -> None:
     assert out(exe, "cycle") == [
+        "log: overlay: performance display fps",
         "lows reset",
         "perfmon mode 1",
         "mode fps 1 saved 1",
+        "log: overlay: performance display full",
         "lows reset",
         "gpu named",
         "perfmon mode 2",
         "mode full 2 saved 1",
+        "log: overlay: performance display off",
         "lows reset",
         "perfmon mode 0",
         "mode off 0 saved 1",
+    ]
+
+
+def test_the_overlay_only_in_the_b_blocks(exe: Path) -> None:
+    # MKW_PERF_AB: the same race with and without the panel, to measure what it costs
+    assert out(exe, "ab") == [
+        "block A mode 0",
+        "lows reset",
+        "gpu named",
+        "perfmon mode 2",
+        "block B mode 2",
+        "block B mode 2",
+        "lows reset",
+        "perfmon mode 0",
+        "block A mode 0",
     ]
 
 

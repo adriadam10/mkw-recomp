@@ -45,6 +45,8 @@ extern "C" {
 #include "plugin/plugin.h"
 // host.h and vk.h pull in cpu.h, which is C only: the functions the menu needs from them, as declared there.
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+int rt_ab(void);
+int rt_knob(const char *name, const char *def);
 void vk_queue_lock(void);
 void vk_queue_unlock(void);
 extern const char rt_port_version[];
@@ -482,10 +484,16 @@ static void perf_gpu_once(const MenuTarget *t) {
 }
 
 static void perf_tick(uint64_t now, uint64_t frame, const MenuTarget *t) {
-    if (cfg_version() != g_perf_ver) {
-        g_perf_ver = cfg_version();
-        int m = perf_mode_of(cfg_value("MKW_PERF_OVERLAY"));
+    // MKW_PERF_AB=ab (measuring): the overlay only in the MKW_AB blocks B, to see what it costs within one race. Blocks
+    // of some seconds: full starts its sampling thread in each.
+    static int ab = -1, off;
+    if (ab < 0) ab = rt_knob("PERF_AB", "0");
+    int hide = ab && !rt_ab();
+    if (cfg_version() != g_perf_ver || hide != off) {
+        g_perf_ver = cfg_version(), off = hide;
+        int m = hide ? 0 : perf_mode_of(cfg_value("MKW_PERF_OVERLAY"));
         if (m != g_perf_mode) {
+            if (!ab) rt_log("overlay: performance display %s", m == 2 ? "full" : m ? "fps" : "off");
             g_perf_last_ns = 0, g_perf_text[0] = 0;
             g_perf_game_ns = 0, perf_lows_reset();
             if (m == 2) perf_gpu_once(t);

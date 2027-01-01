@@ -9,8 +9,7 @@
   zenpower before the first other sensor.
 - plat_heap_stats: glibc's mallinfo2, looked up at run time (the release builds against glibc 2.31, 7e49ba8f), read
   with its own layout: a 64 MiB block shows in use and mapped.
-- plat_threads_cpu: every thread with its id, its name (one with parentheses too) and its CPU time, at most cap;
-  plat_threads_cpu_ns_named: the sum for a name, -1 for one no thread has.
+- plat_threads_cpu: every thread with its id, its name (one with parentheses too) and its CPU time, at most cap.
 
 Usage: uv run pytest tests/runtime/platform/test_linux_sys.py
 """
@@ -89,8 +88,6 @@ int main(int argc, char **argv) {
         int n = plat_threads_cpu(t, 8), i = n > 1 && t[0].id == (uint32_t)getpid();
         printf("%d %d %s %d %d\n", n, plat_threads_cpu(t, 1), t[i].name, t[i].cpu_ns >= 180000000,
                t[i].cpu_ns < 400000000);
-        printf("%d %d\n", plat_threads_cpu_ns_named("tex (1) w") >= 180000000,
-               (int)plat_threads_cpu_ns_named("nobody"));
         leave = 1;
         pthread_join(th, NULL);
     }
@@ -146,7 +143,6 @@ def exe(tmp_path_factory: pytest.TempPathFactory, sysfs: Path) -> Path:
         + srccut.function(SOURCE, "uint64_t plat_gpu_vram_mib(")
         + srccut.between(SOURCE, "typedef struct { size_t arena", "size_t plat_private_census(")
         + srccut.function(SOURCE, "int plat_threads_cpu(")
-        + srccut.function(SOURCE, "int64_t plat_threads_cpu_ns_named(")
     )
     cut = cut.replace('"/sys/class/drm', f'"{sysfs}/drm').replace('"/sys/class/hwmon', f'"{sysfs}/hwmon')
     flags = ("-std=gnu11", "-Wall", "-Werror")
@@ -190,7 +186,7 @@ def test_cpu_temperature_from_the_cpus_sensor(exe: Path) -> None:
 
 
 def test_threads_with_their_names_and_cpu_time(exe: Path) -> None:
-    assert run(exe, "threads").splitlines() == ["2 1 tex (1) w 1 1", "1 -1"]
+    assert run(exe, "threads").splitlines() == ["2 1 tex (1) w 1 1"]
 
 
 def test_heap_stats_read_mallinfo2_with_its_layout(exe: Path) -> None:

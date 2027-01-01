@@ -596,6 +596,7 @@ static const CfgRow rows[] = {
     K("PASS_HAZARDS"),
     K("PASS_NOBARRIER"),
     K("PASS_TIMING"),
+    K("PERF_AB"),
     K("PERF_SLOW_MS"),
     K("PHASE_LOCK"),
     K("PHYS_CHUNK"),

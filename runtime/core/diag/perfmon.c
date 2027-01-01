@@ -3,13 +3,15 @@
 // twice a second on a thread of their own (some calls take milliseconds), which runs only while the overlay is full.
 // The OS calls sit behind platform.h (plat_cpu_load, plat_mem_info, plat_gpu_load). Temperature, power and clock come
 // from the GPU vendor's driver library, loaded at run time: NVML on NVIDIA, ADL's PM log on AMD; on a machine without
-// either their numbers stay -1.
+// either their numbers stay -1. The GPU's load and memory come from that library too where it gives them, and only
+// then from the system's counters: Windows keeps one for each engine of each process, and reading them with two walks
+// of the thread list took 19 to 25 % of a processor (#1541, i5-13420H with an RTX 4060).
 //
 // Adapted from SavageWindRecomp's runtime/perfmon.c (https://github.com/Revivedx/SavageWindRecomp @
 // 575ad88e02f9a89a9a885d90039d48af33c982f4, MIT, Copyright (c) 2026 Revivedx and the Savage Wind Recomp contributors,
 // Copyright (c) 2026 Peiikai): the frame ring and its one-second summary, the NVML calls, the sampler loop. The
 // Windows, Linux and macOS sampling moved behind platform.h, GPU load and video memory come from the system's counters
-// for every vendor, and the sampler stops when the overlay leaves full.
+// where the vendor's library gives none, and the sampler stops when the overlay leaves full.
 //
 // The ADL declarations (AdapterInfo, ADLSingleSensorData, ADLPMLogDataOutput, the ADL_PMLOG_* sensor numbers and the
 // ADL2_* signatures) are copied from AMD's display-library include/adl_structures.h, adl_defines.h and adl_sdk.h
@@ -168,12 +170,19 @@ static void nvml_open(const char *hint) {
     rt_log("perfmon: NVML %s", nv.ok ? "found the rendering GPU" : "has no device matching the rendering GPU");
 }
 
+// What the system's counters still have to give (PLAT_GPU_*): what NVML does not answer for this GPU.
+static unsigned nvml_missing(void) {
+    NvmlUtil u;
+    NvmlMem m;
+    return (nv.util && nv.util(nv.dev, &u) == 0 ? 0 : PLAT_GPU_LOAD) | (nv.mem && nv.mem(nv.dev, &m) == 0 ? 0 : PLAT_GPU_VRAM);
+}
+
 static void nvml_sample(PerfStats *s) {
     if (!nv.ok) return;
     NvmlUtil u;
     NvmlMem m;
     unsigned v;
-    if (s->gpu_pct < 0 && nv.util && nv.util(nv.dev, &u) == 0) s->gpu_pct = (float)u.gpu;   // the system's counters first
+    if (s->gpu_pct < 0 && nv.util && nv.util(nv.dev, &u) == 0) s->gpu_pct = (float)u.gpu;
     if (nv.mem && nv.mem(nv.dev, &m) == 0) {
         if (s->vram_used_mb < 0) s->vram_used_mb = (float)(m.used >> 20);
         s->vram_total_mb = (float)(m.total >> 20);
@@ -255,13 +264,18 @@ static void adl_open(const char *hint, int bus) {
     rt_log("perfmon: ADL %s", adl.ok ? "found the rendering GPU" : "has no PM log for the rendering GPU");
 }
 
+// As nvml_missing, from the log adl_open read. The PM log has no memory in use.
+static unsigned adl_missing(void) {
+    return (adl.log.sensors[ADL_PMLOG_INFO_ACTIVITY_GFX].supported ? 0 : PLAT_GPU_LOAD) | PLAT_GPU_VRAM;
+}
+
 static void adl_sample(PerfStats *s) {
     if (!adl.ok) return;
     memset(&adl.log, 0, sizeof adl.log);
     adl.log.size = sizeof adl.log;
     if (adl.pmlog(adl.ctx, adl.index, &adl.log) != 0) return;
     const AdlSensor *v = adl.log.sensors;
-    if (s->gpu_pct < 0 && v[ADL_PMLOG_INFO_ACTIVITY_GFX].supported)   // the system's counters first
+    if (s->gpu_pct < 0 && v[ADL_PMLOG_INFO_ACTIVITY_GFX].supported)
         s->gpu_pct = (float)v[ADL_PMLOG_INFO_ACTIVITY_GFX].value;
     if (v[ADL_PMLOG_TEMPERATURE_EDGE].supported) s->gpu_temp_c = (float)v[ADL_PMLOG_TEMPERATURE_EDGE].value;
     else if (v[ADL_PMLOG_TEMPERATURE_HOTSPOT].supported) s->gpu_temp_c = (float)v[ADL_PMLOG_TEMPERATURE_HOTSPOT].value;
@@ -271,8 +285,9 @@ static void adl_sample(PerfStats *s) {
     if (v[ADL_PMLOG_CLK_GFXCLK].supported) s->gpu_clock_mhz = (float)v[ADL_PMLOG_CLK_GFXCLK].value;
 }
 #else
-static struct { int tried; } adl;
+static struct { int tried, ok; } adl;
 static void adl_open(const char *hint, int bus) { (void)hint, (void)bus, adl.tried = 1; }
+static unsigned adl_missing(void) { return PLAT_GPU_LOAD | PLAT_GPU_VRAM; }
 static void adl_sample(PerfStats *s) { (void)s; }
 #endif
 
@@ -299,6 +314,29 @@ static void machine_copy(PerfStats *d, const PerfStats *s) {
     d->main_cpu_ms = s->main_cpu_ms, d->render_cpu_ms = s->render_cpu_ms;
 }
 
+// This process's threads, listed once a sample: each walk of them costs milliseconds on Windows.
+enum { MAX_THREADS = 512 };
+typedef struct { PlatThreadCpu t[MAX_THREADS]; int n; } ThreadList;
+
+// CPU milliseconds used since the last list by the game's main thread and by the busiest render thread ("vk ..."), the
+// one that holds a frame up: the recorder alone said little once the replay and its chunks had threads of their own.
+// -1 for a thread that is in neither list.
+static void threads_ms(const ThreadList *old, const ThreadList *now, double *main_ms, double *render_ms) {
+    *main_ms = *render_ms = -1;
+    for (int i = 0; i < now->n; i++) {
+        const PlatThreadCpu *t = &now->t[i];
+        int is_main = !strcmp(t->name, "guest main");
+        if (!is_main && strncmp(t->name, "vk ", 3)) continue;
+        for (int j = 0; j < old->n; j++) {
+            if (old->t[j].id != t->id) continue;
+            double ms = (double)(t->cpu_ns - old->t[j].cpu_ns) / 1e6;
+            if (is_main) *main_ms = ms;
+            else if (ms > *render_ms) *render_ms = ms;
+            break;
+        }
+    }
+}
+
 static void sampler(void *arg) {
     (void)arg;
     PerfStats s;
@@ -314,20 +352,25 @@ static void sampler(void *arg) {
     sysinfo_cpu_name(s.cpu_name, sizeof s.cpu_name);
     if (!nv.tried) nvml_open(s.gpu_name);
     if (!nv.ok && !adl.tried) adl_open(s.gpu_name, bus);
-    PlatLoad *l = plat_load_open(have_luid ? luid : NULL);
-    int64_t main0 = plat_threads_cpu_ns_named("guest main"), rend0 = plat_threads_cpu_ns_named("vk recorder");
+    unsigned counters = nv.ok ? nvml_missing() : adl.ok ? adl_missing() : PLAT_GPU_LOAD | PLAT_GPU_VRAM;
+    PlatLoad *l = plat_load_open(have_luid ? luid : NULL, counters);
+    static ThreadList lists[2];   // (one sampler at a time: g_smp.alive)
+    ThreadList *old = &lists[0], *cur = &lists[1];
+    old->n = plat_threads_cpu(old->t, MAX_THREADS);
     plat_mutex_lock(&g_lock);
     uint64_t frames0 = g_frames_total;
     while (g_smp.want) {
         uint64_t frames = g_frames_total;
         plat_mutex_unlock(&g_lock);
         machine_clear(&s);
-        int64_t main1 = plat_threads_cpu_ns_named("guest main"), rend1 = plat_threads_cpu_ns_named("vk recorder");
         if (frames > frames0) {   // CPU time of the thread per frame presented since the last sample
-            double n = (double)(frames - frames0);
-            if (main0 >= 0 && main1 >= 0) s.main_cpu_ms = (float)((main1 - main0) / 1e6 / n);
-            if (rend0 >= 0 && rend1 >= 0) s.render_cpu_ms = (float)((rend1 - rend0) / 1e6 / n);
-            main0 = main1, rend0 = rend1, frames0 = frames;
+            cur->n = plat_threads_cpu(cur->t, MAX_THREADS);
+            double n = (double)(frames - frames0), main_ms, render_ms;
+            threads_ms(old, cur, &main_ms, &render_ms);
+            if (main_ms >= 0) s.main_cpu_ms = (float)(main_ms / n);
+            if (render_ms >= 0) s.render_cpu_ms = (float)(render_ms / n);
+            ThreadList *swap = old;
+            old = cur, cur = swap, frames0 = frames;
         }
         plat_cpu_load(l, &s.cpu_total_pct, &s.cpu_game_pct, &s.cpu_temp_c);
         plat_mem_info(&s.ram_used_mb, &s.ram_total_mb, &s.ram_game_mb);

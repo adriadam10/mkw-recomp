@@ -23,15 +23,15 @@ typedef struct {
     float cpu_total_pct, cpu_game_pct, cpu_temp_c;
     // memory, MB
     float ram_used_mb, ram_total_mb, ram_game_mb;
-    // GPU: load and dedicated memory from the system's counters, temperature, power and clock from NVML (NVIDIA) or
-    // ADL (AMD)
+    // GPU: temperature, power and clock from NVML (NVIDIA) or ADL (AMD); load and dedicated memory from them too, or
+    // from the system's counters where they give none
     char gpu_name[96];
     float gpu_pct, gpu_temp_c, gpu_power_w, gpu_clock_mhz, vram_used_mb, vram_total_mb;
     // per frame, averaged over the last half second: replay (NVN to Vulkan recording), GPU busy time (timestamps; -1
     // without them), the render thread's waits for pipeline builds and texture uploads, and the textures uploaded
     float replay_ms, gpu_ms, pipe_wait_ms, tex_ms, tex_uploads;
     // as smo-recomp's F10 overlay: frames over 33.4 ms (two refreshes missed) in the last minute, and CPU milliseconds
-    // per frame of the game's main thread and of the render (recorder) thread; -1 where the platform does not give it
+    // per frame of the game's main thread and of the busiest render thread; -1 where the platform does not give it
     int slow_frames_min;
     float main_cpu_ms, render_cpu_ms;
 } PerfStats;
