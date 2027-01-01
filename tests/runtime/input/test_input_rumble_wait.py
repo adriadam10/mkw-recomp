@@ -51,7 +51,11 @@ static int rt_knob(const char *n, const char *d) { (void)n; const char *e = gete
 static uint64_t plat_now_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec; }
 static __thread int polling;
 static int timeouts;   // of the polls' waits
+static int sending_now, answer;   // the driver: in the call, may return
+// A poll's wait runs out only while the driver keeps the rumble call: otherwise the thread does answer, later than
+// SNAP_WAIT_MS when the processors are busy, which is not what is asked here.
 static void plat_cond_wait_ms(PlatCond *c, PlatMutex *m, uint32_t ms) {
+    if (polling && !__atomic_load_n(&sending_now, __ATOMIC_ACQUIRE)) { pthread_cond_wait(c, m); return; }
     struct timespec t;
     clock_gettime(CLOCK_REALTIME, &t);
     t.tv_nsec += (long)(ms % 1000) * 1000000, t.tv_sec += ms / 1000 + t.tv_nsec / 1000000000, t.tv_nsec %= 1000000000;
@@ -65,7 +69,6 @@ static uint8_t force_out[DS5_EFFECTS];
 static int force_new, pad_ds5, pads_stop, samples;
 static void pads_update(void) {}
 static void SDL_SendGamepadEffect(SDL_Gamepad *g, const void *d, int n) { (void)g, (void)d, (void)n; }
-static int sending_now, answer;   // the driver: in the call, may return
 static void SDL_RumbleGamepad(SDL_Gamepad *g, uint16_t l, uint16_t h, uint32_t ms) {
     (void)g, (void)l, (void)h, (void)ms;
     __atomic_store_n(&sending_now, 1, __ATOMIC_RELEASE);
