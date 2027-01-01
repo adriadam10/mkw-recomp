@@ -61,14 +61,14 @@ static uint64_t wb_waits, wb_skips, wb_ns;   // sub_lock: parts that waited sinc
 static void wb_wait(uint64_t fence) {   // sub_lock held, before the queue lock
     uint64_t need = vk_mem_wb_need_take(fence);
     if (!need) return;
-    if (need <= vk_sync_fence_done()) {
+    if (need <= vk_sync_game_done()) {   // (the write-backs are the game's side effects)
         wb_skips++;
         return;
     }
     uint64_t t0 = kern_now_ns();
     // Submitted already (values reach the queue in order); the cap is against a lock the completion thread's write-backs
     // would need being held here.
-    if (!vk_sync_fence_wait(need, 500000000ull))
+    if (!vk_sync_game_wait(need, 500000000ull))
         rt_log("vk: MKW_WB_ORDER: the write-back of %llu did not come in 500 ms; part of %llu sent without it",
                (unsigned long long)need, (unsigned long long)fence);
     wb_ns += kern_now_ns() - t0;
@@ -84,8 +84,19 @@ static uint64_t issued_part;      // the part value of issued's last part (MKW_G
 static uint64_t queued;           // newest value with a part on the GPU queue (MKW_EARLY_READ: what may be running)
 static uint64_t reserved;         // asynchronous replay: newest value handed out before its submission (>= issued)
 static int stop;
-static Pending *queue;            // side effects in the order they were added
-static int qhead, qn, qcap;
+typedef struct { Pending *q; int head, n, cap; } PendQ;
+static PendQ queue;               // side effects in the order they were added
+// MKW_FENCE_CUT (vk_exec.c vk_exec_fence_cut): the side effects the game sees (its write-backs, events, reports) have a
+// queue of their own. A cut needs both the last part submitted and the GPU through the first part.
+// gdone, what the game's fences wait for, then reaches its value while done, what the present, the image acquire and
+// every object's lifetime wait for, follows with the rest of its GPU work. Without a cut both move together.
+static PendQ gqueue;
+static uint64_t gdone;            // newest value whose game side effects ran (>= done)
+#define CUTS 8
+static struct { uint64_t fence, part; } cuts[CUTS];   // the part value the cut of fence waits for
+static uint64_t gempty[CUTS];     // submissions of the game with nothing in them: done for it with the one before
+static uint64_t cut_part;         // sub_lock: the submission being recorded was cut after this part; 0 not, or called off
+static _Thread_local int from_game;   // vk_sync_game_submit: the submission is one of the game's, not a present's
 
 // MKW_SUBMIT_THREAD (default 1; "ab" in the B blocks only): a part's vkQueueSubmit2 (vk_sync_split_with) is not made
 // on the replay thread, the race frame's critical path, but by the thread "vk submit": in the race ~1,700 parts every
@@ -272,6 +283,83 @@ static uint64_t hang_ns(const VkCtx *c) {
     return ms * 1000000ull;
 }
 
+// MKW_FENCE_CUT: how long the last cut submission's rest took on the GPU after its cut, for the timestamp reports, which
+// carry the submission's GPU end to the game (vk_exec_xfer.c counter_cb): it picks its present interval by it, and must
+// see the upscaler's time too.
+static uint64_t cut_at, cut_rest_ns;   // completion thread
+static int cut_running;
+uint64_t vk_sync_cut_rest_ns(void) {
+    if (!cut_running || !cut_rest_ns) return 0;
+    uint64_t elapsed = kern_now_ns() - cut_at;   // earlier callbacks already spent this much of the tail
+    return cut_rest_ns > elapsed ? cut_rest_ns - elapsed : 0;
+}
+
+// A tail already over when the callbacks end has no usable timing sample: it may have ended at any point during them.
+// In particular, do not teach the next frame that a slow write-back was time spent on the GPU.
+static void cut_finished(int had_tail) {
+    cut_rest_ns = had_tail ? kern_now_ns() - cut_at : 0;
+    cut_at = 0;
+}
+
+static int due(const PendQ *q, uint64_t reached) { return q->n && q->q[q->head].fence <= reached; }
+
+static void run_due(PendQ *q, uint64_t reached) {   // st_lock held, left for each callback; completion thread
+    while (due(q, reached)) {
+        Pending p = q->q[q->head++];
+        q->n--;
+        plat_mutex_unlock(&st_lock);
+        __atomic_store_n(&comp_cb_fn, p.fn, __ATOMIC_RELAXED);
+        __atomic_store_n(&comp_cb_since, (int64_t)kern_now_ns(), __ATOMIC_RELAXED);
+        if (vk_tl_on() > 0) {
+            uint64_t t0 = kern_now_ns();
+            p.fn(p.arg);
+            cb_note(p.fn, kern_now_ns() - t0);
+        } else {
+            p.fn(p.arg);
+        }
+        __atomic_store_n(&comp_cb_since, 0, __ATOMIC_RELAXED);
+        plat_mutex_lock(&st_lock);
+    }
+}
+
+// st_lock held: the game's side effects up to value ran. Only a cut can release empty follow-ups ahead of the GPU.
+static void game_reached(uint64_t value) {
+    uint64_t was = gdone, v = value > gdone ? value : gdone;
+    if (v > done) {
+        uint64_t first = v;
+        while (v < issued && gempty[(v + 1) % CUTS] == v + 1) v++;
+        if (v > first) vk_tl_reached(first, v, 0);
+    }
+    if (v == was) return;
+    __atomic_store_n(&gdone, v, __ATOMIC_RELEASE);
+    plat_cond_broadcast(&cv_done);
+    vk_tl_reached(was, v, 1);
+}
+
+static int part_wait_ns(uint64_t value, uint64_t timeout_ns);
+
+// st_lock held. The GPU can finish the first part while the replay thread still looks up texture and
+// sampler slots or reads uniform bytes. Only issued (last part handed over), never queued (any part),
+// lets the game's callbacks run and its fence advance. The full timeline still owns resource retirement.
+static int complete_cut(uint64_t want) {
+    if (want > issued || gdone >= want || cuts[want % CUTS].fence != want) return 0;
+    uint64_t part = cuts[want % CUTS].part;
+    plat_mutex_unlock(&st_lock);
+    int ok = part_wait_ns(part, 100000000ull);
+    plat_mutex_lock(&st_lock);
+    if (ok) {
+        vk_tl_reached(want - 1, want, 0);
+        cut_at = kern_now_ns();
+        cut_running = 1;
+        run_due(&gqueue, want);
+        cut_running = 0;
+        game_reached(want);
+    } else {
+        cuts[want % CUTS].fence = 0;   // a stuck GPU: the wait below reports it
+    }
+    return 1;
+}
+
 // When the completion thread saw each of the last values done: the present thread reads there how long before its slot a
 // frame was ready, instead of looking at the timeline twice a millisecond while it waits for the slot.
 #define DONE_AT_N 64
@@ -295,14 +383,18 @@ static void completion_main(void *arg) {
     const uint64_t hang = hang_ns(c);
     plat_mutex_lock(&st_lock);
     for (;;) {
-        while (!stop && done == issued && !(qn && queue[qhead].fence <= done))
+        while (!stop && done == issued && !due(&queue, done) && !due(&gqueue, gdone))
             plat_cond_wait(&cv_work, &st_lock);
         if (stop) break;
         uint64_t reached = done;
+        if (complete_cut(done + 1)) continue;
         if (issued > done) {
             uint64_t want = done + 1;
             plat_mutex_unlock(&st_lock);
             vk_frame_thread();
+            uint64_t seen;   // discard this timing sample if the GPU finished during run_due; still wait for host visibility
+            if (cut_at && vkGetSemaphoreCounterValue(c->device, c->timeline, &seen) == VK_SUCCESS && seen >= want)
+                cut_finished(0);
             VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
                                       .pSemaphores = &c->timeline, .pValues = &want};
             __atomic_store_n(&comp_gpu_since, (int64_t)kern_now_ns(), __ATOMIC_RELAXED);
@@ -343,9 +435,10 @@ static void completion_main(void *arg) {
                 vk_crumbs_report_hang();
                 hang_logged = 1;
             }
+            if (cut_at && reached >= want) cut_finished(1);
             plat_mutex_lock(&st_lock);
             if (reached > issued) reached = issued;
-            if (reached > done) vk_tl_reached(done, reached, 0);
+            if (reached > gdone) vk_tl_reached(gdone, reached, 0);
             if (ended) slow_of = ended, slow_after = issued;
             else if (slow_of && reached > slow_after) {   // lastrun.py reads "it was slow, not hung"
                 rt_log("vk: the GPU finished submission %llu after submission %llu: it was slow, not hung",
@@ -353,31 +446,17 @@ static void completion_main(void *arg) {
                 slow_of = 0;
             }
         }
-        while (qn && queue[qhead].fence <= reached) {
-            Pending p = queue[qhead++];
-            qn--;
-            plat_mutex_unlock(&st_lock);
-            __atomic_store_n(&comp_cb_fn, p.fn, __ATOMIC_RELAXED);
-            __atomic_store_n(&comp_cb_since, (int64_t)kern_now_ns(), __ATOMIC_RELAXED);
-            if (vk_tl_on() > 0) {
-                uint64_t t0 = kern_now_ns();
-                p.fn(p.arg);
-                cb_note(p.fn, kern_now_ns() - t0);
-            } else {
-                p.fn(p.arg);
-            }
-            __atomic_store_n(&comp_cb_since, 0, __ATOMIC_RELAXED);
-            plat_mutex_lock(&st_lock);
-        }
+        run_due(&gqueue, reached > gdone ? reached : gdone);
+        run_due(&queue, reached);
         if (reached > done) {
             // Waiters are released first: freeing what the completed work used is not a side effect the guest sees,
             // and the game's main thread waits on these fences (nvnSyncWait 40% of it in the cup movie, live33).
             uint64_t was = done;
             done_note(was, reached);
             __atomic_store_n(&done, reached, __ATOMIC_RELEASE);
+            game_reached(reached);
             plat_cond_broadcast(&cv_done);
             plat_mutex_unlock(&st_lock);
-            vk_tl_reached(was, reached, 1);
             if (vk_tl_on() > 0) cb_log(reached - was);
             vk_mem_collect_try();
             plat_mutex_lock(&st_lock);
@@ -407,7 +486,8 @@ void vk_sync_start(void) {
             now = issued;
         }
         plat_mutex_lock(&st_lock);
-        issued = done = now;
+        issued = done = gdone = now;
+        cut_at = cut_rest_ns = 0;
         if (reserved < now) reserved = now;
         stop = 0;
         plat_mutex_unlock(&st_lock);
@@ -578,6 +658,16 @@ static void ss_log(void) {
 }
 
 VkCommandBuffer vk_sync_split(void) { return vk_sync_split_with(NULL, 0); }
+
+// Remember the first part privately until publish_submission. Cancel if the rest turns out to write
+// something else the game may read (vk_sync_cut_cancel).
+VkCommandBuffer vk_sync_cut(void) {
+    VkCommandBuffer cb = vk_sync_split_with(NULL, 0);
+    cut_part = part_val;
+    return cb;
+}
+
+void vk_sync_cut_cancel(void) { cut_part = 0, vk_exec_tail = 0; }
 
 // MKW_EARLY_PART (core/memory/memory_early_sub.c): the ops of its submission the next part's commands hold, set by its
 // caller (vk_exec.c maybe_split, vk_exec_par.c send_ready); the pages early reads wait for that are final there get
@@ -752,6 +842,28 @@ uint64_t vk_sync_reserve(void) {
     return v;
 }
 
+// A submission of the game, not the value after a present's blit.
+uint64_t vk_sync_game_submit(const uint64_t *handles, int n) {
+    from_game = 1;
+    uint64_t f = vk_sync_submit(handles, n);
+    from_game = 0;
+    return f;
+}
+
+// sub_lock held. Publish the cut and issued together, only after the last queue_submit succeeded.
+// Until then cut_part is private to the recording and can still be cancelled by a later draw.
+static void publish_submission(uint64_t fence, int empty) {
+    plat_mutex_lock(&st_lock);
+    issued_part = part_val;
+    if (cut_part) cuts[fence % CUTS].fence = fence, cuts[fence % CUTS].part = cut_part;
+    if (empty) gempty[fence % CUTS] = fence;
+    cut_part = 0;
+    __atomic_store_n(&issued, fence, __ATOMIC_RELEASE);
+    if (gdone > done) game_reached(gdone);   // (an empty one right after what the game was told is done)
+    plat_cond_broadcast(&cv_work);
+    plat_mutex_unlock(&st_lock);
+}
+
 uint64_t vk_sync_submit(const uint64_t *handles, int n) {
     vk_sync_start();
     VkCtx *c = vk_ctx();
@@ -828,11 +940,7 @@ uint64_t vk_sync_submit(const uint64_t *handles, int n) {
     vk_mem_note_submit(++part_val);
     vk_mem_recording(0);
     if (vk_sim_on()) vk_sim_issue(fence);
-    plat_mutex_lock(&st_lock);
-    issued_part = part_val;
-    __atomic_store_n(&issued, fence, __ATOMIC_RELEASE);
-    plat_cond_broadcast(&cv_work);
-    plat_mutex_unlock(&st_lock);
+    publish_submission(fence, from_game && !n && !recorded);
     static unsigned subs;
     if (++subs % 4096 == 0) {
         rec_stats_log();
@@ -857,42 +965,55 @@ static _Thread_local VkCompletionList *defer_to;
 
 void vk_completion_defer(VkCompletionList *l) { defer_to = l; }
 
-void vk_completion_add(uint64_t fence, void (*fn)(void *), void *arg) {
+static void pend_add(PendQ *q, Pending p) {   // st_lock held
+    if (q->head + q->n == q->cap) {
+        if (q->head) {
+            memmove(q->q, q->q + q->head, sizeof *q->q * (size_t)q->n);
+            q->head = 0;
+        } else {
+            int cap = q->cap ? q->cap * 2 : 256;
+            Pending *g = realloc(q->q, sizeof *g * (size_t)cap);
+            if (!g) rt_fatal("vk: out of memory (completion queue)");
+            q->q = g, q->cap = cap;
+        }
+    }
+    q->q[q->head + q->n++] = p;
+}
+
+void vk_completion_add(uint64_t fence, void (*fn)(void *), void *arg) { vk_completion_ent((VkCompletionEnt){fence, fn, arg, 0}); }
+void vk_completion_add_game(uint64_t fence, void (*fn)(void *), void *arg) { vk_completion_ent((VkCompletionEnt){fence, fn, arg, 1}); }
+
+void vk_completion_ent(VkCompletionEnt e) {
     if (defer_to) {
         VkCompletionList *l = defer_to;
         if (l->n == l->cap) {
             l->cap = l->cap ? l->cap * 2 : 64;
             if (!(l->e = realloc(l->e, sizeof *l->e * (size_t)l->cap))) rt_fatal("vk: out of memory (completion list)");
         }
-        l->e[l->n++] = (VkCompletionEnt){fence, fn, arg};
+        l->e[l->n++] = e;
         return;
     }
     plat_mutex_lock(&st_lock);
-    if (qhead + qn == qcap) {
-        if (qhead) {
-            memmove(queue, queue + qhead, sizeof *queue * (size_t)qn);
-            qhead = 0;
-        } else {
-            int cap = qcap ? qcap * 2 : 256;
-            Pending *q = realloc(queue, sizeof *q * (size_t)cap);
-            if (!q) rt_fatal("vk: out of memory (completion queue)");
-            queue = q, qcap = cap;
-        }
-    }
-    queue[qhead + qn++] = (Pending){fence, fn, arg};
+    pend_add(e.game ? &gqueue : &queue, (Pending){e.fence, e.fn, e.arg});
     // The completion thread sleeps only while nothing is issued beyond done: a callback for a later value (the replay's,
     // for the submission it records: counter reports, freed resources) becomes due through the submit, which wakes it.
-    if (fence <= done) plat_cond_broadcast(&cv_work);
+    if (e.fence <= done) plat_cond_broadcast(&cv_work);
     plat_mutex_unlock(&st_lock);
 }
 
-static int fence_wait_impl(uint64_t value, uint64_t timeout_ns);
+static int fence_wait_impl(uint64_t value, uint64_t timeout_ns, const uint64_t *at);
 
-int vk_sync_fence_wait(uint64_t value, uint64_t timeout_ns) {
+// The game's own waits, and waits for the game's side effects (write-backs): gdone.
+static int wait_for(uint64_t value, uint64_t timeout_ns, const uint64_t *at);
+int vk_sync_fence_wait(uint64_t value, uint64_t timeout_ns) { return wait_for(value, timeout_ns, &done); }
+int vk_sync_game_wait(uint64_t value, uint64_t timeout_ns) { return wait_for(value, timeout_ns, &gdone); }
+uint64_t vk_sync_game_done(void) { return __atomic_load_n(&gdone, __ATOMIC_ACQUIRE); }
+
+static int wait_for(uint64_t value, uint64_t timeout_ns, const uint64_t *at) {
     uint64_t p0 = perf_begin();
-    int64_t w0 = vk_tl_on() > 0 && vk_sync_fence_done() < value ? (int64_t)plat_now_ns() : 0;
+    int64_t w0 = vk_tl_on() > 0 && __atomic_load_n(at, __ATOMIC_ACQUIRE) < value ? (int64_t)plat_now_ns() : 0;
     simtrace("wb", value, 0, 0);   // MKW_SIMTRACE: 0, a wait for the GPU to reach value (any thread)
-    int ok = fence_wait_impl(value, timeout_ns);
+    int ok = fence_wait_impl(value, timeout_ns, at);
     simtrace("we", value, 0, 0);
     if (w0) vk_tl_wait(value, w0, (int64_t)plat_now_ns());
     perf_end(PERF_FENCE, p0);
@@ -931,7 +1052,7 @@ static void stall_log(uint64_t value, uint64_t waited_ns, uint64_t res, uint64_t
            __atomic_load_n(&pend_n, __ATOMIC_ACQUIRE), sub, comp, inflight, building);
 }
 
-static int fence_wait_impl(uint64_t value, uint64_t timeout_ns) {
+static int fence_wait_impl(uint64_t value, uint64_t timeout_ns, const uint64_t *at) {
     vk_sync_start();
     plat_mutex_lock(&st_lock);
     int ok;
@@ -940,7 +1061,7 @@ static int fence_wait_impl(uint64_t value, uint64_t timeout_ns) {
         ok = 0;   // never submitted nor queued: never reached (as in the null back end)
     } else {
         uint64_t t0 = kern_now_ns();
-        while (done < value) {
+        while (*at < value) {   // (at: done or gdone, which change under st_lock)
             if (timeout_ns < (1ull << 62)) {
                 uint64_t el = kern_now_ns() - t0;
                 if (el >= timeout_ns) break;
@@ -949,7 +1070,7 @@ static int fence_wait_impl(uint64_t value, uint64_t timeout_ns) {
                 plat_cond_wait(&cv_done, &st_lock);
             }
         }
-        ok = done >= value;
+        ok = *at >= value;
         if (!ok) waited = kern_now_ns() - t0, res = reserved, iss = issued, dn = done;
     }
     plat_mutex_unlock(&st_lock);
@@ -1025,7 +1146,8 @@ void vk_sync_shutdown(void) {
         plat_thread_join(completion_thread);
         completion_thread = NULL;
         plat_mutex_lock(&st_lock);
-        qhead = qn = 0;   // callbacks of values never submitted
+        queue.head = queue.n = gqueue.head = gqueue.n = 0;   // callbacks of values never submitted
+        memset(cuts, 0, sizeof cuts), memset(gempty, 0, sizeof gempty);
         plat_mutex_unlock(&st_lock);
         plat_mutex_lock(&sub_lock);
         VkCtx *c = vk_ctx();

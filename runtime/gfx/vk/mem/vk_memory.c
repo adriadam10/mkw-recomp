@@ -336,6 +336,32 @@ static int resolve_check_on(void) {
 
 static int resolve_locked(uint64_t addr, uint64_t size, VkMemSpan *out);
 
+// vk_mem_resolve for what the CPU alone does with the bytes: a counter report asks whether its record is backed and which
+// class of memory it lies in, and a completion callback writes it. The GPU neither reads nor writes it there, so it is
+// no read of the submission's for the shadow copies to wait for (race_note). MKW_RACE_GPU_ONLY (default 1; 0: noted, as
+// before; "ab"). With MKW_FENCE_CUT the frame's last report, after the cut, was such a note, and the next frame's copy of
+// its new timestamp waited for the whole tail's GPU work, once a frame, 0.9-1.6 ms with shadow_lock held (24 karts,
+// Ryzen 7 5700X3D, RX 7900 XT, 30/12/2026).
+static _Thread_local int cpu_side;
+
+// A directly imported or placed pool shares the game's own bytes. No later shadow sync can hold its writes back.
+// Both the cache hit and the pool lookup must keep such a submission on its full fence.
+static void resolve_read(const PoolRec *r, uint64_t lo, uint64_t hi) {
+    if (!r || cpu_side) return;
+    if (vk_exec_tail && (!r->smap || race_on != 2)) vk_sync_cut_cancel();
+    if (race_on > 0 && r->smap) race_note(r, lo, hi);
+}
+
+int vk_mem_resolve_cpu(uint64_t addr, uint64_t size, VkMemSpan *out) {
+    static int on = -1;
+    int m = __atomic_load_n(&on, __ATOMIC_RELAXED);
+    if (m < 0) __atomic_store_n(&on, m = rt_knob("RACE_GPU_ONLY", "1"), __ATOMIC_RELAXED);
+    cpu_side = RT_KNOB_ON(m);
+    int ok = vk_mem_resolve(addr, size, out);
+    cpu_side = 0;
+    return ok;
+}
+
 int vk_mem_resolve(uint64_t addr, uint64_t size, VkMemSpan *out) {
     memset(out, 0, sizeof *out);
     uint64_t g = __atomic_load_n(&pool_gen, __ATOMIC_ACQUIRE), end = addr + size;
@@ -350,7 +376,7 @@ int vk_mem_resolve(uint64_t addr, uint64_t size, VkMemSpan *out) {
         if (h->alloc) out->alloc_offset = out->offset;
         if (vk_guard_on() && h->pool) vk_guard_note(&((PoolRec *)h->pool)->use);
         if (shadow_live && h->pool && ((PoolRec *)h->pool)->smap && !((PoolRec *)h->pool)->stouched) shadow_touch(h->pool);
-        if (race_on > 0 && h->pool && ((PoolRec *)h->pool)->smap) race_note(h->pool, addr, end);
+        if (race_on > 0 || vk_exec_tail) resolve_read(h->pool, addr, end);
         if (resolve_check_on()) {
             VkMemSpan s;
             if (!resolve_locked(addr, size, &s) || memcmp(&s, out, sizeof s))
@@ -406,7 +432,7 @@ static int resolve_locked(uint64_t addr, uint64_t size, VkMemSpan *out) {
         out->offset = addr - r->import_lo;
         out->avail = r->import_hi - addr;
         if (r->smap && !r->stouched) shadow_touch(r);
-        if (race_on > 0 && r->smap) race_note(r, addr, addr + size);
+        if (race_on > 0 || vk_exec_tail) resolve_read(r, addr, addr + size);
         if (vk_guard_on()) vk_guard_note(&r->use);
         ok = 1;
     } else if (r && r->kind == POOL_PHYS) {

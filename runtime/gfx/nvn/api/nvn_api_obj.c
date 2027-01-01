@@ -758,9 +758,9 @@ static void acquire_wait(const win_t *w, int idx) {
     uint64_t f = k >= 0 && idx < 4 ? relt[k].release[idx] : 0;
     plat_mutex_unlock(&rel_lock);
     acq_n++;
-    if (f && gfx_backend()->fence_done() < f) {
+    if (f && gfx_backend()->frame_done() < f) {
         uint64_t t0 = kern_now_ns();
-        gfx_backend()->fence_wait(f, 1000000000ull);
+        gfx_backend()->frame_wait(f, 1000000000ull);
         acq_waits++, acq_ns += kern_now_ns() - t0;
     }
     if (acq_n % 1800 == 0) {   // ~1 min at 30 fps

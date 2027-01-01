@@ -275,6 +275,7 @@ void vk_exec_early_begin(uint64_t fence);
 void vk_exec_early_op(const op_hdr *h, uint64_t pos);
 void vk_exec_early_end(void);
 int vk_exec_early_wanted(void);   // MKW_EARLY_PART is on
+void vk_exec_fence_cut(VkExec *ex);   // vk_exec.c: MKW_FENCE_CUT, called before the temporal upscaler's first draw
 void vk_exec_op_pos_set(uint64_t pos);   // a chunk's thread: the position before its first op
 void vk_exec_chunk_end(VkExec *ex);
 // MKW_SEC_DRAWS (vk_exec_sec.c): a chunk's passes recorded in secondaries of N draws (a measurement)
@@ -316,6 +317,7 @@ void vk_exec_par_tail(VkExec *ex);   // after vk_exec_par returned 1: what must 
 // ends, and their report
 void vk_exec_draw_timing_chunk(void);
 int vk_exec_draw_timing_chunks(char *buf, int size, double us_per_tick);
+void vk_exec_written_cut(VkExec *ex);   // vk_exec_cb.c: ranges written from here on are not those noted so far (MKW_FENCE_CUT)
 void vk_exec_written_share(VkExec *ex);   // vk_exec_cb.c: its chunks report each GPU-written range once (vk_exec_written.c)
 void vk_exec_par_log(void);
 // The chunk threads' placement (vk_place.c vk_replay_place, MKW_REPLAY_L3): thread t (1..n) on the processors of

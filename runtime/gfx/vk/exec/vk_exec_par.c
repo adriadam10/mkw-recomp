@@ -1451,7 +1451,7 @@ static void send_ready(int wait) {
             if (failed || (vk_usnap_regions() && wrong_hits(c))) chunk_record(k, 0, 1), P.n_again++;
             if (failed || c->bad) chunk_failed(k, c);
             vk_exec_frame_add(&c->counters);
-            for (int i = 0; i < c->done.n; i++) vk_completion_add(c->done.e[i].fence, c->done.e[i].fn, c->done.e[i].arg);
+            for (int i = 0; i < c->done.n; i++) vk_completion_ent(c->done.e[i]);
             if (c->drops && k < P.nch - 1) P.drops_early += c->drops;
             P.sent = k + 1;
         }
@@ -1586,6 +1586,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
 void vk_exec_par_tail(VkExec *ex) {
     if (!P.tail) return;
     P.tail = 0, P.n_tail++;
+    vk_exec_fence_cut(ex);   // MKW_FENCE_CUT: what the game waits for ends here
     vk_exec_queues_set(&P.wq);
     vk_exec_op_pos_set(P.plan_ops);
     vk_exec_draw_upd_seed(ex, P.upd, P.nupd);

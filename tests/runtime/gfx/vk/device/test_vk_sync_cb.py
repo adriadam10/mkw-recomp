@@ -65,7 +65,7 @@ static int vk_usnap_regions(void) { return 0; }
 static int wrong_hits(const Chunk *c) { (void)c; return 0; }
 static void chunk_record(int k, int t, int again) { (void)t; P.ch[k].bad = again && k == again_fails; printf("again %d ", k); }
 static void vk_exec_frame_add(const int *c) { (void)c; }
-static void vk_completion_add(uint64_t f, void (*fn)(void *), void *a) { (void)f, (void)fn, (void)a; }
+static void vk_completion_ent(Ent e) { (void)e; }
 #define vk_exec_barrier(x) (void)(x)
 #define vk_exec_barrier_whole(x) (void)(x)
 #define vk_exec_pass_end(x) (void)(x)

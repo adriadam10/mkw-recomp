@@ -239,6 +239,8 @@ static void op_draw_idx_ind(VkExec *ex, const p_draw_idx_ind *d) {
     }
     VK_MEM_USE(ip);
     if (indexed) {
+        // The GPU supplies the first index and count, so it may read to the end of the backing.
+        if (vk_exec_tail) vk_mem_tail_read(&ib, d->ibuf, ib.avail);
         VK_MEM_USE(ib);
         vkCmdBindIndexBuffer(ex->cb, ib.buffer, ib.offset, d->itype == NVN_INDEX_TYPE_UNSIGNED_SHORT ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32);
     }
@@ -417,6 +419,18 @@ static void op_dispatch_ind(VkExec *ex, const p_dispatch_ind *d) {
     if (vk_rtstats_on) vk_rtstats_dispatch(ex, info);
 }
 
+// MKW_FENCE_CUT: a uniform update after the cut. Its bytes are in the command, so the game's memory gets them with the
+// cut's side effects, as the CPU's write the next frame's sync takes up, and not back from the GPU at the end.
+typedef struct { uint64_t dst, size; uint8_t data[]; } TailUpdate;
+
+static void tail_update_cb(void *arg) {   // completion thread
+    TailUpdate *t = arg;
+    mem_thaw(t->dst, t->size);
+    memcpy((void *)(uintptr_t)t->dst, t->data, t->size);
+    mem_mark(t->dst, t->size);
+    free(t);
+}
+
 static void op_update_ub(VkExec *ex, const p_update_ub *u) {
     if (!u->size) return;
     VkMemSpan sp;
@@ -431,11 +445,20 @@ static void op_update_ub(VkExec *ex, const p_update_ub *u) {
     uint32_t crumb = vk_crumb_op(ex->cb, "uniform buffer update", u->size, 0);   // #43: commands between marks
     vkCmdCopyBuffer(ex->cb, b, sp.buffer, 1, &cp);
     vk_crumb_end(ex->cb, VK_CRUMB_OP, crumb);
-    vk_mem_gpu_wrote(&sp, u->size);
+    int tail = vk_exec_tail && sp.pool && !nvn_gpu_only(u->dst);
+    if (!tail) vk_mem_gpu_wrote(&sp, u->size);
     vk_usnap_drop(u->dst, u->size);
     ex->recorded++;
     vk_mem_count(sp.cls, VK_MUSE_GPU_WRITE, u->size);
-    note_written(ex, u->dst, u->size);
+    if (tail) {
+        TailUpdate *t = malloc(sizeof *t + u->size);
+        if (!t) rt_fatal("vk: out of memory");
+        t->dst = u->dst, t->size = u->size;
+        memcpy(t->data, u->data, u->size);
+        vk_completion_add_game(ex->fence, tail_update_cb, t);
+    } else {
+        note_written(ex, u->dst, u->size);
+    }
     upd_note(ex, u);
 }
 

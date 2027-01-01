@@ -71,6 +71,10 @@ static int vk_mem_resolve(uint64_t a, int need, VkMemSpan *sp) {
     sp->buffer = 0x6e, sp->offset = a & 0xffff, sp->avail = 1 << 20, sp->cls = 0, sp->pool = NULL;
     return 1;
 }
+static int vk_exec_tail;
+static void vk_mem_tail_read(const VkMemSpan *sp, uint64_t addr, uint64_t n) {
+    printf("tail %#llx+%llu\n", (unsigned long long)addr, (unsigned long long)n);
+}
 static void seg_cap_span(uint64_t a, VkMemSpan *o, VkBuffer b) { (void)a, (void)o, (void)b; }
 static void vkCmdBindVertexBuffers2(int cb, int first, int n, const VkBuffer *b, const VkDeviceSize *o,
                                     const VkDeviceSize *sz, const VkDeviceSize *st) {
@@ -96,6 +100,10 @@ int main(void) {
     snap_has = 0;   // the next submission took no copy of it
     draw("after", 0x10000, 256);
     draw("same", 0x10000, 256);
+    vk_exec_tail = 1;
+    draw("tail", 0x30000, 1024);
+    draw("kept", 0x30000, 1024);
+    vk_exec_tail = 0;
     snap_has = 0x20000;
     draw("large", 0x20000, 8192);
     seg_cap = 1;
@@ -131,6 +139,11 @@ def test_a_copy_is_not_reused_by_the_next_draw(out: list[str]) -> None:
 
 def test_an_unchanged_stream_is_neither_resolved_nor_bound_again(out: list[str]) -> None:
     assert out[4] == "same 0x6e resolved 0"
+
+
+def test_the_first_tail_binding_covers_a_later_cache_hit(out: list[str]) -> None:
+    assert [line for line in out if line.startswith("tail 0x30000")] == ["tail 0x30000+1024"]
+    assert "kept 0x6e resolved 0" in out
 
 
 def test_only_the_dirty_subrange_is_rebound(out: list[str]) -> None:

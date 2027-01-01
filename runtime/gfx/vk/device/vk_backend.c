@@ -639,7 +639,7 @@ static uint64_t submit_sync(const uint64_t *handles, int n) {
     vk_sync_start();
     vk_present_drain();
     vk_texture_new_submit();
-    uint64_t f = vk_sync_submit(handles, n);
+    uint64_t f = vk_sync_game_submit(handles, n);
     nvn_pin_sweep_point();
     return f;
 }
@@ -1193,8 +1193,10 @@ const GfxBackend gfx_vulkan_backend = {
     .submit = vk_be_submit,
     .submit_held = vk_be_submit_held,
     .held_fill = vk_be_held_fill,
-    .fence_wait = vk_sync_fence_wait,
-    .fence_done = vk_sync_fence_done,
+    .fence_wait = vk_sync_game_wait,
+    .fence_done = vk_sync_game_done,
+    .frame_wait = vk_sync_fence_wait,
+    .frame_done = vk_sync_fence_done,
     .fence_queued = vk_sync_fence_queued,
     .fence_wait_issued = vk_sync_issued_wait,
     .present = vk_be_present,

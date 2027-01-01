@@ -330,7 +330,10 @@ static void gpu_written_locked(Tex *e) {
     gpu_base_note(e);
     e->gpu_seq = ++gpu_writes;
     e->gpu_fence = f;
-    if (wb_at_fence(&e->t.d, e->t.L.size)) __atomic_store_n(&small_pending, 1, __ATOMIC_RELEASE);
+    if (wb_at_fence(&e->t.d, e->t.L.size)) {
+        __atomic_store_n(&small_pending, 1, __ATOMIC_RELEASE);
+        if (vk_exec_tail) vk_sync_cut_cancel();   // MKW_FENCE_CUT: the game reads it at the fence
+    }
     own_add(e);
 }
 

@@ -344,7 +344,7 @@ void usnap_sort(RngVec *v) {
 // Keeps the GPU writes of submissions that are not done, merged into disjoint ranges sorted by lo (the terrain rewrites
 // one block before every draw: hundreds of equal entries), each with the newest fence among its parts.
 static void wr_prune(void) {
-    uint64_t done = vk_sync_fence_done();
+    uint64_t done = vk_sync_game_done();   // (their bytes are in the game's memory then)
     int n = 0;
     for (int i = 0; i < U.nwr; i++)
         if (U.wr[i].fence > done) U.wr[n++] = U.wr[i];
