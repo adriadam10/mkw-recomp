@@ -75,6 +75,7 @@ import os
 import shutil
 import threading
 import time
+import traceback
 
 ROOT = Path(__file__).resolve().parents[2]  # the repository, or the package's setup/src
 sys.path.insert(0, str(ROOT / "tools/build"))
@@ -196,6 +197,13 @@ def ini_get(ini: Path, key: str) -> str:
         if sep and k.strip().upper().removeprefix("MKW_") == norm:
             return v.strip()
     return ""
+
+
+def io_error(e: OSError) -> None:
+    """The start screen's error, and in the log where it came from: a read that Windows refuses on an open file names
+    none, and a player's log ended in "error io [Errno 13] Permission denied" after the version (31/12/2026)."""
+    traceback.print_exception(e, file=sys.stderr)
+    emit("error", "io", e)
 
 
 def code_mods(game: Path) -> tuple[list[dict], str]:
@@ -383,7 +391,7 @@ def main() -> None:
         else:  # the update an earlier --next run set up beside the played version, now that this one runs
             nextsetup.promote(game, args.port)
     except OSError as e:
-        emit("error", "io", e)
+        io_error(e)
         sys.exit(1)
     # the played version's outputs promote set aside, deleted beside this run's steps (joined at its end)
     removing = Beside("remove-old", lambda _: nextsetup.remove_old(game)) if not args.next else None
@@ -682,7 +690,7 @@ def main() -> None:
             print(recomplauncher_failure(e.code, str(e)))
         sys.exit(1)
     except OSError as e:
-        emit("error", "io", e)
+        io_error(e)
         sys.exit(1)
 
 

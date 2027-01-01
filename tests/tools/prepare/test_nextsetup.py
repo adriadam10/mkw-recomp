@@ -172,4 +172,6 @@ def test_prepare_reports_promotion_failure(
     with pytest.raises(SystemExit) as error:
         prepare.main()
     assert error.value.code == 1
-    assert capsys.readouterr().out == "error io staged output locked\n"
+    said = capsys.readouterr()
+    assert said.out == "error io staged output locked\n"
+    assert "in fail" in said.err and "staged output locked" in said.err  # where it came from, for the log
