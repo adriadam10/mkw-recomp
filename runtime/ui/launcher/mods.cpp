@@ -163,7 +163,8 @@ void mods_code_built(void) {
 }
 
 // An imported mod is turned on, except one whose merge hook would run before the player has seen the Mods page's
-// warning: that one stays off until the player turns it on (a plugin only loads when the game starts, a hook at once).
+// warning: that one is off until the player turns it on (a plugin only loads when the game starts, a hook at once), also
+// when it is a new version of a mod that was on without one.
 static int auto_enable_after_import(const char *name) {
     for (int i = 0; i < G.n; i++)
         if (!strcmp(G.mods[i].name, name)) return !G.mods[i].has_merge;
@@ -179,10 +180,10 @@ void mods_poll(void) {
     G.pending_enable[0] = 0, G.pending_refresh = 0;
     SDL_UnlockMutex(G.lock);
     if (enable[0] || refresh) mods_refresh(G.exe_dir);   // the new mod is on disk; conflicts.json changed
-    if (enable[0] && auto_enable_after_import(enable)) {
-        set_enabled(enable, 1);   // imported means enabled: its switches apply and it merges
-    } else if (enable[0]) {
-        rt_log("mods: %s has a merge hook: it stays off until the player turns it on", enable);
+    if (enable[0]) {
+        int on = auto_enable_after_import(enable);
+        if (!on) rt_log("mods: %s has a merge hook: it stays off until the player turns it on", enable);
+        set_enabled(enable, on);   // imported means enabled: its switches apply and it merges
     }
 }
 

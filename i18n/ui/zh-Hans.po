@@ -3554,7 +3554,7 @@ msgctxt "UI_MOD_MERGE"
 msgid ""
 "Merge hook: runs its own program on your computer when the mod is enabled, before the game "
 "starts. Enable it only if you trust where it comes from"
-msgstr ""
+msgstr "合并程序：启用该模组时，会在游戏启动前于你的电脑上运行它自己的程序。仅在信任其来源时启用"
 
 #. A mod's button beside Delete: opens the options page its plugin draws (runtime/ui/launcher/mod_page.cpp).
 msgctxt "UI_MOD_OPTIONS"

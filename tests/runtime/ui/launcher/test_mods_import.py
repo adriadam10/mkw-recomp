@@ -23,7 +23,13 @@ HARNESS = r"""
 
 struct Mod { char name[64]; int has_merge; };
 
-static struct { struct Mod mods[4]; int n; } G = {};
+static struct { struct Mod mods[4]; int n; int lock; char pending_enable[64]; int pending_refresh; const char *exe_dir; } G = {};
+static int on = -1;   // what the import left the mod at
+static void set_enabled(const char *, int v) { on = v; }
+static void mods_refresh(const char *) {}
+static void SDL_LockMutex(int) {}
+static void SDL_UnlockMutex(int) {}
+#define rt_log(...) (void)0
 
 #include "cut.inc"
 
@@ -36,7 +42,10 @@ int main(int argc, char **argv) {   // NAME[:merge]...
     }
     char *colon = strstr(argv[1], ":merge");
     if (colon) *colon = 0;
-    printf("%d\n", auto_enable_after_import(argv[1]));
+    G.lock = 1;
+    snprintf(G.pending_enable, sizeof G.pending_enable, "%s", argv[1]);
+    mods_poll();
+    printf("%d\n", on);
     return 0;
 }
 """
@@ -46,7 +55,9 @@ int main(int argc, char **argv) {   // NAME[:merge]...
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     if os.name == "nt":
         pytest.skip("the harness is POSIX C")
-    cut = srccut.function(SOURCE, "static int auto_enable_after_import(const char *name)")
+    cut = "\n".join(
+        srccut.function(SOURCE, f) for f in ("static int auto_enable_after_import(const char *name)", "void mods_poll(void)")
+    )
     return srccut.build(tmp_path_factory.mktemp("mods_import"), HARNESS, {"cut.inc": cut},
                         flags=("-x", "c++", "-std=c++17"))
 
@@ -61,7 +72,8 @@ def test_a_plain_mod_is_enabled(exe: Path) -> None:
     assert enabled(exe, "Plain") == "1"
 
 
-def test_a_mod_with_a_merge_hook_stays_off(exe: Path) -> None:
+def test_a_mod_with_a_merge_hook_is_turned_off(exe: Path) -> None:
+    """Off, not left as it was: a new version of a mod that was on would run its hook at the next merge."""
     assert enabled(exe, "Hooked:merge") == "0"
 
 
