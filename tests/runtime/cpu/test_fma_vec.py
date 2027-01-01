@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT / "tools/build"))
 import build  # noqa: E402
 
 HARNESS = r"""
+#include <cpuid.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -48,7 +49,8 @@ enum { NS = sizeof special / sizeof *special };
 static uint32_t special_at(int i) { return special[i % NS] | (i / NS ? 0x80000000u : 0); }
 
 int main(void) {
-    int fma3 = __builtin_cpu_supports("fma"), bad = 0;
+    unsigned ax, bx, cx = 0, dx;   // not __builtin_cpu_supports: its __cpu_model does not link in a plain clang build on Windows
+    int fma3 = __get_cpuid(1, &ax, &bx, &cx, &dx) && (cx & bit_FMA) && (cx & bit_OSXSAVE), bad = 0;
     long n = 0;
     for (int mode = 0; mode < 16; mode++) {   // RC, FTZ, DAZ
         unsigned csr = 0x1f80 | (unsigned)(mode & 3) << 13 | (mode & 4 ? 0x8000 : 0) | (mode & 8 ? 0x40 : 0);
