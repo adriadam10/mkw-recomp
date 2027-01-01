@@ -100,6 +100,8 @@ static const char *pad_label(int p) {
     case PAD_LABEL_SQUARE: return menu_text(UI_PAD_SQUARE);
     case PAD_LABEL_TRIANGLE: return menu_text(UI_PAD_TRIANGLE);
     }
+    if (p == PAD_PADDLE_L) return "GL";
+    if (p == PAD_PADDLE_R) return "GR";
     return menu_text((UiTextId)(UI_PAD_SOUTH + (p - PAD_SOUTH)));
 }
 

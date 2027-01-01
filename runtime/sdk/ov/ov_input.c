@@ -17,6 +17,7 @@
 #include "cfg.h"
 #include "host.h"
 #include "input.h"
+#include "switch2.h"
 #include "wheel.h"
 #include "renhdrum_host.h"
 #include "ov.h"
@@ -348,11 +349,12 @@ static float light_share(float f) { return f > 160 ? (f < 320 ? log2f(f / 160) :
 // (high) motor (light_share) and add up as energy per motor (root of the summed squares); the stronger side drives each
 // motor. A side the game has not updated for 250 ms is silent. Each send lasts 250 ms and is renewed every 50 ms while
 // the game streams, so the pad stops by itself when the game stops sending (pause, freeze). Under vib_lock.
-static void rumble_update(int player, uint64_t now) {
+static void rumble_update(int player, uint64_t now, int skip_sdl) {
     float heavy = 0, light = 0, heavy_hz = 160, light_hz = 320;
     rumble_cfg();
-    // RenHDrum plays player 1's gamepad from the raw values (renhdrum_send): the motors stay silent while it does
-    int motors = vib_allowed && !(player == 0 && renhdrum_claims());
+    // RenHDrum plays player 1's gamepad from the raw values (renhdrum_send); Switch 2 BLE pads get HD samples
+    // directly from switch2_vibration: the SDL motors stay silent while either handles the pad.
+    int motors = vib_allowed && !skip_sdl && !(player == 0 && renhdrum_claims());
     for (int s = player * 2; s < player * 2 + 2 && motors; s++) {
         if (!vib_at[s] || now - vib_at[s] > RUMBLE_STALE_NS) continue;
         const VibrationValue *v = &vib_last[s];
@@ -397,7 +399,11 @@ static void play(int side, const VibrationValue *v) {
     vib_last[side] = c;
     vib_at[side] = now;
     if (side < 2) renhdrum_send(side, &c);
-    rumble_update(side / 2, now);
+    rumble_cfg();
+    const VibrationValue *sv = (!vib_allowed || rumble_strength <= 0) ? &vib_neutral : &c;
+    const float raw[4] = {sv->amp_low, sv->freq_low, sv->amp_high, sv->freq_high};
+    int sw2 = switch2_vibration(input_pad_id(side / 2), side & 1, raw);
+    rumble_update(side / 2, now, sw2);
     plat_mutex_unlock(&vib_lock);
 }
 
@@ -473,7 +479,15 @@ static void ov_vib_permit(Cpu *c) {
     vib_allowed = on;
     renhdrum_permit(on);
     uint64_t now = kern_now_ns();
-    for (int p = 0; p < INPUT_MAX_PLAYERS; p++) rumble_update(p, now);
+    for (int p = 0; p < INPUT_MAX_PLAYERS; p++) {
+        int sw2 = 0;
+        if (!on) {
+            static const float zero[4] = {0, 160, 0, 320};
+            uint32_t id = input_pad_id(p);
+            sw2 = switch2_vibration(id, 0, zero) | switch2_vibration(id, 1, zero);
+        }
+        rumble_update(p, now, sw2);
+    }
     plat_mutex_unlock(&vib_lock);
     ret_x(c, 0);
 }

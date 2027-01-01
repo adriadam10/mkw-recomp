@@ -83,6 +83,7 @@ static void shake_pad_lost(int player) {
 // What the pads' thread publishes of each player's gamepad (snap_lock): all a poll reads of it.
 typedef struct {
     uint64_t generation;      // controller ownership when this sample was read
+    uint32_t id;              // SDL_JoystickID of this slot's gamepad (0 none)
     uint8_t on;               // a connected gamepad plays this slot
     uint8_t wheel;            // ... a racing wheel: polled on the caller's thread as before (wheel.c counts the game's polls)
     uint8_t rumble, east_a;   // it has motors; its east face button is labelled A
@@ -127,6 +128,7 @@ static const SDL_GamepadButton pad_sdl[PAD_COUNT] = {
     [PAD_R] = SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, [PAD_START] = SDL_GAMEPAD_BUTTON_START, [PAD_BACK] = SDL_GAMEPAD_BUTTON_BACK,
     [PAD_DPAD_LEFT] = SDL_GAMEPAD_BUTTON_DPAD_LEFT, [PAD_DPAD_UP] = SDL_GAMEPAD_BUTTON_DPAD_UP,
     [PAD_DPAD_RIGHT] = SDL_GAMEPAD_BUTTON_DPAD_RIGHT, [PAD_DPAD_DOWN] = SDL_GAMEPAD_BUTTON_DPAD_DOWN,
+    [PAD_PADDLE_L] = SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, [PAD_PADDLE_R] = SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1,
 };
 
 static float mouse_sens = -1;              // MKW_MOUSE_SENS, 0 = mouse camera off; live (cfg_version)
@@ -457,6 +459,7 @@ static void extra_adopt(int p) {
 // Close the gamepads that went away and open the new ones (player 1 first, then the first free player); logs each change.
 static void scan_pads(void) {
     pad_p2_follow();
+    switch2_start();   // starts the BLE thread live if MKW_SWITCH2 is turned on after launch
     if (pad && !SDL_GamepadConnected(pad)) {
         renhdrum_detach(pad);
         SDL_CloseGamepad(pad); pad = NULL; sensor_pad[0] = 0; sensor_ok[0] = 0;
@@ -771,6 +774,8 @@ static void gamepad_physical(SDL_Gamepad *g, uint8_t pd[PAD_COUNT]) {
     for (int p = PAD_SOUTH; p < PAD_ZL; p++) pd[p] = SDL_GetGamepadButton(g, pad_sdl[p]);
     pd[PAD_ZL] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > trigger_on();
     pd[PAD_ZR] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > trigger_on();
+    pd[PAD_PADDLE_L] = SDL_GetGamepadButton(g, pad_sdl[PAD_PADDLE_L]);
+    pd[PAD_PADDLE_R] = SDL_GetGamepadButton(g, pad_sdl[PAD_PADDLE_R]);
 }
 
 // A gamepad's buttons (Switch bits after the layout and the MKW_BIND_* lines) and sticks. A racing wheel (wheel.h) then
@@ -830,6 +835,7 @@ static void snap_collect(PadSnap out[INPUT_MAX_PLAYERS]) {
         if (!g || !SDL_GamepadConnected(g)) continue;
         PadSnap *s = &out[p];
         s->on = 1;
+        s->id = SDL_GetGamepadID(g);
         s->wheel = (uint8_t)(wheel_is(g) != 0);
         s->rumble = (uint8_t)((p ? extra_rumble[p] : pad_rumble) != 0);
         s->east_a = (uint8_t)((p ? extra_east_a[p] : pad_east_a) != 0);
@@ -1577,6 +1583,23 @@ int input_pad_power_sdl(int player, char *name, size_t name_size, uint32_t *id, 
     }
     plat_mutex_unlock(&lock);
     return st;
+}
+
+uint32_t input_pad_id(int player) {
+    int p = player <= 0 ? 0 : player;
+    if (p >= INPUT_MAX_PLAYERS) return 0;
+    if (thread_on()) {
+        plat_mutex_lock(&snap_lock);
+        uint32_t id = snap[p].on ? snap[p].id : 0;
+        plat_mutex_unlock(&snap_lock);
+        return id;
+    }
+    uint32_t id = 0;
+    plat_mutex_lock(&lock);
+    SDL_Gamepad *g = p ? extra[p] : pad;
+    if (state == 1 && g && SDL_GamepadConnected(g)) id = SDL_GetGamepadID(g);
+    plat_mutex_unlock(&lock);
+    return id;
 }
 
 #ifdef __linux__

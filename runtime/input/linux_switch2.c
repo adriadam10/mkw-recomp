@@ -83,6 +83,7 @@ struct S2Link {
 };
 static S2Link *busy;   // the link whose handshake is running (its replies come through pump)
 static int trace;      // MKW_SWITCH2=2
+static volatile int32_t s2_stop, s2_stopped;
 static S2Link *links;
 
 // Devices seen advertising for us and not yet tried, and those that failed (not tried again for 10 s)
@@ -472,7 +473,39 @@ static void bt_main(void *arg) {
         return rt_log("input: Switch 2 controllers off: discovery refused on %s (is Bluetooth on?)", adapter);
     rt_log("input: Switch 2 controllers: looking for them on %s (%02X:%02X:%02X:%02X:%02X:%02X); hold Sync on one to pair it",
            adapter, host[5], host[4], host[3], host[2], host[1], host[0]);
+    int scanning = 1;
     for (uint64_t next_tick = 0;;) {
+        if (s2_stop) {
+            if (scanning) call_void(adapter, "org.bluez.Adapter1", "StopDiscovery", 5000), scanning = 0;
+            npending = 0;
+            while (links) drop(links);
+            rt_log("input: Switch 2 controllers released before exit");
+            plat_xchg32(&s2_stopped, 1);
+            return;
+        }
+        int want_on = cfg_int("MKW_SWITCH2");
+        trace = want_on >= 2;
+        if (!want_on) {
+            if (scanning) {
+                call_void(adapter, "org.bluez.Adapter1", "StopDiscovery", 5000);
+                scanning = 0;
+                npending = 0;
+                while (links) drop(links);
+                rt_log("input: Switch 2 controllers turned off");
+            }
+            usleep(100000);
+            continue;
+        }
+        if (!scanning) {
+            npending = 0;
+            if (call_void(adapter, "org.bluez.Adapter1", "StartDiscovery", 5000)) {
+                scanning = 1;
+                rt_log("input: Switch 2 controllers: looking for them again");
+            } else {
+                usleep(500000);
+                continue;
+            }
+        }
         pump(5);
         uint64_t now = switch2_now_ns();
         if (now >= next_tick) switch2_tick(), next_tick = now + 15000000;
@@ -487,7 +520,19 @@ static void bt_main(void *arg) {
 }
 
 void switch2_start(void) {
-    trace = cfg_int("MKW_SWITCH2") >= 2;
-    if (cfg_int("MKW_SWITCH2") && !plat_thread_spawn(bt_main, NULL, "switch2", 0))
+    static volatile int32_t started;
+    if (s2_stop) return;
+    int on = cfg_int("MKW_SWITCH2");
+    trace = on >= 2;
+    if (!on || plat_xchg32(&started, 1)) return;
+    if (!plat_thread_spawn(bt_main, NULL, "switch2", 0)) {
+        plat_xchg32(&started, 0);
         rt_log("input: Switch 2 controllers off: no thread");
+    }
+}
+
+void switch2_shutdown(void) {
+    if (!cfg_int("MKW_SWITCH2") || s2_stopped) return;
+    plat_xchg32(&s2_stop, 1);
+    for (int i = 0; i < 400 && !s2_stopped; i++) usleep(5000);
 }

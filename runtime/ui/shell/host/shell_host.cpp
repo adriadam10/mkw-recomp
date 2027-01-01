@@ -42,6 +42,7 @@ extern "C" {
 #include "cfg.h"
 #include "gamelib.h"
 #include "input.h"
+#include "switch2.h"
 #include "input_sdl.h"
 #include "platform/platform.h"
 #include "ui_ext.h"
@@ -122,6 +123,7 @@ bool OpenWindow() {
     }
     rt_log("launcher: opening: controllers");
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) rt_log("launcher: SDL gamepad init failed: %s", SDL_GetError());
+    else switch2_start();   // connect Switch 2 BLE controllers on the home screen without opening Input settings
     float ds = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (!(ds > 0)) ds = 1;
     // hidden until its first frame is drawn; fullscreen as the player left it (launcher_fullscreen.h)
@@ -466,6 +468,7 @@ int shell_run(void) {
     gfx_note_start_display(H.win);     // the game opens on this window's display (MKW_DISPLAY=auto)
     SDL_DestroyWindow(H.win);
     H.ren = nullptr, H.win = nullptr;
+    switch2_shutdown();  // release BLE links so the launched game process can connect them
     SDL_Quit();
     if (H.restart) plat_reexec();
     // an update or an Undo is in place: asked through shell.h, or by the update page's own flag (update_hooks.h)
