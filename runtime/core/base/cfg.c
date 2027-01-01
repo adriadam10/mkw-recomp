@@ -433,6 +433,7 @@ static const CfgRow rows[] = {
     K("EARLY_WALK"),
     K("EVENT_WAIT"),
     K("EXEFS"),
+    K("EXIT_IDLE"),
     K("FAST_CORES"),
     K("FEEDBACK"),
     K("FENCE_AHEAD"),

@@ -266,6 +266,7 @@ void gfx_vsync_bind_counter(volatile int32_t *counter);  // host-side stand-in f
 unsigned gfx_window_focus_messages(void);          // focus changes the window thread passed to oe_set_focus
 void gfx_window_release_vk(void);                  // vk_shutdown calls it first: destroys swapchain, surface, present objects
 long vk_validation_errors_total(void);             // validation errors since the first vk_init, across vk_shutdown
+void vk_exit_idle(void);                      // vk_device.c: the process ends: the GPU finishes, its clocks are let go
 
 // ---- memory and textures (vk_memory.c, vk_texture.c)
 // Guest or host threads; every call needs vk_init(). The first nine have the GfxBackend signatures of gfx.h; vk_backend.c builds

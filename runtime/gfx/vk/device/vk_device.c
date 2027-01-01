@@ -968,6 +968,35 @@ static void destroy_all(void) {
     memset(&g_vk, 0, sizeof g_vk);
 }
 
+// The process is about to end without the device's teardown (plat_exit is an _exit): nothing more is submitted, the GPU ends
+// what it has (a second at most) and its clocks go back to amdgpu before the kernel takes the memory away. It used to end
+// with the GPU mid-frame, which the kernel then had to tear down, wiping its VRAM meanwhile. MKW_EXIT_IDLE=0: as before.
+static void exit_idle(void *arg) {
+    plat_mutex_lock(&g_lock);   // finish any device startup or teardown before looking at g_vk
+    if (!g_ready) { plat_mutex_unlock(&g_lock); return; }
+    vk_queue_lock();   // neither lock is given back: no more submits or changes of device before _exit
+    // Also waits for frame generation and optical flow when they have queues of their own.
+    *(VkResult *)arg = vkDeviceWaitIdle(g_vk.device);
+    vk_pstate_shutdown();
+}
+
+void vk_exit_idle(void) {
+    const char *e = cfg_get("MKW_EXIT_IDLE");
+    if (e && !strcmp(e, "0")) return;
+    if (e && *e && strcmp(e, "1")) rt_log("vk: MKW_EXIT_IDLE=%s is not 0 or 1: 1", e);
+    static VkResult result = VK_NOT_READY;   // the thread may outlive this call on timeout
+    uint64_t t0 = plat_now_ns();
+    PlatThread *t = plat_thread_new(exit_idle, &result, "vk exit");   // this thread may hold what it needs
+    if (!t) rt_log("vk: could not start the GPU wait before exit (MKW_EXIT_IDLE)");
+    else if (!plat_thread_join_ns(t, 1000000000ull)) {
+        plat_thread_detach(t);
+        rt_log("vk: the GPU wait before exit timed out after 1 s (MKW_EXIT_IDLE)");
+    } else if (result == VK_NOT_READY) return;   // no device
+    else if (result != VK_SUCCESS) rt_log("vk: vkDeviceWaitIdle before exit failed (%d; MKW_EXIT_IDLE)", (int)result);
+    else rt_log("vk: the GPU is idle before the process ends (%.1f ms; MKW_EXIT_IDLE)", (double)(plat_now_ns() - t0) / 1e6);
+    rt_log_sync();
+}
+
 long vk_validation_errors_total(void) { return g_errors_total + (g_ready ? g_vk.validation_errors : 0); }
 
 int vk_init(void) {
