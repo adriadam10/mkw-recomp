@@ -45,9 +45,15 @@
 // Task/mesh draws (VK_EXT_mesh_shader): drawn by default since mesh1 (01/11/2026: 40 s of race without a hang; with
 // them the grid's racers show and the cars stop flickering, live23/24). MKW_MESH=0 counts them without drawing.
 static int mesh_on(void) {
-    static int on = -1;
+    static _Thread_local int on = -1;
     if (on < 0) on = (vk_ctx()->has_mesh || vk_mesh_cs_on()) && !(cfg_get("MKW_MESH") && !atoi(cfg_get("MKW_MESH")));
     return on;
+}
+
+int vk_exec_mesh_run(VkExec *ex, const op_hdr *h, uint64_t left, const op_hdr **next) {
+    // Individual ops own the timing marks. The chunk walker also checks the draw limit of each secondary.
+    if (h->op != OP_DRAW_MESH || (rt_trace & RT_TRACE_DRAW) || pt_on > 0 || vk_exec_sec_wanted()) return 0;
+    return mesh_on() && vk_mesh_cs_on() ? vk_exec_mesh_batch(ex, h, left, next) : 0;
 }
 
 // MKW_DRAW_SKIP_CEIL=1|ab (measurement, image wrong on purpose): MKW_DRAW_SKIP_PCT (72) % of the OP_DRAW/OP_DRAW_IDX,
@@ -828,6 +834,11 @@ static void walk(VkExec *ex, const op_hdr *h, int depth) {
             rt_fatal("vk: corrupt command record at %p: op %u size %u", (const void *)h, h->op, h->size);
         }
         const void *a = nvn_op_payload(h);
+        const op_hdr *next;
+        if (h->op == OP_DRAW_MESH && vk_exec_mesh_run(ex, h, UINT64_MAX, &next)) {
+            h = next;
+            continue;
+        }
         uint64_t c0 = op_timing ? plat_cycles() : 0;
         int drew = 0;
         switch (h->op) {

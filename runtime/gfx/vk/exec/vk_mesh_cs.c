@@ -121,7 +121,8 @@ int vk_mesh_cs_alloc(uint64_t fence, VkDeviceSize size, VkBuffer *buf, VkDeviceS
 // B580 on Windows 101.9175, #1235 B580 on Linux; every Intel log with mesh shaders drew them native) that
 // MKW_MESH_COMPUTE=1 takes away in all three (12-14/12/2026; MKW_ASTC_STORE=0 alone changed nothing on the A770).
 int vk_mesh_cs_on(void) {
-    static int on = -1;
+    static int mode = -1;
+    int on = __atomic_load_n(&mode, __ATOMIC_RELAXED);
     if (on < 0) {
         const char *e = cfg_get("MKW_MESH_COMPUTE");
         on = e && *e ? atoi(e) != 0
@@ -130,6 +131,8 @@ int vk_mesh_cs_on(void) {
                            vk_caps.driver_id == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS ||
                            vk_caps.driver_id == VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA;
         on = on && vk_ctx()->has_buffer_device_address;
+        int unset = -1;
+        if (!__atomic_compare_exchange_n(&mode, &unset, on, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return unset;
         rt_log("vk: task/mesh draws %s", on ? "as compute passes and an indexed draw (MKW_MESH_COMPUTE)"
                                              : vk_ctx()->has_mesh ? "as mesh shaders" : "not drawn (no mesh shaders, no buffer addresses)");
     }

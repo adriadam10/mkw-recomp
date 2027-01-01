@@ -477,79 +477,238 @@ static void mesh_dispatch(VkExec *ex, const GfxShader *cs, uint32_t x, VkBuffer 
     vk_crumb_end(ex->cb, cs ? VK_CRUMB_DISPATCH : VK_CRUMB_OP, crumb);
 }
 
-static void op_draw_mesh_cs(VkExec *ex, const p_draw_mesh *d) {
-    if (d->count <= 0) return;
+// One such draw: its programs, its scratch and where its indices and arguments are.
+typedef struct {
+    const GfxShader *tcs, *mcs;
+    const VkPipeInfo *ti, *mi;
+    VkPipeline tp, mp, cp;
+    VkPipelineLayout cl;
+    struct { VkDeviceAddress trec, mvo, mto, map; uint32_t has_task, output_layout; } pc;
+    VkDeviceAddress aa;
+    VkBuffer vb, ib, ab;
+    VkDeviceSize vo, io, ao, stride, size;
+    uint64_t nidx;
+    uint32_t count, groups, prims, crumb;
+} MeshCs;
+
+// The draw's programs and scratch, with the state at its op; 0: it is not drawn.
+static int mesh_cs_setup(VkExec *ex, const p_draw_mesh *d, MeshCs *m) {
+    if (d->count <= 0) return 0;
     int present;
     const GfxShader *msh = NULL, *first = mesh_stages(ex, &msh, &present);
-    if (!first) return;
+    if (!first) return 0;
     const GfxShader *task = msh ? first : NULL, *mesh = msh ? msh : first;
-    const GfxShader *tcs = task ? gfx_shader_cs_variant(task) : NULL, *mcs = gfx_shader_cs_variant(mesh);
-    if (!mcs || (task && !tcs)) return warn_once(W_PROGRAM, "a task/mesh draw without its compute form is skipped");
-    const VkPipeInfo *ti = NULL, *mi = NULL;
-    VkPipelineLayout cl = VK_NULL_HANDLE;
-    VkPipeline tp = tcs ? vk_pipeline_compute(tcs, &ti) : VK_NULL_HANDLE, mp = vk_pipeline_compute(mcs, &mi);
-    VkPipeline cp = task ? vk_mesh_cs_compact_pipeline(&cl) : VK_NULL_HANDLE;
-    if (!mp || !mi || (tcs && (!tp || !ti || !cp)))
-        return warn_once(W_PIPELINE, "a task/mesh compute pipeline could not be created: those draws are skipped");
+    *m = (MeshCs){.tcs = task ? gfx_shader_cs_variant(task) : NULL, .mcs = gfx_shader_cs_variant(mesh), .count = (uint32_t)d->count};
+    if (!m->mcs || (task && !m->tcs)) return warn_once(W_PROGRAM, "a task/mesh draw without its compute form is skipped"), 0;
+    m->tp = m->tcs ? vk_pipeline_compute(m->tcs, &m->ti) : VK_NULL_HANDLE, m->mp = vk_pipeline_compute(m->mcs, &m->mi);
+    m->cp = task ? vk_mesh_cs_compact_pipeline(&m->cl) : VK_NULL_HANDLE;
+    if (!m->mp || !m->mi || (m->tcs && (!m->tp || !m->ti || !m->cp)))
+        return warn_once(W_PIPELINE, "a task/mesh compute pipeline could not be created: those draws are skipped"), 0;
     // room for every mesh workgroup the tasks could ask for; the compaction launches only those they did
-    uint32_t groups = task ? (uint32_t)d->count * MESH_CS_PER_TASK : (uint32_t)d->count;
+    m->groups = task ? m->count * MESH_CS_PER_TASK : m->count;
     GfxMeshOutput out = gfx_shader_mesh_output(mesh);
-    uint64_t nidx = (uint64_t)groups * out.primitives * 3;
-    VkDeviceSize stride = out.vertex_words * 4, size = (VkDeviceSize)groups * out.vertices * stride;
-    struct { VkDeviceAddress trec, mvo, mto, map; uint32_t has_task, output_layout; } pc = {0, 0, 0, 0, task != NULL, out.version};
-    VkBuffer tb, vb, ib, mb, ab = VK_NULL_HANDLE;
-    VkDeviceSize to, vo, io, mo, ao = 0;
-    VkDeviceAddress aa = 0;
-    if (!vk_mesh_cs_alloc(ex->fence, task ? (VkDeviceSize)d->count * MESH_CS_TASK_REC * 4 : 256, &tb, &to, &pc.trec) ||
-        !vk_mesh_cs_alloc(ex->fence, size, &vb, &vo, &pc.mvo) ||
-        !vk_mesh_cs_alloc(ex->fence, nidx * 4, &ib, &io, &pc.mto) ||
-        !vk_mesh_cs_alloc(ex->fence, (VkDeviceSize)groups * 4, &mb, &mo, &pc.map) ||
-        (task && !vk_mesh_cs_alloc(ex->fence, 32, &ab, &ao, &aa)))
-        return warn_once(W_PIPELINE, "no device memory for a task/mesh draw as compute: skipped");
+    m->prims = out.primitives;
+    m->nidx = (uint64_t)m->groups * out.primitives * 3;
+    m->stride = out.vertex_words * 4, m->size = (VkDeviceSize)m->groups * out.vertices * m->stride;
+    m->pc.has_task = task != NULL, m->pc.output_layout = out.version;
+    VkBuffer tb, mb;
+    VkDeviceSize to, mo;
+    if (!vk_mesh_cs_alloc(ex->fence, task ? (VkDeviceSize)m->count * MESH_CS_TASK_REC * 4 : 256, &tb, &to, &m->pc.trec) ||
+        !vk_mesh_cs_alloc(ex->fence, m->size, &m->vb, &m->vo, &m->pc.mvo) ||
+        !vk_mesh_cs_alloc(ex->fence, m->nidx * 4, &m->ib, &m->io, &m->pc.mto) ||
+        !vk_mesh_cs_alloc(ex->fence, (VkDeviceSize)m->groups * 4, &mb, &mo, &m->pc.map) ||
+        (task && !vk_mesh_cs_alloc(ex->fence, 32, &m->ab, &m->ao, &m->aa)))
+        return warn_once(W_PIPELINE, "no device memory for a task/mesh draw as compute: skipped"), 0;
     if (vk_guard_on()) {
-        vk_guard_address("mesh as compute: task records", pc.trec), vk_guard_address("mesh as compute: vertices", pc.mvo);
-        vk_guard_address("mesh as compute: triangles", pc.mto), vk_guard_address("mesh as compute: map", pc.map);
-        if (task) vk_guard_address("mesh as compute: indirect arguments", aa);
+        vk_guard_address("mesh as compute: task records", m->pc.trec), vk_guard_address("mesh as compute: vertices", m->pc.mvo);
+        vk_guard_address("mesh as compute: triangles", m->pc.mto), vk_guard_address("mesh as compute: map", m->pc.map);
+        if (task) vk_guard_address("mesh as compute: indirect arguments", m->aa);
     }
+    return 1;
+}
+
+// The draw's compute passes under one mark, named by the mesh program. Why: six Gen9 reports (#1278 #1193 #1002
+// #635, two in #1254) ended in a run of passes whose draws are these, and with no mark on the dispatches between
+// the passes none could say whether one of them hung.
+static void mesh_cs_mark(VkExec *ex, MeshCs *m) {
+    m->crumb = vk_crumb_begin(ex->cb, VK_CRUMB_DISPATCH, m->count, 1, 1, 0, NULL, 0);
+    vk_crumb_cs(m->crumb, gfx_shader_key(m->mcs));
+}
+
+static void mesh_cs_task(VkExec *ex, const MeshCs *m) {
+    bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, m->tp);
+    bind_resources(ex, m->ti);
+    vkCmdPushConstants(ex->cb, m->ti->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof m->pc, &m->pc);
+    mesh_dispatch(ex, m->tcs, m->count, VK_NULL_HANDLE, 0);
+    ex->recorded += 2;
+}
+
+static void mesh_cs_compact(VkExec *ex, const MeshCs *m) {
+    struct { VkDeviceAddress trec, map, args; uint32_t tasks, prims; } cpc = {m->pc.trec, m->pc.map, m->aa, m->count, m->prims};
+    bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, m->cp);
+    vkCmdPushConstants(ex->cb, m->cl, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof cpc, &cpc);
+    mesh_dispatch(ex, NULL, 1, VK_NULL_HANDLE, 0);
+    ex->recorded += 2;
+}
+
+static void mesh_cs_mesh(VkExec *ex, const MeshCs *m) {
+    bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, m->mp);
+    bind_resources(ex, m->mi);
+    vkCmdPushConstants(ex->cb, m->mi->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof m->pc, &m->pc);
+    mesh_dispatch(ex, m->mcs, m->tcs ? 0 : m->groups, m->ab, m->ao);
+    vk_crumb_end(ex->cb, VK_CRUMB_DISPATCH, m->crumb);
+    ex->recorded += 2;
+    ex->last_dispatch = ex->recorded;
+}
+
+static void mesh_cs_draw(VkExec *ex, const MeshCs *m) {
+    if (m->nidx > UINT32_MAX || !prepare_draw_ex(ex, NVN_DRAW_PRIMITIVE_TRIANGLES, (int32_t)m->nidx, 0, 2)) return;
+    vk_exec_frame.draws++;
+    vkCmdBindVertexBuffers2(ex->cb, 0, 1, &m->vb, &m->vo, &m->size, vk_pipeline_vertex_input_dynamic() ? NULL : &m->stride);
+    B.vb_valid = 0;   // binding 0 is ours now: the next draw binds its streams again
+    vkCmdBindIndexBuffer(ex->cb, m->ib, m->io, VK_INDEX_TYPE_UINT32);
+    if (m->tcs) vkCmdDrawIndexedIndirect(ex->cb, m->ab, m->ao + 12, 1, 20);   // args[3..7] (mesh_compact.comp)
+    else vkCmdDrawIndexed(ex->cb, (uint32_t)m->nidx, 1, 0, 0, 0);
+    ex->recorded += 3;
+    if (vk_dump_armed) vk_dump_draw_after(ex);
+}
+
+static void op_draw_mesh_cs(VkExec *ex, const p_draw_mesh *d) {
+    MeshCs m;
+    if (!mesh_cs_setup(ex, d, &m)) return;
     cb_res(ex);
     dummies_init();
     dispatch_barrier(ex);   // ends the pass; earlier writes are visible to the passes
-    // The draw's compute passes under one mark, named by the mesh program. Why: six Gen9 reports (#1278 #1193 #1002
-    // #635, two in #1254) ended in a run of passes whose draws are these, and with no mark on the dispatches between
-    // the passes none could say whether one of them hung.
-    uint32_t crumb = vk_crumb_begin(ex->cb, VK_CRUMB_DISPATCH, (uint32_t)d->count, 1, 1, 0, NULL, 0);
-    vk_crumb_cs(crumb, gfx_shader_key(mcs));
-    if (task) {
-        bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, tp);
-        bind_resources(ex, ti);
-        vkCmdPushConstants(ex->cb, ti->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, &pc);
-        mesh_dispatch(ex, tcs, (uint32_t)d->count, VK_NULL_HANDLE, 0);
-        ex->recorded += 2;
+    mesh_cs_mark(ex, &m);
+    if (m.tcs) {
+        mesh_cs_task(ex, &m);
         vk_exec_barrier(ex);
-        struct { VkDeviceAddress trec, map, args; uint32_t tasks, prims; } cpc = {pc.trec, pc.map, aa, (uint32_t)d->count, out.primitives};
-        bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, cp);
-        vkCmdPushConstants(ex->cb, cl, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof cpc, &cpc);
-        mesh_dispatch(ex, NULL, 1, VK_NULL_HANDLE, 0);
-        ex->recorded += 2;
+        mesh_cs_compact(ex, &m);
         vk_exec_barrier(ex);   // the map and the indirect arguments
     }
-    bind_pipeline(ex, VK_PIPELINE_BIND_POINT_COMPUTE, mp);
-    bind_resources(ex, mi);
-    vkCmdPushConstants(ex->cb, mi->layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, &pc);
-    mesh_dispatch(ex, mcs, task ? 0 : groups, ab, ao);
-    vk_crumb_end(ex->cb, VK_CRUMB_DISPATCH, crumb);
-    ex->recorded += 2;
-    ex->last_dispatch = ex->recorded;
+    mesh_cs_mesh(ex, &m);
     vk_exec_barrier(ex);   // the vertices and triangles are read as vertex and index buffers
-    if (nidx > UINT32_MAX || !prepare_draw_ex(ex, NVN_DRAW_PRIMITIVE_TRIANGLES, (int32_t)nidx, 0, 2)) return;
-    vk_exec_frame.draws++;
-    vkCmdBindVertexBuffers2(ex->cb, 0, 1, &vb, &vo, &size, vk_pipeline_vertex_input_dynamic() ? NULL : &stride);
-    B.vb_valid = 0;   // binding 0 is ours now: the next draw binds its streams again
-    vkCmdBindIndexBuffer(ex->cb, ib, io, VK_INDEX_TYPE_UINT32);
-    if (task) vkCmdDrawIndexedIndirect(ex->cb, ab, ao + 12, 1, 20);   // args[3..7] (mesh_compact.comp)
-    else vkCmdDrawIndexed(ex->cb, (uint32_t)nidx, 1, 0, 0, 0);
-    ex->recorded += 3;
-    if (vk_dump_armed) vk_dump_draw_after(ex);
+    mesh_cs_draw(ex, &m);
+}
+
+// MKW_MESH_BATCH (default 1; 0, "ab"): a run of such draws with nothing but binds and fixed state between them (a race frame
+// has one of ~60, a draw per effect into the same target) has its compute passes together: every task dispatch, a barrier,
+// every compaction, a barrier, every mesh dispatch, a barrier, then the draws in one pass. One draw at a time each emptied
+// the GPU four times and ended the pass: 8 us of GPU for each, and nothing of two of them ran at once. The order between
+// them is the console's: without an nvnCommandBufferBarrier (it ends the run) a later draw's task and mesh shaders may start
+// before an earlier draw's fragments are done there too, so they cannot rely on what those store. The draws keep their order.
+// Moo Moo Meadows, 24 karts, RX 7900 XT at 2075 MHz, two in-run A/Bs: GPU -0.59 +-0.12 and -0.53 +-0.10 ms a frame, the frame
+// -0.99 +-0.98 and -1.10 +-0.99. A 16-frame capture of it replayed three times each way: the pictures differ between the two
+// no more than between two replays of one (a few pixels by one level, in most frames none).
+// h: the first draw's op; at most left ops, all in one recording. Returns the ops done (0: none, the caller does them one by
+// one), *next the op after them.
+#define MESH_BATCH 128
+static int mesh_batch_op(uint32_t op) {   // what may lie between the draws: state alone
+    switch (op) {
+    case OP_BIND_PROGRAM: case OP_BIND_STATE: case OP_BIND_VATTR: case OP_BIND_VSTREAM: case OP_BIND_VBUF: case OP_BIND_UBO:
+    case OP_BIND_SSBO: case OP_BIND_TEX: case OP_BIND_SAMP: case OP_BIND_IMG: case OP_PUSH_CONST: return 1;
+    case OP_VIEWPORTS: case OP_SCISSOR: case OP_DEPTH_RANGE: case OP_STENCIL: case OP_POLY_OFFSET: case OP_BLEND_COLOR:
+    case OP_DEPTH_CLAMP: case OP_RASTER_DISCARD: case OP_PRIM_RESTART: case OP_ALPHA_REF: return 2;   // not the compute's
+    default: return 0;
+    }
+}
+
+// MKW_MESH_SKIP (diagnosis, default 0; "ab"): measure the GPU cost by omitting both single and grouped draws.
+static int mesh_skip(void) {
+    static _Thread_local int skip = -1;
+    if (skip < 0) skip = rt_knob("MESH_SKIP", "0");
+    return RT_KNOB_ON(skip);
+}
+
+int vk_exec_mesh_batch(VkExec *ex, const op_hdr *h, uint64_t left, const op_hdr **next) {
+    static int mode = -1;
+    int batch = __atomic_load_n(&mode, __ATOMIC_RELAXED);
+    if (batch < 0) {
+        int unset = -1;
+        batch = rt_knob("MESH_BATCH", "1");
+        if (__atomic_compare_exchange_n(&mode, &unset, batch, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+            rt_log("vk: runs of task/mesh draws have their compute passes %s (MKW_MESH_BATCH)",
+                   !batch ? "one draw at a time" : batch > 1 ? "together in selected blocks" : "together");
+        else batch = unset;
+    }
+    if (!RT_KNOB_ON(batch) || mesh_skip() || ex->render_disabled || vk_dump_armed || vk_st_planned()) return 0;
+    int nd = 0, n = 0, last = 0;   // draws, ops looked at, ops up to the last draw
+    const op_hdr *e = h, *after = h;
+    for (; (uint64_t)n < left && nd < MESH_BATCH; n++) {
+        if (e->op == OP_DRAW_MESH) nd++, last = n + 1, after = nvn_op_next(e);
+        else if (!mesh_batch_op(e->op)) break;
+        e = nvn_op_next(e);
+    }
+    if (nd < 2) return 0;
+    static _Thread_local struct {
+        MeshCs m[MESH_BATCH];
+        uint8_t ok[MESH_BATCH];
+        // the state the binds of the run change, as it is before it
+        const prog_t *prog;
+        int32_t prog_stages;
+        typeof(ex->vbuf) vbuf;
+        typeof(ex->ubo) ubo;
+        typeof(ex->ssbo) ssbo;
+        typeof(ex->tex) tex;
+        typeof(ex->samp) samp;
+        typeof(ex->img) img;
+        typeof(ex->c24) c24;
+        VkPipeState pipe;
+        float point_size;
+    } *S;
+    if (!S && !(S = calloc(1, sizeof *S))) rt_fatal("vk: out of memory (task/mesh draws)");
+    S->prog = ex->prog, S->prog_stages = ex->prog_stages, S->pipe = ex->pipe, S->point_size = ex->point_size;
+#define KEEP(f) memcpy(S->f, ex->f, sizeof S->f)
+#define BACK(f) memcpy(ex->f, S->f, sizeof S->f)
+    KEEP(vbuf), KEEP(ubo), KEEP(ssbo), KEEP(tex), KEEP(samp), KEEP(img), KEEP(c24);
+    uint64_t pos = vk_exec_op_pos();
+    cb_res(ex);
+    dummies_init();
+    dispatch_barrier(ex);   // ends the pass; earlier writes are visible to the passes
+    for (int phase = 0; phase < 2; phase++) {   // the task dispatches, then the mesh ones, each with the state at its draw
+        const op_hdr *o = h;
+        int k = 0, tasks = 0;
+        for (int i = 0; i < last; i++, o = nvn_op_next(o)) {
+            vk_exec_op_pos_set(pos + (uint64_t)i + 1);   // as vk_exec_op counts it: the uniform copies go by it
+            if (o->op != OP_DRAW_MESH) {
+                if (mesh_batch_op(o->op) == 1) vk_exec_seg_bind(ex, o->op, nvn_op_payload(o));
+                continue;
+            }
+            MeshCs *m = &S->m[k];
+            if (!phase) {
+                if ((S->ok[k] = (uint8_t)mesh_cs_setup(ex, nvn_op_payload(o), m))) {
+                    mesh_cs_mark(ex, m);
+                    if (m->tcs) mesh_cs_task(ex, m), tasks++;
+                }
+            } else if (S->ok[k]) mesh_cs_mesh(ex, m);
+            k++;
+        }
+        ex->prog = S->prog, ex->prog_stages = S->prog_stages, ex->pipe = S->pipe, ex->point_size = S->point_size;
+        BACK(vbuf), BACK(ubo), BACK(ssbo), BACK(tex), BACK(samp), BACK(img), BACK(c24);
+        ex->tex_serial++, ex->fs_tex_serial++, bind_gen++;   // the memos by serial hold another state's
+        if (!phase && tasks) {
+            vk_exec_barrier(ex);
+            for (int i = 0; i < k; i++)
+                if (S->ok[i] && S->m[i].tcs) mesh_cs_compact(ex, &S->m[i]);
+        }
+        vk_exec_barrier(ex);   // the maps and the indirect arguments; then the vertices and triangles
+    }
+#undef KEEP
+#undef BACK
+    vk_exec_op_pos_set(pos);
+    const op_hdr *o = h;
+    for (int i = 0, k = 0; i < last; i++, o = nvn_op_next(o)) {
+        if (o->op != OP_DRAW_MESH) {
+            vk_exec_op(ex, o);
+            continue;
+        }
+        vk_exec_op_pos_set(vk_exec_op_pos() + 1);
+        vk_exec_frame.draws_seen++;
+        if (S->ok[k]) mesh_cs_draw(ex, &S->m[k]);
+        k++;
+    }
+    *next = after;
+    return last;
 }
 
 // The bind ops' effect on the replay state alone: 1 when op is one. The light walk (vk_exec.c, MKW_REPLAY_WALK)
@@ -647,11 +806,7 @@ int vk_exec_bind_state(VkExec *ex, uint32_t op, const void *payload) {
 void vk_exec_op_draw(VkExec *ex, uint32_t op, const void *payload) {
     if (!dtl_b) vk_exec_draw_thread();
     if (op == OP_DRAW_MESH) {
-        // MKW_MESH_SKIP (diagnosis, default 0; "ab": in the B blocks): task/mesh draws left out, to measure what they
-        // cost the GPU within one run (the mesh-as-compute form on a GTX 1050 Ti).
-        static int skip = -1;
-        if (skip < 0) skip = rt_knob("MESH_SKIP", "0");
-        if (RT_KNOB_ON(skip)) return;
+        if (mesh_skip()) return;
         if (vk_mesh_cs_on()) op_draw_mesh_cs(ex, payload);
         else op_draw_mesh(ex, payload);
         return;

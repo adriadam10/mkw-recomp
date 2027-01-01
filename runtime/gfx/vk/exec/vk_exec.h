@@ -251,6 +251,10 @@ void vk_c0_fill(uint8_t bank[VK_C0_BYTES], int stage, const p_bind_buf ssbo[16],
 // alone (1 when op is one); a chunk's start (its state becomes this thread's, x_cur) and end (pass ended, a full barrier,
 // its views freed at its fence, x_cur cleared).
 int vk_exec_op(VkExec *ex, const op_hdr *h);
+// MKW_MESH_BATCH: the run of task/mesh draws that begins at h, at most left ops of one recording: the ops done, *next the one
+// after them; 0: none, h goes to vk_exec_op
+int vk_exec_mesh_run(VkExec *ex, const op_hdr *h, uint64_t left, const op_hdr **next);
+int vk_exec_mesh_batch(VkExec *ex, const op_hdr *h, uint64_t left, const op_hdr **next);   // the same, vk_exec_ops.c
 void vk_exec_drew(VkExec *ex);   // after a draw vk_exec_op recorded outside walk: the split check
 int vk_exec_state_op(VkExec *ex, uint32_t op, const void *a);
 // seen_depth: the depth images earlier chunks bound (nseen -1: unknown), which clear layer by layer (dc_layered)
