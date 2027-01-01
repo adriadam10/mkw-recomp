@@ -728,6 +728,8 @@ static void merge_line(char *line) {
     if (arg) *arg++ = 0;
     if (!strcmp(line, "done") || !strcmp(line, "fresh")) {
         // the merged tree (and conflicts.json) is on disk now
+    } else if (!strcmp(line, "warn") && arg) {
+        rt_log("mods: merge warning: %s", arg);   // a failed merge hook: its only trace, the merge still succeeds
     } else if (!strcmp(line, "error") && arg) {
         char *why = strchr(arg, ' ');
         if (why) *why++ = 0;
