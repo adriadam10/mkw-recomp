@@ -52,7 +52,7 @@ int main(void) {
 
 
 def test_renhdrum_follows_player_1(tmp_path: Path) -> None:
-    exe = srccut.build(tmp_path, HARNESS, {"trade.inc": srccut.function(SOURCE, "static void pads_trade(")})
+    exe = srccut.build(tmp_path, HARNESS, {"trade.inc": srccut.function(SOURCE, "static void pads_trade(int a, int b) {")})
     r = srccut.run(exe)
     assert r.returncode == 0, r.stderr
     assert [line.split() for line in r.stdout.splitlines()] == [

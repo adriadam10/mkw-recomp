@@ -421,6 +421,24 @@ static SDL_Gamepad *motion_source(SDL_Gamepad *g) {
 
 static void pad_adopt(void);
 static void pad_p2_follow(void);
+static void pads_trade(int a, int b);
+
+// A joystick of vJoy: another program feeds it, or nothing does, and SDL lists it in any order among the real ones. #1553: two
+// of them took players 3 and 4, and the controllers turned on next were 5 and 6.
+#define PAD_TAKEN "mkw.taken"   // property of an open gamepad: somebody pressed it or moved it in the menu, it keeps its player
+static int pad_feeder(SDL_JoystickID id) {
+    uint16_t v, p;
+    raw_ids(id, &v, &p);
+    return v == 0x1234 && p == 0xbead;
+}
+
+static int pad_idle_feeder(SDL_Gamepad *g) {
+    return g && pad_feeder(SDL_GetGamepadID(g)) && !SDL_GetBooleanProperty(SDL_GetGamepadProperties(g), PAD_TAKEN, false);
+}
+
+static void pad_taken(SDL_Gamepad *g) {
+    if (pad_idle_feeder(g)) SDL_SetBooleanProperty(SDL_GetGamepadProperties(g), PAD_TAKEN, true);
+}
 
 // The button labels of player p's gamepad g (NULL: they have none), for the button icons.
 static void labels_set(int p, SDL_Gamepad *g) {
@@ -454,7 +472,8 @@ static void extra_adopt(int p) {
     labels_set(p, g);
 }
 
-// Close the gamepads that went away and open the new ones (player 1 first, then the first free player); logs each change.
+// Close the gamepads that went away and open the new ones (player 1 first, then the first free player; vJoy's after the
+// others, and a controller that comes later takes the player of one nobody used); logs each change.
 static void scan_pads(void) {
     pad_p2_follow();
     if (pad && !SDL_GamepadConnected(pad)) {
@@ -476,8 +495,10 @@ static void scan_pads(void) {
     SDL_JoystickID *ids = SDL_GetGamepads(&n);
     const char *p2_cfg = cfg_get("MKW_PAD_P2");
     int pad_p2 = p2_cfg && atoi(p2_cfg) > 0;
-    for (int i = 0; ids && i < n; i++) {
+    for (int k = 0; ids && k < 2 * n; k++) {
+        int i = k % n, fed = k >= n;
         if (pad_is_open(ids[i]) || steam_hidden_id(ids[i])) continue;   // Steam's virtual pad plays for it (#882)
+        if (pad_feeder(ids[i]) != fed) continue;
         int p = pad_p2 ? 1 : 0;
         while (p < INPUT_MAX_PLAYERS && (p ? extra[p] != NULL : pad != NULL)) p++;
         if (p == INPUT_MAX_PLAYERS) break;
@@ -488,6 +509,8 @@ static void scan_pads(void) {
         extra_adopt(p);
         rt_log("input: gamepad \"%s\" for player %d (%s)", SDL_GetGamepadName(g), p + 1,
                extra_rumble[p] ? "rumble" : "no rumble");
+        for (int q = pad_p2 ? 1 : 0; !fed && q < p; q++)
+            if (pad_idle_feeder(q ? extra[q] : pad)) { pads_trade(q, p); break; }
     }
     SDL_free(ids);
 }
@@ -557,6 +580,7 @@ int input_pad_swap(int a, int b) {
     plat_mutex_lock(&lock);
     int ok = state == 1 && a >= pad_first() && b >= pad_first() && (*pad_slot(a) || *pad_slot(b));
     if (ok) {
+        pad_taken(*pad_slot(a)), pad_taken(*pad_slot(b));   // as they were put by hand
         pads_trade(a, b);
         if (pads_thread) snap_publish_locked(0);   // the next poll reads the players as they are now, not a sample from before
     }
@@ -848,6 +872,7 @@ static void snap_collect(PadSnap out[INPUT_MAX_PLAYERS]) {
         s->rumble = (uint8_t)((p ? extra_rumble[p] : pad_rumble) != 0);
         s->east_a = (uint8_t)((p ? extra_east_a[p] : pad_east_a) != 0);
         gamepad_physical(g, s->pd);
+        if (memchr(s->pd, 1, sizeof s->pd)) pad_taken(g);
         s->guide = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_GUIDE);
         s->touch = SDL_GetGamepadButton(g, SDL_GAMEPAD_BUTTON_TOUCHPAD);
         s->ax[0] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), s->ax[1] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY);
