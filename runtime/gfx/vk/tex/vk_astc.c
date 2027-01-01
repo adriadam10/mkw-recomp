@@ -158,12 +158,7 @@ static void time_init(VkCtx *c) {   // t_lock held
     VkPhysicalDeviceVulkan12Features f12 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
     VkPhysicalDeviceFeatures2 f2 = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &f12};
     vkGetPhysicalDeviceFeatures2(c->phys, &f2);
-    uint32_t nq = 0;
-    vkGetPhysicalDeviceQueueFamilyProperties(c->phys, &nq, NULL);
-    VkQueueFamilyProperties *qp = calloc(nq ? nq : 1, sizeof *qp);
-    vkGetPhysicalDeviceQueueFamilyProperties(c->phys, &nq, qp);
-    uint32_t bits = c->gfx_family < nq ? qp[c->gfx_family].timestampValidBits : 0;
-    free(qp);
+    uint32_t bits = vk_ts_bits();
     VkQueryPoolCreateInfo qi = {.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO, .queryType = VK_QUERY_TYPE_TIMESTAMP,
                                 .queryCount = 2 * TQ};
     if (!f12.hostQueryReset || !bits || vkCreateQueryPool(c->device, &qi, NULL, &t_pool) != VK_SUCCESS) {

@@ -350,10 +350,7 @@ static void op_dispatch(VkExec *ex, const p_dispatch *d) {
     recent_note(cs, NULL);
     c0_dim[0] = (uint32_t)d->x, c0_dim[1] = (uint32_t)d->y, c0_dim[2] = (uint32_t)d->z, c0_cs = cs;
     bind_resources(ex, info);
-    int pt = vk_pt_enabled();
     if (vk_spec_census_on()) spec_census(ex, cs, NVN_STAGE_CS);
-    if (pt && vk_pt_draw_mode()) vk_pt_draw(ex->cb, cs, NULL);
-    else if (pt) vk_pt_mark(ex->cb, 1u << 31 | (uint32_t)(ex->prog->serial & 0x7fffffff));
     dispatch_first_store(ex, cs, d);
     vk_cs_hash(ex, d->caller, 0, 0);   // MKW_CS_HASH (diag/vk_cs_hash.c)
     uint32_t crumb = vk_crumb_begin(ex->cb, VK_CRUMB_DISPATCH, (uint32_t)d->x, (uint32_t)d->y, (uint32_t)d->z, 0, NULL, 0);
@@ -361,7 +358,6 @@ static void op_dispatch(VkExec *ex, const p_dispatch *d) {
     vkCmdDispatch(ex->cb, (uint32_t)d->x, (uint32_t)d->y, (uint32_t)d->z);
     vk_crumb_end(ex->cb, VK_CRUMB_DISPATCH, crumb);
     vk_cs_hash(ex, d->caller, 0, 1);
-    if (pt) vk_pt_mark(ex->cb, 0);
     ex->recorded++;
     ex->last_dispatch = ex->recorded;
     mark_compute_writes(ex, info);

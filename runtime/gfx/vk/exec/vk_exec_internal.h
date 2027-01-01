@@ -17,7 +17,6 @@
 enum { W_LEVEL, W_LAYER, W_VIEW_FORMAT, W_BLOCK_VIEW, W_BLOCK_LAYERS, W_CLEAR_TARGET, W_CLEAR_MASK, W_STENCIL_MASK, W_COUNT };
 void exec_warn_once(int key, const char *fmt, ...);   // vk_exec.c
 
-extern int pt_on EXEC_SHARED;   // MKW_PASS_TIMING (vk_passtime.c)
 typedef struct {   // MKW_DEPTH_CLEAR_ALL (dc_layered); per recording thread (MKW_REPLAY_PAR)
     VkImage img;
     uint32_t pending;   // layers cleared ahead and untouched since; dropped (dc_drop) when something may write them

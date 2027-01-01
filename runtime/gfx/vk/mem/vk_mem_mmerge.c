@@ -661,12 +661,14 @@ int mmerge_early(VkCommandBuffer cb, uint64_t *pages, int n, uint64_t fence, uin
     }
     if (nsel) {
         for (int k = 0; k < nsel; k++) jobs[order[k]].early = 1;
+        uint32_t crumb = vk_crumb_op(cb, "mirror write-back at a part", (uint32_t)nsel, 0);
         barrier(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
                 VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT);
         merge_jobs(cb, cur, order, nsel, cur->id % CENSUS_SLOTS, 0);
         barrier(cb, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                 VK_PIPELINE_STAGE_2_HOST_BIT | VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
                 VK_ACCESS_2_HOST_READ_BIT | VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT);
+        vk_crumb_end(cb, VK_CRUMB_OP, crumb);
         s_early_jobs += (uint64_t)nsel;
     }
     s_early_pages += (uint64_t)keep;

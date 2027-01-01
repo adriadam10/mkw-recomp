@@ -22,16 +22,22 @@ static int ts_cur = -1;                    // the pair of the part being recorde
 static uint64_t ts_last_end;               // completion thread: end of the latest part read (ticks)
 static volatile int64_t ts_busy_ns, ts_parts, ts_missed;
 
-// On the first submission that wants timing (perf_gpu_timing: MKW_TRACE=perf or the full performance overlay).
-static void ts_setup(VkCtx *c) {
-    ts_state = -1;
+uint32_t vk_ts_bits(void) {
+    const VkCtx *c = vk_ctx();
     uint32_t nq = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(c->phys, &nq, NULL);
     VkQueueFamilyProperties *qp = calloc(nq ? nq : 1, sizeof *qp);
-    if (!qp) return;
+    if (!qp) return 0;
     vkGetPhysicalDeviceQueueFamilyProperties(c->phys, &nq, qp);
     uint32_t bits = c->gfx_family < nq ? qp[c->gfx_family].timestampValidBits : 0;
     free(qp);
+    return bits;
+}
+
+// On the first submission that wants timing (perf_gpu_timing: MKW_TRACE=perf or the full performance overlay).
+static void ts_setup(VkCtx *c) {
+    ts_state = -1;
+    uint32_t bits = vk_ts_bits();
     float period = c->props.limits.timestampPeriod;
     if (!bits || period <= 0) {
         rt_log("vk: no GPU timestamps on this queue (valid bits %u, period %.3f ns): the perf line shows no GPU time", bits, period);

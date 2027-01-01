@@ -301,7 +301,7 @@ int vk_exec_ssbo_at(const VkExec *ex, int st, const GfxShaderRes *r, p_bind_buf 
 // vk_exec_par.c: called by vk_exec_record before it walks; 1 when it recorded and submitted the submission's ops as
 // chunks (ex then holds the state after the last op and a new command buffer for the rest); 2 when it recorded them
 // serially itself (a serial head that the rest of the submission did not follow in chunks); 0: walk as usual. diag: a
-// diagnosis that times ops or passes is on (chunks stay off). vk_exec_par_log: the perf line (MKW_TRACE=perf).
+// diagnosis that times ops is on (chunks stay off). vk_exec_par_log: the perf line (MKW_TRACE=perf).
 int vk_exec_par(VkExec *ex, const uint64_t *handles, int n, int diag);
 void vk_exec_par_tail(VkExec *ex);   // after vk_exec_par returned 1: what must stay in order (the temporal upscaler's part)
 // MKW_REPLAY_PAR_DRAW_TIMES (vk_exec_dstat.c): a chunk thread's MKW_TRACE=draw stage times, added when its chunk

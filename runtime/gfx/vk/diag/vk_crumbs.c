@@ -11,6 +11,7 @@
 // precedes each pass and dispatch, so the end-of-pipe write adds no wait. MKW_GPU_CRUMBS=0 turns them off.
 // Where the driver has no buffer marker but VK_NV_device_diagnostic_checkpoints (older NVIDIA drivers; current ones
 // have both), the same marks are checkpoints, read from the queue after the loss.
+// MKW_PASS_TIMING puts a clock on the same marks (vk_passtime.c), with MKW_GPU_CRUMBS on or off.
 // The design follows totk-pc-recomp's vk_crumbs.c (MIT, 710b7f5) and Savage Wind Recomp's GPU checkpoints; the code
 // is ours.
 #include <stdio.h>
@@ -20,21 +21,10 @@
 #include "host.h"
 #include "nvn_api.h"
 #include "vk.h"
+#include "vk_crumbs.h"
 #include "vk_rec.h"
 
 enum { RING = 4096 };   // records kept: a loss is noticed within a few frames of the hang
-typedef struct {
-    uint32_t id;
-    uint32_t past;        // marks made when its end was recorded: a pass ends after the marks of its draws
-    VkCommandBuffer cb;
-    uint8_t kind, ncolor;
-    uint64_t frame;
-    uint32_t w, h, d;   // pass: render area and layers; dispatch: groups (0 indirect); upload: w its batch number
-    VkFormat color[8], depth;
-    const char *what;   // VK_CRUMB_OP
-    uint8_t key[2][32], has_fs;   // VK_CRUMB_DRAW: the program's vertex and fragment keys
-    uint64_t ind, ind_count;      // VK_CRUMB_DRAW, indirect: guest addresses of the arguments and of the count (0 none)
-} Mark;
 
 static PFN_vkCmdWriteBufferMarkerAMD write_marker;
 static PFN_vkCmdSetCheckpointNV set_checkpoint;   // NVIDIA: a checkpoint (id << 1 | end) per mark instead of a write
@@ -47,6 +37,7 @@ static uint32_t seq;   // marks made; several replay threads (MKW_REPLAY_PAR) ta
 static int mode;       // rt_knob: 1 on, 2 "ab" (on in the B blocks, for its A/B)
 static int draws;      // MKW_GPU_CRUMBS_DRAW
 static int listing;    // MKW_GPU_CRUMBS_DRAW=list: every mark also goes to the log as it is recorded (crumb_list)
+static int each_draw;  // vk_crumb_draw has work: that, or the timer
 
 static void describe(uint32_t id, char *o, size_t size);
 
@@ -63,6 +54,7 @@ void vk_crumbs_init(void) {
     VkCtx *c = vk_ctx();
     mode = rt_knob("GPU_CRUMBS", "1");
     draws = rt_knob("GPU_CRUMBS_DRAW", "0");
+    each_draw = (c && vk_pt_init()) || draws;   // the timer (vk_passtime.c) works with the marks off too
     const char *list = cfg_get("MKW_GPU_CRUMBS_DRAW");
     listing = list && !strcmp(list, "list");
     if (!c || !mode) return;
@@ -99,6 +91,7 @@ void vk_crumbs_init(void) {
 
 void vk_crumbs_release(void) {
     VkCtx *c = vk_ctx();
+    vk_pt_release();
     if (buf && c) vmaDestroyBuffer(c->vma, buf, alloc);
     buf = VK_NULL_HANDLE, alloc = NULL, words = NULL, write_marker = NULL, set_checkpoint = NULL, active = 0;
 }
@@ -111,14 +104,17 @@ static void mark(VkCommandBuffer cb, uint32_t word, uint32_t id) {
 
 uint32_t vk_crumb_begin(VkCommandBuffer cb, int kind, uint32_t w, uint32_t h, uint32_t d, uint32_t ncolor,
                         const VkFormat *color, VkFormat depth) {
-    if (!active || !cb || !RT_KNOB_ON(mode)) return 0;
+    int marked = active && RT_KNOB_ON(mode), timed = kind != VK_CRUMB_DRAW && vk_pt_enabled();
+    if (!cb || (!marked && !timed)) return 0;
     uint32_t id = __atomic_add_fetch(&seq, 1, __ATOMIC_RELAXED);
     if (!id) id = __atomic_add_fetch(&seq, 1, __ATOMIC_RELAXED);   // 0 means no mark
     Mark *m = &ring[id % RING];
     *m = (Mark){.id = id, .cb = cb, .kind = (uint8_t)kind, .ncolor = (uint8_t)(ncolor > 8 ? 8 : ncolor), .w = w,
-                .h = h, .d = d, .depth = depth, .frame = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED)};
+                .h = h, .d = d, .depth = depth, .marked = (uint8_t)marked,
+                .frame = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED)};
     if (color) memcpy(m->color, color, sizeof *color * m->ncolor);
-    mark(cb, kind == VK_CRUMB_UPLOAD ? 0 : 2, id);
+    if (marked) mark(cb, kind == VK_CRUMB_UPLOAD ? 0 : 2, id);
+    if (timed) m->timed = vk_pt_begin(cb, m);
     return id;
 }
 
@@ -148,12 +144,14 @@ int vk_crumb_draws(void) { return draws; }
 
 void vk_crumb_draw(VkCommandBuffer cb, const uint8_t *vs, const uint8_t *fs, uint32_t count) {
     static _Thread_local VkCommandBuffer prev_cb;
+    if (!each_draw) return;
+    vk_pt_draw(cb, vs, fs);
     if (!draws) return;
     if (prev && prev_cb == cb) vk_crumb_end(cb, VK_CRUMB_DRAW, prev);
     uint32_t id = vk_crumb_begin(cb, VK_CRUMB_DRAW, 0, 0, 0, 0, NULL, 0);
     if (id) {
         Mark *m = &ring[id % RING];
-        memcpy(m->key[0], vs, 32);
+        if (vs) memcpy(m->key[0], vs, 32);
         if ((m->has_fs = fs != NULL)) memcpy(m->key[1], fs, 32);
         m->w = count;   // vertices; 0x7fffffff: indirect
     }
@@ -167,9 +165,13 @@ void vk_crumb_cs(uint32_t id, const uint8_t *cs) {
 }
 
 void vk_crumb_end(VkCommandBuffer cb, int kind, uint32_t id) {
-    if (!active || !cb || !id) return;
+    if (!cb || !id) return;
+    Mark *m = &ring[id % RING];
+    int here = m->id == id;   // no later mark took its slot
+    if (here && m->timed) vk_pt_end(cb, m);
+    if (!active || (here && !m->marked)) return;
     if (kind != VK_CRUMB_DRAW) crumb_list(kind, id);   // at its end: a dispatch's program is known by then
-    if (ring[id % RING].id == id) ring[id % RING].past = __atomic_load_n(&seq, __ATOMIC_RELAXED);
+    if (here) m->past = __atomic_load_n(&seq, __ATOMIC_RELAXED);
     mark(cb, kind == VK_CRUMB_UPLOAD ? 1 : 3, id);
 }
 

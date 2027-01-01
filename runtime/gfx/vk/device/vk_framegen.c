@@ -1539,7 +1539,12 @@ int vk_fg_frame(VkImage src, int sw, int sh, const int crop[4], uint64_t at, VkI
             setocc(cb, &pp);
         }
     }
+    // On a queue of its own only the copies are the game queue's work; part of the present, as the frame's number is
+    VkCommandBuffer gcb = xcb ? xcb : cb;
+    uint32_t crumb = vk_crumb_op(gcb, xcb ? "present: copies for frame generation" : "present: frame generation", (uint32_t)sw,
+                                 (uint32_t)sh);
     int n = fg_record(cb, src, sw, sh, crop, m - 1, fallback_m - 1, out, w, h);
+    vk_crumb_end(gcb, VK_CRUMB_OP, crumb);
     F.rec_x = VK_NULL_HANDLE;
     if (xcb) vkEndCommandBuffer(xcb);
     if (F.qp) {

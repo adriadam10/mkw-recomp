@@ -517,7 +517,6 @@ void vk_present_drain(void) {
 static void present_image(const tex_t *t, const int crop[4], int movie, uint64_t at_ns, uint64_t queued, uint64_t frame,
                           uint64_t value) {
     static volatile int32_t n_skipped;
-    if (vk_pt_on()) vk_pt_frame(frame);
     vk_spec_frame(frame);
     vk_exec_present_note(frame);   // before vk_exec_frame_log, which resets the frame's draw counts
     if (rt_trace & RT_TRACE_PRESENT) vk_present_tex_shown(t, frame);

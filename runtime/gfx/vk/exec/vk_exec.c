@@ -52,7 +52,7 @@ static int mesh_on(void) {
 
 int vk_exec_mesh_run(VkExec *ex, const op_hdr *h, uint64_t left, const op_hdr **next) {
     // Individual ops own the timing marks. The chunk walker also checks the draw limit of each secondary.
-    if (h->op != OP_DRAW_MESH || (rt_trace & RT_TRACE_DRAW) || pt_on > 0 || vk_exec_sec_wanted()) return 0;
+    if (h->op != OP_DRAW_MESH || (rt_trace & RT_TRACE_DRAW) || vk_pt_draw_mode() || vk_exec_sec_wanted()) return 0;
     return mesh_on() && vk_mesh_cs_on() ? vk_exec_mesh_batch(ex, h, left, next) : 0;
 }
 
@@ -232,7 +232,6 @@ static VkImageMemoryBarrier2 layout_barrier(VkImage img, VkImageAspectFlags aspe
 // MKW_PASS_NOBARRIER (default 0; "ab": in the B blocks): no memory barrier before a pass. A measurement only, of what
 // that barrier costs the GPU (~137 passes a race frame, rt-y2); without it passes may read stale results.
 static int pass_nobarrier = -1;
-int pt_on = -1;   // MKW_PASS_TIMING (vk_passtime.c)
 _Thread_local ExecDC DC;   // MKW_DEPTH_CLEAR_ALL (vk_exec_clear.c dc_layered); per recording thread
 uint64_t dc_cnt[4];
 
@@ -373,7 +372,6 @@ void vk_exec_pass_begin(VkExec *ex) {
     ri.pNext = vk_vrs_attach(ex, &rate, ri.pNext);
     int sec = vk_exec_sec_wanted();   // MKW_SEC_DRAWS (vk_exec_sec.c)
     if (sec) ri.flags = VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT;
-    if (pt_on > 0) vk_pt_mark(ex->cb, (uint32_t)ex->pass_w << 16 | (ex->pass_h & 0xffff));
     ex->pass_crumb = vk_crumb_begin(ex->cb, VK_CRUMB_PASS, ex->pass_w, ex->pass_h, ex->pass_layers, ex->pass_ncolor,
                                     ex->pass_color, ex->pass_depth ? ex->pass_depth : ex->pass_stencil);
     vkCmdBeginRendering(ex->cb, &ri);
@@ -397,7 +395,6 @@ void vk_exec_pass_end(VkExec *ex) {
     vkCmdEndRendering(ex->cb);
     vk_crumb_end(ex->cb, VK_CRUMB_PASS, ex->pass_crumb);
     ex->pass_crumb = 0;
-    if (pt_on > 0) vk_pt_mark(ex->cb, 0);
     ex->recorded++;
     ex->in_pass = 0;
     ph_pass_end(ex);
@@ -550,9 +547,7 @@ static void maybe_split(VkExec *ex) {
     int reopen = ex->in_pass;
     if (reopen) split_ending = 1, vk_exec_pass_end(ex), split_ending = 0, n_in_pass++;
     vk_sync_split_cover(x_pos);   // MKW_EARLY_PART: the ops up to this one are in the part
-    if (pt_on > 0) vk_pt_part_end(ex->cb);
     ex->cb = vk_sync_split();
-    if (pt_on > 0) vk_pt_part_begin(ex->cb);
     part_start = ex->recorded, part_first = 0;
     part_t0 = kern_now_ns();
     ex->dirty = VK_EXEC_DIRTY_ALL;
@@ -743,8 +738,6 @@ static void queue_switch(VkExec *ex, uint64_t id) {
 int vk_exec_op(VkExec *ex, const op_hdr *h) {
     const void *a = nvn_op_payload(h);
     x_pos++;
-    int ptm = pt_on > 0 && vk_pt_op(h->op) && !ex->in_pass;   // MKW_PASS_TIMING: the op's GPU time, outside passes
-    if (ptm) vk_pt_mark(ex->cb, 1u << 30 | h->op);
     int drew = 0;
     if (vk_st_planned()) {   // 3D: what the left eye's walk did may serve both
         vk_st_note(ex, h->op, a);
@@ -794,7 +787,6 @@ int vk_exec_op(VkExec *ex, const op_hdr *h) {
     default:
         if (!vk_exec_state_op(ex, h->op, a)) rt_fatal("vk: op %s has no replay handler", nvn_op_name(h->op));
     }
-    if (ptm && !ex->in_pass) vk_pt_mark(ex->cb, 0);
     return drew;
 }
 
@@ -990,15 +982,13 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     if (n) vk_mem_mirror_begin(), simtrace("m0", fence, 0, 0), vk_usnap_begin(game, ngame, fence);
     if (n) simtrace("ub", fence, 0, 0);   // MKW_SIMTRACE: the mirror and uniform snapshot of the submit are made
     if (sd_t0) sd_b = kern_now_ns() - sd_b;
-    if (pt_on < 0) pt_on = vk_pt_on();
-    if (pt_on > 0 && n) vk_pt_submit_begin(ex->cb);
     if (op_timing > 0) op_tsc[OPX_BEGIN] += plat_cycles() - b0, op_cnt[OPX_BEGIN]++;
     for (int i = 0; i < n; i++)
         if (!handles[i]) rt_fatal("vk: command handle %d of a submission is null", i);
     int spec = n && spec_ceil(n);
     if (n) spec_all++;
     if (spec) spec_skipped++, vk_exec_frame.draws_seen += spec_draws[n];
-    int diag = (op_timing > 0 && !par_draw_times()) || pt_on > 0;   // (kept serial)
+    int diag = op_timing > 0 && !par_draw_times();   // (kept serial)
     int par = n && !spec ? vk_exec_par(ex, handles, n, diag) : spec ? 2 : 0;   // 2: MKW_SPEC_CEIL, not walked
     if (par == 1) part_start = ex->recorded, vk_exec_par_tail(ex);   // chunks submitted
     else if (!par)
@@ -1009,7 +999,6 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     vk_st_end(ex);   // 3D: the right eye's picture
     x_cur = x_here_ex = NULL;
     if (ex->recorded) vk_exec_barrier(ex);   // later submissions see this one's writes
-    if (pt_on > 0 && n) vk_pt_submit_end(ex->cb, fence), ex->recorded++;
     if (sd_t0) sd_e = kern_now_ns();
     if (n) ex->recorded += vk_texture_wb_prerecord(ex->cb, fence, 0);   // what the CPU reads of its renders at the fence
     if (n) ex->recorded += vk_mem_mirror_end(ex->cb, fence), vk_usnap_end(fence);   // VRAM mirror bytes the GPU wrote go back to guest memory
