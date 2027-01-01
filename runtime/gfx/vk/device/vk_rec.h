@@ -2,9 +2,10 @@
 // their own. vk_sync.c brackets each part of a submission with rec_begin (after vkBeginCommandBuffer) and rec_end
 // (before vkEndCommandBuffer). In between, every vkCmd* on that command buffer copies its arguments into a packet of a
 // ring, in call order, and the recorder makes the real call in that order; calls into any other command buffer (uploads,
-// the window, probes) are made at once. A call the ring has no packet for (a structure with a pNext chain) waits for
-// the recorder to empty the ring and is then made at once on the calling thread. rec_end returns once the recorder made
-// every call, so ending, submitting and the command pool stay on the submitting thread.
+// the window, probes) are made at once. A call the ring has no packet for (a structure with a pNext chain) drains the
+// ring and is then made at once on the calling thread. rec_end returns once every call is made, so ending, submitting and
+// the command pool stay on the submitting thread. A drain waits for a recorder that is at work; if it sleeps, or was
+// called and has no processor yet, the calling thread makes what is left itself.
 //
 // Every vkCmd* the runtime calls through vk.h goes through the rc_* wrappers below (the macros at the end); the
 // extension commands called through function pointers have rec_* wrappers of their own. MKW_VK_RECORDER=0 makes every
@@ -15,14 +16,14 @@
 #pragma once
 
 void rec_begin(VkCommandBuffer cb);   // the submitting thread, sub_lock held
-void rec_end(void);                   // waits for the recorder; no-op when rec_begin did not start it
-void rec_drain(void);                 // waits until the recorder made every call queued so far
+void rec_end(void);                   // drains the ring; no-op when rec_begin did not start the recorder
+void rec_drain(void);                 // returns once every call queued so far is made, by the recorder or here
 // The submitting thread records directly for a section whose extension or driver calls must stay on this thread.
 // suspend drains the part first and returns the state resume must restore; it does not end the replay part.
 int rec_suspend(void);
 void rec_resume(int saved);
 struct PlatThread *vk_rec_thread(void);   // the thread "vk recorder" once started, else NULL (vk_place.c places it)
-void rec_stats_log(void);             // MKW_TRACE=perf: packets, bytes, drains and waits since the last call
+void rec_stats_log(void);             // MKW_TRACE=perf: packets, bytes, drains and their time since the last call
 
 // Extension commands called through device function pointers.
 void rec_push_tpl(PFN_vkCmdPushDescriptorSetWithTemplateKHR fn, VkCommandBuffer cb, VkDescriptorUpdateTemplate tpl,

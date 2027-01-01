@@ -3,7 +3,9 @@
 // call's arguments; its pointers point into the packet itself, so the recorder passes the payload to the driver as
 // it is. A packet never wraps: one that does not fit before the end is preceded by a pad. The producer publishes head
 // after each packet; the recorder makes the calls and advances tail, which the producer waits on when the ring is
-// full and in rec_drain (wait_tail). Either side spins for a short while on the other's word, then sleeps on an event.
+// full and in rec_drain (wait_tail: it spins for a short while, then sleeps on an event). The recorder is faster than the
+// producer: once it has made every packet it sleeps until WAKE_WORDS more are there, and a drain that comes first makes
+// them itself (turn).
 // Design: Savage Wind Recomp #189 and LAS Recomp runtime/nvn/vulkan/record.c (https://github.com/peiikai/LASRecomp
 // @ a4b53a3, MIT, Copyright (c) 2026 Peiikai); the code is ours.
 #define VK_REC_IMPL
@@ -19,8 +21,11 @@
 
 #define RING_WORDS (1u << 21)   // 16 MiB: a part of a submission is ~1-2 MiB of packets in the town
 static uint64_t ring[RING_WORDS];
-static volatile uint64_t head, tail;   // words published by the producer / consumed by the recorder
-static volatile int32_t sleeping;         // the recorder waits for wake_ev
+static volatile uint64_t head, tail;   // words published by the producer / whose calls are made
+// Who makes the calls: the recorder; nobody, it sleeps on wake_ev; still nobody, it was called (wake) and has no
+// processor yet; or the producer in its place (rec_drain).
+enum { RECORDER, NOBODY, CALLED, PRODUCER };
+static volatile int32_t turn;
 static PlatEvent wake_ev;              // auto-reset
 static volatile uint64_t want;         // the tail the producer sleeps for on tail_ev, 0 when it does not
 static PlatEvent tail_ev;              // auto-reset
@@ -34,7 +39,7 @@ int nlz;
 static int rec_prio;                   // the submitting thread's priority, which the recorder takes
 
 // Producer statistics, logged by rec_stats_log.
-static struct { uint64_t packets, words, drains, fallbacks, drain_ns, full_waits, full_ns, parts, parts_on; } RS_;
+static struct { uint64_t packets, words, waits, wait_ns, own, own_ns, fallbacks, full_waits, full_ns, parts, parts_on; } RS_;
 
 static const char *const r_names[] = {
     "pad", "BeginQuery", "BeginRendering", "BindDescriptorSets", "BindIndexBuffer", "BindPipeline", "BindVertexBuffers2",
@@ -76,44 +81,46 @@ static inline void publish_tail(uint64_t t) {
     if (w && t >= w) plat_event_set(&tail_ev);
 }
 
+// Makes the calls of every packet up to h: whoever has the turn.
+static void make_packets(uint64_t h) {
+    uint64_t t = __atomic_load_n(&tail, __ATOMIC_RELAXED);
+    for (int k = 0; t != h; k++) {
+        uint64_t w = ring[t % RING_WORDS];
+        uint32_t op = (uint32_t)(w & 0xffff), n = (uint32_t)(w >> 32);
+        if (op != R_PAD) exec_packet(op, &ring[t % RING_WORDS + 1]);
+        t += n;
+        if ((k & 63) == 63) publish_tail(t);
+    }
+    publish_tail(t);
+}
+
+static int take_turn(int32_t from, int32_t to) {
+    return __atomic_compare_exchange_n(&turn, &from, to, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+}
+
+static int unmade(void) { return __atomic_load_n(&head, __ATOMIC_SEQ_CST) != __atomic_load_n(&tail, __ATOMIC_ACQUIRE); }
+
 static void rec_main(void *arg) {
     (void)arg;
     plat_thread_priority(rec_prio);
-    uint64_t t = 0;
     for (;;) {
-        uint64_t h = __atomic_load_n(&head, __ATOMIC_ACQUIRE);
-        if (t == h) {
-#if defined(__aarch64__)
-            const int spins = 256;   // ISB (plat_pause), some 10 us
-#else
-            const int spins = 4096;
-#endif
-            for (int i = 0; i < spins && t == h; i++) plat_pause(), h = __atomic_load_n(&head, __ATOMIC_ACQUIRE);
-            if (t == h) {
-                __atomic_store_n(&sleeping, 1, __ATOMIC_SEQ_CST);
-                h = __atomic_load_n(&head, __ATOMIC_SEQ_CST);
-                if (t == h) plat_event_wait_ns(&wake_ev, 2000000);   // a missed wake costs at most 2 ms
-                __atomic_store_n(&sleeping, 0, __ATOMIC_RELAXED);
-                continue;
-            }
-        }
-        for (int k = 0; t != h; k++) {
-            uint64_t w = ring[t % RING_WORDS];
-            uint32_t op = (uint32_t)(w & 0xffff), n = (uint32_t)(w >> 32);
-            if (op != R_PAD) exec_packet(op, &ring[t % RING_WORDS + 1]);
-            t += n;
-            if ((k & 63) == 63) publish_tail(t);
-        }
-        publish_tail(t);
+        while (unmade()) make_packets(__atomic_load_n(&head, __ATOMIC_ACQUIRE));
+        __atomic_store_n(&turn, NOBODY, __ATOMIC_SEQ_CST);
+        // Until the producer calls it (wake), or takes too long to: packets are left for at most 2 ms. The first look
+        // is for the one that came just before the store above, whose producer may already wait for it.
+        while (!take_turn(CALLED, RECORDER) && !(unmade() && take_turn(NOBODY, RECORDER)))
+            plat_event_wait_ns(&wake_ev, 2000000);
     }
-    return;
 }
 
 // ---- producer
 
+// The recorder used to spin on head for some 50 us before it slept, and a packet comes every 2 us: it never slept while
+// the replay recorded, and 3.7 of its 8.7 ms of processor a frame were that spin, 6 % of all the game's on a PC with 4
+// processors, whose threads waited for one (a 5900X held to 2 cores and 4 threads, 60 fps, 30/12/2026).
+#define WAKE_WORDS 4096   // 32 KiB, some 300 packets: 0.2 ms of the recorder's work, twice as long to put there
 static void wake(void) {
-    __atomic_thread_fence(__ATOMIC_SEQ_CST);
-    if (__atomic_load_n(&sleeping, __ATOMIC_RELAXED)) plat_event_set(&wake_ev);
+    if (take_turn(NOBODY, CALLED)) plat_event_set(&wake_ev);
 }
 
 // Waits until tail reaches at: polls for TAIL_SPIN_NS, then sleeps until publish_tail wakes it. It yielded for as long
@@ -140,7 +147,7 @@ static void wait_space(uint64_t need) {
     if (put_h + need - __atomic_load_n(&tail, __ATOMIC_ACQUIRE) <= RING_WORDS) return;
     RS_.full_waits++;
     uint64_t t0 = now_ns();
-    __atomic_store_n(&head, put_h, __ATOMIC_RELEASE);
+    __atomic_store_n(&head, put_h, __ATOMIC_SEQ_CST);
     wake();
     wait_tail(put_h + need - RING_WORDS);
     RS_.full_ns += now_ns() - t0;
@@ -176,16 +183,24 @@ void rec_pub(void) {
     }
     if (rec_slots_on) rec_slot_note((uint32_t)(ring[last_pk] & 0xffff), &ring[last_pk + 1], (uint32_t)(ring[last_pk] >> 32) - 1);
     __atomic_store_n(&head, put_h, __ATOMIC_RELEASE);
-    if (__atomic_load_n(&sleeping, __ATOMIC_RELAXED)) plat_event_set(&wake_ev);
+    if (__atomic_load_n(&turn, __ATOMIC_RELAXED) == NOBODY && put_h - __atomic_load_n(&tail, __ATOMIC_RELAXED) >= WAKE_WORDS)
+        wake();
 }
 
 void rec_drain(void) {
     if (!rec_thread || __atomic_load_n(&tail, __ATOMIC_ACQUIRE) == put_h) return;
     uint64_t t0 = now_ns();
-    __atomic_store_n(&head, put_h, __ATOMIC_RELEASE);
-    wake();
-    wait_tail(put_h);
-    RS_.drains++, RS_.drain_ns += now_ns() - t0;
+    __atomic_store_n(&head, put_h, __ATOMIC_SEQ_CST);
+    // The recorder sleeps with fewer than WAKE_WORDS left, or was called and waits for a processor: they are made here
+    // before it would have one.
+    if (take_turn(NOBODY, PRODUCER) || take_turn(CALLED, PRODUCER)) {
+        make_packets(put_h);
+        __atomic_store_n(&turn, NOBODY, __ATOMIC_SEQ_CST);
+        RS_.own++, RS_.own_ns += now_ns() - t0;
+    } else {
+        wait_tail(put_h);
+        RS_.waits++, RS_.wait_ns += now_ns() - t0;
+    }
 }
 
 int rec_suspend(void) {
@@ -233,11 +248,12 @@ void rec_end(void) {
 
 void rec_stats_log(void) {
     if (!(rt_trace & RT_TRACE_PERF) || !RS_.parts) return;
-    rt_log("vk_rec: %llu of %llu parts recorded by the recorder: %llu packets (%.1f MiB), %llu drains (%llu for a call "
-           "without a packet) waited %.2f ms in all, ring full %llu times (%.2f ms)",
+    rt_log("vk_rec: %llu of %llu parts recorded by the recorder: %llu packets (%.1f MiB); %llu drains waited for it, "
+           "%.2f ms in all, %llu made what was left themselves, %.2f ms (%llu of both for a call without a packet); ring "
+           "full %llu times (%.2f ms)",
            (unsigned long long)RS_.parts_on, (unsigned long long)RS_.parts, (unsigned long long)RS_.packets,
-           RS_.words * 8 / 1048576.0, (unsigned long long)RS_.drains, (unsigned long long)RS_.fallbacks,
-           RS_.drain_ns / 1e6, (unsigned long long)RS_.full_waits, RS_.full_ns / 1e6);
+           RS_.words * 8 / 1048576.0, (unsigned long long)RS_.waits, RS_.wait_ns / 1e6, (unsigned long long)RS_.own,
+           RS_.own_ns / 1e6, (unsigned long long)RS_.fallbacks, (unsigned long long)RS_.full_waits, RS_.full_ns / 1e6);
     memset(&RS_, 0, sizeof RS_);
 }
 
