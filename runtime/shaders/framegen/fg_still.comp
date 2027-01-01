@@ -1,0 +1,68 @@
+// Frame generation (runtime/gfx/vk/device/vk_framegen.c): where the HUD is, for fg_synth.comp: 1 on a pixel that is the
+// same in the last frame and the new one and stands out from what is around it in both, while the scene moves.
+// fg_synth.comp takes the motion whose two samples agree, and behind a letter the road's agree as well as the letter's
+// own: the results' names and points came out torn, with pieces of them beside (#1472).
+//
+// Same colour alone is not enough: so is a clear sky, through which a post passes from one side to the other.
+// Nor is detail in a still scene, where what moves is a kart in front of it, not the picture behind a HUD.
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(set = 0, binding = 0) uniform sampler2D fa;     // the last frame
+layout(set = 0, binding = 1) uniform sampler2D fb;     // the new one
+layout(set = 0, binding = 3, r16f) uniform writeonly image2D dst;
+
+const float SAME = 2.5 / 255.0;   // the rounding of what blends over a moving scene
+const float DETAIL = 0.2;         // a letter against its outline, not the shades of a sky
+// Of 40 samples: with 8, scenery that matched by chance counted (-0.15 dB in a race, -0.06 with 14)
+const int ENOUGH = 14;
+
+float diff(vec3 x, vec3 y) {
+    vec3 d = abs(x - y);
+    return max(d.r, max(d.g, d.b));
+}
+
+// A third of the picture changes: 8 x 5 pixels spread over it. Not the vectors: plain ground leaves them at zero
+bool scene_moves(ivec2 size) {
+    int n = 0;
+    for (int y = 0; y < 5; y++)
+        for (int x = 0; x < 8; x++) {
+            ivec2 q = size * (2 * ivec2(x, y) + 1) / ivec2(16, 10);
+            if (diff(texelFetch(fa, q, 0).rgb, texelFetch(fb, q, 0).rgb) > SAME) n++;
+        }
+    return n >= 13;
+}
+
+// The sample at p stands out from here in both frames
+bool apart(ivec2 p, vec3 here, ivec2 size) {
+    ivec2 q = clamp(p, ivec2(0), size - 1);
+    return diff(texelFetch(fa, q, 0).rgb, here) > DETAIL && diff(texelFetch(fb, q, 0).rgb, here) > DETAIL;
+}
+
+// It stands out from what is around it in both frames, up to 16 pixels away at 1080 lines (inside a large digit).
+// What is around may change: a shadow that crosses the list darkens the rows behind the letters.
+bool detail(ivec2 p, vec3 here, ivec2 size) {
+    const ivec2 way[8] = {ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1),
+                          ivec2(1, 1), ivec2(-1, -1), ivec2(1, -1), ivec2(-1, 1)};
+    int unit = max(1, (size.y + 540) / 1080);
+    // A ring of 8 first: none apart, as over most of the picture, and the 40 are not read (0.35 ms of 0.9 at 2160p)
+    bool ring = false;
+    for (int k = 0; k < 8; k++) ring = ring || apart(p + way[k] * (k < 4 ? 8 : 4) * unit, here, size);
+    if (!ring) return false;
+    int n = 0, left = 40;
+    for (int r = 1; r <= 16; r *= 2)
+        for (int k = 0; k < 8; k++) {
+            if (apart(p + way[k] * r * unit, here, size) && ++n == ENOUGH) return true;
+            if (n + --left < ENOUGH) return false;   // out of reach
+        }
+    return false;
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy), size = textureSize(fa, 0);
+    if (any(greaterThanEqual(p, size))) return;
+    vec3 a = texelFetch(fa, p, 0).rgb;
+    bool hud = diff(a, texelFetch(fb, p, 0).rgb) <= SAME && detail(p, a, size) && scene_moves(size);
+    imageStore(dst, p, vec4(hud ? 1.0 : 0.0));
+}

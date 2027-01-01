@@ -7,6 +7,7 @@ Frame generation (`gfx/vk/device/vk_framegen.c`).
 | `fg_luma.comp` | The luma pyramid |
 | `fg_flow.comp` | The block matching of each level |
 | `fg_median.comp` | The vectors' median |
+| `fg_still.comp` | Where the HUD is: the pixels that keep still and stand out while the scene moves |
 | `fg_synth.comp` | A made frame |
 | `fg_hud.comp` | The game frame's HUD over the frames DLSS-G and FSR 3.1 make (they interpolate the pictures without the HUD) |
 | `fg_fsr_mv.comp` | Opt-in full-resolution, object-aware motion vectors for FSR 3.1 frame generation |

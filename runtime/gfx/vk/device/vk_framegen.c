@@ -37,6 +37,7 @@
 #include "fg_luma_spv.h"
 #include "fg_median_spv.h"
 #include "fg_hud_spv.h"
+#include "fg_still_spv.h"
 #include "fg_synth_spv.h"
 #include "hacks.h"
 #include "vk_stereo.h"
@@ -60,7 +61,7 @@ static struct {
     PFN_vkCmdPushDescriptorSetKHR push;
     VkDescriptorSetLayout dsl, fsr_dsl;
     VkPipelineLayout layout, fsr_layout;
-    VkPipeline luma, coarse, fine, full, median, synth, fsr_mvp;
+    VkPipeline luma, coarse, fine, full, median, still, synth, fsr_mvp;
     VkDescriptorSetLayout of_dsl;
     VkPipelineLayout of_layout;
     VkPipeline of_mvp;
@@ -180,15 +181,15 @@ static int init(VkCtx *c) {
             return 0;
         }
     }
-    VkDescriptorSetLayoutBinding b[4];
-    for (int i = 0; i < 4; i++)
+    VkDescriptorSetLayoutBinding b[5];   // the last only for the synthesis: the HUD (synth_pass)
+    for (int i = 0; i < 5; i++)
         b[i] = (VkDescriptorSetLayoutBinding){.binding = (uint32_t)i, .descriptorCount = 1,
-                                              .descriptorType = i < 3 ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
-                                                                      : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
+                                              .descriptorType = i != 3 ? VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER
+                                                                       : VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,
                                               .stageFlags = VK_SHADER_STAGE_COMPUTE_BIT};
     VkDescriptorSetLayoutCreateInfo dci = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
                                            .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR,
-                                           .bindingCount = 4, .pBindings = b};
+                                           .bindingCount = 5, .pBindings = b};
     VkPushConstantRange pr = {VK_SHADER_STAGE_COMPUTE_BIT, 0, 16};
     VkPipelineLayoutCreateInfo li = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1,
                                      .pSetLayouts = &F.dsl, .pushConstantRangeCount = 1, .pPushConstantRanges = &pr};
@@ -230,6 +231,7 @@ static int init(VkCtx *c) {
         !(F.fine = make_pipeline(c, F.layout, fg_flow_spv, sizeof fg_flow_spv, fine, 7)) ||
         !(F.full = make_pipeline(c, F.layout, fg_flow_spv, sizeof fg_flow_spv, full, 7)) ||
         !(F.median = make_pipeline(c, F.layout, fg_median_spv, sizeof fg_median_spv, NULL, 0)) ||
+        !(F.still = make_pipeline(c, F.layout, fg_still_spv, sizeof fg_still_spv, NULL, 0)) ||
         !(F.synth = make_pipeline(c, F.layout, fg_synth_spv, sizeof fg_synth_spv, NULL, 0))) {
         rt_log("vk: frame generation off: its pipelines could not be created");
         return 0;
@@ -419,6 +421,23 @@ static void pass(VkCommandBuffer cb, VkPipeline p, const Img *a, const Img *b, c
     vkCmdPushConstants(cb, F.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, 16, pc);
     vkCmdDispatch(cb, (w + 7) / 8, (h + 7) / 8, 1);
     mem_barrier(cb);
+}
+
+// The HUD of this pair of pictures (fg_still.comp) into the last picture's full-size luma: the flow has read it, and the
+// next frame makes it again for its own picture
+static void still_pass(VkCommandBuffer cb, int prev, int cur, int w, int h) {
+    static const float none[4];
+    pass(cb, F.still, &F.pic[prev], &F.pic[cur], NULL, &F.lf[prev], none, (uint32_t)w, (uint32_t)h);
+    F.luma_ok[prev] = 0;
+}
+
+static void synth_pass(VkCommandBuffer cb, int prev, int cur, float t, const Img *out, int w, int h) {
+    VkDescriptorImageInfo ii = {F.sampler, F.lf[prev].view, VK_IMAGE_LAYOUT_GENERAL};
+    VkWriteDescriptorSet wr = {.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstBinding = 4, .descriptorCount = 1,
+                               .descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii};
+    rec_push(F.push, cb, VK_PIPELINE_BIND_POINT_COMPUTE, F.layout, 0, 1, &wr);   // pass pushes the others
+    const float pc[4] = {t, 1.0f / (16.0f * (float)grid(w)), 1.0f / (16.0f * (float)grid(h)), 0};
+    pass(cb, F.synth, &F.pic[prev], &F.pic[cur], &F.fl[5], out, pc, (uint32_t)w, (uint32_t)h);
 }
 
 // Dense FSR motion: the pictures compare and gate the nine coarse-cell candidates, while depth keeps a kart's vector
@@ -845,8 +864,8 @@ static int fg_record(VkCommandBuffer cb, VkImage src, int sw, int sh, const int 
                 }
                 // Readback-only twin at the FSR frame's midpoint. FSR uses M[0]; this spare image never enters out[].
                 if (got == 1 && compare_native && !use_h && flow_ready) {
-                    const float pc[4] = {0.5f, 1.0f / (16.0f * (float)gw), 1.0f / (16.0f * (float)gh), 0};
-                    pass(cb, F.synth, &F.pic[prev], &F.pic[cur], &F.fl[5], &F.made[1], pc, (uint32_t)cw, (uint32_t)ch);
+                    still_pass(cb, prev, cur, cw, ch);
+                    synth_pass(cb, prev, cur, 0.5f, &F.made[1], cw, ch);
                     F.compare_native = F.made[1].img;
                 }
                 F.of_prev = current_in, F.of_prev_ok = 1;
@@ -906,10 +925,8 @@ static int fg_record(VkCommandBuffer cb, VkImage src, int sw, int sh, const int 
             pass(cb, F.full, &F.lf[prev], &F.lf[cur], &F.fl[3], &F.fl[4], pc1, gw, gh);
             pass(cb, F.median, &F.fl[4], NULL, NULL, &F.fl[5], level, gw, gh);
         }
-        for (int k = 0; k < made; k++) {
-            const float pc[4] = {(float)(k + 1) / (float)(made + 1), 1.0f / (16.0f * (float)gw), 1.0f / (16.0f * (float)gh), 0};
-            pass(cb, F.synth, &F.pic[prev], &F.pic[cur], &F.fl[5], &F.made[k], pc, (uint32_t)cw, (uint32_t)ch);
-        }
+        still_pass(cb, prev, cur, cw, ch);
+        for (int k = 0; k < made; k++) synth_pass(cb, prev, cur, (float)(k + 1) / (float)(made + 1), &F.made[k], cw, ch);
     }
     for (int k = 0; k < made; k++) out[k] = F.made[k].img;
     out[made] = F.pic[cur].img;
@@ -1640,7 +1657,7 @@ void vk_fg_release(void) {
     if (D.buf) vmaDestroyBuffer(c->vma, D.buf, D.alloc);
     memset(&D, 0, sizeof D);
     free_images(c);
-    VkPipeline ps[] = {F.luma, F.coarse, F.fine, F.full, F.median, F.synth, F.fsr_mvp, F.of_mvp};
+    VkPipeline ps[] = {F.luma, F.coarse, F.fine, F.full, F.median, F.still, F.synth, F.fsr_mvp, F.of_mvp};
     for (size_t i = 0; i < sizeof ps / sizeof *ps; i++)
         if (ps[i]) vkDestroyPipeline(c->device, ps[i], NULL);
     for (int i = 0; i < SLOTS; i++)
