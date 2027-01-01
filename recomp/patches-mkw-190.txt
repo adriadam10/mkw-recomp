@@ -121,6 +121,16 @@ spin sdk 27aa30 27aa38   # 3 instructions; loads
 spin sdk 349840 349850   # 5 instructions; loads
 spin sdk 5ce968 5ce980   # 7 instructions; loads
 spin sdk 70c68c 70c7b8 70c7c8   # 32 instructions; loads
+# By hand, 29/12/2026: spin_waits.py does not see this one (its docstring says why), so its output lacks it. The job
+# dispatcher main+0x2b97420 rereads its state word (+0x868) until the thread whose turn it is releases it; without the
+# gate, four of the six threads that meet there held all of a PC's 4 processors for a whole turn of Windows' scheduler
+# (some 90 ms; the measurement is in runtime/core/kernel/kernel_cores.c). Every wait of the loop goes through 2b974e0.
+# The function's other branch to the head (2b97bf4) is left out: its pass has put a job back in the queue. So are two
+# more waits on that word, 2b9774c (back-edge 2b97768, this function queuing a follow-up job) and 2255e0 (2255fc,
+# another function queuing one), which hold no processor: with this row, and a first form of the gate that yielded at
+# every pass after 50 us, 25 of 157,452 samples of the game's running threads were in this whole function and 2 in the
+# other (two races, 4 processors, 29/12/2026).
+spin main 2b97494 2b974e0   # 20 instructions; loads
 
 # LAN play (MKW_LAN=1), as 1.0.0's lan set (patches-mkw.txt): the title menu's page setup main+0xbdfbe0 (1.0.0's
 # main+0xbf1cf8: same prologue, sub sp #0x2b0, the two stores of [x0+0x368]->+0x68) clears the Wireless/LAN Play choice,

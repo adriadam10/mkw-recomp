@@ -29,10 +29,10 @@ words must not branch except a final `bl` (lifted with the site's return address
 other than `bl`. So the function's control flow, labels and jump tables are the original's. The generator writes
 patches.h (set names, switches, the page address) next to layout.h for the runtime.
 
-A `spin` line names a spin wait found by tools/spin_waits.py: a loop with head <head> that only another thread can end,
-and the direct branches back to it (module offsets). Each back-edge (checked: a b, b.cond, cbz / cbnz or tbz / tbnz to
-<head>) is lifted as `rt_spin_gate(c, <head>); goto <head>`, which keeps every register and only adds time
-(runtime/kernel.c kern_spin_gate).
+A `spin` line names a spin wait found by tools/cpu/spin_waits.py or added by hand: a loop with head <head> that only
+another thread can end, and the direct branches back to it (module offsets). Each back-edge (checked: a b, b.cond,
+cbz / cbnz or tbz / tbnz to <head>) is lifted as `rt_spin_gate(c, <head>); goto <head>`, which keeps every register and
+only adds time (runtime/core/kernel/kernel_cores.c).
 """
 import hashlib
 from pathlib import Path
