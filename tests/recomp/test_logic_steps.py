@@ -12,7 +12,8 @@
   the path of a step that did not count (still running, or negative before a b.lt over the store);
   a register dead after it, or its own destination when that is not its source (a branch ends the search), else
   x16 saved on the stack around the add; a csinc (cond ? wN : wM + 1) adds the frames to wM and selects;
-- the per-step constants (lerp, decay, scale) load a patch page slot from 0x40, one per rule and value;
+- the per-step constants (lerp, decay, scale) load a patch page slot from 0x40, one per rule and value; an amount the
+  game keeps in memory is loaded as it is and multiplied by the slot of 1.0 (times: menu animations, a wheel's cap);
 - a counter whose 0 runs an entry leaves 0 on the first step (tick0); its `== n`, the list it picks and the flag it
   inverts act once per count, not on each step that sees it (hold, gate, toggle);
 - the lines of 1.9.0 for the ring of ground normals and for four entries on 0 are run word by word: a push always finds
@@ -475,6 +476,28 @@ def test_per_step_constants_share_a_slot_per_rule_and_value() -> None:
         ["@page:x16", "bd404201"],
         ["@page:x16", "bd404602"],
     ]  # ldr sN, [x16, #0x40|#0x44]
+
+
+def test_an_amount_the_game_keeps_in_memory_is_loaded_then_scaled() -> None:
+    m = Model({0x900: 0xBD40C2A2, 0x904: 0x1E2C1000}, [], set())  # ldr s2, [x21, #0xc0]; fmov s0, #0.5
+    row = {"site": "main+0x900", "form": "times", "kind": "s3", "value": "1", "note": "n"}
+    slots, made = logic_steps.frames_lines(m, [row])
+    assert slots == ["slot 40 scale 3f800000"]
+    # the original load; ldr s3, [x16, #0x40]; fmul s2, s2, s3
+    assert made[0][0].split()[4:9] == ["bd40c2a2", "bd40c2a2", "@page:x16", "bd404203", "1e230842"]
+    assert logic_steps.frames_lines(m, [{**row, "kind": "s2"}])[1][0][0] is None  # the factor over the amount
+    assert logic_steps.frames_lines(m, [{**row, "site": "main+0x904"}])[1][0][0] is None  # not a load
+
+
+@pytest.mark.parametrize("site", ("99180", "989bc", "269add4", "1dafb4", "1e2ca8"))
+def test_190_menu_animations_and_the_wheels_cap_go_by_the_step(site: str) -> None:
+    """#1543: a layout's animations took a whole 60 Hz frame on each step, and a wheel could turn as far in a step of
+    1/120 s as in one of 1/60: at 120 fps both ran up to twice as fast."""
+    amount, factor, product = (w for w in hand_words(site) if w not in (0xF81F0FF0, 0xF84107F0))  # x16 pushed, popped
+    temp, held = factor & 0x1F, amount & 0x1F
+    assert factor & 0xFFC00000 == 0xBD400000 and temp != held
+    assert scale_slots()[(factor >> 10 & 0xFFF) * 4] == 1.0
+    assert product == 0x1E200800 | temp << 16 | held << 5 | held  # fmul sT, sT, sM
 
 
 @pytest.mark.parametrize(("offset", "reg"), (("2cad14", 12), ("2cb918", 9), ("2cbae0", 8)))

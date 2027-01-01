@@ -1067,3 +1067,14 @@ main+0x5bc148	tick0	add	1	item +0x1e8 on ground, 0 runs entry (0x5bc13c), >= 11 
 main+0x20eca44	tick	add	1	blue shell +0x814 steps with +0x810 set, clears it at >= a parameter (cmp 0x20eca54)
 main+0x20f3c94	tick	add	1	green shell +0x254 countdown of its first steps, two moves each
 main+0xa57754	tick	add	1	Kamek's magic list entry age (+0x120c), compared with a parameter
+main+0x99180	times	s0	1	#1543: step of a layout's animations, [layout+0x48] (1.0), read in line by main+0x99140: frame += step * speed once per step of main+0x224560
+main+0x989bc	times	s0	1	#1543: the same step, read in line by main+0x98900 (every layout of a page)
+main+0x269add4	times	s1	1	#1543: the same step, the getter the two compare their vtable slot with (0x148)
+main+0x1dafb4	times	s3	1	#1543: the most a wheel turns in a step, [wheel+0xc0]: the kart's advance per step halves at 120 fps, this cap did not (f_70001da740.c:486-501)
+main+0x1e2ca8	times	s3	1	#1543: the same cap in main+0x1e25e0
+main+0x1dadd0	lerp	movz+movk	0.06	#1543: a wheel's height +0xe0 += (target - it) * 0.06 or 0.3 per step (f_70001da740.c:339-357)
+main+0x1daddc	lerp	movz+movk	0.3	#1543: the same, its 0.3
+main+0x1db5d8	lerp	movz+movk	0.3	#1543: the same, when the height is not over 0
+main+0x1e2acc	lerp	movz+movk	0.06	#1543: the same in main+0x1e25e0
+main+0x1e2ad8	lerp	movz+movk	0.3	#1543: the same in main+0x1e25e0
+main+0x1e32ec	lerp	movz+movk	0.3	#1543: the same in main+0x1e25e0, when the height is not over 0

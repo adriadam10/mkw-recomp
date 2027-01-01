@@ -34,6 +34,9 @@ value, note):
                     plus LogicData.clock60, so it moves on every image and no rounding adds up (at 144 Hz 60/N is not
                     exact, and +0.41667 a step on a float of 10000 is up to 0.1% off)
   skip              read and left out on purpose (a register with two roles, an order the rules do not cover)
+  times             an amount per step the game keeps in memory, where no constant of the code makes it (ldr sT, [xN, #imm]:
+                    the step of a layout's animations, the most a wheel turns): loaded as it is, times the slot of scale 1,
+                    through the float register named in kind, which the row's reader checked is free there
   lerp|decay|scale|scale2  the constant k of x += (t - x) * k, f of v *= f, an amount per step, or an acceleration
                     per step of a per-step velocity (v += a; x += v): loads a slot of the
                     patch page (recomp/patches.py slot line, from 0x40, one per rule and value) that the runtime
@@ -48,6 +51,7 @@ Usage: logic_steps.py VERSION [--patches recomp/patches-mkw-190.txt] [--check]
 """
 
 import argparse
+import bisect
 import csv
 import os
 import sqlite3
@@ -90,23 +94,28 @@ class Main:
         self.db = sqlite3.connect(db)
         self.base = self.db.execute("select base from module where name='main'").fetchone()[0]
         self.img = bytes(Nso(str(game / "exefs/main")).image)
+        self.touched: dict[int, set[str]] = {}  # by function: the general registers its code names (uses)
+        self.funcs = self.db.execute("select addr, end from func where module='main' order by addr").fetchall()
 
     def word(self, off: int) -> int:
         return int.from_bytes(self.img[off : off + 4], "little")
 
     def func(self, off: int) -> tuple[int, int]:
         a = self.base + off
-        f = self.db.execute("select addr, end from func where module='main' and addr<=? and end>? ", (a, a)).fetchone()
+        f = self.funcs[bisect.bisect_right(self.funcs, a, key=lambda f: f[0]) - 1]
+        if not f[0] <= a < f[1]:
+            raise LookupError(f"main+{off:#x} is in no function of the database")
         return f[0] - self.base, f[1] - self.base
 
     def uses(self, off: int, reg: str) -> bool:
         """Whether the function holding off reads or writes reg (x16, w16...) anywhere."""
         f0, f1 = self.func(off)
-        for ins in MD.disasm(self.img[f0:f1], f0):
-            r, w = ins.regs_access()
-            if any(ins.reg_name(x)[1:] == reg[1:] and ins.reg_name(x)[0] in "xw" for x in (*r, *w)):
-                return True
-        return False
+        if f0 not in self.touched:  # one disassembly for the sites of a function and the registers asked at each
+            names = self.touched[f0] = set()
+            for ins in MD.disasm(self.img[f0:f1], f0):
+                r, w = ins.regs_access()
+                names.update(n[1:] for n in map(ins.reg_name, {*r, *w}) if n[0] in "xw")
+        return reg[1:] in self.touched[f0]
 
 
 def site_line(m: Main, row: dict) -> tuple[str | None, str]:
@@ -357,6 +366,22 @@ def clock_line(m: Main, row: dict) -> tuple[str | None, str]:
     return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # clock: {row['note'][:70]}", ""
 
 
+def times_line(m: Main, row: dict, field: int) -> tuple[str | None, str]:
+    """An amount per step loaded from the game's memory (recomp/logic-frames-<version>.tsv, form times): times 60 / N."""
+    off, tmp = int(row["site"].split("+")[1], 16), int(row["kind"].removeprefix("s"))
+    w = m.word(off)
+    t = w & 0x1F
+    if (w & 0xFFC00000) != 0xBD400000:  # ldr sT, [xN, #imm]
+        return None, f"{row['site']}: not an ldr s, [x, #imm] ({w:#010x})"
+    if tmp == t:
+        return None, f"{row['site']}: the factor and the amount in the same register s{t}"
+    s, fmul = dead_reg(m, off), 0x1E200800 | tmp << 16 | t << 5 | t  # fmul sT, sT, sM
+    repl = [f"{w:08x}", f"@page:x{s or 16}", f"{ldr_imm(True, tmp, s or 16, field):08x}", f"{fmul:08x}"]
+    if s is None:  # str x16, [sp, #-16]! ... ldr x16, [sp], #16, after the load (its base may be x16 or sp)
+        repl = [repl[0], f"{0xF81F0FF0:08x}", *repl[1:], f"{0xF84107F0:08x}"]
+    return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # times slot {field:#x}: {row['note'][:70].rstrip()}", ""
+
+
 def hoisted_page(m: Main, off: int, n: int) -> int | None:
     """The page the nearest `adrp xN` before off in its function makes. The load at off reads the classified constant
     only if xN holds that page on every path to it (frames_merge.py checked the value from this adrp), so giving xN
@@ -430,11 +455,14 @@ def frames_lines(m: Main, frames: list[dict]) -> tuple[list[str], list[tuple[str
             made += table_lines(m, row, first)
             continue
         bits = struct.unpack("<I", struct.pack("<f", float(row["value"])))[0]
-        key = (row["form"], bits)
+        key = ("scale" if row["form"] == "times" else row["form"], bits)
         if key not in slots:
             slots[key] = SLOTS + 4 * len(slots)
             if slots[key] >= SLOTS_END:
                 sys.exit(f"{row['site']}: no room for another slot in the patch page")
+        if row["form"] == "times":
+            made.append(times_line(m, row, slots[key]))
+            continue
         made.append(site_line(m, {**row, "const": row["value"], "field": slots[key],
                                   "motivo": f"{row['form']} slot {slots[key]:#x}: {row['note']}"}))
     lines = [f"slot {off:x} {key[0]} {key[1]:08x}" for key, off in slots.items()]

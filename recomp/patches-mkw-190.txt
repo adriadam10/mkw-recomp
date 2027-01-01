@@ -426,6 +426,7 @@ slot 144 scale 3eaaaaab
 slot 148 scale bc888889
 slot 14c scale bd088889
 slot 150 scale 3d088889
+slot 154 lerp 3d75c28f
 site logichz main 295b7c bd4e9102 @page:x8 bd400102 b0015488   # 1/60 load, [dt] mgr+0x158*1/60 y mgr+0x160*1/60 a buffer f_26e360 (mism
 site logichz main 2c8348 bd4e9108 @page:x8 bd400108 d00152e8   # 1/60 load, [vel*dt] vec(+0x140..0x154)*0.016666668 (velocidad por segun
 site logichz main 2cad14 52a84e0c @page:x12 b940058c   # 60 movz, FloorContact_Tire velocity at 0x2caff0 from position changes
@@ -1694,6 +1695,17 @@ site logichz main 5bc148 11000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 
 site logichz main 20eca44 11000688 @page:x16 b9401610 0b100288   # tick: blue shell +0x814 steps with +0x810 set, clears it at >= a parameter (
 site logichz main 20f3c94 51000508 @page:x16 b9401610 4b100108   # tick: green shell +0x254 countdown of its first steps, two moves each
 site logichz main a57754 11000509 @page:x9 b9401529 0b090109   # tick: Kamek's magic list entry age (+0x120c), compared with a parameter
+site logichz main 99180 bd404908 bd404908 @page:x16 bd410e00 1e200908   # times slot 0x10c: #1543: step of a layout's animations, [layout+0x48] (1.0), read in lin
+site logichz main 989bc bd404908 bd404908 @page:x16 bd410e00 1e200908   # times slot 0x10c: #1543: the same step, read in line by main+0x98900 (every layout of a
+site logichz main 269add4 bd404900 bd404900 @page:x16 bd410e01 1e210800   # times slot 0x10c: #1543: the same step, the getter the two compare their vtable slot wit
+site logichz main 1dafb4 bd40c2a2 bd40c2a2 f81f0ff0 @page:x16 bd410e03 1e230842 f84107f0   # times slot 0x10c: #1543: the most a wheel turns in a step, [wheel+0xc0]: the kart's adva
+site logichz main 1e2ca8 bd40c2e2 bd40c2e2 @page:x16 bd410e03 1e230842   # times slot 0x10c: #1543: the same cap in main+0x1e25e0
+site logichz main 1dadd0 72a7aea8 @page:x8 b9415508   # 0.06 movz+movk, lerp slot 0x154: #1543: a wheel's height +0xe0 += (target -
+site logichz main 1daddc 72a7d328 @page:x8 b9406908   # 0.3 movz+movk, lerp slot 0x68: #1543: the same, its 0.3
+site logichz main 1db5d8 72a7d328 @page:x8 b9406908   # 0.3 movz+movk, lerp slot 0x68: #1543: the same, when the height is not over
+site logichz main 1e2acc 72a7aea8 @page:x8 b9415508   # 0.06 movz+movk, lerp slot 0x154: #1543: the same in main+0x1e25e0
+site logichz main 1e2ad8 72a7d328 @page:x8 b9406908   # 0.3 movz+movk, lerp slot 0x68: #1543: the same in main+0x1e25e0
+site logichz main 1e32ec 72a7d328 @page:x8 b9406908   # 0.3 movz+movk, lerp slot 0x68: #1543: the same in main+0x1e25e0, when the h
 # end of logichz step constants
 # The rest of the logichz set, by hand: per-step smoothings, springs, countdowns and contact pushes that the tables of
 # recomp/logic_steps.py have no kind for. Their slots start at 0xa00, clear of the generated ones.
