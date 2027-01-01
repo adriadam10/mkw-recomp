@@ -142,7 +142,7 @@ def test_refusals_for_a_script_binary(tmp_path: Path) -> None:
 UNITS = ["job-build.service", "loaded", "active", "running", "job-race.scope"]
 
 
-# a run beside other jobs: refused from a shell, let through inside its own job, where the queue gave it the turn
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="a run's control FIFO: launch.py starts games on Linux only")
 def test_a_run_starts_with_an_empty_log() -> None:
     plan = launch.make_plan("t-again", "live", None, {"MKW_RUN_BIN": FAKE})
     plan.run.dir.mkdir(parents=True)
@@ -151,6 +151,7 @@ def test_a_run_starts_with_an_empty_log() -> None:
     assert plan.run.log.read_text() == ""
 
 
+# a run beside other jobs: refused from a shell, let through inside its own job, where the queue gave it the turn
 def test_a_shell_waits_for_the_jobs() -> None:
     cgroup = "0::/user.slice/user-1000.slice/session.scope\n"
     assert launch.other_jobs(UNITS, cgroup) == ["job-build.service", "job-race.scope"]

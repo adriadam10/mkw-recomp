@@ -21,7 +21,6 @@ pointer; the references it could not follow to a load are listed at the end, to 
 
 import argparse
 import sqlite3
-import struct
 import sys
 from collections import defaultdict
 from pathlib import Path
