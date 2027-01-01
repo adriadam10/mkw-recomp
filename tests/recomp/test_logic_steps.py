@@ -489,6 +489,24 @@ def test_an_amount_the_game_keeps_in_memory_is_loaded_then_scaled() -> None:
     assert logic_steps.frames_lines(m, [{**row, "site": "main+0x904"}])[1][0][0] is None  # not a load
 
 
+def test_an_amount_used_on_after_its_sum_is_scaled_in_the_sum() -> None:
+    m = Model({0x900: 0x1E212840, 0x904: 0x1E223820, 0x908: 0x1E3F2BC0, 0x90C: 0xBD40C2A2}, [], set())
+    row = {"site": "main+0x900", "form": "plus", "kind": "s1", "value": "1", "note": "n"}  # fadd s0, s2, s1
+    slots, made = logic_steps.frames_lines(m, [row])
+    assert slots == ["slot 40 scale 3f800000"]
+    # str x16, [sp, #-16]!; str s31, [sp, #8]; ldr s31, [x16, #0x40]; fmadd s0, s1, s31, s2; and both back
+    assert made[0][0].split()[4:12] == ["1e212840", "f81f0ff0", "bd000bff", "@page:x16", "bd40421f", "1f1f0820",
+                                        "bd400bff", "f84107f0"]  # fmt: skip
+
+    def made_of(site: int, kind: str) -> str | None:
+        return logic_steps.frames_lines(m, [{**row, "site": f"main+{site:#x}", "kind": kind}])[1][0][0]
+
+    assert made_of(0x904, "s2").split()[9] == "1f1f8440"  # fsub s0, s1, s2: fmsub s0, s2, s31, s1
+    assert made_of(0x904, "s1") is None  # the sum is what the amount is taken from, not the amount
+    assert made_of(0x908, "s31").split()[9] == "1f1d7be0"  # fadd s0, s30, s31: the slot in s29
+    assert made_of(0x900, "s3") is None and made_of(0x90C, "s2") is None  # not one of its terms; not a sum
+
+
 @pytest.mark.parametrize("site", ("99180", "989bc", "269add4", "1dafb4", "1e2ca8"))
 def test_190_menu_animations_and_the_wheels_cap_go_by_the_step(site: str) -> None:
     """#1543: a layout's animations took a whole 60 Hz frame on each step, and a wheel could turn as far in a step of

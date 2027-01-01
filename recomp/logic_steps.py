@@ -37,6 +37,9 @@ value, note):
   times             an amount per step the game keeps in memory, where no constant of the code makes it (ldr sT, [xN, #imm]:
                     the step of a layout's animations, the most a wheel turns): loaded as it is, times the slot of scale 1,
                     through the float register named in kind, which the row's reader checked is free there
+  plus              the fadd or fsub that puts an amount per step into what it adds up, where the amount's register goes on
+                    to other uses (an angle += its speed, and the speed is stored back): kind names the amount's register,
+                    and the sum becomes fmadd|fmsub with the slot of scale 1, in a float register saved around it
   lerp|decay|scale|scale2  the constant k of x += (t - x) * k, f of v *= f, an amount per step, or an acceleration
                     per step of a per-step velocity (v += a; x += v): loads a slot of the
                     patch page (recomp/patches.py slot line, from 0x40, one per rule and value) that the runtime
@@ -382,6 +385,23 @@ def times_line(m: Main, row: dict, field: int) -> tuple[str | None, str]:
     return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # times slot {field:#x}: {row['note'][:70].rstrip()}", ""
 
 
+def plus_line(m: Main, row: dict, field: int) -> tuple[str | None, str]:
+    """An amount per step where it is added (recomp/logic-frames-<version>.tsv, form plus): sum +- amount * 60 / N."""
+    off, amount = int(row["site"].split("+")[1], 16), int(row["kind"].removeprefix("s"))
+    w = m.word(off)
+    rd, rn, rm = w & 0x1F, w >> 5 & 0x1F, w >> 16 & 0x1F
+    sub = (w & 0xFFE0FC00) == 0x1E203800
+    if not sub and (w & 0xFFE0FC00) != 0x1E202800:  # fadd|fsub sD, sN, sM
+        return None, f"{row['site']}: not an fadd or fsub of floats ({w:#010x})"
+    if rn == rm or amount not in ((rm,) if sub else (rn, rm)):
+        return None, f"{row['site']}: s{amount} is not the amount of {w:#010x}"
+    tmp, total = next(r for r in (31, 30, 29, 28) if r not in (rd, rn, rm)), rn + rm - amount
+    repl = ["f81f0ff0", f"{0xBD000BE0 | tmp:08x}", "@page:x16", f"{ldr_imm(True, tmp, 16, field):08x}",  # push x16, sM
+            f"{0x1F000000 | sub << 15 | tmp << 16 | total << 10 | amount << 5 | rd:08x}",
+            f"{0xBD400BE0 | tmp:08x}", "f84107f0"]
+    return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # plus slot {field:#x}: {row['note'][:70].rstrip()}", ""
+
+
 def hoisted_page(m: Main, off: int, n: int) -> int | None:
     """The page the nearest `adrp xN` before off in its function makes. The load at off reads the classified constant
     only if xN holds that page on every path to it (frames_merge.py checked the value from this adrp), so giving xN
@@ -455,13 +475,13 @@ def frames_lines(m: Main, frames: list[dict]) -> tuple[list[str], list[tuple[str
             made += table_lines(m, row, first)
             continue
         bits = struct.unpack("<I", struct.pack("<f", float(row["value"])))[0]
-        key = ("scale" if row["form"] == "times" else row["form"], bits)
+        key = ("scale" if row["form"] in ("times", "plus") else row["form"], bits)
         if key not in slots:
             slots[key] = SLOTS + 4 * len(slots)
             if slots[key] >= SLOTS_END:
                 sys.exit(f"{row['site']}: no room for another slot in the patch page")
-        if row["form"] == "times":
-            made.append(times_line(m, row, slots[key]))
+        if row["form"] in ("times", "plus"):
+            made.append((times_line if row["form"] == "times" else plus_line)(m, row, slots[key]))
             continue
         made.append(site_line(m, {**row, "const": row["value"], "field": slots[key],
                                   "motivo": f"{row['form']} slot {slots[key]:#x}: {row['note']}"}))
