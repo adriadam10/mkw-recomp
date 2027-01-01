@@ -25,6 +25,7 @@ import pytest
 TABLE = Path(__file__).resolve().parents[2] / "recomp" / "patches-mkw-190.txt"
 BASE, PAGE, ITEM, V, W, NEXT, VT, STACK = 0x7000000000, 0x7003820000, 0x1000, 0x4000, 0x4100, 0x4200, 0x5000, 0x9000
 GREEN, COIN, RED, BLUE, BANANA, FIREBALL = 0x5BEF10, 0xA4EF80, 0xA4FD20, 0x20EF150, 0x5BA7E0, 0x2497F0
+BRO_HAMMER, BRO_CONTACTS = 0x22B93A0, 0x22BA100
 AHEAD, NOTHING, BR_X4 = 0x5BB5C0, 0x20D0E90, 0x1116540
 
 
@@ -156,10 +157,10 @@ def due(c: Cpu, update: int, site: int = 0x4D8D80) -> bool:
     return c.x[8] - BASE == update
 
 
-def called(c: Cpu, site: int, function: int) -> bool:
-    """Whether a call through main+0x1116540 reaches the function in this image."""
+def called(c: Cpu, site: int, function: int, other: int = NOTHING) -> bool:
+    """Whether a call through main+0x1116540 reaches the function in this image, not the one that takes its place."""
     assert c.run(site, {0: ITEM, 19: ITEM}) == BR_X4
-    assert c.x[4] - BASE in (function, NOTHING)
+    assert c.x[4] - BASE in (function, other)
     return c.x[4] - BASE == function
 
 
@@ -167,6 +168,7 @@ def called(c: Cpu, site: int, function: int) -> bool:
 SHELL = (False, 0, 0x497F6C, 0x52C, 0x574, 0x578)
 OWN = (True, 0x5BF850, 0x5BF864, 0x52C, 0x574, 0x578)
 FIRE = (True, 0x249FF0, 0x24A004, 0x67C, 0x688, 0x68C)
+HAMMER = (False, 0, 0x22BA74C, 0xE0, 0xCC, 0xD4)
 
 
 def throw(kind: tuple, update: int, rate: float | None, seconds: float, patched: bool = True):
@@ -193,6 +195,8 @@ def throw(kind: tuple, update: int, rate: float | None, seconds: float, patched:
                 run = True
             elif update == FIREBALL:
                 run = called(c, 0x5C13F8, FIREBALL)
+            elif update == BRO_HAMMER:
+                run = called(c, 0x22B7310, BRO_HAMMER, BRO_CONTACTS)
             else:
                 run = due(c, update)
             if run:
@@ -211,7 +215,7 @@ def throw(kind: tuple, update: int, rate: float | None, seconds: float, patched:
         speeds.append((body - start) * hz)
 
 
-ITEMS = [(SHELL, RED), (SHELL, COIN), (SHELL, BLUE), (OWN, GREEN), (FIRE, FIREBALL)]
+ITEMS = [(SHELL, RED), (SHELL, COIN), (SHELL, BLUE), (OWN, GREEN), (FIRE, FIREBALL), (HAMMER, BRO_HAMMER)]
 
 
 @pytest.mark.parametrize("rate", [58, 59.5, 60, 120, 144, 240, None])

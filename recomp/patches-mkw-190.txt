@@ -2977,6 +2977,10 @@ site logichz main 497f6c 97ffd3a9 @page:x16 bd4a3e00 2d400821 bd400823 2d401444 
 site logichz main 20f1190 978e6f20 @page:x16 bd4a3e00 2d400821 bd400823 2d401444 bd400846 1e200821 1e200842 1e200863 1e200884 1e2008a5 1e2008c6 2d000821 bd000823 2d001444 bd000846 978e6f20   # same: blue shell on its way back to the path
 site logichz main 5bf864 97fb356b @page:x16 bd4a3e00 2d400821 bd400823 2d401444 bd400846 1e200821 1e200842 1e200863 1e200884 1e2008a5 1e2008c6 2d000821 bd000823 2d001444 bd000846 97fb356b   # same: green shell
 site logichz main 5bfdbc 97fb3415 @page:x16 bd4a3e00 2d400821 bd400823 2d401444 bd400846 1e200821 1e200842 1e200863 1e200884 1e2008a5 1e2008c6 2d000821 bd000823 2d001444 bd000846 97fb3415   # same: green shell, first step
+# The hammer of a Hammer Bro in flight (22b93a0, state 2 of 22b72b0) likewise: its speed, fall, friction and turns are
+# fractions of a step. On the other images only its look at the body's contacts (22ba100), which the update makes too.
+site logichz main 22b7310 94000824 @page:x16 b9401610 d1000610 d0000004 910e8084 f0000011 91040231 ca040231 8a100231 ca110084 97b97c8c   # a Hammer Bro's hammer: its update once per 60 Hz frame, 22ba100 on the others
+site logichz main 22ba74c 978749b1 @page:x16 bd4a3e00 2d400821 bd400823 2d401444 bd400846 1e200821 1e200842 1e200863 1e200884 1e2008a5 1e2008c6 2d000821 bd000823 2d001444 bd000846 978749b1   # velocity of a 1/60 s step: a Hammer Bro's hammer
 # A green shell and a fireball keep a position of their own, one step on for each 60 Hz frame, and send the body there.
 # At 144 fps an item of 60 m/s went at 42 to 71 m/s. Aim one 60 Hz frame beyond the step's start by adding
 # 1 + clock60 - frames60 - 60/N steps of motion, zero at 60 fps. When an image takes two steps, both see the same
