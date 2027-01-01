@@ -101,6 +101,18 @@ def test_cpu_ticks() -> None:
     assert launch.cpu_ticks("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3 4\n") == (150, 1000)
 
 
+def test_windows_is_asked_without_a_signal(monkeypatch: pytest.MonkeyPatch) -> None:
+    def signal(*_: int) -> None:
+        raise AssertionError("os.kill(pid, 0) is a Ctrl+C on Windows")
+
+    with monkeypatch.context() as m:
+        m.setattr(launch.os, "name", "nt")
+        m.setattr(launch.os, "kill", signal)
+        m.setattr(launch, "windows_process_alive", lambda pid: pid == 7)
+        said = launch.alive(7), launch.alive(8)
+    assert said == (True, False)
+
+
 def test_a_held_machine_refuses_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     hold = tmp_path / "build/run/hold"
     hold.parent.mkdir(parents=True)

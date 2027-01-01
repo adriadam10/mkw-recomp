@@ -10,6 +10,7 @@ import os
 import shutil
 import signal as sig
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -156,13 +157,35 @@ def busy_cores(seconds: float = 1.0) -> float:
     return round((b1 - b0) / max(t1 - t0, 1) * (os.cpu_count() or 1), 1)
 
 
+def windows_process_alive(pid: int) -> bool:
+    sys.path.append(str(Path(__file__).resolve().parents[1] / "prepare"))
+    import steam   # the setup's: the one place that asks Windows; loaded there alone
+
+    return steam.windows_process_alive(pid)
+
+
+def alive(pid: int) -> bool:
+    """Whether process pid runs. Not os.kill(pid, 0) on Windows: signal 0 is CTRL_C_EVENT there, so asking sent the
+    Ctrl+C (01/01/2027: the test suite of the Windows CI ended by itself)."""
+    if os.name == "nt":
+        return windows_process_alive(pid)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:   # another user's
+        return True
+    return True
+
+
 def held(path: Path) -> str | None:
     """Why no run may start now, from a file another tool holds while it works: "PID reason". None: no such file, or its
     process has ended."""
     try:
         pid, _, why = path.read_text(encoding="utf-8").strip().partition(" ")
-        os.kill(int(pid), 0)
-    except (OSError, ValueError):
+        if not alive(int(pid)):
+            return None
+    except (OSError, ValueError, OverflowError):
         return None
     return why or f"process {pid} holds {path}"
 
