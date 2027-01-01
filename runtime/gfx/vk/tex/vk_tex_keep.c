@@ -13,8 +13,9 @@
 // that finds its pages written compares the first and, when only shared pages are newer, is done; else the second.
 // Hashing costs the replay thread ~60 us per MiB, an upload three times that and the GPU's work after it. The whole hash
 // is free for an ASTC texture whose alpha was looked for at its creation (vk_tex_alpha.c hashed it); a texture over
-// KEEP_SMALL without one gets it at its second upload. One whose content did change KEEP_MISS times in a row (a movie)
-// is not hashed whole any more, nor one over KEEP_ALL_MAX.
+// KEEP_SMALL without one gets it at its second upload, an ASTC one at its first (vk_tex_same.c finds an image with the
+// same content by it). One whose content did change KEEP_MISS times in a row (a movie) is not hashed whole any more, nor
+// one over KEEP_ALL_MAX: it has its creation's hash at most, which no check compares.
 //
 // A hash says what the image holds only if the storage held still from the hash to the end of the upload's read: the game
 // may clear a texture and write the same bytes back meanwhile. So the watch is asked again after the read (~1.5 us), and
@@ -82,9 +83,10 @@ void tex_keep_note(Tex *e) {
     e->keep_edge = e->keep_all = 0;
     if (!keep_mode() || !e->pub.mirrored || !e->t.mem || !size || (e->uploaded && e->last_ch < 0)) return;
     e->keep_edge = edge_hash(e);
-    if (size > KEEP_ALL_MAX || e->keep_miss >= KEEP_MISS) return;
+    if (e->keep_miss >= KEEP_MISS) return;
     if (had && still(e->pub.addr, size, e->keep_gen)) e->keep_all = had;
-    else if (e->uploaded || size <= KEEP_SMALL) e->keep_all = vk_texpre_hash(e->t.mem, size);
+    else if (size <= KEEP_ALL_MAX && (e->uploaded || size <= KEEP_SMALL || e->f.astc_bw))
+        e->keep_all = vk_texpre_hash(e->t.mem, size);
 }
 
 // The image does not hold the storage's bytes (a file read over it, an ASTC the GPU did not decode): the next check uploads.
@@ -115,7 +117,7 @@ int tex_kept(Tex *e, uint32_t since) {
             return 1;
         }
     }
-    if (!e->keep_all) return 0;
+    if (!e->keep_all || e->t.L.size > KEEP_ALL_MAX) return 0;
     uint64_t h = vk_texpre_hash(e->t.mem, e->t.L.size);
     if (h == e->keep_all) {
         e->keep_miss = 0;

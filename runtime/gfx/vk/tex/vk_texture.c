@@ -341,7 +341,8 @@ void vk_texture_shutdown(void) {
         if (samplers_game.vals[i] && c) vkDestroySampler(c->device, (VkSampler)samplers_game.vals[i], NULL);
     free(samplers_game.keys), free(samplers_game.vals);
     free(by_key.keys), free(by_key.vals), free(by_addr.keys), free(by_addr.vals), free(samplers.keys), free(samplers.vals);
-    by_key = (nvn_hmap){.klen = sizeof(TexKey)};
+    free(by_same.keys), free(by_same.vals);
+    by_key = by_same = (nvn_hmap){.klen = sizeof(TexKey)};
     by_addr = (nvn_hmap){.klen = 8};
     samplers = samplers_game = (nvn_hmap){.klen = sizeof(samp_par)};
     free(tslots), free(sslots);

@@ -181,6 +181,7 @@ void rel_unlink(Tex *e) {
 
 void destroy_tex(Tex *e) {
     own_remove(e);
+    tex_same_forget(e);
     tex_gen_bump(e->key.addr);
     nvn_hm_del(&by_key, &e->key);
     Tex *head = nvn_hm_get(&by_addr, &e->key.addr);

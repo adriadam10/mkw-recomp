@@ -32,30 +32,23 @@ KEEP = ROOT / "runtime/gfx/vk/tex/vk_tex_keep.c"
 UPLOAD = ROOT / "runtime/gfx/vk/tex/vk_tex_upload.c"
 ALIAS = ROOT / "runtime/gfx/vk/tex/vk_tex_alias.c"
 
-HARNESS = r"""
+# Guest memory, its write watch and the switches (test_vk_tex_same.py too)
+WATCH = r"""
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+static int uploads;
 #define CHECK(c) do { if (!(c)) { printf("line %d: %s; uploads %d\n", __LINE__, #c, uploads); exit(1); } } while (0)
+#ifndef MEM
 #define MEM 0x200000u
+#endif
 #define PG 0x1000u
-typedef struct Tex {
-    struct { uint64_t addr; int mirrored, gpu_owned; } pub;
-    struct { struct { uint64_t size; } L; struct { uint32_t width, height, format, flags; } d; const uint8_t *mem; } t;
-    uint32_t wgen, shash_epoch, n_up, keep_gen;
-    int uploaded, released, last_ch, gpu_dirty;
-    uint64_t shash, texpre_ticket, keep_edge, keep_all;
-    uint8_t keep_miss;
-    struct Tex *next_at;
-    uint8_t image[0x60000];       // what a draw would sample
-} Tex;
 static uint8_t guest[MEM];        // guest memory: an address is an offset into it
 static uint64_t host_page = PG;
 static uint64_t plat_page_size(void) { return host_page; }
-static int uploads;
 
 // The write watch: a write marks the host's page (all its 4 KiB pages), a query stamps what it finds and clears it
 static uint8_t dirty[MEM / PG];
@@ -117,16 +110,33 @@ static uint64_t failed_ticket, n_checks, vk_exec_sd_fresh_ns;
 static int vk_exec_sd_on;
 static uint64_t kern_now_ns(void) { return 0; }
 static int vk_texpre_failed(uint64_t t) { return t == failed_ticket; }
-static void tex_pf_init_first(Tex *e) { (void)e; }
-static void lock(void) {}
-static void unlock(void) {}
 static int plat_inc32(volatile int32_t *n) { return ++*n; }
-static Tex *table;
-static Tex *entries_at(uint64_t a) { return table && table->pub.addr == a ? table : NULL; }
-
 static uint64_t tt_begin(void) { return 0; }
 static void tt_end(int part, uint64_t t0) { (void)part, (void)t0; }
 enum { TT_UPLOAD };
+"""
+
+HARNESS = (
+    WATCH
+    + r"""
+typedef struct Tex {
+    struct { uint64_t addr; int mirrored, gpu_owned; } pub;
+    struct { struct { uint64_t size; } L; struct { uint32_t width, height, format, flags; } d; const uint8_t *mem; } t;
+    struct { int astc_bw; } f;
+    uint32_t wgen, shash_epoch, n_up, keep_gen;
+    int uploaded, released, last_ch, gpu_dirty;
+    uint64_t shash, texpre_ticket, keep_edge, keep_all;
+    uint8_t keep_miss;
+    struct Tex *next_at;
+    uint8_t image[0x60000];       // what a draw would sample
+} Tex;
+static void tex_pf_init_first(Tex *e) { (void)e; }
+static void lock(void) {}
+static void unlock(void) {}
+static int tex_pf_thread;
+static void tex_same_note(Tex *e) { (void)e; }
+static Tex *table;
+static Tex *entries_at(uint64_t a) { return table && table->pub.addr == a ? table : NULL; }
 
 #include "keep.inc"
 static int torn;                  // the game clears the storage of the next upload and writes the same bytes back
@@ -342,6 +352,7 @@ int main(int argc, char **argv) {
     return 0;
 }
 """
+)
 
 
 @pytest.fixture(scope="module")

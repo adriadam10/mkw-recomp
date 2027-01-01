@@ -86,6 +86,8 @@ static int vk_mem_vram(uint64_t *used, uint64_t *b, int *exact) { *used = 0, *ex
 // the memory of each entry is its size; destroying prints it and empties its slot
 static void vmaGetAllocationInfo(void *vma, VmaAllocation a, VmaAllocationInfo *vi) { (void)vma; vi->size = ((Tex *)a)->t.L.size; }
 static void own_remove(Tex *e) { (void)e; }
+static const Tex *forgotten;   // vk_tex_same.c: no texture is copied from an image that goes
+static void tex_same_forget(Tex *e) { forgotten = e; }
 static void tex_gen_bump(uint64_t a) { (void)a; }
 static void nvn_hm_del(void *m, const void *k) {   // nvn_hmap takes its keys as bytes
     if (m != &by_key) return;
@@ -112,6 +114,7 @@ static int ndestroyed;
 static void vk_defer_image(VkImage img, VmaAllocation a) {
     (void)a;
     ndestroyed++;
+    if (forgotten != (Tex *)img) printf("still a source: ");
     printf("destroy %d%s%s", ((Tex *)img)->id, idle ? " idle" : "", fence ? "" : "\n");
     if (fence) printf(" fence %llu\n", (unsigned long long)fence);
 }

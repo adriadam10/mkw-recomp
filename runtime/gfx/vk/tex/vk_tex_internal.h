@@ -53,6 +53,7 @@ typedef struct Tex {
                                   // and of all of them (0: not taken)
     uint32_t keep_gen;            // page generation before keep_all was taken
     uint8_t keep_miss;            // whole hashes in a row that differed (KEEP_MISS)
+    uint64_t same_hash;           // vk_tex_same.c: the storage's hash its image is filed under in by_same (0: it is not)
     uint8_t sparse;               // a Vulkan sparse image whose tiles follow the game's MapVirtual (vk_sparse.c)
     uint8_t st_bound;             // bound as a storage image at least once (vk_texture_storage_bound_locked's census)
     VkSparseTail sparse_tail;      // privately backed small mips; zeroed at image initialization, without touching shared tiles
@@ -101,7 +102,7 @@ extern PlatMutex slots_lock;    // tslots / sslots / slots_gen / samp_gen / reg_
 extern _Thread_local int tex_excl_depth, tex_shared_depth;
 extern PlatOnce tex_once;
 extern volatile int32_t tex_ready;
-extern nvn_hmap by_key, by_addr, samplers, samplers_game;
+extern nvn_hmap by_key, by_addr, by_same, samplers, samplers_game;
 extern TexSlot *tslots;
 extern int ntslots;
 extern SampSlot *sslots;
@@ -133,6 +134,11 @@ void tex_keep_read(Tex *e);             // and after
 void tex_keep_drop(Tex *e);             // its image is not its storage's: no written page is forgiven
 int tex_kept(Tex *e, uint32_t since);   // 1: a page of it was written after that generation, its bytes are still the image's
 extern uint64_t keep_edge_n, keep_edge_bytes, keep_all_n, keep_all_bytes;
+// vk_tex_same.c (MKW_TEX_SAME): an upload copied from the image another texture with the same bytes has
+int tex_same_copy(Tex *e);      // in an upload, after tex_keep_note: 1 when it was
+void tex_same_note(Tex *e);     // after an upload, texture lock held
+void tex_same_forget(Tex *e);   // its image goes
+extern uint64_t same_n, same_texels;
 void vk_tex_dup_note(const Tex *e);   // vk_tex_dup.c: a first upload's storage, for MKW_TEX_DUP
 // vk_tex_mips.c (MKW_TEX_MIP_CENSUS): an image being made, its top levels' bytes; the totals at the end
 void vk_tex_mip_note(const nvn_texdesc *d, VkImageType type, uint32_t w, uint32_t h, uint32_t depth_layers,
