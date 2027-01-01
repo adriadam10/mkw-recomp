@@ -127,6 +127,13 @@ def test_focus_reaches_the_window(exe: Path) -> None:
     assert ctl(exe, "focus 2") == ["ctl: unknown command: focus 2"]
 
 
+def test_a_setting_of_the_environment_is_not_said_to_change(exe: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MKW_FPS", "120")
+    assert ctl(exe, "set MKW_FPS 30") == [
+        "ctl: set MKW_FPS refused: the run started with MKW_FPS=120 in its environment, which wins"
+    ]
+
+
 def test_line_ending_set_and_dump(exe: Path) -> None:
     assert ctl(exe, "set MKW_FPS 30\r\n") == ["cfg_set(MKW_FPS,30)", "ctl: set MKW_FPS = 30 at frame 42"]
     assert ctl(exe, "set MKW_HUD")[0] == "cfg_set(MKW_HUD,)"

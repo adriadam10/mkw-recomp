@@ -156,8 +156,22 @@ def busy_cores(seconds: float = 1.0) -> float:
     return round((b1 - b0) / max(t1 - t0, 1) * (os.cpu_count() or 1), 1)
 
 
+def held(path: Path) -> str | None:
+    """Why no run may start now, from a file another tool holds while it works: "PID reason". None: no such file, or its
+    process has ended."""
+    try:
+        pid, _, why = path.read_text(encoding="utf-8").strip().partition(" ")
+        os.kill(int(pid), 0)
+    except (OSError, ValueError):
+        return None
+    return why or f"process {pid} holds {path}"
+
+
 def refusals(run: Run, binary: Path, env: dict[str, str], measure: bool = False) -> list[str]:
     out = []
+    # 01/01/2027: a game opened twice beside a queue of merges stopped it, whose tests wait for no game to be running
+    if env.get("MKW_RUN_ANYWAY") != "1" and (why := held(ROOT / "build/run/hold")):
+        out.append(f"{why}; MKW_RUN_ANYWAY=1 starts the run all the same")
     # 07/11/2026: rules alone did not stop 59 runs against 81 replays; a run says what it expects and concludes.
     if env.get("CLAUDECODE") and not env.get("MKW_RUN_WHY"):
         caps = " ".join(sorted(p.name for p in (ROOT / "build/cap").glob("*"))) or "none"

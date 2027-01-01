@@ -13,8 +13,9 @@ Usage: uv run pytest tests/tools/runner/test_launch.py
 
 from __future__ import annotations
 
-from pathlib import Path
+import os
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -98,6 +99,19 @@ def test_ini_inherited(tmp_path: Path) -> None:
 
 def test_cpu_ticks() -> None:
     assert launch.cpu_ticks("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3 4\n") == (150, 1000)
+
+
+def test_a_held_machine_refuses_the_run(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    hold = tmp_path / "build/run/hold"
+    hold.parent.mkdir(parents=True)
+    monkeypatch.setattr(launch, "ROOT", tmp_path)
+    monkeypatch.setattr(launch.need, "refusals", lambda *_a, **_k: [])
+    hold.write_text(f"{os.getpid()} a queue of merges would stop\n")
+    said = launch.refusals(Run("t-hold"), Path(FAKE), {})
+    assert said == ["a queue of merges would stop; MKW_RUN_ANYWAY=1 starts the run all the same"]
+    assert not launch.refusals(Run("t-hold"), Path(FAKE), {"MKW_RUN_ANYWAY": "1"})
+    hold.write_text("999999999 ended long ago\n")
+    assert launch.held(hold) is None and launch.held(tmp_path / "none") is None
 
 
 def test_refusals_for_a_script_binary(tmp_path: Path) -> None:

@@ -68,11 +68,12 @@ def main(argv: list[str] | None = None) -> int:
         if not a.command:
             ap.error("ctl: no command")
         try:
-            print(ctl.stop(Run(a.name)) if a.command == ["stop"] else ctl.send(Run(a.name), a.command))
+            ans = ctl.stop(Run(a.name)) if a.command == ["stop"] else ctl.send(Run(a.name), a.command)
         except ctl.NotRunning as e:
             print(e, file=sys.stderr)
             return 1
-        return 0
+        print(ans)
+        return 1 if " refused: " in ans else 0
     if a.cmd == "at":
         if not a.rest:
             ap.error("at: no phase")

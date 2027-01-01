@@ -130,6 +130,13 @@ def test_live_ctl_and_stop(runenv: Path, monkeypatch: pytest.MonkeyPatch, capsys
         ctl.send(run, ["frame"])
 
 
+def test_a_command_the_game_refuses_fails(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture) -> None:
+    monkeypatch.setattr(ctl, "send", lambda _run, _args: "ctl: set MKW_FPS refused: the run started with MKW_FPS=120")
+    assert runpy.main(["ctl", "x", "set", "MKW_FPS", "30"]) == 1 and "refused" in capsys.readouterr().out
+    monkeypatch.setattr(ctl, "send", lambda _run, _args: "ctl: set MKW_FPS = 30 at frame 42")
+    assert runpy.main(["ctl", "x", "set", "MKW_FPS", "30"]) == 0
+
+
 def test_at_runs_its_commands_after_the_phase(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     run = start_live("l2", monkeypatch, fps=200, race_frame=150)
     said: list[str] = []

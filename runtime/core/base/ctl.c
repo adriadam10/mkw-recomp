@@ -60,6 +60,11 @@ void ctl_run(char *line) {
     } else if (!strcmp(cmd, "set") && *arg) {   // a live setting, as the menu sets it (not saved to mkw.ini)
         char *sp = strchr(arg, ' ');
         if (sp) *sp = 0;
+        const char *env = getenv(arg);   // it wins over cfg_set: three runs looked at a change that was none (29/12/2026)
+        if (env) {
+            rt_log("ctl: set %s refused: the run started with %s=%s in its environment, which wins", arg, arg, env);
+            return;
+        }
         cfg_set(arg, sp ? sp + 1 : "");
         rt_log("ctl: set %s = %s at frame %llu", arg, sp ? sp + 1 : "", (unsigned long long)frame);
     } else if (!strcmp(cmd, "screen") && *arg) {
