@@ -92,6 +92,7 @@ static int ui_full_screen(const Cpu *c, float *tx) { (void)c; *tx = -369; return
 static int ui_tall_backdrop(const Cpu *c) { (void)c; return 0; }
 static int ui_mask_mark(uint64_t p, int add) { (void)p; (void)add; return 0; }
 static int ui_map_content(const Cpu *c) { (void)c; return full == 2; }
+static int ui_covers_view(const Cpu *c) { (void)c; return 0; }   // test_patches_ui_capture.py
 """
     code += "\n".join(
         function(source, name)

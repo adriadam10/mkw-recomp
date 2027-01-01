@@ -1645,6 +1645,21 @@ static int ui_movie_pane(const Cpu *c) {
 static volatile int32_t ui_movie_drawn;
 int ui_movie_take(void) { return plat_xchg32(&ui_movie_drawn, 0); }
 
+// Whether the pane drawn covers a player's whole canvas, their view's share of the 1920x1080 one: 960x1080 for a half
+// (Fader_2), 960x540 for a quarter (Fader_4, the backdrop of Setting_4). The black after a fall and the blur behind a
+// player's settings covered only the 16:9 part of a wider view (#1093). One twice as high does not: it is a step of
+// Setting_2's blur (P_CaptureStep_00, 960x2160), drawn into its own copy, where widening it stretched the blur.
+// A pane as large as the picture is ui_full_screen's.
+static int ui_covers_view(const Cpu *c) {
+    if (c->x[23] < 0x70 || c->x[22] != c->x[23] - 0x20 || !pane_readable(c->x[23] - 0x70, 0xe0)) return 0;
+    const float *g = (const float *)(uintptr_t)c->x[23], *sz = (const float *)(uintptr_t)c->x[22];
+    float w = fabsf(g[0] * sz[0]), h = fabsf(g[5] * sz[1]), r[4];
+    if (!(w > 960 * 0.98f && h > 540 * 0.98f)) return 0;
+    ui_viewport_rect(c->x[0], r);
+    float vw = (r[2] - r[0]) * 1.5f, vh = (r[3] - r[1]) * 1.5f;   // 1280x720 to the canvas's units
+    return vw < 1920 * 0.98f && w > vw * 0.98f && h > vh * 0.98f && h < vh * 1.5f;
+}
+
 static void host_ui_proj(Cpu *c) {
     float *s = (float *)(uintptr_t)(c->x[0] + 0x10);
     float *m = (float *)(uintptr_t)c->x[1];
@@ -1662,6 +1677,8 @@ static void host_ui_proj(Cpu *c) {
         float scale = ui_viewport_scale(c->x[0]);
         if (scale < 1) m[5] /= scale, m[7] /= scale;
         else m[0] *= scale, m[3] *= scale;
+    } else if (full == 0 && aspect_scale > 1 && ui_covers_view(c)) {
+        m[0] *= aspect_scale, m[3] *= aspect_scale;   // a player's view is wider than their canvas by as much
     } else if (full == 0 && aspect_scale > 1 && c->x[22] == c->x[23] - 0x20 && pane_readable(c->x[23] - 0x70, 0xe0) &&
                ui_mask_mark(c->x[23] - 0x70, 0)) {
         m[0] *= aspect_scale, m[3] *= aspect_scale;   // the cup select's left backdrop (ui_left_place)
@@ -1740,8 +1757,8 @@ static void host_ui_scissor(Cpu *c) {
 
 // In place of an fmov of 0.5 in DynamicCapturePane's copy, once the view's size in canvas units is in s0 and s1: the
 // copy's place and scale both come from it. The view is the whole output's, in a player's half too, and so is its
-// canvas. A capture of the whole canvas keeps the whole view, as it is drawn wide (host_ui_proj). ui_capture_v: the
-// registers of the view's pixels (w, h) and of the 0.5; the pane's size is s10, s9.
+// canvas. A capture of the whole canvas, or of a player's (960 wide), keeps the whole view, as it is drawn wide
+// (host_ui_proj). ui_capture_v: the registers of the view's pixels (w, h) and of the 0.5; the pane's size is s10, s9.
 static void host_ui_capture(Cpu *c) {
     const uint8_t *v = rt_version()->ui_capture_v;
     float cw, ch, pw, ph, vw, vh, half = 0.5f;
@@ -1749,7 +1766,8 @@ static void host_ui_capture(Cpu *c) {
     memcpy(&vw, &c->v[v[0]], 4), memcpy(&vh, &c->v[v[1]], 4);
     c->v[v[2]] = 0;
     memcpy(&c->v[v[2]], &half, 4);
-    float k = pw > 1920 * 0.98f && ph > 1080 * 0.98f ? 1 : ui_cut_stretch(cw, ch);
+    int whole = pw > 1920 * 0.98f && ph > 1080 * 0.98f, player = fabsf(pw - 960) < 1 && ph > 540 * 0.98f;
+    float k = whole || player ? 1 : ui_cut_stretch(cw, ch);
     if (seqwatch_probe())
         rt_log("patches: probe uicap frame %llu pane %gx%g view %gx%g canvas %gx%g k %g",
                (unsigned long long)frame_step_ticks(), pw, ph, vw, vh, cw, ch, k);

@@ -98,6 +98,11 @@ def projection_hook(tmp_path_factory):
 static float aspect_scale, aspect_out;
 static int ui_map_content(const Cpu *c) { (void)c; return 0; }
 static float ui_viewport_scale(uint64_t info) { (void)info; return aspect_scale; }
+static int ui_viewport_rect(uint64_t info, float r[4]) {   // env VIEW: a player's part of the 1280x720 picture
+    (void)info;
+    r[0] = r[1] = 0, r[2] = 1280, r[3] = 720;
+    return getenv("VIEW") && sscanf(getenv("VIEW"), "%f,%f,%f,%f", &r[0], &r[1], &r[2], &r[3]) == 4;
+}
 static int movie;
 static struct { uint64_t ui_text_lr; } version;
 #define rt_version() (&version)
@@ -122,6 +127,7 @@ static int pane_readable(uint64_t p, uint64_t n) {
             "ui_tall_backdrop",
             "pane_name",
             "ui_mask_mark",
+            "ui_covers_view",
             "host_ui_proj",
         )
     )
@@ -216,3 +222,28 @@ def test_the_movies_own_pane_keeps_16x9_as_long_as_it_is_drawn(projection_hook, 
     assert drawn == 1  # the present cuts this frame to the movie's 16:9
     monkeypatch.delenv("MOVIE_PANE")
     assert subprocess.check_output(args, text=True).split()[-1] == "0"  # and not one without the movie
+
+
+HALF, QUARTER, WHOLE = "640,0,1280,720", "0,360,640,720", "0,0,1280,720"
+
+
+@pytest.mark.parametrize("scale", [21 / 16, 2, 1, 0.745])
+@pytest.mark.parametrize(
+    "view,width,height,covers",
+    [
+        (HALF, 960, 1080, True),  # Fader_2's P_Bg_00: the black after a fall
+        (QUARTER, 960, 540, True),  # Fader_4's
+        (HALF, 960, 2160, False),  # a step of Setting_2's blur, drawn into its own copy
+        (HALF, 960, 540, False),  # half the height of a half
+        (QUARTER, 900, 540, False),
+        (WHOLE, 960, 1080, False),  # a single player's piece of that size
+    ],
+)
+def test_what_covers_a_players_canvas_covers_their_wider_view(
+    projection_hook, monkeypatch, scale, view, width, height, covers
+):
+    """#1093: a player's view on a wider output is wider than their canvas by as much as the output is than 16:9."""
+    monkeypatch.setenv("VIEW", view)
+    args = [str(projection_hook), str(scale), str(width), str(height), "P_Bg_00", "0"]
+    sx, sy, dx, dy = map(float, subprocess.check_output(args, text=True).split())
+    assert (dx, dy) == pytest.approx((sx * (scale if covers and scale > 1 else 1), sy))

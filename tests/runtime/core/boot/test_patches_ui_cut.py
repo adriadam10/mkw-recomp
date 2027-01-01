@@ -184,3 +184,9 @@ def test_a_capture_takes_the_view_as_wide_as_it_is_drawn(cut):
     assert cut("capture", WIDE, 80, 710, 1280, 720, 1920, 1080) == [0.5, 3840, 1080]
     # a capture of the whole canvas keeps the whole view: it is drawn over all of it
     assert cut("capture", WIDE, 1920, 1080, 3840, 1080, 1920, 1080) == [0.5, 1920, 1080]
+
+
+@pytest.mark.parametrize("height", [540, 1080, 2160])
+def test_a_capture_of_a_players_canvas_keeps_their_whole_view(cut, height):
+    """#1093: the blur behind a player's settings (Setting_4, and Setting_2, whose second step is 2160 high)."""
+    assert cut("capture", 21 / 16, 960, height, 1680, 720, 1920, 1080) == [0.5, 1920, 1080]
