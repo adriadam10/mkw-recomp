@@ -4,6 +4,8 @@ printed):
 - rt_write_png: a PNG of stored deflate blocks that a decoder reads back exactly, also past one 64 KiB block; a
   picture into a folder that does not exist yet makes it; one that cannot be written is logged and the run goes on
   (56e07646: a shot into a deleted folder ended a 2-minute run).
+- crop_picture: a shot holds what the window shows of the buffer (1280x720 in a corner of 1970x1108 on 1.8.0 and later);
+  without a crop, or with one that is not a part of the picture, all of it.
 - lock_profile: one game per profile folder (ecdc1abf): a held instance.lock stops the second with a message box and
   its reason; a lock that cannot be opened lets it play as before.
 - rt_boot's order: the profile lock first; the race scene after seqwatch, whose slots it reads (ff023bf7); the
@@ -144,6 +146,10 @@ int main(int argc, char **argv) {
                 uint8_t *p = px + 4ull * (y * w + x);
                 p[0] = (uint8_t)x, p[1] = (uint8_t)y, p[2] = (uint8_t)(x ^ y), p[3] = (uint8_t)(255 - x);
             }
+        if (argc > 8) {
+            int crop[4] = {atoi(argv[5]), atoi(argv[6]), atoi(argv[7]), atoi(argv[8])};
+            crop_picture(px, &w, &h, crop);
+        } else crop_picture(px, &w, &h, NULL);
         rt_write_png(argv[2], px, w, h);
         printf("returned\n");
     }
@@ -170,7 +176,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {
         "png.inc": srccut.function(SOURCE, "static uint32_t crc32_update(")
         + srccut.function(SOURCE, "static void png_chunk(")
-        + srccut.function(SOURCE, "void rt_write_png("),
+        + srccut.function(SOURCE, "void rt_write_png(")
+        + srccut.function(SOURCE, "static void crop_picture("),
         "boot.inc": "uint64_t cb_addr[3];\n"
         + srccut.function(SOURCE, "static void lock_profile(")
         + srccut.between(SOURCE, "#define PREWARM_UI_GRACE_NS", "void rt_boot(")
@@ -208,6 +215,19 @@ def read_png(path: Path) -> tuple[int, int, bytes]:
 
 def pixels(w: int, h: int) -> bytes:
     return bytes(v for y in range(h) for x in range(w) for v in (x & 255, y & 255, (x ^ y) & 255, (255 - x) & 255))
+
+
+@pytest.mark.parametrize(("crop", "box"), [
+    ((0, 0, 13, 7), (0, 0, 13, 7)), ((4, 3, 10, 5), (4, 3, 10, 5)), ((0, 0, 20, 11), (0, 0, 20, 11)),
+    ((0, 0, 0, 0), (0, 0, 20, 11)), ((8, 0, 13, 11), (0, 0, 20, 11)), ((-1, 0, 5, 5), (0, 0, 20, 11)),
+])  # fmt: skip
+def test_a_shot_holds_what_the_window_shows(exe: Path, tmp_path: Path, crop: tuple, box: tuple) -> None:
+    path = tmp_path / "shot.png"
+    assert out(exe, "png", str(path), "20", "11", *map(str, crop)) == ["returned"]
+    x, y, w, h = box
+    whole = pixels(20, 11)
+    rows = b"".join(whole[4 * ((y + r) * 20 + x) :][: 4 * w] for r in range(h))
+    assert read_png(path) == (w, h, rows)
 
 
 @pytest.mark.parametrize(("w", "h"), [(3, 2), (200, 100)])  # one stored block; 80 100 bytes: two

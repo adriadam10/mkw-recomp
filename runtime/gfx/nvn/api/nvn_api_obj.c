@@ -834,7 +834,7 @@ NVN_API(nvnQueuePresentTexture) {
     o->ticket[idx] = o->presents;
     o->avail[idx] = slot + period;
     frame_step_present(slot, o->interval);   // game.c: the game clock counts presents
-    rt_frame_presented(t, o->presents);
+    rt_frame_presented(t, o->crop, o->presents);
     freeze_present();   // core/hacks/freeze.c: the game waits here while frozen
     nvn2_write_watch_arm(0, 0);   // MKW_WRITE_WATCH diagnosis
 }

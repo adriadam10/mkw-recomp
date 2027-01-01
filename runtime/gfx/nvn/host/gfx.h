@@ -205,5 +205,5 @@ typedef struct { uint64_t frames, nvn_calls, nvn_distinct, unimplemented, valida
                  draws_skipped; } GfxStats;
 GfxStats gfx_stats(void);
 uint64_t gfx_frame_next(void);   // the frame the game thread is on, as its present will number it (gfx_present.c)
-void rt_frame_presented(const tex_t *t, uint64_t n);       // boot.c: --frames N ends the run after the Nth present
+void rt_frame_presented(const tex_t *t, const int crop[4], uint64_t n); // boot.c: --frames N ends the run after the Nth present
                                                            // (saves --shot first through read_texels)

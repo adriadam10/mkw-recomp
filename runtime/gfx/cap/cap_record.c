@@ -424,7 +424,7 @@ static void w_present(const tex_t *t, const int crop[4], uint64_t at_ns) {
         // The game's own image of this frame (boot.c saves it once the present is out): the reference of a replay.
         char ref[480];
         snprintf(ref, sizeof ref, "%s/ref/f-f%llu.png", want_dir, (unsigned long long)(presents + 1));
-        rt_shot_request(ref);
+        rt_shot_request(ref, 1);
     }
     in->present(t, crop, at_ns);
     presents++;

@@ -208,7 +208,18 @@ void rt_write_png(const char *path, const uint8_t *rgba, uint32_t w, uint32_t h)
     free(raw);
 }
 
-static void save_shot(const tex_t *t, const char *path) {
+// The part of a w x h picture the window shows (nvnWindowSetCrop), its rows packed at the start of px, and its size. From
+// 1.8.0 on the game draws in a corner of a larger buffer: at 720 lines 58 % of every shot was black (01/01/2027).
+static void crop_picture(uint8_t *px, uint32_t *w, uint32_t *h, const int crop[4]) {
+    if (!crop || crop[0] < 0 || crop[1] < 0 || crop[2] <= 0 || crop[3] <= 0) return;
+    uint32_t x = (uint32_t)crop[0], y = (uint32_t)crop[1], cw = (uint32_t)crop[2], ch = (uint32_t)crop[3];
+    if (x + cw > *w || y + ch > *h) return;   // not a rectangle of this picture: whole
+    for (uint32_t row = 0; row < ch; row++)
+        memmove(px + 4ull * row * cw, px + 4ull * ((uint64_t)(y + row) * *w + x), 4ull * cw);
+    *w = cw, *h = ch;
+}
+
+static void save_shot(const tex_t *t, const int crop[4], const char *path) {
     int fmt = t->d.format;
     int bgra = fmt == NVN_FORMAT_BGRA8 || fmt == NVN_FORMAT_BGRA8_SRGB, pq = fmt == NVN_FORMAT_RGB10A2;
     if (!bgra && !pq && fmt != NVN_FORMAT_RGBA8 && fmt != NVN_FORMAT_RGBA8_SRGB)
@@ -222,6 +233,7 @@ static void save_shot(const tex_t *t, const char *path) {
     NVNcopyRegion r = {.width = (int)w, .height = (int)h, .depth = 1};
     if (gfx_replay_async()) gfx_backend()->finish();   // the presented frame may still be queued for the replay
     gfx_backend()->read_texels(t, &view, &r, px, 4ull * w, 4ull * w * h);
+    crop_picture(px, &w, &h, crop);
     if (pq) {   // the game's HDR picture (gfx_hdr.c): its code values logged, the picture saved at paper white
         uint32_t hist[1024] = {0}, top = 0;
         for (uint64_t i = 0; i < 4ull * w * h; i += 4) {
@@ -259,7 +271,7 @@ static void save_shot(const tex_t *t, const char *path) {
 // present), box-filtered to 480x270; MKW_SHOTS=w<lo>-<hi>:<step> takes them by world-clock seconds instead, the first
 // present at or after each step (full size with MKW_SHOTS_FULL=1), for finding short glitches. Pipeline builds stay asynchronous, so the
 // pictures show what a player sees.
-static void series_shot(const tex_t *t, uint64_t n) {
+static void series_shot(const tex_t *t, const int crop[4], uint64_t n) {
     static int parsed;
     static unsigned long long lo, hi, step, next;
     static const char *dir;
@@ -286,14 +298,18 @@ static void series_shot(const tex_t *t, uint64_t n) {
     int fmt = t->d.format;
     int bgra = fmt == NVN_FORMAT_BGRA8 || fmt == NVN_FORMAT_BGRA8_SRGB;
     if (!bgra && fmt != NVN_FORMAT_RGBA8 && fmt != NVN_FORMAT_RGBA8_SRGB) return;
-    uint32_t w = t->d.width, h = t->d.height, ow = full ? w : 480, oh = full ? h : 270;
-    uint8_t *px = malloc(4ull * w * h), *out = malloc(4ull * ow * oh);
-    if (!px || !out) rt_fatal("boot: out of memory for a MKW_SHOTS frame");
+    uint32_t w = t->d.width, h = t->d.height;
+    uint8_t *px = malloc(4ull * w * h);
+    if (!px) rt_fatal("boot: out of memory for a MKW_SHOTS frame");
     view_t view;
     memset(&view, 0, sizeof view);
     NVNcopyRegion r = {.width = (int)w, .height = (int)h, .depth = 1};
     if (gfx_replay_async()) gfx_backend()->finish();   // the presented frame may still be queued for the replay
     gfx_backend()->read_texels(t, &view, &r, px, 4ull * w, 4ull * w * h);
+    crop_picture(px, &w, &h, crop);
+    uint32_t ow = full ? w : 480, oh = full ? h : 270;
+    uint8_t *out = malloc(4ull * ow * oh);
+    if (!out) rt_fatal("boot: out of memory for a MKW_SHOTS frame");
     for (uint32_t y = 0; y < oh; y++)
         for (uint32_t x = 0; x < ow; x++) {
             uint32_t x0 = x * w / ow, x1 = (x + 1) * w / ow, y0 = y * h / oh, y1 = (y + 1) * h / oh;
@@ -314,10 +330,13 @@ static void series_shot(const tex_t *t, uint64_t n) {
     free(px);
 }
 
-// MKW_CTL "shot PATH" (ctl.c): the next presented frame, full size.
+// MKW_CTL "shot PATH" (ctl.c): the next presented frame, full size, what the window shows of it. With `whole`, all of its
+// buffer: a capture's reference (cap_record.c), which a replay's pictures are compared with pixel by pixel.
 static char *shot_req;
+static int shot_whole;
 
-void rt_shot_request(const char *path) {
+void rt_shot_request(const char *path, int whole) {
+    __atomic_store_n(&shot_whole, whole, __ATOMIC_RELAXED);
     char *p = strdup(path), *old = __atomic_exchange_n(&shot_req, p, __ATOMIC_ACQ_REL);
     free(old);
 }
@@ -325,14 +344,14 @@ void rt_shot_request(const char *path) {
 // A --seconds run ends at the first present after the world clock (game time since the save's first frame,
 // frame_step_world_us) passed S seconds, so a run covers the same game time at any frame rate; any other frame is
 // counted by the back end only.
-void rt_frame_presented(const tex_t *t, uint64_t n) {
+void rt_frame_presented(const tex_t *t, const int crop[4], uint64_t n) {
     const RtConfig *cfg = rt_config();
-    series_shot(t, n);
+    series_shot(t, crop, n);
     char *req = __atomic_exchange_n(&shot_req, NULL, __ATOMIC_ACQ_REL);
-    if (req) save_shot(t, req), free(req);
+    if (req) save_shot(t, __atomic_load_n(&shot_whole, __ATOMIC_RELAXED) ? NULL : crop, req), free(req);
     int64_t w = cfg->seconds ? frame_step_world_us() : -1;
     if (w < 0 || (double)w < cfg->seconds * 1e6) return;
-    if (cfg->shot) save_shot(t, cfg->shot);
+    if (cfg->shot) save_shot(t, crop, cfg->shot);
     GfxStats g = gfx_stats();
     rt_logf("boot: frames %llu presented (nvn calls %llu, distinct %llu, unimplemented %llu, validation errors %llu, "
            "shader failures %llu, draws skipped %llu)\n", (unsigned long long)g.frames,

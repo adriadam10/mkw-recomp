@@ -397,7 +397,7 @@ int64_t frame_ab_clock_us(void);                           // the A/B blocks' cl
                                                            // from the first race's first frame; -1 before
 void ctl_init(void);                                       // MKW_CTL=<fifo>: commands to the running game (ctl.c)
 void ctl_run(char *line);                                  // one ctl command now (MKW_SEQ_CTL, seqwatch.c)
-void rt_shot_request(const char *path);                    // the next presented frame to path, full size (boot.c)
+void rt_shot_request(const char *path, int whole);   // the next presented frame to path, full size; whole: uncropped (boot.c)
 void gfx_aspect_set(float a);  // gfx_present.c, from patches.c: MKW_ASPECT's width / height when wider than 16:9, else 0
 const char *ui_layout_name(uint64_t root);   // patches.c: the 2D layout with this root pane, or NULL
 int ui_movie_take(void);     // patches.c: 1 when the frame the game now presents shows a full-screen movie (MKW_ASPECT)

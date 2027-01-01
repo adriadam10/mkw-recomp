@@ -55,7 +55,7 @@ void ctl_run(char *line) {
     if (sscanf(line, "%15s %399[^\n]", cmd, arg) < 1) return;
     uint64_t frame = __atomic_load_n(&gfx_counters.frames, __ATOMIC_RELAXED);
     if (!strcmp(cmd, "shot") && *arg) {
-        rt_shot_request(arg);
+        rt_shot_request(arg, 0);
         rt_log("ctl: shot %s queued at frame %llu", arg, (unsigned long long)frame);
     } else if (!strcmp(cmd, "set") && *arg) {   // a live setting, as the menu sets it (not saved to mkw.ini)
         char *sp = strchr(arg, ' ');

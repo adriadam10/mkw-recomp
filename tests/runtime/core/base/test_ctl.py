@@ -42,7 +42,7 @@ __attribute__((format(printf, 1, 2))) static void rt_log(const char *fmt, ...) {
     va_end(ap);
     printf("\n");
 }
-static void rt_shot_request(const char *p) { printf("shot(%s)\n", p); }
+static void rt_shot_request(const char *p, int whole) { (void)whole; printf("shot(%s)\n", p); }
 static void cfg_set(const char *k, const char *v) { printf("cfg_set(%s,%s)\n", k, v); }
 static void vk_present_screen_shot(const char *p) { printf("screen(%s)\n", p); }
 static int vk_dump_rearm(const char *d, int ubo, int luts, int logn) {
