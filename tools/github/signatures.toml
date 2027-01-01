@@ -336,3 +336,9 @@ issue = 1281
 wiki = "nvidia-on-windows-crash-in-nvoglv64dll-with-a-2022-driver"
 all = ["driver NVIDIA \"51", "FATAL:", "nvoglv64.dll+"]
 what = "NVIDIA's 2022 Windows driver (51x.xx) crashes in nvoglv64.dll while it builds the first pipelines; a current driver starts (#1281, #1196)"
+
+[[signature]]
+issue = 1361
+all = ["reading address 0x128", "main+0xa4f740"]
+what = "the game's code that sets up a driver's animations (1.8.0's main+0xa4f740) reads something that is not there (access violation at 0x128): both reports had mods that change a character, and the first one held with the mods off"
+wiki = "mods"
