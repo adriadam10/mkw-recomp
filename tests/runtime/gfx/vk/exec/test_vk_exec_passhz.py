@@ -110,6 +110,7 @@ static const char *mode;
 static int block = 1;   // MKW_PASS_HAZARDS=ab: whether this is a B block
 static const char *cfg_get(const char *name) { (void)name; return mode; }
 static int rt_knob(const char *name, const char *def) { (void)name, (void)def; return !strcmp(mode, "ab") ? 2 : 1; }
+#define RT_KNOB_SPECIAL 6
 #define RT_KNOB_ON(m) ((m) == 2 ? block : (m))
 #define rt_log(...) ((void)0)
 #define rt_fatal(...) abort()
@@ -163,12 +164,20 @@ static int draw(const int *t, int n, int store) {
 }
 #define BOTH(what) do { long r_[2]; for (int k_ = 0; k_ < 2; k_++) turn(k_), r_[k_] = (what); \
     if (r_[0] != r_[1] || differ()) return printf("%s differs at step %d: %ld and %ld\n", #what, step, r_[0], r_[1]), 1; } while (0)
+// Field by field: a PhRange ends in 4 bytes of padding, which gcc leaves as they were.
+static int ranges_differ(const PhRange *a, const PhRange *b, int n) {
+    for (int i = 0; i < n; i++)
+        if (a[i].image != b[i].image || a[i].l0 != b[i].l0 || a[i].l1 != b[i].l1 || a[i].a0 != b[i].a0 || a[i].a1 != b[i].a1 ||
+            a[i].bound != b[i].bound)
+            return 1;
+    return 0;
+}
 static int differ(void) {
     turn(0), turn(1);
     typeof(P) a = side[0].p, b = side[1].p;
     return a->nw != b->nw || a->nr != b->nr || a->w0 != b->w0 || a->dirty != b->dirty || a->force != b->force ||
            a->elided != b->elided || a->bound_w != b->bound_w || a->bound_r != b->bound_r || a->key != b->key ||
-           a->at != b->at || memcmp(a->w, b->w, sizeof *a->w * (size_t)a->nw) || memcmp(a->r, b->r, sizeof *a->r * (size_t)a->nr) ||
+           a->at != b->at || ranges_differ(a->w, b->w, a->nw) || ranges_differ(a->r, b->r, a->nr) ||
            side[0].ex.recorded != side[1].ex.recorded || side[0].ex.barrier_at != side[1].ex.barrier_at;
 }
 static VkExecTarget some_target(void) {
