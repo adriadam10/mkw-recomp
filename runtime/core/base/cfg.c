@@ -794,6 +794,7 @@ static const CfgRow rows[] = {
     K("TEX_UP_LOG"),
     K("TEX_UP_LOG_AT"),
     K("TEX_WB_BYTES"),
+    K("TEX_WB_PRE"),
     K("TRACE_3D"),
     K("TRACE_ADDR"),
     K("TRACE_BINDS"),

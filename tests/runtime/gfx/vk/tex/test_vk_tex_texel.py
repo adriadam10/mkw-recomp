@@ -45,6 +45,7 @@ enum { VK_IMAGE_TYPE_2D = 1, VK_IMAGE_TYPE_3D = 2, VK_IMAGE_LAYOUT_GENERAL = 1, 
 #define VK_NULL_HANDLE NULL
 #define VK_PIPELINE_STAGE_2_COPY_BIT 1ull
 #define VK_PIPELINE_STAGE_2_HOST_BIT 2ull
+#define VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT 128ull
 #define VK_ACCESS_2_TRANSFER_READ_BIT 4ull
 #define VK_ACCESS_2_TRANSFER_WRITE_BIT 8ull
 #define VK_ACCESS_2_HOST_READ_BIT 16ull
@@ -92,7 +93,15 @@ typedef struct Tex {
 } Tex;
 static inline void tex_gen_bump(uint64_t a) { (void)a; }
 typedef struct { unsigned level, layer0; int nz, is3d, bw, bh, bpb; size_t wb, hb, row, img, x0, y0; } Region;
-typedef struct { VkBuffer sb; VmaAllocation sa; uint8_t *stg; size_t slice, ib; uint32_t w; int rgb, fmt; } TexRead;
+typedef struct {
+    VkBuffer sb;
+    VmaAllocation sa;
+    uint8_t *stg;
+    size_t slice, ib;
+    uint32_t w, h, level;
+    VkImageAspectFlags aspect;
+    int rgb, fmt;
+} TexRead;
 typedef struct { VkFormat format; uint32_t levels, layers; uint64_t bytes[16]; } VkTexDecoded;
 
 // formats: 1 RGBA8 (4 bytes), 2 BC7 (16 bytes 4x4)
@@ -125,6 +134,13 @@ static uint8_t *vk_staging(VkDeviceSize n, VkBuffer *b, VmaAllocation *a) {
     *b = (VkBuffer)1, *a = (VmaAllocation)1;
     return staging;
 }
+static int fail_try;
+static uint8_t *vk_staging_try(VkDeviceSize n, VkBuffer *b, VmaAllocation *a) {
+    printf("try %llu\n", (unsigned long long)n);
+    if (fail_try) return NULL;
+    *b = (VkBuffer)1, *a = (VmaAllocation)1;
+    return staging;
+}
 static VkCommandBuffer vk_upload_begin_staging(VkDeviceSize n, VkBuffer *b, void **p) {
     printf("staging %llu\n", (unsigned long long)n);
     *b = (VkBuffer)1, *p = staging;
@@ -136,8 +152,10 @@ static void vk_upload_flush(int wait) { (void)wait; }
 static void vk_upload_flush_over(uint64_t n) { (void)n; }
 static void vmaInvalidateAllocation(void *v, VmaAllocation a, VkDeviceSize o, VkDeviceSize n) { (void)v, (void)a, (void)o, (void)n; }
 static void vmaDestroyBuffer(void *v, VkBuffer b, VmaAllocation a) { (void)v, (void)b, (void)a; }
+static VkPipelineStageFlags2 last_dst;
 static void barrier(VkCommandBuffer cb, VkPipelineStageFlags2 a, VkAccessFlags2 b, VkPipelineStageFlags2 c, VkAccessFlags2 d) {
-    (void)cb, (void)a, (void)b, (void)c, (void)d;
+    (void)cb, (void)a, (void)b, (void)d;
+    last_dst = c;
 }
 static void copies(const char *dir, uint32_t n, const VkBufferImageCopy *rg) {
     for (uint32_t k = 0; k < n; k++)
@@ -198,6 +216,22 @@ static void image(const tex_t *t, int mirrored, int gpu) {
 
 int main(int argc, char **argv) {
     const char *s = argv[1];
+    if (!strcmp(s, "pre")) {
+        tex_t t = tex(1, 64, 64);
+        image(&t, 1, 1);
+        NVNcopyRegion r = {8, 4, 0, 16, 2, 1};
+        Region g;
+        TexRead rd;
+        if (!region_of(&t, NULL, &r, 0, 0, &g)) abort();
+        fail_try = 1;
+        if (image_read_prepare(&the, &g, &r, &rd, 1)) abort();
+        fail_try = 0;
+        if (!image_read_prepare(&the, &g, &r, &rd, 1)) abort();
+        image_read_record_in((VkCommandBuffer)1, &the, &g, &r, &rd);
+        printf("then wait:%s%s\n", last_dst & VK_PIPELINE_STAGE_2_HOST_BIT ? " cpu" : "",
+               last_dst & VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT ? " gpu" : "");
+        image_read_rows(&g, &rd, NULL);
+    }
     if (!strcmp(s, "region")) {   // BC7 (16-byte 4x4 blocks): x,y,z w,h,d, view level and layer, row, img
         tex_t t = tex(2, 1024, 1024);
         struct { NVNcopyRegion r; int level, layer; uint64_t row, img; } c[] = {
@@ -287,6 +321,16 @@ def out(exe: Path, *args: str) -> list[str]:
     r = srccut.run(exe, *args)
     assert r.returncode == 0, r.stderr
     return r.stdout.splitlines()
+
+
+def test_preparation_never_calls_the_trimming_allocator(exe: Path) -> None:
+    # the CPU, and a later submission that renders into the texture, both wait for the copy
+    assert out(exe, "pre") == [
+        "try 128",
+        "try 128",
+        "image read level 0 layer 0+1 at 8,4,0 16x2x1 from 0",
+        "then wait: cpu gpu",
+    ]
 
 
 def test_region_of_sizes_rows_in_whole_blocks_and_refuses_bad_ones(exe: Path) -> None:

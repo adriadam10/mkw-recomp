@@ -1000,6 +1000,7 @@ int vk_exec_record(VkCommandBuffer cb, const uint64_t *handles, int n, uint64_t 
     if (ex->recorded) vk_exec_barrier(ex);   // later submissions see this one's writes
     if (pt_on > 0 && n) vk_pt_submit_end(ex->cb, fence), ex->recorded++;
     if (sd_t0) sd_e = kern_now_ns();
+    if (n) ex->recorded += vk_texture_wb_prerecord(ex->cb, fence, 0);   // what the CPU reads of its renders at the fence
     if (n) ex->recorded += vk_mem_mirror_end(ex->cb, fence), vk_usnap_end(fence);   // VRAM mirror bytes the GPU wrote go back to guest memory
     if (sd_t0) sd_e = kern_now_ns() - sd_e;
     if (n && rec_diff_on > 0) rec_diff_end();

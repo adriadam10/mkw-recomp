@@ -326,6 +326,7 @@ int vk_texture_census(VkTexCensus *s, int wait) {
 void vk_texture_shutdown(void) {
     VkCtx *c = vk_ctx();
     lock();
+    tex_wb_shutdown();
     lock_slots();   // tex then slots: freers of slot tables and the sampler hashmap
     Tex **list = malloc(sizeof *list * (size_t)(by_key.n + 1));
     int n = 0;
