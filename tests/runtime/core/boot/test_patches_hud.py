@@ -461,6 +461,42 @@ def test_the_rally_selects_backdrop_spans_the_picture_and_its_row_is_known(hud, 
     assert run(hud, "MenuSurvivalSelect_00", rally_tree(), scale, "menu") == [(5,)]
 
 
+def names_tree(places, root="N_Root", size=(1920, 1080), name="L_Name_00"):
+    """The race HUD's names over karts: a part for each racer shown (rows 2, 4..), clones of one pane, its own below."""
+    tree = [("RootPane", -1, 0, 0, *size), (root, 0, 0, 0, 30, 40)]
+    for x, y in places:
+        tree += [(name, 1, x, y, 1920, 1080), ("N_All_00", len(tree), 0, 60, 30, 40)]
+    return tree
+
+
+KARTS = [(-600, 100), (30, 220), (700, -40)]
+
+
+# #1093: a name stood nearer the middle of the picture than its kart, which the wide camera puts further out
+@pytest.mark.parametrize("split,layout,root,size", [(0, "RaceInfo_1", "N_Root", (1920, 1080)),
+                                                    (1, "RaceInfo_2", "N_Root_00", (960, 1080)),
+                                                    (1, "RaceInfo_4", "N_Root_00", (960, 540))])  # fmt: skip
+@pytest.mark.parametrize("position", ["16:9", "edges"])
+@pytest.mark.parametrize("scale", [W21, W32, TALL])
+def test_the_names_over_karts_go_with_their_karts(hud, monkeypatch, scale, position, split, layout, root, size):
+    monkeypatch.setenv("HUD_POSITION", position)
+    rows = run(hud, layout, names_tree(KARTS, root, size), scale, "hud" if not split else "split", split=split)
+    for i, (x, y) in enumerate(KARTS):
+        want = (x * scale, y) if scale > 1 else (x, y / scale)
+        assert rows[2 + 2 * i] == pytest.approx((*want, 1), abs=0.01)
+        assert rows[3 + 2 * i] == pytest.approx((want[0], want[1] + 60, 1), abs=0.01)  # its own panes, moved once
+
+
+@pytest.mark.parametrize("scale,layout,tree", [(1, "RaceInfo_1", names_tree(KARTS)),  # 16:9
+                                               (W32, "DriverList_00", names_tree(KARTS)),  # a list's names
+                                               (W32, "RaceInfo_1", names_tree(KARTS, name="L_Hit_01")),
+                                               (W32, "RaceInfo_1", names_tree(KARTS, root="N_Other"))])  # fmt: skip
+def test_other_names_stay(hud, monkeypatch, scale, layout, tree):
+    monkeypatch.setenv("HUD_POSITION", "16:9")
+    rows = run(hud, layout, tree, scale, "hud")
+    assert rows[2::2] == [pytest.approx((x, y, 1)) for _, _, x, y, _, _ in tree[2::2]]
+
+
 def view_text_tree(places, parent="N_All_00"):
     """The countdown's, FINISH's and the race texts' layout: a pane for each player (rows 2, 4..) with its part's below."""
     tree = [("RootPane", -1, 0, 0, 1920, 1080), (parent, 0, 0, 0, 30, 40)]
@@ -547,7 +583,6 @@ def test_an_anchor_moves_nothing_in_a_layout_of_another_class(hud, cls):
         ("RaceInfo_1", "L_ItemSlot_00", "N_ChangeLayout_00"),
         ("RaceInfo_1", "L_Rewind_00", "N_Root"),
         ("MenuSurvivalSelect_00", "P_Cap_00", "N_Btn_00"),
-        ("RaceInfo_1", "L_Name_00", "N_Root"),
         ("MenuCupSelect_00", "N_CameraArea_00", "RootPane"),
         ("Vote_00", "N_OverlapAre_01", "RootPane"),
         ("RaceInfo_2", "L_ItemSlot_00", "N_ChangeLayout_00"),
@@ -825,6 +860,25 @@ def trophy_tree(null="N_null_01", pane="P_Band_01"):
 def test_the_final_standings_bottom_stroke_reaches_both_sides(hud, scale, pane):
     x, y, sx = run(hud, "TrophyGetBg_00", trophy_tree(pane=pane), scale, cls="content")[-1]
     assert y == pytest.approx(-455) and x - sx * 2001.75 / 2 < -960 * scale and x + sx * 2001.75 / 2 > 960 * scale
+
+
+def team_result_tree():
+    """TeamResultText_00's title band: what is as wide as the canvas, its two end pieces and the title on it."""
+    return [("RootPane", -1, 0, 0, 1920, 1080), ("N_All_00", 0, 0, 0, 30, 40), ("N_Base_00", 1, 0, 0, 30, 40),
+            ("N_Winner_03", 2, 0, 470, 30, 40), ("N_Winner_00", 3, 0, 0, 30, 40), ("P_Sdw_00", 4, 0, -76, 1920, 12),
+            ("P_Base_01", 4, 0, 0, 1920, 140), ("P_Belt_00", 4, 960, 0, 300, 140), ("P_Belt_01", 4, -960, 0, 300, 140),
+            ("P_pict_01", 4, 0, -60, 1920, 20), ("N_Winner_01", 3, 0, -4, 50, 50),
+            ("P_text_00", 10, 0, 0, 1600, 216)]  # fmt: skip
+
+
+@pytest.mark.parametrize("scale", [W21, W32])
+def test_a_team_races_title_band_reaches_both_sides(hud, scale):
+    rows = run(hud, "TeamResultText_00", team_result_tree(), scale, cls="content")
+    assert [r[2] for r in rows[5:10]] == pytest.approx([scale, scale, 1, 1, scale], abs=0.001)
+    assert [r[0] for r in rows[5:10]] == pytest.approx([0, 0, 960 * scale, -960 * scale, 0], abs=0.01)
+    assert {round(r[1]) for r in rows[6:9]} == {470}
+    assert rows[11] == pytest.approx((0, 466, 1), abs=0.01)  # the title keeps its shape and place
+    assert [r[2] for r in run(hud, "TeamResultText_00", team_result_tree(), TALL, cls="content")[5:10]] == [1] * 5
 
 
 @pytest.mark.parametrize("scale", [TALL, 1.0])

@@ -1212,6 +1212,7 @@ static int ui_in_layout(uint64_t pane, int depth, const char *layout) {
 // scene that fills the picture. ParadeTelop_00, over the parade: a dark band at the top and one at the bottom, each
 // with a chequered end piece at one side. TrophyGetBg_00, the final standings: the paint stroke at the bottom, whose
 // texture is cut at its ends, a little past the canvas (the one at the top ends inside its texture, so it stays).
+// TeamResultText_00, a team race's result: the band of its title, with a chequered end piece at each side.
 // UI_END_WIDE is drawn as wide as the picture, UI_END_LEFT and UI_END_RIGHT keep their shape and go to their side.
 enum { UI_END_NONE, UI_END_WIDE, UI_END_LEFT, UI_END_RIGHT };
 static int ui_end_band(uint64_t pane) {
@@ -1227,6 +1228,11 @@ static int ui_end_band(uint64_t pane) {
         {"TrophyGetBg_00", "N_null_01", "P_BandSdw_01", 4, UI_END_WIDE},
         {"TrophyGetBg_00", "N_null_01", "P_Band_01", 4, UI_END_WIDE},
         {"TrophyGetBg_00", "N_null_01", "P_Band_03", 4, UI_END_WIDE},
+        {"TeamResultText_00", "N_Winner_00", "P_Sdw_00", 5, UI_END_WIDE},
+        {"TeamResultText_00", "N_Winner_00", "P_Base_01", 5, UI_END_WIDE},
+        {"TeamResultText_00", "N_Winner_00", "P_pict_01", 5, UI_END_WIDE},
+        {"TeamResultText_00", "N_Winner_00", "P_Belt_00", 5, UI_END_RIGHT},
+        {"TeamResultText_00", "N_Winner_00", "P_Belt_01", 5, UI_END_LEFT},
     };
     uint64_t parent = pane_parent(pane);
     if (!parent) return UI_END_NONE;
@@ -1571,6 +1577,18 @@ static void ui_view_text_place(float *g, float scale) {
     if (fabsf(*at) > middle / 2) *at += *at < 0 ? -out : out;
 }
 
+// A racer's name on its pole (ID_00, shown as L_Name_00 of the race HUD, one and its clones) is put over a kart of the
+// scene. The game takes the kart's place in the picture and multiplies it by the canvas's half, so on an output that is
+// not 16:9 the names stood nearer the middle than their karts by as much as the 2D is narrowed: 0.75 at 21:9 (#1093,
+// two photos). Out again by it, at their own size; the middle is each player's view's in a split screen too.
+static int ui_over_kart(uint64_t pane) {
+    if (strncmp(pane_name(pane), "L_Name_00", 24)) return 0;
+    uint64_t parent = pane_parent(pane);
+    if (!parent || strncmp(pane_name(parent), "N_Root", 6)) return 0;   // N_Root; N_Root_00 with 2 to 4 players
+    int depth, layout = hud_layout_of(pane, &depth);
+    return layout >= 0 && depth == 2 && !strncmp(hud_layouts[layout].name, "RaceInfo_", 9);
+}
+
 // In place of the calls of nn::ui2d's pane global-matrix builder (pane, draw info; version.c pane_matrix_fn):
 // the builder itself, then the cup select's backdrop, a prompt or (MKW_HUD_POSITION=edges) a race HUD piece placed for an output
 // that is not 16:9. Children built after it multiply by its matrix.
@@ -1606,6 +1624,12 @@ static void host_pane_matrix(Cpu *c) {
     if (ui_view_text(pane, info)) {
         ui_mask_mark(pane, -1);
         ui_view_text_place(g, aspect_scale);
+        return;
+    }
+    if (ui_over_kart(pane)) {
+        ui_mask_mark(pane, -1);
+        if (aspect_scale > 1) g[3] *= aspect_scale;
+        else g[7] /= aspect_scale;
         return;
     }
     uint64_t at = split_at;
