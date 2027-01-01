@@ -216,6 +216,9 @@ int main(int argc, char **argv) {
         destroy(b), b = tex(B, SMALL, 0), *a = x, tex_same_forget(a), tex_same_note(a);
         tex_keep_drop(a);                  // vk_texture_host_rewrote: it is taken from its storage again, and not yet
         CHECK(draw(b) == 0);
+        destroy(b), b = tex(B, SMALL, 0), *a = x, tex_same_forget(a);
+        a->uploaded = 0, tex_same_note(a);   // made ahead (MKW_TEX_PREFETCH=create): hashed, nothing in its image
+        CHECK(draw(b) == 0);
         destroy(b), b = tex(B, SMALL, 0), *a = x, tex_same_forget(a), tex_same_note(a);
         CHECK(draw(b) == 1);
     } else if (!strcmp(t, "other")) {

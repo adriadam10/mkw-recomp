@@ -35,9 +35,10 @@ static TexKey same_key(const Tex *e, uint64_t hash) {
     return k;
 }
 
-// After an upload, texture lock held: e's image holds what the storage of that hash (keep_all, 0: not known) gives.
+// After an upload, texture lock held: e's image holds what the storage of that hash (keep_all, 0: not known) gives. One
+// made ahead and not uploaded yet (MKW_TEX_PREFETCH=create) has the hash of its creation and nothing in its image.
 void tex_same_note(Tex *e) {
-    uint64_t hash = same_mode() && e->f.astc_bw && !e->sparse ? e->keep_all : 0;
+    uint64_t hash = same_mode() && e->f.astc_bw && !e->sparse && e->uploaded ? e->keep_all : 0;
     if (hash == e->same_hash) return;
     tex_same_forget(e);
     if (!hash) return;
