@@ -40,7 +40,7 @@ static int alias_compatible(const Tex *e, const Tex *src) {
 
 // src holds content the storage bytes do not: the GPU wrote it and, for a mirrored texture, it was not written back
 // and the CPU has not rewritten the storage since (the new entry's upload then reads the newer bytes).
-static int alias_has_gpu_content(const Tex *src) {
+int alias_has_gpu_content(const Tex *src) {
     if (!src->pub.gpu_owned) return 0;
     if (!src->pub.mirrored) return 1;
     return src->gpu_dirty && !rewritten_since_gpu(src);

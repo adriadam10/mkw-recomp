@@ -695,6 +695,7 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
     uint64_t pd_ser = 0, pd_bits[NVN_BIND_STAGES] = {0};
     int pd_any = 0;
     P.plan_ops = 0, P.tail = 0;
+    vk_exec_xfer_plan(NULL);
     if (!P.ew_now) vk_exec_early_begin(ex0->fence);   // MKW_EARLY_PART: what the submission writes, by position
     P.ndimg = P.dimg_over = 0, P.wdimg = P.dc_img = VK_NULL_HANDLE, P.wdlayers = P.dc_left = 0;
     P.wq.n = 0, P.wq.cur = 0;   // as the serial replay's, per submission (vk_exec_record)
@@ -866,9 +867,14 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
             break;
         }
         case OP_BARRIER: case OP_WAIT_EVENT: case OP_SIGNAL_EVENT: case OP_COPY_T2B: case OP_STEREO: break;
-        case OP_CLEAR_COLOR: case OP_COPY_B2T: case OP_COPY_T2T: case OP_CLEAR_TEX:
+        case OP_CLEAR_COLOR: case OP_COPY_B2T: case OP_COPY_T2T: case OP_CLEAR_TEX: {
+            const tex_t *t = op == OP_COPY_B2T   ? ((const p_copy_b2t *)a)->tex
+                             : op == OP_COPY_T2T ? ((const p_copy_t2t *)a)->dst
+                             : op == OP_CLEAR_TEX ? ((const p_clear_tex *)a)->tex : NULL;
+            if (t) vk_exec_xfer_plan(t);
             if (eyes) vk_st_note(w, op, a);
             break;
+        }
         // ---- Draws and dispatches
         case OP_DRAW: case OP_DRAW_IDX: case OP_DRAW_IDX_IND: case OP_DISPATCH: case OP_DISPATCH_IND: case OP_DRAW_MESH: {
             if (upscales && !stay && w->prog && op != OP_DISPATCH && op != OP_DISPATCH_IND && vk_tmp_blend_prog(w->prog)) {

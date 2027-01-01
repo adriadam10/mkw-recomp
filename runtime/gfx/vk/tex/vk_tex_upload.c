@@ -546,6 +546,36 @@ static int box_read(BoxJob J) {
     return !J.bad;
 }
 
+// Whether a copy may read a level of t from the game's memory: no image was made of t (one drawn with is copied from as
+// it is), and the GPU wrote nothing at its address the memory lacks. A level copied again with the same bytes is worth an
+// image, whose copies then cost the GPU alone: at boot the game copies one 8192x8192 texture into 68 layers. Only the
+// last texture asked about is remembered. again: a chunk recorded a second time (vk_exec_xfer_again), which reads what
+// its first recording read.
+int vk_texture_stored(const tex_t *t, uint32_t level, int again) {
+    static struct { uint64_t addr; uint32_t gen, levels; } last;   // lock
+    if (!tex_mirrored(t)) return 0;
+    TexKey k;
+    make_key(t, &k);
+    lock();
+    int ok = !nvn_hm_get(&by_key, &k);
+    for (Tex *e = entries_at(k.addr); ok && e; e = e->next_at) ok = !alias_has_gpu_content(e);
+    if (ok) {
+        uint32_t now;
+        int ch = vk_mem_changed_snap(k.addr, t->L.size, last.addr == k.addr ? last.gen : 0, submit_epoch, &now);
+        if (last.addr != k.addr || ch > 0) last.addr = k.addr, last.levels = 0;
+        last.gen = now;
+        ok = again || !(last.levels >> level & 1);
+        last.levels |= 1u << level;
+    }
+    unlock();
+    return ok;
+}
+
+int vk_texture_stored_rows(const tex_t *t, uint32_t level, uint32_t layer, uint32_t xb, uint32_t y, uint32_t rb,
+                           uint32_t rows, uint8_t *dst) {
+    return box_read((BoxJob){.src = t, .level = level, .layer = layer, .x = xb, .y = y, .rb = rb, .rows = rows, .dst = dst});
+}
+
 int vk_texture_astc_copy(const tex_t *src, uint32_t level, uint32_t layer, uint32_t layers, uint32_t x, uint32_t y,
                          uint32_t w, uint32_t h, const VkTexImage *dst, VkImageAspectFlags aspect, uint32_t dlevel,
                          uint32_t dlayer, int32_t dx, int32_t dy, int bc7) {

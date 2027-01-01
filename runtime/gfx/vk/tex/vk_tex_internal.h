@@ -260,6 +260,7 @@ void shrink_rgb(int format, const uint8_t *src, uint8_t *dst, size_t n);
 int storage_rewritten(const Tex *e, uint32_t since, uint32_t *now);
 void gpu_base_note(Tex *e);          // at a GPU write: the bytes of storage that fills no whole page
 int gpu_base_kept(const Tex *e);     // those bytes unchanged since: 1; changed: 0; storage with whole pages: -1
+int alias_has_gpu_content(const Tex *src);   // src holds a render its storage bytes do not (vk_tex_alias.c)
 int rewritten_since_gpu(const Tex *e);   // the CPU rewrote e's storage after its GPU write: that render is not written back
 extern uint64_t trace_addr;
 int tracing(uint64_t addr);

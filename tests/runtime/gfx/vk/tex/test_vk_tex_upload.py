@@ -8,6 +8,8 @@ guest memory and its write watch scripted:
   a neighbour on the page does not throw away the GPU's render (#740), with 4 KiB and 16 KiB host pages (#914);
   MKW_TEX_WB_BYTES=0 lets the page decide.
 - same_storage: without a write watch the storage's hash, once per submission, tells a rewrite apart (#241).
+- vk_texture_stored: a copy reads a level from the game's memory only where no image was made of the texture and the GPU
+  wrote nothing there, and a level of the last texture asked about once for the same bytes.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_upload.py
 """
@@ -190,3 +192,66 @@ def test_hash_without_a_write_watch(exe: Path) -> None:
     assert run(exe, TEST_NO_WATCH="1") == "ok 1"  # on by default where the watch is missing (#241)
     assert run(exe, TEST_NO_WATCH="1", MKW_TEX_HASH_UNTRACKED="0") == "ok 0"
     assert run(exe, MKW_TEX_HASH_UNTRACKED="1") == "ok 1"
+
+
+STORED = r"""
+#include <stdint.h>
+#include <stdio.h>
+
+typedef struct { uint64_t addr; } TexKey;
+typedef struct { uint64_t addr; struct { uint64_t size; } L; } tex_t;
+typedef struct Tex { struct Tex *next_at; } Tex;
+static int mirrored = 1, image, render, by_key;
+static uint32_t gen = 10, written, submit_epoch;
+#define lock() ((void)0)
+#define unlock() ((void)0)
+static int tex_mirrored(const tex_t *t) { (void)t; return mirrored; }
+static void make_key(const tex_t *t, TexKey *k) { k->addr = t->addr; }
+static void *nvn_hm_get(int *m, const TexKey *k) { (void)k; return image ? m : NULL; }
+static Tex at;
+static Tex *entries_at(uint64_t addr) { (void)addr; return &at; }
+static int alias_has_gpu_content(const Tex *e) { (void)e; return render; }
+static int vk_mem_changed_snap(uint64_t addr, uint64_t size, uint32_t since, uint32_t epoch, uint32_t *now) {
+    (void)size, (void)epoch;
+    *now = ++gen;
+    return addr == 0x1000 && written > since;   // the second texture was never seen written
+}
+#include "stored.inc"
+static void ask(const char *what, const tex_t *t, uint32_t level) {
+    printf("%s: %d\n", what, vk_texture_stored(t, level, 0));
+}
+int main(void) {
+    tex_t a = {0x1000, {85}}, b = {0x9000, {21}};
+    ask("level 0", &a, 0), ask("level 1", &a, 1), ask("level 2", &a, 2);
+    ask("level 0 again", &a, 0), printf("its chunk recorded a second time: %d\n", vk_texture_stored(&a, 0, 1));
+    written = ++gen;
+    ask("rewritten", &a, 0), ask("that one again", &a, 0);
+    ask("another texture", &b, 0), ask("back to the first", &a, 0);
+    image = 1;
+    ask("an image was made", &b, 1);
+    image = 0, render = 1;
+    ask("a render", &b, 1);
+    render = 0, mirrored = 0;
+    ask("not the CPU's", &b, 1);
+    return 0;
+}
+"""
+
+
+def test_a_copy_reads_a_level_of_the_last_texture_from_storage_once(tmp_path: Path) -> None:
+    cut = srccut.function(SOURCE, "int vk_texture_stored(")
+    r = srccut.run(srccut.build(tmp_path, STORED, {"stored.inc": cut}))
+    assert r.stdout.splitlines() == [
+        "level 0: 1",
+        "level 1: 1",
+        "level 2: 1",
+        "level 0 again: 0",
+        "its chunk recorded a second time: 1",
+        "rewritten: 1",
+        "that one again: 0",
+        "another texture: 1",
+        "back to the first: 1",  # only the last texture is remembered
+        "an image was made: 0",
+        "a render: 0",
+        "not the CPU's: 0",
+    ], r.stderr
