@@ -53,11 +53,8 @@ def cut(tmp_path_factory):
 #include <string.h>
 #include "cpu/cpu.h"
 static float aspect_scale;
-static float view_scale;   // ui_viewport_scale's (test_patches_ui_projection.py): the view's picture against 16:9
-static uint64_t scaled;
 static uint64_t ui_rally_row;   // host_pane_matrix's (test_patches_hud.py): the pane of the Knockout Tour's row
-static float ui_viewport_scale(uint64_t info) { scaled = info; return view_scale; }
-static struct { uint64_t ui_canvas; uint8_t ui_capture_v[3], ui_capture_info_sp; } version = {0, {4, 3, 5}, 0x18};
+static struct { uint64_t ui_canvas; uint8_t ui_capture_v[3]; } version = {0, {4, 3, 5}};
 #define rt_version() (&version)
 static uint64_t rt_main_addr(uint64_t p) { return p; }
 static uint64_t frame_step_ticks(void) { return 0; }
@@ -73,9 +70,8 @@ static void rt_log(const char *fmt, ...) { (void)fmt; }
 // capture: scale pw ph vw vh cw ch
 int main(int argc, char **argv) {
     float a[12] = {0};
-    char *slash = strchr(argv[2], '/');   // the output's, or output/view where the view is a player's half
     for (int i = 2; i < argc && i < 14; i++) a[i - 2] = strtof(argv[i], 0);
-    aspect_scale = a[0], view_scale = slash ? strtof(slash + 1, 0) : a[0];
+    aspect_scale = a[0];
     Cpu c = {0};
     if (argv[1][0] == 's') {
         static uint64_t draw[6], info[0x40];
@@ -95,17 +91,14 @@ int main(int argc, char **argv) {
         host_ui_scissor(&c);
         for (int i = 0; i < 4; i++) memcpy(&s[i], &c.v[reg[i]], 4);
         memcpy(&w, &c.v[3], 4);
-        if (scaled != c.x[20] || w != s[1] - s[0]) return 3;   // what the instruction it stands for gave
+        if (w != s[1] - s[0]) return 3;   // what the instruction it stands for gave
         printf("%g %g %g %g\n", s[0], s[1], s[2], s[3]);
         return 0;
     }
-    uint64_t stack[8] = {0};
-    stack[3] = 0x1234, c.sp = (uint64_t)(uintptr_t)stack;
     float half, w, h;
     memcpy(&c.v[10], &a[1], 4), memcpy(&c.v[9], &a[2], 4), memcpy(&c.v[4], &a[3], 4), memcpy(&c.v[3], &a[4], 4);
     memcpy(&c.v[0], &a[5], 4), memcpy(&c.v[1], &a[6], 4);
     host_ui_capture(&c);
-    if (scaled && scaled != 0x1234) return 5;
     memcpy(&half, &c.v[5], 4), memcpy(&w, &c.v[0], 4), memcpy(&h, &c.v[1], 4);
     printf("%g %.6g %.6g\n", half, w, h);
 }
@@ -143,21 +136,19 @@ def test_each_players_half_is_cut_about_its_own_middle(cut, out):
     """The right half at 32:9; 1.0.0 draws its 2D in 1280x720 and the output stretches it to 2560x720."""
     mid, unit = out * 3 / 4, out / 1920 / 2  # a unit is drawn half as wide as the game takes it to be
     x = game_cut(-440, 440, out, out / 2, out, 1920)  # the character list
-    got = cut("scissor", f"{WIDE}/{WIDE / 2}", out, 720, out / 2, out, 1920, 1080, 0, *x, 100, 600)
+    got = cut("scissor", WIDE, out, 720, out / 2, out, 1920, 1080, 0, *x, 100, 600)
     assert got == pytest.approx([mid - 440 * unit, mid + 440 * unit, 100, 600], abs=0.01)
 
 
-def test_a_half_narrower_than_16_9_is_cut_smaller_both_ways(cut):
-    """Two players at 21:9: each half is 840x720 and its 2D is drawn to fit the width, 1920 units over 840 pixels."""
-    wide, unit = 21 / 9 / (16 / 9), 840 / 1920
+def test_a_half_narrower_than_16_9_is_cut_at_full_height(cut):
+    """#1093: two players at 21:9. Each half is 840x720 and its 2D is drawn 1080 units high, so a unit is 2/3 of a pixel
+    both ways: the game has the height right and takes the width for 1920 units over the output's 1680."""
+    wide, unit = 21 / 9 / (16 / 9), 720 / 1080
     x = game_cut(-400, 220, 1680, 840, 1680, 1920)
-    y = game_cut(-300, 200, 720, 0, 720, 1080)
-    got = cut("scissor", f"{wide}/{wide / 2}", 1680, 720, 840, 1680, 1920, 1080, 0, *x, *y)
-    assert got == pytest.approx([1260 - 400 * unit, 1260 + 220 * unit, 360 - 300 * unit, 360 + 200 * unit], abs=0.01)
-    # the copy: the canvas is the whole output's, 1680x720; the half's units are 1920 over 840 pixels
-    assert cut("capture", f"{wide}/{wide / 2}", 100, 1000, 1680, 720, 1920, 1080) == pytest.approx(
-        [0.5, 1680 / unit, 720 / unit], rel=1e-4
-    )
+    got = cut("scissor", wide, 1680, 720, 840, 1680, 1920, 1080, 0, *x, 160, 493)
+    assert got == pytest.approx([1260 - 400 * unit, 1260 + 220 * unit, 160, 493], abs=0.01)
+    # the copy: the canvas is the whole output's, 1680x720 pixels
+    assert cut("capture", wide, 100, 1000, 1680, 720, 1920, 1080) == pytest.approx([0.5, 1680 / unit, 1080], rel=1e-4)
 
 
 def test_sides_on_the_views_edge_stay_there(cut):
@@ -189,8 +180,7 @@ def test_other_outputs_keep_the_games_cut(cut, scale):
 
 def test_a_capture_takes_the_view_as_wide_as_it_is_drawn(cut):
     assert cut("capture", WIDE, 100, 1080, 3840, 1080, 1920, 1080) == [0.5, 3840, 1080]
-    # the view of 1.0.0, 1280x720 whatever the output, and a player's half of it
+    # the view of 1.0.0, 1280x720 whatever the output, also in a player's half
     assert cut("capture", WIDE, 80, 710, 1280, 720, 1920, 1080) == [0.5, 3840, 1080]
-    assert cut("capture", f"{WIDE}/{WIDE / 2}", 80, 710, 1280, 720, 1920, 1080) == [0.5, 3840, 1080]
     # a capture of the whole canvas keeps the whole view: it is drawn over all of it
     assert cut("capture", WIDE, 1920, 1080, 3840, 1080, 1920, 1080) == [0.5, 1920, 1080]

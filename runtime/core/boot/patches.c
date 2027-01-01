@@ -1675,16 +1675,15 @@ static void host_ui_rows2(Cpu *c) {
 // as stretched over the whole output. On a wider output the 2D is drawn with square units (host_ui_set), so both were as
 // far from the view's middle as the output is wider: the lists' names were cut off and their ends showed another place
 // (#1418, and the character and kart lists of #718 and #561). How much larger the game takes a unit to be than it is
-// drawn, across (k[0]) and down (k[1]), for a canvas of cw x ch, the 2D being drawn in a view of scale
-// (ui_viewport_scale): a view narrower than 16:9, a player's half at 21:9, is drawn smaller to fit its width
-// (aspect_ui_fit). Not from the output's size as the game has it: 1.0.0 goes on drawing its 2D in 1280x720 for a
-// 2560x720 output, where that said 1 and left the lists cut (28/12/2026, two players at 32:9).
-static void ui_cut_stretch(float scale, float cw, float ch, float k[2]) {
-    float fit = scale < 1 ? scale : 1;
-    k[0] = aspect_scale * (16.0f / 9) * ch / cw / fit, k[1] = 1 / fit;
-    if (!(aspect_scale > 1) || !isfinite(k[0]) || !isfinite(k[1])) k[0] = k[1] = 1;
-    for (int i = 0; i < 2; i++)
-        if (!(k[i] > 1.01f)) k[i] = 1;
+// drawn, across, for a canvas of cw x ch. Down it takes it right: the 2D is drawn at the output's full height, in a
+// player's half too. The game gives a half a projection as wide as the half, not a 16:9 one that host_ui_set would
+// shrink to fit (1.8.0, two players at 21:9: 1.167). Taken as shrunk, its lists were cut by 2 instead of 1.31 and
+// their ends showed a strip of the character (#1093); at 32:9 both come to 2. Not from the output's size as the game
+// has it: 1.0.0 goes on drawing its 2D in 1280x720 for a 2560x720 output, where that said 1 and left the lists cut
+// (28/12/2026, two players at 32:9).
+static float ui_cut_stretch(float cw, float ch) {
+    float k = aspect_scale * (16.0f / 9) * ch / cw;
+    return aspect_scale > 1 && isfinite(k) && k > 1.01f ? k : 1;
 }
 
 // A side on the edge of the view v0..v1, or past it, stays there: what it hid is outside a 16:9 picture, not of the list.
@@ -1708,29 +1707,27 @@ static void host_ui_scissor(Cpu *c) {
     if (*(const uint8_t *)(uintptr_t)(draw + 0x28)) canvas = size;
     else if (canvas[0] == 0 || canvas[1] == 0) canvas = (const float *)(uintptr_t)(LD64(info + 0xc0) + 0x28);
     static const uint8_t side[4] = {6, 7, 16, 17};
-    float s[4], k[2];
+    float s[4], k = ui_cut_stretch(canvas[0], canvas[1]);
     for (int i = 0; i < 4; i++) memcpy(&s[i], &c->v[side[i]], 4);
     float l = s[0], r = s[2];
     int row = ui_rally_row && c->x[22] == ui_rally_row;
-    ui_cut_stretch(ui_viewport_scale(info), canvas[0], canvas[1], k);
-    for (int i = 0; i < 2; i++)
-        if (k[i] > 1) ui_cut_sides(&s[i], &s[i + 2], view[i], view[i + 2], k[i], row && i == 0);
+    if (k > 1) ui_cut_sides(&s[0], &s[2], view[0], view[2], k, row);
     // The game rounds the sides to whole pixels: one pixel inside the masks, or a column of the rally shows beside them
     // (21:9, 1680x720, the left end).
-    if (row && k[0] > 1) s[0] += 1, s[2] -= 1;
+    if (row && k > 1) s[0] += 1, s[2] -= 1;
     for (int i = 0; i < 4; i++) c->v[side[i]] = 0, memcpy(&c->v[side[i]], &s[i], 4);
     float w = s[2] - s[0];
     c->v[3] = 0, memcpy(&c->v[3], &w, 4);
     if (seqwatch_probe())
-        rt_log("patches: probe uicut frame %llu output %gx%g view %g..%g canvas %gx%g k %g,%g x %g..%g -> %g..%g",
-               (unsigned long long)frame_step_ticks(), size[0], size[1], view[0], view[2], canvas[0], canvas[1], k[0],
-               k[1], l, r, s[0], s[2]);
+        rt_log("patches: probe uicut frame %llu output %gx%g view %g..%g canvas %gx%g k %g x %g..%g -> %g..%g",
+               (unsigned long long)frame_step_ticks(), size[0], size[1], view[0], view[2], canvas[0], canvas[1], k, l,
+               r, s[0], s[2]);
 }
 
 // In place of an fmov of 0.5 in DynamicCapturePane's copy, once the view's size in canvas units is in s0 and s1: the
 // copy's place and scale both come from it. The view is the whole output's, in a player's half too, and so is its
 // canvas. A capture of the whole canvas keeps the whole view, as it is drawn wide (host_ui_proj). ui_capture_v: the
-// registers of the view's pixels (w, h) and of the 0.5; the pane's size is s10, s9, and the DrawInfo is on the stack.
+// registers of the view's pixels (w, h) and of the 0.5; the pane's size is s10, s9.
 static void host_ui_capture(Cpu *c) {
     const uint8_t *v = rt_version()->ui_capture_v;
     float cw, ch, pw, ph, vw, vh, half = 0.5f;
@@ -1738,16 +1735,11 @@ static void host_ui_capture(Cpu *c) {
     memcpy(&vw, &c->v[v[0]], 4), memcpy(&vh, &c->v[v[1]], 4);
     c->v[v[2]] = 0;
     memcpy(&c->v[v[2]], &half, 4);
-    float k[2] = {1, 1};
-    if (!(pw > 1920 * 0.98f && ph > 1080 * 0.98f)) {
-        uint64_t info = *(const uint64_t *)(uintptr_t)(c->sp + rt_version()->ui_capture_info_sp);
-        ui_cut_stretch(ui_viewport_scale(info), cw, ch, k);
-    }
+    float k = pw > 1920 * 0.98f && ph > 1080 * 0.98f ? 1 : ui_cut_stretch(cw, ch);
     if (seqwatch_probe())
-        rt_log("patches: probe uicap frame %llu pane %gx%g view %gx%g canvas %gx%g k %g,%g",
-               (unsigned long long)frame_step_ticks(), pw, ph, vw, vh, cw, ch, k[0], k[1]);
-    if (k[0] > 1) cw *= k[0], c->v[0] = 0, memcpy(&c->v[0], &cw, 4);
-    if (k[1] > 1) ch *= k[1], c->v[1] = 0, memcpy(&c->v[1], &ch, 4);
+        rt_log("patches: probe uicap frame %llu pane %gx%g view %gx%g canvas %gx%g k %g",
+               (unsigned long long)frame_step_ticks(), pw, ph, vw, vh, cw, ch, k);
+    if (k > 1) cw *= k, c->v[0] = 0, memcpy(&c->v[0], &cw, 4);
 }
 
 // The screen effects (issue #425: Knockout Tour's checkpoint rainbow, Drv_SurvivalScreenEffect) are a frame mesh and
