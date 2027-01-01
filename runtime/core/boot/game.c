@@ -110,7 +110,11 @@ int frame_logic_hz(void) {
                 rt_log("game: logic_hz = %s in mkw.ini ignored: 60 Hz (the other rates are not finished)", v);
             v = NULL;
         }
-        fps_free = !v && fps_free_asked(cfg_value("MKW_FPS")) && frame_fps_free_here() > 0 && !cfg_bool("MKW_LAN");
+        fps_free = !v && fps_free_asked(cfg_value("MKW_FPS")) && frame_fps_free_here() > 0;
+        if (fps_free && cfg_bool("MKW_LAN")) {
+            fps_free = 0;
+            rt_log("game: MKW_FPS=%s with MKW_LAN on: no more than 60, as the LAN game counts in 1/60 s frames", cfg_value("MKW_FPS"));
+        }
         int n = v ? atoi(v) : fps_free ? 120 : 60;
         hz = n >= 30 && n <= 480 ? n : 60;
         hz_tt = rt_knob("LOGIC_HZ_TT", "0");   // a test switch, not a menu setting: no row in the settings table

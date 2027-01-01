@@ -58,7 +58,8 @@ static void frame_trace(uint64_t obj, uint64_t t0) { (void)obj, (void)t0; }
 enum { FREE_STEPS_MAX = 4 };   // host.h
 static _Atomic uint64_t free_total_ns;
 static void speed_note(int interval) { (void)interval; }
-static void rt_log(const char *fmt, ...) { (void)fmt; }
+static int lan_said;
+static void rt_log(const char *fmt, ...) { lan_said += strstr(fmt, "with MKW_LAN on: no more than 60") != NULL; }
 
 // settings: from the environment ("env") or mkw.ini ("ini")
 static const char *ini_fps = "auto", *ini_framegen = "off", *logic = NULL, *seq = NULL;
@@ -218,7 +219,10 @@ static void free_rates(void) {
 
 // MKW_FPS=120 from the menu: 120 Hz steps and a free frame rate, in 1.9.0 alone, from the next start
 static void fps120_menu(void) {
-    logic = NULL, ini_fps = "120";
+    logic = NULL, ini_fps = "120", lan = 1, lan_said = 0;
+    frame_logic_hz_reread();
+    assert(frame_logic_hz() == 60 && !frame_fps_free() && lan_said == 1);   // and the log says why (#1543)
+    lan = 0;
     frame_logic_hz_reread();
     assert(frame_logic_hz() == 120 && frame_fps_free() && !frame_fps_after_restart());
     assert(frame_free() && frame_free_max() == 120);   // the menus too

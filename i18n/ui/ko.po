@@ -777,6 +777,10 @@ msgctxt "UI_MENU_FPS_VERSION"
 msgid "More than 60 needs game version 1.9.0."
 msgstr "60을 넘기려면 게임 버전 1.9.0이 필요합니다."
 
+msgctxt "UI_MENU_FPS_LAN"
+msgid "Not over 60 while LAN play is on."
+msgstr "LAN 플레이가 켜져 있으면 60을 넘지 않습니다."
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "모드가 잠그는 동안 자동."

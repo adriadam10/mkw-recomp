@@ -42,6 +42,7 @@ typedef enum {
     UI_MENU_FPS_MONITOR, UI_MENU_FPS_UNLIMITED,   // values of the Frame rate row
     UI_MENU_FPS_FREE,     // the note under it at a rate over 60
     UI_MENU_FPS_VERSION,  // the note under it where the game version stays at 60 (game.c frame_fps_free_here)
+    UI_MENU_FPS_LAN,      // the note under it with more than 60 chosen and LAN play on (game.c frame_logic_hz)
     UI_MENU_FPS_LOCKED,   // the Frame rate row greyed out while a plugin locks the hacks (game.c fps_setting)
     UI_MENU_LOGIC_HZ, UI_MENU_LOGIC_HZ_DESC,   // values: 60 Hz..240 Hz
     UI_MENU_FRAMEGEN, UI_MENU_FRAMEGEN_DESC,   // values: UI_MENU_PERF_OFF, UI_MENU_FPS_AUTO, 2x..4x

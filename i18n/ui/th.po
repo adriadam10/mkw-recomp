@@ -814,6 +814,10 @@ msgctxt "UI_MENU_FPS_VERSION"
 msgid "More than 60 needs game version 1.9.0."
 msgstr "มากกว่า 60 ต้องใช้เกมเวอร์ชัน 1.9.0"
 
+msgctxt "UI_MENU_FPS_LAN"
+msgid "Not over 60 while LAN play is on."
+msgstr "ไม่เกิน 60 ขณะเปิดเล่นผ่าน LAN"
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "อัตโนมัติขณะที่ม็อดล็อกไว้"

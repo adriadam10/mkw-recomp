@@ -839,6 +839,10 @@ msgctxt "UI_MENU_FPS_VERSION"
 msgid "More than 60 needs game version 1.9.0."
 msgstr "Au-delà de 60, il faut la version 1.9.0 du jeu."
 
+msgctxt "UI_MENU_FPS_LAN"
+msgid "Not over 60 while LAN play is on."
+msgstr "Pas plus de 60 tant que le jeu en LAN est activé."
+
 msgctxt "UI_MENU_FPS_LOCKED"
 msgid "Automatic while a mod locks it."
 msgstr "Automatique tant qu'un mod le verrouille."

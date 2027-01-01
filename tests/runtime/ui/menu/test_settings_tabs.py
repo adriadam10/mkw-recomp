@@ -321,10 +321,57 @@ int main(int argc, char **argv) {
 @pytest.mark.parametrize(("shown", "want"), [("1", "0 1 2 3 7 4 5q 6q "), ("0", "0 1 2 3 4 5q 6q ")])
 def test_the_vr_page_moves_no_other_tab(tmp_path: Path, shown: str, want: str) -> None:
     header = SOURCE.with_suffix(".h")
-    cuts = {"tabs.inc": srccut.between(header, "enum { TAB_SCREEN", "int settings_tab_at("),
-            "pieces.inc": srccut.between(SOURCE, "int settings_tab_count(void) {", "const char *settings_tab_name(")}
+    cuts = {
+        "tabs.inc": srccut.between(header, "enum { TAB_SCREEN", "int settings_tab_at("),
+        "pieces.inc": srccut.between(SOURCE, "int settings_tab_count(void) {", "const char *settings_tab_name("),
+    }
     exe = srccut.build(tmp_path, TABS, cuts, flags=("-x", "c++", "-std=c++17"))
     assert srccut.run(exe, shown).stdout == want
+
+
+FPS = r"""
+#include <stdio.h>
+#include <stdlib.h>
+#define IDS(X) X(UI_MENU_FPS_AUTO) X(UI_MENU_FPS_MONITOR) X(UI_MENU_FPS_UNLIMITED) X(UI_MENU_FPS_LOCKED) X(UI_MENU_FPS) \
+    X(UI_MENU_FPS_DESC) X(UI_MENU_FPS_VERSION) X(UI_MENU_FPS_FREE) X(UI_MENU_FPS_LAN) X(UI_MENU_AFTER_RESTART)
+#define ENUM(x) x,
+#define NAME(x) #x,
+enum UiTextId { IDS(ENUM) };
+static const char *const ids[] = {IDS(NAME)};
+static int here, chosen, lan;
+static const char *menu_text(UiTextId id) { return ids[id]; }
+static int frame_fps_free_here() { return here; }
+static int frame_fps_free_chosen() { return chosen; }
+static int frame_fps_after_restart() { return here > 0 && !lan && chosen; }
+static int cfg_bool(const char *) { return lan; }
+static int hacks_locked() { return 0; }
+static bool opt_start_screen() { return false; }
+static void opt_disable_next(UiTextId) {}
+static void opt_choice_list(const char *, UiTextId, const char *const *, const char **, int n, UiTextId) { printf("%d rows\n", n); }
+static void opt_text(UiTextId id, bool warn = false) { printf("%s%s\n", ids[id], warn ? " warn" : ""); }
+int main(int, char **argv) {
+    here = atoi(argv[1]), chosen = atoi(argv[2]), lan = atoi(argv[3]);
+    {
+#include "fps.inc"
+    }
+    return 0;
+}
+"""
+
+
+@pytest.mark.parametrize(
+    ("state", "want"),
+    [
+        (("1", "1", "1"), ["12 rows", "UI_MENU_FPS_LAN warn"]),  # #1543: 120 chosen, 60 shown and nothing said why
+        (("1", "1", "0"), ["12 rows", "UI_MENU_FPS_FREE", "UI_MENU_AFTER_RESTART warn"]),
+        (("1", "0", "1"), ["12 rows"]),
+        (("0", "1", "1"), ["5 rows", "UI_MENU_FPS_VERSION"]),
+    ],
+)
+def test_the_frame_rate_row_says_why_it_stays_at_60(tmp_path: Path, state: tuple[str, ...], want: list[str]) -> None:
+    cut = srccut.between(SOURCE, '        // Over 60, "monitor" and "unlimited"', '    }\n    // No "Logic rate" row')
+    exe = srccut.build(tmp_path, FPS, {"fps.inc": cut}, flags=("-x", "c++", "-std=c++17"))
+    assert srccut.run(exe, *state).stdout.splitlines() == want
 
 
 HACKS = r"""
@@ -350,7 +397,9 @@ int main() {
 def test_every_hack_has_a_row_in_the_menu(tmp_path: Path) -> None:
     # the courses' row is its own function: here only the row it makes at its end
     own = srccut.function(SOURCE, "static void row_gp_course(")
-    tab = srccut.function(SOURCE, "static void tab_hacks(").replace("row_gp_course();", own[own.index("opt_choice_list("):-2].strip())
+    tab = srccut.function(SOURCE, "static void tab_hacks(").replace(
+        "row_gp_course();", own[own.index("opt_choice_list(") : -2].strip()
+    )
     ids = ", ".join(sorted(set(re.findall(r"\bUI_MENU_\w+", tab))))
     flags = ("-x", "c++", "-std=c++17", "-w")
     out = lines(srccut.build(tmp_path, HACKS.replace("@IDS@", ids), {"pieces.inc": tab}, flags=flags))

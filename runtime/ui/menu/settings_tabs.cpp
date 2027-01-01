@@ -603,6 +603,7 @@ static void tab_graphics(float scale) {
         if (hacks_locked()) opt_disable_next(UI_MENU_FPS_LOCKED);
         opt_choice_list("MKW_FPS", UI_MENU_FPS, vals, names, here ? 12 : 5, UI_MENU_FPS_DESC);
         if (!here) opt_text(UI_MENU_FPS_VERSION);
+        else if (frame_fps_free_chosen() && cfg_bool("MKW_LAN")) opt_text(UI_MENU_FPS_LAN, true);   // #1543: 60 and nothing said why
         else if (frame_fps_free_chosen()) opt_text(UI_MENU_FPS_FREE);
         if (!opt_start_screen() && frame_fps_after_restart()) opt_text(UI_MENU_AFTER_RESTART, true);
     }
