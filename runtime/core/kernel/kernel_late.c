@@ -116,12 +116,17 @@ static void late_report(void) {
 // code read from the disk (gamelib.c), 9 of 13 inside the kernel, 4 for another thread and none for a processor.
 #define STOOD_NS 40000000ull
 #define STOOD_LINES 40
-static struct { const RtThread *t; uint64_t rip, since; } stood[NCORE];
+// seen: the last sample that found it there. A thread away in a host call, or between two late frames, has not stood:
+// without this the next time it was at that instruction counted the whole way, up to 20 minutes (half of the 1,224 stops in
+// the logs of 0.1.27 to 0.1.30 were past 277 ms, 01/01/2027)
+static struct { const RtThread *t; uint64_t rip, since, seen; } stood[NCORE];
 
 static void late_stood(int c, RtThread *o, uint64_t rip, uint32_t fn) {
     static int lines;
     uint64_t now = kern_now_ns();
-    if (stood[c].t != o || stood[c].rip != rip) {
+    int away = now - stood[c].seen > 5 * STEP_NS;
+    stood[c].seen = now;
+    if (stood[c].t != o || stood[c].rip != rip || away) {
         stood[c].t = o, stood[c].rip = rip, stood[c].since = now;
         return;
     }

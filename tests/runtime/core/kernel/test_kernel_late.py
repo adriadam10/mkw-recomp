@@ -8,6 +8,7 @@ sampling and the report cut from the source over made-up threads.
   game's steady work, not what holds one.
 - the report names the functions by their time, the longest first, with their frames, the most in one and which, and starts
   over; with no late frame there is no line; more functions than the table holds are said to be missing.
+- a thread stood at an instruction only if every sample since found it there, not when it came back to it later.
 - every present sets when the next one is late: 25 ms at 60 fps, 1.5 intervals below.
 
 Usage: uv run pytest tests/runtime/core/kernel/test_kernel_late.py
@@ -93,6 +94,10 @@ int main(void) {
     for (int i = 0; i < 50; i++) in[4].rip = 0x11000 + 4 * (unsigned)i, clock_ns += 2000000, late_sample(at);
     in[0].rip = 0x15020, does = NULL;   // and at another, where the system does not say
     for (int i = 0; i < 50; i++) in[4].rip = 0x11000 + 4 * (unsigned)i, clock_ns += 2000000, late_sample(at);
+    in[0].rip = 0x15030;   // seen there now and then, in a host call or in no late frame between: it never stood
+    g_core_owner[4] = NULL;
+    for (int i = 0; i < 60; i++) t[0].host_depth = i % 10 != 0, clock_ns += 2000000, late_sample(at);
+    clock_ns += 60000000000ull, late_sample(at);
     return 0;
 }
 """
