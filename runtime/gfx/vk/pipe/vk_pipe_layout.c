@@ -347,6 +347,51 @@ Layout *layout_pair(Bindings *B, Bindings *F) {
     return l;
 }
 
+static struct {
+    VkDescriptorSetLayout none;
+    VkDescriptorPool pool;
+    VkDescriptorSet set;
+    VkPipelineLayout layout;
+    int tried;
+} N;   // with P.lock
+
+void neutral_destroy(void) {
+    if (N.layout) vkDestroyPipelineLayout(P.device, N.layout, NULL);
+    if (N.pool) vkDestroyDescriptorPool(P.device, N.pool, NULL);   // and its set
+    if (N.none) vkDestroyDescriptorSetLayout(P.device, N.none, NULL);
+    memset(&N, 0, sizeof N);
+}
+
+// Without INDEPENDENT_SETS, on purpose: see new_layout (vk_exec_bind.c).
+VkPipelineLayout vk_pipeline_neutral_layout(VkDescriptorSet *set) {
+    plat_mutex_lock(&P.lock);
+    if (!N.tried) {
+        N.tried = 1;
+        VkDescriptorSetLayoutCreateInfo si = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+        VkDescriptorPoolSize one = {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1};   // a pool needs a size; the set has none
+        VkDescriptorPoolCreateInfo pi = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, .maxSets = 1,
+                                         .poolSizeCount = 1, .pPoolSizes = &one};
+        int ok = vkCreateDescriptorSetLayout(P.device, &si, NULL, &N.none) == VK_SUCCESS &&
+                 vkCreateDescriptorPool(P.device, &pi, NULL, &N.pool) == VK_SUCCESS;
+        VkDescriptorSetAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
+                                          .descriptorPool = N.pool, .descriptorSetCount = 1,
+                                          .pSetLayouts = &N.none};
+        VkPipelineLayoutCreateInfo li = {.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 2,
+                                         .pSetLayouts = (VkDescriptorSetLayout[]){N.none, N.none}};
+        ok = ok && vkAllocateDescriptorSets(P.device, &ai, &N.set) == VK_SUCCESS &&
+             vkCreatePipelineLayout(P.device, &li, NULL, &N.layout) == VK_SUCCESS;
+        if (!ok) {
+            neutral_destroy();
+            N.tried = 1;
+            rt_log("vk_pipeline: no neutral layout: the validation layer may report false descriptor errors");
+        }
+    }
+    *set = N.set;
+    VkPipelineLayout l = N.layout;
+    plat_mutex_unlock(&P.lock);
+    return l;
+}
+
 // Vertex outputs with independent layouts: each vertex shader declares the union of the inputs of every fragment
 // shader met with it (pipeline-keys.bin at the prewarm, then each pipeline built), so its module does not depend on the
 // fragment shader of one pipeline. Unwritten ones read (0, 0, 0, 1) as before. MKW_VS_OUTS=all declares all 32.
