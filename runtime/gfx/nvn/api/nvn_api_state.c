@@ -204,14 +204,18 @@ static void bind_buffers(const Cpu *c, uint32_t op) {   // (cmd, stage, first, n
     const NVNbufferRange *rg = arg_p(c, 4);
     stage_seen("buffer", st);
     for (int i = 0; i < n; i++) {
-        *REC_RAW(o, op, p_bind_buf) = (p_bind_buf){st, first + i, rg[i].address, rg[i].size};
+        p_bind_buf *r = REC_RAW(o, op, p_bind_buf);
+        *r = (p_bind_buf){st, first + i, rg[i].address, rg[i].size};
+        if (op == OP_BIND_UBO) cmd_walk_ubo(o, r);
         cmd_hw_fix(o, 20);
     }
 }
 static void bind_buffer(const Cpu *c, uint32_t op) {    // (cmd, stage, index, NVNbufferAddress address, size_t size)
     cmd_t *o = cmd_of(c);
     stage_seen("buffer", (int)arg_x(c, 1));
-    *REC_RAW(o, op, p_bind_buf) = (p_bind_buf){(int)arg_x(c, 1), (int)arg_x(c, 2), arg_x(c, 3), arg_x(c, 4)};
+    p_bind_buf *r = REC_RAW(o, op, p_bind_buf);
+    *r = (p_bind_buf){(int)arg_x(c, 1), (int)arg_x(c, 2), arg_x(c, 3), arg_x(c, 4)};
+    if (op == OP_BIND_UBO) cmd_walk_ubo(o, r);
     cmd_hw_fix(o, 20);
 }
 NVN_API(nvnCommandBufferBindUniformBuffer) { bind_buffer(c, OP_BIND_UBO); }

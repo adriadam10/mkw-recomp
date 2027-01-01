@@ -81,7 +81,8 @@ FITS(win_t, NVNwindow);
 
 // Command records live in host memory; finished copies are owned by guest control memory.
 typedef struct {
-    uint32_t magic, recording;
+    uint32_t magic;
+    uint16_t recording, walk;            // walk: DEF_WALK_* of nvn_cmd_internal.h
     uint8_t *cur;
     uint64_t guest_flags;                // +0x10: NVN 55 inline code writes the dirty flag here
     uint8_t *end;
@@ -98,8 +99,8 @@ typedef struct {
     size_t ctl_used;                     // control memory usage reported to the game since AddControlMemory
     size_t hw_used, hw_start;            // command memory the real NVN driver would have consumed (GetCommandMemoryUsed), and at BeginRecording
     uint32_t last_rec, checked;          // size of the last record; bytes of seg whose records are checked (cmd_check_own; offsets into seg are 32-bit, def_offs)
-    uint32_t *def_offs;                  // byte offsets from seg of submit-time ops (deferred binds, indirect snaps, counters, events)
-    uint32_t def_n, def_cap;             // (def_offs has the programs bound too: MKW_SUBMIT_FIRST)
+    uint32_t *def_offs;                  // byte offsets from seg of submit-time ops, with who reads them in the low bits (DEF_*)
+    uint32_t def_n, def_cap;
 } cmd_t;                                                                                     FITS(cmd_t, NVNcommandBuffer);
 _Static_assert(__builtin_offsetof(cmd_t, guest_flags) == 0x10, "NVN inline dirty flag");
 _Static_assert(__builtin_offsetof(cmd_t, inline_cur) == 0x20 && __builtin_offsetof(cmd_t, inline_end) == 0x28, "NVN inline fast-path fields");

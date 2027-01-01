@@ -1176,7 +1176,9 @@ static void vk_be_cpu_synced(uint64_t fence) {
     if (!vk_texture_small_dirty()) return;
     vk_sync_start();
     vk_present_drain();
+    simtrace("wt", fence, 0, 0);   // MKW_SIMTRACE: what the CPU reads of the GPU's renders goes back, on the waiting thread
     vk_texture_write_back_small(fence);
+    simtrace("wd", fence, 0, 0);
 }
 
 const GfxBackend gfx_vulkan_backend = {

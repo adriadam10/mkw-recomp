@@ -269,12 +269,16 @@ void mem_early_watch(uint64_t a, uint64_t n, uint64_t fence, int kind) {
     if (skip < 0) skip = rt_knob("EARLY_READ_SKIP", "1");
     static int batch = -1;
     if (batch < 0) batch = rt_knob("WB_BATCH", "1");
-    int runs = RT_KNOB_ON(batch);
+    static int once = -1;   // MKW_SUBMIT_INDEX (gfx/nvn/api/nvn_api_cmd.c): the rule in the loop
+    if (once < 0) once = rt_knob("SUBMIT_INDEX", "1");
+    int runs = RT_KNOB_ON(batch), one = RT_KNOB_ON(once);
     uint64_t lo = 0, hi = 0;   // the run marked and not protected yet
     uint64_t done = wait_mode == 2 && mem_fence_done && RT_KNOB_ON(skip) ? mem_fence_done() : 0;
     plat_mutex_lock(&frz_lock);
     for (uint64_t p = a & ~(PAGE - 1); p < a + n; p += PAGE) {
+        // A page another range of this submit had: all below came out already, and would again.
         if (mem_lastf[p / PAGE] != fence) mem_prevf[p / PAGE] = mem_lastf[p / PAGE], mem_lastf[p / PAGE] = fence;
+        else if (one) continue;
         // =3 waits only for the previous writer: with it finished, no read of the page can wait, and a watch would only
         // cost faults (cwb3: ~37,000 touches and 12 waits every 600 frames; the kernel went from 13 to 16-19 % of the
         // game thread).

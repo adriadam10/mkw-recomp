@@ -46,7 +46,8 @@ static uint32_t thaw_ms[4];
 static uint32_t plat_now_ms(void) { return 1000; }
 static int mem_fence_early, wait_mode, batch_knob = 1;
 static uint64_t (*mem_fence_done)(void);
-static int rt_knob(const char *n, const char *d) { (void)d; return strcmp(n, "WB_BATCH") ? 1 : batch_knob; }
+static int once_knob = 1;
+static int rt_knob(const char *n, const char *d) { (void)d; return !strcmp(n, "WB_BATCH") ? batch_knob : strcmp(n, "SUBMIT_INDEX") ? 1 : once_knob; }
 static int mem_early_on(void) { return 1; }
 static int watched(uint64_t a, uint64_t n) { return a + n <= RT_ADDRESS_LIMIT; }
 static void mem_commit_range(uint64_t a, uint64_t n) { (void)a, (void)n; }
@@ -56,7 +57,8 @@ static int plat_mem_protect(uint64_t a, uint64_t n, int p) {
     memset(prot + a / PAGE, p, n / PAGE);
     return 1;
 }
-static int plat_mem_state(uint64_t a, uint64_t limit, uint64_t *end) { *end = limit; return prot[a / PAGE]; }
+static int asked;
+static int plat_mem_state(uint64_t a, uint64_t limit, uint64_t *end) { *end = limit, asked++; return prot[a / PAGE]; }
 static void thaw_locked(uint64_t r, int why) {
     (void)why;
     if (!frz[r]) return;
@@ -103,6 +105,16 @@ int main(int argc, char **argv) {
         want(10, 14);
         mem_thaw_pages(0, bits, PAGES);
         printf("%d %d %d %d calls %d", prot[10], prot[11], prot[12], prot[13], calls);
+        return 0;
+    } else if (!strncmp(c, "ranges", 6)) {   // two submits, each with three ranges over pages 10-15; 12 is a hole
+        once_knob = strcmp(c, "ranges-off") != 0;
+        prot[12] = 9;
+        for (uint64_t fence = 7; fence < 9; fence++) {
+            for (int r = 0; r < 3; r++) mem_early_watch((10 + (uint64_t)r) * PAGE, 4 * PAGE, fence, 1);
+            int n = 0;
+            for (int p = 10; p < 16; p++) n += trapped[p] == 2 && meta[p] >> 8 == fence && mem_lastf[p] == fence && mem_prevf[p] == (fence == 7 ? 0 : 7);
+            printf("watched %d asked %d ", n, asked);
+        }
         return 0;
     } else {   // a submit's watch of pages 10-19, 15 with a read trap already
         batch_knob = strcmp(c, "watch-off") != 0;
@@ -154,6 +166,9 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("own", "2 2 1 2 calls 3"),
         ("watch", "watched 9 9 calls 2 page 15 2"),
         ("watch-off", "watched 9 9 calls 9 page 15 2"),
+        # the same pages watched whether a page that several ranges share is looked at once or each time
+        ("ranges", "watched 5 asked 6 watched 5 asked 7 "),
+        ("ranges-off", "watched 5 asked 8 watched 5 asked 11 "),
     ],
 )
 def test_protections_change_by_runs(exe: Path, case: str, says: str) -> None:

@@ -19,6 +19,7 @@ void cmd_def_grow(cmd_t *o, uint32_t need);
 // Fast-path inline record allocation without zeroing the payload: caller must initialize every byte of the payload
 // (including any internal padding if the payload may be byte-hashed by replay/census). Trailing 8-byte alignment pad
 // beyond `payload` is zeroed here when `payload & 7`.
+static inline void cmd_walk_note(cmd_t *o, uint32_t op, const void *payload);
 static inline void *cmd_rec_raw(cmd_t *o, uint32_t op, size_t payload) {
     uint32_t sz = (uint32_t)((8 + payload + 7) & ~(size_t)7);
     if (__builtin_expect(!o->seg || o->cur + sz + CMD_OP_RESERVE > o->end, 0)) cmd_reserve_slow(o, sz);
@@ -30,15 +31,48 @@ static inline void *cmd_rec_raw(cmd_t *o, uint32_t op, size_t payload) {
     memcpy(p, &h, sizeof h);
     size_t tail = (size_t)(sz - 8) - payload;
     if (tail) memset(p + 8 + payload, 0, tail);
+    cmd_walk_note(o, op, p + 8);
     return p + 8;
 }
 
-// Record the byte offset (from o->seg) of a submit-time op (deferred bind, indirect draw snap, counter report, event)
-// so resolve_deferred can visit only those ops instead of scanning the entire recording.
-static inline void cmd_def_note(cmd_t *o, const void *payload) {
+// A recording lists the byte offsets (from o->seg) of the ops its submit reads, so that the submit visits those alone
+// instead of its 3-7 MiB. Records are 8-byte aligned: the low bits say who reads the op.
+#define DEF_SUBMIT 1u   // resolve_deferred, before the submission is queued: deferred binds, programs, indirect draws, counters, events
+#define DEF_WALK 2u     // nvn_submit_walk_late, after it: what the submission writes in guest memory (MKW_SUBMIT_INDEX)
+#define DEF_WHO 7u
+static inline void cmd_def_note_for(cmd_t *o, const void *payload, uint32_t who) {
     uint32_t off = (uint32_t)((const uint8_t *)payload - 8 - o->seg);
+    if (o->def_n && (o->def_offs[o->def_n - 1] & ~DEF_WHO) == off) {
+        o->def_offs[o->def_n - 1] |= who;
+        return;
+    }
     if (__builtin_expect(o->def_n == o->def_cap, 0)) cmd_def_grow(o, o->def_n + 1);
-    o->def_offs[o->def_n++] = off;
+    o->def_offs[o->def_n++] = off | who;
+}
+static inline void cmd_def_note(cmd_t *o, const void *payload) { cmd_def_note_for(o, payload, DEF_SUBMIT); }
+
+// The ops the late walk acts on: writes of their own, and the binds and programs the draws' writes come from. A draw or
+// a dispatch writes where the one before it did until one of those changes, so only the first after a change is listed.
+// Uniform buffers are the exception: only compute's count and the stage is not known here (bind_buffer, cmd_walk_ubo).
+#define DEF_WALK_DRAW 1u       // cmd_t.walk: the next draw is listed
+#define DEF_WALK_DISPATCH 2u   // the next dispatch is
+static inline void cmd_walk_note(cmd_t *o, uint32_t op, const void *payload) {
+    uint16_t first = 0;
+    switch (op) {
+    case OP_BIND_PROGRAM: case OP_BIND_SSBO: o->walk = DEF_WALK_DRAW | DEF_WALK_DISPATCH; break;
+    case OP_COPY_B2B: case OP_COPY_T2B: case OP_CLEAR_BUF: case OP_UPDATE_UB: case OP_REPORT_COUNTER: break;
+    case OP_DRAW: case OP_DRAW_IDX: case OP_DRAW_IDX_IND: case OP_DRAW_MESH: first = DEF_WALK_DRAW; break;
+    case OP_DISPATCH: case OP_DISPATCH_IND: first = DEF_WALK_DISPATCH; break;
+    default: return;
+    }
+    if (first && !(o->walk & first)) return;
+    o->walk &= (uint16_t)~first;
+    cmd_def_note_for(o, payload, DEF_WALK);
+}
+static inline void cmd_walk_ubo(cmd_t *o, const p_bind_buf *b) {
+    if (b->stage != NVN_SUBW_CS) return;
+    o->walk |= DEF_WALK_DISPATCH;
+    cmd_def_note_for(o, b, DEF_WALK);
 }
 
 // The game sums nvnCommandBufferGetCommandMemoryUsed over recordings to size resource heaps, so usage must be what the

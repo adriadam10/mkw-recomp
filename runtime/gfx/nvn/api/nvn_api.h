@@ -148,6 +148,7 @@ extern int nvn_sub_ndst;
 // has and, per stage, the storage buffers its shader writes: bits 0-15 c0 storage slots, 16-31 the compute stage's
 // uniform slots read as storage, NVN_PROGW_OTHER an address read elsewhere (a user uniform block).
 #define NVN_PROGW_OTHER (1ull << 32)
+#define NVN_SUBW_CS 5   // the compute stage's number in the binds (NVN_STAGE_CS)
 extern uint32_t nvn_subw_align;   // vk_caps.c: storage buffers bind from their address rounded down to it (0: exact)
 int nvn_subw_on(void);
 void nvn_subw_begin(void);

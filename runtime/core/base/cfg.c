@@ -764,6 +764,7 @@ static const CfgRow rows[] = {
     K("SUBMIT_CATCHUP"),
     K("SUBMIT_DATA"),
     K("SUBMIT_FIRST"),   // nvn_api_cmd.c: a submit is queued before the walk for the early-read watch
+    K("SUBMIT_INDEX"),   // nvn_api_cmd.c: that walk visits only the ops its recordings listed
     K("SUBMIT_THREAD"),
     K("SWKBD_ANSWER"),
     K("SWKBD_TEST"),
@@ -776,8 +777,8 @@ static const CfgRow rows[] = {
     K("TEMPORAL_MIP"),
     K("TEMPORAL_NGX"),
     K("TEMPORAL_PAR"),
-    K("TEMPORAL_REST"),
     K("TEMPORAL_R11"),
+    K("TEMPORAL_REST"),
     K("TEMPORAL_RETARGET"),
     K("TEMPORAL_SIZES"),
     K("TEMPORAL_TRACE"),

@@ -23,7 +23,7 @@
 #include "platform/platform.h"
 
 #define STAGES 8
-#define CS 5        // NVN_STAGE_CS
+#define CS NVN_SUBW_CS
 #define SUBW_MAX 1024
 #define PW_N 16384  // programs (a new serial at every nvnProgramSetShaders)
 #define PW_KNOWN (1ull << 63)

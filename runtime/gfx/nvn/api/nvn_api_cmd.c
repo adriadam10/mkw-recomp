@@ -192,7 +192,7 @@ NVN_API(nvnCommandBufferBeginRecording) {
     if (o->recording) rt_log("nvn: BeginRecording on command buffer %p while it records", (void *)o);
     o->recording = 1;
     o->cur = o->seg;   // the previous recording was copied at EndRecording, or took the buffer that one had
-    o->def_n = 0, o->checked = 0;
+    o->def_n = 0, o->checked = 0, o->walk = DEF_WALK_DRAW | DEF_WALK_DISPATCH;
     (void)cmd_rec_raw(o, OP_BEGIN, 0);
     o->hw_used -= 8;   // BEGIN and END have no hardware equivalent
     o->hw_start = o->hw_used;
@@ -263,16 +263,20 @@ static void inline_recording(cmd_t *o, uint64_t handle, const char *what) {
     if (cmd_copy_def_list(handle, &coffs, &cn)) {
         if (cn) {
             if (o->def_n + cn > o->def_cap) cmd_def_grow(o, o->def_n + cn);
-            // Called copy offsets are relative to its OP_BEGIN (offset 0); body starts at offset 8 and lands at `base`.
+            // Called copy offsets are relative to its OP_BEGIN (offset 0); body starts at offset 8 and lands at `base`
+            // (both multiples of 8: who reads each one stays in its low bits).
             uint32_t shift = (uint32_t)(base - 8);
             for (uint32_t i = 0; i < cn; i++) o->def_offs[o->def_n++] = coffs[i] + shift;
         }
     } else {
         // Fallback for copies without a prebuilt side-list: scan the inlined body for submit-time ops.
+        o->walk = DEF_WALK_DRAW | DEF_WALK_DISPATCH;
         for (size_t off = base; off < base + body;) {
             op_hdr h;
             memcpy(&h, o->seg + off, sizeof h);
             if (h.size < 8) break;
+            cmd_walk_note(o, h.op, o->seg + off + 8);
+            if (h.op == OP_BIND_UBO) cmd_walk_ubo(o, (const p_bind_buf *)(const void *)(o->seg + off + 8));
             if (h.op == OP_REPORT_COUNTER || h.op == OP_SIGNAL_EVENT || h.op == OP_WAIT_EVENT ||
                 h.op == OP_DRAW_IDX_IND || h.op == OP_BIND_TEX || h.op == OP_BIND_IMG || h.op == OP_BIND_SAMP ||
                 h.op == OP_BIND_PROGRAM)
@@ -280,6 +284,7 @@ static void inline_recording(cmd_t *o, uint64_t handle, const char *what) {
             off += h.size;
         }
     }
+    o->walk = DEF_WALK_DRAW | DEF_WALK_DISPATCH;   // its binds are in force now
     o->cur += body;
     o->hw_used += body;
     o->last_rec = 0;
@@ -412,6 +417,30 @@ NvnEarlyDst nvn_sub_dst[NVN_EARLY_MAX];
 int nvn_sub_ndst;
 static int early_watch;
 
+// The storage buffers this submit has listed already: in a race three binds of four give a range the submit had bound
+// before, and each took the watch through its pages again. A slot holds the last range that fell on it.
+#define SEEN_N 1024
+static struct { uint64_t a, n, sub; } seen[SEEN_N];
+static uint64_t seen_sub = 1;   // the submit being walked
+
+static int seen_before(uint64_t a, uint64_t n) {
+    __typeof__(seen[0]) *s = &seen[(a ^ n) * 0x9E3779B97F4A7C15ull >> 54];
+    if (s->sub == seen_sub && s->a == a && s->n == n) return 1;
+    s->a = a, s->n = n, s->sub = seen_sub;
+    return 0;
+}
+
+// MKW_SUBMIT_INDEX (default 1; 0: every op and every page each time, as it was; "ab"): the walk after a submit visits
+// only the ops its recordings listed as they were recorded (cmd_walk_note), and it and the watch of what it finds
+// (memory_early.c mem_early_watch) take each storage buffer and each page once. They took 2.4 ms of each four-player
+// frame and 0.9 of a one-player one on the game's render thread (Ryzen 5 7535HS, 01/01/2027). The list is Pit Stop's
+// idea (https://github.com/exploitizm/mkw-pit-stop af012134, MIT); the code and the rest are ours.
+static int walk_index_on(void) {
+    static int on = -1;   // the submit lock
+    if (on < 0) on = rt_knob("SUBMIT_INDEX", "1");
+    return RT_KNOB_ON(on);
+}
+
 static void early_note(uint64_t a, uint64_t n, int kind) {
     if (!a || !n || nvn_sub_ndst == NVN_EARLY_MAX || nvn_gpu_only(a)) return;
     nvn_sub_dst[nvn_sub_ndst++] = (NvnEarlyDst){a, n, kind};
@@ -434,7 +463,8 @@ static void early_op(uint32_t op, const uint8_t *a) {
     case OP_CLEAR_BUF: early_note(((const p_clear_buf *)a)->addr, ((const p_clear_buf *)a)->size, 3); break;
     case OP_BIND_SSBO: {   // the shader may only read it: told apart by what the game touches
         const p_bind_buf *b = (const p_bind_buf *)a;
-        early_note(b->addr, b->size < (64u << 10) ? b->size : (64u << 10), 4);
+        uint64_t n = b->size < (64u << 10) ? b->size : (64u << 10);
+        if (!walk_index_on() || !seen_before(b->addr, n)) early_note(b->addr, n, 4);
         break;
     }
     case OP_UPDATE_UB: early_note(((const p_update_ub *)a)->dst, ((const p_update_ub *)a)->size, 5); break;
@@ -538,7 +568,8 @@ static int resolve_deferred(const uint8_t *p, int depth) {   // returns the defe
         if (cmd_copy_def_list((uint64_t)(uintptr_t)p, &offs, &n)) {
             int nd = 0;
             for (uint32_t i = 0; i < n; i++) {
-                const uint8_t *op_p = p + offs[i];
+                if (!(offs[i] & DEF_SUBMIT)) continue;
+                const uint8_t *op_p = p + (offs[i] & ~DEF_WHO);
                 op_hdr h;
                 memcpy(&h, op_p, sizeof h);
                 nd += resolve_submit_op(op_p, h.op, rc);
@@ -586,7 +617,7 @@ static int resolve_deferred(const uint8_t *p, int depth) {   // returns the defe
 
 void nvn_submit_prepare(const uint64_t *handles, int n) {
     nvn_sub_sp_reports = nvn_sub_reports = nvn_sub_events = nvn_sub_waits = 0, nvn_sub_nevop = 0;
-    nvn_sub_ndst = 0, early_watch = mem_early_on();
+    nvn_sub_ndst = 0, early_watch = mem_early_on(), seen_sub++;
     nvn_subw_begin();
     uint64_t now = cmd_submit_next();
     for (int i = 0; i < n; i++) cmd_copy_touch(handles[i], now, "QueueSubmitCommands");
@@ -615,21 +646,37 @@ static int walk_late_ok(const uint64_t *h, int n) {
     return 1;
 }
 
+static void walk_late_op(const uint8_t *p, uint32_t op, int ew, int subw, uint32_t *k) {
+    if (ew) early_op(op, p + 8);
+    if (!subw) return;
+    if (op != OP_BIND_PROGRAM) nvn_subw_op(op, p + 8);
+    else if (*k < late_n && late_prog[*k].op == p) nvn_subw_program(1, late_prog[(*k)++].serial);
+    else nvn_subw_program(0, 0);   // (not listed: what the submit writes counts as unknown)
+}
+
 void nvn_submit_walk_late(const uint64_t *handles, int n) {   // the submit queued; under the submit lock
     if (!walk_late) return;
     walk_late = 0;
-    int ew = early_watch, subw = nvn_subw_on();
+    int ew = early_watch, subw = nvn_subw_on(), index = walk_index_on();
     uint32_t k = 0;
     for (int i = 0; i < n; i++) {
         const uint8_t *p = (const uint8_t *)(uintptr_t)handles[i];
-        for (op_hdr h;; p += h.size) {   // (a copy holds no OP_JUMP or OP_CALL and its records are checked: check_records)
+        const uint32_t *offs;
+        uint32_t no;
+        op_hdr h;
+        if (index && cmd_copy_def_list(handles[i], &offs, &no)) {
+            for (uint32_t j = 0; j < no; j++) {
+                if (!(offs[j] & DEF_WALK)) continue;
+                const uint8_t *at = p + (offs[j] & ~DEF_WHO);
+                memcpy(&h, at, sizeof h);
+                walk_late_op(at, h.op, ew, subw, &k);
+            }
+            continue;
+        }
+        for (;; p += h.size) {   // (a copy holds no OP_JUMP or OP_CALL and its records are checked: check_records)
             memcpy(&h, p, sizeof h);
             if (h.op == OP_END) break;
-            if (ew) early_op(h.op, p + 8);
-            if (!subw) continue;
-            if (h.op != OP_BIND_PROGRAM) nvn_subw_op(h.op, p + 8);
-            else if (k < late_n && late_prog[k].op == p) nvn_subw_program(1, late_prog[k++].serial);
-            else nvn_subw_program(0, 0);   // (not listed: what the submit writes counts as unknown)
+            walk_late_op(p, h.op, ew, subw, &k);
         }
     }
     cmd_copies_unhold();
@@ -638,7 +685,7 @@ void nvn_submit_walk_late(const uint64_t *handles, int n) {   // the submit queu
 // Asynchronous replay: copies a queued submission still reads get clones (cmd_copies_claim_async, nvn_cmd_copies.c).
 void nvn_submit_prepare_async(const uint64_t *handles, uint64_t *out, int n) {
     nvn_sub_sp_reports = nvn_sub_reports = nvn_sub_events = nvn_sub_waits = 0, nvn_sub_nevop = 0;
-    nvn_sub_ndst = 0, early_watch = mem_early_on();
+    nvn_sub_ndst = 0, early_watch = mem_early_on(), seen_sub++;
     nvn_subw_begin();
     uint64_t now = cmd_submit_next();
     cmd_copies_claim_async(handles, out, n, now);

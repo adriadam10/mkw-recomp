@@ -16,6 +16,8 @@ arguments, the recording copies' index and the recording buffer's allocator scri
   resolve_deferred for both empty and non-empty lists (skipping full-buffer scans when no diagnostic is active).
 - MKW_SUBMIT_FIRST: the walk after the submission is queued sees every op, with the program serials as they were before
   it was queued (the game may change a program once the replay is done with it), and lets the copies go at its end.
+- MKW_SUBMIT_INDEX: on random recordings, one called from another, that walk finds the same writes from the ops the
+  recordings listed as from every op; a kind of op left out of the list is caught.
 
 Usage: uv run pytest tests/runtime/gfx/nvn/api/test_nvn_api_cmd.py
 """
@@ -31,6 +33,7 @@ import srccut
 ROOT = Path(__file__).resolve().parents[5]
 SOURCE = ROOT / "runtime/gfx/nvn/api/nvn_api_cmd.c"
 INTERNAL_H = ROOT / "runtime/gfx/nvn/api/nvn_cmd_internal.h"
+API_H = ROOT / "runtime/gfx/nvn/api/nvn_api.h"
 OBJ_H = ROOT / "runtime/gfx/nvn/api/nvn_obj.h"
 
 HARNESS = r"""
@@ -77,7 +80,7 @@ typedef struct { int32_t stage, index; uint64_t addr, size; } p_bind_buf;
 typedef struct { int x, y, z, width, height, depth; } NVNcopyRegion;
 typedef struct { uint64_t src; const void *tex; uint8_t view[16]; uint8_t has_view; NVNcopyRegion r; int32_t flags; } p_copy_b2t;
 typedef struct { uint64_t addr, size; int kind; } NvnEarlyDst;
-#define NVN_EARLY_MAX 64
+#define NVN_EARLY_MAX 8192
 #define NVN_SUB_EVOPS 64
 
 static cmd_t *cmd_of(const Cpu *c) { return arg_p(c, 0); }
@@ -87,7 +90,10 @@ static uint64_t rt_ticks(void) { return 12345; }
 static void nvn_guest_written(uint64_t addr, uint64_t size) { (void)addr, (void)size; }
 static const char *report;
 static const char *cfg_get(const char *k) { return !strcmp(k, "MKW_REPORT_AT_SUBMIT") ? report : NULL; }
-#define rt_knob(key, def) atoi(def)
+static int fake_index;   // MKW_SUBMIT_INDEX, changed between walks
+#define rt_knob(key, def) (strcmp(key, "SUBMIT_INDEX") ? atoi(def) : 2)
+#undef RT_KNOB_ON
+#define RT_KNOB_ON(mode) ((mode) == 2 ? fake_index : (mode))
 
 // the runtime around it: a log, the fatal error, the census hooks
 static void rt_log(const char *f, ...) { (void)f; }
@@ -110,9 +116,16 @@ static void nvn_rc_inline(const void *cmd, uint64_t handle) { (void)cmd, (void)h
 static void nvn_rc_end(const void *cmd, const uint8_t *copy) { (void)cmd, (void)copy; }
 static void nvn_rf_call(uint64_t handle) { (void)handle; }
 static int nvn_subw_on(void) { return fake_subw_on; }
-static void nvn_subw_op(uint32_t op, const uint8_t *p) { (void)op, (void)p; subw_ops_seen++; }
+static void model_op(uint32_t op, const uint8_t *p);
+static int modelled;
+static uint64_t model_prog;
+static void nvn_subw_op(uint32_t op, const uint8_t *p) {
+    subw_ops_seen++;
+    if (modelled) model_op(op, p);
+}
 static void nvn_subw_program(int known, uint64_t serial) {
-    if (known) printf("program %llu\n", (unsigned long long)serial);
+    if (modelled) model_prog = known ? serial : ~0ull;
+    else if (known) printf("program %llu\n", (unsigned long long)serial);
     else printf("program unknown\n");
 }
 static int holds;
@@ -186,6 +199,7 @@ static void memory_event(Cpu *c, cmd_t *o, int event, uint64_t min) {
            (unsigned long long)min);
 }
 
+#include "obj_draw.inc"
 #include "internal.inc"
 #include "reserve.inc"
 #include "rec.inc"
@@ -333,8 +347,8 @@ static void test_def_offs_and_resolve_case(void) {
     int nd_parent = resolve_deferred((const uint8_t *)(uintptr_t)h_parent, 0);
 
     // Inspect the second inlined copy's bind_handles & draw_idx_ind via offs[4] and offs[5]
-    const p_bind_handles *bh2 = (const p_bind_handles *)(const void *)((const uint8_t *)(uintptr_t)h_parent + offs[4] + 8);
-    const p_draw_idx_ind *di2 = (const p_draw_idx_ind *)(const void *)((const uint8_t *)(uintptr_t)h_parent + offs[5] + 8);
+    const p_bind_handles *bh2 = (const p_bind_handles *)(const void *)((const uint8_t *)(uintptr_t)h_parent + (offs[4] & ~DEF_WHO) + 8);
+    const p_draw_idx_ind *di2 = (const p_draw_idx_ind *)(const void *)((const uint8_t *)(uintptr_t)h_parent + (offs[5] & ~DEF_WHO) + 8);
     printf("parent valid %d n %u nd %d rep %u ev %u evop %d bh2 %llx %llx snap %d %u cnt %llu\n",
            v_parent, n, nd_parent, nvn_sub_reports, nvn_sub_events, nvn_sub_nevop,
            (unsigned long long)bh2->h[0], (unsigned long long)bh2->h[1],
@@ -382,6 +396,109 @@ static void test_submit_first_case(void) {
     printf("again %d holds %d\n", subw_ops_seen, holds);
     walk_late = 1, late_n = 0, holds = 1;   // a bind the list lacks
     nvn_submit_walk_late(&h, 1);
+}
+
+// MKW_SUBMIT_INDEX against the walk over every op: what nvn_subw.c would take from either (its rules: a draw's and a
+// dispatch's writes follow from the program, the storage buffers and compute's uniform buffers in force), as a set.
+#define BUFS 3
+static uint64_t m_ssbo[8][BUFS], m_ubo[BUFS], m_set[1 << 16];
+static int m_n;
+static void m_add(uint64_t v) {
+    for (int i = 0; i < m_n; i++)
+        if (m_set[i] == v) return;
+    m_set[m_n++] = v;
+}
+static uint64_t m_mix(uint64_t h, uint64_t v) { return (h ^ v) * 0x9E3779B97F4A7C15ull ^ (h >> 29); }
+static void model_op(uint32_t op, const uint8_t *p) {
+    const p_bind_buf *b = (const p_bind_buf *)(const void *)p;
+    uint64_t h = m_mix(op, model_prog);
+    switch (op) {
+    case OP_BIND_SSBO: m_ssbo[b->stage][b->index] = b->addr; break;
+    case OP_BIND_UBO: if (b->stage == NVN_SUBW_CS) m_ubo[b->index] = b->addr; break;
+    case OP_DRAW: case OP_DRAW_IDX: case OP_DRAW_MESH:
+        h = m_mix(1, model_prog);
+        for (int i = 0; i < 8 * BUFS; i++) if (i / BUFS != NVN_SUBW_CS) h = m_mix(h, m_ssbo[i / BUFS][i % BUFS]);
+        m_add(h);
+        break;
+    case OP_DISPATCH:
+        for (int i = 0; i < BUFS; i++) h = m_mix(m_mix(h, m_ssbo[NVN_SUBW_CS][i]), m_ubo[i]);
+        m_add(h);
+        break;
+    case OP_UPDATE_UB: case OP_CLEAR_BUF: case OP_COPY_B2B: m_add(m_mix(op, *(const uint64_t *)(const void *)p)); break;
+    default: break;
+    }
+}
+static prog_t m_progs[4] = {{11}, {12}, {13}, {14}};
+static uint64_t random_recording(uint64_t inner) {
+    Cpu c = cpu(0, 0, 0, 0);
+    nvnCommandBufferBeginRecording(&c);
+    for (int i = 0, n = 20 + rand() % 200; i < n; i++) {
+        int what = rand() % 100;
+        uint64_t v = (uint64_t)(rand() % 9 + 1) << 12;
+        if (what < 40) *REC_RAW(&cmd, OP_DRAW, p_draw) = (p_draw){0, i, 3, 0, 1};
+        else if (what < 45) *REC_RAW(&cmd, OP_DRAW_MESH, p_draw_mesh) = (p_draw_mesh){0, 1};
+        else if (what < 55) *REC(&cmd, OP_DISPATCH, p_dispatch) = (p_dispatch){1, 1, 1, 0};
+        else if (what < 63) {
+            p_bind_program *r = REC(&cmd, OP_BIND_PROGRAM, p_bind_program);
+            r->prog = &m_progs[rand() % 4];
+            cmd_def_note(&cmd, r);
+        } else if (what < 85) {
+            uint32_t op = what < 70 ? OP_BIND_SSBO : OP_BIND_UBO;
+            p_bind_buf *r = REC_RAW(&cmd, op, p_bind_buf);
+            *r = (p_bind_buf){rand() % 6, rand() % BUFS, v, 64};
+            if (op == OP_BIND_UBO && !getenv("MISS_UBO")) cmd_walk_ubo(&cmd, r);
+        } else if (what < 90) {
+            uint8_t *r = cmd_rec_raw(&cmd, OP_UPDATE_UB, 40);
+            memset(r, 0, 40), memcpy(r, &v, 8);
+        } else if (what < 98) push(0, 0, 0, 16);
+        else if (inner) inline_recording(&cmd, inner, "test");
+    }
+    nvnCommandBufferEndRecording(&c);
+    return c.x[0];
+}
+// The ranges watched in this walk, each once, in order of address: what a watch makes of the list
+static int by_range(const void *x, const void *y) { return memcmp(x, y, sizeof(NvnEarlyDst)); }
+static int watched_set(NvnEarlyDst *d) {
+    int n = 0;
+    memcpy(d, nvn_sub_dst, sizeof *d * (size_t)nvn_sub_ndst);
+    qsort(d, (size_t)nvn_sub_ndst, sizeof *d, by_range);
+    for (int i = 0; i < nvn_sub_ndst; i++)
+        if (!n || memcmp(&d[n - 1], &d[i], sizeof *d)) d[n++] = d[i];
+    return n;
+}
+static void test_submit_index_case(void) {
+    static NvnEarlyDst dst[2][NVN_EARLY_MAX];
+    long ranges[2] = {0};
+    quiet_copies = 1, fake_subw_on = modelled = 1;
+    add_command(&pool, 0, 0x10000);
+    add_control(0x4000, 0x4000);
+    static uint64_t whole[1 << 16];
+    long all = 0, listed = 0;
+    for (unsigned seed = 1; seed <= 300; seed++) {
+        srand(seed);
+        uint64_t h[3] = {random_recording(0)};
+        h[1] = random_recording(h[0]), h[2] = random_recording(h[1]);
+        int nwhole = 0, ndst[2];
+        for (fake_index = 0; fake_index < 2; fake_index++) {
+            memset(m_ssbo, 0, sizeof m_ssbo), memset(m_ubo, 0, sizeof m_ubo), m_n = 0, model_prog = 0;
+            late_n = 0, walk_late = 1, subw_ops_seen = 0, nvn_sub_ndst = 0, early_watch = 1, seen_sub++;
+            memset(nvn_sub_dst, 0, sizeof nvn_sub_dst);   // (compared whole, padding too)
+            for (int i = 0; i < 3; i++) resolve_deferred((const uint8_t *)(uintptr_t)h[i], 0);
+            nvn_submit_walk_late(h, 3);
+            *(fake_index ? &listed : &all) += subw_ops_seen;
+            ndst[fake_index] = watched_set(dst[fake_index]), ranges[fake_index] += nvn_sub_ndst;
+            if (!fake_index) memcpy(whole, m_set, sizeof *whole * (size_t)m_n), nwhole = m_n;
+        }
+        int same = nwhole == m_n;
+        for (int i = 0; same && i < nwhole; i++) same = whole[i] == m_set[i];
+        if (!same) { printf("\nseed %u: %d writes listed, %d in all\n", seed, m_n, nwhole); return; }
+        if (ndst[0] != ndst[1] || memcmp(dst[0], dst[1], sizeof **dst * (size_t)ndst[0])) {
+            printf("\nseed %u: %d ranges watched, %d in all\n", seed, ndst[1], ndst[0]);
+            return;
+        }
+    }
+    printf("\nsame ranges, fewer times %d", ranges[1] < ranges[0]);
+    printf("\nsame writes, fewer ops %d\n", listed * 4 < all * 3);
 }
 
 int main(int argc, char **argv) {
@@ -446,6 +563,7 @@ int main(int argc, char **argv) {
     if (!strcmp(s, "rec-raw")) test_rec_raw_case();
     if (!strcmp(s, "def-offs")) test_def_offs_and_resolve_case();
     if (!strcmp(s, "submit-first")) test_submit_first_case();
+    if (!strcmp(s, "submit-index")) test_submit_index_case();
     return 0;
 }
 """
@@ -464,7 +582,11 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "obj_push.inc": srccut.between(OBJ_H, "enum { NVN_C24_BYTES", "// src: NVN 55 *Deferred binds"),
         "obj_bind.inc": srccut.between(OBJ_H, "// src: NVN 55 *Deferred binds", "typedef struct { int32_t face"),
         "obj_cmd.inc": srccut.between(OBJ_H, "// Command records live in host memory", "FITS(cmd_t"),
-        "internal.inc": srccut.between(INTERNAL_H, "#define CMD_OP_RESERVE", "static inline cmd_t *cmd_of")
+        "obj_draw.inc": srccut.between(OBJ_H, "typedef struct { int32_t prim, first, count, base_instance", "typedef struct { int32_t prim, itype")
+        + srccut.between(OBJ_H, "typedef struct { int32_t x, y, z; uint64_t caller; } p_dispatch;", "\n"),
+        "internal.inc": srccut.between(API_H, "#define NVN_SUBW_CS", "\n")
+        + "\n"
+        + srccut.between(INTERNAL_H, "#define CMD_OP_RESERVE", "static inline cmd_t *cmd_of")
         + srccut.between(INTERNAL_H, "void cmd_reserve_slow(", "// nvn_rec_census.c"),
         "reserve.inc": srccut.between(SOURCE, "#define MIN_COMMAND_SIZE", "// ---------- memory callbacks")
         + srccut.between(SOURCE, "void cmd_reserve_slow(", "// A zeroed payload"),
@@ -571,6 +693,12 @@ def test_the_walk_after_the_queueing_uses_the_serials_from_before_it(exe: Path) 
         "again 4 holds 0",
         *["program unknown"] * 3,
     ]
+
+
+def test_the_listed_ops_give_the_writes_of_the_whole_walk(exe: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert out(exe, "submit-index")[-2:] == ["same ranges, fewer times 1", "same writes, fewer ops 1"]
+    monkeypatch.setenv("MISS_UBO", "1")
+    assert "writes listed" in out(exe, "submit-index")[-1]
 
 
 def test_every_deferred_op_recorder_calls_cmd_def_note() -> None:
