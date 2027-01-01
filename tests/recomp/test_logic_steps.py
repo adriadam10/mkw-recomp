@@ -19,6 +19,7 @@
   room, an entry runs on one image;
 - of 1.9.0's rows, an `== 1` read after its counter's add goes with a plain tick, and what a hand line completes is
   there with it;
+- a 1/60 multiplied by the image's steps stays as it is: the water flows and the grass drifts as far at any rate;
 - a site whose replacement breaks the generator's flag rule (one flag word, the original's kind) is left out.
 
 Usage: uv run pytest tests/recomp/test_logic_steps.py
@@ -315,6 +316,36 @@ def test_190_holds_on_1_say_they_read_a_tick0_before_its_add() -> None:
             counters = [frames.get(f"main+{a}") for a in re.findall(r"0x[0-9a-f]+", note)]
             if any(c and c[1] == "tick0" for c in counters):
                 assert "read before the add" in note, site
+
+
+FLOW_FACTORS = [("55294c", "5529b8"), ("da1dc", "da1e4")]
+
+
+@pytest.mark.parametrize(("interval", "sixtieth"), FLOW_FACTORS)
+def test_a_sixtieth_times_the_images_steps_stays_as_it_is(interval: str, sixtieth: str) -> None:
+    """Only the two factors of the same product matter. A nearby step can belong to another calculation."""
+    intervals = {r[0]: r[1] for r in rows_190("logic-interval-190.tsv")}
+    steps = {r[0]: r[1:4] for r in rows_190("logic-steps-190.tsv")}
+    assert intervals[f"main+0x{interval}"] == "scvtf"
+    assert steps[f"main+0x{sixtieth}"] == ["1/60", "load", "KEEP"]
+
+
+@pytest.mark.parametrize("rate", [40, 60, 90, 120, 144, 240, 480])
+@pytest.mark.parametrize(("interval", "sixtieth"), FLOW_FACTORS)
+def test_water_flows_and_grass_drifts_as_far_in_a_second_at_any_rate(interval: str, sixtieth: str, rate: int) -> None:
+    """The flow of the water (main+0x5528f0) and the drift of the grass (main+0xda130) go by speed * steps * 1/60 an
+    image. With both factors taken from the image they ran at 60 / N of their speed, half of it at 120 Hz."""
+    text = (ROOT / "recomp" / "patches-mkw-190.txt").read_text(encoding="utf-8")
+    assert f"site logichz main {sixtieth} " not in text
+    found = re.search(rf"^site logichz main {interval} (\w+) @page:x(\d+) (\w+) +#", text, re.M)
+    assert found, interval
+    original, base, load = int(found[1], 16), int(found[2]), int(found[3], 16)
+    assert load == logic_steps.ldr_imm(True, original & 31, base, logic_steps.FRAMES60F)
+    field = (load >> 10 & 0xFFF) * 4
+    # Below 60 the console alternates one and two whole steps at 40 images a second.
+    frames = [1, 2] * 20 if rate == 40 else [60 / rate] * rate
+    page = {0: [1 / max(rate, 60)] * rate, 24: frames}  # LogicData.step and LogicData.frames60f
+    assert sum(n * (1 / 60) for n in page[field]) == pytest.approx(1.0)
 
 
 def test_190_lines_that_complete_each_other_are_all_there() -> None:

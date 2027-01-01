@@ -169,7 +169,9 @@ def site_line(m: Main, row: dict) -> tuple[str | None, str]:
 def interval_line(m: Main, row: dict) -> tuple[str | None, str]:
     """A use of the step record's interval (recomp/logic-interval-<version>.tsv): a load that counts 60 Hz frames
     (load60: ldr wT, [xN, #8] -> LogicData.frames60v), one that says how many steps to run (steps: the same load ->
-    LogicData.steps, never 0) or its conversion to a float (scvtf -> LogicData.frames60f)."""
+    LogicData.steps, never 0) or its conversion to a float (scvtf -> LogicData.frames60f). A 1/60 that this float is
+    multiplied by stays as it is (KEEP): the float has the image's length in it, and with 1/N too the product would be
+    60 / N^2 (the flow of Water at main+0x5529b8 and the drift of Grass at main+0xda1e4 ran at half speed at 120 Hz)."""
     off = int(row["site"].split("+")[1], 16)
     w = m.word(off)
     if row["form"] in ("load60", "steps"):

@@ -5,7 +5,7 @@ main+0x802f8	1/60	movz+movk	UNSURE	?	[P-dtrec] igual que 7f650 (3 copias del reg
 main+0x80430	1/60	movz+movk	UNSURE	?	[P-dtrec] igual que 7f650 (3 copias del registro {1/60,1.0,x} en +0x500)
 main+0xa8558	60	movz	UNSURE	?	[P-select] fVar48=60.0 y fcsel con 30/10/20 (tabla de seleccion)
 main+0xa8574	30	fmov	UNSURE	?	[P-select] fVar50=30.0 y fcsel
-main+0xda1e4	1/60	load	STEP	actor/mundo	[dt] fVar8 = fVar5(mgr+0x160)*0.016666668*(float)param_2 (dt escalado por pasos) y 0.1/0.01 de suavizado
+main+0xda1e4	1/60	load	KEEP	actor/mundo	the image's steps (0xda1dc, logic-interval-190.tsv) already follow the rate: with 1/N too, the drift of Grass ran at 60/N of its speed || [dt] fVar8 = fVar5(mgr+0x160)*0.016666668*(float)param_2 (dt escalado por pasos) y 0.1/0.01 de suavizado
 main+0x1469e0	1/60	load	KEEP	?	[delta-norm] (valor_actual-valor_previo)*1/60, |x|>=1 -> 0: el delta ya es por paso (se acumula en offset de scroll/UV), el 1/60 normaliza; con 1/N daria doble escala || dc/f_7000146940.c:50
 main+0x1b2878	60	movz	UNSURE	motor	0.99/(60.0/(float)n)*fVar6 en nn::vi pacing; el 60.0 es refresco de pantalla o paso? || dc/f_70001b2760.c:59: lVar3 - *(long *)(param_1 + 0xf0) < (long)((0.99 /
 main+0x1b2aa8	60	movz	UNSURE	motor	(float)frames/60.0*freq_ticks (pacing de presentacion) || dc/f_70001b29f0.c:64: lVar7 = (param_1[0x25] - (long)(((float)*(int *)((long)param_1 + 0x214) / 60.0) 
@@ -178,7 +178,7 @@ main+0x4daaa8	1/60	load	STEP	física	[vel*dt] vec(+0x54..0x5c) *= 0.016666668 tr
 main+0x4db25c	1/60	load	STEP	física	[vel*dt] vec(+0x54..0x5c) *= 0.016666668
 main+0x4ef0c8	30	fmov	UNSURE	?	[P-select] fVar26=30.0 fcsel
 main+0x500128	60	movz	UNSURE	?	[P-sec-steps] f_2d1320(p+0x898,(int)(*pf*60.0))
-main+0x5529b8	1/60	load	STEP	física	[vel*dt] x += a*b*0.016666668 (integracion)
+main+0x5529b8	1/60	load	KEEP	física	the image's steps (0x55294c, logic-interval-190.tsv) already follow the rate: with 1/N too, the flow of Water ran at 60/N of its speed || [vel*dt] x += a*b*0.016666668 (integracion)
 main+0x554d10	1/60	movz+movk	UNSURE	?	[P-dtrec] auStack_88[0]=0x3c888889 en struct de pila
 main+0x554e3c	60	movz	UNSURE	?	[P-cmp] (+0x84) <= 60.0
 main+0x5618c8	60	movz	UNSURE	?	[P-dead-remat] mov w3,#0x42700000 repetido 47 veces; unico uso claro en 0x561c60 (50.0<=(+0x20 de x8)<=60.0, rango distancia/velocidad) ; el resto sin consumido
