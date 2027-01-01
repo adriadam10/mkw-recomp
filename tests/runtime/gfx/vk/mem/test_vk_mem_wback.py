@@ -76,6 +76,10 @@ static void shadow_inval(PoolRec *r, uint64_t lo, uint64_t hi) {
 }
 static void sdone_drain(void) {}
 static void spend_take(void) {}
+static int spend_next(int i, uint64_t a, uint64_t b) {   // (test_vk_mem_wback_next.py)
+    while (i < nspend && !(spend[i].lo < b && spend[i].hi > a)) i++;
+    return i;
+}
 static int spend_oldest(uint64_t lo, uint64_t hi) { (void)lo, (void)hi; return -1; }
 static void spend_remove(uint64_t lo, uint64_t hi) { (void)lo, (void)hi; }
 static void lost_writeback(uint64_t a, uint64_t n, const uint8_t *s, uint8_t *b) { (void)a, (void)n, (void)s, (void)b; }
