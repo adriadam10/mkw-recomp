@@ -131,7 +131,7 @@ from shaderstep import (  # noqa: F401  (spec_command: tests/tools/prepare/test_
     translator_key,
 )
 import certs
-import libs  # (refresh: the community's gamepad mappings)
+import libs  # (refresh: the community's gamepad mappings; renew: a RenHDrum the runtime refuses now)
 
 PREP_VERSION = 1  # bump when a step's output changes meaning: every step runs again
 # (build.py put recomp/ on the path)
@@ -284,6 +284,16 @@ def gamepad_mappings(game: Path) -> None:
         print(f"warning: gamepad mappings not fetched: {e}", file=sys.stderr)
 
 
+def renhdrum_renewed(runtime: Path) -> None:
+    """The renhdrum.dll an earlier version downloaded beside the program, which this one's bridge refuses, replaced by
+    the pinned one; offline, in use or failed, the gamepad keeps its normal rumble and the Controls tab fetches it."""
+    try:
+        if got := libs.renew("renhdrum", runtime, libs.this_os()):
+            print(f"renhdrum: {', '.join(got)} renewed", file=sys.stderr)
+    except (OSError, ValueError, http.client.HTTPException) as e:
+        print(f"warning: renhdrum.dll not renewed: {e}", file=sys.stderr)
+
+
 def clear_work(work: Path) -> None:
     """setup-work emptied but its obj/ and zig-cache/ (the next update compiles only the chunks whose C changed) and
     shaders/ (extract.py's output, named by content: the next update's extract.py writes only new programs, and
@@ -378,6 +388,8 @@ def main() -> None:
     # the played version's outputs promote set aside, deleted beside this run's steps (joined at its end)
     removing = Beside("remove-old", lambda _: nextsetup.remove_old(game)) if not args.next else None
     mappings = Beside("gamepads", lambda _: gamepad_mappings(game))  # a download beside the steps, joined at the end
+    # not with --next: the version played meanwhile still loads the old one
+    renhdrum = Beside("renhdrum", lambda _: renhdrum_renewed(runtime)) if not args.next else None
     state = load_state(game)
     dest = game  # where the outputs the game reads, and the state, are written
     if args.next:  # beside the played version's, the state with them (nextsetup.py)
@@ -652,7 +664,7 @@ def main() -> None:
             save_state(dest, state)
             cpu = children_cpu() - c_step  # the CPU of its tools: whether a step leaves cores idle (H1, build/updates)
             print(f"time: {step} {time.monotonic() - t_step:.1f} s, cpu {cpu:.1f} s", file=sys.stderr)
-        for b in (seeding, removing, tidying, mappings):
+        for b in (seeding, removing, tidying, mappings, renhdrum):
             if b:
                 b.join()
         print(f"time: setup {time.monotonic() - t_all:.1f} s", file=sys.stderr)

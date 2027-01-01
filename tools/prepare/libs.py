@@ -5,9 +5,11 @@ community's gamepad mappings (SDL_GameControllerDB, zlib), which prepare.py fetc
 Why: players had to find these files and copy them by hand, and kept asking how (Discord, #788, #803). None of them is
 in our package: NVIDIA's DLSS licence forbids distributing its files on their own, so each player's launcher downloads
 them from NVIDIA's, AMD's, Intel's or RenHDrum's own release. A file already there is kept, whatever its version: a
-player may have put a newer DLSS there on purpose. The gamepad mappings are ours to update: refresh fetches them again when the
-pin changes. SDL knows no mapping for many controllers that arrive as plain joysticks (an 8BitDo Ultimate 2dc8:3012
-and a Legion Go S in RecompLauncher's reviews, a GameSir in #1187), and the community's file has most of them.
+player may have put a newer DLSS there on purpose. Only a file we pinned before and the runtime refuses now
+(SUPERSEDED) counts as absent, and prepare.py fetches its successor at the setup after an update (renew). The gamepad
+mappings are ours to update: refresh fetches them again when the pin changes. SDL knows no mapping for many controllers
+that arrive as plain joysticks (an 8BitDo Ultimate 2dc8:3012 and a Legion Go S in RecompLauncher's reviews, a GameSir
+in #1187), and the community's file has most of them.
 
 Output: one event per line on stdout, as prepare.py's:
   missing  "need <feature> <file> <bytes>" for each absent file, then "done"
@@ -36,6 +38,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from certs import FETCH_TIMEOUT, emit, ssl_context  # noqa: E402
 
 TABLE = Path(__file__).resolve().with_name("libs.tsv")
+# sha256 of files an earlier libs.tsv put beside the program that this version's runtime does not load any more
+SUPERSEDED = {  # sha256: bytes (only a file of that size is read)
+    "c6859c17ad0f9f689ffa00028ab0066454d199c25a98e3fb68f136d1d0049669": 823808,  # renhdrum.dll 0.5.0: the bridge wants >= 0.9.1
+}
 
 
 class Lib(NamedTuple):
@@ -63,8 +69,19 @@ def wanted(features: str, os_name: str) -> list[Lib]:
     return [lib for lib in table() if lib.feature in names and lib.os == os_name]
 
 
+def superseded(f: Path) -> bool:
+    """Whether f is a library of ours from before that the runtime refuses now."""
+    if not f.is_file() or f.stat().st_size not in SUPERSEDED.values():
+        return False
+    return hashlib.sha256(f.read_bytes()).hexdigest() in SUPERSEDED
+
+
 def absent(args: argparse.Namespace) -> list[Lib]:
-    return [lib for lib in wanted(args.features, args.os) if not (args.dir / lib.file).is_file()]
+    return [
+        lib
+        for lib in wanted(args.features, args.os)
+        if not (args.dir / lib.file).is_file() or superseded(args.dir / lib.file)
+    ]
 
 
 def missing(args: argparse.Namespace) -> None:
@@ -119,6 +136,15 @@ def refresh(feature: str, dest: Path, os_name: str) -> list[str]:
         download(lib, dest, 0, lib.size, quiet=True)
         got.append(lib.file)
     return got
+
+
+def renew(feature: str, dest: Path, os_name: str) -> list[str]:
+    """feature's superseded files in dest fetched again as libs.tsv pins them, without events; the names fetched. One
+    that is absent stays absent: the player never turned the option on."""
+    old = [lib for lib in wanted(feature, os_name) if superseded(dest / lib.file)]
+    for lib in old:
+        download(lib, dest, 0, lib.size, quiet=True)
+    return [lib.file for lib in old]
 
 
 def fetch(args: argparse.Namespace) -> None:

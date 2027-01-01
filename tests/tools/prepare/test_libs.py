@@ -138,3 +138,27 @@ def test_refresh_fetches_absent_or_older_and_keeps_the_pinned(server, monkeypatc
     assert libs.refresh("good", dest, "windows") == ["good.dll"]
     assert (dest / "good.dll").read_bytes() == GOOD
     assert capsys.readouterr().out == ""
+
+
+def test_a_superseded_library_is_fetched_again(server, monkeypatch, tmp_path, capsys):
+    """One we pinned before and the runtime refuses now (renhdrum.dll 0.5.0): absent for the settings' fetch, and renew
+    (prepare.py at the setup after an update) replaces it, but fetches nothing for who never had it."""
+    libs = load_libs()
+    dest = tmp_path / "game"
+    dest.mkdir()
+    old = b"the one of an earlier version"
+    monkeypatch.setattr(libs, "SUPERSEDED", {hashlib.sha256(old).hexdigest(): len(old)})
+    args = ("--features", "good", "--dir", str(dest))
+    (dest / "good.dll").write_bytes(old)
+    assert run(libs, monkeypatch, tmp_path, server, capsys, "missing", *args)[1] == [f"need good good.dll {len(GOOD)}", "done"]
+    assert run(libs, monkeypatch, tmp_path, server, capsys, "fetch", *args)[1][-2:] == ["ready good.dll", "done"]
+    assert (dest / "good.dll").read_bytes() == GOOD
+    (dest / "good.dll").write_bytes(old)
+    assert libs.renew("good", dest, "windows") == ["good.dll"] and (dest / "good.dll").read_bytes() == GOOD
+    assert libs.renew("good", dest, "windows") == []
+    (dest / "good.dll").write_bytes(b"the player's own")
+    assert libs.renew("good", dest, "windows") == []
+    (dest / "good.dll").unlink()
+    assert libs.renew("good", dest, "windows") == [] and not any(dest.iterdir())
+    assert not {r.sha256 for r in load_libs().table()} & load_libs().SUPERSEDED.keys()  # the pinned ones are not among them
+    assert capsys.readouterr().out == ""
