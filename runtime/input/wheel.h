@@ -35,6 +35,9 @@ typedef struct {
     char name[64];
 } WheelState;
 void wheel_state(WheelState *out);
+// For wheel_ffb.c, under input.c's lock: the wheel's angle as it is now, read from SDL (wheel_state's is the game's last
+// poll, and nobody polls on the start screen or while the game loads); 0 without a steering axis
+float wheel_angle_now(SDL_Gamepad *g);
 // For wheel_ffb.c: the drift button (R or ZR) held while steering at the last read; the steering lock in degrees;
 // whether the force feedback is open (shown in the menu).
 int wheel_drifting(void);

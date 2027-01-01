@@ -260,6 +260,19 @@ static float pedal_read(SDL_Joystick *j, const PedalCal *c, int16_t *raw_out) {
     return wheel_pedal(raw, c->rest, c->full, W.pedal_in, W.pedal_out);
 }
 
+static float steer_angle(int16_t raw) {
+    if (W.invert) raw = (int16_t)(raw == -32768 ? 32767 : -raw);
+    return wheel_angle(raw, W.range);
+}
+
+float wheel_angle_now(SDL_Gamepad *g) {
+    settings();
+    SDL_Joystick *j = SDL_GetGamepadJoystick(g);
+    if (!j || W.steer_axis >= SDL_GetNumJoystickAxes(j)) return 0;
+    SDL_UpdateGamepads();
+    return steer_angle(SDL_GetJoystickAxis(j, W.steer_axis));
+}
+
 void wheel_read(SDL_Gamepad *g, int player, uint64_t *buttons, int32_t sl[2]) {
     settings();
     SDL_Joystick *j = SDL_GetGamepadJoystick(g);
@@ -289,9 +302,7 @@ void wheel_read(SDL_Gamepad *g, int player, uint64_t *buttons, int32_t sl[2]) {
     }
     SDL_strlcpy(s.name, SDL_GetJoystickName(j) ? SDL_GetJoystickName(j) : "Wheel", sizeof s.name);
 
-    int16_t raw = W.steer_axis < s.axes ? s.raw[W.steer_axis] : 0;
-    if (W.invert) raw = (int16_t)(raw == -32768 ? 32767 : -raw);
-    s.angle = wheel_angle(raw, W.range);
+    s.angle = steer_angle(W.steer_axis < s.axes ? s.raw[W.steer_axis] : 0);
     s.steer = wheel_steer(s.angle, W.lock, W.dz_in, W.dz_out, W.linearity);
     sl[0] = (int32_t)(s.steer * 32767);
     sl[1] = 0;   // the wheel has no y; a mapping's guess at one (a pedal on axis 1) would hold the stick down

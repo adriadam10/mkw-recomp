@@ -109,7 +109,8 @@ static struct {
     // measured start with theirs (known_sign); dir_test confirms or finds it.
     int sign, known, test_tries;
     uint64_t test_at, test_next;
-    float test_from;
+    float test_from, angle;   // where the wheel was when the push began, and where it is this tick
+    int angle_read;           // angle was read this tick (find)
 } D = {.failed_joy = -1};
 
 static void close_device(void) {
@@ -333,19 +334,27 @@ static void send(int k, float v, uint16_t period, uint64_t now) {
 
 // The constant force's direction, found by the wheel itself: away from a race, with the wheel near the centre and still,
 // a light push (0.3) for 250 ms with every other force off, and the way the wheel turned gives the sign. A turn under
-// 3 degrees (hands holding it, the window not in front so the angle is not read) says nothing: tried again 5 s later.
+// 3 degrees (hands holding it) says nothing: tried again 5 s later.
 // A wheel whose sign is known (known_sign) keeps it after three such tries; one whose sign is not keeps trying in the
 // menus, without steering forces meanwhile. Returns 1 while the test owns the forces.
+// The angle is the test's own read (find, wheel_angle_now), not wheel_state's: that one is the game's last poll, and on
+// the start screen or while the game loads nobody polls, so a G29 was pushed 45 degrees, measured as 0.0 and pushed
+// again every 5 and then 30 s (#1539).
 #define DIR_PUSH 0.3f
 #define DIR_PUSH_NS 250000000ull
-static int dir_test(const WheelState *w, int racing, uint64_t now) {
+static int dir_test_due(uint64_t now) {
     if (D.test_tries < 0 || (D.known && D.test_tries >= 3)) return 0;
+    return D.test_at || (now >= D.test_next && !race_scene_on());   // menus only, not a pause
+}
+
+static int dir_test(int racing, uint64_t now) {
+    if (!D.angle_read) return 0;   // not due when find ran
     if (D.test_at) {   // running
         if (now - D.test_at < DIR_PUSH_NS) {
             send(FX_CONSTANT, DIR_PUSH, 0, now);
             return 1;
         }
-        float moved = w->angle - D.test_from;
+        float moved = D.angle - D.test_from;
         D.test_at = 0, D.test_tries++;
         send(FX_CONSTANT, 0, 0, now);
         if (fabsf(moved) >= 3) {
@@ -354,7 +363,7 @@ static int dir_test(const WheelState *w, int racing, uint64_t now) {
             rt_log("input: wheel force direction: a positive push turned it %.0f degrees %s, sign %+d%s", fabsf(moved),
                    moved > 0 ? "right" : "left", D.sign, was && was != D.sign ? " (not the measured one: a driver setting?)" : "");
         } else {
-            rt_log("input: wheel force direction: the push turned it %.1f degrees (held, or the window not in front?), %s",
+            rt_log("input: wheel force direction: the push turned it %.1f degrees (held?), %s",
                    moved, !D.known ? (D.test_tries < 3 ? "no steering forces yet (MKW_WHEEL_FFB_INVERT picks one), "
                                       "trying again in 5 s" : "no steering forces yet (MKW_WHEEL_FFB_INVERT picks one), "
                                       "trying again in 30 s")
@@ -365,8 +374,8 @@ static int dir_test(const WheelState *w, int racing, uint64_t now) {
         }
         return 0;
     }
-    if (racing || race_scene_on() || now < D.test_next || fabsf(w->angle) > 45) return 0;   // menus only, not a pause
-    D.test_at = now, D.test_from = w->angle;
+    if (racing || fabsf(D.angle) > 45) return 0;
+    D.test_at = now, D.test_from = D.angle;
     send(FX_SPRING, 0, 0, now), send(FX_DAMPER, 0, 0, now), send(FX_FRICTION, 0, 0, now);
     send(FX_HEAVY, 0, 0, now), send(FX_LIGHT, 0, 0, now);
     send(FX_CONSTANT, DIR_PUSH, 0, now);
@@ -374,7 +383,7 @@ static int dir_test(const WheelState *w, int racing, uint64_t now) {
 }
 
 // Under input.c's lock, briefly: the wheel's haptic device opened (or kept: one comparison when it is the same wheel),
-// and the player it steers for in *ctx; -1 without force feedback
+// and the player it steers for in *ctx; -1 without force feedback. While the direction test wants it, the wheel's angle too
 static void find(SDL_Gamepad *g, int player, void *ctx) {
     int *out = ctx;
     *out = -1;
@@ -384,6 +393,8 @@ static void find(SDL_Gamepad *g, int player, void *ctx) {
         if (!S.on || S.master <= 0) close_device();
         else open_device(g, player);
         if (D.h) *out = player;
+        D.angle_read = D.h && dir_test_due(kern_now_ns());
+        if (D.angle_read) D.angle = wheel_angle_now(g);
     }
     plat_mutex_unlock(&dlock);
 }
@@ -404,7 +415,7 @@ static void drive(int player) {
         heavy = vib[player].heavy, light = vib[player].light, heavy_hz = vib[player].heavy_hz, light_hz = vib[player].light_hz;
     plat_mutex_unlock(&flock);
     if (!racing) racing = kart_feel_poll(player, &f);   // else the game's chase camera (kart_feel.c)
-    if (dir_test(&w, racing, now)) return;
+    if (dir_test(racing, now)) return;
 
     // The yaw's sign, checked against the player: steering right turns a kart right, so over a few seconds of
     // driving the steering times the yaw rate is positive. Negative means the camera's world turns the other way
