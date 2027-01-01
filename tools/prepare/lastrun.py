@@ -70,7 +70,9 @@ def main() -> None:
     log = a.game / "logs/mkw.log"
     if not log.is_file():
         return
-    sigs = tomllib.loads(SIGNATURES.read_text())["signature"] if SIGNATURES.is_file() else []
+    # signatures.toml is UTF-8 (its ellipses cannot decode under cp936, a Chinese Windows machine's code page, where
+    # the notice would die at every start): read it as UTF-8, never in the machine's encoding.
+    sigs = tomllib.loads(SIGNATURES.read_text(encoding="utf-8"))["signature"] if SIGNATURES.is_file() else []
     out = verdict(read_tail(log), a.version, sigs)
     if out:
         print(out, flush=True)
