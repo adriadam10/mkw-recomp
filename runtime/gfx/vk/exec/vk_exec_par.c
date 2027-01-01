@@ -84,6 +84,7 @@ typedef struct {
     VkCompletionList done; // its completion callbacks, added in chunk order once every chunk is recorded
     VkExecFrame counters;  // its MKW_TRACE=gfx frame counters, summed into vk_exec_frame_all at the join
     VkUsnapLog ulog;       // the uniform snapshot regions it bound from the copy and those it dropped
+    VkAliasLog alog;       // the alias copies its first recording made
 } Chunk;
 
 typedef struct { VkCommandBuffer cb; uint64_t fence; } CbSlot;
@@ -1106,6 +1107,9 @@ static void chunk_record(int k, int t, int again) {
     c->ulog.nhit = c->ulog.nhpos = 0;
     vk_usnap_log(&c->ulog);
     vk_exec_xfer_again(again);
+    if (!again) vk_tex_alias_log(&c->alog);
+    int redo = again && c->alog.n;   // op by op, without batches: each copy goes right before its op
+    c->alog.made = 0;
     vk_exec_chunk_begin(ex, P.dimg, c->dimg0);
     vk_exec_op_pos_set(c->op0);
     vk_tmp_chunk(1);
@@ -1117,11 +1121,12 @@ static void chunk_record(int k, int t, int again) {
     // up to the next chunk's first op, or to the tail's
     uint64_t ops = !last ? P.ch[k + 1].op0 - c->op0 : P.tail ? P.plan_ops - c->op0 : UINT64_MAX;
     Pos p = c->pos;
-    int seg = vk_exec_seg_mode(), seg_wait = 0;   // MKW_SEG: ops left of a stretch found not to be a segment
+    int seg = !redo && vk_exec_seg_mode(), seg_wait = 0;   // MKW_SEG: ops left of a stretch found not to be a segment
     const op_hdr *seg_next = NULL;                // MKW_SEG: where the last segment ended: the next one may begin there
     while (ops-- && vk_exec_settle(&p, P.handles, P.n)) {
         const op_hdr *h = p.h, *next;
-        int run = h->op == OP_DRAW_MESH ? vk_exec_mesh_run(ex, h, ops + 1, &next) : 0;   // MKW_MESH_BATCH
+        if (redo) vk_tex_alias_redo(&c->alog, vk_exec_op_pos() + 1);
+        int run = h->op == OP_DRAW_MESH && !redo ? vk_exec_mesh_run(ex, h, ops + 1, &next) : 0;   // MKW_MESH_BATCH
         if (run) {
             p.h = next, ops -= (uint64_t)run - 1;
             continue;
@@ -1164,6 +1169,7 @@ static void chunk_record(int k, int t, int again) {
     vk_completion_defer(NULL);
     vk_exec_frame_cur = &vk_exec_frame_all;
     vk_usnap_log(NULL);
+    vk_tex_alias_log(NULL);
     vk_exec_xfer_again(0);
     vk_mem_recording(t == 0 ? P.fence : 0);   // the replay thread goes on recording the submission
     c->drops = vk_usnap_thread_drops() - d0;

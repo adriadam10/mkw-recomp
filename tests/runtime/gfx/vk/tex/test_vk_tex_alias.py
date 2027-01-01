@@ -29,6 +29,7 @@ SOURCE = ROOT / "runtime/gfx/vk/tex/vk_tex_alias.c"
 UPLOAD = ROOT / "runtime/gfx/vk/tex/vk_tex_upload.c"
 TEXTURE = ROOT / "runtime/gfx/vk/tex/vk_texture.c"
 INTERNAL = ROOT / "runtime/gfx/vk/tex/vk_tex_internal.h"
+EXEC_H = ROOT / "runtime/gfx/vk/exec/vk_exec.h"
 
 HARNESS = r"""
 #include <stdint.h>
@@ -233,6 +234,9 @@ static const VkTexImage *vk_texture_by_id_locked(int id, view_t *v, int *hv) { (
 #include "internal.inc"
 #include "upload.inc"
 #include "swizzle.inc"
+static uint64_t op_pos;
+static uint64_t vk_exec_op_pos(void) { return op_pos; }
+#include "log.inc"
 #include "alias.inc"
 
 static Tex *mk(int id, uint32_t fmt, uint64_t addr, uint64_t size) {
@@ -305,6 +309,18 @@ int main(int argc, char **argv) {
         if (argc > 2 && !strcmp(argv[2], "no-cb")) no_cb = 1;
         if (argc > 2 && !strcmp(argv[2], "no-buffer")) no_buf = 1;
         printf("result %d\n", alias_copy(e, src));
+    }
+    if (!strcmp(s, "redo")) {   // a chunk's two copies, at ops 5 and 9, and its second recording over ops 4 to 9
+        static VkAliasLog log;
+        for (int turn = 0; turn < 2; turn++) {   // the second turn: the next submission's chunk, with the same log
+            vk_tex_alias_log(&log);
+            op_pos = 5, alias_copy(mk(1, 1, GUEST, 16384), mk(2, 1, GUEST, 16384));
+            if (!turn) op_pos = 9, alias_copy(mk(3, 1, GUEST, 16384), mk(4, 1, GUEST, 16384));
+            vk_tex_alias_log(NULL);
+            op_pos = 20, alias_copy(mk(5, 1, GUEST, 16384), mk(6, 1, GUEST, 16384));   // outside a chunk: not listed
+            printf("listed %d\n", log.n);
+        }
+        for (uint64_t pos = 4; pos <= 9; pos++) printf("op %d\n", (int)pos), vk_tex_alias_redo(&log, pos);
     }
     if (!strcmp(s, "entry")) {   // a new descriptor at an address holding entries; argv[2] which
         const char *w = argv[2];
@@ -429,6 +445,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         + srccut.function(INTERNAL, "static inline uint32_t mip("),
         "upload.inc": srccut.between(UPLOAD, "static uint64_t watch_page(void)", "// Without a write watch"),
         "swizzle.inc": srccut.function(TEXTURE, "int same_but_swizzle("),
+        "log.inc": srccut.between(EXEC_H, "typedef struct { uint64_t pos; VkImage src, dst;", "void vk_tex_alias_log("),
         "alias.inc": srccut.between(SOURCE, "static int img_block(", "// vk_dump: upload bookkeeping")
         + srccut.between(SOURCE, "// e was written by the GPU", "void vk_texture_gpu_written(")
         + srccut.function(SOURCE, "void vk_texture_compute_written(")
@@ -504,6 +521,15 @@ def test_alias_copy_goes_through_a_buffer_per_level_and_layer(exe: Path) -> None
         "to 1 regions 4",
         "result 1",
     ]
+
+
+def test_a_chunk_recorded_again_repeats_its_alias_copies_before_their_ops(exe: Path) -> None:
+    # the entry is made in the first recording, so the second finds it and would leave it empty
+    lines = out(exe, "redo")
+    assert [x for x in lines if x.startswith("listed")] == ["listed 2", "listed 1"]
+    again = lines[lines.index("op 4") :]
+    copy = ["buffer 16384", "from 2 level 0 layer 0 at 0 64x64x1", "image 1 from layout 0", "to 1 regions 1"]
+    assert again == ["op 4", "op 5", *copy, "op 6", "op 7", "op 8", "op 9"]
 
 
 def test_alias_copy_skips_images_with_different_dropped_levels(exe: Path) -> None:

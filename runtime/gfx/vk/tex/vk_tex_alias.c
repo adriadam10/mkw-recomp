@@ -46,10 +46,55 @@ int alias_has_gpu_content(const Tex *src) {
     return src->gpu_dirty && !rewritten_since_gpu(src);
 }
 
+// The copy itself, through buf; e leaves UNDEFINED between the two halves, so its first transition cannot clobber src's
+// bytes before they are read.
+static void copy_record(VkCommandBuffer cb, const VkAliasCopy *c, VkBuffer buf) {
+    barrier(cb, ALL_RW, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+    vkCmdCopyImageToBuffer(cb, c->src, VK_IMAGE_LAYOUT_GENERAL, buf, c->n, c->rg);
+    VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+                           .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT, .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+                           .dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT};
+    VkImageMemoryBarrier2 ib = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
+                                .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                                .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+                                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                                .image = c->dst,
+                                .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS}};
+    VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb,
+                           .imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &ib};
+    vkCmdPipelineBarrier2(cb, &di);
+    vkCmdCopyBufferToImage(cb, buf, c->dst, VK_IMAGE_LAYOUT_GENERAL, c->n, c->rg);
+    barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, ALL_RW);
+}
+
+// MKW_REPLAY_PAR: a copy is recorded once, when its entry is made; a chunk recorded a second time (chunk_record) finds
+// the entry made and would leave it without its content. Its first recording lists them here, and the second makes each
+// one again before the op that made it.
+static _Thread_local VkAliasLog *alias_log;
+void vk_tex_alias_log(VkAliasLog *l) {
+    if (l) {
+        for (int i = 0; i < l->n; i++) free(l->c[i].rg);
+        l->n = l->made = 0;
+    }
+    alias_log = l;
+}
+
+void vk_tex_alias_redo(VkAliasLog *l, uint64_t pos) {
+    for (; l->made < l->n && l->c[l->made].pos <= pos; l->made++) {
+        const VkAliasCopy *c = &l->c[l->made];
+        int reopen;
+        VkCommandBuffer cb = vk_exec_inline_begin(&reopen);
+        if (!cb) return;
+        VkBuffer buf = vk_exec_inline_buffer(c->size);
+        if (buf) copy_record(cb, c, buf);
+        else rt_log("vk: no memory for an alias copy made again: its texture stays empty");
+        vk_exec_inline_end(reopen);
+    }
+}
+
 // Maxwell reads the same bytes through both descriptors: src's content goes into the new image e at the replay's
 // current position, before any later command of the submission uses e. Through a buffer, since bound images share
-// their memory and image copies may not overlap; e leaves UNDEFINED between the two halves, so its first transition
-// cannot clobber src's bytes before they are read. 1 copied, 0 needs initialisation, -1 leave a live alias alone.
+// their memory and image copies may not overlap. 1 copied, 0 needs initialisation, -1 leave a live alias alone.
 static int alias_copy(Tex *e, const Tex *src) {
     int reopen;
     VkCommandBuffer cb = vk_exec_inline_begin(&reopen);
@@ -81,24 +126,19 @@ static int alias_copy(Tex *e, const Tex *src) {
         vk_exec_inline_end(reopen);
         return 0;
     }
-    barrier(cb, ALL_RW, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-    vkCmdCopyImageToBuffer(cb, src->pub.image, VK_IMAGE_LAYOUT_GENERAL, buf, n, rg);
-    VkMemoryBarrier2 mb = {.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-                           .srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT, .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-                           .dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT};
-    VkImageMemoryBarrier2 ib = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2, .srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT,
-                                .dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, .dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT,
-                                .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
-                                .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
-                                .image = e->pub.image,
-                                .subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS}};
-    VkDependencyInfo di = {.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO, .memoryBarrierCount = 1, .pMemoryBarriers = &mb,
-                           .imageMemoryBarrierCount = 1, .pImageMemoryBarriers = &ib};
-    vkCmdPipelineBarrier2(cb, &di);
-    vkCmdCopyBufferToImage(cb, buf, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, n, rg);
-    barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, ALL_RW);
+    VkAliasCopy c = {vk_exec_op_pos(), src->pub.image, e->pub.image, total, n, rg};
+    copy_record(cb, &c, buf);
     vk_exec_inline_end(reopen);
-    free(rg);
+    VkAliasLog *l = alias_log;
+    if (!l) {
+        free(rg);
+        return 1;
+    }
+    if (l->n == l->cap) {
+        l->cap = l->cap ? 2 * l->cap : 8;
+        if (!(l->c = realloc(l->c, sizeof *l->c * (size_t)l->cap))) rt_fatal("vk: out of memory for the alias copies of a chunk");
+    }
+    l->c[l->n++] = c;
     return 1;
 }
 

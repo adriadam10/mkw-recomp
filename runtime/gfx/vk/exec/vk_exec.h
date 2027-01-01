@@ -151,6 +151,12 @@ void vk_exec_draw_forget(void);   // forgets what is bound (pipeline, state, ver
 // vk_exec_draw.c: the calling thread's recording state (made once per thread; vk_exec_op_draw makes it too).
 void vk_exec_draw_thread(void);
 VkBuffer vk_exec_inline_buffer(VkDeviceSize size);
+// vk_tex_alias.c: the alias copies a chunk's first recording made (pos: vk_exec_op_pos), for its second one. _log: this
+// thread's go to l, emptied (NULL: kept nowhere); _redo: those up to op pos not yet made are recorded again.
+typedef struct { uint64_t pos; VkImage src, dst; VkDeviceSize size; uint32_t n; VkBufferImageCopy *rg; } VkAliasCopy;
+typedef struct { VkAliasCopy *c; int n, cap, made; } VkAliasLog;
+void vk_tex_alias_log(VkAliasLog *l);
+void vk_tex_alias_redo(VkAliasLog *l, uint64_t pos);
 // Scissor 0 clipped to the render area of the open pass; extent 0: nothing to draw.
 VkRect2D vk_exec_scissor(const VkExec *ex);
 void vk_exec_noatt_dims(const VkExec *ex, uint32_t *w, uint32_t *h);   // pass size when no attachment is set
