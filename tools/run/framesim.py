@@ -11,7 +11,8 @@ Model (runtime/core/diag/simtrace.c's events of one run with MKW_GPU_SIM):
                 2 the replay issuing it, 3 the replay handling the previous present (the frame bound), 4 the replay
                 emptying its queue; a wait on a guest object ends when the wake that ended it comes (that wake is an
                 event of the waker's chain), unless the waker was polling (its own last wait timed out): then, like
-                one that timed out, it lasts as measured.
+                one that timed out, it lasts as measured. A wait for a virtual core ends when the thread that had it
+                gives it up, an event of that thread's chain.
 Each variant prints both deltas: the mean is the frame rate; the median alone can move while one long frame takes
 it all back.
   replay        one thread taking submits and presents in queue order: each starts at max(queued, previous end) plus
@@ -23,9 +24,10 @@ it all back.
 The pass with nothing changed must give the run's own present intervals back: its error is printed, and a variant whose
 change is smaller than that error says nothing.
 
-Limits: waits for a virtual core and for host locks count as work; the CPU the replay and the game share is not
-modelled (the replay took +4.9 ms with the game ahead, sim2-ahead35dry); a change that makes the game take another
-path (another wait, another submit) is not either: the chains are the measured ones.
+Limits: waits for host locks count as work, and so do those for a virtual core in a trace from before 27/12/2026 (no
+cwb/cwe/cgk events); who gets a core, and after whom, is as measured, so a change that makes two threads want one core
+at another time is not modelled; nor is the CPU the replay and the game share (the replay took +4.9 ms with the game
+ahead, sim2-ahead35dry), nor a change that makes the game take another path (another wait, another submit).
 
 Usage: uv run tools/run/framesim.py TRACE [--batch FILE] [--replay-scale K] [--free-over N] [--gpu-ms MS] [--overlap] [--lag-cut MS]
                                          [--no-wait 0,2,3,4] [--skip N]
@@ -86,11 +88,14 @@ def read(path: str) -> Trace:
                         costs.append(c / b)
             elif ev == "rp":
                 tr.rp[a] = ns
-            elif ev in ("wb", "we", "pr", "gwb", "gwk"):
+            elif ev in ("wb", "we", "pr", "gwb", "gwk", "cwb", "cwe", "cgk"):
                 tr.chains[tid].append((ns, ev, a, b))
             elif ev == "gwe":
                 tr.chains[tid].append((ns, ev, a, 0 if c else b))   # b: the waker, 0 when it timed out
     tr.ms_per_k = statistics.median(costs) / 1e3 if costs else 0.0
+    for tid, ch in tr.chains.items():   # a trace cut out of a longer one starts in the middle of waits: their ends go
+        first = next((i for i, e in enumerate(ch) if e[1] not in ("we", "gwe", "cwe")), len(ch))
+        tr.chains[tid] = ch[first:]
     return tr
 
 
@@ -192,6 +197,7 @@ def simulate(tr: Trace, o: Opts, times: dict[tuple[int, int], int] | None = None
     # tick, so its wake is no fixed point in time. Anchored there, the game 846 ms ahead under --lag-cut 1 stopped
     # 837 ms in one frame and the mean never moved (st3, 28/11/2026)
     timed_out: dict[int, bool] = {}
+    grants: dict[int, tuple[int, int]] = {}   # guest thread -> its last core's handing over (measured, new)
     for t, tid, i in events:
         _, ev, a, b = tr.chains[tid][i]
         if ev == "gwe":
@@ -207,6 +213,15 @@ def simulate(tr: Trace, o: Opts, times: dict[tuple[int, int], int] | None = None
                     new = start_new + (t - wait_meas.get(tid, t))
             else:
                 new = start_new + (t - wait_meas.get(tid, t))
+        elif ev == "cwe":
+            start_new = last_new[tid]
+            g = grants.pop(a, None)
+            # never longer than measured: a core given up by a thread on the measured clock (a timer's) is no reason to
+            # wait for it when the game is ahead. Without this bound no variant moved the mean (st6: 0.00 ms for a GPU of
+            # 1.35 ms instead of 3.5, where the model without core waits said -1.87; 01/01/2027)
+            new = start_new + (t - wait_meas.get(tid, t))
+            if g:
+                new = max(start_new, min(new, g[1] + max(0, t - g[0])))
         elif ev == "we":
             start_new = last_new[tid]
             if b in o.no_wait:
@@ -235,8 +250,10 @@ def simulate(tr: Trace, o: Opts, times: dict[tuple[int, int], int] | None = None
             elif ev == "pr":
                 pres[a] = new
                 queued_new[("p", a)] = new
-            elif ev in ("wb", "gwb"):
+            elif ev in ("wb", "gwb", "cwb"):
                 wait_meas[tid] = t
+            elif ev == "cgk":
+                grants[a] = (t, new)
             elif ev == "gwk":
                 wakes[a].append((t, new, timed_out.get(tid, False)))
         last_meas[tid], last_new[tid] = t, new

@@ -11,7 +11,9 @@
 // (the replay records fence a: begin with its handles, end with whether it recorded), rp (the replay handled present
 // a), gpu (fence, start ns, end ns) and gpd (fence, draws, cost ns) of the simulated GPU, pr (the game presents frame
 // a), gwb/gwe/gwk (guest thread a blocks on a guest object / its wait ends, woken by guest thread b or c=1 timed out /
-// the calling thread wakes guest thread a, as guest thread b). A few hundred events a frame under one lock, buffered; without the variable each call is one branch.
+// the calling thread wakes guest thread a, as guest thread b), cwb/cwe/cgk (guest thread a waits for a virtual core /
+// runs again, on core b / the calling thread gives core b up to guest thread a). A few hundred events a frame under one
+// lock, buffered; without the variable each call is one branch.
 #include <stdio.h>
 
 #include "cfg.h"

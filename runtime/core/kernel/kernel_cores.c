@@ -7,6 +7,7 @@
 #include "cfg.h"
 #include "kernel_int.h"
 #include "platform/platform.h"
+#include "prof.h"
 
 // ---- virtual cores
 // Horizon runs at most one thread per core, and TotK keys per-core data (allocators, job queues) by the current core
@@ -64,6 +65,7 @@ static void core_grant(int c) {
     core_count();
     if (g_diag > 0) b->dg_rel = g_dg_rel;
     if (rt_trace & RT_TRACE_SCHED) b->grant_at = kern_now_ns();
+    simtrace("cgk", b->handle, (uint64_t)c, 0);   // MKW_SIMTRACE: the calling thread hands core b to guest thread a
     plat_cond_signal(&b->cv);
 }
 
@@ -185,6 +187,7 @@ static void core_take_gated(RtThread *t) {
     t->cnext = g_core_wait;
     g_core_wait = t;
     t->target = NULL;
+    simtrace("cwb", t->handle, 0, 0);   // MKW_SIMTRACE: guest thread a waits for a core
     if (g_diag > 0) {
         t->dg_since = kern_now_ns();
         memset(&t->dg_rel, 0, sizeof t->dg_rel);
@@ -216,6 +219,7 @@ static void core_take_gated(RtThread *t) {
             dg_sample(t);
         }
     }
+    simtrace("cwe", t->handle, (uint64_t)t->cur_core, 0);   // MKW_SIMTRACE: it runs on core b (after a cgk for a)
     if (g_diag > 0) dg_done(t);
     if (t->grant_at) {
         uint64_t d = kern_now_ns() - t->grant_at;

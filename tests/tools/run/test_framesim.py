@@ -121,3 +121,50 @@ def test_polling_wake_does_not_anchor(tmp_path: Path):
     free = framesim.intervals(framesim.simulate(tr, framesim.Opts(replay_scale=0)), 5)
     assert max(free) < 15.1
     assert sum(free) / len(free) < 9.2
+
+
+def test_core_given_up_by_a_timer_does_not_hold_the_game(tmp_path: Path):
+    """The core the presenting thread (4) waits 20 us for comes from a timer's thread (3, every 15 ms on the measured
+    clock): with a free replay the game runs ahead of that clock, and waiting for it would give the measured frame back
+    (st6, 01/01/2027: no variant moved the mean). The trace starts in the middle of a wait, as one cut out does."""
+    rows = ["ns\tevent\ttid\ta\tb\tc", "0\tgwe\t7\t70\t0\t1", "1\tcgk\t3\t99\t1\t0"]
+    t = 0
+    for f in range(1, 120):
+        t += GAME
+        re, ge = t + REPLAY, t + REPLAY + GPU
+        rows += [f"{t}\tsub\t4\t{f}\t1\t0", f"{t}\trb\t2\t{f}\t1\t0", f"{re}\tre\t2\t{f}\t1\t0",
+                 f"{re}\tgpu\t2\t{f}\t{re}\t{ge}", f"{re}\tgpd\t2\t{f}\t{DRAWS}\t{GPU}",
+                 f"{t + 1}\twb\t4\t{f}\t0\t0", f"{ge}\twe\t4\t{f}\t0\t0",
+                 f"{ge + 10}\tcwb\t4\t40\t0\t0", f"{ge + 20_000}\tcgk\t3\t40\t2\t0", f"{ge + 20_010}\tcwe\t4\t40\t2\t0",
+                 f"{ge + 20_020}\tpr\t4\t{f}\t0\t0", f"{ge + 20_030}\trp\t2\t{f}\t0\t0"]
+        t = ge + 20_020
+    rows[1:] = sorted(rows[1:], key=lambda r: int(r.split("\t")[0]))
+    p = tmp_path / "timer.tsv"
+    p.write_text("\n".join(rows) + "\n")
+    tr = framesim.read(str(p))
+    free = framesim.intervals(framesim.simulate(tr, framesim.Opts(replay_scale=0)), 5)
+    assert sum(free) / len(free) == pytest.approx(9.02, abs=0.05)
+
+
+def test_core_wait_ends_with_its_holder(tmp_path: Path):
+    """The presenting thread (4) wants the core the main thread (1) holds until its GPU wait is over: with a free replay
+    the core comes 6 ms sooner and the frame is as much shorter, not as long as the wait was measured."""
+    rows = ["ns\tevent\ttid\ta\tb\tc"]
+    t = 0
+    for f in range(1, 60):
+        t += GAME
+        re, ge = t + REPLAY, t + REPLAY + GPU
+        rows += [f"{t}\tsub\t1\t{f}\t1\t0", f"{t}\trb\t2\t{f}\t1\t0", f"{re}\tre\t2\t{f}\t1\t0",
+                 f"{re}\tgpu\t2\t{f}\t{re}\t{ge}", f"{re}\tgpd\t2\t{f}\t{DRAWS}\t{GPU}",
+                 f"{t + 1}\twb\t1\t{f}\t0\t0", f"{ge}\twe\t1\t{f}\t0\t0",
+                 f"{t + 2}\tcwb\t4\t40\t0\t0", f"{ge + 10}\tcgk\t1\t40\t2\t0", f"{ge + 20}\tcwe\t4\t40\t2\t0",
+                 f"{ge + 30}\tpr\t4\t{f}\t0\t0", f"{ge + 40}\trp\t2\t{f}\t0\t0"]
+        t = ge + 10
+    rows.sort(key=lambda r: int(r.split("\t")[0]) if r[0].isdigit() else -1)
+    p = tmp_path / "core.tsv"
+    p.write_text("\n".join(rows) + "\n")
+    tr = framesim.read(str(p))
+    base = framesim.intervals(framesim.simulate(tr, framesim.Opts()), 5)
+    free = framesim.intervals(framesim.simulate(tr, framesim.Opts(replay_scale=0)), 5)
+    assert median(base) == pytest.approx(15.0, abs=0.01)
+    assert median(free) == pytest.approx(9.0, abs=0.01)

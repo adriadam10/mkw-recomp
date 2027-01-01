@@ -101,6 +101,7 @@ static void rt_log(const char *f, ...) { (void)f; }
 static void rt_fatal(const char *f, ...) { die(f); }
 static volatile uint16_t *ap_tlr(RtThread *t) { return t->tl; }
 static int core_allowed(const RtThread *t, int c) { return (int)(t->mask >> c & 1); }
+#define simtrace(...) ((void)0)
 static void core_count(void) {}
 static void core_kick(void) { w.target = &o; }
 static void core_put(RtThread *t) { t->cur_core = -1; }
