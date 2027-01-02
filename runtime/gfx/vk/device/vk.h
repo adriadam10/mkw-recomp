@@ -859,7 +859,7 @@ int vk_texture_wb_part(VkCommandBuffer cb, uint64_t fence, uint64_t ops, uint64_
                                                      // with the part that renders them; cb VK_NULL_HANDLE: any to make?
 void vk_texture_wb_part_lost(uint64_t part);         // that part's copies were not recorded
 int vk_texture_reads_wait(uint64_t fence);           // until the GPU has done those: 0 none, 1 by parts, 2 submission
-int vk_texture_reads_leave(uint64_t fence);          // 1: each waits for the game's first touch of it instead
+int vk_texture_reads_leave(uint64_t fence, uint64_t done);   // what ended by done is stored; 1: each waits for the game's first touch of it instead
 void vk_texture_debug(const VkTexImage *img, uint32_t *uploads, int *last_change, int *pages_written);   // vk_dump
 int vk_texture_slot_swz(int id, uint8_t swz[4]);    // vk_dump: swizzle of the descriptor in slot id
 int vk_texture_read_image(const tex_t *t, const view_t *v, const NVNcopyRegion *r, uint8_t *dst, uint64_t row,

@@ -6,6 +6,7 @@ source with the pages, the parts and the copies scripted:
 - two textures on one page: the touch stores the older render and the page stays shut for the other, whose turn is next;
 - a render with no copy, or whose pages cannot be shut, sends them all back to the wait at the fence, none left shut;
 - one never read is let go at the next fence, and one the game rewrote is not waited for;
+- one the GPU ended after the caller stored what was done is left too, not skipped as stored;
 - a thread inside the texture lock or a write-back does not wait;
 - a linear texture is stored a piece at a time, each open only while it is written; what was shut is open at the end.
 
@@ -38,6 +39,7 @@ typedef struct Tex { tex_t t; struct { uint64_t addr; } pub; int gpu_dirty; uint
 #define AT 0x100000ull
 static Tex tx[2], *owned[2] = {&tx[0], &tx[1]};
 static int nowned = 2, owned_lock, tex_excl_depth, tex_shared_depth, inside, linear = 1, rewritten, no_copy, no_arm, arms;
+static uint64_t gpu_at = 4;   // the GPU now; the caller stored up to 4
 static uint8_t shut_[256];
 static uint64_t part[2];
 static void lock(void) { tex_excl_depth++; }
@@ -64,7 +66,7 @@ static int mem_read_armed(uint64_t a, uint64_t n) { int k = 0; PAGES(a, n) k |= 
 static void mem_read_open(uint64_t a, uint64_t n) { PAGES(a, n) shut_[p] = 0; }
 static void mem_read_stored(uint64_t a, uint64_t n) { (void)a, (void)n; }
 static int shut_now(void) { int k = 0; for (int i = 0; i < 256; i++) k += shut_[i]; return k; }
-static uint64_t vk_sync_fence_done(void) { return 4; }
+static uint64_t vk_sync_fence_done(void) { return gpu_at; }
 static int vk_sync_part_wait_ns(uint64_t v, uint64_t ns) {
     if (tex_excl_depth || inside) abort();
     return (void)ns, printf("part%d ", (int)v), 1;
@@ -95,7 +97,7 @@ static void render(int i, uint64_t at, uint64_t size, uint64_t seq, uint64_t fen
     tx[i] = (Tex){.t = {0, {size}}, .pub = {AT + at}, .gpu_dirty = 1, .gpu_seq = seq, .gpu_fence = fence}, part[i] = p;
 }
 // Each on its own: the order a call's arguments are evaluated in is the compiler's
-static void leave(uint64_t fence) { int r = vk_texture_reads_leave(fence); printf("%d left %d ", r, shut_now()); }
+static void leave(uint64_t fence) { int r = vk_texture_reads_leave(fence, 4); printf("%d left %d ", r, shut_now()); }
 static void touched(void) { int r = touch(AT + 0x40); printf("%d left %d ", r, shut_now()); }
 int main(int argc, char **argv) {
     (void)argc;
@@ -107,6 +109,7 @@ int main(int argc, char **argv) {
     if (!strcmp(c, "nocopy")) no_copy = 2;
     if (!strcmp(c, "noarm")) no_arm = 2;
     if (!strcmp(c, "rewritten")) rewritten = 1;
+    if (!strcmp(c, "ended")) gpu_at = 5;
     leave(5);
     if (!strcmp(c, "nocopy") || !strcmp(c, "noarm") || !strcmp(c, "rewritten")) return printf("dirty %d", tx[0].gpu_dirty), 0;
     if (!strcmp(c, "unread")) {   // rendered again by the next submission, and one of them not at all
@@ -141,6 +144,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ("case", "says"),
     [
         ("touch", "1 left 16 part7 store0:0+128(8 shut) 1 left 8"),
+        ("ended", "1 left 16 part7 store0:0+128(8 shut) 1 left 8"),
         ("end", "1 left 16 fence5 store0:0+128(8 shut) 1 left 8 end 0"),  # its copy is at the submission's end
         ("shared", "1 left 1 part7 store0:0+128(0 shut) 1 left 1 part8 store1:0+128(0 shut) 1 left 0"),
         ("pieces", "1 left 32 part7 store0:0+64(16 shut) store0:64+64(0 shut) 1 left 0"),

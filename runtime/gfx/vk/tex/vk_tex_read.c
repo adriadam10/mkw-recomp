@@ -143,13 +143,16 @@ static void count_log(void) {
     }
 }
 
-// The game goes on with submission fence recorded and the GPU at it, and what earlier ones rendered is stored. 1: what
+// The game goes on with submission fence recorded and the GPU at it, and what was rendered up to done is stored. 1: what
 // it reads of fence waits for its touch; 0: wait for it now (vk_texture_reads_wait), nothing is left shut.
-int vk_texture_reads_leave(uint64_t fence) {
+// done is the value the caller stored up to, not the GPU's now: a render that ended between the two was neither stored nor
+// left, and the game read the one before (a race: the camera's surroundings flipped for a frame every few seconds, and
+// each flip started their particles again, 02/01/2027).
+int vk_texture_reads_leave(uint64_t fence, uint64_t done) {
     if (!late_read()) return 0;
     int k = rt_ab() != 0, ok = 1, n = 0;
     Tex *want[WAITS_MAX];
-    uint64_t done = vk_sync_fence_done(), t0 = kern_now_ns(), t1;
+    uint64_t t0 = kern_now_ns(), t1;
     tex_wb_enter();
     lock();
     cnt[k].lock_ns += (t1 = kern_now_ns()) - t0;
