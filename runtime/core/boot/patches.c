@@ -1216,7 +1216,9 @@ static int ui_in_layout(uint64_t pane, int depth, const char *layout) {
 // a Knockout Tour the same layout shows two bands of flames instead, both cut: the top one at 1023, the other at 1001.
 // TeamResultText_00, a team race's result: the band of its title, with a chequered end piece at each side.
 // UI_END_WIDE is drawn as wide as the picture, UI_END_LEFT and UI_END_RIGHT keep their shape and go to their side.
-enum { UI_END_NONE, UI_END_WIDE, UI_END_LEFT, UI_END_RIGHT };
+// UI_END_GONE is not drawn: ReplayList_00 (1.9.0) lays two strips of its background over the sides of the canvas, to fade
+// the next cards out where the console's picture ends; in a wider one they cut those cards in two (#1418).
+enum { UI_END_NONE, UI_END_WIDE, UI_END_LEFT, UI_END_RIGHT, UI_END_GONE };
 static int ui_end_band(uint64_t pane) {
     static const struct { const char *layout, *parent, *pane; int depth, how; } kBands[] = {
         {"ParadeTelop_00", "N_band_00", "N_VRS_00", 3, UI_END_WIDE},
@@ -1241,6 +1243,8 @@ static int ui_end_band(uint64_t pane) {
         {"TeamResultText_00", "N_Winner_00", "P_pict_01", 5, UI_END_WIDE},
         {"TeamResultText_00", "N_Winner_00", "P_Belt_00", 5, UI_END_RIGHT},
         {"TeamResultText_00", "N_Winner_00", "P_Belt_01", 5, UI_END_LEFT},
+        {"ReplayList_00", "N_All_00", "P_Cap_00", 2, UI_END_GONE},
+        {"ReplayList_00", "N_All_00", "P_Cap_01", 2, UI_END_GONE},
     };
     uint64_t parent = pane_parent(pane);
     if (!parent) return UI_END_NONE;
@@ -1251,7 +1255,8 @@ static int ui_end_band(uint64_t pane) {
 }
 
 static void ui_end_place(int how, float *g, float scale) {
-    if (how == UI_END_WIDE) g[0] *= scale, g[1] *= scale, g[2] *= scale, g[3] *= scale;
+    if (how == UI_END_GONE) g[0] = g[1] = g[2] = 0;   // no width
+    else if (how == UI_END_WIDE) g[0] *= scale, g[1] *= scale, g[2] *= scale, g[3] *= scale;
     else g[3] += (how == UI_END_LEFT ? -960.0f : 960.0f) * (scale - 1);
 }
 

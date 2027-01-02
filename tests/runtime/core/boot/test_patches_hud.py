@@ -955,6 +955,20 @@ def test_a_team_races_title_band_reaches_both_sides(hud, scale):
     assert [r[2] for r in run(hud, "TeamResultText_00", team_result_tree(), TALL, cls="content")[5:10]] == [1] * 5
 
 
+def replay_tree(pane="P_Cap_00", x=-930):
+    return [("RootPane", -1, 0, 0, 1920, 1080), ("N_All_00", 0, 0, 0, 30, 40), (pane, 1, x, 0, 60, 1080)]
+
+
+@pytest.mark.parametrize("scale", [W21, W32])
+def test_the_replay_lists_covers_of_the_canvas_sides_are_not_drawn_on_a_wider_output(hud, scale):
+    for pane, x in (("P_Cap_00", -930), ("P_Cap_01", 930)):
+        assert run(hud, "ReplayList_00", replay_tree(pane, x), scale, cls="content")[-1][2] == 0
+        assert run(hud, "ReplayList_00", replay_tree(pane, x), TALL, cls="content")[-1][2] == 1
+        assert run(hud, "ReplayList_00", replay_tree(pane, x), 1.0, cls="content")[-1][2] == 1
+        assert run(hud, "Other_00", replay_tree(pane, x), scale, cls="content")[-1][2] == 1
+    assert run(hud, "ReplayList_00", replay_tree("N_Cap_00"), scale, cls="content")[-1][2] == 1
+
+
 @pytest.mark.parametrize("scale", [TALL, 1.0])
 def test_the_ceremonys_bands_stay_as_they_are_on_a_taller_or_16x9_output(hud, scale):
     assert run(hud, "ParadeTelop_00", parade_tree(), scale, cls="content")[3:5] == [(0, 500, 1), (-960, 500, 1)]
