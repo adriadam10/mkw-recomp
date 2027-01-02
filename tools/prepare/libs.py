@@ -40,8 +40,9 @@ from certs import FETCH_TIMEOUT, emit, ssl_context  # noqa: E402
 TABLE = Path(__file__).resolve().with_name("libs.tsv")
 # sha256 of files an earlier libs.tsv put beside the program that this version's runtime does not load any more
 SUPERSEDED = {  # sha256: bytes (only a file of that size is read)
-    "c6859c17ad0f9f689ffa00028ab0066454d199c25a98e3fb68f136d1d0049669": 823808,  # renhdrum.dll 0.5.0: the bridge wants >= 0.9.2
+    "c6859c17ad0f9f689ffa00028ab0066454d199c25a98e3fb68f136d1d0049669": 823808,  # renhdrum.dll 0.5.0: the bridge wants >= 0.9.3
     "4961f1d3d03e64c74fbb0905c4b96c677b0744475defee9678a7007993885bfc": 2088960,  # renhdrum.dll 0.9.1
+    "463a5c9b4d1b791854e0681dcde3af4078f2801723b23c393d7208d31de8667b": 2091520,  # renhdrum.dll 0.9.2
 }
 
 

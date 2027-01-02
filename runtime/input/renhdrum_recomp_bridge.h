@@ -1,4 +1,4 @@
-/* Vendored, not changed: github.com/trzz1214/RenHDrum v0.9.2 (158e493cb7f07e88c0da04ccf79551568d175cdb) integrations/recomp-c/bridge/renhdrum_recomp_bridge.h.
+/* Vendored, not changed: github.com/trzz1214/RenHDrum v0.9.3 (ced385f280e564d0302c413e2c81c84387a25089) integrations/recomp-c/bridge/renhdrum_recomp_bridge.h.
    Copyright (c) 2026 Three-Dola, MIT OR Apache-2.0; the MIT text is in renhdrum_LICENSE-MIT. Why it is here: README.md of this folder. */
 /* renhdrum_recomp_bridge.h - Generic RenHDrum 0.8.0 bridge for static recompilations
    Supports Pro Controller (USB & BT), Switch 2 Pro Controller (USB, experimental),

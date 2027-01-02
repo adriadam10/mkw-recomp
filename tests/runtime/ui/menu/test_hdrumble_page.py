@@ -5,6 +5,7 @@ cut from the real source and built as C++ without ImGui or RenHDrum:
   next press leaves it.
 - a slider's steps reach RenHDrum (which writes renhdrum.ini on each change) once, with the menu's delayed save, and the row
   shows the waiting value meanwhile; moving another slider sends the first one's.
+- an option whose parent is 0 is not shown: Xbox's Direct mode sliders in the other mode.
 - the recorder gives a mod's page MKW_RENHDRUM as the switch it can change, and the native settings the row that opens the page.
 
 Usage: uv run pytest tests/runtime/ui/menu/test_hdrumble_page.py
@@ -103,7 +104,13 @@ static int saves;
 static void opt_save_soon(void) { saves++; }
 static int renhdrum_loaded(void) { return 1; }
 static void renhdrum_set_enabled(int on) { printf("enabled %d\n", on); }
-static int renhdrum_option_get(const char *, int *out) { *out = 100; return 0; }
+struct RenHdcOption { const char *key; int def, requires_row; };
+static int xbox_mode;
+static const RenHdcOption *renhdrum_option_at(int i) {
+    static const RenHdcOption table[] = {{"xbox_mode", 0, -1}, {"xbox_trigger_mix", 20, 0}};
+    return &table[i];
+}
+static int renhdrum_option_get(const char *key, int *out) { *out = strcmp(key, "xbox_mode") ? 100 : xbox_mode; return 0; }
 static int renhdrum_option_set(const char *key, int value) { printf("write %s %d\n", key, value); return 0; }
 
 #include "page.inc"
@@ -130,6 +137,9 @@ int main(int, char **argv) {
         hdrumble_save(), hdrumble_save();
         hd_option_get("gain", &v);
         printf("shown %d saves %d\n", v, saves);
+    } else if (!strcmp(argv[1], "applies")) {
+        xbox_mode = atoi(argv[2]);
+        printf("mode %d slider %d\n", hd_option_applies(renhdrum_option_at(0)), hd_option_applies(renhdrum_option_at(1)));
     } else {
         sinking = argv[2][0] != 'd', sink_pages = argv[2][0] == 'n';
         hdrumble_entry_row();
@@ -147,6 +157,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
             srccut.between(SOURCE, "struct PendOpt {", "// MKW_RENHDRUM was changed"),
             srccut.function(SOURCE, "bool hdrumble_subpage_back(void)"),
             srccut.function(SOURCE, "static void hd_draw_reset_popup(void)"),
+            srccut.function(SOURCE, "static bool hd_option_applies(const RenHdcOption *o)"),
             srccut.function(SOURCE, "void hdrumble_entry_row(void)"),
             srccut.function(TABS, "void settings_tabs_done(void)"),
         ]
@@ -168,6 +179,11 @@ def test_back_on_the_reset_question_closes_only_it(exe: Path, key: str) -> None:
 
 def test_a_slider_is_written_once(exe: Path) -> None:
     assert lines(exe, "slide", "") == ["shown 80", "write gain 80", "write low_boost 5", "shown 100 saves 5"]
+
+
+def test_a_slider_of_the_other_mode_is_not_shown(exe: Path) -> None:
+    assert lines(exe, "applies", "0") == ["mode 1 slider 0"]
+    assert lines(exe, "applies", "1") == ["mode 1 slider 1"]
 
 
 def test_a_mod_gets_the_switch_and_the_native_page_the_button(exe: Path) -> None:
