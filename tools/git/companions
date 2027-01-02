@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Writes the generated files a commit of these files needs with them, and prints their paths: the README of each folder
+# of tests/ (tools/tests/layout.py). The pre-commit refuses a commit without them, and a tool that commits named files
+# asks here first which to add.
+# Usage: tools/git/companions FILE...    (paths from the repository root)
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+tests=()
+for f in "$@"; do [[ $f != tests/* ]] || tests+=("$f"); done
+[[ ${#tests[@]} -eq 0 ]] || exec uv run --quiet tools/tests/layout.py --fix "${tests[@]}"

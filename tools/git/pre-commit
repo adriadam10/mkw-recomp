@@ -23,14 +23,15 @@ tools/git/shebangs.sh
 uv run --quiet tools/git/cfg_rows.py
 # A tool that rewrites a shared helper (gh api, a file's hash, frames.tsv, build/run) instead of using it (AGENTS.md).
 uv run --quiet tools/git/shared_helpers.py
-# The tests of the staged files (their mirror under tests/ and the tests citing them, tools/tests/affected.py): the
-# launcher's SDL stubs failed only in CI, and 60a6bc4b's cfg.c keys out of order stopped every PR's gate (02/12/2026).
-uv run --quiet tools/tests/affected.py --staged --run
 # tests/ mirrors the source tree: where a test goes and what it is called (tools/tests/layout.py).
-uv run --quiet tools/tests/layout.py
+uv run --quiet tools/tests/layout.py --staged
 # Docs that no longer match the repo (READMEs, links, progress bars): tools/docs/check.py lists them.
 uv run --quiet tools/docs/check.py
 # A maintainer's private notes, cloned as dev/ (ignored), bring their own checks.
 if [[ -x dev/tools/pre-commit ]]; then
     dev/tools/pre-commit --public
 fi
+# The tests of the staged files (their mirror under tests/ and the tests citing them, tools/tests/affected.py): the
+# launcher's SDL stubs failed only in CI, and 60a6bc4b's cfg.c keys out of order stopped every PR's gate (02/12/2026).
+# Last: what the checks above refuse is known in seconds, and the tests ran again after each refusal (02/01/2027).
+uv run --quiet tools/tests/affected.py --staged --run

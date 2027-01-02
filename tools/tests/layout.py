@@ -21,14 +21,21 @@ never run (pytest skips folders named build by default). The rules, checked here
   6. A C snippet in a test that includes a Vulkan header names the types it uses instead, or the test skips without the
      headers (pytest.skip): the CI's machines have none (red on 25 and 26/12/2026).
 
-Usage: uv run tools/tests/layout.py          check, exit 1 with what is wrong
-       uv run tools/tests/layout.py --fix    rewrite the mirror's README.md files, then check
+Another session's new tests in the same checkout do not count against a commit: 14 commits in a week were refused, after
+their tests had run, for a README that listed them or lacked its own (02/01/2027).
+
+Usage: uv run tools/tests/layout.py                 check, exit 1 with what is wrong
+       uv run tools/tests/layout.py --fix           rewrite the mirror's README.md files, then check
+       uv run tools/tests/layout.py --staged        check what the commit holds: the index, not the folder (pre-commit)
+       uv run tools/tests/layout.py --fix FILE...   write the READMEs of these files' folders as the commit of them
+                                                    needs them, and print the ones that changed (tools/git/companions)
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
+from collections.abc import Callable
 from pathlib import Path
 import re
 import subprocess
@@ -41,10 +48,41 @@ CODE = (".py", ".c", ".cpp", ".h")
 VULKAN = re.compile(r"^\s*#\s*include\s*[<\"]vulkan/", re.MULTILINE)
 
 
-def tracked(root: Path = ROOT) -> list[str]:
-    out = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=root, check=True,
-                         capture_output=True, text=True).stdout
-    return [f for f in out.splitlines() if (root / f).exists()]
+def git(root: Path, *args: str) -> str:
+    return subprocess.run(["git", "-c", "core.quotePath=false", *args], cwd=root, check=True, capture_output=True,
+                          encoding="utf-8").stdout
+
+
+class Tree:
+    """The files the rules look at and their text: the checkout's, new ones too; with staged, the index's; with only,
+    the index's and these files as they are in the checkout."""
+
+    def __init__(self, root: Path = ROOT, staged: bool = False, only: list[str] | None = None) -> None:
+        self.root = root
+        self.staged = staged or only is not None
+        mine = set(only or [])
+        if self.staged:
+            self.files = [f for f in git(root, "ls-files", "--cached").splitlines() if f not in mine or (root / f).exists()]
+            self.files += sorted(f for f in mine - set(self.files) if (root / f).is_file())
+            self.dirty = set(git(root, "diff", "--name-only").splitlines()) - mine
+        else:
+            out = git(root, "ls-files", "--cached", "--others", "--exclude-standard")
+            self.files, self.dirty = [f for f in out.splitlines() if (root / f).exists()], set()
+        self.below: dict[str, set[str]] = {}   # folder -> names in it
+        for f in self.files:
+            path = Path(f)
+            while path.parent != path:
+                names = self.below.setdefault(path.parent.as_posix(), set())
+                if path.name in names:
+                    break
+                names.add(path.name)
+                path = path.parent
+
+    def text(self, file: str) -> str:
+        if file in self.dirty:
+            return git(self.root, "show", f":{file}")
+        path = self.root / file
+        return path.read_text(encoding="utf-8") if path.is_file() else ""
 
 
 def stems(folder: Path) -> set[str]:
@@ -58,7 +96,7 @@ def named_after(name: str, allowed: set[str]) -> bool:
     return any(name == s or name.startswith(s + "_") for s in allowed)
 
 
-def problems(files: list[str], root: Path = ROOT) -> list[str]:
+def problems(files: list[str], root: Path = ROOT, text_of: Callable[[str], str] | None = None) -> list[str]:
     out = []
     tests = [f for f in files if f.startswith("tests/")]
     pys = {f for f in tests if f.endswith(".py")}
@@ -96,16 +134,16 @@ def problems(files: list[str], root: Path = ROOT) -> list[str]:
             out.append(f"{f}: {seen[name]} has the same name; pytest imports both as one module: add an _aspect")
         seen.setdefault(name, f)
         path = root / f
-        text = path.read_text(encoding="utf-8") if path.is_file() else ""
+        text = text_of(f) if text_of else path.read_text(encoding="utf-8") if path.is_file() else ""
         if VULKAN.search(text) and "pytest.skip(" not in text and "skipif" not in text:
             out.append(f"{f}: its C includes a Vulkan header, which the CI lacks: declare the types it uses, or skip without it")
     return out
 
 
-def summary(test: Path) -> str:
+def summary(source: str) -> str:
     """The first sentence of a test's docstring, on one line."""
     try:
-        doc = ast.get_docstring(ast.parse(test.read_text(encoding="utf-8"))) or ""
+        doc = ast.get_docstring(ast.parse(source)) or ""
     except SyntaxError:
         doc = ""
     text = " ".join(doc.split("\n\n")[0].split())
@@ -113,22 +151,24 @@ def summary(test: Path) -> str:
     return (text[: cut + 1] if cut > 0 else text).replace("|", "\\|") or "(no docstring)"
 
 
-def readme(folder: Path) -> str:
+def readme(folder: Path, tree: Tree | None = None) -> str:
+    tree = tree or Tree()
     rel = folder.relative_to(ROOT)
     src = rel.relative_to("tests")
+    here = [rel / name for name in sorted(tree.below.get(rel.as_posix(), ()))]
     rows = []
-    for p in sorted(folder.iterdir()):
-        if p.name in ("README.md", "__pycache__"):
+    for p in here:
+        if p.name == "README.md":
             continue
-        if p.is_dir():
+        if p.as_posix() in tree.below:
             rows.append(f"| [{p.name}/]({p.name}/) | " + ("Images the tests here compare with" if p.name == "golden"
                                                           else f"Tests of `{(src / p.name).as_posix()}/`") + " |")
         elif p.suffix == ".py" and p.name.startswith("test_"):
-            rows.append(f"| `{p.name}` | {summary(p)} |")
+            rows.append(f"| `{p.name}` | {summary(tree.text(p.as_posix()))} |")
         elif p.name == "conftest.py":
             rows.append(f"| `{p.name}` | Fixtures of the tests in this folder and below |")
         elif p.suffix in CODE:
-            owner = max((q.stem for q in folder.glob("test_*.py") if named_after(p.stem, {q.stem})), key=len,
+            owner = max((q.stem for q in here if q.match("test_*.py") and named_after(p.stem, {q.stem})), key=len,
                         default="?")
             rows.append(f"| `{p.name}` | The program `{owner}.py` builds |")
         else:
@@ -141,22 +181,40 @@ def readme(folder: Path) -> str:
             "| File | What it checks |\n|---|---|\n" + "\n".join(rows) + "\n")
 
 
-def mirror_folders() -> list[Path]:
+def mirror_folders(tree: Tree) -> list[Path]:
     out = []
-    for d in sorted(TESTS.rglob("*")):
-        rel = d.relative_to(TESTS)
-        if (d.is_dir() and rel.parts[0] not in FREE and "golden" not in rel.parts and "__pycache__" not in rel.parts
-                and any(p.name not in ("__pycache__", "README.md") for p in d.iterdir())):
-            out.append(d)
+    for folder, names in sorted(tree.below.items()):
+        parts = Path(folder).parts
+        if len(parts) > 1 and parts[0] == "tests" and parts[1] not in FREE and "golden" not in parts and names != {"README.md"}:
+            out.append(tree.root / folder)
     return out
 
 
-def stale_readmes(fix: bool) -> list[str]:
+def companions(files: list[str]) -> list[str]:
+    """Writes the READMEs a commit of these files needs, of their folders and the ones above; the ones that changed."""
+    tree = Tree(only=files)
+    folders = {p for f in files for p in Path(f).parents}
     out = []
-    for d in mirror_folders():
-        want = readme(d)
+    for d in mirror_folders(tree):
+        rel = d.relative_to(ROOT)
         r = d / "README.md"
-        have = r.read_text(encoding="utf-8") if r.exists() else None
+        if rel not in folders:
+            continue
+        want = readme(d, tree)
+        if r.is_file() and r.read_text(encoding="utf-8") == want:
+            continue
+        r.write_text(want, encoding="utf-8")
+        out.append((rel / "README.md").as_posix())
+    return out
+
+
+def stale_readmes(fix: bool, tree: Tree) -> list[str]:
+    out = []
+    for d in mirror_folders(tree):
+        want = readme(d, tree)
+        r = d / "README.md"
+        name = r.relative_to(ROOT).as_posix()
+        have = tree.text(name) if name in tree.files else None
         if have == want:
             continue
         if fix:
@@ -170,8 +228,17 @@ def stale_readmes(fix: bool) -> list[str]:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--fix", action="store_true", help="rewrite the mirror's README.md files first")
+    ap.add_argument("--staged", action="store_true", help="the index, not the folder")
+    ap.add_argument("files", nargs="*", help="with --fix: only what a commit of these needs")
     args = ap.parse_args()
-    errors = stale_readmes(args.fix) + problems(tracked())
+    if args.files:
+        if not args.fix:
+            ap.error("files go with --fix")
+        for readme_path in companions(args.files):
+            print(readme_path)
+        return 0
+    tree = Tree(staged=args.staged)
+    errors = stale_readmes(args.fix, tree) + problems(tree.files, text_of=tree.text)
     for e in errors:
         print(f"tests layout: {e}", file=sys.stderr)
     return 1 if errors else 0
