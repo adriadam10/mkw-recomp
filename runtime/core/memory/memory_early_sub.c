@@ -83,7 +83,7 @@ int mem_early_sub_bits(uint64_t p, uint64_t w, uint64_t *bits) {
 
 #define PCAND 32
 static struct { uint64_t page, fence, value, used; } cand[PCAND];   // pc_lock
-static uint64_t cand_clock;
+static uint64_t cand_clock, cand_rows;   // rows: pages taken at their submit
 static PlatMutex pc_lock = PLAT_MUTEX_INIT;
 static PlatCond pc_cv = PLAT_COND_INIT;
 static int (*part_wait_fn)(uint64_t value, uint64_t timeout_ns), (*gpu_wait_fn)(uint64_t fence, uint64_t timeout_ns);
@@ -122,6 +122,28 @@ static int cand_find(uint64_t page) {   // pc_lock
     for (int i = 0; i < PCAND; i++)
         if (cand[i].page == page) return i;
     return -1;
+}
+
+static int cand_take(uint64_t page) {   // pc_lock: page's place, the least recently read one's for a new page
+    int i = cand_find(page);
+    if (i < 0) {
+        i = 0;
+        for (int k = 1; k < PCAND; k++)
+            if (cand[k].used < cand[i].used) i = k;
+        cand[i].page = page, cand[i].fence = cand[i].value = 0;
+    }
+    cand[i].used = ++cand_clock;
+    return i;
+}
+
+// The submit that writes page: a candidate before any read of it (memory_early.c mem_early_watch). 1 when it is one now.
+int mem_early_part_add(uint64_t page) {
+    int on = mem_early_part_on();
+    if (on <= 0 || !RT_KNOB_ON(on)) return 0;
+    plat_mutex_lock(&pc_lock);
+    cand_take(page), cand_rows++;
+    plat_mutex_unlock(&pc_lock);
+    return 1;
 }
 
 // The replay, sending a part: the candidate pages, at most max.
@@ -170,14 +192,7 @@ int mem_early_part_wait(uint64_t page, uint64_t fence, uint64_t (*done)(void),
     uint64_t t0 = plat_now_ns(), v = 0;
     fence = stream_of(fence);
     plat_mutex_lock(&pc_lock);
-    int i = cand_find(page);
-    if (i < 0) {   // a new candidate: the least recently read one gives its place
-        i = 0;
-        for (int k = 1; k < PCAND; k++)
-            if (cand[k].used < cand[i].used) i = k;
-        cand[i].page = page, cand[i].fence = cand[i].value = 0;
-    }
-    cand[i].used = ++cand_clock;
+    int i = cand_take(page);
     while (!(cand[i].page == page && cand[i].fence == fence && (v = cand[i].value)) && done() < fence &&
            plat_now_ns() - t0 < 500000000ull)
         plat_cond_wait_ns(&pc_cv, &pc_lock, 200000);   // a publication wakes it; the fence's end is polled
@@ -196,7 +211,9 @@ int mem_early_part_wait(uint64_t page, uint64_t fence, uint64_t (*done)(void),
                 rt_log("mem: early reads that waited for their part %lld, %.2f ms a wait; for the whole submission "
                        "%lld, %.2f ms a wait%s (MKW_EARLY_PART)", (long long)pw_n[k], pw_n[k] ? pw_ns[k] / 1e6 / (double)pw_n[k] : 0.0,
                        (long long)pw_back[k], pw_back[k] ? pw_back_ns[k] / 1e6 / (double)pw_back[k] : 0.0, k ? " (MKW_AB B blocks)" : cfg_get("MKW_AB") ? " (MKW_AB A blocks)" : "");
-        pw_n[0] = pw_n[1] = pw_ns[0] = pw_ns[1] = pw_back[0] = pw_back[1] = pw_back_ns[0] = pw_back_ns[1] = 0;
+        rt_log("mem: pages made candidates at their submit, no recent one wrote them: %llu (MKW_EARLY_PART)",
+               (unsigned long long)cand_rows);
+        cand_rows = 0, pw_n[0] = pw_n[1] = pw_ns[0] = pw_ns[1] = pw_back[0] = pw_back[1] = pw_back_ns[0] = pw_back_ns[1] = 0;
     }
     plat_mutex_unlock(&pc_lock);
     return v != 0;

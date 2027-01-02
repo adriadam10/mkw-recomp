@@ -19,6 +19,11 @@
 #define PAGE 0x1000ull
 #define EW_KINDS 6
 #define EW_FIRST 12
+#define EW_STORAGE 4   // kind_name
+// A page no submit of the last PART_ROTATES wrote is one of a row of blocks taken in turns: an early read of it waits for
+// its part, as one of a page read each frame does (memory_early_sub.c). At most PART_NEW of them a submit.
+#define PART_ROTATES 32
+#define PART_NEW 4
 
 static const char *const kind_name[EW_KINDS] = {"counter", "copy", "texture to buffer", "clear", "storage buffer", "uniform update"};
 int64_t mem_early_pages;
@@ -262,19 +267,57 @@ static int range_on(void) {   // MKW_EARLY_READ_RANGE (default 1; "ab"): wait on
     return RT_KNOB_ON(on);
 }
 
+// A watch on page p, which has none, for fence. frz_lock held.
+static void arm_locked(uint64_t p, uint64_t fence, int kind) {
+    int sc = mem_own_locked(p);
+    if (sc < 0 || !plat_mem_protect(p, PAGE, PLAT_PROT_NONE)) return;
+    trapped[p / PAGE] = 2, mem_early_pages++;
+    meta[p / PAGE] = fence << 8 | (uint64_t)kind << 4 | (uint64_t)sc;
+}
+
+// The runtime opens [a, a+n) for its own sake (a pool's GPU storage, made when the replay first finds an address of it:
+// after the submit that set the watches). Until mem_early_rearm a submit sets none there, for the driver has to reach the
+// pages (a GTX 1050 Ti refused two imports, -2, with a watch set in between: ya3, 02/01/2027); then those of submits the
+// GPU is not done with are set again. One range at a time (the pools' lock).
+static uint64_t open_lo, open_hi;   // frz_lock
+void mem_early_open(uint64_t a, uint64_t n) {
+    plat_mutex_lock(&frz_lock);
+    open_lo = a & ~(PAGE - 1), open_hi = a + n;
+    plat_mutex_unlock(&frz_lock);
+}
+
+void mem_early_rearm(uint64_t a, uint64_t n) {
+    plat_mutex_lock(&frz_lock);
+    open_lo = open_hi = 0;
+    plat_mutex_unlock(&frz_lock);
+    if (!n || mem_early_on() <= 0 || !wait_mode || !watched(a, n) || !mem_fence_done) return;
+    uint64_t done = mem_fence_done();
+    plat_mutex_lock(&frz_lock);
+    for (uint64_t p = a & ~(PAGE - 1); p < a + n; p += PAGE) {
+        uint64_t m = meta[p / PAGE];
+        if (!trapped[p / PAGE] && m >> 8 > done) arm_locked(p, m >> 8, (int)(m >> 4 & 0xf));
+    }
+    plat_mutex_unlock(&frz_lock);
+}
+
 void mem_early_invalidate(uint64_t a, uint64_t n) {
-    if (!n || wait_mode != 2 || !wmask || !range_on() || !watched(a, n) || !mem_fence_done) return;
+    if (!n || mem_early_on() <= 0 || wait_mode != 2 || !wmask || !range_on() || !watched(a, n) || !mem_fence_done) return;
     uint64_t done = mem_fence_done();
     int early = told_early();
     plat_mutex_lock(&frz_lock);
     for (uint64_t p = a & ~(PAGE - 1); p < a + n; p += PAGE) {
         uint64_t prev = mem_prevf[p / PAGE], last = early ? mem_lastf[p / PAGE] : 0;
-        if (trapped[p / PAGE] != 2 || (prev <= done && last <= done)) continue;
+        uint8_t t = trapped[p / PAGE];
+        if ((t && t != 2) || (prev <= done && last <= done) || (p >= open_lo && p < open_hi)) continue;
         uint64_t lo = p > a ? p : a, hi = p + PAGE < a + n ? p + PAGE : a + n, want = 0;
         for (uint64_t x = lo & ~63ull; x < hi; x += 64) want |= 1ull << (x % PAGE / 64);
-        if (pending_writes(p, prev, done, want) || pending_writes(p, last, done, want)) continue;
-        mem_early_release_locked(p, 0);
-        range_skips++;
+        if (pending_writes(p, prev, done, want) || pending_writes(p, last, done, want)) {
+            // None when the page was read already, for bytes beside these that were done: a watch goes at the first read.
+            if (!t) arm_locked(p, last > done ? last : prev, EW_STORAGE);
+        } else if (t) {
+            mem_early_release_locked(p, 0);
+            range_skips++;
+        }
     }
     plat_mutex_unlock(&frz_lock);
 }
@@ -289,8 +332,22 @@ static void watch_run_locked(uint64_t *lo, uint64_t hi) {
     *lo = hi;
 }
 
+// Whether fence writes the pieces `bits` of page p, whose range is listed as kind: earlier frames showed it (a frame
+// repeats the last one's work), its submit knows it (MKW_EARLY_SUBMASK), or the kind alone says it, as only a bound
+// storage buffer may be just read. By the earlier frames alone, a page written for the first time was not watched: the
+// game asks for the ground under the camera in the next of 1,024 blocks each time (f_700056b520), and a frame ahead it
+// read the block before the GPU wrote it, white ground, and started its particle emitters over and over (jd14, 02/01/2027).
+static int gpu_writes(uint64_t p, uint64_t fence, int kind, uint64_t bits) {
+    if (__atomic_load_n(&gpu_wrote[p / PAGE], __ATOMIC_RELAXED) & bits) return 1;
+    uint64_t m;
+    return mem_early_sub_bits(p, fence, &m) ? (m & bits) != 0 : kind != EW_STORAGE;
+}
+
 void mem_early_watch(uint64_t a, uint64_t n, uint64_t fence, int kind) {
     if (!n || !mem_early_on() || !watched(a, n)) return;
+    static uint64_t part_fence;   // the submit lock
+    static int part_new;
+    if (part_fence != fence) part_fence = fence, part_new = 0;
     static int skip = -1;   // MKW_EARLY_READ_SKIP (default 1; "ab"): the rule below
     if (skip < 0) skip = rt_knob("EARLY_READ_SKIP", "1");
     static int batch = -1;
@@ -314,15 +371,21 @@ void mem_early_watch(uint64_t a, uint64_t n, uint64_t fence, int kind) {
         if (t == 1) continue;   // the GPU's bytes of an earlier fence are still pending: a read trap already
         if (t == 3) mem_base_fill_locked(p), t = 0;   // a base's page: its bytes go to the base, then it is watched
         if (t == 4) mem_spill_fill_locked(p, 2), t = 0;   // a spilled page: back from the file, then it is watched
-        // With waits, only pages the GPU has written in earlier frames (a frame repeats the last one): a bound storage
-        // buffer the shader only reads costs a fault per touch, by the game and by the shadow sync (ews1: ~270 a frame).
-        if (wait_mode && !gpu_wrote[p / PAGE]) continue;
+        // With waits, only pages the GPU writes: a bound storage buffer the shader only reads costs a fault per touch, by
+        // the game and by the shadow sync (ews1: ~270 a frame).
+        if (wait_mode && !gpu_writes(p, fence, kind, ~0ull)) continue;
+        if (wait_mode == 2 && kind == EW_STORAGE && part_new < PART_NEW && fence - mem_prevf[p / PAGE] > PART_ROTATES)
+            part_new += mem_early_part_add(p);
         if (t == 5) {   // waited for when touched (memory_read.c): the watch goes under it, set once its bytes are stored
             meta[p / PAGE] = fence << 8 | (uint64_t)kind << 4 | (uint64_t)mem_read_under_locked(p);
             continue;
         }
         if (t == 2) {           // watched already: the newer submit's fence
             meta[p / PAGE] = fence << 8 | (meta[p / PAGE] & 0xff);
+            continue;
+        }
+        if (p >= open_lo && p < open_hi) {   // mem_early_rearm sets it
+            meta[p / PAGE] = fence << 8 | (uint64_t)kind << 4 | EW_FROZEN;
             continue;
         }
         // EW_FROZEN for read-write or read-only by a freeze of its write-watch region: the release goes by the region's
@@ -391,9 +454,9 @@ uint64_t mem_early_release_locked(uint64_t a, int access) {
     }
     // Waits only where the console's game would find the GPU's bytes: a read by the game, before the GPU finished the
     // submit, of a 64-byte piece the GPU writes (as earlier frames showed: a frame repeats the last one's work).
-    if (wait_mode && early && tcur && !plat_fault_write && (gpu_wrote[p / PAGE] >> (a % PAGE / 64) & 1)) {
+    uint64_t w = !wait_mode || !early ? 0 : wait_mode == 1 ? fence : wait_for(p, done);
+    if (wait_mode && early && tcur && !plat_fault_write && gpu_writes(p, w ? w : fence, kind, 1ull << (a % PAGE / 64))) {
         wq.page = p, wq.pc = at, wq.done = done, wq.last = mem_lastf[p / PAGE], wq.frame = mem_early_frame;
-        uint64_t w = wait_mode == 1 ? fence : wait_for(p, done);
         // The same rule as mem_early_invalidate at the fault, for reads with no invalidate before them (a pool the
         // CPU does not cache: the game reads it without one, f_7000457da0's GetFlags test): the piece read decides.
         if (w && wmask && wait_mode == 2) {

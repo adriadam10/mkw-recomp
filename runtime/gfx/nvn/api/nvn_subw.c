@@ -24,7 +24,8 @@
 
 #define STAGES 8
 #define CS NVN_SUBW_CS
-#define SUBW_MAX 1024
+#define SUBW_MAX 8192
+#define SUBW_SEEN 4096
 #define PW_N 16384  // programs (a new serial at every nvnProgramSetShaders)
 #define PW_KNOWN (1ull << 63)
 
@@ -203,18 +204,21 @@ void nvn_subw_walk_op(NvnSubw *w, uint32_t op, const uint8_t *a) {
     }
 }
 
-// The game's submit: its write ranges (the last 16 kept apart: a binding used by draw after draw repeats).
+// The game's submit: its write ranges, each once (but when two fall on one slot of `seen` in turns). With only the last 16
+// kept apart, 749 of 3,000 submits of a race had more than 1,024 and were unknown (jd14, 02/01/2027).
 static struct {
     int on, n;
-    uint64_t r[2 * SUBW_MAX];
+    uint64_t sub, r[2 * SUBW_MAX];
+    struct { uint64_t a, n, sub; } seen[SUBW_SEEN];
     NvnSubw *w;
 } S;
 static uint64_t n_sub, n_known, n_unk[UNK_KINDS];
 
 static void sub_sink(void *u, uint64_t a, uint64_t n, uint32_t other) {
     (void)u, (void)other;
-    for (int i = S.n - 1; i >= 0 && i >= S.n - 16; i--)
-        if (S.r[2 * i] == a && S.r[2 * i + 1] == n) return;
+    __typeof__(S.seen[0]) *s = &S.seen[(a ^ n) * 0x9E3779B97F4A7C15ull >> 52];
+    if (s->sub == S.sub && s->a == a && s->n == n) return;
+    s->a = a, s->n = n, s->sub = S.sub;
     if (S.n == SUBW_MAX) return unknown(S.w, UNK_FULL);
     S.r[2 * S.n] = a, S.r[2 * S.n + 1] = n, S.n++;
 }
@@ -222,7 +226,7 @@ static void sub_sink(void *u, uint64_t a, uint64_t n, uint32_t other) {
 void nvn_subw_begin(void) {
     S.on = nvn_subw_on() != 0;
     if (S.on && !S.w) S.w = nvn_subw_new(sub_sink, NULL);
-    S.n = 0;
+    S.n = 0, S.sub++;
     if (S.w) nvn_subw_walk_begin(S.w);
 }
 

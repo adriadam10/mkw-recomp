@@ -46,6 +46,7 @@ void mem_early_ev_note(int kind, uint64_t addr, uint64_t w, uint64_t done, uint6
 void mem_early_ev_log(void);                                    // every frame
 int mem_early_ev_counts(char *b, int n);                        // the 600-frame line's counts, then reset
 int mem_early_sub_bits(uint64_t p, uint64_t w, uint64_t *bits);   // memory_early_sub.c: fence w's pieces of page p
+int mem_early_part_add(uint64_t page);   // its early reads wait for their part, from this submit on (MKW_EARLY_PART)
 void mem_early_wait(uint64_t fence);   // frz_lock held: a's page gets its protection back; access:
                                                          // a fault at a (the byte touched)
 #endif

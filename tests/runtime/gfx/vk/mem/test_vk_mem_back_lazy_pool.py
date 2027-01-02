@@ -22,6 +22,8 @@ static int32_t n_import_failures;
 static int import_ok;
 static int32_t plat_inc32(int32_t *n) { return ++*n; }
 static void mem_thaw(uint64_t addr, uint64_t size) { (void)addr; (void)size; }
+static void mem_early_open(uint64_t addr, uint64_t size) { (void)addr; (void)size; }
+static void mem_early_rearm(uint64_t addr, uint64_t size) { (void)addr; (void)size; }
 static void *vk_ctx(void) { return 0; }
 static void rt_log(const char *format, ...) { (void)format; }
 

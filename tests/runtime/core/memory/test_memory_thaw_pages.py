@@ -42,6 +42,12 @@ static int locks, calls, frz_lock;
 #define RT_KNOB_ON(m) (m)
 static uint8_t map_[PAGES], *trapped = map_, prot[PAGES], frz[4], hooked[PAGES];
 static uint64_t meta[PAGES], mem_lastf[PAGES], mem_prevf[PAGES], gpu_wrote[PAGES];
+static uint64_t open_lo, open_hi;
+#define EW_STORAGE 4
+#define PART_ROTATES 32
+#define PART_NEW 4
+static int mem_early_part_add(uint64_t p) { (void)p; return 1; }
+static int gpu_writes(uint64_t p, uint64_t f, int kind, uint64_t bits) { (void)f, (void)kind; return (gpu_wrote[p / PAGE] & bits) != 0; }
 static int64_t mem_early_pages, nbase;
 static uint32_t thaw_ms[4];
 static uint32_t plat_now_ms(void) { return 1000; }

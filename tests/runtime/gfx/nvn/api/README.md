@@ -16,4 +16,5 @@ Tests of [`runtime/gfx/nvn/api/`](../../../../../runtime/gfx/nvn/api/), mirrored
 | `test_nvn_dstk.py` | Draw call stacks (runtime/gfx/nvn/api/nvn_dstk.c, ctl "drawstacks N"), the whole file built with a model guest stack: |
 | `test_nvn_ext.py` | The device's timestamps (runtime/gfx/nvn/api/nvn_ext.c), cut from the source: |
 | `test_nvn_qorder.py` | The queue event ordering of runtime/gfx/nvn/api/nvn_qorder.c, cut from the real source: |
+| `test_nvn_subw.py` | The write ranges a submit is known by (MKW_EARLY_SUBMASK, runtime/gfx/nvn/api/nvn_subw.c, cut from the source): a range that comes back after others counts once, so a submit that binds the same buffers over and over stays known. |
 | `test_nvn_walk_thread.py` | What a queued submit leaves for after, on a thread of its own (runtime/gfx/nvn/api/nvn_walk_thread.c, MKW_SUBMIT_WALK_THREAD), the whole file built over pthreads: |

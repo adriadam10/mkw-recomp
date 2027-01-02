@@ -482,8 +482,11 @@ static int64_t lazy_backed_bytes;
 // the shared lock never sees a buffer whose contents are not in it yet.
 void lazy_back(PoolRec *r) {
     PoolRec tmp = *r;
+    mem_early_open(r->lo, r->size);
     mem_thaw(r->lo, r->size);
-    if (import_pool(vk_ctx(), &tmp, r->lo, r->size)) {
+    int ok = import_pool(vk_ctx(), &tmp, r->lo, r->size);
+    mem_early_rearm(r->lo, r->size);
+    if (ok) {
         tmp.lazy = 0;
         *r = tmp;
         long n = ++n_lazy_backed;
