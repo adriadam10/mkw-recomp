@@ -7,7 +7,8 @@
 
 extern PlatMutex frz_lock;
 extern uint8_t *trapped;                  // per guest page: 1 a read trap (memory.c), 2 an early-read watch, 3 a base
-                                          // trap (memory_btrap.c), 4 a spilled page (memory_spill.c)
+                                          // trap (memory_btrap.c), 4 a spilled page (memory_spill.c),
+                                          // 5 a page waited for when touched (memory_read.c)
 extern int64_t mem_early_pages;           // frz_lock: pages watched now
 int watched(uint64_t addr, uint64_t size);
 // Page marks (memory_marks.c, MKW_PAGE_MARKS)
@@ -25,6 +26,16 @@ void mem_base_fill_locked(uint64_t p);   // frz_lock held: a base-trapped page c
 void mem_spill_fill_locked(uint64_t p, int why);   // frz_lock held: a spilled page (and the next ones) back from the
                                                    // file, read-write; why 1: an access, 2: a thaw
 void mem_early_filled_locked(uint64_t a, int access);   // a trapped page was filled from the live shadow
+#define EW_FROZEN 0xf   // a watched page's kept protection: read-write, or read-only by a write-watch freeze (the release
+                        // asks the region)
+int mem_early_prot_locked(uint64_t p);                 // the protection kept under page p's early watch, as it is stored
+void mem_untrap_locked(uint64_t a, uint64_t n);        // frz_lock held: no trap of any kind stays over [a, a+n)
+// memory_read.c
+extern int64_t mem_read_pages;                         // frz_lock: pages shut now
+int mem_read_under_locked(uint64_t p);                 // an early watch goes under page p's: its kept protection
+void mem_read_release_locked(uint64_t p);              // page p opened without its bytes
+void mem_read_fault(uint64_t a);                       // a touch of a shut page, which is retried after
+void mem_read_copy_out(void *dst, uint64_t a, uint64_t n);
 // memory_early.c's state its diagnosis reads (memory_early_diag.c)
 extern uint64_t *mem_lastf, *mem_prevf;                         // per page: the newest submit listed writing it, the one before
 extern uint64_t (*mem_fence_done)(void), (*mem_fence_queued)(void);

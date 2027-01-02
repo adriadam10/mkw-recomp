@@ -23,7 +23,6 @@
 static const char *const kind_name[EW_KINDS] = {"counter", "copy", "texture to buffer", "clear", "storage buffer", "uniform update"};
 int64_t mem_early_pages;
 static uint64_t *meta;   // per guest page: fence << 8 | kind << 4 | protection before the watch; mapped lazily
-#define EW_FROZEN 0xf   // meta's protection: read-write, or read-only by a write-watch freeze (the release asks the region)
 // MKW_EARLY_READ=3: per guest page, the last submit listed as writing it and the one before. On the console a read
 // right after submit N finds N-1's results (the GPU has only begun N): the console-like wait is for the previous writer
 // when it has not finished, not for N (=2 waited for N: ~1 wait a frame of 7-16 ms, ews5).
@@ -108,14 +107,25 @@ int mem_early_on(void) {
 // The runtime's reads of guest memory that may hold watched pages (the shadow sync, the uniform snapshot): a watched page
 // is read through its protection, so the watch stays for the game (ews4: 96 641 faults by shadow_copy in 600 frames,
 // each lifting a watch the game's early read would then pass).
+static int shut_page(uint64_t a) {
+    uint8_t t = __atomic_load_n(&trapped[a / PAGE], __ATOMIC_RELAXED);
+    return t == 2 || t == 5;
+}
+
 void mem_copy_out(void *dst, uint64_t a, uint64_t n) {
-    if (mem_early_on() <= 0 || !watched(a, n)) {
+    if ((mem_early_on() <= 0 && !__atomic_load_n(&mem_read_pages, __ATOMIC_RELAXED)) || !watched(a, n)) {
         memcpy(dst, (const void *)(uintptr_t)a, n);
         return;
     }
+#ifdef _WIN32
+    if (mem_read_armed(a, n)) {   // no read through a protection here
+        mem_read_copy_out(dst, a, n);
+        return;
+    }
+#endif
     for (uint64_t x = a, y; x < a + n; x = y) {
-        int w = __atomic_load_n(&trapped[x / PAGE], __ATOMIC_RELAXED) == 2;
-        for (y = (x & ~(PAGE - 1)) + PAGE; y < a + n && (__atomic_load_n(&trapped[y / PAGE], __ATOMIC_RELAXED) == 2) == w; y += PAGE) {}
+        int w = shut_page(x);
+        for (y = (x & ~(PAGE - 1)) + PAGE; y < a + n && shut_page(y) == w; y += PAGE) {}
         if (y > a + n) y = a + n;
         uint8_t *d = (uint8_t *)dst + (x - a);
         if (!w) memcpy(d, (const void *)(uintptr_t)x, y - x);
@@ -291,6 +301,10 @@ void mem_early_watch(uint64_t a, uint64_t n, uint64_t fence, int kind) {
         // With waits, only pages the GPU has written in earlier frames (a frame repeats the last one): a bound storage
         // buffer the shader only reads costs a fault per touch, by the game and by the shadow sync (ews1: ~270 a frame).
         if (wait_mode && !gpu_wrote[p / PAGE]) continue;
+        if (t == 5) {   // waited for when touched (memory_read.c): the watch goes under it, set once its bytes are stored
+            meta[p / PAGE] = fence << 8 | (uint64_t)kind << 4 | (uint64_t)mem_read_under_locked(p);
+            continue;
+        }
         if (t == 2) {           // watched already: the newer submit's fence
             meta[p / PAGE] = fence << 8 | (meta[p / PAGE] & 0xff);
             continue;
@@ -310,6 +324,8 @@ void mem_early_watch(uint64_t a, uint64_t n, uint64_t fence, int kind) {
     watch_run_locked(&lo, hi);
     plat_mutex_unlock(&frz_lock);
 }
+
+int mem_early_prot_locked(uint64_t p) { return (int)(meta[p / PAGE] & 0xf); }
 
 // The protection a watched page goes back to (why: mem_early_release_locked).
 static int own_prot(uint64_t p) {

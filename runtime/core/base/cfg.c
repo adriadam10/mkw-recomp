@@ -455,6 +455,7 @@ static const CfgRow rows[] = {
     K("FENCE_EARLY"),
     K("FENCE_EARLY_GUARD"),
     K("FENCE_LATE"),
+    K("FENCE_LATE_READ"),
     K("FFX_COMPUTE_DERIV"),
     K("FFX_FG_LIBRARY"),
     K("FFX_LIBRARY"),

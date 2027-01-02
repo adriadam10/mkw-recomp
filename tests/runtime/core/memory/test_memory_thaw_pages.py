@@ -70,6 +70,7 @@ static void untrap_range_locked(uint64_t a, uint64_t n) {   // the other traps: 
 }
 static void hook(uint64_t p) { hooked[p / PAGE] = prot[p / PAGE] == PLAT_PROT_READ; }   // still read-only when it copies
 static void (*base_hook)(uint64_t) = hook;
+static int mem_read_under_locked(uint64_t p) { (void)p; abort(); }
 static void mem_base_fill_locked(uint64_t p) { (void)p; abort(); }
 static void mem_spill_fill_locked(uint64_t p, int why) { (void)p, (void)why; abort(); }
 #include "thaw.inc"

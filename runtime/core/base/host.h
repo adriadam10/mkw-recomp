@@ -283,6 +283,15 @@ int mem_early_part_pages(uint64_t *pages, int max, uint64_t fence);   // the pag
 void mem_early_part_pub(uint64_t page, uint64_t fence, uint64_t value);   // its part signals value
 int mem_early_part_wait(uint64_t page, uint64_t fence, uint64_t (*done)(void),
                         int (*fwait)(uint64_t value, uint64_t timeout_ns));
+// Pages waited for when the game touches them (memory_read.c): shut until fill, called by the touching game thread with
+// no lock held, has stored their bytes (1: retry) or cannot (0: the page is opened as it is).
+void mem_read_hook(int (*fill)(uint64_t a));
+int mem_read_arm(uint64_t a, uint64_t n);      // shut the pages of [a, a+n); 0: some cannot be, none changed
+int mem_read_armed(uint64_t a, uint64_t n);    // one of them is shut
+void mem_read_open(uint64_t a, uint64_t n);    // open them, about to be stored
+void mem_read_stored(uint64_t a, uint64_t n);  // after it
+uint32_t mem_read_epoch(void);                 // moves when a page is opened without its bytes
+uint64_t mem_read_loose(void);                 // how many were since the last call
 void mem_trap_stats(uint64_t *now, uint64_t *trapped_pages, uint64_t *access_fills, uint64_t *other_fills);
                                                            // pages trapped now; trapped and filled since the last call
 void mem_kernel_free(void *p, uint64_t size);              // TLR/TLS reuse after thread exit

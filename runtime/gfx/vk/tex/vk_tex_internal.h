@@ -320,5 +320,14 @@ int image_read_record(Tex *e, const Region *g, const NVNcopyRegion *r, TexRead *
 int image_read_prepare(const Tex *e, const Region *g, const NVNcopyRegion *r, TexRead *rd, int pre);
 void image_read_record_in(VkCommandBuffer cb, Tex *e, const Region *g, const NVNcopyRegion *r, const TexRead *rd);
 void tex_wb_shutdown(void);   // texture lock held, device idle, before the staging pool goes
+void tex_wb_enter(void);      // the write-backs' lock, before the texture lock
+void tex_wb_leave(void);
+int tex_wb_inside(void);      // this thread holds it
+int tex_wb_copied(const Tex *e, uint64_t *part);
+int tex_wb_fill(Tex *e, uint64_t addr, uint64_t seq, int judged);
+// vk_tex_read.c, texture lock held: textures waited for when the game touches them
+int tex_read_waits(const Tex *e, uint64_t seq);
+void tex_read_store(Tex *e, const Region *g, const NVNcopyRegion *r, uint8_t *buf);
+void tex_read_shutdown(void);
 void image_read_rows(const Region *g, TexRead *rd, uint8_t *mem);
 int storage_texels(const tex_t *t, const Region *g, const NVNcopyRegion *r, uint8_t *mem, int write);

@@ -691,7 +691,8 @@ static uint64_t fence_ahead(uint64_t fence) {
 // frame (one copy, pantalla-partida 27/11/2026) and rewrites in place what the frame before still reads: it gives the
 // ceiling of the gain, not a picture to keep.
 // What the game reads of the frame it asked for is waited for by parts: the pages its early reads wait for
-// (MKW_EARLY_PART) and, here, the textures that go back at a fence (reads_synced: the water's height map, its poses).
+// (MKW_EARLY_PART) and the textures that go back at a fence (reads_synced: the water's height map, its poses), when it
+// reads them (MKW_FENCE_LATE_READ, gfx/vk/tex/vk_tex_read.c) or, where that cannot be, here.
 static uint64_t fence_late(uint64_t fence) {
     static int mode = -1;
     static uint64_t n, moved;

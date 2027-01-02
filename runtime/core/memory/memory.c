@@ -255,15 +255,18 @@ static void fill_locked(uint64_t a, int why) {
 }
 
 static void untrap_range_locked(uint64_t a, uint64_t n) {
-    if (!ntrapped && !mem_early_pages && !mem_base_pages() && !mem_spill_pages()) return;
+    if (!ntrapped && !mem_early_pages && !mem_read_pages && !mem_base_pages() && !mem_spill_pages()) return;
     uint64_t end = a + n < RT_ADDRESS_LIMIT ? a + n : RT_ADDRESS_LIMIT;
     for (uint64_t p = a & ~(PAGE - 1);
-         p < end && (ntrapped || mem_early_pages || mem_base_pages() || mem_spill_pages()); p += PAGE)
+         p < end && (ntrapped || mem_early_pages || mem_read_pages || mem_base_pages() || mem_spill_pages()); p += PAGE)
         if (trapped[p / PAGE] == 2) mem_early_release_locked(p, 0);
         else if (trapped[p / PAGE] == 3) mem_base_fill_locked(p);
         else if (trapped[p / PAGE] == 4) mem_spill_fill_locked(p, 2);
+        else if (trapped[p / PAGE] == 5) mem_read_release_locked(p);
         else if (trapped[p / PAGE]) fill_locked(p, 2);
 }
+
+void mem_untrap_locked(uint64_t a, uint64_t n) { untrap_range_locked(a, n); }   // memory_int.h
 
 int mem_trap_init(void) {   // memory_int.h
     if (trap_ok < 0) {
@@ -329,11 +332,12 @@ int mem_trap(uint64_t a, uint64_t n, const void *src) {
     // A page MKW_EARLY_READ watches gets its own protection back first: the trap below then takes the GPU's bytes.
     // A base-trapped one gives its bytes to its base first: the pokes below write through its protection.
     // A spilled one gets its bytes back from the file first.
-    if (mem_early_pages || mem_base_pages() || mem_spill_pages())
+    if (mem_early_pages || mem_read_pages || mem_base_pages() || mem_spill_pages())
         for (uint64_t q = a & ~(PAGE - 1); q < a + n; q += PAGE) {
             if (trapped[q / PAGE] == 2) mem_early_release_locked(q, 0);
             else if (trapped[q / PAGE] == 3) mem_base_fill_locked(q);
             else if (trapped[q / PAGE] == 4) mem_spill_fill_locked(q, 2);
+            else if (trapped[q / PAGE] == 5) mem_read_release_locked(q);
         }
     // The partial pages at the ends hold guest bytes besides the GPU's: copied now.
     int ok = 1;
@@ -489,13 +493,17 @@ void mem_trap_stats(uint64_t *now, uint64_t *trapped_pages, uint64_t *access_fil
 // The platform's fault hook (plat_mem_fault_hook): 1 retries the access.
 static int thaw_fault(uint64_t a) {
     if (a >= RT_ADDRESS_LIMIT || !watched(a, 1)) return 0;
+    if (trapped && __atomic_load_n(&trapped[a / PAGE], __ATOMIC_ACQUIRE) == 5) {   // its bytes are waited for, with no lock
+        mem_read_fault(a);
+        return 1;
+    }
     if (trapped && __atomic_load_n(&trapped[a / PAGE], __ATOMIC_RELAXED)) {
         uint64_t wait = 0;   // MKW_EARLY_READ=2: the submit an early read waits for
         plat_mutex_lock(&frz_lock);
         if (trapped[a / PAGE] == 2) wait = mem_early_release_locked(a, 1);   // the byte touched
         else if (trapped[a / PAGE] == 3) mem_base_fill_locked(a);            // a write into a base's page
         else if (trapped[a / PAGE] == 4) mem_spill_fill_locked(a, 1);        // a spilled page: its bytes from the file
-        else if (trapped[a / PAGE]) fill_locked(a, 1);
+        else if (trapped[a / PAGE] == 1) fill_locked(a, 1);                  // (5, shut meanwhile: the retry faults again)
         plat_mutex_unlock(&frz_lock);
         if (wait) mem_early_wait(wait);
         return 1;

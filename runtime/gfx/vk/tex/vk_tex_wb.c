@@ -30,6 +30,11 @@
 // CPU read meanwhile (vk_texture_cpu_stale, vk_texture_write_back) still sees it; wb_lock (before the texture lock)
 // keeps write-backs one at a time, as the texture lock did, and the recording never takes it.
 static PlatMutex wb_lock = PLAT_MUTEX_INIT;
+static _Thread_local int wb_mine;
+void tex_wb_enter(void) { plat_mutex_lock(&wb_lock), wb_mine = 1; }
+void tex_wb_leave(void) { wb_mine = 0, plat_mutex_unlock(&wb_lock); }
+int tex_wb_inside(void) { return wb_mine; }
+
 typedef struct {
     Tex *e;
     uint64_t addr, seq;   // to know e is still listed, and whether a render was recorded into it since
@@ -116,6 +121,7 @@ static void pre_drop(int i) {   // its fence is done: no GPU work writes the sta
 
 // No following submission to retire the last unused copies. The device is idle at vk_texture_shutdown.
 void tex_wb_shutdown(void) {
+    tex_read_shutdown();
     while (npre) pre_drop(npre - 1);
     pre_mode = -1, pre_check = 0;
     pre_used = pre_late = pre_unused = pre_cmp = pre_diff = 0;
@@ -197,7 +203,8 @@ int vk_texture_wb_prerecord(VkCommandBuffer cb, uint64_t fence, int *cut_ok) {
     if (!npre && (!on || !vk_texture_small_dirty())) { unlock(); return 0; }
     uint64_t done = vk_sync_fence_done();
     for (int i = npre - 1; i >= 0; i--)   // copies nobody took and nobody can any more
-        if (pre[i].fence <= done && (!still_listed(pre[i].e, pre[i].addr) || pre[i].e->gpu_seq != pre[i].seq || !pre[i].e->gpu_dirty))
+        if (pre[i].fence <= done && (!still_listed(pre[i].e, pre[i].addr) || pre[i].e->gpu_seq != pre[i].seq || !pre[i].e->gpu_dirty) &&
+            !tex_read_waits(pre[i].e, pre[i].seq))
             pre_drop(i), pre_unused++;
     if (on) {
         plat_mutex_lock_shared(&owned_lock);
@@ -293,7 +300,7 @@ static void write_back_hits(Tex **hit, int k) {
         if (w->ok && !buf) rt_fatal("vk: out of memory for a texture write-back");
         image_read_rows(&w->g, &w->rd, buf);
         if (buf && pre_check && taken && !now) pre_compare(w, buf);
-        if (buf) storage_texels(&w->e->t, &w->g, &w->r, buf, 1), free(buf);
+        if (buf) tex_read_store(w->e, &w->g, &w->r, buf), free(buf);
     }
     // A newer render recorded meanwhile: the rows just written are no CPU write after it (none was, w->ok), or it would
     // be dropped for them.
@@ -308,6 +315,36 @@ static void write_back_hits(Tex **hit, int k) {
         if (pre_check) rt_log("vk: MKW_TEX_WB_PRE=check: %llu regions compared, %llu differ", (unsigned long long)pre_cmp,
                               (unsigned long long)pre_diff);
     }
+}
+
+// vk_tex_read.c, texture lock held: whether e's newest render has its copy, and the part with it (0: its submission).
+int tex_wb_copied(const Tex *e, uint64_t *part) {
+    const Pre *p = pre_of(e);
+    if (p) *part = p->part;
+    return p != NULL;
+}
+
+// wb_lock and the texture lock held, the GPU past that copy: render seq of e goes to its storage from it, also when a
+// newer one was recorded since. judged: nothing wrote the storage since it was last looked at. 0: no such copy.
+int tex_wb_fill(Tex *e, uint64_t addr, uint64_t seq, int judged) {
+    int i = 0;
+    while (i < npre && !(pre[i].e == e && pre[i].addr == addr && pre[i].seq == seq)) i++;
+    if (i == npre) return 0;
+    Pre p = pre[i];
+    pre[i] = pre[--npre];
+    int ok = still_listed(e, addr) && e->gpu_dirty && (judged || !rewritten_since_gpu(e));
+    for (int k = 0; k < p.n; k++) {
+        WbRead *w = &p.rs[k];
+        uint8_t *buf = ok ? malloc(w->g.img * (size_t)w->g.nz) : NULL;
+        if (ok && !buf) rt_fatal("vk: out of memory for a texture write-back");
+        image_read_rows(&w->g, &w->rd, buf);
+        if (buf) tex_read_store(e, &w->g, &w->r, buf), free(buf);
+    }
+    free(p.rs);
+    pre_used++;
+    if (still_listed(e, addr) && e->gpu_seq == seq) e->gpu_dirty = 0;
+    else if (ok) storage_rewritten(e, 0, &e->gpu_gen), gpu_base_note(e);   // as in write_back_hits
+    return 1;
 }
 
 // Mirrored textures overlapping [addr, addr+size) that the GPU wrote since their last write-back.
@@ -358,7 +395,7 @@ uint64_t vk_texture_dirty_fence(uint64_t addr, uint64_t size) {
 // back, since a write-back is itself a CPU write to storage another hit may share; the hits then go back oldest render
 // first, so where two descriptors share storage the newer render wins.
 void vk_texture_write_back(uint64_t addr, uint64_t size) {
-    plat_mutex_lock(&wb_lock);
+    tex_wb_enter();
     lock();
     Tex **hit = malloc(sizeof *hit * (size_t)(nowned + 1));
     if (!hit) rt_fatal("vk: out of memory for a texture write-back");
@@ -377,7 +414,7 @@ void vk_texture_write_back(uint64_t addr, uint64_t size) {
     for (int i = k; i < n; i++) perf_count(PERF_CNT_WB_SKIP);
     free(hit);
     unlock();
-    plat_mutex_unlock(&wb_lock);
+    tex_wb_leave();
 }
 
 // TotK's grass system renders a 128x128 RGBA8 map of cut and trampled grass into a CPU-cached pool every frame and its
@@ -394,7 +431,7 @@ void vk_texture_write_back(uint64_t addr, uint64_t size) {
 int vk_texture_small_dirty(void) { return __atomic_load_n(&small_pending, __ATOMIC_ACQUIRE); }
 
 void vk_texture_write_back_small(uint64_t fence) {
-    plat_mutex_lock(&wb_lock);
+    tex_wb_enter();
     lock();
     __atomic_store_n(&small_pending, 0, __ATOMIC_RELAXED);
     plat_mutex_lock_shared(&owned_lock);
@@ -432,6 +469,6 @@ void vk_texture_write_back_small(uint64_t fence) {
     for (int i = k; i < n; i++) perf_count(PERF_CNT_WB_SKIP);
     free(hit);
     unlock();
-    plat_mutex_unlock(&wb_lock);
+    tex_wb_leave();
 }
 

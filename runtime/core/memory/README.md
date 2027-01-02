@@ -10,5 +10,6 @@ Guest address space, write tracking and read traps.
 | `memory_spill.c` | Spilled pages (`trapped == 4`, `MKW_MEM_SPILL`): game pages moved to a scratch file beside the executable and dropped from RAM, inaccessible; the first touch (or a thaw) reads them back. Linux only |
 | `memory_btrap.c` | Base traps (`trapped == 3`): game pages kept read-only that serve as the shadow's merge base until something writes them; before that, the hook copies the page to the base (`vk_mem_lazy.c`). Linux only |
 | `memory_early_sub.c` | `MKW_EARLY_SUBMASK`: the 64-byte pieces each submit writes, known at its submit (`gfx/nvn/api/nvn_subw.c`), so an early read waits only for a writer of the bytes it reads before the replay has recorded that writer |
+| `memory_read.c` | Pages waited for when the game touches them (`trapped == 5`, `MKW_FENCE_LATE_READ`): shut until the back end has stored the GPU's bytes; a game thread's first touch asks for them, a thread of the runtime gets the page as it is; an early-read watch of the same page is set again after |
 | `memory_early_diag.c` | Diagnostics of `MKW_EARLY_READ_DRY`: events with the game's stack and a census of laps with the next writer running |
 | `memory_int.h` | What `memory.c` shares with `memory_early.c` (the trap map and its lock) |

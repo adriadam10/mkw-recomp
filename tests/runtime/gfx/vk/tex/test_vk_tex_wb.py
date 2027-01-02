@@ -114,6 +114,10 @@ static int storage_texels(const tex_t *t, const Region *g, const NVNcopyRegion *
     ((Tex *)(uintptr_t)t)->gen++;
     return 1;
 }
+static void tex_read_store(Tex *e, const Region *g, const NVNcopyRegion *r, uint8_t *mem) { storage_texels(&e->t, g, r, mem, 1); }
+static uint64_t waits_for;   // the render a shut page waits for (vk_tex_read.c)
+static int tex_read_waits(const Tex *e, uint64_t seq) { return (void)e, seq == waits_for; }
+static void tex_read_shutdown(void) {}
 static void render(int i, int value, uint64_t fence);
 static int meanwhile;   // what the replay renders while a write-back waits for the GPU without the texture lock
 static uint64_t vk_upload_flush(int w) {
@@ -183,6 +187,21 @@ int main(int argc, char **argv) {
         printf("%d %d %d %d %d", tx[0].storage, tx[1].storage, copies, flushes, tx[0].gpu_dirty);
         return 0;
     }
+    if (!strncmp(c, "read", 4)) {   // vk_tex_read.c stores a render when it is read, with a newer one recorded
+        vk_texture_wb_prerecord(1, 5, 0);
+        if (strcmp(c, "read_late")) waits_for = tx[0].gpu_seq;
+        uint64_t seq = tx[0].gpu_seq;
+        fence_now = 5;
+        if (!strcmp(c, "read_rewritten")) tx[0].gen++;
+        else render(0, 22, 6);
+        vk_texture_wb_prerecord(1, 6, 0);
+        int r = tex_wb_fill(&tx[0], tx[0].pub.addr, seq, 0);
+        printf("%d %d %d ", r, tx[0].storage, tx[0].gpu_dirty);
+        fence_now = 6;
+        if (tx[0].gpu_dirty) at_fence(0);
+        printf("%d %d %d", tx[0].storage, flushes, live);
+        return 0;
+    }
     int ok = 1;
     vk_texture_wb_prerecord(1, 5, !strcmp(c, "cut") ? &ok : NULL);
     if (!strcmp(c, "shutdown")) {
@@ -250,6 +269,9 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("end", "11 2 1 1 0"),  # recorded at the end: not before the whole submission is done, as "early"
         ("again", "22 2 0 1"),  # the newer render goes back; the first copy's staging is freed later
         ("newer", "11 1 22 2 2 0 0"),  # rendered again during the wait: both go back, each in its turn
+        ("read", "1 11 1 22 0 0"),  # read after the next render was recorded: its own texels, and the newer go back later
+        ("read_late", "0 0 1 22 0 0"),  # nothing waits for it: its copy was given back
+        ("read_rewritten", "1 0 0 0 0 0"),  # the game wrote its storage since: not stored
     ],
 )
 def test_what_goes_back_at_the_fence(exe: Path, case: str, says: str) -> None:
