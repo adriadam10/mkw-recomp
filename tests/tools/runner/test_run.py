@@ -345,6 +345,24 @@ def test_clean_run_prunes_its_flight_dump(tmp_path: Path) -> None:
     assert kept == [f"f{f:06d}.png" for f in range(120, 701, 60)] and (dump / "frames.tsv").exists()
 
 
+@pytest.mark.parametrize(("asked", "left"), [(None, 1), ("1", 4)])
+def test_thumbnails_asked_for_stay(
+    tmp_path: Path, runenv: Path, monkeypatch: pytest.MonkeyPatch, asked: str | None, left: int
+) -> None:
+    """02/01/2027: two races run to look at every frame kept one in 60 of them, and read as a fault of the recorder."""
+    dump = tmp_path / "flight" / "20270102-000000-f123"
+    dump.mkdir(parents=True)
+    for f in range(119, 123):
+        (dump / f"f{f:06d}.png").write_bytes(b"")
+    fake(monkeypatch, fps=2000)
+    monkeypatch.setenv("MKW_FLIGHT_DIR", str(tmp_path / "flight"))
+    if asked:
+        monkeypatch.setenv("MKW_FLIGHT_THUMBS", asked)
+    monkeypatch.setenv("RACE_SECS", "1")
+    assert race("r9")["outcome"] == "exit"
+    assert len(list(dump.glob("*.png"))) == left
+
+
 def test_shot_without_ffmpeg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """GitHub's runners have no ffmpeg (CI of af706edd): the shot is written, just not shrunk."""
     shot = tmp_path / "s.png"

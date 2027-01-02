@@ -8,13 +8,12 @@ have under a quarter as many (a moving object pops every frame, a flicker once).
 a cactus and a bus that vanishes.
 Usage: uv run tools/imagen/pops.py DIR... [--min N] [--sheet OUT.png]  ->  dump, frame, blocks, bounding box
 (thumbnail pixels); totals. --sheet: one row per event, frames k-1, k, k+1, to tell a flicker from an animation.
---ab LOG [--period S] [--invert]: pops and frames per MKW_AB block (B = the switch on), from each frame's time in the
-dumps' frames.tsv: blocks of S seconds (6) in the order A B B A from the race start (the log's last
-"seq: enter IsSequenceFlag"), as the world clock counts them (checked on lf9's logged edges)."""
+--ab build/run/NAME.frames.tsv: pops and frames in the A and in the B blocks of an MKW_AB run, by its `ab` column.
+Only frames whose neighbours are both in the dump count: the runner leaves one thumbnail a second of a clean run unless
+it was started with MKW_FLIGHT_THUMBS=1, and those are no neighbours (02/01/2027: four false pops in 50 frames)."""
 
 import argparse
-import csv
-import re
+import sys
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -22,11 +21,19 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runner"))
+from abstat import read_rows  # noqa: E402
+
 B = 10
 
 
-def events(d: Path, mn: int) -> tuple[int, list[tuple[int, str]]]:
+def events(d: Path, mn: int) -> tuple[set[int], list[tuple[int, str]]]:
+    """The frames that could be judged (both neighbours there) and the pops among them."""
     ps = sorted(d.glob("f*.png"))
+    nr = [int(p.stem[1:]) for p in ps]
+    judged = {nr[k] for k in range(2, len(ps) - 2) if nr[k + 2] - nr[k - 2] == 4}
+    if not judged:
+        return judged, []
 
     def block_means(p: Path) -> np.ndarray:
         f = np.asarray(Image.open(p).convert("RGB"), dtype=np.float32)
@@ -44,49 +51,19 @@ def events(d: Path, mn: int) -> tuple[int, list[tuple[int, str]]]:
     cnt = pops.sum(axis=(1, 2))
     out = []
     for k in range(2, n - 2):
-        if mn <= cnt[k] < 250 and cnt[k - 1] < cnt[k] / 4 and cnt[k + 1] < cnt[k] / 4:
+        if nr[k] in judged and mn <= cnt[k] < 250 and cnt[k - 1] < cnt[k] / 4 and cnt[k + 1] < cnt[k] / 4:
             ys, xs = np.nonzero(pops[k])
             box = f"x{xs.min() * B}-{xs.max() * B + B} y{ys.min() * B}-{ys.max() * B + B}"
-            out.append((int(ps[k].stem[1:]), f"{ps[k].stem[1:].lstrip('0')} {int(cnt[k])} {box}"))
-    return n, out
+            out.append((nr[k], f"{ps[k].stem[1:].lstrip('0')} {int(cnt[k])} {box}"))
+    return judged, out
 
 
-def frame_times(dumps: list[Path]) -> dict[int, float]:
-    t = {}
-    for d in dumps:  # a dump cut short by the run's end has no frames.tsv: its frames count in no block
-        if not (d / "frames.tsv").exists():
-            continue
-        with open(d / "frames.tsv") as f:
-            for row in csv.DictReader((line for line in f if not line.startswith("#")), delimiter="\t"):
-                t[int(row["frame"])] = float(row["t_ms"])
-    return t
-
-
-def ab_blocks(a: argparse.Namespace, dumps: list[Path], rows: list[tuple[Path, int]]) -> None:
-    with open(a.ab, errors="replace") as f:
-        starts = [int(m.group(1)) for line in f if (m := re.search(r"seq: enter IsSequenceFlag frame (\d+)", line))]
-    t = frame_times(dumps)
-    if not starts or not t:
-        print("ab: no race start in the log or no frames.tsv")
-        return
-    f0 = min(t)  # a start before the first dumped frame: back from it at the dump's mean interval
-    t0 = t[starts[-1]] if starts[-1] in t else t[f0] - (f0 - starts[-1]) * (t[max(t)] - t[f0]) / max(1, max(t) - f0)
-
-    def is_b(f: int) -> bool:
-        if t[f] < t0:
-            return False
-        return (int((t[f] - t0) / (a.period * 1000)) % 4 in (1, 2)) != a.invert
-
-    frames = {True: 0, False: 0}
-    for f in t:
-        if t[f] >= t0:
-            frames[is_b(f)] += 1
-    pops = {True: [], False: []}
-    for _, f in rows:
-        if f in t and t[f] >= t0:
-            pops[is_b(f)].append(f)
-    for k, name in ((True, "B (on)"), (False, "A (off)")):
-        print(f"{name}: {len(pops[k])} pops in {frames[k]} race frames {pops[k]}")
+def ab_blocks(a: argparse.Namespace, found: list[set[int]], rows: list[tuple[Path, int]]) -> None:
+    side = {int(r["frame"]): int(r["ab"]) for r in read_rows(a.ab) if r["ab_block"] >= 0}
+    seen = set().union(*found)
+    for k, name in ((1, "B (on)"), (0, "A (off)")):
+        pops = sorted({f for _, f in rows if side.get(f) == k})
+        print(f"{name}: {len(pops)} pops in {sum(side.get(f) == k for f in seen)} race frames {pops}")
 
 
 def main() -> None:
@@ -94,9 +71,7 @@ def main() -> None:
     ap.add_argument("dirs", nargs="+", type=Path, help="flight dumps (folders of f*.png) or folders of them")
     ap.add_argument("--min", type=int, default=12)
     ap.add_argument("--sheet", type=Path)
-    ap.add_argument("--ab", type=Path, help="the run's log")
-    ap.add_argument("--period", type=float, default=6.0)
-    ap.add_argument("--invert", action="store_true")
+    ap.add_argument("--ab", type=Path, help="the run's frames.tsv")
     a = ap.parse_args()
     dumps = [
         p for d in a.dirs for p in ([d] if any(d.glob("f*.png")) else sorted(x for x in d.iterdir() if x.is_dir()))
@@ -107,13 +82,13 @@ def main() -> None:
     with ProcessPoolExecutor() as pool:
         found = list(pool.map(partial(events, mn=a.min), dumps))
     for d, (n, ev) in zip(dumps, found):
-        frames, total = frames + n, total + len(ev)
+        frames, total = frames + len(n), total + len(ev)
         for f, e in ev:
             print(d.name, e)
             rows.append((d, f))
-    print(f"{total} pops in {frames} frames of {len(dumps)} dumps")
+    print(f"{total} pops in {frames} frames with both neighbours, of {len(dumps)} dumps")
     if a.ab:
-        ab_blocks(a, dumps, rows)
+        ab_blocks(a, [n for n, _ in found], rows)
     if a.sheet and rows:
         w, h = Image.open(next(rows[0][0].glob("f*.png"))).size
         sheet = Image.new("RGB", (3 * w, len(rows) * (h + 12)), "white")

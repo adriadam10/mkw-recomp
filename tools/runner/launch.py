@@ -451,7 +451,7 @@ def race(plan: Plan) -> dict:
         r = subprocess.run(["perf", "report", "-i", str(ROOT / f"scratchpad/{run.name}.perf"), "--stdio",
                             "--no-children", "--sort", "symbol"], capture_output=True, text=True)
         top.write_text("\n".join(ln for ln in r.stdout.splitlines() if ln and not ln.startswith("#")) + "\n")
-    if doc["outcome"] in CLEAN:
+    if doc["outcome"] in CLEAN and plan.env.get("MKW_FLIGHT_THUMBS") != "1":   # 1: asked for, to look at every frame
         prune_flight(Path(plan.env.get("MKW_FLIGHT_DIR", "")))
     for ln in report.lines(doc):
         say(ln)
