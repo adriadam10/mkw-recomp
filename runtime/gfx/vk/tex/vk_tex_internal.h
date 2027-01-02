@@ -35,6 +35,7 @@ typedef struct Tex {
     uint32_t n_up;                // uploads of this entry (vk_texture_debug)
     int last_ch;                  // last vk_mem_changed result of make_fresh: 1 written, 0 clean, -1 not tracked
     struct Tex *next_at;          // other entries at the same storage address
+    uint64_t gpu_pos;             // replay position of the op that wrote it last (vk_exec_op_pos)
     uint8_t gpu_dirty;            // mirrored, and the GPU wrote the image after the last write-back to the storage
     uint32_t gpu_gen;             // page generation when the GPU write that set gpu_dirty was recorded
     uint8_t *gpu_base;            // its storage's bytes at that GPU write, where they decide (gpu_base_note)

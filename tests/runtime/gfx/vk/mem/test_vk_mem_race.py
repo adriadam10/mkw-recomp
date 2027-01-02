@@ -74,6 +74,7 @@ static VkCtx *vk_ctx(void) { return &ctx; }
 static uint64_t kern_now_ns(void) { return 0; }
 static int wait_error;
 static uint8_t shadow[0x1000];
+static void vk_hold_all(const char *who) { (void)who; }   // MKW_CAP_LATE, off
 static VkResult vkWaitSemaphores(int device, const VkSemaphoreWaitInfo *wi, uint64_t timeout) {
     (void)device;
     if (wi->pSemaphores != &ctx.timeline || timeout != 2000000000ull) abort();

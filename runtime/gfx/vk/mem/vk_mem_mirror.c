@@ -112,7 +112,6 @@ static int mm_active, mm_inited;       // replay: this submission's write-backs 
 // ms of GPU a frame over the copy (MKW_MIRROR_MERGE_TIME, wab5/wab5i). MKW_MIRROR_MERGE_ALL=1 merges those too.
 static int merged(const PoolRec *r) { return mm_active && (!r->smap || mmerge_all); }
 static uint32_t mepoch;                // replay: its write-watch snapshot epoch (vk_texture_epoch)
-typedef struct { PoolRec *r; uint64_t off, size; } MRange;
 // The replay's chunks record on several threads (MKW_REPLAY_PAR): mirror creation and pend swaps go under use_lock;
 // per-pool first-use syncs parallelize across sync_stripes (lock order: sync_stripes[i] -> gen_lock / flush_lock /
 // use_lock) and hold use_lock only to append their collected ranges to pend. A pool already synced in this submission,
@@ -169,6 +168,21 @@ static int range_cmp(const void *x, const void *y) {
     const MRange *a = x, *b = y;
     if (a->r != b->r) return (uintptr_t)a->r < (uintptr_t)b->r ? -1 : 1;
     return a->off < b->off ? -1 : a->off > b->off;
+}
+
+// Sorted, clamped to their pools, overlapping and adjacent ones merged; how many are left.
+static int ranges_join(MRange *a, int n) {
+    qsort(a, (size_t)n, sizeof *a, range_cmp);
+    int k = 0;
+    for (int i = 0; i < n; i++) {
+        uint64_t lim = a[i].r->import_hi - a[i].r->import_lo, lo = a[i].off, hi = lo + a[i].size;
+        if (hi > lim) hi = lim;
+        if (lo >= hi) continue;
+        if (k && a[k - 1].r == a[i].r && lo <= a[k - 1].off + a[k - 1].size) {
+            if (hi > a[k - 1].off + a[k - 1].size) a[k - 1].size = hi - a[k - 1].off;
+        } else a[k++] = (MRange){a[i].r, lo, hi - lo};
+    }
+    return k;
 }
 
 // Records the ranges as one vkCmdCopyBuffer per pool, overlapping and adjacent ranges merged; to_mirror: buf -> mbuf,
@@ -605,7 +619,7 @@ int vk_mem_mirror_pending(void) {
     return n + mmerge_pending();
 }
 
-void vk_mem_mirror_prologue(VkCommandBuffer cb) {
+void vk_mem_mirror_prologue(VkCommandBuffer cb, uint64_t fence) {
     plat_mutex_lock(&use_lock);
     MRange *a = pend;
     int n = npend, cap = cpend;
@@ -636,6 +650,12 @@ void vk_mem_mirror_prologue(VkCommandBuffer cb) {
     uint32_t crumb = vk_crumb_op(cb, "mirror copies at the submission's start", (uint32_t)n, 0);
     mbarrier(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT, VK_PIPELINE_STAGE_2_COPY_BIT,
              VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    if (mstage_on()) {
+        static MRange *left;
+        static int nleft, cleft;
+        mrep.upload_bytes += mstage_copy(cb, a, ranges_join(a, n), fence, &left, &nleft, &cleft, &mrep.upload_copies);
+        a = left, n = nleft;
+    }
     copy_ranges(cb, a, n, 1, &mrep.upload_bytes, &mrep.upload_copies);
     mmerge_prologue(cb, 1);   // the bases of the ranges this part writes, from the mirror just uploaded
     mbarrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
@@ -757,7 +777,10 @@ int vk_mem_mirror_end(VkCommandBuffer cb, uint64_t fence) {
     uint32_t crumb = nwbl ? vk_crumb_op(cb, "mirror write-back at the submission's end", (uint32_t)nwbl, 0) : 0;
     if (mm_active) rec += mmerge_end(cb, fence, &mrep.wb_bytes);   // the ranges in wbl, by bytes
     if (nwbl) {
-        for (int i = 0; i < nwbl; i++) wbl[i].r->wb_sub = msub;
+        for (int i = 0; i < nwbl; i++) {
+            wbl[i].r->wb_sub = msub;
+            mstage_wrote(wbl[i].r, wbl[i].off, wbl[i].size, fence);
+        }
         mrep.wb_ranges += (uint64_t)nwbl;
         int ncopy = 0;   // the ranges not merged first
         for (int i = 0; i < nwbl; i++)
@@ -836,17 +859,19 @@ void mirror_log(uint64_t frame) {
              "new blocks %lld (%.1f MiB)", (long long)m_made_n[MF_VMA], m_made_bytes[MF_VMA] / M,
              (long long)m_made_n[MF_TEXPOOL], m_made_bytes[MF_TEXPOOL] / M, (long long)m_made_n[MF_NEW],
              m_made_bytes[MF_NEW] / M);
+    char ms[256];
+    mstage_log(ms, sizeof ms, f);
     rt_log("mem: mirror frame %llu: pools %lld, %.1f MiB device-local; stay imported: budget %lld (%.1f MiB), untracked "
            "%lld, overlapping %lld, failed %lld; per frame: submits %.2f, syncs %.1f, upload %.3f MiB in %.1f ranges, "
            "first use %.2f pools %.3f MiB, write-back %.3f MiB in %.1f ranges, flush calls %.1f (%.3f MiB), queries "
-           "%.1f pre-snap (%.1f MiB) + %.1f sync, prologues %.2f, tracking cpu %.3f ms (pre-snap %.3f, syncs %.3f)%s%s%s"
+           "%.1f pre-snap (%.1f MiB) + %.1f sync, prologues %.2f, tracking cpu %.3f ms (pre-snap %.3f, syncs %.3f)%s%s%s%s"
            "; GPU-written kept %.3f MiB%s%.3f MiB uploaded again after only the GPU wrote them (MKW_MIRROR_REUP)",
            (unsigned long long)frame, (long long)m_live_n, m_live_bytes / M, (long long)m_refused_n[MR_BUDGET],
            m_refused_bytes[MR_BUDGET] / M, (long long)m_refused_n[MR_UNTRACKED], (long long)m_refused_n[MR_OVERLAP],
            (long long)m_refused_n[MR_ALLOC], a.subs / f, a.syncs / f, a.upload_bytes / f / M, a.upload_copies / f,
            a.first_n / f, a.first_bytes / f / M, a.wb_bytes / f / M, a.wb_copies / f, fc / f, fb / f / M,
            a.presnap_queries / f, a.presnap_bytes / f / M, a.sync_queries / f, a.prologues / f, qpc_ms(a.presnap_t + a.sync_t) / f,
-           qpc_ms(a.presnap_t) / f, qpc_ms(a.sync_t) / f, ver, mm, mf, a.gpu_kept_bytes / f / M, reup_diag > 0 ? "; " : "",
+           qpc_ms(a.presnap_t) / f, qpc_ms(a.sync_t) / f, ver, mm, mf, ms, a.gpu_kept_bytes / f / M, reup_diag > 0 ? "; " : "",
            a.reup_bytes / f / M);
 }
 

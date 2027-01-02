@@ -54,6 +54,7 @@ typedef struct PoolRec {
     uint32_t wb_sub;                   // replay: the last submission that wrote mirror bytes back to guest memory
     uint32_t mgen;                     // gen_lock: every page write stamped up to this generation is in the mirror
                                        // (or in a copy queued before its next use)
+    uint64_t aw_fence;                 // vk_mem_mstage.c: the newest submission that writes back into it
     uint64_t fl_lo, fl_hi;             // flush_lock: nvnMemoryPoolFlushMappedRange bytes not copied yet (fl_hi 0: none)
     uint32_t mm_sub;                   // vk_mem_mmerge.c, mm_lock: the submission whose merge jobs mm_head lists
     int mm_head, mm_hit;               // its newest job (each links the one before); the last that covered a note
@@ -282,6 +283,14 @@ void vk_pool_census_log(void);   // vk_memory.c: the live pool records by state 
 
 // vk_mem_upload.c: upload batches and deferred destruction
 void vk_mem_grow(void **arr, int *cap, size_t elem);
+
+// vk_mem_mstage.c (MKW_MIRROR_STAGE): bytes of a pool, from import_lo; the mirrors' uploads copied while recording
+typedef struct { PoolRec *r; uint64_t off, size; } MRange;
+int mstage_on(void);
+void mstage_wrote(PoolRec *r, uint64_t off, uint64_t size, uint64_t fence);   // fence's write-back into r
+uint64_t mstage_copy(VkCommandBuffer cb, const MRange *a, int n, uint64_t fence, MRange **left, int *nleft, int *cleft,
+                     uint64_t *copies);
+int mstage_log(char *out, size_t n, double frames);
 int dead_pending(void);
 uint64_t upload_batches(void);
 int vk_upload_held(void);   // this thread is inside a vk_upload_begin

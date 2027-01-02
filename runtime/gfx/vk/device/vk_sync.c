@@ -138,7 +138,7 @@ static VkResult queue_submit(VkQueue q, const VkSubmitInfo2 *si) {
     if (vk_sim_on()) bare = *si, bare.commandBufferInfoCount = 0, si = &bare;   // MKW_GPU_SIM: only the semaphores
     VkResult r;
     int ms = 0;
-    do r = vkQueueSubmit2(q, 1, si, VK_NULL_HANDLE);
+    do r = vk_hold_on ? vk_hold_submit(q, si, VK_NULL_HANDLE) : vkQueueSubmit2(q, 1, si, VK_NULL_HANDLE);
     while (vk_submit_again(r, &ms));
     __atomic_store_n(&qsub_since, 0, __ATOMIC_RELAXED);
     return r;
@@ -607,7 +607,7 @@ static VkCommandBuffer prologue(VkCtx *c, uint64_t fence) {
     vk_cb_begin(cb, "a part's prologue", 1);
     if (vk_guard_on()) vk_guard_cb_begin(cb);
     int pair = vk_ts_open(cb);
-    vk_mem_mirror_prologue(cb);
+    vk_mem_mirror_prologue(cb, fence);
     vk_ts_close(cb, pair, fence);
     return vk_cb_end(cb, "a part's prologue") ? cb : VK_NULL_HANDLE;
 }
@@ -678,6 +678,7 @@ int vk_sync_part_wait_ns(uint64_t value, uint64_t timeout_ns) {
     if (!c || !part_sem) return 0;
     VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
                               .pSemaphores = &part_sem, .pValues = &value};
+    vk_hold_all("a wait for a part");
     return vkWaitSemaphores(c->device, &wi, timeout_ns) == VK_SUCCESS;
 }
 
@@ -686,6 +687,7 @@ static int gpu_wait_ns(uint64_t fence, uint64_t timeout_ns) {   // the timeline 
     if (!c) return 0;
     VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
                               .pSemaphores = &c->timeline, .pValues = &fence};
+    vk_hold_all("a wait for a part");
     return vkWaitSemaphores(c->device, &wi, timeout_ns) == VK_SUCCESS;
 }
 
@@ -1053,6 +1055,7 @@ static void stall_log(uint64_t value, uint64_t waited_ns, uint64_t res, uint64_t
 
 static int fence_wait_impl(uint64_t value, uint64_t timeout_ns, const uint64_t *at) {
     vk_sync_start();
+    if (__atomic_load_n(at, __ATOMIC_ACQUIRE) < value) vk_hold_all("a fence wait");
     plat_mutex_lock(&st_lock);
     int ok;
     uint64_t waited = 0, res = 0, iss = 0, dn = 0;
@@ -1123,6 +1126,7 @@ void vk_sync_part_wait(uint64_t value) {
     if (!c || !part_sem) return;
     VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
                               .pSemaphores = &part_sem, .pValues = &value};
+    vk_hold_all("a wait for the parts sent");
     uint64_t p0 = perf_begin();
     if (vkWaitSemaphores(c->device, &wi, UINT64_MAX) != VK_SUCCESS) rt_fatal("vk: wait for part %llu failed", (unsigned long long)value);
     perf_end(PERF_FENCE, p0);

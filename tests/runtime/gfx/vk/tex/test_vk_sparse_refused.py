@@ -58,6 +58,7 @@ static void rt_log(const char *f, ...) {
 static void rt_fatal(const char *f, ...) { printf("fatal: %s\n", f); exit(3); }
 static VkImage bad;
 static VkResult error;
+static void vk_hold_all(const char *who) { (void)who; }   // MKW_CAP_LATE, off
 static VkResult vkQueueBindSparse(int q, uint32_t n, const VkBindSparseInfo *b, int fence) {
     (void)q, (void)n, (void)fence;
     const VkTimelineSemaphoreSubmitInfo *t = b->pNext;

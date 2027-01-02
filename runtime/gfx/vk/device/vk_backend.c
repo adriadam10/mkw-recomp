@@ -189,7 +189,7 @@ static void present_ready(uint64_t at, uint64_t value) {
     }
     uint64_t w0 = kern_now_ns();
     if (vk_sync_fence_done() < value) {
-        vk_sync_fence_wait(value, 200000000ull);   // a lost frame's blit still presents, 200 ms late
+        if (!vk_hold_on) vk_sync_fence_wait(value, 200000000ull);   // a lost frame's blit still presents, 200 ms late
         waited++, waited_ms += (kern_now_ns() - w0) / 1e6;
     }
     uint64_t done = kern_now_ns(), t = present_ready_at(at, done, last, last_at && at > last_at ? at - last_at : 0);

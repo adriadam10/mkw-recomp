@@ -467,3 +467,26 @@ uint64_t vk_texture_last_write(const tex_t *t) {
     unlock();
     return f;
 }
+
+struct VkTexRead { Region g; TexRead rd; uint64_t seq; };
+
+struct VkTexRead *vk_read_texels_send(const tex_t *t) {
+    NVNcopyRegion r = {.width = t->d.width, .height = t->d.height, .depth = 1};
+    view_t v = {0};
+    struct VkTexRead *p = calloc(1, sizeof *p);
+    if (!p) rt_fatal("vk: out of memory for a texel read");
+    int ok = region_of(t, &v, &r, 4ull * (size_t)r.width, 4ull * (size_t)r.width * (size_t)r.height, &p->g);
+    lock();
+    Tex *e = ok ? entry_of(t) : NULL;
+    ok = e && image_read_record(e, &p->g, &r, &p->rd);
+    unlock();
+    if (!ok) { free(p); return NULL; }
+    p->seq = vk_upload_flush(0);
+    return p;
+}
+
+void vk_read_texels_take(struct VkTexRead *p, uint8_t *dst) {
+    while (!vk_upload_done(p->seq)) plat_sleep_ns(200000);
+    image_read_rows(&p->g, &p->rd, dst);
+    free(p);
+}

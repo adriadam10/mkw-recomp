@@ -384,6 +384,7 @@ static const CfgRow rows[] = {
     K("CAPTURE_DIR"),
     K("CAPTURE_EXIT"),
     K("CAPTURE_FRAMES"),
+    K("CAP_LATE"),   // =1: a replay runs each frame's GPU work once the next frame is recorded (diag/vk_hold.c)
     K("CAP_RECS"),
     K("CAP_SPAN_KIB"),
     K("CAP_SUBLIST"),
@@ -598,6 +599,7 @@ static const CfgRow rows[] = {
     K("MIRROR_MERGE_CENSUS"),
     K("MIRROR_MERGE_TIME"),
     K("MIRROR_REUP"),
+    K("MIRROR_STAGE"),
     K("MMERGE_SORTED"),
     K("NGX_LOG"),
     K("ONE_PER_CORE"),

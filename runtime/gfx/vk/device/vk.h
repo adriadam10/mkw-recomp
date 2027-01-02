@@ -251,6 +251,14 @@ void vk_fg_release(void);   // before the device goes away
 // rebuild do. Recursive.
 void vk_queue_lock(void);
 void vk_queue_unlock(void);
+// diag/vk_hold.c (MKW_CAP_LATE, a capture's replay): every submission kept until the next frame is recorded
+extern int vk_hold_on;
+void vk_hold_start(void);
+VkResult vk_hold_submit(VkQueue q, const VkSubmitInfo2 *si, VkFence fence);   // queue lock held
+void vk_hold_frame(void);            // a frame's recording ended: those of the frames before it go
+void vk_hold_all(const char *who);   // who waits for the GPU: everything kept goes first; nothing when off
+void vk_hold_reads(uint64_t addr, uint64_t fence, uint64_t pos);   // the game reads that texture at the fence: logged
+void vk_hold_log(void);
 int vk_submit_again(VkResult r, int *ms);   // 1: refused for lack of memory, waited a little: submit again (vk_submit_retry.c)
 void vk_sync_parts_flush(void);   // queue lock held: the parts waiting for the submit thread to the queue (vk_sync.c)
 void vk_frame_thread(void);   // before each job of a thread a picture passes through: its priority (vk_place.c)
@@ -296,6 +304,10 @@ void vk_sampler_register(int id, const samp_par *s);                // sampler d
 int  vk_texture_trim(uint64_t bytes, int last);   // out of memory: released and idle mirrored textures go (vk_staging)
 void vk_texture_release(const tex_t *t);   // TextureFinalize: the image stays for slots that still name its storage
 void vk_read_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r, uint8_t *dst, uint64_t row, uint64_t img);
+// The same of level 0 whole, its rows without gaps, in two steps: the copy, sent in queue order without a wait (NULL: none
+// to make), then, later, its rows, which wait for that copy only.
+struct VkTexRead *vk_read_texels_send(const tex_t *t);
+void vk_read_texels_take(struct VkTexRead *p, uint8_t *dst);
 void vk_write_texels(const tex_t *t, const view_t *v, const NVNcopyRegion *r, const uint8_t *src, uint64_t row, uint64_t img);
 void vk_guest_written(uint64_t addr, uint64_t size);   // a host write write-watch may miss: textures there re-upload
 void vk_gpu_written_stamp(uint64_t addr, uint64_t size);   // a GPU write landed in guest memory (its fence): the same
@@ -404,7 +416,7 @@ void vk_usnap_summary(void);                      // the summary line now (a cap
 void vk_mem_mirror_begin(void);
 int vk_mem_mirror_end(VkCommandBuffer cb, uint64_t fence);
 int vk_mem_mirror_pending(void);
-void vk_mem_mirror_prologue(VkCommandBuffer cb);
+void vk_mem_mirror_prologue(VkCommandBuffer cb, uint64_t fence);
 // MKW_EARLY_PART (vk_sync_split_with): of pages[0..n), those final once the part of fence holding its first ops ops is
 // done kept at the front (their number returned), their mirrors' write-back recorded into cb (vk_mem_mmerge.c)
 int vk_mem_mirror_early(VkCommandBuffer cb, uint64_t *pages, int n, uint64_t fence, uint64_t ops);

@@ -149,6 +149,7 @@ int vk_texture_wb_prerecord(VkCommandBuffer cb, uint64_t fence, int *cut_ok) {
                 if (cut_ok) *cut_ok = 0;
                 break;
             }
+            if (vk_hold_on) vk_hold_reads(e->pub.addr, fence, e->gpu_pos);
             Pre p = {.e = e, .addr = e->pub.addr, .seq = e->gpu_seq, .fence = fence, .cut = cut_ok != NULL};
             int cap = 0;
             record_reads(e, cb, &p.rs, &p.n, &cap);

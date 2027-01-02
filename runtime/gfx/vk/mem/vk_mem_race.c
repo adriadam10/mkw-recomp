@@ -91,6 +91,7 @@ void race_wait(uint64_t fence) {
                               .pSemaphores = &c->timeline, .pValues = &fence};
     // A completion callback may itself be waiting for shadow_lock. Report the hang here too, and never
     // let the copy write through a reader whose timeline has not advanced.
+    vk_hold_all("a shadow copy");
     VkResult rc = vkWaitSemaphores(c->device, &wi, 2000000000ull);
     if (rc == VK_TIMEOUT) {
         vk_crumbs_report_hang();

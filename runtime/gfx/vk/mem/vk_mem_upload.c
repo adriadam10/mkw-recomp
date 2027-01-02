@@ -73,6 +73,7 @@ static void free_staging(Batch *b) {
 // of 200-600 ms that were such waits read "replay 575, fence/present wait 0.2" (swap1, 22/12/2026).
 static void batch_wait(VkCtx *c, VkFence fence) {
     uint64_t p0 = perf_begin();
+    vk_hold_all("a wait for an upload batch");
     vkWaitForFences(c->device, 1, &fence, VK_TRUE, UINT64_MAX);
     perf_end(PERF_FENCE, p0);
 }
@@ -403,6 +404,19 @@ void vk_upload_flush_over(VkDeviceSize limit) {
     if (over) vk_upload_flush(0);
 }
 
+// MKW_CAP_LATE: the batch kept with the frame's other submissions (diag/vk_hold.c).
+static VkResult hold_batch(const VkCtx *c, const VkSubmitInfo *b, const VkSparseOrder *so, VkFence fence) {
+    VkCommandBufferSubmitInfo cb = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
+                                    .commandBuffer = b->commandBufferCount ? *b->pCommandBuffers : VK_NULL_HANDLE};
+    VkSemaphoreSubmitInfo w = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO, .semaphore = so->wsem, .value = so->wait,
+                               .stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT}, s = w;
+    s.semaphore = so->ssem, s.value = so->signal;
+    VkSubmitInfo2 si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2, .commandBufferInfoCount = b->commandBufferCount,
+                        .pCommandBufferInfos = &cb, .waitSemaphoreInfoCount = b->waitSemaphoreCount, .pWaitSemaphoreInfos = &w,
+                        .signalSemaphoreInfoCount = b->signalSemaphoreCount, .pSignalSemaphoreInfos = &s};
+    return vk_hold_submit(c->gfx_queue, &si, fence);
+}
+
 uint64_t vk_upload_flush(int wait) {
     plat_once(&cmd_once, cmd_init, NULL);
     // The sparse binds still pending first, as a frame part does (vk_sync.c): a copy in this batch into a tile mapped
@@ -431,7 +445,7 @@ uint64_t vk_upload_flush(int wait) {
         if (so.ssem && so.wait) si.waitSemaphoreCount = 1, si.pWaitSemaphores = &so.wsem, si.pWaitDstStageMask = &ws;
         VkResult r;
         int ms = 0;
-        do r = vkQueueSubmit(c->gfx_queue, 1, &si, open_b.fence);
+        do r = vk_hold_on ? hold_batch(c, &si, &so, open_b.fence) : vkQueueSubmit(c->gfx_queue, 1, &si, open_b.fence);
         while (vk_submit_again(r, &ms));
         vk_queue_unlock();
         if (vk_lost(r)) vk_exec_recent_log();

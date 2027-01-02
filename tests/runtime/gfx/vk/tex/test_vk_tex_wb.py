@@ -44,9 +44,11 @@ typedef struct Tex {
     struct { uint64_t addr; uint32_t levels, layers, drop; } pub;
     uint8_t gpu_dirty;
     uint32_t gpu_gen, gen;   // the storage's writes up to the last render; all of them
-    uint64_t gpu_seq, gpu_fence;
+    uint64_t gpu_seq, gpu_fence, gpu_pos;
     int image, storage;   // what the GPU rendered last; what the CPU sees
 } Tex;
+static int vk_hold_on;   // MKW_CAP_LATE, off
+static void vk_hold_reads(uint64_t addr, uint64_t fence, uint64_t pos) { (void)addr, (void)fence, (void)pos; }
 static Tex tx[2];
 static Tex *owned[2] = {&tx[0], &tx[1]};
 static int nowned = 2, rt_trace, small_pending = 1, knob, copies, flushes, live;

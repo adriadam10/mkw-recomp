@@ -832,6 +832,7 @@ static void tail_bind_now(VkCtx *c, SparseImg *s) {
                            .imageOpaqueBindCount = ob.bindCount ? 1u : 0u, .pImageOpaqueBinds = &ob,
                            .imageBindCount = ib.bindCount ? 1u : 0u, .pImageBinds = &ib,
                            .signalSemaphoreCount = 1, .pSignalSemaphores = &order_tl};
+    vk_hold_all("a sparse bind");
     VkResult r = vkQueueBindSparse(c->gfx_queue, 1, &bi, VK_NULL_HANDLE);
     note_bind((int64_t)s->layers * s->tail_blocks);
     bind_val = sig;
@@ -1211,6 +1212,7 @@ static uint64_t bind_apart(VkCtx *c, const VkSparseImageMemoryBindInfo *ib, int 
                                .imageOpaqueBindCount = o ? 1u : 0u, .pImageOpaqueBinds = o,
                                .imageBindCount = b ? 1u : 0u, .pImageBinds = b,
                                .signalSemaphoreCount = 1, .pSignalSemaphores = &order_tl};
+        vk_hold_all("a sparse bind");
         VkResult r = vkQueueBindSparse(c->gfx_queue, 1, &bi, VK_NULL_HANDLE);
         if (r == VK_SUCCESS) {
             from = sig;
@@ -1314,6 +1316,7 @@ VkSparseOrder vk_sparse_order(uint64_t fence, int binds) {
                                .imageBindCount = (uint32_t)ni, .pImageBinds = ib, .signalSemaphoreCount = 1,
                                .pSignalSemaphores = on_ ? &order_tl : &bind_sem};
         uint64_t t0 = plat_now_ns();
+        vk_hold_all("a sparse bind");
         VkResult r = vkQueueBindSparse(c->gfx_queue, 1, &bi, VK_NULL_HANDLE);
         if (r == VK_ERROR_VALIDATION_FAILED_EXT && on_) {
             order_val = bind_apart(c, ib, ni, ob, no, wait);

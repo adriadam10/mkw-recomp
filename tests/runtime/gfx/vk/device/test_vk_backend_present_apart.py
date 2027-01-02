@@ -73,6 +73,7 @@ static uint64_t vk_sync_fence_done(void) {
     return v;
 }
 static uint64_t vk_sync_done_at(uint64_t v) { return vk_sync_fence_done() < v ? 0 : gpu_end[v]; }
+static int vk_hold_on;   // MKW_CAP_LATE, off
 static void vk_sync_fence_wait(uint64_t v, uint64_t ns) { (void)ns; while (vk_sync_fence_done() < v) usleep(50); }
 static uint64_t flip_at[4];
 static int n_flips;

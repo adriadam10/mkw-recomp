@@ -91,7 +91,7 @@ typedef struct Tex {
     TexVkFormat f;
     VmaAllocation bound_to;
     uint32_t wgen, n_up, gpu_gen, seen;
-    uint64_t texpre_ticket, gpu_seq, gpu_fence, wr_fence;
+    uint64_t texpre_ticket, gpu_seq, gpu_pos, gpu_fence, wr_fence;
     uint8_t outrun;
     int uploaded, released;
     struct Tex *next_at;

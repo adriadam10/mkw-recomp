@@ -48,30 +48,31 @@ static const tex_t *pin(const tex_t *t) {
     return pins[k];
 }
 
-static void save_png(const GfxBackend *b, const tex_t *t, const char *path) {
+static int is_bgra(int fmt) { return fmt == NVN_FORMAT_BGRA8 || fmt == NVN_FORMAT_BGRA8_SRGB; }
+
+static int can_save(const tex_t *t) {
     int fmt = t->d.format;
-    int bgra = fmt == NVN_FORMAT_BGRA8 || fmt == NVN_FORMAT_BGRA8_SRGB;
-    int rgb10 = fmt == NVN_FORMAT_RGB10A2;
-    if (!bgra && !rgb10 && fmt != NVN_FORMAT_RGBA8 && fmt != NVN_FORMAT_RGBA8_SRGB) {
-        rt_log("cap: present of NVN format %#x not saved (8-bit RGBA, BGRA and RGB10A2 only)", fmt);
-        return;
-    }
-    uint32_t w = t->d.width, h = t->d.height;
-    uint8_t *px = malloc(4ull * w * h);
+    if (is_bgra(fmt) || fmt == NVN_FORMAT_RGB10A2 || fmt == NVN_FORMAT_RGBA8 || fmt == NVN_FORMAT_RGBA8_SRGB) return 1;
+    rt_log("cap: present of NVN format %#x not saved (8-bit RGBA, BGRA and RGB10A2 only)", fmt);
+    return 0;
+}
+
+static uint8_t *picture_mem(const tex_t *t) {
+    uint8_t *px = malloc(4ull * (uint32_t)t->d.width * (uint32_t)t->d.height);
     if (!px) rt_fatal("cap: out of memory for the image");
-    view_t view;
-    memset(&view, 0, sizeof view);
-    NVNcopyRegion r = {.width = (int)w, .height = (int)h, .depth = 1};
-    b->finish();
-    b->read_texels(t, &view, &r, px, 4ull * w, 4ull * w * h);
-    if (rgb10)
+    return px;
+}
+
+static void write_picture(const tex_t *t, uint8_t *px, const char *path) {   // frees px
+    uint32_t w = t->d.width, h = t->d.height;
+    if (t->d.format == NVN_FORMAT_RGB10A2)
         // Game 1.8.0 presents RGB10A2 (A2B10G10R10, R in the low bits); PNG is 8-bit, so each channel keeps its top 8.
         for (uint64_t i = 0; i < 4ull * w * h; i += 4) {
             uint32_t v;
             memcpy(&v, px + i, 4);
             px[i] = (v >> 2) & 0xff, px[i + 1] = (v >> 12) & 0xff, px[i + 2] = (v >> 22) & 0xff;
         }
-    else if (bgra)
+    else if (is_bgra(t->d.format))
         for (uint64_t i = 0; i < 4ull * w * h; i += 4) {
             uint8_t x = px[i];
             px[i] = px[i + 2], px[i + 2] = x;
@@ -79,6 +80,17 @@ static void save_png(const GfxBackend *b, const tex_t *t, const char *path) {
     for (uint64_t i = 3; i < 4ull * w * h; i += 4) px[i] = 255;   // the presented alpha is not what the screen shows
     rt_write_png(path, px, w, h);
     free(px);
+}
+
+static void save_png(const GfxBackend *b, const tex_t *t, const char *path) {
+    if (!can_save(t)) return;
+    uint8_t *px = picture_mem(t);
+    view_t view;
+    memset(&view, 0, sizeof view);
+    NVNcopyRegion r = {.width = t->d.width, .height = t->d.height, .depth = 1};
+    b->finish();
+    b->read_texels(t, &view, &r, px, 4ull * (uint32_t)r.width, 4ull * (uint32_t)r.width * (uint32_t)r.height);
+    write_picture(t, px, path);
 }
 
 // The pools the replay made (CAP_POOL_INIT, less CAP_POOL_FINI): a MapVirtual request naming another one unmaps its
@@ -115,6 +127,30 @@ static int usage(void) {
 
 static void env_default(const char *name, const char *value) {
     if (!getenv(name)) plat_setenv(name, value);
+}
+
+// MKW_CAP_LATE=1 (diag/vk_hold.c): the game's memory goes on to the next frame with the GPU still to run this one, as
+// with the frame wait a frame late (MKW_FENCE_LATE). Each picture is copied in queue order and saved once the next frame
+// is recorded; compared with a replay under MKW_CAP_SYNC=1, what differs was read from the game's memory too late.
+static struct { struct VkTexRead *read; const tex_t *t; uint64_t fence; char png[1200]; } late;
+
+static void late_take(const GfxBackend *b) {   // the frame before, sent to the GPU by now
+    if (!late.read) return;
+    uint8_t *px = picture_mem(late.t);
+    vk_read_texels_take(late.read, px);
+    write_picture(late.t, px, late.png);
+    late.read = NULL;
+    // what its completion gives back too (the game waits for it there); a fence wait would send this frame's work
+    while (b->fence_done() < late.fence) plat_sleep_ns(200000);
+}
+
+static void late_present(const GfxBackend *b, const tex_t *t, const char *png) {
+    struct VkTexRead *r = can_save(t) ? vk_read_texels_send(t) : NULL;
+    uint64_t fence = vk_sync_issued();
+    vk_hold_frame();
+    late_take(b);
+    late.read = r, late.t = t, late.fence = fence;
+    snprintf(late.png, sizeof late.png, "%s", png);
 }
 
 int cap_replay_main(int argc, char **argv) {
@@ -376,11 +412,15 @@ int cap_replay_main(int argc, char **argv) {
             // (cause open); the frames after it are the same in every replay.
             snprintf(png, sizeof png, "%s/%s-f%llu.png", outdir, presents == 1 ? "warm" : tag,
                      (unsigned long long)(m.first_frame + presents - 1));
-            save_png(b, t, png);
+            if (vk_hold_on) late_present(b, t, png);
+            else save_png(b, t, png);
             rt_log("cap: present %llu -> %s", (unsigned long long)(m.first_frame + presents - 1), png);
             snprintf(png + strlen(png) - 4, 8, "-3d.png");   // both eyes' pictures (MKW_STEREO), left and right
             if (vk_st_save_png(t, png)) rt_log("cap: present %llu, both eyes -> %s", (unsigned long long)(m.first_frame + presents - 1), png);
-            if (presents == 1) b->finish(), vk_pt_flush(m.first_frame, 1);   // its GPU time apart too: it loads everything
+            if (presents == 1) {
+                b->finish(), vk_pt_flush(m.first_frame, 1);   // its GPU time apart too: it loads everything
+                if (cfg_get("MKW_CAP_LATE") && atoi(cfg_get("MKW_CAP_LATE"))) vk_hold_start();
+            }
             break;
         }
         case CAP_WTEX: {
@@ -428,12 +468,14 @@ int cap_replay_main(int argc, char **argv) {
             vk_sparse_load(key, (uint32_t)a[0], buf, a[1]);
             break;
         }
-        case CAP_FINISH: b->finish(); break;
+        // Once a frame, not the game's: the capture read its reference picture back there (boot.c save_shot)
+        case CAP_FINISH: if (!vk_hold_on) b->finish(); break;
         case CAP_FRAME: cap_in_read(in, &frame, sizeof frame); break;
         default: rt_fatal("cap: unknown record %u", h.type);
         }
     }
     cap_in_close(in);
+    if (vk_hold_on) vk_hold_all("the end of the replay"), late_take(b), vk_hold_log();
     b->finish();
     vk_pt_flush(frame, presents);   // MKW_PASS_TIMING: the GPU time of the frames after the first
     vk_mem_replay_log(presents);    // mirror and shadow traffic per presented frame (MKW_MEMORY=mirror)
