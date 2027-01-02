@@ -3,8 +3,9 @@ the real source with the GPU's heaps, the clock, the race scene and the purge's 
 
 - tight_discrete, the default of both: a discrete GPU whose largest device-local heap is more than 4 and up to
   8 GiB (#747, #481: 8 GB cards outgrow the live budget); off on integrated GPUs, 4 GB and 12 GB or more.
-- MKW_TEX_RACE_PURGE follows it: on such a GPU, with nothing set, every recreatable texture goes RP_FIRST_MS after a
-  race ends and the idle ones every RP_EVERY_MS after; MKW_TEX_RACE_PURGE=0 turns it off, =1 turns it on elsewhere.
+- MKW_TEX_RACE_PURGE follows it: on such a GPU, with nothing set, the released and idle textures go RP_FIRST_MS after a
+  race ends, the ones in use bit by bit after them (#1392: all at once froze the game for 380-504 ms), and the idle ones
+  every RP_EVERY_MS after; MKW_TEX_RACE_PURGE=0 turns it off, =1 turns it on elsewhere.
 
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_pressure.py
 """
@@ -57,9 +58,14 @@ static int racing;
 static uint64_t plat_now_ms(void) { return now_ms; }
 static int race_scene_on(void) { return racing; }
 static Heaps device_local(VkCtx *c) { (void)c; Heaps h = {0}; return h; }
-static int drop_textures(VkCtx *c, uint32_t min_age, uint64_t *bytes) {
+static struct { int on; } drain;
+static int steps, steps_needed = 3;
+static void drain_start(void) { printf("drain start\n"); drain.on = 1, steps = 0; }
+static int drain_step(VkCtx *c) { (void)c; printf("drain step at %llu ms\n", (unsigned long long)now_ms); return ++steps == steps_needed; }
+static void drain_end(const char *how) { printf("drain end: %s\n", how); drain.on = 0; }
+static int drop_textures(VkCtx *c, uint32_t min_age, int released, uint64_t *bytes) {
     (void)c;
-    printf("drop at %llu ms: idle >= %u\n", (unsigned long long)now_ms, min_age);
+    printf("drop at %llu ms: idle >= %u%s\n", (unsigned long long)now_ms, min_age, released ? " and released" : "");
     *bytes += 1 << 20;
     return 1;
 }
@@ -97,9 +103,10 @@ int main(int argc, char **argv) {   // null | packed BLOCKS_MIB ALLOCS_MIB BUDGE
         printf("%d\n", tight_discrete(&c));
         return 0;
     }
-    // a race until 60 s, then the menus: a tick every 500 ms up to 90 s
+    // a race until 60 s, then the menus: a tick every 500 ms up to 90 s; RACE_AT: another race from then on
+    uint64_t again = getenv("RACE_AT") ? strtoull(getenv("RACE_AT"), NULL, 10) : UINT64_MAX;
     for (now_ms = 0; now_ms <= 90000; now_ms += 500) {
-        racing = now_ms < 60000;
+        racing = now_ms < 60000 || now_ms >= again;
         tex_race_purge(&c);
     }
     return 0;
@@ -150,7 +157,7 @@ def test_tight_discrete_by_gpu(exe: Path, args: list[str], expected: str) -> Non
 
 
 def _drops(out: str) -> list[str]:
-    return [line for line in out.splitlines() if line.startswith(("drop", "headroom"))]
+    return [line for line in out.splitlines() if line.startswith(("drop", "drain", "headroom"))]
 
 
 def test_race_purge_on_by_default_on_an_8_gb_card(exe: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -159,9 +166,28 @@ def test_race_purge_on_by_default_on_an_8_gb_card(exe: Path, monkeypatch: pytest
     assert r.returncode == 0, r.stderr
     assert "(default: discrete GPU of 4-8 GiB)" in r.stdout
     assert _drops(r.stdout) == [
-        "drop at 66000 ms: idle >= 1",  # RP_FIRST_MS after the race: every recreatable texture
-        "headroom drop",
+        "drop at 66000 ms: idle >= 64 and released",  # RP_FIRST_MS after the race: what is not in use, at once
+        "drain start",
+        "drain step at 66500 ms",  # then what is in use, a share a submission
+        "drain step at 67000 ms",
+        "drain step at 67500 ms",
+        "drain end: done",
+        "headroom drop",  # after the textures, so the blocks can empty
         "drop at 86000 ms: idle >= 64",  # then the idle ones every RP_EVERY_MS
+    ]
+
+
+def test_race_purge_stops_when_a_race_starts(exe: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MKW_TEX_RACE_PURGE", raising=False)
+    monkeypatch.setenv("RACE_AT", "67000")
+    r = srccut.run(exe, "1", "7910", "214", "race")
+    assert r.returncode == 0, r.stderr
+    assert _drops(r.stdout) == [
+        "drop at 66000 ms: idle >= 64 and released",
+        "drain start",
+        "drain step at 66500 ms",
+        "drain end: cut short by a race",
+        "headroom drop",  # the spare blocks go all the same
     ]
 
 
@@ -196,7 +222,7 @@ typedef struct { uint64_t size; } VmaAllocationInfo;
 typedef struct Tex {
     struct { uint8_t mirrored, gpu_owned; } pub;
     VmaAllocation alloc;
-    uint32_t seen;
+    uint32_t seen, born;
     int released;
     uint8_t gpu_dirty;
     struct Tex *rel_prev, *rel_next;
@@ -208,6 +234,7 @@ static struct { uint32_t cap, n; Tex **vals; } by_key;
 static Tex *slots[16];
 static Tex *rel_head, *rel_tail;
 static uint32_t submit_epoch = 100;
+#define rt_log(...) (printf(__VA_ARGS__), printf("\n"))
 
 static void vmaGetAllocationInfo(void *vma, VmaAllocation a, VmaAllocationInfo *vi) {
     (void)vma;
@@ -228,13 +255,14 @@ static void destroy_idle(Tex *e) {
 #include "age.inc"
 #include "recreatable.inc"
 #include "drop.inc"
+#include "drain.inc"
 
 static Tex *mk(int id, int mirrored, int gpu_owned, int gpu_dirty, int released, uint32_t seen) {
     Tex *e = calloc(1, sizeof *e);
     e->id = id, e->alloc = e, e->size = 4ull << 20;
     e->pub.mirrored = (uint8_t)mirrored, e->pub.gpu_owned = (uint8_t)gpu_owned;
     e->gpu_dirty = (uint8_t)gpu_dirty, e->released = released, e->seen = seen;
-    slots[id] = e, by_key.n++;
+    slots[id] = e, by_key.n++, e->born = seen;
     if (released) {
         e->rel_prev = rel_tail;
         if (rel_tail) rel_tail->rel_next = e;
@@ -244,22 +272,59 @@ static Tex *mk(int id, int mirrored, int gpu_owned, int gpu_dirty, int released,
     return e;
 }
 
-int main(void) {
+// Textures of 1 MiB in use, one of 5 MiB, a render target and a released one. Each one out is made again at once,
+// as the draws of the same frame do.
+static int drain_run(void) {
+    for (int i = 0; i < 10; i++) mk(i, 1, 0, 0, 0, 100)->size = (i == 4 ? 5ull : 1ull) << 20;
+    mk(10, 0, 1, 0, 0, 10);
+    mk(11, 1, 0, 0, 1, 10);
+    VkCtx c = {0};
+    submit_epoch = 101;
+    drain_start();
+    for (int step = 1; step <= 100; step++, submit_epoch++) {
+        Tex *was[16];
+        memcpy(was, slots, sizeof was);
+        uint64_t before = drain.bytes;
+        int done = drain_step(&c);
+        printf("step %d: %llu MiB\n", step, (unsigned long long)((drain.bytes - before) >> 20));
+        for (int i = 0; i < 16; i++)
+            if (was[i] && !slots[i]) mk(i, 1, 0, 0, 0, submit_epoch)->size = was[i]->size;
+        if (done) {
+            drain_end("done");
+            return 0;
+        }
+    }
+    printf("never ends\n");
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    (void)argv;
     by_key.cap = 16, by_key.vals = slots;
+    if (argc > 1) return drain_run();
     mk(0, 1, 0, 0, 1, 10);   // released recreatable: goes
     mk(1, 0, 1, 0, 1, 10);   // released GPU-only render target: stays (#996)
     mk(2, 1, 1, 1, 1, 10);   // released mirrored GPU-written: stays (#996)
     mk(3, 1, 0, 0, 1, 10);   // released recreatable: goes
-    mk(4, 1, 0, 0, 0, 90);   // live recreatable idle >= 1: goes
+    mk(4, 1, 0, 0, 0, 36);   // live recreatable idle >= 64: goes
     mk(5, 1, 0, 0, 0, 100);  // live recreatable used in this submit: stays
     mk(6, 0, 1, 0, 0, 10);   // live GPU-only: stays
     VkCtx c = {0};
     uint64_t bytes = 0;
-    int out = drop_textures(&c, 1, &bytes);
+    int out = drop_textures(&c, 64, 1, &bytes);
     printf("out %d mib %llu\n", out, (unsigned long long)(bytes >> 20));
     return 0;
 }
 """
+
+
+def _drain() -> str:
+    text = SOURCE.read_text(encoding="utf-8")
+    state = re.search(r"^static struct \{[^}]*\} drain;\n", text, re.M)
+    assert state
+    defines = "".join(m.group(0) + "\n" for m in re.finditer(r"^#define RP_(?:STEP|SCAN)[^\n]*", text, re.M))
+    names = ("static void drain_start(", "static int drain_step(", "static void drain_end(")
+    return defines + state.group(0) + "".join(srccut.function(SOURCE, n) for n in names)
 
 
 @pytest.fixture(scope="module")
@@ -269,6 +334,7 @@ def drop_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "age.inc": srccut.function(SOURCE, "static uint32_t age_of("),
         "recreatable.inc": srccut.function(evict, "int tex_recreatable("),
         "drop.inc": srccut.function(SOURCE, "static int drop_textures("),
+        "drain.inc": _drain(),
     }
     return srccut.build(
         tmp_path_factory.mktemp("pressure_drop"), DROP_HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror")
@@ -279,3 +345,14 @@ def test_race_purge_keeps_gpu_written_released_textures(drop_exe: Path) -> None:
     r = srccut.run(drop_exe)
     assert r.returncode == 0, r.stderr
     assert r.stdout.splitlines() == ["drop 0", "drop 3", "drop 4", "out 3 mib 12"]
+
+
+def test_race_purge_spreads_the_textures_in_use(drop_exe: Path) -> None:
+    r = srccut.run(drop_exe, "drain")
+    assert r.returncode == 0, r.stderr
+    out = r.stdout.splitlines()
+    dropped = [int(line.split()[1]) for line in out if line.startswith("drop")]
+    assert sorted(dropped) == list(range(10))  # each one once, though all come back; 10 and 11 stay
+    steps = [int(line.split()[2]) for line in out if line.startswith("step")]
+    assert steps == [2, 2, 5, 2, 2, 1, 0]  # 2 MiB a submission, the 5 MiB one alone, then a pass that finds nothing
+    assert out[-1] == "vk: texture purge: 10 textures still in use (14 MiB) out bit by bit, done"
