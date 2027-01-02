@@ -21,6 +21,7 @@ from paths import ROOT, Run
 import abstat
 import expect
 import memory
+import sites
 
 
 def git(*args: str) -> str:
@@ -126,6 +127,7 @@ def write(run: Run, meta: dict, *, outcome: str | None = None, rc: int | None = 
         "race_start": facts.race_start,
         "phases": [p["node"] for i, p in enumerate(facts.phases) if i == 0 or facts.phases[i - 1]["node"] != p["node"]],
         "frames": frame_stats(run.frames),
+        "site_calls": sites.calls(run, meta.get("sites") or []) if outcome not in ("running", "refused") else [],
         "ab": ab(run.frames, env),
         "files": {"log": str(run.log), "frames": str(run.frames)},
     }
@@ -147,6 +149,7 @@ def lines(doc: dict) -> list[str]:
         out.append(f"  end: {doc['end_line']}")
     for f in doc.get("fatal") or []:
         out.append(f"  fatal: {f}")
+    out += [f"  {s}" for s in doc.get("site_calls") or []]
     race = (doc.get("frames") or {}).get("race")
     if race:
         out.append(f"  race: {race['frames']} frames over {race['world_s']} s, interval median {race['median_ms']} ms,"

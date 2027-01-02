@@ -3,7 +3,6 @@ function writes ten times a second, with real-time signals arriving all the time
 
 - peek follows `->` and reads each type; nothing mapped is said, not a traceback.
 - who names the writer, its old and new values, and leaves the process running when it ends, by hits or by time.
-- the run's version comes from its log's copy of the game.
 
 Usage: uv run pytest tests/tools/run/test_livemem.py
 """
@@ -40,8 +39,9 @@ int main(void) {
     signal(SIGRTMIN + 4, nothing);
     pthread_t me = pthread_self(), t;
     pthread_create(&t, 0, noise, &me);
+    f_7000526e20(0);   // before the address is known, or a reader finds the 0 it starts with
     printf("%p %d\n", (void *)&root, getpid()); fflush(stdout);
-    for (int i = 0;; i++) { f_7000526e20(i); for (int k = 0; k < 20; k++) usleep(5000); }
+    for (int i = 1;; i++) { f_7000526e20(i); for (int k = 0; k < 20; k++) usleep(5000); }
 }
 """
 
@@ -82,8 +82,3 @@ def test_who_names_the_writer_and_lets_go(game, capsys: pytest.CaptureFixture[st
     assert "no write changed" in capsys.readouterr().out
     seen = {mem.read(at, "I")[0] for _ in range(40) if not time.sleep(0.01)}
     assert p.poll() is None and len(seen) == 2  # it goes on by itself
-
-
-def test_the_version_is_the_copys() -> None:
-    assert livemem.game_of("[host] NUP /x/mkw-1.9.0.nup: title") == 190
-    assert livemem.game_of("scene order: not known for game version 1.0.0") == 100

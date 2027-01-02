@@ -10,6 +10,7 @@ Usage: uv run pytest tests/tools/runner
 
 import json
 import os
+import select
 import subprocess
 import threading
 import time
@@ -200,6 +201,65 @@ def test_watch_stalled_when_ctl_stops_answering(runenv: Path, monkeypatch: pytes
     assert any("STALLED at frame" in s for s in said), said
 
 
+def test_go_presses_and_says_the_screen(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run = start_live("l8", monkeypatch, fps=200, pages=["TitleMenuMain", "GrandprixListup", "PartsSelectEx"])
+    time.sleep(0.5)
+    assert ctl.go(run, ["DOWN*2"], gap=0.05).startswith("ctl: DOWN DOWN: nothing entered; now in ")
+    shot = runenv / "g.png"
+    ans = ctl.go(run, ["--shot", str(shot), "A", "DOWN", "A"], gap=0.05)
+    assert "ctl: A DOWN A: GrandprixListup > PartsSelectEx; now in PartsSelectEx" in ans and shot.exists()
+    assert "refused" in ctl.go(run, ["--shot", "x.png"])
+    ctl.stop(run)
+
+
+def test_the_screen_is_the_last_one_still_open() -> None:
+    log = ["[host] seq: enter ErrorHandler frame 0 at 5.9 s", "[host] seq: enter TitleMenuMain frame 9 at 7 s",
+           "[host] seq: enter StartPlayerRumble frame 12 at 7 s", "[host] seq: leave StartPlayerRumble frame 13 at 7 s"]
+    assert ctl.screen(log) == "TitleMenuMain" and ctl.screen(log[:1]) == ""
+    log += [f"[host] seq: enter {n} frame 40 at 8 s" for n in ("IntoRace2", "ChatDisplay")]
+    assert ctl.screen(log) == "IntoRace2 ChatDisplay"
+
+
+def test_watch_stuck_in_a_screen_whose_frames_go_on(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run = start_live("l9", monkeypatch, fps=100)   # TitleMenuMain from frame 10 on, never left
+    said: list[str] = []
+    asked: list[tuple] = []
+    th = threading.Thread(target=watch.watch, args=(run,), kwargs={
+        "timing": watch.Timing(poll=0.1, black_every=100), "say": said.append, "stuck": ("TitleMenuMain", 0.5),
+        "stacks": lambda *a: asked.append(a[1:]) or runenv / "stacks.txt"})
+    th.start()
+    end = time.monotonic() + 10
+    while not said and time.monotonic() < end:
+        time.sleep(0.1)
+    time.sleep(1)
+    ctl.stop(run)
+    th.join(10)
+    assert [s for s in said if "STUCK in TitleMenuMain for 0.5 s" in s] and asked == [("stuck1", 2)], said
+
+
+def test_a_monitor_reads_each_line_while_the_run_lives(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    run = start_live("l10", monkeypatch, fps=100, say_at=60, say="device fault: a fake one")
+    p = subprocess.Popen(["python3", str(ROOT / "tools/runner/run.py"), "watch", "l10"], stdout=subprocess.PIPE, text=True,
+                         env={**os.environ, "WATCH_BLACK": "0"})  # fmt: skip
+    try:
+        assert select.select([p.stdout], [], [], 10)[0], "nothing came while the run was up"
+        assert "device fault" in p.stdout.readline() and ctl.run_pids(run)
+    finally:
+        ctl.stop(run)
+        p.communicate(timeout=20)
+
+
+def test_stuck_starts_again_when_the_screen_is_left() -> None:
+    s = watch.Stuck("ReadyRace", 9)
+    s.line("seq: enter ReadyRace frame 10 at 1 s", 0)
+    s.line("seq: enter StartPlayerRumble frame 11 at 1 s", 1)
+    assert not s.due(8)
+    s.line("seq: leave ReadyRace frame 90 at 1 s", 8.5)
+    assert not s.due(20)
+    s.line("seq: enter ReadyRace frame 200 at 1 s", 30)
+    assert s.due(39) and not s.due(60)
+
+
 def test_watch_black_and_fatal(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     run = start_live("l5", monkeypatch, fps=200, black=True, fatal_at=900)
     said: list[str] = []
@@ -219,6 +279,14 @@ def test_watch_no_black_with_simulated_gpu(runenv: Path, monkeypatch: pytest.Mon
     watch.watch(run, timing=t, say=said.append, lum=lambda p: 0, stacks=lambda r: runenv / "x")
     assert not any("BLACK" in s for s in said), said
     assert said[-1].startswith("watch: l6 ended")
+
+
+def test_the_logs_game_version(tmp_path: Path) -> None:
+    log = tmp_path / "a.log"
+    log.write_text("[host] scene order: not known for game version 1.0.0\n[host] NUP /x/mkw-1.9.0.nup: title 1\n")
+    assert logread.game(log) == 190
+    log.write_text("[host] gfx: SDL 3.4.22\n")
+    assert logread.game(log) == 100 == logread.game(tmp_path / "none.log")
 
 
 def test_outcome_rules() -> None:

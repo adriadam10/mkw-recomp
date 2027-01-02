@@ -60,6 +60,12 @@ def ctl_reader(path: str) -> None:
                 elif cmd == "exit":
                     log(f"ctl: exit at the next present (frame {fr})")
                     state["exit"] = True
+                elif cmd == "press":   # A leaves the screen for the next one; the log says it frames later
+                    log(f"ctl: press {' '.join(args)} at frame {fr}")
+                    if args[1] == "A" and (pages := cfg.get("pages")):
+                        log(f"seq: leave {pages[0]} frame {fr} at 1.0 s")
+                        log(f"seq: enter {pages[1]} frame {fr} at 1.0 s")
+                        cfg["pages"] = pages[1:] if len(pages) > 2 else None
                 elif cmd in ("shot", "screen"):
                     log(f"ctl: {cmd} {args[0]} queued at frame {fr}")
                     png(args[0], 0 if cfg.get("black") else 128)
@@ -111,6 +117,8 @@ def main() -> None:
                 world = 0.0
         if frame == cfg.get("say_at"):
             log(cfg["say"])
+        if frame == 20 and os.environ.get("MKW_FIX"):   # a run whose log tells its switch (tests/tools/run/test_pairs.py)
+            log(f"fix: on ({os.environ['MKW_FIX']})" if os.environ["MKW_FIX"] != "0" else "load: waited 200 ms")
         if frame == cfg.get("fatal_at"):
             log("FATAL: fake fault at frame %d" % frame)
             sys.stdout.flush()

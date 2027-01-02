@@ -4,7 +4,7 @@ Why: a hang shows nothing in the log. gdb's backtrace of the process lists lifte
 mapped through build/bindb.sqlite they read as the game's own call chain, plus the host frame the thread sits in (a
 futex wait, a Vulkan call...). One short block per thread instead of a raw gdb dump.
 
-Usage: uv run tools/run/stacks.py [--pid PID] [--depth N] [--gdb-out FILE]
+Usage: uv run tools/run/stacks.py [--pid PID] [--depth N] [--game 190] [--gdb-out FILE]
 Without --gdb-out it attaches gdb to PID (default: the running mkw) for one batch backtrace; the process keeps running.
 """
 
@@ -16,6 +16,9 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.append(str(ROOT / "tools/analisis/bin"))
+from version_files import NAMES, version_files  # noqa: E402
+
 FRAME = re.compile(r"^#\d+\s+(?:0x[0-9a-f]+ in )?(\S+)")
 GUEST = re.compile(r"^f_([0-9a-f]+)$")
 
@@ -26,8 +29,8 @@ def gdb_dump(pid: int, depth: int) -> str:
 
 
 class Names:
-    def __init__(self) -> None:
-        self.db = sqlite3.connect(ROOT / "build/bindb.sqlite")
+    def __init__(self, game: int) -> None:
+        self.db = sqlite3.connect(version_files(game)[0])
         self.mods = self.db.execute("SELECT name, base, size FROM module").fetchall()
 
     def __call__(self, a: int) -> str:
@@ -40,6 +43,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--pid", type=int)
     ap.add_argument("--depth", type=int, default=24)
+    ap.add_argument("--game", type=int, choices=NAMES, default=100, help="the version that runs: its names (1.0.0)")
     ap.add_argument("--gdb-out", type=Path, help="parse a saved gdb 'thread apply all bt' output instead")
     ap.add_argument("--host", action="store_true", help="also list threads with no guest frames (back end, decoders)")
     ap.add_argument("--save", type=Path, help="keep the raw gdb output here")
@@ -53,7 +57,7 @@ def main() -> None:
         text = gdb_dump(pid, args.depth)
         if args.save:
             args.save.write_text(text)
-    names = Names()
+    names = Names(args.game)
     threads = re.split(r"\n(?=Thread \d+ )", text)
     groups: dict[tuple, list[str]] = {}
     for block in threads:
@@ -81,6 +85,8 @@ def main() -> None:
         print(f"{len(ids)} thread(s) {','.join(ids[:6])}{'...' if len(ids) > 6 else ''}: host {key[0]}")
         for g in key[1:]:
             print(f"    {g}")
+    if not threads[1:]:
+        print("gdb could not attach: start the run with MKW_ALLOW_PTRACE=1", file=sys.stderr)
     print(f"{shown} threads running guest code", file=sys.stderr)
 
 

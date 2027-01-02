@@ -2,6 +2,10 @@
 STALLED (the frame stays put for 60 s: a frozen game shows a black window) and BLACK (the window's image stays black
 for 2 min while frames advance), then one end line with the run's outcome. Every printed line wakes an agent for a
 whole turn: the old default of every `seq: enter` cost 13 % of a week's tokens (09-16/11/2026).
+
+With `stuck` (a screen and seconds) also STUCK: the game entered that screen and is still in it, its frames going on, so
+STALLED never comes; the CPU of each thread and their stacks are kept (the slow two-player loads: four versions of a
+watcher by hand in two sessions, 02/01/2027).
 """
 
 from __future__ import annotations
@@ -36,18 +40,61 @@ def maxlum(png: Path) -> int | None:
     return int(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip().isdigit() else None
 
 
-def save_stacks(run: Run) -> Path:
-    out = run.dir / f"{run.name}-stall-stacks.txt"
+def thread_ticks(pid: int) -> dict[str, tuple[str, int]]:
+    """{thread id: (name and state, CPU ticks so far)}"""
+    out = {}
+    for task in Path(f"/proc/{pid}/task").glob("*"):
+        try:
+            stat = (task / "stat").read_text()
+        except OSError:
+            continue   # it ended
+        rest = stat[stat.rindex(")") + 2:].split()
+        out[task.name] = (f"{stat[stat.index('(') + 1:stat.rindex(')')]} {rest[0]}", int(rest[11]) + int(rest[12]))
+    return out
+
+
+def save_stacks(run: Run, what: str = "stall", busy_s: float = 0) -> Path:
+    """The stacks of every thread; with busy_s, the CPU of each one over that time before them."""
+    out = run.dir / f"{run.name}-{what}-stacks.txt"
+    pids = [p for p in ctl.run_pids(run) if Path(f"/proc/{p}/comm").read_text().strip() == "mkw"]
     with out.open("w") as f:
-        subprocess.run(["uv", "run", str(ROOT / "tools/run/stacks.py"), "--host", "--save",
-                        str(run.dir / f"{run.name}-stall.txt")], stdout=f, stderr=subprocess.STDOUT, timeout=120,
+        if busy_s and pids:
+            a = thread_ticks(pids[0])
+            time.sleep(busy_s)
+            b = thread_ticks(pids[0])
+            rows = sorted(((n - a.get(t, ("", n))[1], t, name) for t, (name, n) in b.items()), reverse=True)
+            f.writelines(f"{d / busy_s:5.1f} % {t} {name}\n" for d, t, name in rows if d)
+            f.flush()
+        subprocess.run(["uv", "run", str(ROOT / "tools/run/stacks.py"), "--host", *(["--pid", str(pids[0])] if pids else []),
+                        "--game", str(logread.game(run.log)), "--save", str(run.dir / f"{run.name}-{what}.txt")], stdout=f, stderr=subprocess.STDOUT, timeout=120,
                        check=False)
     return out
 
 
+class Stuck:
+    """Says once per visit that the game has been `secs` in `screen`, from its `seq: enter` to its `seq: leave`: other nodes
+    come and go meanwhile."""
+
+    def __init__(self, screen: str, secs: float) -> None:
+        self.screen, self.secs, self.since = screen, secs, None
+        self.visits = 0
+
+    def line(self, text: str, now: float) -> None:
+        if (m := ctl.NODE.search(text)) and m[2] == self.screen:
+            self.since = now if m[1] == "enter" else None
+
+    def due(self, now: float) -> bool:
+        if self.since is None or now - self.since < self.secs:
+            return False
+        self.since = None
+        self.visits += 1
+        return True
+
+
 def watch(run: Run, pattern: str | None = None, *, timing: Timing | None = None, black: bool = True,
           alive: Callable[[], bool] | None = None, say: Callable[[str], None] = print,
-          stacks: Callable[[Run], Path] = save_stacks, lum: Callable[[Path], int | None] = maxlum) -> None:
+          stacks: Callable[..., Path] = save_stacks, lum: Callable[[Path], int | None] = maxlum,
+          stuck: tuple[str, float] | None = None) -> None:
     t = timing or Timing()
     pat = re.compile(ALWAYS + (f"|{pattern}" if pattern else ""))
     alive = alive or (lambda: bool(ctl.run_pids(run)) or bool(ctl.units(run)))
@@ -70,6 +117,8 @@ def watch(run: Run, pattern: str | None = None, *, timing: Timing | None = None,
         env = {}
     goal = doomed.Doomed({"MKW_GOAL": env.get("MKW_GOAL", "")})   # a live run has no other thread that reads its log
 
+    at = Stuck(*stuck) if stuck else None
+
     def drain() -> None:
         nonlocal pos, black, listening
         with run.log.open("rb") as f:
@@ -77,6 +126,8 @@ def watch(run: Run, pattern: str | None = None, *, timing: Timing | None = None,
             data = f.read()
         cut = data.rfind(b"\n") + 1   # a line still being written waits for the next read
         for ln in data[:cut].decode(errors="replace").splitlines():
+            if at:
+                at.line(ln, time.monotonic())
             if "ctl: reading commands" in ln:
                 listening = True
             if NO_PICTURE in ln:
@@ -95,6 +146,13 @@ def watch(run: Run, pattern: str | None = None, *, timing: Timing | None = None,
     while True:
         drain()
         now = time.monotonic()
+        if at and at.due(now):
+            try:
+                ctl.send_raw(run, "threads")   # the guest's waits, in the log; no answer is waited for: it may be what is stuck
+            except (ctl.NotRunning, OSError):
+                pass
+            out = stacks(run, f"stuck{at.visits}", 2)
+            say(f"watch: {run.name} STUCK in {at.screen} for {at.secs:g} s (threads' CPU and stacks: {out}; waits: its log)")
         if not stalled and now >= next_stall:
             next_stall = now + t.stall_every
             f = ctl.frame(run) if run.fifo.exists() else None
@@ -127,4 +185,4 @@ def watch(run: Run, pattern: str | None = None, *, timing: Timing | None = None,
             facts = logread.read(run.log)
             say(f"watch: {run.name} ended: {facts.end_line or 'no end line'}; summary {run.json}")
             return
-        time.sleep(t.poll)
+        time.sleep(min(t.poll, 0.5) if at else t.poll)

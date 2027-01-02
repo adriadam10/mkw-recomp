@@ -1,0 +1,4 @@
+# One player from the title menu to free roam (MKW_SEQ_WATCH=1), by phase: PLUS in the title menu opens it with the character and
+# the kart the save had last.
+TitleWait+40 A 6
+TitleMenuMain+160 PLUS 6

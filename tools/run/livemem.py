@@ -32,18 +32,13 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools/runner"), str(ROOT / "tools/analisis/bin")]
 import ctl  # noqa: E402
+import logread  # noqa: E402
 from paths import Run  # noqa: E402
 from q import Bin  # noqa: E402
 from version_files import NAMES, version_files  # noqa: E402
 
 TYPES = {"u8": "B", "u16": "H", "u32": "I", "u64": "Q", "i32": "i", "f32": "f", "f64": "d"}
 GUEST = re.compile(r"\bf_([0-9a-f]{9,})\b")
-
-
-def game_of(log: str) -> int:
-    """The game version a run's log names by its copy (mkw-1.9.0.nup, .../1.9.0/exefs); 1.0.0 when it names none."""
-    m = re.search(r"(\d\.\d\.\d)(?:\.nup|/exefs|/romfs)", log)
-    return next((n for n, v in NAMES.items() if m and v == m[1]), 100)
 
 
 class Memory:
@@ -148,7 +143,7 @@ def main() -> int:
     pids = [p for p in ctl.run_pids(run) if os.path.basename(os.readlink(f"/proc/{p}/exe")) == "mkw"]
     if not pids:
         sys.exit(f"livemem: {a.name} is not running")
-    b = Bin(version_files(a.game or game_of(run.log.read_text(encoding="utf-8", errors="replace")[:60000]))[0])
+    b = Bin(version_files(a.game or logread.game(run.log))[0])
     mem = Memory(pids[0])
     at = resolve(a.addr, mem, next(base for n, base, _ in b.mods if n == "main"))
     if a.what == "who":

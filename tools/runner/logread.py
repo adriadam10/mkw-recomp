@@ -63,6 +63,16 @@ def body(line: str) -> str:
     return line.split("] ", 1)[-1].strip()
 
 
+def game(path: Path) -> int:
+    """The game version (100, 180, 190) the log names by its copy (mkw-1.9.0.nup, .../1.9.0/exefs); 100 when it names none.
+    Names of functions read from 1.0.0's database are wrong in any other."""
+    try:
+        m = re.search(r"(\d)\.(\d)\.(\d)(?:\.nup|/exefs|/romfs)", path.read_text(encoding="utf-8", errors="replace")[:60000])
+    except OSError:
+        m = None
+    return int("".join(m.groups())) if m else 100
+
+
 def read(path: Path) -> LogFacts:
     f = LogFacts()
     if not path.exists():

@@ -25,6 +25,7 @@ import doomed
 import expect
 import memory
 import need
+import sites
 
 MIN_AVAIL = 8500   # MB: below it the system OOM killed runs and the desktop (integrated GPU, 07/11/2026)
 
@@ -373,11 +374,14 @@ def prepare(plan: Plan) -> dict:
         with (run.dir / "why.log").open("a") as f:
             f.write(f"{time.strftime('%F %T')}\t{run.name}\t{why}\n")
     now = time.time()
+    new = sites.prepare(run, need.tree_of(plan.binary), plan.env) if is_runtime(plan.binary) else []
+    if new:
+        plan.say(f"run: {len(new)} patch site(s) origin/main does not have: who calls them is counted (MKW_RUN_SITES=0 not to)")
     ini = ini_inherited(plan.binary, plan.env)
     if ini:
         plan.say("run: from mkw.ini, not set by the run: " + ", ".join(f"{k}={v}" for k, v in ini.items()))
     return {"name": run.name, "kind": plan.kind, "why": why, "binary": report.binary(plan.binary),
-            "env": report.mkw_env(plan.env), "ini": ini, "seconds": plan.seconds,
+            "env": report.mkw_env(plan.env), "ini": ini, "sites": new, "seconds": plan.seconds,
             "busy": float(plan.env.get("RUN_BUSY_BEFORE") or -1),   # cores busy with other work before the start
             "started": time.strftime("%F %T", time.localtime(now)), "started_unix": now}
 

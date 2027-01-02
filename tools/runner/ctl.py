@@ -19,6 +19,7 @@ from pathlib import Path
 import logread
 from paths import Run
 
+NODE = re.compile(r"seq: (enter|leave) (\w+) frame (\d+)")
 ANSWER = re.compile(r"(?:ctl|freeze): ")
 
 
@@ -81,6 +82,41 @@ def send(run: Run, args: list[str], timeout: float = 10.0) -> str:
         done = wait_line(run, before, re.compile(r"vk_dump: frame \d+: "), 60)
         return ans + "\n" + (done or "ctl: timed out waiting for the dump")
     return ans
+
+
+def go(run: Run, args: list[str], gap: float = 0.8) -> str:
+    """`go [--shot PATH] BUTTON...`: the buttons one after another (DOWN*3 is three), then the nodes entered on the way
+    and the last ones still open, from its log. Why: a menu was walked with a script by hand each time, 19 calls in nine minutes,
+    each answered by reading a picture (02/01/2027)."""
+    shot = None
+    if args[:1] == ["--shot"]:
+        shot, args = args[1:2], args[2:]
+    presses = [b for a in args for b in [a.partition("*")[0]] * int(a.partition("*")[2] or 1)]
+    if not presses or shot == []:
+        return "ctl: go refused: go [--shot PATH] BUTTON..."
+    before = log_size(run)
+    for b in presses:
+        if " refused: " in (ans := send(run, ["press", "6", b])):
+            return ans
+        time.sleep(gap)
+    entered = [m[2] for ln in new_lines(run, before) if (m := NODE.search(ln)) and m[1] == "enter"]
+    here = screen(new_lines(run, 0))
+    out = f"ctl: {' '.join(presses)}: {' > '.join(entered) or 'nothing entered'}; now in " + (
+        here or "no screen known (the run needs MKW_SEQ_WATCH=1)")  # fmt: skip
+    return out + ("\n" + send(run, ["shot", shot[0]]) if shot else "")
+
+
+def screen(lines: list[str]) -> str:
+    """The nodes entered last that have not been left: several come in the same frame, the screen's among them. The ones of
+    frame 0 are the game's background, always open."""
+    open_: dict[str, str] = {}
+    for ln in lines:
+        if (m := NODE.search(ln)) and m[3] != "0":
+            open_.pop(m[2], None)
+            if m[1] == "enter":
+                open_[m[2]] = m[3]
+    last = next(reversed(open_.values()), None)
+    return " ".join(n for n, frame in open_.items() if frame == last)
 
 
 def wait_shot(path: Path, timeout: float = 60) -> str:

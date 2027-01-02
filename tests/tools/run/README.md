@@ -19,6 +19,7 @@ Tests of [`tools/run/`](../../../tools/run/), mirrored from the source tree ([te
 | `test_memwatch.py` | tools/run/memwatch.py, the memory census by zone of a running game, over a model /proc/PID/smaps, fdinfo and run log: |
 | `test_offcpu.py` | tools/run/offcpu.py's wait census (waits) over a model `perf script` of context switches and their stacks: |
 | `test_overlap.py` | The frame-time model of tools/run/overlap.py on synthetic perf windows with a known answer: a window where the replay follows the GPU reads as serial and gains the wait back, a paced window is left out, and a window bound by the presenting thread's own work gains nothing. |
+| `test_pairs.py` | tools/run/pairs.py against the fake runtime, whose log tells its switch: MKW_FIX=0 a wait of 200 ms, any other value that the fix is on. |
 | `test_race_rates.py` | tools/run/race_rates.py: which runs it makes, when one is over and what it says of their finish times. |
 | `test_races.py` | tools/run/races.py against a model game that answers its commands and writes its log on a clock of its own: it waits for the game to open, presses A only once the mode's page is there, takes each race's pictures, ends it, and goes on to the next; it stops, and says where, when the game stays on a page or closes. |
 | `test_recseq.py` | tools/run/recseq.py, the repetition census of MKW_REC_DUMP's big submits, over dumps written here in its format (MKWSEQ1, the op names, then SUB1 records of {u32 op, u32 size, payload}): |

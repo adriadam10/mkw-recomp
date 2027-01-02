@@ -11,8 +11,10 @@ Usage:
   run.py live NAME [SECONDS]                       stays up (900 s) for ctl; same checks
   run.py ctl NAME COMMAND [ARG...]                 frame | shot PATH | screen PATH | dump DIR [ubo|lut] | flight | heap |
                                                    press <ticks> <button> [hold] | exit | stop | ...
+  run.py ctl NAME go [--shot PATH] BUTTON...       presses them in order (DOWN*3) and says the screens it went through
   run.py at [--past] NAME [PREV,]NODE [+F[,F...]] COMMAND [ARG...] [-- COMMAND...]
-  run.py watch NAME [PATTERN]                      the Monitor of a run: failures, STALLED, BLACK, then its end
+  run.py watch NAME [PATTERN] [--stuck SCREEN SECS]  the Monitor of a run: failures, STALLED, BLACK, then its end;
+                                                   --stuck: the threads' stacks and CPU once the game stays there that long
   run.py summary NAME [...]                        rewrites and prints NAME.json from the run's files
 Every MKW_* passes through. An A/B: MKW_AB=<s> MKW_<X>=ab, and MKW_AB_TARGET=<ms> stops the race once B - A's 95 %
 half-width on MKW_AB_METRIC (interval, or replay for a change to the recording's CPU) is that small (RACE_SECS stays
@@ -23,6 +25,7 @@ Under Claude Code a run needs MKW_RUN_WHY (what I expect; what I conclude from e
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import sys
@@ -55,10 +58,14 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("watch")
     p.add_argument("name")
     p.add_argument("pattern", nargs="?")
+    p.add_argument("--stuck", nargs=2, metavar=("SCREEN", "SECS"))
     p = sub.add_parser("summary")
     p.add_argument("names", nargs="+")
     p.add_argument("--json", action="store_true", help="print the JSON, not its lines")
     a = ap.parse_args(argv)
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        # a Monitor reads a pipe, and Python keeps what goes to one: FATAL and STALLED came when the run was over (02/01/2027)
+        sys.stdout.reconfigure(line_buffering=True)
 
     if a.cmd in ("race", "live"):
         plan = launch.make_plan(a.name, a.kind if a.cmd == "race" else "live", a.seconds)
@@ -68,7 +75,9 @@ def main(argv: list[str] | None = None) -> int:
         if not a.command:
             ap.error("ctl: no command")
         try:
-            ans = ctl.stop(Run(a.name)) if a.command == ["stop"] else ctl.send(Run(a.name), a.command)
+            run = Run(a.name)
+            ans = (ctl.stop(run) if a.command == ["stop"] else ctl.go(run, a.command[1:]) if a.command[0] == "go"
+                   else ctl.send(run, a.command))  # fmt: skip
         except ctl.NotRunning as e:
             print(e, file=sys.stderr)
             return 1
@@ -89,7 +98,8 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         return 0
     if a.cmd == "watch":
-        watch.watch(Run(a.name), a.pattern, black=os.environ.get("WATCH_BLACK", "1") == "1")
+        watch.watch(Run(a.name), a.pattern, black=os.environ.get("WATCH_BLACK", "1") == "1",
+                    stuck=(a.stuck[0], float(a.stuck[1])) if a.stuck else None)  # fmt: skip
         report_now(Run(a.name))
         return 0
     if a.cmd == "summary":
@@ -108,7 +118,7 @@ def report_now(run: Run) -> dict:
         meta = {"name": run.name}
     if meta.get("outcome") not in (None, "running"):   # written by its launcher at the end: rc and signal are there
         return meta
-    keep = {k: meta[k] for k in ("name", "kind", "why", "binary", "env", "seconds", "started", "started_unix", "stop")
+    keep = {k: meta[k] for k in ("name", "kind", "why", "binary", "env", "sites", "seconds", "started", "started_unix", "stop")
             if k in meta}
     keep.setdefault("name", run.name)
     if ctl.run_pids(run) or ctl.units(run):
