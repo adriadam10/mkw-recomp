@@ -32,6 +32,8 @@ jobs:
     outputs:
       code: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.code == 'true' }}
       po: ${{ steps.filter.outputs.po == 'true' }}
+      # CONTRIBUTING asks for English only. Test what maintainers get after merging the template.
+      refresh: ${{ github.event_name == 'pull_request' && steps.filter.outputs.template == 'true' && steps.filter.outputs.translations == 'false' }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4.0.3
@@ -58,8 +60,14 @@ jobs:
               - '!tools/imagen/**'
             po:
               - 'i18n/**'
+            template:
+              - 'i18n/ui/mkw.pot'
+            translations:
+              - 'i18n/ui/*.po'
 
   checks:
+    needs: changes
+    if: ${{ !cancelled() }}   # still check the original files if change detection fails
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -79,6 +87,13 @@ jobs:
         run: uv run tools/tests/notest.py --range "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
       - name: Every setting has its row
         run: uv run tools/git/cfg_rows.py
+      - name: Check the merge-time catalog refresh preserves the compiled menu
+        if: needs.changes.outputs.refresh == 'true'
+        run: |
+          uv run tools/i18n/catalog.py gen "$RUNNER_TEMP/before"
+          uv run tools/i18n/catalog.py update
+          uv run tools/i18n/catalog.py gen "$RUNNER_TEMP/after"
+          diff -r "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
       - name: Tests without the game or a GPU
         run: uv run pytest tests -q
       - name: The lifter's newer instruction classes against Unicorn, and the tool that compares whole functions
@@ -104,6 +119,9 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
+      - name: Refresh catalogs as at merge for English-only changes
+        if: needs.changes.outputs.refresh == 'true'
+        run: uv run tools/i18n/catalog.py update
       - name: Tests without the game or a GPU
         run: uv run pytest tests -q
 
