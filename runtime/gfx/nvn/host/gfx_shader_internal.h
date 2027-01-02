@@ -28,7 +28,7 @@ struct GfxShader {
     uint32_t local[3];
     uint32_t *spec;                                        // "spec": word k = bank << 16 | byte (specialization ids 2k, 2k+1)
     int nspec;
-    int first_store;                                       // "first_store" (glsl/first_store.py): 0, 1 or 2
+    int first_store;                                       // "first_store" (glsl/first_store.py): 0 to 3
     int first_store_indirect;                              // the shader checks the GPU-supplied grid in c0
     uint32_t int_inputs;                                   // "int_inputs" (glsl/int_hints.py): Locations used as integers
     uint32_t raw_outputs;                                  // "raw_outputs": outputs that only move flat inputs' bits

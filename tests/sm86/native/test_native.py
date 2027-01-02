@@ -52,7 +52,7 @@ def run(exe: Path, given: str | bytes, *args: str) -> str:
 STORES = [getattr(first_samples, name) for name in dir(first_samples) if name.startswith("PRE_")]
 
 
-@pytest.mark.parametrize("shape", [(32, 1, 1), (64, 1, 1), (8, 4, 1), (32, 2, 1)])
+@pytest.mark.parametrize("shape", [(32, 1, 1), (64, 1, 1), (8, 4, 1), (32, 2, 1), (8, 8, 1), (8, 8, 2)])
 @pytest.mark.parametrize("lines", STORES)
 def test_first_store_split(pieces: Path, lines: list[str], shape: tuple[int, int, int]) -> None:
     out, form = first_store.split(lines, (*shape, 0))

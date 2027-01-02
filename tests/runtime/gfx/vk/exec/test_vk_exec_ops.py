@@ -3,7 +3,7 @@ command buffer and the texture cache scripted (each command printed):
 
 - dispatch_first_store: a program whose first invocation alone resets a counter the other workgroups append to runs
   that reset as a 1x1x1 dispatch of its own first, then a barrier, then the rest (#524); for an indirect dispatch too
-  (#1065: the scenery lists of indirect dispatches). Not for a grid the split does not cover (form 1 with y > 1, or
+  (#1065: the scenery lists of indirect dispatches). Form 3 tests the three axes: any grid (#986). Not for a grid the split does not cover (form 1 with y > 1, or
   z > 1), with MKW_FIRST_STORE=0, or without both pipelines.
 - mark_compute_writes: a dispatch's storage-image stores mark each written texture for the write-back, so the CPU
   reads the water's collision height map (#410); sampled images, bindings the shader does not write and empty slots
@@ -144,7 +144,7 @@ def out(exe: Path, *args: str, **env: str) -> list[str]:
 SPLIT = ["bind 1", "dispatch 1x1x1", "barrier", "bind 2", "end"]
 
 
-@pytest.mark.parametrize(("form", "grid"), [("1", "64x1x1"), ("2", "8x8x1")])
+@pytest.mark.parametrize(("form", "grid"), [("1", "64x1x1"), ("2", "8x8x1"), ("3", "4x2x1"), ("3", "4x2x9")])
 def test_the_first_invocations_reset_runs_first(exe: Path, form: str, grid: str) -> None:
     assert out(exe, "first", form, "0", grid) == SPLIT  # #524
 
