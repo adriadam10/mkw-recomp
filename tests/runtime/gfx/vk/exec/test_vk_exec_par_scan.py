@@ -14,6 +14,7 @@ Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_par_scan.py
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -167,6 +168,7 @@ int main(void) {
 """
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the harness stands on pthreads")
 def test_the_head_waits_for_the_scan_alone(tmp_path: Path) -> None:
     text = SOURCE.read_text(encoding="utf-8")
     start = text.index("static struct {\n    PlatMutex m;\n    PlatCond cv;\n    const uint64_t *handles;")
