@@ -1107,6 +1107,14 @@ msgctxt "UI_MENU_HDR_HIGHLIGHTS_DESC"
 msgid "Adjust bright detail above reference white. 100 keeps the curve's brightness. The peak stays fixed."
 msgstr ""
 
+msgctxt "UI_MENU_HDR_HUD"
+msgid "HDR HUD brightness"
+msgstr ""
+
+msgctxt "UI_MENU_HDR_HUD_DESC"
+msgid "Dim supported game overlays like the coin counter and map without changing the scene or the F1 menu. 100 keeps the game's brightness."
+msgstr ""
+
 msgctxt "UI_MENU_HDR_COMPARE"
 msgid "HDR comparison"
 msgstr ""

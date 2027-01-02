@@ -34,6 +34,7 @@
 #include "vk_passhz.h"
 #include "vk_reuse.h"
 #include "vk_seg.h"
+#include "vk_temporal.h"
 #define XXH_INLINE_ALL
 #include <xxhash.h>
 
@@ -261,8 +262,9 @@ static uint64_t seg_key(const VkExec *ex, const op_hdr *const *ops, int nops) {
     XXH3_state_t st;
     XXH3_64bits_reset(&st);
     // A reused secondary retains its support buffers, including the live HDR controls.
-    unsigned version = cfg_version();
-    XXH3_64bits_update(&st, &version, sizeof version);
+    // A change of display or screen image can also switch the HUD gain without any settings change.
+    unsigned hdr[] = {cfg_version(), (unsigned)vk_tmp_hdr_hud(ex)};
+    XXH3_64bits_update(&st, hdr, sizeof hdr);
     // Not the targets (ex->rt): a secondary records no attachment, only the formats the pass part below holds; the game
     // alternates its targets between frames (seg2, 28/11/2026: 6034 misses by rt alone). A draw reading a target it
     // writes undoes the hit (feedback_scan in vk_exec_seg_fill).

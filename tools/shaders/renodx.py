@@ -26,7 +26,7 @@ the lower range. MKW_HDR_CURVE=neutwo extends the game's highlights using the sc
 MIT, src/shaders/tonemap/neutwo.hlsl at b3ed369424f77005afe8e43825506f4f8ace7cf9). The support buffer
 (vk_exec_bind.c) supplies the curve, saturation, highlights and comparison split without new pipelines.
 
-Programs are found by their constants, optimized with spirv-opt (the setup's SPIR-V is O0), decompiled with spirv-cross, edited as GLSL, compiled with glslangValidator
+Tone curves are found by their constants and HUD programs by key. Both are optimized with spirv-opt (the setup's SPIR-V is O0), decompiled with spirv-cross, edited as GLSL, compiled with glslangValidator
 and checked with spirv-val. The setup runs it after the shaders step, under its own key (tools/prepare/shaderstep.py
 tonemap: a change here redoes only this, seconds, not the translation), with the tools the package carries beside
 glslc (conda-forge's SPIRV-Cross, glslang, SPIRV-Tools; tools/build/dist.py); a Vulkan SDK's Bin works too. A
@@ -192,6 +192,40 @@ class Skip(Exception):
     pass
 
 
+# 1.9.0 Grand Prix: these four fragment programs cover the 33 HUD draws between the scene and PQ encoding.
+# Exact program keys as in spirv/, independent of the translator. Unknown programs stay untouched.
+HUD = {
+    "9f1944be5292adfa2d2ce90f9cf0646344d2149d27effcd933ef744b30f9dd9d",  # digits
+    "1bcfbf9b0a1b81c2891f0767815915c2702bdf593d77e4bcb780dd09b3bf750a",  # icons
+    "aeb3a7acd1ffd45d69b0241660c548998b55f9174f4dc299e7473a5c6c5e8be7",  # map
+    "21829337bd4d5e620571134d5169c24765b3d7c33dc133317a5154aa5ba706c7",  # panels
+}
+
+
+def rewrite_hud(glsl):
+    """Apply a linear gain to the source color before blending, including paths that return early."""
+    outputs = re.findall(r"^layout\(location = (\d+)\) out (\w+) (\w+);", glsl, re.M)
+    if len(outputs) != 1 or outputs[0][:2] != ("0", "vec4") or glsl.count("void main()") != 1:
+        raise Skip("unexpected HUD outputs")
+    if re.search(r"binding = 0\b", glsl):
+        raise Skip("HUD already uses binding 0")
+    body = glsl.replace("void main()", "void draw_hud()")
+    return body + """
+layout(constant_id = 30001) const float RDX_SPLIT = 0.0;
+layout(std140, binding = 0) uniform HudSupport {
+    layout(offset = 144) vec4 inverse_viewport;
+    layout(offset = 160) vec4 viewport;
+} hud;
+void main()
+{
+    draw_hud();
+    float gain = hud.inverse_viewport.z;
+    if (gain != 0.0 && gl_FragCoord.x >= max(RDX_SPLIT, hud.viewport.w))
+        %s.rgb *= 1.0 + gain;
+}
+""" % outputs[0][2]
+
+
 def rewrite(glsl):
     # the HDR mode's test: if (M == 6.0), M the flushed c[7].x of a constant bank U
     mode = None
@@ -343,10 +377,12 @@ def main():
     opt = tool(dirs, "spirv-opt")
     os.makedirs(out)
     made, skipped = 0, []
+    edited_curves = 0
     with tempfile.TemporaryDirectory() as tmp:
         for spv in sorted(glob.glob(os.path.join(a.spirv, "*.spv"))):
             key = os.path.basename(spv)[:-4]
-            if not candidate(spv):
+            hud = key in HUD
+            if not hud and not candidate(spv):
                 continue
             # optimized first: the setup's SPIR-V is O0 with the translator's registers as variables (r0.., p0..,
             # reused), where the dataflow below cannot be followed; -O gives SSA values again, and keeps the bindings
@@ -357,12 +393,14 @@ def main():
             if r.returncode:
                 skipped.append((key, "spirv-opt: " + r.stderr.strip()[:80]))
                 continue
-            r = subprocess.run([cross, ospv], capture_output=True, text=True, errors="replace")
+            # The overlay shaders demote fragments to helpers, which requires Vulkan semantics.
+            args = [cross, ospv] + (["--vulkan-semantics"] if hud else [])
+            r = subprocess.run(args, capture_output=True, text=True, errors="replace")
             if r.returncode:
                 skipped.append((key, "spirv-cross: " + r.stderr.strip()[:80]))
                 continue
             try:
-                text = rewrite(r.stdout)
+                text = rewrite_hud(r.stdout) if hud else rewrite(r.stdout)
             except Skip as e:
                 skipped.append((key, str(e)))
                 if "no HDR mode test" not in str(e):  # (the runtime logs these as left the game's)
@@ -388,13 +426,16 @@ def main():
             if a.keep_glsl:
                 shutil.copy(src, os.path.join(out, key + ".frag"))
             made += 1
-            print("%s: HDR tone curve replaced" % key[:16])
+            if not hud:
+                edited_curves += 1
+            print("%s: HDR %s replaced" % (key[:16], "HUD" if hud else "tone curve"))
     for k, why in skipped:
         print("skip %s: %s" % (k[:16], why))
     print("renodx.py: %d programs, %d left as the game's" % (made, len(skipped)))
-    if skipped and not made:
+    if (made or skipped) and not edited_curves:  # even if overlay shaders succeeded
         # every tone curve found and none edited: the translator's output changed shape (main 7e49ba8's O0 SPIR-V did,
         # 19/11/2026). An error, so the setup does not record the tone mapper as made and tries again next time
+        shutil.rmtree(out)  # the menu detects the directory and the runtime loads any files left in it
         sys.exit("renodx.py: no tone curve program could be edited")
 
 

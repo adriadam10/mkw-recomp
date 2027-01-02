@@ -80,6 +80,8 @@ static void remember_system(void) {
     if (strcmp(cfg_value("MKW_HDR_SYSTEM"), seen)) cfg_set("MKW_HDR_SYSTEM", seen), cfg_save();
 }
 
+int gfx_hdr_active(void) { return __atomic_load_n(&g_on, __ATOMIC_ACQUIRE); }
+
 int gfx_hdr_output(uint16_t *peak, uint16_t *white) {
     static int fake = -1;
     if (fake < 0) fake = rt_knob("HDR_FAKE", "0");

@@ -26,6 +26,7 @@ void gfx_vsync_bind(uint64_t system_event);                // nn::vi vsync event
 int gfx_hdr_renodx(void);       // active tone mapper, latched with the nits at game startup
 float gfx_hdr_headroom(void);   // peak over paper white for the RenoDX programs (gfx_hdr.c); 0: unknown
 int gfx_rdx_patch(uint32_t *w, uint64_t n, uint32_t id, float v);   // a RenoDX program's constant (gfx_rdx.c)
+int gfx_hdr_active(void);   // real HDR10 swapchain, excluding MKW_HDR_FAKE
 int gfx_hdr_output(uint16_t *peak, uint16_t *white);       // 1: the window shows HDR10 (peak, paper white nits)
 // 1: a game window on the display of that SDL window (the start screen's) would get HDR10: MKW_HDR is not off and the
 // display is in HDR, or the window system cannot tell (the surface then decides at the start)

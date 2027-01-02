@@ -23,7 +23,7 @@
 
 #define ZERO_BYTES 65536u
 #define SUPPORT_BYTES 1408u   // Ryujinx SupportBuffer (std140): alpha_test, is_bgra[8], viewport_inverse, viewport_size, ...
-#define SUP_IN 6               // viewport size, point size, alpha test reference, comparison origin and width
+#define SUP_IN 6               // viewport size, point size, alpha test reference, comparison boundary and HUD gain offset
 #define NVN_STAGE_VS 0
 #define NVN_STAGE_FS 1
 
@@ -52,7 +52,7 @@ typedef struct {
     VkBuffer sup_buf;
     VkDeviceSize sup_off;
     int sup_valid;
-    float hdr[4];                        // live controls at the first support input of this command buffer
+    float hdr[5];                        // live controls at the first support input of this command buffer
     int hdr_ready;
     uint8_t c0[3][VK_C0_BYTES];          // last c0 bank per stage (vertex, fragment, any other) and where it lives
     VkBuffer c0_buf[3];

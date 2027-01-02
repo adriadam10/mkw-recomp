@@ -310,6 +310,8 @@ static void hdr_rows(void) {
     needs();
     opt_slider("MKW_HDR_HIGHLIGHTS", UI_MENU_HDR_HIGHLIGHTS, 50, 150, UI_MENU_HDR_HIGHLIGHTS_DESC, 1, "%.0f %%");
     needs();
+    opt_slider("MKW_HDR_HUD", UI_MENU_HDR_HUD, 25, 100, UI_MENU_HDR_HUD_DESC, 1, "%.0f %%");
+    needs();
     opt_slider("MKW_HDR_COMPARE", UI_MENU_HDR_COMPARE, 0, 100, UI_MENU_HDR_COMPARE_DESC, 5, "%.0f %%");
 }
 

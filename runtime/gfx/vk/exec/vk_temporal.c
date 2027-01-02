@@ -1350,6 +1350,7 @@ static int cas_init(void) {   // the CAS pipeline, on R.layout (binding 3 the pi
 static struct {
     int on;                      // this frame: R.big stands in for src
     VkImage src;                 // the game's screen target
+    VkImage screen;              // this frame's upscale destination, for the HUD drawn over it
     uint32_t sw, sh;             // its size
     uint32_t ow, oh;             // the game output's size, as the last present showed it (its crop)
     uint32_t tw, th;             // the output texture's size: 1.8.0's is taller than the crop (patches.c output_size)
@@ -1358,6 +1359,16 @@ static struct {
 
 void vk_tmp_present_size(uint32_t w, uint32_t h, uint32_t tw, uint32_t th) {
     RT.ow = w, RT.oh = h, RT.tw = tw, RT.th = th;
+}
+
+// Only the four programs recognized by renodx.py use this gain. Where the upscaler gives us the
+// exact screen image, match it even when the present scales it again. Otherwise require the output size.
+int vk_tmp_hdr_hud(const VkExec *ex) {
+    if (ex->pass_ncolor != 1 || ex->depth.image || ex->pass_color[0] != VK_FORMAT_B10G11R11_UFLOAT_PACK32)
+        return 0;
+    if (RT.screen ? ex->color[0].image != RT.screen : !RT.ow || ex->pass_w != RT.ow || ex->pass_h != RT.oh)
+        return 0;
+    return gfx_hdr_active() && gfx_hdr_renodx();
 }
 
 int vk_tmp_target(VkExecTarget *t) {
@@ -2063,6 +2074,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
             // no big target: the upscaler's picture is scaled down into the game's
             bl.dstOffsets[1] = (VkOffset3D){(int32_t)out->w, (int32_t)out->h, 1};
         }
+        RT.screen = dst;
         vkCmdBlitImage(cb, pic, VK_IMAGE_LAYOUT_GENERAL, dst, VK_IMAGE_LAYOUT_GENERAL, 1, &bl,
                        VK_FILTER_LINEAR);
         // the same picture before the HUD for frame generation (HL, above): the same blit into an image of our own
@@ -2156,7 +2168,7 @@ static void picture_begins(void) {
     plat_mutex_unlock(&tlock);
     T.pre = (Img){0};
     T.smaa_out = VK_NULL_HANDLE;
-    RT.on = 0;
+    RT.on = 0, RT.screen = VK_NULL_HANDLE;
     split_views = 0;
 }
 
