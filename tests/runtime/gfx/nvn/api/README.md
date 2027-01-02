@@ -8,6 +8,7 @@ Tests of [`runtime/gfx/nvn/api/`](../../../../../runtime/gfx/nvn/api/), mirrored
 |---|---|
 | `test_nvn_api_cmd.py` | The command-buffer recording of runtime/gfx/nvn/api/nvn_api_cmd.c, cut from the real source with the guest CPU's arguments, the recording copies' index and the recording buffer's allocator scripted: |
 | `test_nvn_api_core.py` | Memory pools and device properties of runtime/gfx/nvn/api/nvn_api_core.c, cut from the source with the back end, the pool index and the platform's memory stubbed to count: |
+| `test_nvn_api_core_joined.py` | Which fence carries the ops of a submission held for another queue's event (nvnQueueSubmitCommands in runtime/gfx/nvn/api/ nvn_api_core.c, cut from the source): every one of the episode is said to run in the stream of the one that opened it (mem_early_joined), for what the game reads of it is published under that fence. |
 | `test_nvn_api_core_late.py` | The game's wait for the frame it presented last with the game a frame ahead of the GPU (MKW_FENCE_LATE, nvnSyncWait in runtime/gfx/nvn/api/nvn_api_core.c, cut from the source with the back end stubbed to say what is waited for): |
 | `test_nvn_api_obj.py` | The window's present interval of runtime/gfx/nvn/api/nvn_api_obj.c, cut from the source with the log counted: |
 | `test_nvn_cmd_copies.py` | The recording copies of runtime/gfx/nvn/api/nvn_cmd_copies.c, cut from the real source (with its real nvn_hmap.h) and driven through their entry points with a fake replay counter: |

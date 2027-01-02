@@ -1018,7 +1018,7 @@ NVN_API(nvnQueueSubmitCommands) {
         nvn_submit_prepare_async(h, hs, n);
         simtrace("qp", (uint64_t)n, 0, 0);   // prepared
         void *fe = NULL;
-        held = gfx_backend()->submit_held && nvn_qorder_submit(q, hs, n, &fe);
+        held = gfx_backend()->submit_held ? nvn_qorder_submit(q, hs, n, &fe) : 0;   // (2: it opens an episode)
         if (held && fe) {   // (work that waits for another queue's: nvn_qorder.c fills it in)
             void *slot;
             f = gfx_backend()->submit_held(&slot);
