@@ -42,6 +42,7 @@ uint32_t romfs_entry_type(int *out, const char *path);
 // stops). FS_R_PATH_NOT_FOUND when nothing lies under it.
 uint32_t romfs_list(const char *path, int (*add)(const char *name, int is_dir, uint64_t size, void *ctx), void *ctx);
 uint64_t romfs_file_count(void);                           // files in the index (fs_init first)
+int romfs_has_file(const char *path);                      // a RomFS path ("Gyml/x.bgyml") in the index, or added by an overlay
 int romfs_has_language(const char *lang);                  // the index has Mals/<region><lang>/ ("pl", "th"): 1.5.0 and 1.7.0
 // ---- romfs_res.c
 int romfs_lines_asked(void);                  // the lines the game is to draw, MKW_RESOLUTION's or a VR headset's; 0 the game's own

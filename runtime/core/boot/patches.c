@@ -45,6 +45,7 @@
 #define VALUE_CURVE_HOST 0xcb0   // host_value_curve
 #define POINT_CURVE_HOST 0xca0   // and host_point_curve
 #define PATH_SCORE_HOST 0xcd0    // patch page offset of host_path_score (path_score.c, set paths, 1.8.0 and 1.9.0)
+#define PARAM_LOAD_HOST 0xb90    // patch page offset of host_param_load (missing_params.c, set missparam)
 #define UI_ROWS2_HOST 0xf40      // patch page offset of host_ui_rows2 (older game code)
 #define FX_VIEW_HOST 0xf20       // patch page offset of host_fx_view (set aspect)
 #define DISPLAY_SIZE_HOST 0xf10  // patch page offset of host_display_size (set display, 1.8.0)
@@ -2134,6 +2135,7 @@ static void host_camera_event(Cpu *c) {
 void zstd_patch_hosts(uint64_t page);   // ov_zstd.c
 void graphchk_hosts(uint64_t page);     // diag/graphchk.c
 void host_path_score(Cpu *c);           // path_score.c
+void host_param_load(Cpu *c);           // missing_params.c
 void host_rot_curve(Cpu *c);            // curve_thin.c
 void host_value_curve(Cpu *c);
 void host_point_curve(Cpu *c);
@@ -2144,6 +2146,7 @@ void rt_patch_hosts(void) {
     if (g->npatch_sets) rt_register_host(g->patch_page + SHADOW_HOST, host_shadow_rb);
     if (g->npatch_sets) rt_register_host(g->patch_page + SHADOW_POOL_HOST, host_shadow_pool);
     if (g->npatch_sets) rt_register_host(g->patch_page + SEED_HOST, host_seed_tick);
+    if (rt_version()->param_load) rt_register_host(g->patch_page + PARAM_LOAD_HOST, host_param_load);
     if (rt_version()->path_score) rt_register_host(g->patch_page + PATH_SCORE_HOST, host_path_score);
     if (rt_version()->curves[0]) {
         rt_register_host(g->patch_page + ROT_CURVE_HOST, host_rot_curve);

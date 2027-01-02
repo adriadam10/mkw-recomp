@@ -17,6 +17,7 @@ Tests of [`runtime/core/boot/`](../../../../runtime/core/boot/), mirrored from t
 | `test_gamelib_huge.py` | The optional code remap of runtime/core/boot/gamelib.c accepts only a byte count that fits. |
 | `test_lod_distance.py` | MKW_DETAIL_DISTANCE multiplies the game's own distances (runtime/core/boot/lod_distance.c, whole, with a game made of a few words of memory): |
 | `test_main_crash.py` | The crash report of runtime/core/boot/main.c (crash_handler), cut from the real source: |
+| `test_missing_params.py` | A parameter file the game does not have fails at once (runtime/core/boot/missing_params.c, patch set missparam), cut from the real source and run over a made-up RomFS. |
 | `test_movie_rate.py` | The full-screen movies and the end credits' names on frames of two ticks (runtime/core/boot/movie_rate.c, patch set movierate, #1178), cut from the real source, and the sites of the 1.8.0 and 1.9.0 patch tables, without a game. |
 | `test_patches_aspect.py` | Compile the production Window math without a game or GPU: pytest tests/runtime/core/boot/test_patches_aspect.py. |
 | `test_patches_display.py` | 1.8.0's display size (set display): the table's sites and the real hooks of patches.c, without an owned game. |

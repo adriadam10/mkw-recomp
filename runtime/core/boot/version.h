@@ -56,6 +56,7 @@ typedef struct {
     uint64_t ui_focus_fn;      // a menu button taking the cursor (seqwatch.c, MKW_UI_FOCUS)
     uint64_t path_score, path_lists;   // the score of a segment against the course's paths, and the global holding the
                                        // object with their list (path_score.c, set paths; none in 1.0.0)
+    uint64_t param_load;       // the load of a parameter file, waited for (missing_params.c, set missparam)
     uint64_t curves[3];              // the thinning of a recorded curve of rotations, values and points (curve_thin.c, set
     uint64_t sin_table, atan_table;  // curves), and the first one's two tables; none in 1.0.0
     uint64_t camera_service;   // the global holding the camera service object (patches.c, set camera; 1.8.0)

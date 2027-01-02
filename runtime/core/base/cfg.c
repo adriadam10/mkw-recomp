@@ -266,6 +266,7 @@ static const CfgRow rows[] = {
     S("ZSTD_NATIVE", NULL, "1", "0|1", RESTART),
     S("ZSTD_CHECK", NULL, "0", "0|1", RESTART),
     S("LATE_PROF", NULL, "1", "0|1", RESTART),
+    S("MISSING_PARAMS", NULL, "1", "0|1", RESTART),
     S("PATH_NATIVE", NULL, "1", "0|1", RESTART),
     S("PATH_CHECK", NULL, "0", "0|1", RESTART),
     S("CURVE_NATIVE", NULL, "1", "0|1", RESTART),

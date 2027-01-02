@@ -664,6 +664,8 @@ void fs_trace(const char *what, const char *path) {
 
 uint64_t romfs_file_count(void) { return file_count; }
 
+int romfs_has_file(const char *path) { return file_index(path) != UINT64_MAX; }
+
 // Mals/<region><lang>/...: the game's own texts of a language (USen, EUpl, a Thai folder since 1.7.0), by its two
 // lowercase letters; the index is sorted, so the folder run starts at the first "Mals/" row.
 int romfs_has_language(const char *lang) {

@@ -3160,3 +3160,8 @@ site logichz main 20a56c 1e202840 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f181f 
 # waited behind 41-52 others at once, and the frame with them. Always 4 now: higher first, still below the game's 7.
 set syncload MKW_SYNC_LOAD_FIRST 1
 site syncload main 2f632c 385993a9 52800089   # ldurb w9, [x29, #-0x67] (1 or 4) -> mov w9, #4; 1.0.0's 3cc32c
+
+# A parameter file the game does not have fails at once (runtime/core/boot/missing_params.c): for most objects of a course the game asks for one,
+# CmnObj_*.game__ActorInfoGParam.bgyml, that is not in the RomFS, each ask through the loader's queue and back: 5,525 from the start to a race.
+set missparam MKW_MISSING_PARAMS 1
+site missparam main 4e8c20 97f83710 94ccdfdc   # bl main+0x2f6860 -> bl host_param_load (patch page + 0xb90); 1.0.0's 3cb35c
