@@ -20,11 +20,14 @@ AArch64 (--target linux-aarch64): the same AppImage from build/dist/linux-aarch6
 Usage: uv run tools/build/release.py --target linux|linux-aarch64|windows --version 0.1.0
        writes build/release/mkw-recomp-<version>-x86_64.AppImage, -aarch64.AppImage or -windows-x64.zip
        --cpu noavx2 (x86-64): -x86_64-noavx2.AppImage or -windows-x64-noavx2.zip, for CPUs without AVX2
+       and, beside each, its list (NAME.files, a file more of the release): with it the start screen's update downloads
+       only what changed since the version installed (recomp-update)
 """
 
 import argparse
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -32,6 +35,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dist as setup_tools  # noqa: E402
 from dist import WIN_DLLS, fetch  # noqa: E402
 import sysroot  # noqa: E402
 
@@ -240,6 +244,16 @@ def windows(dist: Path, version: str, noavx2: bool = False) -> Path:
     return out
 
 
+def update_list(package: Path) -> Path:
+    """NAME.files beside the package, by this machine's recomp-update of the version the package carries."""
+    host = "windows" if os.name == "nt" else "linux-aarch64" if platform.machine() == "aarch64" else "linux"
+    tool = setup_tools.fetch_pin(*setup_tools.PINS[host]["recomp-update"])
+    tool.chmod(0o755)
+    out = package.with_name(package.name + ".files")
+    subprocess.run([str(tool), "list", "--package", str(package), "--out", str(out)], check=True)
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--target", choices=("linux", "linux-aarch64", "windows"), default="linux")
@@ -259,6 +273,7 @@ def main() -> None:
         sysroot.use_arch(arch)
         out = linux(dist, args.version, arch, args.cpu == "noavx2")
     print(f"{out}: {out.stat().st_size / 2**20:.0f} MiB")
+    print(update_list(out))
 
 
 if __name__ == "__main__":
