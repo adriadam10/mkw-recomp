@@ -96,7 +96,7 @@ sys.path.insert(0, str(ROOT / "tools/build"))
 import build  # (GEN_FLAGS, module_glue, game_id: the same game code as build.py --dist)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gamecode import DamagedSource, compile_game, cpu_level
+from gamecode import RECORDS, DamagedSource, MissingSource, compile_game, cpu_level, reusable
 from gamesource import check, is_nx, loose_romfs, package_key, unpack, verify_package
 from warmstep import gpu_key, warm
 import seqnodes  # (the phase table Straight to presses through the menus by)
@@ -242,10 +242,14 @@ def code_mods(game: Path) -> tuple[list[dict], str]:
 
 
 
-def generate(exefs: Path, work: Path, jobs: int, v: Version, image: list[dict]) -> None:
-    gen = work / "generated"
+def generate(exefs: Path, work: Path, jobs: int, v: Version, image: list[dict], cc: list[str], target: str) -> None:
+    """gen.py, which leaves out the chunks that did not change and whose objects are good (gamecode.reusable)."""
+    gen, keep = work / "generated", work / "keep.json"
+    (work / "obj").mkdir(parents=True, exist_ok=True)
+    keep.write_text(json.dumps(reusable(exefs, work, cc, target)), encoding="utf-8")
     cmd = [sys.executable, str(ROOT / "recomp/gen.py"), "--exefs", str(exefs), "--out", str(gen), "--jobs", str(jobs),
-           "--patches", str(v.patches), "--mods", str(exefs.parent / "mods")]  # fmt: skip
+           "--patches", str(v.patches), "--mods", str(exefs.parent / "mods"), "--records", str(work / "obj" / RECORDS),
+           "--keep", str(keep)]  # fmt: skip
     if image:  # the enabled code mods' bytes, lifted in place
         (work / "image.json").write_text(json.dumps(image), encoding="utf-8")
         cmd += ["--image", str(work / "image.json")]
@@ -291,7 +295,7 @@ GENERATOR = [
     *sorted((ROOT / "recomp").glob("*.py")),
     *sorted((ROOT / "recomp").glob("patches-mkw*.txt")),
 ]  # each version's table
-COMPILER = [*GENERATOR, ROOT / "tools/build/build.py", ROOT / "tools/prepare/gamecode.py",
+COMPILER = [*GENERATOR, ROOT / "tools/build/build.py", *(ROOT / f"tools/prepare/{m}.py" for m in ("gamecode", "objkeys")),
             *sorted((ROOT / "tools/pgo").glob("*.profdata.zst"))]  # fmt: skip
 
 
@@ -658,17 +662,18 @@ def main() -> None:
                 else:
                     ini_set(game / "mkw.ini", "romfs", str(romfs_src))
             elif step == "generate":
-                generate(game / "exefs", work, gen_jobs, version, image)
+                generate(game / "exefs", work, gen_jobs, version, image, cc, args.target)
             elif step == "compile":
                 try:
                     compile_game(game, game / "exefs", work, cc, args.target, jobs, dest)
-                except DamagedSource as e:
+                except (DamagedSource, MissingSource) as e:
                     # Once, with a quarter of the jobs: the damage moved to another file on a second try with 16 jobs
                     # (main_0107.c, then main_0304.c) and went away with --jobs 4 (Discord help, 22/11/2026; #434)
-                    retry_gen, retry_jobs = max(1, gen_jobs // 4), max(1, jobs // 4)
+                    fewer = 4 if isinstance(e, DamagedSource) else 1
+                    retry_gen, retry_jobs = max(1, gen_jobs // fewer), max(1, jobs // fewer)
                     print(f"{e}: generating again with {retry_gen} jobs, compiling with {retry_jobs}", file=sys.stderr)
                     emit("step", "generate")
-                    generate(game / "exefs", work, retry_gen, version, image)
+                    generate(game / "exefs", work, retry_gen, version, image, cc, args.target)
                     emit("step", "compile")
                     compile_game(game, game / "exefs", work, cc, args.target, retry_jobs, dest)
             elif step == "shaders":

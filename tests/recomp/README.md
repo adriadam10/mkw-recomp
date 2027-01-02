@@ -22,4 +22,5 @@ Tests of [`recomp/`](../../recomp/), mirrored from the source tree ([tests/READM
 | `test_patches_syncload.py` | A load its thread waits for goes before those nobody waits for (set syncload of recomp/patches-mkw*.txt), in the three game versions: the one instruction of Load(ForSync) that reads the load's priority gives 4, where the game gives 1 (the same as every other load of a file) but in the stretches of code it marks itself. |
 | `test_patches_waves.py` | The water's waves (the rings and wakes of the karts) run as far in a second at every frame rate. |
 | `test_regs.py` | recomp/regs.py, the function-local registers of the generated C (plan, Plan.resolve, Plan.decl), over model functions: |
+| `test_reuse.py` | recomp/reuse.py, the chunks gen.py leaves out of an update: a digest that changes with all that decides a chunk's C and with nothing else, and the cases in which a chunk may be left out. |
 | `test_versions.py` | recomp/versions.py's check that a RomFS belongs to the executable's version (romfs_products, romfs_mismatch): 1.0.0's main with 1.8.0's RomFS passed the file count and crashed reading a Gyml parameter while warming up (e731b43e, #315). |

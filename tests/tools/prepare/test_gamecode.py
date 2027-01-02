@@ -1,14 +1,17 @@
 """The compile step's answer to a compiler crash (tools/prepare/gamecode.py compile_one), with a fake compiler: a crash
 (ICE) is tried once more and its first lines go to the log, a plain error is not retried (#506: clang crashed on a
-different chunk each time on an i7-13700KF). Seconds, no game.
+different chunk each time on an i7-13700KF). And an update's chunks whose C was not generated (compile_game, with a
+small library). Seconds, no game.
 
 Usage: uv run pytest tests/tools/prepare/test_gamecode.py
 """
 
+import json
+import shutil
 import subprocess
 import sys
 import types
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 
 import pytest
 
@@ -81,56 +84,18 @@ def test_link_cache_failure_names_cache(tmp_path: Path, monkeypatch: pytest.Monk
     monkeypatch.setattr(gamecode.build, "module_glue", lambda *args: "int x;")
     monkeypatch.setattr(gamecode.build, "game_id", lambda v2=None: "test")
     monkeypatch.setattr(gamecode.fastcc, "setup", lambda *args: None)
-    monkeypatch.setattr(gamecode, "legacy_compilers", lambda *args: [])
-    monkeypatch.setattr(gamecode, "common_key", lambda *args, **kwargs: "key")
-    monkeypatch.setattr(gamecode, "object_key", lambda *args: "key")
+    monkeypatch.setattr(gamecode.objkeys, "common_key", lambda *args: "key")
     monkeypatch.setattr(gamecode, "compile_one", lambda *args: "")
     monkeypatch.setattr(gamecode, "probe_link", lambda *args: None)
-    monkeypatch.setattr(gamecode.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(
-        args[0], 1, "", "checking cache failed"))
+    monkeypatch.setattr(
+        gamecode.subprocess,
+        "run",
+        lambda *args, **kwargs: subprocess.CompletedProcess(args[0], 1, "", "checking cache failed"),
+    )
     with pytest.raises(gamecode.Failed, match="linking the game code failed") as exc:
         gamecode.compile_game(tmp_path, tmp_path, tmp_path / "work", ["clang"], "linux", 1)
     assert cache in str(exc.value)
     assert "ZIG_GLOBAL_CACHE_DIR" in str(exc.value)
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="a shell script stands in for the compiler")
-def test_compiler_id_leaves_out_the_package_path_and_host(tmp_path: Path) -> None:
-    """The AppImage mounts the package at a new path each start: with InstalledDir in the key, every update on Linux
-    compiled every chunk again."""
-    ids = []
-    for where, kernel in (("a", "linux7.3.4-gnu2.44.0"), ("b", "linux7.4.0-gnu2.44.0")):
-        cc = tmp_path / where / "zig"
-        cc.parent.mkdir()
-        cc.write_text(f"#!/bin/sh\necho 'clang version 22.1.8'\necho 'Target: x86_64-unknown-{kernel}'\n"
-                      f"echo 'InstalledDir: {cc.parent}'\n")  # fmt: skip
-        cc.chmod(0o755)
-        ids.append(gamecode.compiler_id([str(cc), "cc", "-target", "x86_64-linux-gnu"]))
-    assert ids[0] == ids[1]
-    assert "22.1.8" in ids[0] and "x86_64-linux-gnu" in ids[0]
-
-
-@pytest.mark.skipif(sys.platform == "win32", reason="a shell script stands in for the compiler")
-def test_legacy_compiler_is_the_played_folders_whole_version(tmp_path: Path) -> None:
-    """An update run from the new package apart (prepare.py --next) still finds the key 0.1.13 gave the played folder's
-    objects: the whole `--version` of the same zig, InstalledDir the game folder's setup/zig."""
-    out = {}
-    for where in ("game/setup/zig", "new/setup/zig"):
-        cc = tmp_path / where / "zig"
-        cc.parent.mkdir(parents=True)
-        cc.write_text(f"#!/bin/sh\necho 'clang version 22.1.8'\necho 'InstalledDir: {cc.parent}'\n")
-        cc.chmod(0o755)
-        out[where] = subprocess.run([str(cc), "cc", "--version"], capture_output=True, text=True, check=True).stdout
-    new = [str(tmp_path / "new/setup/zig/zig"), "cc"]
-    assert gamecode.legacy_compilers(new, tmp_path / "game") == [out["game/setup/zig"]]
-    assert gamecode.legacy_compilers(new, tmp_path / "elsewhere") == []
-
-
-def test_installed_dir_forms_take_zigs_forward_slashes_on_windows() -> None:
-    """zig on Windows prints InstalledDir as C:/upd/base/setup/zig: the backslash form alone never matched a 0.1.13
-    object's key, and the first update compiled all ~360 chunks again (18/11/2026)."""
-    forms = gamecode.installed_dirs(PureWindowsPath(r"C:\upd\base\setup\zig"))
-    assert forms == {r"C:\upd\base\setup\zig", "C:/upd/base/setup/zig"}
 
 
 def test_cpu_level(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -188,33 +153,6 @@ def test_the_shipped_profile_is_used_where_it_was_measured(tmp_path: Path, monke
     assert gamecode.game_profile(tmp_path, "linux") is None
 
 
-def test_a_profile_trained_again_keeps_the_objects(tmp_path: Path) -> None:
-    # 0.1.30's new 1.9.0 profile compiled all 397 chunks again for every player; it only says which code is hot
-    src = tmp_path / "a.c"
-    src.write_text("int x;")
-
-    def key(data: bytes | None, *profile: bytes) -> str:
-        p = tmp_path / f"{data}.profdata"
-        p.write_bytes(data or b"")
-        flags = gamecode.build.profile_use(p) if data else ["-O2"]
-        return gamecode.object_key("", src, flags, tmp_path / "gen", *profile)
-
-    assert key(b"1") == key(b"2") != key(None)
-    assert key(b"1", b"profile 2") != key(b"1")  # one worth compiling everything for: PROFILE_EPOCH
-
-
-def test_an_object_whose_headers_changed_elsewhere_is_kept(tmp_path: Path) -> None:
-    src = tmp_path / "a.c"
-    src.write_text("void f(Cpu *c) { stl64(c->x[0], 1); }")
-    headers = types.SimpleNamespace(changed={"none": set(), "other": {"lda64", "tl64"}, "used": {"stl64"}, "?": None}.get)
-    assert gamecode.still_good("k none", "k new", headers, src)
-    assert gamecode.still_good("k other", "k new", headers, src)
-    assert not gamecode.still_good("k used", "k new", headers, src)
-    assert not gamecode.still_good("k ?", "k new", headers, src)  # cannot be told
-    assert not gamecode.still_good("j none", "k new", headers, src)  # its C, flags or compiler changed
-    assert not gamecode.still_good("k", "k new", headers, src)  # a stamp from before
-
-
 def test_a_packed_profile_is_unpacked_once(tmp_path: Path) -> None:
     from compression import zstd
 
@@ -225,3 +163,48 @@ def test_a_packed_profile_is_unpacked_once(tmp_path: Path) -> None:
     assert out.read_bytes() == b"counts" * 100 and out.suffix == ".profdata"
     before = out.stat().st_mtime_ns
     assert gamecode.build.unpack_profile(plain, tmp_path / "work/pgo") == out and out.stat().st_mtime_ns == before
+
+
+@pytest.mark.skipif(sys.platform != "linux" or not shutil.which("clang"), reason="links a library with clang")
+def test_an_update_compiles_without_the_c_of_the_chunks_it_keeps(tmp_path: Path, monkeypatch, capsys) -> None:
+    exefs, work = tmp_path / "exefs", tmp_path / "work"
+    gen, records = work / "generated/main", work / "obj" / gamecode.RECORDS
+    exefs.mkdir()
+    gen.mkdir(parents=True)
+    monkeypatch.setenv("MKW_PGO", "0")
+    monkeypatch.setattr(gamecode.build, "gen_modules", lambda _: ["main"])
+    monkeypatch.setattr(gamecode.build, "module_glue", lambda *args: "int glue;")
+    texts = {"main_0000": "int a;", "main_0001": "int b;", "main_table": "int t;"}
+
+    def generated(*left_out: str) -> None:
+        names = [f"{s}.c" for s in texts]
+        (gen / "manifest.json").write_text(json.dumps({"chunks": names[:-1], "table": names[-1]}))
+        for s, text in texts.items():
+            (gen / f"{s}.c").unlink(missing_ok=True)
+            if s not in left_out:
+                (gen / f"{s}.c").write_text(text)
+        made = {s: gamecode.reuse.describe(t.encode()) for s, t in texts.items()}
+        records.parent.mkdir(exist_ok=True)
+        records.write_text(json.dumps({s: r if s == "main_table" else r | {"module": "main"} for s, r in made.items()}))
+
+    def compiled() -> str:
+        gamecode.compile_game(tmp_path, exefs, work, ["clang"], "linux", 2)
+        return capsys.readouterr().err
+
+    def reusable() -> list[str]:
+        return gamecode.reusable(exefs, work, ["clang"], "linux")
+
+    assert reusable() == []
+    generated()
+    assert "4 of 4 units compiled" in compiled() and (tmp_path / "mkwgame.so").is_file()
+    assert reusable() == ["main_0000", "main_0001"]
+    texts["main_0001"] = "int b2;"  # the update: one chunk changed, the other's C not written
+    generated("main_0000")
+    assert "1 of 4 units compiled" in compiled()
+    symbols = subprocess.run(["nm", tmp_path / "mkwgame.so"], capture_output=True, text=True, check=True).stdout
+    assert {"a", "b2", "t"} <= {ln.split()[-1] for ln in symbols.splitlines()}
+    # a setup cut after generate, and then one with other flags: the C left out is needed after all
+    monkeypatch.setattr(gamecode.build, "GEN_FLAGS", [*gamecode.build.GEN_FLAGS, "-DOTHER"])
+    assert reusable() == []
+    with pytest.raises(gamecode.MissingSource, match="main_0000"):
+        gamecode.compile_game(tmp_path, exefs, work, ["clang"], "linux", 2)

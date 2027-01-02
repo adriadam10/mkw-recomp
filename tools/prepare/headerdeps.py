@@ -7,7 +7,7 @@ the four releases 0.1.27 to 0.1.30. A chunk is C the generator wrote: it uses a 
 naming it, so one that names nothing changed, nor anything built on it, compiles to the same object.
 
 On doubt everything is compiled again: a definition whose name is not found, a type (the Cpu struct is in every chunk),
-a macro that pastes names together. Imported by gamecode.py."""
+a macro that pastes names together. Imported by objkeys.py."""
 
 import hashlib
 import json
@@ -97,15 +97,6 @@ def changed_names(old: list[str], new: list[str]) -> set[str] | None:
         names |= more
         grew = bool(more)
     return names
-
-
-def names_any(source: bytes, names: set[str]) -> bool:
-    """Whether the C names one of them (as a whole word)."""
-    # the name first in the pattern: a literal start is a C search, and a look behind before it took 0.3 s a name in the
-    # 3.5 MB of a chunk
-    return any(
-        (n := name.encode()) in source and re.search(n + rb"(?<!\w" + n + rb")(?!\w)", source) for name in sorted(names)
-    )
 
 
 class Headers:

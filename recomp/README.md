@@ -42,8 +42,9 @@ and its table).
 | `flags.py`, `regs.py` | NZCV and the most used registers in local variables |
 | `marks.py` | The page marks of the stores, one pair for a row of them and none for the stack |
 | `jumptables.py` | Jump tables resolved symbolically |
-| `gen.py` | Finds the functions and generates their C in chunks, in parallel processes |
+| `gen.py` | Finds the functions and generates their C in chunks, in parallel processes; a chunk whose inputs are those of its record (`chunks.json`) is left as it is |
 | `emitter.py` | The C of one chunk: a function's labels, jump tables, patched sites and calls |
+| `reuse.py` | The chunks' records: a digest of all that decides a chunk's C (the module, its functions, the patch sites inside it, the code of the emission). An update that changes only the patch table emits the chunks with a changed site, not all ~390 |
 | `layout.py` | Load addresses of the modules |
 | `patches.py` | Instruction patches by address and spin loops (`spin`) |
 | `versions.py` | The game versions the port knows, by `exefs/main`'s build id: name, `RtGame.version` number, RomFS size, patch table |

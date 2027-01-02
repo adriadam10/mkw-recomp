@@ -3,7 +3,7 @@
 
 Usage: gen.py --exefs game/exefs [--out build/generated-180] [--jobs N]
               [--modules main,subsdk0,sdk] [--limit N] [--chunk-fns N] [--chunk-bytes B] [--big-fn B]
-              [--patches FILE]
+              [--patches FILE] [--records FILE] [--keep FILE]
 
 --out and --patches default to the dump's version (recomp/versions.py: 1.0.0 writes build/generated with
 patches-mkw.txt, 1.8.0 writes build/generated-180 with patches-mkw-180.txt).
@@ -14,6 +14,8 @@ Output, under --out:
   <mod>/<mod>_table.c          sorted <mod>_fn_addrs[] / <mod>_fn_ptrs[] / <mod>_fn_count for rt_dispatch
   <mod>/manifest.json          chunk list, function count, statistics and timings
   patches.h                    code patch sets for the runtime (recomp/patches.py; no sets without --patches)
+  chunks.json                  what each chunk was emitted from (recomp/reuse.py; --records puts it elsewhere): one
+                               whose inputs are the same is left as it is
 
 Function discovery runs in this process, vectorised over the module's .text words. Function starts are the module
 seeds (.eh_frame_hdr, exported FUNC symbols, RELATIVE relocation targets), every BL target, and code addresses
@@ -45,6 +47,7 @@ sys.path.insert(0, str(ROOT / 'recomp'))
 
 import patches  # noqa: E402
 import regs  # noqa: E402
+import reuse  # noqa: E402
 from emitter import GENERATED_MARKER, Emitter, _sext, chunk_text, fname, header  # noqa: E402
 from layout import layout, write as write_layout  # noqa: E402
 from lifter import hx  # noqa: E402
@@ -295,7 +298,7 @@ def _emit_chunk(task):
             break
     return {'module': name, 'number': number, 'file': Path(path).name, 'functions': len(fns), 'bytes': len(text),
             'written': written, 'error': error, 'seconds': time.perf_counter() - t0, 'stats': dict(e.stats),
-            'unsupported': dict(e.unsupported)}
+            'unsupported': dict(e.unsupported), **reuse.describe(text.encode())}
 
 
 # ------------------------------------------------------------------------------------------------ driver
@@ -350,6 +353,9 @@ def main():
     ap.add_argument('--no-callee-saved-trust', action='store_true',
                     help='reload X19-X29 and SP after every call too, instead of trusting AAPCS64 (slower; for '
                          'telling a broken callee from a generator bug)')
+    ap.add_argument('--records', type=Path, help='the chunks\' records (recomp/reuse.py; default: chunks.json in --out)')
+    ap.add_argument('--keep', type=Path, help='chunks (a JSON list) whose C nobody needs if their inputs are the same: '
+                                              'their objects are good')
     args = ap.parse_args()
     opts = {'reg_locals': args.reg_locals, 'callee_saved': not args.no_callee_saved_trust}
 
@@ -380,7 +386,10 @@ def main():
     if unknown:
         raise SystemExit(f'not in {args.exefs}: {", ".join(sorted(unknown))}')
 
-    paths, starts_abs, info, tasks = {}, {}, {}, []
+    args.records = args.records or args.out / 'chunks.json'
+    records, code = reuse.load(args.records), reuse.code_digest()
+    keep = set(json.loads(args.keep.read_text())) if args.keep else set()
+    paths, starts_abs, info, tasks, entries, kept = {}, {}, {}, [], {}, []
     for name, base, _ in mods:
         if name not in want:
             continue
@@ -396,9 +405,16 @@ def main():
         chunks = partition(est[:n], args.chunk_fns, args.chunk_bytes, args.big_fn)
         moddir = args.out / name
         moddir.mkdir(parents=True, exist_ok=True)
+        inputs = reuse.Inputs(code, mod, path, abs_starts, opts, table.for_module(name, base),
+                              table.spins_for(name, base), table.spans_for(name, base))
         for number, (i0, i1) in enumerate(chunks):
             fns = list(zip(abs_starts[i0:i1].tolist(), ends[i0:i1].tolist()))
-            tasks.append((int(est[i0:i1].sum()), (name, number, str(moddir / f'{name}_{number:04d}.c'), fns)))
+            p = moddir / f'{name}_{number:04d}.c'
+            entries[p.stem] = entry = inputs.entry(number, fns)
+            if reuse.standing(records.get(p.stem), entry, p, keep):
+                kept.append({**records[p.stem], 'written': False, 'error': None, 'seconds': 0.0})
+            else:
+                tasks.append((int(est[i0:i1].sum()), (name, number, str(p), fns)))
         paths[name] = (str(path), base)
         starts_abs[name] = abs_starts
         info[name] = {'base': base, 'lo': mod.lo, 'hi': mod.hi, 'emitted': abs_starts[:n].tolist(),
@@ -411,13 +427,16 @@ def main():
     # Largest chunks first, so the pool does not end on a long tail.
     tasks.sort(key=lambda t: -t[0])
     results = {name: [] for name in info}
+    for r in kept:
+        results[r['module']].append(r)
+    print(f'{len(kept)} of {len(kept) + len(tasks)} chunks kept: their inputs are the same', file=sys.stderr, flush=True)
     done_at, errors = {}, []
     t_emit = time.perf_counter()
     # An executor, not mp.Pool: a Pool replaces a worker that died (killed, out of memory, a crash in numpy) and waits
     # for its lost chunk forever; setup sat at 0 % CPU with only the two-minute stack dumps in its log (#506). The
     # executor raises BrokenProcessPool, and generate fails with its error instead.
     ctx = mp.get_context('spawn')
-    with ProcessPoolExecutor(max(1, args.jobs), mp_context=ctx, initializer=_worker_init,
+    with ProcessPoolExecutor(max(1, min(args.jobs, len(tasks))), mp_context=ctx, initializer=_worker_init,
                              initargs=(paths, starts_abs, table, opts, image)) as pool:
         futures = [pool.submit(_emit_chunk, t) for _, t in tasks]
         try:
@@ -436,15 +455,22 @@ def main():
             raise SystemExit(f'a generate worker process ended without its result (killed, out of memory or crashed; '
                              f'{done} of {len(tasks)} chunks done): {e}') from None
 
+    records = {}
     for name, d in info.items():
         rs = sorted(results[name], key=lambda r: r['number'])
+        for r in rs:
+            stem = Path(r['file']).stem
+            records[stem] = {**{k: v for k, v in r.items() if k not in ('written', 'error', 'seconds')},
+                             'entry': entries[stem]}
         moddir = d['moddir']
         stats, unsupported = Counter(), Counter()
         for r in rs:
             stats.update(r['stats'])
             unsupported.update(r['unsupported'])
         t = time.perf_counter()
-        table_written = write_if_changed(moddir / f'{name}_table.c', table_text(name, d['emitted']))
+        text = table_text(name, d['emitted'])
+        table_written = write_if_changed(moddir / f'{name}_table.c', text)
+        records[f'{name}_table'] = {'entry': '', **reuse.describe(text.encode())}
         removed = remove_stale(moddir, name, d['chunks'], errors)
         manifest = {
             'module': name,
@@ -504,6 +530,7 @@ def main():
         for e in errors:
             print(f'  {e}', file=sys.stderr)
         return 1
+    write_if_changed(args.records, json.dumps(records))
     return 0
 
 

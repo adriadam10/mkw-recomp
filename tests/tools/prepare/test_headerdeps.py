@@ -102,11 +102,6 @@ def test_a_pragma_belongs_to_its_function() -> None:
     assert headerdeps.changed_names(defs, headerdeps.definitions([*lines[:4], lines[5]])) is None
 
 
-def test_whole_words_only() -> None:
-    assert headerdeps.names_any(b"x = lda64(a);", {"lda64"})
-    assert not headerdeps.names_any(b"x = lda640(a) + _lda64;", {"lda64"})
-
-
 def test_the_real_headers_are_read_whole(tmp_path: Path) -> None:
     if not (cc := shutil.which("clang")):
         pytest.skip("no clang")

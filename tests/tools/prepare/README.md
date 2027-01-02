@@ -16,6 +16,7 @@ Tests of [`tools/prepare/`](../../../tools/prepare/), mirrored from the source t
 | `test_machine_awake.py` | The system kept awake while the setup runs, the screen left free to sleep (tools/prepare/machine.py hold_awake): Windows asks for ES_CONTINUOUS \| ES_SYSTEM_REQUIRED without ES_DISPLAY_REQUIRED, Linux holds a systemd-inhibit sleep lock for as long as prepare.py lives and goes on without one when systemd-inhibit is missing. |
 | `test_nextsetup.py` | prepare.py --next: the update set up beside the played version (tools/prepare/nextsetup.py). |
 | `test_nup_list.py` | tools/prepare/nup.py list with a prefix: each file under it with its size, then their count and total, the static census of a game resource before any run (08/12/2026: the .bars sound archives of discussion #834 were found by a game run instead). |
+| `test_objkeys.py` | The keys of the game code's objects (tools/prepare/objkeys.py): which of an earlier setup's an update keeps, told from the chunks' records. |
 | `test_prepare.py` | The setup's command lines and files without the game: paths with spaces and accents, the resume without --source and the update's checks. |
 | `test_saves.py` | Save backups must retain earlier snapshots, including simultaneous calls in one second. |
 | `test_saves_import.py` | Importing a save made elsewhere puts it where the game loads it, after a backup, and nothing at the next start overrides it. |

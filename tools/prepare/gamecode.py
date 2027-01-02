@@ -5,15 +5,13 @@ Why apart: prepare.py holds the order of the steps and their keys; this step is 
 earlier objects. Not run on its own.
 """
 
-import hashlib
 import json
 import os
-import re
 import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path, PurePath
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]  # the repository, or the package's setup/src
 sys.path.insert(0, str(ROOT / "tools/build"))
@@ -21,12 +19,14 @@ import build  # (GEN_FLAGS, gen_modules, module_glue, game_id: the same game cod
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fastcc
-import headerdeps
+import objkeys
+import reuse  # (recomp/reuse.py, on objkeys.py's path)
 from machine import Failed, crt_link, emit, package_dir
 
 # The compiler's messages as text: zig writes UTF-8 (paths with "Área de Trabalho" in it), which the locale's code page
 # could not decode, and the reader thread's error left stdout None (#527: setup failed at compile on a Portuguese Windows)
 UTF8 = {"encoding": "utf-8", "errors": "replace"}
+RECORDS = "chunks.json"  # in obj/: gen.py's records, beside the objects they stand for
 LINK_TIMEOUT = 30 * 60  # far past a slow link: only a hung linker (issue #2: "stuck" after the last object)
 
 
@@ -36,11 +36,18 @@ class DamagedSource(Failed):
     reused it and failed the same; prepare.py regenerates once on this."""
 
 
+class MissingSource(Failed):
+    """A chunk must be compiled and its C is not there: gen.py left it out because its object was good, and since then
+    the setup was cut and another version's goes on. prepare.py generates again, which now writes it."""
+
+
 def cache_failure() -> str:
     cache = os.environ.get("ZIG_GLOBAL_CACHE_DIR")
     folder = f" ({cache})" if cache else ""
-    return (f"the compiler could not use its cache folder{folder}, as on a network share or a drive a "
-            "compatibility layer maps. Move the cache to a local drive, or set ZIG_GLOBAL_CACHE_DIR to a folder on one.")
+    return (
+        f"the compiler could not use its cache folder{folder}, as on a network share or a drive a "
+        "compatibility layer maps. Move the cache to a local drive, or set ZIG_GLOBAL_CACHE_DIR to a folder on one."
+    )
 
 
 def damaged(src: Path) -> bool:
@@ -52,7 +59,9 @@ def nul_report(src: Path) -> str:
     the end (a write that did not reach the disk) point to different causes (#434)."""
     data = src.read_bytes()
     first, count = data.find(b"\0"), data.count(b"\0")
-    return f"{count} NUL in {len(data)} bytes, the first at {first}, around it {data[max(0, first - 12) : first + 12]!r}"
+    return (
+        f"{count} NUL in {len(data)} bytes, the first at {first}, around it {data[max(0, first - 12) : first + 12]!r}"
+    )
 
 
 def write_link_response(rsp: Path, objects: list[Path], windows_quoting: bool) -> None:
@@ -93,43 +102,15 @@ def game_profile(exefs: Path, target: str) -> Path | None:
         return None
     try:
         return build.shipped_profile(build.detect_version(exefs).number)
-    except (FileNotFoundError, ValueError):
+    except FileNotFoundError, ValueError:
         return None
 
 
-# Raised when a new profile is worth every player compiling the whole game again (a measured gain): object_key
-PROFILE_EPOCH = b"profile 1"
-# 0.1.30, the last release whose stamps held its headers' and its profile's bytes: what it was compiled under, so the
-# update from it keeps the chunks that did not change (213 of 396 to main on 02/01/2027). Drop it with legacy_compilers.
-OLD_HEADERS = Path(__file__).resolve().parent / "headers-0.1.30.json.zst"
-OLD_PROFILES = {
-    "mkw-100": "052a2a7f6db5095041c8a1dcc03d6f11c78b93a7308014a14b72b96cdeaaf546",
-    "mkw-180": "19cf2c3457be28b852209611510bd72340c2ff2b60d9d108479a559615b15306",
-    "mkw-190": "7f836a7f5627d8107f39c1b4a98918bbaab81f5bd6f509a5ef581e187b1e82e7",
-}
-
-
-def old_headers(obj: Path) -> Path:
-    """0.1.30's runtime/cpu headers as a folder."""
-    from compression import zstd  # noqa: PLC0415 - Python 3.14: the package's
-
-    folder = obj / "headers-0.1.30/cpu"
-    folder.mkdir(parents=True, exist_ok=True)
-    for name, text in json.loads(zstd.decompress(OLD_HEADERS.read_bytes())).items():
-        (folder / name).write_text(text, encoding="utf-8", newline="\n")
-    return folder
-
-
-def compile_game(
-    game: Path, exefs: Path, work: Path, cc: list[str], target: str, jobs: int, dest: Path | None = None
-) -> None:
-    """The game code library and its id into dest (default the game folder; prepare.py --next: setup-next/)."""
-    dest = dest or game
-    gen, obj = work / "generated", work / "obj"
-    windows = target == "windows"
+def chunk_flags(exefs: Path, work: Path, cc: list[str], target: str) -> tuple[list[str], Path | None, bool]:
+    """The chunks' flags, the trained profile if they use one, and whether they are for x86-64-v2."""
     # -O1 without its module passes (build.LIGHT_PASSES: 27 % less compile CPU); in each object's key with the flags
     # mkwgame.dll calls the runtime through rt_imports (runtime/cpu/cpu.h), not an import of mkw.exe by name (#1283)
-    flags = [*build.GEN_FLAGS, *build.light_flags(cc), *(["-DRT_GAME_IMPORTS"] if windows else ["-fPIC"])]
+    flags = [*build.GEN_FLAGS, *build.light_flags(cc), *(["-DRT_GAME_IMPORTS"] if target == "windows" else ["-fPIC"])]
     v2 = cpu_level() == "v2"
     if v2:
         flags = [f.replace("-march=x86-64-v3", "-march=x86-64-v2") for f in flags]
@@ -152,69 +133,77 @@ def compile_game(
                  for f in flags if f != "-ffixed-x18"]  # fmt: skip
         flags += ["-Xclang", level, "-fomit-frame-pointer", "-g0", "-fno-sanitize=all"]
         flags += [] if profile else ["-fno-vectorize", "-fno-slp-vectorize"]
-    srcs = sorted(p for mod in build.gen_modules(gen) for p in (gen / mod).glob("*.c"))
+    return flags, profile, v2
+
+
+def reusable(exefs: Path, work: Path, cc: list[str], target: str) -> list[str]:
+    """The chunks whose object is good as it is if gen.py gives them the C it gave last time (their records')."""
+    obj = work / "obj"
+    records = reuse.load(obj / RECORDS)
+    if not records:
+        return []
+    flags, profile, v2 = chunk_flags(exefs, work, cc, target)
+    keys = objkeys.Keys(cc, flags, work / "generated", obj, v2, profile)
+    return [stem for stem, r in records.items() if "module" in r and keys.good(obj / f"{r['module']}_{stem}.o", r)]
+
+
+def sources(gen: Path) -> list[Path]:
+    """The generated C, as each module's manifest lists it: a chunk gen.py left out has no file."""
+    files = []
+    for mod in build.gen_modules(gen):
+        m = json.loads((gen / mod / "manifest.json").read_text())
+        files += [gen / mod / name for name in [*m["chunks"], m["table"]]]
+    return files
+
+
+def compile_game(
+    game: Path, exefs: Path, work: Path, cc: list[str], target: str, jobs: int, dest: Path | None = None
+) -> None:
+    """The game code library and its id into dest (default the game folder; prepare.py --next: setup-next/)."""
+    dest = dest or game
+    gen, obj = work / "generated", work / "obj"
+    windows = target == "windows"
     obj.mkdir(parents=True, exist_ok=True)
+    flags, profile, v2 = chunk_flags(exefs, work, cc, target)
     (obj / "modules.c").write_text(build.module_glue(gen, exefs, True))
     gid = f'-DRT_GAME_ID="{build.game_id(v2)}"'
     # every folder with a runtime header the package carries (runtime/cpu, runtime/core/boot for gamelib.h), as build.py
     # does: a fixed list missed gamelib.h when it moved to core/boot (issue #1, v0.1.1)
     inc = [f"-I{d}" for d in sorted({p.parent for p in (ROOT / "runtime").rglob("*.h")})] + [f"-I{gen}"]
     cpu = ROOT / "runtime/cpu"
-    jobs_c = [(src, obj / f"{src.parent.name}_{src.stem}.o", [*flags, f"-I{cpu}"]) for src in srcs]
+    keys, records = objkeys.Keys(cc, flags, gen, obj, v2, profile), reuse.load(obj / RECORDS)
+    units = [(src, obj / f"{src.parent.name}_{src.stem}.o") for src in sources(gen)]
     if v2:  # the FMADDs and the RECPS/RSQRTS steps become fma/fmaf calls: correctly rounded ones, not the C runtime's
-        jobs_c.append((cpu / "fma.c", obj / "cpu_fma.o", [*flags, f"-I{cpu}"]))
-    jobs_c.append((obj / "modules.c", obj / "modules.o", [*flags, gid, *inc]))
-    cc1 = fastcc.setup(cc, package_dir(game), obj, [jobs_c[0][2], jobs_c[-1][2]])
-    jobs_c.sort(key=lambda j: -j[0].stat().st_size)  # the largest first: no 10 MB main_table.c alone at the end
-    total, done = len(jobs_c) + 1, 0  # the link is the last unit: a progress bar full before it hid it (issue #2)
-    extra = [] if windows else ["-Wl,-z,noexecstack", *(build.hot_first(obj) if profile else [])]
-    # The chunks see runtime/cpu and only the generated headers they name: a new patch set changes the generated
-    # patches.h, which no chunk includes, and recompiled all 359 of them (PR 450 on 16/11/2026, 9 min on the 6-thread
-    # Windows PC). modules.c sees every folder and keeps the whole list.
-    base_all = common_key(cc, sorted((ROOT / "runtime").rglob("*.h")) + sorted(gen.rglob("*.h")))
-    base_cpu = common_key(cc, sorted(cpu.rglob("*.h")) + ([build.FMA_VEC] if v2 else []))
-    gen_headers = sorted(gen.rglob("*.h"))
-    compiled: list[Path] = []
-    headers = headerdeps.Headers(cc, flags, cpu, obj)
-    base_cc = common_key(cc, [build.FMA_VEC] if v2 else [])
-    legacy = legacy_compilers(cc, game)
-    old_all = [common_key(cc, sorted((ROOT / "runtime").rglob("*.h")) + gen_headers, compiler=c) for c in legacy]
-    old_cpu = [common_key(cc, sorted(cpu.rglob("*.h")), compiler=c) for c in legacy]
-
-    stamps = [p for p in obj.glob("*.key") if p.stem != "modules"]
-    first = None  # 0.1.30's headers, when objects stamped by it (or before) are here
-    if headers.id and any(" " not in p.read_text() for p in stamps):
-        folder = old_headers(obj)
-        first = headerdeps.Headers(cc, flags, folder, obj)
-        first_cpu = common_key(cc, sorted(folder.glob("*.h")))
-        first_profile = bytes.fromhex(OLD_PROFILES.get(profile.name.partition(".")[0], "")) if profile else b""
-
-    def one(job: tuple[Path, Path, list[str]]) -> str:
-        src, out, f = job
-        if src.parent == obj or not headers.id:
-            base, seen = base_all if src.parent == obj else chunk_base(cc, base_cpu, gen_headers, src), ""
+        units.append((cpu / "fma.c", obj / "cpu_fma.o"))
+    todo: list[tuple[Path, Path, list[str], str]] = []  # what must be compiled: its C, object, flags and stamp
+    for src, out in units:
+        record = records.get(src.stem) or reuse.describe(src.read_bytes())
+        key, stamp = keys.key(record["c"]), out.with_suffix(".key")
+        if keys.good(out, record, src.read_bytes if src.is_file() else None):
+            if stamp.read_text() != key:
+                stamp.write_text(key)
+        elif src.is_file():
+            todo.append((src, out, keys.flags, key))
         else:
-            base, seen = chunk_base(cc, base_cc, gen_headers, src), headers.id
-        key = object_key(base, src, f, gen) + (f" {seen}" if seen else "")
-        stamp = out.with_suffix(".key")
-        had = stamp.read_text() if out.is_file() and stamp.is_file() else ""
-        if had == key:
-            return ""
-        if first and seen and had and " " not in had:
-            if had == object_key(chunk_base(cc, first_cpu, gen_headers, src), src, f, gen, first_profile):
-                had = f"{key.partition(' ')[0]} {first.id}"  # its stamp, as it is written now
-        if seen and had and still_good(had, key, headers, src):
-            stamp.write_text(key)
-            return ""
-        if had and any(
-            had == object_key(a if src.parent == obj else chunk_base(cc, c, gen_headers, src), src, f, gen)
-            for a, c in zip(old_all, old_cpu, strict=True)
-        ):
-            stamp.write_text(key)  # an object of the same compiler under its key before 0.1.14
-            return ""
-        compiled.append(src)  # list.append is atomic across the pool's threads
-        stamp.unlink(missing_ok=True)
-        return compile_one(cc, f, src, out, stamp, key, cc1.cmd(f, src, out) if cc1 else None)
+            raise MissingSource(f"{src.name} must be compiled and was not generated")
+    # The chunks see runtime/cpu only: a new patch set changes the generated patches.h, which no chunk includes, and
+    # recompiled all 359 of them (PR 450 on 16/11/2026, 9 min on the 6-thread Windows PC). modules.c sees every folder.
+    glue = (obj / "modules.c", obj / "modules.o", [*flags, gid, *inc])
+    every = objkeys.common_key(cc, sorted((ROOT / "runtime").rglob("*.h")) + sorted(gen.rglob("*.h")))
+    key = objkeys.object_key(every, reuse.sha(glue[0].read_bytes()).encode(), glue[2], gen)
+    stamp = glue[1].with_suffix(".key")
+    if not (glue[1].is_file() and stamp.is_file() and stamp.read_text() == key):
+        todo.append((*glue, key))
+    flag_sets = list({tuple(f): f for _, _, f, _ in todo}.values())
+    cc1 = fastcc.setup(cc, package_dir(game), obj, flag_sets) if todo else None
+    todo.sort(key=lambda j: -j[0].stat().st_size)  # the largest first: no 10 MB main_table.c alone at the end
+    total, done = len(todo) + 1, 0  # the link is the last unit: a progress bar full before it hid it (issue #2)
+    extra = [] if windows else ["-Wl,-z,noexecstack", *(build.hot_first(obj) if profile else [])]
+
+    def one(job: tuple[Path, Path, list[str], str]) -> str:
+        src, out, f, key = job
+        out.with_suffix(".key").unlink(missing_ok=True)
+        return compile_one(cc, f, src, out, out.with_suffix(".key"), key, cc1.cmd(f, src, out) if cc1 else None)
 
     lib = dest / ("mkwgame.dll" if windows else "mkwgame.so")
     part = lib.with_name(lib.name + ".part")
@@ -223,7 +212,7 @@ def compile_game(
     with ThreadPoolExecutor(jobs) as pool:
         # first, so it runs beside the compiles; not needed with the package's prebuilt C runtime (crt_link)
         probe = None if link else pool.submit(probe_link, cc, obj, windows)
-        for err in pool.map(one, jobs_c):
+        for err in pool.map(one, todo):
             if err:
                 raise Failed(f"compiling the game code failed: {err}")
             done += 1
@@ -231,11 +220,11 @@ def compile_game(
         if probe:
             probe.result()
     # what an update costs here: how many chunks a release's change of the generated C really touches
-    print(f"compile: {len(compiled)} of {len(jobs_c)} units compiled, the rest reused", file=sys.stderr)
-    objs = [o for _, o, _ in jobs_c]
-    if headers.id:
-        headers.forget({k.partition(" ")[2] for p in obj.glob("*.key") if (k := p.read_text())})
-    for stale in set(obj.glob("*.o")) - {o for _, o, _ in jobs_c}:  # chunks an earlier version had
+    print(f"compile: {len(todo)} of {len(units) + 1} units compiled, the rest reused", file=sys.stderr)
+    objs = [*(o for _, o in units), glue[1]]
+    if keys.headers.id:
+        keys.headers.forget({k.partition(" ")[2] for p in obj.glob("*.key") if (k := p.read_text())})
+    for stale in set(obj.glob("*.o")) - set(objs):  # chunks an earlier version had
         stale.unlink()
         stale.with_suffix(".key").unlink(missing_ok=True)
     write_link_response(rsp, objs, windows or Path(cc[0]).stem == "zig")
@@ -280,80 +269,9 @@ def compile_one(
     return ""
 
 
-def still_good(had: str, key: str, headers: headerdeps.Headers, src: Path) -> bool:
-    """Whether an object whose stamp differs from key only in the headers' id names nothing that changed in them."""
-    (old, _, old_id), (new, _, _) = had.partition(" "), key.partition(" ")
-    if old != new or not old_id or (names := headers.changed(old_id)) is None:
-        return False
-    return not headerdeps.names_any(src.read_bytes(), names)
-
-
 def crashed(stderr: str) -> bool:
     """clang's crash report, as opposed to an error in the source."""
     return "PLEASE submit a bug report" in stderr or "FILES TO THE BUG REPORT" in stderr
-
-
-def chunk_base(cc: list[str], base_cpu: str, gen_headers: list[Path], src: Path) -> str:
-    """A chunk's common key: runtime/cpu's headers, plus the generated ones its C names."""
-    text = src.read_bytes()
-    named = [p for p in gen_headers if f'#include "{p.name}"'.encode() in text]
-    return common_key(cc, named, base_cpu) if named else base_cpu
-
-
-def compiler_id(cc: list[str]) -> str:
-    """The compiler as far as its objects go: its version and its arguments, without the paths. `--version` also prints
-    InstalledDir (the package's folder: the AppImage mounts it at a new /tmp/.mount_* each start) and, for zig, a
-    Target with the host's kernel and glibc: in the key, every update on Linux compiled all ~360 chunks again
-    (18/11/2026: the update from 0.1.13 to main, with 357 of its 358 chunks' C unchanged)."""
-    out = subprocess.run([*cc, "--version"], capture_output=True, **UTF8, check=False).stdout
-    keep = [ln for ln in out.splitlines() if not ln.startswith(("InstalledDir:", "Target:"))]
-    return "\n".join([*keep, *cc[1:]])
-
-
-def legacy_compilers(cc: list[str], game: Path) -> list[str]:
-    """The compiler as releases up to 0.1.13 keyed it (its whole `--version`, InstalledDir and all), for each folder
-    the played version's zig could have run from: the game folder's setup/ and this package's. A player's first
-    update to the new key (dacd613) reuses the objects of the same compiler instead of compiling all ~360 chunks
-    once more (9 min on the 6-thread Windows PC). Only Windows matches: the AppImage's mount there was a new
-    /tmp/.mount_* each run. Drop it once 0.1.13 is no longer updated from."""
-    out = subprocess.run([*cc, "--version"], capture_output=True, **UTF8, check=False).stdout
-    if "InstalledDir:" not in out:
-        return []
-    exe = "zig.exe" if Path(cc[0]).name.endswith(".exe") else "zig"
-    dirs = {s for d in (game / "setup/zig", package_dir(game) / "zig") if (d / exe).is_file() for s in installed_dirs(d)}
-    return [re.sub(r"(?m)^InstalledDir: .*$", lambda _, d=d: f"InstalledDir: {d}", out) for d in sorted(dirs)]
-
-
-def installed_dirs(d: PurePath) -> set[str]:
-    """How `--version` may spell a folder in InstalledDir: zig on Windows writes C:/upd/x/setup/zig, with forward
-    slashes (18/11/2026: the backslash form alone matched no 0.1.13 object, and the update compiled all ~360 again)."""
-    return {str(d), d.as_posix()}
-
-
-def common_key(cc: list[str], headers: list[Path], base: str = "", compiler: str = "") -> str:
-    """What an object depends on besides its own C and flags: the compiler (or `base`, a key that already holds it)
-    and every header it can include. `compiler`: that compiler's id instead of compiler_id(cc)."""
-    h = hashlib.sha256(base.encode() if base else (compiler or compiler_id(cc)).encode())
-    for p in headers:
-        h.update(p.relative_to(p.parents[1]).as_posix().encode() + p.read_bytes())
-    return h.hexdigest()
-
-
-def object_key(base: str, src: Path, flags: list[str], gen: Path, profile: bytes = PROFILE_EPOCH) -> str:
-    """An object is reused while this matches: kept across setups (cleanup leaves obj/), an update that changes a few
-    functions (a patch in patches-mkw.txt) compiles their chunks only, not all ~360 (8 min Linux, 12 Windows,
-    11/11/2026). Paths leave the key: the AppImage mounts the package at a new /tmp/.mount_* each run.
-    The trained profile is in it as PROFILE_EPOCH, not by its content: it only says which code is hot, so an object of
-    an earlier one is as right, and a profile trained again (0.1.30's) compiled every chunk of every player's 1.9.0.
-    profile: what stands for it instead (the keys up to 0.1.30 held its SHA-256)."""
-    h = hashlib.sha256(base.encode())
-    for f in flags:
-        if f.startswith("-fprofile-instr-use="):  # never where this setup unpacked it
-            h.update(profile)
-            continue
-        h.update(f.replace(str(ROOT), "<src>").replace(str(gen), "<gen>").encode() + b"\0")
-    h.update(src.read_bytes())
-    return h.hexdigest()
 
 
 def probe_link(cc: list[str], obj: Path, windows: bool) -> None:
