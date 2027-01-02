@@ -1,7 +1,9 @@
 """GPU renders the CPU reads at a fence (runtime/gfx/vk/tex/vk_tex_wb.c, MKW_TEX_WB_PRE), cut from the real source with
 the texture table, the fences and the copies scripted: the copy recorded with the submission is what goes to storage, with
 no batch and no wait after the fence; a render is copied once however often its submission asks; a copy recorded before a
-fence cut may be taken at the cut, one from the submission's end only once all of it is done; a render made since the copy
+fence cut may be taken at the cut, one from the submission's end only once all of it is done; with the game a frame ahead
+(MKW_FENCE_LATE) a part's copies go with it, the game waits for the last part that holds one and no longer, and for the
+whole submission only for a render no part copied; a render made since the copy
 is copied anew and the old copy given back once its fence is done; with the switch off all is copied after the fence; and
 the rows written for one render are no write of the game's that drops a newer one recorded meanwhile.
 
@@ -64,6 +66,13 @@ static int vk_texture_small_dirty(void) { return small_pending; }
 static uint64_t vk_sync_fence_done(void) { return fence_now; }
 static uint64_t game_now;   // the GPU is past the cut of this one (MKW_FENCE_CUT)
 static uint64_t vk_sync_game_done(void) { return game_now > fence_now ? game_now : fence_now; }
+static uint64_t part_now;    // parts the GPU has done
+static uint64_t vk_sync_part_done(void) { return part_now; }
+static int vk_sync_part_wait_ns(uint64_t v, uint64_t ns) {
+    (void)ns, printf("part%d ", (int)v);
+    return part_now = v, 1;
+}
+static int vk_sync_fence_wait(uint64_t v, uint64_t ns) { return (void)ns, printf("fence%d ", (int)v), fence_now = v, 1; }
 static int wb_at_fence(const nvn_texdesc *d, uint64_t n) { (void)d; return n <= 65536; }
 static int nvn_tex_is_linear(const nvn_texdesc *d) { (void)d; return 0; }
 static uint32_t mip(int v, uint32_t l) { return (uint32_t)v >> l; }
@@ -159,6 +168,21 @@ int main(int argc, char **argv) {
         printf("%d %d %d", tx[0].storage, tx[1].storage, live);
         return 0;
     }
+    if (!strncmp(c, "part", 4)) {
+        fence_now = 4, tx[0].gpu_pos = 100;
+        printf("%d ", vk_texture_wb_part(0, 5, 99, 0));   // a part before its render: nothing to copy, no command buffer
+        if (strcmp(c, "part_none")) printf("%d ", vk_texture_wb_part(0, 5, 100, 0)), printf("%d ", vk_texture_wb_part(1, 5, 100, 7));
+        printf("%d ", copies);
+        if (!strcmp(c, "part_lost")) vk_texture_wb_part_lost(7), printf("live%d ", live);
+        if (!strcmp(c, "part_two")) render(1, 22, 5), tx[1].gpu_pos = 200, vk_texture_wb_part(1, 5, 200, 8);
+        if (!strcmp(c, "part_again")) render(0, 22, 5), tx[0].gpu_pos = 300, vk_texture_wb_part(1, 5, 300, 9);
+        vk_texture_wb_prerecord(1, 5, NULL);   // the submission's end copies only what no part did
+        printf("wait%d ", vk_texture_reads_wait(5));
+        at_fence(0);
+        if (tx[1].gpu_dirty) at_fence(1);
+        printf("%d %d %d %d %d", tx[0].storage, tx[1].storage, copies, flushes, tx[0].gpu_dirty);
+        return 0;
+    }
     int ok = 1;
     vk_texture_wb_prerecord(1, 5, !strcmp(c, "cut") ? &ok : NULL);
     if (!strcmp(c, "shutdown")) {
@@ -215,6 +239,11 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("shutdown", "1 0 0"),  # no more submissions, staging goes before its pool
         ("copied", "11 1 0 0 0"),  # storage, copies made, batches waited for, staging left, still dirty
         ("twice", "11 1 0 0 0"),  # asked again at the submission's end: not copied again
+        ("part", "0 1 1 1 part7 wait1 11 0 1 0 0"),  # the part's copy, and no more than the part waited for
+        ("part_two", "0 1 1 1 part8 wait1 11 22 2 0 0"),  # two textures: the later part
+        ("part_again", "0 1 1 1 part9 wait1 22 0 2 0 0"),  # rendered again in the submission: the newer one's part
+        ("part_none", "0 0 fence5 wait2 11 0 1 0 0"),  # no part copied it: the submission's end did
+        ("part_lost", "0 1 1 1 live0 fence5 wait2 11 0 2 0 0"),  # its command buffer failed: as if it had not
         ("off", "11 1 1 0 0"),  # as before: a batch of its own after the fence
         ("early", "11 2 1 1 0"),  # the GPU has not made the submission's copy yet: one is made and waited for
         ("cut", "11 1 0 0 0"),  # recorded before the cut: there at the cut

@@ -444,6 +444,7 @@ int vk_mem_gpu_may_write(uint64_t addr, uint64_t size);
 void vk_mem_lost_watch(const void *pool, uint64_t addr, uint64_t size, uint32_t vs);
 void vk_mem_lost_log(uint64_t frame);
 void vk_mem_gpu_pending(uint64_t addr, uint64_t size);
+extern void (*vk_mem_gpu_pending_hook)(uint64_t addr, uint64_t size);   // told of each too (cap/cap_words.c); NULL: none
 void vk_gpu_written(uint64_t addr, uint64_t size);
 void vk_gpu_written_same(uint64_t addr, uint64_t size, const uint64_t *same);   // same: vk_wb_early_same's, or NULL
 // MKW_WB_EARLY (vk_wb_early.c): what an earlier part of a submission wrote last, compared from that part's end on
@@ -851,6 +852,10 @@ size_t vk_texture_texel_span(const tex_t *t, const view_t *v, const NVNcopyRegio
 int vk_texture_small_dirty(void);                   // a small or pitch mirrored target holds GPU texels its storage lacks
 int vk_texture_wb_prerecord(VkCommandBuffer cb, uint64_t fence, int *cut_ok);   // NULL at the end, else clear if a copy is missing
 void vk_texture_write_back_small(uint64_t fence);   // writes those rendered by work up to fence back to storage
+int vk_texture_wb_part(VkCommandBuffer cb, uint64_t fence, uint64_t ops, uint64_t part);   // MKW_FENCE_LATE: their copies
+                                                     // with the part that renders them; cb VK_NULL_HANDLE: any to make?
+void vk_texture_wb_part_lost(uint64_t part);         // that part's copies were not recorded
+int vk_texture_reads_wait(uint64_t fence);           // until the GPU has done those: 0 none, 1 by parts, 2 submission
 void vk_texture_debug(const VkTexImage *img, uint32_t *uploads, int *last_change, int *pages_written);   // vk_dump
 int vk_texture_slot_swz(int id, uint8_t swz[4]);    // vk_dump: swizzle of the descriptor in slot id
 int vk_texture_read_image(const tex_t *t, const view_t *v, const NVNcopyRegion *r, uint8_t *dst, uint64_t row,

@@ -94,7 +94,8 @@ static void record_reads(Tex *e, VkCommandBuffer cb, WbRead **rs, int *n, int *c
 // queue behind the next submission's work. What the CPU gets are the bytes at the submission's end, as on the console;
 // a texture rendered into again since (its gpu_seq moved) does not use its copy. All under the texture lock.
 #define PRE_MAX 128
-typedef struct { Tex *e; uint64_t addr, seq, fence; WbRead *rs; int n, cut; } Pre;   // cut: recorded at a fence cut
+// cut: recorded at a fence cut; part: at the end of that part of its submission (vk_texture_wb_part), 0 otherwise
+typedef struct { Tex *e; uint64_t addr, seq, fence; WbRead *rs; int n, cut; uint64_t part; } Pre;
 static Pre pre[PRE_MAX];
 static int npre, pre_mode = -1, pre_check;
 static uint64_t pre_used, pre_late, pre_unused, pre_cmp, pre_diff;
@@ -120,10 +121,68 @@ void tex_wb_shutdown(void) {
     pre_used = pre_late = pre_unused = pre_cmp = pre_diff = 0;
 }
 
-static int pre_has(const Tex *e) {
+static const Pre *pre_of(const Tex *e) {   // the copy of e's newest render, or NULL
     for (int i = 0; i < npre; i++)
-        if (pre[i].e == e && pre[i].addr == e->pub.addr && pre[i].seq == e->gpu_seq) return 1;
-    return 0;
+        if (pre[i].e == e && pre[i].addr == e->pub.addr && pre[i].seq == e->gpu_seq) return &pre[i];
+    return NULL;
+}
+
+static int pre_wanted(const Tex *e, uint64_t fence, uint64_t ops) {
+    return e->gpu_dirty && e->gpu_fence == fence && e->gpu_pos <= ops && wb_at_fence(&e->t.d, e->t.L.size) && !pre_of(e);
+}
+
+// MKW_FENCE_LATE: the game goes on with the GPU still at the submission it waited for, and reads these textures then.
+// Their copies go with the part of the submission that holds their last render so far (its first ops operations, value
+// part), so the game waits for that part alone (vk_texture_reads_wait). A later render of one in the same submission
+// moves its gpu_seq and leaves that copy unused. cb VK_NULL_HANDLE: only whether there is any; else how many.
+int vk_texture_wb_part(VkCommandBuffer cb, uint64_t fence, uint64_t ops, uint64_t part) {
+    if (!vk_texture_small_dirty()) return 0;
+    lock();
+    if (pre_mode < 0) pre_init();
+    int k = 0;
+    plat_mutex_lock_shared(&owned_lock);
+    for (int i = 0; RT_KNOB_ON(pre_mode) && i < nowned && npre < PRE_MAX && (cb || !k); i++) {
+        Tex *e = owned[i];
+        if (!pre_wanted(e, fence, ops)) continue;
+        Pre p = {.e = e, .addr = e->pub.addr, .seq = e->gpu_seq, .fence = fence, .part = part};
+        int cap = 0;
+        if (cb) record_reads(e, cb, &p.rs, &p.n, &cap);
+        if (p.n) pre[npre++] = p;
+        else free(p.rs);
+        k += !cb || p.n;
+    }
+    plat_mutex_unlock_shared(&owned_lock);
+    unlock();
+    return k;
+}
+
+// The command buffer with part's copies never reaches the GPU.
+void vk_texture_wb_part_lost(uint64_t part) {
+    lock();
+    for (int i = npre - 1; i >= 0; i--)
+        if (pre[i].part == part) pre_drop(i);
+    unlock();
+}
+
+// The game waited for submission fence with the GPU still at it (the replay has recorded it all): until the textures it
+// reads at a fence have their texels. 0: nothing to wait for; 1: for the parts with their copies; 2: for the submission.
+int vk_texture_reads_wait(uint64_t fence) {
+    if (!vk_texture_small_dirty()) return 0;
+    uint64_t part = 0, whole = 0, done = vk_sync_fence_done();
+    lock();
+    plat_mutex_lock_shared(&owned_lock);
+    for (int i = 0; i < nowned; i++) {
+        const Tex *e = owned[i];
+        if (!e->gpu_dirty || e->gpu_fence > fence || e->gpu_fence <= done || !wb_at_fence(&e->t.d, e->t.L.size)) continue;
+        const Pre *p = pre_of(e);
+        if (!p || !p->part) whole = e->gpu_fence > whole ? e->gpu_fence : whole;
+        else if (p->part > part) part = p->part;
+    }
+    plat_mutex_unlock_shared(&owned_lock);
+    unlock();
+    if (whole) vk_sync_fence_wait(whole, UINT64_MAX);
+    if (part && !vk_sync_part_wait_ns(part, UINT64_MAX)) rt_fatal("vk: waiting for a part of submission %llu failed", (unsigned long long)fence);
+    return whole ? 2 : part != 0;
 }
 
 // The replay's thread, after the last barrier of submission fence (vk_exec_record), and before that where the game's
@@ -144,7 +203,7 @@ int vk_texture_wb_prerecord(VkCommandBuffer cb, uint64_t fence, int *cut_ok) {
         plat_mutex_lock_shared(&owned_lock);
         for (int i = 0; i < nowned; i++) {
             Tex *e = owned[i];
-            if (!e->gpu_dirty || e->gpu_fence != fence || !wb_at_fence(&e->t.d, e->t.L.size) || pre_has(e)) continue;
+            if (!pre_wanted(e, fence, UINT64_MAX)) continue;
             if (npre == PRE_MAX) {
                 if (cut_ok) *cut_ok = 0;
                 break;
@@ -169,7 +228,8 @@ int vk_texture_wb_prerecord(VkCommandBuffer cb, uint64_t fence, int *cut_ok) {
 // submissions the GPU finished; game: those it finished up to their cut, which holds the copies recorded there only.
 static int pre_take(Tex *e, uint64_t done, uint64_t game, WbRead **rs, int *n, int *cap) {
     for (int i = 0; i < npre; i++) {
-        if (pre[i].e != e || pre[i].addr != e->pub.addr || pre[i].seq != e->gpu_seq || pre[i].fence > (pre[i].cut ? game : done)) continue;
+        if (pre[i].e != e || pre[i].addr != e->pub.addr || pre[i].seq != e->gpu_seq) continue;
+        if (pre[i].fence > (pre[i].cut ? game : done) && (!pre[i].part || pre[i].part > vk_sync_part_done())) continue;
         for (int k = 0; k < pre[i].n; k++, ++*n) *read_slot(rs, *n, cap) = pre[i].rs[k];
         free(pre[i].rs);
         pre[i] = pre[--npre];

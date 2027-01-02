@@ -219,7 +219,10 @@ static void wb_order_note(uint64_t addr, uint64_t size, uint64_t fence) {
         if (__atomic_compare_exchange_n(&wb_need, &cur, need, 0, __ATOMIC_ACQ_REL, __ATOMIC_RELAXED)) break;
 }
 
+void (*vk_mem_gpu_pending_hook)(uint64_t addr, uint64_t size);
+
 void vk_mem_gpu_pending(uint64_t addr, uint64_t size) {
+    if (vk_mem_gpu_pending_hook) vk_mem_gpu_pending_hook(addr, size);
     mem_early_gpu_wrote(addr, size, vk_exec_recording_fence());   // MKW_EARLY_READ
     if (!shadow_live || !size) return;
     uint8_t *base = lost_base(addr, size);

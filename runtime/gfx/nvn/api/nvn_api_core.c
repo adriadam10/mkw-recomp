@@ -690,6 +690,8 @@ static uint64_t fence_ahead(uint64_t fence) {
 // GPU (w60a). Unsound as it stands: right after the wait the game reads the shadow cascades the GPU wrote in that
 // frame (one copy, pantalla-partida 27/11/2026) and rewrites in place what the frame before still reads: it gives the
 // ceiling of the gain, not a picture to keep.
+// What the game reads of the frame it asked for is waited for by parts: the pages its early reads wait for
+// (MKW_EARLY_PART) and, here, the textures that go back at a fence (reads_synced: the water's height map, its poses).
 static uint64_t fence_late(uint64_t fence) {
     static int mode = -1;
     static uint64_t n, moved;
@@ -708,6 +710,28 @@ static uint64_t fence_late(uint64_t fence) {
     if (++n % 3000 == 0) rt_log("nvn: MKW_FENCE_LATE: %llu of the last 3000 waits moved to the frame before",
                                 (unsigned long long)moved), moved = 0;
     return r;
+}
+
+// The wait for what the game reads of fence, per MKW_AB block kind: how many found none, waited for its parts, waited
+// for the submission, and the time.
+static void reads_synced(const GfxBackend *b, uint64_t fence) {
+    static uint64_t n[2][3], ns[2], calls;
+    uint64_t t0 = kern_now_ns();
+    int r, k = rt_ab() != 0;
+    {
+        NVN_BLOCKING();
+        r = b->reads_synced(fence);
+    }
+    __atomic_add_fetch(&n[k][r], 1, __ATOMIC_RELAXED), __atomic_add_fetch(&ns[k], kern_now_ns() - t0, __ATOMIC_RELAXED);
+    if (__atomic_add_fetch(&calls, 1, __ATOMIC_RELAXED) % 600 == 0)
+        for (int i = 0; i < 2; i++) {
+            uint64_t a = __atomic_exchange_n(&n[i][0], 0, __ATOMIC_RELAXED), p = __atomic_exchange_n(&n[i][1], 0, __ATOMIC_RELAXED),
+                     w = __atomic_exchange_n(&n[i][2], 0, __ATOMIC_RELAXED), t = __atomic_exchange_n(&ns[i], 0, __ATOMIC_RELAXED);
+            if (a + p + w)
+                rt_log("nvn: MKW_FENCE_LATE: textures the game reads at the fence%s: none %llu, by parts %llu, the whole "
+                       "submission %llu; %.3f ms a wait", i ? " (B)" : "", (unsigned long long)a, (unsigned long long)p,
+                       (unsigned long long)w, (double)t / 1e6 / (double)(a + p + w));
+        }
 }
 
 NVN_API(nvnSyncWait) {
@@ -743,7 +767,7 @@ NVN_API(nvnSyncWait) {
             NVN_BLOCKING();
             ok = b->fence_wait_issued(s->fence, timeout) && b->fence_wait(late, timeout);
         }
-        if (ok) b->cpu_synced(late);
+        if (ok) reads_synced(b, s->fence);
         ret_x(c, ok ? NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED : NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED);
         return;
     }
@@ -753,6 +777,7 @@ NVN_API(nvnSyncWait) {
             NVN_BLOCKING();
             ok = b->fence_wait_issued(s->fence, timeout);
         }
+        if (ok) reads_synced(b, s->fence);   // the frame before's go back here too, when its own wait came too soon
         ret_x(c, ok ? NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED : NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED);
         return;
     }

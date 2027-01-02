@@ -153,6 +153,30 @@ static void late_present(const GfxBackend *b, const tex_t *t, const char *png) {
     snprintf(late.png, sizeof late.png, "%s", png);
 }
 
+// The game's memory goes on to what it was at the next record (data NULL: zeros).
+// MKW_CAP_SYNC=1 (to compare pictures bit for bit): the GPU has done the submissions before their memory changes. The
+// game waits for its fences there; a slower frame, as with 3D, read some of the next one's.
+// MKW_CAP_WORDS=FILE: cap_words.c, from the first submission on (what comes before is the state, no result of this GPU).
+static int cap_sync(void) {
+    static int sync = -1;
+    if (sync < 0) sync = cfg_get("MKW_CAP_SYNC") && atoi(cfg_get("MKW_CAP_SYNC"));
+    return sync;
+}
+
+static int words;
+static void words_start(const char *capture) {
+    const char *w = cfg_get("MKW_CAP_WORDS");
+    if (w && *w) cap_words_open(w, capture, cap_sync()), words = 1;
+}
+
+static void restore(const GfxBackend *b, uint64_t submits, const uint8_t *data, uint64_t addr, uint64_t len) {
+    static uint64_t synced;
+    if (cap_sync() && synced != submits) synced = submits, b->finish();
+    if (words) cap_words_restore(data, addr, len);
+    else if (data) cap_mem_restore(data, addr, len);
+    else cap_mem_zero(addr, len);
+}
+
 int cap_replay_main(int argc, char **argv) {
     if (argc < 1) return usage();
     vk_tex_prefetch_replay();
@@ -233,22 +257,16 @@ int cap_replay_main(int argc, char **argv) {
         switch (h.type) {
         case CAP_MEM: {
             uint64_t a[2];
-            // MKW_CAP_SYNC=1 (to compare pictures bit for bit): the GPU has done the submissions before their memory
-            // changes. The game waits for its fences there; a slower frame, as with 3D, read some of the next one's.
-            static int sync = -1;
-            static uint64_t synced;
-            if (sync < 0) sync = cfg_get("MKW_CAP_SYNC") && atoi(cfg_get("MKW_CAP_SYNC"));
-            if (sync && synced != submits) synced = submits, b->finish();
             cap_in_read(in, a, sizeof a);
             cap_in_read(in, buf, a[1]);
-            cap_mem_restore(buf, a[0], a[1]);
+            restore(b, submits, buf, a[0], a[1]);
             mem_bytes += a[1];
             break;
         }
         case CAP_ZERO: {
             uint64_t a[2];
             cap_in_read(in, a, sizeof a);
-            cap_mem_zero(a[0], a[1]);
+            restore(b, submits, NULL, a[0], a[1]);
             break;
         }
         case CAP_POOL_INIT:
@@ -351,6 +369,7 @@ int cap_replay_main(int argc, char **argv) {
                 hs[i] = (uint64_t)(uintptr_t)rec;
             }
             if (sublist) rt_log("%s", line);
+            if (!submits) words_start(path);
             uint64_t t0 = plat_now_ns(), c0 = plat_self_cpu_ns();
             b->submit(hs, (int)n);
             sub_ns += plat_now_ns() - t0, sub_cpu += plat_self_cpu_ns() - c0;
@@ -475,6 +494,7 @@ int cap_replay_main(int argc, char **argv) {
         }
     }
     cap_in_close(in);
+    cap_words_close();
     if (vk_hold_on) vk_hold_all("the end of the replay"), late_take(b), vk_hold_log();
     b->finish();
     vk_pt_flush(frame, presents);   // MKW_PASS_TIMING: the GPU time of the frames after the first

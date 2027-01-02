@@ -389,6 +389,7 @@ static const CfgRow rows[] = {
     K("CAP_SPAN_KIB"),
     K("CAP_SUBLIST"),
     K("CAP_SYNC"),   // =1: a replay waits for the GPU after every submission, for pictures equal bit for bit
+    K("CAP_WORDS"),   // =FILE: with CAP_SYNC, which words of each restore the CPU wrote; with CAP_LATE, only those restored
     K("CB_CENSUS"),
     K("CB_FAIL"),
     K("CHAIN_FAST"),

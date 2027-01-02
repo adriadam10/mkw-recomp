@@ -8,3 +8,4 @@ Tests of [`runtime/gfx/cap/`](../../../../runtime/gfx/cap/), mirrored from the s
 |---|---|
 | `test_cap_mem.py` | What a capture replay writes into the guest's memory (runtime/gfx/cap/cap_mem.c), cut from the real source: |
 | `test_cap_replay.py` | The capture replay's decisions in runtime/gfx/cap/cap_replay.c, cut from the real source (whole functions, and the sections of cap_replay_main between their comments) with the back end and the process scripted: |
+| `test_cap_words.py` | Only what the CPU wrote of a page is restored in a late replay (runtime/gfx/cap/cap_words.c), the real source: |

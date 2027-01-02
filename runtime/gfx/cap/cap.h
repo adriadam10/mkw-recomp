@@ -73,6 +73,12 @@ void cap_mem_restore(const void *data, uint64_t addr, uint64_t len);   // commit
 void cap_mem_zero(uint64_t addr, uint64_t len);
 void cap_mem_commit(uint64_t addr, uint64_t len);                  // pages not committed yet read zero
 
+// cap_words.c (MKW_CAP_WORDS=FILE): a synchronised replay writes which words of each restore the CPU wrote, a late one
+// restores those alone. data NULL: zeros.
+void cap_words_open(const char *path, const char *capture, int write);   // at the first submission; capture: its .zst
+void cap_words_restore(const uint8_t *data, uint64_t addr, uint64_t len);
+void cap_words_close(void);
+
 // cap_record.c: the back end MKW_CAPTURE wraps (gfx_backend); b otherwise.
 const GfxBackend *cap_wrap(const GfxBackend *b);
 int cap_request(const char *dir, int frames);   // ctl capture: from the next present; 0 when the back end is not wrapped

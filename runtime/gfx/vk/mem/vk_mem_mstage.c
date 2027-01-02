@@ -83,7 +83,15 @@ static void split(const MRange *a, int n, uint64_t done, MRange **left, int *nle
                 else if (l == lo && pend[j].hi > hi) hi = pend[j].hi < end ? pend[j].hi : end;
             }
             if (lo > at) put(&now, &nnow, &cnow, r, at, lo);
-            if (hi > lo) put(left, nleft, cleft, r, lo, hi), st_left += hi - lo, st_left_ranges++;
+            if (hi > lo) {
+                static int nlog;
+                put(left, nleft, cleft, r, lo, hi), st_left += hi - lo, st_left_ranges++;
+                if (nlog < 200 && ++nlog)
+                    rt_log("mem: left to the GPU's copy: %#llx+%#llx, written back into by a submission "
+                           "up to %llu, done %llu (MKW_MIRROR_STAGE)", (unsigned long long)(r->import_lo + lo),
+                           (unsigned long long)(hi - lo),
+                           (unsigned long long)r->aw_fence, (unsigned long long)done);
+            }
             at = hi;
         }
     }

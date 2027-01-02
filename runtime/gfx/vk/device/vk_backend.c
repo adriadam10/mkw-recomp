@@ -1199,6 +1199,12 @@ static void vk_be_cpu_synced(uint64_t fence) {
     simtrace("wd", fence, 0, 0);
 }
 
+static int vk_be_reads_synced(uint64_t fence) {
+    int r = vk_texture_reads_wait(fence);
+    vk_be_cpu_synced(fence);
+    return r;
+}
+
 const GfxBackend gfx_vulkan_backend = {
     .name = "vulkan",
     .pool_init = vk_be_pool_init,
@@ -1225,6 +1231,7 @@ const GfxBackend gfx_vulkan_backend = {
     .host_rewrote = vk_be_host_rewrote,
     .guest_read = vk_be_guest_read,
     .cpu_synced = vk_be_cpu_synced,
+    .reads_synced = vk_be_reads_synced,
 };
 
 void vk_backend_shutdown(void) {

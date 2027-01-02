@@ -692,26 +692,38 @@ static int gpu_wait_ns(uint64_t fence, uint64_t timeout_ns) {   // the timeline 
 }
 
 #define EARLY_MAX 32
-// The final pages in pages, their write-back in *cb (a claimed slot) when there is any; their number.
-static int early_part(VkCtx *c, VkCommandBuffer *cb, uint64_t *pages) {
-    uint64_t ops = split_cover;
-    split_cover = 0;
-    *cb = VK_NULL_HANDLE;
-    int on = mem_early_part_on();
-    if (!ops || on <= 0 || !RT_KNOB_ON(on)) return 0;   // "ab": the A blocks' parts publish nothing
+// The pages early reads wait for whose last write is among the first ops operations of the submission, in pages.
+static int early_pages(uint64_t ops, uint64_t *pages) {
     static int set;
     if (!set) set = 1, mem_early_set_part(vk_sync_part_wait_ns, gpu_wait_ns);   // before the first value is published
     int n = mem_early_part_pages(pages, EARLY_MAX, cur_fence), k = 0;
     for (int i = 0; i < n; i++)   // the cheap test first: most parts hold no candidate's last write
         if (vk_exec_early_final(cur_fence, pages[i], pages[i] + 0x1000, ops)) pages[k++] = pages[i];
-    if (!(n = k)) return 0;
+    return k;
+}
+
+// The final pages in pages, their write-back in *cb (a claimed slot) when there is any; their number. In *cb too, with
+// MKW_FENCE_LATE, the copies of the textures the game reads at the fence that the part renders (vk_tex_wb.c).
+static int early_part(VkCtx *c, VkCommandBuffer *cb, uint64_t *pages) {
+    uint64_t ops = split_cover;
+    split_cover = 0;
+    *cb = VK_NULL_HANDLE;
+    static int late = -1;
+    if (late < 0) late = rt_knob("FENCE_LATE", "0");
+    int on = mem_early_part_on(), tex = ops && late && RT_KNOB_ON(late) && vk_texture_wb_part(VK_NULL_HANDLE, cur_fence, ops, 0);
+    int n = ops && on > 0 && RT_KNOB_ON(on) ? early_pages(ops, pages) : 0;   // "ab": the A blocks' parts publish nothing
+    if (!n && !tex) return 0;
     int ei = claim_slot(c, cur_fence);
     *cb = slots[ei].cb;
     vk_cb_begin(*cb, "an early write-back", 1);
     if (vk_guard_on()) vk_guard_cb_begin(*cb);
     int cand = n;
-    n = vk_mem_mirror_early(*cb, pages, n, cur_fence, ops);
-    if (!vk_cb_end(*cb, "an early write-back")) *cb = VK_NULL_HANDLE, n = 0;   // nothing of it is published
+    if (n) n = vk_mem_mirror_early(*cb, pages, n, cur_fence, ops);
+    if (tex) vk_texture_wb_part(*cb, cur_fence, ops, part_val + 1);
+    if (!vk_cb_end(*cb, "an early write-back")) {   // nothing of it is published
+        *cb = VK_NULL_HANDLE, n = 0;
+        if (tex) vk_texture_wb_part_lost(part_val + 1);
+    }
     static uint64_t wp = 1;   // MKW_TRACE_WPAGE (diagnosis): that page's publications, the first 64 (in MKW_PROBE's window)
     static int nwp;
     if (wp == 1) wp = cfg_get("MKW_TRACE_WPAGE") ? strtoull(cfg_get("MKW_TRACE_WPAGE"), NULL, 16) & ~0xfffull : 0;

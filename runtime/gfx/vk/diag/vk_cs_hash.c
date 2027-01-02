@@ -6,8 +6,8 @@
 // instances (ks1, ks2); this says which of its inputs differed from the frames around it. Its arguments come from the
 // dispatch at 0x7000461784, which can be listed too. Buffers over MKW_CS_HASH_MAX KiB (default 8192) are skipped.
 // Each storage buffer's guest memory at record time is hashed too (":g<hash>" when it differs from the GPU's copy),
-// to tell a buffer the CPU rewrites from one the GPU wrote. MKW_CS_HASH_DUMP=<dir>: the pre copies written as
-// <dir>/f<frame>-<caller>-s<slot>.bin, to see which words changed in a frame.
+// to tell a buffer the CPU rewrites from one the GPU wrote. MKW_CS_HASH_DUMP=<dir>: the copies written as
+// <dir>/f<frame>-<caller>-s<slot>.bin, and -post.bin those made after it, to see which words changed in a frame.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,7 +63,7 @@ static void done(void *arg) {   // completion thread
     vmaInvalidateAllocation(vk_ctx()->vma, c->alloc, 0, VK_WHOLE_SIZE);
     char s[NBUF * 52 + 18 * 40];
     int o = 0;
-    const char *dir = c->post ? NULL : cfg_get("MKW_CS_HASH_DUMP");
+    const char *dir = cfg_get("MKW_CS_HASH_DUMP");
     for (int k = 0; k < NBUF; k++) {
         if (!c->sz[k]) continue;
         uint32_t h = (uint32_t)fnv(c->map + c->at[k], c->sz[k]);
@@ -72,8 +72,8 @@ static void done(void *arg) {   // completion thread
         if (c->gh[k] && c->gh[k] != (h | 1u)) o += snprintf(s + o, sizeof s - (size_t)o, ":g%08x", c->gh[k]);
         if (dir && *dir) {
             char path[600];
-            snprintf(path, sizeof path, "%s/f%llu-%llx-s%d.bin", dir, (unsigned long long)c->frame,
-                     (unsigned long long)c->caller, k);
+            snprintf(path, sizeof path, "%s/f%llu-%llx-s%d%s.bin", dir, (unsigned long long)c->frame,
+                     (unsigned long long)c->caller, k, c->post ? "-post" : "");
             FILE *f = fopen(path, "wb");
             if (f) fwrite(c->map + c->at[k], 1, c->sz[k], f), fclose(f);
         }

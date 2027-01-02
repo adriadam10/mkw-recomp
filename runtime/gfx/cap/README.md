@@ -9,6 +9,7 @@ hands it to the back end again in seconds. One run can take several (`ctl captur
 | `cap.h` | Record format and the functions of the three parts |
 | `cap_io.c` | The zstd-compressed stream (multithreaded write, record-by-record read) |
 | `cap_mem.c` | Game memory: snapshot of the populated pages and, before each record, the ones that changed (hash per page on several threads) |
+| `cap_words.c` | `MKW_CAP_WORDS=FILE`: a synchronised replay (`MKW_CAP_SYNC=1`) notes which words of each restored page the CPU wrote, and a late one (`MKW_CAP_LATE=1`) restores those alone: the rest are results its GPU has still to compute. Without it a late replay's picture is not the game's |
 | `cap_record.c` | `MKW_CAPTURE=1`: wraps the back end from boot; the capture starts at `MKW_CAPTURE_AT` or with `ctl capture DIR [N]` |
 | `cap_replay.c` | `--replay DIR [--out DIR] [--tag NAME]`: serial replay or with `MKW_REPLAY_PAR`, a PNG of each present; with `MKW_TRACE=perf`, the GPU busy time of each frame; `MKW_CAP_SYNC=1` waits for the GPU before the game's memory changes, `MKW_CAP_LATE=1` runs each frame's GPU work once the next one is recorded (`../vk/diag/vk_hold.c`) |
 
