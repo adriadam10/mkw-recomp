@@ -6,6 +6,7 @@ and the physics world: at 60, 120, 144 and 240 fps and at a free rate an item co
   each image; a fireball's move and a bob-omb's walk likewise, through main+0x1116540 (br x4);
 - a green shell and a fireball keep their own positions and travel the right distance over both steps of a 58 Hz image
 - a boomerang and Kamek's magic do nothing in their phase on an image between two 60 Hz frames;
+- a Blooper starts each clip and fires each ink event once, at the same step as at 60 fps
 - the pushes of gravity on a free body are for the image's step.
 
 Usage: uv run pytest tests/recomp/test_patches_items.py
@@ -276,14 +277,15 @@ def test_a_bob_ombs_phase_runs_once_per_step_it_counts(site: int, function: int)
 
 
 @pytest.mark.parametrize(
-    ("reg", "field", "lines"),
+    ("reg", "advance", "lines"),
     [
-        (19, 0x57C, {0x499F2C: 0x578, 0x499F34: 0x57C, 0x499F3C: 0x574}),
-        (20, 0x528, {0xA56FA0: 0x524, 0xA56FA8: 0x528, 0xA56FB0: 0x520}),
+        (19, 0x49A038, {0x499F2C: 0x578, 0x499F34: 0x57C, 0x499F3C: 0x574}),
+        (20, 0xA5750C, {0xA56FA0: 0x524, 0xA56FA8: 0x528, 0xA56FB0: 0x520}),
+        (0, 0x20E58F0, {0x20E5890: 0x524, 0x20E5900: 0x528, 0x20E58B4: 0x520}),
     ],
 )
-def test_a_phase_stands_still_between_two_60_hz_frames(reg: int, field: int, lines: dict[int, int]) -> None:
-    """The next phase reads 0 (none), the count not 0 (no entry), the phase itself one that neither has a step for."""
+def test_a_phase_stands_still_between_two_60_hz_frames(reg: int, advance: int, lines: dict[int, int]) -> None:
+    """The next phase reads 0 (none), the count nonzero (no entry), the phase itself an inactive value."""
     pending, count, phase = lines
     c = Cpu()
     for value in (0, 1, 2, 3, 4, 5):
@@ -295,9 +297,43 @@ def test_a_phase_stands_still_between_two_60_hz_frames(reg: int, field: int, lin
         page(c, 120, 0, 0.5)
         assert not c.run(pending, {reg: ITEM}) and c.x[8] == 0
         assert not c.run(count, {reg: ITEM}) and c.x[8] != 0
-        assert not c.run(phase, {reg: ITEM}) and (c.x[8] == 0 if reg == 19 else c.x[8] > 5)
-        c.run(0x49A038 if field == 0x57C else 0xA5750C, {reg: ITEM, 8: value})
+        assert not c.run(phase, {reg: ITEM}) and (c.x[8] > 5 if reg == 20 else c.x[8] == 0)
+        c.run(advance, {reg: ITEM, 8: value})
         assert c.x[8] == value
+
+
+@pytest.mark.parametrize("rate", [60, 90, 120, 144, 240, None])
+def test_blooper_ink_once_per_mark(rate: float | None) -> None:
+    """State 6, with short start and attack clips of 2 and 9 frames and ink marks at 2 and 7 of the attack."""
+    c = Cpu()
+    state_age, phase, pending, age = (ITEM + off for off in (0x6C, 0x520, 0x524, 0x528))
+    c.m[state_age], c.m[phase], c.m[pending], c.m[age] = 0, 0, 1, 0
+    events = []
+    for (n, frames, part), _ in zip(images(rate), range(120), strict=False):
+        page(c, n, frames, part)
+        step = c.m[state_age]
+        c.run(0x20E5890, {0: ITEM})
+        if c.x[8]:
+            c.m[phase], c.m[pending], c.m[age] = c.x[8], 0, 0
+            events.append((step, c.m[phase]))
+        else:
+            c.run(0x20E5900)
+            assert c.x[8] != 0  # no repeat of a phase entry
+        c.run(0x20E58B4)
+        if c.x[8] == 1 and c.m[age] > 2:
+            c.m[pending] = 2
+        elif c.x[8] == 2:
+            if c.m[age] == 2:
+                events.append((step, "emit"))
+            elif c.m[age] == 7:
+                events.append((step, "kart"))
+            elif c.m[age] > 9:
+                events.append((step, "end"))
+                break
+        c.run(0x20E58F0, {8: c.m[age]})
+        c.m[age] = c.x[8]
+        c.m[state_age] += frames or step == 0  # the outer state's tick0 at 0x355600
+    assert events == [(0, 1), (4, 2), (6, "emit"), (11, "kart"), (14, "end")]
 
 
 @pytest.mark.parametrize("site", [0x5BC368, 0x89D648, 0xA8B804, 0x20DBF3C, 0x20F547C])
