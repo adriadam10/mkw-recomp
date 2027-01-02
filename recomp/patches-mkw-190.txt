@@ -3125,6 +3125,26 @@ site logichz main 20dc110 97fffe6c @page:x16 b9401610 b9452c11 5ac01231 2a511610
 site logichz main 20dc17c 97fffcc1 @page:x16 b9401610 b9452c11 5ac01231 2a511610 d1000610 f0ffffe4 91120084 90ffffb1 913a4231 ca040231 8a100231 ca110084 97c0e8f1   # same: getting up
 site logichz main 20db914 978ec53f @page:x16 bd4a3e00 2d400821 bd400823 2d401444 bd400846 1e200821 1e200842 1e200863 1e200884 1e2008a5 1e2008c6 2d000821 bd000823 2d001444 bd000846 978ec53f   # velocity of a 1/60 s step: bob-omb getting up
 site logichz main 20dd19c 978ebf1d @page:x16 bd4a3e00 2d400821 bd400823 2d401444 bd400846 1e200821 1e200842 1e200863 1e200884 1e2008a5 1e2008c6 2d000821 bd000823 2d001444 bd000846 978ebf1d   # same: walking
+# Boo, state 6. Count the same steps as +0x6c at 355600 and 4d8d58 (entry or a 60 Hz tick). Between steps
+# the kart can move, so keep the transforms in phases 3, 5 and 6, even while a change of phase is pending.
+# Of phases p = 0..6, those three have p & (p - 1) != 0. Both that value and +0x51c must be nonzero (both
+# clz results below 32) to pass e2d364 between steps. This leaves the reply at 20f6240 and attachment at d85850 alone.
+site logichz main e2d360 f9429008 f9429008 @page:x16 b9401610 b9406c11 5ac01231 2a511610 b9451409 5100052a 0a0a0129 5ac01129 b9451c0a 5ac0114a 2a0a0129 51008129 2a497e10 d1000610 8a300108   # parameter pointer on entry or a tick, or while following a kart in phases 3, 5 and 6
+site logichz main e2d398 11000508 @page:x16 b9401610 b9406c11 5ac01231 2a511610 0b100108   # count on entry or a tick: +0x6d0
+site logichz main e2d46c 11000508 @page:x16 b9401610 b9406c11 5ac01231 2a511610 0b100108   # count on entry or a tick: +0x51c
+site logichz main e2d3a0 b9451808 b9451808 @page:x16 b9401610 b9406c11 5ac01231 2a511610 d1000610 0a300108   # delay phase entry until a tick, keep following the current kart
+# Only the comparisons see a negative age between steps. Phase 5 can hand back the item on its very first step
+# (ComebackHandItemFrame = 0 at e2d448), so its entry and the handoff must run together and only once.
+site logichz main 20f6684 b9451c08 b9451c08 @page:x16 b9401610 b9406c11 5ac01231 2a511610 d1000610 2a107d08   # negative age between ticks: end of phase 3
+site logichz main 20f6960 b9451e69 b9451e69 @page:x16 b9401610 b9406e71 5ac01231 2a511610 d1000610 2a107d29   # negative age between ticks: phase 3 effect at frame 107
+site logichz main e2d430 b9451c14 b9451c14 @page:x16 b9401610 b9406c11 5ac01231 2a511610 d1000610 2a107e94   # negative age between ticks: handoff in phase 5
+site logichz main e2d44c b9451e68 b9451e68 @page:x16 b9401610 b9406e71 5ac01231 2a511610 d1000610 2a107d08   # negative age between ticks: end of phase 5
+site logichz main e2e37c b9451c13 b9451c13 @page:x16 b9401610 b9406c11 5ac01231 2a511610 d1000610 2a107e73   # negative age between ticks: end of phase 6
+# In the same phases the follow code can also clear +0xdc bit 0 or leave state 6. Use main+0x20d0e90 (ret)
+# in place of these virtual calls between steps.
+site logichz main 20f6d34 f9423508 f9423508 @page:x16 b9401610 b9406c11 5ac01231 2a511610 d1000610 d0fffed1 913a4231 ca080231 8a100231 ca110108   # ret between ticks: phase 3 flag clear
+site logichz main e2d788 f9423508 f9423508 @page:x16 b9401610 b9406c11 5ac01231 2a511610 d1000610 f0009511 913a4231 ca080231 8a100231 ca110108   # ret between ticks: phase 5 flag clear
+site logichz main e2e31c f9419501 f9419501 @page:x16 b9401610 b9406c11 5ac01231 2a511610 d1000610 d0009511 913a4231 ca010231 8a100231 ca110021   # ret between ticks: phase 6 exit on a stale handle
 # Landings and actors: an `== n` that held on two images
 site logichz main 22fd5e0 7100051f f81f0ff0 @page:x16 b9402610 2a100110 7100061f f84107f0   # hold: jump sound of a course actor on step 1 of its state (+0x33c)
 site logichz main 22fd644 6b09011f f81f0ff0 @page:x16 b9402610 2a100110 6b09021f f84107f0   # hold: the same actor: the wave it raises on its landing step (+0x33c)
