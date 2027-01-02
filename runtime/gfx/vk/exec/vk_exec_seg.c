@@ -459,7 +459,7 @@ int vk_exec_seg_begin(VkExec *ex, const op_hdr *const *ops, int nops, int ndraws
                                    .pInheritanceInfo = vk_exec_sec_inherit()};
     vkBeginCommandBuffer(e->cb, &bi);
     vk_exec_sec_switch(ex, e->cb);
-    B.sup_valid = 0;   // the support buffer comes from seg_support from here
+    B.sup_valid = B.hdr_ready = 0;   // the support buffer comes from seg_support from here
     e->pgen = vk_mem_pool_gen();   // before any resolve
     e->nspan = 0;
     cap_tls = (SegCap){.e = e, .ndraws = ndraws};
@@ -501,7 +501,7 @@ void vk_exec_seg_end(VkExec *ex) {
     if (!c->bad && c->nd != c->ndraws) c->bad = SEGB_SKIP;
     if (!c->bad && vk_mem_pool_gen() != e->pgen) c->bad = SEGB_SKIP;
     if (!c->bad && !vk_exec_sec_in(e->cb)) c->bad = SEGB_PASS;
-    B.sup_valid = 0;
+    B.sup_valid = B.hdr_ready = 0;
     if (c->bad) {   // the secondary goes on as a plain one of the pass (or was executed at its end)
         __atomic_add_fetch(&C.bad[c->bad], 1, __ATOMIC_RELAXED);
         release(e, ex->fence);

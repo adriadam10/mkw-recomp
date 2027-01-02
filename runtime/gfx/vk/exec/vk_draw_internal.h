@@ -52,6 +52,8 @@ typedef struct {
     VkBuffer sup_buf;
     VkDeviceSize sup_off;
     int sup_valid;
+    float hdr[4];                        // live controls at the first support input of this command buffer
+    int hdr_ready;
     uint8_t c0[3][VK_C0_BYTES];          // last c0 bank per stage (vertex, fragment, any other) and where it lives
     VkBuffer c0_buf[3];
     VkDeviceSize c0_off[3];

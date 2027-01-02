@@ -616,6 +616,8 @@ static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage,
 
 // What support_fill reads: viewport size, point size and the alpha test's reference (0 with the test off, so a
 // reference the game sets for no test makes no new buffer).
+static void hdr_controls(void);
+
 static void support_in(const VkExec *ex, float in[SUP_IN]) {
     in[0] = ex->in_pass && ex->has_vp ? ex->vp[0][2] : (float)ex->pass_w;
     in[1] = ex->in_pass && ex->has_vp ? ex->vp[0][3] : (float)ex->pass_h;
@@ -624,10 +626,10 @@ static void support_in(const VkExec *ex, float in[SUP_IN]) {
     in[3] = at ? ex->alpha_ref : 0;
     // gl_FragCoord is in framebuffer pixels. Match record_fixed's viewport even for a partial
     // viewport or a pass moved to the output size. Skip the transform when comparison is off.
-    float compare = 0;
-    if (B.sup_valid) memcpy(&compare, B.support + 1404, 4);
+    // Snapshot before the first bind_sig so identical draws have the same descriptor inputs.
+    if (!B.hdr_ready) hdr_controls();
     in[4] = in[5] = 0;
-    if (!B.sup_valid || compare > 0) {
+    if (B.hdr[3] > 0) {
         in[5] = in[0];
         if (ex->in_pass && ex->has_vp) {
             in[4] = ex->vp[0][0];
@@ -676,7 +678,7 @@ static float hdr_percent(const char *key, int lo, int hi, int base) {
 // The last three words after point size and viewport_size.zw are unused by the translated programs. A zero
 // here selects the original PsychoV35 settings even on a runtime predating the controls. Settings are constant
 // for a command buffer (also for its descriptor memos). Only check for changes on its first support buffer.
-static void hdr_controls(float *mode, uint8_t *tail) {
+static void hdr_controls(void) {
     static _Thread_local unsigned version;
     static _Thread_local int ready;
     static _Thread_local float settings[4];
@@ -692,8 +694,8 @@ static void hdr_controls(float *mode, uint8_t *tail) {
         version = v;
         ready = 1;
     }
-    *mode = settings[0];
-    memcpy(tail, settings + 1, 12);
+    memcpy(B.hdr, settings, sizeof settings);
+    B.hdr_ready = 1;
 }
 
 // The alpha test's reference goes in the first float, Ryujinx's FragmentAlphaTest slot (spirv_alpha_test reads it).
@@ -702,15 +704,9 @@ static void support_fill(uint8_t *b, const float in[SUP_IN]) {
     memset(b, 0, SUPPORT_BYTES);
     memcpy(b, &in[3], 4);
     float inv[4] = {w > 0 ? 2.0f / w : 0, h > 0 ? 2.0f / h : 0, 0, 0}, size[4] = {w, h, 0, 0};
-    if (B.sup_valid) {
-        memcpy(&size[2], B.support + 168, 4);
-        memcpy(b + 1396, B.support + 1396, 12);
-    } else {
-        hdr_controls(&size[2], b + 1396);
-    }
-    float compare;
-    memcpy(&compare, b + 1404, 4);
-    if (compare > 0) size[3] = in[4] + in[5] * compare;
+    size[2] = B.hdr[0];
+    size[3] = in[4] + in[5] * B.hdr[3];
+    memcpy(b + 1396, B.hdr + 1, 12);
     memcpy(b + 144, inv, 16);
     memcpy(b + 160, size, 16);
     const float one = 1.0f;
