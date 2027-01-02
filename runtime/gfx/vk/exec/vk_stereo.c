@@ -219,6 +219,15 @@ static int two_eyes(int mode, int scene, const tex_t *last) {
     return S.on = 1;
 }
 
+// Whether the scene begins at a pass with sz pixels of depth, after nview views of area pixels each. The largest pass is the
+// scene's: what came before it is smaller (probes, menus' models). But in split screen each player's view is a part of the
+// picture, and what goes over them all is larger: the effects of an item in use, with a player's camera and a depth target
+// as large as the picture. The right eye began there, and was black but for them (#1564). Three players leave a quarter free.
+static int scene_begins(uint64_t sz, uint64_t area, int nview) {
+    if (sz <= area || sz < 320 * 180) return 0;
+    return nview < 2 || (uint64_t)nview * area * 10 < sz * 7;
+}
+
 const uint64_t *vk_st_plan(const VkExec *ex, const uint64_t *handles, int *n) {
     S.planned = 0, S.first = S.start = NULL, S.canvas = NULL, S.nsnap = 0, S.nview = 0, S.nbox = 0;
     if (!*n) return handles;
@@ -281,7 +290,7 @@ const uint64_t *vk_st_plan(const VkExec *ex, const uint64_t *handles, int *n) {
             if (cam->size != ST_CAM_BYTES) break;
             if (fresh && scene_depth(rt->depth)) {
                 uint64_t sz = (uint64_t)rt->depth->d.width * rt->depth->d.height;
-                if (sz > area && sz >= 320 * 180)   // the largest so far: what came before is smaller (probes, menus' models)
+                if (scene_begins(sz, area, S.nview))
                     area = sz, start_at = rt_at, start_depth = rt->depth, S.ncam = S.ncl = S.nview = S.nbox = 0;
             }
             fresh = 0;

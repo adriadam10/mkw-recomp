@@ -459,6 +459,30 @@ def test_two_eyes_until_another_camera(tmp_path: Path) -> None:
     assert out(srccut.build(tmp_path, TWO_EYES, {"two.inc": cut})) == ["100", "000", "001", "002", "102", "1"]
 
 
+BEGINS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include "begins.inc"
+int main(void) {
+    static const struct { int w, h, of_w, of_h, nview; } c[] = {
+        {640, 360, 320, 360, 2}, {640, 360, 316, 356, 2},     /* an item's effects over two players' views, 1.9.0 */
+        {640, 360, 320, 180, 4}, {640, 360, 316, 176, 3},     /* over four, and three */
+        {640, 360, 0, 0, 0}, {640, 360, 320, 360, 1},         /* the scene: the first, and after a menu's model */
+        {1920, 1080, 512, 512, 2},                            /* after two of them */
+        {320, 360, 320, 360, 1}, {128, 128, 0, 0, 0}};        /* the second player's view; a probe */
+    for (unsigned i = 0; i < sizeof c / sizeof *c; i++)
+        printf("%d ", scene_begins((uint64_t)c[i].w * (uint64_t)c[i].h, (uint64_t)c[i].of_w * (uint64_t)c[i].of_h, c[i].nview));
+    return 0;
+}
+"""
+
+
+def test_a_split_screens_scene_begins_at_the_first_view(tmp_path: Path) -> None:
+    """#1564: with an item in use the right eye began at the pass over both players' views, and was black but for it."""
+    cut = srccut.function(EXEC / "vk_stereo.c", "static int scene_begins(")
+    assert out(srccut.build(tmp_path, BEGINS, {"begins.inc": cut})) == list("000011100")
+
+
 BORROW = r"""
 #include <stdint.h>
 #include <stdio.h>
