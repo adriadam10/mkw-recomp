@@ -10,6 +10,7 @@ until the race begins. A run that stays 90 s without a new screen outside a race
 
 Usage: MKW_RUN_WHY=... MKW_RUN_NEED=... uv run tools/run/races.py NAME cup|vs|knockout [--races N] [--secs S]
        The MKW_* of the run (MKW_RUN_BIN, MKW_RACERS...) pass through. A few minutes: in the background.
+       A binary of game 1.8.0 or 1.9.0: 1.0.0 has no order to end a race, and the run stops after its first one.
 Out:   build/run/NAME-shots/*.png and build/run/NAME-sheet.png; exit 1 when it did not get through its races
 """
 
@@ -35,6 +36,7 @@ MODES = {"cup": {"MKW_QUICK_RACE": "gp"}, "vs": {"MKW_INPUT_SCRIPT": "tools/run/
 DEFAULTS = {"MKW_SELF_DRIVE": "1", "MKW_SEED": "1", "MKW_SEQ_WATCH": "1", "MKW_SKIP_MOVIES": "1", "MKW_FRAMEGEN": "off",
             "MKW_TRACE": ""}  # fmt: skip
 START = "race: in a race"
+NO_FINISH = "race hacks: finish the race: "   # the runtime's answer when it did not end the race, and its reason
 OPENS_S, STUCK_S = 90.0, 90.0
 
 
@@ -56,6 +58,8 @@ class Races:
         moved = False
         for line, self.at in logread.tail(self.run.log, self.at):
             self.races += START in line
+            if NO_FINISH in line:   # 02/01/2027, recycup: 1.0.0 has no finish, and the next race was waited for 90 s
+                raise Stuck(f"race {self.races} cannot be ended: {line.split(NO_FINISH, 1)[1].strip()}")
             if m := logread.SEQ.search(line):
                 if m[1] == "enter":
                     self.screens.append(m[2])

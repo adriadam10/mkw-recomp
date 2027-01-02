@@ -87,3 +87,13 @@ def test_a_page_that_stays_stops_the_run(run: Run, tmp_path: Path) -> None:
 
 def test_a_game_that_closes_says_where(run: Run, tmp_path: Path) -> None:
     assert "the game ended on" in driven(Game(run, closes=60), tmp_path)[1]
+
+
+def test_a_race_the_game_cannot_end_stops_the_run(run: Run, tmp_path: Path) -> None:
+    """Game 1.0.0 has no order to end a race: the next one was waited for 90 s while the first went on."""
+    game = Game(run)
+    send = game.send
+    answer = "race hacks: finish the race: not known for this game version"
+    game.send = lambda r, args: (game.say(answer), "ctl: ok")[1] if args[0] == "finish" else send(r, args)
+    _, why = driven(game, tmp_path)
+    assert why == "race 1 cannot be ended: not known for this game version" and game.now < 100
