@@ -5,11 +5,13 @@
 // the counts of another in 3 of 6 late replays of build/cap/race, and a leaf a step ahead in build/cap/race2pl, which the
 // game would not draw (02/01/2027). So the synchronised replay writes here, for every restore, the words that differ
 // from memory once the GPU is done (the CPU's), and the late one writes those alone.
-// Some of the GPU's results are others every run (instance records in the order an atomic gave them) and differ too: a
-// word of a range the GPU's work may write in any frame is the GPU's. Restored as the CPU's, they were uploaded between
-// the dispatch that writes the records and the draws that read them. The file is written at the end of the replay, when
-// those ranges are known. What the CPU writes inside such a range is lost in the late replay: this game resets its
-// counters with dispatches.
+// Some of the GPU's results are others every run (instance records in the order an atomic gave them) and differ too.
+// Restored as the CPU's, they were uploaded between the dispatch that writes the records and the draws that read them.
+// So a word is the GPU's when its work may write it (the range bound) and changed it since its page's last restore: a
+// range is a whole buffer, and the CPU writes in it too (a particle it starts and the GPU moves from then on, without
+// which a leaf and an icon were missing in two frames of build/cap/race2pl). A page's first restore has nothing to tell
+// by, and is the GPU's. The file is written at the end of the replay, when the ranges are known. Lost in the late
+// replay: what the CPU writes over a word the GPU changed in that same frame (f4311 there: two scraps in the air).
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -25,11 +27,13 @@
 
 static FILE *f;
 static int writing;
-static uint64_t n_words, n_all, n_kept, n_gpu;
+static uint64_t n_words, n_all, n_kept, n_gpu, n_inside;
 static uint64_t *page;    // writing: every page restored after the first submission, in order
 static uint32_t *gpu;     // and its words the GPU may write in some frame, a bit each
+static uint8_t **was;     // the page as its last restore left it (NULL: none yet)
 static size_t npage, cpage;
-typedef struct { uint64_t addr, len; uint32_t *cpu; } Rec;   // a restore and its words that differ from memory
+// a restore, its words that differ from memory and, of them, those the GPU left as the restore before did
+typedef struct { uint64_t addr, len; uint32_t *cpu, *still; } Rec;
 static Rec *rec;
 static int nrec, crec;
 
@@ -69,6 +73,7 @@ static void list_pages(const char *capture) {
         if (page[i] != page[k - 1]) page[k++] = page[i];
     npage = k;
     gpu = need(calloc(npage, PB * sizeof *gpu));
+    was = need(calloc(npage, sizeof *was));
 }
 
 // Any recording thread: a submission's GPU work may write [addr, addr+size).
@@ -101,15 +106,36 @@ static uint32_t word_at(const uint8_t *p, uint64_t i) {
     return memcpy(&v, p + 4 * i, 4), v;
 }
 
+static size_t page_at(uint64_t a) {
+    const uint64_t *at = bsearch(&a, page, npage, sizeof *page, by_addr);
+    if (!at) rt_fatal("cap: page %#llx is not one of the capture's (MKW_CAP_WORDS)", (unsigned long long)a);
+    return (size_t)(at - page);
+}
+
+static void keep_restored(uint64_t addr, uint64_t len) {
+    for (uint64_t a = addr; a < addr + len; a += PAGE) {
+        size_t k = page_at(a);
+        if (!was[k]) was[k] = need(malloc(PAGE));
+        memcpy(was[k], (const void *)(uintptr_t)a, PAGE);
+    }
+}
+
 static void note(const uint8_t *data, uint64_t addr, uint64_t len) {
     mem_untrap(addr, len), cap_mem_commit(addr, len);
     if (nrec == crec) rec = need(realloc(rec, (size_t)(crec = crec ? 2 * crec : 1024) * sizeof *rec));
     Rec *r = &rec[nrec++];
-    *r = (Rec){addr, len, need(calloc(len / PAGE, PB * sizeof *r->cpu))};
-    for (uint64_t i = 0; i < len / 4; i++)
-        if (word_at((const uint8_t *)(uintptr_t)addr, i) != (data ? word_at(data, i) : 0)) r->cpu[i / 32] |= 1u << i % 32;
+    *r = (Rec){addr, len, need(calloc(len / PAGE, PB * sizeof *r->cpu)), need(calloc(len / PAGE, PB * sizeof *r->cpu))};
+    const uint8_t *before = NULL;
+    for (uint64_t i = 0; i < len / 4; i++) {
+        if (i % PW == 0) before = was[page_at(addr + 4 * i)];
+        uint32_t v = word_at((const uint8_t *)(uintptr_t)addr, i);   // the GPU is done
+        if (v == (data ? word_at(data, i) : 0)) continue;
+        r->cpu[i / 32] |= 1u << i % 32;
+        if (before && v == word_at(before, i % PW)) r->still[i / 32] |= 1u << i % 32;
+    }
     if (data) cap_mem_restore(data, addr, len);
     else cap_mem_zero(addr, len);
+    keep_restored(addr, len);
 }
 
 static void use(const uint8_t *data, uint64_t addr, uint64_t len) {
@@ -150,25 +176,39 @@ void cap_words_restore(const uint8_t *data, uint64_t addr, uint64_t len) {
     n_all += len / 4;
 }
 
+// Where the CPU writes inside what the GPU may write: runs of pages, with the words of all their restores.
+static void log_inside(const uint64_t *inside) {
+    int left = 40;
+    for (size_t i = 0, j; i < npage && left; i = j) {
+        uint64_t n = inside[i];
+        for (j = i + 1; j < npage && inside[j] && inside[i] && page[j] == page[j - 1] + PAGE; j++) n += inside[j];
+        if (n && left--)
+            rt_log("cap: the CPU's in a range the GPU may write: %#llx+%#llx, %llu words (MKW_CAP_WORDS)",
+                   (unsigned long long)page[i], (unsigned long long)((j - i) * PAGE), (unsigned long long)n);
+    }
+}
+
 static void write_recs(void) {
+    uint64_t *inside = need(calloc(npage + 1, sizeof *inside));
     for (int i = 0; i < nrec; i++) {
         Rec *r = &rec[i];
         uint64_t hdr[2] = {r->addr, r->len}, n = r->len / PAGE;
         for (uint64_t p = 0; p < n; p++) {
-            uint64_t a = r->addr + p * PAGE;
-            const uint64_t *at = bsearch(&a, page, npage, sizeof *page, by_addr);
-            if (!at) rt_fatal("cap: page %#llx is not one of the capture's (MKW_CAP_WORDS)", (unsigned long long)a);
+            size_t at = page_at(r->addr + p * PAGE);
             for (uint64_t k = 0; k < PB; k++) {
-                uint32_t *b = &r->cpu[p * PB + k], g = gpu[(size_t)(at - page) * PB + k];
+                uint32_t *b = &r->cpu[p * PB + k], may = gpu[at * PB + k], g = may & ~r->still[p * PB + k];
+                inside[at] += (uint64_t)__builtin_popcount(*b & may & ~g);
                 n_gpu += (uint64_t)__builtin_popcount(*b & g);
                 n_words += (uint64_t)__builtin_popcount(*b &= ~g);
             }
         }
         if (fwrite(hdr, sizeof hdr, 1, f) != 1 || fwrite(r->cpu, PB * sizeof *r->cpu, n, f) != n)
             rt_fatal("cap: cannot write MKW_CAP_WORDS");
-        free(r->cpu);
+        free(r->cpu), free(r->still);
     }
-    free(rec), rec = NULL, nrec = crec = 0;
+    log_inside(inside);
+    for (size_t i = 0; i < npage; i++) n_inside += inside[i], free(was[i]);
+    free(inside), free(rec), rec = NULL, nrec = crec = 0;
 }
 
 void cap_words_close(void) {
@@ -176,7 +216,7 @@ void cap_words_close(void) {
     if (writing) vk_mem_gpu_pending_hook = NULL, write_recs();
     if (fclose(f)) rt_fatal("cap: cannot write MKW_CAP_WORDS");
     f = NULL;
-    rt_log("cap: %s: %llu of the %llu words restored were the CPU's; that differ and the GPU may write: %llu; pages left "
-           "alone: %llu (MKW_CAP_WORDS)", writing ? "written" : "used", (unsigned long long)n_words,
-           (unsigned long long)n_all, (unsigned long long)n_gpu, (unsigned long long)n_kept);
+    rt_log("cap: %s: %llu of the %llu words restored were the CPU's, %llu of them in a range the GPU may write; that "
+           "differ and the GPU changes: %llu; pages left alone: %llu (MKW_CAP_WORDS)", writing ? "written" : "used",
+           (unsigned long long)n_words, (unsigned long long)n_all, (unsigned long long)n_inside, (unsigned long long)n_gpu, (unsigned long long)n_kept);
 }

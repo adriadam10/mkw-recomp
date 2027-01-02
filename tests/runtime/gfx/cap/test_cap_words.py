@@ -3,8 +3,9 @@
 - the synchronised replay notes the words of a restore that differ from memory; the late one writes those alone, and
   leaves a result the GPU has still to compute as it is (02/01/2027: bushes of one culling run drawn with the counts of
   another in half the late replays of a race, which the game does not draw).
-- a word the GPU's work may write in any frame, before or after the restore, is the GPU's whatever it differs in (an order
-  that is another every run).
+- a word the GPU's work may write in any frame, before or after the restore, and changed since the restore before is the
+  GPU's whatever it differs in (an order that is another every run). One it left alone is the CPU's: a leaf the CPU
+  starts and the GPU moves was missing in the late replay. A page's first restore cannot tell: the GPU's.
 - a page with none keeps its bytes and its marks, and is only committed when the process does not have it.
 - part of a page (an object the capture wrote by itself) is restored as it is.
 - a words file of another capture is refused.
@@ -73,6 +74,7 @@ int main(int argc, char **argv) {
     put(mem, 0, 1, 5), put(mem, 1, 9, 6), put(mem, 1, 30, 9), put(mem, 1, 31, 4);   // the GPU's work, done
     cap_words_restore(data, base(), sizeof data);
     gpu_may(1, 30, 2);
+    if (argc > 3) put(mem, 0, 40, 3);        // the GPU's work changes the 7 before the next restore
     cap_words_restore(NULL, base(), 4096);   // zeros: 5 and 7 go
     gpu_may(0, 41, 1000);                    // all but the 7's word
     gpu_may(0, 40, argc > 2);                // that one too: so was the 7 above, known at the end
@@ -86,20 +88,33 @@ int main(int argc, char **argv) {
     cap_words_restore(data + 4096 + 30 * 4, base() + 2 * 4096 + 8, 8);   // part of a page: as it is, no word of the file
     printf("part: %u %u\n", at(mem, 2, 2), at(mem, 2, 3));
     printf("late: %u %u %u %u %u\n", at(mem, 0, 1), at(mem, 0, 40), at(mem, 1, 9), at(mem, 1, 30), at(mem, 1, 31));
+    if (argc > 2) {
+        put(mem, 0, 1, 5), put(mem, 0, 40, 7);
+        cap_words_restore(NULL, base(), 4096);
+        printf("second: %u %u\n", at(mem, 0, 1), at(mem, 0, 40));
+    }
     cap_words_restore(NULL, base() + 4096, 4096);   // not what the file has next
     return 0;
 }
 """
 
 
-@pytest.mark.parametrize(("more", "late"), [((), "late: 4 7 3 1 4"), (("40",), "late: 4 0 3 1 4")])
-def test_a_late_replay_writes_the_cpus_words_alone(tmp_path: Path, more: tuple[str, ...], late: str) -> None:
+@pytest.mark.parametrize(
+    ("more", "late"),
+    [
+        ((), ["late: 4 7 3 1 4"]),
+        (("may",), ["late: 4 0 3 1 4", "commit 0+1", "mark 0+1", "second: 0 0"]),
+        (("may", "does"), ["late: 4 0 3 1 4", "commit 0+1", "mark 0+1", "second: 0 7"]),
+    ],
+)
+def test_a_late_replay_writes_the_cpus_words_alone(tmp_path: Path, more: tuple[str, ...], late: list[str]) -> None:
     source = SOURCE.read_text(encoding="utf-8")
     body = "\n".join(line for line in source.splitlines() if not line.startswith("#include"))
     out = srccut.run(srccut.build(tmp_path, HARNESS, {"words.inc": body}), str(tmp_path / "cpu.words"), *more)
     lines = out.stdout.splitlines()
     assert "sync: 0 0 6" in lines, out.stdout + out.stderr
     after = lines[lines.index("sync: 0 0 6") + 1 :]
-    assert after[len(after) - 4 : -1] == ["commit 2+1", "part: 8 2", late], out.stdout
+    assert after[-3 - len(late) : -1] == ["commit 2+1", "part: 8 2", *late], out.stdout
     assert (after[:2] == ["commit 0+1", "mark 0+1"]) == (not more), out.stdout
+    assert ("in a range the GPU may write: 0x" in out.stdout) == (more == ("may",)), out.stdout
     assert "fatal: cap: MKW_CAP_WORDS is not of this capture" in lines[-1], out.stdout
