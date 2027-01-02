@@ -97,3 +97,30 @@ def test_a_race_the_game_cannot_end_stops_the_run(run: Run, tmp_path: Path) -> N
     game.send = lambda r, args: (game.say(answer), "ctl: ok")[1] if args[0] == "finish" else send(r, args)
     _, why = driven(game, tmp_path)
     assert why == "race 1 cannot be ended: not known for this game version" and game.now < 100
+
+
+def test_a_mode_that_drives_itself_is_left_alone_until_its_first_race(run: Run, tmp_path: Path) -> None:
+    game = Game(run)
+
+    def sleep(s: float) -> None:
+        game.sleep(s)
+        if not game.racing and "finish" not in game.sent and game.now > 60:   # the press script's own way there
+            game.racing = True
+            game.say("race: in a race at the start of IsSequenceFlag")
+
+    r = races.Races(run, tmp_path, game.send, sleep, lambda: game.now, drives_itself=True)
+    assert races.drive(r, 2, 12, end=6) == "" and r.races == 2
+    assert "press" not in game.sent[:game.sent.index("finish")]
+    assert game.sent.count("shot") == 8 + 6
+
+
+def test_a_series_shorter_than_asked_is_said(run: Run, tmp_path: Path) -> None:
+    """02/01/2027, e190teams: a VS series has 3 races; the fourth was the free roam behind the title menu."""
+    game = Game(run)
+    say = game.say
+
+    def ends(*lines: str) -> None:
+        say(*lines, *["race: in a race at the start of ChatUIReady"] * any("out of the race" in s for s in lines))
+
+    game.say = ends
+    assert driven(game, tmp_path)[1].startswith("the series ended after race 1")

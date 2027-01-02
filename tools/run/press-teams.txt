@@ -1,0 +1,21 @@
+# One player to a VS race by teams (MKW_SEQ_WATCH=1): press-vs.txt's way, and in the rules UP five times (off OK: races,
+# courses, CPU, items, teams), RIGHT, back down to OK; then A until the race (tools/run/races.py NAME teams).
+TitleWait+40 A 6
+TitleMenuMain+40 A 6
+TitleMenuMain+160 DOWN 6
+TitleMenuMain+190 DOWN 6
+TitleMenuMain+220 DOWN 6
+TitleMenuMain+260 A 6
+PartsSelectEx+60 A 4320000 90 until RuleSetting
+RuleSetting+90 UP 6
+RuleSetting+130 UP 6
+RuleSetting+170 UP 6
+RuleSetting+210 UP 6
+RuleSetting+250 UP 6
+RuleSetting+310 RIGHT 6
+RuleSetting+370 DOWN 6
+RuleSetting+410 DOWN 6
+RuleSetting+450 DOWN 6
+RuleSetting+490 DOWN 6
+RuleSetting+530 DOWN 6
+RuleSetting+620 A 4320000 90 until RequestPlay
