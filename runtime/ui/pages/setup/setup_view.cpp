@@ -9,6 +9,7 @@
 #include "pages_layout.h"
 
 extern "C" {
+#include "cfg.h"
 #include "ui_text.h"
 }
 
@@ -53,6 +54,53 @@ float step_row(Ui &ui, const SetupState &st, int i, float x0, float y, float x1)
     lay::progress(ui, x, cy, right - cw, st.total > 0 ? static_cast<float>(st.progress) / static_cast<float>(st.total) : -1, p.accent);
     if (!count.empty()) ui.Text(Weight::Regular, t.caption, right - cw + 20, cy - t.caption * kLine / 2, p.text_muted, count);
     return h;
+}
+
+// Why no GPU here can run the game and what to install, as the classic start screen's card on its files page. The
+// setup stays open under it: what it prepares does not depend on the driver.
+float gpu_card(Ui &ui, const GpuNotice &gpu, float x0, float y, float x1) {
+    const Palette &p = ui.theme.pal;
+    const TypeScale &t = ui.theme.type;
+    const float pad = 28, gap = 12, dot = 26, tw = x1 - x0 - 2 * pad;
+    const float title_h = lay::text_h(ui, Weight::SemiBold, t.body, gpu.title, tw, t.body_line);
+    float h = pad + title_h + pad;
+    if (!gpu.no_driver.empty()) h += gap + lay::text_h(ui, Weight::Regular, t.caption, gpu.no_driver, tw, t.caption_line);
+    for (const std::string &c : gpu.cards) h += gap + lay::text_h(ui, Weight::Regular, t.caption, c, tw - dot, t.caption_line);
+    if (!gpu.help.empty()) h += gap + lay::text_h(ui, Weight::Regular, t.caption, gpu.help, tw, t.caption_line);
+    lay::card(ui, x0, y, x1, y + h, lay::Tone::Warn);
+    float cy = y + pad;
+    ui.TextWrap(Weight::SemiBold, t.body, x0 + pad, cy, p.warn, gpu.title, tw, t.body_line);
+    cy += title_h;
+    if (!gpu.no_driver.empty()) cy += gap + lay::para(ui, gpu.no_driver, x0 + pad, cy + gap, x1 - pad, p.text);
+    for (const std::string &c : gpu.cards) {
+        ui.Disc(x0 + pad + 6, cy + gap + t.caption_line / 2, 5, p.warn);
+        cy += gap + lay::para(ui, c, x0 + pad + dot, cy + gap, x1 - pad, p.text);
+    }
+    if (!gpu.help.empty()) lay::para(ui, gpu.help, x0 + pad, cy + gap, x1 - pad, p.text);
+    return h;
+}
+
+// Choose game folder (the start screen reopens with it), then that the environment fixes it or why the one chosen
+// cannot be used.
+float game_dir(Ui &ui, const SetupView &v, float x0, float y, float x1, SetupOut &out) {
+    const float y0 = y;
+    RowSpec s;
+    s.id = "setup.game_dir";
+    s.icon = "folder";
+    s.label = T(UI_LAUNCH_PICK_GAME_DIR);
+    s.kind = RowKind::Chevron;
+    s.enabled = !v.st.running && !v.picking && !v.updating && !v.game_dir_env;
+    s.captions.push_back({T(UI_LAUNCH_GAME_DIR_HELP), 0});
+    if (v.game_dir_env) s.captions.push_back({T(UI_MENU_SET_BY_ENV) + " MKW_GAME_DIR", 0});
+#ifdef _WIN32
+    if (v.game_dir_invalid) s.captions.push_back({lay::fmt(menu_text(UI_LAUNCH_GAME_DIR_INVALID_WIN32), CFG_GAME_DIR_WIN32_MAX), ui.theme.pal.bad});
+#else
+    if (v.game_dir_invalid) s.captions.push_back({lay::fmt(menu_text(UI_LAUNCH_GAME_DIR_INVALID), CFG_GAME_DIR_MAX), ui.theme.pal.bad});
+#endif
+    const Reply a = ui.ActionRow(s, x0, y, x1);
+    y += a.h;
+    if (a.activated) out.pick_game_dir = true;
+    return y - y0;
 }
 
 // What the setup keeps of the last run, as rows of information.
@@ -167,14 +215,7 @@ float setup_steps(Ui &ui, SetupView &v, float x0, float y, float x1, SetupOut &o
     if (ui.Button(go, x0 + 20, y).activated) out.start = true;
     y += 88 + 16;
     y += lay::para(ui, lay::fmt(T(UI_LAUNCH_INSTALLS_TO).c_str(), v.game_dir.c_str()), x0 + 20, y, x1) + 8;
-    if (v.game_dir_env) y += lay::para(ui, T(UI_MENU_SET_BY_ENV) + " MKW_GAME_DIR", x0 + 20, y, x1) + 4;
-    if (v.game_dir_invalid) {
-#ifdef _WIN32
-        y += lay::para(ui, lay::fmt(T(UI_LAUNCH_GAME_DIR_INVALID_WIN32).c_str(), 160), x0 + 20, y, x1, p.bad) + 4;
-#else
-        y += lay::para(ui, lay::fmt(T(UI_LAUNCH_GAME_DIR_INVALID).c_str(), 4000), x0 + 20, y, x1, p.bad) + 4;
-#endif
-    }
+    if (!v.ready) y += game_dir(ui, v, x0, y, x1, out);   // set up, the row is under the summary
     return y - y0;
 }
 
@@ -228,6 +269,7 @@ SetupOut setup_view(Ui &ui, SetupView &v, const PageRect &r) {
     if (!v.gone.empty()) y += lay::para(ui, lay::fmt(menu_text(UI_LAUNCH_FILES_GONE_HELP), v.gone.c_str()), c.x0 + 38, y, c.x1) + 8;
     if (v.save_failed) y += lay::para(ui, T(UI_MENU_SAVE_FAILED), c.x0 + 38, y, c.x1, p.bad) + 8;
     y += 12;
+    if (v.gpu_bad) y += gpu_card(ui, v.gpu, c.x0, y, c.x1) + 24;
 
     if (st.finished < 0) {   // why it failed, Try again (prepare.py keeps the steps already done) and the log
         const std::string msg = setup_error_text(st);
@@ -275,7 +317,10 @@ SetupOut setup_view(Ui &ui, SetupView &v, const PageRect &r) {
         y += 24;
     }
 
-    if (v.ready) y += summary(ui, v, c.x0, y, c.x1, out) + 12;
+    if (v.ready) {
+        y += summary(ui, v, c.x0, y, c.x1, out);
+        y += game_dir(ui, v, c.x0, y, c.x1, out) + 12;
+    }
     if (!v.tools) {
         y += lay::para(ui, T(UI_LAUNCH_NO_TOOLS), c.x0, y, c.x1, p.warn, t.body, t.body_line);
     } else if (v.ready) {

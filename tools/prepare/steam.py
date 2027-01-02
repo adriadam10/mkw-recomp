@@ -13,7 +13,7 @@ its icon from the "icon" field, which Steam cannot take from a Linux executable 
 config/grid/ gets the port's own images, drawn by tools/build/icon.py (the chequered flag on a blue rounded square, no
 art of the game) on the start screen's dark tones: the portrait capsule <appid>p.png (600x900), the wide one
 <appid>.png (920x430), the hero <appid>_hero.png (1920x620), the logo <appid>_logo.png and the icon <appid>_icon.png,
-which "icon" names. With --art, the start screen's own drawing of them in its look (launcher.cpp steam_art_draw:
+which "icon" names. With --art, the start screen's own drawing of them in its look (launcher_shortcuts.cpp art_all:
 the waving chequered flag or the player's splash.png, the logo, the title) instead. An image already there is kept
 unless it is the one this script wrote last (<appid>_mkw-recomp.txt): the player's own (SteamGridDB's) stays.
 
@@ -157,7 +157,7 @@ def tile(w: int, h: int, logo: bytes | None) -> bytes:
     return bytes(out)
 
 
-# Steam's name of each image after the appid -> the start screen's file for it (--art: launcher.cpp steam_art_draw)
+# Steam's name of each image after the appid -> the start screen's file for it (--art: launcher_shortcuts.cpp art_all)
 ART = {"p.png": "portrait.png", ".png": "wide.png", "_hero.png": "hero.png", "_logo.png": "logo.png",
        "_icon.png": "icon.png"}  # fmt: skip
 SIZES = {"p.png": (600, 900, True), ".png": (920, 430, True), "_hero.png": (1920, 620, False)}
@@ -272,7 +272,7 @@ def main() -> None:
     a.add_argument("--name", required=True)
     a.add_argument("--exe", required=True)
     a.add_argument("--dir", required=True)
-    a.add_argument("--art", type=Path, help="the library images the start screen drew (launcher.cpp steam_art_draw)")
+    a.add_argument("--art", type=Path, help="the library images the start screen drew (launcher_shortcuts.cpp art_all)")
     args = ap.parse_args()
     steam = steam_dir()
     try:

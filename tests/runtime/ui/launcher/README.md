@@ -8,6 +8,7 @@ Tests of [`runtime/ui/launcher/`](../../../../runtime/ui/launcher/), mirrored fr
 |---|---|
 | `test_launcher_cards.py` | Where the start screen's shortcut card goes (runtime/ui/launcher/launcher.cpp card_fits), cut from the source: in the column only when it ends above the lines fixed at the window's bottom. |
 | `test_launcher_fullscreen.py` | The start screen opens fullscreen or in a window as the player left it (runtime/ui/launcher/launcher_fullscreen.cpp), built whole over a scripted mkw.ini (discussion #1403): |
+| `test_launcher_gpu.py` | The start screens' GPU check (runtime/ui/launcher/launcher_gpu.cpp), cut from the source over scripted devices: |
 | `test_launcher_last_run_path.py` | Exercise the launcher's fatal-log startup gate with UTF-8 paths and bounded reads, without SDL or the game. |
 | `test_launcher_paths.c` | The program `test_launcher_paths.py` builds |
 | `test_launcher_paths.py` | Setup's saved RomFS must reach mod imports in the same launcher session. |
@@ -15,6 +16,7 @@ Tests of [`runtime/ui/launcher/`](../../../../runtime/ui/launcher/), mirrored fr
 | `test_launcher_proc.py` | Every child process of runtime/ goes through ui/launcher/launcher_proc.cpp. |
 | `test_launcher_python_flags.py` | Every Python tool the launcher starts reads and writes UTF-8, whatever the machine's code page (launcher_setup.h, SETUP_PY_FLAGS), and so do the package's own ways in: the RecompLauncher manifest and the AppImage's AppRun. |
 | `test_launcher_setup.py` | runtime/ui/launcher/launcher_setup.cpp's check that the package's setup/ came with this program, cut from the real source and run against a fake recomplauncher.json. |
+| `test_launcher_shortcuts.py` | Add to Steam as both start screens run it (runtime/ui/launcher/launcher_shortcuts.cpp), cut from the source: |
 | `test_launcher_update_check.py` | Check the launcher updater's handling of manual and automatic release checks without a live server. |
 | `test_mods.py` | The classic Mods page leaves out a mod that is only a theme of the new interface (runtime/ui/launcher/mods.cpp, theme_only), cut from the source and run on real folders: |
 | `test_mods_import.py` | An imported mod with a merge/merge.py hook stays off until the player turns it on (runtime/ui/launcher/mods.cpp, auto_enable_after_import), so its code never runs before the Mods page has warned about it; other imported mods still come on. |

@@ -2,7 +2,7 @@
 // snapshot setup_view.cpp draws and carries out what the player asked for, with the same calls: setup_start /
 // setup_cancel (launcher_setup.h) and the found copies (launcher_finddumps.h). The copy is picked in the native file
 // explorer (explorer.h), never the system's dialog: it works with a controller in Steam's Gaming Mode as anywhere else.
-// Not carried over: choosing another game folder (it restarts the start screen), see README.md.
+// So is another game folder: the start screen then starts again with it (cfg_select_game_dir, shell_restart).
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <string.h>
@@ -14,6 +14,8 @@
 #include "pages_env.h"
 #include "setup_view.h"
 #include "shell.h"
+#include "ui/launcher/launcher_gpu.h"
+#include "ui/launcher/launcher_update.h"
 
 extern "C" {
 #include "cfg.h"
@@ -30,7 +32,9 @@ namespace {
 SetupView g_view;
 bool g_first_run;          // the page was entered with the game not set up: Done goes home
 bool g_inited;
-ExplorerState g_explorer;  // the copy's pick
+ExplorerState g_explorer;  // the copy's pick, or the game folder's (its request's purpose)
+
+const char kGameDir[] = "game_dir";
 
 // The last setup's record (tools/prepare/prepare.py), as launcher.cpp reads it for its game files page.
 bool read_record(std::string *text) {
@@ -89,6 +93,17 @@ void pick(bool folder, const std::string &current) {
     ExplorerOpen(g_explorer, q);
 }
 
+// The file explorer for the folder the game is installed in; it opens at the one in use.
+void pick_game_dir() {
+    ExplorerRequest q;
+    q.mode = ExplorerMode::PickFolder;
+    q.purpose = kGameDir;
+    q.title = menu_text(UI_LAUNCH_PICK_GAME_DIR);
+    q.caption = menu_text(UI_EXPL_FOLDER_ONLY);   // what the row said already is too long for it
+    q.start = cfg_game_dir();
+    ExplorerOpen(g_explorer, q);
+}
+
 // Game files the setup left (a linked RomFS package or folder) that are not there now: where they were, else "". The
 // start screen's files_gone() also looks at exefs/; this sees the one thing the record names.
 std::string gone_path(const SetupView &v) {
@@ -121,6 +136,10 @@ void setup(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     v.save_failed = !cfg_last_save_ok();
     v.gone = gone_path(v);
     v.picking = g_explorer.open;
+    const int up = update_state().phase;
+    v.updating = up == UPDATE_FETCHING || up == UPDATE_READY || up == UPDATE_PREPARING;
+    v.gpu_bad = launcher_gpu_bad();
+    v.gpu = v.gpu_bad ? launcher_gpu_notice() : GpuNotice();
     FoundDump found[FOUND_MAX];
     int running = 0;
     const int n = finddumps_list(found, FOUND_MAX, &running);
@@ -132,12 +151,14 @@ void setup(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         const ExplorerOut ex = explorer_view(ui, g_explorer, machine_files(), explorer_text(), r.y + r.h);
         if (ex.back_used) shell_back_used();
         if (g_explorer.open) shell_hints(ex.hints);
-        if (ex.picked) v.source = ex.path;
+        if (ex.picked && g_explorer.req.purpose != kGameDir) v.source = ex.path;
+        else if (ex.picked && cfg_select_game_dir(ex.path.c_str())) shell_restart();   // refused: the row says why
     }
 
     const std::string &exe = env::exe_dir();
     if (out.pick_folder) pick(true, v.source);
     if (out.pick_file) pick(false, v.source);
+    if (out.pick_game_dir) pick_game_dir();
     if (out.start) setup_start(exe.c_str(), cfg_game_dir(), v.source.empty() ? nullptr : v.source.c_str(), v.link_romfs);
     if (out.cancel) setup_cancel();
     if (out.open_folder) plat_open_folder(cfg_game_dir());

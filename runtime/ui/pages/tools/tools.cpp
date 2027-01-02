@@ -1,8 +1,8 @@
 // pages::tools: the start screen's Tools page (ui/launcher/launcher.cpp page_tools) and the last run's notice, with
 // the same calls: tool_start (saves.py in a child process), save_import_pick / save_import_poll (saves.py import),
-// plat_open_folder, plat_desktop_shortcut, sysinfo_text and
-// plat_clipboard_set for a bug report, lastrun_state / lastrun_dismiss. This file gathers the snapshot tools_view.cpp
-// draws and carries out what it answers with.
+// plat_open_folder, shortcut_desktop and steam_add (launcher_shortcuts.h), sysinfo_text and plat_clipboard_set for a
+// bug report, lastrun_state / lastrun_dismiss. This file gathers the snapshot tools_view.cpp draws and carries out what
+// it answers with.
 #include <stdio.h>
 #include <string.h>
 
@@ -13,6 +13,7 @@
 #include "tools_view.h"
 #include "ui/launcher/launcher_players.h"
 #include "ui/launcher/launcher_setup.h"
+#include "ui/launcher/launcher_shortcuts.h"
 
 extern "C" {
 #include "benchmark.h"
@@ -21,34 +22,14 @@ extern "C" {
 #include "sysinfo.h"
 #include "ui_text.h"
 extern const char rt_port_version[];
-void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 }
 
 namespace pages {
 
 namespace {
 
-enum { JOB_BACKUP = 1 };   // launcher.cpp's job ids: the Tools page's backup, then Add to Steam (2)
-
 ToolsView g_view;
 bool g_tools;
-
-// The program the shortcuts start: the AppImage on Linux (its AppRun's copy of mkw needs the AppImage's libraries).
-bool shortcut_target(char *exe, size_t cap) {
-    const char *appimage = getenv("APPIMAGE");
-    if (appimage && *appimage && strlen(appimage) < cap) return snprintf(exe, cap, "%s", appimage), true;
-    return plat_exe_path(exe, cap) != 0;
-}
-
-void make_shortcut() {
-    char exe[1100], made[1100];
-    if (!shortcut_target(exe, sizeof exe)) return;
-    const int ok = plat_desktop_shortcut("Mario Kart World", exe, env::exe_dir().c_str(), made, sizeof made);
-    char note[1400];
-    snprintf(note, sizeof note, menu_text(ok ? UI_LAUNCH_SHORTCUT_DONE : UI_LAUNCH_SHORTCUT_FAILED), made);
-    g_view.shortcut_note = note;
-    rt_log("launcher: desktop shortcut %s %s", ok ? "made:" : "failed", ok ? made : "");
-}
 
 }  // namespace
 
@@ -67,7 +48,6 @@ void tools(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     char player[PLAT_PATH_MAX * 2];
     launcher_player_dir(player, sizeof player);
     v.job = tool_state();
-    v.backup_job = JOB_BACKUP;
     v.player_name = launcher_player_name();
     v.player_dir = player[0] != 0;
     v.version = rt_port_version;
@@ -76,6 +56,8 @@ void tools(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     char note[1400];
     save_import_note(v.job, v.player_name.c_str(), note, sizeof note, &v.import_bad);
     v.import_note = note;
+    steam_add_note(v.job, note, sizeof note, &v.steam_bad);
+    v.steam_note = note;
 
     const ToolsOut out = tools_view(ui, v, r);
 
@@ -84,7 +66,7 @@ void tools(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     if (out.backup && v.player_dir) {
         const std::string name = launcher_player_name();
         const char *args[] = {"backup", "--profile", player, "--dest", backups, "--name", name.c_str(), nullptr};
-        tool_start(exe.c_str(), JOB_BACKUP, "prepare/saves.py", args);
+        tool_start(exe.c_str(), TOOL_JOB_BACKUP, "prepare/saves.py", args);
     }
     if (out.import_save && v.player_dir) save_import_pick(shell_window(), menu_text(UI_TOOLS_IMPORT));
     save_import_poll(exe.c_str(), player, backups, v.player_name.c_str());
@@ -93,7 +75,12 @@ void tools(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         plat_file_mkdir_p(backups);
         plat_open_folder(backups);
     }
-    if (out.shortcut) make_shortcut();
+    if (out.shortcut) {
+        note[0] = 0;
+        shortcut_desktop(exe.c_str(), note, sizeof note);
+        v.shortcut_note = note;
+    }
+    if (out.steam) steam_add();
     if (out.bench) bench_ask(1), ctx.play(ctx.self);
     if (out.bench_copy) v.bench_copied = plat_clipboard_set(bench_text);
     if (out.updates) ctx.open(ctx.self, "update");

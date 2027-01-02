@@ -424,6 +424,28 @@ static void test_setup() {
         v.gone = "D:\\Dumps\\Mario Kart World.nup";
         CHECK(setup_state_text(v) == "Game files not found");
     }
+    for (const bool ready : {false, true}) {   // Choose game folder, set up or not: shut while something writes there
+        Rig r(960, 540);
+        SetupView v = ready ? setup_ready() : setup_fresh();
+        int asked = 0;
+        auto body = [&](Ui &ui) { asked += setup_view(ui, v, r.rect).pick_game_dir; };
+        auto press = [&] {
+            asked = 0;
+            r.Settle(body, "setup");
+            r.ui.SetFocus("setup.game_dir");
+            r.Press(Pad::Accept, body, "setup");
+            return asked;
+        };
+        CHECK(press() == 1);
+        v.updating = true;
+        CHECK(press() == 0);
+        v.updating = false, v.game_dir_env = true;
+        CHECK(press() == 0);
+        v.game_dir_env = false, v.st.running = 1;
+        CHECK(press() == 0);
+        v.st.running = 0, v.game_dir_invalid = true;   // the last one picked was refused: another can be
+        CHECK(press() == 1);
+    }
 }
 
 static void test_update() {
@@ -667,7 +689,7 @@ static void test_others() {
             got.lastrun_open |= o.lastrun_open, got.lastrun_dismiss |= o.lastrun_dismiss, got.backup |= o.backup;
             got.import_save |= o.import_save;
             got.updates |= o.updates, got.report |= o.report;
-            got.bench |= o.bench, got.bench_copy |= o.bench_copy;
+            got.bench |= o.bench, got.bench_copy |= o.bench_copy, got.steam |= o.steam, got.shortcut |= o.shortcut;
         };
         r.Settle(body, "tools");
         CHECK(r.ui.Focus() == "tools.lastrun");
@@ -690,8 +712,11 @@ static void test_others() {
         r.ui.SetFocus("tools.bench_copy");
         r.Press(Pad::Accept, body, "tools");
         CHECK(got.bench_copy);
+        r.ui.SetFocus("tools.steam");
+        r.Press(Pad::Accept, body, "tools");
+        CHECK(got.steam && !got.shortcut);
         v.job.phase = TOOL_RUNNING;   // one job at a time
-        got.backup = got.import_save = false;
+        got.backup = got.import_save = got.steam = false;
         r.Settle(body, "tools");
         r.ui.SetFocus("tools.backup");
         r.Press(Pad::Accept, body, "tools");
@@ -699,6 +724,9 @@ static void test_others() {
         r.ui.SetFocus("tools.import");
         r.Press(Pad::Accept, body, "tools");
         CHECK(!got.import_save);
+        r.ui.SetFocus("tools.steam");
+        r.Press(Pad::Accept, body, "tools");
+        CHECK(!got.steam);
     }
 }
 
@@ -729,6 +757,15 @@ static void test_pictures() {
     shoot("setup_running", "setup", light, [&](Ui &ui, const PageRect &r) { setup_view(ui, s_running, r); });
     shoot("setup_failed", "setup", light, [&](Ui &ui, const PageRect &r) { setup_view(ui, s_failed, r); });
     shoot("setup_ready", "setup", light, [&](Ui &ui, const PageRect &r) { setup_view(ui, s_ready, r); });
+    SetupView s_gpu = setup_ready();
+    s_gpu.gpu_bad = true;
+    s_gpu.gpu.title = "No graphics card here can run the game";
+    s_gpu.gpu.cards = {"AMD Radeon RX 580: its driver offers Vulkan 1.2, radv Mesa 20.3.5, and the game needs Vulkan 1.3",
+                       "llvmpipe draws on the processor, not on a graphics card: far too slow to play"};
+    s_gpu.gpu.help = "The game needs Vulkan 1.3. On AMD and Intel that is Mesa 22.0 or newer. The setup can run now: the game starts "
+                     "once the driver is updated.";
+    shoot("setup_gpu", "setup", light, [&](Ui &ui, const PageRect &r) { setup_view(ui, s_gpu, r); });
+    shoot("setup_gpu_dark", "setup", dark, [&](Ui &ui, const PageRect &r) { setup_view(ui, s_gpu, r); });
 
     UpdateView offer = update_view_of(UPDATE_OFFER), fetching = update_view_of(UPDATE_FETCHING), prepared = update_view_of(UPDATE_PREPARED);
     UpdateView failed = update_view_of(UPDATE_FAILED), current = update_view_of(UPDATE_CURRENT), preparing = update_view_of(UPDATE_PREPARING);
@@ -786,6 +823,13 @@ static void test_pictures() {
     shoot("about", "about", light, [&](Ui &ui, const PageRect &r) { about_view(ui, about, r); });
     shoot("about_dark", "about", dark, [&](Ui &ui, const PageRect &r) { about_view(ui, about, r); });
     shoot("tools", "tools", light, [&](Ui &ui, const PageRect &r) { tools_view(ui, tools, r); });
+    ToolsView steam = tools_of();
+    steam.steam_note = "Steam is open: close it, then add the game again", steam.steam_bad = true;
+    shoot("tools_steam", "tools", light, [&](Ui &ui, const PageRect &r) { tools_view(ui, steam, r); },
+          [&](Rig &r, const std::function<void(Ui &)> &body) {
+              r.ui.SetFocus("tools.steam");
+              r.Settle(body, "tools");
+          });
 }
 
 int main(int argc, char **argv) {

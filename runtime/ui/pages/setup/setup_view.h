@@ -11,6 +11,7 @@
 
 #include "pages.h"
 #include "ui/launcher/launcher_finddumps.h"
+#include "ui/launcher/launcher_gpu.h"
 #include "ui/launcher/launcher_setup.h"
 
 namespace pages {
@@ -31,10 +32,14 @@ struct SetupView {
     SetupState st = {};
     std::vector<FoundDump> found;
     bool searching = false;
+    bool updating = false;       // an update is being fetched or prepared beside the game folder: it stays where it is
+    bool gpu_bad = false;        // no GPU here can run the game; gpu says why and what to install
+    GpuNotice gpu;
 };
 
 struct SetupOut {
     bool pick_folder = false, pick_file = false;
+    bool pick_game_dir = false;   // Choose game folder
     bool start = false;      // Set up / Set up again / Try again
     bool cancel = false;
     bool open_folder = false, open_log = false;

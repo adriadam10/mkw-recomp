@@ -1,8 +1,8 @@
 // The native start screen's window (shell.h): an SDL3 window with SDL's renderer and Dear ImGui as the drawing layer
 // only (its SDL_Renderer back end; no ImGui window, widget or input), driving the kit (ui/kit) and the view
-// (shell_view.h) every frame. The window's set-up, its size, the Steam and Wayland cases and the GPU check are
-// the classic start screen's (ui/launcher/launcher.cpp open_window, steam_keyboard, list_gpus at 0.1.20), the start's decisions and
-// Play are shell_launch.cpp's.
+// (shell_view.h) every frame. The window's set-up, its size and the Steam and Wayland cases are the classic start
+// screen's (ui/launcher/launcher.cpp open_window, steam_keyboard at 0.1.20), the GPU check and Add to Steam are shared
+// with it (launcher_gpu.h, launcher_shortcuts.h), the start's decisions and Play are shell_launch.cpp's.
 //
 // Test hook: MKW_LAUNCHER_SHOT=<frame>[:<page id>] saves that frame as MKW_LAUNCHER_SHOT_OUT (default launcher.png)
 // and quits, the page opened over the home ("settings/graphics", "mod:<folder>/options"...); the player's input is
@@ -11,7 +11,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <vulkan/vulkan.h>
 
 #include <string>
 #include <vector>
@@ -30,8 +29,10 @@
 #include "ui/launcher/launcher.h"
 #include "ui/launcher/launcher_browse.h"
 #include "ui/launcher/launcher_fullscreen.h"
+#include "ui/launcher/launcher_gpu.h"
 #include "ui/launcher/launcher_look.h"
 #include "ui/launcher/launcher_renderer.h"
+#include "ui/launcher/launcher_shortcuts.h"
 #include "ui/launcher/launcher_update.h"
 #include "ui/menu/option_rows.h"
 #include "ui/menu/settings_tabs.h"
@@ -46,7 +47,6 @@ extern "C" {
 #include "platform/platform.h"
 #include "ui_ext.h"
 #include "ui_text.h"
-#include "vk_gpu_check.h"
 #include "wheel.h"
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void app_icon_set(SDL_Window *w); // build/obj/rt/app_icon.c, drawn by tools/build/icon.py
@@ -78,8 +78,6 @@ struct {
     std::string shot_page;
     bool restart = false, relaunch = false;
     bool from_game = false;           // shell_from_game
-    VkGpuReport gpu;
-    char gpu_key[96] = "\x01";        // the GPU settings the report was made with ("\x01": not made yet)
 } H;
 
 // ---- the window (the classic open_window)
@@ -151,33 +149,6 @@ bool OpenWindow() {
     // under 960 x 540 the tiles and the dock no longer fit (never above the size it opened with)
     SDL_SetWindowMinimumSize(H.win, SDL_min(static_cast<int>(960 * ds), w), SDL_min(static_cast<int>(540 * ds), h));
     return true;
-}
-
-// ---- the GPU check (the classic list_gpus and gpu_bad)
-void GpuKey(char *out, size_t cap) {
-    const char *i = cfg_get("MKW_GPU_INDEX"), *n = cfg_get("MKW_GPU_NAME");
-    snprintf(out, cap, "%s|%s", i ? i : "", n ? n : "");
-}
-
-void ListGpus() {
-    GpuKey(H.gpu_key, sizeof H.gpu_key);
-    VkApplicationInfo ai = {};
-    ai.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-    ai.apiVersion = VK_API_VERSION_1_3;
-    VkInstanceCreateInfo ci = {};
-    ci.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
-    ci.pApplicationInfo = &ai;
-    VkInstance inst;
-    memset(&H.gpu, 0, sizeof H.gpu);
-    H.gpu.best = -1;
-    if (vkCreateInstance(&ci, nullptr, &inst) == VK_SUCCESS) {
-        settings_list_gpus(inst); // the Screen tab's GPU row
-        vk_gpu_report(inst, &H.gpu);
-        vkDestroyInstance(inst, nullptr);
-    }
-    if (H.gpu.best >= 0 && H.gpu.gpu[H.gpu.best].type != VK_PHYSICAL_DEVICE_TYPE_CPU) rt_log("launcher: the game would run on %s", H.gpu.gpu[H.gpu.best].name);
-    else if (H.gpu.best >= 0) rt_log("launcher: only a software renderer can run the game: %s", H.gpu.gpu[H.gpu.best].name);
-    else rt_log("launcher: no GPU here can run the game (%d listed)", H.gpu.n);
 }
 
 // ---- the look
@@ -326,12 +297,7 @@ int shell_fullscreen(int set) {
     return set >= 0 && H.win ? (set != 0) : FullscreenNow();
 }
 
-int shell_gpu_bad(void) {
-    char key[sizeof H.gpu_key];
-    GpuKey(key, sizeof key);
-    if (strcmp(key, H.gpu_key)) ListGpus();
-    return H.gpu.best < 0 || H.gpu.gpu[H.gpu.best].type == VK_PHYSICAL_DEVICE_TYPE_CPU;
-}
+int shell_gpu_bad(void) { return launcher_gpu_bad() ? 1 : 0; }
 
 int shell_run(void) {
     ParseShot();
@@ -357,7 +323,7 @@ int shell_run(void) {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
     ImGui_ImplSDL3_InitForSDLRenderer(H.win, H.ren);
     ImGui_ImplSDLRenderer3_Init(H.ren);
-    ListGpus();
+    launcher_gpu_list();
     if (LaunchUpdatedTag()[0]) pages::update_set_installed(LaunchUpdatedTag()); // the update page's "Updated to ..."
 
     kit::Ui ui;
@@ -411,6 +377,7 @@ int shell_run(void) {
         ReadTheme(ui, &H.theme_seen);
         Fonts(kit::FitStage(static_cast<float>(pw), static_cast<float>(ph), ui.theme.m).scale, in.now_ms);
         TexturesFrame(H.ren);
+        steam_add_tick(H.ren, LaunchExeDir()); // Add to Steam pressed in the last frame: its images between two frames
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         io.DisplaySize = ImVec2(static_cast<float>(pw), static_cast<float>(ph)); // pixels: the stage follows the height

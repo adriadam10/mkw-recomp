@@ -1,7 +1,6 @@
 // The "tools" page: the start screen's Tools (ui/launcher/launcher.cpp page_tools) and the last run's notice
-// (lastrun_row) as rows: Saves (back up, import one, open the folders), Shortcuts, Updates (to the update page), Problems (the last
-// run's end, report a problem, open the log folder). Add to Steam is not here: it needs the library images the start
-// screen's window draws (see README.md).
+// (lastrun_row) as rows: Saves (back up, import one, open the folders), Shortcuts (the desktop's, Add to Steam), Updates
+// (to the update page), Problems (the last run's end, report a problem, open the log folder).
 #include "tools_view.h"
 
 #include <string.h>
@@ -85,7 +84,7 @@ ToolsOut tools_view(Ui &ui, ToolsView &v, const PageRect &r) {
 
     y += ui.Section(T(UI_TOOLS_SAVES), c.x0, y, c.x1, lr.kind != LASTRUN_NONE ? 28 : 8);
     {
-        const bool done = job.job == v.backup_job && job.phase == TOOL_DONE, failed = job.job == v.backup_job && job.phase == TOOL_FAILED;
+        const bool ours = job.job == TOOL_JOB_BACKUP, done = ours && job.phase == TOOL_DONE, failed = ours && job.phase == TOOL_FAILED;
         std::string note;
         if (done) {   // the zip's name: Open backups shows where
             const char *z = job.line + strlen(job.line);
@@ -108,6 +107,9 @@ ToolsOut tools_view(Ui &ui, ToolsView &v, const PageRect &r) {
 
     y += ui.Section(T(UI_TOOLS_SHORTCUTS), c.x0, y, c.x1);
     if (action(ui, "tools.shortcut", "monitor", T(UI_LAUNCH_SHORTCUT_MAKE), v.shortcut_note, 0, true, c.x0, &y, c.x1)) out.shortcut = true;
+    if (action(ui, "tools.steam", "plus", T(UI_TOOLS_STEAM), v.steam_note.empty() ? T(UI_TOOLS_STEAM_NOTE) : v.steam_note,
+               v.steam_note.empty() ? 0 : v.steam_bad ? p.warn : p.good, !busy && v.setup_tools, c.x0, &y, c.x1))
+        out.steam = true;
 
     y += ui.Section(T(UI_TOOLS_UPDATES), c.x0, y, c.x1);
     if (action(ui, "tools.updates", "refresh", lay::fmt(menu_text(UI_TOOLS_VERSION), v.version.c_str()), "", 0, true, c.x0, &y, c.x1,

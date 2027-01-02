@@ -51,10 +51,12 @@
 #include "ui/launcher/launcher_brand.h"
 #include "ui/launcher/launcher_logo.h"
 #include "ui/launcher/launcher_fullscreen.h"
+#include "ui/launcher/launcher_gpu.h"
 #include "ui/launcher/launcher_look.h"
 #include "ui/launcher/launcher_players.h"
 #include "ui/launcher/launcher_renderer.h"
 #include "ui/launcher/launcher_setup.h"
+#include "ui/launcher/launcher_shortcuts.h"
 #include "ui/launcher/launcher_tools.h"
 #include "ui/launcher/launcher_browse.h"
 #include "ui/launcher/launcher_finddumps.h"
@@ -81,7 +83,6 @@ extern "C" {
 #include "wheel.h"
 #include "sysinfo.h"
 #include "ui_text.h"
-#include "vk_gpu_check.h"
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 extern const char rt_port_version[];
 void app_icon_set(SDL_Window *w);   // build/obj/rt/app_icon.c, drawn by tools/build/icon.py
@@ -112,7 +113,6 @@ static struct {
     char exe_dir[1024];
     Uint32 picked_event;            // dialogs can finish on another thread: consume their result on the UI thread
     int picking;
-    int steam_art;                  // Add to Steam pressed: the library images are drawn before the next frame
     int directory_restart;          // start this program again on Quit: another game folder, or the new interface
     char source[1024];              // the player's copy: a folder, or a .nup file, from the dialogs
     int link_romfs;                 // 0 copy it into the game folder, 1 use it where it is
@@ -238,59 +238,6 @@ static bool pad_power(int i, InputPower *w, char *text, int size) {
 static const char *repo(void) {
     const char *r = getenv("MKW_UPDATE_REPO");
     return r && *r ? r : "adriadam10/mkw-recomp";
-}
-
-// Whether a GPU here can run the game (vk_gpu_check.h): the setup takes many minutes and the game's window used to
-// close at its first frame with "no usable Vulkan device" in the log only. Debian 11's and Ubuntu 20.04's own Mesa
-// (20.3, 21.2) offer Vulkan 1.2 on AMD and Intel (containers of both, 18/11/2026); Mesa's RADV and ANV have 1.3 since
-// 22.0, NVIDIA's driver since 510. Checked again when the Screen tab's GPU (MKW_GPU_INDEX, MKW_GPU_NAME) changes.
-static VkGpuReport g_gpu;
-static char g_gpu_key[96] = "\x01";   // the GPU settings the report was made with ("\x01": not made yet)
-
-// The GPU settings as pick_device reads them (cfg_get: MKW_GPU_NAME has no settings row).
-static void gpu_key(char *out, size_t cap) {
-    const char *i = cfg_get("MKW_GPU_INDEX"), *n = cfg_get("MKW_GPU_NAME");
-    snprintf(out, cap, "%s|%s", i ? i : "", n ? n : "");
-}
-
-// The Vulkan devices for the Screen tab's GPU row and the check above: an instance only to list them. No instance at
-// all (no Vulkan driver): a report of no devices.
-static void list_gpus(void) {
-    gpu_key(g_gpu_key, sizeof g_gpu_key);
-    VkApplicationInfo ai = {VK_STRUCTURE_TYPE_APPLICATION_INFO};
-    ai.apiVersion = VK_API_VERSION_1_3;
-    VkInstanceCreateInfo ci = {VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
-    ci.pApplicationInfo = &ai;
-    VkInstance inst;
-    memset(&g_gpu, 0, sizeof g_gpu);
-    g_gpu.best = -1;
-    if (vkCreateInstance(&ci, nullptr, &inst) == VK_SUCCESS) {
-        settings_list_gpus(inst);
-        vk_gpu_report(inst, &g_gpu);
-        vkDestroyInstance(inst, nullptr);
-    }
-    if (g_gpu.best >= 0 && g_gpu.gpu[g_gpu.best].type != VK_PHYSICAL_DEVICE_TYPE_CPU)
-        rt_log("launcher: the game would run on %s", g_gpu.gpu[g_gpu.best].name);
-    else if (g_gpu.best >= 0) rt_log("launcher: only a software renderer can run the game: %s", g_gpu.gpu[g_gpu.best].name);
-    else rt_log("launcher: no GPU here can run the game (%d listed)", g_gpu.n);
-    for (int i = 0; i < g_gpu.n; i++)
-        if (g_gpu.gpu[i].why != VK_GPU_OK)
-            rt_log("launcher:   %s (Vulkan %u.%u, %s): %s%s", g_gpu.gpu[i].name, VK_API_VERSION_MAJOR(g_gpu.gpu[i].api),
-                   VK_API_VERSION_MINOR(g_gpu.gpu[i].api), g_gpu.gpu[i].driver[0] ? g_gpu.gpu[i].driver : "driver unknown",
-                   g_gpu.gpu[i].why == VK_GPU_OLD   ? "Vulkan below 1.3"
-                   : g_gpu.gpu[i].why == VK_GPU_EXT ? "missing extension "
-                   : g_gpu.gpu[i].why == VK_GPU_QUEUE ? "no graphics and compute queue"
-                                                      : "not the one MKW_GPU_INDEX or MKW_GPU_NAME names",
-                   g_gpu.gpu[i].why == VK_GPU_EXT ? g_gpu.gpu[i].ext : "");
-}
-
-// The GPU the game would use cannot run it (none, or only a CPU renderer): the main page's warning and the files
-// page's card. The report is made again when the GPU settings change.
-static bool gpu_bad(void) {
-    char key[sizeof g_gpu_key];
-    gpu_key(key, sizeof key);
-    if (strcmp(key, g_gpu_key)) list_gpus();
-    return g_gpu.best < 0 || g_gpu.gpu[g_gpu.best].type == VK_PHYSICAL_DEVICE_TYPE_CPU;
 }
 
 static void parse_test(void) {
@@ -540,19 +487,7 @@ static bool accent_button(const char *label, ImVec2 size = ImVec2(0, 0)) {
     return hit;
 }
 
-// The desktop shortcut to this executable, the system's own kind (platform.h plat_desktop_shortcut); the result shows
-// under the button. From the Linux AppImage the shortcut starts the AppImage ($APPIMAGE, set by its runtime): the copy of
-// mkw its AppRun runs needs the AppImage's libraries and its setup/ link.
-static void make_shortcut(void) {
-    char exe[1100], made[1100];
-    const char *appimage = getenv("APPIMAGE");
-    if (appimage && *appimage && strlen(appimage) < sizeof exe) snprintf(exe, sizeof exe, "%s", appimage);
-    else if (!plat_exe_path(exe, sizeof exe)) return;
-    int ok = plat_desktop_shortcut("Mario Kart World", exe, L.exe_dir, made, sizeof made);
-    snprintf(L.shortcut_note, sizeof L.shortcut_note, menu_text(ok ? UI_LAUNCH_SHORTCUT_DONE : UI_LAUNCH_SHORTCUT_FAILED),
-             made);
-    rt_log("launcher: desktop shortcut %s %s", ok ? "made:" : "failed", ok ? made : "");
-}
+static void make_shortcut(void) { shortcut_desktop(L.exe_dir, L.shortcut_note, sizeof L.shortcut_note); }
 
 static const UiTextId kStepText[SETUP_STEPS] = {UI_LAUNCH_STEP_CHECK, UI_LAUNCH_STEP_EXEFS, UI_LAUNCH_STEP_ROMFS,
                                                 UI_LAUNCH_STEP_GENERATE, UI_LAUNCH_STEP_COMPILE, UI_LAUNCH_STEP_SHADERS,
@@ -620,133 +555,6 @@ static bool shortcut_asked(void) {
     return v && *v && strcmp(v, "0");
 }
 
-enum { JOB_BACKUP = 1, JOB_STEAM };   // the Tools page's jobs (launcher_tools.h), the card's Add to Steam too
-static bool shortcut_target(char *exe, size_t cap);
-
-// Add to Steam: tools/prepare/steam.py adds this program as a non-Steam game, with its library images, so Big Picture
-// and Gaming Mode (Bazzite, a Steam Deck) start it; the Tools page and the card below both run it.
-// The images are drawn first (steam_art_draw, between two frames), then the job runs with them.
-static void steam_add(void) { L.steam_art = 1; }
-
-enum { ART_PORTRAIT, ART_WIDE, ART_HERO, ART_LOGO, ART_ICON };
-
-// The width of art_header's logo and title at logo m px and title t px.
-static float art_header_w(float m, float t) { return m * 1.28f + L.big->CalcTextSizeA(t, FLT_MAX, 0, "Mario Kart World").x; }
-
-// The port's logo and the title, as the main page's header, its top left at p: the logo m px, the title t px.
-static void art_header(ImDrawList *dl, ImVec2 p, float m, float t, bool sub) {
-    launcher_logo(dl, p, m);
-    float x = p.x + m + m * 0.28f, sh = t * 0.42f, gap = t * 0.08f, th = t + (sub ? gap + sh : 0);
-    float y = p.y + (m - th) * 0.5f;
-    dl->AddText(L.big, t, ImVec2(x, y), LOOK_TEXT, "Mario Kart World");
-    if (sub) dl->AddText(nullptr, sh, ImVec2(x + t * 0.03f, y + t + gap), LOOK_HEADING, menu_text(UI_LAUNCH_SUBTITLE));
-}
-
-// One of Steam's library images in the start screen's look: its backdrop (the waving chequered flag, or the player's
-// splash.png), the port's logo and the title; no art of the game. Drawn by ImGui into a render target and saved as
-// PNG, between two frames of the start screen.
-static bool art_one(int kind, int w, int h, const char *path) {
-    SDL_Texture *t = SDL_CreateTexture(L.ren, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, w, h);
-    if (!t) return false;
-    SDL_SetRenderTarget(L.ren, t);
-    SDL_SetRenderDrawColor(L.ren, 0, 0, 0, 0);
-    SDL_RenderClear(L.ren);
-    ImGuiIO &io = ImGui::GetIO();
-    ImGui_ImplSDLRenderer3_NewFrame();
-    io.DisplaySize = ImVec2((float)w, (float)h);
-    io.DisplayFramebufferScale = ImVec2(1, 1);
-    ImGui::NewFrame();
-    ImDrawList *dl = ImGui::GetBackgroundDrawList();
-    float fw = (float)w, fh = (float)h;
-    ImU32 dark = IM_COL32(18, 21, 27, 230), none = IM_COL32(18, 21, 27, 0);
-    if (kind == ART_PORTRAIT || kind == ART_WIDE || kind == ART_HERO) backdrop_draw(dl, fw, fh, true);
-    if (kind == ART_PORTRAIT) {   // a box's front: the logo and the title centred low, over a dark band
-        dl->AddRectFilledMultiColor(ImVec2(0, fh * 0.45f), ImVec2(fw, fh), none, none, dark, dark);
-        float m = fw * 0.34f, t = fw * 0.105f;
-        launcher_logo(dl, ImVec2((fw - m) * 0.5f, fh * 0.50f), m);
-        ImVec2 ts = L.big->CalcTextSizeA(t, FLT_MAX, 0, "Mario Kart World");
-        dl->AddText(L.big, t, ImVec2((fw - ts.x) * 0.5f, fh * 0.50f + m + t * 0.35f), LOOK_TEXT, "Mario Kart World");
-        const char *sub = menu_text(UI_LAUNCH_SUBTITLE);
-        float st = t * 0.42f;
-        ImVec2 ss = ImGui::GetFont()->CalcTextSizeA(st, FLT_MAX, 0, sub);
-        dl->AddText(nullptr, st, ImVec2((fw - ss.x) * 0.5f, fh * 0.50f + m + t * 1.45f), LOOK_HEADING, sub);
-    } else if (kind == ART_WIDE) {   // the main page's header on the left, over a dark side
-        dl->AddRectFilledMultiColor(ImVec2(0, 0), ImVec2(fw * 0.7f, fh), dark, none, none, dark);
-        float m = fh * 0.30f;
-        art_header(dl, ImVec2(fw * 0.07f, (fh - m) * 0.5f), m, m * 0.62f, true);
-    } else if (kind == ART_LOGO) {   // over Steam's hero: the header alone, on nothing, as wide as fits
-        float m = fh * 0.8f, k = fminf(1.0f, fw * 0.96f / art_header_w(m, m * 0.62f));
-        m *= k;
-        art_header(dl, ImVec2((fw - art_header_w(m, m * 0.62f)) * 0.5f, (fh - m) * 0.5f), m, m * 0.62f, false);
-    } else if (kind == ART_ICON) {
-        launcher_logo(dl, ImVec2(0, 0), fw);
-    }
-    ImGui::Render();
-    ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), L.ren);
-    SDL_Surface *px = SDL_RenderReadPixels(L.ren, nullptr);
-    if (px && (kind == ART_LOGO || kind == ART_ICON)) {   // on nothing: the edges blended with the clear black, undone
-        SDL_Surface *c = SDL_ConvertSurface(px, SDL_PIXELFORMAT_RGBA32);
-        SDL_DestroySurface(px);
-        px = c;
-        for (int y = 0; px && y < px->h; y++) {
-            uint8_t *r = (uint8_t *)px->pixels + (size_t)y * px->pitch;
-            for (int x = 0; x < px->w; x++, r += 4)
-                if (r[3] && r[3] < 255)
-                    for (int i = 0; i < 3; i++) r[i] = (uint8_t)(r[i] * 255 / r[3] > 255 ? 255 : r[i] * 255 / r[3]);
-        }
-    }
-    bool ok = px && SDL_SavePNG(px, path);
-    SDL_DestroySurface(px);
-    SDL_SetRenderTarget(L.ren, nullptr);
-    SDL_DestroyTexture(t);
-    return ok;
-}
-
-// Add to Steam's images into <game>/steam-art, then tools/prepare/steam.py with them (--art): Big Picture and Gaming
-// Mode show a console's library, and a grey tile or a bare flag looked like a tool there (17/11/2026). Called between
-// two frames of the start screen.
-static void steam_art_draw(void) {
-    L.steam_art = 0;
-    char dir[PLAT_PATH_MAX * 2], path[PLAT_PATH_MAX * 2 + 32], exe[PLAT_PATH_MAX * 2];
-    snprintf(dir, sizeof dir, "%s/steam-art", cfg_game_dir());
-    SDL_CreateDirectory(dir);
-    static const struct { int kind, w, h; const char *name; } kArt[] = {
-        {ART_PORTRAIT, 600, 900, "portrait.png"}, {ART_WIDE, 920, 430, "wide.png"}, {ART_HERO, 1920, 620, "hero.png"},
-        {ART_LOGO, 1280, 360, "logo.png"},        {ART_ICON, 256, 256, "icon.png"}};
-    int drawn = 0;
-    restyle(2.0f);   // fonts drawn at twice the 1080-line size: the titles are up to 200 px high, not stretched from 60
-    for (const auto &a : kArt) {
-        snprintf(path, sizeof path, "%s/%s", dir, a.name);
-        drawn += art_one(a.kind, a.w, a.h, path);
-    }   // the next frame's restyle puts the window's own scale back
-    rt_log("launcher: Steam's library images drawn: %d of 5 in %s", drawn, dir);
-    if (!shortcut_target(exe, sizeof exe)) return;
-    const char *args[] = {"add", "--name", "Mario Kart World", "--exe", exe, "--dir", L.exe_dir,
-                          drawn == 5 ? "--art" : nullptr, dir, nullptr};
-    tool_start(L.exe_dir, JOB_STEAM, "prepare/steam.py", args);
-}
-
-// Add to Steam's result in words ("" while it has none): added, or why it failed (Steam open: steam.py writes nothing
-// then, since Steam writes its own list over the file while it runs).
-static void steam_note(const ToolState &job, char *note, size_t cap, bool *failed) {
-    int users = 0, skipped = 0;
-    *failed = job.job == JOB_STEAM && job.phase == TOOL_FAILED;
-    note[0] = 0;
-    if (job.job == JOB_STEAM && job.phase == TOOL_DONE && sscanf(job.line, "%d %d", &users, &skipped) >= 1) {
-        if (skipped) {
-            *failed = true;
-            snprintf(note, cap, menu_text(UI_TOOLS_STEAM_PARTIAL), users, users + skipped);
-        } else {
-            snprintf(note, cap, "%s", menu_text(UI_TOOLS_STEAM_DONE));
-        }
-    } else if (*failed && !strncmp(job.line, "running", 7)) {
-        snprintf(note, cap, "%s", menu_text(UI_TOOLS_STEAM_RUNNING));
-    } else if (*failed) {
-        snprintf(note, cap, menu_text(UI_TOOLS_FAILED),
-                 !strncmp(job.line, "nosteam", 7) ? menu_text(UI_TOOLS_STEAM_NONE) : job.line);
-    }
-}
-
 // The card's Add to Steam was pressed this start: the card stays, with its result, until the start screen closes.
 static bool steam_card;
 
@@ -778,7 +586,7 @@ static void shortcut_card(float w) {
     bool later = ImGui::Button(menu_text(UI_LAUNCH_NOT_NOW));
     char note[800];
     bool failed = false;
-    if (steam_card) steam_note(job, note, sizeof note, &failed);
+    if (steam_card) steam_add_note(job, note, sizeof note, &failed);
     if (steam_card && note[0]) {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + w - 2 * card_pad());
         ImGui::TextColored(col4(failed ? LOOK_WARN : LOOK_OK), "%s", note);
@@ -867,34 +675,19 @@ static void state_line(bool ok, const char *text) {
     ImGui::TextColored(col4(ok ? LOOK_OK : LOOK_WARN), "%s", text);
 }
 
-// gpu_bad's card on the files page: why each GPU cannot run the game, what to install, and that the setup can go on
-// (what it prepares does not depend on the driver).
+// The card of a GPU that will not do on the files page: why each one cannot run the game, what to install, and that
+// the setup can go on (what it prepares does not depend on the driver).
 static void gpu_card(float w) {
+    const GpuNotice gpu = launcher_gpu_notice();
     card_begin(w);
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + w - 32 * L.scale);
-    ImGui::TextColored(col4(LOOK_WARN), "%s", menu_text(UI_LAUNCH_GPU_NONE));
-    if (!g_gpu.n) ImGui::TextWrapped("%s", menu_text(UI_LAUNCH_GPU_NO_DRIVER));
-    bool driver = !g_gpu.n || g_gpu.best >= 0;   // what to install: a driver's fault, not only the GPU setting's
-    for (int i = 0; i < g_gpu.n; i++) {
-        const VkGpuInfo &g = g_gpu.gpu[i];
-        char line[600], have[200];
-        snprintf(have, sizeof have, "Vulkan %u.%u%s%s", VK_API_VERSION_MAJOR(g.api), VK_API_VERSION_MINOR(g.api),
-                 g.driver[0] ? ", " : "", g.driver);
-        if (i == g_gpu.best) snprintf(line, sizeof line, menu_text(UI_LAUNCH_GPU_SOFTWARE), g.name);
-        else if (g.why == VK_GPU_OLD) snprintf(line, sizeof line, menu_text(UI_LAUNCH_GPU_OLD), g.name, have);
-        else if (g.why == VK_GPU_EXT) snprintf(line, sizeof line, menu_text(UI_LAUNCH_GPU_EXT), g.name, have, g.ext);
-        else if (g.why == VK_GPU_QUEUE) snprintf(line, sizeof line, menu_text(UI_LAUNCH_GPU_QUEUE), g.name);
-        else if (g.why == VK_GPU_SKIPPED) snprintf(line, sizeof line, menu_text(UI_LAUNCH_GPU_SKIPPED), g.name);
-        else continue;   // a usable one other than best: not the case gpu_bad shows
-        driver |= g.why == VK_GPU_OLD || g.why == VK_GPU_EXT;
+    ImGui::TextColored(col4(LOOK_WARN), "%s", gpu.title.c_str());
+    if (!gpu.no_driver.empty()) ImGui::TextWrapped("%s", gpu.no_driver.c_str());
+    for (const std::string &line : gpu.cards) {
         ImGui::Bullet();
-        ImGui::TextWrapped("%s", line);
+        ImGui::TextWrapped("%s", line.c_str());
     }
-#ifdef _WIN32
-    if (driver) ImGui::TextWrapped("%s", menu_text(UI_LAUNCH_GPU_HELP_WIN));
-#else
-    if (driver) ImGui::TextWrapped("%s", menu_text(UI_LAUNCH_GPU_HELP));
-#endif
+    if (!gpu.help.empty()) ImGui::TextWrapped("%s", gpu.help.c_str());
     ImGui::PopTextWrapPos();
     card_end(LOOK_WARN, with_alpha(LOOK_WARN, 22));
 }
@@ -1047,7 +840,7 @@ static void page_main(float w, float h) {
     // not offered when Steam started the start screen (Big Picture, Gaming Mode, a library entry): the game is in Steam
     // already, and a desktop shortcut means nothing in Gaming Mode
     float uw = fminf(460 * s, w - left - cw - 2 * edge);   // the cards at the upper right
-    float status_y = h - 48 * s - lh, bottom = gpu_bad() ? status_y - lh - 10 * s : status_y;
+    float status_y = h - 48 * s - lh, bottom = launcher_gpu_bad() ? status_y - lh - 10 * s : status_y;
     bool offer = files && ((!shortcut_asked() && !cfg_steam_started()) || steam_card);
     // at its tallest in the column, not as last drawn: wider at the right it is shorter, and it would jump back and forth
     float card_h = 2 * card_pad() + lh + 3 * ImGui::GetFrameHeightWithSpacing() + (steam_card ? 3 * lh : 0);
@@ -1085,7 +878,7 @@ static void page_main(float w, float h) {
     char state[160];
     files_state_text(files, state, sizeof state);
     if (state_link("##status", state, files)) L.page = PAGE_FILES;
-    if (gpu_bad()) {   // above it: the files page says why and what to install
+    if (launcher_gpu_bad()) {   // above it: the files page says why and what to install
         ImGui::SetCursorScreenPos(ImVec2(left, bottom));
         if (state_link("##gpu", menu_text(UI_LAUNCH_GPU_NONE), false)) L.page = PAGE_FILES;
     }
@@ -1509,7 +1302,7 @@ static void page_files(float w, float h) {
         ImGui::TextWrapped("%s", help);
         ImGui::PopTextWrapPos();
     }
-    if (gpu_bad()) gpu_card(fminf(ImGui::GetContentRegionAvail().x, 760 * L.scale));
+    if (launcher_gpu_bad()) gpu_card(fminf(ImGui::GetContentRegionAvail().x, 760 * L.scale));
     update_card(fminf(ImGui::GetContentRegionAvail().x, 620 * L.scale));   // a folder not set up starts on this page
     if (L.updated[0]) {
         char note[300];
@@ -1941,13 +1734,6 @@ static void tools_row(const char *label, const char *note, bool bad = false) {
     ImGui::TableNextColumn();
 }
 
-// The program the shortcuts start: the AppImage on Linux (its AppRun's copy of mkw needs the AppImage's libraries).
-static bool shortcut_target(char *exe, size_t cap) {
-    const char *appimage = getenv("APPIMAGE");
-    if (appimage && *appimage && strlen(appimage) < cap) return snprintf(exe, cap, "%s", appimage), true;
-    return plat_exe_path(exe, cap);
-}
-
 static void page_tools(float w, float h) {
     float s = L.scale, act_h = item_height();
     float bottom = panel_begin("##tools", UI_LAUNCH_TOOLS, w, h);
@@ -1966,7 +1752,7 @@ static void page_tools(float w, float h) {
         ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed);
 
         tools_group(UI_TOOLS_SAVES);
-        bool done = job.job == JOB_BACKUP && job.phase == TOOL_DONE, failed = job.job == JOB_BACKUP && job.phase == TOOL_FAILED;
+        bool done = job.job == TOOL_JOB_BACKUP && job.phase == TOOL_DONE, failed = job.job == TOOL_JOB_BACKUP && job.phase == TOOL_FAILED;
         if (done) {   // the zip's name: Open backups shows where
             const char *z = job.line + strlen(job.line);
             while (z > job.line && z[-1] != '/' && z[-1] != '\\') z--;
@@ -1980,7 +1766,7 @@ static void page_tools(float w, float h) {
         if (ImGui::Button(menu_text(UI_TOOLS_BACKUP_BUTTON), ImVec2(0, act_h)) || (backup_test && player[0])) {
             backup_test = false;
             const char *args[] = {"backup", "--profile", player, "--dest", backups, "--name", launcher_player_name(), nullptr};
-            tool_start(L.exe_dir, JOB_BACKUP, "prepare/saves.py", args);
+            tool_start(L.exe_dir, TOOL_JOB_BACKUP, "prepare/saves.py", args);
         }
         ImGui::EndDisabled();
         bool bad = false;
@@ -2004,7 +1790,7 @@ static void page_tools(float w, float h) {
         tools_group(UI_TOOLS_SHORTCUTS);
         tools_row(menu_text(UI_LAUNCH_SHORTCUT), L.shortcut_note);
         if (ImGui::Button(menu_text(UI_LAUNCH_SHORTCUT_MAKE), ImVec2(0, act_h))) make_shortcut();
-        steam_note(job, note, sizeof note, &failed);
+        steam_add_note(job, note, sizeof note, &failed);
         if (!note[0]) snprintf(note, sizeof note, "%s", menu_text(UI_TOOLS_STEAM_NOTE));
         tools_row(menu_text(UI_TOOLS_STEAM), note, failed);
         ImGui::BeginDisabled(busy);
@@ -2342,7 +2128,7 @@ extern "C" int launcher_run(void) {
     opt_look(&launcher_look_rows);   // the settings rows in the start screen's palette, not the in-game menu's
     ImGui_ImplSDL3_InitForSDLRenderer(L.win, L.ren);
     ImGui_ImplSDLRenderer3_Init(L.ren);
-    list_gpus();
+    launcher_gpu_list();
     backdrop_load(L.ren, L.exe_dir);
     if (L.shot_at) {
         L.page = L.shot_page;
@@ -2447,7 +2233,7 @@ extern "C" int launcher_run(void) {
         int pw, ph;
         SDL_GetCurrentRenderOutputSize(L.ren, &pw, &ph);
         restyle(menu_look_scale((uint32_t)ph));
-        if (L.steam_art || (frame == 2 && getenv("MKW_LAUNCHER_STEAM_ART"))) steam_art_draw();   // (test) as Add to Steam
+        steam_add_tick(L.ren, L.exe_dir);
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         io.DisplaySize = ImVec2((float)pw, (float)ph);   // pixels: the style and fonts follow the height

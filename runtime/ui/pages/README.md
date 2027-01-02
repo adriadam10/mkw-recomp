@@ -30,7 +30,4 @@ older pages need (a mod's tab of the in-game menu's settings, a mod's `MkwPage` 
 Dear ImGui's own widgets. Get Mods is split the same way (`GetModsSource`), with the network side in its own file. Not in
 the Mods page yet: updates of a mod (the runtime's logic knows none).
 
-Not carried over from the start screen's pages yet: choosing another game folder (it restarts the start screen), Add to
-Steam (it draws the library images with the start screen's renderer) and the GPU warning card; see the TODOs in each file's header.
-
 Tests: `tests/runtime/ui/pages/`.
