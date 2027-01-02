@@ -39,6 +39,7 @@ import zipfile
 from pathlib import Path
 
 import llvm_clang
+import slim
 
 ROOT = Path(__file__).resolve().parents[2]
 DL = ROOT / "build/dist/dl"
@@ -292,6 +293,8 @@ def main() -> None:
     for wheel in ("numpy", "lz4", "fonttools"):  # fonttools: game_fonts.py
         unpack_wheel(got[wheel], site)
     unpack_top(got["zig"], setup / "zig")
+    slim.slim_zig(setup / "zig", args.target)
+    slim.slim_python(setup / "python", site.parent)
     if args.target in llvm_clang.PINS:
         # the game code's chunks ~30 % faster than on zig's LLVM (tools/prepare/fastcc.py)
         (setup / "clang").mkdir(exist_ok=True)
