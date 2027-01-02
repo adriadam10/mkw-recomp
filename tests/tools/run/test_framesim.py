@@ -168,3 +168,26 @@ def test_core_wait_ends_with_its_holder(tmp_path: Path):
     free = framesim.intervals(framesim.simulate(tr, framesim.Opts(replay_scale=0)), 5)
     assert median(base) == pytest.approx(15.0, abs=0.01)
     assert median(free) == pytest.approx(9.0, abs=0.01)
+
+
+def test_shared_cpu(trace):
+    """CPU sharing (simulate_shared): with nothing changed the run is given back (its overlaps are the measured ones);
+    with the game no longer waiting for the GPU its work overlaps the replay, so both take longer than without
+    sharing (sim2-ahead35dry: the model's -8.8 ms against -4.18 measured)."""
+    meas = framesim.intervals(framesim.measured_presents(trace), 5)
+    same = framesim.intervals(framesim.simulate_shared(trace, framesim.Opts(share_game=1, share_replay=1)), 5)
+    assert sum(same) / len(same) == pytest.approx(sum(meas) / len(meas), abs=0.01)
+    free = framesim.Opts(no_wait=frozenset({0}))
+    alone = framesim.intervals(framesim.simulate_shared(trace, free), 5)
+    shared = framesim.intervals(framesim.simulate_shared(
+        trace, framesim.Opts(no_wait=frozenset({0}), share_game=1, share_replay=1)), 5)
+    assert sum(shared) / len(shared) > sum(alone) / len(alone) + 0.5
+
+
+def test_fence_part(trace):
+    """The game waits only for the part of the big submit that writes what it reads (--fence-frac): a fifth into the GPU,
+    which starts after the replay here, leaves 4 + 6 + 1 ms; the copy at the submit (--submit-ms) adds its own time."""
+    part = framesim.intervals(framesim.simulate(trace, framesim.Opts(fence_frac=0.2)), 5)
+    copied = framesim.intervals(framesim.simulate(trace, framesim.Opts(fence_frac=0.2, submit_ms=1.5)), 5)
+    assert median(part) == pytest.approx(11.0, abs=0.01)
+    assert median(copied) == pytest.approx(12.5, abs=0.01)

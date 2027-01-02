@@ -26,11 +26,14 @@ change is smaller than that error says nothing.
 
 Limits: waits for host locks count as work, and so do those for a virtual core in a trace from before 27/12/2026 (no
 cwb/cwe/cgk events); who gets a core, and after whom, is as measured, so a change that makes two threads want one core
-at another time is not modelled; nor is the CPU the replay and the game share (the replay took +4.9 ms with the game
-ahead, sim2-ahead35dry), nor a change that makes the game take another path (another wait, another submit).
+at another time is not modelled. The CPU the replay and the game share is modelled only with --share-game and
+--share-replay (simulate_shared: work and replay stretched by their overlap beyond the run's); without them a variant
+that overlaps them is a ceiling (-8.8 ms where a run gave -4.18, sim2-ahead35dry). A change that makes the game take
+another path (another wait, another submit) is not modelled: the chains are the measured ones.
 
 Usage: uv run tools/run/framesim.py TRACE [--batch FILE] [--replay-scale K] [--free-over N] [--gpu-ms MS] [--overlap] [--lag-cut MS]
-                                         [--no-wait 0,2,3,4] [--skip N]
+                                         [--fence-frac F [--fence-recorded]] [--submit-ms MS]
+                                         [--share-game K] [--share-replay K] [--no-wait 0,2,3,4] [--skip N]
 """
 
 from __future__ import annotations
@@ -107,6 +110,11 @@ class Opts:
     overlap: bool = False
     no_wait: frozenset[int] = frozenset()
     lag_cut_ms: float = 0.0
+    fence_frac: float = 1.0   # a wait on a big submit's GPU end is done this far into it (its writer's part)
+    fence_recorded: bool = False   # ... and not before the replay recorded all of it (safe: the game rewrites in place)
+    submit_ms: float = 0.0      # extra work of the game's thread in each submit (a copy of the memory it changed)
+    share_game: float = 0.0     # CPU sharing: game work slows this much per unit of replay over it beyond the measured
+    share_replay: float = 0.0   # ... and the replay per game thread busy over it beyond the measured
 
 
 @dataclass
@@ -131,8 +139,19 @@ def replay_items(tr: Trace) -> list[Item]:
     return items
 
 
-def simulate(tr: Trace, o: Opts, times: dict[tuple[int, int], int] | None = None) -> dict[int, int]:
-    """Present times (frame -> ns) under o; times, when given, gets each chain event's new time by (thread, index)."""
+@dataclass
+class Share:
+    """CPU sharing between the game's threads and the replay (simulate_shared): stretch factors in, intervals out."""
+    game: dict[tuple[int, int], float] = field(default_factory=dict)   # work ending at chain event -> its stretch
+    replay: dict[int, float] = field(default_factory=dict)             # replay item index -> its stretch
+    work: list[tuple[tuple[int, int], int, int, int]] = field(default_factory=list)   # (event, measured len, start, end)
+    items: list[tuple[int, int]] = field(default_factory=list)          # replay items' (start, end), in order
+
+
+def simulate(tr: Trace, o: Opts, times: dict[tuple[int, int], int] | None = None,
+             sh: Share | None = None) -> dict[int, int]:
+    """Present times (frame -> ns) under o; times, when given, gets each chain event's new time by (thread, index);
+    sh, when given, stretches work and replay by its factors and gets their new intervals."""
     items = replay_items(tr)
     ns_per_draw = (o.gpu_ms if o.gpu_ms is not None else tr.ms_per_k) * 1e3
     subs = tr.subs
@@ -151,6 +170,7 @@ def simulate(tr: Trace, o: Opts, times: dict[tuple[int, int], int] | None = None
     done_new: dict[tuple[str, int], int] = {}   # ("s", f) -> replay end, ("p", k) -> handled
     issued_new: dict[int, int] = {}
     gpu_new: dict[int, int] = {}
+    gpu_start: dict[int, int] = {}
     state = {"next": 0, "r_prev": 0}
     gpu_pending: list[int] = []
 
@@ -162,6 +182,7 @@ def simulate(tr: Trace, o: Opts, times: dict[tuple[int, int], int] | None = None
             first = state["rb_" + str(f)] if o.overlap else min(state["rb_" + str(f)] + p, issued_new[f])
             gs = max(first, g_prev)
             g_prev = gpu_new[f] = int(max(gs + s.draws * ns_per_draw, issued_new[f]))
+            gpu_start[f] = int(gs)
         gpu_pending.clear()
         state["g_prev"] = g_prev
 
@@ -173,7 +194,7 @@ def simulate(tr: Trace, o: Opts, times: dict[tuple[int, int], int] | None = None
             if q is None:
                 break   # not queued yet in the new schedule
             start = max(q, state["r_prev"]) + lag[i]
-            length = it.end - it.start
+            length = (it.end - it.start) * (sh.replay.get(i, 1.0) if sh else 1.0)
             if it.kind == "s":
                 s = subs[it.key]
                 length = 0 if o.free_over is not None and s.draws > o.free_over else length * o.replay_scale
@@ -182,6 +203,8 @@ def simulate(tr: Trace, o: Opts, times: dict[tuple[int, int], int] | None = None
                 gpu_pending.append(it.key)
                 gpu_run()
             end = int(start + length)
+            if sh is not None:
+                sh.items.append((int(start), end))
             done_new[(it.kind, it.key)] = end
             state["r_prev"] = end
             state["next"] = i + 1
@@ -229,7 +252,16 @@ def simulate(tr: Trace, o: Opts, times: dict[tuple[int, int], int] | None = None
             elif b == 0 and a in subs and subs[a].rb:
                 replay_until(lambda a=a: a in gpu_new)
                 late = max(0, t - subs[a].ge) if subs[a].ge else 0   # the fence seen done after the GPU's end
-                new = max(start_new, gpu_new.get(a, start_new) + late)
+                done = gpu_new.get(a, start_new)
+                # the game waits on an empty submit right after the frame's big one (2 137 of 2 309 waits in st3)
+                big = next((f for f in range(a, a - 4, -1) if f in subs and subs[f].draws >= 1000), None)
+                if o.fence_frac < 1.0 and big in gpu_start:
+                    # only the part that writes what the game reads: GPU and replay that far into the big submit
+                    rb = state["rb_" + str(big)]
+                    rec = 1.0 if o.fence_recorded else o.fence_frac
+                    done = int(max(gpu_start[big] + o.fence_frac * (gpu_new[big] - gpu_start[big]),
+                                   rb + rec * (issued_new[big] - rb), issued_new[a] if o.fence_recorded else 0))
+                new = max(start_new, done + late)
             elif b == 2 and a in subs:
                 replay_until(lambda a=a: a in issued_new)
                 new = max(start_new, issued_new.get(a, start_new) + max(0, t - subs[a].re))
@@ -244,8 +276,15 @@ def simulate(tr: Trace, o: Opts, times: dict[tuple[int, int], int] | None = None
                 new = start_new + (t - wait_meas.get(tid, t))
         else:
             prev_m = last_meas.get(tid)
-            new = last_new[tid] + (t - prev_m) if prev_m is not None else t
+            if prev_m is None:
+                new = t
+            elif sh is None:
+                new = last_new[tid] + (t - prev_m)
+            else:   # work: the stretch of its CPU shared with the replay
+                new = last_new[tid] + int((t - prev_m) * sh.game.get((tid, i), 1.0))
+                sh.work.append(((tid, i), t - prev_m, last_new[tid], new))
             if ev == "sub":
+                new += int(o.submit_ms * 1e6)
                 queued_new[("s", a)] = new
             elif ev == "pr":
                 pres[a] = new
@@ -259,6 +298,60 @@ def simulate(tr: Trace, o: Opts, times: dict[tuple[int, int], int] | None = None
         last_meas[tid], last_new[tid] = t, new
         if times is not None:
             times[(tid, i)] = new
+    if sh is not None:   # the replay is simulated as far as something waited on it: the rest, for its overlaps
+        replay_until(lambda: False)
+    return pres
+
+
+def busy(intervals: list[tuple[int, int]]) -> tuple[list[int], list[float], list[int]]:
+    """How many intervals are open over time: breakpoints, the integral up to each, the count after each."""
+    ev = sorted([(s, 1) for s, e in intervals if e > s] + [(e, -1) for s, e in intervals if e > s])
+    xs, acc, cnt = [], [], []
+    c, total, last = 0, 0.0, None
+    for x, d in ev:
+        if last is not None:
+            total += c * (x - last)
+        c += d
+        xs.append(x), acc.append(total), cnt.append(c)
+        last = x
+    return xs, acc, cnt
+
+
+def integral(b: tuple[list[int], list[float], list[int]], t: int) -> float:
+    xs, acc, cnt = b
+    k = bisect.bisect_right(xs, t) - 1
+    return 0.0 if k < 0 else acc[k] + cnt[k] * (t - xs[k])
+
+
+def simulate_shared(tr: Trace, o: Opts, iters: int = 4) -> dict[int, int]:
+    """simulate with the CPU the game's threads and the replay share: work that overlaps the replay more than it did in
+    the run takes longer (share_game per unit of extra overlap), and so does a replay item with more game threads busy
+    over it (share_replay per extra thread), to a fixed point. The run itself has the measured overlaps, so it is
+    unchanged. Why: with the game released early the model doubled the gain (-8.8 ms against -4.18 measured,
+    sim2-ahead35dry; the game's code took +5.5 ms a frame with the replay recording, sim2-ahead-crit2)."""
+    if not (o.share_game or o.share_replay):
+        return simulate(tr, o)
+    items = replay_items(tr)
+    sh = Share()
+    pres = simulate(tr, o, None, sh)
+    r_m = busy([(it.start, it.end) for it in items])
+    meas_work = [(tr.chains[ev[0]][ev[1]][0] - n, tr.chains[ev[0]][ev[1]][0]) for ev, n, _, _ in sh.work]
+    g_m = busy(meas_work)
+    f_m = {ev: (integral(r_m, e) - integral(r_m, s)) / max(1, e - s) for (ev, _, _, _), (s, e) in zip(sh.work, meas_work)}
+    t_m = [(integral(g_m, it.end) - integral(g_m, it.start)) / max(1, it.end - it.start) for it in items]
+    gf: dict[tuple[int, int], float] = {}
+    rf: dict[int, float] = {}
+    for _ in range(iters):
+        r_n = busy(sh.items)
+        g_n = busy([(s, e) for _, _, s, e in sh.work])
+        for ev, _, s, e in sh.work:
+            f = (integral(r_n, e) - integral(r_n, s)) / max(1, e - s)
+            gf[ev] = 0.5 * (gf.get(ev, 1.0) + max(0.5, 1 + o.share_game * (f - f_m[ev])))
+        for i, (s, e) in enumerate(sh.items):
+            g = (integral(g_n, e) - integral(g_n, s)) / max(1, e - s)
+            rf[i] = 0.5 * (rf.get(i, 1.0) + max(0.5, 1 + o.share_replay * (g - t_m[i])))
+        sh = Share(game=gf, replay=rf)
+        pres = simulate(tr, o, None, sh)
     return pres
 
 
@@ -285,11 +378,22 @@ def variant_args(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--no-wait", default="", help="wait kinds that no longer wait (0, 2, 3, 4)")
     ap.add_argument("--lag-cut", type=float, default=0.0,
                     help="ms less from a submit's replay start to its first part reaching the GPU (not below 0)")
+    ap.add_argument("--fence-frac", type=float, default=1.0,
+                    help="a GPU wait on a submit of 1000+ draws ends this fraction into its GPU time and replay")
+    ap.add_argument("--fence-recorded", action="store_true",
+                    help="with --fence-frac, the wait also lasts until the replay recorded the waited submit")
+    ap.add_argument("--submit-ms", type=float, default=0.0,
+                    help="extra work of the game's thread in each submit (copying the memory it changed)")
+    ap.add_argument("--share-game", type=float, default=0.0,
+                    help="CPU sharing: game work stretch per unit of replay over it beyond the run's (simulate_shared)")
+    ap.add_argument("--share-replay", type=float, default=0.0,
+                    help="CPU sharing: replay stretch per game thread busy over it beyond the run's")
 
 
 def opts(a: argparse.Namespace) -> Opts:
     nw = frozenset(int(x) for x in a.no_wait.split(",") if x)
-    return Opts(a.replay_scale, a.free_over, a.gpu_ms, a.overlap, nw, a.lag_cut)
+    return Opts(a.replay_scale, a.free_over, a.gpu_ms, a.overlap, nw, a.lag_cut, a.fence_frac, a.fence_recorded,
+                a.submit_ms, a.share_game, a.share_replay)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -317,7 +421,7 @@ def main(argv: list[str] | None = None) -> int:
             if line.strip() and not line.startswith("#"):
                 todo.append((line.strip(), opts(vp.parse_args(line.split()))))
     for label, v in todo:
-        var = intervals(simulate(tr, v), a.skip)
+        var = intervals(simulate_shared(tr, v), a.skip)
         if var:
             # the mean is the frame rate (frames in a row: last minus first over their count); the median alone moved
             # by -0.91 ms with --lag-cut 1 on st3 while the mean stayed put, and a game A/B saw no change (usp-ab1b)
