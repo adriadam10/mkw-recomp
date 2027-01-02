@@ -20,6 +20,7 @@ Tests of [`recomp/`](../../recomp/), mirrored from the source tree ([tests/READM
 | `test_patches_spins.py` | The job dispatcher's spin wait in recomp/patches-mkw-180.txt and recomp/patches-mkw-190.txt, which name it by hand: |
 | `test_patches_submap.py` | The submap set (MKW_HIDE_FREE_MAP, #1033) in the three patch tables: free roam's second view is asked for as 0. |
 | `test_patches_syncload.py` | A load its thread waits for goes before those nobody waits for (set syncload of recomp/patches-mkw*.txt), in the three game versions: the one instruction of Load(ForSync) that reads the load's priority gives 4, where the game gives 1 (the same as every other load of a file) but in the stretches of code it marks itself. |
+| `test_patches_water_sound.py` | The ocean and water sound updates alternate on the console's 60 Hz clock. |
 | `test_patches_waves.py` | The water's waves (the rings and wakes of the karts) run as far in a second at every frame rate. |
 | `test_regs.py` | recomp/regs.py, the function-local registers of the generated C (plan, Plan.resolve, Plan.decl), over model functions: |
 | `test_reuse.py` | recomp/reuse.py, the chunks gen.py leaves out of an update: a digest that changes with all that decides a chunk's C and with nothing else, and the cases in which a chunk may be left out. |

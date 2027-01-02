@@ -273,7 +273,7 @@ main+0x666dfc	1/60	load	KEEP	motor	[os-wait] ConvertToTimeSpan((long)((float)n*0
 main+0x66b0c8	60	movz	UNSURE	?	[P-sec-steps] ((float)n/x)*60.0-(float)p2 > 20.0
 main+0x673984	30	load	KEEP	motor	[global-var] ldr s9,[x8,#0x268] de un global escrito por e7c2c8 (variable, no literal)
 main+0x67ad78	30	fmov	UNSURE	?	[P-vec30] a+b*c*d*30.0 (3 comps)
-main+0x68183c	-1/60	load	STEP	física	[dt] expf(-1/60/tau): decaimiento exponencial por paso || dc/f_7000680a20.c:2168
+main+0x68183c	-1/60	load	KEEP	audio	EnvWater decay at 0x68266c. The calls at 0x671fa8 and 0x24735c0 keep this job at its console cadence.
 main+0x686f90	30	fmov	UNSURE	?	[P-cmp] 30.0 <= (puVar[0x15]) etc.
 main+0x686fb8	30	fmov	UNSURE	?	[P-cmp] 30.0 <= (puVar[0x15]) etc.
 main+0x687de0	30	fmov	UNSURE	?	[P-cmp] 30.0 <= (puVar[0x15]) etc.
