@@ -6,6 +6,7 @@ Helpers the tests share. `pyproject.toml` puts this folder and `ui/` on pytest's
 | File | What it is |
 |---|---|
 | `srccut.py` | Cut a function or section of `runtime/` out of its real source and build it alone with a harness and stubs: the C test that answers a runtime question in seconds instead of a game run |
+| `audiofake.py` | The audio output (`runtime/audio/audio_output.c`) built whole against a fake SDL device, with the clock, the device's requests and its reopening thread run by the test |
 | `winenv.py` | The environment of a Windows program run under Wine: the shared prefix in `build/test-cache/wine`, created when missing |
 | `test_srccut.py` | `srccut.py`'s own test: braces inside strings, characters and comments do not end a cut |
 | `tracked_guard.py` | The pytest plugin every run loads (`-p tracked_guard` in `pyproject.toml`): the run fails naming any tracked file a test changed (09/12/2026: a fixture emptied `docs/project/performance.tsv`) |

@@ -25,6 +25,10 @@
 #define STALL_MOST 60
 #define STALL_FINE 10
 
+#define STOP_NS 20000000ull      // the device asks nothing for this long over two periods: it stopped, heard as a cut
+#define LATE_NS 5000000ull       // a block this late can leave the device without sound
+#define LATE_BLOCKS 20           // and explains the gaps of the next 100 ms: the queue is still low
+
 // How much audio the output waits for before it starts, and again after an underrun: MKW_AUDIO_PREFILL_MS rounded up
 // to whole 5 ms render blocks. Returns -1 for a value outside 0..500 ms.
 static int prefill_blocks_for(const char *e) {
@@ -93,6 +97,10 @@ static void ring_pull(AudioOutput *o, float *out, uint32_t frames, uint32_t need
 static void SDLCALL sdl_pull(void *user, SDL_AudioStream *stream, int additional, int total) {
     (void)total;
     AudioOutput *o = user;
+    uint64_t now = kern_now_ns(), since = o->asked_ns ? now - o->asked_ns : 0;
+    if (since > STOP_NS + 2000000000ull * (uint64_t)o->device_frames / (uint64_t)o->rate)
+        atomic_fetch_add(&o->stops, 1), atomic_fetch_add(&o->stops_ms, since / 1000000u);
+    o->asked_ns = now;
     float tmp[6 * 1024];
     const int bytes = o->ch * (int)sizeof(float);   // one frame
     const uint32_t need = (uint32_t)(additional / bytes);
@@ -143,6 +151,7 @@ static void device_open(AudioOutput *o) {
         return;
     }
     SDL_AudioSpec spec = {SDL_AUDIO_F32, o->ch, o->rate};
+    o->asked_ns = 0;
     o->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, sdl_pull, o);
     if (!o->stream) {
         rt_log("audio: no output device (%s): mixing without sound", SDL_GetError());
@@ -205,28 +214,76 @@ void audio_output_open(AudioOutput *o, int frame, int rate, int playing) {
 }
 
 // One line per 5 s of output while the device runs out of audio, with or without MKW_TRACE: each underrun is a gap
-// the player hears (#544). Render thread only.
+// the player hears (#544), with what delayed the block before it (audio_output_late; the rest found every block on
+// time: the queue was low or the device asked in bursts), and the times the device itself stopped. Render thread only.
 static void underrun_note(AudioOutput *o) {
     if (!o->device_ok || ++o->blocks_since_log < 1000) return;
     o->blocks_since_log = 0;
-    uint64_t now = atomic_load(&o->underruns);
-    if (now == o->underruns_logged) return;
-    rt_log("audio: %llu underruns in the last 5 s (%llu total, %llu frames of silence), device period %d frames",
+    uint64_t now = atomic_load(&o->underruns), stops = atomic_exchange(&o->stops, 0);
+    uint64_t stops_ms = atomic_exchange(&o->stops_ms, 0);
+    if (now == o->underruns_logged && !stops) return;
+    const unsigned *n = o->late.n;
+    const uint64_t *most = o->late.most_ns;
+    rt_log("audio: %llu underruns in the last 5 s (%llu total, %llu frames of silence), device period %d frames; "
+           "late block: %u woken (most %.1f ms), %u lock (%.1f), %u mixing (%.1f); device stopped %llu times, %llu ms",
            (unsigned long long)(now - o->underruns_logged), (unsigned long long)now,
-           (unsigned long long)atomic_load(&o->missing_frames), o->device_frames);
+           (unsigned long long)atomic_load(&o->missing_frames), o->device_frames,
+           n[AUDIO_LATE_WAKE], (double)most[AUDIO_LATE_WAKE] / 1e6, n[AUDIO_LATE_LOCK],
+           (double)most[AUDIO_LATE_LOCK] / 1e6, n[AUDIO_LATE_MIX], (double)most[AUDIO_LATE_MIX] / 1e6,
+           (unsigned long long)stops, (unsigned long long)stops_ms);
     o->underruns_logged = now;
+    memset(o->late.n, 0, sizeof o->late.n);
+    memset(o->late.most_ns, 0, sizeof o->late.most_ns);
+}
+
+void audio_output_late(AudioOutput *o, const uint64_t ns[AUDIO_LATE_N]) {
+    int why = 0;
+    for (int i = 1; i < AUDIO_LATE_N; i++)
+        if (ns[i] > ns[why]) why = i;
+    if (++o->late.age > LATE_BLOCKS) o->late.worst_ns = 0;
+    if (ns[why] >= LATE_NS && ns[why] >= o->late.worst_ns) o->late.worst_ns = ns[why], o->late.why = why, o->late.age = 0;
+    uint64_t now = atomic_load(&o->underruns), gaps = now - o->late.seen;
+    o->late.seen = now;
+    if (!gaps || !o->late.worst_ns) return;
+    o->late.n[o->late.why] += (unsigned)gaps;
+    if (o->late.worst_ns > o->late.most_ns[o->late.why]) o->late.most_ns[o->late.why] = o->late.worst_ns;
 }
 
 // Rate matching (#544): the renderer fills the ring at its rate by the wall clock (audren.c render_thread), the device
 // drains it at whatever rate it really runs, and the two differ: by a fraction of a per mille between any sound card's
 // crystal and the system clock, and by 8.1 % on a player's PipeWire (quantum 2048, rates 44100/48000) that took
 // 44 032 frames a second of the 48 000 written (215 requests of 1024 in every 5 s), so the ring stayed full and 8 % of
-// the blocks were dropped: choppy sound. Each second the device's own rate is estimated (frames SDL pulled over the
-// ratio in force, decaying over ~50 s so drift is followed and SDL's period-sized requests average out), and the
-// stream resamples by game rate / device rate, corrected by up to 1 % to bring the queue back to the start threshold
-// plus a period. A device at the right rate keeps a ratio of 1.000x. The level line (MKW_TRACE=audio) gives the ratio.
+// the blocks were dropped: choppy sound. Each second the device's own rate is read (frames SDL pulled over the ratio in
+// force) and device_rate makes one of the last readings; the stream resamples by game rate / device rate, corrected by
+// up to 1 % to bring the queue back to the start threshold plus a period. A device at the right rate keeps a ratio of
+// 1.000x. The level line (MKW_TRACE=audio) gives the ratio.
 // MKW_AUDIO_SKEW (a test, default 1): multiplies the ratio SDL gets without the matching knowing, as a device at
 // another rate would (0.91875 is the player's 44 100 against 48 000). Render thread only.
+#define RATE_READINGS ((unsigned)(sizeof ((AudioOutput *)0)->rm_rate / sizeof(double)))
+#define RATE_DEAD 0.003   // nearer than this to the game's rate is the game's: the queue's correction follows a crystal
+
+static int rate_cmp(const void *a, const void *b) {
+    double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
+}
+
+// The mean of the readings near their median; the game's rate until three agree. A device that stops for 300 ms (a busy
+// computer, a load) reads 30 % slow that second, and a mean over every reading took it for a slow device: resampled 2 to
+// 9 % too fast, more than the correction can give back, the queue ran dry several times a second for half a minute
+// (most of the gaps in the Windows logs of 0.1.16 to 0.1.30). Near: two periods, as SDL asks by periods, and 0.5 %.
+static double device_rate(const AudioOutput *o) {
+    double v[RATE_READINGS], sum = 0;
+    unsigned n = o->rm_n < RATE_READINGS ? o->rm_n : RATE_READINGS, near = 0;
+    if (!n) return o->rate;
+    memcpy(v, o->rm_rate, n * sizeof *v);
+    qsort(v, n, sizeof *v, rate_cmp);
+    double median = v[n / 2], most = 2.0 * o->device_frames + 0.005 * o->rate;
+    for (unsigned i = 0; i < n; i++)
+        if (fabs(v[i] - median) <= most) sum += v[i], near++;
+    if (near < 3 || near * 2 <= n || fabs(sum / near / o->rate - 1) < RATE_DEAD) return o->rate;
+    return sum / near;
+}
+
 static void rate_match(AudioOutput *o) {
     if (!o->device_ok) return;
     o->rm_fill += (double)(atomic_load(&o->wr) - atomic_load_explicit(&o->rd, memory_order_acquire));
@@ -237,17 +294,11 @@ static void rate_match(AudioOutput *o) {
     o->rm_blocks = 0;
     if (o->rm_ns) {
         double secs = (double)(now - o->rm_ns) / 1e9, got = (double)(pulled - o->rm_pulled) / o->ratio;
-        if (secs > 0.5 && secs < 2 && got > 0.5 * o->rate * secs && got < 1.5 * o->rate * secs) {
-            o->rm_frames = o->rm_frames * 0.98 + got;
-            o->rm_secs = o->rm_secs * 0.98 + secs;
-        } else {
-            o->rm_frames = o->rm_secs = 0;   // the device stalled or caught up in a burst: measure again
-        }
+        if (secs > 0.5 && secs < 2) o->rm_rate[o->rm_n++ % RATE_READINGS] = got / secs;
     }
     o->rm_ns = now;
     o->rm_pulled = pulled;
-    if (o->rm_secs < 3) return;
-    double device = o->rm_frames / o->rm_secs;
+    double device = device_rate(o);
     double start = (double)o->frame * o->prefill, floor = (double)o->device_frames + o->frame;
     double target = (start > floor ? start : floor) + o->device_frames;
     // A bursty device can drain a period at once. Reserve half a period above the mean plus a whole block.
@@ -287,7 +338,7 @@ static void stall_watch(AudioOutput *o, int frames) {
         plat_thread_join(o->reopen);
         o->reopen = NULL;
         o->device_ok = o->stream != NULL;
-        o->rm_ns = 0, o->rm_blocks = 0, o->rm_frames = o->rm_secs = o->rm_fill = 0;
+        o->rm_ns = 0, o->rm_blocks = 0, o->rm_n = 0, o->rm_fill = 0;
         atomic_fetch_add_explicit(&o->stop_epoch, 1, memory_order_release);   // the callback waits for the prefill again
         o->sw_quiet = 0;
         return;

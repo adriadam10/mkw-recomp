@@ -377,9 +377,11 @@ static void render_thread(void *p) {
     if (realtime_wanted() && plat_thread_realtime()) rt_log("audren: the render thread runs in real time (MKW_RTKIT)");
     const uint64_t frame_ns = (uint64_t)r->param.sample_count * 1000000000ull / (uint64_t)r->param.sample_rate;
     const double frame = (double)r->param.sample_count / r->param.sample_rate;
-    uint64_t next = kern_now_ns();
+    uint64_t next = kern_now_ns(), woken = 0;   // woken: how long after its time the thread ran again
     while (plat_cas32(&r->running, 0, 0)) {
+        uint64_t start = kern_now_ns();
         plat_mutex_lock(&r->lock);
+        uint64_t locked = kern_now_ns();
         // A suspended game (a hold: the pause key, a plugin's overlay; ov_system.c) has its renderer stopped, as the
         // console stops a suspended application's audio: no voice advances and the game's audio thread, waiting on
         // the event, waits with it, so the sound goes on where it stopped. The output stops as at a Stop (silence, no
@@ -394,6 +396,7 @@ static void render_thread(void *p) {
             plat_mutex_unlock(&r->lock);
             plat_wait_ns(frame_ns);
             next = kern_now_ns();
+            woken = 0;
             continue;
         }
         if (r->state == 0) {
@@ -413,8 +416,15 @@ static void render_thread(void *p) {
         kern_event_signal(r->event);
         next += frame_ns;
         uint64_t now = kern_now_ns();
-        if (next > now) plat_wait_ns(next - now);
-        else if (now - next > 100000000ull) next = now;   // fell far behind (debugger, sleep): resynchronise
+        audio_mixer_late(r, (uint64_t[]){woken, locked - start, now - locked});
+        woken = 0;
+        if (next > now) {
+            plat_wait_ns(next - now);
+            uint64_t ran = kern_now_ns();
+            woken = ran > next ? ran - next : 0;
+        } else if (now - next > 100000000ull) {
+            next = now;   // fell far behind (debugger, sleep): resynchronise
+        }
     }
     plat_thread_realtime_end();
 }

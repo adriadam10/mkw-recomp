@@ -219,6 +219,11 @@ void audio_mixer_open(AudioRenderer *r) {
     audio_output_open(&m->out, m->frame, r->param.sample_rate, r->state == 0);
 }
 
+void audio_mixer_late(AudioRenderer *r, const uint64_t ns[3]) {
+    Mixer *m = r->mixer;
+    if (m) audio_output_late(&m->out, ns);
+}
+
 void audio_mixer_set_running(AudioRenderer *r, int running) {
     Mixer *m = r->mixer;
     if (m) audio_output_set_running(&m->out, running);

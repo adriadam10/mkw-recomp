@@ -183,7 +183,7 @@ long audren_renderers_live(void);      // renderers whose render tick runs
 void *audren_guest(uint64_t addr, uint64_t size);   // a client buffer as a host pointer (identity map); fatal if
                                                     // the range is not guest memory
 
-// Mixer interface (audio_mixer.c). Every call but open/close/set_running runs with r->lock held.
+// Mixer interface (audio_mixer.c). Every call but open/close/set_running/late runs with r->lock held.
 void audio_mixer_open(AudioRenderer *r);
 void audio_mixer_set_running(AudioRenderer *r, int running);
 void audio_mixer_close(AudioRenderer *r);
@@ -193,6 +193,7 @@ void audio_mixer_update_effects(AudioRenderer *r);
 void audio_mixer_effect_result(AudioRenderer *r, int id, void *output, unsigned size);
 uint32_t audio_mixer_sink_written(AudioRenderer *r, int id);
 void audio_mixer_render(AudioRenderer *r, double seconds);   // after audio_voices_prepare, before voices advance
+void audio_mixer_late(AudioRenderer *r, const uint64_t ns[3]);   // the block's wake, lock and mix: audio_output_late
 int audio_buffer_empty(const AudrenWaveBuffer *b);   // no samples to decode: played as soon as it is reached
 // A voice's pitch as a rate factor: 1 when unset or NaN, at most 64 (an infinite one would never finish a frame).
 static inline double audio_pitch(float pitch) { return pitch > 64 ? 64.0 : pitch > 0 ? (double)pitch : 1.0; }
