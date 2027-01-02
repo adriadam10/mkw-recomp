@@ -20,6 +20,7 @@
 extern "C" {
 #include "cfg.h"
 #include "gamelib.h"
+#include "input.h"
 #include "platform/platform.h"
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 extern const char rt_port_version[];
@@ -85,7 +86,7 @@ bool LastRunFatal() {
 // View / Select (Minus) held on any gamepad in the first 400 ms: the player asks for the start screen.
 bool StartScreenAsked() {
     if (cfg_bool("MKW_WHEEL") && cfg_bool("MKW_WHEEL_FFB_ON")) SDL_InitSubSystem(SDL_INIT_HAPTIC); // first: input.c
-    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return false;
+    if (!input_gamepads_init()) return false;
     bool asked = false;
     for (int t = 0; t < 8 && !asked; t++) {
         SDL_UpdateGamepads();

@@ -687,6 +687,11 @@ static void attach_virtual_pads(void) {
     rt_log("input: %d virtual gamepads (MKW_VIRTUAL_PADS)", n);
 }
 
+int input_gamepads_init(void) {
+    renhdrum_sdl_hints();
+    return SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+}
+
 static void start(void) {
     plat_mutex_lock(&glock);
     binds_refresh();
@@ -700,7 +705,7 @@ static void start(void) {
     // the joysticks), so a haptic subsystem started later finds no wheel to drive (wheel_ffb.c, a T248, 28/11/2026)
     if (cfg_bool("MKW_WHEEL") && cfg_bool("MKW_WHEEL_FFB_ON") && !SDL_InitSubSystem(SDL_INIT_HAPTIC))
         rt_log("input: SDL haptic init failed (%s): no wheel force feedback", SDL_GetError());
-    if (!SDL_Init(SDL_INIT_GAMEPAD)) { state = -1; rt_log("input: SDL gamepad init failed (%s), keyboard only", SDL_GetError()); }
+    if (!input_gamepads_init()) { state = -1; rt_log("input: SDL gamepad init failed (%s), keyboard only", SDL_GetError()); }
     else state = 1;
     if (state == 1) {
         attach_virtual_pads();

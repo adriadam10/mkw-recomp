@@ -38,16 +38,27 @@ int hos_sdl_init(uint32_t subsystems) {
     return 0;
 }
 
-void renhdrum_start(void) {
-    if (!cfg_bool("MKW_RENHDRUM")) return;
+// Loads renhdrum.dll once a run: the start screen's gamepads come first when it opens, else input.c's start.
+static int core_load(void) {
+    static int tried;
+    if (!cfg_bool("MKW_RENHDRUM")) return 0;
+    if (tried) return loaded;
+    tried = 1;
     rh_set_switch_gen(2);   // a Switch 2 game: its rumble curves
     if (!rh_load()) {
         rt_log("renhdrum: not used, normal rumble (%s)", rh_status_line());
-        return;
+        return 0;
     }
     plat_xchg32(&loaded, 1);
     rt_log("renhdrum: renhdrum.dll loaded (MKW_RENHDRUM=1), player 1's gamepad");
+    return 1;
 }
+
+void renhdrum_sdl_hints(void) {
+    if (core_load()) rh_sdl_hints();
+}
+
+void renhdrum_start(void) { core_load(); }
 
 void renhdrum_attach(void *gamepad) {
     if (loaded) rh_attach(gamepad);

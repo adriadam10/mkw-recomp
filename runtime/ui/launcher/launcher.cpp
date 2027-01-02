@@ -1937,7 +1937,7 @@ static bool open_window(void) {
         SDL_InitSubSystem(SDL_INIT_HAPTIC);
     }
     rt_log("launcher: opening: controllers");
-    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) rt_log("launcher: SDL gamepad init failed: %s", SDL_GetError());
+    if (!input_gamepads_init()) rt_log("launcher: SDL gamepad init failed: %s", SDL_GetError());
     float ds = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (!(ds > 0)) ds = 1;
     // A window: the game's MKW_FULLSCREEN is the game's; the start screen goes fullscreen by its own F11, opens as the
@@ -2042,7 +2042,7 @@ static int last_run_fatal(void) {
 // View / Select (Minus) held on any gamepad in the first 400 ms: the player asks for the start screen.
 static int start_screen_asked(void) {
     if (cfg_bool("MKW_WHEEL") && cfg_bool("MKW_WHEEL_FFB_ON")) SDL_InitSubSystem(SDL_INIT_HAPTIC);   // first: input.c
-    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) return 0;
+    if (!input_gamepads_init()) return 0;
     int asked = 0;
     for (int t = 0; t < 8 && !asked; t++) {
         SDL_UpdateGamepads();

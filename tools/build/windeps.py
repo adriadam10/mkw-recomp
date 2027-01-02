@@ -19,7 +19,9 @@ C:/msys64/ucrt64/bin or MSYS2_UCRT64_BIN, as build.py does)
 """
 
 import argparse
+import hashlib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -35,6 +37,12 @@ DL = WIN / "dl"
 MSYS2 = "https://repo.msys2.org/mingw/ucrt64/"
 LLVM_VERSION = "20261020"  # clang 23, as totk-pc-recomp's release
 SDL_VERSION = "3.4.18"
+# RenHDrum's HD Rumble patches (tools/sdl3-patches, LF): without them a Pro Controller falls back to 32 ms packets. name: sha256
+SDL_PATCHES = {
+    "0001-hdrumble.patch": "a5a69b218da6f1b3cb7f27ca36cd328dfb6494c11da8c8a4318886fdaf03c6a6",
+    "0002-hdrumble-idle-write.patch": "5f1efa2218a52ba08d8c00b938a1e10343be235ee929f6fb92bd61b91d86e2cd",
+}
+SDL_EXPORTS = ("SDL_HDRumbleSetNoQueue", "SDL_HDRumbleSetNoQueueBluetooth", "SDL_HDRumbleSetBluetoothAfterInput")
 HOST_WINDOWS = os.name == "nt"  # build.py on Windows itself: llvm-mingw's Windows build instead of its Linux one
 MSYS2_UCRT64_BIN = Path(os.environ.get("MSYS2_UCRT64_BIN", "C:/msys64/ucrt64/bin"))  # ninja (and cmake) on Windows
 # name: (url, sha256)
@@ -146,15 +154,52 @@ def unpack_deps(archives: dict[str, Path]) -> None:
 
 
 def sdl_tools() -> None:
-    """cmake and ninja for build_sdl(), checked before any download. On Windows, MSYS2 UCRT64's bin goes at the end of
+    """cmake, ninja and git for build_sdl(), checked before any download. On Windows, MSYS2 UCRT64's bin goes at the end of
     PATH when one of them is missing, as build.py does for ninja: what PATH already has stays first."""
-    tools = ("cmake", "ninja")
+    tools = ("cmake", "ninja", "git")
     if HOST_WINDOWS and not all(map(shutil.which, tools)) and MSYS2_UCRT64_BIN.is_dir():
         os.environ["PATH"] = f"{os.environ['PATH']}{os.pathsep}{MSYS2_UCRT64_BIN}"
     missing = [t for t in tools if not shutil.which(t)]
     if missing:
         where = f" (on PATH or in {MSYS2_UCRT64_BIN}, MSYS2_UCRT64_BIN)" if HOST_WINDOWS else ""
         sys.exit(f"{' and '.join(missing)} not found{where}: SDL3 builds with CMake and Ninja (tools/build/README.md)")
+
+
+def apply_sdl_patches(src: Path) -> None:
+    """Apply the RenHDrum HD Rumble patches to the unpacked SDL3 tree and export the three control symbols."""
+    patches = [ROOT / "tools/sdl3-patches" / name for name in SDL_PATCHES]
+    for patch in patches:
+        if not patch.is_file():
+            sys.exit(f"missing SDL3 HD Rumble patch: {patch}")
+        got = hashlib.sha256(patch.read_bytes().replace(b"\r\n", b"\n")).hexdigest()   # a Windows checkout may have CRLF
+        if got != SDL_PATCHES[patch.name]:
+            sys.exit(f"{patch.name}: sha256 {got}, expected {SDL_PATCHES[patch.name]}: RenHDrum's newer 0002 is for SDL 3.4.22 only")
+    subprocess.run(["git", "init", "-q"], cwd=src, check=True)
+    try:
+        for patch in patches:
+            subprocess.run(["git", "apply", "--ignore-whitespace", str(patch)], cwd=src, check=True)
+    finally:
+        shutil.rmtree(src / ".git", ignore_errors=True)
+
+    # SDL3's SDL_internal.h forces SDL_DECLSPEC empty when SDL_DYNAMIC_API=1, and builds SDL3.dll with
+    # -fvisibility=hidden / WINDOWS_EXPORT_ALL_SYMBOLS=FALSE; mark the three control APIs dllexport explicitly.
+    hidapi_c = src / "src/joystick/hidapi/SDL_hidapijoystick.c"
+    text = hidapi_c.read_text(encoding="utf-8")
+    for fn in SDL_EXPORTS:
+        old = f"int SDLCALL {fn}("
+        new = f"__declspec(dllexport) int SDLCALL {fn}("
+        if text.count(old) != 1:
+            sys.exit(f"{hidapi_c.name}: expected 1 definition of {fn}, found {text.count(old)}")
+        text = text.replace(old, new, 1)
+    hidapi_c.write_text(text, encoding="utf-8")
+
+    sym = src / "src/dynapi/SDL_dynapi.sym"
+    sym_text = sym.read_text(encoding="utf-8")
+    marker = "    # extra symbols go here (don't modify this line)"
+    if sym_text.count(marker) != 1:
+        sys.exit(f"{sym.name}: marker not found")
+    sym_lines = "".join(f"    {fn};\n" for fn in SDL_EXPORTS)
+    sym.write_text(sym_text.replace(marker, sym_lines + marker, 1), encoding="utf-8")
 
 
 def build_sdl(source: Path) -> None:
@@ -169,6 +214,7 @@ def build_sdl(source: Path) -> None:
     deps, cc = WIN / "deps", (WIN / "llvm-mingw/bin/x86_64-w64-mingw32-").as_posix()
     exe = ".exe" if HOST_WINDOWS else ""
     src = work / f"SDL3-{SDL_VERSION}"
+    apply_sdl_patches(src)
     configure = [
         "cmake", "-S", str(src), "-B", str(work / "build"), "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
         "-DCMAKE_SYSTEM_NAME=Windows", "-DCMAKE_SYSTEM_PROCESSOR=x86_64", f"-DCMAKE_C_COMPILER={cc}clang{exe}",
@@ -183,6 +229,11 @@ def build_sdl(source: Path) -> None:
     config = (work / "build/include-config-release/build_config/SDL_build_config.h").read_text()
     if '#define SDL_LIBUSB_DYNAMIC "libusb-1.0.dll"' not in config:
         sys.exit("SDL3 built without libusb: the Switch 2 controllers would not start over USB")
+    dump = subprocess.run([str(WIN / f"llvm-mingw/bin/llvm-objdump{exe}"), "-p", str(deps / "bin/SDL3.dll")], check=True,
+                          capture_output=True, text=True).stdout  # fmt: skip
+    for fn in SDL_EXPORTS:
+        if not re.search(rf"\b{fn}\b", dump):
+            sys.exit(f"SDL3.dll has no export {fn}: HD Rumble patches not built in")
     licence = deps / "share/licenses/SDL3"
     licence.mkdir(parents=True, exist_ok=True)
     shutil.copy2(src / "LICENSE.txt", licence / "LICENSE.txt")
