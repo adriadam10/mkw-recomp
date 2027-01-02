@@ -31,12 +31,25 @@ folder has a README that names each file: read it before opening the code. The o
 - **Fix, don't disable.** A feature that causes a bug is fixed where it breaks, not switched off.
 - **Nothing serial that can run elsewhere.** Do not add work to the game thread, or to the replay thread that records
   the frame, when another thread can do it: both are on the race frame's critical path (see the roadmap).
+- **Every supported game version.** A code patch or a function of the game made native covers at least 1.8.0 and 1.9.0, and
+  gives the same bits as the game's own code. The sites differ between versions: find each one, never add an offset.
+
+## Before you start
+
+- Look for it first: `gh pr list --state all --search "WORDS"`, the same for issues, and current `main`, which the branch
+  starts from.
+- One topic per pull request. What you find on the way goes in another one.
+- Good independent work for an agent: the batches of [docs/logic-hz](docs/logic-hz/README.md), which need only a dump of
+  1.9.0 and no game run.
 
 ## Before you guess, look
 
 - The executable database answers most questions about the game's code in one line:
   `uv run tools/analisis/bin/bindb.py` once, then `uv run tools/analisis/bin/q.py fn main+0x19e5860` (callers, callees,
-  strings, vtables). Disassemble a single function only when that is not enough (`tools/analisis/bin/disasm.py`).
+  strings, vtables). `fields.py` lists who reads or writes a field, `decomp.py` gives one function as C (needs Ghidra),
+  `disasm.py` is the last resort. All of `tools/analisis/bin` take `--game 190` or `180`: without it they answer for 1.0.0.
+- A census (who uses a field, a constant, a function) comes from the executable, not from a run, which only sees what it
+  executes. For one live object it is the other way round: `tools/run/livemem.py NAME who ADDR` names who writes it.
 - Check how other projects solved the same thing before inventing: the sources table in
   [docs/project/research.md](docs/project/research.md#sources) says what each one is good for.
 - `uv run tools/run/envs.py [REGEX]` lists every `MKW_*` switch the runtime reads, with its comment.
@@ -45,8 +58,11 @@ folder has a README that names each file: read it before opening the code. The o
 
 A game run takes minutes; most changes can be checked in seconds:
 
+- **Does it compile**: `uv run tools/build/syntax.py FILE...`, a second or two with the build's own flags.
+- **The tests of what you changed**: `uv run tools/tests/affected.py FILE... --run`.
 - **Back end** (replay, textures, memory, translator output): record a capture once with `MKW_CAPTURE=1`, then
-  `tools/test/replay.sh build/cap/<name>` replays it and compares each frame with the game's own image.
+  `tools/test/replay.sh build/cap/<name>` replays it and compares each frame with the game's own image
+  (`tools/test/replay_cpu.sh`: on the CPU's Vulkan driver with validation, away from the GPU).
 - **Shader translator**: `uv run tools/shaders/translate.py` retranslates only what changed; a change to control flow
   (`sm86/translate/frontend/flow.py`, loops, branches) must pass `uv run tools/shaders/flow_check.py` before any GPU run, since a
   broken loop can hang the GPU of the whole desktop. `tools/shaders/glsl_hash.py` proves a refactor changes no output.
@@ -56,9 +72,15 @@ A game run takes minutes; most changes can be checked in seconds:
 
 ## When you do run the game
 
-- Write down first what you expect to see and what each outcome would mean; one run per hypothesis is too many.
-- Performance: an A/B inside one run (`MKW_AB=<seconds>` with the switch set to `ab`, then
+- Write down first what you expect to see and what each outcome would mean; one run per hypothesis is too many. Under
+  Claude Code the scripts of `tools/run` refuse a run without them: `MKW_RUN_WHY="what I expect; what each result means"`
+  and `MKW_RUN_NEED="KIND: why nothing outside the game answers"` (kinds in `tools/runner/need.py`).
+- With and without a fix: `tools/run/pairs.py`. The run without it goes first and has to show the problem; if it does not
+  happen on your PC, the comparison says nothing.
+- Performance: an A/B inside one run (`MKW_AB=<seconds>` with the switch set to `ab` and a fixed `MKW_FPS=60`, then
   `uv run tools/run/ab.py build/run/NAME.log`). Two separate runs of the same build differ by up to 12 ms per frame.
+- Menus: `tools/run/ctl.sh NAME go DOWN*2 A` presses and says which screen the game is in; [tools/run](tools/run/README.md)
+  has press scripts for each mode. Find screens by their name in the log, not by frame number.
 - Rendering: compare the final screen image with the console's (`tools/imagen/vsref.py`), not an intermediate pass.
 - Read a log with `uv run tools/run/summary.py build/run/NAME.log` before grepping it.
 
@@ -66,7 +88,7 @@ A game run takes minutes; most changes can be checked in seconds:
 
 - C for the runtime, Python (run with `uv`) for the tools; `ruff` for Python. Comments say why, with the measurement or
   source behind a choice. Every script starts with what it does, why, and how to run it.
-- A new tool reuses the shared helpers instead of writing its own (12 groups of tools had rewritten them, 29/11/2026):
+- A new tool reuses the shared helpers instead of writing its own:
   `tools/runner/paths.py` (repo root, `build/run` or `MKW_RUN_DIR`), `tools/runner/logread.py` (a run log's end,
   phases, race start, last frame; `tail` for its whole lines past an offset), `tools/runner/abstat.py` `read_rows`
   (`NAME.frames.tsv`), `tools/runner/report.py` `pct`, `tools/github/ghapi.py` (`gh api`, REST pages and GraphQL,
@@ -78,8 +100,12 @@ A game run takes minutes; most changes can be checked in seconds:
   commit without one says why in a `No-test: <reason>` line, or the commit-msg hook and the CI refuse it.
 - A change that adds, moves or removes a file updates its folder's README in the same commit;
   `uv run tools/docs/check.py` checks it.
-- Settings the player sees need a row in `runtime/core/base/cfg.c` (`tools/git/cfg_rows.py` checks it).
+- Settings the player sees need a row in `runtime/core/base/cfg.c` (`tools/git/cfg_rows.py` checks it), and a new option or
+  key its line under "Extra features" in the [README](README.md).
+- New or changed texts: English only, in `i18n/ui/mkw.pot` and `runtime/gfx/nvn/host/ui_text.h`. Leave the `<lang>.po`
+  files alone, and `CHANGELOG.md` too: the maintainers write both.
 - Validate input where it enters (env vars, files): a bad value warns and falls back to the default, never changes
   meaning silently; size buffers from the longest accepted input; an optional step warns instead of aborting the run.
 - Before pushing: `ruff check`, a warning-free build and `uv run tools/docs/check.py`.
-- Conventional Commits in English. Say in the pull request that the change was AI-assisted and what was tested.
+- Conventional Commits in English. Say in the pull request that the change was AI-assisted and what was tested, on which OS
+  and GPU. Write "not tested" for what was not: never report a run, a figure or a picture you did not get.

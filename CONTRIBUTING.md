@@ -61,6 +61,11 @@ and which batches are still open. No assignments: send the reading as a pull req
   `ruff` for Python (`pyproject.toml`).
 - Comments say why, not what, and name the measurement or source behind a choice. Every script starts with what it
   does, why it exists and how to run it.
+- A fix or a feature brings the test that fails without it, in the mirror of its source under `tests/`
+  ([tests/README.md](tests/README.md)). A commit without one says why in a `No-test: <reason>` line; the hook and the CI
+  ask for it.
+- A code patch or a native function of the game covers at least versions 1.8.0 and 1.9.0, with the same results as the
+  game's own code.
 - Every folder has a `README.md` that names each of its files, updated in the same change that adds, moves or removes
   one; `uv run tools/docs/check.py` (run by the pre-commit and the CI) checks it.
 - Settings the player sees have a row in the settings table (`runtime/core/base/cfg.c`), with the console's value as
