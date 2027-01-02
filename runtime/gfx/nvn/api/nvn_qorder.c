@@ -213,8 +213,32 @@ static void out_ops(const void *queue, const uint8_t *p, const uint8_t *end) {  
 
 static void out_clear(void) { st_bytes -= out.n, out.k = 0, out.n = 0, out.queue = NULL; }
 
+// MKW_PROBE (diagnosis): where in the stream each queue's stretch begins and each event is signalled and waited for. What
+// one queue could have begun at the other's signal and begins later here is what the game waits for longer than on the
+// console, whose queues run at once (the block of depth ranges the race reads each frame, ln1, 02/01/2027).
+static void stream_trace(void) {
+    uint64_t pos = 0, draws = 0;
+    for (int i = 0; i < out.k; i++) {
+        const OSpan *s = &out.s[i];
+        if (!s->p) {
+            rt_log("nvn: probe stream: queue %p from op %llu, draw %llu", s->q, (unsigned long long)++pos, (unsigned long long)draws);
+            continue;
+        }
+        for (const uint8_t *p = s->p; p < s->p + s->n; p += op_at(p)->size) {
+            const op_hdr *h = op_at(p);
+            pos++, draws += h->op == OP_DRAW || h->op == OP_DRAW_IDX;
+            if (h->op != OP_SIGNAL_EVENT && h->op != OP_WAIT_EVENT) continue;
+            const p_signal_event *e = nvn_op_payload(h);
+            rt_log("nvn: probe stream: %s %p mode %u value %u at op %llu, draw %llu", h->op == OP_WAIT_EVENT ? "wait" : "signal",
+                   (void *)(uintptr_t)e->val, e->mode, e->value, (unsigned long long)pos, (unsigned long long)draws);
+        }
+    }
+    rt_log("nvn: probe stream: %llu ops, %llu draws", (unsigned long long)pos, (unsigned long long)draws);
+}
+
 // The stream, copied once into a replay-only recording (the copies it refers to are alive: see Piece).
 static uint64_t out_handle(void) {
+    if (seqwatch_probe()) stream_trace();
     uint64_t t0 = (rt_trace & RT_TRACE_PERF) ? kern_now_ns() : 0;
     uint8_t *d = nvn_stream_alloc(out.n), *w = d;
     for (int i = 0; i < out.k; i++) {
@@ -440,7 +464,7 @@ int nvn_qorder_submit(const void *queue, const uint64_t *handles, int n, void **
             schedule();
             if (!was_open && !nruns) out_clear();   // (nothing waited: as it is; the stream was empty before)
         }
-        held = was_open || nruns;
+        held = was_open ? 1 : nruns ? 2 : 0;
         if (held) {
             if (!was_open) st_episodes++;
             st_held++;

@@ -27,7 +27,7 @@ static uint64_t *meta;   // per guest page: fence << 8 | kind << 4 | protection 
 // right after submit N finds N-1's results (the GPU has only begun N): the console-like wait is for the previous writer
 // when it has not finished, not for N (=2 waited for N: ~1 wait a frame of 7-16 ms, ews5).
 uint64_t *mem_lastf, *mem_prevf;
-int mem_fence_early;
+int mem_fence_early, mem_fence_late;
 uint64_t mem_early_rel;
 // Per guest page, the 64-byte pieces the two newest recorded writers write (fence, mask): which bytes an unfinished
 // writer leaves pending, for mem_early_invalidate. wm_lock.
@@ -240,6 +240,22 @@ static int pending_writes(uint64_t p, uint64_t f, uint64_t done, uint64_t want) 
     return !writer_mask(p, f, &m) || (m & want);
 }
 
+// The game's fence waits may end before the GPU is done with what it waited for (MKW_FENCE_EARLY, MKW_FENCE_LATE): what it
+// then reads may be the newest writer's, not only the one's before.
+static int told_early(void) {
+    return __atomic_load_n(&mem_fence_early, __ATOMIC_ACQUIRE) || __atomic_load_n(&mem_fence_late, __ATOMIC_ACQUIRE);
+}
+
+// The submit an early read of page p waits for with =3, the GPU being done with the submits up to done; 0: none. The
+// writer before the newest, or the newest once the game was told it is done (mem_early_rel): the console's game finds its
+// bytes there. Without that with MKW_FENCE_LATE the game read the shadow cascades of a frame earlier, whose stamp is not
+// the frame it looks for (f_7000457da0), and it drew 30 to 55 % more (u1b, u2b on a GTX 1050 Ti, 02/01/2027).
+static uint64_t wait_for(uint64_t p, uint64_t done) {
+    uint64_t prev = mem_prevf[p / PAGE], last = mem_lastf[p / PAGE];
+    if (told_early() && last > done && last <= __atomic_load_n(&mem_early_rel, __ATOMIC_ACQUIRE)) return last;
+    return prev > done ? prev : 0;
+}
+
 static int range_on(void) {   // MKW_EARLY_READ_RANGE (default 1; "ab"): wait only for a writer of the bytes read
     static int on = -1;
     if (on < 0) on = rt_knob("EARLY_READ_RANGE", "1");
@@ -249,7 +265,7 @@ static int range_on(void) {   // MKW_EARLY_READ_RANGE (default 1; "ab"): wait on
 void mem_early_invalidate(uint64_t a, uint64_t n) {
     if (!n || wait_mode != 2 || !wmask || !range_on() || !watched(a, n) || !mem_fence_done) return;
     uint64_t done = mem_fence_done();
-    int early = __atomic_load_n(&mem_fence_early, __ATOMIC_ACQUIRE);
+    int early = told_early();
     plat_mutex_lock(&frz_lock);
     for (uint64_t p = a & ~(PAGE - 1); p < a + n; p += PAGE) {
         uint64_t prev = mem_prevf[p / PAGE], last = early ? mem_lastf[p / PAGE] : 0;
@@ -292,8 +308,8 @@ void mem_early_watch(uint64_t a, uint64_t n, uint64_t fence, int kind) {
         // =3 waits only for the previous writer: with it finished, no read of the page can wait, and a watch would only
         // cost faults (cwb3: ~37,000 touches and 12 waits every 600 frames; the kernel went from 13 to 16-19 % of the
         // game thread).
-        // (MKW_FENCE_EARLY: this fence's own bytes may be read after its early release)
-        if (done && mem_prevf[p / PAGE] <= done && !mem_fence_early) continue;
+        // (told_early: this fence's own bytes may be read before the GPU has written them)
+        if (done && mem_prevf[p / PAGE] <= done && !told_early()) continue;
         uint8_t t = trapped[p / PAGE];
         if (t == 1) continue;   // the GPU's bytes of an earlier fence are still pending: a read trap already
         if (t == 3) mem_base_fill_locked(p), t = 0;   // a base's page: its bytes go to the base, then it is watched
@@ -377,10 +393,7 @@ uint64_t mem_early_release_locked(uint64_t a, int access) {
     // submit, of a 64-byte piece the GPU writes (as earlier frames showed: a frame repeats the last one's work).
     if (wait_mode && early && tcur && !plat_fault_write && (gpu_wrote[p / PAGE] >> (a % PAGE / 64) & 1)) {
         wq.page = p, wq.pc = at, wq.done = done, wq.last = mem_lastf[p / PAGE], wq.frame = mem_early_frame;
-        uint64_t w = wait_mode == 1 ? fence : mem_prevf[p / PAGE] > done ? mem_prevf[p / PAGE] : 0;
-        uint64_t last = mem_lastf[p / PAGE];   // MKW_FENCE_EARLY: a writer whose fence the game was told is done
-        if (wait_mode == 2 && mem_fence_early && last > done && last <= __atomic_load_n(&mem_early_rel, __ATOMIC_ACQUIRE))
-            w = last;
+        uint64_t w = wait_mode == 1 ? fence : wait_for(p, done);
         // The same rule as mem_early_invalidate at the fault, for reads with no invalidate before them (a pool the
         // CPU does not cache: the game reads it without one, f_7000457da0's GetFlags test): the piece read decides.
         if (w && wmask && wait_mode == 2) {

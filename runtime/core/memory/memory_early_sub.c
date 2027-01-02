@@ -88,6 +88,7 @@ static PlatMutex pc_lock = PLAT_MUTEX_INIT;
 static PlatCond pc_cv = PLAT_COND_INIT;
 static int (*part_wait_fn)(uint64_t value, uint64_t timeout_ns), (*gpu_wait_fn)(uint64_t fence, uint64_t timeout_ns);
 static int64_t pw_n[2], pw_ns[2], pw_back[2], pw_back_ns[2];   // [rt_ab()]: per MKW_AB block kind
+static uint64_t joined[RING][2];   // fence % RING: a fence and the one that carries its ops
 static int cand_find(uint64_t page);   // pc_lock: part waits, their time, and reads that waited for the whole submission
 
 void mem_early_set_part(int (*part_wait)(uint64_t value, uint64_t timeout_ns), int (*gpu_wait)(uint64_t, uint64_t)) {
@@ -142,6 +143,24 @@ void mem_early_part_pub(uint64_t page, uint64_t fence, uint64_t value) {
     plat_mutex_unlock(&pc_lock);
 }
 
+// The game's submit, in queue order. The queues' submissions that wait for each other's events reach the replay as one
+// stream under the first one's fence (nvn_qorder.c), and its parts publish for that one. The race reads each frame a page
+// its other queue writes: asked for by its own fence no part ever matched, and it waited for the whole frame, 9.3 ms
+// (ln1, 02/01/2027).
+void mem_early_joined(uint64_t fence, uint64_t stream) {
+    uint64_t *j = joined[fence % RING];
+    __atomic_store_n(&j[0], 0, __ATOMIC_RELEASE);
+    __atomic_store_n(&j[1], stream, __ATOMIC_RELEASE);
+    __atomic_store_n(&j[0], fence, __ATOMIC_RELEASE);
+}
+
+static uint64_t stream_of(uint64_t fence) {
+    const uint64_t *j = joined[fence % RING];
+    if (__atomic_load_n(&j[0], __ATOMIC_ACQUIRE) != fence) return fence;
+    uint64_t s = __atomic_load_n(&j[1], __ATOMIC_ACQUIRE);
+    return __atomic_load_n(&j[0], __ATOMIC_ACQUIRE) == fence ? s : fence;
+}
+
 // The read's wait (mem_early_wait): for page's part of fence once published, until fence is done otherwise. 1 when it
 // waited for a part; 0 when the caller waits for fence (not published before fence's end, or off).
 int mem_early_part_wait(uint64_t page, uint64_t fence, uint64_t (*done)(void),
@@ -149,6 +168,7 @@ int mem_early_part_wait(uint64_t page, uint64_t fence, uint64_t (*done)(void),
     int on = mem_early_part_on();   // "ab": the A blocks wait for the whole submission
     if (on <= 0 || !RT_KNOB_ON(on) || !part_wait_fn || !done || !fwait) return 0;
     uint64_t t0 = plat_now_ns(), v = 0;
+    fence = stream_of(fence);
     plat_mutex_lock(&pc_lock);
     int i = cand_find(page);
     if (i < 0) {   // a new candidate: the least recently read one gives its place

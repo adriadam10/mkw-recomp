@@ -259,7 +259,8 @@ int mem_early_waits(void);   // an early read of what the GPU writes waits (MKW_
 // MKW_FENCE_EARLY (nvn_api_core.c nvnSyncWait): the game's fence waits end once the submit is recorded, before its GPU
 // work; mem_early_rel is the newest fence so released. An early read then also waits for a writer up to it (the console
 // game finds its bytes there after the wait), and the shadow copy waits for its GPU (vk_sync.c prologue).
-extern int mem_fence_early;
+// MKW_FENCE_LATE tells it of a frame recorded with the GPU still at it: the same of an early read.
+extern int mem_fence_early, mem_fence_late;
 extern uint64_t mem_early_rel;
 void mem_early_set_done(uint64_t (*fence_done)(void), int (*fence_wait)(uint64_t value, uint64_t timeout_ns),
                         uint64_t (*fence_queued)(void));
@@ -281,6 +282,7 @@ uint64_t mem_early_part_gpu(uint64_t page, uint64_t fence);   // the GPU reached
 int mem_early_part_pages(uint64_t *pages, int max, uint64_t fence);   // the pages early reads wait for, not yet
                                                                       // published for fence
 void mem_early_part_pub(uint64_t page, uint64_t fence, uint64_t value);   // its part signals value
+void mem_early_joined(uint64_t fence, uint64_t stream);   // fence's ops are replayed in stream's (nvn_qorder.c)
 int mem_early_part_wait(uint64_t page, uint64_t fence, uint64_t (*done)(void),
                         int (*fwait)(uint64_t value, uint64_t timeout_ns));
 // Pages waited for when the game touches them (memory_read.c): shut until fill, called by the touching game thread with

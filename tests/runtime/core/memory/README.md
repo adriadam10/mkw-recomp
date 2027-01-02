@@ -7,6 +7,8 @@ Tests of [`runtime/core/memory/`](../../../../runtime/core/memory/), mirrored fr
 | File | What it checks |
 |---|---|
 | `test_memory_39_bits.py` | The memory layout on a kernel with 39-bit user addresses, which most Android ones are: mem_init of runtime/core/memory/memory.c and the page marks table of memory_marks.c, over the real runtime/platform/linux_mem.c. |
+| `test_memory_early.py` | The submit an early read of a page waits for (MKW_EARLY_READ=3, wait_for of runtime/core/memory/memory_early.c, cut from the source): |
+| `test_memory_early_sub.py` | An early read's wait for the part of a submission that writes its page (MKW_EARLY_PART, runtime/core/memory/ memory_early_sub.c, cut from the source): |
 | `test_memory_freeze.py` | A region the GPU reads as host memory is not frozen read-only (mem_freeze_hold, runtime/core/memory/memory.c). |
 | `test_memory_lazy_fault.py` | Check Windows' lazy commit hook on every page state. |
 | `test_memory_marks.py` | Page marks (MKW_PAGE_MARKS, runtime/core/memory/memory_marks.c) without the game: every store the lifter makes marks each 4 KiB page it changes, and the table's reader gives back exactly the marked pages. |

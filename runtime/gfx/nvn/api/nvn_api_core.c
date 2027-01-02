@@ -710,6 +710,7 @@ static uint64_t fence_late(uint64_t fence) {
     static uint64_t n, moved;
     if (mode < 0) {
         mode = rt_knob("FENCE_LATE", rt_ahead());
+        __atomic_store_n(&mem_fence_late, mode != 0, __ATOMIC_RELEASE);
         if (mode) rt_log("nvn: a wait for the frame presented last waits for the frame before it%s (MKW_FENCE_LATE)", mode == 2 ? " in the B blocks" : "");
     }
     if (!mode || !RT_KNOB_ON(mode)) return fence;
@@ -761,6 +762,12 @@ static void frame_turn(uint64_t in, uint64_t rec, uint64_t out) {
     }
 }
 
+// The game goes on as if the GPU were done with fence: what it reads of it from here on is waited for (memory_early.c).
+static void told_done(uint64_t fence) {
+    uint64_t prev = __atomic_load_n(&mem_early_rel, __ATOMIC_RELAXED);
+    while (fence > prev && !__atomic_compare_exchange_n(&mem_early_rel, &prev, fence, 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {}
+}
+
 NVN_API(nvnSyncWait) {
     const sync_t *s = arg_p(c, 0);
     uint64_t timeout = arg_x(c, 1);
@@ -778,8 +785,7 @@ NVN_API(nvnSyncWait) {
             ok = b->fence_wait_issued(until, timeout);
         }
         if (ok) {
-            uint64_t prev = __atomic_load_n(&mem_early_rel, __ATOMIC_RELAXED);
-            while (s->fence > prev && !__atomic_compare_exchange_n(&mem_early_rel, &prev, s->fence, 1, __ATOMIC_RELEASE, __ATOMIC_RELAXED)) {}
+            told_done(s->fence);
             uint64_t d = b->fence_done();
             if (d) b->cpu_synced(d < s->fence ? d : s->fence);   // only what the GPU has finished goes back now
         }
@@ -802,6 +808,7 @@ NVN_API(nvnSyncWait) {
         }
         if (ok && late == s->fence) b->cpu_synced(late);
         else if (ok) {
+            told_done(s->fence);
             reads_synced(b, s->fence);   // the frame before's go back here too, when its own wait came too soon
             if (b->stamps_left) b->stamps_left(late, s->fence);
         }
@@ -1022,6 +1029,9 @@ NVN_API(nvnQueueSubmitCommands) {
             f = gfx_backend()->submit(hs, n);
         }
         simtrace("qq", f, (uint64_t)n, (uint64_t)held);   // queued; what follows holds up the game's thread alone
+        static uint64_t opened;   // (under submit_lock) the fence that carries the open episode's ops
+        if (held == 2) opened = f;
+        if (held) mem_early_joined(f, opened);
         if (mem_early_on()) nvn_walk_post(after_queued, hs, n, f);
         else after_queued(hs, n, f);
         simtrace("sub", f, (uint64_t)n, (uint64_t)held);   // MKW_SIMTRACE: in queue order, under the submit lock

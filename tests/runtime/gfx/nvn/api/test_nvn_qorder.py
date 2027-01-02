@@ -64,6 +64,7 @@ static const char *cfg_get(const char *k) { return getenv(k); }
 static int rt_knob(const char *name, const char *def) { (void)name; (void)def; return 1; }
 #define RT_KNOB_ON(m) ((m) == 2 ? 0 : (m) == 3 ? 1 : (m))
 static void rt_log(const char *f, ...) { (void)f; }
+static int seqwatch_probe(void) { return 0; }
 static void rt_fatal(const char *f, ...) {
     va_list ap;
     va_start(ap, f);
@@ -81,6 +82,7 @@ enum {
     OP_BEGIN = 2,
     OP_SIGNAL_EVENT = 4,
     OP_DRAW = 25,
+    OP_DRAW_IDX = 26,
     OP_WAIT_EVENT = 50,
     OP_QUEUE = 51,
 };
@@ -280,7 +282,7 @@ static void test_ordering_and_closing_fast_path(void) {
     void *feA = NULL;
     prep_sub(&hA, 1);
     int heldA = nvn_qorder_submit(qA, &hA, 1, &feA);
-    check(heldA == 1 && feA != NULL, "A is held with FeSlot");
+    check(heldA == 2 && feA != NULL, "A opens an episode, held with FeSlot");
     nvn_qorder_attach(feA, (void *)0xAA);
     check(nfills == 0, "episode still open before B");
 
@@ -344,7 +346,7 @@ static void test_perf_trace_enables_timing(void) {
 
     void *feA = NULL, *feB = NULL;
     prep_sub(&hA, 1);
-    check(nvn_qorder_submit(qA, &hA, 1, &feA) == 1 && feA != NULL, "perf A held");
+    check(nvn_qorder_submit(qA, &hA, 1, &feA) == 2 && feA != NULL, "perf A held");
     nvn_qorder_attach(feA, (void *)0x11);
     prep_sub(&hB, 1);
     check(nvn_qorder_submit(qB, &hB, 1, &feB) == 1 && feB == NULL, "perf B closes");
@@ -382,7 +384,7 @@ static void test_cpu_signal_hash_lookup(void) {
 
     void *feA = NULL;
     prep_sub(&hA, 1);
-    check(nvn_qorder_submit(qA, &hA, 1, &feA) == 1 && feA != NULL, "cpu wait held");
+    check(nvn_qorder_submit(qA, &hA, 1, &feA) == 2 && feA != NULL, "cpu wait held");
     nvn_qorder_attach(feA, (void *)0xCC);
     check(nfills == 0, "waiting before cpu signal");
 

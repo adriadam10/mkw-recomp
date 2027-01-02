@@ -4,6 +4,7 @@ runtime/gfx/nvn/api/nvn_api_core.c, cut from the source with the back end stubbe
 - it waits for the frame before, once the frame itself is recorded, and for what the game reads of it.
 - a frame recorded with a pool that has no mirror in video memory is waited for itself: the GPU reads that pool where the
   game writes the next frame (148 of 879 players' logs have such pools).
+- what the game is told is done with the GPU still at it is kept (mem_early_rel): an early read of its bytes waits for it.
 - an older frame without mirrors does not count, nor does a wait for anything but the frame presented last.
 
 Usage: uv run pytest tests/runtime/gfx/nvn/api/test_nvn_api_core_late.py
@@ -45,6 +46,7 @@ static uint64_t kern_now_ns(void) { return 0; }
 static uint64_t present_fence[4];
 static uint32_t present_at;
 static uint64_t mem_early_rel;
+static int mem_fence_late;
 
 static uint64_t done, gap;
 static uint64_t be_done(void) { return done; }
@@ -86,6 +88,7 @@ int main(int argc, char **argv) {   // the fence asked for, the GPU's, the newes
     Cpu c = {{(uintptr_t)&s, ~0ull}};
     nvnSyncWait(&c);
     printf("-> %d", (int)c.x[0]);
+    if (mem_early_rel) printf(" told %d", (int)mem_early_rel);
     return 0;
 }
 """
@@ -96,7 +99,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {
         "late.inc": srccut.between(SOURCE, "static uint64_t late_kept;", "// The wait for what the game reads of fence"),
         "reads.inc": srccut.function(SOURCE, "static void reads_synced("),
-        "wait.inc": srccut.function(SOURCE, "static void frame_turn(") + srccut.function(SOURCE, "NVN_API(nvnSyncWait)"),
+        "wait.inc": srccut.function(SOURCE, "static void frame_turn(") + srccut.function(SOURCE, "static void told_done(") + srccut.function(SOURCE, "NVN_API(nvnSyncWait)"),
     }
     return srccut.build(tmp_path_factory.mktemp("late"), HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
 
@@ -104,11 +107,11 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.mark.parametrize(
     ("asked", "gpu", "gap", "does"),
     [
-        (30, 15, 0, "recorded 30 gpu 20 reads 30 times 21-30 -> 1"),  # a frame late: its GPU times given as it goes on
-        (30, 22, 0, "recorded 30 reads 30 times 21-30 -> 1"),  # the frame before is done: only the recording
+        (30, 15, 0, "recorded 30 gpu 20 reads 30 times 21-30 -> 1 told 30"),  # a frame late: its GPU times given as it goes on
+        (30, 22, 0, "recorded 30 reads 30 times 21-30 -> 1 told 30"),  # the frame before is done: only the recording
         (30, 15, 27, "recorded 30 gpu 30 synced 30 -> 1"),  # a pool without a mirror in this frame
         (30, 22, 27, "recorded 30 gpu 30 synced 30 -> 1"),
-        (30, 15, 20, "recorded 30 gpu 20 reads 30 times 21-30 -> 1"),  # in the frame before: that one is waited for
+        (30, 15, 20, "recorded 30 gpu 20 reads 30 times 21-30 -> 1 told 30"),  # in the frame before: that one is waited for
         (33, 15, 0, "gpu 33 synced 33 -> 1"),  # not presented yet: as always
         (30, 30, 27, "synced 30 -> 0"),  # done already
     ],

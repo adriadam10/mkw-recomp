@@ -45,7 +45,8 @@ static uint64_t meta[PAGES], mem_lastf[PAGES], mem_prevf[PAGES], gpu_wrote[PAGES
 static int64_t mem_early_pages, nbase;
 static uint32_t thaw_ms[4];
 static uint32_t plat_now_ms(void) { return 1000; }
-static int mem_fence_early, wait_mode, batch_knob = 1;
+static int told_early(void) { return 0; }
+static int wait_mode, batch_knob = 1;
 static uint64_t (*mem_fence_done)(void);
 static int once_knob = 1;
 static int rt_knob(const char *n, const char *d) { (void)d; return !strcmp(n, "WB_BATCH") ? batch_knob : strcmp(n, "SUBMIT_INDEX") ? 1 : once_knob; }

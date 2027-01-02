@@ -14,6 +14,10 @@
 // ms a frame against 27.3 and 26.3 (def2a-d, 02/01/2027): the game's scale jumped, and every size was another set of
 // render targets. The A/Bs inside a run (-2.5 ms with one player, -2.1 with two) had the watches on and the wait at each
 // submission off in both sides, and did not show it.
+// Still off with both causes mended (the scale, and the early reads that took the frame before's shadow ranges,
+// memory_early.c wait_for): 24.5 and 28.1 ms with one and two players against 22.8 and 26.9 (v1b, v2b). Each frame the
+// game reads a block of depth ranges whose two dispatches are the last of the scene (op ~49 000 of 49 600), so it waits
+// for nearly the whole frame of the GPU. All they read is the quarter-size depth, done at ~57 % of the ops.
 #include <string.h>
 
 #include "cfg.h"
