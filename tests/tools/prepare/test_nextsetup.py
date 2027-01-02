@@ -2,6 +2,7 @@
 
 import json
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -51,8 +52,9 @@ def test_promote_moves_a_finished_update_in(tmp_path: Path) -> None:
     assert json.loads((tmp_path / "setup-state.json").read_text())["port"] == "0.1.13"
     assert not out.exists() and (tmp_path / "spirv.old").is_dir()  # removed beside the swap's steps
     assert (tmp_path / "spirv/a.spv").read_bytes() == b"new a"
-    nextsetup.remove_old(tmp_path)
+    nextsetup.throw_away(tmp_path, wait=True)
     assert not (tmp_path / "spirv.old").exists() and not (tmp_path / "mkwgame.so.old").exists()
+    assert not (tmp_path / nextsetup.TRASH).exists()
 
 
 def test_promote_drops_an_unfinished_or_other_version(tmp_path: Path) -> None:
@@ -125,8 +127,48 @@ def test_promotion_restores_outputs_after_a_failed_or_interrupted_rename(
     assert nextsetup.promote(tmp_path, "0.1.13")
     assert (tmp_path / "pipeline-keys.bin").read_bytes() == b"new keys"
     assert (tmp_path / "pipeline-keys.bin.old").read_bytes() == b"old keys"
-    nextsetup.remove_old(tmp_path)
+    nextsetup.throw_away(tmp_path, wait=True)
     assert not (tmp_path / "pipeline-keys.bin.old").exists()
+
+
+def test_the_old_version_is_deleted_without_waiting(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # the swap ended after deleting 46 000 files, 20 to 585 s with the player waiting (players on Windows, 02/01/2027)
+    played(tmp_path)
+    (tmp_path / "spirv").rename(tmp_path / "spirv.old")
+    started = []
+    with monkeypatch.context() as patch:
+        patch.setattr(nextsetup, "detached", lambda cmd, cwd: started.append(cmd) or True)
+        nextsetup.throw_away(tmp_path)
+    assert not (tmp_path / "spirv.old").exists() and len(started) == 1
+    assert len(list((tmp_path / nextsetup.TRASH).iterdir())) == 1  # only moved: the process deletes it
+    assert (tmp_path / "mkwgame.so").exists()
+
+    nextsetup.throw_away(tmp_path)  # the real one: what the first left goes too
+    end = time.monotonic() + 20
+    while (tmp_path / nextsetup.TRASH).exists() and time.monotonic() < end:
+        time.sleep(0.05)
+    assert not (tmp_path / nextsetup.TRASH).exists() and (tmp_path / "mkwgame.so").exists()
+
+
+def test_a_system_that_starts_nothing_apart_deletes_at_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    played(tmp_path)
+    (tmp_path / "spirv").rename(tmp_path / "spirv.old")
+    monkeypatch.setattr(nextsetup, "detached", lambda cmd, cwd: False)
+    nextsetup.throw_away(tmp_path)
+    assert not (tmp_path / nextsetup.TRASH).exists()
+
+
+def test_the_update_beside_keeps_its_log(tmp_path: Path) -> None:
+    # the swap run wrote over it, and no report said what a player's update spent its time in
+    import prepare
+
+    log = tmp_path / "setup.log"
+    log.write_text("setup: started\nsetup: prepare.py --game g --next --port 0.1.31\ntime: compile 9 s\n")
+    prepare.keep_next_log(tmp_path)
+    assert "compile 9 s" in (tmp_path / "setup-next.log").read_text() and not log.exists()
+    log.write_text("setup: started\nsetup: prepare.py --game g --port 0.1.31\n")
+    prepare.keep_next_log(tmp_path)
+    assert log.exists() and "compile 9 s" in (tmp_path / "setup-next.log").read_text()
 
 
 def test_failed_rollback_preserves_both_versions_until_retry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

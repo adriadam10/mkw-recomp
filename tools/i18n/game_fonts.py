@@ -24,6 +24,7 @@ The game copy is game/ in the repository (a link to your copy) or MKW_GAME.
 
 import argparse
 import hashlib
+import math
 import struct
 import sys
 from compression import zstd
@@ -185,41 +186,79 @@ def missing(font_dir: Path, text: str) -> dict[str, str]:
     return out
 
 
-def build(font_dir: Path, text: str, out: Path) -> list[str]:
-    """The fonts lacking a letter of text, with it composed, into out/Font/; their overlay manifest lines. The letters
-    no recipe covers are reported and left as the game draws them."""
+def tool_hash() -> str:
+    """What a composed font depends on besides the game's font and the letters: the recipes and the fonts they copy from."""
+    here = Path(__file__).resolve().parent
+    h = hashlib.sha256()
+    for f in [*sorted(here.glob("game_fonts*.py")), here / "glyph_shapes.py",
+              *sorted((here.parents[1] / "runtime/ui/fonts").glob("Noto*ExtraBold.ttf"))]:  # fmt: skip
+        h.update(f.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def compose_font(font_dir: Path, name: str, lack: str, out: Path) -> None:
+    """out/Font/<name>.bfotf.zs: the font with the letters of lack that have a recipe, kept while the font, the letters
+    and the tool are those of its .key; no file when none has one. The others are reported and left as the game draws
+    them."""
     import io
 
-    lines = []
-    sha = hashlib.sha256
-    tool = sha(Path(__file__).read_bytes()).hexdigest()[:16]
-    for name, lack in missing(font_dir, text).items():
-        if not lack:
-            continue
-        orig = read_font(font_dir, name)
-        rel = f"Font/{name}.bfotf.zs"
-        # the setup runs this every time (~6 s a font): the last result kept while the font, letters and tool match
-        key = f"{sha(orig).hexdigest()} {lack} {tool}\n"
-        key_path = out / f"{rel}.key"
-        if (out / rel).is_file() and key_path.is_file() and key_path.read_text(encoding="utf-8") == key:
-            data = (out / rel).read_bytes()
-            lines.append(f"{rel}\t{len(data)}\t{sha(data).hexdigest()}\t{sha(orig).hexdigest()}")
-            continue
-        font = TTFont(io.BytesIO(decrypt(zstd.decompress(orig))))
-        added = compose(font, lack)
-        left = "".join(c for c in lack if c not in added)
-        if left:
-            print(f"{name}: no recipe for {left}", file=sys.stderr)
-        if not added:
-            continue
+    orig = read_font(font_dir, name)
+    path = out / f"Font/{name}.bfotf.zs"
+    key_path = path.with_name(path.name + ".key")
+    key = f"{hashlib.sha256(orig).hexdigest()} {lack} {tool_hash()}\n"
+    if key_path.is_file() and key_path.read_text(encoding="utf-8") == key:
+        return
+    # recalcBBoxes measured each of the ~15 000 glyphs three times at the save: 78 to 112 s a language for its six
+    # fonts, half a second a font without it (02/01/2027), with the same glyphs; the added ones are measured here
+    font = TTFont(io.BytesIO(decrypt(zstd.decompress(orig))), recalcBBoxes=False)
+    added = compose(font, lack)
+    grow_box(font, added)
+    if left := "".join(c for c in lack if c not in added):
+        print(f"{name}: no recipe for {left}", file=sys.stderr)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    key_path.unlink(missing_ok=True)  # until the font it speaks of is whole
+    if added:
         buf = io.BytesIO()
         font.save(buf)
-        data = zstd.compress(encrypt(buf.getvalue()))
-        (out / rel).parent.mkdir(parents=True, exist_ok=True)
-        (out / rel).write_bytes(data)
-        key_path.write_text(key, encoding="utf-8")
-        lines.append(f"{rel}\t{len(data)}\t{sha(data).hexdigest()}\t{sha(orig).hexdigest()}")
+        path.write_bytes(zstd.compress(encrypt(buf.getvalue())))
         print(f"{name}: {''.join(added)} composed", file=sys.stderr)
+    else:
+        path.unlink(missing_ok=True)
+    key_path.write_text(key, encoding="utf-8")
+
+
+def grow_box(font: TTFont, letters: list[str]) -> None:
+    """The font's box (CFF and head) and its widest advance and extents (hhea) grown to hold these letters' glyphs."""
+    top, glyphs, cmap = font["CFF "].cff.topDictIndex[0], font.getGlyphSet(), font.getBestCmap()
+    hhea, metrics, boxes = font["hhea"], font["hmtx"].metrics, [top.FontBBox]
+    for name in {cmap[ord(ch)] for ch in letters}:
+        width = metrics[name][0]
+        hhea.advanceWidthMax = max(hhea.advanceWidthMax, width)
+        if box := bounds(glyphs, name):
+            boxes.append(box)
+            left = metrics[name][1]
+            extent = left + math.ceil(box[2]) - math.floor(box[0])  # as fontTools' hhea.recalc measures it
+            hhea.minLeftSideBearing = min(hhea.minLeftSideBearing, left)
+            hhea.minRightSideBearing = min(hhea.minRightSideBearing, width - extent)
+            hhea.xMaxExtent = max(hhea.xMaxExtent, extent)
+    top.FontBBox = [*(math.floor(min(b[i] for b in boxes)) for i in (0, 1)),
+                    *(math.ceil(max(b[i] for b in boxes)) for i in (2, 3))]  # fmt: skip
+    head = font["head"]
+    head.xMin, head.yMin, head.xMax, head.yMax = top.FontBBox
+
+
+def build(font_dir: Path, text: str, out: Path) -> list[str]:
+    """The fonts lacking a letter of text, with it composed, into out/Font/; their overlay manifest lines."""
+    lines = []
+    sha = hashlib.sha256
+    for name, lack in missing(font_dir, text).items():
+        rel = f"Font/{name}.bfotf.zs"
+        if lack:
+            compose_font(font_dir, name, lack, out)
+        if not lack or not (out / rel).is_file():
+            continue
+        data = (out / rel).read_bytes()
+        lines.append(f"{rel}\t{len(data)}\t{sha(data).hexdigest()}\t{sha(read_font(font_dir, name)).hexdigest()}")
     return lines
 
 

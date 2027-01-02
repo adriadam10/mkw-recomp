@@ -30,6 +30,7 @@ import os
 import re
 import struct
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -319,11 +320,13 @@ def build(lang: str, out: Path, romfs: Path | None = None, strict: bool = True, 
     print(f"{lang}: {len(texts)} of {n} texts translated, {len(manifest)} archives in {out}", file=sys.stderr)
 
 
-def build_all(game: Path, romfs: Path) -> None:
-    """Every translation into game/lang/<lang>/ (the setup's last step, tools/prepare/prepare.py)."""
-    version = game_version(game / "exefs")
-    for path in sorted(BASE_TSV.glob("*.tsv")):
-        build(path.stem, game / "lang" / path.stem, romfs, strict=False, version=version)
+def build_all(exefs: Path, romfs: Path, out: Path, jobs: int = 1) -> None:
+    """Every translation into out/<lang>/ (the setup, tools/prepare/textstep.py), jobs languages at once."""
+    version = game_version(exefs)
+    langs = sorted(p.stem for p in BASE_TSV.glob("*.tsv"))
+    with ProcessPoolExecutor(max(1, min(jobs, len(langs)))) as pool:
+        for done in [pool.submit(build, lang, out / lang, romfs, False, version) for lang in langs]:
+            done.result()
 
 
 def main() -> int:
@@ -338,8 +341,16 @@ def main() -> int:
     b = sub.add_parser("build", help="a translation's RomFS overlay")
     b.add_argument("lang", choices=sorted(BASE))
     b.add_argument("-o", "--out", type=Path)
+    s = sub.add_parser("setup", help="every translation, for the setup (textstep.py)")
+    s.add_argument("--exefs", type=Path, required=True)
+    s.add_argument("--romfs", type=Path, required=True, help="a folder with Mals/ and Font/")
+    s.add_argument("-o", "--out", type=Path, required=True)
+    s.add_argument("--jobs", type=int, default=1)
     sub.add_parser("list", help="the folders the game has")
     args = ap.parse_args()
+    if args.cmd == "setup":
+        build_all(args.exefs, args.romfs, args.out, args.jobs)
+        return 0
     mals = romfs_folder("Mals")
     if args.cmd == "list":
         print(" ".join(sorted(p.name for p in mals.iterdir() if p.is_dir())))

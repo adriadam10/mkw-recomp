@@ -167,6 +167,19 @@ def hold_lock(game: Path) -> object:
             time.sleep(2)
 
 
+def detached(cmd: list[str], cwd: Path) -> bool:
+    """A process that outlives this one and the start screen's cancel, and that nobody reads or waits for. False when
+    the system refuses it (Windows: a job of the start screen's own that lets nothing out)."""
+    kw = {"creationflags": 0x01000000 | 0x08000000} if os.name == "nt" else {"start_new_session": True}
+    try:  # CREATE_BREAKAWAY_FROM_JOB | CREATE_NO_WINDOW
+        subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         **kw)  # fmt: skip
+    except OSError as e:
+        print(f"setup: {Path(cmd[-1]).name} not started apart: {e}", file=sys.stderr)
+        return False
+    return True
+
+
 def own_children() -> None:
     """A cancel from the start screen ends this process: its tools (gen.py's workers, the compilers, glslc) must end with
     it. POSIX: our own process group, killed on SIGTERM. Windows: a job object that kills its processes when its last
@@ -195,7 +208,7 @@ def own_children() -> None:
     k32.GetCurrentProcess.restype = wintypes.HANDLE
     job = k32.CreateJobObjectW(None, None)
     lim = Limits()
-    ctypes.c_uint32.from_buffer(lim.basic, 16).value = 0x2000  # LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    ctypes.c_uint32.from_buffer(lim.basic, 16).value = 0x2800  # LimitFlags: KILL_ON_JOB_CLOSE, BREAKAWAY_OK (detached)
     k32.SetInformationJobObject(wintypes.HANDLE(job), 9, ctypes.byref(lim), ctypes.sizeof(lim))
     if k32.AssignProcessToJobObject(wintypes.HANDLE(job), wintypes.HANDLE(k32.GetCurrentProcess())):
         global _JOB

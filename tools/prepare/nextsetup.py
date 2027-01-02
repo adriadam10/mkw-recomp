@@ -8,7 +8,9 @@ objects, the SM86 spec) is the same for both versions or never read by the game.
 
 spirv/ starts as hard links to the current one: translate.py renames each file it writes over the old link, so the
 played version's files stay as they were, and the programs whose output did not change cost nothing (a copy where the
-file system has no hard links). Not run on its own.
+file system has no hard links).
+
+Usage: python nextsetup.py GAME   deletes GAME/setup-trash/, at the lowest priority (throw_away starts it, detached)
 """
 
 import json
@@ -18,11 +20,15 @@ import sys
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # run on its own with -I, which leaves it out
+from machine import detached  # noqa: E402
+
 NEXT = "setup-next"
+TRASH = "setup-trash"
 STATE = "setup-state.json"
-# spirv-renodx: the HDR tone mapper's programs (shaderstep.tonemap), made from that spirv/
+# lang: textstep.py's; spirv-renodx: the HDR tone mapper's programs (shaderstep.tonemap), made from that spirv/
 OUTPUTS = ("mkwgame.so", "mkwgame.dll", "mkwgame.dll.pdb", "mkwgame.id", "pipeline-pairs.bin", "spirv",
-           "spirv-renodx")  # with STATE
+           "spirv-renodx", "lang")  # with STATE
 # the warm step's (prepare.warm): copies, not links, since the runtime appends to the keys and rewrites the cache; the
 # mark is the prewarm's guard against a driver that dies in it (vk_pipe_keys.c prewarm_mark); the cache's index and
 # its new pipelines go with it (vk_pipe_cache.c): an index carried without its cache would name entries it has not got
@@ -126,11 +132,7 @@ def promote(game: Path, port: str) -> bool:
         return False
     names = [name for name in PROMOTED if (out / name).exists()]
     for name in names:
-        old = game / (name + ".old")
-        if old.is_dir():
-            shutil.rmtree(old)
-        else:
-            old.unlink(missing_ok=True)
+        put_aside(game, game / (name + ".old"))
     # Record the planned moves before the first rename. Recovery infers progress from the three paths, including
     # an interruption between moving the played output aside and installing its replacement.
     journal = out / JOURNAL
@@ -159,9 +161,42 @@ def promote(game: Path, port: str) -> bool:
     return True
 
 
-def remove_old(game: Path) -> None:
-    """The played version's outputs promote set aside (<name>.old). Apart from promote: the old spirv/'s 46 297 files
-    took 10 s to delete on the Windows PC (18/11/2026), and prepare.py deletes them beside the swap's other steps."""
+def put_aside(game: Path, path: Path) -> None:
+    """path moved into setup-trash/, a rename however many files it has; deleted here when it cannot be."""
+    if not path.exists(follow_symlinks=False):
+        return
+    trash = game / TRASH
+    try:
+        trash.mkdir(exist_ok=True)
+        path.rename(trash / f"{time.time_ns()}-{path.name}")
+    except OSError:
+        shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink(missing_ok=True)
+
+
+def throw_away(game: Path, wait: bool = False) -> None:
+    """The played version's outputs promote left (<name>.old) and what earlier runs left in setup-trash/, deleted by a
+    process of its own that nobody waits for. Until 0.1.30 the swap run deleted the old spirv/'s 46 297 files and ended
+    after that, with the player at the progress bar: 20 to 72 s on Windows, 585 s on one PC (7 setup.log of
+    02/01/2027). wait: here and now, when the setup needs the room."""
     for name in PROMOTED:
-        old = game / (name + ".old")
-        shutil.rmtree(old, ignore_errors=True) if old.is_dir() else old.unlink(missing_ok=True)
+        try:
+            put_aside(game, game / (name + ".old"))
+        except OSError as e:  # in use: the next setup's
+            print(f"setup: {name}.old stays for now: {e}", file=sys.stderr)
+    trash = game / TRASH
+    if trash.is_dir() and (wait or not detached([sys.executable, "-I", str(Path(__file__).resolve()), str(game)], game)):
+        shutil.rmtree(trash, ignore_errors=True)
+
+
+def main() -> None:
+    lower_priority()
+    if os.name == "nt":  # its disk and memory priority too: the game may be loading from the same disk
+        import ctypes  # noqa: PLC0415
+
+        k32 = ctypes.windll.kernel32
+        k32.SetPriorityClass(k32.GetCurrentProcess(), 0x00100000)  # PROCESS_MODE_BACKGROUND_BEGIN
+    shutil.rmtree(Path(sys.argv[1]) / TRASH, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    main()

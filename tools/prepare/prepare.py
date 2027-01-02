@@ -42,11 +42,24 @@ too, and cleanup waits; the next run without --next of that --port version moves
 """
 
 import faulthandler
+import itertools
 import sys
 from pathlib import Path
 
 
 STALL_S = 120
+
+
+def keep_next_log(logs: Path) -> None:
+    """The setup.log of an update set up beside (--next) kept as setup-next.log: the swap run that follows wrote over
+    it, and no player's report could say what their update spent its time in."""
+    log = logs / "setup.log"
+    try:
+        with log.open(encoding="utf-8", errors="replace") as f:
+            if any(ln.startswith("setup: ") and " --next" in ln for ln in itertools.islice(f, 40)):
+                log.replace(logs / "setup-next.log")
+    except OSError:  # none yet, or in use: the log itself matters more
+        pass
 
 
 def _early_log() -> bool:
@@ -57,6 +70,7 @@ def _early_log() -> bool:
     try:
         game = Path(sys.argv[sys.argv.index("--game") + 1]).absolute()  # as main()'s, so it keeps this file
         (game / "logs").mkdir(parents=True, exist_ok=True)
+        keep_next_log(game / "logs")
         sys.stderr = open(game / "logs/setup.log", "w", encoding="utf-8", buffering=1)  # noqa: SIM115
     except ValueError, IndexError, OSError:
         return False
@@ -79,9 +93,7 @@ import traceback
 
 ROOT = Path(__file__).resolve().parents[2]  # the repository, or the package's setup/src
 sys.path.insert(0, str(ROOT / "tools/build"))
-sys.path.insert(0, str(ROOT / "tools/i18n"))
 import build  # (GEN_FLAGS, module_glue, game_id: the same game code as build.py --dist)
-import game_texts  # (build_all: the game's texts in ca, gl, eu, tr)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gamecode import DamagedSource, compile_game, cpu_level
@@ -131,6 +143,7 @@ from shaderstep import (  # noqa: F401  (spec_command: tests/tools/prepare/test_
     tonemap_key,
     translator_key,
 )
+from textstep import LANG, texts, texts_key
 import certs
 import libs  # (refresh: the community's gamepad mappings; renew: a RenHDrum the runtime refuses now)
 
@@ -394,8 +407,6 @@ def main() -> None:
     except OSError as e:
         io_error(e)
         sys.exit(1)
-    # the played version's outputs promote set aside, deleted beside this run's steps (joined at its end)
-    removing = Beside("remove-old", lambda _: nextsetup.remove_old(game)) if not args.next else None
     mappings = Beside("gamepads", lambda _: gamepad_mappings(game))  # a download beside the steps, joined at the end
     # not with --next: the version played meanwhile still loads the old one
     renhdrum = Beside("renhdrum", lambda _: renhdrum_renewed(runtime)) if not args.next else None
@@ -540,7 +551,17 @@ def main() -> None:
             need += max(romfs_bytes(romfs_src) - tree_bytes(romfs), 0)
         if "compile" in STEPS and "compile" not in state["done"]:
             need += BUILD_BYTES
+        if need:
+            nextsetup.throw_away(game, wait=True)
         check_space(game, need)
+
+        def build_texts() -> None:
+            key = texts_key(version.name)
+            if state["done"].get("texts") != key or not any((d / LANG).is_dir() for d in (dest, game)):
+                texts(game, loose_romfs(runtime, romfs, work, "Mals", "Font"), dest, gen_jobs)
+                state["done"]["texts"] = key
+                save_state(dest, state)
+
         # setup-next/'s cache copies and the shaders step go beside generate and compile
         # (beside.py): the shaders start with generate, translate.py waits for its end
         seeding = Beside("seed", lambda _: nextsetup.seed(game)) if args.next else None
@@ -580,6 +601,7 @@ def main() -> None:
             # cleanup after the swap, by the new version's own run; warm here, into setup-next/: the Windows PC's
             # swap run spent 106 s in it at the player's first start (18/11/2026)
             if args.next and step == "cleanup":
+                build_texts()  # here, so the swap run finds them made
                 continue
             if step == "warm" and state["done"].get("tonemap") != keys["tonemap"] and tonemap(game, dest, glslc):
                 state["done"]["tonemap"] = keys["tonemap"]
@@ -658,14 +680,14 @@ def main() -> None:
                 warm(game, work, runtime, dest if args.next else None)
             elif step == "cleanup":
                 clear_work(work)
-                # the languages the game does not ship (ca, gl, eu, tr, vi, uk, id, ar, hi), from this version's
-                # translations (the step runs at every setup, so an update brings its new texts); about a second, ~25 s
-                # the first time Turkish, Vietnamese, Ukrainian, Arabic and Hindi compose their fonts
-                game_texts.build_all(game, loose_romfs(runtime, romfs, work, "Mals", "Font"))
+                build_texts()
                 # Settings > Hacks > Straight to waits for the game's phases, named by this table (seqnodes.py); a
-                # setup without it left every press of it unfired. About a second, at every setup as above.
+                # setup without it left every press of it unfired. About a second.
+                table = game / f"seq_nodes-{version.number}.tsv"
                 try:  # optional: a game folder it cannot write leaves only Straight to without its phases
-                    seqnodes.write(game / "exefs", game / f"seq_nodes-{version.number}.tsv")
+                    if state["done"].get("seqnodes") != (made := code_key([Path(seqnodes.__file__)])) or not table.is_file():
+                        seqnodes.write(game / "exefs", table)
+                        state["done"]["seqnodes"] = made
                 except (OSError, ValueError) as e:
                     print(f"warning: seq_nodes table not written: {e}", file=sys.stderr)
                 shutil.rmtree(work / "pack", ignore_errors=True)
@@ -673,13 +695,15 @@ def main() -> None:
             save_state(dest, state)
             cpu = children_cpu() - c_step  # the CPU of its tools: whether a step leaves cores idle (H1, build/updates)
             print(f"time: {step} {time.monotonic() - t_step:.1f} s, cpu {cpu:.1f} s", file=sys.stderr)
-        for b in (seeding, removing, tidying, mappings, renhdrum):
+        for b in (seeding, tidying, mappings, renhdrum):
             if b:
                 b.join()
         print(f"time: setup {time.monotonic() - t_all:.1f} s", file=sys.stderr)
         if args.next:  # finished: the next start of the new version moves it into place (nextsetup.promote)
             state["port"], state["ready"] = args.port, True
             save_state(dest, state)
+        else:
+            nextsetup.throw_away(game)
         if args.recomplauncher:
             ready.touch()
         emit("done")
