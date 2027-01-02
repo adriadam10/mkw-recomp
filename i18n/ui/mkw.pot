@@ -578,6 +578,16 @@ msgctxt "UI_MENU_HUD_POSITION_EDGES"
 msgid "Screen edges"
 msgstr ""
 
+msgctxt "UI_MENU_HUD_SPLIT_EDGES"
+msgid "HUD at the edges in split screen"
+msgstr ""
+
+msgctxt "UI_MENU_HUD_SPLIT_EDGES_DESC"
+msgid ""
+"In split screen on a picture wider than 16:9, put each player's item, place, coins and laps at the sides "
+"of their own view. Off, they keep the console's place. Takes effect at the next start."
+msgstr ""
+
 msgctxt "UI_MENU_FPCAM"
 msgid "First-Person Camera"
 msgstr ""
