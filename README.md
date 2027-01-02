@@ -136,6 +136,8 @@ Beyond the console, all optional and off (or at the console's value) by default:
   a number the display has room to double.
 - **Graphics**: texture filtering and quality (Dynamic lowers it only while video memory is nearly full), detail
   distance (up to 4x the console's, live; Dynamic shortens it only for what costs time), shadow quality.
+- **HDR curves** (on an HDR display): RenoDX's PsychoV35, one that follows the game's own contrast (Matched) or Neutwo in
+  place of the game's, with the peak, paper white, saturation and highlights to your taste and a split screen to compare.
 - **FXAA**: an extra smoothing of the race's jagged edges on top of the game's own anti-aliasing, for a GPU with no
   room for a higher resolution; in Graphics, live.
 - **Variable rate shading**: the flat parts of the race (sky, ground) shaded in less detail and every edge kept, for a few
