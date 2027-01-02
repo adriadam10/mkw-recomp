@@ -13,5 +13,6 @@ Tests of [`tools/shaders/`](../../../tools/shaders/), mirrored from the source t
 | `test_glsl_hash.py` | tools/shaders/glsl_hash.py's census (main) over a model build/shaders/index.csv, with the translation of each program and the worker pool stubbed: |
 | `test_pack.py` | tools/shaders/pack.py: spirv/shaders.pack, the one file the boot prewarm reads every program from. |
 | `test_retry_shas.py` | tools/shaders/retry_shas.py's rows of build/spirv/failed.tsv (update_failed, with_reason) over a model file: |
+| `test_spv_fnv.py` | tools/shaders/spv_fnv.py: the program key of a dump's shader hash, from an index that hashes each file once. |
 | `test_translate_base.py` | translate.py --base: an update's pass beside the played version's spirv/ (tools/prepare/shaderstep.py, --next). |
 | `test_translate_put.py` | translate.py put(): the file written under a name of its own and renamed over, so two workers writing one key (two sha1s with the same control section and code, #1108) both finish instead of one losing its .tmp. |
