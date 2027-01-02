@@ -15,7 +15,7 @@ the exact first-invocation tests: `wg.x * LX + lx != 0`, `-lx != wg.x << log2(LX
 below 2^32 / LX workgroups), or `(wg.x * LX + lx) | (wg.y * LY + ly) != 0` with LZ = 1, or one comparison an axis
 joined with "and" (`-ly == wg.y << 3`, then x, then `wg.z == 0` with LZ = 1), the stores where it holds. The
 reflection's "first_store" says which: 1 needs a dispatch of y = z = 1, 2 one of z = 1, as only then the test is the
-dispatch's first invocation alone; 3, which tests the three axes, takes any. Form 3 is de630f92 (8x8, indirect): the
+dispatch's first invocation alone; 3, which tests the three axes, takes any. Form 3 is de630f92 (8x8, indirect):
 a grass capture on an Arc B390 drew as few as 43 of 1 097 plants in a frame, and four replays drew 1 097 every frame after this change (#986).
 A guarded block may hold several stores, of constants or of registers the preamble set, and in a program that
 can exit they come wrapped in `if (!exited)`, which nothing before them has set: 196b4d80 (64x1, four words reset)
