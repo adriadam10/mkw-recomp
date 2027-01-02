@@ -29,6 +29,7 @@ import srccut
 
 ROOT = Path(__file__).resolve().parents[5]
 SOURCE = ROOT / "runtime/gfx/vk/exec/vk_exec_xfer.c"
+STAMPS = ROOT / "runtime/gfx/vk/exec/vk_exec_stamps.c"
 
 HARNESS = r"""
 #include <stdint.h>
@@ -159,6 +160,10 @@ static uint64_t rt_ticks(void) { return turbo_clock(rt_ticks_real()); }
 static void write_counter(uint64_t addr, uint64_t counter) { (void)addr, (void)counter; }
 static uint64_t marked, bytes;
 static void mem_mark(uint64_t a, uint64_t n) { marked = a, bytes = n; }
+static int64_t work_ns = -1;
+static int64_t vk_ts_after(int mark, uint64_t fence) { (void)mark, (void)fence; return work_ns; }
+#define PLAT_MUTEX_INIT 0
+#include "stamps.inc"
 #include "counter.inc"
 static void report(uint64_t *rec, uint64_t ts) {   // the fence's only report, written at the submit as ts
     ReportGroup *g = malloc(sizeof *g);
@@ -183,6 +188,8 @@ int main(void) {
     report(rec, 90);
     rec[1] = 90, rewrite = &rec[1];
     report(rec, 90);   // no write or page mark over a newer submit
+    rewrite = NULL, rest_ns = 0, rate = 1, real = 2000, rec[1] = 90, work_ns = 3200;
+    report(rec, 90);   // the GPU worked 100 ticks after it: not the submit's distance, 10
     return 0;
 }
 """
@@ -194,8 +201,9 @@ def test_a_timestamp_moved_at_the_fence_marks_its_page(tmp_path: Path) -> None:
         + srccut.between(SOURCE, "typedef struct { uint64_t fence, last;", "static int gpu_end_mode(")
         + srccut.function(SOURCE, "static void counter_cb(")
     )  # fmt: skip
-    r = srccut.run(srccut.build(tmp_path, COUNTER, {"counter.inc": cut}))
-    assert r.stdout.splitlines() == ["140 1 8", "140 0 0", "240 1 8", "240 1 8", "270 1 8", "1510 1 8", "555 0 0"], r.stderr
+    stamps = srccut.between(STAMPS, "#define REPS", "// The game goes on with submissions")
+    r = srccut.run(srccut.build(tmp_path, COUNTER, {"counter.inc": cut, "stamps.inc": stamps}))
+    assert r.stdout.splitlines() == ["140 1 8", "140 0 0", "240 1 8", "240 1 8", "270 1 8", "1510 1 8", "555 0 0", "1900 1 8"], r.stderr
 
 
 COPIES = r"""

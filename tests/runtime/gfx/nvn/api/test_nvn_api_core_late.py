@@ -54,15 +54,17 @@ static uint64_t be_queued(void) { return 0; }
 static void be_synced(uint64_t f) { printf("synced %d ", (int)f); }
 static int be_reads(uint64_t f) { printf("reads %d ", (int)f); return 0; }
 static uint64_t be_gap(void) { return gap; }
+static void be_stamps(uint64_t before, uint64_t f) { printf("times %d-%d ", (int)before + 1, (int)f); }
 typedef struct {
     uint64_t (*fence_done)(void);
     int (*fence_wait)(uint64_t, uint64_t), (*fence_wait_issued)(uint64_t, uint64_t);
     uint64_t (*fence_queued)(void);
     void (*cpu_synced)(uint64_t);
     int (*reads_synced)(uint64_t);
+    void (*stamps_left)(uint64_t, uint64_t);
     uint64_t (*unmirrored)(void);
 } GfxBackend;
-static const GfxBackend be = {be_done, be_wait, be_issued, be_queued, be_synced, be_reads, be_gap};
+static const GfxBackend be = {be_done, be_wait, be_issued, be_queued, be_synced, be_reads, be_stamps, be_gap};
 static const GfxBackend *gfx_backend(void) { return &be; }
 static int fence_early(const GfxBackend *b) { (void)b; return 0; }
 static uint64_t fence_ahead(uint64_t f) { return f; }
@@ -102,11 +104,11 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.mark.parametrize(
     ("asked", "gpu", "gap", "does"),
     [
-        (30, 15, 0, "recorded 30 gpu 20 reads 30 -> 1"),  # a frame late
-        (30, 22, 0, "recorded 30 reads 30 -> 1"),  # the frame before is done: only the recording
+        (30, 15, 0, "recorded 30 gpu 20 reads 30 times 21-30 -> 1"),  # a frame late: its GPU times given as it goes on
+        (30, 22, 0, "recorded 30 reads 30 times 21-30 -> 1"),  # the frame before is done: only the recording
         (30, 15, 27, "recorded 30 gpu 30 synced 30 -> 1"),  # a pool without a mirror in this frame
         (30, 22, 27, "recorded 30 gpu 30 synced 30 -> 1"),
-        (30, 15, 20, "recorded 30 gpu 20 reads 30 -> 1"),  # in the frame before: that one is waited for
+        (30, 15, 20, "recorded 30 gpu 20 reads 30 times 21-30 -> 1"),  # in the frame before: that one is waited for
         (33, 15, 0, "gpu 33 synced 33 -> 1"),  # not presented yet: as always
         (30, 30, 27, "synced 30 -> 0"),  # done already
     ],

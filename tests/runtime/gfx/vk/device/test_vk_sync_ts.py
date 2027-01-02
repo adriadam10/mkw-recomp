@@ -5,6 +5,8 @@
   vk_ts_end, and none when timing is off (vk_ts_open gives -1).
 - ts_uncounted gives a part's prologue its time, though its pair is read after the part's that it runs before, and
   counts no tick twice.
+- busy_after gives how long the GPU worked after one of the game's timestamp reports (MKW_REPORT_GPU_BUSY), without the
+  time it had nothing to do.
 
 Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_sync_ts.py
 """
@@ -96,3 +98,40 @@ def uncounted(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_the_ticks_no_earlier_pair_counted(uncounted: Path, pairs: str, says: str) -> None:
     r = srccut.run(uncounted, *pairs.split())
     assert r.returncode == 0 and r.stdout.split() == says.split(), r.stderr
+
+
+BUSY = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+#include "busy.inc"
+
+int main(int argc, char **argv) {   // FROM, then START END pairs in any order
+    Busy b[8];
+    int n = 0;
+    for (int i = 2; i + 1 < argc; i += 2) b[n++] = (Busy){strtoull(argv[i], 0, 10), strtoull(argv[i + 1], 0, 10)};
+    printf("%llu", (unsigned long long)busy_after(b, n, strtoull(argv[1], 0, 10)));
+    return 0;
+}
+"""
+
+
+@pytest.fixture(scope="module")
+def busy(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    cut = srccut.between(SOURCE, "typedef struct { uint64_t s, e; } Busy;", "// Completion thread, at fence: ns of GPU")
+    return srccut.build(tmp_path_factory.mktemp("busy"), BUSY, {"busy.inc": cut})
+
+
+@pytest.mark.parametrize(
+    ("args", "says"),
+    [
+        ("100 100 200 300 400", "200"),  # idle from 200 to 300, the next part not recorded yet: not the GPU's work
+        ("150 300 400 100 200", "150"),  # only what comes after the report, in any order
+        ("100 100 200 150 180 190 250", "150"),  # overlapping parts once
+        ("400 100 200 300 400", "0"),  # the frame's last report
+    ],
+)
+def test_the_gpu_s_work_after_a_report(busy: Path, args: str, says: str) -> None:
+    r = srccut.run(busy, *args.split())
+    assert r.returncode == 0 and r.stdout == says, r.stderr

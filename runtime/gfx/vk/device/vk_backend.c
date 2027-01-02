@@ -1236,6 +1236,7 @@ const GfxBackend gfx_vulkan_backend = {
     .guest_read = vk_be_guest_read,
     .cpu_synced = vk_be_cpu_synced,
     .reads_synced = vk_be_reads_synced,
+    .stamps_left = vk_stamps_leave,
     .unmirrored = vk_mem_mirror_gap,
 };
 

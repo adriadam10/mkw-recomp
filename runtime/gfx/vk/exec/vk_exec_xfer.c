@@ -47,6 +47,7 @@
 #include "tex.h"
 #include "vk.h"
 #include "vk_exec.h"
+#include "vk_sync_ts.h"
 #include "platform/platform.h"
 
 enum { W_FORMAT, W_REGION, W_BUFFER, W_OVERLAP, W_COPY, W_CLEAR, W_QUERY, W_COUNT };
@@ -123,7 +124,11 @@ static void write_counter(uint64_t addr, uint64_t counter) {
 // (main+0x13e174) to pick the present interval; with the submit's time it saw ~17 of 34 ms, stayed at interval 1 and
 // ran the race at half speed (vel3, 10/11/2026). 0: the submit's time only.
 typedef struct { uint64_t fence, last; uint32_t refs; } ReportGroup;   // the timestamp reports of one fence
-typedef struct { uint64_t addr, ts; ReportGroup *g; } ReportCb;
+// MKW_REPORT_GPU_BUSY (default 0; "ab"): each report goes back from that end by what the GPU worked after it (vk_ts_after),
+// not by the submit's distance. The game's two reports of a frame come in one submission, and the distance was what the
+// walk of its commands took on the CPU: a Radeon 660M at work 16-21 ms a frame read as 7-8 % of 16.67 (dsl, 02/01/2027),
+// so the game's own dynamic resolution (main+0x36390, its goal 93 %) never lowered the scene.
+typedef struct { uint64_t addr, ts; ReportGroup *g; int mark; } ReportCb;
 static ReportGroup *group_cur;   // under pending_lock
 static PlatMutex pending_lock;
 
@@ -141,18 +146,15 @@ static void counter_cb(void *arg) {
     ReportCb *r = arg;
     if (!nvn_report_at_submit()) write_counter(r->addr, 0);   // written at the submit instead (nvn_api_cmd.c)
     else if (r->g) {
-        uint64_t *ts = (uint64_t *)(uintptr_t)(r->addr + 8);
         plat_mutex_lock(&pending_lock);
-        uint64_t last = r->g->last;
+        uint64_t last = r->g->last, fence = r->g->fence;
         int done = !--r->g->refs;
         if (done && group_cur == r->g) group_cur = NULL;
         plat_mutex_unlock(&pending_lock);
-        // Only the value this report wrote: a later submit may have reported to the same address since.
-        if (__atomic_load_n(ts, __ATOMIC_RELAXED) == r->ts && RT_KNOB_ON(gpu_end_mode())) {
-            uint64_t stamp = report_ticks(last - r->ts);
-            if (stamp > r->ts && __atomic_compare_exchange_n(ts, &r->ts, stamp, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
-                mem_mark((uint64_t)(uintptr_t)ts, 8);   // as write_counter
-        }
+        int64_t after = vk_ts_after(r->mark, fence);
+        uint64_t back = after >= 0 ? (uint64_t)after / RT_TICK_NS : last - r->ts;
+        // Not where the game was given its time already, a frame ahead (vk_exec_stamps.c).
+        if (RT_KNOB_ON(gpu_end_mode())) vk_stamp_ended(r->addr, r->ts, fence, report_ticks(back));
         if (done) free(r->g);
     }
     free(r);
@@ -352,7 +354,7 @@ static void report_counter(VkExec *ex, const p_report_counter *p) {
     if (!samples) {
         ReportCb *r = malloc(sizeof *r);
         if (!r) rt_fatal("vk: out of memory");
-        *r = (ReportCb){p->addr, 0, NULL};
+        *r = (ReportCb){p->addr, 0, NULL, -1};
         uint64_t ts = nvn_report_at_submit() && gpu_end_mode()   // the value the submit wrote (nvn_api_cmd.c)
                           ? __atomic_load_n((const uint64_t *)(uintptr_t)(p->addr + 8), __ATOMIC_RELAXED) : 0;
         if (ts) {   // 0: no submit wrote it (a stream replayed without the front end): there is no time to move
@@ -365,6 +367,8 @@ static void report_counter(VkExec *ex, const p_report_counter *p) {
             r->g = group_cur;
             r->g->refs++;
             if (r->ts > r->g->last) r->g->last = r->ts;
+            vk_stamp_made(p->addr, ts, ex->fence);
+            if ((r->mark = vk_ts_mark(ex->cb)) >= 0) ex->recorded++;
         }
         vk_completion_add_game(ex->fence, counter_cb, r);
     }

@@ -14,4 +14,7 @@ void vk_ts_begin(VkCommandBuffer cb);                             // the part be
 void vk_ts_end(VkCommandBuffer cb, uint64_t fence);
 void vk_ts_drop(void);                                            // an empty submission: its pair is never written
 int vk_ts_pending(void);                                          // the part being recorded is timed
+int vk_ts_reports(void);                                          // MKW_REPORT_GPU_BUSY
+int vk_ts_mark(VkCommandBuffer cb);                               // a report of the game's here, -1 unmarked
+int64_t vk_ts_after(int mark, uint64_t fence);                    // at the fence: ns of GPU work after it, -1 unknown
 #endif

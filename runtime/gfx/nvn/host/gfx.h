@@ -196,6 +196,8 @@ typedef struct {
     // The game goes on with fence recorded and the GPU still at it (MKW_FENCE_LATE): those textures alone are waited for
     // and given back, or left for when it touches them. 0: no wait here; 1: waited for the parts that render them; 2: for the whole submission.
     int (*reads_synced)(uint64_t fence);
+    // Optional. The same moment: the timestamps of the submissions in (before, fence] get the time the game would read.
+    void (*stamps_left)(uint64_t before, uint64_t fence);
     // The newest submission recorded that used guest memory where it lies and not a copy in video memory, 0 none; NULL:
     // no such copies. The game must not rewrite it before the GPU is done with it.
     uint64_t (*unmirrored)(void);

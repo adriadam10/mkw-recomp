@@ -17,6 +17,8 @@ void prof_sampler_frame(uint64_t frame, uint64_t now, uint64_t d);   // every pr
 void frames_row(uint64_t frame, uint64_t interval_ns, const uint64_t wait_ns[], uint64_t replay_ns);
 void frames_flush(void);
 
+void memsample_frame(uint64_t frame);   // MKW_MEM_SAMPLE (memsample.c): values of the game's memory, every present
+
 // MKW_SIMTRACE (simtrace.c): the frame pipeline's events (submits, waits, replay, simulated GPU, presents) for
 // tools/run/framesim.py; flushed at exit (perf_summary_flush).
 int simtrace_on(void);

@@ -415,6 +415,7 @@ void vk_usnap_shutdown(void);                     // vk_exec_draw_shutdown: free
 void vk_usnap_summary(void);                      // the summary line now (a capture replay's end)
 void vk_mem_mirror_begin(void);
 int vk_mem_mirror_end(VkCommandBuffer cb, uint64_t fence);
+void vk_stamps_leave(uint64_t before, uint64_t fence);   // the game goes on with (before, fence] on the GPU: their timestamps (vk_exec_stamps.c)
 void vk_mem_stage_wait(void);   // until the GPU made the mirrors' copies it still takes from the game's memory (vk_mem_mstage.c)
 uint64_t vk_mem_mirror_gap(void);   // the newest submission recorded that used a pool refused its mirror; 0 none
 int vk_mem_mirror_pending(void);

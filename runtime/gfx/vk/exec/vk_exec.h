@@ -350,6 +350,9 @@ void vk_exec_xfer_again(int on);   // vk_exec_xfer.c: this thread records a chun
 void vk_exec_xfer_plan(const tex_t *t);   // the walk: a copy or clear of the submission writes t (NULL: a new one)
 // vk_exec_xfer.c: samples-passed counting is on (its queries must stay in replay order: no chunks).
 int vk_exec_oq_busy(void);
+// vk_exec_stamps.c: a timestamp report recorded in submission fence, and the GPU there at stamp (game's ticks)
+void vk_stamp_made(uint64_t addr, uint64_t ts, uint64_t fence);
+void vk_stamp_ended(uint64_t addr, uint64_t ts, uint64_t fence, uint64_t stamp);
 int vk_exec_oq_state(void);   // occlusion counting (bit 0) and a query open (bit 1): whether a draw begins one (MKW_REUSE)
 // vk_usnap.c: uniform snapshot copies this thread dropped so far (MKW_REPLAY_PAR's order check).
 uint64_t vk_usnap_thread_drops(void);

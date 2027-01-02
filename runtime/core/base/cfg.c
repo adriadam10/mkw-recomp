@@ -579,6 +579,7 @@ static const CfgRow rows[] = {
     K("MEM_AT"),
     K("MEM_POOL_LABELS"),
     K("MEM_REPORT"),
+    K("MEM_SAMPLE"),   // values of the game's memory, a line every 60 frames (memsample.c)
     K("MEM_SPILL"),
     K("MEM_SPILL_AGE_MS"),
     K("MEM_SPILL_ANY"),
@@ -705,6 +706,7 @@ static const CfgRow rows[] = {
     K("REPLAY_PAR_WSHARE"),
     K("REPLAY_WALK"),
     K("REPORT_AT_SUBMIT"),
+    K("REPORT_GPU_BUSY"),   // the game's timestamps tell how long the GPU worked between them (vk_exec_xfer.c)
     K("REPORT_GPU_END"),
     K("RESOLVE_CHECK"),
     K("REUSE"),
@@ -776,6 +778,7 @@ static const CfgRow rows[] = {
     K("SPLIT"),
     K("SPLIT_IN_PASS"),
     K("SPLIT_US_B"),
+    K("STAMPS_LATE"),   // vk_exec_stamps.c: a frame ahead, the game reads a frame's timestamps before its GPU end
     K("STANDIN_MAGENTA"),
     K("STEAM_X11"),
     K("STEREO_HUD"),   // =1: a race's HUD apart from its scene without a headset, for a replay (vk_stereo_hud.c)

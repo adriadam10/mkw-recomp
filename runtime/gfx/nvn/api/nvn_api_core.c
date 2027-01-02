@@ -801,7 +801,10 @@ NVN_API(nvnSyncWait) {
             ok = ok && (b->fence_done() >= late || b->fence_wait(late, timeout));
         }
         if (ok && late == s->fence) b->cpu_synced(late);
-        else if (ok) reads_synced(b, s->fence);   // the frame before's go back here too, when its own wait came too soon
+        else if (ok) {
+            reads_synced(b, s->fence);   // the frame before's go back here too, when its own wait came too soon
+            if (b->stamps_left) b->stamps_left(late, s->fence);
+        }
         if (turn) frame_turn(in, rec, kern_now_ns());
         ret_x(c, ok ? NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED : NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED);
         return;

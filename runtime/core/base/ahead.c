@@ -9,9 +9,11 @@
 // what the game is already writing for the next frame, and the shadow's own copies are not ordered for it. So it can be on
 // with a discrete card on Windows and with NVIDIA's driver on Linux. A frame that used a pool without room for its mirror
 // is waited for as before (vk_mem_mirror_gap).
-// Off: whole races of two players on a GTX 1050 Ti and an i5-8400 took 38.9 and 39.0 ms a frame with it against 27.3 and
-// 26.3 without (def2a-d, 02/01/2027), the replay's walk 11.5 ms against 1.9. The A/Bs inside a run (-2.5 ms with one
-// player, -2.1 with two) had the watches on and the wait at each submission off in both sides, and did not show it.
+// The timestamps the game times the GPU with are kept as it reads them behind the GPU (MKW_STAMPS_LATE, vk_exec_stamps.c).
+// Off until measured with that: without it, whole races of two players on a GTX 1050 Ti and an i5-8400 took 38.9 and 39.0
+// ms a frame against 27.3 and 26.3 (def2a-d, 02/01/2027): the game's scale jumped, and every size was another set of
+// render targets. The A/Bs inside a run (-2.5 ms with one player, -2.1 with two) had the watches on and the wait at each
+// submission off in both sides, and did not show it.
 #include <string.h>
 
 #include "cfg.h"
