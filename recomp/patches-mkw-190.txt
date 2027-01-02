@@ -2352,6 +2352,13 @@ site logichz main 20c120 7100050a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 
 site logichz main 645ee8 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
 site logichz main 646368 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
 site logichz main 646964 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
+# Five damage phases in main+0x645c40 still test the old count at +0x2c for < 2 after subtracting frames60.
+# With one tick left and none elapsed, that clears the phase early. Test the stored result for < 1 instead.
+site logichz main 646034 7100091f 7100053f   # result of 646020 in w9
+site logichz main 646174 7100091f 7100053f   # 64616c
+site logichz main 646510 7100091f 7100053f   # 6464fc
+site logichz main 646758 7100091f 7100053f   # 646750
+site logichz main 646a44 7100095f 7100057f   # result of 646a3c in w11
 site logichz main 64a74c 7100052a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b10012a f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
 site logichz main 64a780 71000509 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100109 f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
 site logichz main 64c98c 51000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 4b100108 f84107f1 f84107f0   # tick: countdown of the kart (f_649a70/f_645c40), stored away
