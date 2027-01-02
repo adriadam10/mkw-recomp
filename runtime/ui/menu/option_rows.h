@@ -146,10 +146,13 @@ struct OptSink {
     const char *inject_id, *inject_value;   // NULL: no change
     int result;                             // out: 0 no row has inject_id, 1 changed, 2 found (nothing to change),
                                             // -1 refused (greyed out, or a value the row does not take)
+    bool pages;                             // the caller opens other pages (the native settings): a row that leads to one is
+                                            // its button; else (a mod's page) it is the switch behind it
 };
 void opt_sink_begin(OptSink *s);
 void opt_sink_end(void);
 bool opt_sinking(void);
+bool opt_sink_pages(void);          // OptSink.pages of the pass that runs
 void opt_sink_refuse(void);         // the row just reported refuses the change after all (result -1)
 void opt_sink_abort(void);          // a pass left by a fault (longjmp): the menu's state back, no sink
 void opt_bind_capture(int cell);    // before opt_bind_row in a pass: that cell is capturing (-1 none)

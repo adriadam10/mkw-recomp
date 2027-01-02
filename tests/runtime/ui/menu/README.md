@@ -6,6 +6,7 @@ Tests of [`runtime/ui/menu/`](../../../../runtime/ui/menu/), mirrored from the s
 
 | File | What it checks |
 |---|---|
+| `test_hdrumble_page.py` | The HDrumble page of the classic menu (runtime/ui/menu/hdrumble_page.cpp, with settings_tabs_done of settings_tabs.cpp), cut from the real source and built as C++ without ImGui or RenHDrum: |
 | `test_hdrumble_rows.py` | hdrumble_rows of runtime/ui/menu/hdrumble_rows.c: which rows of the HDrumble page each controller gets. |
 | `test_menu.py` | The performance overlay's counter, its upscaler's name and the overlay's Vulkan error log in runtime/ui/menu/menu.cpp, cut from the real source and built as C++ without ImGui or Vulkan: |
 | `test_menu_sdl.py` | The keys that open and close the in-game menu in runtime/ui/menu/menu_sdl.cpp (toggles_menu), cut from the real source and built as C++ without SDL or ImGui: F1 always; Esc only while the menu does not take the keys (with it open, Esc goes back inside the menu) and only while MKW_MENU_ESC is on, so a front end that quits the game with Esc (LaunchBox) no longer flashes the menu open (discussion #1286); a held key's repeats toggle nothing. |

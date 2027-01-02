@@ -1469,10 +1469,6 @@ msgctxt "UI_MENU_HD_RUMBLE_DESC"
 msgid "Vibration, trigger and controller speaker settings for the connected controller."
 msgstr ""
 
-msgctxt "UI_MENU_HD_ENTRY_GROUP"
-msgid "Vibration, triggers and speaker"
-msgstr ""
-
 msgctxt "UI_MENU_HD_ADVANCED"
 msgid "Advanced"
 msgstr ""

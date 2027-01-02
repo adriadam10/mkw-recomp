@@ -1,5 +1,6 @@
 """hdrumble_rows of runtime/ui/menu/hdrumble_rows.c: which rows of the HDrumble page each controller gets. A row nobody can
-use (a speaker on an Xbox pad, the trigger sensitivity with the triggers at 0) is not shown.
+use (a speaker on an Xbox pad, the trigger sensitivity with the triggers at 0) is not shown. hdrumble_strength_key: the
+strength slider changes the option the bridge (runtime/input/renhdrum_recomp_bridge_win.c) reads for that controller.
 
 Usage: uv run pytest tests/runtime/ui/menu/test_hdrumble_rows.py
 """
@@ -19,7 +20,7 @@ MAIN = r"""
 #include <stdlib.h>
 #include "ui/menu/hdrumble_rows.h"
 int main(int argc, char **argv) {
-    (void)argc;
+    if (argc == 2) return puts(hdrumble_strength_key(atoi(argv[1]))) < 0;
     HdrState s = {atoi(argv[1]), atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), atoi(argv[5]), 0};
     const HdrRow *rows[32];
     int n = hdrumble_rows(&s, atoi(argv[6]), rows, 32);
@@ -60,3 +61,11 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_rows_of_each_controller(exe: Path, state: tuple[str, ...], advanced: str, rows: str) -> None:
     out = subprocess.run([str(exe), *state, advanced], capture_output=True, text=True, check=True).stdout
     assert out.split() == rows.split()
+
+
+@pytest.mark.parametrize(
+    ("pad", "key"),  # HDR_PAD_*
+    [("0", "dualsense_volume"), ("1", "xbox_strength"), ("5", "xbox_strength"), ("4", "ds4_strength"), ("2", "gain"), ("3", "gain"), ("6", "gain")],
+)
+def test_the_strength_slider_changes_what_the_bridge_reads(exe: Path, pad: str, key: str) -> None:
+    assert subprocess.run([str(exe), pad], capture_output=True, text=True, check=True).stdout.strip() == key

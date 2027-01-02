@@ -15,6 +15,7 @@
 extern "C" {
 #include "cfg.h"
 #include "input.h"
+#include "platform/platform.h"
 #include "plugin/plugin.h"
 #include "renhdrum_host.h"
 #include "ui/overlay/overlay.h"
@@ -24,7 +25,7 @@ extern "C" {
 #ifdef _WIN32
 #include <zstd.h>
 #include "renhdrum.h"
-#include "ui/menu/hd_pad_art.inc"
+#include "hd_pad_art.inc"   // build/obj*/rt, drawn by tools/build/pad_art.py
 
 static int g_hd_view;         // 0 = Controls tab, 1 = HDrumble main, 2 = HDrumble Advanced
 static int g_hl_part;         // highlighted part from previous frame
@@ -35,6 +36,7 @@ static bool g_hl_focus_seen;
 static int g_side_pad = -1;   // pad kind for opt_side callback
 static int g_side_part;       // highlighted part for opt_side callback
 static bool g_reset_popup;    // confirmation popup is currently open
+static int g_reset_closed = -1;   // the frame it closed in: the key that closed it is not also the page's Back
 
 static struct {
     bool active;
@@ -135,7 +137,7 @@ void hdrumble_subpage_show(int view) {
 }
 
 bool hdrumble_subpage_back(void) {
-    if (g_reset_popup) return true;
+    if (g_reset_popup || g_reset_closed == ImGui::GetFrameCount()) return true;
     if (g_hd_view == 2) {
         g_hd_view = 1;
         g_hl_part = HL_NONE;
@@ -269,25 +271,13 @@ static void hd_format_status(int pad, int link, const char *sdl_name, char *out,
     if (ok_out) *ok_out = true;
 }
 
-static const char *hd_strength_key(int pad) {
-    switch (pad) {
-    case HDR_PAD_DUALSENSE: return "dualsense_volume";
-    case HDR_PAD_XBOX: return "xbox_strength";
-    case HDR_PAD_DS4: return "ds4_strength";
-    default: return "gain";
-    }
-}
-
 const char *hdrumble_code_row_id(int pad, const char *code) {
     if (!code || !*code) return "";
     if (!strcmp(code, "vibration")) return "##hdr_vibration";
     if (!strcmp(code, "strength")) {
-        switch (pad) {
-        case HDR_PAD_DUALSENSE: return "##hdr_opt_dualsense_volume";
-        case HDR_PAD_XBOX: return "##hdr_opt_xbox_strength";
-        case HDR_PAD_DS4: return "##hdr_opt_ds4_strength";
-        default: return "##hdr_opt_gain";
-        }
+        static char id[48];
+        snprintf(id, sizeof id, "##hdr_opt_%s", hdrumble_strength_key(pad));
+        return id;
     }
     if (!strcmp(code, "hd")) return "##hdr_hd_plus";
     if (!strcmp(code, "trigger")) return "##hdr_opt_trigger_strength";
@@ -391,6 +381,54 @@ static void hd_draw_side(float width, float max_h) {
     if (g_side_part == HL_SPEAKER || g_side_part == HL_ALL) draw_layer("speaker");
 }
 
+// A slider's new value waits here while it still moves: RenHDrum writes renhdrum.ini on every change of an option. It goes
+// out with the menu's own delayed save (opt_save_tick calls hdrumble_save): a moment after the last step, or as the menu closes.
+struct PendOpt {
+    char key[48];   // "" none
+    int value;
+};
+static PendOpt g_pend_opt;
+static PlatMutex g_pend_lock = PLAT_MUTEX_INIT;   // opt_save_tick also runs on the thread that hides a plugin's overlay
+
+static PendOpt hd_pend_take(void) {
+    plat_mutex_lock(&g_pend_lock);
+    PendOpt p = g_pend_opt;
+    g_pend_opt.key[0] = 0;
+    plat_mutex_unlock(&g_pend_lock);
+    return p;
+}
+
+void hdrumble_save(void) {
+    PendOpt p = hd_pend_take();
+    if (p.key[0]) renhdrum_option_set(p.key, p.value);
+}
+
+static void hd_option_get(const char *key, int *out) {
+    plat_mutex_lock(&g_pend_lock);
+    bool waits = !strcmp(g_pend_opt.key, key);
+    if (waits) *out = g_pend_opt.value;
+    plat_mutex_unlock(&g_pend_lock);
+    if (!waits) renhdrum_option_get(key, out);
+}
+
+static void hd_option_slide(const char *key, int value) {
+    PendOpt p = hd_pend_take();
+    if (p.key[0] && strcmp(p.key, key)) renhdrum_option_set(p.key, p.value);   // another slider's goes out first
+    snprintf(p.key, sizeof p.key, "%s", key);
+    p.value = value;
+    plat_mutex_lock(&g_pend_lock);
+    g_pend_opt = p;
+    plat_mutex_unlock(&g_pend_lock);
+    opt_save_soon();
+}
+
+// MKW_RENHDRUM was changed: at once when renhdrum.dll is loaded, and the start screen loads it
+static void hd_vibration_apply(void) {
+    int on = cfg_bool("MKW_RENHDRUM") != 0;
+    if (renhdrum_loaded()) renhdrum_set_enabled(on);
+    else if (on && opt_start_screen()) input_hd_start_now();
+}
+
 static bool hd_is_core_option_key(const char *key) {
     if (!key) return false;
     return strcmp(key, "enable_hd_rumble") != 0 &&
@@ -420,10 +458,11 @@ static void hd_draw_core_opt(const RenHdcOption *opt, uint32_t active_dev, int a
     int opt_def = def_override >= 0 ? def_override : opt->def;
     int opt_step = step_override > 0 ? step_override : (opt->step > 0 ? opt->step : 1);
     int val = opt_def;
-    if (!g_test_hd.active) renhdrum_option_get(opt->key, &val);
+    if (!g_test_hd.active) hd_option_get(opt->key, &val);
     if (val < opt_min) val = opt_min;
     if (val > opt_max) val = opt_max;
 
+    const bool slider = opt->kind != 0 && !(opt->kind == 2 && opt->choices && *opt->choices);
     bool disabled = master_off;
     const char *dnote = master_off ? master_note : nullptr;
     if (!disabled && active_dev != 0 && (opt->devices & active_dev) != 0 &&
@@ -552,7 +591,8 @@ static void hd_draw_core_opt(const RenHdcOption *opt, uint32_t active_dev, int a
             nv = (int)lround(stepped);
         }
         if (nv != val) {
-            renhdrum_option_set(opt->key, nv);
+            if (slider) hd_option_slide(opt->key, nv);
+            else renhdrum_option_set(opt->key, nv);
             opt_sink_changed();
         }
         return;
@@ -574,7 +614,9 @@ static void hd_draw_core_opt(const RenHdcOption *opt, uint32_t active_dev, int a
         if (nv < opt_min) nv = opt_min;
         if (nv > opt_max) nv = opt_max;
     }
-    if (nv != val) renhdrum_option_set(opt->key, nv);
+    if (nv == val) return;
+    if (slider) hd_option_slide(opt->key, nv);
+    else renhdrum_option_set(opt->key, nv);
 }
 
 static const RenHdcOption *hd_find_opt(int count, const char *key) {
@@ -608,7 +650,7 @@ static HdrState hd_current_state(int pad, int is_bt) {
     s.vibration = cfg_bool("MKW_RENHDRUM") != 0;
     int hd_plus = 1, trig_str = 100, speaker = 1;
     renhdrum_option_get("dualsense_hd_haptics", &hd_plus);
-    renhdrum_option_get("trigger_strength", &trig_str);
+    hd_option_get("trigger_strength", &trig_str);
     s.hd_plus = hd_plus != 0;
     s.trigger_strength = trig_str;
     renhdrum_option_get("dualsense_speaker_taps", &speaker);
@@ -617,7 +659,10 @@ static HdrState hd_current_state(int pad, int is_bt) {
     return s;
 }
 
-void hdrumble_reset_all(void) { renhdrum_option_reset(); }
+void hdrumble_reset_all(void) {
+    hd_pend_take();
+    renhdrum_option_reset();
+}
 
 static void hd_draw_reset_popup(void) {
     if (g_test_hd.active || opt_sinking()) return;
@@ -642,6 +687,7 @@ static void hd_draw_reset_popup(void) {
         if (close) {
             ImGui::CloseCurrentPopup();
             g_reset_popup = false;
+            g_reset_closed = ImGui::GetFrameCount();
             opt_focus_key("##hdr_reset");
         }
         ImGui::EndPopup();
@@ -695,8 +741,7 @@ static void hd_draw_table_row(const HdrRow *r, const HdrState &st, int opt_n,
             int next = *in == '1' ? 1 : 0;
             if (next != (on ? 1 : 0)) {
                 cfg_set("MKW_RENHDRUM", next ? "1" : "0");
-                if (renhdrum_loaded()) renhdrum_set_enabled(next);
-                else if (next && opt_start_screen()) input_hd_start_now();
+                hd_vibration_apply();
                 opt_save_soon();
                 opt_sink_changed();
             }
@@ -706,15 +751,14 @@ static void hd_draw_table_row(const HdrRow *r, const HdrState &st, int opt_n,
             !g_test_hd.active) {
             int next = on ? 0 : 1;
             cfg_set("MKW_RENHDRUM", next ? "1" : "0");
-            if (renhdrum_loaded()) renhdrum_set_enabled(next);
-            else if (next && opt_start_screen()) input_hd_start_now();
+            hd_vibration_apply();
             opt_save_soon();
         }
         hd_note_highlight(r->code);
         return;
     }
     if (!strcmp(r->code, "strength")) {
-        const RenHdcOption *o = hd_opt_or_test(opt_n, hd_strength_key(st.pad), r, &scratch);
+        const RenHdcOption *o = hd_opt_or_test(opt_n, hdrumble_strength_key(st.pad), r, &scratch);
         if (o) hd_draw_core_opt(o, active_dev, active_link, master_off, master_note, label, help);
         if (!opt_sinking()) hd_note_highlight(r->code);
         return;
@@ -790,6 +834,7 @@ static void hd_draw_table_row(const HdrRow *r, const HdrState &st, int opt_n,
             if (!in) return;
             if (strcmp(in, "press")) { opt_sink_refuse(); return; }
             if (g_test_hd.active) return;
+            hdrumble_save();   // the pulse plays what the sliders show
             input_hd_test_rumble();
             opt_sink_changed();
             return;
@@ -797,7 +842,10 @@ static void hd_draw_table_row(const HdrRow *r, const HdrState &st, int opt_n,
         OptRowLook look;
         look.button = menu_text(UI_MENU_HD_TEST_BTN);
         int act = opt_look_row("##hdr_test", label, "", help, look);
-        if (act == 2 && !master_off && !g_test_hd.active) input_hd_test_rumble();
+        if (act == 2 && !master_off && !g_test_hd.active) {
+            hdrumble_save();
+            input_hd_test_rumble();
+        }
         hd_note_highlight(r->code);
         return;
     }
@@ -994,11 +1042,12 @@ int hdrumble_record(int view, OptSink *sink) {
 }
 
 void hdrumble_entry_row(void) {
-    if (!opt_sinking() && opt_start_screen()) {
-        opt_toggle("MKW_RENHDRUM", UI_MENU_RENHDRUM, UI_MENU_RENHDRUM_DESC);
+    // the classic start screen and a mod's page have no HDrumble page to open: the switch itself
+    if (opt_sinking() ? !opt_sink_pages() : opt_start_screen()) {
+        if (opt_toggle("MKW_RENHDRUM", UI_MENU_RENHDRUM, UI_MENU_RENHDRUM_DESC) && renhdrum_loaded())
+            renhdrum_set_enabled(cfg_bool("MKW_RENHDRUM") != 0);
         return;
     }
-    opt_group(UI_MENU_HD_ENTRY_GROUP);
     int pad_kind = -1, is_bt = 0;
     char pad_name[128] = "";
     int active_link = 0;
@@ -1059,6 +1108,7 @@ void hdrumble_subpage(float) {}
 void hdrumble_entry_row(void) {}
 int hdrumble_record(int, OptSink *) { return -1; }
 void hdrumble_reset_all(void) {}
+void hdrumble_save(void) {}
 const char *hdrumble_row_part(const char *) { return ""; }
 const char *hdrumble_code_row_id(int, const char *) { return ""; }
 const char *hdrumble_test_row_id(void) { return ""; }

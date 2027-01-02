@@ -40,6 +40,16 @@ const HdrRow *hdrumble_row(const char *code) {
     return NULL;
 }
 
+const char *hdrumble_strength_key(int pad) {
+    switch (pad) {
+    case HDR_PAD_DUALSENSE: return "dualsense_volume";
+    case HDR_PAD_XBOX:
+    case HDR_PAD_XBOX360: return "xbox_strength";
+    case HDR_PAD_DS4: return "ds4_strength";
+    default: return "gain";
+    }
+}
+
 static int push_row(const HdrRow **out, int cap, int n, const char *code) {
     if (!out || n >= cap) return n;
     const HdrRow *r = hdrumble_row(code);

@@ -38,6 +38,7 @@ typedef struct {
 
 int hdrumble_rows(const HdrState *s, int advanced, const HdrRow **out, int cap);
 const HdrRow *hdrumble_row(const char *code);
+const char *hdrumble_strength_key(int pad);   // the RenHDrum option its bridge scales that controller's rumble by
 
 #ifdef __cplusplus
 }

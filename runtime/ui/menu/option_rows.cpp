@@ -657,6 +657,7 @@ int opt_save_tick(int force) {
     uint64_t at = g_save_at.load();
     if (!at || (!force && plat_now_ns() < at)) return at != 0;
     if (!g_save_at.compare_exchange_strong(at, 0)) return 1;   // changed meanwhile: the newer deadline holds
+    hdrumble_save();
     if (!cfg_save() && !g_save_logged.exchange(true))
         rt_log("menu: could not write mkw.ini; the changed settings hold for this session");
     return 0;
@@ -841,6 +842,8 @@ void opt_sink_abort(void) {
 }
 
 bool opt_sinking(void) { return g_sink != nullptr; }
+
+bool opt_sink_pages(void) { return g_sink && g_sink->pages; }
 
 void opt_sink_refuse(void) {
     if (g_sink && g_sink->result > 0) g_sink->result = -1;

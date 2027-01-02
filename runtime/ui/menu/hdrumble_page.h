@@ -20,6 +20,7 @@ void hdrumble_subpage(float scale);
 void hdrumble_entry_row(void);
 int hdrumble_record(int view, OptSink *sink);   // view 1 main, 2 Advanced; 0 done, -1 busy or bad view
 void hdrumble_reset_all(void);
+void hdrumble_save(void);               // a slider's waiting value to RenHDrum and its renhdrum.ini (opt_save_tick)
 const char *hdrumble_row_part(const char *id);  // "grips", "triggers", "speaker", "all", or ""
 const char *hdrumble_code_row_id(int pad, const char *code);  // "##hdr_*" id for a hdrumble_rows code
 const char *hdrumble_test_row_id(void);         // row id from the last hdrumble_test_apply, or ""

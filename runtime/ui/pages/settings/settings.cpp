@@ -85,6 +85,7 @@ class RuntimeSettings final : public SettingsSource {
         OptSink sink = {};
         sink.cb = OnRow;
         sink.user = &rows;
+        sink.pages = true;
         settings_tab_record(tab.index, &sink);
         return rows;
     }
@@ -94,6 +95,7 @@ class RuntimeSettings final : public SettingsSource {
         OptSink sink = {};
         sink.inject_id = id.c_str();
         sink.inject_value = value.c_str();
+        sink.pages = true;
         return settings_tab_record(tab.index, &sink) == 0 && sink.result > 0;
     }
 
