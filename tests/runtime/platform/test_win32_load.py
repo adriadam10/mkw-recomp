@@ -147,6 +147,7 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
             "PlatLoad *plat_load_open_cpu(",
             "void plat_cpu_load(",
             "HANDLE win32_next_thread(",
+            "void win32_name_of(",
             "int plat_threads_cpu(",
         )  # fmt: skip
     )

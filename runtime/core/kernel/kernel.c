@@ -215,7 +215,7 @@ uint32_t addr_block(RtThread *t, AddrQueue q, int64_t ns) {
         plat_mutex_unlock(q.m);
         return R_TIMEOUT;
     }
-    t->waker = 0;
+    waker_clear(t);
     wait_enqueue(q.list, t, W_ADDRESS, __atomic_add_fetch(&g_aseq, 1, __ATOMIC_RELAXED));
     plat_mutex_unlock(q.m);
     lock();

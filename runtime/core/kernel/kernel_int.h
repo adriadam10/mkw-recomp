@@ -86,6 +86,7 @@ struct RtThread {
     uint64_t st_since, st_ns[S_N], nblk, npre, pre_since, cpu_last;
     uint64_t wobj;             // what the current wait is on: owner handle, key, address or first handle
     uint32_t waker;            // the thread whose signal ended the last wait (0: a host thread or a timeout)
+    uint32_t by;               // during a wait: the last thread that ended one of its waits (kernel_stop.c)
     uint64_t wake_at, grant_at;   // when a wait was signalled and a core granted, until the thread runs again
     uint64_t lw_ns, lw_n, lw_max, lg_ns, lg_n, lg_max, sl_n, sl_req, sl_act;   // those latencies; SleepThread asked/took
     uint64_t blk_at, wd[4];    // MKW_TRACE=sched: when the wait began; waits signalled within 20 us, 100 us, 1 ms, later
@@ -179,6 +180,12 @@ void core_put(RtThread *t);   // kernel_cores.c
 void core_kick(void);   // kernel_cores.c
 void core_take(RtThread *t);   // kernel_cores.c
 uint32_t block(RtThread *t, int kind, int64_t ns);   // kernel_cores.c
+void kern_stop_line(uint32_t frame, double ms, uint32_t presents);   // kernel_stop.c
+// The thread starts a wait: who ends it is not known yet, who ended the one before is kept.
+static inline void waker_clear(RtThread *t) {
+    if (t->waker) t->by = t->waker;
+    t->waker = 0;
+}
 void ap_sync(RtThread *t);   // kernel_cores.c
 extern uintptr_t g_gen_lo, g_gen_hi;   // kernel_preempt.c
 extern int g_crit_on;   // kernel_diag.c

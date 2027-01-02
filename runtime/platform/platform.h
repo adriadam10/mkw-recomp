@@ -73,6 +73,10 @@ int plat_intr_resume(PlatIntr *t, uint64_t to);
 // What the system has t, not stopped, doing now: running, ready with no processor, or waiting and for what. 0 when it
 // does not say (Linux). Milliseconds: every thread of the system is listed.
 int plat_intr_doing(PlatIntr *t, char *out, size_t cap);
+// The threads of this process but the caller that run, have no processor or wait for something other than a thread of
+// ours (the disk, a driver, an object), by name with what the system says of each: on Windows its wait reason
+// (KWAIT_REASON), on Linux its state. 0 when there are none. Milliseconds too.
+int plat_threads_doing(char *out, size_t cap);
 
 // Fibers: execution contexts with stacks of their own that threads switch between; a fiber may resume on another
 // thread. Each switch keeps the callee-saved registers and the floating-point control state.

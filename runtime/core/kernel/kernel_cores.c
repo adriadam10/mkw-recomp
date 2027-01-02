@@ -233,7 +233,7 @@ static void core_take_gated(RtThread *t) {
 }
 
 uint32_t block(RtThread *t, int kind, int64_t ns) {
-    t->waker = 0;
+    waker_clear(t);
     if (ns == 0) return block_inner(t, kind, ns);
     core_put(t);
     acct(t, st_of(kind));

@@ -160,7 +160,7 @@ static int late_sample(uint32_t *at) {
 }
 
 static volatile int64_t frame_t0, frame_late;   // the frame in progress: its start, and when it is late
-static volatile uint32_t frame_no;              // and its number
+static volatile uint32_t frame_no, frame_by;    // its number, and the thread that presents (its handle; 0: a host thread)
 static PlatMutex late_lock = PLAT_MUTEX_INIT;   // the counts, between the sampler and the exit's line
 
 static int fns_build(void) {
@@ -178,6 +178,38 @@ static int fns_build(void) {
     return 1;
 }
 
+// A frame past STOP_NS: kernel_stop.c says what holds it, once. And when this watch, which sleeps 50 ms at most, slept for
+// WATCH_NS more, no thread of the game is the cause; when it waited that long for the kernel's lock, whoever held it is.
+#define STOP_NS 700000000ull
+#define WATCH_NS 500000000ull
+#define WATCH_LINES 20
+
+static uint64_t stop_said;   // the start of the frame last told
+
+static int watch_since(uint64_t from, const char *what) {
+    static int lines;
+    uint64_t away = kern_now_ns() - from;
+    if (away <= WATCH_NS) return 0;
+    if (lines++ < WATCH_LINES)
+        rt_log("stop: frame %u: %.0f ms %s", __atomic_load_n(&frame_no, __ATOMIC_RELAXED), away / 1e6, what);
+    return 1;
+}
+
+static void watch_sleep(uint32_t ms) {   // 0: the sampling step. Between frames in time, the coarse sleep, which never spins
+    uint64_t from = kern_now_ns();
+    if (ms) plat_sleep_ms(ms);
+    else plat_sleep_ns(STEP_NS);
+    if (watch_since(from, "in which this watch did not run either: the system held the whole game (another program, a driver, the "
+                          "PC asleep) or had no processor for it"))
+        stop_said = (uint64_t)__atomic_load_n(&frame_t0, __ATOMIC_ACQUIRE);   // what its threads do now, all just awake, says nothing
+}
+
+static void late_stop(uint64_t t0, uint64_t now) {
+    if (!t0 || t0 == stop_said || now < t0 + STOP_NS) return;
+    stop_said = t0;
+    kern_stop_line(__atomic_load_n(&frame_no, __ATOMIC_RELAXED), (now - t0) / 1e6, __atomic_load_n(&frame_by, __ATOMIC_RELAXED));
+}
+
 static void late_main(void *arg) {
     (void)arg;
     plat_thread_background();
@@ -186,14 +218,16 @@ static void late_main(void *arg) {
     for (;;) {
         uint64_t t0 = (uint64_t)__atomic_load_n(&frame_t0, __ATOMIC_ACQUIRE), now = kern_now_ns();
         uint64_t late = (uint64_t)__atomic_load_n(&frame_late, __ATOMIC_ACQUIRE);
+        late_stop(t0, now);
         if (!t0 || now < late || now - t0 > 2000000000ull) {   // in time, or no frames at all (a load, a pause)
             uint64_t ms = t0 && now < late ? (late - now) / 1000000 + 1 : 20;
-            plat_sleep_ms(ms > 50 ? 50 : (uint32_t)ms);
+            watch_sleep(ms > 50 ? 50 : (uint32_t)ms);
             last = 0;
             continue;
         }
         uint32_t at[NCORE];
         lock();
+        watch_since(now, "waiting for the kernel's lock: a thread of the game held it");
         int n = late_sample(at);
         unlock();
         now = kern_now_ns();
@@ -207,7 +241,7 @@ static void late_main(void *arg) {
         else none_ns += ns;
         if (now - reported > REPORT_NS) late_report(), reported = now;
         plat_mutex_unlock(&late_lock);
-        plat_sleep_ns(STEP_NS);
+        watch_sleep(0);
     }
 }
 
@@ -222,6 +256,7 @@ void kern_late_frame(uint32_t frame, uint64_t now, int interval) {
     uint64_t limit = (uint64_t)(interval > 0 ? interval : 1) * 25000000ull;   // 1.5 times interval / 60 s
     __atomic_store_n(&frame_late, (int64_t)(now + (limit > LATE_NS ? limit : LATE_NS)), __ATOMIC_RELEASE);
     __atomic_store_n(&frame_no, frame + 1, __ATOMIC_RELAXED);
+    __atomic_store_n(&frame_by, tcur ? tcur->handle : 0, __ATOMIC_RELAXED);
     __atomic_store_n(&frame_t0, (int64_t)now, __ATOMIC_RELEASE);
 }
 

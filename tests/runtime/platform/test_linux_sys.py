@@ -10,6 +10,7 @@
 - plat_heap_stats: glibc's mallinfo2, looked up at run time (the release builds against glibc 2.31, 7e49ba8f), read
   with its own layout: a 64 MiB block shows in use and mapped.
 - plat_threads_cpu: every thread with its id, its name (one with parentheses too) and its CPU time, at most cap.
+- plat_threads_doing: the threads that are not asleep, by name, without the caller; "" and 0 when every one is.
 
 Usage: uv run pytest tests/runtime/platform/test_linux_sys.py
 """
@@ -43,20 +44,22 @@ HARNESS = r"""
 #include <time.h>
 #include <unistd.h>
 
+static uint32_t plat_thread_id(void) { return (uint32_t)gettid(); }
 static int plat_file_exists(const char *p) { return access(p, F_OK) == 0; }
 
 typedef struct { uint32_t id; char name[32]; int64_t cpu_ns; } PlatThreadCpu;
 
 #include "sys.inc"
 
-static volatile int spun, leave;
+static volatile int spun, leave, on;
 static void *spin(void *arg) {   // 200 ms of CPU, then asleep until the end
     (void)arg;
     prctl(PR_SET_NAME, "tex (1) w");
     struct timespec t;
     do clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t); while (t.tv_nsec < 200000000);
     spun = 1;
-    while (!leave) usleep(1000);
+    while (on && !leave) {}
+    while (!leave) usleep(500000);
     return NULL;
 }
 
@@ -88,6 +91,19 @@ int main(int argc, char **argv) {
         int n = plat_threads_cpu(t, 8), i = n > 1 && t[0].id == (uint32_t)getpid();
         printf("%d %d %s %d %d\n", n, plat_threads_cpu(t, 1), t[i].name, t[i].cpu_ns >= 180000000,
                t[i].cpu_ns < 400000000);
+        leave = 1;
+        pthread_join(th, NULL);
+    }
+    if (!strcmp(s, "doing")) {
+        pthread_t th;
+        char a[256], b[256];
+        on = 1;
+        pthread_create(&th, NULL, spin, NULL);
+        while (!spun) usleep(1000);
+        int n = plat_threads_doing(a, sizeof a);
+        on = 0;
+        usleep(50000);   // the thread is asleep by then
+        printf("%d %s|%d %s|\n", n, a, plat_threads_doing(b, sizeof b), b);
         leave = 1;
         pthread_join(th, NULL);
     }
@@ -143,6 +159,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory, sysfs: Path) -> Path:
         + srccut.function(SOURCE, "uint64_t plat_gpu_vram_mib(")
         + srccut.between(SOURCE, "typedef struct { size_t arena", "size_t plat_private_census(")
         + srccut.function(SOURCE, "int plat_threads_cpu(")
+        + srccut.function(SOURCE, "int plat_threads_doing(")
     )
     cut = cut.replace('"/sys/class/drm', f'"{sysfs}/drm').replace('"/sys/class/hwmon', f'"{sysfs}/hwmon')
     flags = ("-std=gnu11", "-Wall", "-Werror")
@@ -191,3 +208,7 @@ def test_threads_with_their_names_and_cpu_time(exe: Path) -> None:
 
 def test_heap_stats_read_mallinfo2_with_its_layout(exe: Path) -> None:
     assert run(exe, "heap") == "1 1"
+
+
+def test_the_threads_that_are_not_asleep(exe: Path) -> None:
+    assert run(exe, "doing").strip() == "1 tex (1) w runs or has no processor|0 |"

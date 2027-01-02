@@ -17,4 +17,5 @@ Tests of [`tools/github/`](../../../tools/github/), mirrored from the source tre
 | `test_moderate.py` | What the issue bot does to a new issue (Moderator.on_issue in tools/github/moderate.py), against a stand-in for gh. |
 | `test_moderate_discussions.py` | What the Discussions bot (tools/github/moderate_discussions.py on_discussion) writes, with a GitHub stand-in that records each write instead of running it: |
 | `test_moderate_encoding.py` | The moderation bots and the archive read gh's JSON as UTF-8 whatever the machine's code page. |
+| `test_stalls.py` | tools/github/stalls.py: the frames of over a second no counter explains, and the `stop:` lines that do. |
 | `test_symbolize.py` | tools/github/symbolize.py's module download (module_file) over a model release, its zip and its AppImage: |

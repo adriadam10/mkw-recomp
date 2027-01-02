@@ -776,6 +776,30 @@ int plat_threads_cpu(PlatThreadCpu *out, int cap) {
     return n;
 }
 
+int plat_threads_doing(char *out, size_t cap) {
+    DIR *d = opendir("/proc/self/task");
+    size_t at = 0;
+    uint32_t self = plat_thread_id();
+    struct dirent *e;
+    out[0] = 0;
+    while (d && at < cap && (e = readdir(d))) {
+        char path[64], stat[1024];
+        if (e->d_name[0] == '.' || strtoul(e->d_name, NULL, 10) == self) continue;
+        snprintf(path, sizeof path, "/proc/self/task/%.20s/stat", e->d_name);
+        FILE *f = fopen(path, "r");
+        if (!f) continue;
+        stat[fread(stat, 1, sizeof stat - 1, f)] = 0;
+        fclose(f);
+        char *a = strchr(stat, '('), *b = strrchr(stat, ')');   // "tid (name) state", as in plat_threads_cpu
+        if (!a || !b || !b[1] || b[2] == 'S') continue;         // S: asleep, for another thread or for work
+        *b = 0;
+        at += (size_t)snprintf(out + at, cap - at, "%s%s %s", at ? "; " : "", a + 1, b[2] == 'R' ? "runs or has no processor"
+                               : b[2] == 'D' ? "waits for the disk or a driver" : "is stopped");
+    }
+    if (d) closedir(d);
+    return out[0] != 0;
+}
+
 // ---- desktop shortcut: the desktop folder from XDG_DESKTOP_DIR in ~/.config/user-dirs.dirs ("$HOME/Escritorio" on a
 // Spanish desktop), else ~/Desktop.
 static void desktop_dir(char *out, size_t cap) {

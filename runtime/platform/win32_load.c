@@ -311,19 +311,23 @@ HANDLE win32_next_thread(HANDLE prev, DWORD access) {
 }
 
 // The threads' names are their descriptions (SetThreadDescription in plat_thread_new_ex).
+void win32_name_of(HANDLE th, char *out, int cap) {
+    PWSTR desc = NULL;
+    out[0] = 0;
+    if (SUCCEEDED(GetThreadDescription(th, &desc)) && desc) WideCharToMultiByte(CP_UTF8, 0, desc, -1, out, cap, NULL, NULL);
+    out[cap - 1] = 0;   // a longer name is cut, without its end
+    if (desc) LocalFree(desc);
+}
+
 int plat_threads_cpu(PlatThreadCpu *out, int cap) {
     int n = 0;
     HANDLE th = NULL;
     while (n < cap && (th = win32_next_thread(th, THREAD_QUERY_LIMITED_INFORMATION))) {
-        PWSTR desc = NULL;
         FILETIME a, b, k, u;
         if (GetThreadTimes(th, &a, &b, &k, &u)) {
             PlatThreadCpu *t = &out[n++];
-            t->id = GetThreadId(th), t->cpu_ns = (int64_t)((ft64(k) + ft64(u)) * 100), t->name[0] = 0;
-            if (SUCCEEDED(GetThreadDescription(th, &desc)) && desc)
-                WideCharToMultiByte(CP_UTF8, 0, desc, -1, t->name, sizeof t->name, NULL, NULL);
-            t->name[sizeof t->name - 1] = 0;   // a longer name is cut, without its end
-            if (desc) LocalFree(desc);
+            t->id = GetThreadId(th), t->cpu_ns = (int64_t)((ft64(k) + ft64(u)) * 100);
+            win32_name_of(th, t->name, sizeof t->name);
         }
     }
     if (th) CloseHandle(th);   // stopped at cap
