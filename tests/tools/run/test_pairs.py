@@ -18,8 +18,8 @@ import pytest
 if os.name == "nt":
     pytest.skip("FIFOs and /proc: the run layer is Linux's", allow_module_level=True)
 ROOT = Path(__file__).resolve().parents[3]
-sys.path[:0] = [str(ROOT / "tools/run"), str(ROOT / "tests/tools/runner")]
-from conftest import runenv  # noqa: E402, F401
+sys.path.insert(0, str(ROOT / "tools/run"))
+from runenv import runenv  # noqa: E402, F401
 import pairs  # noqa: E402
 
 FIX = ["--a", "MKW_FIX=0", "--b", "MKW_FIX=1", "--kind", "race"]
