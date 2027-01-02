@@ -1161,15 +1161,29 @@ msgid ""
 "fixed."
 msgstr "調整高於參考白的明亮細節。100 保持曲線的亮度。峰值保持不變。"
 
+msgctxt "UI_MENU_HDR_HUD"
+msgid "HDR HUD brightness"
+msgstr "HDR HUD 亮度"
+
+msgctxt "UI_MENU_HDR_HUD_DESC"
+msgid ""
+"Dim supported game overlays like the coin counter and map without changing the scene or the F1 "
+"menu. 100 keeps the game's brightness."
+msgstr "調暗受支援的遊戲疊加元素，例如金幣計數和地圖，不改變場景和 F1 選單。100 保持遊戲原有亮度。"
+
+msgctxt "UI_MENU_HDR_HUD_MISSING"
+msgid "Setup found no compatible HUD shaders for this game version."
+msgstr "安裝步驟未找到適用於此遊戲版本的 HUD 著色器。"
+
 msgctxt "UI_MENU_HDR_COMPARE"
 msgid "HDR comparison"
 msgstr "HDR 比較"
 
 msgctxt "UI_MENU_HDR_COMPARE_DESC"
 msgid ""
-"Show the game's curve on the left and RenoDX on the right at the same brightness settings. 50 "
-"splits the screen in half. Set to 0 to end the comparison."
-msgstr "在相同亮度設定下，左側顯示遊戲曲線，右側顯示 RenoDX。50 將畫面一分為二。設為 0 結束比較。"
+"The left side keeps the game's curve and original HUD brightness. Both sides use the same peak "
+"and paper white. 50 splits the screen in half. Set to 0 to adjust the whole HUD."
+msgstr "左側保留遊戲的曲線和原始 HUD 亮度。兩側使用相同的峰值和紙白。50 將螢幕對半分開。設為 0 可調整整個 HUD。"
 
 msgctxt "UI_MENU_GROUP_STEREO"
 msgid "Stereoscopic 3D"

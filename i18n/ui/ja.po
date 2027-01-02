@@ -1183,15 +1183,29 @@ msgid ""
 "fixed."
 msgstr "基準白より明るい部分のディテールを調整します。100 はカーブの明るさのままです。ピークは固定されます。"
 
+msgctxt "UI_MENU_HDR_HUD"
+msgid "HDR HUD brightness"
+msgstr "HDR の HUD の明るさ"
+
+msgctxt "UI_MENU_HDR_HUD_DESC"
+msgid ""
+"Dim supported game overlays like the coin counter and map without changing the scene or the F1 "
+"menu. 100 keeps the game's brightness."
+msgstr "コインの枚数やマップなど、対応しているゲームの表示を暗くします。シーンと F1 メニューは変わりません。100 でゲーム本来の明るさのままです。"
+
+msgctxt "UI_MENU_HDR_HUD_MISSING"
+msgid "Setup found no compatible HUD shaders for this game version."
+msgstr "このゲームバージョンに対応する HUD シェーダーがセットアップで見つかりませんでした。"
+
 msgctxt "UI_MENU_HDR_COMPARE"
 msgid "HDR comparison"
 msgstr "HDR 比較"
 
 msgctxt "UI_MENU_HDR_COMPARE_DESC"
 msgid ""
-"Show the game's curve on the left and RenoDX on the right at the same brightness settings. 50 "
-"splits the screen in half. Set to 0 to end the comparison."
-msgstr "同じ明るさ設定で、左にゲームのカーブ、右に RenoDX を表示します。50 で画面を半分に分けます。0 にすると比較を終了します。"
+"The left side keeps the game's curve and original HUD brightness. Both sides use the same peak "
+"and paper white. 50 splits the screen in half. Set to 0 to adjust the whole HUD."
+msgstr "左側はゲーム本来のカーブと HUD の明るさのままです。ピーク輝度と用紙の白は両側で同じです。50 で画面を半分に分けます。0 にすると HUD 全体を調整します。"
 
 msgctxt "UI_MENU_GROUP_STEREO"
 msgid "Stereoscopic 3D"
