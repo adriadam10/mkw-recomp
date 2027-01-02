@@ -1,5 +1,8 @@
 """A pytest plugin for every run (`-p tracked_guard` in pyproject.toml): no test may change a file git tracks; the run
-fails naming it.
+names it, and fails in the CI.
+
+Only there: on a PC, somebody edits while the tests run. Two agents in one checkout had passing suites, and the commit behind
+them, refused for the other's edits (02/01/2027, twice in an hour). There it is a note to read.
 
 Why: on 09/12/2026 a fixture of test_perf_runs.py set the module's DATA path after import, but `load(path=DATA)` had
 bound the real docs/project/performance.tsv as its default, so the pre-commit's tests emptied the data file and
@@ -13,6 +16,7 @@ from HEAD (and their content) when the run starts and compares at the end.
 from __future__ import annotations
 
 import hashlib
+import os
 import subprocess
 from pathlib import Path
 
@@ -52,10 +56,13 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
     touched = sorted(p for p in set(before) | set(after) if before.get(p) != after.get(p))
     if touched:
         rep = session.config.pluginmanager.get_plugin("terminalreporter")
-        msg = "tests changed tracked files (a test writes under tmp_path only): " + ", ".join(touched)
+        ci = bool(os.environ.get("CI"))
+        msg = "tests changed tracked files (a test writes under tmp_path only): " if ci else (
+            "tracked files changed during the run, by an edit or by a test (one writes under tmp_path only; the CI fails on it): ")  # fmt: skip
         if rep:
-            rep.write_line(msg, red=True)
-        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+            rep.write_line("\n" + msg + ", ".join(touched), red=ci, yellow=not ci)
+        if ci:
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
 
 
 _KEY = pytest.StashKey[dict[str, str]]()
