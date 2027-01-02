@@ -14,6 +14,7 @@ Tests of [`tools/run/`](../../../tools/run/), mirrored from the source tree ([te
 | `test_gpu_ok.py` | tools/run/gpu_ok.sh on the kernel's lines of the resets of 28/10 to 25/12/2026, with journalctl faked: runs go on after a full GPU reset that worked, and stop after one that failed, never ended, or whose ring hung again at once. |
 | `test_gpuphases.py` | tools/run/gpuphases.py over a small MKW_GPU_PHASES file: each phase's time a frame, idle and gaps apart, what the GPU did during the run's late frames against the others (those the timer was off for left out), a frame's marks in order, phases given one name added up; the draws of =draw are inside their passes and a last line cut short is left out. |
 | `test_job.py` | tools/run/job.sh without the host's job runner, with systemctl and systemd-run stood in on PATH: |
+| `test_livemem.py` | tools/run/livemem.py over a small C program that plays the game: a field reached through two pointers, which one function writes ten times a second, with real-time signals arriving all the time (the runtime lives on them). |
 | `test_longframes.py` | tools/run/longframes.py: which function each long frame was waiting for, from a perf record's samples and the run's MKW_FRAMES rows (both made up here). |
 | `test_memwatch.py` | tools/run/memwatch.py, the memory census by zone of a running game, over a model /proc/PID/smaps, fdinfo and run log: |
 | `test_offcpu.py` | tools/run/offcpu.py's wait census (waits) over a model `perf script` of context switches and their stacks: |
