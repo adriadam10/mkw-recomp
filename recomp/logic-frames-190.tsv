@@ -37,6 +37,7 @@ main+0x35c648	tick	add	1	+0x44 = frames in current state (state at +0x40), reset
 main+0x36e218	tick	add	1	+0x910 timer in state 0x1b: compared <15 (iVar13<0xf) at f_700036dfc0.c:313-322, reset to 0 at :335; add at 0x36e218
 main+0x36e558	tick	add	1	obj+0xc = frames in state (state at +8) of the per-player state object [x19+0x48], +1 at f_700036dfc0.c:2029/2050; consumed by state handlers (f_70003727a0, f_700036de00); consumers not fully read
 main+0x36e598	tick	add	1	same state-frame counter obj+0xc on the second state object ([x20] after 0x36e594); see 0x36e558
+main+0x3727bc	tick	add	1	Item roulette +0xd4 in both slots. Both timeouts use the old w10 count. Key check at 0x210ba84 > SlotKeyDecideEnableFrame before update, 0x37281c >= SlotRotateMaxFrame, 0x3728c4 >= SlotPermissionMaxFrame via w19
 main+0x3a4a20	tick	add	1	+0x1f0 frame timer: cmp w9,#0x3d (>=61) at 0x3a4a2c, reset f_70003a38a0.c:685
 main+0x3a4a4c	tick	add	1	+0x308 flag duration: old>=0x78 (120) clears flag 0x304 (asm 0x3a4a54-0x3a4a5c), f_70003a38a0.c:542-543
 main+0x3f4778	scale	fmov	0.5	0x5c0 rate limiter: x += sign*0.5 toward target, snap when |diff|<0.5 (asm 0x3f4784-0x3f47ac); f_70003f3330.c:1714-1726 (from main+0x3f4778)

@@ -403,6 +403,22 @@ def test_a_replacement_keeps_to_one_flag_word_of_the_original_kind() -> None:
 
 
 @pytest.mark.parametrize("hz", [60, 90, 120, 144, 165, 240])
+def test_190_item_roulette_preserves_the_old_tick_for_both_timeouts(hz: int) -> None:
+    # The key check precedes the update. The automatic stop and permission timeout
+    # also compare the old count (w10), after the new one (w8) has been stored.
+    words = hand_words("3727bc")
+    for phase in (0, hz // 2, hz - 1):
+        owed, count = phase, 0
+        for step in range(6 * hz + 1):
+            frame, owed = divmod(owed + 60, hz)
+            regs = run(words, {10: count}, {(16, logic_steps.FRAMES60): frame})
+            old, count = regs[10], regs[8]
+            elapsed = (phase + step * 60) // hz
+            assert old == elapsed
+            assert count == elapsed + frame
+
+
+@pytest.mark.parametrize("hz", [60, 90, 120, 144, 165, 240])
 def test_190_airborne_engine_pitch_changes_once_at_tick_27(hz: int) -> None:
     # Both sides of the crossing must use the same tick. The first airborne step
     # branches to 0x2d0090 and compares the blend to s2, which must still be 1.0.
