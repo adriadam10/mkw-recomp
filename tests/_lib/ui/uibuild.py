@@ -27,6 +27,8 @@ import struct
 import subprocess
 import zlib
 
+import buildcache
+
 ROOT = Path(__file__).resolve().parents[3]
 CACHE = ROOT / "build/test-cache/ui"
 IMGUI = ROOT / "runtime/third_party/imgui"
@@ -111,54 +113,23 @@ def env_for(compiler: list[str]) -> dict[str, str]:
     return env
 
 
-_versions: dict[tuple[str, ...], bytes] = {}
-
-
-def _version(compiler: list[str]) -> bytes:
-    key = tuple(compiler)
-    if key not in _versions:
-        r = subprocess.run([*compiler, "--version"], capture_output=True, env=env_for(compiler), timeout=120)
-        _versions[key] = r.stdout
-    return _versions[key]
-
-
-def _deps(depfile: Path) -> list[str]:
-    """The files of a make rule written by -MMD (`obj: a.cpp b.h \\` lines, spaces in names escaped)."""
-    text = depfile.read_text(encoding="utf-8").replace("\\\r\n", " ").replace("\\\n", " ")
-    body = text.split(": ", 1)[1] if ": " in text else ""
-    return [p.replace("\0", " ") for p in body.replace("\\ ", "\0").split()]
-
-
-def _digest(files: list[str]) -> str | None:
-    h = hashlib.sha256()
-    for f in files:
-        try:
-            h.update(f.encode() + b"\0" + Path(f).read_bytes())
-        except OSError:
-            return None
-    return h.hexdigest()
-
-
 def _one(compiler: list[str], flags: list[str], source: Path, includes: list[Path]) -> tuple[Path, str]:
     argv = [*compiler, *flags, *(f"-I{i}" for i in includes), "-c", str(source)]
-    key = hashlib.sha256(_version(compiler) + "\0".join(argv).encode()).hexdigest()[:32]
+    key = hashlib.sha256(buildcache.version(compiler, env_for(compiler)) + "\0".join(argv).encode()).hexdigest()[:32]
     obj, meta = CACHE / f"{source.stem}-{key}.o", CACHE / f"{source.stem}-{key}.json"
     if obj.exists() and meta.exists():
         m = json.loads(meta.read_text(encoding="utf-8"))
-        if _digest(m["deps"]) == m["digest"]:
+        if buildcache.digest(m["deps"]) == m["digest"]:
+            buildcache.used(obj, meta)
             return obj, m["log"]
     CACHE.mkdir(parents=True, exist_ok=True)
     tmp, dep = obj.with_suffix(f".{os.getpid()}.tmp"), obj.with_suffix(f".{os.getpid()}.d")
     cmd = [*argv, "-MMD", "-MF", str(dep), "-o", str(tmp)]
     r = subprocess.run(cmd, capture_output=True, text=True, env=env_for(compiler), timeout=1200)
     assert r.returncode == 0, f"{shlex.join(cmd)}\n{r.stdout}{r.stderr}"
-    deps = _deps(dep)
+    deps = buildcache.deps(dep)
     dep.unlink()
-    # whole or absent, object before its record: pytest-xdist's workers may compile the same object at once
-    os.replace(tmp, obj)
-    tmeta = meta.with_suffix(f".{os.getpid()}.json")
-    tmeta.write_text(json.dumps({"deps": deps, "digest": _digest(deps), "log": r.stderr}), encoding="utf-8")
-    os.replace(tmeta, meta)
+    buildcache.put(tmp, obj, meta, {"deps": deps, "digest": buildcache.digest(deps), "log": r.stderr})
     return obj, r.stderr
 
 

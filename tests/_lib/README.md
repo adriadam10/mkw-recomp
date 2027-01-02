@@ -11,6 +11,8 @@ Helpers the tests share. `pyproject.toml` puts this folder and `ui/` on pytest's
 | `test_srccut.py` | `srccut.py`'s own test: braces inside strings, characters and comments do not end a cut |
 | `tracked_guard.py` | The pytest plugin every run loads (`-p tracked_guard` in `pyproject.toml`): the run names any tracked file that changed during it, and fails in the CI (09/12/2026: a fixture emptied `docs/project/performance.tsv`); on a PC it may be somebody's edit |
 | `test_tracked_guard.py` | `tracked_guard.py`'s own test, in a throwaway git repository: a write to a tracked file is named, and fails the run in the CI; one under `tmp_path` passes |
+| `buildcache.py` | What the tests compile, kept in `build/test-cache` between runs: `srccut.build` and `ui/uibuild.py` take an equal build instead of compiling it, and as a pytest plugin it deletes what no run used for a week |
+| `test_buildcache.py` | `buildcache.py`'s own test: a changed header, flag, cut or harness compiles again, and a file the test wrote on its own is never taken from the cache |
 | `ci_summary.py` | The pytest plugin every run loads (`-p ci_summary` in `pyproject.toml`): in the CI, the failed tests and the end of each one's error go to the job's summary page, with the command that runs them on a PC |
 | `test_ci_summary.py` | `ci_summary.py`'s own test: a failed test is named with its error, also from pytest-xdist's workers; nothing is written when all pass or on a PC |
 | `probe_build.py` | A compile command with a hang guard (the Windows probe builds could hang in the linker) |

@@ -19,6 +19,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -138,10 +139,10 @@ def build(
     # ...and has no POSIX strtok_r / strcasecmp / strncasecmp, which a whole runtime file cut here may call (07/12/2026:
     # test_input_map.py's input_map.c turned setup-windows red); the game's build gets them from its toolchain
     cmd += posix_defines(os.name == "nt")
-    cmd += ["-I", str(tmp), "-o", str(exe)]
+    cmd += ["-I", str(tmp)]
     cmd += [] if os.name == "nt" else ["-lm"]
     cmd += ["-lstdc++"] if stl else []
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    r = buildcache.program(cmd, tmp, exe, {**cuts, "main.c": harness})
     if r.returncode and os.environ.get("SRCCUT_CC") and "runtime/cpu/simd_fp.h" in r.stderr.replace("\\", "/"):
         # affected.py's gcc pass: every change of cfg.c failed the pre-commit on it (25/12/2026)
         pytest.skip("runtime/cpu/simd_fp.h builds with clang only (__builtin_elementwise_*)")

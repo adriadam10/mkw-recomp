@@ -30,6 +30,7 @@ class Timing:
     poll: float = 2.0         # log read
     stall_every: float = 15.0
     stall_after: int = 4      # checks with the same frame: 60 s
+    answer: float = 5.0       # how long a check waits for the frame number
     black_every: float = 30.0
     black_after: int = 4      # black checks in a row: 2 min
 
@@ -155,7 +156,7 @@ def watch(run: Run, pattern: str | None = None, *, timing: Timing | None = None,
             say(f"watch: {run.name} STUCK in {at.screen} for {at.secs:g} s (threads' CPU and stacks: {out}; waits: its log)")
         if not stalled and now >= next_stall:
             next_stall = now + t.stall_every
-            f = ctl.frame(run) if run.fifo.exists() else None
+            f = ctl.frame(run, t.answer) if run.fifo.exists() else None
             if f is None and listening:
                 # A process stopped whole (its ctl thread too, or ctl waiting on what hangs) answers nothing
                 f = last

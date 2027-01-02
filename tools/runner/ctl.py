@@ -133,9 +133,9 @@ def wait_shot(path: Path, timeout: float = 60) -> str:
     return f"ctl: wrote {path}" + (f" (to look at: {small})" if r.returncode == 0 else "")
 
 
-def frame(run: Run) -> int | None:
+def frame(run: Run, timeout: float = 5) -> int | None:
     try:
-        ans = send(run, ["frame"], timeout=5)
+        ans = send(run, ["frame"], timeout=timeout)
     except NotRunning:
         return None
     m = re.search(r"ctl: frame (\d+)", ans)

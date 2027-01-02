@@ -189,7 +189,7 @@ def test_watch_stalled_when_ctl_stops_answering(runenv: Path, monkeypatch: pytes
     # The whole process stops (SIGSTOP, or ctl stuck behind the hang): no answer counts as the same frame
     run = start_live("l7", monkeypatch, fps=200, freeze_at=400)
     said: list[str] = []
-    t = watch.Timing(poll=0.1, stall_every=0.3, stall_after=3, black_every=100)
+    t = watch.Timing(poll=0.1, stall_every=0.3, stall_after=3, answer=0.7, black_every=100)
     th = threading.Thread(target=watch.watch, args=(run,), kwargs={
         "timing": t, "say": said.append, "stacks": lambda r: runenv / "stacks.txt"})
     th.start()
@@ -261,7 +261,7 @@ def test_stuck_starts_again_when_the_screen_is_left() -> None:
 
 
 def test_watch_black_and_fatal(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    run = start_live("l5", monkeypatch, fps=200, black=True, fatal_at=900)
+    run = start_live("l5", monkeypatch, fps=400, black=True, fatal_at=900)
     said: list[str] = []
     t = watch.Timing(poll=0.1, stall_every=0.2, stall_after=100, black_every=0.3, black_after=3)
     watch.watch(run, timing=t, say=said.append, lum=lambda p: 0, stacks=lambda r: runenv / "x")
@@ -273,7 +273,7 @@ def test_watch_black_and_fatal(runenv: Path, monkeypatch: pytest.MonkeyPatch) ->
 def test_watch_no_black_with_simulated_gpu(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """MKW_GPU_SIM does not execute the draws: a black window is expected there (st4, 28/11/2026)."""
     monkeypatch.setenv("MKW_GPU_SIM", "3.5")
-    run = start_live("l6", monkeypatch, fps=200, black=True, fatal_at=900)
+    run = start_live("l6", monkeypatch, fps=400, black=True, fatal_at=900)
     said: list[str] = []
     t = watch.Timing(poll=0.1, stall_every=0.2, stall_after=100, black_every=0.3, black_after=3)
     watch.watch(run, timing=t, say=said.append, lum=lambda p: 0, stacks=lambda r: runenv / "x")
