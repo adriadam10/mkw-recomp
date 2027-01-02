@@ -3154,3 +3154,9 @@ site logichz main 649e64 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f183f 
 site logichz main 64a094 1e222821 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f183f 1e222be1 bd400bff f84107f0   # turn per step -> per 1/60 s: spring +0x3a8, the angle a drift opens
 site logichz main 64a24c 1e212800 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f181f 1e212be0 bd400bff f84107f0   # turn per step -> per 1/60 s: spring +0x3ac
 site logichz main 20a56c 1e202840 f81f0ff0 bd000bff @page:x16 bd4a3e1f 1e3f181f 1e3f2840 bd400bff f84107f0   # turn per step -> per 1/60 s: what the lean +0x39c moved (0x20a560, by the step), added to +0x318
+
+# A load that its thread waits for (Load(ForSync), main+0x2f6210) went in the file queue at priority 1, behind every load asked for
+# before it that nobody waits for; only inside marked stretches of the game's code at 4. As a cup's race loads, five worker threads each
+# waited behind 41-52 others at once, and the frame with them. Always 4 now: higher first, still below the game's 7.
+set syncload MKW_SYNC_LOAD_FIRST 1
+site syncload main 2f632c 385993a9 52800089   # ldurb w9, [x29, #-0x67] (1 or 4) -> mov w9, #4; 1.0.0's 3cc32c

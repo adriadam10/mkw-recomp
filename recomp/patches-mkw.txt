@@ -314,3 +314,9 @@ site submap main 5893d8 b940094a 2a1f03ea   # ldr w10, [x10, #8] -> mov w10, wzr
 # take the shape at the display's size instead (set display).
 set rendersize MKW_RENDER_SIZE_PATCH 0
 site rendersize main c10410 94000118 94a00214   # bl main+0xc10870 -> bl host_render_sizes (patch page + 0xc60)
+
+# A load that its thread waits for (Load(ForSync), main+0x3cc20c) went in the file queue at priority 1, behind every load asked for
+# before it that nobody waits for; only inside marked stretches of the game's code at 4. As a cup's race loads, five worker threads each
+# waited behind 41-52 others at once, and the frame with them. Always 4 now: higher first, still below the game's 7.
+set syncload MKW_SYNC_LOAD_FIRST 1
+site syncload main 3cc32c 385993a9 52800089   # ldurb w9, [x29, #-0x67] (1 or 4) -> mov w9, #4

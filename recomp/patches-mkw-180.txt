@@ -368,3 +368,9 @@ site lodread main 2f920 f9463129 @page:x9 f945c129   # ldr x9 of the factor, rea
 site lodread main 3d91c f9463129 @page:x9 f945c529   # ldr x9 of the factor, reader 17; 1.9.0's 4433c
 site lodread main 3db78 f9463129 @page:x9 f945c929   # ldr x9 of the factor, reader 18; 1.9.0's 44598
 site lodread main b94c0c f946314a @page:x10 f945cd4a   # ldr x10 of the factor, reader 19; 1.9.0's c0f1ec
+
+# A load that its thread waits for (Load(ForSync), main+0x5ced20) went in the file queue at priority 1, behind every load asked for
+# before it that nobody waits for; only inside marked stretches of the game's code at 4. As a cup's race loads, five worker threads each
+# waited behind 41-52 others at once, and the frame with them. Always 4 now: higher first, still below the game's 7.
+set syncload MKW_SYNC_LOAD_FIRST 1
+site syncload main 5cee3c 385993a9 52800089   # ldurb w9, [x29, #-0x67] (1 or 4) -> mov w9, #4; 1.0.0's 3cc32c
