@@ -229,3 +229,26 @@ def test_logs_at_pastebin_are_read_as_attached_ones(monkeypatch) -> None:
     text = "https://pastebin.com/KV0rdQTG and https://pastebin.com/raw/KV0rdQTG"  # #1359, twice the same paste
     assert moderate.attached_logs(text) == [("KV0rdQTG", "[host] log")]
     assert asked == ["https://pastebin.com/raw/KV0rdQTG"]
+
+
+def answered(body: str, closed_by: str, *, who: str = "player", mark: str = "retry") -> str:
+    """What the bot does to a comment on an issue it had asked to retry, by who closed it."""
+    gh = FakeGitHub()
+    m = moderate.Moderator(gh)
+    m.comments = lambda _n: [{"body": moderate.MARK.format(mark)}]
+    iss = issue("DLSS blurry", BUG, labels=("needs-retry",)) | {"state": "closed", "closed_by": {"login": closed_by}}
+    m.on_comment(iss, {"id": 1, "body": body, "author_association": "NONE", "user": {"login": who}})
+    return " | ".join(" ".join(c) for c in gh.calls)
+
+
+def test_its_author_says_it_is_solved_and_it_stays_closed() -> None:
+    """20 of the bot's 51 reopenings to 02/01/2027: #1261 closed by its author with a comment, #559 by the bot."""
+    assert answered("this issue is fixed now", "player") == ""
+    assert answered("omg thank you so much! this has actually booted the game up!", "player") == ""
+    assert answered("I haven't seen this issue since 0.1.28!", "github-actions[bot]") == ""
+
+
+def test_anything_else_its_author_says_opens_it_again() -> None:
+    assert "issue reopen 900" in answered("is a different problem", "github-actions[bot]")
+    assert "issue reopen 900" in answered("The issue still persists on my end", "player")
+    assert answered("The issue still persists on my end", "github-actions[bot]", who="another") == ""

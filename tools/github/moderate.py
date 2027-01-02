@@ -24,7 +24,8 @@ Rules (the bot never comments where a maintainer already did):
   reopens it (20/11/2026: 132 of 224 open issues were answered, 39 never heard back)
 - a maintainer's reply with "Fixed in vX": closed if vX is out, else `fixed-next-release`; with "same as #N": duplicate;
   with "is not part of this project" (online play, a mod's own fault): closed as not planned
-- a closed issue is reopened when its author, or anyone attaching a log, says it still happens
+- a closed issue is reopened when its author, or anyone attaching a log, says it still happens (in their own words, not in
+  what they quote); never for saying it is solved
 - a published release closes the `fixed-next-release` issues with a link to it
 - a log from a run with mods on: a note asking for the same run without them (mods are their authors'); label `mods`
 - a known error only in an older log than the newest run's (mkw.N.log): a note pointing to its issue, left open
@@ -298,9 +299,13 @@ class Moderator:
         if issue["state"] != "open":
             # #38 (11/11/2026): closed by a "fixed in v0.1.7" reply, then "same error in v0.1.7" with a new log
             mine = c["user"]["login"] == issue["user"]["login"]
-            # closed by the bot as a known error or for no reply: whatever its author says next reopens it
+            # closed by the bot as a known error or for no reply: whatever its author says next reopens it, unless it is
+            # that the problem is over. One its author closed is theirs: "fixed now", sent with the close button, had it
+            # opened again (20 of the bot's 51 reopenings to 02/01/2027 were wrong, 13 of them this one)
             by_bot = (
                 mine
+                and (issue.get("closed_by") or {}).get("login") != c["user"]["login"]
+                and not classify.says_solved(c["body"])
                 and (BOT_CLOSED & have)
                 and any(MARK.format(k) in x["body"] for x in self.comments(n) for k in ("dup", "retry", "quiet"))
             )

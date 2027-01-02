@@ -173,7 +173,8 @@ def settled(body: str) -> str | None:
 
 def on_comment(gh: GitHub, d: dict) -> None:
     """A maintainer's latest comment that settles an open discussion closes it (settled); its author's latest comment
-    on a discussion the bot closed reopens it (the bot's reading was wrong, or there is more to it)."""
+    on a discussion the bot closed reopens it (the bot's reading was wrong, or there is more to it), unless it says that it
+    is solved."""
     comments = posts(d)
     if not d["closed"] and comments and comments[-1]["authorAssociation"] in MAINTAINERS:
         why = settled(comments[-1]["body"])
@@ -181,7 +182,7 @@ def on_comment(gh: GitHub, d: dict) -> None:
             print(f"#{d['number']} {d['title'][:70]}: a maintainer's reply settles it ({why})")
             gh.write(f"close {why}", CLOSE, id=d["id"], why=why)
         return
-    if not d["closed"] or not comments or login(comments[-1]) != login(d):
+    if not d["closed"] or not comments or login(comments[-1]) != login(d) or classify.says_solved(comments[-1]["body"]):
         return
     if any(c["authorAssociation"] in MAINTAINERS for c in comments) or not any(
         "<!-- mkw-bot:" in c["body"] for c in comments

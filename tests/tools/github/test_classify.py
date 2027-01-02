@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/github"))
 
 import classify  # noqa: E402
+import pytest  # noqa: E402
 
 RELEASES = {f"v0.1.{i}" for i in range(8)}
 SIGS = classify.load_signatures()
@@ -184,6 +185,43 @@ def test_still_happens_reopens():
     assert classify.still_happens("still freezes on the title", True)
     assert not classify.still_happens("still freezes for me too", False)
     assert not classify.still_happens("Thanks, it works now!", True)
+    # only their own words count, unless a log comes with them (#1175, #1168, #111)
+    quote = "> tell us if you still see flat water there.\n\n"
+    assert not classify.still_happens(quote + "Hi. With 0.1.28 whirlpools are back. Thanks for the fix.", True)
+    assert not classify.still_happens("Hi again! I updated the game. It works flawlessy. Thanks for the help!", True)
+    assert classify.still_happens(f"{quote}crashed for me during setup, the logs: {LOG}", False)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "this issue is fixed now",  # 1261
+        "I haven't seen this issue since 0.1.28!",  # 559
+        "I haven’t seen this issue since 0.1.28!",
+        "Brother thank you so much for taking time to make this work! It's running perfectly!",  # 388
+        "Thanks it works, and yes it was my mistake about the stars.",  # 336
+        "> If it still happens, reply here\n\nNo it's solved! Thank you",  # 60
+    ],
+)
+def test_a_comment_that_says_it_is_over(body: str) -> None:
+    assert classify.says_solved(body)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "You close it but it's not fixed.",  # 231
+        "this isn't really fixed",
+        "I only get this error when I use the mod, if I don't use the mod. Everything works fine for me.",  # 851
+        "The game actually launches and plays almost perfectly, some issues remain",  # 901
+        "There is a clear improvement, the fix works great. However, I can still see it",  # 637
+        "No, it's not a Graphic problem, it's a performance one.",  # 661
+        f"It works now with this log {LOG}",
+        "is a different problem",  # 350
+    ],
+)
+def test_a_comment_with_something_left_is_not_one(body: str) -> None:
+    assert not classify.says_solved(body)
 
 
 def test_replies_that_settle():

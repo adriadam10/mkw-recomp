@@ -286,9 +286,43 @@ def remote_exec(body: str) -> str | None:
     return m.group(0) if m else None
 
 
+QUOTED = re.compile(r"^[ \t]*>.*(?:\n|\Z)", re.M)
+COURTESY = re.compile(
+    r"\b(?:hi|hello|hey|thanks?|thank you(?: (?:so|very) much)?|works?|working|tested|tried|sorry) again\b", re.I
+)
+SOLVED = re.compile(
+    r"\b(?:fixed|solved|resolved|gone|flawless\w*|no longer|not anymore|(?:is|are) back|(?:it|that|this) works"
+    r"|(?:works?|working|runs?|running|plays?|playing) (?:now|fine|well|great|perfect\w*|much better|flawless\w*)"
+    r"|(?:have|has)(?:n'?t| not) (?:seen|happened|had|crashed))\b",
+    re.I,
+)
+# what makes of "fixed" or "works fine" something else: a negation, or a part that is left
+NOT_ALL = re.compile(
+    r"\b(?:(?:not|isn'?t|wasn'?t|aren'?t) (?:\w+ )?(?:fixed|solved|resolved|gone)|but|however|except|only|remain\w*|although|another"
+    r"|different|seems?)\b",
+    re.I,
+)
+
+
+def own_words(body: str) -> str:
+    """A comment without what it quotes and its courtesies: "if you still see it" in the reply it answers, or "hi again",
+    said that a problem was still there (#1175, #1168)."""
+    return COURTESY.sub("", QUOTED.sub("", (body or "").replace("’", "'")))
+
+
+def says_solved(body: str) -> bool:
+    """A comment that says the problem is over, and nothing more: no log, no "but", no "still"."""
+    text = own_words(body)
+    return bool(SOLVED.search(text)) and not (NOT_ALL.search(text) or STILL.search(text) or has_log(text))
+
+
 def still_happens(body: str, by_author: bool) -> bool:
-    """A comment on a closed issue saying the fix did not work: from its author, or from anyone with a new log."""
-    return bool(STILL.search(body or "")) and (by_author or has_log(body))
+    """A comment on a closed issue saying the fix did not work: from its author, or from anyone with a new log. With a log,
+    the words it quotes count too (#111: a crash and its logs under a quoted "if it still does, attach them")."""
+    text = own_words(body)
+    if has_log(text):
+        return bool(STILL.search(body)) and not says_solved(body)
+    return by_author and bool(STILL.search(text))
 
 
 def reply_decision(body: str) -> tuple[str, str | int] | None:

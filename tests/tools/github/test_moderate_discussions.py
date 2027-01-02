@@ -109,3 +109,12 @@ def test_a_maintainer_reply_that_settles_it_closes_it(mod: types.ModuleType, rep
 
 def test_a_maintainer_question_leaves_it_open(mod: types.ModuleType) -> None:
     assert comment_writes(mod, discussion(*CRASH, comments=[ours("Which course and spot is it?")])) == []
+
+
+@pytest.mark.parametrize(("reply", "reopened"), [("No, I meant another menu", True), ("Thank you, it is solved", False)])
+def test_its_author_replies_to_what_the_bot_closed(mod: types.ModuleType, reply: str, reopened: bool) -> None:
+    bot = {"authorAssociation": "NONE", "body": mod.MARK.format("faq"), "createdAt": "1", "author": {"login": "github-actions"},
+           "replies": {"nodes": []}}  # fmt: skip
+    mine = bot | {"body": reply, "createdAt": "2", "author": {"login": "player"}}
+    d = discussion(*CRASH, closed=True, comments=[bot, mine]) | {"author": {"login": "player"}}
+    assert [w for w, _ in comment_writes(mod, d)] == (["reopen"] if reopened else [])

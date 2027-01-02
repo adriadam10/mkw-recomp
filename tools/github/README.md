@@ -33,7 +33,8 @@ its author's reply. The sweep runs every 6 hours.
 A maintainer's reply closes its issue when it says "Fixed in vX" opening a sentence (or "is the same as #N, fixed in
 vX") with vX published, or "is the same as #N" (closed as its duplicate). "Fixed in" a release not yet out labels it
 `fixed-next-release`, closed when that release is published. A reply only settles an issue if no player wrote after
-it, and a closed issue is reopened when its author, or anyone attaching a log, says it still happens.
+it, and a closed issue is reopened when its author, or anyone attaching a log, says it still happens, in their own words and
+not in what they quote. Saying that it is solved never reopens one, nor does what its author writes on closing it.
 
 Discussions: `uv run tools/github/moderate_discussions.py backlog` (all open ones, dry run), `... discussion N --apply`;
 from GitHub, `gh workflow run discussions.yml` (dry run by default; `-f dry_run=false` acts). The Q&A, Ideas and General
