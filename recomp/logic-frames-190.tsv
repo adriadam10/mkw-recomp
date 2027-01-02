@@ -1064,6 +1064,8 @@ main+0xa8b538	tick0	add	1	hammer +8 steps in its phase +0xc; 0 runs the entry
 main+0xa8b52c	tick	add	1	hammer +0x94 steps in flight, compared with parameters (0xa8b42c, 0xa8b7c8)
 main+0xa8b588	tick	add	1	hammer +0xd4 steps since it landed
 main+0x5bc148	tick0	add	1	item +0x1e8 on ground, 0 runs entry (0x5bc13c), >= 11 acts (0x5bc338)
+main+0x20df8f8	tick	add	1	Coin Box +0x57c AttackDelayFrame (0x20df734), at zero calls 0x20dfa40. Slot 0x68 runs each step (0x355654), including the pending request check at 0x20dfa20.
+main+0x20e00c0	tick	add	1	Coin Box +0x578 vs UseTimeOutFrame (>= at 0x20e011c), reset 0x20df714. State 4 slot 0x380 runs each step (0x3555d8, 0x4d8d3c), including the flag test at 0x20e00f4.
 main+0x20eca44	tick	add	1	blue shell +0x814 steps with +0x810 set, clears it at >= a parameter (cmp 0x20eca54)
 main+0x20f3c94	tick	add	1	green shell +0x254 countdown of its first steps, two moves each
 main+0xa57754	tick	add	1	Kamek's magic list entry age (+0x120c), compared with a parameter

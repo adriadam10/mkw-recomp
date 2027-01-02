@@ -727,7 +727,7 @@ def run(
         elif w & 0xFFC00000 in (0x11000000, 0x51000000, 0x71000000):  # add, sub, subs
             imm = w >> 10 & 0xFFF
             regs[d] = regs[n] + (imm if w >> 30 == 0 else -imm) & 0xFFFFFFFF
-        elif w & 0xFFE0FC00 in (0x0B000000, 0x4B000000):
+        elif w & 0xFFE0FC00 in (0x0B000000, 0x4B000000, 0x6B000000):  # add, sub, subs
             regs[d] = regs[n] + (regs[m] if w >> 30 == 0 else -regs[m]) & 0xFFFFFFFF
         elif w & 0xFFFFFC00 == 0x1A9F0000:  # csel wD, wN, wzr, eq
             assert condition is not None
@@ -837,6 +837,32 @@ def test_the_first_step_of_a_state_runs_on_one_image(site: str, hz: int) -> None
             entries += n == 0
             n = run(hand_words(site), {8: n}, {(16, 0x14): frame})[8]
         assert entries == 1, (site, hz, phase)
+
+
+@pytest.mark.parametrize("rates", [(60,), (90,), (120,), (144,), (240,), (60, 144, 240, 90, 120)])
+def test_coin_box_attack_delay_and_use_timeout(rates: tuple[int, ...]) -> None:
+    """AttackDelayFrame (9) fires once. UseTimeOutFrame (900 by default) applies on every step at or past it."""
+    delay, use = hand_words("20df8f8"), hand_words("20e00c0")
+    assert delay[-1] & 0xFFE0FC00 == 0x6B000000  # subs sets the flags for b.lt and b.eq
+    for start in (0, 60, 119):
+        elapsed, remaining, age = start, 9, 0
+        attacks = []
+        for step in range(16 * max(rates)):
+            before = elapsed // 120
+            elapsed += 7200 // rates[step % len(rates)]  # 120 parts per 60 Hz frame
+            frame = elapsed // 120
+            page = {(16, 0x14): frame - before}
+            age = run(use, {8: age}, page)[20]
+            result = run(delay, {8: remaining}, page)[9]
+            if result < 0x80000000:  # b.lt skips the store and the attack at an already empty counter
+                remaining = result
+                if remaining == 0:
+                    attacks.append(frame)
+            assert remaining == max(9 - frame, 0)
+            assert age == frame
+            if frame > 900:
+                break
+        assert attacks == [9] and age == 901
 
 
 @functools.lru_cache(maxsize=None)

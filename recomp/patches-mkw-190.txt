@@ -1697,6 +1697,8 @@ site logichz main a8b538 11000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 
 site logichz main a8b52c 11000508 @page:x16 b9401610 0b100108   # tick: hammer +0x94 steps in flight, compared with parameters (0xa8b42c, 0xa8
 site logichz main a8b588 11000508 @page:x16 b9401610 0b100108   # tick: hammer +0xd4 steps since it landed
 site logichz main 5bc148 11000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 0b100108   # tick0: item +0x1e8 on ground, 0 runs entry (0x5bc13c), >= 11 acts (0x5bc338)
+site logichz main 20df8f8 71000509 @page:x16 b9401610 5ac01109 2a101530 53057e10 6b100109   # tick: Coin Box +0x57c AttackDelayFrame (0x20df734), at zero calls 0x20dfa40.
+site logichz main 20e00c0 11000514 @page:x16 b9401610 0b100114   # tick: Coin Box +0x578 vs UseTimeOutFrame (>= at 0x20e011c), reset 0x20df714.
 site logichz main 20eca44 11000688 @page:x16 b9401610 0b100288   # tick: blue shell +0x814 steps with +0x810 set, clears it at >= a parameter (
 site logichz main 20f3c94 51000508 @page:x16 b9401610 4b100108   # tick: green shell +0x254 countdown of its first steps, two moves each
 site logichz main a57754 11000509 @page:x9 b9401529 0b090109   # tick: Kamek's magic list entry age (+0x120c), compared with a parameter
