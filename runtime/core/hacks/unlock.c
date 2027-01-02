@@ -28,6 +28,7 @@ typedef struct {
     uint32_t cap, new_state;
 } Category;
 
+enum { STICKERS = 2 };   // in cats
 static const Category cats[] = {
     {"drivers", unlock_driver_ids, &unlock_driver_ids_n,
      {0x44850554, 0x29800}, {0xED0C72BF, 0x683C}, {0xCE4D2DD9, 0x6A8}, 1000, 3},
@@ -99,6 +100,22 @@ static int own_all(uint8_t *b, const Category *c, const Located *at) {
     return added;
 }
 
+// The drivers' emblems, which this owned as stickers up to 0.1.30 (#1537), out of a save that kept them: the stickers
+// behind them move up with their states. Returns how many.
+static int drop_marks(uint8_t *b, const Located *at) {
+    uint32_t keep = 0, have = 0;
+    for (uint32_t id; have < at->cap && (id = rd(b, at->list + 4 * have)); have++) {
+        int k = 0;
+        while (k < unlock_mark_ids_n && unlock_mark_ids[k] != id) k++;
+        if (k < unlock_mark_ids_n) continue;
+        wr(b, at->list + 4 * keep, id);
+        wr(b, at->state + 4 * keep, rd(b, at->state + 4 * have));
+        keep++;
+    }
+    for (uint32_t i = keep; i < have; i++) wr(b, at->list + 4 * i, 0), wr(b, at->state + 4 * i, 0);
+    return (int)(have - keep);
+}
+
 int unlock_save(uint8_t *b, uint64_t n) {
     Located at[sizeof cats / sizeof *cats];
     uint32_t progress = 0, cup_slots = 0;
@@ -110,7 +127,8 @@ int unlock_save(uint8_t *b, uint64_t n) {
         return 0;
     }
     char note[280];
-    int pos = 0, total = 0;
+    int pos = 0, total = 0, marks = drop_marks(b, &at[STICKERS]);
+    if (marks) total += marks, pos = snprintf(note, sizeof note, "%d driver emblems taken out of the stickers, ", marks);
     for (size_t k = 0; k < sizeof cats / sizeof *cats; k++) {
         int a = own_all(b, &cats[k], &at[k]);
         total += a;

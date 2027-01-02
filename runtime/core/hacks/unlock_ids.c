@@ -48,14 +48,22 @@ const uint32_t unlock_vehicle_ids[] = {
 };
 const int unlock_vehicle_ids_n = sizeof unlock_vehicle_ids / sizeof *unlock_vehicle_ids;
 
-const uint32_t unlock_sticker_ids[] = {
+// The sticker table's first 50 rows, Mark_BabyDaisy to Mark_Yoshi (ids: MurmurHash3 of the row's name): each driver's
+// own emblem, not a sticker the game gives. The menu picture they name (Layout/Mark_*) is not in the game, alone in
+// the table's 1106 rows: owned, each was an empty icon (#1537).
+const uint32_t unlock_mark_ids[] = {
     0x1433210b, 0x6587501a, 0x810bc887, 0xad213b84, 0xfbe2e3d7, 0xefffac13, 0x51657c52, 0x2cf5581d,
     0xfc358e76, 0xb5d1aab2, 0xede4fdee, 0x3f69aeaf, 0xa050563f, 0x6c689aa4, 0x3b17c702, 0xfef7dc14,
     0xbf17c348, 0x7709a61f, 0xa1fd19b2, 0xd46eef23, 0x21ac0475, 0x2843e728, 0x465d34e6, 0xbb288e5c,
     0x48cab359, 0xc61aa9f2, 0x86679168, 0x88c08083, 0xba51764d, 0xcba4e479, 0xde53e606, 0x79539fcc,
     0x2deca4bc, 0x8177f925, 0x9b6d4e9b, 0x5d97bcde, 0x7b3da645, 0x621e69ef, 0x0c930222, 0x68ef13fc,
     0xc1394b31, 0x22dcf882, 0xac6e3d63, 0xccf02c60, 0x79e6d612, 0xcc7f732a, 0x6011f297, 0x6a76d658,
-    0xcb1d5be2, 0x077c52b4, 0x1030f5ce, 0x22a3a475, 0x1b0ba4a4, 0xda5a857a, 0x541704eb, 0x936253dc,
+    0xcb1d5be2, 0x077c52b4,
+};
+const int unlock_mark_ids_n = sizeof unlock_mark_ids / sizeof *unlock_mark_ids;
+
+const uint32_t unlock_sticker_ids[] = {
+    0x1030f5ce, 0x22a3a475, 0x1b0ba4a4, 0xda5a857a, 0x541704eb, 0x936253dc,
     0x001c74ff, 0x1454bc1a, 0x07ab7271, 0xf4d8b3ee, 0x1bdc5845, 0xa7664302, 0x9ce3797f, 0xc7b2ecdb,
     0xc916833b, 0x2f0aecd5, 0x85c7e076, 0xa9700167, 0x04528fb2, 0x05c85e13, 0xf5f295c3, 0x55882a6c,
     0x551a54d7, 0x1736aac4, 0x9f6a2783, 0x59be1d23, 0x5fbc3975, 0x09f4ad18, 0xf4bda6d1, 0x1d231b5f,
