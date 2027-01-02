@@ -1212,7 +1212,8 @@ static int ui_in_layout(uint64_t pane, int depth, const char *layout) {
 // The bands of a cup's end (#1093), 1920 units wide in their layouts: at 21:9 they stopped at the middle 16:9 of a
 // scene that fills the picture. ParadeTelop_00, over the parade: a dark band at the top and one at the bottom, each
 // with a chequered end piece at one side. TrophyGetBg_00, the final standings: the paint stroke at the bottom, whose
-// texture is cut at its ends, a little past the canvas (the one at the top ends inside its texture, so it stays).
+// texture is cut at its ends, a little past the canvas (the one at the top ends inside its texture, so it stays). After
+// a Knockout Tour the same layout shows two bands of flames instead, both cut: the top one at 1023, the other at 1001.
 // TeamResultText_00, a team race's result: the band of its title, with a chequered end piece at each side.
 // UI_END_WIDE is drawn as wide as the picture, UI_END_LEFT and UI_END_RIGHT keep their shape and go to their side.
 enum { UI_END_NONE, UI_END_WIDE, UI_END_LEFT, UI_END_RIGHT };
@@ -1229,6 +1230,12 @@ static int ui_end_band(uint64_t pane) {
         {"TrophyGetBg_00", "N_null_01", "P_BandSdw_01", 4, UI_END_WIDE},
         {"TrophyGetBg_00", "N_null_01", "P_Band_01", 4, UI_END_WIDE},
         {"TrophyGetBg_00", "N_null_01", "P_Band_03", 4, UI_END_WIDE},
+        {"TrophyGetBg_00", "N_null_02", "P_BandSdw_02", 4, UI_END_WIDE},
+        {"TrophyGetBg_00", "N_null_02", "P_Band_04", 4, UI_END_WIDE},
+        {"TrophyGetBg_00", "N_null_02", "P_Band_05", 4, UI_END_WIDE},
+        {"TrophyGetBg_00", "N_null_03", "P_BandSdw_04", 4, UI_END_WIDE},
+        {"TrophyGetBg_00", "N_null_03", "P_Band_08", 4, UI_END_WIDE},
+        {"TrophyGetBg_00", "N_null_03", "P_Band_09", 4, UI_END_WIDE},
         {"TeamResultText_00", "N_Winner_00", "P_Sdw_00", 5, UI_END_WIDE},
         {"TeamResultText_00", "N_Winner_00", "P_Base_01", 5, UI_END_WIDE},
         {"TeamResultText_00", "N_Winner_00", "P_pict_01", 5, UI_END_WIDE},

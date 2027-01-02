@@ -862,6 +862,23 @@ def test_the_final_standings_bottom_stroke_reaches_both_sides(hud, scale, pane):
     assert y == pytest.approx(-455) and x - sx * 2001.75 / 2 < -960 * scale and x + sx * 2001.75 / 2 > 960 * scale
 
 
+# The layout's own places and sizes (1.8.0), with the bottom one's scale of 0.85 in its width.
+@pytest.mark.parametrize("scale", [1.0, W21, W32])
+@pytest.mark.parametrize(
+    "null,panes,x,y,w",
+    [
+        ("N_null_02", ("P_BandSdw_02", "P_Band_04", "P_Band_05"), -154.628, 452, 2355),
+        ("N_null_03", ("P_BandSdw_04", "P_Band_08", "P_Band_09"), -11, -464, 2001.75),
+    ],
+)
+def test_the_flames_after_a_knockout_tour_reach_both_sides(hud, scale, null, panes, x, y, w):
+    for pane in panes:
+        tree = [*trophy_tree(null)[:2], ("N_BandSV_00", 1, 0, 0, 30, 40), (null, 2, 0, 0, 30, 40), (pane, 3, x, y, w, 245)]
+        at, up, sx = run(hud, "TrophyGetBg_00", tree, scale, cls="content")[-1]
+        assert (at, up, sx) == pytest.approx((x * scale, y, scale), abs=0.01)  # the three layers together
+        assert at - sx * w / 2 < -960 * scale and at + sx * w / 2 > 960 * scale
+
+
 def team_result_tree():
     """TeamResultText_00's title band: what is as wide as the canvas, its two end pieces and the title on it."""
     return [("RootPane", -1, 0, 0, 1920, 1080), ("N_All_00", 0, 0, 0, 30, 40), ("N_Base_00", 1, 0, 0, 30, 40),
