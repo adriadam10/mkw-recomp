@@ -30,7 +30,9 @@ static int ui_viewport_rect(uint64_t info, float rect[4]) {
     const char *r = then_rect ? then_rect : getenv("VIEW_RECT");
     return r && sscanf(r, "%f,%f,%f,%f", rect, rect + 1, rect + 2, rect + 3) == 4;
 }
+static float *track_uv;   // the corners of a picture of TRACK
 static int pane_readable(uint64_t p, uint64_t n) {
+    if (track_uv && p == (uint64_t)(uintptr_t)track_uv) return n <= 32;
     unsigned char *bases[] = {(unsigned char *)panes, context, view};
     size_t sizes[] = {sizeof panes, sizeof context, sizeof view};
     for (int i = 0; i < 3; i++) {
@@ -144,6 +146,22 @@ int main(int argc, char **argv) {
         then_rect = getenv("THEN_RECT");
         for (int i = 0; i < n; i++) build(i);
         for (int i = 0; i < n; i++) printf("%d %.3f %.4f\n", ui_mask_mark(P(i), 0), G(i)[3], G(i)[0]);
+        return 0;
+    }
+    if (getenv("TRACK")) {   // the last pane with its picture's corners: at SCALE, built again, then at the scales of TRACK
+        static float uv[8]; static const float right[8] = {0, 0, 1, 0, 0, 1, 1, 1}, left[8] = {1, 0, 0, 0, 1, 1, 0, 1};
+        memcpy(uv, getenv("MIRRORED") ? left : right, sizeof uv);
+        int corner; float value;   // one corner's number as no layout has it
+        if (getenv("CORNER") && sscanf(getenv("CORNER"), "%d,%f", &corner, &value) == 2) uv[corner] = value;
+        int pair; if (getenv("PAIR") && sscanf(getenv("PAIR"), "%d,%f", &pair, &value) == 2) uv[pair] = uv[pair + 4] = value;
+        *(uint16_t *)(panes[n - 1] + 0xf0) = getenv("NO_CORNERS") ? 0 : 0x0101;
+        *(uint64_t *)(panes[n - 1] + 0xf8) = (uint64_t)(uintptr_t)uv;
+        track_uv = uv;
+        for (const char *t = getenv("TRACK"); t; t = strchr(t, ',') ? strchr(t, ',') + 1 : NULL) {
+            aspect_scale = strtof(t, 0);
+            for (int i = 0; i < n; i++) build(i);
+            printf("%.4f %.4f %.4f %.4f %.4f %.4f\n", G(n - 1)[3], G(n - 1)[0], uv[0], uv[2], uv[4], uv[6]);
+        }
         return 0;
     }
     if (getenv("ROW_QUERY")) {   // which pane is the rally select's row
@@ -824,6 +842,86 @@ def test_loading_screens_picture_of_the_map_is_drawn_wide(hud, monkeypatch, pane
     monkeypatch.setenv("MAP_QUERY", "1")
     rows = run(hud, "Map_00", simple(pane, parent, 0, 0, w, h), 2, cls="content")
     assert rows == [(expected,)]
+
+
+def track_tree(name, parent="N_Tire_00"):
+    """A tyre track behind DialogOk_00's button: at rest under N_Tire_00, once pressed under N_RDecide_00 or 01."""
+    tree = [("RootPane", -1, 0, 0, 1920, 1080), ("N_All_00", 0, 0, 0, 30, 40), ("N_Loop_00", 1, 0, 0, 30, 40),
+            ("N_Tire_00", 2, 0, -50, 30, 40)]  # fmt: skip
+    if parent != "N_Tire_00":
+        tree.append((parent, 3, 0, 0, 30, 40))
+    return [*tree, (name, len(tree) - 1, 610 if name[6] == "R" else -610, 0, 850, 270)]
+
+
+def track(hud, monkeypatch, tree, scales, layout="DialogOk_00", mirrored=False, same=True):
+    """[(x, width, u of the left side, u of the right side)] for each scale in turn, the same pane all along."""
+    monkeypatch.setenv("TRACK", ",".join(map(str, scales)))
+    if mirrored:
+        monkeypatch.setenv("MIRRORED", "1")
+    args = [str(hud), layout, str(CLASS["content"]), tree_sig(tree), str(scales[0]), "0"]
+    for name, parent, tx, ty, w, h in tree:
+        args += [name, str(parent), str(tx), str(ty), str(w), str(h)]
+    got = []
+    for line in subprocess.check_output(args, text=True).splitlines():
+        x, sx, lt, rt, lb, rb = map(float, line.split())
+        assert not same or (lt, rt) == (lb, rb)
+        got.append((x, sx * 850, lt, rt) if same else (x, sx * 850, lt, rt, lb, rb))
+    return got
+
+
+@pytest.mark.parametrize("position", ["16:9", "edges"])
+@pytest.mark.parametrize("scale", [W21, W32])
+@pytest.mark.parametrize(
+    "name,parent,mirrored",
+    [
+        ("P_TireR_00", "N_Tire_00", False),
+        ("P_TireRHoro_01", "N_Tire_00", False),
+        ("P_TireL_00", "N_Tire_00", False),
+        ("P_TireLHoro_00", "N_Tire_00", False),
+        ("P_TireR_02", "N_RDecide_00", True),
+        ("P_TireL_03", "N_RDecide_01", True),
+    ],
+)
+def test_the_tracks_behind_ok_reach_the_side_and_repeat(hud, monkeypatch, position, scale, name, parent, mirrored):
+    monkeypatch.setenv("HUD_POSITION", position)
+    (x, w, left, right), again = track(hud, monkeypatch, track_tree(name, parent), [scale, scale], mirrored=mirrored)
+    assert again == (x, w, left, right)  # built every frame: the texture is not lengthened twice
+    side = 1 if name[6] == "R" else -1
+    assert side * x - w / 2 == pytest.approx(185, abs=0.1)  # the button's side stays
+    assert side * x + w / 2 == pytest.approx(1035 + 960 * (scale - 1), abs=0.1)  # as far past the picture as at 16:9
+    assert abs(right - left) / w == pytest.approx(1 / 850, abs=1e-6)  # the words keep their width
+    inner = left if side > 0 else right
+    assert inner == (1 if mirrored == (side > 0) else 0) and (right > left) != mirrored
+
+
+def test_the_tracks_behind_ok_come_back_at_16x9(hud, monkeypatch):
+    tree = track_tree("P_TireR_00")
+    assert track(hud, monkeypatch, tree, [1, W21, 1, W32, TALL])[::2] == [(610, 850, 0, 1)] * 3
+
+
+@pytest.mark.parametrize("corner,value", [(0, 1), (2, 0.5), (6, 0.5), (6, 1.5), (4, 0.25), (1, 0.5), (3, 1), (5, 0), (7, 0.5)])
+def test_a_track_whose_corners_are_not_the_whole_texture_is_left_alone(hud, monkeypatch, corner, value):
+    monkeypatch.setenv("CORNER", f"{corner},{value}")
+    got = track(hud, monkeypatch, track_tree("P_TireR_00"), [W21, W32, 1], same=False)
+    want = [0, 1, 0, 1]
+    if corner % 2 == 0:
+        want[corner // 2] = value
+    assert got == [(610, 850, *want)] * 3
+
+
+@pytest.mark.parametrize("value", [0.5, 1.5, -1])
+def test_a_part_of_the_texture_is_not_made_the_whole_of_it(hud, monkeypatch, value):
+    monkeypatch.setenv("PAIR", f"2,{value}")  # the two outer corners
+    got = track(hud, monkeypatch, track_tree("P_TireR_00"), [W21, 1, W32])
+    assert got == [(610, 850, 0, value)] * 3
+
+
+def test_only_the_tracks_behind_ok_are_made_longer(hud, monkeypatch):
+    still = [(610, 850, 0, 1)]
+    assert track(hud, monkeypatch, track_tree("P_TireR_00"), [W21], layout="Other_00") == still
+    assert track(hud, monkeypatch, track_tree("P_TireR_00", "N_Other_00"), [W21]) == still
+    monkeypatch.setenv("NO_CORNERS", "1")  # a picture that is not laid out as known is left as it is
+    assert track(hud, monkeypatch, track_tree("P_TireR_00"), [W21]) == still
 
 
 def race_info(pane, x, y, parent="N_ChangeLayout_00"):
