@@ -1,4 +1,4 @@
-/* Vendored, not changed: github.com/trzz1214/RenHDrum v0.9.1 (6a80e889a0071f1841a9cc9fe9fd3c2acaad5e7e) include/renhdrum.h.
+/* Vendored, not changed: github.com/trzz1214/RenHDrum v0.9.2 (158e493cb7f07e88c0da04ccf79551568d175cdb) include/renhdrum.h.
    Copyright (c) 2026 Three-Dola, MIT OR Apache-2.0; the MIT text is in renhdrum_LICENSE-MIT. Why it is here: README.md of this folder. */
 #ifndef RENHDRUM_H
 #define RENHDRUM_H
@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-#define RENHDRUM_VERSION 0x000901
+#define RENHDRUM_VERSION 0x000902
 
 #define RENHDRUM_OK 0
 #define RENHDRUM_ERR_NULL_PTR -1
@@ -1002,7 +1002,15 @@ typedef struct RenHdcFx RenHdcFx;
 #define RENHDRUM_FX_STEP_MUD 32u
 #define RENHDRUM_FX_STEP_STONE 33u
 #define RENHDRUM_FX_IMP_LIGHT_TAP 34u
-#define RENHDRUM_FX_KIND_COUNT 35u
+#define RENHDRUM_FX_MOMENT_CHARGE 35u
+#define RENHDRUM_FX_MOMENT_SPLASH 36u
+#define RENHDRUM_FX_MOMENT_CLOTH 37u
+#define RENHDRUM_FX_MOMENT_BLAST 38u
+#define RENHDRUM_FX_MOMENT_FIRE 39u
+#define RENHDRUM_FX_KIND_COUNT 40u
+/* OR into `kind` in renhdrum_fx_play / renhdrum_fx_play_curated to play at true strength
+   (skips the 0.5 + 0.5 * (-front) scaling). Kinds 35 and above always behave as moments. */
+#define RENHDRUM_FX_MOMENT 0x100u
 #define RENHDRUM_FX_LOOP_WIND 0u
 #define RENHDRUM_FX_LOOP_RAIN 1u
 #define RENHDRUM_FX_LOOP_WATER_PRESSURE 2u
@@ -1017,10 +1025,11 @@ typedef struct RenHdcFx RenHdcFx;
 #define RENHDRUM_FX_STATE_HANDS_BUSY 2u /* climbing, swimming, carrying: swallows SWEEP */
 #define RENHDRUM_FX_STATE_UNDERWATER 4u /* muffled: less high band, more low band */
 #define RENHDRUM_FX_STATE_HARD_MUTE  8u /* menu, focus lost, Effects off: silences curated FX and tone too */
-/* family: RENHDRUM_FAMILY_* (Xbox keeps only the low band). NULL on failure. */
+/* family: RENHDRUM_FAMILY_* (Xbox drops the high band except for moment one-shots). NULL on failure. */
 RenHdcFx *renhdrum_fx_create(int32_t family);
 void renhdrum_fx_destroy(RenHdcFx *fx); /* NULL is a no-op */
 /* One-shot. strength 0..1, pan -1 (left)..+1 (right), front -1 (behind)..+1 (ahead).
+   OR RENHDRUM_FX_MOMENT into kind for true strength (always on for kinds 35 and above).
    Returns voice id >= 0, RENHDRUM_FX_DROPPED, or < 0 on error (unknown kind = RENHDRUM_ERR_INVALID_ARG). */
 int32_t renhdrum_fx_play(RenHdcFx *fx, uint32_t kind, float strength, float pan, float front, uint32_t now_ms);
 /* Continuous layer: level 0 fades out. Call again to change level/pan. Returns 0, RENHDRUM_FX_DROPPED or < 0. */

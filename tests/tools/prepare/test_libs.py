@@ -141,7 +141,7 @@ def test_refresh_fetches_absent_or_older_and_keeps_the_pinned(server, monkeypatc
 
 
 def test_a_superseded_library_is_fetched_again(server, monkeypatch, tmp_path, capsys):
-    """One we pinned before and the runtime refuses now (renhdrum.dll 0.5.0): absent for the settings' fetch, and renew
+    """One we pinned before and the runtime refuses now (renhdrum.dll 0.5.0 and 0.9.1): absent for the settings' fetch, and renew
     (prepare.py at the setup after an update) replaces it, but fetches nothing for who never had it."""
     libs = load_libs()
     dest = tmp_path / "game"
