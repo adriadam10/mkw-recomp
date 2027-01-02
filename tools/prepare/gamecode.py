@@ -5,8 +5,8 @@ Why apart: prepare.py holds the order of the steps and their keys; this step is 
 earlier objects. Not run on its own.
 """
 
-import functools
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -21,6 +21,7 @@ import build  # (GEN_FLAGS, gen_modules, module_glue, game_id: the same game cod
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fastcc
+import headerdeps
 from machine import Failed, crt_link, emit, package_dir
 
 # The compiler's messages as text: zig writes UTF-8 (paths with "Área de Trabalho" in it), which the locale's code page
@@ -96,9 +97,27 @@ def game_profile(exefs: Path, target: str) -> Path | None:
         return None
 
 
-@functools.cache
-def file_digest(p: Path) -> bytes:
-    return hashlib.sha256(p.read_bytes()).digest()
+# Raised when a new profile is worth every player compiling the whole game again (a measured gain): object_key
+PROFILE_EPOCH = b"profile 1"
+# 0.1.30, the last release whose stamps held its headers' and its profile's bytes: what it was compiled under, so the
+# update from it keeps the chunks that did not change (213 of 396 to main on 02/01/2027). Drop it with legacy_compilers.
+OLD_HEADERS = Path(__file__).resolve().parent / "headers-0.1.30.json.zst"
+OLD_PROFILES = {
+    "mkw-100": "052a2a7f6db5095041c8a1dcc03d6f11c78b93a7308014a14b72b96cdeaaf546",
+    "mkw-180": "19cf2c3457be28b852209611510bd72340c2ff2b60d9d108479a559615b15306",
+    "mkw-190": "7f836a7f5627d8107f39c1b4a98918bbaab81f5bd6f509a5ef581e187b1e82e7",
+}
+
+
+def old_headers(obj: Path) -> Path:
+    """0.1.30's runtime/cpu headers as a folder."""
+    from compression import zstd  # noqa: PLC0415 - Python 3.14: the package's
+
+    folder = obj / "headers-0.1.30/cpu"
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, text in json.loads(zstd.decompress(OLD_HEADERS.read_bytes())).items():
+        (folder / name).write_text(text, encoding="utf-8", newline="\n")
+    return folder
 
 
 def compile_game(
@@ -156,23 +175,40 @@ def compile_game(
     base_cpu = common_key(cc, sorted(cpu.rglob("*.h")) + ([build.FMA_VEC] if v2 else []))
     gen_headers = sorted(gen.rglob("*.h"))
     compiled: list[Path] = []
+    headers = headerdeps.Headers(cc, flags, cpu, obj)
+    base_cc = common_key(cc, [build.FMA_VEC] if v2 else [])
     legacy = legacy_compilers(cc, game)
     old_all = [common_key(cc, sorted((ROOT / "runtime").rglob("*.h")) + gen_headers, compiler=c) for c in legacy]
     old_cpu = [common_key(cc, sorted(cpu.rglob("*.h")), compiler=c) for c in legacy]
 
+    stamps = [p for p in obj.glob("*.key") if p.stem != "modules"]
+    first = None  # 0.1.30's headers, when objects stamped by it (or before) are here
+    if headers.id and any(" " not in p.read_text() for p in stamps):
+        folder = old_headers(obj)
+        first = headerdeps.Headers(cc, flags, folder, obj)
+        first_cpu = common_key(cc, sorted(folder.glob("*.h")))
+        first_profile = bytes.fromhex(OLD_PROFILES.get(profile.name.partition(".")[0], "")) if profile else b""
+
     def one(job: tuple[Path, Path, list[str]]) -> str:
         src, out, f = job
-        key = object_key(base_all if src.parent == obj else chunk_base(cc, base_cpu, gen_headers, src), src, f, gen)
+        if src.parent == obj or not headers.id:
+            base, seen = base_all if src.parent == obj else chunk_base(cc, base_cpu, gen_headers, src), ""
+        else:
+            base, seen = chunk_base(cc, base_cc, gen_headers, src), headers.id
+        key = object_key(base, src, f, gen) + (f" {seen}" if seen else "")
         stamp = out.with_suffix(".key")
-        if out.is_file() and stamp.is_file() and (had := stamp.read_text()) == key:
+        had = stamp.read_text() if out.is_file() and stamp.is_file() else ""
+        if had == key:
             return ""
-        if (
-            out.is_file()
-            and stamp.is_file()
-            and any(
-                had == object_key(a if src.parent == obj else chunk_base(cc, c, gen_headers, src), src, f, gen)
-                for a, c in zip(old_all, old_cpu, strict=True)
-            )
+        if first and seen and had and " " not in had:
+            if had == object_key(chunk_base(cc, first_cpu, gen_headers, src), src, f, gen, first_profile):
+                had = f"{key.partition(' ')[0]} {first.id}"  # its stamp, as it is written now
+        if seen and had and still_good(had, key, headers, src):
+            stamp.write_text(key)
+            return ""
+        if had and any(
+            had == object_key(a if src.parent == obj else chunk_base(cc, c, gen_headers, src), src, f, gen)
+            for a, c in zip(old_all, old_cpu, strict=True)
         ):
             stamp.write_text(key)  # an object of the same compiler under its key before 0.1.14
             return ""
@@ -197,6 +233,8 @@ def compile_game(
     # what an update costs here: how many chunks a release's change of the generated C really touches
     print(f"compile: {len(compiled)} of {len(jobs_c)} units compiled, the rest reused", file=sys.stderr)
     objs = [o for _, o, _ in jobs_c]
+    if headers.id:
+        headers.forget({k.partition(" ")[2] for p in obj.glob("*.key") if (k := p.read_text())})
     for stale in set(obj.glob("*.o")) - {o for _, o, _ in jobs_c}:  # chunks an earlier version had
         stale.unlink()
         stale.with_suffix(".key").unlink(missing_ok=True)
@@ -240,6 +278,14 @@ def compile_one(
         return f"{src.name}: {r.stderr.strip()[-300:]}"
     stamp.write_text(key)
     return ""
+
+
+def still_good(had: str, key: str, headers: headerdeps.Headers, src: Path) -> bool:
+    """Whether an object whose stamp differs from key only in the headers' id names nothing that changed in them."""
+    (old, _, old_id), (new, _, _) = had.partition(" "), key.partition(" ")
+    if old != new or not old_id or (names := headers.changed(old_id)) is None:
+        return False
+    return not headerdeps.names_any(src.read_bytes(), names)
 
 
 def crashed(stderr: str) -> bool:
@@ -293,14 +339,17 @@ def common_key(cc: list[str], headers: list[Path], base: str = "", compiler: str
     return h.hexdigest()
 
 
-def object_key(base: str, src: Path, flags: list[str], gen: Path) -> str:
+def object_key(base: str, src: Path, flags: list[str], gen: Path, profile: bytes = PROFILE_EPOCH) -> str:
     """An object is reused while this matches: kept across setups (cleanup leaves obj/), an update that changes a few
     functions (a patch in patches-mkw.txt) compiles their chunks only, not all ~360 (8 min Linux, 12 Windows,
-    11/11/2026). Paths leave the key: the AppImage mounts the package at a new /tmp/.mount_* each run."""
+    11/11/2026). Paths leave the key: the AppImage mounts the package at a new /tmp/.mount_* each run.
+    The trained profile is in it as PROFILE_EPOCH, not by its content: it only says which code is hot, so an object of
+    an earlier one is as right, and a profile trained again (0.1.30's) compiled every chunk of every player's 1.9.0.
+    profile: what stands for it instead (the keys up to 0.1.30 held its SHA-256)."""
     h = hashlib.sha256(base.encode())
     for f in flags:
-        if f.startswith("-fprofile-instr-use="):  # its content, not where this setup unpacked it
-            h.update(file_digest(Path(f.partition("=")[2])))
+        if f.startswith("-fprofile-instr-use="):  # never where this setup unpacked it
+            h.update(profile)
             continue
         h.update(f.replace(str(ROOT), "<src>").replace(str(gen), "<gen>").encode() + b"\0")
     h.update(src.read_bytes())

@@ -188,19 +188,31 @@ def test_the_shipped_profile_is_used_where_it_was_measured(tmp_path: Path, monke
     assert gamecode.game_profile(tmp_path, "linux") is None
 
 
-def test_an_object_depends_on_its_profile(tmp_path: Path) -> None:
-    src, keys = tmp_path / "a.c", []
+def test_a_profile_trained_again_keeps_the_objects(tmp_path: Path) -> None:
+    # 0.1.30's new 1.9.0 profile compiled all 397 chunks again for every player; it only says which code is hot
+    src = tmp_path / "a.c"
     src.write_text("int x;")
-    for name, data in (("a", b"1"), ("b", b"2")):
-        p = tmp_path / f"{name}.profdata"
-        p.write_bytes(data)
-        keys.append(gamecode.object_key("", src, gamecode.build.profile_use(p), tmp_path / "gen"))
-    assert keys[0] != keys[1]
-    # the same profile unpacked elsewhere (the game folder moved, or another disk) keeps the objects
-    moved = tmp_path / "elsewhere/a.profdata"
-    moved.parent.mkdir()
-    moved.write_bytes(b"1")
-    assert gamecode.object_key("", src, gamecode.build.profile_use(moved), tmp_path / "gen") == keys[0]
+
+    def key(data: bytes | None, *profile: bytes) -> str:
+        p = tmp_path / f"{data}.profdata"
+        p.write_bytes(data or b"")
+        flags = gamecode.build.profile_use(p) if data else ["-O2"]
+        return gamecode.object_key("", src, flags, tmp_path / "gen", *profile)
+
+    assert key(b"1") == key(b"2") != key(None)
+    assert key(b"1", b"profile 2") != key(b"1")  # one worth compiling everything for: PROFILE_EPOCH
+
+
+def test_an_object_whose_headers_changed_elsewhere_is_kept(tmp_path: Path) -> None:
+    src = tmp_path / "a.c"
+    src.write_text("void f(Cpu *c) { stl64(c->x[0], 1); }")
+    headers = types.SimpleNamespace(changed={"none": set(), "other": {"lda64", "tl64"}, "used": {"stl64"}, "?": None}.get)
+    assert gamecode.still_good("k none", "k new", headers, src)
+    assert gamecode.still_good("k other", "k new", headers, src)
+    assert not gamecode.still_good("k used", "k new", headers, src)
+    assert not gamecode.still_good("k ?", "k new", headers, src)  # cannot be told
+    assert not gamecode.still_good("j none", "k new", headers, src)  # its C, flags or compiler changed
+    assert not gamecode.still_good("k", "k new", headers, src)  # a stamp from before
 
 
 def test_a_packed_profile_is_unpacked_once(tmp_path: Path) -> None:
