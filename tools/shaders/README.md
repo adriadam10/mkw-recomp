@@ -10,7 +10,7 @@
 | `operand_check.py` | The same for operands: registers, predicates, constant banks (offset modulo 64 KiB) and `-`/`\|x\|` signs of the decoded fields against `nvdisasm`'s text | `uv run tools/shaders/operand_check.py` (~75 s; needs `census.py`) |
 | `shaderc_lib.py` | GLSL → SPIR-V inside the calling process through libshaderc (ctypes): the one beside the package's `glslc` (`lib/libshaderc.so.1`, `shaderc.dll`) or the system's `libshaderc_shared`. `translate.py` uses it when found: 240 programs in 11.7 s against 40.3 s with one `glslc` each, the same SPIR-V (11/11/2026) | imported by `translate.py` |
 | `translate.py` | Translates every program to SPIR-V ahead of time (`sm86/translate` → libshaderc in the worker, `shaderc_lib.py`, else `glslc --target-env=vulkan1.3` → `spirv-val`) and counts the failures per instruction: the translator's work list. `--dumped DIR` adds the programs a run did not find (`MKW_SPIRV_DUMP=DIR`): the ones the game generates at run time from templates in `main`. Writes `build/spirv/<key>.{glsl,spv,res.json}`, with key = sha256 of the control section (0xd8 bytes) and the trimmed code: the name the runtime looks up (`nvn2_program_key` in `runtime/gfx/nvn/procs/nvn2.c`) | `uv run tools/shaders/translate.py [--stage ps] [--full]`: only compiles with `glslc` the programs whose GLSL changed since the previous pass (`<key>.result` keeps the verdict; `<key>.done`, with a hash of the translator, skips unchanged programs entirely); `--sample N` checks a change that touches them all on N spread programs; `--glslc`, `--spec`, `--no-validate` and `--progress`, for the player's setup; `--base DIR` links each program's outputs from an earlier pass's folder (an update beside the played `spirv/`) |
-| `renodx.py` | HDR tone mapping after RenoDX (`MKW_HDR_TONEMAP=psychov`): finds the game's final tone curve programs (24 variants; their HDR mode stops at 1.5 times paper white, 720 nits on a 1200 nit display), optimizes them with `spirv-opt` (the setup's SPIR-V is O0) and decompiles them with `spirv-cross`, puts RenoDX's PsychoV35 in their HDR mode (mid grey kept, highlights to the display's peak, the LUT grade untouched), compiles with `glslangValidator`, checks with `spirv-val`, into `<spirv>-renodx/<key>.spv`, beside `spirv/` so its `shaders.pack` stays current (`.none`: a variant it could not edit, logged by the runtime). The headroom is a specialization constant the runtime sets at load (`gfx_rdx.c`) | run by the setup before warm, under its own key (`tools/prepare/shaderstep.py` `tonemap`), with the package's tools; by hand: `python -I tools/shaders/renodx.py --spirv "<game>/spirv" --tools <folder with spirv-cross, glslangValidator, spirv-val>` (seconds) |
+| `renodx.py` | HDR tone mapping after RenoDX (`MKW_HDR_TONEMAP=psychov`): finds the game's final tone curve programs (the HDR expansion varies with the display settings), optimizes them with `spirv-opt` (the setup's SPIR-V is O0) and decompiles them with `spirv-cross`, adds RenoDX to their HDR mode (the LUT grade stays in place), compiles with `glslangValidator`, checks with `spirv-val`, into `<spirv>-renodx/<key>.spv`, beside `spirv/` so its `shaders.pack` stays current (`.none`: a variant it could not edit, logged by the runtime). The headroom is a specialization constant the runtime sets at load (`gfx_rdx.c`) | run by the setup before warm, under its own key (`tools/prepare/shaderstep.py` `tonemap`), with the package's tools; by hand: `python -I tools/shaders/renodx.py --spirv "<game>/spirv" --tools <folder with spirv-cross, glslangValidator, spirv-val>` (seconds) |
 | `track_audit.py` | Audit of the translator's per-register tracking (`ur_ssbo`, `ur_derived`, `reg_ssbo`, `fold`) over every program: uses of a value whose register was rewritten afterwards (stale) and uses that cross a branch, at risk if another instruction writes the register. After the fix of 08/11/2026, 0 stale | `uv run tools/shaders/track_audit.py [--examples N]` (~1 min) |
 | `glsl_hash.py` | Fingerprint (sha256) of the GLSL and reflection `sm86/translate` gives for each program: a refactor of the translator must not change it | `uv run tools/shaders/glsl_hash.py before.tsv`, the change, again to `after.tsv` and `cmp` (~1 min) |
 | `native_check.py` | The C translator (`sm86/native`) against the Python one: the same GLSL, compute form and reflection for every program; a change to either is not finished until none differs | `uv run tools/shaders/native_check.py` (~1.5 min; `--sample 600` in 12 s) |
@@ -30,3 +30,26 @@
 
 `nvdisasm` is neither versioned nor distributed. `sm86/spec/spec.py` (the SM86 spec) fetches what it needs; `census.py` and the checks also want
 `cuda_cudart` 12.8 from `developer.download.nvidia.com/compute/cuda/redist/`, unpacked in `scratchpad/nvidia/cuda/`.
+
+## HDR curves
+
+The game uses its own curve by default. Choose **RenoDX** under HDR tone mapper and restart to enable the
+prepared shaders. The switch keeps its existing ini name and value, `hdr_tonemap = psychov`. Peak and paper
+white changes also require a restart. The following settings in `[display]` change during play.
+
+| Setting | Values | Effect |
+|---|---|---|
+| `hdr_curve` | `psychov` (default), `matched`, `neutwo` | Classic PsychoV35, PsychoV35 with the game's contrast near gray, or experimental Neutwo highlight extension |
+| `hdr_saturation` | 0–150, default 100 | Scene color about linear P3 luminance, limited to keep added chroma in gamut |
+| `hdr_highlights` | 50–150, default 100 | Shape the bright range while keeping reference white and peak fixed |
+| `hdr_compare` | 0–100, default 0 | Percent of the viewport on the left with the game's curve. 50 splits it in half. 100 shows the original everywhere with the same nits. The diagnostic `MKW_RDX_SPLIT` sets a minimum width in pixels. |
+
+Matched computes the log slope of the native HDR expansion at scene input 0.18 using the draw's constants.
+It retains native chromaticity in dark colors, blending into PsychoV35 as channels approach the shoulder.
+Neutwo keeps the game's result through scene white when the display has extra headroom. It uses the exposed
+scene to extend highlights with a single gain across RGB. Where the game already lost hue, the extension
+can recover brightness variation alone. When the display peak is lower than the native peak it compresses
+the top of the native curve. Both work in linear light before the game's HDR10 encoding.
+
+The peak setting targets the scene curve. Measure the final PQ image separately when evaluating an
+upscaler. Temporal reconstruction can change small bright details after this shader runs.

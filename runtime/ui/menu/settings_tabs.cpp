@@ -264,7 +264,7 @@ static void stereo_rows(void) {
 
 // The HDR rows after HDR: the tone mapper (gfx_shader.c; its programs come from tools/shaders/renodx.py, so without
 // them the row is greyed out) and the peak and paper white the game is told (gfx_hdr.c), all only while HDR is on, and
-// the two values only with PsychoV35 (with the game's curve the console's system values hold).
+// the controls only with RenoDX (with the game's curve the console's system values hold).
 static void *g_hdr_window;   // the start screen's window, NULL in the game (settings_hdr_window)
 void settings_hdr_window(void *sdl_window) { g_hdr_window = sdl_window; }
 
@@ -291,13 +291,24 @@ static void hdr_rows(void) {
     snprintf(fmt, sizeof fmt, menu_text(UI_MENU_HDR_NITS), "%d");
     unsigned sp = 1000, sw = 203;
     sscanf(cfg_value("MKW_HDR_SYSTEM"), "%u/%u", &sp, &sw);
-    const bool psychov = !strcmp(cfg_value("MKW_HDR_TONEMAP"), "psychov");
-    if (!on) opt_disable_next(UI_MENU_HDR_DESC);
-    else if (!psychov) opt_disable_next(UI_MENU_HDR_NEEDS_PSYCHOV);
+    auto needs = [on]() {
+        if (!on) opt_disable_next(UI_MENU_HDR_DESC);
+        else if (strcmp(cfg_value("MKW_HDR_TONEMAP"), "psychov")) opt_disable_next(UI_MENU_HDR_NEEDS_PSYCHOV);
+    };
+    const char *curves[] = {"psychov", "matched", "neutwo"};
+    const char *names[] = {menu_text(UI_MENU_HDR_CLASSIC), menu_text(UI_MENU_HDR_MATCHED), menu_text(UI_MENU_HDR_NEUTWO)};
+    needs();
+    opt_choice_list("MKW_HDR_CURVE", UI_MENU_HDR_CURVE, curves, names, 3, UI_MENU_HDR_CURVE_DESC);
+    needs();
     opt_slider_auto("MKW_HDR_PEAK", UI_MENU_HDR_PEAK, 100, 10000, UI_MENU_HDR_PEAK_DESC, fmt, menu_text(UI_MENU_FPS_AUTO), (int)sp);
-    if (!on) opt_disable_next(UI_MENU_HDR_DESC);
-    else if (!psychov) opt_disable_next(UI_MENU_HDR_NEEDS_PSYCHOV);
+    needs();
     opt_slider_auto("MKW_HDR_WHITE", UI_MENU_HDR_WHITE, 40, 1000, UI_MENU_HDR_WHITE_DESC, fmt, menu_text(UI_MENU_FPS_AUTO), (int)sw);
+    needs();
+    opt_slider("MKW_HDR_SATURATION", UI_MENU_HDR_SATURATION, 0, 150, UI_MENU_HDR_SATURATION_DESC, 1, "%.0f %%");
+    needs();
+    opt_slider("MKW_HDR_HIGHLIGHTS", UI_MENU_HDR_HIGHLIGHTS, 50, 150, UI_MENU_HDR_HIGHLIGHTS_DESC, 1, "%.0f %%");
+    needs();
+    opt_slider("MKW_HDR_COMPARE", UI_MENU_HDR_COMPARE, 0, 100, UI_MENU_HDR_COMPARE_DESC, 5, "%.0f %%");
 }
 
 // The Quality presets: the values each one gives the four rows below it, in the order

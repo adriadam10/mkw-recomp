@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+import srccut
+
 ROOT = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(ROOT / "tools/shaders"))
 import renodx  # noqa: E402
@@ -75,10 +77,10 @@ void main()
 def test_rewrite_puts_psychov_in_the_hdr_mode_only() -> None:
     out = renodx.rewrite(program())
     c = "uintBitsToFloat(_8._m0[%s)"
-    assert f"vec3 _rdx = rdx_tone(vec3(_20, _21, _22), {c % '6].x'}, {c % '6].z'}, {c % '5].w'});" in out
+    assert f"vec3 _rdx = rdx_tone(vec3(_20, _21, _22), _5.xyz, {c % '6].x'}, {c % '6].z'}, {c % '5].w'});" in out
     # after the game's writes, in the HDR mode only, left of the split the game's
     tail = out[out.index("    _5.z = uintBitsToFloat(_52);") :]
-    assert tail.index("if (_10 == 6.0 && gl_FragCoord.x >= RDX_SPLIT)") < tail.index("_5.x = _rdx.x;")
+    assert tail.index("if (_10 == 6.0 && gl_FragCoord.x >= max(RDX_SPLIT, abs(rdx.viewport.x) * rdx.controls.w))") < tail.index("_5.x = _rdx.x;")
     # the RenoDX code before main, its headroom under the id the runtime patches
     assert out.index("vec3 rdx_psychov35(") < out.index("void main()")
     assert f"layout(constant_id = {renodx.RDX_HEADROOM_ID}) const float RDX_HEADROOM" in out
@@ -121,6 +123,64 @@ def test_candidate_needs_the_curve_constants(tmp_path: Path) -> None:
     assert renodx.candidate(str(p))
     p.write_bytes(struct.pack(f"<{len(bits) + 4}I", 0x07230203, 0x10300, 0, 99, 0, *bits[1:]))
     assert not renodx.candidate(str(p))
+
+
+def test_hdr_response(tmp_path: Path) -> None:
+    """Run the GLSL scalar and vector helpers as C on a neutral ramp and a colored sample."""
+    cc = shutil.which("clang")
+    if not cc:
+        pytest.skip("the shader helpers use Clang vector types")
+    code = renodx.RDX
+    cut = code[code.index("float rdx_cone(") : code.index("vec3 rdx_tone(")]
+    # The only vector max() overload in these helpers is the final nonnegative gamut guard.
+    cut = cut.replace("max(y + dc * amount, vec3(0.0))", "positive(y + dc * amount)")
+    harness = r"""
+#include <assert.h>
+#include <math.h>
+typedef float vec3 __attribute__((ext_vector_type(3)));
+static const vec3 RDX_Y_P3 = {0.228974564f, 0.691738522f, 0.079286914f};
+static const float RDX_CONE_EXPONENT = 1.33550376f;
+#define min fminf
+#define max fmaxf
+float clamp(float x, float lo, float hi) { return max(lo, min(hi, x)); }
+float inversesqrt(float x) { return 1.f / sqrtf(x); }
+float dot(vec3 a, vec3 b) { vec3 c = a*b; return c.x+c.y+c.z; }
+float rdx_max3(vec3 v) { return max(v.x, max(v.y, v.z)); }
+float rdx_min3(vec3 v) { return min(v.x, min(v.y, v.z)); }
+vec3 positive(vec3 v) { return (vec3){max(v.x, 0), max(v.y, 0), max(v.z, 0)}; }
+float mix(float a, float b, float t) { return a + (b-a)*t; }
+float smoothstep(float a, float b, float v) { float t = clamp((v-a)/(b-a), 0, 1); return t*t*(3-2*t); }
+#include "response.inc"
+int main(void) {
+    float e = 2.f * powf(.82f, .75f);
+    assert(fabsf(rdx_cone(.75f, e, .18f) - 1.10418283f) < 1e-5f);
+    assert(fabsf(rdx_cone(.75f, e, 1.f) - RDX_CONE_EXPONENT) < 1e-6f);
+    assert(rdx_cone(.75f, 0, .18f) == 1.f);
+    vec3 c = {.2f, .6f, .05f};
+    vec3 gray = rdx_grade(c, 5, -1, 0);
+    assert(gray.x == gray.y && gray.x == gray.z && fabsf(gray.x-dot(c, RDX_Y_P3)) < 1e-6f);
+    assert(rdx_grade(c, 5, 0, .5f).y == c.y);
+    assert(rdx_min3(rdx_grade(c, 5, .5f, 0)) >= 0);
+    assert(rdx_neutwo(c, c, 3, 5).x == c.x);
+    float peaks[] = {1, 2.5f, 3, 3.001f, 5, 10, 250};
+    for (int j = 0; j < 7; j++) {
+        float peak = peaks[j], last = 0;
+        for (int i = 0; i <= 4096; i++) {
+            float x = i / 128.f;
+            vec3 scene = (vec3){1.f, .5f, .25f} * x;
+            vec3 native = (vec3){1.f, .5f, .25f} * min(x, 3.f);
+            vec3 out = rdx_neutwo(scene, native, 3, peak);
+            assert(isfinite(out.x) && out.x >= last - 1e-5f && out.x <= peak + 1e-5f);
+            assert(out.x == 2 * out.y && out.x == 4 * out.z);
+            assert(rdx_grade(out, peak, 0, .5f).x <= peak + 1e-5f);
+            last = out.x;
+        }
+        if (peak == 5) assert(last > 4.9f);
+    }
+}
+"""
+    exe = srccut.build(tmp_path, harness, {"response.inc": cut}, cc=cc)
+    assert srccut.run(exe).returncode == 0
 
 
 # ---- gfx_rdx.c

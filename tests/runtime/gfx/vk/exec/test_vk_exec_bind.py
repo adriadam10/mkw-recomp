@@ -335,3 +335,47 @@ def test_a_textures_descriptor_is_looked_up_once(tmp_path: Path) -> None:
     harness = TEX_HARNESS.replace('#include "tex.inc"', '#include "tex.inc"\n' + block.replace("vk_exec_thread_block", "aligned_block"))
     r = srccut.run(srccut.build(tmp_path, harness, {"tex.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror")))
     assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
+
+
+def test_live_hdr_support(tmp_path: Path) -> None:
+    """One consistent set per command buffer, without disturbing viewport, alpha test or point size."""
+    cut = srccut.between(SOURCE, "static float hdr_percent(", "// MKW_BIND_STATS=1:")
+    harness = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+enum { SUPPORT_BYTES = 1408, SUP_IN = 4 };
+static struct { uint8_t support[SUPPORT_BYTES]; int sup_valid; } B;
+static unsigned version, warnings;
+static const char *curve = "psychov", *sat = "100", *high = "100", *split = "0";
+static unsigned cfg_version(void) { return version; }
+static const char *cfg_value(const char *k) {
+    if (!strcmp(k, "MKW_HDR_CURVE")) return curve;
+    if (!strcmp(k, "MKW_HDR_SATURATION")) return sat;
+    if (!strcmp(k, "MKW_HDR_HIGHLIGHTS")) return high;
+    assert(!strcmp(k, "MKW_HDR_COMPARE"));
+    return split;
+}
+#define rt_log(...) (++warnings)
+#include "hdr.inc"
+int main(void) {
+    float in[] = {2560, 1440, 2, .25f}, data[SUPPORT_BYTES/4];
+    support_fill((uint8_t *)data, in);
+    assert(data[0] == .25f && data[40] == 2560 && data[41] == 1440 && data[348] == 2);
+    assert(!data[42] && !data[349] && !data[350] && !data[351]);
+    memcpy(B.support, data, sizeof data);
+    B.sup_valid = 1;
+    curve = "neutwo"; sat = "0"; high = "150"; split = "50"; version++;
+    support_fill((uint8_t *)data, in);
+    assert(!memcmp(data, B.support, sizeof data));
+    B.sup_valid = 0;
+    support_fill((uint8_t *)data, in);
+    assert(data[42] == 2 && data[349] == -1 && data[350] == .5f && data[351] == .5f);
+    curve = "matched"; sat = "bad"; high = "151"; split = "-1"; version++;
+    support_fill((uint8_t *)data, in);
+    assert(data[42] == 1 && !data[349] && !data[350] && !data[351] && warnings == 3);
+}
+"""
+    exe = srccut.build(tmp_path, harness, {"hdr.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror"))
+    assert srccut.run(exe).returncode == 0

@@ -1032,11 +1032,7 @@ msgid "HDR tone mapper"
 msgstr ""
 
 msgctxt "UI_MENU_HDR_TONEMAP_DESC"
-msgid ""
-"How the scene's brightness is fitted to the display in HDR. Vanilla is the game's own curve, which "
-"never goes above 1.5 times paper white. PsychoV35 is RenoDX's: the same mid-tones and colour "
-"grade, with highlights that roll off smoothly up to the display's peak. Applies after a restart, "
-"as do peak and paper white changes while it is on."
+msgid "Vanilla uses the game's curve and system brightness. RenoDX adds a choice of curves and brightness controls. Restart after switching tone mapper, peak brightness or paper white."
 msgstr ""
 
 msgctxt "UI_MENU_HDR_TONEMAP_VANILLA"
@@ -1044,7 +1040,7 @@ msgid "Vanilla"
 msgstr ""
 
 msgctxt "UI_MENU_HDR_TONEMAP_PSYCHOV"
-msgid "PsychoV35"
+msgid "RenoDX"
 msgstr ""
 
 msgctxt "UI_MENU_HDR_TONEMAP_MISSING"
@@ -1052,7 +1048,7 @@ msgid "Its programs are made by the setup. Set the game up again (an update does
 msgstr ""
 
 msgctxt "UI_MENU_HDR_NEEDS_PSYCHOV"
-msgid "Only with the PsychoV35 tone mapper. Vanilla uses the display's own values, as the console."
+msgid "Choose RenoDX for custom HDR settings."
 msgstr ""
 
 msgctxt "UI_MENU_HDR_PEAK"
@@ -1060,9 +1056,7 @@ msgid "HDR peak brightness"
 msgstr ""
 
 msgctxt "UI_MENU_HDR_PEAK_DESC"
-msgid ""
-"The brightest the game draws. Automatic uses the display's peak as Windows reports it. Applies "
-"at once."
+msgid "The brightest highlight the game should send to the display. Automatic uses the reported display peak. Restart to apply."
 msgstr ""
 
 msgctxt "UI_MENU_HDR_WHITE"
@@ -1070,14 +1064,55 @@ msgid "HDR paper white"
 msgstr ""
 
 msgctxt "UI_MENU_HDR_WHITE_DESC"
-msgid ""
-"How bright white menus and the scene's mid-tones are. Automatic uses Windows' SDR content "
-"brightness, which is often much brighter than a game wants; 203 nits is the HDR reference. Lower "
-"values leave the highlights more room. Applies at once."
+msgid "The brightness of white menus and reference white in the scene. A lower value leaves more room for highlights. Restart to apply."
 msgstr ""
 
 msgctxt "UI_MENU_HDR_NITS"
 msgid "%s nits"
+msgstr ""
+
+msgctxt "UI_MENU_HDR_CURVE"
+msgid "HDR curve"
+msgstr ""
+
+msgctxt "UI_MENU_HDR_CURVE_DESC"
+msgid "Matched follows the game's contrast around middle gray. Classic keeps the original PsychoV35 settings. Neutwo experiments with a gentler transition into highlights. Changes apply during play."
+msgstr ""
+
+msgctxt "UI_MENU_HDR_CLASSIC"
+msgid "PsychoV35 Classic"
+msgstr ""
+
+msgctxt "UI_MENU_HDR_MATCHED"
+msgid "PsychoV35 Matched"
+msgstr ""
+
+msgctxt "UI_MENU_HDR_NEUTWO"
+msgid "Neutwo (experimental)"
+msgstr ""
+
+msgctxt "UI_MENU_HDR_SATURATION"
+msgid "HDR saturation"
+msgstr ""
+
+msgctxt "UI_MENU_HDR_SATURATION_DESC"
+msgid "Adjust scene color intensity. 100 keeps the curve's colors. 0 makes the scene grayscale."
+msgstr ""
+
+msgctxt "UI_MENU_HDR_HIGHLIGHTS"
+msgid "HDR highlights"
+msgstr ""
+
+msgctxt "UI_MENU_HDR_HIGHLIGHTS_DESC"
+msgid "Adjust bright detail above reference white. 100 keeps the curve's brightness. The peak stays fixed."
+msgstr ""
+
+msgctxt "UI_MENU_HDR_COMPARE"
+msgid "HDR comparison"
+msgstr ""
+
+msgctxt "UI_MENU_HDR_COMPARE_DESC"
+msgid "Show the game's curve on the left and RenoDX on the right at the same brightness settings. 50 splits the screen in half. Set to 0 to end the comparison."
 msgstr ""
 
 msgctxt "UI_MENU_GROUP_STEREO"

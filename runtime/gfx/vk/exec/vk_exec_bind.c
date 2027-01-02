@@ -631,7 +631,7 @@ static void support_fill(uint8_t *b, const float in[SUP_IN]);
 static VkDescriptorBufferInfo support_info(VkExec *ex) {
     float in[SUP_IN];
     support_in(ex, in);
-    if (!B.sup_valid || memcmp(in, B.sup_in, sizeof in)) {   // support_fill reads only these
+    if (!B.sup_valid || memcmp(in, B.sup_in, sizeof in)) {   // the HDR controls stay fixed within this command buffer
         uint8_t tmp[SUPPORT_BYTES];
         support_fill(tmp, in);
         memcpy(B.sup_in, in, sizeof in);
@@ -647,12 +647,53 @@ static VkDescriptorBufferInfo support_info(VkExec *ex) {
     return (VkDescriptorBufferInfo){B.sup_buf, B.sup_off, SUPPORT_BYTES};
 }
 
+// Unlike an on/off switch, zero saturation is a valid choice. Do not turn a misspelling into grayscale.
+static float hdr_percent(const char *key, int lo, int hi, int base) {
+    const char *s = cfg_value(key);
+    char *end;
+    long v = strtol(s, &end, 10);
+    if (s == end || *end || v < lo || v > hi) {
+        rt_log("HDR: invalid %s=%s, using %d", key, s, base);
+        return 0.f;
+    }
+    return (float)(v - base) * 0.01f;
+}
+
+// The last three words after point size and viewport_size.z are unused by the translated programs. A zero
+// here selects the original PsychoV35 settings even on a runtime predating the controls. Settings are constant
+// for a command buffer (also for its descriptor memos). Only check for changes on its first support buffer.
+static void hdr_controls(float *mode, uint8_t *tail) {
+    static _Thread_local unsigned version;
+    static _Thread_local int ready;
+    static _Thread_local float settings[4];
+    unsigned v = cfg_version();
+    if (!ready || v != version) {
+        const char *curve = cfg_value("MKW_HDR_CURVE");
+        settings[0] = !strcmp(curve, "matched") ? 1.f : !strcmp(curve, "neutwo") ? 2.f : 0.f;
+        if (!settings[0] && strcmp(curve, "psychov"))
+            rt_log("HDR: unknown curve %s, using psychov", curve);
+        settings[1] = hdr_percent("MKW_HDR_SATURATION", 0, 150, 100);
+        settings[2] = hdr_percent("MKW_HDR_HIGHLIGHTS", 50, 150, 100);
+        settings[3] = hdr_percent("MKW_HDR_COMPARE", 0, 100, 0);
+        version = v;
+        ready = 1;
+    }
+    *mode = settings[0];
+    memcpy(tail, settings + 1, 12);
+}
+
 // The alpha test's reference goes in the first float, Ryujinx's FragmentAlphaTest slot (spirv_alpha_test reads it).
 static void support_fill(uint8_t *b, const float in[SUP_IN]) {
     float w = in[0], h = in[1], point_size = in[2];
     memset(b, 0, SUPPORT_BYTES);
     memcpy(b, &in[3], 4);
     float inv[4] = {w > 0 ? 2.0f / w : 0, h > 0 ? 2.0f / h : 0, 0, 0}, size[4] = {w, h, 0, 0};
+    if (B.sup_valid) {
+        memcpy(&size[2], B.support + 168, 4);
+        memcpy(b + 1396, B.support + 1396, 12);
+    } else {
+        hdr_controls(&size[2], b + 1396);
+    }
     memcpy(b + 144, inv, 16);
     memcpy(b + 160, size, 16);
     const float one = 1.0f;
