@@ -610,6 +610,15 @@ static bool newui_asked(void) {
     return (v && *v && strcmp(v, "0")) || !strcmp(cfg_value("MKW_SHELL"), "native");
 }
 
+// This program again, on the new interface: main.c picks the start screen.
+static void newui_start(void) {
+    cfg_set("MKW_NEWUI_ASKED", "1");
+    cfg_set("MKW_SHELL", "native");
+    if (!cfg_save()) rt_log("launcher: the new interface was chosen but mkw.ini could not be written");
+    rt_log("launcher: the new interface, starting again on it");
+    L.directory_restart = 1, L.result = LAUNCHER_QUIT;
+}
+
 static void newui_card(float w) {
     card_begin(w);
     float right = ImGui::GetCursorScreenPos().x + w - 2 * card_pad();
@@ -625,16 +634,12 @@ static void newui_card(float w) {
     same_line_if_fits(menu_text(UI_LAUNCH_NOT_NOW), right);
     bool later = ImGui::Button(menu_text(UI_LAUNCH_NOT_NOW));
     card_end(LOOK_ACCENT_HOT, with_alpha(LOOK_ACCENT, 40));
-    if (!try_it && !later) return;
-    cfg_set("MKW_NEWUI_ASKED", "1");
-    if (!try_it) {
+    if (try_it) {
+        newui_start();
+    } else if (later) {
+        cfg_set("MKW_NEWUI_ASKED", "1");
         opt_save_soon();
-        return;
     }
-    cfg_set("MKW_SHELL", "native");
-    if (!cfg_save()) rt_log("launcher: the new interface was chosen but mkw.ini could not be written");
-    rt_log("launcher: the new interface, starting again on it");
-    L.directory_restart = 1, L.result = LAUNCHER_QUIT;   // the same program again: main.c picks the start screen
 }
 
 
@@ -1566,6 +1571,10 @@ static void page_mods(float w, float h) {
         if (m->warn_shaders) ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.35f, 1), "%s", menu_text(UI_MOD_WARN_SHADERS));
         if (m->has_plugin) ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.35f, 1), "%s", menu_text(UI_MOD_PLUGIN));
         if (m->has_merge) ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.35f, 1), "%s", menu_text(UI_MOD_MERGE));
+        if (mods_has_pages(i)) {   // a mod's own pages are the new interface's alone: here they could not be found (#1246)
+            ImGui::TextUnformatted(menu_text(UI_MOD_PAGES));
+            if (ImGui::Button(menu_text(UI_LAUNCH_NEWUI_TITLE))) newui_start();
+        }
         ImGui::PopTextWrapPos();
         ImGui::Separator();
         ImGui::PopID();

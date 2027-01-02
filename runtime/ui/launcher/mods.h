@@ -25,6 +25,7 @@ typedef struct {
     int has_plugin;                    // a plugin/ folder: native code the runtime loads (runtime/plugin)
     int has_merge;                     // a merge/merge.py hook: code the launcher runs when the mod is enabled
     int code;                          // changes the game's code ("image" or "patches"): built into the game code
+    int pages;                         // mods_has_pages' answer: 0 not asked yet, 1 none, 2 it has
     int theme_only;                    // only a theme of the new interface: the classic page leaves it out
     char exefs_build[17];   // the first .ips build id, short (16 hex) for the "not this build" line
     ModSwitch switches[MOD_SWITCHES_MAX];
@@ -51,6 +52,9 @@ int mods_risk_draw(void);   // the risk text (and the first time, its "I underst
 void mods_code_built(void);   // the UI thread, every frame of the page and before Play: what an import or merge left
 int mods_count(void);
 const Mod *mods_at(int i);
+// Whether mod i has pages that only the new interface shows (plugin/ui_ext.h). Read from its files the first time it is
+// asked after a refresh: only the classic page asks, and a library can be tens of MB.
+int mods_has_pages(int i);
 // The dialog callbacks hand the pick over; the rename field stays empty unless the player typed a name.
 void mods_pick(const char *path, int is_zip);
 int mods_has_pick(void);

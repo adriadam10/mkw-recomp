@@ -616,6 +616,23 @@ static int file_names_export(const char *path) {
     return found;
 }
 
+// ctx: the mod's folder name; its "/plugin" library stops the listing when it names the export.
+typedef struct { const char *mod; int found; } PagesScan;
+static int pages_lib(const char *name, void *ctx) {
+    PagesScan *s = ctx;
+    char path[PLAT_PATH_MAX * 2 + 300];
+    snprintf(path, sizeof path, "%s/mods/%s/plugin/%s", cfg_game_dir(), s->mod, name);
+    return !(s->found = file_names_export(path));
+}
+
+int ui_ext_mod_has_pages(const char *mod) {
+    PagesScan s = {mod, 0};
+    char dir[PLAT_PATH_MAX * 2 + 32];
+    snprintf(dir, sizeof dir, "%s/mods/%s/plugin", cfg_game_dir(), mod);
+    if (plat_dir_exists(dir)) plat_file_list(dir, PLUGIN_EXT, pages_lib, &s);
+    return s.found;
+}
+
 static int scan_lib(const char *name, void *ctx) {
     const char *mod = ctx;
     char mod_dir[sizeof X.owners[0].mod_dir], path[sizeof mod_dir + 300];

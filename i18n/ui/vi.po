@@ -4048,6 +4048,11 @@ msgstr ""
 "Plugin nguyên bản: chạy chương trình của chính nó trên máy tính của bạn cùng với game. Chỉ bật nó "
 "nếu bạn tin tưởng nguồn của nó"
 
+#. Classic start screen, under a mod whose plugin has pages of its own; the button under it is UI_LAUNCH_NEWUI_TITLE.
+msgctxt "UI_MOD_PAGES"
+msgid "This mod has its own pages, which only the new interface shows."
+msgstr "Mod này có các trang riêng, chỉ giao diện mới hiển thị."
+
 #. Under a mod with a merge/merge.py hook: the launcher runs that code when the mod is enabled.
 msgctxt "UI_MOD_MERGE"
 msgid ""

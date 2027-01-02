@@ -3820,6 +3820,11 @@ msgid ""
 "trust where it comes from"
 msgstr "ネイティブプラグイン：ゲームと一緒にあなたのコンピューターで独自のプログラムを実行します。入手元を信頼できる場合のみ有効にしてください"
 
+#. Classic start screen, under a mod whose plugin has pages of its own; the button under it is UI_LAUNCH_NEWUI_TITLE.
+msgctxt "UI_MOD_PAGES"
+msgid "This mod has its own pages, which only the new interface shows."
+msgstr "このModには専用のページがあり、新しいインターフェースでのみ表示されます。"
+
 #. Under a mod with a merge/merge.py hook: the launcher runs that code when the mod is enabled.
 msgctxt "UI_MOD_MERGE"
 msgid ""

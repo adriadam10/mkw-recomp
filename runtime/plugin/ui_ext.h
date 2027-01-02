@@ -28,6 +28,10 @@ void ui_ext_launcher_start(const char *profile_base);
 // stays loaded: its threads may run), one turned on is started as above. For the start screen's UI thread.
 void ui_ext_launcher_sync(void);
 
+// Whether a mod (its folder's name) brings pages of its own, told from its libraries' files without loading them: the
+// classic start screen does not show those pages, and says so.
+int ui_ext_mod_has_pages(const char *mod);
+
 // ---- both: the name of the player a build is for now (the one playing; in the start screen, the next start's) into
 // out, "" when no player folder is known. For the renderer of a mod's page in the game (MkwUiBuilder.profile_name).
 void ui_ext_profile_name(char *out, size_t cap);

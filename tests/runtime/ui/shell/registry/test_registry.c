@@ -1307,6 +1307,9 @@ static int test_launcher(void) {
     UiReg out[8];
     UiNotice note;
     mods_list = "alpha, beta ,liar,../evil";
+    // the classic start screen asks which mods have pages (#1246), enabled or not: told from the files, nothing is loaded
+    CHECK(ui_ext_mod_has_pages("alpha") && !ui_ext_mod_has_pages("beta") && ui_ext_mod_has_pages("gamma") &&
+          !ui_ext_mod_has_pages("none") && !opened_a && !opened_b && !opened_g && !inits_a);
     ui_ext_launcher_start("profile");
     CHECK(opened_a == 1 && inits_a == 1 && opened_liar == 1);   // loaded: their files name the export
     CHECK(opened_b == 0 && opened_g == 0);                      // not loaded: no UI in the file; not enabled

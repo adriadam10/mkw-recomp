@@ -3996,6 +3996,11 @@ msgid ""
 "trust where it comes from"
 msgstr "إضافة أصلية: تشغل برنامجها الخاص على جهازك مع اللعبة. فعلها فقط إذا كنت تثق بمصدرها"
 
+#. Classic start screen, under a mod whose plugin has pages of its own; the button under it is UI_LAUNCH_NEWUI_TITLE.
+msgctxt "UI_MOD_PAGES"
+msgid "This mod has its own pages, which only the new interface shows."
+msgstr "لهذا التعديل صفحات خاصة به لا تظهر إلا في الواجهة الجديدة."
+
 #. Under a mod with a merge/merge.py hook: the launcher runs that code when the mod is enabled.
 msgctxt "UI_MOD_MERGE"
 msgid ""

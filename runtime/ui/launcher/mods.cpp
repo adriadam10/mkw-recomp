@@ -18,6 +18,7 @@
 extern "C" {
 #include "cfg.h"
 #include "platform/platform.h"
+#include "plugin/ui_ext.h"
 #include "ui_text.h"
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 }
@@ -380,6 +381,12 @@ void mods_apply(void) {
 
 int mods_count(void) { return G.n; }
 const Mod *mods_at(int i) { return i >= 0 && i < G.n ? &G.mods[i] : NULL; }
+int mods_has_pages(int i) {
+    if (i < 0 || i >= G.n) return 0;
+    Mod *m = &G.mods[i];
+    if (!m->pages) m->pages = m->has_plugin && ui_ext_mod_has_pages(m->name) ? 2 : 1;
+    return m->pages == 2;
+}
 
 static void remove_tree(const char *path);
 static void set_enabled(const char *name, int on) {

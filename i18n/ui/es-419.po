@@ -4104,6 +4104,11 @@ msgstr ""
 "Plugin nativo: ejecuta su propio programa en tu computadora junto al juego. Actívalo solo si "
 "confías en su origen"
 
+#. Classic start screen, under a mod whose plugin has pages of its own; the button under it is UI_LAUNCH_NEWUI_TITLE.
+msgctxt "UI_MOD_PAGES"
+msgid "This mod has its own pages, which only the new interface shows."
+msgstr "Este mod tiene páginas propias, que solo muestra la interfaz nueva."
+
 #. Under a mod with a merge/merge.py hook: the launcher runs that code when the mod is enabled.
 msgctxt "UI_MOD_MERGE"
 msgid ""

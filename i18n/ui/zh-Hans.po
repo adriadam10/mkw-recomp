@@ -3774,6 +3774,11 @@ msgid ""
 "trust where it comes from"
 msgstr "原生插件：会在你的电脑上与游戏一同运行它自己的程序。仅在信任其来源时启用"
 
+#. Classic start screen, under a mod whose plugin has pages of its own; the button under it is UI_LAUNCH_NEWUI_TITLE.
+msgctxt "UI_MOD_PAGES"
+msgid "This mod has its own pages, which only the new interface shows."
+msgstr "此模组有自己的页面，只有新版界面会显示。"
+
 #. Under a mod with a merge/merge.py hook: the launcher runs that code when the mod is enabled.
 msgctxt "UI_MOD_MERGE"
 msgid ""

@@ -4096,6 +4096,11 @@ msgstr ""
 "Connector natiu: executa el seu propi programa a l'ordinador al costat del joc. Activa'l només si "
 "confies en el seu origen"
 
+#. Classic start screen, under a mod whose plugin has pages of its own; the button under it is UI_LAUNCH_NEWUI_TITLE.
+msgctxt "UI_MOD_PAGES"
+msgid "This mod has its own pages, which only the new interface shows."
+msgstr "Aquest mod té pàgines pròpies, que només mostra la interfície nova."
+
 #. Under a mod with a merge/merge.py hook: the launcher runs that code when the mod is enabled.
 msgctxt "UI_MOD_MERGE"
 msgid ""
