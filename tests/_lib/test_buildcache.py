@@ -153,3 +153,14 @@ def test_what_cannot_be_checked_is_not_kept_and_is_said(tmp_path: Path, compiled
     (tmp_path / "value.h").write_text("#define VALUE 20\n")
     assert _build(tmp_path, "b") == "21"
     assert [how for how, _, _ in done] == ["not kept"] * 2 and done[0][2].endswith("cannot read gone.h")
+
+
+def test_several_sources_with_a_library_and_strict_warnings_are_kept(tmp_path: Path, compiled: list[int]) -> None:
+    """clang refuses -lm with -Werror where nothing is linked: test_fma_vec.py's program was compiled every run."""
+    (tmp_path / "a.c").write_text("int a(void) { return 3; }\n")
+    for name in "xy":
+        (top := tmp_path / name).mkdir()
+        (top / "main.c").write_text("int a(void);\nint main(void) { return a(); }\n")
+        lib = [] if os.name == "nt" else ["-lm"]
+        buildcache.build([srccut.clang(), "-Wall", "-Werror", tmp_path / "a.c", top / "main.c", *lib], top / "t.exe")
+    assert len(compiled) == 1

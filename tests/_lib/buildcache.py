@@ -103,7 +103,8 @@ def _read(cmd: list[str], sources: list[str], dep: Path) -> tuple[list[str], str
     """Every file the compiler read for the sources: its -MD list, or a pass of the preprocessor for several (the list of a
     command with more than one source holds only the last's). Then why not, if it cannot be told."""
     if not dep.is_file():
-        r = subprocess.run([*cmd, "-M"], capture_output=True, text=True, timeout=300)
+        alone = [a for a in cmd if a != "-Werror" and not a.startswith("-l")]  # a library unused here is no error
+        r = subprocess.run([*alone, "-M"], capture_output=True, text=True, timeout=300)
         rules = r.stdout.replace("\\\r\n", " ").replace("\\\n", " ").splitlines()
         if r.returncode or len(rules) < len(sources):
             return [], f"-M ended with {r.returncode} and {len(rules)} rules of {len(sources)}: {r.stderr[-300:]}"
