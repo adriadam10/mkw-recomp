@@ -20,6 +20,7 @@ value, note):
                     it counts the console's 60 Hz frames): adrp xS, @page; ldr wS, [xS, #20]; add|sub wD, wN, wS,
                     S as for fmov, or D itself when D is not N, else x16 pushed and popped around the three;
                     csinc wD, wN, wM, cond (a conditional +1): add wS, wM, frames60; csel wD, wN, wS, cond;
+                    kind countdown: the csinc in max(n, 1) - 1, paired with the next tick (sub), selects max(n, frames60);
                     subs (a countdown on its flags): clz wT, wN; orr wS, wT, wS, lsl #5; lsr wS, wS, #5;
                     subs wD, wN, wS: it subtracts frames60 | (wN == 0), so a counter at 0 still goes to -1
                     value 2: an add|sub of #2 a step, wS shifted left by 1
@@ -262,16 +263,28 @@ def tick_line(m: Main, row: dict) -> tuple[str | None, str]:
     """A frame timer's add|sub wD, wN, #1 (recomp/logic-frames-<version>.tsv, form tick or tick0): + frames60."""
     off = int(row["site"].split("+")[1], 16)
     w = m.word(off)
-    if (w & 0xFFE00C00) == 0x1A800400:  # csinc wD, wN, wM, cond: cond ? wN : wM + 1
+    countdown = row.get("kind") == "countdown"
+    if countdown or (w & 0xFFE00C00) == 0x1A800400:  # csinc wD, wN, wM, cond: cond ? wN : wM + 1
         rd, rn, rm = w & 0x1F, (w >> 5) & 0x1F, (w >> 16) & 0x1F
+        # cmp wN, #1; csinc wD, wN, wzr, gt; sub wD, wD, #1
+        if countdown and (31 in (rn, rd) or (w & 0xFFFFFC00) != 0x1A9FC400
+                          or m.word(off - 4) != (0x7100041F | rn << 5)
+                          or m.word(off + 4) != (0x51000400 | rd << 5 | rd)):
+            return None, f"{row['site']}: not a clamped countdown"
         s = dead_reg(m, off, keep=(rn, rm))
         if s is None and rd not in (rn, rm):
             s = rd
         if s is None:
             return None, f"{row['site']}: csinc tick with no free register"
-        add = 0x0B000000 | s << 16 | rm << 5 | s  # add wS, wM, wS
-        csel = (w & ~(0x1F << 16) & ~0x400) | s << 16  # csel wD, wN, wS, cond
-        repl = [f"@page:x{s}", f"{ldr_imm(False, s, s, FRAMES60):08x}", f"{add:08x}", f"{csel:08x}"]
+        repl = [f"@page:x{s}", f"{ldr_imm(False, s, s, FRAMES60):08x}"]
+        if countdown:
+            # For max(n, frames60) - frames60 keep n at equality: gt loses the last 1 on a held step.
+            csel = 0x1A80A000 | s << 16 | rn << 5 | rd  # csel wD, wN, wS, ge
+        else:
+            add = 0x0B000000 | s << 16 | rm << 5 | s  # add wS, wM, wS
+            repl.append(f"{add:08x}")
+            csel = (w & ~(0x1F << 16) & ~0x400) | s << 16  # csel wD, wN, wS, cond
+        repl.append(f"{csel:08x}")
         return f"site logichz main {off:x} {w:08x} {' '.join(repl)}   # tick: {row['note'][:70]}", ""
     n = 2 if row.get("value") == "2" else 1  # a count that falls by 2 each step (main+0x23dab14)
     if (w & 0x9FFFFC00) != 0x11000000 | n << 10:  # add|adds|sub|subs wD, wN, #n (32-bit, no shift)
