@@ -3966,6 +3966,16 @@ msgctxt "UI_MOD_VARIANTS"
 msgid "This archive holds several mods: pick the one to import"
 msgstr "Questo archivio contiene più mod: scegli quello da importare"
 
+#. On the Mods page, above an "Import a save" button, when the file picked is a saved game: %s is the player's name.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_MOD_SAVE"
+msgid ""
+"This is a saved game, not a mod. Importing it replaces %s's save; the current save is backed up "
+"first"
+msgstr ""
+"Questo è un salvataggio, non una mod. Importarlo sostituisce il salvataggio di %s; prima viene "
+"fatto un backup di quello attuale"
+
 msgctxt "UI_MOD_ERR_BIG"
 msgid "Too large to be a mod (over 4 GB or 50000 files)"
 msgstr "Troppo grande per essere una mod (oltre 4 GB o 50000 file)"

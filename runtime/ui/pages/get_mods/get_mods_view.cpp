@@ -334,14 +334,15 @@ struct View {
             ui.CloseModal(kProgress);
             st.installing = false;
         }
-        if (in.state == GbInstall::Done || in.state == GbInstall::Failed || in.state == GbInstall::Variants) {
+        const bool asks = in.state == GbInstall::Variants || in.state == GbInstall::Save;
+        if (in.state == GbInstall::Done || in.state == GbInstall::Failed || asks) {
             ToastSpec t;
             if (in.state == GbInstall::Done) t.kind = ToastKind::Success, t.title = text.installed, t.body = in.message;
             else if (in.state == GbInstall::Failed) t.kind = ToastKind::Error, t.title = text.failed, t.body = in.message;
-            else t.kind = ToastKind::Info, t.title = text.installing, t.body = text.variants;
+            else t.kind = ToastKind::Info, t.title = text.installing, t.body = in.state == GbInstall::Save ? in.message : text.variants;
             ui.Toast(t);
             src.ClearInstall();
-            if (in.state == GbInstall::Variants && ctx.open) ctx.open(ctx.self, "mods"); // the Mods page asks which one
+            if (asks && ctx.open) ctx.open(ctx.self, "mods"); // the Mods page asks: which one, or whether to import the save
         }
     }
 

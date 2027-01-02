@@ -3644,6 +3644,14 @@ msgctxt "UI_MOD_VARIANTS"
 msgid "This archive holds several mods: pick the one to import"
 msgstr "此压缩包包含多个模组：请选择要导入的那个"
 
+#. On the Mods page, above an "Import a save" button, when the file picked is a saved game: %s is the player's name.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_MOD_SAVE"
+msgid ""
+"This is a saved game, not a mod. Importing it replaces %s's save; the current save is backed up "
+"first"
+msgstr "这是存档，不是模组。导入会替换 %s 的存档；会先备份当前存档"
+
 msgctxt "UI_MOD_ERR_BIG"
 msgid "Too large to be a mod (over 4 GB or 50000 files)"
 msgstr "太大，不像是模组（超过 4 GB 或 50000 个文件）"

@@ -6,6 +6,7 @@ Tests of [`tools/mod/`](../../../tools/mod/), mirrored from the source tree ([te
 
 | File | What it checks |
 |---|---|
+| `test_archive_separators.py` | A zip whose names use Windows separators unpacks into folders (tools/mod/archive.py). |
 | `test_gamebanana_cache.py` | The Mods page can recover a truncated GameBanana cache entry without waiting for it to expire. |
 | `test_gamebanana_nsfw.py` | GameBanana's list and info lines carry the content rating's visibility. |
 | `test_gamebanana_sound.py` | GameBanana's Sounds: music and voices with an audio preview instead of pictures, which the Get Mods page lists with the mods (--kind all). |
@@ -15,6 +16,7 @@ Tests of [`tools/mod/`](../../../tools/mod/), mirrored from the source tree ([te
 | `test_import_encoding.py` | The mod importer's pipe protocol must use UTF-8, independently of Windows' active code page. |
 | `test_import_events.py` | Imported names must reach the Mods page intact, including their spaces. |
 | `test_import_merge.py` | import.py records a mod's merge/merge.py hook in mod.json's has_merge, so the Mods page can warn and the launcher does not enable it before the player has seen that warning. |
+| `test_import_save.py` | A saved game published as a mod is told apart from an archive that is not a mod, and a mod that carries one is a mod. |
 | `test_import_tar.py` | tools/mod/import.py reads rar, 7z and tar mods with bsdtar, on Windows the one in System32 (tar.exe). |
 | `test_import_theme.py` | A mod that is only a theme of the new interface (theme.ini, or a Base16 theme.yaml) imports like any other. |
 | `test_ips.py` | tools/mod/ips.py's readers of a mod's exefs patches: good files parse, a damaged one is a PatchFailed that the import reports, never a traceback (import.py catches only PatchFailed and OSError). |

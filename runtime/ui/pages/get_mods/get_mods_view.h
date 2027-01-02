@@ -22,6 +22,7 @@ struct GbInstall {
         Done,     // message: what was imported
         Failed,   // message: why
         Variants, // the archive holds several mods: the Mods page asks which
+        Save,     // message: it is a saved game, and the Mods page asks whether to import it
     } state = Idle;
     std::string file, message;
     long long done = 0, size = 0;

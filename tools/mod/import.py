@@ -19,8 +19,9 @@ Usage: import.py --game EXEDIR --romfs ROMFS [--exefs DIR] [--build-id HEX] (--z
   An archive downloaded by the Get Mods page has <archive>.gamebanana.json beside it (gamebanana.py): its details and
   picture go into the mod's .gamebanana/ folder (keep_gamebanana), which only the Mods page reads.
   Prints "done <name>" with the mod's file counts, or "error <code> <detail>"; exit 0 done, 1 failed,
-  2 bad command line. Codes: layout (no romfs/, exefs/, plugin/, merge/ or theme inside), variants (several; the detail lists them,
-  tab-separated), name (nothing usable), io (a copy or hash failed), big (over the unpacking limits),
+  2 bad command line. Codes: layout (no romfs/, exefs/, plugin/, merge/ or theme inside), save (none of those, but
+  a saved game: the page offers tools/prepare/saves.py import on the same pick), variants (several; the detail lists
+  them, tab-separated), name (nothing usable), io (a copy or hash failed), big (over the unpacking limits),
   unpack (a rar or 7z with no tar that reads it). An exefs .ips that names another build id is kept and
   listed as incompatible.
 """
@@ -31,7 +32,6 @@ import json
 import os
 import shutil
 import sys
-import subprocess
 import tempfile
 import time
 import zipfile
@@ -39,12 +39,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "prepare"))
 from nup import romfs_read  # noqa: E402  (a loose RomFS or a .nup package)
+from saves import save_roots  # noqa: E402  (a saved game published as a mod)
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ips  # noqa: E402  (a mod's .ips / .pchtxt as patches of the game's code)
-
-# An archive that unpacks to more is refused (a zip bomb, or not a mod): the largest MKW mods are a few hundred MB
-MAX_BYTES, MAX_FILES = 4 << 30, 50_000
+from archive import tar_tool, unpack  # noqa: E402,F401  (tar_tool: tests/tools/mod/test_import_tar.py)
 
 BUILD_ID_OFF, BUILD_ID_LEN = 0x40, 8
 
@@ -63,51 +62,6 @@ def game_build_id(exefs_main):
     with open(exefs_main, "rb") as f:
         f.seek(BUILD_ID_OFF)
         return f.read(BUILD_ID_LEN).hex()
-
-
-def tar_tool():
-    """bsdtar (libarchive), which reads rar and 7z: Windows ships it as System32/tar.exe, Linux distributions as bsdtar.
-    Not the first "tar" on PATH on Windows: Git's or MSYS2's usr/bin there is GNU tar, which takes "C:\\..." for a
-    remote host ("Cannot connect to C: resolve failed") and reads no rar or 7z."""
-    if found := shutil.which("bsdtar"):
-        return found
-    system = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "tar.exe"
-    if os.name == "nt" and system.is_file():
-        return str(system)
-    return shutil.which("tar")
-
-
-def unpack(archive, dst):
-    """The archive into dst, refusing absolute or .. names and anything past MAX_BYTES / MAX_FILES. Returns an error
-    (code, detail) or None."""
-    if zipfile.is_zipfile(archive):
-        with zipfile.ZipFile(archive) as z:
-            infos = [i for i in z.infolist() if not i.is_dir()]
-            if len(infos) > MAX_FILES or sum(i.file_size for i in infos) > MAX_BYTES:
-                return "big", f"{len(infos)} files, {sum(i.file_size for i in infos) >> 20} MiB"
-            for i in infos:
-                if os.path.isabs(i.filename) or ".." in Path(i.filename).parts:
-                    return "layout", f"unsafe name {i.filename}"
-            z.extractall(dst)
-        return None
-    tar = tar_tool()
-    if not tar:
-        return "unpack", "no tar to read this archive"
-    listing = subprocess.run([tar, "-tf", archive], capture_output=True, text=True, errors="replace")
-    if listing.returncode:
-        return "unpack", (listing.stderr.strip().splitlines() or ["not an archive tar reads"])[-1]
-    names = [n for n in listing.stdout.splitlines() if n and not n.endswith("/")]
-    if len(names) > MAX_FILES:
-        return "big", f"{len(names)} files"
-    if any(os.path.isabs(n) or ".." in Path(n).parts for n in names):
-        return "layout", "unsafe names"
-    if subprocess.run([tar, "-xf", archive, "-C", dst], capture_output=True).returncode:
-        return "unpack", "tar could not unpack it"
-    if any(p.is_symlink() for p in Path(dst).rglob("*")):
-        return "layout", "the archive holds links"
-    if sum(p.stat().st_size for p in Path(dst).rglob("*") if p.is_file() and not p.is_symlink()) > MAX_BYTES:
-        return "big", "over the size limit"
-    return None
 
 
 def mod_roots(top):
@@ -235,6 +189,8 @@ def main():
         roots = mod_roots(top)
         if args.variant:
             roots = [r for r in roots if os.path.relpath(r, top).replace(os.sep, "/") == args.variant]
+        if not roots and not args.variant and (found := save_roots(Path(top))):
+            return fail("save", found[0].name)
         if not roots:
             return fail("layout", "no romfs/, exefs/, plugin/, merge/ or theme inside")
         if len(roots) > 1:

@@ -40,12 +40,14 @@ struct ModsImport {
         Done,     // message: what was imported
         Failed,   // message: why
         Variants, // the archive holds several mods: pick one of `variants`
+        Save,     // it is a saved game: message asks whether to put it in place of the player's
     } state = Idle;
     std::string path;
     std::string message;
     std::vector<std::string> variants;
     std::string blocked; // why nothing can be imported here (no game files, no tools); "": it can
     bool risk_acked = false;
+    bool cancellable = true; // Running: a save's copy is not, it takes an instant
 };
 
 struct ModsConflict {
@@ -63,7 +65,7 @@ struct ModsText {
     std::string empty = "No mods yet: import a zip or a folder below", filter_none = "No mods here.";
     std::string restart = "Changes count the next time the game starts.";
     std::string theme = "Theme", theme_now = "Turned on, it is the interface's theme, at once.";
-    std::string import_zip = "Import zip...", import_folder = "Import folder...", import_go = "Import", name = "Name";
+    std::string import_zip = "Import zip...", import_folder = "Import folder...", import_go = "Import", import_save = "Import a save", name = "Name";
     std::string cancel = "Cancel", back = "Back", ok = "OK";
     std::string risk, risk_ack = "I understand";
     std::string variants = "This archive holds several mods: pick the one to import";
@@ -104,6 +106,7 @@ class ModsSource {
     virtual void AckRisk() {}
     virtual void StartImport() {}
     virtual void ImportVariant(const std::string &) {}
+    virtual void ImportSave() {}   // the answer to Save: yes
     virtual void CancelImport() {} // a running one
     virtual void ClearImport() {}  // the pick or the result: back to the buttons
 

@@ -24,5 +24,8 @@ enum { TOOL_JOB_BACKUP = 1, TOOL_JOB_STEAM = 2, TOOL_JOB_SAVE_IMPORT = 3 };
 // started.
 void save_import_pick(void *sdl_window, const char *title);
 int save_import_poll(const char *exe_dir, const char *player_dir, const char *backups, const char *player_name);
+// The same import from a folder or an archive already known (the Mods page's pick). 1 when it started.
+int save_import_from(const char *source, const char *exe_dir, const char *player_dir, const char *backups,
+                     const char *player_name);
 // The row's note in the menu language: what it does, or the last import's result (*bad: a failure).
 void save_import_note(const ToolState &job, const char *player_name, char *out, size_t cap, bool *bad);

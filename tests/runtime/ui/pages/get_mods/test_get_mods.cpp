@@ -425,6 +425,10 @@ static void test_page() {
     src.inst.state = GbInstall::Variants;
     b.Settle();
     CHECK(src.Count("clear") == 3 && !b.opened.empty() && b.opened.back() == "mods");
+    b.opened.clear();
+    src.inst.state = GbInstall::Save, src.inst.message = "This is a saved game, not a mod."; // #1537
+    b.Settle();
+    CHECK(src.Count("clear") == 4 && !b.opened.empty() && b.opened.back() == "mods");
 
     // the page's other rows of the drawer: GameBanana's page is opened (only its own address)
     b.Focus("gm.d.open");

@@ -99,3 +99,28 @@ def test_cli_last_line_is_the_launchers_protocol(tmp_path, profile):
     bad = subprocess.run([*base, "--source", str(tmp_path / "nowhere")], capture_output=True, text=True)
     assert bad.returncode == 1
     assert bad.stdout.splitlines()[-1] == f"error nosave {tmp_path / 'nowhere'}"
+
+
+@pytest.mark.parametrize("folder", ["0400C3F00006E000", "Complete Save (1.0)/0400C3F00006E000"])
+def test_an_archive_with_the_saves_folder_is_imported_as_the_folder_is(tmp_path, profile, folder):
+    """#1537: the two layouts of the saves GameBanana lists; the Mods page hands the downloaded file over."""
+    archive = tmp_path / "save 100%.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr(f"{folder}/Play/account.sav", b"published")
+    zip_name, root = saves.import_save(archive, profile, tmp_path / "backups", "Player")
+    assert root.name == "0400C3F00006E000"
+    assert (profile / f"save/{UID}/Play/account.sav").read_bytes() == b"published"
+    with zipfile.ZipFile(zip_name) as z:
+        assert z.read(f"save/{UID}/Play/account.sav") == b"old"
+
+
+@pytest.mark.parametrize(("name", "code"), [("readme.txt", "nosave"), ("../Play/account.sav", "layout")])
+def test_an_archive_without_a_save_or_with_unsafe_names_leaves_the_players_save(tmp_path, profile, name, code):
+    archive = tmp_path / "other.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr(name, b"x")
+    with pytest.raises(saves.Refused) as refused:
+        saves.import_save(archive, profile, tmp_path / "backups", "Player")
+    assert refused.value.args[0] == code
+    assert (profile / f"save/{UID}/Play/account.sav").read_bytes() == b"old"
+    assert not (tmp_path / "backups").exists()

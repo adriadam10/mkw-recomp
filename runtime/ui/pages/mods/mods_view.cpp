@@ -241,7 +241,7 @@ struct View {
         }
         case ModsImport::Running:
             ui.Spinner(x0 + 38, y + 38);
-            if (button("mods.get.cancel", text.cancel, ButtonKind::Secondary, "", x0 + 92).first) src.CancelImport();
+            if (imp.cancellable && button("mods.get.cancel", text.cancel, ButtonKind::Secondary, "", x0 + 92).first) src.CancelImport();
             y += 76;
             break;
         case ModsImport::Variants:
@@ -257,6 +257,17 @@ struct View {
             if (button("mods.get.back", text.back, ButtonKind::Secondary, "", x0).first) src.ClearImport();
             y += 76;
             break;
+        case ModsImport::Save: {
+            y += ui.Note(imp.message, x0, y, x1, p.text) + 14;
+            const auto go = button("mods.get.save", text.import_save, ButtonKind::Primary, "download", x0);
+            if (go.first) src.ImportSave();
+            if (button("mods.get.back", text.back, ButtonKind::Secondary, "", x0 + go.second + 16).first) {
+                st.import_name.clear();
+                src.ClearImport();
+            }
+            y += 76;
+            break;
+        }
         case ModsImport::Done:
         case ModsImport::Failed:
             y += ui.Note(imp.message, x0, y, x1, imp.state == ModsImport::Done ? p.good : p.bad) + 14;

@@ -399,6 +399,7 @@ struct FakeMods final : ModsSource {
     }
     void StartImport() override { calls.push_back("import"); }
     void ImportVariant(const std::string &v) override { calls.push_back("variant " + v); }
+    void ImportSave() override { calls.push_back("import save"); }
     void CancelImport() override { calls.push_back("cancel"); }
     void ClearImport() override {
         calls.push_back("clear");
@@ -772,6 +773,16 @@ static void test_mods_page() {
     b.Focus("mods.get.variant:1");
     b.Press(Pad::Accept);
     CHECK(src.Called("variant Night"));
+    src.imp.state = ModsImport::Save, src.imp.message = "This is a saved game, not a mod."; // GameBanana has some (#1537)
+    b.Settle();
+    b.Focus("mods.get.save");
+    b.Press(Pad::Accept);
+    CHECK(src.Called("import save"));
+    src.imp.state = ModsImport::Running, src.imp.cancellable = false;
+    b.Settle();
+    b.Focus("mods.get.cancel");
+    CHECK(b.ui.Focus() != "mods.get.cancel"); // nothing to stop: no button
+    src.imp.cancellable = true;
     src.imp.state = ModsImport::Failed, src.imp.message = "This is not a mod.";
     b.Settle();
     b.Focus("mods.get.back");

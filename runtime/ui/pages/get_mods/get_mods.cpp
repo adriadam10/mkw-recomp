@@ -17,6 +17,7 @@
 #include "get_mods_gb.h"
 #include "get_mods_view.h"
 #include "mods.h"
+#include "mods_save.h"
 #include "pages.h"
 #include "shell.h"
 
@@ -44,7 +45,7 @@ std::string Format1(const char *text, const char *arg) {
 class RuntimeGetMods final : public GetModsSource {
   public:
     void Enter() override {
-        if (stage_ == GbInstall::Done || stage_ == GbInstall::Failed || stage_ == GbInstall::Variants) stage_ = GbInstall::Idle;
+        if (stage_ != GbInstall::Downloading && stage_ != GbInstall::Importing) stage_ = GbInstall::Idle;
     }
 
     void Poll() override {
@@ -168,6 +169,8 @@ class RuntimeGetMods final : public GetModsSource {
                 shell_mods_changed(); // the import turns its mod on
             } else if (ms.finished < 0 && !strcmp(ms.code, "variants")) {
                 stage_ = GbInstall::Variants; // the Mods page shows the archive's mods to pick from
+            } else if (char note[1400]; mods_save_step(note, sizeof note) == MODS_SAVE_ASK) {
+                stage_ = GbInstall::Save, message_ = note;
             } else if (ms.finished < 0) {
                 stage_ = !strcmp(ms.code, "stopped") ? GbInstall::Idle : GbInstall::Failed;
                 message_ = ms.error[0] ? ms.error : ms.code;

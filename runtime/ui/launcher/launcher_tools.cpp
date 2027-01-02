@@ -98,6 +98,15 @@ void save_import_pick(void *sdl_window, const char *title) {
                   nullptr);
 }
 
+int save_import_from(const char *source, const char *exe_dir, const char *player_dir, const char *backups,
+                     const char *player_name) {
+    if (!source[0] || !player_dir || !player_dir[0]) return 0;
+    rt_log("tools: import a save from %s into %s", source, player_dir);
+    const char *args[] = {"import", "--source", source, "--profile", player_dir, "--dest", backups, "--name",
+                          player_name, nullptr};
+    return tool_start(exe_dir, TOOL_JOB_SAVE_IMPORT, "prepare/saves.py", args);
+}
+
 int save_import_poll(const char *exe_dir, const char *player_dir, const char *backups, const char *player_name) {
     if (!g_pick_lock) return 0;
     char source[sizeof g_picked];
@@ -105,11 +114,7 @@ int save_import_poll(const char *exe_dir, const char *player_dir, const char *ba
     snprintf(source, sizeof source, "%s", g_picked);
     g_picked[0] = 0;
     SDL_UnlockMutex(g_pick_lock);
-    if (!source[0] || !player_dir || !player_dir[0]) return 0;
-    rt_log("tools: import a save from %s into %s", source, player_dir);
-    const char *args[] = {"import", "--source", source, "--profile", player_dir, "--dest", backups, "--name",
-                          player_name, nullptr};
-    return tool_start(exe_dir, TOOL_JOB_SAVE_IMPORT, "prepare/saves.py", args);
+    return save_import_from(source, exe_dir, player_dir, backups, player_name);
 }
 
 // saves.py import's last line: done <zip or -> | error nosave|same <folder> | error io <why>

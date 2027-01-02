@@ -64,6 +64,7 @@
 #include "ui/launcher/launcher_lastrun.h"
 #include "ui/launcher/launcher_update.h"
 #include "ui/launcher/mods.h"
+#include "ui/launcher/mods_save.h"
 #include "ui/launcher/mods_browse.h"
 #include "ui/launcher/mod_page.h"
 #include "ui/menu/menu_look.h"
@@ -1604,6 +1605,7 @@ static void page_mods(float w, float h) {
             browse_dialog(L.win, BROWSE_FOLDER, menu_text(UI_MOD_IMPORT_FOLDER), nullptr, nullptr, nullptr, pick_folder,
                           nullptr);
     } else if (ms.finished) {
+        char save_note[1400];
         if (ms.finished > 0) {
             char done[128];
             snprintf(done, sizeof done, menu_text(UI_MOD_IMPORTED), ms.done);
@@ -1619,6 +1621,11 @@ static void page_mods(float w, float h) {
                 if (ImGui::Button(v)) mods_import_variant(L.exe_dir, v);
                 ImGui::PopID();
             }
+        } else if (const int step = mods_save_step(save_note, sizeof save_note)) {
+            if (step == MODS_SAVE_RUNNING) ImGui::ProgressBar(-1.0f * (float)ImGui::GetTime(), ImVec2(-1, 0), "");
+            ImGui::TextWrapped("%s", save_note);
+            if (step == MODS_SAVE_ASK && ImGui::Button(menu_text(UI_TOOLS_IMPORT))) mods_save_import(L.exe_dir);
+            if (step == MODS_SAVE_ASK) ImGui::SameLine();
         } else {
             char msg[700];
             mods_error_text(ms, msg, sizeof msg);

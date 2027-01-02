@@ -198,7 +198,8 @@ interface's device in Device Manager with "delete the driver" ticked.
 The start screen's **Mods** page has two tabs:
 
 - **Find on GameBanana**: Mario Kart World's mods on [GameBanana](https://gamebanana.com/games/22152), with author,
-  license, screenshots and description. **Install** downloads only when you ask.
+  license, screenshots and description. **Install** downloads only when you ask. A saved game listed there goes in
+  place of yours after a question, with yours backed up first.
 - **Installed**: each mod with an on/off switch; **Import zip / Import folder** takes a mod you already have (`.zip`,
   `.rar` or `.7z` with `romfs/`, `exefs/` and/or `plugin/` inside).
 

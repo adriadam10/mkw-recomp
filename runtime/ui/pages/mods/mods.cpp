@@ -33,6 +33,7 @@
 #include "launcher_browse.h"
 #include "mod_page.h"
 #include "mods.h"
+#include "mods_save.h"
 #include "mods_view.h"
 #include "pages.h"
 #include "shell.h"
@@ -213,7 +214,12 @@ class RuntimeMods final : public ModsSource {
         const char *ack = cfg_get("MKW_MODS_ACK");
         imp.risk_acked = ack && !strcmp(ack, "1");
         const ::ModsState ms = mods_state();
-        if (ms.running) {
+        char note[1400];
+        if (const int step = mods_save_step(note, sizeof note)) { // a saved game, not a mod
+            imp.state = step == MODS_SAVE_ASK ? ModsImport::Save : step == MODS_SAVE_RUNNING ? ModsImport::Running
+                        : step == MODS_SAVE_DONE ? ModsImport::Done : ModsImport::Failed;
+            imp.message = note, imp.cancellable = false;
+        } else if (ms.running) {
             imp.state = ModsImport::Running;
         } else if (ms.finished > 0) {
             imp.state = ModsImport::Done;
@@ -266,6 +272,7 @@ class RuntimeMods final : public ModsSource {
 
     void StartImport() override { mods_import_start(shell_exe_dir()); }
     void ImportVariant(const std::string &variant) override { mods_import_variant(shell_exe_dir(), variant.c_str()); }
+    void ImportSave() override { mods_save_import(shell_exe_dir()); }
     void CancelImport() override { mods_cancel(); }
     void ClearImport() override {
         mods_clear_pick();
@@ -381,6 +388,7 @@ void pages::mods(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         text.risk = menu_text(UI_MOD_RISK);
         text.risk_ack = menu_text(UI_MOD_RISK_ACK);
         text.variants = menu_text(UI_MOD_VARIANTS);
+        text.import_save = menu_text(UI_TOOLS_IMPORT);
         text.merging = menu_text(UI_MOD_MERGING);
         text.resolve = menu_text(UI_MOD_RESOLVE);
         text.conflicts = menu_text(UI_MOD_CONFLICTS);

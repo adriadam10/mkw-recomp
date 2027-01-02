@@ -6,15 +6,17 @@ the zip opens with any archiver and goes back by unpacking it over the profile f
 
 import (discussion #984): the folder holding the game's save files (the one with Play/ inside, as Ryujinx, Eden or
 JKSV keep it; a folder above it is searched) becomes the player's committed save, <profile>/save/<uid>/ (fs_host.c),
-after a backup of the profile as above. The uid is the player's account.uid (ov_system.c load_uid: 16 bytes, lo then
-hi); without one, the newest save's, else a new one. Finished commits not swapped in yet (save-tx/ready-<n>, new)
+after a backup of the profile as above. An archive (.zip, .rar, .7z) with that folder inside does too, as GameBanana
+has saves (#1537: the Mods page hands its pick over). The uid is the player's account.uid (ov_system.c load_uid: 16 bytes, lo
+then hi); without one, the newest save's, else a new one. Finished commits not swapped in yet (save-tx/ready-<n>, new)
 would replace the import at the next start, so they go too; the game must not be running.
 
 Prints one line for the start screen: "done <zip>" (backup; import: the backup made first, "-" when there was no save
-yet, after a line "imported <folder>"), or "error <code> <detail>" (code: noprofile, nosave, same, io).
+yet, after a line "imported <folder>"), or "error <code> <detail>" (code: noprofile, nosave, same, io; an archive's: big,
+layout, unpack, tools/mod/archive.py).
 
 Usage: python tools/prepare/saves.py backup --profile <player folder> --dest <game>/backups --name <player name>
-       python tools/prepare/saves.py import --source <folder> --profile <player folder> --dest <game>/backups
+       python tools/prepare/saves.py import --source <folder or archive> --profile <player folder> --dest <game>/backups
               --name <player name>
 """
 
@@ -24,9 +26,13 @@ import re
 import shutil
 import stat
 import sys
+import tempfile
 import time
 import zipfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mod"))
+from archive import unpack  # noqa: E402
 
 UID_DIR = re.compile(r"^[0-9a-f]{32}$")
 SEARCH_DEPTH = 6  # Eden: nand/user/save/0000000000000000/<user>/<title>/Play
@@ -128,8 +134,19 @@ def player_uid(profile: Path) -> str:
 
 
 def import_save(source: Path, profile: Path, dest: Path, name: str) -> tuple[str, Path]:
-    """Copies the save found in source over the player's; returns the backup zip ("-": nothing to back up) and the
-    folder imported."""
+    """Copies the save found in source, a folder or an archive, over the player's; returns the backup zip ("-": nothing
+    to back up) and the folder imported."""
+    if source.is_file():
+        with tempfile.TemporaryDirectory(prefix="mkwsave") as tmp:
+            try:
+                refused = unpack(str(source), tmp)
+            except zipfile.BadZipFile as e:
+                refused = ("unpack", str(e))
+            if refused:
+                raise Refused(*refused)
+            if not save_roots(Path(tmp)):
+                raise Refused("nosave", str(source))
+            return import_save(Path(tmp), profile, dest, name)
     if not source.is_dir():
         raise Refused("nosave", str(source))
     roots = save_roots(source)

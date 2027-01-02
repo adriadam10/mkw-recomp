@@ -3722,6 +3722,14 @@ msgctxt "UI_MOD_VARIANTS"
 msgid "This archive holds several mods: pick the one to import"
 msgstr "이 압축 파일에는 여러 모드가 있습니다: 가져올 모드를 고르세요"
 
+#. On the Mods page, above an "Import a save" button, when the file picked is a saved game: %s is the player's name.
+#. printf format: keep every %... conversion, in the same order.
+msgctxt "UI_MOD_SAVE"
+msgid ""
+"This is a saved game, not a mod. Importing it replaces %s's save; the current save is backed up "
+"first"
+msgstr "이것은 모드가 아니라 세이브입니다. 가져오면 %s의 세이브가 바뀝니다. 지금 세이브는 먼저 백업됩니다"
+
 msgctxt "UI_MOD_ERR_BIG"
 msgid "Too large to be a mod (over 4 GB or 50000 files)"
 msgstr "모드라기엔 너무 큽니다 (4 GB 또는 50000개 파일 초과)"
