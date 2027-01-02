@@ -309,14 +309,12 @@ void mem_early_watch(uint64_t a, uint64_t n, uint64_t fence, int kind) {
             meta[p / PAGE] = fence << 8 | (meta[p / PAGE] & 0xff);
             continue;
         }
-        uint64_t end;
-        int st = plat_mem_state(p, p + PAGE, &end);
-        if (st != PLAT_PROT_RW && st != PLAT_PROT_READ) continue;   // a hole or a guest protection
-        trapped[p / PAGE] = 2;
         // EW_FROZEN for read-write or read-only by a freeze of its write-watch region: the release goes by the region's
         // state then (mem_early_release_locked)
-        uint64_t sc = st == PLAT_PROT_RW || mem_frozen(p) ? EW_FROZEN : (uint64_t)st;
-        meta[p / PAGE] = fence << 8 | (uint64_t)kind << 4 | sc;
+        int sc = mem_own_locked(p);
+        if (sc < 0) continue;   // a hole or no access
+        trapped[p / PAGE] = 2;
+        meta[p / PAGE] = fence << 8 | (uint64_t)kind << 4 | (uint64_t)sc;
         if (p != hi) watch_run_locked(&lo, hi), lo = p;
         hi = p + PAGE;
         if (!runs) watch_run_locked(&lo, hi);

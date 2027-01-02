@@ -22,6 +22,7 @@ import srccut
 MEMORY = srccut.ROOT / "runtime/core/memory/memory.c"
 EARLY = srccut.ROOT / "runtime/core/memory/memory_early.c"
 BTRAP = srccut.ROOT / "runtime/core/memory/memory_btrap.c"
+READ = srccut.ROOT / "runtime/core/memory/memory_read.c"
 
 HARNESS = r"""
 #include <stdint.h>
@@ -58,7 +59,11 @@ static int plat_mem_protect(uint64_t a, uint64_t n, int p) {
     return 1;
 }
 static int asked;
-static int plat_mem_state(uint64_t a, uint64_t limit, uint64_t *end) { *end = limit, asked++; return prot[a / PAGE]; }
+static int plat_mem_state(uint64_t a, uint64_t limit, uint64_t *end) {
+    for (asked++, *end = a + PAGE; *end < limit && prot[*end / PAGE] == prot[a / PAGE]; *end += PAGE) {}
+    return prot[a / PAGE];
+}
+static void *plat_mem_alloc_lazy(uint64_t n) { return calloc(1, n); }
 static void thaw_locked(uint64_t r, int why) {
     (void)why;
     if (!frz[r]) return;
@@ -137,7 +142,8 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cut = (
-        srccut.function(EARLY, "static int own_prot(")
+        srccut.between(READ, "static uint8_t *plain;", "// Before a decommit")
+        + srccut.function(EARLY, "static int own_prot(")
         + srccut.function(EARLY, "void mem_early_release_run_locked(")
         + srccut.function(BTRAP, "void mem_base_fill_run_locked(")
         + srccut.function(MEMORY, "void mem_thaw_pages(")
@@ -168,8 +174,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("watch", "watched 9 9 calls 2 page 15 2"),
         ("watch-off", "watched 9 9 calls 9 page 15 2"),
         # the same pages watched whether a page that several ranges share is looked at once or each time
-        ("ranges", "watched 5 asked 6 watched 5 asked 7 "),
-        ("ranges-off", "watched 5 asked 8 watched 5 asked 11 "),
+        ("ranges", "watched 5 asked 3 watched 5 asked 4 "),
+        ("ranges-off", "watched 5 asked 5 watched 5 asked 8 "),
     ],
 )
 def test_protections_change_by_runs(exe: Path, case: str, says: str) -> None:

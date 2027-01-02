@@ -25,7 +25,7 @@
 typedef struct { Tex *e; uint64_t addr, size, seq, fence, part; uint32_t epoch; } Waited;
 static Waited waited[WAITS_MAX];
 static int nwaited;
-static struct { uint64_t left, filled, unread, fence, ns; } cnt[2];   // by MKW_AB block; relaxed atomics
+static struct { uint64_t left, filled, unread, fence, ns, lock_ns, judge_ns, shut_ns; } cnt[2];   // by MKW_AB block; relaxed atomics
 
 static int over(const Waited *w, uint64_t a, uint64_t n) {   // they share a page
     return (w->addr & ~0xfffull) < a + n && ((w->addr + w->size + 0xfff) & ~0xfffull) > a;
@@ -125,11 +125,14 @@ static void count_log(void) {
         uint64_t l = __atomic_exchange_n(&cnt[k].left, 0, __ATOMIC_RELAXED), f = __atomic_exchange_n(&cnt[k].filled, 0, __ATOMIC_RELAXED),
                  u = __atomic_exchange_n(&cnt[k].unread, 0, __ATOMIC_RELAXED), b = __atomic_exchange_n(&cnt[k].fence, 0, __ATOMIC_RELAXED),
                  t = __atomic_exchange_n(&cnt[k].ns, 0, __ATOMIC_RELAXED);
+        double at[3] = {(double)cnt[k].lock_ns, (double)cnt[k].judge_ns, (double)cnt[k].shut_ns}, per = 1e6 * (double)(l ? l : 1);
+        cnt[k].lock_ns = cnt[k].judge_ns = cnt[k].shut_ns = 0;   // (texture lock)
         if (l + b)
             rt_log("vk: MKW_FENCE_LATE_READ%s: %llu textures left for when they are read, %llu read (%.3f ms each, %.1f ms in "
-                   "all), %llu not read by the next fence; %llu fences waited as before; %llu pages opened without their texels",
+                   "all), %llu not read by the next fence; %llu fences waited as before; %llu pages opened without their texels; "
+                   "to leave each: locks %.3f ms, its storage looked at %.3f, its pages shut %.3f",
                    k ? " (B)" : "", (unsigned long long)l, (unsigned long long)f, f ? (double)t / 1e6 / (double)f : 0, (double)t / 1e6,
-                   (unsigned long long)u, (unsigned long long)b, (unsigned long long)loose);
+                   (unsigned long long)u, (unsigned long long)b, (unsigned long long)loose, at[0] / per, at[1] / per, at[2] / per);
     }
 }
 
@@ -139,9 +142,10 @@ int vk_texture_reads_leave(uint64_t fence) {
     if (!late_read()) return 0;
     int k = rt_ab() != 0, ok = 1, n = 0;
     Tex *want[WAITS_MAX];
-    uint64_t done = vk_sync_fence_done();
+    uint64_t done = vk_sync_fence_done(), t0 = kern_now_ns(), t1;
     tex_wb_enter();
     lock();
+    cnt[k].lock_ns += (t1 = kern_now_ns()) - t0;
     plat_mutex_lock_shared(&owned_lock);
     for (int i = 0; ok && i < nowned; i++) {
         Tex *e = owned[i];
@@ -161,7 +165,10 @@ int vk_texture_reads_leave(uint64_t fence) {
     for (int i = 0; ok && i < n; i++) {
         Tex *e = want[i];
         if (tex_read_waits(e, e->gpu_seq)) continue;
-        if (rewritten_since_gpu(e)) {
+        t0 = kern_now_ns();
+        int rewritten = rewritten_since_gpu(e);
+        cnt[k].judge_ns += (t1 = kern_now_ns()) - t0;
+        if (rewritten) {
             e->gpu_dirty = 0;
             continue;
         }
@@ -169,6 +176,7 @@ int vk_texture_reads_leave(uint64_t fence) {
         tex_wb_copied(e, &w.part);
         waited[nwaited++] = w;   // before its pages are shut: a touch finds it
         ok = mem_read_arm(w.addr, w.size);
+        cnt[k].shut_ns += kern_now_ns() - t1;
         __atomic_add_fetch(&cnt[k].left, 1, __ATOMIC_RELAXED);
     }
     while (!ok && nwaited) forget(nwaited - 1);

@@ -33,6 +33,8 @@ void mem_untrap_locked(uint64_t a, uint64_t n);        // frz_lock held: no trap
 // memory_read.c
 extern int64_t mem_read_pages;                         // frz_lock: pages shut now
 int mem_read_under_locked(uint64_t p);                 // an early watch goes under page p's: its kept protection
+int mem_own_locked(uint64_t p);                        // an untrapped page's protection to go back to, -1 for a hole
+void mem_own_changed_locked(uint64_t a, uint64_t n);   // the map changes there
 void mem_read_release_locked(uint64_t p);              // page p opened without its bytes
 void mem_read_fault(uint64_t a);                       // a touch of a shut page, which is retried after
 void mem_read_copy_out(void *dst, uint64_t a, uint64_t n);

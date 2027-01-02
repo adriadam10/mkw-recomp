@@ -646,6 +646,7 @@ uint64_t mem_runtime_alloc(uint64_t size, const char *what) {
 static void decommit(uint64_t a, uint64_t n, const char *what) {
     plat_mutex_lock(&frz_lock);
     thaw_range_locked(a, n, 3);
+    mem_own_changed_locked(a, n);
     int ok = !n || plat_mem_decommit(a, n);
     mem_marks_dropped(a, n);
     plat_mutex_unlock(&frz_lock);
@@ -655,6 +656,7 @@ static void decommit(uint64_t a, uint64_t n, const char *what) {
 static void protect(uint64_t a, uint64_t n, int prot, const char *what) {
     plat_mutex_lock(&frz_lock);
     thaw_range_locked(a, n, 3);
+    mem_own_changed_locked(a, n);
     int ok = !n || plat_mem_protect(a, n, prot);
     plat_mutex_unlock(&frz_lock);
     if (!ok) rt_fatal("memory: protect %s %#llx+%#llx failed", what, (unsigned long long)a, (unsigned long long)n);

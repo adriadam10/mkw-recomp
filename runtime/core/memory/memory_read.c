@@ -62,29 +62,47 @@ static uint64_t open_locked(uint64_t lo, uint64_t hi) {
     return n;
 }
 
+// What page p, with no trap, goes back to: EW_FROZEN for read-write, apart from our own freeze; its protection; -1 for a
+// hole. frz_lock held. The OS is asked once for each 2 MiB until the map changes there (mem_own_changed_locked): on
+// Windows the question walks the page tables to the end of the run of equal pages (patches.c: 5 us for 2 MiB, 195 for
+// 64), and asked for each page of two textures it took 5.8 ms of every fence of a GTX 1050 Ti (flatew4, 02/01/2027).
+static uint8_t *plain;   // per guest page: 1 seen so
+
+int mem_own_locked(uint64_t p) {
+    if (!plain && !(plain = plat_mem_alloc_lazy(RT_ADDRESS_LIMIT / PAGE))) rt_fatal("memory: no table of the pages' state");
+    if (plain[p / PAGE]) return EW_FROZEN;
+    uint64_t hi = (p & ~((2ull << 20) - 1)) + (2ull << 20), end;
+    int st = plat_mem_state(p, hi, &end);
+    if (st != PLAT_PROT_RW && !(st == PLAT_PROT_READ && mem_frozen(p))) return st == PLAT_PROT_READ ? st : -1;
+    memset(plain + p / PAGE, 1, ((end < hi ? end : hi) - p) / PAGE);
+    return EW_FROZEN;
+}
+
+// Before a decommit or a guest protection of [a, a+n).
+void mem_own_changed_locked(uint64_t a, uint64_t n) {
+    if (plain && n && a < RT_ADDRESS_LIMIT)
+        memset(plain + a / PAGE, 0, ((a + n < RT_ADDRESS_LIMIT ? a + n : RT_ADDRESS_LIMIT) + PAGE - 1) / PAGE - a / PAGE);
+}
+
 int mem_read_arm(uint64_t a, uint64_t n) {
     if (!n || !watched(a, n) || !ready()) return 0;
     uint64_t lo = a & ~(PAGE - 1), hi = (a + n + PAGE - 1) & ~(PAGE - 1), from = lo;
     int ok = 1;
     plat_mutex_lock(&frz_lock);
-    for (uint64_t p = lo, end; ok && p < hi; p += PAGE) {
+    for (uint64_t p = lo; ok && p < hi; p += PAGE) {
         uint8_t t = trapped[p / PAGE];
         if (t == 2 || t == 5) continue;
         if (t) mem_untrap_locked(p, PAGE);   // its pending bytes first
-        int st = plat_mem_state(p, p + PAGE, &end);
-        ok = st == PLAT_PROT_RW || st == PLAT_PROT_READ;
+        ok = mem_own_locked(p) >= 0;
     }
-    for (uint64_t p = lo, end; ok && p < hi; p += PAGE) {
+    for (uint64_t p = lo; ok && p < hi; p += PAGE) {
         uint8_t t = trapped[p / PAGE];
         if (t == 5) {
             shut(from, p), from = p + PAGE;
             continue;
         }
         if (t == 2) own[p / PAGE] = (uint8_t)(mem_early_prot_locked(p) | UNDER), mem_early_pages--;
-        else {
-            int st = plat_mem_state(p, p + PAGE, &end);
-            own[p / PAGE] = (uint8_t)(st == PLAT_PROT_RW || mem_frozen(p) ? EW_FROZEN : st);
-        }
+        else own[p / PAGE] = (uint8_t)mem_own_locked(p);
         __atomic_store_n(&trapped[p / PAGE], 5, __ATOMIC_RELEASE);   // before the protection: a fault finds it
         mem_read_pages++;
     }
