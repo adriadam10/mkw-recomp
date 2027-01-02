@@ -237,3 +237,74 @@ int main(int argc, char **argv) {
     exe = srccut.build(tmp_path, harness, {"nits.inc": cut})
     for args in [(), ("auto",), ("vanilla",)]:
         assert srccut.run(exe, *args).returncode == 0
+
+
+def test_hdr_metadata_has_no_measurement_of_frame_average(tmp_path: Path) -> None:
+    """Keep the peak when paper white changes. Use the active SDL driver to select the fallback."""
+    cut = srccut.function(SOURCE.with_name("gfx_window_sdl.c"), "int wsys_hdr_needs_max_fall(")
+    cut += srccut.function(SOURCE, "void gfx_hdr_metadata(")
+    harness = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef int VkSwapchainKHR;
+typedef struct { int device, has_hdr_metadata; } VkCtx;
+typedef struct { float x, y; } VkXYColorEXT;
+typedef struct {
+    int sType;
+    VkXYColorEXT displayPrimaryRed, displayPrimaryGreen, displayPrimaryBlue, whitePoint;
+    float maxLuminance, minLuminance, maxContentLightLevel, maxFrameAverageLightLevel;
+} VkHdrMetadataEXT;
+enum { VK_STRUCTURE_TYPE_HDR_METADATA_EXT = 1 };
+static VkCtx ctx = {3, 1};
+static VkCtx *vk_ctx(void) { return &ctx; }
+static int g_on, available, calls, fallback;
+static const char *driver, *gamescope;
+static const char *SDL_GetCurrentVideoDriver(void) { return driver; }
+static const char *SDL_getenv(const char *key) {
+    assert(!strcmp(key, "GAMESCOPE_WAYLAND_DISPLAY"));
+    return gamescope;
+}
+static uint32_t peak = 1500, white = 300;
+static void effective(uint32_t *p, uint32_t *w) { *p = peak; *w = white; }
+static void capture(int dev, uint32_t count, const VkSwapchainKHR *sc, const VkHdrMetadataEXT *m) {
+    assert(dev == 3 && count == 1 && *sc == 7);
+    assert(m->maxLuminance == peak && m->maxContentLightLevel == peak);
+    assert(m->whitePoint.x == .3127f && m->whitePoint.y == .3290f);
+    assert(m->maxFrameAverageLightLevel == (fallback ? (float)peak : 0.0f));
+    calls++;
+}
+typedef void (*PFN_vkSetHdrMetadataEXT)(int, uint32_t, const VkSwapchainKHR *, const VkHdrMetadataEXT *);
+static PFN_vkSetHdrMetadataEXT vkGetDeviceProcAddr(int dev, const char *name) {
+    assert(dev == 3 && !strcmp(name, "vkSetHdrMetadataEXT"));
+    return available ? capture : NULL;
+}
+#include "metadata.inc"
+int main(void) {
+    available = 1;
+    gfx_hdr_metadata(7);  // SDR
+    g_on = 1; ctx.has_hdr_metadata = 0;
+    gfx_hdr_metadata(7);
+    ctx.has_hdr_metadata = 1; available = 0;
+    gfx_hdr_metadata(7);
+    assert(!calls);
+    available = 1;
+    driver = "windows";
+    gfx_hdr_metadata(7);
+    white = 203;
+    gfx_hdr_metadata(7);
+    driver = "x11";
+    gfx_hdr_metadata(7);
+    gamescope = "gamescope-0"; fallback = 1;
+    gfx_hdr_metadata(7);
+    white = 300;
+    gfx_hdr_metadata(7);
+    driver = "wayland"; gamescope = NULL; peak = 800;
+    gfx_hdr_metadata(7);
+    assert(calls == 6);
+}
+"""
+    exe = srccut.build(tmp_path, harness, {"metadata.inc": cut})
+    assert srccut.run(exe).returncode == 0

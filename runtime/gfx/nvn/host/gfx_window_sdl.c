@@ -578,6 +578,17 @@ void wsys_client_size(int *w, int *h) {
 
 int wsys_hdr(float *sdr_white, float *headroom) { return wsys_hdr_of(g_win, sdr_white, headroom); }
 
+// Gamescope 3.17.2 discards the entire block when MaxFALL is zero. Native Wayland has a different
+// constraint: Mesa 26.2 sends set_max_fall even for zero, but color-management v1 requires any value
+// supplied to be strictly above the mastering minimum. Use the active driver, not the desktop session.
+int wsys_hdr_needs_max_fall(void) {
+    const char *drv = SDL_GetCurrentVideoDriver();
+    if (!drv) return 0;
+    if (!strcmp(drv, "wayland")) return 1;
+    const char *gamescope = SDL_getenv("GAMESCOPE_WAYLAND_DISPLAY");
+    return !strcmp(drv, "x11") && gamescope && *gamescope;
+}
+
 int wsys_hdr_of(void *window, float *sdr_white, float *headroom) {
     *sdr_white = *headroom = 0;
     SDL_Window *win = window;

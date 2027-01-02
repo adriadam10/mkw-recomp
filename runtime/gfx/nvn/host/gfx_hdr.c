@@ -202,14 +202,17 @@ void gfx_hdr_metadata(VkSwapchainKHR sc) {
     static PFN_vkSetHdrMetadataEXT set;
     if (!set) set = (PFN_vkSetHdrMetadataEXT)vkGetDeviceProcAddr(c->device, "vkSetHdrMetadataEXT");
     if (!set) return;
-    // Rec.2020 primaries and D65, as HDR10; the content as bright as the display's peak, the frame average at paper white
+    // Paper white is a reference level. We do not know the brightest frame's average at swapchain creation,
+    // so report unknown (VkHdrMetadataEXT). Where zero is unsafe, use the target peak as a
+    // conservative upper bound on the intended average (wsys_hdr_needs_max_fall).
     uint32_t peak, white;
     effective(&peak, &white);
+    float max_fall = wsys_hdr_needs_max_fall() ? (float)peak : 0.0f;
     VkHdrMetadataEXT m = {.sType = VK_STRUCTURE_TYPE_HDR_METADATA_EXT,
                           .displayPrimaryRed = {0.708f, 0.292f}, .displayPrimaryGreen = {0.170f, 0.797f},
                           .displayPrimaryBlue = {0.131f, 0.046f}, .whitePoint = {0.3127f, 0.3290f},
                           .maxLuminance = (float)peak, .minLuminance = 0.0f,
-                          .maxContentLightLevel = (float)peak, .maxFrameAverageLightLevel = (float)white};
+                          .maxContentLightLevel = (float)peak, .maxFrameAverageLightLevel = max_fall};
     set(c->device, 1, &sc, &m);
 }
 
