@@ -1132,14 +1132,14 @@ site logichz main 4ad01c 11000529 @page:x16 b9401610 0b100129   # tick: EXTRA: +
 site logichz main 488eec bd436141 @page:x10 bd40d941 f00144ea   # -0.0399999991 load, scale slot 0xd8: EXTRA: +0x80 += -0.04 per step until below
 site logichz main 4ef0b8 bd446920 @page:x9 bd40f920 900141c9   # 0.620000005 load, scale slot 0xf8: EXTRA: distance left +0x64 of each list nod
 site logichz main 4f12f4 51000508 @page:x16 b9401610 4b100108   # tick: Cooldown +0x51c, floored at 0: set to 0x1e at 0x1d85564, zeroed at 0xd
-site logichz main 4f12f0 1a9fc508 @page:x16 b9401610 0b1003f0 1a90c108   # tick: EXTRA: the max(n,1) of the same +0x51c countdown (wzr+1 when n <= 1). 
+site logichz main 4f12f0 1a9fc508 @page:x16 b9401610 1a90a108   # tick: EXTRA: Countdown before 0x4f12f4. Select n when n >= 1, else frames60.
 site logichz main 4f4064 51000529 @page:x16 b9401610 4b100129   # tick: Countdown +0x14, floored at 0: set to 0xf0 at 0x4f3df4 when byte +0x12
-site logichz main 4f4060 1a9fc529 @page:x16 b9401610 0b1003f0 1a90c129   # tick: EXTRA: the max(n,1) of the same +0x14 countdown (wzr+1 when n <= 1). W
+site logichz main 4f4060 1a9fc529 @page:x16 b9401610 1a90a129   # tick: EXTRA: Countdown before 0x4f4064. Select n when n >= 1, else frames60.
 site logichz main 4f54d8 11000529 @page:x16 b9401610 0b100129   # tick: Per-player timer +0x1c (record of 0x28 bytes) in state +0x18 = 3: +1 p
 site logichz main 4f61d0 11000529 @page:x16 b9401610 0b100129   # tick: EXTRA: same +0x1c timer in state +8 = 4 (zeroed at f_70004f5760.c:490)
 site logichz main 4f6cc8 11000509 @page:x16 b9401610 0b100109   # tick: Timer +0x180 against the limit +0x17c, set by f_7000c3fdf0 with 0x1068
 site logichz main 4fb384 51000508 @page:x16 b9401610 4b100108   # tick: Cooldown +0x34, floored at 0: set to 10 at 0x4fb508, 0x4fb5c0, 0x4fb64
-site logichz main 4fb380 1a9fc508 @page:x16 b9401610 0b1003f0 1a90c108   # tick: EXTRA: the max(n,1) of the same +0x34 countdown (wzr+1 when n <= 1). W
+site logichz main 4fb380 1a9fc508 @page:x16 b9401610 1a90a108   # tick: EXTRA: Countdown before 0x4fb384. Select n when n >= 1, else frames60.
 site logichz main 4fef58 1a8b17ea @page:x16 b9401610 0b100170 1a9013ea   # tick: EXTRA: +0x11c counts consecutive steps while (+0x34 & 0x300) == 0x100,
 site logichz main 51614c 11000508 @page:x16 b9401610 0b100108   # tick: Per-object age +0xc, 0 when created (0x5168a0), +1 per step while type
 site logichz main 51742c 11000508 @page:x16 b9401610 0b100108   # tick: The same counter +0xc in phase 0 of type 1 objects, +1 per step; the c
@@ -1311,7 +1311,7 @@ site logichz main 7c85e0 11000508 @page:x16 b9401610 0b100108   # tick: EXTRA: i
 site logichz main 7e3af8 1100052a @page:x16 b9401610 0b10012a   # tick: +0x24c elapsed steps of a slide of +0x248 steps (0x14 or 0x1e given to
 site logichz main 7e3b00 1a89a509 @page:x16 b9401610 0b100130 1a90a109   # tick: EXTRA: the csinc that makes the stored value of the same slide timer +
 site logichz main 7e5c70 51000508 @page:x16 b9401610 4b100108   # tick: +0x6f0 countdown max(n,1)-1 (csinc 0x7e5c6c), set to 5 at 0x7e5ce8 and
-site logichz main 7e5c6c 1a9fc508 @page:x16 b9401610 0b1003f0 1a90c108   # tick: EXTRA: the max(n,1) of the same +0x6f0 countdown (wzr+1 when n <= 1). 
+site logichz main 7e5c6c 1a9fc508 @page:x16 b9401610 1a90a108   # tick: EXTRA: Countdown before 0x7e5c70. Select n when n >= 1, else frames60.
 site logichz main 7f2558 11000533 @page:x16 b9401610 0b100133   # tick: +0x3d414 current frame of a timeline, 0 at 0x9a01f0; ends at n >= leng
 site logichz main 7f706c 11000508 @page:x9 b9401529 0b090108   # tick: +0x40894 steps since the last trigger, zeroed at 0x7fac54 (set to 0x12
 site logichz main 7fa654 11000515 @page:x16 b9401610 0b100115   # tick: +0x40898 consecutive steps a condition holds, zeroed at 0x7f9ab8 when 
@@ -1327,7 +1327,7 @@ site logichz main 8eb234 1100052a @page:x16 b9401610 0b10012a   # tick: Global s
 site logichz main 937514 11000529 @page:x16 b9401610 0b100129   # tick: Elapsed steps +0xc of a queued 0-to-1 ramp {channel, up/down, length, 
 site logichz main 937568 11000529 @page:x16 b9401610 0b100129   # tick: EXTRA: second +1 per call of the same ramp's elapsed steps +0xc; compa
 site logichz main 995d28 51000508 @page:x16 b9401610 4b100108   # tick: Countdown +0x154 set to 5 at 0x296c790; when >= 1 (0x39f1e4) the runni
-site logichz main 995d24 1a9fc508 @page:x16 b9401610 0b1003f0 1a90c108   # tick: EXTRA: the max(n,1) of the same +0x154 countdown (wzr+1 when n <= 1). 
+site logichz main 995d24 1a9fc508 @page:x16 b9401610 1a90a108   # tick: EXTRA: Countdown before 0x995d28. Select n when n >= 1, else frames60.
 site logichz main 39f370 71000508 f81f0ff0 @page:x17 b9401631 5ac01110 2a111611 53057e31 6b110108 f84107f0   # tick: EXTRA: per-player wait, entry +0 set to 180 (0x39fb4c) when that playe
 site logichz main a2f368 11000508 @page:x16 b9401610 0b100108   # tick: Steps +0x3c since it was set to 1 (f_7000a2f310.c:556): the slow idle 
 site logichz main a2fab0 71000509 @page:x16 b9401610 5ac01109 2a101530 53057e10 6b100109   # tick: EXTRA: idle countdown +0x28 (subs, stored when >= 0 at 0xa300fc), set 

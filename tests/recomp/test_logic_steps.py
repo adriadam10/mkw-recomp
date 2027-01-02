@@ -235,6 +235,18 @@ def test_a_conditional_increment_adds_the_frames_then_selects() -> None:
     assert got.startswith("site logichz main 700 1a88c528 @page:x16 b9401610 0b100110 1a90c128 ")
 
 
+def test_only_a_clamped_countdown_takes_the_count_on_equality() -> None:
+    # cmp w5, #1; csinc w6, w5, wzr, gt; sub w6, w6, #1
+    m = Model({0x6FC: 0x710004BF, 0x700: 0x1A9FC4A6, 0x704: 0x510004C6}, [], set())
+    row = {"site": "main+0x700", "kind": "countdown", "note": "timer"}
+    assert " 1a90a0a6 " in logic_steps.tick_line(m, row)[0]  # csel w6, w5, w16, ge
+    assert " 1a90c0a6 " in tick(m, "tick")  # ordinary conditional increments keep gt
+    for site in (0x6FC, 0x700, 0x704):
+        m.words[site] ^= 1 << 5  # compare, select or subtract from another register
+        assert logic_steps.tick_line(m, row)[0] is None
+        m.words[site] ^= 1 << 5
+
+
 def tick(m: Model, form: str) -> str:
     forms = {"tick": logic_steps.tick_line, "tick0": logic_steps.tick_line, "clock": logic_steps.clock_line}
     got, why = forms.get(form, logic_steps.hold_line)(m, {"site": "main+0x700", "form": form, "note": "n"})
@@ -724,6 +736,9 @@ def run(
         elif w & 0xFFFFFC00 == 0x1A9FC000:  # csel wD, wN, wzr, gt
             assert condition is not None
             regs[d] = regs[n] if condition else 0
+        elif w & 0xFFFFFC00 in (0x1A90A000, 0x1A90C000):  # csel wD, wN, w16, ge|gt
+            assert condition is not None
+            regs[d] = regs[n] if condition else regs[m]
         elif w & 0xFFC00000 in (0x11000000, 0x51000000, 0x71000000):  # add, sub, subs
             imm = w >> 10 & 0xFFF
             regs[d] = regs[n] + (imm if w >> 30 == 0 else -imm) & 0xFFFFFFFF
@@ -743,6 +758,18 @@ def run(
         else:
             assert w in (0xF81F0FF0, 0xF81F0FF1, 0xF84107F0, 0xF84107F1), f"{w:08x}"
     return regs
+
+
+@pytest.mark.parametrize("site, reg", [(0x4F12F0, 8), (0x4F4060, 9), (0x4FB380, 8), (0x7E5C6C, 8), (0x995D24, 8)])
+def test_190_clamped_countdowns_keep_their_last_frame(site: int, reg: int) -> None:
+    """Both halves of max(n, 1) - 1 count frames. With gt, the select lost 1 on a held step."""
+    select, sub = hand_words(f"{site:x}"), hand_words(f"{site + 4:x}")
+    cond = select[-1] >> 12 & 15
+    for frame in (0, 1):
+        for n in (-1, 0, 1, 2, 3, 240):
+            take = n >= 1 if cond == 10 else n > 1  # cmp wN, #1 before the pair
+            regs = run(select + sub, {reg: n & 0xFFFFFFFF, 31: 0}, {(16, 20): frame}, condition=take)
+            assert regs[reg] == max(0, n - frame)
 
 
 @pytest.mark.parametrize("hz", [60, 90, 120, 144, 165, 240])
