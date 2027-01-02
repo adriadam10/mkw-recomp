@@ -22,8 +22,9 @@ static int32_t n_import_failures;
 static int import_ok;
 static int32_t plat_inc32(int32_t *n) { return ++*n; }
 static void mem_thaw(uint64_t addr, uint64_t size) { (void)addr; (void)size; }
-static void mem_early_open(uint64_t addr, uint64_t size) { (void)addr; (void)size; }
-static void mem_early_rearm(uint64_t addr, uint64_t size) { (void)addr; (void)size; }
+static int settles;
+static void mem_settle_begin(uint64_t addr, uint64_t size, int hard) { (void)addr; (void)size; assert(!hard); settles++; }
+static void mem_settle_end(uint64_t addr, uint64_t size, int hard) { (void)addr; (void)size; assert(!hard); settles--; }
 static void *vk_ctx(void) { return 0; }
 static void rt_log(const char *format, ...) { (void)format; }
 
@@ -31,6 +32,7 @@ static int import_pool(void *ctx, PoolRec *r, uint64_t addr, uint64_t size) {
     (void)ctx;
     (void)addr;
     (void)size;
+    assert(settles == 1);   // no watch goes on its pages while the storage is made
     if (import_ok) r->buf = 1;
     return import_ok;
 }
@@ -46,7 +48,7 @@ int main(void) {
     PoolRec backed = {.lo = 0x8000, .size = 0x4000, .flags = 0x22, .lazy = 1};
     import_ok = 1;
     lazy_back(&backed);
-    assert(!backed.lazy && backed.buf);
+    assert(!backed.lazy && backed.buf && !settles);
     assert(n_import_failures == 1);
     return 0;
 }

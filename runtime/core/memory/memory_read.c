@@ -91,7 +91,8 @@ int mem_read_arm(uint64_t a, uint64_t n) {
     plat_mutex_lock(&frz_lock);
     for (uint64_t p = lo; ok && p < hi; p += PAGE) {
         uint8_t t = trapped[p / PAGE];
-        if (t == 2 || t == 5) continue;
+        if (mem_settling_locked(p, 1)) ok = 0;   // the GPU is taking it: waited for at the fence
+        if (!ok || t == 2 || t == 5) continue;
         if (t) mem_untrap_locked(p, PAGE);   // its pending bytes first
         ok = mem_own_locked(p) >= 0;
     }
@@ -132,6 +133,7 @@ void mem_read_stored(uint64_t a, uint64_t n) {
     for (uint64_t p = a & ~(PAGE - 1); p < a + n; p += PAGE) {
         if (!(own[p / PAGE] & UNDER) || trapped[p / PAGE]) continue;
         own[p / PAGE] = 0;
+        if (mem_settling_locked(p, 1)) continue;   // mem_settle_end sets it
         trapped[p / PAGE] = 2, mem_early_pages++;
         shut(p, p + PAGE);
     }

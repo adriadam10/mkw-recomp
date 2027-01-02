@@ -5,7 +5,7 @@ source over a scripted page table:
   nobody to ask, the page opens as it is and the epoch moves, so the back end judges the storage again;
 - each page gets its own protection back: read-only if it was, or if its write-watch region was frozen meanwhile;
 - an early-read watch under the page is set again once the bytes are stored, and not after a thaw;
-- a range with a hole is refused and no page of it changes; a page with a pending read trap gets its bytes first;
+- a range with a hole, or with a page the GPU is still taking (memory_settle.c), is refused and no page of it changes; a page with a pending read trap gets its bytes first;
 - the OS is asked for the pages' state once, not for each page nor each time, until the map changes there;
 - a copy by the runtime reads shut pages and leaves them shut.
 
@@ -45,6 +45,8 @@ static void *plat_mem_alloc_lazy(uint64_t n) { return calloc(1, n); }
 static int mem_watch_init(void) { return 1; }
 static int watched(uint64_t a, uint64_t n) { return a >= BASE && a + n <= RT_ADDRESS_LIMIT; }
 static int mem_frozen(uint64_t a) { return (void)a, frozen; }
+static uint64_t settling;   // the page that settles, 0 none
+static int mem_settling_locked(uint64_t p, int hard) { return hard && p == settling; }
 static int mem_early_prot_locked(uint64_t p) { return (void)p, under; }
 static void mem_untrap_locked(uint64_t a, uint64_t n) { (void)n, pending++, trapped[a / PAGE] = 0, prot[a / PAGE] = PLAT_PROT_RW; }
 static int plat_mem_protect(uint64_t a, uint64_t n, int p) { return calls++, memset(prot + a / PAGE, p, n / PAGE), 1; }
@@ -80,6 +82,7 @@ int main(int argc, char **argv) {
     if (!strcmp(c, "own")) p[1] = PLAT_PROT_READ;
     if (!strcmp(c, "under") || !strcmp(c, "thawed")) t[3] = 2, p[3] = PLAT_PROT_NONE, mem_early_pages = 1;
     if (!strcmp(c, "hole")) p[2] = 9;
+    if (!strcmp(c, "settling")) settling = BASE + 2 * PAGE;
     if (!strcmp(c, "pending")) t[1] = 1, p[1] = PLAT_PROT_NONE;
     if (!strcmp(c, "asked")) {   // shut and opened three times, then a page given back in between
         for (int i = 0; i < 3; i++) mem_read_arm(BASE, 4 * PAGE), mem_read_open(BASE, 4 * PAGE);
@@ -92,7 +95,7 @@ int main(int argc, char **argv) {
     }
     printf("%d ", mem_read_arm(BASE + 0x80, 4 * PAGE - 0x100));
     show();
-    if (!strcmp(c, "hole")) return 0;
+    if (!strcmp(c, "hole") || !strcmp(c, "settling")) return 0;
     if (!strcmp(c, "late")) printf("%d ", mem_read_under_locked(BASE)), under = PLAT_PROT_RW;
     if (!strcmp(c, "frozen")) frozen = 1;
     if (!strcmp(c, "runtime")) tcur = NULL;
@@ -133,6 +136,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         ("late", "1 50 50 50 50 15 asked1 20 02 02 02 shut 0 watched 1 epoch 0 loose 0"),
         ("thawed", "1 50 50 50 50 50 50 50 01 shut 3 watched 0 epoch 1 loose 1"),
         ("hole", "0 02 02 09 02"),
+        ("settling", "0 02 02 02 02"),  # as with a hole
         ("asked", "asked 1 0 asked 2 02 02 09 02"),  # the OS is asked once a region until the map changes there
         ("pending", "1 50 50 50 50 asked1 02 02 02 02 shut 0 watched 0 epoch 0 loose 0 filled 1"),
         ("copy", "1 50 50 50 50 0 50 02 50 50 shut 3 watched 0 epoch 0 loose 0"),

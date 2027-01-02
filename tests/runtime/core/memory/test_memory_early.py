@@ -11,8 +11,9 @@ earlier frames alone the game read the ground under the camera before the GPU wr
 turns) and started its particles over and over.
 
 And the watch on a page, which its first access ends: bytes the game says it reads next (mem_early_invalidate) are watched
-again when a neighbour's read took the watch, and so are the pages the runtime opened for itself (mem_early_open,
-mem_early_rearm), where no submit sets one meanwhile. Without either the same ground came white (jd14, jd18).
+again when a neighbour's read took the watch, and so are the pages the GPU was taking (memory_settle.c, mem_early_rearm).
+Without either the same ground came white (jd14, jd18). While the GPU takes a page no watch goes on it (a GTX 1050 Ti lost
+the device, za1-3), so an invalidate waits there for the writer of those bytes, if the game was told it is done.
 
 Usage: uv run pytest tests/runtime/core/memory/test_memory_early.py
 """
@@ -144,6 +145,13 @@ static uint64_t (*mem_fence_done)(void) = gpu_done;
 static int mem_early_on(void) { return 1; }
 static int range_on(void) { return 1; }
 static int told_early(void) { return 1; }
+static int settling;
+static int mem_settling_locked(uint64_t p, int hard) { (void)p, (void)hard; return settling; }
+static uint64_t mem_early_frame, told, waited;
+static struct { uint64_t page, pc, done, last, frame, addr; int diff; } wq;
+static uint64_t plat_exe_base(void) { return 0; }
+static uint64_t wait_for(uint64_t p, uint64_t done) { uint64_t l = mem_lastf[p / PAGE]; return l > done && l <= told ? l : 0; }
+static void mem_early_wait(uint64_t f) { waited = f, gpu = f; }
 static int watched(uint64_t a, uint64_t n) { (void)a, (void)n; return 1; }
 static int mem_own_locked(uint64_t p) { (void)p; return EW_FROZEN; }
 static int plat_mem_protect(uint64_t p, uint64_t n, int prot) { (void)p, (void)n, (void)prot; return 1; }
@@ -159,16 +167,20 @@ int main(void) {   // page 1: 5 wrote its first block, done; 7 writes its second
     printf("%d", trap[1]);
     mem_early_invalidate(PAGE + 0x640, 0x640);   // the second
     printf("%d ", trap[1]);
-    mem_early_open(PAGE, PAGE);   // the runtime opens the page; an invalidate meanwhile leaves it open
-    mem_early_release_locked(PAGE, 0);
-    mem_early_invalidate(PAGE + 0x640, 0x640);
+    mem_early_release_locked(PAGE, 0), settling = 1;   // the GPU takes the page: neither sets a watch meanwhile
+    mem_early_invalidate(PAGE + 0x640, 0x640), mem_early_rearm(PAGE, PAGE);
     printf("%d", trap[1]);
-    mem_early_rearm(PAGE, PAGE);
+    settling = 0, mem_early_rearm(PAGE, PAGE);
     printf("%d", trap[1]);
     mem_early_release_locked(PAGE, 0), gpu = 7;   // the GPU is done: no watch to set
     mem_early_rearm(PAGE, PAGE), mem_early_invalidate(PAGE + 0x640, 0x640);
     printf("%d %d", trap[1], (int)mem_early_pages);
-    return 0;
+    gpu = 6, settling = 1, told = 7;   // told 7 is done: the first block needs no wait, the second does
+    mem_early_invalidate(PAGE, 0x640);
+    printf(" %d", (int)waited);
+    mem_early_invalidate(PAGE + 0x640, 0x640);
+    printf(" %d %d", (int)waited, trap[1]);
+    return wq.diff;
 }
 """
 
@@ -179,4 +191,4 @@ def test_a_watch_lifted_before_its_bytes_were_read_is_set_again(tmp_path: Path) 
     )
     flags = ("-std=gnu11", "-Wall", "-Werror")
     exe = srccut.build(tmp_path, WATCH, {"watch.inc": cut}, flags=flags)
-    assert srccut.output(exe) == "202 020 0"
+    assert srccut.output(exe) == "202 020 0 0 7 0"

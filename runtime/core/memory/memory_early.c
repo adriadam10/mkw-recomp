@@ -275,27 +275,15 @@ static void arm_locked(uint64_t p, uint64_t fence, int kind) {
     meta[p / PAGE] = fence << 8 | (uint64_t)kind << 4 | (uint64_t)sc;
 }
 
-// The runtime opens [a, a+n) for its own sake (a pool's GPU storage, made when the replay first finds an address of it:
-// after the submit that set the watches). Until mem_early_rearm a submit sets none there, for the driver has to reach the
-// pages (a GTX 1050 Ti refused two imports, -2, with a watch set in between: ya3, 02/01/2027); then those of submits the
-// GPU is not done with are set again. One range at a time (the pools' lock).
-static uint64_t open_lo, open_hi;   // frz_lock
-void mem_early_open(uint64_t a, uint64_t n) {
-    plat_mutex_lock(&frz_lock);
-    open_lo = a & ~(PAGE - 1), open_hi = a + n;
-    plat_mutex_unlock(&frz_lock);
-}
-
+// The watches of submits the GPU is not done with, set again in [a, a+n) where none could go (memory_settle.c: a pool's GPU
+// storage is made when the replay first finds an address of it, after the submit that set them).
 void mem_early_rearm(uint64_t a, uint64_t n) {
-    plat_mutex_lock(&frz_lock);
-    open_lo = open_hi = 0;
-    plat_mutex_unlock(&frz_lock);
     if (!n || mem_early_on() <= 0 || !wait_mode || !watched(a, n) || !mem_fence_done) return;
     uint64_t done = mem_fence_done();
     plat_mutex_lock(&frz_lock);
     for (uint64_t p = a & ~(PAGE - 1); p < a + n; p += PAGE) {
         uint64_t m = meta[p / PAGE];
-        if (!trapped[p / PAGE] && m >> 8 > done) arm_locked(p, m >> 8, (int)(m >> 4 & 0xf));
+        if (!trapped[p / PAGE] && m >> 8 > done && !mem_settling_locked(p, 0)) arm_locked(p, m >> 8, (int)(m >> 4 & 0xf));
     }
     plat_mutex_unlock(&frz_lock);
 }
@@ -308,10 +296,19 @@ void mem_early_invalidate(uint64_t a, uint64_t n) {
     for (uint64_t p = a & ~(PAGE - 1); p < a + n; p += PAGE) {
         uint64_t prev = mem_prevf[p / PAGE], last = early ? mem_lastf[p / PAGE] : 0;
         uint8_t t = trapped[p / PAGE];
-        if ((t && t != 2) || (prev <= done && last <= done) || (p >= open_lo && p < open_hi)) continue;
+        if ((t && t != 2) || (prev <= done && last <= done)) continue;
         uint64_t lo = p > a ? p : a, hi = p + PAGE < a + n ? p + PAGE : a + n, want = 0;
         for (uint64_t x = lo & ~63ull; x < hi; x += 64) want |= 1ull << (x % PAGE / 64);
-        if (pending_writes(p, prev, done, want) || pending_writes(p, last, done, want)) {
+        if (mem_settling_locked(p, 0)) {   // no watch can go there: what the read would wait for is waited for now
+            uint64_t w = wait_for(p, done);
+            if (!pending_writes(p, w, done, want)) continue;
+            plat_mutex_unlock(&frz_lock);
+            wq.page = p, wq.addr = lo, wq.pc = plat_exe_base(), wq.done = done, wq.last = mem_lastf[p / PAGE];
+            wq.frame = mem_early_frame, wq.diff = 0;
+            mem_early_wait(w);
+            done = mem_fence_done();
+            plat_mutex_lock(&frz_lock);
+        } else if (pending_writes(p, prev, done, want) || pending_writes(p, last, done, want)) {
             // None when the page was read already, for bytes beside these that were done: a watch goes at the first read.
             if (!t) arm_locked(p, last > done ? last : prev, EW_STORAGE);
         } else if (t) {
@@ -384,7 +381,7 @@ void mem_early_watch(uint64_t a, uint64_t n, uint64_t fence, int kind) {
             meta[p / PAGE] = fence << 8 | (meta[p / PAGE] & 0xff);
             continue;
         }
-        if (p >= open_lo && p < open_hi) {   // mem_early_rearm sets it
+        if (mem_settling_locked(p, 0)) {   // mem_settle_end sets it
             meta[p / PAGE] = fence << 8 | (uint64_t)kind << 4 | EW_FROZEN;
             continue;
         }

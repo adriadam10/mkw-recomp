@@ -191,13 +191,43 @@ int import_pool(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
 // (-EPERM, hmm_vma_fault), RADV says "The CS has been rejected (-1)" and the run ends with "upload submit failed (-4)".
 // A pool imported because its copy did not fit was in a region frozen 60 submissions later (memory.c mem_freeze;
 // Radeon 660M, 25/12/2026, and the probe's frozen import, tex_probe.c). NVIDIA's own driver and Windows pin the pages
-// once, and there the freeze stays.
+// once, and there the freeze stays; on Windows not until they are pinned (import_settle).
 static int import_needs_write(void) {
 #ifdef __linux__
     return vk_caps.driver_id != VK_DRIVER_ID_NVIDIA_PROPRIETARY;
 #else
     return 0;
 #endif
+}
+
+// Windows pins an import's pages after vkAllocateMemory returned: until the GPU is done with a submission made after it,
+// their protection stays as it is (memory_settle.c, where what it costs otherwise is). The value recorded now may be in
+// the queue already when another thread than the replay's imports, so the next one is waited for too; asked for when the
+// first is done, for the completions run in the order they were added.
+typedef struct { uint64_t lo, n; int seen; } Settling;
+static void import_settled(void *arg) {
+    Settling *s = arg;
+    if (!s->seen++) {
+        vk_completion_add(vk_sync_issued() + 1, import_settled, s);
+        return;
+    }
+    mem_settle_end(s->lo, s->n, 1);
+    free(s);
+}
+
+static int import_settles(void) {
+#ifdef _WIN32
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+static void import_settle(uint64_t lo, uint64_t n, int ok) {   // after the import: its end now if it was refused
+    Settling *s = ok ? calloc(1, sizeof *s) : NULL;
+    if (ok && !s) rt_fatal("vk: out of memory (an import's pages)");
+    if (!ok) mem_settle_end(lo, n, 1);
+    else s->lo = lo, s->n = n, vk_completion_add(vk_sync_issued() + 1, import_settled, s);
 }
 
 static int import_host(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
@@ -250,10 +280,12 @@ static int import_host(VkCtx *c, PoolRec *r, uint64_t addr, uint64_t size) {
     VkMemoryAllocateInfo ai = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, .pNext = vk_bda_chain(&im, &fl), .allocationSize = n,
                                .memoryTypeIndex = (uint32_t)type};
     if (import_needs_write()) mem_freeze_hold(r->import_lo, n, 1), r->no_freeze = 1;   // before the driver takes them
+    if (import_settles()) mem_settle_begin(r->import_lo, n, 1), mem_thaw(r->import_lo, n);
     uint64_t *had = mem_marks_pin(r->import_lo, n);
     res = refused(&import_fail) ? VK_ERROR_INVALID_EXTERNAL_HANDLE : vkAllocateMemory(c->device, &ai, NULL, &r->mem);
     if (res == VK_SUCCESS) res = vkBindBufferMemory(c->device, r->buf, r->mem, 0);
     mem_marks_pinned(had, r->import_lo, n);
+    if (import_settles()) import_settle(r->import_lo, n, res == VK_SUCCESS);
     if (res != VK_SUCCESS) {
         rt_log("vk: pool %#llx+%#llx: host memory import failed (%d)", (unsigned long long)addr, (unsigned long long)size, (int)res);
         if (r->mem) vkFreeMemory(c->device, r->mem, NULL);
@@ -482,10 +514,10 @@ static int64_t lazy_backed_bytes;
 // the shared lock never sees a buffer whose contents are not in it yet.
 void lazy_back(PoolRec *r) {
     PoolRec tmp = *r;
-    mem_early_open(r->lo, r->size);
+    mem_settle_begin(r->lo, r->size, 0);   // until its storage is made; an import's own goes on after it (import_settle)
     mem_thaw(r->lo, r->size);
     int ok = import_pool(vk_ctx(), &tmp, r->lo, r->size);
-    mem_early_rearm(r->lo, r->size);
+    mem_settle_end(r->lo, r->size, 0);
     if (ok) {
         tmp.lazy = 0;
         *r = tmp;

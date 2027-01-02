@@ -42,7 +42,7 @@ static int locks, calls, frz_lock;
 #define RT_KNOB_ON(m) (m)
 static uint8_t map_[PAGES], *trapped = map_, prot[PAGES], frz[4], hooked[PAGES];
 static uint64_t meta[PAGES], mem_lastf[PAGES], mem_prevf[PAGES], gpu_wrote[PAGES];
-static uint64_t open_lo, open_hi;
+static int mem_settling_locked(uint64_t p, int hard) { (void)p, (void)hard; return 0; }
 #define EW_STORAGE 4
 #define PART_ROTATES 32
 #define PART_NEW 4

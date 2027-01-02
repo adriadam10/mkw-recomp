@@ -30,6 +30,8 @@ void mem_early_filled_locked(uint64_t a, int access);   // a trapped page was fi
                         // asks the region)
 int mem_early_prot_locked(uint64_t p);                 // the protection kept under page p's early watch, as it is stored
 void mem_untrap_locked(uint64_t a, uint64_t n);        // frz_lock held: no trap of any kind stays over [a, a+n)
+int mem_settling_locked(uint64_t p, int hard);         // memory_settle.c, frz_lock held: no watch goes on p now; hard 1:
+                                                       // whether nothing may change its protection
 // memory_read.c
 extern int64_t mem_read_pages;                         // frz_lock: pages shut now
 int mem_read_under_locked(uint64_t p);                 // an early watch goes under page p's: its kept protection
