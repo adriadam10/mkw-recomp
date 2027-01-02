@@ -265,7 +265,8 @@ def refusals(run: Run, binary: Path, env: dict[str, str], measure: bool = False)
         limit = float(env.get("MAX_BUSY") or MAX_BUSY)
         end = time.monotonic() + float(env.get("WAIT_LOAD") or 0) * 60
         said = False
-        while (busy := busy_cores()) > limit > 0 and time.monotonic() < end:
+        sample = float(env.get("RUN_BUSY_S") or 1)   # the tests' runs have a game that does not exist to measure
+        while (busy := busy_cores(sample)) > limit > 0 and time.monotonic() < end:
             if not said:
                 print(f"run: {run.name} waits for the CPU: {busy} cores busy with other work, at most {limit}, up to "
                       f"{env['WAIT_LOAD']} min", flush=True)
@@ -441,7 +442,7 @@ def race(plan: Plan) -> dict:
     meta["stop"] = "; ".join(plan.stop_note) or None
     meta["useless"] = plan.useless
     # perf and timeout pass the kill on: SIGKILL shows as -9 or 137 either way (checked 25/11/2026)
-    meta["memory"] = memory.peaks(run.unit, meta["started_unix"], plan.env)
+    meta["memory"] = memory.peaks(run.unit, meta["started_unix"], plan.env, float(plan.env.get("RUN_PEAKS_S") or 2))
     doc = report.write(run, meta, rc=rc, signal=signal, timed_out=elapsed >= plan.seconds - 1, ended=time.time())
     run.fifo.unlink(missing_ok=True)
     if plan.perf and (ROOT / f"scratchpad/{run.name}.perf").exists() and "-g" not in plan.env.get("PERF_ARGS", "") \

@@ -33,6 +33,9 @@ def runenv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("MKW_RUN_ANYWAY", "1")  # this PC's own build/run/hold (a queue of merges) is not the test's
     monkeypatch.setenv("JOB_RUNNER", str(runner))
     monkeypatch.setenv("RUN_PERF", "0")
+    # The runner above makes no systemd unit: the journal never has its memory, and waiting for it was 2 s of every run
+    monkeypatch.setenv("RUN_PEAKS_S", "0")
+    monkeypatch.setenv("RUN_BUSY_S", "0.05")
     monkeypatch.setenv("MKW_RUN_BIN", str(ROOT / "tests/_lib/fake_mkw.py"))
     monkeypatch.setenv("MKW_INPUT_SCRIPT", "none")
     return tmp_path / "run"

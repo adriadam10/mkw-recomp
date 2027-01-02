@@ -21,19 +21,28 @@ def main() -> None:
     rows = set(re.findall(r'^\s*S\("([A-Z0-9_]+)"', table, re.M))  # S rows only: K and KS have no default
     bad = []
     # Text of the runtime outside the table itself, to find rows nobody reads (cfg.c reads some through PREFIX "NAME")
-    code = cfg.replace(table, "")
+    named: set[str] = set()
+    literal = re.compile(r'"(?:MKW_)?([A-Z0-9_]+)"|MKW_([A-Z0-9_]+)')
+
+    def note(text: str) -> None:
+        named.update(a or b for a, b in literal.findall(text))
+
+    note(cfg.replace(table, ""))
+    read = re.compile(r'\bcfg_(?:value|int|double|bool)\("MKW_([A-Z0-9_]+)"\)')
     for path in sorted((ROOT / "runtime").rglob("*.[ch]*")):
         if "third_party" in path.parts:
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         if path.name != "cfg.c":
-            code += text
+            note(text)
+        if not read.search(text):
+            continue
         for n, line in enumerate(text.splitlines(), 1):
-            for name in re.findall(r'\bcfg_(?:value|int|double|bool)\("MKW_([A-Z0-9_]+)"\)', line):
+            for name in read.findall(line):
                 # cfg_value stops only when the name is unset; a line that checks cfg_get first is safe
                 if name not in rows and f'cfg_get("MKW_{name}")' not in line:
                     bad.append(f"{path.relative_to(ROOT)}:{n}: MKW_{name}")
-    unread = sorted(r for r in rows if f"MKW_{r}" not in code and f'"{r}"' not in code)
+    unread = sorted(rows - named)
     if unread:
         print("cfg_rows: rows in runtime/core/base/cfg.c that nothing in runtime/ reads (remove the row, or a menu "
               "shows a setting that does nothing; 24/11/2026: MKW_DESWIZZLE):", file=sys.stderr)

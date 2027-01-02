@@ -246,6 +246,7 @@ def test_a_monitor_reads_each_line_while_the_run_lives(runenv: Path, monkeypatch
         assert "device fault" in p.stdout.readline() and ctl.run_pids(run)
     finally:
         ctl.stop(run)
+        p.kill()   # its own end is test_watch_stalled_then_end's: a poll every 2 s here
         p.communicate(timeout=20)
 
 
@@ -263,7 +264,7 @@ def test_stuck_starts_again_when_the_screen_is_left() -> None:
 def test_watch_black_and_fatal(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     run = start_live("l5", monkeypatch, fps=400, black=True, fatal_at=900)
     said: list[str] = []
-    t = watch.Timing(poll=0.1, stall_every=0.2, stall_after=100, black_every=0.3, black_after=3)
+    t = watch.Timing(poll=0.05, stall_every=0.1, stall_after=100, black_every=0.1, black_after=3)
     watch.watch(run, timing=t, say=said.append, lum=lambda p: 0, stacks=lambda r: runenv / "x")
     assert any("BLACK" in s for s in said), said
     assert any("FATAL: fake fault at frame 900" in s for s in said)
