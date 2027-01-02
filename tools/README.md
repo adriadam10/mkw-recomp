@@ -16,6 +16,7 @@ default, or `MKW_GAME=<dir>`, with `exefs/` and `romfs/` inside) and write to `b
 | [gpu/](gpu/README.md) | NVN2 functions: which ones the game uses, their address in the driver and object sizes |
 | [imagen/](imagen/README.md) | Flight recorder thumbnails, contact sheets and image comparison |
 | [romfs/](romfs/README.md) | RomFS overlays: the game's internal resolutions |
+| [sdl3-patches/](sdl3-patches/README.md) | RenHDrum's SDL3 HD Rumble patches for SDL 3.4.8 to 3.4.20 (`0001-hdrumble.patch`, `0002-hdrumble-idle-write.patch`), applied by `tools/build/windeps.py` |
 | [prepare/](prepare/README.md) | Builds the game on the player's machine from their copy (started by the start screen) |
 | [mod/](mod/README.md) | Mod import for the start screen's Mods page (started by it the same way) |
 | [pgo/](pgo/README.md) | Trained profiles the release's runtime and the player's setup compile with |
