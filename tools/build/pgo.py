@@ -116,7 +116,7 @@ def train(args: argparse.Namespace) -> None:
         sys.exit(f"no profile runtime in {llvm.parent}/lib/clang")
     tools = {"MKW_LLVM_PROFDATA": str(llvm / "llvm-profdata"), "MKW_PROFILE_RT": str(profile_rt)}
     env = os.environ | tools | {"PATH": f"{llvm}{os.pathsep}{os.environ['PATH']}"}
-    if wt.game(name, str(game), ("--pgo", "gen"), env):
+    if wt.game(name, str(game), ("--pgo", "gen"), env, again=True):
         sys.exit("the instrumented build failed")
     for old in (tree / "build/pgo/raw").glob("*.profraw"):
         old.unlink()

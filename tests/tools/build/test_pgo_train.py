@@ -30,8 +30,8 @@ def ran(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     (tree / "build/pgo/raw").mkdir(parents=True)
     (tree / "build/pgo/raw/old.profraw").touch()
 
-    def game(name: str, folder: str, build_args: tuple[str, ...], env: dict[str, str]) -> int:
-        assert (name, build_args) == ("pgo-190", ("--pgo", "gen"))
+    def game(name: str, folder: str, build_args: tuple[str, ...], env: dict[str, str], again: bool) -> int:
+        assert again and (name, build_args) == ("pgo-190", ("--pgo", "gen"))
         assert env["PATH"].startswith(str(llvm)) and env["MKW_PROFILE_RT"] == str(runtime)
         return 0
 

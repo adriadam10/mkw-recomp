@@ -20,5 +20,6 @@ Tests of [`tools/build/`](../../../tools/build/), mirrored from the source tree 
 | `test_tuned.py` | tools/build/tuned.py checks reused sources and keeps both builds clear of the ordinary distribution. |
 | `test_windeps_sdl.py` | tools/build/windeps.py apply_sdl_patches: RenHDrum's HD Rumble patches are the pinned ones (the newer 0002 is for SDL 3.4.22 and would not fit 3.4.18), and build_sdl applies them before it configures, so no stock SDL3.dll ships again. |
 | `test_windeps_unpack.py` | tools/build/windeps.py unpack_deps: an MSYS2 package member never writes outside build/win/deps. |
+| `test_wt_game.py` | tools/build/wt.py game does not make a second tree of a game version another tree has, and build leaves beside the program the libraries this system lacks. |
 | `test_wt_sync.py` | `wt.py sync` (tools/build/wt.py) leaves a worktree with the main checkout's files as they are now: uncommitted changes, new files and deletions, and its mkw.ini; what git ignores stays behind. |
 | `test_wt_update.py` | `wt.py update` (tools/build/wt.py) brings a worktree that stays to origin/main with its build/ kept, and moves nothing when the tree holds a change that is nowhere else or a commit that was not pushed. |

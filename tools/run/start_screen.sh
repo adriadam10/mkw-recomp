@@ -5,7 +5,9 @@
 # Why: MKW_LAUNCHER_SHOT shows a page but ignores the input, so what a button does (another game folder, which starts
 # the program again; Add to Steam) could only be tried by hand, on the real settings.
 #
-# Usage: tools/run/start_screen.sh [--classic] [--keep] DIR STEP...
+# Usage: tools/run/start_screen.sh [--classic] [--keep] [--ready] DIR STEP...
+#   --ready  as if the game were set up (its library by name only: Play would not start it), for the pages that ask for it,
+#          such as Mods: 02/01/2027, ten starts to see one question of that page
 #   DIR    where the copy, the HOME, log.txt and NAME.png go, kept between runs with --keep (else emptied first when it
 #          is one of ours); DIR/home has a pretend Steam profile, DIR/other an empty folder to choose
 #   STEP   key:KEY[,KEY...]  press them one by one (xdotool names: Down, Return, Escape, BackSpace, x)
@@ -17,11 +19,12 @@
 # Environment variables (MKW_LANG=en, MKW_GPU_NAME=none...) reach the program. Needs Xvfb, xdotool and ImageMagick.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-ui=native keep=
+ui=native keep='' ready=''
 while [[ ${1-} == --* ]]; do
     case $1 in
     --classic) ui=classic ;;
     --keep) keep=1 ;;
+    --ready) ready=1 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
     esac
     shift
@@ -36,7 +39,21 @@ if [[ -z ${START_SCREEN_INSIDE-} ]]; then
     elif [[ ! -e $dir/.start-screen && -n $(ls -A "$dir") ]]; then echo "$dir is not empty and not ours" >&2; exit 1; fi
     touch "$dir/.start-screen"
     mkdir -p "$dir/build" "$dir/home/.steam/steam/userdata/12345" "$dir/other"
-    cp --reflink=auto "$root/build/mkw" "$dir/build/mkw"
+    bin=$root/build/mkw
+    [[ -e $bin ]] || bin=$root/build/dist/linux/mkw   # a worktree's: tools/build/wt.py build
+    bin=$(realpath -e "$bin")
+    cp --reflink=auto "$bin" "$dir/build/mkw"
+    rm -rf "${dir:?}/build/lib"
+    [[ ! -d ${bin%/*}/lib ]] || cp -a "${bin%/*}/lib" "$dir/build/lib"   # found beside the program ($ORIGIN/lib)
+    if [[ -n $ready ]]; then
+        main=$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)")
+        game=$root/game
+        [[ -e $game ]] || game=$main/game
+        ln -sfn "$game/romfs" "$dir/build/romfs"
+        ln -sfn "$game/exefs" "$dir/build/exefs"
+        touch "$dir/build/mkwgame.so"
+        (cd "$root" && PYTHONPATH=tools/build uv run --quiet python -c 'import build; print(build.game_id(False))') >"$dir/build/mkwgame.id"
+    fi
     for d in tools .venv recomp; do ln -sfn "$root/$d" "$dir/$d"; done   # the setup's tools, as a source checkout has them
     export START_SCREEN_INSIDE=1
     opts=(); [[ $ui == classic ]] && opts+=(--classic)

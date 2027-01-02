@@ -18,14 +18,17 @@ census). Runs take it with `MKW_RUN_BIN=scratchpad/wt-NAME/build/mkw`. `build` a
 run them in the background.
 
 `update` is for a tree that stays: a fresh one for 1.9.0 compiled the game's code from nothing (8.5 min, 02/01/2027, three
-trees made or mended by hand that night), and one brought up to date builds only what changed.
+trees made or mended by hand that night), and one brought up to date builds only what changed. So `game` with another
+version of the game than the main checkout's says which tree already has it, and stops (02/01/2027: six trees of 1.8.0
+made in three weeks, 20 min each); `--again` makes one more.
 
-Usage: uv run tools/build/wt.py new NAME | sync NAME | update NAME | build NAME | game NAME [--game DIR] | done NAME
+Usage: uv run tools/build/wt.py new NAME | sync NAME | update NAME | build NAME | game NAME [--game DIR] [--again] | done NAME
   new   : scratchpad/wt-NAME at origin/main (fetched), with scratchpad/vma linked
   sync  : the main checkout's files as they are now over it (uncommitted changes, new files, tests) and its mkw.ini
   update: an existing tree to origin/main (fetched), its build/ kept; refused, with the list, when it holds changes that
           are nowhere else (what `sync` brought is in the main checkout, and goes). `game NAME` builds it next
-  build : the runtime into scratchpad/obj-NAME (about 5 min; run it in the background); prints FAILED/error lines
+  build : the runtime into scratchpad/obj-NAME (about 5 min; run it in the background), with the libraries this system
+          lacks in lib/ beside it, so that it opens; prints FAILED/error lines. It has no game code, whatever `game` built
   game  : the full build with the game code into scratchpad/wt-NAME/build/mkw (gen ~1 min, build ~15 min) and the
           linked version's shaders (a few minutes over the main checkout's)
   done  : the worktree and its objects go
@@ -127,16 +130,49 @@ def build(name: str) -> int:
     bad = [line for line in (r.stdout + r.stderr).splitlines() if "FAILED" in line or "error:" in line]
     print("\n".join(bad[:20]))
     print(f"wt: build {'ok' if r.returncode == 0 else 'FAILED'}: {wt}/build/dist/linux/mkw")
+    if r.returncode == 0:
+        libraries(wt / "build/dist/linux/mkw", ROOT / "build/sysroot/usr/lib/x86_64-linux-gnu")
+        if (wt / "game").exists():
+            print(f"wt: that is the package's runtime, without the game: `game {name}` builds the one runs take")
     return r.returncode
 
 
-def game(name: str, game_dir: str, build_args: tuple[str, ...] = (), env: dict[str, str] | None = None) -> int:
+def libraries(binary: Path, sysroot: Path) -> list[str]:
+    """Links in lib/ beside the binary the libraries this system lacks, from the sysroot it was built with: a system with
+    a later libvpx stopped it at "libvpx.so.6: cannot open shared object file", 16 times in a week (02/01/2027)."""
+    said = subprocess.run(["ldd", str(binary)], capture_output=True, text=True, check=False).stdout
+    got = []
+    for line in said.splitlines():
+        name = line.split(" => ")[0].strip()
+        if line.endswith("not found") and (sysroot / name).exists():
+            link = binary.parent / "lib" / name
+            link.parent.mkdir(exist_ok=True)
+            link.unlink(missing_ok=True)
+            link.symlink_to((sysroot / name).resolve())
+            got.append(name)
+    return got
+
+
+def same_game(name: str, game_dir: Path) -> list[str]:
+    """The other trees whose game/ is this one; none for the main checkout's version, which is built there."""
+    if game_dir == (ROOT / "game").resolve():
+        return []
+    links = sorted((ROOT / "scratchpad").glob("wt-*/game"))
+    return [p.parent.name.removeprefix("wt-") for p in links if p.parent.name != f"wt-{name}" and p.resolve() == game_dir]
+
+
+def game(name: str, game_dir: str, build_args: tuple[str, ...] = (), env: dict[str, str] | None = None,
+         again: bool = False) -> int:  # fmt: skip
     wt, _ = paths(name)
     if not wt.is_dir():
         sys.exit(f"wt: no {wt} (`new {name}` first)")
     link = wt / "game"
+    version = Path(game_dir).expanduser().resolve()
+    if not link.exists() and not again and (others := same_game(name, version)):
+        sys.exit(f"wt: wt-{others[0]} already has {version.name}: `update {others[0]}`, then `game {others[0]}` builds only what "
+                 "changed; --again makes another from nothing")  # fmt: skip
     if not link.exists():
-        link.symlink_to(Path(game_dir).expanduser().resolve())
+        link.symlink_to(version)
     gen = wt / "build" / "generated"
     if gen.is_symlink():
         gen.unlink()  # gen.py must not write through it into the main checkout
@@ -214,9 +250,10 @@ def main() -> None:
     ap.add_argument("action", choices=("new", "sync", "update", "build", "game", "done"))
     ap.add_argument("name")
     ap.add_argument("--game", default=str(ROOT / "game"), help="game: the copy to link as game/ (default: ours)")
+    ap.add_argument("--again", action="store_true", help="game: even if another tree has that version")
     a = ap.parse_args()
     if a.action == "game":
-        sys.exit(game(a.name, a.game))
+        sys.exit(game(a.name, a.game, again=a.again))
     sys.exit({"new": new, "sync": sync, "update": update, "build": build, "done": done}[a.action](a.name))
 
 
