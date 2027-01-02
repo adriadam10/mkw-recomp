@@ -411,6 +411,8 @@ main+0x356660	tick	add	1	step counter +0x394 compared (b.le at 0x3566b4) with an
 main+0x35f02c	tick	add	1	steps-in-state counter [slot+4]: +1 if state unchanged else 0 (0x35f028-0x35f038); compared >0x78 (0x35efd8,0x35f008,0x35f04c), >=0x19 (0x35eef4), >=0x1e (0x35f730); test: order; repeats: no (state change resets to 0)
 main+0x368940	tick	add	1	step counter +0x2d34 (+1 only if >=0, -1=off) compared >=0xb5 (cmp #0xb5,b.lo at 0x36a110 in f_369690) then reset 0 at 0x36a138; test: order; repeats: no
 main+0x369780	tick	add	1	step counter +0x2cf0 (+1 only if >=0) -> w4 compared >0x1a4 (cset hi at 0x369b38); reset 0 at 0x369f20; test: order; repeats: no (reset)
+main+0x36f08c	tick	add	1	Reserve item use +0xc8. Test new count against UseMaxFrame at +0xcc.
+main+0x36f0c8	tick	add	1	Front item use +0xc8. Test new count against UseMaxFrame at +0xcc.
 main+0x371944	tick	add	1	frame counter +0x8c0 of a kart timeline (+1 when 0x814==1,+0x30==2,...; reset 0 at 0x3718f8/0x36fe50), used as (c-start)/(end-start) with bounds read from data via obj+0x150 (0x3701c4-0x370204); test: order; repeats: n/a (clamped fraction)
 main+0x39f6c8	tick	add	1	countdown +0x344: -1 per step if !=0 (0x39f6c0-0x39f6cc); 0 fires (cbz -> 0x39fe24) which stores -1 (idle); reloaded at 0x39fcb0/0x3a0080 etc.; test: eq; repeats: no (set to -1)
 main+0x3a1b00	tick	add	1	per-slot timeout +0x34: set 0x1388 (0x3a1bc8), +1 per step, flag +0x39: fires at old>=0x13c4 (60 steps later, 0x3a1b18 b.lt) then flag cleared and -1; flag +0x38 path fires at >=0x3b (0x3a1bac); test: order; repeats: no. Could be an OS/online service timeout: check before use

@@ -692,6 +692,35 @@ def test_lines_by_hand_use_slots_of_their_own():
     assert not wrong, wrong[:5]
 
 
+@pytest.mark.parametrize("site", ["36f0c8", "36f08c"])
+@pytest.mark.parametrize("hz", [60, 90, 120, 144, 240])
+def test_190_item_use_timer_counts_elapsed_ticks(site: str, hz: int) -> None:
+    # Front and reserve compare the updated w9 against UseMaxFrame in w8.
+    # Charge only the front slot. The reserve is a synthetic active timer.
+    words = hand_words(site)
+    limit = 700
+    charge = 100 if site == "36f0c8" else 0
+    for phase in (0, hz - 1):
+        count, owed = 0, phase
+        for step in range(1, 12 * hz + 1):
+            frame, owed = divmod(owed + 60, hz)
+            if step == hz + 1:
+                count += charge
+            regs = run(words, {8: limit, 9: count}, {(17, logic_steps.FRAMES60): frame})
+            count = regs[9]
+            assert regs[8] == limit
+            assert count == (phase + step * 60) // hz + (charge if step > hz else 0)
+            if count >= limit:
+                break
+        assert count == limit
+
+
+def test_190_item_use_timer_keeps_stock_charges_per_event() -> None:
+    text = (ROOT / "recomp" / "patches-mkw-190.txt").read_text(encoding="utf-8")
+    for site in ("aee998", "aefbb0", "af0c4c", "af6614"):
+        assert f"site logichz main {site} " not in text
+
+
 def test_the_replay_clock_reaches_every_step():
     """The recorder takes its step from the clock's integer part. Adding the image's own 1.1 frames now and then went
     over one, and without the first step of a block of 64 the block kept old offsets: the game stopped copying a length

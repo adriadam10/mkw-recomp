@@ -1057,6 +1057,8 @@ site logichz main 356660 11000514 @page:x16 b9401610 0b100114   # tick: step cou
 site logichz main 35f02c 11000508 @page:x16 b9401610 0b100108   # tick: steps-in-state counter [slot+4]: +1 if state unchanged else 0 (0x35f02
 site logichz main 368940 11000508 @page:x16 b9401610 0b100108   # tick: step counter +0x2d34 (+1 only if >=0, -1=off) compared >=0xb5 (cmp #0x
 site logichz main 369780 11000484 @page:x16 b9401610 0b100084   # tick: step counter +0x2cf0 (+1 only if >=0) -> w4 compared >0x1a4 (cset hi a
+site logichz main 36f08c 11000529 @page:x17 b9401631 0b110129   # tick: Reserve item use +0xc8. Test new count against UseMaxFrame at +0xcc.
+site logichz main 36f0c8 11000529 @page:x17 b9401631 0b110129   # tick: Front item use +0xc8. Test new count against UseMaxFrame at +0xcc.
 site logichz main 371944 11000508 @page:x17 b9401631 0b110108   # tick: frame counter +0x8c0 of a kart timeline (+1 when 0x814==1,+0x30==2,...
 site logichz main 39f6c8 51000508 @page:x17 b9401631 4b110108   # tick: countdown +0x344: -1 per step if !=0 (0x39f6c0-0x39f6cc); 0 fires (cbz
 site logichz main 3a1b00 1100050a @page:x16 b9401610 0b10010a   # tick: per-slot timeout +0x34: set 0x1388 (0x3a1bc8), +1 per step, flag +0x39
