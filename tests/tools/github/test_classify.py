@@ -161,6 +161,17 @@ def test_driver_crashes_told_by_their_own_lines():
     assert classify.known_error(1337, iris.replace("101.4502", "101.7088"), "v0.1.26", SIGS) is None
 
 
+def test_a_pc_without_a_gpu_to_use_is_told_by_the_line_before_the_end():
+    # both end in the same FATAL: Vulkan lists nothing (#1267), or the one card lacks a feature (#1292)
+    end = "FATAL: gfx: no usable Vulkan device (see the vk: lines above)"
+    assert classify.known_error(1400, f"[host] vk: no Vulkan device\n{end}", "v0.1.30", SIGS).issue == 1267
+    ice = "[host] vk: required features missing on Intel(R) UHD Graphics: shaderInt64"
+    assert classify.known_error(1400, f"{ice}\n{end}", "v0.1.30", SIGS).issue == 1292
+    # a second card that works, and the system report's line before the GPU is asked for, are neither
+    assert classify.known_error(1400, f"{ice}\n[host] boot: guest starts", "v0.1.30", SIGS) is None
+    assert classify.known_error(1400, f"GPU: no Vulkan device yet\n{end}", "v0.1.30", SIGS) is None
+
+
 def test_every_signature_links_its_wiki_section():
     # the bot's duplicate reply sends the player to what they can do (wiki Troubleshooting, one section per row)
     for s in SIGS:

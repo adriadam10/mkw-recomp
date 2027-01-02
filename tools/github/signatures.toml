@@ -219,6 +219,18 @@ all = ["vkCreateInstance failed (-9)"]
 what = "no Vulkan driver that can draw to a window is installed (the video driver is missing or Windows' basic one)"
 
 [[signature]]
+issue = 1267
+wiki = "no-vulkan-device-no-graphics-card-the-game-can-see"
+all = ["vk: no Vulkan device", "no usable Vulkan device"]
+what = "Vulkan starts but lists no graphics card (most often the card's own driver is missing, too old or switched off)"
+
+[[signature]]
+issue = 1292
+wiki = "shaderint64-missing-the-graphics-of-intels-ice-lake"
+all = ["required features missing on Intel", "shaderInt64", "no usable Vulkan device"]
+what = "Intel's driver for Ice Lake graphics (i3-1005G1, i5-1035G1, i7-1065G7) has no 64-bit integers in shaders, which the game's use"
+
+[[signature]]
 issue = 14
 wiki = "black-ground-or-terrain"
 all = ["Intel Corporation", "Vulkan block 64x64", "tile slots over MKW_SPARSE_MIB"]
