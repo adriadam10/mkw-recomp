@@ -34,6 +34,7 @@
 #include "ui/launcher/launcher_renderer.h"
 #include "ui/launcher/launcher_shortcuts.h"
 #include "ui/launcher/launcher_update.h"
+#include "ui/menu/hdrumble_page.h"
 #include "ui/menu/option_rows.h"
 #include "ui/menu/settings_tabs.h"
 #include "ui/menu/ui_bidi.h"
@@ -216,6 +217,22 @@ void ParseShot() {
     if (H.shot_at < 1) H.shot_at = 0;
     const char *p = strchr(e, ':');
     if (p && H.shot_at) H.shot_page = p + 1;
+    if (H.shot_at) {
+        const char *hd = getenv("MKW_MENU_TEST_HD");
+        if (hd && *hd) {
+            size_t n = strcspn(hd, ",");
+            const char *c1 = static_cast<const char *>(memchr(hd, ':', n));
+            const char *c2 = c1 ? static_cast<const char *>(memchr(c1 + 1, ':', n - static_cast<size_t>(c1 + 1 - hd))) : nullptr;
+            if (c1 && c2 && c1 > hd && (hd[0] == 'e' || hd[0] == 'm' || hd[0] == 'a')) {
+                char code[32];
+                int cn = static_cast<int>(hd + n - (c2 + 1));
+                if (cn >= static_cast<int>(sizeof code)) cn = static_cast<int>(sizeof code) - 1;
+                memcpy(code, c2 + 1, static_cast<size_t>(cn));
+                code[cn] = 0;
+                hdrumble_test_apply(hd[0], atoi(c1 + 1), code);
+            }
+        }
+    }
 }
 
 // The runtime's own words a mod may ask for by key (mkw_ui.h MkwUiApi.i18n).

@@ -12,7 +12,8 @@ const struct {
     Route::Kind kind;
     bool takes_arg;
 } kCore[] = {
-    {"home", Route::Home, false},         {"settings", Route::Settings, true}, {"mods", Route::Mods, true},
+    {"home", Route::Home, false},         {"settings", Route::Settings, true}, {"hdrumble", Route::HdRumble, true},
+    {"mods", Route::Mods, true},
     {"setup", Route::Setup, false},       {"update", Route::Update, false},    {"profiles", Route::Profiles, false},
     {"whats_new", Route::WhatsNew, false}, {"about", Route::About, false},      {"tools", Route::Tools, false},
     {"get_mods", Route::GetMods, true},

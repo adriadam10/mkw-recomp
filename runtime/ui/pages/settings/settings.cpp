@@ -127,6 +127,7 @@ class RuntimeSettings final : public SettingsSource {
 } // namespace
 
 void pages::settings_in_game(bool on) { g_in_game = on; }
+bool pages::settings_is_in_game(void) { return g_in_game; }
 
 void pages::settings(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     static RuntimeSettings source;

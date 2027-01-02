@@ -55,6 +55,28 @@ void opt_hide_desc(bool hide);
 void opt_focus_key(const char *key);
 // The next row is greyed out like one the environment fixes, with note under its label and in its description.
 void opt_disable_next(UiTextId note);
+void opt_disable_next_text(const char *note);
+// Direct text rows for non-cfg settings (e.g. RenHDrum bridge options on the HDrumble subpage).
+struct OptRowLook {
+    float frac = -1, tick = -1;      // 0..1: a bar left of the value and its default mark; -1 none
+    int toggle = -1;                 // 0 / 1: a switch right of the value; -1 none
+    const char *button = nullptr;    // a button at the right edge ("Open", "Test", "Reset")
+    bool chevron = false;            // the button leads to another page
+    const char *icon = nullptr;      // a picture left of the label (hd_pad_tex name)
+    const char *sub = nullptr;       // a small line under the label
+    const char *def_text = nullptr;  // "Default: ..." under the description
+    bool arrows = false;
+};
+bool opt_toggle_text(const char *id, const char *label, const char *desc, bool on, const char *value);
+int opt_value_row(const char *id, const char *label, const char *value, const char *note, const char *desc,
+                  bool arrows, bool is_default, bool *out_held = nullptr);
+int opt_text_row(const char *id, const char *label, const char *value, const char *note, const char *desc,
+                 bool arrows, bool is_default);
+int opt_look_row(const char *id, const char *label, const char *value, const char *desc, const OptRowLook &look,
+                 bool *out_held = nullptr);
+bool opt_page_header(const char *id, const char *back, const char *title, const char *status, bool ok,
+                     const char *desc);
+void opt_side(void (*draw)(float width, float max_h));   // drawn above the description this frame; nullptr none
 // The rows from now on hang indented under the one before (a preset's rows), until opt_indent(false) or the page's end.
 void opt_indent(bool on);
 
@@ -131,3 +153,8 @@ bool opt_sinking(void);
 void opt_sink_refuse(void);         // the row just reported refuses the change after all (result -1)
 void opt_sink_abort(void);          // a pass left by a fault (longjmp): the menu's state back, no sink
 void opt_bind_capture(int cell);    // before opt_bind_row in a pass: that cell is capturing (-1 none)
+// Custom rows not backed by cfg.h: only while opt_sinking(). opt_sink_row consumes opt_disable_next[_text],
+// emits the row, and returns inject_value when inject_id matches (refusing with -1 when disabled).
+void opt_sink_blank(MkwSettingRow &row, uint32_t kind);
+const char *opt_sink_row(MkwSettingRow &row);
+void opt_sink_changed(void);        // records sink->result = 1 after applying an injected value

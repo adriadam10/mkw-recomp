@@ -21,6 +21,8 @@
 #include "imgui_internal.h"   // SetFocusID, NavCursorVisible
 #include "backends/imgui_impl_vulkan.h"
 #include "ui/menu/binds_page.h"
+#include "ui/menu/hdrumble_page.h"
+#include "ui/pages/hdrumble/hdrumble_art.h"
 #include "ui/menu/menu_look.h"
 #include "ui/menu/menu_notice.h"
 #include "ui/menu/settings_tabs.h"
@@ -268,6 +270,8 @@ static int fonts_up(float scale) {
 }
 
 extern "C" void menu_vk_release(void) {
+    hdrumble_tex_reset();
+    pages::hdrumble_art_reset();
     plugins_overlay_vk_release();
     if (g_ctx_ok) vk_down();
 }
@@ -275,21 +279,29 @@ extern "C" void menu_vk_release(void) {
 // ---- test hooks
 // MKW_MENU_TEST=<frame>[:<frames per page>]: at that presented frame the menu opens on its first tab; each tab stays
 // <frames per page> frames (default 30) and its last frame's swapchain image goes to MKW_MENU_TEST_DIR (default: the
-// working directory) as menu-test-<frame>-<page>.png; after the last tab the menu closes.
+// working directory) as menu-test-<frame>-<page>.png (plus hdrumble / hdrumble-advanced after Controls); after the last tab the menu closes.
+// MKW_MENU_TEST_HD=<entry>[,<entry>...]: used with MKW_MENU_TEST, replaces the tab walk with HDrumble shots
+// menu-test-<frame>-hd-<index>.png. Each entry is <page>:<pad>:<code_or_empty>: page e (Controls scrolled to the
+// entry row), m (main) or a (Advanced); pad is HDR_PAD_* (simulated USB, defaults on); code is a row of hdrumble_rows.c.
 // MKW_MENU_TEST_SET=<frame>:<key>=<value>[,<key>=<value>...][;<frame>:...]: cfg_set of each key (MKW_ prefix
 // optional) at that presented frame; changes live settings with no input, menu open or not. mkw.ini is written only by
 // the pseudo-key SAVE=1 (cfg_save, as a row change does; a failed write shows the menu's save note).
-enum { TEST_PAGE_FRAMES = 30, TEST_SETS = 16 };
+enum { TEST_PAGE_FRAMES = 30, TEST_SETS = 16, TEST_HD = 32 };
 struct TestSet { uint64_t frame; char key[64], value[64]; };
+struct TestHd { char page; int pad; char code[32]; };
 static struct {
     int parsed;
     uint64_t at;          // MKW_MENU_TEST frame; 0 none
     uint64_t per_page;
     uint64_t opened;      // the frame the hook opened the menu; 0 not yet
     int page;             // the tab being shot; -1 none
+    int hd_view;          // 0 tab, 1 HDrumble main, 2 HDrumble Advanced (after TAB_CONTROLS)
+    int step;             // shots taken since opened
     TestSet sets[TEST_SETS];
     int n_sets, next_set; // MKW_MENU_TEST_SET, in frame order
-} g_test = {0, 0, 0, 0, -1, {}, 0, 0};
+    TestHd hd[TEST_HD];
+    int n_hd;             // MKW_MENU_TEST_HD (active only when MKW_MENU_TEST is set)
+} g_test = {0, 0, 0, 0, -1, 0, 0, {}, 0, 0, {}, 0};
 
 static void test_parse(void) {
     g_test.parsed = 1;
@@ -298,6 +310,25 @@ static void test_parse(void) {
         if (const char *c = strchr(e, ':')) per = atoll(c + 1);
         g_test.at = at > 0 ? (uint64_t)at : 0;
         g_test.per_page = per > 0 ? (uint64_t)per : TEST_PAGE_FRAMES;
+    }
+    if (g_test.at) {
+        const char *h = cfg_get("MKW_MENU_TEST_HD");
+        while (h && *h && g_test.n_hd < TEST_HD) {
+            size_t n = strcspn(h, ",");
+            const char *c1 = (const char *)memchr(h, ':', n);
+            const char *c2 = c1 ? (const char *)memchr(c1 + 1, ':', n - (size_t)(c1 + 1 - h)) : nullptr;
+            if (c1 && c2 && c1 > h && (h[0] == 'e' || h[0] == 'm' || h[0] == 'a')) {
+                TestHd &item = g_test.hd[g_test.n_hd++];
+                item.page = h[0];
+                item.pad = atoi(c1 + 1);
+                int cn = (int)(h + n - (c2 + 1));
+                if (cn >= (int)sizeof item.code) cn = (int)sizeof item.code - 1;
+                memcpy(item.code, c2 + 1, (size_t)cn);
+                item.code[cn] = 0;
+            }
+            h += n;
+            if (*h == ',') h++;
+        }
     }
     const char *s = cfg_get("MKW_MENU_TEST_SET");
     while (s && *s) {   // groups "<frame>:<key>=<value>,..." separated by ';'
@@ -322,8 +353,12 @@ static void test_parse(void) {
         if (*s == ';') s++;
     }
     if (g_test.at || g_test.n_sets)
-        rt_log("menu: test hook: open at frame %llu, %llu frames per page, %d settings changes",
-               (unsigned long long)g_test.at, (unsigned long long)g_test.per_page, g_test.n_sets);
+        rt_log("menu: test hook: open at frame %llu, %llu frames per page, %d settings changes, %d HDrumble shots",
+               (unsigned long long)g_test.at, (unsigned long long)g_test.per_page, g_test.n_sets, g_test.n_hd);
+}
+
+static const char *test_hd_route(char page) {
+    return page == 'e' ? "settings/controls" : page == 'a' ? "hdrumble/advanced" : "hdrumble";
 }
 
 // ctl "menu" (core/base/ctl.c): the same walk at the next frame, wherever the run is (a race, a menu), so a note
@@ -790,11 +825,18 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         open = true;
     }
     if (!open) {
-        if (g_save_pending) g_save_pending = opt_save_tick(1);   // closed: the last change goes to mkw.ini now
+        if (g_save_pending && !g_test.n_hd) g_save_pending = opt_save_tick(1);   // closed: the last change goes to mkw.ini now
         if (g_test.at && !g_test.opened && frame >= g_test.at) {
             g_test.opened = frame;
-            g_test.page = 0;
-            settings_select(0);
+            g_test.hd_view = 0;
+            g_test.step = 0;
+            if (g_test.n_hd > 0) {
+                g_test.page = TAB_CONTROLS;
+                settings_select(TAB_CONTROLS);
+            } else {
+                g_test.page = 0;
+                settings_select(0);
+            }
             set_open(1);
             open = true;
         } else if (!g_perf_mode && !menu_notice_shown() && !text_entry_up() && !plugins_overlay_wanted() &&
@@ -829,6 +871,11 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
         io.ClearInputMouse();
         g_last_ns = 0;
         settings_opened_menu();   // opening focuses "Continue" (g_focus_continue), not the first row
+        if (g_test.page >= 0 && g_test.n_hd > 0 && g_test.step < g_test.n_hd) {
+            const TestHd &item = g_test.hd[g_test.step];
+            hdrumble_test_apply(item.page, item.pad, item.code);
+            overlay_test_open(test_hd_route(item.page));
+        }
         // the test hook's pages keep the first row focused for stable screenshots (settings_select survives
         // settings_opened_menu, so only a plain open takes "Continue")
         g_focus_continue = (g_test.page < 0);
@@ -849,10 +896,13 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     } else if (g_test.page < 0) {
         drain_events(io);
         pad_events(io, reset || entry_new);
-    } else {   // the test hook's pages: the user's input in a background test window must not change settings
+    } else {   // the test hook's pages: ignore mouse, keyboard and real controller until closed
         plat_mutex_lock(&ev_lock);
         ev_n = 0;
         plat_mutex_unlock(&ev_lock);
+        io.ClearInputKeys();
+        io.ClearInputMouse();
+        io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
     }
     static int split = -1;
     if (split != gfx_window_split()) {   // 3D: the system's pointer is on one half only; both get a drawn one
@@ -880,18 +930,55 @@ extern "C" int menu_overlay_frame(uint64_t frame, const MenuTarget *t, const cha
     }
     ImGui::Render();
     plugins_overlay_submit();   // the plugins' drawings, under every list of ours
-    if (open) g_save_pending = opt_save_tick(0);
+    if (open && !g_test.n_hd) g_save_pending = opt_save_tick(0);
     g_cost_ns += plat_now_ns() - t0;
-    if (g_test.page >= 0 && frame >= g_test.opened + g_test.per_page * (uint64_t)(g_test.page + 1)) {
+    if (g_test.page >= 0 && frame >= g_test.opened + g_test.per_page * (uint64_t)(g_test.step + 1)) {
         static char path[512];   // this frame's image goes to a file; then the next tab, or the menu closes
         const char *dir = cfg_get("MKW_MENU_TEST_DIR");
-        snprintf(path, sizeof path, "%s/menu-test-%llu-%d.png", dir ? dir : ".", (unsigned long long)frame, g_test.page);
-        *shot = path;
-        if (++g_test.page == settings_tab_count()) {
-            g_test.page = -1;
-            set_open(0);   // the next frame lays out nothing
+        if (g_test.n_hd > 0) {
+            snprintf(path, sizeof path, "%s/menu-test-%llu-hd-%d.png", dir ? dir : ".", (unsigned long long)frame,
+                     g_test.step);
+            *shot = path;
+            g_test.step++;
+            if (g_test.step >= g_test.n_hd) {
+                hdrumble_test_clear();
+                hdrumble_subpage_close();
+                overlay_test_open(nullptr);
+                g_test.page = -1;
+                g_test.step = 0;
+                set_open(0);
+            } else {
+                const TestHd &item = g_test.hd[g_test.step];
+                settings_select(TAB_CONTROLS);
+                hdrumble_test_apply(item.page, item.pad, item.code);
+                overlay_test_open(test_hd_route(item.page));
+            }
         } else {
-            settings_select(g_test.page);
+            if (g_test.hd_view == 1)
+                snprintf(path, sizeof path, "%s/menu-test-%llu-hdrumble.png", dir ? dir : ".", (unsigned long long)frame);
+            else if (g_test.hd_view == 2)
+                snprintf(path, sizeof path, "%s/menu-test-%llu-hdrumble-advanced.png", dir ? dir : ".", (unsigned long long)frame);
+            else
+                snprintf(path, sizeof path, "%s/menu-test-%llu-%d.png", dir ? dir : ".", (unsigned long long)frame, g_test.page);
+            *shot = path;
+            g_test.step++;
+#ifdef _WIN32
+            if (g_test.page == TAB_CONTROLS && g_test.hd_view < 2) {
+                g_test.hd_view++;
+                hdrumble_subpage_show(g_test.hd_view);
+            } else
+#endif
+            {
+                g_test.hd_view = 0;
+                hdrumble_subpage_close();
+                if (++g_test.page == settings_tab_count()) {
+                    g_test.page = -1;
+                    g_test.step = 0;
+                    set_open(0);   // the next frame lays out nothing
+                } else {
+                    settings_select(g_test.page);
+                }
+            }
         }
     }
     return ImGui::GetDrawData()->TotalVtxCount > 0;

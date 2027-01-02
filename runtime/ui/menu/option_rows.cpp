@@ -14,6 +14,7 @@
 #include "imgui.h"
 #include "imgui_internal.h"   // SetKeyOwner, SetFocusID, NavCursorVisible
 
+#include "ui/menu/hdrumble_page.h"
 #include "ui/menu/option_rows.h"
 #include "ui/glyphs/pad_icons.h"
 
@@ -49,6 +50,7 @@ static bool g_held;                      // the last row's left / right has been
 static float g_bottom;                   // opt_reserve_bottom: kept free under the panes
 static bool g_disable_next;              // opt_disable_next: the next row is greyed out with g_disable_note
 static UiTextId g_disable_note;
+static const char *g_disable_text;
 static bool g_indent;                    // opt_indent
 // The mouse moved after the last navigation key: the row under it is the one highlighted and described, else the
 // cursor's. One source, so the pane never describes a row other than the one drawn selected.
@@ -56,22 +58,45 @@ static bool g_mouse;
 static bool g_hide_desc;   // opt_hide_desc: a bottom button has the cursor, the pane shows nothing
 
 // The description pane: this frame's hovered and selected rows, the page's first row, and the last one shown.
-struct Desc { char text[512]; char note[512]; };   // the Steam note is 346 bytes in Thai (#579)
+struct Desc {
+    char text[512];   // the Steam note is 346 bytes in Thai (#579)
+    char note[512];
+    bool look;
+    char title[256];
+    char def_text[160];
+};
 static Desc g_hover, g_focus, g_first, g_shown;
+static void (*g_side_draw)(float width, float max_h);
 
 // disabled: the note of a row opt_disable_next greyed out, else NULL. note: a dim line under the description,
 // for a row whose value needs a word (NULL: none).
-static void desc_set(Desc &d, UiTextId desc, const char *key, const CfgMeta *m, const char *disabled,
-                     const char *note = nullptr) {
-    int n = snprintf(d.text, sizeof d.text, "%s", menu_text(desc));
+static void desc_set_str(Desc &d, const char *desc, const char *key, const CfgMeta *m, const char *disabled,
+                         const char *note = nullptr) {
+    d.look = false;
+    d.title[0] = 0;
+    d.def_text[0] = 0;
+    int n = snprintf(d.text, sizeof d.text, "%s", desc ? desc : "");
     if (n < 0 || n >= (int)sizeof d.text) return;
     if (disabled)
         snprintf(d.text + n, sizeof d.text - n, "\n\n%s", disabled);
-    else if (cfg_from_env(key))
+    else if (key && cfg_from_env(key))
         snprintf(d.text + n, sizeof d.text - n, "\n\n%s %s", menu_text(UI_MENU_SET_BY_ENV), key);
     else if (m && !m->live && !g_look->quiet)
         snprintf(d.text + n, sizeof d.text - n, "\n\n%s", menu_text(UI_MENU_AFTER_RESTART));
     snprintf(d.note, sizeof d.note, "%s", note ? note : "");
+}
+
+static void desc_set_look(Desc &d, const char *desc, const char *key, const CfgMeta *m, const char *disabled,
+                          const char *label, const OptRowLook &look) {
+    desc_set_str(d, desc, key, m, disabled, nullptr);
+    d.look = true;
+    snprintf(d.title, sizeof d.title, "%s", label ? label : "");
+    snprintf(d.def_text, sizeof d.def_text, "%s", look.def_text ? look.def_text : "");
+}
+
+static void desc_set(Desc &d, UiTextId desc, const char *key, const CfgMeta *m, const char *disabled,
+                     const char *note = nullptr) {
+    desc_set_str(d, menu_text(desc), key, m, disabled, note);
 }
 
 void opt_focus_first(void) { g_focus_req = true; }
@@ -83,6 +108,12 @@ void opt_reserve_bottom(float h) { g_bottom = h; }
 void opt_disable_next(UiTextId note) {
     g_disable_next = true;
     g_disable_note = note;
+    g_disable_text = nullptr;
+}
+
+void opt_disable_next_text(const char *note) {
+    g_disable_next = true;
+    g_disable_text = note;
 }
 
 void opt_indent(bool on) { g_indent = on; }
@@ -100,6 +131,7 @@ void opt_begin(const char *id, float scale) {
     g_scale = scale;
     g_take_first = g_focus_req;
     g_focus_req = false;
+    g_side_draw = nullptr;
     if (g_take_first) ImGui::NavMoveRequestCancel();   // this frame's move goes to the first row instead
     g_hover.text[0] = g_focus.text[0] = g_first.text[0] = 0;
     // A tab or page left behind with the mouse keeps g_mouse set, so on this one g_hover stays empty and opt_end would
@@ -153,13 +185,41 @@ void opt_end(void) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14 * g_scale, 6 * g_scale));
     ImGui::BeginChild("##desc", ImVec2(0, avail.y), ImGuiChildFlags_AlwaysUseWindowPadding, ImGuiWindowFlags_NoNav);
     ImGui::PopStyleVar();
-    ImGui::PushTextWrapPos(0);
-    ImGui::TextUnformatted(g_shown.text);
-    if (g_shown.note[0]) {
-        ImGui::Spacing();
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(g_look->dim), "%s", g_shown.note);
+    if (g_shown.look) {
+        if (g_side_draw) {
+            float sw = ImGui::GetContentRegionAvail().x;
+            float smax = avail.y * 0.40f;
+            if (sw > 0 && smax > 0) {
+                g_side_draw(sw, smax);
+                ImGui::Dummy(ImVec2(0, 8 * g_scale));
+            }
+        }
+        ImGui::PushTextWrapPos(0);
+        if (g_shown.title[0]) {
+            ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(g_look->select), "%s", g_shown.title);
+            ImGui::Dummy(ImVec2(0, 4 * g_scale));
+        }
+        ImGui::TextUnformatted(g_shown.text);
+        if (g_shown.def_text[0]) {
+            ImGui::Dummy(ImVec2(0, 8 * g_scale));
+            float small = ImGui::GetFontSize() * 0.85f;
+            ImVec2 dp = ImGui::GetCursorScreenPos();
+            float dw = ImGui::GetContentRegionAvail().x;
+            ImFont *font = ImGui::GetFont();
+            ImGui::GetWindowDrawList()->AddText(font, small, dp, g_look->dim, g_shown.def_text, nullptr, dw);
+            ImVec2 sz = font->CalcTextSizeA(small, FLT_MAX, dw, g_shown.def_text);
+            ImGui::Dummy(sz);
+        }
+        ImGui::PopTextWrapPos();
+    } else {
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextUnformatted(g_shown.text);
+        if (g_shown.note[0]) {
+            ImGui::Spacing();
+            ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(g_look->dim), "%s", g_shown.note);
+        }
+        ImGui::PopTextWrapPos();
     }
-    ImGui::PopTextWrapPos();
     ImGui::EndChild();
     ImGui::PopID();
 }
@@ -173,12 +233,61 @@ struct RowView {
     const char *desc_note = nullptr;   // a dim line under the description; NULL for none
 };
 
+// Two-line '>' and '<' chevrons centred at (cx, cy), half-height hh.
+static void draw_chevron_right(ImDrawList *dl, float cx, float cy, float hh, ImU32 col, float thick) {
+    float x0 = cx - hh * 0.45f, x1 = cx + hh * 0.45f;
+    dl->AddLine(ImVec2(x0, cy - hh), ImVec2(x1, cy), col, thick);
+    dl->AddLine(ImVec2(x1, cy), ImVec2(x0, cy + hh), col, thick);
+}
+
+static void draw_chevron_left(ImDrawList *dl, float cx, float cy, float hh, ImU32 col, float thick) {
+    float x0 = cx + hh * 0.45f, x1 = cx - hh * 0.45f;
+    dl->AddLine(ImVec2(x0, cy - hh), ImVec2(x1, cy), col, thick);
+    dl->AddLine(ImVec2(x1, cy), ImVec2(x0, cy + hh), col, thick);
+}
+
+static void truncate_ellipsis(ImFont *font, float fs, const char *src, float max_w, char *out, size_t cap) {
+    if (!cap) return;
+    out[0] = 0;
+    if (!src || !src[0] || max_w <= 0.0f) return;
+    if (font->CalcTextSizeA(fs, FLT_MAX, 0, src).x <= max_w) {
+        snprintf(out, cap, "%s", src);
+        return;
+    }
+    static const char kEllipsis[] = "\xE2\x80\xA6";
+    size_t ell_len = sizeof(kEllipsis) - 1;
+    if (font->CalcTextSizeA(fs, FLT_MAX, 0, kEllipsis).x > max_w || cap <= ell_len) return;
+    char buf[256];
+    size_t max_len = cap < sizeof buf ? cap : sizeof buf;
+    size_t best_len = 0;
+    const char *p = src;
+    while (*p) {
+        unsigned int c = 0;
+        int n = ImTextCharFromUtf8(&c, p, nullptr);
+        if (n <= 0) break;
+        const char *next = p + n;
+        size_t len = (size_t)(next - src);
+        if (len + ell_len >= max_len) break;
+        memcpy(buf, src, len);
+        memcpy(buf + len, kEllipsis, ell_len);
+        buf[len + ell_len] = 0;
+        if (font->CalcTextSizeA(fs, FLT_MAX, 0, buf).x <= max_w) best_len = len;
+        else break;
+        p = next;
+    }
+    memcpy(out, src, best_len);
+    memcpy(out + best_len, kEllipsis, ell_len);
+    out[best_len + ell_len] = 0;
+}
+
 // One row: draws it, handles A / click and left / right while selected. Returns 2 (A / click), -1 / +1 (left / right) or
 // 0; always 0 for a row the environment fixes (greyed out, still selectable so its description shows).
-static int row_text(const char *key, const char *label, UiTextId desc, const RowView &v) {
+static int row_text_str(const char *key, const char *label, const char *desc, const RowView &v,
+                        const OptRowLook *look = nullptr) {
     const CfgMeta *m = cfg_meta(key);
-    const char *disabled = g_disable_next ? menu_text(g_disable_note) : NULL;
+    const char *disabled = g_disable_next ? (g_disable_text ? g_disable_text : menu_text(g_disable_note)) : NULL;
     g_disable_next = false;
+    g_disable_text = nullptr;
     bool off = disabled || cfg_from_env(key) != 0;
     ImGui::PushID(key);
     if (g_indent) ImGui::Indent(24 * g_scale);
@@ -216,9 +325,15 @@ static int row_text(const char *key, const char *label, UiTextId desc, const Row
             ImGui::SetKeyOwner(k, ImGui::GetItemID());
         }
     }
-    if (foc && !g_mouse) desc_set(g_focus, desc, key, m, disabled, v.desc_note);
-    if (hov) desc_set(g_hover, desc, key, m, disabled, v.desc_note);
-    if (!g_first.text[0]) desc_set(g_first, desc, key, m, disabled, v.desc_note);
+    if (look) {
+        if (foc && !g_mouse) desc_set_look(g_focus, desc, key, m, disabled, label, *look);
+        if (hov) desc_set_look(g_hover, desc, key, m, disabled, label, *look);
+        if (!g_first.text[0]) desc_set_look(g_first, desc, key, m, disabled, label, *look);
+    } else {
+        if (foc && !g_mouse) desc_set_str(g_focus, desc, key, m, disabled, v.desc_note);
+        if (hov) desc_set_str(g_hover, desc, key, m, disabled, v.desc_note);
+        if (!g_first.text[0]) desc_set_str(g_first, desc, key, m, disabled, v.desc_note);
+    }
 
     ImDrawList *dl = ImGui::GetWindowDrawList();
     ImFont *font = ImGui::GetFont();
@@ -230,9 +345,142 @@ static int row_text(const char *key, const char *label, UiTextId desc, const Row
     dl->AddRect(p, ImVec2(p.x + w, p.y + h),
                 sel ? (off ? g_look->select_off : g_look->select) : off ? g_look->border_off : g_look->border, r, 0,
                 sel ? 2.0f : 1.0f);
-    float ty = p.y + fs * 0.25f, ny = p.y + fs * 1.3f;   // the label line and the note line under it
-    float right = p.x + w - pad;                         // the value's right edge
+    const char *note = disabled                          ? disabled
+                     : off                               ? menu_text(UI_MENU_SET_BY_ENV)
+                     : m && !m->live && !g_look->quiet ? menu_text(UI_MENU_AFTER_RESTART)
+                                                         : NULL;
+    float right = p.x + w - pad;   // the value's right edge
     float value_left = right;
+
+    if (look) {
+        float cy = p.y + h * 0.5f, vy = p.y + (h - fs) * 0.5f;
+        float label_x = p.x + pad;
+        if (look->icon && look->icon[0]) {
+            float ih = fs * 1.55f, iw = ih * (184.0f / 128.0f);
+            float ix = p.x + pad, iy = p.y + (h - ih) * 0.5f;
+            ImTextureID tex = hd_pad_tex(look->icon);
+            if (tex)
+                dl->AddImage(tex, ImVec2(ix, iy), ImVec2(ix + iw, iy + ih), ImVec2(0, 0), ImVec2(1, 1),
+                             off ? IM_COL32(255, 255, 255, 110) : IM_COL32(255, 255, 255, 255));
+            label_x = ix + iw + fs * 0.55f;
+        }
+        bool has_btn = look->button && look->button[0];
+        if (has_btn) {
+            float bh = floorf(fs * 1.35f), bpad = fs * 0.5f, bround = fs * 0.23f;
+            float btw = font->CalcTextSizeA(fs, FLT_MAX, 0, look->button).x;
+            float chev_w = look->chevron ? fs * 0.65f : 0.0f;
+            float bw = btw + bpad * 2.0f + chev_w;
+            float bx = right - bw, by = p.y + (h - bh) * 0.5f;
+            bool active = sel && !off;
+            ImU32 bfill = active ? g_look->select : off ? IM_COL32(0, 0, 0, 60) : IM_COL32(255, 255, 255, 18);
+            ImU32 bborder = active ? g_look->select : off ? g_look->border_off : g_look->select_off;
+            ImU32 btxt = active ? IM_COL32(0, 0, 0, 230) : off ? g_look->off : g_look->label;
+            dl->AddRectFilled(ImVec2(bx, by), ImVec2(bx + bw, by + bh), bfill, bround);
+            dl->AddRect(ImVec2(bx, by), ImVec2(bx + bw, by + bh), bborder, bround, 0, 1.0f);
+            dl->AddText(font, fs, ImVec2(bx + bpad, by + (bh - fs) * 0.5f), btxt, look->button);
+            if (look->chevron)
+                draw_chevron_right(dl, bx + bpad + btw + fs * 0.42f, cy, fs * 0.22f, btxt, fmaxf(1.5f, fs * 0.085f));
+            right = bx - fs * 0.65f;
+            value_left = bx;
+        } else if (look->toggle == 0 || look->toggle == 1) {
+            float sw = fs * 1.8f, sh = fs * 0.93f;
+            float sx = right - sw, sy = p.y + (h - sh) * 0.5f;
+            float sr = sh * 0.5f, kr = sh * 0.35f;
+            bool on = look->toggle != 0;
+            ImU32 tfill = on ? (off ? g_look->select_off : g_look->select) : IM_COL32(255, 255, 255, 38);
+            ImU32 kfill = on ? IM_COL32(0, 0, 0, 220) : off ? g_look->off : g_look->label;
+            dl->AddRectFilled(ImVec2(sx, sy), ImVec2(sx + sw, sy + sh), tfill, sr);
+            dl->AddCircleFilled(ImVec2(on ? sx + sw - sr : sx + sr, cy), kr, kfill);
+            right = sx - fs * 0.55f;
+            value_left = sx;
+        }
+        if (look->frac >= 0.0f) {
+            float val_col = fs * 2.5f;
+            float col_l = right, col_r = right;
+            if (v.arrows && v.value[0]) {
+                float aw = fs * 0.42f, agap = fs * 0.55f;
+                float rx = right - aw;
+                col_r = rx - agap;
+                col_l = col_r - val_col;
+                float lx = col_l - agap - aw;
+                ImU32 ac = off ? g_look->off : sel ? g_look->select : g_look->arrow;
+                dl->AddTriangleFilled(ImVec2(lx, cy), ImVec2(lx + aw, cy - aw * 0.75f), ImVec2(lx + aw, cy + aw * 0.75f),
+                                      ac);
+                dl->AddTriangleFilled(ImVec2(rx + aw, cy), ImVec2(rx, cy - aw * 0.75f), ImVec2(rx, cy + aw * 0.75f),
+                                      ac);
+                if (clicked && !off) {
+                    float mx = ImGui::GetIO().MousePos.x;
+                    if (mx >= lx - agap && mx <= lx + aw + agap) step = -1;
+                    else if (mx >= rx - agap && mx <= rx + aw + agap) step = 1;
+                }
+                value_left = lx;
+            } else if (v.value[0]) {
+                col_r = right;
+                col_l = col_r - val_col;
+                value_left = col_l;
+            }
+            if (v.value[0]) {
+                float tw = font->CalcTextSizeA(fs, FLT_MAX, 0, v.value).x;
+                dl->AddText(font, fs, ImVec2(col_l + (val_col - tw) * 0.5f, vy), off ? g_look->off : g_look->label,
+                            v.value);
+            }
+            float bar_w = fs * 5.5f, bar_h = fs * 0.26f, bar_gap = fs * 0.8f;
+            float lw = font->CalcTextSizeA(fs, FLT_MAX, 0, label).x;
+            float bx1 = value_left - bar_gap, bx0 = bx1 - bar_w;
+            if (label_x + lw + fs * 0.8f <= bx0) {
+                float by0 = cy - bar_h * 0.5f, by1 = cy + bar_h * 0.5f, br = bar_h * 0.5f;
+                dl->AddRectFilled(ImVec2(bx0, by0), ImVec2(bx1, by1), IM_COL32(0, 0, 0, 120), br);
+                float f = look->frac < 0.0f ? 0.0f : look->frac > 1.0f ? 1.0f : look->frac;
+                if (f > 0.0f)
+                    dl->AddRectFilled(ImVec2(bx0, by0), ImVec2(bx0 + bar_w * f, by1), off ? g_look->off : g_look->select,
+                                      br);
+                dl->AddRect(ImVec2(bx0, by0), ImVec2(bx1, by1), g_look->border, br, 0, 1.0f);
+                if (look->tick >= 0.0f && look->tick <= 1.0f) {
+                    float tw = fmaxf(1.5f, fs * 0.09f), th = fs * 0.6f;
+                    float tx = bx0 + bar_w * look->tick;
+                    dl->AddRectFilled(ImVec2(tx - tw * 0.5f, cy - th * 0.5f), ImVec2(tx + tw * 0.5f, cy + th * 0.5f),
+                                      off ? g_look->off : g_look->label);
+                }
+                value_left = bx0;
+            }
+        } else {
+            if (v.arrows && v.value[0]) {
+                float aw = fs * 0.42f, agap = fs * 0.55f;
+                float rx = right - aw, lx = rx - agap - font->CalcTextSizeA(fs, FLT_MAX, 0, v.value).x - agap - aw;
+                ImU32 ac = off ? g_look->off : sel ? g_look->select : g_look->arrow;
+                dl->AddTriangleFilled(ImVec2(lx, cy), ImVec2(lx + aw, cy - aw * 0.75f), ImVec2(lx + aw, cy + aw * 0.75f),
+                                      ac);
+                dl->AddTriangleFilled(ImVec2(rx + aw, cy), ImVec2(rx, cy - aw * 0.75f), ImVec2(rx, cy + aw * 0.75f),
+                                      ac);
+                if (clicked && !off) {
+                    float mx = ImGui::GetIO().MousePos.x;
+                    if (mx >= lx - agap && mx <= lx + aw + agap) step = -1;
+                    else if (mx >= rx - agap && mx <= rx + aw + agap) step = 1;
+                }
+                right = rx - agap;
+                value_left = lx;
+            }
+            if (v.value[0]) {
+                float vx = right - font->CalcTextSizeA(fs, FLT_MAX, 0, v.value).x;
+                ImU32 vc = off ? g_look->off : has_btn ? g_look->dim : g_look->label;
+                dl->AddText(font, fs, ImVec2(vx, vy), vc, v.value);
+                if (!v.arrows) value_left = vx;
+            }
+        }
+        const char *sub_line = note ? note : (look->sub && look->sub[0] ? look->sub : NULL);
+        float ty = sub_line ? p.y + fs * 0.25f : vy;
+        float ny = p.y + fs * 1.3f;
+        ImVec4 clip(p.x, p.y, value_left - fs * 0.6f, p.y + h);
+        dl->AddText(font, fs, ImVec2(label_x, ty), off ? g_look->off : g_look->label, label, NULL, 0, &clip);
+        if (sub_line)
+            dl->AddText(font, small, ImVec2(label_x, ny), note && off ? g_look->note_off : g_look->dim, sub_line, NULL,
+                        0, &clip);
+        if (g_indent) ImGui::Unindent(24 * g_scale);
+        ImGui::PopID();
+        return off ? 0 : step;
+    }
+
+    float ty = p.y + fs * 0.25f, ny = p.y + fs * 1.3f;   // the label line and the note line under it
     if (v.arrows && v.value[0]) {   // < value >, drawn (the font has no arrow glyphs); a click on one steps
         float aw = fs * 0.42f, gap = fs * 0.55f, cy = ty + fs * 0.52f;
         float rx = right - aw, lx = rx - gap - ImGui::CalcTextSize(v.value).x - gap - aw;
@@ -262,10 +510,6 @@ static int row_text(const char *key, const char *label, UiTextId desc, const Row
     ImVec4 clip(p.x, p.y, value_left - fs * 0.6f, p.y + h);
     dl->AddText(font, fs, ImVec2(p.x + pad, ty), off ? g_look->off : g_look->label, label, NULL, 0,
                 &clip);
-    const char *note = disabled                          ? disabled
-                     : off                               ? menu_text(UI_MENU_SET_BY_ENV)
-                     : m && !m->live && !g_look->quiet ? menu_text(UI_MENU_AFTER_RESTART)
-                                                         : NULL;
     if (note) dl->AddText(font, small, ImVec2(p.x + pad, ny), off ? g_look->note_off : g_look->dim, note);
     if (g_look->quiet && !off && v.value[0] && !v.is_default) {   // changed from the default: a dot after the label
         float dx = p.x + pad + ImGui::CalcTextSize(label).x + fs * 0.5f, dr = fs * 0.14f;
@@ -274,6 +518,122 @@ static int row_text(const char *key, const char *label, UiTextId desc, const Row
     if (g_indent) ImGui::Unindent(24 * g_scale);
     ImGui::PopID();
     return off ? 0 : step;
+}
+
+static int row_text(const char *key, const char *label, UiTextId desc, const RowView &v) {
+    return row_text_str(key, label, menu_text(desc), v);
+}
+
+int opt_value_row(const char *id, const char *label, const char *value, const char *note, const char *desc,
+                  bool arrows, bool is_default, bool *out_held) {
+    if (g_sink) {
+        g_disable_next = false;
+        g_disable_text = nullptr;
+        return 0;
+    }
+    RowView v = {value ? value : "", is_default, arrows, note};
+    int step = row_text_str(id, label ? label : "", desc ? desc : "", v);
+    if (out_held) *out_held = g_held;
+    return step;
+}
+
+int opt_text_row(const char *id, const char *label, const char *value, const char *note, const char *desc,
+                 bool arrows, bool is_default) {
+    return opt_value_row(id, label, value, note, desc, arrows, is_default, nullptr);
+}
+
+bool opt_toggle_text(const char *id, const char *label, const char *desc, bool on, const char *value) {
+    return opt_value_row(id, label, value ? value : menu_text(on ? UI_MENU_ON : UI_MENU_OFF), nullptr, desc, false,
+                         false, nullptr) != 0;
+}
+
+void opt_side(void (*draw)(float width, float max_h)) {
+    if (g_sink) return;
+    g_side_draw = draw;
+}
+
+int opt_look_row(const char *id, const char *label, const char *value, const char *desc, const OptRowLook &look,
+                 bool *out_held) {
+    if (g_sink) {
+        g_disable_next = false;
+        g_disable_text = nullptr;
+        return 0;
+    }
+    RowView v = {value ? value : "", false, look.arrows, nullptr};
+    int step = row_text_str(id, label ? label : "", desc ? desc : "", v, &look);
+    if (out_held) *out_held = g_held;
+    return step;
+}
+
+bool opt_page_header(const char *id, const char *back, const char *title, const char *status, bool ok,
+                     const char *desc) {
+    if (g_sink) return false;
+    ImGui::PushID(id);
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    ImFont *font = ImGui::GetFont();
+    float fs = ImGui::GetFontSize(), w = ImGui::GetContentRegionAvail().x, h = floorf(fs * 1.5f);
+    float bpad = fs * 0.45f, chev_w = fs * 0.55f;
+    float btw = back && back[0] ? font->CalcTextSizeA(fs, FLT_MAX, 0, back).x : 0.0f;
+    float bw = bpad * 2.0f + chev_w + btw;
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, ImVec4(0, 0, 0, 0));
+    bool clicked = ImGui::InvisibleButton("##back", ImVec2(bw, h), ImGuiButtonFlags_EnableNav);
+    ImGui::PopStyleColor();
+    // Never consume g_take_first: opening a page focuses the first setting row, not the header back button.
+    bool to_key = g_focus_key[0] && !strcmp(id, g_focus_key);
+    if (to_key) {
+        ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());
+        ImGui::SetNavCursorVisible(true);
+        ImGui::ScrollToItem(ImGuiScrollFlags_KeepVisibleEdgeY);
+        g_focus_key[0] = 0;
+    }
+    bool foc = ImGui::IsItemFocused() && ImGui::GetCurrentContext()->NavCursorVisible;
+    bool hov = g_mouse && ImGui::IsItemHovered(), sel = hov || (foc && !g_mouse);
+    if (desc && desc[0]) {
+        if (foc && !g_mouse) desc_set_str(g_focus, desc, id, nullptr, nullptr);
+        if (hov) desc_set_str(g_hover, desc, id, nullptr, nullptr);
+    }
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    float cy = p.y + h * 0.5f;
+    float round = 7 * g_scale;
+    if (sel) {
+        dl->AddRectFilled(p, ImVec2(p.x + bw, p.y + h), g_look->fill_hot, round);
+        dl->AddRect(p, ImVec2(p.x + bw, p.y + h), g_look->select, round, 0, 1.5f);
+    } else {
+        dl->AddRectFilled(p, ImVec2(p.x + bw, p.y + h), IM_COL32(255, 255, 255, 10), round);
+        dl->AddRect(p, ImVec2(p.x + bw, p.y + h), g_look->border, round, 0, 1.0f);
+    }
+    ImU32 bcol = sel ? g_look->select : g_look->label;
+    draw_chevron_left(dl, p.x + bpad + fs * 0.18f, cy, fs * 0.24f, bcol, fmaxf(1.5f, fs * 0.09f));
+    if (back && back[0])
+        dl->AddText(font, fs, ImVec2(p.x + bpad + chev_w, p.y + (h - fs) * 0.5f), bcol, back);
+
+    float tfs = fs * 1.17f;
+    float tx = p.x + bw + fs * 0.7f;
+    float ttw = title && title[0] ? font->CalcTextSizeA(tfs, FLT_MAX, 0, title).x : 0.0f;
+    if (title && title[0])
+        dl->AddText(font, tfs, ImVec2(tx, p.y + (h - tfs) * 0.5f), g_look->select, title);
+
+    if (status && status[0]) {
+        float sfs = fs * 0.83f, dot_r = sfs * 0.28f, dot_gap = sfs * 0.45f;
+        float min_x = tx + ttw + fs * 0.8f;
+        float right = p.x + w - fs * 0.2f;
+        float avail_st = right - min_x - dot_r * 2.0f - dot_gap;
+        if (avail_st > sfs * 1.5f) {
+            char shown[256];
+            truncate_ellipsis(font, sfs, status, avail_st, shown, sizeof shown);
+            if (shown[0]) {
+                float stw = font->CalcTextSizeA(sfs, FLT_MAX, 0, shown).x;
+                float sx = right - stw;
+                ImU32 scol = ok ? g_look->label : g_look->dim;
+                dl->AddCircleFilled(ImVec2(sx - dot_gap - dot_r, cy), dot_r, scol);
+                dl->AddText(font, sfs, ImVec2(sx, p.y + (h - sfs) * 0.5f), scol, shown);
+            }
+        }
+    }
+    ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + h));
+    ImGui::Dummy(ImVec2(w, floorf(fs * 0.2f)));
+    ImGui::PopID();
+    return clicked;
 }
 
 // ---- writing a setting: at once in memory (live settings follow), to mkw.ini a moment later (opt_save_tick)
@@ -306,6 +666,7 @@ int opt_save_tick(int force) {
 static struct {   // the menu's per-frame state a pass may touch, put back by opt_sink_end
     bool disable_next, indent, held;
     UiTextId disable_note;
+    const char *disable_text;
 } g_sink_saved;
 static int g_bind_cap = -1;   // opt_bind_capture
 
@@ -389,8 +750,9 @@ static bool sink_fill(MkwSettingRow &r, uint32_t kind, const char *key, const ch
                       const char *desc_note, const char *value_note, bool is_default) {
     static char d[1024], n[256];
     const CfgMeta *m = cfg_meta(key);
-    const char *disabled = g_disable_next ? menu_text(g_disable_note) : NULL;
+    const char *disabled = g_disable_next ? (g_disable_text ? g_disable_text : menu_text(g_disable_note)) : NULL;
     g_disable_next = false;
+    g_disable_text = nullptr;
     bool env = cfg_from_env(key) != 0, off = disabled || env;
     sink_blank(r, kind);
     r.flags |= (off ? MKW_SETF_DISABLED : 0) | (env ? MKW_SETF_ENV : 0) | (m && !m->live ? MKW_SETF_RESTART : 0) |
@@ -424,9 +786,38 @@ static const char *sink_take(const char *id, bool off) {
 static bool sink_changed(void) { return g_sink->result = 1, true; }
 static bool sink_bad(void) { return g_sink->result = -1, false; }
 
+void opt_sink_blank(MkwSettingRow &row, uint32_t kind) {
+    if (!g_sink) {
+        memset(&row, 0, sizeof row);
+        return;
+    }
+    sink_blank(row, kind);
+}
+
+const char *opt_sink_row(MkwSettingRow &row) {
+    const char *disabled = g_disable_next ? (g_disable_text ? g_disable_text : menu_text(g_disable_note)) : NULL;
+    g_disable_next = false;
+    g_disable_text = nullptr;
+    if (!g_sink) return nullptr;
+    row.size = sizeof row;
+    row.flags |= g_sink->flags | (g_indent ? MKW_SETF_INDENT : 0);
+    if (disabled) {
+        row.flags |= MKW_SETF_DISABLED;
+        if (!row.note || !row.note[0]) row.note = disabled;
+    }
+    bool off = (row.flags & MKW_SETF_DISABLED) != 0;
+    sink_emit(row);
+    return sink_take(row.id, off);
+}
+
+void opt_sink_changed(void) {
+    if (g_sink) g_sink->result = 1;
+}
+
 void opt_sink_begin(OptSink *s) {
-    g_sink_saved = {g_disable_next, g_indent, g_held, g_disable_note};
+    g_sink_saved = {g_disable_next, g_indent, g_held, g_disable_note, g_disable_text};
     g_disable_next = g_indent = g_held = false;
+    g_disable_text = nullptr;
     g_have_pend = false;
     g_arena_n = 0;
     g_bind_cap = -1;
@@ -440,6 +831,7 @@ void opt_sink_end(void) {
     g_sink = nullptr;
     g_disable_next = g_sink_saved.disable_next, g_indent = g_sink_saved.indent, g_held = g_sink_saved.held;
     g_disable_note = g_sink_saved.disable_note;
+    g_disable_text = g_sink_saved.disable_text;
 }
 
 void opt_sink_abort(void) {

@@ -10,6 +10,8 @@ Tests of [`runtime/ui/pages/`](../../../../runtime/ui/pages/), mirrored from the
 | [get_mods/](get_mods/) | Tests of `runtime/ui/pages/get_mods/` |
 | [golden/](golden/) | Images the tests here compare with |
 | [mods/](mods/) | Tests of `runtime/ui/pages/mods/` |
+| `test_pages_hdrumble.cpp` | The program `test_pages_hdrumble.py` builds |
+| `test_pages_hdrumble.py` | The native HDrumble page (runtime/ui/pages/hdrumble) without a window, GPU, runtime or RenHDrum: test_pages_hdrumble.cpp is built with settings_rows.cpp and hdrumble_view.cpp (not hdrumble.cpp or hdrumble_art.cpp), the UI kit's sources, ImGui's four .cpp files and the rasteriser of tests/_lib/ui. |
 | `test_pages_misc.cpp` | The program `test_pages_misc.py` builds |
 | `test_pages_misc.py` | The native UI's smaller core pages (runtime/ui/pages: setup, update, profiles, whats_new, about, tools, titles) without a window, GPU or runtime: test_pages_misc.cpp is built with the pages' drawing files (*_view.cpp, pages_titles.cpp), the UI kit's sources, ImGui's four .cpp files and the rasteriser of tests/_lib/ui. |
 | `test_pages_settings_mods.cpp` | The program `test_pages_settings_mods.py` builds |

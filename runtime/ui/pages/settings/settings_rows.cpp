@@ -55,7 +55,9 @@ bool CopySetRow(const MkwSettingRow *given, SetRow &out) {
     }
     const int n = static_cast<int>(x.values.size());
     x.current = r.current >= 0 && r.current < n ? r.current : -1;
-    x.def = r.def >= 0 && r.def < n ? r.def : -1;
+    if (r.kind == MKW_SET_CHOICE) x.def = r.def >= 0 && r.def < n ? r.def : -1;
+    else if (r.kind == MKW_SET_TOGGLE || r.kind == MKW_SET_SLIDER) x.def = r.def;
+    else x.def = -1;
     x.num = r.num, x.lo = r.lo, x.hi = r.hi, x.step = r.step, x.auto_start = r.auto_start;
     if (!(x.step > 0)) x.step = 1;
     if (!(x.hi > x.lo)) x.hi = x.lo;

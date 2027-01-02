@@ -30,6 +30,7 @@ View *g_active;
 const char *PageIcon(Route::Kind kind) {
     switch (kind) {
     case Route::Settings: return "settings";
+    case Route::HdRumble: return "gamepad";
     case Route::Mods:
     case Route::GetMods: return "package";
     case Route::Setup: return "folder";
@@ -338,6 +339,7 @@ void View::Frame(kit::Ui &ui) {
         ui.PageHeader(PageIcon(top.route.kind), pages::title(top.route.id.c_str()));
         switch (top.route.kind) {
         case Route::Settings: pages::settings(ui, ctx, r); break;
+        case Route::HdRumble: pages::hdrumble(ui, ctx, r); break;
         case Route::Mods: pages::mods(ui, ctx, r); break;
         case Route::GetMods: pages::get_mods(ui, ctx, r); break;
         case Route::Setup: pages::setup(ui, ctx, r); break;

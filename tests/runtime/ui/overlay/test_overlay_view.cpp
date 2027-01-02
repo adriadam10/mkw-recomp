@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "golden.h"
+#include "hdrumble_view.h"
 #include "raster.h"
 
 #include "kit.h"
@@ -60,6 +61,9 @@ static struct World {
     int entered = 0, frames = 0;
     bool take_back = false;
     std::string ask_open;
+    // what the fake HDrumble page saw
+    std::string hd_arg;
+    int hd_entered = 0, hd_frames = 0, hd_resets = 0;
 } W;
 static ShellPageSink g_sink;
 
@@ -101,6 +105,61 @@ void settings(Ui &ui, const ShellCtx &ctx, PageRect r) {
         ctx.open(ctx.self, id.c_str());
     }
     if (g_sink.hints) g_sink.hints(g_sink.self, {{Pad::X, "Hint"}});
+}
+
+struct StubHdRumble final : HdRumbleSource {
+    bool Connected() const override { return true; }
+    std::string Status() const override { return "DualSense \xC2\xB7 USB"; }
+    std::string PadFamilyKey() const override { return "ds"; }
+    std::string PartOf(const std::string &id) const override {
+        if (id == "##hdr_vibration" || id == "##hdr_opt_strength") return "grips";
+        if (id == "##hdr_opt_trigger" || id == "##hdr_opt_sensitivity") return "triggers";
+        return "";
+    }
+    std::vector<SetRow> Rows(bool adv) override {
+        std::vector<SetRow> rows;
+        if (adv) {
+            SetRow s;
+            s.kind = MKW_SET_SLIDER, s.id = "##hdr_opt_sensitivity", s.label = "Trigger sensitivity";
+            s.desc = "Adjusts how strongly trigger cues engage.";
+            s.num = 100, s.lo = 0, s.hi = 200, s.step = 5, s.def = 100;
+            s.value = "100", s.value_text = "100 %";
+            rows.push_back(std::move(s));
+            return rows;
+        }
+        SetRow vib;
+        vib.kind = MKW_SET_TOGGLE, vib.id = "##hdr_vibration", vib.label = "Vibration";
+        vib.desc = "HD Rumble feedback on compatible controllers.";
+        vib.value = "1", vib.value_text = "On", vib.def = 1;
+        rows.push_back(std::move(vib));
+
+        SetRow adv_row;
+        adv_row.kind = MKW_SET_BUTTON, adv_row.id = "##hdr_advanced", adv_row.label = "Advanced";
+        adv_row.desc = "Fine-tune trigger and rumble behaviour.";
+        rows.push_back(std::move(adv_row));
+
+        SetRow rst;
+        rst.kind = MKW_SET_BUTTON, rst.id = "##hdr_reset", rst.label = "Reset";
+        rst.desc = "Restores every HD Rumble option to defaults.";
+        rst.value_text = "Reset";
+        rows.push_back(std::move(rst));
+        return rows;
+    }
+    bool Set(const std::string &, const std::string &) override { return true; }
+    void ResetAll() override { W.hd_resets++; }
+    void DrawArt(Ui &ui, const std::string &, const std::string &, float x, float y, float w, float h) override {
+        ui.RectFill(x, y, x + w, y + h, ui.theme.pal.surface_alt, 20);
+    }
+    bool InGame() const override { return true; }
+};
+
+void hdrumble(Ui &ui, const ShellCtx &ctx, PageRect r) {
+    static StubHdRumble src;
+    static HdRumbleText text;
+    W.hd_arg = ctx.arg ? ctx.arg : "";
+    W.hd_entered += ctx.entered;
+    W.hd_frames++;
+    hdrumble_view(ui, ctx, r, src, text);
 }
 } // namespace pages
 
@@ -544,6 +603,67 @@ static void test_tabs() {
     b.view->Select("game");
     b.Frames(2);
     CHECK(b.view->Shown() == "game");
+}
+
+static void test_hdrumble() {
+    Bench b;
+    b.Open();
+    b.view->Select("settings");
+    b.Frames(2);
+    b.ui.SetFocus("settings.row");
+    b.Frame();
+    CHECK(b.ui.Focus() == "settings.row");
+
+    // open HDrumble over Settings: tab bar stays on Settings, no mod header, focus remembered
+    b.view->Open("hdrumble");
+    b.Frames(3);
+    CHECK(b.view->Shown() == "settings" && b.view->Depth() == 1);
+    CHECK(W.hd_arg.empty() && W.hd_entered == 1 && W.hd_frames >= 2);
+
+    // enter Advanced: second layer over HDrumble
+    b.ui.SetFocus("hdr:main:##hdr_advanced");
+    b.Frame();
+    b.Press(Pad::Accept);
+    CHECK(b.view->Shown() == "settings" && b.view->Depth() == 2 && W.hd_arg == "advanced");
+
+    // Back twice: Advanced -> HDrumble (focus on Advanced) -> Settings (focus on settings.row)
+    b.Press(Pad::Back);
+    CHECK(b.view->Shown() == "settings" && b.view->Depth() == 1 && W.closes == 0);
+    CHECK(b.ui.Focus() == "hdr:main:##hdr_advanced");
+    b.Press(Pad::Back);
+    CHECK(b.view->Shown() == "settings" && b.view->Depth() == 0 && W.closes == 0);
+    CHECK(b.ui.Focus() == "settings.row");
+
+    // Reset modal closes when the menu closes
+    b.view->Open("hdrumble");
+    b.Frames(2);
+    b.ui.SetFocus("hdr:main:##hdr_reset");
+    b.Frame();
+    b.Press(Pad::Accept);
+    CHECK(b.ui.ModalOpen("hdrumble.reset") && W.hd_resets == 0);
+    b.open = false;
+    b.Frame();
+    CHECK(!b.ui.AnyModal() && W.hd_resets == 0);
+    b.Frames(8);
+
+    // reopening starts on the Game tab again
+    b.Open();
+    CHECK(b.view->Shown() == "game" && b.view->Depth() == 0);
+
+    // TestOpen switches cleanly between hdrumble, hdrumble/advanced, hdrumble again, and settings/controls
+    b.view->TestOpen("hdrumble");
+    b.Frames(2);
+    CHECK(b.view->Shown() == "settings" && b.view->Depth() == 1 && W.hd_arg.empty());
+    const int before = W.hd_entered;
+    b.view->TestOpen("hdrumble/advanced");
+    b.Frames(2);
+    CHECK(b.view->Shown() == "settings" && b.view->Depth() == 1 && W.hd_arg == "advanced");
+    b.view->TestOpen("hdrumble");
+    b.Frames(2);
+    CHECK(b.view->Shown() == "settings" && b.view->Depth() == 1 && W.hd_arg.empty() && W.hd_entered > before);
+    b.view->TestOpen("settings/controls");
+    b.Frames(2);
+    CHECK(b.view->Shown() == "settings" && b.view->Depth() == 0 && W.arg.empty()); // (cleared after entered)
 }
 
 static void test_mod() {
@@ -1017,6 +1137,7 @@ int main(int argc, char **argv) {
     test_close_game();
     test_restart_game();
     test_tabs();
+    test_hdrumble();
     test_mod();
     test_extras();
     test_drawer();
@@ -1038,6 +1159,25 @@ int main(int argc, char **argv) {
             g_fails++;
         }
         if (!uitest::golden_check(gold, out, shot.first, img, opt)) g_fails++;
+    }
+    { // HDrumble over Settings (in-game title in right column, tab bar stays on Settings)
+        const struct {
+            const char *name;
+            Scheme scheme;
+            const char *page;
+            const char *focus;
+        } hd_shots[] = {
+            {"overlay_hdrumble", Scheme::Light, "hdrumble", "hdr:main:##hdr_vibration"},
+            {"overlay_hdrumble_dark", Scheme::Dark, "hdrumble", "hdr:main:##hdr_vibration"},
+        };
+        for (const auto &s : hd_shots) {
+            const uitest::Image img = shoot("settings", s.focus, s.scheme, false, s.page);
+            if (shoot("settings", s.focus, s.scheme, false, s.page).rgba != img.rgba) {
+                std::printf("FAIL %s: two renders differ\n", s.name);
+                g_fails++;
+            }
+            if (!uitest::golden_check(gold, out, s.name, img, opt)) g_fails++;
+        }
     }
     ModOn();
     const struct {

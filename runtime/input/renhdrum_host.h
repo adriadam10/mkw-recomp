@@ -17,6 +17,17 @@ void renhdrum_vibration(int side, const float v[4]);   // side 0 left 1 right; v
 int renhdrum_claims(void);                     // 1 while RenHDrum plays player 1's gamepad: the SDL motors stay silent
 void renhdrum_permit(int on);                  // PermitVibration: off silences it at once
 void renhdrum_shutdown(void);                  // before the process ends (plat_exit): stops the worker and the haptics streams
+int renhdrum_loaded(void);                     // 1 when renhdrum.dll was loaded in this run
+int renhdrum_present(void);                    // 1 when renhdrum.dll is beside the exe
+void renhdrum_set_enabled(int on);             // MKW_RENHDRUM turned on or off while it is loaded: applies at once
+void renhdrum_test_rumble(void);               // a short pulse, for the HDrumble page
+// The DLL's own options (renhdrum.h RenHdcOption; renhdrum.ini beside the exe keeps them): none while it is not loaded
+struct RenHdcOption;
+int renhdrum_option_count(void);
+const struct RenHdcOption *renhdrum_option_at(int i);
+int renhdrum_option_get(const char *key, int *out);   // 0 when read, else *out stays
+int renhdrum_option_set(const char *key, int value);
+void renhdrum_option_reset(void);
 #else
 static inline void renhdrum_sdl_hints(void) {}
 static inline void renhdrum_start(void) {}
@@ -26,4 +37,8 @@ static inline void renhdrum_vibration(int side, const float v[4]) { (void)side; 
 static inline int renhdrum_claims(void) { return 0; }
 static inline void renhdrum_permit(int on) { (void)on; }
 static inline void renhdrum_shutdown(void) {}
+static inline int renhdrum_loaded(void) { return 0; }
+static inline int renhdrum_present(void) { return 0; }
+static inline void renhdrum_set_enabled(int on) { (void)on; }
+static inline void renhdrum_test_rumble(void) {}
 #endif
