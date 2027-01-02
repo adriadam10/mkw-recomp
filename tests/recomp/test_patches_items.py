@@ -5,6 +5,7 @@ and the physics world: at 60, 120, 144 and 240 fps and at a free rate an item co
 - a shell's update runs once per 60 Hz frame (main+0x5bb5c0 takes its place on the other images), any other item's on
   each image; a fireball's move and a bob-omb's walk likewise, through main+0x1116540 (br x4);
 - a green shell and a fireball keep their own positions and travel the right distance over both steps of a 58 Hz image
+- Boo keeps the kart-follow path available between ticks and attempts the handoff once, including on frame zero;
 - a boomerang and Kamek's magic do nothing in their phase on an image between two 60 Hz frames;
 - the pushes of gravity on a free body are for the image's step.
 
@@ -245,6 +246,84 @@ def test_only_a_shells_update_waits_for_a_60_hz_frame(site: int) -> None:
             assert due(c, shell, site) == bool(frames or steps == 0)
         for other in (BANANA, 0x5BAEC0, 0x89CF50, 0x4999C0, 0xA8AC70):
             assert due(c, other, site)
+
+
+@pytest.mark.parametrize("rate", [58, 60, 90, 120, 144, 240, None])
+@pytest.mark.parametrize(("reply", "expected"), [(11, (180, 1)), (359, (473, 1)), (None, (362, 4))])
+def test_boo_attempts_the_handoff_once_on_the_same_step(
+    rate: float | None, reply: int | None, expected: tuple[int, int]
+) -> None:
+    """Model an early reply, the last step before timeout, or no reply. Handoff is at age 0 of phase 5."""
+    c = Cpu()
+    c.m[ITEM + 0x520], c.m[ITEM + 0x524] = 0x1234, 0x70
+    c.m[ITEM + 0x6C] = total = age = pending = 0
+    phase, item = 1, 0
+    attempts = []
+    for hz, ticks, part in images(rate):
+        steps = max(1, ticks)
+        page(c, hz * steps, int(ticks > 0), part, steps)
+        for _ in range(steps):
+            state_age = c.m[ITEM + 0x6C]
+            if state_age == reply:
+                item = 1  # a reply can arrive between ticks
+            c.m[ITEM + 0x514], c.m[ITEM + 0x518], c.m[ITEM + 0x51C] = phase, pending, age
+            c.run(0xE2D360, {0: ITEM})
+            if c.x[8]:
+                assert c.x[8] == 0x7000001234
+                c.run(0xE2D398, {8: total})
+                total = c.x[8]
+                c.run(0xE2D3A0)
+                if c.x[8]:
+                    phase, pending, age = c.x[8], 0, 0
+                    c.m[ITEM + 0x51C] = 0
+                if phase == 2:
+                    if total > 360:
+                        item, pending = 4, 4  # FailedItemType
+                    elif item:
+                        pending = 3
+                elif phase == 3:
+                    c.run(0x20F6684)
+                    if 110 < c.x[8] < 1 << 31:  # signed, example clip length
+                        pending = 4
+                elif phase == 4 and total >= 180:
+                    pending = 5
+                elif phase == 5:
+                    c.run(0xE2D430)
+                    if c.x[20] == 0:
+                        attempts.append((state_age, item))
+                c.run(0xE2D46C, {8: age})
+                age = c.x[8]
+            if phase == 1 and age >= 10:  # attachment update at d85b94
+                pending = 2
+            c.m[ITEM + 0x6C] += int(ticks > 0 or state_age == 0)
+            assert total == c.m[ITEM + 0x6C]
+        if total > 480:
+            break
+    assert attempts == [expected]
+
+
+def test_boo_keeps_the_kart_follow_path_available_between_ticks() -> None:
+    c = Cpu()
+    c.m[ITEM + 0x520], c.m[ITEM + 0x524] = 0x1234, 0x70
+    for tick, state_age in ((0, 0), (0, 10), (1, 10)):
+        page(c, 120, tick, 0)
+        c.m[ITEM + 0x6C] = state_age
+        step = bool(tick or not state_age)
+        for phase in range(1, 7):
+            pending = phase + 1 if phase < 6 else 0
+            for age in (0, 3, 107):
+                c.m[ITEM + 0x514], c.m[ITEM + 0x518], c.m[ITEM + 0x51C] = phase, pending, age
+                c.run(0xE2D360, {0: ITEM})
+                assert bool(c.x[8]) == (step or (age > 0 and phase in (3, 5, 6)))
+                c.run(0xE2D3A0)
+                assert c.x[8] == (pending if step else 0)
+                for site, reg in ((0x20F6684, 8), (0x20F6960, 9), (0xE2D430, 20), (0xE2D44C, 8), (0xE2E37C, 19)):
+                    c.run(site, {19: ITEM})
+                    assert c.x[reg] == (age if step else age | 1 << 31)
+        for site, offset, reg in ((0x20F6D34, 0x468, 8), (0xE2D788, 0x468, 8), (0xE2E31C, 0x328, 1)):
+            c.m[VT + offset], c.m[VT + offset + 4] = 0x1234, 0x70
+            c.run(site, {0: ITEM, 8: VT})
+            assert c.x[reg] == BASE + (0x1234 if step else NOTHING)
 
 
 BOMB = [
