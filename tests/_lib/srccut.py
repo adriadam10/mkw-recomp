@@ -87,9 +87,12 @@ def _close(text: str, open_at: int) -> int:
 
 
 def function(source: Path, head: str) -> str:
-    """The definition that starts with `head` (e.g. "static int lazy_fault("), through its closing brace."""
+    """The definition that starts with `head` (e.g. "static int lazy_fault("), through its closing brace. A declaration
+    with the same head above it is passed over: the cut was that line and the body of the next function (01/01/2027)."""
     text = source.read_text(encoding="utf-8")
     start = text.index(head)
+    while 0 <= (end := text.find(";", start)) < text.index("{", start) and (later := text.find(head, end)) > 0:
+        start = later
     return text[start : _close(text, text.index("{", start))] + "\n"
 
 

@@ -24,6 +24,17 @@ def test_function_ends_at_its_own_brace(tmp_path: Path) -> None:
     assert cut.startswith("static int f(") and cut.rstrip().endswith("return 1;\n}") and "after" not in cut
 
 
+def test_function_passes_over_its_declaration(tmp_path: Path) -> None:
+    src = tmp_path / "a.c"
+    src.write_text("static int f(int x);\n" + C)
+    assert srccut.function(src, "static int f(") == srccut.function(_written(tmp_path / "b.c", C), "static int f(")
+
+
+def _written(path: Path, text: str) -> Path:
+    path.write_text(text)
+    return path
+
+
 def test_between_starts_at_the_line(tmp_path: Path) -> None:
     src = tmp_path / "a.c"
     src.write_text(C)
