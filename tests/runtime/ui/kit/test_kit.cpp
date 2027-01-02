@@ -457,6 +457,47 @@ static void test_hints() {
     CHECK(!y_pressed && !replays);
 }
 
+// More hints than the bar has room for (the explorer's six in Spanish) get smaller instead of covering the picture of
+// the controller at its left; a bar with room keeps its size.
+static void test_hint_bar_fits() {
+    Bench b;
+    std::vector<Hint> hints;
+    bool first = false;
+    const auto frame = [&](Input in) {
+        ImGui::SetCurrentContext(b.ctx);
+        b.now += 100;
+        in.now_ms = b.now;
+        ImGui::NewFrame();
+        b.ui.BeginFrame(ImGui::GetBackgroundDrawList(), 1920, 1080, in);
+        first = b.ui.HintPressed("first");
+        b.ui.HintBar(hints);
+        b.ui.EndFrame();
+        ImGui::Render();
+    };
+    const auto tap = [&](float x) {
+        Input in;
+        in.pointer_valid = true;
+        in.pointer_x = x, in.pointer_y = 1080 - b.ui.theme.m.hint_bar / 2;
+        in.pointer_down = true;
+        frame(in);
+        in.pointer_down = false;
+        frame(in);
+        return first;
+    };
+    const auto set = [&](int n) {
+        hints.assign(static_cast<size_t>(n), Hint{Pad::Count, "Gestor de archivos"});
+        hints[0].id = "first";
+        frame(Input()), frame(Input());
+    };
+    const float m = b.ui.theme.m.margin, picture = m + 26 + 66, right = 1920 - m - 16;
+    const float one = 28 + b.ui.TextWidth(Weight::Regular, b.ui.theme.type.hint, "Gestor de archivos");
+    set(2);
+    CHECK(tap(right - 2 * one) && !tap(right - 2 * one - 12)); // at its own size
+    set(6);
+    CHECK(6 * one > right - picture); // they would not fit
+    CHECK(!tap(picture - 33) && !tap(picture) && tap(picture + 40));
+}
+
 static void test_groups() {
     Bench b;
     b.Open("sidebar");
@@ -740,6 +781,7 @@ int main(int argc, char **argv) {
     test_keypad();
     test_pointer();
     test_hints();
+    test_hint_bar_fits();
     test_bar_and_paste();
     test_groups();
     test_list_ends();

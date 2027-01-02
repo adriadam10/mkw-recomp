@@ -664,7 +664,26 @@ void Ui::HintBar(const std::vector<Hint> &hints, float top, bool picture, float 
             Disc(icon_x + 66 + 6 - 11, cy + 33 - 4 - 11, 7, p.good);
         }
     }
-    HintRow(hints, x1 - 16, cy, k);
+    // six hints in a long language reached the picture at 1152 px wide: all of them smaller, as far as they stay readable
+    const float right = x1 - 16, room = right - (picture ? icon_x + 66 + 24 : x0), need = HintRowWidth(hints, k);
+    if (need > room) k *= std::max(0.6f, room / need);
+    HintRow(hints, right, cy, k);
+}
+
+float Ui::HintWidth(const Hint &h, float k) const {
+    const float glyph = h.button != Pad::Count ? HintGlyphWidth(h.button, k) + 14 * k : 0;
+    const float badge = HintBadgeWidth(h, k);
+    return (14 + 14) * k + glyph + TextWidth(Weight::Regular, theme.type.hint * k, h.label) + (badge > 0 ? 10 * k + badge : 0);
+}
+
+float Ui::HintBadgeWidth(const Hint &h, float k) const {
+    return !h.badge.empty() ? std::max(36 * k, TextWidth(Weight::Bold, 21 * k, h.badge) + 20 * k) : h.dot ? 16 * k : 0;
+}
+
+float Ui::HintRowWidth(const std::vector<Hint> &hints, float k) const {
+    float w = 0;
+    for (const Hint &h : hints) w += HintWidth(h, k) + (w > 0 ? 6 * k : 0);
+    return w;
 }
 
 // right to left from x1: each hint is padding 14, the glyph, 14, the label (34), [10, the badge,] padding 14; 6
@@ -678,8 +697,7 @@ void Ui::HintRow(const std::vector<Hint> &hints, float x1, float cy, float k) {
     for (auto it = hints.rbegin(); it != hints.rend(); ++it) {
         const bool glyph = it->button != Pad::Count;
         const float lw = TextWidth(Weight::Regular, em, it->label), gw = glyph ? HintGlyphWidth(it->button, k) + 14 * k : 0;
-        const float bw = !it->badge.empty() ? std::max(36 * k, TextWidth(Weight::Bold, bem, it->badge) + 20 * k) : it->dot ? 16 * k : 0;
-        const float w = (14 + 14) * k + gw + lw + (bw > 0 ? 10 * k + bw : 0);
+        const float bw = HintBadgeWidth(*it, k), w = HintWidth(*it, k);
         x -= w;
         // a hint is a button for the pointer, never a focus stop
         const float hy0 = cy - (21 + 10) * k, hy1 = cy + (21 + 10) * k;

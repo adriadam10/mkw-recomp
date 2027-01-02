@@ -412,7 +412,7 @@ class Ui {
     // newly selected entry, or -1.
     int Sidebar(const std::string &id, const std::vector<SidebarItem> &items, int selected, const Rect &area);
     // The hint bar at the bottom of the stage (or with its top at `top`): what is in the player's hands at the left,
-    // the hints at the right. A hint is a button for the pointer.
+    // the hints at the right, smaller when they would reach the picture. A hint is a button for the pointer.
     void HintBar(const std::vector<Hint> &hints, float top = -1, bool picture = true, float k = 1);
     // The hints alone, right to left from x1, centred on cy (a card's own hints).
     void HintRow(const std::vector<Hint> &hints, float x1, float cy, float k = 1);
@@ -551,6 +551,9 @@ class Ui {
     float Captions(const std::vector<Caption> &captions, float x0, float y, float x1); // under a row at y: the whole height
     GlyphStyle GlyphLook(float a, const char *key) const;
     float HintGlyphWidth(Pad b, float k) const;
+    float HintBadgeWidth(const Hint &h, float k) const; // 0 without a badge or a dot
+    float HintWidth(const Hint &h, float k) const;
+    float HintRowWidth(const std::vector<Hint> &hints, float k) const;
     float HintGlyph(Pad b, float x, float cy, float k);
     // kit_layers.cpp
     void DrawModals();
