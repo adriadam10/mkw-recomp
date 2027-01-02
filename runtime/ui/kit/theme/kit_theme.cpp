@@ -1,6 +1,7 @@
 // The UI kit's design tokens (kit_theme.h): the two palettes and the contrast derivation.
-// Ported from MKWMP (github.com/anarqz/mkwmp, launcher/src/Mkwmp.App/Themes/Colors.Light.xaml, Colors.Dark.xaml,
-// Palette.cs and Controls/Buttons.cs GeneratedArt, commit 77bbef6), released under MIT in this repo by its author.
+// The contrast derivation and the generated art are ported from MKWMP (github.com/anarqz/mkwmp, launcher/src/Mkwmp.App/Themes/
+// Palette.cs and Controls/Buttons.cs GeneratedArt, commit 77bbef6), released under MIT in this repo by its author. The colours
+// are ours: a starting grid at night (asphalt, chalk, one orange) and by day (paper, ink, the same orange darker).
 #include "kit_theme.h"
 
 #include <algorithm>
@@ -12,23 +13,23 @@ namespace kit {
 Palette BasePalette(Scheme scheme) {
     Palette p{};
     if (scheme == Scheme::Dark) {
-        p.background = 0xFF2A2A2D, p.surface = 0xFF434349, p.surface_alt = 0xFF3A3A3F, p.modal = 0xFF3E3E44;
-        p.text = 0xFFF3F3F3, p.text_muted = 0xFFB1B1B6, p.text_faint = 0xFF737378;
-        p.accent = 0xFF5CB8FF, p.accent_soft = 0x2E5CB8FF, p.on_accent = 0xFF0F1A26;
-        p.rule = 0xFF5E5E64, p.bar = 0xFFF3F3F3;
-        p.good = 0xFF3DD27A, p.warn = 0xFFFFB933, p.bad = 0xFFFF6B61;
-        p.dim = 0x99000000, p.focus_fill = 0xFF4E4E55, p.track = 0xFF646469, p.knob = 0xFFFFFFFF;
+        p.background = 0xFF16181D, p.surface = 0xFF242831, p.surface_alt = 0xFF1E2129, p.modal = 0xFF21252D;
+        p.text = 0xFFF4F1EA, p.text_muted = 0xFFAAB0BD, p.text_faint = 0xFF6C7383;
+        p.accent = 0xFFFF5A1F, p.accent_soft = 0x2EFF5A1F, p.on_accent = 0xFF16181D;
+        p.rule = 0xFF2D323D, p.bar = 0xFFFF5A1F;
+        p.good = 0xFF4CD684, p.warn = 0xFFFFC53D, p.bad = 0xFFFF6B7A; // bad: towards pink, apart from the accent
+        p.dim = 0xB3000000, p.focus_fill = 0xFF2D323D, p.track = 0xFF3A404C, p.knob = 0xFFF4F1EA;
         p.hover = 0x12FFFFFF, p.pressed = 0x24FFFFFF;
-        p.glyph = 0xFFF3F3F3, p.on_glyph = 0xFF2A2A2D, p.toast = 0xFF4E4E55, p.outline = 0xFF8E8E94;
+        p.glyph = 0xFFF4F1EA, p.on_glyph = 0xFF16181D, p.toast = 0xFF2D323D, p.outline = 0xFF5B6271;
     } else {
-        p.background = 0xFFEBEBEB, p.surface = 0xFFFFFFFF, p.surface_alt = 0xFFF6F6F6, p.modal = 0xFFF0F0F0;
-        p.text = 0xFF2B2B2B, p.text_muted = 0xFF6C6C6C, p.text_faint = 0xFFAEAEAE;
-        p.accent = 0xFF1E64E6, p.accent_soft = 0x1F1E64E6, p.on_accent = 0xFFFFFFFF;
-        p.rule = 0xFFC6C6C6, p.bar = 0xFF2B2B2B;
-        p.good = 0xFF16A34A, p.warn = 0xFFD98200, p.bad = 0xFFE0352B;
-        p.dim = 0x73000000, p.focus_fill = 0xFFFFFFFF, p.track = 0xFFCFCFCF, p.knob = 0xFFFFFFFF;
+        p.background = 0xFFECE8E0, p.surface = 0xFFFBF9F5, p.surface_alt = 0xFFE2DDD3, p.modal = 0xFFF5F2EC;
+        p.text = 0xFF16181D, p.text_muted = 0xFF5A606D, p.text_faint = 0xFFA2A3A6;
+        p.accent = 0xFFCE430B, p.accent_soft = 0x24CE430B, p.on_accent = 0xFFFFFFFF;
+        p.rule = 0xFFCFC9BD, p.bar = 0xFFCE430B;
+        p.good = 0xFF14803C, p.warn = 0xFFA86400, p.bad = 0xFFC81E4A;
+        p.dim = 0x80000000, p.focus_fill = 0xFFFFFFFF, p.track = 0xFFC9C3B7, p.knob = 0xFFFFFFFF;
         p.hover = 0x0D000000, p.pressed = 0x1A000000;
-        p.glyph = 0xFF2B2B2B, p.on_glyph = 0xFFEBEBEB, p.toast = 0xFFFFFFFF, p.outline = 0xFF8A8A8A;
+        p.glyph = 0xFF16181D, p.on_glyph = 0xFFECE8E0, p.toast = 0xFFFFFFFF, p.outline = 0xFF8D8B86;
     }
     return p;
 }

@@ -1,8 +1,8 @@
 // The UI kit's widgets (kit.h): button, the settings rows (plain, value, toggle, choice, range, text, binding),
-// section header, page header, tile, dock, sidebar list and hint bar.
+// section header, page header, tile, home entry, small buttons, sidebar list and hint bar.
 // Ported from MKWMP (github.com/anarqz/mkwmp, native/probe/src/ingame/page.cpp: Button, Row, SliderRow, BindRow,
-// Section, DrawHeader, DrawList, Glyph, DrawHintBar; launcher/src/Mkwmp.App/Themes/Controls.xaml: the Tile, Dock,
-// DockButton and CategoryItem templates; commit 77bbef6), released under MIT in this repo by its author.
+// Section, DrawHeader, DrawList, Glyph, DrawHintBar; launcher/src/Mkwmp.App/Themes/Controls.xaml: the Tile
+// and CategoryItem templates; commit 77bbef6), released under MIT in this repo by its author.
 #include "kit.h"
 
 #include <algorithm>
@@ -62,25 +62,31 @@ Reply Ui::Button(const ButtonSpec &b, float x, float y) {
     const Palette &p = theme.pal;
     const float w = ButtonWidth(b), h = b.height;
     const bool focused = b.enabled && Focused(b.id);
-    const float a = b.enabled ? 1 : 0.38f;
-    uint32_t fg = p.accent, border = p.accent, bg = 0;
+    const float a = b.enabled ? 1 : 0.38f, radius = b.radius < 0 ? theme.m.radius_control : b.radius;
+    uint32_t fg = p.text, border = p.outline, bg = 0;
     switch (b.kind) {
-    case ButtonKind::Primary: fg = p.on_accent; bg = p.accent; break;
-    case ButtonKind::Secondary: fg = p.text; border = p.outline; break;
+    case ButtonKind::Primary: fg = border = p.accent; bg = p.accent_soft; break;
     case ButtonKind::Ghost: border = 0; break;
-    case ButtonKind::Danger: fg = p.bad; border = p.bad; break;
-    case ButtonKind::Bottom: fg = p.text; border = 0; bg = p.surface; break;
+    case ButtonKind::Danger: fg = border = p.bad; break;
+    case ButtonKind::Bottom: border = 0; bg = p.surface; break;
     default: break;
     }
-    if (b.kind == ButtonKind::Bottom) { // the foot of a card: its bottom corners only
+    // the focused one is filled in the accent, whatever it is otherwise (in red for what destroys)
+    const uint32_t lit = b.kind == ButtonKind::Danger ? p.bad : p.accent;
+    const bool filled = focused && theme.m.ring_gradient < 0.5f;
+    if (filled) {
+        fg = lit == p.accent || Luminance(p.bad) > 0.35 ? p.on_accent : 0xFFFFFFFF;
+        const ImDrawFlags corners = b.kind == ButtonKind::Bottom ? ImDrawFlags_RoundCornersBottom : 0;
+        RectFill(x, y, x + w, y + h, lit, corners ? theme.m.radius_card : radius, 1, corners);
+    } else if (b.kind == ButtonKind::Bottom) { // the foot of a card: its bottom corners only
         RectFill(x, y, x + w, y + h, bg, theme.m.radius_card, a, ImDrawFlags_RoundCornersBottom);
         if (b.enabled) HoverFill(b.id, x, y, x + w, y + h, theme.m.radius_card, ImDrawFlags_RoundCornersBottom);
         if (focused) FocusRing(x - 3, y - 3, x + w + 3, y + h + 3, theme.m.radius_card, p.focus_fill, theme.m.ring);
     } else {
-        if (bg) RectFill(x, y, x + w, y + h, bg, b.radius, a);
-        if (b.enabled) HoverFill(b.id, x, y, x + w, y + h, b.radius);
-        if (border) RectLine(x, y, x + w, y + h, border, b.radius, theme.m.outline, a);
-        if (focused) FocusRing(x, y, x + w, y + h, b.radius, b.kind == ButtonKind::Primary ? p.accent : p.focus_fill, theme.m.ring);
+        if (bg) RectFill(x, y, x + w, y + h, bg, radius, a);
+        if (b.enabled) HoverFill(b.id, x, y, x + w, y + h, radius);
+        if (border) RectLine(x, y, x + w, y + h, border, radius, theme.m.outline, a);
+        if (focused) FocusRing(x, y, x + w, y + h, radius, p.focus_fill, theme.m.ring);
     }
     const float tw = TextWidth(b.weight, b.em, b.label), iw = b.icon.empty() ? 0.0f : 38.0f + (b.label.empty() ? 0 : 16);
     float cx = x + (w - tw - iw) / 2;
@@ -113,9 +119,9 @@ Reply Ui::Row(const RowSpec &r, float x0, float y, float x1) {
     const bool focused = r.stop && Focused(r.id);
     const uint32_t fg = !r.enabled ? p.text_faint : r.destructive ? p.bad : p.text;
     // the rule under the row (just under the ring while focused, so the separator stays)
-    RectFill(x0, y + h0 - theme.m.rule + (focused ? 11 : 0), x1, y + h0 + (focused ? 11 : 0), p.rule);
+    RectFill(x0, y + h0 - theme.m.rule + (focused ? 1 : 0), x1, y + h0 + (focused ? 1 : 0), p.rule);
     if (r.stop) HoverFill(r.id, x0 - grow, y + 2, x1 + grow, y + h0 - 2, theme.m.radius_control);
-    if (focused) FocusRing(x0 - grow, y - 3, x1 + grow, y + h0 + 3, theme.m.radius_control, p.focus_fill, theme.m.ring);
+    if (focused) RowFocus(x0 - grow, y, x1 + grow, y + h0);
     if (r.dot) Disc(x0 + 2 + 5, y + 47 + 5, 5, p.accent);
     float x = x0 + pad;
     if (r.busy) {
@@ -157,8 +163,8 @@ Reply Ui::Row(const RowSpec &r, float x0, float y, float x1) {
     }
     if ((r.kind == RowKind::Chevron || r.kind == RowKind::Value) && !r.value.empty()) {
         const float vw = std::min(560.0f, TextWidth(Weight::Regular, em, r.value));
-        TextFit(Weight::Regular, em, right - vw, cy - em * kLine / 2, !r.enabled ? p.text_faint : r.value_colour ? r.value_colour : p.accent, r.value, 560, r.alpha);
-        right -= vw;
+        TextFit(Weight::Regular, em, right - vw, cy - em * kLine / 2, !r.enabled ? p.text_faint : r.value_colour ? r.value_colour : r.stop ? p.accent : p.text_muted, r.value, 560, r.alpha);
+        right -= vw + (r.check ? 12 : 0);
     }
     if (r.check) {
         Icon("check", right - 40, cy - 20, 40, p.accent, 2.6f);
@@ -227,14 +233,14 @@ Reply Ui::RangeRow(const RangeSpec &r, float *value, float x0, float y, float x1
     const float a = r.enabled ? 1.0f : 0.4f;
     const float lo = std::min(r.min, r.max), hi = std::max(r.min, r.max), step = r.step > 0 ? r.step : 1;
     float v = std::clamp(value ? *value : lo, lo, hi);
-    RectFill(x0, y + h0 - theme.m.rule + (focused ? 11 : 0), x1, y + h0 + (focused ? 11 : 0), p.rule);
+    RectFill(x0, y + h0 - theme.m.rule + (focused ? 1 : 0), x1, y + h0 + (focused ? 1 : 0), p.rule);
     HoverFill(r.id, x0 - grow, y + 2, x1 + grow, y + h0 - 2, theme.m.radius_control);
-    if (focused) FocusRing(x0 - grow, y - 3, x1 + grow, y + h0 + 3, theme.m.radius_control, p.focus_fill, theme.m.ring);
+    if (focused) RowFocus(x0 - grow, y, x1 + grow, y + h0);
     if (r.dot) Disc(x0 + 2 + 5, y + 47 + 5, 5, p.accent);
-    // the value's column is 110 wide; a longer value widens it, the track stays 420
+    // the value's column is 110 wide; a longer value widens it (with room beside the track), the track stays 420
     const float track = 420;
     const std::string shown = r.value_text.empty() ? Number(v, step) + r.unit : r.value_text;
-    const float text_w = TextWidth(Weight::Regular, em, shown), vw = std::min(300.0f, std::max(110.0f, text_w));
+    const float text_w = TextWidth(Weight::Regular, em, shown), vw = std::min(300.0f, std::max(110.0f, text_w + 24));
     const float vx1 = x1 - pad, tx1 = vx1 - vw, tx0 = tx1 - track;
 
     Reply reply = Stop(r.id, Rect{x0, y, x1, y + h0}, r.enabled ? kStopStep | kStopTap | kStopInert : kStopInert);
@@ -254,10 +260,9 @@ Reply Ui::RangeRow(const RangeSpec &r, float *value, float x0, float y, float x1
     const std::string now_shown = r.value_text.empty() ? Number(v, step) + r.unit : r.value_text;
     TextFit(Weight::Regular, em, vx1 - std::min(vw, TextWidth(Weight::Regular, em, now_shown)), cy - em * kLine / 2, p.accent, now_shown, vw, a);
     const float f = hi > lo ? (v - lo) / (hi - lo) : 0, thumb = tx0 + 18 + (track - 36) * f;
-    RectFill(thumb + 18 - 8, cy - 5, tx1, cy + 5, p.track, 5, a);
-    RectFill(tx0, cy - 5, thumb - 18 + 8, cy + 5, p.accent, 5, a);
-    Disc(thumb, cy, 18, p.accent, a);
-    Disc(thumb, cy, 13, p.knob, a);
+    Slab(thumb, cy - 8, tx1, cy + 8, p.track, a);
+    if (thumb - tx0 > 1) Slab(tx0, cy - 8, thumb, cy + 8, p.accent, a);
+    Slab(thumb - 8, cy - 22, thumb + 8, cy + 22, p.text, a); // the text's colour: a white one is lost on paper
     TextFit(Weight::Regular, em, x0 + pad, cy - em * kLine / 2, r.enabled ? p.text : p.text_faint, r.label, tx0 - 32 - x0 - pad);
     reply.w = x1 - x0, reply.h = Captions(r.captions, x0, y, x1);
     return reply;
@@ -270,9 +275,9 @@ Reply Ui::TextRow(const TextSpec &t, std::string *value, float x0, float y, floa
     const float h0 = theme.m.row, pad = theme.m.row_pad, grow = theme.m.row_focus_grow, em = theme.type.row, cy = y + h0 / 2;
     const bool focused = Focused(t.id);
     const float a = t.enabled ? 1.0f : 0.45f;
-    RectFill(x0, y + h0 - theme.m.rule + (focused ? 11 : 0), x1, y + h0 + (focused ? 11 : 0), p.rule);
+    RectFill(x0, y + h0 - theme.m.rule + (focused ? 1 : 0), x1, y + h0 + (focused ? 1 : 0), p.rule);
     HoverFill(t.id, x0 - grow, y + 2, x1 + grow, y + h0 - 2, theme.m.radius_control);
-    if (focused) FocusRing(x0 - grow, y - 3, x1 + grow, y + h0 + 3, theme.m.radius_control, p.focus_fill, theme.m.ring);
+    if (focused) RowFocus(x0 - grow, y, x1 + grow, y + h0);
     if (t.dot) Disc(x0 + 2 + 5, y + 47 + 5, 5, p.accent);
     const float fw = std::min(t.field_width, std::max(120.0f, (x1 - x0) * 0.6f)), fx1 = x1 - pad, fx0 = fx1 - fw, fh = 72;
     const KeyboardResult res = PollKeyboard(t.id);
@@ -363,22 +368,22 @@ float Ui::Note(const std::string &text, float x0, float y, float x1, uint32_t co
                     theme.type.caption_line);
 }
 
-// The header of every page but the home: the icon, the title (42 Regular), the rule at 126.
+// The header of every page but the home: a leaning mark in the accent with the page's icon, the title large after it.
 void Ui::PageHeader(const std::string &icon, const std::string &title) {
     const Palette &p = theme.pal;
-    const float m = theme.m.margin, em = theme.type.title;
-    float x = m + 48;
+    const float m = theme.m.margin, em = theme.type.display, cy = 68;
+    float x = m;
     if (!icon.empty()) {
-        Icon(icon, x, 68 - 25, 50, p.text, 1.8f);
-        x += 50 + 18;
+        Slab(-40, cy - 36, m + 62, cy + 36, p.accent, 1, false);
+        Icon(icon, m, cy - 23, 46, p.on_accent, 2.0f);
+        x = m + 62 + 30;
     }
-    TextFit(Weight::Regular, em, x, 68 - em * kLine / 2, p.text, title, W() - x - m - 44);
-    RectFill(m, theme.m.header - theme.m.rule, W() - m, theme.m.header, p.rule);
+    TextFit(Weight::ExtraBold, em, x, cy - em * kLine / 2, p.text, title, W() - x - m - 44);
 }
 
 // ================================================================ tile
-// A home tile: the generated art (a gradient by its seed, three soft discs, the icon) or a picture, the title and
-// subtitle at the bottom, a badge, a footer pill or a progress strip. It pops 4.5 % while it has the focus.
+// A picture tile: the picture or the generated art (a gradient by its seed, two leaning bands, the icon), the title and
+// subtitle at the bottom and a badge. It pops 4.5 % while it has the focus.
 Reply Ui::Tile(const TileSpec &t, float x, float y) {
     const Palette &p = theme.pal;
     const float w = t.width, h = t.height, s = stage_.scale, r = theme.m.radius_tile;
@@ -410,28 +415,22 @@ Reply Ui::Tile(const TileSpec &t, float x, float y) {
     } else {
         const Gradient g = TileGradient(t.seed.empty() ? t.title.c_str() : t.seed.c_str());
         RectGradient(x, y, x + w, y + h, g.from, g.to, r);
-        // the soft discs, cut to the card (ImGui clips to rectangles only: the card's outline clips them here)
+        // the leaning bands, cut to the card (ImGui clips to rectangles only: the card's outline clips them here)
         dl_->PathRect(P(x, y), P(x + w, y + h), r * s);
         const std::vector<ImVec2> card(dl_->_Path.Data, dl_->_Path.Data + dl_->_Path.Size);
         dl_->PathClear();
-        struct Soft {
-            float size, left, top;
+        struct Band {
+            float left, width; // at half the card's height, in parts of its width
             uint32_t colour;
         };
-        static const Soft discs[] = {{360, 150, -170, 0x24FFFFFF}, {300, -140, 210, 0x1AFFFFFF}, {120, 250, 170, 0x14FFFFFF}};
-        const float kx = w / 372, ky = h / 372;
-        for (const Soft &d : discs) {
-            const float rad = d.size / 2 * std::min(kx, ky), cx = x + (d.left + d.size / 2) * kx, cy = y + (d.top + d.size / 2) * ky;
-            std::vector<ImVec2> circle;
-            for (int i = 0; i < 64; ++i) {
-                const float ang = static_cast<float>(i) / 64 * 6.2831853f;
-                circle.push_back(P(cx + rad * std::cos(ang), cy + rad * std::sin(ang)));
-            }
-            const std::vector<ImVec2> cut = ClipConvex(std::move(circle), card);
-            if (cut.size() >= 3) dl_->AddConvexPolyFilled(cut.data(), static_cast<int>(cut.size()), C(d.colour));
+        static const Band bands[] = {{0.56f, 0.30f, 0x24FFFFFF}, {0.92f, 0.20f, 0x17FFFFFF}};
+        const float lean = 2 * Lean(y, y + h / 2); // steeper than a panel's: it has a whole card to cross
+        for (const Band &band : bands) {
+            const float x0 = x + band.left * w, x1 = x0 + band.width * w;
+            const std::vector<ImVec2> cut = ClipConvex({P(x0 + lean, y), P(x1 + lean, y), P(x1 - lean, y + h), P(x0 - lean, y + h)}, card);
+            if (cut.size() >= 3) dl_->AddConvexPolyFilled(cut.data(), static_cast<int>(cut.size()), C(band.colour));
         }
-        if (t.icon_art.Set()) DrawArt(t.icon_art, x + 30, y + 34, 150);
-        else if (!t.icon.empty()) Icon(t.icon, x + 30, y + 34, 150, 0xFFFFFFFF, 1.6f);
+        if (!t.icon.empty()) Icon(t.icon, x + 30, y + 34, 150, 0xFFFFFFFF, 1.6f);
     }
     // the texts: the subtitle has room for two lines whether it takes them or not, so every title sits at the same height
     const float tx = x + 32, tw = w - 32 - 28, sub_top = y + h - 26 - 68;
@@ -449,22 +448,10 @@ Reply Ui::Tile(const TileSpec &t, float x, float y) {
     if (sub.size() > 2) sub.resize(2);
     for (size_t i = 0; i < sub.size(); ++i)
         TextFit(Weight::SemiBold, sub_em, tx, sub_top + 6 + static_cast<float>(i) * 29 + (29 - sub_em * kLine) / 2, 0xE6FFFFFF, sub[i], tw);
-    if (!t.badge.empty()) { // a pill at the top right; an update waiting: in pink with a white ring
+    if (!t.badge.empty()) { // at the top right
         const float bw = TextWidth(Weight::Bold, 22, t.badge) + 36, bx1 = x + w - 22, by = y + 22;
-        RectFill(bx1 - bw, by, bx1, by + 44, t.alert ? 0xFFE2498A : 0xF2FFFFFF, 22);
-        if (t.alert) RectLine(bx1 - bw, by, bx1, by + 44, 0xFFFFFFFF, 22, 3);
-        Text(Weight::Bold, 22, bx1 - bw + 18, by + (44 - 22 * kLine) / 2, t.alert ? 0xFFFFFFFF : 0xFF2B2B2B, t.badge);
-    }
-    if (!t.footer.empty()) {
-        const float fw = std::min(w - 48, TextWidth(Weight::Bold, 19, t.footer) + 32), fx = x + (w - fw) / 2, fy = y + h - 14 - 36;
-        RectFill(fx, fy, fx + fw, fy + 36, 0xF2FFFFFF, 18);
-        TextFit(Weight::Bold, 19, fx + 16, fy + (36 - 19 * kLine) / 2, 0xFF2B2B2B, t.footer, fw - 32);
-    }
-    if (t.progress >= 0) {
-        const float sx0 = x + 32, sx1 = x + w - 32, sy = y + h - 16 - 8;
-        RectFill(sx0, sy, sx1, sy + 8, 0x59FFFFFF, 4);
-        const float fill = (sx1 - sx0) * Clamp01(t.progress);
-        if (fill >= 8) RectFill(sx0, sy, sx0 + fill, sy + 8, 0xFFFFFFFF, 4);
+        Slab(bx1 - bw, by, bx1, by + 44, 0xF2FFFFFF);
+        Text(Weight::Bold, 22, bx1 - bw + 18, by + (44 - 22 * kLine) / 2, 0xFF16181D, t.badge);
     }
     if (t.enabled && pressed_ && !dragged_ && press_id_ == t.id) RectFill(x, y, x + w, y + h, 0x14000000, r);
     ScaleAbout(mark, x + w / 2, y + h / 2, pop);
@@ -475,64 +462,109 @@ Reply Ui::Tile(const TileSpec &t, float x, float y) {
     return reply;
 }
 
-// ================================================================ dock
-// A round dock button (104): the focus card or the hover disc, its own disc (inset 9), the icon (58), the accent dot,
-// and its label under it while it has the focus.
-Reply Ui::DockButton(const DockSpec &d, float x, float y) {
+// ================================================================ the home's panels
+Reply Ui::Entry(const EntrySpec &e, const Rect &r) {
     const Palette &p = theme.pal;
-    const float size = theme.m.dock_button, cx = x + size / 2, cy = y + size / 2;
-    const bool focused = d.enabled && Focused(d.id);
-    const bool down = pressed_ && !dragged_ && press_id_ == d.id;
-    const float keep = SetAlpha(Alpha() * (!d.enabled ? 0.35f : down ? 0.8f : 1.0f));
-    if (focused) FocusRing(x, y, x + size, y + size, 60, p.focus_fill, theme.m.ring);
-    else if (d.enabled && Hovered(d.id)) Disc(cx, cy, size / 2, p.hover);
-    if (d.fill) Disc(cx, cy, size / 2 - 9, d.fill);
-    const uint32_t tint = d.tint ? d.tint : p.text;
-    if (d.art.Set()) DrawArt(d.art, cx - 33, cy - 33, 66);
-    else if (d.solid) IconFill(d.icon, cx - 29, cy - 29, 58, tint, d.fill ? d.fill : p.surface_alt);
-    else Icon(d.icon, cx - 29, cy - 29, 58, tint, 1.8f);
-    const uint32_t mark = d.badge_colour ? d.badge_colour : p.accent;
-    if (!d.badge.empty()) { // the count, in a pill that keeps the button's corner
-        const float em = 20, bw = std::max(34.0f, TextWidth(Weight::Bold, em, d.badge) + 18), bx1 = x + size + 2, by = y - 2;
-        RectFill(bx1 - bw - 3, by - 3, bx1 + 3, by + 34 + 3, p.surface_alt, 20);
-        RectFill(bx1 - bw, by, bx1, by + 34, mark, 17);
-        Text(Weight::Bold, em, bx1 - bw + (bw - TextWidth(Weight::Bold, em, d.badge)) / 2, by + (34 - em * kLine) / 2, p.on_accent, d.badge);
-    } else if (d.dot) {
-        const float dx = x + size - 2 - 10, dy = y + 2 + 10;
-        Disc(dx, dy, 10, p.surface_alt);
-        Disc(dx, dy, 7, mark);
+    const float cy = (r.y0 + r.y1) / 2, h = r.H();
+    const bool focused = e.enabled && Focused(e.id), down = e.enabled && pressed_ && !dragged_ && press_id_ == e.id;
+    const float keep = SetAlpha(Alpha() * (e.enabled ? 1.0f : 0.5f));
+    const bool photo = e.image != 0 && e.image_w > 0 && e.image_h > 0;
+    const uint32_t fg = photo ? 0xFFFFFFFF : focused ? p.on_accent : p.text, quiet = photo ? 0xE6FFFFFF : focused ? p.on_accent : p.text_muted;
+    const float fill_x1 = e.big ? r.x1 - theme.home.flag : r.x1; // under half the flag only: none of it past the flag's own edge
+    Slab(r.x0, r.y0, fill_x1, r.y1, focused ? p.accent : p.surface);
+    if (!focused && e.enabled && Hovered(e.id)) Slab(r.x0, r.y0, fill_x1, r.y1, p.hover);
+    if (e.big) {
+        const float flag = theme.home.flag * 2, x = std::max(r.x0, theme.m.margin) + 40, room = r.x1 - flag - Lean(r.y0, cy) - x - 30;
+        if (photo) { // the whole panel less the flag; its texture leans with it, so the picture stays upright
+            const float x0 = r.x0, x1 = r.x1 - flag, box = (x1 - x0) / h, pic = e.image_w / e.image_h, lean = Lean(r.y0, cy);
+            float u = 1, v = 1;
+            if (pic > box) u = box / pic;
+            else v = pic / box;
+            const float du = lean / (x1 - x0) * u, u0 = (1 - u) / 2, v0 = (1 - v) / 2;
+            dl_->AddImageQuad(e.image, P(x0 + lean, r.y0), P(x1 + lean, r.y0), P(x1 - lean, r.y1), P(x0 - lean, r.y1), ImVec2(u0 + du, v0),
+                              ImVec2(u0 + u + du, v0), ImVec2(u0 + u - du, v0 + v), ImVec2(u0 - du, v0 + v), C(0xFFFFFFFF));
+            Slab(x0, r.y0, x1, r.y1, 0xFF000000, 0.45f); // the words over any picture
+        }
+        Flag(r.x1 - flag, r.y0, r.x1, r.y1, 0xFFF4F1EA, 0xFF16181D);
+        if (photo && focused) Slab(r.x1 - flag - 16, r.y0, r.x1 - flag, r.y1, p.accent);
+        if (!e.badge.empty()) TextFit(Weight::Bold, theme.type.heading, x, r.y0 + 44, fg, e.badge, room);
+        Huge(theme.type.huge, x - 6, r.y1 - 200, fg, e.title, room);
+        TextFit(Weight::SemiBold, theme.type.heading, x, r.y1 - 92, quiet, e.subtitle, room);
+    } else {
+        const float bar = theme.m.focus_bar, x = r.x0 + 54, pad = 44;
+        if (bar >= 1) Slab(r.x0, r.y0, r.x0 + bar, r.y1, focused ? p.on_accent : p.track, 1, true, true);
+        float tx = x, right = r.x1 - pad;
+        if (!e.icon.empty()) {
+            Icon(e.icon, x, cy - 26, 52, focused ? p.on_accent : p.accent, 2.0f);
+            tx += 52 + 30;
+        }
+        if (!e.badge.empty()) {
+            const float em = theme.type.caption, bw = TextWidth(Weight::Bold, em, e.badge) + 40;
+            const uint32_t fill = focused ? p.on_accent : e.alert ? p.accent_soft : p.track;
+            Slab(right - bw, cy - 24, right, cy + 24, fill);
+            Text(Weight::Bold, em, right - bw + 20, cy - em * kLine / 2, focused || e.alert ? p.accent : p.text, e.badge);
+            right -= bw + 24;
+        }
+        const float em = 40, sub = theme.type.caption;
+        const float block = em * kLine + (e.subtitle.empty() ? 0 : sub * kLine), ty = cy - block / 2;
+        TextFit(Weight::ExtraBold, em, tx, ty, fg, e.title, right - tx);
+        TextFit(Weight::Regular, sub, tx, ty + em * kLine, quiet, e.subtitle, right - tx);
     }
-    if (focused && !d.label.empty()) {
-        const float em = theme.type.dock_label, tw = TextWidth(Weight::SemiBold, em, d.label);
-        Text(Weight::SemiBold, em, cx - tw / 2, y + size + 66 - em * kLine, p.accent, d.label);
+    if (e.progress >= 0) {
+        const float x0 = r.x0 + Lean(r.y1 - 8, cy) + (e.big ? 0 : theme.m.focus_bar), x1 = r.x1 + Lean(r.y1 - 8, cy);
+        RectFill(x0, r.y1 - 10, x0 + (x1 - x0) * Clamp01(e.progress), r.y1, focused ? p.on_accent : p.accent);
     }
+    if (down) Slab(r.x0, r.y0, r.x1, r.y1, 0x24000000);
     SetAlpha(keep);
     Reply reply;
-    if (d.enabled) reply = Stop(d.id, Rect{x, y, x + size, y + size}, d.is_default ? kStopDefault : 0u);
-    reply.w = size, reply.h = size;
+    if (e.enabled) reply = Stop(e.id, r, e.is_default ? kStopDefault : 0u);
+    reply.w = r.W(), reply.h = h;
     return reply;
 }
 
-int Ui::Dock(const std::string &id, const std::vector<DockSpec> &buttons, float cx, float y) {
-    const Metrics &m = theme.m;
-    const float pitch = m.dock_button + m.dock_gap, w = static_cast<float>(buttons.size()) * pitch + 2 * m.dock_pad_x;
-    const float h = m.dock_button + 2 * m.dock_pad_y, x0 = cx - w / 2;
-    RectFill(x0, y, x0 + w, y + h, theme.pal.surface_alt, m.radius_dock);
+int Ui::ButtonStrip(const std::string &id, const std::vector<SmallButton> &buttons, float x, float y) {
+    const Palette &p = theme.pal;
+    const HomeMetrics &hm = theme.home;
+    const float size = hm.button, cy = y + size / 2, half = hm.button_icon / 2;
     const std::string outer = group_;
     BeginGroup(id);
     int activated = -1;
-    for (size_t i = 0; i < buttons.size(); ++i) {
-        const float bx = x0 + m.dock_pad_x + m.dock_gap / 2 + static_cast<float>(i) * pitch;
-        if (DockButton(buttons[i], bx, y + m.dock_pad_y).activated) activated = static_cast<int>(i);
+    std::string name;
+    for (size_t i = 0; i < buttons.size(); ++i, x += size + hm.button_gap) {
+        const SmallButton &d = buttons[i];
+        const float cx = x + size / 2;
+        const bool focused = d.enabled && Focused(d.id);
+        const float keep = SetAlpha(Alpha() * (d.enabled ? 1.0f : 0.35f));
+        Slab(x, y, x + size, y + size, focused ? p.accent : p.surface);
+        if (d.enabled && !focused && Hovered(d.id)) Slab(x, y, x + size, y + size, p.hover);
+        if (focused || (name.empty() && d.enabled && Hovered(d.id))) name = d.label;
+        const uint32_t tint = focused ? p.on_accent : d.tint ? d.tint : p.text;
+        if (d.art.Set()) DrawArt(d.art, cx - 29, cy - 29, 58);
+        else Icon(d.icon, cx - half, cy - half, hm.button_icon, tint, 2.0f);
+        const uint32_t mark = d.badge_colour ? d.badge_colour : p.accent;
+        if (!d.badge.empty()) { // a count, over the corner
+            const float em = 20, bw = std::max(34.0f, TextWidth(Weight::Bold, em, d.badge) + 18), bx1 = x + size + 8, by = y - 10;
+            RectFill(bx1 - bw - 3, by - 3, bx1 + 3, by + 34 + 3, p.background, theme.m.radius_control);
+            RectFill(bx1 - bw, by, bx1, by + 34, mark, theme.m.radius_control);
+            Text(Weight::Bold, em, bx1 - bw + (bw - TextWidth(Weight::Bold, em, d.badge)) / 2, by + (34 - em * kLine) / 2, p.on_accent, d.badge);
+        } else if (d.dot) {
+            Disc(x + size - 4, y + 4, 11, p.background);
+            Disc(x + size - 4, y + 4, 8, mark);
+        }
+        SetAlpha(keep);
+        if (d.enabled && Stop(d.id, Rect{x, y, x + size, y + size}, d.is_default ? kStopDefault : 0u).activated) activated = static_cast<int>(i);
     }
+    const float em = theme.type.heading;
+    TextFit(Weight::SemiBold, em, x + 20, cy - em * kLine / 2, p.text, name, W() - theme.m.margin - x - 20);
     group_ = outer;
     return activated;
 }
 
 // ================================================================ sidebar list
-// The category list of a [sidebar | content] page: entries 110 high with 6 above and below, the selected one in the
-// accent with its bar, group headings and separators; it scrolls (edge padding 130, fading edges) and has the rule at
-// its right. The focus selects: moving onto an entry answers its index.
+// The category list of a [sidebar | content] page: entries 110 high with 6 above and below, the selected one a panel from the
+// stage's edge that leans at its right (in the accent while the focus is on it, quiet with its text in the accent while it is in
+// the content), group headings and separators; it scrolls (edge padding 130, fading edges). The focus selects: moving onto an
+// entry answers its index.
 int Ui::Sidebar(const std::string &id, const std::vector<SidebarItem> &items, int selected, const Rect &area) {
     const Palette &p = theme.pal;
     const Metrics &m = theme.m;
@@ -544,6 +576,7 @@ int Ui::Sidebar(const std::string &id, const std::vector<SidebarItem> &items, in
     spec.bar = false;
     spec.fade = m.sidebar_fade;
     spec.rail = true;
+    spec.bleed = m.margin + 20; // the selected entry's panel starts at the stage's edge
     const std::string key = id + ".scroll";
     const float off = BeginScroll(key, Rect{area.x0 + 20, area.y0, area.x1, area.y1}, spec);
     float y = area.y0 + 14 - off;
@@ -565,9 +598,11 @@ int Ui::Sidebar(const std::string &id, const std::vector<SidebarItem> &items, in
         const bool is_selected = static_cast<int>(i) == selected, focused = Focused(sid);
         any_focus = any_focus || focused;
         HoverFill(sid, x0, top, x1, bottom, m.radius_control);
-        if (focused) FocusRing(x0, top, x1, bottom, m.radius_control, p.focus_fill, m.ring);
-        if (is_selected) RectFill(x0 + 32, top + 19, x0 + 38, top + 91, p.accent, 1.5f);
-        const uint32_t fg = is_selected ? p.accent : p.text;
+        const bool lit = is_selected && focused && m.ring_gradient < 0.5f;
+        if (is_selected) Slab(area.x0 - m.margin, top, x1, bottom, lit ? p.accent : p.surface, 1, false);
+        if (focused && !lit) FocusRing(x0, top, x1, bottom, m.radius_control, p.focus_fill, m.ring);
+        const uint32_t fg = lit ? p.on_accent : is_selected ? p.accent : p.text;
+        const Weight face = is_selected ? Weight::Bold : Weight::Regular;
         float tx = x0 + 68;
         if (e.art.Set()) {
             DrawArt(e.art, tx, top + (m.sidebar_item - 48) / 2, 48);
@@ -581,7 +616,7 @@ int Ui::Sidebar(const std::string &id, const std::vector<SidebarItem> &items, in
             Icon("lock", right - 30, top + 40, 30, fg, 2, 0.6f);
             right -= 30 + 14;
         }
-        TextFit(Weight::Regular, theme.type.row, tx, top + (m.sidebar_item - theme.type.row * kLine) / 2, fg, e.title, right - tx);
+        TextFit(face, theme.type.row, tx, top + (m.sidebar_item - theme.type.row * kLine) / 2, fg, e.title, right - tx);
         const Reply reply = Stop(sid, Rect{x0, top, x1, bottom}, is_selected ? kStopDefault : 0u);
         if ((focused || reply.activated) && !is_selected) picked = static_cast<int>(i);
         y = bottom + 6;
@@ -591,7 +626,6 @@ int Ui::Sidebar(const std::string &id, const std::vector<SidebarItem> &items, in
     if (!any_focus && selected >= 0 && selected < static_cast<int>(items.size()))
         mem_[CurrentLayer()].groups[id] = id + ":" + items[static_cast<size_t>(selected)].key;
     group_ = outer;
-    RectFill(area.x1, area.y0 + 22, area.x1 + m.rule, area.y1, p.rule);
     return picked;
 }
 
@@ -646,8 +680,7 @@ void Ui::HintBar(const std::vector<Hint> &hints, float top, bool picture, float 
     const Palette &p = theme.pal;
     const float m = theme.m.margin;
     if (top < 0) top = H() - theme.m.hint_bar;
-    const float cy = top + theme.m.hint_bar / 2, x0 = m, x1 = W() - m, icon_x = m + 26;
-    RectFill(x0, top, x1, top + theme.m.rule, p.rule);
+    const float cy = top + theme.m.hint_bar / 2, x0 = m, x1 = W() - m, icon_x = m;
     // what is in the player's hands: the controller (with the "connected" dot), else the keyboard
     if (!picture) {
     } else if (GlyphFamily() == PadFamily::Keyboard) {

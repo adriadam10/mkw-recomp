@@ -549,8 +549,8 @@ bool ModPage::Run(kit::Ui &ui, UiPass *pass, uint32_t serial, int from, int to, 
                 ui.Spinner(bx1 - 22, cy, 44);
             } else {
                 const float fill = (bx1 - bx0) * static_cast<float>(std::clamp(it.num, 0.0, 1.0));
-                ui.RectFill(bx0, cy - 6, bx1, cy + 6, p.track, 6);
-                if (fill >= 12) ui.RectFill(bx0, cy - 6, bx0 + fill, cy + 6, colour, 6);
+                ui.Slab(bx0, cy - 6, bx1, cy + 6, p.track);
+                if (fill > 0) ui.Slab(bx0, cy - 6, bx0 + fill, cy + 6, colour);
             }
             if (tw > 0) ui.TextFit(kit::Weight::Regular, body, vx1 - tw, cy - body * kit::kLine / 2, p.text_muted, it.value, tw);
             ui.TextFit(kit::Weight::Regular, type.row, x0 + m.row_pad, cy - type.row * kit::kLine / 2, p.text, it.label,

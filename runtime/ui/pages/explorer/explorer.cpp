@@ -383,8 +383,8 @@ struct Explorer {
         ui.TextFit(Weight::Regular, ui.theme.type.title, body.x0 + 52 + 48 + 18, (header - ui.theme.type.title * kLine) / 2 + 5, p.text, st.req.title,
                    body.W() - 52 - 48 - 18 - 140);
         const Rect x{body.x1 - 44 - 62, (header - 62) / 2 + 5, body.x1 - 44, (header + 62) / 2 + 5};
-        ui.HoverFill("ex.close", x.x0, x.y0, x.x1, x.y1, 31);
-        if (ui.Focused("ex.close")) ui.FocusRing(x.x0, x.y0, x.x1, x.y1, 31, p.focus_fill, ui.theme.m.ring);
+        ui.HoverFill("ex.close", x.x0, x.y0, x.x1, x.y1, ui.theme.m.radius_control);
+        if (ui.Focused("ex.close")) ui.FocusRing(x.x0, x.y0, x.x1, x.y1, ui.theme.m.radius_control, p.focus_fill, ui.theme.m.ring);
         ui.Icon("close", x.x0 + 14, x.y0 + 14, 34, p.text_muted, 2.0f);
         if (ui.Stop("ex.close", x).activated) Close();
         ui.RectFill(body.x0 + 44, header - ui.theme.m.rule, body.x1 - 44, header, p.rule);
@@ -474,8 +474,8 @@ struct Explorer {
             if (x + w > x1) break;
             const std::string id = "ex.crumb:" + std::to_string(i);
             const Rect r{x, y, x + w, y + h};
-            ui.HoverFill(id, r.x0, r.y0, r.x1, r.y1, 10);
-            if (ui.Focused(id)) ui.FocusRing(r.x0, r.y0, r.x1, r.y1, 10, 0, 4);
+            ui.HoverFill(id, r.x0, r.y0, r.x1, r.y1, ui.theme.m.radius_control);
+            if (ui.Focused(id)) ui.FocusRing(r.x0, r.y0, r.x1, r.y1, ui.theme.m.radius_control, 0, 4);
             ui.TextFit(last ? Weight::SemiBold : Weight::Regular, em, x + 12, y + (h - em * kLine) / 2, last ? p.text : p.text_muted, label, 250);
             if (ui.Stop(id, r).activated && !last) Show(steps[i].path, Why::Enter, steps[i + 1].path);
             x += w;
@@ -521,8 +521,8 @@ struct Explorer {
             const std::string id = "ex.place:" + std::to_string(i);
             const bool here = static_cast<int>(i) == current;
             const Rect r{x0, y, x1, y + kPlaceRow};
-            ui.HoverFill(id, r.x0, r.y0, r.x1, r.y1, 12);
-            if (ui.Focused(id)) ui.FocusRing(r.x0, r.y0, r.x1, r.y1, 12, p.focus_fill, ui.theme.m.ring);
+            ui.HoverFill(id, r.x0, r.y0, r.x1, r.y1, ui.theme.m.radius_control);
+            if (ui.Focused(id)) ui.RowFocus(r.x0, r.y0, r.x1, r.y1);
             if (here) ui.RectFill(x0 + 4, y + (kPlaceRow - 38) / 2, x0 + 9, y + (kPlaceRow + 38) / 2, p.accent, 1.5f);
             const uint32_t ink = here ? p.accent : p.text_muted;
             ui.Icon(PlaceIcon(pl.kind), x0 + 22, y + (kPlaceRow - 32) / 2, 32, ink, 1.9f);
@@ -578,8 +578,8 @@ struct Explorer {
             const std::string id = "ex.e:" + std::to_string(i);
             const Rect r{rx0, y, rx1, y + kRow};
             if (near) {
-                ui.HoverFill(id, r.x0, r.y0, r.x1, r.y1, 12);
-                if (ui.Focused(id)) ui.FocusRing(r.x0, r.y0, r.x1, r.y1, 12, p.focus_fill, ui.theme.m.ring);
+                ui.HoverFill(id, r.x0, r.y0, r.x1, r.y1, ui.theme.m.radius_control);
+                if (ui.Focused(id)) ui.RowFocus(r.x0, r.y0, r.x1, r.y1);
                 const float a = e.dimmed ? 0.42f : 1.0f;
                 const bool accent = e.folder || e.match;
                 ui.Icon(FileIcon(e, drives), rx0 + 18, y + (kRow - 34) / 2, 34, accent ? p.accent : p.text_muted, 1.9f, a);

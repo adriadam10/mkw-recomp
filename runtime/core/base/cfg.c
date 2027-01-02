@@ -246,7 +246,7 @@ static const CfgRow rows[] = {
     // The start screen itself: the classic one (ui/launcher) or the native one (ui/shell; MKW_UI in the environment says the
     // same and wins), and the native one's look (ui/kit kit_theme.h)
     S("SHELL", "ui", "classic", "classic|native", RESTART),
-    S("UI_THEME", "ui", "light", NULL, LIVE),   // light, dark or mod:<folder> (ui/shell/host/shell_themes.h)
+    S("UI_THEME", "ui", "dark", NULL, LIVE),   // light, dark or mod:<folder> (ui/shell/host/shell_themes.h)
     S("UI_CONTRAST", "ui", "normal", "low|normal|high|higher", LIVE),
     // Refresh rate of the native in-game overlay while open (vk_backend.c present_main): "game" follows the game's presents
     S("MENU_FPS", "ui", "game", "game|30|60", LIVE),

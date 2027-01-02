@@ -490,30 +490,33 @@ void Ui::DrawKeyboard() {
             const bool lit = key.kind == KbKeyDef::Shift && kb_.shift > 0 && !plain;
             const float a = enabled ? 1 : 0.3f;
             const std::string id = "kb:" + std::to_string(ri) + ":" + std::to_string(ci);
-            RectFill(kx, ky, kx + w, ky + 82, key.kind == KbKeyDef::Accept ? p.accent : lit ? p.accent_soft : p.surface, theme.m.radius_control, a);
+            // the key under the focus is filled in the accent, and only that one (ringed in a theme with the turning ring)
+            const bool ok = key.kind == KbKeyDef::Accept, focused = open && enabled && Focused(id), filled = focused && theme.m.ring_gradient < 0.5f;
+            const uint32_t fg = filled ? p.on_accent : ok || lit ? p.accent : p.text;
+            RectFill(kx, ky, kx + w, ky + 82, filled ? p.accent : p.surface, theme.m.radius_control, a);
+            if (!filled && (ok || lit)) RectFill(kx, ky, kx + w, ky + 82, p.accent_soft, theme.m.radius_control, a);
             if (open && enabled) HoverFill(id, kx, ky, kx + w, ky + 82, theme.m.radius_control);
-            // OK keeps its accent under the focus (its label stays readable in either theme)
-            if (open && enabled && Focused(id)) FocusRing(kx, ky, kx + w, ky + 82, theme.m.radius_control, key.kind == KbKeyDef::Accept ? p.accent : p.focus_fill, theme.m.ring);
+            if (focused && !filled) FocusRing(kx, ky, kx + w, ky + 82, theme.m.radius_control, p.focus_fill, theme.m.ring);
             const float cy = ky + 41;
             int shortcut = -1;
             switch (key.kind) {
             case KbKeyDef::Char:
-                Text(Weight::SemiBold, 36, kx + (w - TextWidth(Weight::SemiBold, 36, label)) / 2, cy - 36 * kLine / 2 - 1.5f, p.text, label, a);
+                Text(Weight::SemiBold, 36, kx + (w - TextWidth(Weight::SemiBold, 36, label)) / 2, cy - 36 * kLine / 2 - 1.5f, fg, label, a);
                 break;
             case KbKeyDef::Space:
-                Text(Weight::SemiBold, 26, kx + (w - TextWidth(Weight::SemiBold, 26, strings.space)) / 2, cy - 26 * kLine / 2 - 1.5f, p.text_muted, strings.space, a);
+                Text(Weight::SemiBold, 26, kx + (w - TextWidth(Weight::SemiBold, 26, strings.space)) / 2, cy - 26 * kLine / 2 - 1.5f, filled ? fg : p.text_muted, strings.space, a);
                 shortcut = static_cast<int>(Pad::Y);
                 break;
             case KbKeyDef::Accept:
-                Text(Weight::SemiBold, 36, kx + (w - TextWidth(Weight::SemiBold, 36, strings.ok)) / 2, cy - 36 * kLine / 2 - 1.5f, p.on_accent, strings.ok, a);
+                Text(Weight::SemiBold, 36, kx + (w - TextWidth(Weight::SemiBold, 36, strings.ok)) / 2, cy - 36 * kLine / 2 - 1.5f, fg, strings.ok, a);
                 shortcut = static_cast<int>(Pad::Start);
                 break;
             case KbKeyDef::Shift:
-                Icon("shift", kx + (w - 42) / 2, cy - 21, 42, lit ? p.accent : p.text, 2, a);
+                Icon("shift", kx + (w - 42) / 2, cy - 21, 42, fg, 2, a);
                 shortcut = static_cast<int>(Pad::LB);
                 break;
             case KbKeyDef::Backspace:
-                Icon("backspace", kx + (w - 42) / 2, cy - 21, 42, p.text, 2, a);
+                Icon("backspace", kx + (w - 42) / 2, cy - 21, 42, fg, 2, a);
                 shortcut = static_cast<int>(Pad::X);
                 break;
             }

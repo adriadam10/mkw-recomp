@@ -25,14 +25,15 @@ accent = #FF5C7A      ; #RRGGBB, or #AARRGGBB with transparency
 radius_card = 8       ; corner radii and lines, in units of a 1080-line screen
 ```
 
-Every key is optional. `[colors]`: `background`, `surface` (cards, text boxes), `surface_alt` (quiet cards, the
-dock), `modal`, `text`, `text_muted`, `text_faint`, `accent`, `accent_soft`, `on_accent` (text on the accent),
+Every key is optional. `[colors]`: `background`, `surface` (cards, text boxes), `surface_alt` (quiet
+cards), `modal`, `text`, `text_muted`, `text_faint`, `accent`, `accent_soft`, `on_accent` (text on the accent),
 `rule`, `bar`, `good`, `warn`, `bad`, `dim` (the veil behind dialogs), `focus_fill` (under the focus ring), `track`,
 `knob`, `hover`, `pressed`, `glyph`, `on_glyph` (the controller's button discs), `toast`, `outline`.
 `[shape]` (allowed range): `radius_control` (0-44), `radius_card` (0-44), `radius_tile` (0-80), `radius_toast`
-(0-44), `radius_sheet` (0-60), `radius_ring_tile` (0-88), `radius_dock` (0-70), `ring` (2-12), `ring_tile` (2-14),
-`outline` (1-6), `rule` (1-4), `ring_gradient` (0-1: 0 draws the focus ring in the `accent` colour, still, instead
-of the turning gradient). The layout (rows, tiles, margins, text sizes) is not a theme's: it stays the same.
+(0-44), `radius_sheet` (0-60), `radius_ring_tile` (0-88), `ring` (2-12), `ring_tile` (2-14), `outline` (1-6),
+`rule` (1-4), `slant` (0-0.3: how far the panels lean, 0 for upright), `focus_bar` (0-20: the accent's bar at the left
+of the focused row, 0 for a ring round it), `ring_gradient` (0-1: 0 marks the focus in the `accent` colour, still; 1
+with a turning gradient ring). The layout (rows, panels, margins, text sizes) is not a theme's: it stays the same.
 
 The player's Contrast setting still applies over a theme, and text is always pushed to at least 4.5:1 against what
 it sits on, so a theme cannot make the menus unreadable. A key the runtime does not know, a colour that is not one

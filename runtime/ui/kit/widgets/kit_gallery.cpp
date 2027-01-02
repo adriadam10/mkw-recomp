@@ -13,7 +13,7 @@ using namespace kit;
 
 namespace {
 
-const char *const kPages[] = {"controls", "rows", "home", "sidebar", "modal", "choice", "keyboard", "keypad", "toasts", "icons", "pads", "glyphs"};
+const char *const kPages[] = {"controls", "rows", "home", "tiles", "sidebar", "modal", "choice", "keyboard", "keypad", "toasts", "icons", "pads", "glyphs"};
 
 void Hints(Ui &ui) { ui.HintBar({{Pad::Y, "Gallery"}, {Pad::Back, ui.strings.back}, {Pad::Accept, ui.strings.ok}}); }
 
@@ -209,8 +209,45 @@ void PageRows(Ui &ui, KitGallery &g) {
     Hints(ui);
 }
 
-// The home: four tiles and the dock.
+// The home's pieces: Play's panel, the entries beside it (one with a count, one that asks for something and is getting there,
+// one that cannot be used) and the small buttons.
 void PageHome(Ui &ui) {
+    const HomeMetrics &hm = ui.theme.home;
+    const float cy = (hm.grid_top + hm.grid_bottom) / 2, lean = ui.Lean(hm.grid_top, cy), split = ui.W() * hm.grid_split;
+    ui.BeginGroup("gallery.play");
+    EntrySpec play;
+    play.id = "e.play", play.title = "Play", play.subtitle = "1080p  \xC2\xB7  60 fps", play.badge = "Ready";
+    play.big = play.is_default = true;
+    ui.Entry(play, Rect{-2 * lean, hm.grid_top, split, hm.grid_bottom});
+    ui.EndGroup();
+
+    ui.BeginGroup("gallery.entries");
+    EntrySpec entries[4];
+    entries[0].id = "e.mods", entries[0].title = "Mods", entries[0].icon = "package", entries[0].badge = "3 / 12";
+    entries[1].id = "e.get", entries[1].title = "Get Mods", entries[1].subtitle = "A subtitle too long for its panel is cut at the edge of the panel, as here", entries[1].icon = "download";
+    entries[2].id = "e.files", entries[2].title = "Game Files", entries[2].icon = "folder", entries[2].badge = "Set Up", entries[2].alert = true, entries[2].progress = 0.62f;
+    entries[3].id = "e.off", entries[3].title = "Not Available", entries[3].subtitle = "A disabled one", entries[3].icon = "lock", entries[3].enabled = false;
+    const float h = (hm.grid_bottom - hm.grid_top - 3 * hm.grid_gap) / 4, w = ui.W() - ui.theme.m.margin - lean - split - hm.flag_gap;
+    float y = hm.grid_top;
+    for (const EntrySpec &e : entries) {
+        const float x = split + hm.flag_gap + ui.Lean(y + h / 2, cy);
+        ui.Entry(e, Rect{x, y, x + w, y + h});
+        y += h + hm.grid_gap;
+    }
+    ui.EndGroup();
+
+    std::vector<SmallButton> small(5);
+    small[0].id = "d.star", small[0].icon = "star", small[0].label = "With a Count", small[0].badge = "5";
+    small[1].id = "d.news", small[1].icon = "bell", small[1].label = "With a Dot", small[1].dot = true;
+    small[2].id = "d.full", small[2].icon = "fullscreen", small[2].label = "Full Screen";
+    small[3].id = "d.menu", small[3].icon = "menu", small[3].label = "Game Menu", small[3].enabled = false;
+    small[4].id = "d.power", small[4].icon = "power", small[4].label = "Power";
+    ui.ButtonStrip("gallery.small", small, ui.theme.m.margin, hm.buttons_top);
+    Hints(ui);
+}
+
+// The picture tiles (Get Mods' cards, the way back to the game in the in-game menu).
+void PageTiles(Ui &ui) {
     const Palette &p = ui.theme.pal;
     const float tile = ui.theme.m.tile, pitch = tile + ui.theme.m.tile_gap;
     const float x0 = (ui.W() - 4 * pitch) / 2 + ui.theme.m.tile_gap / 2, y = 250;
@@ -237,7 +274,6 @@ void PageHome(Ui &ui) {
     check.title = "Ready to Play";
     check.icon = "check";
     check.seed = "#3";
-    check.footer = "3 of 4 done";
     ui.Tile(check, x0 + 2 * pitch, y);
     TileSpec update;
     update.id = "t.update";
@@ -246,23 +282,11 @@ void PageHome(Ui &ui) {
     update.icon = "download";
     update.seed = "#6";
     update.badge = "New";
-    update.alert = true;
-    update.progress = 0.62f;
     ui.Tile(update, x0 + 3 * pitch, y);
     ui.EndGroup();
 
     ui.Disc(x0 + 12, y + tile + 74, 9, p.good);
     ui.Text(Weight::SemiBold, 27, x0 + 34, y + tile + 74 - 27 * kLine / 2, p.text, "Everything is ready");
-
-    std::vector<DockSpec> dock(7);
-    dock[0].id = "d.play", dock[0].icon = "fill.play", dock[0].label = "Play", dock[0].solid = true, dock[0].fill = p.accent, dock[0].tint = p.on_accent;
-    dock[1].id = "d.full", dock[1].icon = "fullscreen", dock[1].label = "Full Screen", dock[1].tint = kTintFullscreen;
-    dock[2].id = "d.mods", dock[2].icon = "package", dock[2].label = "Mods", dock[2].tint = kTintMods, dock[2].dot = true;
-    dock[3].id = "d.set", dock[3].icon = "settings", dock[3].label = "Settings";
-    dock[4].id = "d.menu", dock[4].icon = "menu", dock[4].label = "Game Menu", dock[4].tint = kTintMenu, dock[4].enabled = false;
-    dock[5].id = "d.quit", dock[5].icon = "exit", dock[5].label = "Quit Game", dock[5].tint = kTintQuit;
-    dock[6].id = "d.power", dock[6].icon = "power", dock[6].label = "Power";
-    ui.Dock("gallery.dock", dock, ui.W() / 2, 760);
     Hints(ui);
 }
 
@@ -442,6 +466,9 @@ void kit_gallery_draw(KitUi *ui_ptr, KitGallery *gallery) {
         focus = "r.toggle";
     } else if (name == "home") {
         PageHome(ui);
+        focus = "e.play";
+    } else if (name == "tiles") {
+        PageTiles(ui);
         focus = "t.play";
     } else if (name == "sidebar") {
         PageSidebar(ui, g);

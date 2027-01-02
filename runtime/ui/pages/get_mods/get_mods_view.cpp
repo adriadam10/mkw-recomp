@@ -359,8 +359,8 @@ struct View {
             const ImTextureID tex = src.Picture(d.shots[i], blur, &pw, &ph);
             const std::string id = "gm.shot:" + std::to_string(i);
             // the ring first, the picture over its fill (drawn after it, the fill hid the focused picture)
-            if (ui.Focused(id)) ui.FocusRing(box.x0 - 6, box.y0 - 6, box.x1 + 6, box.y1 + 6, 14, p.focus_fill, ui.theme.m.ring);
-            Picture(ui, box, tex, pw, ph, 10);
+            if (ui.Focused(id)) ui.FocusRing(box.x0 - 6, box.y0 - 6, box.x1 + 6, box.y1 + 6, ui.theme.m.radius_control, p.focus_fill, ui.theme.m.ring);
+            Picture(ui, box, tex, pw, ph, ui.theme.m.radius_control);
             if (ui.Stop(id, box).activated) st.viewer = static_cast<int>(i);
         }
         ui.EndGroup();

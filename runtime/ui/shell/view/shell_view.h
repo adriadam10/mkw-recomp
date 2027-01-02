@@ -20,7 +20,7 @@
 #include "shell_stack.h"
 
 namespace pages {
-// "home": the tiles, the state line and the dock, with the mods' home items (pages/home.cpp). It draws the whole
+// "home": Play, the panels beside it, the state line and the small buttons, with the mods' home items (pages/home.cpp). It draws the whole
 // stage above the hint bar: the home has no header.
 void home(kit::Ui &ui, const ShellCtx &ctx, PageRect r);
 } // namespace pages

@@ -33,6 +33,7 @@
 #include "ui/launcher/launcher_players.h"
 #include "ui/launcher/launcher_setup.h"
 #include "ui/launcher/launcher_update.h"
+#include "ui/launcher/mods.h"
 
 extern "C" {
 #include "mod_text.h"
@@ -68,6 +69,8 @@ static struct World {
     bool take_back = false, ask_back = false;
     std::string ask_open;
     const char *lang = "en"; // the menu language
+    int mods = 12, mods_on = 3, mods_refreshed = 0;
+    const char *resolution = "1080"; // a number shows under Play; the game's own ("") does not
 } W;
 static const char kPtBr[] = "pt-BR";
 
@@ -107,6 +110,7 @@ extern const char rt_port_version[];
 const char rt_port_version[] = "0.0.0-test";
 const char *menu_lang(void) { return W.lang; }
 const char *cfg_game_dir(void) { return "game"; }
+const char *cfg_value(const char *name) { return !std::strcmp(name, "MKW_RESOLUTION") ? W.resolution : !std::strcmp(name, "MKW_FPS") ? "60" : ""; }
 int rt_game_present(void) { return W.game_present; }
 const char *shell_files_gone(void) { return W.gone; }
 int shell_gpu_bad(void) { return W.gpu_bad; }
@@ -120,6 +124,15 @@ UpdateState update_state(void) { return W.update; }
 LastRun lastrun_state(void) { return W.last; }
 const char *launcher_player_name(void) { return "Tester"; }
 void launcher_player_dir(char *out, size_t cap) { snprintf(out, cap, "/nowhere"); }
+const char *shell_exe_dir(void) { return "/nowhere"; }
+// the mods installed, which the home counts: W.mods of them, the first W.mods_on on
+void mods_refresh(const char *) { W.mods_refreshed++; }
+int mods_count(void) { return W.mods; }
+const Mod *mods_at(int i) {
+    static Mod mod;
+    mod.enabled = i < W.mods_on;
+    return &mod;
+}
 namespace pages { // no pictures of the player's here: the shell's tests run without the renderer they are loaded with
 ImTextureID player_picture_texture(const char *, const char *, float *, float *) { return 0; }
 }
@@ -189,7 +202,7 @@ static Services Stubs() {
 
 // ---------------------------------------------------------------- a mod in the registry
 enum { kMod = 3 };
-static struct Mod {
+static struct FakeMod {
     int sound = 1, quality = 1, builds = 0, opened = 0, ghosts_opened = 0, toggled = 0, pressed = 0, card = 0, list_action = -1;
     double volume = 40;
     char name[32] = "Tester";
@@ -267,7 +280,7 @@ static uint32_t Reg(uint32_t kind, uint32_t variant, const char *id, const char 
 }
 
 static void ModOn() {
-    M = Mod();
+    M = FakeMod();
     g_card_pressed = 0;
     CHECK(ui_reg_owner_open(kMod, "fake"));
     Reg(MKW_UI_PAGE, MKW_UI_LAYOUT_SIDEBAR_CONTENT, "options", "Fake Mod");
@@ -420,10 +433,10 @@ static void test_view() {
     Bench b;
     b.Frames(2);
     CHECK(b.Top().kind == Route::Home && b.view->Pages().Depth() == 1);
-    CHECK(b.ui.Focus() == "home.play"); // the Play tile has the focus
+    CHECK(b.ui.Focus() == "home.play"); // Play has the focus
 
     // a page opened with its argument; "entered" once
-    b.ui.SetFocus("home.dock.settings");
+    b.ui.SetFocus("home.settings");
     b.Frame();
     b.view->Open("settings/graphics");
     b.Frames(3);
@@ -454,11 +467,12 @@ static void test_view() {
     // Back: the home again, its focus where it was
     b.Press(Pad::Back);
     CHECK(b.Top().kind == Route::Home && b.view->Pages().Depth() == 1);
-    CHECK(b.ui.Focus() == "home.dock.settings");
+    CHECK(b.ui.Focus() == "home.settings");
+    CHECK(W.mods_refreshed == 2); // the mods are counted again on the way back: the Mods page may have changed them
     b.Press(Pad::Back); // on the root: nothing
     CHECK(b.view->Pages().Depth() == 1 && b.view->Ended() == End::None);
 
-    // the dock's own buttons open their pages
+    // the panels open their pages
     b.Press(Pad::Accept);
     CHECK(b.Top().kind == Route::Settings && W.arg.empty());
     b.view->Open("home"); // "home" from anywhere: back to the bottom
@@ -1177,8 +1191,9 @@ static void shot_draw(void *user) {
     s.ui.EndFrame();
 }
 
-static uitest::Image shoot(const char *page, const char *focus, Scheme scheme) {
+static uitest::Image shoot(const char *page, const char *focus, Scheme scheme, int w = 960, int h = 540) {
     Shot s;
+    s.w = w, s.h = h;
     s.page = page, s.focus = focus;
     s.ui.theme = Theme(scheme, Contrast::Normal);
     s.view = new View(Stubs());
@@ -1211,15 +1226,17 @@ int main(int argc, char **argv) {
     W = World();
     W.update.phase = UPDATE_OFFER;
     snprintf(W.update.tag, sizeof W.update.tag, "v9.9.9");
-    // the home as the runtime has it, no mod on: the player, the update on offer, the three tiles, the dock
+    // the home as the runtime has it, no mod on: the player, the update on offer, the grid, the small buttons
     for (const auto &shot : {std::make_pair("shell_home", Scheme::Light), std::make_pair("shell_home_dark", Scheme::Dark)}) {
-        const uitest::Image img = shoot("", shot.second == Scheme::Dark ? "home.dock.settings" : "", shot.second);
-        if (shoot("", shot.second == Scheme::Dark ? "home.dock.settings" : "", shot.second).rgba != img.rgba) {
+        const uitest::Image img = shoot("", shot.second == Scheme::Dark ? "home.settings" : "", shot.second);
+        if (shoot("", shot.second == Scheme::Dark ? "home.settings" : "", shot.second).rgba != img.rgba) {
             std::printf("FAIL %s: two renders differ\n", shot.first);
             g_fails++;
         }
         if (!uitest::golden_check(gold, out, shot.first, img, opt)) g_fails++;
     }
+    // 4:3: the stage is higher than 1080, and the grid takes what is left
+    if (!uitest::golden_check(gold, out, "shell_home_tall", shoot("", "", Scheme::Dark, 800, 600), opt)) g_fails++;
     ModOn();
     const struct {
         const char *name, *page, *focus;

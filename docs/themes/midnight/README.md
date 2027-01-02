@@ -5,4 +5,4 @@ An example theme of the new interface (see [../README.md](../README.md)): copy t
 
 | File | What it is |
 |---|---|
-| `theme.ini` | A dark theme with a rose accent and smaller corners |
+| `theme.ini` | A dark theme with a rose accent and rounder corners |

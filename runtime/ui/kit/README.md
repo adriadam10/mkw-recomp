@@ -1,9 +1,11 @@
 # runtime/ui/kit
 
-The native UI's widget kit: the MKWMP launcher's look (tokens, Nunito, line icons, focus ring, rows, tiles, dock,
-modals, toasts, on-screen keyboard and number pad) drawn on a Dear ImGui draw list, with its state in one instance (`kit::Ui`). Dear
-ImGui is the drawing layer only: no ImGui windows, widgets or input. The start screen (SDL_Renderer) and the in-game
-overlay (Vulkan) are meant to share it; nothing draws with it yet (phase 0 of the native UI).
+The native UI's widget kit: tokens, Nunito, line icons, rows, the home's leaning panels, tiles, modals, toasts, on-screen
+keyboard and number pad, drawn on a Dear ImGui draw list, with its state in one instance (`kit::Ui`). Dear ImGui is the
+drawing layer only: no ImGui windows, widgets or input. The start screen (SDL_Renderer) and the in-game menu (Vulkan)
+share it. The look is a starting grid: asphalt and chalk (paper and ink in the light theme), straight corners, panels
+that lean (`Ui::Slab`, the theme's `slant`), a chequered flag beside Play, and one orange, filled in only where the
+focus is (a row across the page is lit with an orange bar at its left instead: `Ui::RowFocus`).
 
 Pure by rule: no SDL, no Vulkan, no files, no `cfg`, no plugin API, no globals. A host gives it a draw list, the
 target's size, the time and a `kit::Input` every frame. Sizes are stage units (1080 high whatever the window).

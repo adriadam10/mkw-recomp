@@ -85,16 +85,16 @@ inline float para(kit::Ui &ui, const std::string &text, float x0, float y, float
 inline void progress(kit::Ui &ui, float x0, float cy, float x1, float frac, uint32_t colour) {
     const kit::Palette &p = ui.theme.pal;
     const float h = 14;
-    ui.RectFill(x0, cy - h / 2, x1, cy + h / 2, p.track, h / 2);
+    ui.Slab(x0, cy - h / 2, x1, cy + h / 2, p.track);
     if (frac >= 0) {
         const float f = std::min(1.0f, std::max(0.0f, frac));
-        ui.RectFill(x0, cy - h / 2, x0 + std::max(h, (x1 - x0) * f), cy + h / 2, colour, h / 2);
+        ui.Slab(x0, cy - h / 2, x0 + (x1 - x0) * f, cy + h / 2, colour);
         return;
     }
     const float span = x1 - x0, band = span * 0.28f;
     const float t = std::fmod(static_cast<float>(ui.Now() % 1400) / 1400.0f, 1.0f);
     const float a = x0 + (span + band) * t - band;
-    ui.RectFill(std::max(x0, a), cy - h / 2, std::min(x1, a + band), cy + h / 2, colour, h / 2);
+    ui.Slab(std::max(x0, a), cy - h / 2, std::min(x1, a + band), cy + h / 2, colour);
 }
 
 // A line of state: a dot in the tone's colour and the words after it. Its height.

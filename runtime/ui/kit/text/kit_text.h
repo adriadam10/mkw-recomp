@@ -49,6 +49,10 @@ struct FontSpec {
     FontData faces[4];                   // by Weight; empty: the embedded Nunito
     const ImWchar *ranges = nullptr;     // NULL: Latin, Latin Extended-A, Cyrillic, punctuation, arrows
     std::vector<FontFallback> fallbacks; // TODO(native-ui): the Noto CJK subsets and the menu's Arabic / Devanagari go here
+    // The one word drawn huge (Play on the home), in the menu's language: a bake of its glyphs alone, in ExtraBold. A whole
+    // script at that size would be an atlas of its own. Read when the fonts are added.
+    const char *display_text = "Play";
+    float display_em = 170;
 };
 
 struct FontSet {
@@ -60,6 +64,9 @@ struct FontSet {
     ImFontAtlas *atlas = nullptr;
     bool owns_atlas = false;
     std::vector<Bake> bakes;
+    ImFont *display = nullptr; // FontSpec.display_text's glyphs, baked for display_em (never an answer of FontFor)
+    std::string display_text;
+    ImVector<ImWchar> display_ranges; // the atlas build reads them
     float scale = 1;      // the scale it was asked for
     float bake_scale = 1; // the scale the bakes were made at (at most max_bake_scale)
     bool nunito = false;  // false: a face could not be read, ImGui's own font stands in for it

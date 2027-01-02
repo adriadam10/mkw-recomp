@@ -47,7 +47,7 @@ ButtonSpec SmallButton(const std::string &id, const std::string &label, ButtonKi
 float Chip(Ui &ui, const std::string &label, float x1, float cy, bool draw) {
     const float em = 20, w = ui.TextWidth(Weight::SemiBold, em, label) + 28;
     if (draw) {
-        ui.RectLine(x1 - w, cy - 17, x1, cy + 17, ui.theme.pal.outline, 17, 1.5f);
+        ui.RectLine(x1 - w, cy - 17, x1, cy + 17, ui.theme.pal.outline, ui.theme.m.radius_control, 1.5f);
         ui.Text(Weight::SemiBold, em, x1 - w + 14, cy - em * kLine / 2, ui.theme.pal.text_muted, label);
     }
     return w;
@@ -327,7 +327,7 @@ struct View {
         if (m.has_update && ui.Button(upd, upd_x, cy - 28).activated) src.Update(m.name);
         if (has_options && ui.Button(opt, opt_x, cy - 28).activated) Options(m);
         const Rect box{sx - 12, cy - 33, sx + 76 + 12, cy + 33};
-        if (ui.Focused(sw_id)) ui.FocusRing(box.x0, box.y0, box.x1, box.y1, 33, p.focus_fill, ui.theme.m.ring);
+        if (ui.Focused(sw_id)) ui.FocusRing(box.x0, box.y0, box.x1, box.y1, ui.theme.m.radius_control, p.focus_fill, ui.theme.m.ring);
         ui.Switch(sw_id, sx, cy, m.enabled, m.can_toggle ? 1.0f : 0.4f);
         if (ui.Stop(sw_id, box, m.can_toggle ? 0u : kStopInert).activated) Toggle(m);
         return line.h;

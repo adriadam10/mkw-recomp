@@ -25,7 +25,7 @@ const float kPad = 32;   // inside a card
 // A pill of text with its left at x, centred on cy: its width.
 float pill(Ui &ui, float x, float cy, const std::string &text, uint32_t fill, float fill_a, uint32_t colour) {
     const float em = ui.theme.type.caption, h = 42, w = ui.TextWidth(Weight::SemiBold, em, text) + 2 * 18;
-    ui.RectFill(x, cy - h / 2, x + w, cy + h / 2, fill, h / 2, fill_a);
+    ui.RectFill(x, cy - h / 2, x + w, cy + h / 2, fill, ui.theme.m.radius_control, fill_a);
     ui.Text(Weight::SemiBold, em, x + 18, cy - em * kLine / 2, colour, text);
     return w;
 }

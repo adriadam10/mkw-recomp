@@ -345,9 +345,11 @@ int View::TabBar(kit::Ui &ui, const std::vector<Tab> &tabs, int at, bool inert) 
         const float x0 = x, x1 = x + 2 * kTabPad + kTabIcon + 12 + tw + badge;
         const bool usable = !inert && !t.off;
         const float keep = ui.SetAlpha(ui.Alpha() * (t.off ? 0.4f : selected ? 1.0f : ghost));
-        if (usable && ui.Focused(id)) ui.FocusRing(x0, y0, x1, y1, m.radius_control, p.focus_fill, m.ring);
-        else if (selected) ui.RectFill(x0, y0, x1, y1, p.accent_soft, m.radius_control);
-        const uint32_t fg = selected ? p.accent : p.text;
+        const bool focused = usable && ui.Focused(id), lit = focused && m.ring_gradient < 0.5f;
+        if (lit) ui.Slab(x0, y0, x1, y1, p.accent);
+        else if (focused) ui.FocusRing(x0, y0, x1, y1, m.radius_control, p.focus_fill, m.ring);
+        else if (selected) ui.Slab(x0, y0, x1, y1, p.surface);
+        const uint32_t fg = lit ? p.on_accent : selected ? p.accent : p.text;
         if (t.busy) ui.Spinner(x0 + kTabPad + kTabIcon / 2, cy, kTabIcon);
         else if (t.art.Set()) ui.DrawArt(t.art, x0 + kTabPad, cy - kTabIcon / 2, kTabIcon);
         else ui.Icon(t.icon, x0 + kTabPad, cy - kTabIcon / 2, kTabIcon, fg, 1.9f);
@@ -355,10 +357,10 @@ int View::TabBar(kit::Ui &ui, const std::vector<Tab> &tabs, int at, bool inert) 
         if (badge > 0) { // a count, in the accent
             const std::string count = t.reg.badge > 99 ? "99+" : std::to_string(t.reg.badge);
             const float bw = std::max(36.0f, ui.TextWidth(kit::Weight::Bold, 21, count) + 20), bx = x1 - kTabPad - bw + 8;
-            ui.RectFill(bx, cy - 18, bx + bw, cy + 18, p.accent, 18);
-            ui.Text(kit::Weight::Bold, 21, bx + (bw - ui.TextWidth(kit::Weight::Bold, 21, count)) / 2, cy - 21 * kit::kLine / 2, p.on_accent, count);
+            ui.Slab(bx, cy - 18, bx + bw, cy + 18, lit ? p.on_accent : p.accent);
+            ui.Text(kit::Weight::Bold, 21, bx + (bw - ui.TextWidth(kit::Weight::Bold, 21, count)) / 2, cy - 21 * kit::kLine / 2, lit ? p.accent : p.on_accent, count);
         } else if (t.kind == Tab::Mod && t.reg.badge == MKW_UI_BADGE_DOT) {
-            ui.Disc(x1 - 16, y0 + 16, 8, p.accent);
+            ui.Disc(x1 - 16, y0 + 16, 8, lit ? p.on_accent : p.accent);
         }
         if (selected) ui.RectFill(x0 + 22, m.header - 5, x1 - 22, m.header - 1, p.accent, 2);
         ui.SetAlpha(keep);

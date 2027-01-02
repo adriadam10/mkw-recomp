@@ -1,8 +1,8 @@
 // The UI kit's design tokens: colours (light / dark, four contrast steps), metrics, type scale and motion, in stage
 // units (the stage is 1080 units high whatever the window; scale = pixel height / 1080).
-// Ported from MKWMP (github.com/anarqz/mkwmp, launcher/src/Mkwmp.App/Themes/Colors.Light.xaml, Colors.Dark.xaml,
-// Palette.cs, Typography.xaml, Controls.xaml and Controls/Buttons.cs GeneratedArt, commit 77bbef6), released under MIT
-// in this repo by its author.
+// The structure and most sizes are ported from MKWMP (github.com/anarqz/mkwmp, launcher/src/Mkwmp.App/Themes/Palette.cs,
+// Typography.xaml, Controls.xaml and Controls/Buttons.cs GeneratedArt, commit 77bbef6), released under MIT in this repo by its
+// author. The look is ours: leaning panels with straight corners, and the accent filled in only where the focus is.
 #pragma once
 
 #include <cstdint>
@@ -16,7 +16,7 @@ enum class Contrast : uint8_t { Low, Normal, High, Higher }; // 0.6, 1.0, 1.5, 2
 struct Palette {
     uint32_t background;  // page, sheets, panels
     uint32_t surface;     // cards, text boxes
-    uint32_t surface_alt; // quiet cards, the dock pill
+    uint32_t surface_alt; // quiet cards
     uint32_t modal;       // the modal card
     uint32_t text, text_muted, text_faint;
     uint32_t accent, accent_soft, on_accent;
@@ -33,13 +33,15 @@ struct Palette {
     uint32_t outline; // control outlines (2.5 units)
 };
 
-// Home's own sizes: the top bar's chips (player, update, mods) and the status line under the tiles. Icons sit centred in
-// their disc.
+// Home's own sizes: the top bar's chips (player, update, mods), the grid (Play's panel and the entries beside it), and the
+// status line and the small buttons under it. Icons sit centred in their disc.
 struct HomeMetrics {
-    float chip = 88, chip_pad = 12, chip_disc = 64, chip_icon = 40, chip_gap = 18, chip_end = 28;
+    float chip = 80, chip_pad = 14, chip_disc = 56, chip_icon = 36, chip_gap = 16, chip_end = 28;
+    float grid_top = 156, grid_bottom = 750, grid_split = 0.5f, grid_gap = 24, flag = 76, flag_gap = 34;
+    float button = 84, button_gap = 12, button_icon = 46, buttons_top = 852;
     float chip_text = 420, update_text = 520, update_pad = 24; // widest texts; the update chip has an icon and no disc
     float badge = 36, badge_text = 22, badge_pad = 14, dot = 8;
-    float status = 62, status_text = 27, status_text_max = 1400, status_pad = 18, status_mark = 30, status_chevron = 26;
+    float status = 62, status_cy = 801, status_text = 27, status_text_max = 1400, status_pad = 18, status_mark = 30, status_chevron = 26;
 };
 
 // The face buttons' letters, in the order a pad gives them, on a dark disc and on a light one: the consoles' own colours,
@@ -55,16 +57,17 @@ struct Metrics {
     float row = 104, header = 126, hint_bar = 112, top_bar = 188, margin = 72;
     float row_pad = 20, row_focus_grow = 10; // the focus card is 10 wider than its row on each side
     float tile = 372, tile_gap = 28, tile_wide = 661;
-    float dock_button = 104, dock_gap = 16, dock_pad_x = 30, dock_pad_y = 18;
     float button_height = 88, button_min_width = 280, button_pad = 44;
     float sidebar = 520, sidebar_item = 110, sidebar_edge = 130, sidebar_fade = 120;
     float modal_width = 1080, toast_width = 640, toast_top = 40, toast_right = 48, toast_gap = 14;
     float outline = 2.5f, rule = 1.5f;
     float spinner = 44;
-    float radius_control = 12, radius_card = 14, radius_tile = 20, radius_toast = 18, radius_sheet = 30;
-    float radius_ring_tile = 28, radius_dock = 70;
+    float radius_control = 3, radius_card = 4, radius_tile = 4, radius_toast = 4, radius_sheet = 0;
+    float radius_ring_tile = 6;
     float ring = 5, ring_tile = 6;
-    float ring_gradient = 1; // 1: the turning gradient ring; 0: a still ring in the accent colour (#1147)
+    float ring_gradient = 0; // 0: the focus in the accent colour, still (#1147); 1: a turning gradient ring round it
+    float slant = 0.18f;     // how far a panel leans, per unit of its height (0: upright)
+    float focus_bar = 10;    // the accent's bar at the left of the focused row
     float tap_slop = 10; // a press that stays within it is a tap and acts on release; past it, a drag
 };
 
@@ -78,7 +81,8 @@ struct TypeScale {
     float small = 21; // the smallest allowed
     float row = 32, hint = 34, section = 28, button = 30;
     float toast_title = 28, toast_body = 24, toast_body_line = 32;
-    float tile_title = 38, tile_subtitle = 23, dock_label = 28;
+    float tile_title = 38, tile_subtitle = 23;
+    float huge = 170; // Play on the home (FontSet.display)
 };
 
 // Durations in milliseconds.
@@ -132,8 +136,6 @@ uint32_t Fnv1a(const char *text);
 Gradient TileGradient(const char *seed);
 uint32_t DiscColour(const char *name);
 
-// The dock's fixed tints.
-constexpr uint32_t kTintFullscreen = 0xFF0E9DB8, kTintMods = 0xFF2F9E5B, kTintMenu = 0xFF5B5BD6, kTintQuit = 0xFFE5484D,
-                   kTintOrange = 0xFFF08A1A;
+constexpr uint32_t kTintOrange = 0xFFF08A1A; // the disc under a mod's own icon in the home's top bar
 
 } // namespace kit

@@ -66,9 +66,9 @@ struct Pane {
         const bool off = r.Off();
         const bool focused = ui.Focused(sid);
         const uint32_t fg = off ? p.text_faint : p.text;
-        ui.RectFill(x0, y + h0 - m.rule + (focused ? 11 : 0), x1, y + h0 + (focused ? 11 : 0), p.rule);
+        ui.RectFill(x0, y + h0 - m.rule + (focused ? 1 : 0), x1, y + h0 + (focused ? 1 : 0), p.rule);
         ui.HoverFill(sid, x0 - grow, y + 2, x1 + grow, y + h0 - 2, m.radius_control);
-        if (focused) ui.FocusRing(x0 - grow, y - 3, x1 + grow, y + h0 + 3, m.radius_control, p.focus_fill, m.ring);
+        if (focused) ui.RowFocus(x0 - grow, y, x1 + grow, y + h0);
         PadFamily fam = ui.GlyphFamily();
         if (fam == PadFamily::Keyboard) fam = PadFamily::Generic;
         PadPictureOptions po;

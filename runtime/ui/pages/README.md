@@ -16,7 +16,7 @@ rasterises it with fake states; `<page>.cpp` is the glue that fills the snapshot
 | [explorer/](explorer/README.md) | The file explorer: its drawer and its machine side |
 | [get_mods/](get_mods/README.md) | The Get Mods page (GameBanana): its data, its view, its network side and its glue |
 | [hdrumble/](hdrumble/README.md) | The HDrumble page (`hdrumble` and `hdrumble/advanced`) over the menu's HDrumble recorder, for both the start screen and the in-game overlay |
-| [home/](home/README.md) | The home: tiles, dock, top bar and hint bar |
+| [home/](home/README.md) | The home: Play, the panels beside it, the small buttons, the top bar and the hint bar |
 | [mods/](mods/README.md) | The Mods page and what GameBanana said of an installed mod |
 | [profiles/](profiles/README.md) | The Profiles page |
 | [settings/](settings/README.md) | The Settings page over the menu's settings recorder |

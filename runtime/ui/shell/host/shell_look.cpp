@@ -114,6 +114,7 @@ kit::FontSet *AddMenuFonts(ImFontAtlas *atlas, float scale, bool cjk, MenuFonts 
     spec.scale = scale;
     spec.atlas = atlas;
     spec.ranges = kLatin;
+    spec.display_text = menu_text(UI_LAUNCH_PLAY);
     if (max_bake_scale > 0) spec.max_bake_scale = max_bake_scale;
     const bool arabic = !strcmp(keep->lang, "ar"), hindi = !strcmp(keep->lang, "hi");
     // A full script is only needed for its own catalog. Baking every Hindi syllable in every kit font cost a

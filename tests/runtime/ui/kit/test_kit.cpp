@@ -35,10 +35,9 @@ static int g_fails = 0;
 static void test_theme() {
     const uint32_t light = BasePalette(Scheme::Light).background;
     CHECK(Theme(Scheme::Light, Contrast::Normal).pal.background == light);
-    CHECK(Theme(Scheme::Light, Contrast::Normal).pal.surface == 0xFFFFFFFF);
-    CHECK(Theme(Scheme::Dark, Contrast::Normal).pal.accent == 0xFF5CB8FF);
-    // white cards cannot get whiter: at a higher contrast the light background moves down instead
-    CHECK(Theme(Scheme::Light, Contrast::Higher).pal.surface == 0xFFFFFFFF);
+    CHECK(Theme(Scheme::Light, Contrast::Normal).pal.surface == BasePalette(Scheme::Light).surface);
+    CHECK(Theme(Scheme::Dark, Contrast::Normal).pal.accent == BasePalette(Scheme::Dark).accent);
+    // near-white cards can hardly get whiter: at a higher contrast the light background moves down instead
     CHECK(Luminance(Theme(Scheme::Light, Contrast::Higher).pal.background) < Luminance(light));
     for (Scheme scheme : {Scheme::Light, Scheme::Dark})
         for (Contrast contrast : {Contrast::Low, Contrast::Normal, Contrast::High, Contrast::Higher}) {
@@ -76,12 +75,13 @@ static void test_theme_file() {
     const Theme t = MakeTheme(f, Contrast::Higher);
     CHECK(t.pal.accent == 0xFFFF5A5A && t.m.radius_card == 6 && ContrastRatio(t.pal.text, t.pal.background) >= 4.5);
     CHECK(!ParseThemeIni("[theme]\nname = empty\n", &f));
-    CHECK(ColorKeys().size() == 25 && ShapeKeys().size() == 12);
-    // #1147: a still ring in the accent colour instead of the turning gradient; 0 or 1 only
-    ThemeFile still;
-    CHECK(ParseThemeIni("[shape]\nring_gradient = 0\n", &still) && still.shape.ring_gradient == 0 && still.warnings.empty());
-    CHECK(MakeTheme(still, Contrast::Normal).m.ring_gradient == 0);
-    CHECK(!ParseThemeIni("[shape]\nring_gradient = 2\n", &still) && still.shape.ring_gradient == 1);
+    CHECK(ColorKeys().size() == 25 && ShapeKeys().size() == 13);
+    // #1147: ours is still; a theme may bring the turning gradient ring back, 0 or 1 only
+    CHECK(Metrics().ring_gradient == 0);
+    ThemeFile turning;
+    CHECK(ParseThemeIni("[shape]\nring_gradient = 1\nslant = 0\n", &turning) && turning.warnings.empty());
+    CHECK(MakeTheme(turning, Contrast::Normal).m.ring_gradient == 1 && turning.shape.slant == 0);
+    CHECK(!ParseThemeIni("[shape]\nring_gradient = 2\n", &turning) && turning.shape.ring_gradient == 0);
 
     // Base16, the newer layout (palette:, variant:) and the older one (scheme:, base00: "...")
     const char *gruvbox = "system: \"base16\"\nname: \"Gruvbox dark\"\nauthor: \"Dawid Kurek\"\nvariant: \"dark\"\npalette:\n"
@@ -489,13 +489,35 @@ static void test_hint_bar_fits() {
         hints[0].id = "first";
         frame(Input()), frame(Input());
     };
-    const float m = b.ui.theme.m.margin, picture = m + 26 + 66, right = 1920 - m - 16;
+    const float m = b.ui.theme.m.margin, picture = m + 66, right = 1920 - m - 16;
     const float one = 28 + b.ui.TextWidth(Weight::Regular, b.ui.theme.type.hint, "Gestor de archivos");
     set(2);
     CHECK(tap(right - 2 * one) && !tap(right - 2 * one - 12)); // at its own size
     set(6);
     CHECK(6 * one > right - picture); // they would not fit
     CHECK(!tap(picture - 33) && !tap(picture) && tap(picture + 40));
+}
+
+// A text given exactly its own width is drawn whole, whatever the window's height (the home's state line lost its end at
+// 1152 x 648 in Russian).
+static void test_text_fit() {
+    Bench b;
+    for (const int h : {540, 600, 648, 720, 777, 800, 900, 1000, 1080, 1440}) {
+        ImGui::GetIO().DisplaySize = ImVec2(static_cast<float>(h) * 16 / 9, static_cast<float>(h));
+        ImGui::NewFrame();
+        ImDrawList *dl = ImGui::GetBackgroundDrawList();
+        b.ui.BeginFrame(dl, static_cast<float>(h) * 16 / 9, static_cast<float>(h), Input());
+        for (const char *text : {"Game files not set up", "Файлы игры не подготовлены", "Ficheros del juego sin preparar"})
+            for (const float em : {23.0f, 27.0f, 32.0f}) {
+                const int from = dl->VtxBuffer.Size;
+                b.ui.Text(Weight::SemiBold, em, 100, 100, 0xFFFFFFFF, text);
+                const int whole = dl->VtxBuffer.Size - from;
+                b.ui.TextFit(Weight::SemiBold, em, 100, 200, 0xFFFFFFFF, text, b.ui.TextWidth(Weight::SemiBold, em, text));
+                CHECK(whole > 0 && dl->VtxBuffer.Size - from == 2 * whole);
+            }
+        b.ui.EndFrame();
+        ImGui::Render();
+    }
 }
 
 static void test_groups() {
@@ -522,13 +544,18 @@ static void test_groups() {
     // leaving a page and coming back: the focus is given back
     const FocusMemo memo = b.ui.Remember();
     b.Open("home");
-    CHECK(b.ui.Focus() == "t.play");
+    CHECK(b.ui.Focus() == "e.play");
     b.Press(Pad::Right);
-    CHECK(b.ui.Focus() == "t.mods");
-    b.Press(Pad::Down); // the dock
+    CHECK(b.ui.Focus().rfind("e.", 0) == 0 && b.ui.Focus() != "e.play");
+    while (b.ui.Focus() != "e.files" && b.now < 60000) b.Press(Pad::Down); // past the disabled one under it: the small buttons
+    b.Press(Pad::Down);
     CHECK(b.ui.Focus().rfind("d.", 0) == 0);
     b.Press(Pad::Right);
-    b.Press(Pad::Up); // back to the tile it left, not the one above
+    b.Press(Pad::Up); // whatever is above, a panel
+    CHECK(b.ui.Focus().rfind("e.", 0) == 0);
+    b.Open("tiles");
+    CHECK(b.ui.Focus() == "t.play");
+    b.Press(Pad::Right);
     CHECK(b.ui.Focus() == "t.mods");
     b.Open("sidebar");
     b.ui.Restore(memo);
@@ -611,7 +638,7 @@ static void test_modal() {
     // two instances do not share anything
     Bench other;
     other.Open("home");
-    CHECK(other.ui.Focus() == "t.play" && b.ui.Focus() == "under.row");
+    CHECK(other.ui.Focus() == "e.play" && b.ui.Focus() == "under.row");
 }
 
 // ---------------------------------------------------------------- controllers and glyphs
@@ -783,6 +810,7 @@ int main(int argc, char **argv) {
     test_hints();
     test_hint_bar_fits();
     test_bar_and_paste();
+    test_text_fit();
     test_groups();
     test_list_ends();
     test_modal();

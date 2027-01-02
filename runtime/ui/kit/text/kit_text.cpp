@@ -88,30 +88,33 @@ const Want kWants[] = {
     {Weight::Regular, 32},   // a row's label and value, the sidebar list
     {Weight::Regular, 34},   // a modal's title and Bottom button, the hint labels
     {Weight::Regular, 38},   // the keyboard's text
-    {Weight::Regular, 42},   // PageHeader's title
+    {Weight::Regular, 42},   // a drawer's title
     {Weight::SemiBold, 23},  // the sidebar's group heading, a tile's subtitle
     {Weight::SemiBold, 24},  // the keyboard's title line
     {Weight::SemiBold, 25},  // a settings group's heading
     {Weight::SemiBold, 26},  // the keyboard's Space
     {Weight::SemiBold, 27},  // a modal's warning paragraph
-    {Weight::SemiBold, 28},  // a dock button's caption
+    {Weight::SemiBold, 28},  // a mod's author and its pictures' count (Get Mods)
     {Weight::SemiBold, 30},  // a button
     {Weight::SemiBold, 34},  // Text.Heading
     {Weight::SemiBold, 36},  // a key of the keyboard
     {Weight::SemiBold, 42},  // Text.Title
-    {Weight::Bold, 19},      // a tile's footer pill
     {Weight::Bold, 22},      // a tile's badge
+    {Weight::Bold, 25},      // an entry's pill
     {Weight::Bold, 28},      // a toast's title
     {Weight::Bold, 30},      // a document's bold in Text.Body (kit_doc.h)
-    {Weight::Bold, 34},      // a document's bold in its headings
+    {Weight::Bold, 32},      // the selected entry of the sidebar list
+    {Weight::Bold, 34},      // a document's bold in its headings, the state over Play
     {Weight::Bold, 42},      // the What's new page's version numbers
     {Weight::ExtraBold, 22}, // a key cap of the hint bar
     {Weight::ExtraBold, 26}, // a pad button's letter of the hint bar
     {Weight::ExtraBold, 38}, // a tile's title
-    {Weight::ExtraBold, 56}, // Text.Display
+    {Weight::ExtraBold, 40}, // the title of a home entry
+    {Weight::ExtraBold, 56}, // Text.Display: PageHeader's title
 };
 
-ImFont *AddFace(FontSet &set, const FontSpec &spec, Weight weight, float px, const ImWchar *ranges) {
+// only: the fallbacks' glyphs too are these ranges', not their own.
+ImFont *AddFace(FontSet &set, const FontSpec &spec, Weight weight, float px, const ImWchar *ranges, bool only = false) {
     FontData face = spec.faces[static_cast<int>(weight)];
     if (!face.data || !face.size) face = EmbeddedNunito(weight);
     ImFont *font = nullptr;
@@ -136,7 +139,7 @@ ImFont *AddFace(FontSet &set, const FontSpec &spec, Weight weight, float px, con
         merge.OversampleV = 1;
         merge.PixelSnapH = true;
         merge.GlyphOffset.y = fb.offset_y * px;
-        set.atlas->AddFontFromMemoryTTF(const_cast<void *>(fb.font.data), static_cast<int>(fb.font.size), px * fb.size_scale, &merge, fb.ranges);
+        set.atlas->AddFontFromMemoryTTF(const_cast<void *>(fb.font.data), static_cast<int>(fb.font.size), px * fb.size_scale, &merge, only ? ranges : fb.ranges);
     }
     return font;
 }
@@ -155,6 +158,14 @@ FontSet *BuildFonts(const FontSpec &spec) {
     set->bake_scale = s > cap ? cap : s;
     const ImWchar *ranges = spec.ranges ? spec.ranges : kRanges;
     for (const Want &w : kWants) set->bakes.push_back({w.weight, w.em, AddFace(*set, spec, w.weight, Px(w.em, set->bake_scale), ranges)});
+    if (spec.display_text && *spec.display_text) {
+        set->display_text = spec.display_text;
+        ImFontGlyphRangesBuilder builder;
+        builder.AddText(spec.display_text);
+        builder.AddChar(' ');
+        builder.BuildRanges(&set->display_ranges);
+        set->display = AddFace(*set, spec, Weight::ExtraBold, Px(spec.display_em, set->bake_scale), set->display_ranges.Data, true);
+    }
     if (set->owns_atlas && !set->atlas->Build()) {
         FreeFonts(set);
         return nullptr;

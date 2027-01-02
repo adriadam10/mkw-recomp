@@ -601,7 +601,8 @@ void Ui::Text(Weight w, float em, float x, float y, uint32_t col, const std::str
 void Ui::TextFit(Weight w, float em, float x, float y, uint32_t col, const std::string &t, float max, float a) {
     ImFont *f = Font(w, em);
     if (!f) return;
-    Text(w, em, x, y, col, Trim(f, Px(em, stage_.scale), t, std::max(1.0f, max) * stage_.scale), a);
+    // half a pixel more: a max that is the text's own width, there and back through the scale, came out a hair short and cut it
+    Text(w, em, x, y, col, Trim(f, Px(em, stage_.scale), t, std::max(1.0f, max) * stage_.scale + 0.5f), a);
 }
 
 std::vector<std::string> Ui::Lines(Weight w, float em, const std::string &t, float max) const {
@@ -616,6 +617,40 @@ float Ui::TextWrap(Weight w, float em, float x, float y, uint32_t col, const std
     const auto lines = Lines(w, em, t, max);
     for (size_t i = 0; i < lines.size(); ++i) Text(w, em, x, y + static_cast<float>(i) * line_h, col, lines[i], a);
     return static_cast<float>(lines.size()) * line_h;
+}
+
+// The word the set has a huge bake of, as large as `max` lets it (up to em), its left at x, centred on cy; any other text in
+// the next best size there is. Its height (the em drawn).
+float Ui::Huge(float em, float x, float cy, uint32_t col, const std::string &t, float max, float a) {
+    ImFont *f = fonts_ && fonts_->display && fonts_->display_text == t ? fonts_->display : Font(Weight::ExtraBold, em);
+    if (t.empty() || !f || !dl_) return 0;
+    const float w = Measure(f, em, stage_.scale, t.c_str()).x / stage_.scale;
+    if (w > max) em *= max / w;
+    dl_->AddText(f, Px(em, stage_.scale), P(x, cy - em * kLine / 2), C(col, a), t.c_str());
+    return em;
+}
+
+float Ui::Lean(float y, float cy) const { return theme.m.slant * (cy - y); }
+
+void Ui::Slab(float x0, float y0, float x1, float y1, uint32_t col, float a, bool left, bool right) {
+    const float cy = (y0 + y1) / 2, l = left ? 1.0f : 0.0f, r = right ? 1.0f : 0.0f;
+    const ImVec2 at[] = {P(x0 + l * Lean(y0, cy), y0), P(x1 + r * Lean(y0, cy), y0), P(x1 + r * Lean(y1, cy), y1), P(x0 + l * Lean(y1, cy), y1)};
+    dl_->AddConvexPolyFilled(at, 4, C(col, a));
+}
+
+// The two leaning columns of a chequered flag between x0 and x1, in cells as high as they are wide.
+void Ui::Flag(float x0, float y0, float x1, float y1, uint32_t light, uint32_t dark) {
+    const float cell = (x1 - x0) / 2, cy = (y0 + y1) / 2;
+    int row = 0;
+    for (float y = y0; y < y1 - 0.5f; y += cell, ++row)
+        for (int i = 0; i < 2; ++i) {
+            const float b = std::min(y1, y + cell), x = x0 + static_cast<float>(i) * cell;
+            const ImVec2 at[] = {P(x + Lean(y, cy), y), P(x + cell + Lean(y, cy), y), P(x + cell + Lean(b, cy), b), P(x + Lean(b, cy), b)};
+            const ImDrawListFlags keep = dl_->Flags;
+            dl_->Flags &= ~ImDrawListFlags_AntiAliasedFill; // no seams between the cells
+            dl_->AddConvexPolyFilled(at, 4, C((row + i) % 2 ? dark : light));
+            dl_->Flags = keep;
+        }
 }
 
 void Ui::RectFill(float x0, float y0, float x1, float y1, uint32_t col, float r, float a, ImDrawFlags flags) {
@@ -757,21 +792,15 @@ void Ui::GradientStroke(float x0, float y0, float x1, float y1, float r, float w
     }
 }
 
-// A faint halo (two wider strokes at 13 % and 22 %), the fill, the turning ring, fading in over 140 ms.
-// A theme with ring_gradient 0 (#1147): the same halo and ring in the accent colour, still once faded in.
+// The fill and a ring in the accent, fading in over 140 ms (#1147: nothing turns); on a fill in the accent, in the text's
+// colour. A theme with ring_gradient 1: a faint halo (two wider strokes at 13 % and 22 %), the fill and a turning ring.
 void Ui::FocusRing(float x0, float y0, float x1, float y1, float radius, uint32_t fill, float thickness) {
     const float a = 0.2f + 0.8f * Progress(now_, focus_at_, theme.motion.ring_in);
     const float r = std::min(radius, std::min(x1 - x0, y1 - y0) / 2);
     const float th = thickness;
     if (theme.m.ring_gradient < 0.5f) {
-        const float s = stage_.scale;
-        const auto stroke = [&](float bx0, float by0, float bx1, float by1, float br, float w, float k) {
-            dl_->AddRect(P(bx0, by0), P(bx1, by1), C(theme.pal.accent, k), std::max(0.0f, br) * s, 0, w * s);
-        };
-        stroke(x0, y0, x1, y1, r, th + 14, 0.13f * a);
-        stroke(x0, y0, x1, y1, r, th + 6, 0.22f * a);
         if (fill) RectFill(x0, y0, x1, y1, fill, r, a);
-        stroke(x0 + th / 2, y0 + th / 2, x1 - th / 2, y1 - th / 2, r - th / 2, th, a);
+        RectLine(x0, y0, x1, y1, fill == theme.pal.accent ? theme.pal.text : theme.pal.accent, r, th, a);
         if (a < 1) animating_ = true; // the fade in
         return;
     }
@@ -780,6 +809,16 @@ void Ui::FocusRing(float x0, float y0, float x1, float y1, float radius, uint32_
     if (fill) RectFill(x0, y0, x1, y1, fill, r, a);
     GradientStroke(x0 + th / 2, y0 + th / 2, x1 - th / 2, y1 - th / 2, std::max(0.0f, r - th / 2), th, a, x0, y0, x1, y1);
     animating_ = true; // it never stops turning
+}
+
+// The focus on a row that runs across the page: lit, with a bar in the accent at its left. Ringed in a theme that turns it on.
+void Ui::RowFocus(float x0, float y0, float x1, float y1) {
+    const Metrics &m = theme.m;
+    if (m.ring_gradient >= 0.5f || m.focus_bar < 1) return FocusRing(x0, y0, x1, y1, m.radius_control, theme.pal.focus_fill, m.ring);
+    const float a = 0.2f + 0.8f * Progress(now_, focus_at_, theme.motion.ring_in);
+    RectFill(x0, y0, x1, y1, theme.pal.focus_fill, m.radius_control, a);
+    RectFill(x0, y0, x0 + m.focus_bar, y1, theme.pal.accent, std::min(m.radius_control, m.focus_bar / 2), a, ImDrawFlags_RoundCornersLeft);
+    if (a < 1) animating_ = true;
 }
 
 // The wash under the pointer (darker while pressed there), never on the focused stop: its ring is there.
@@ -801,11 +840,11 @@ void Ui::Spinner(float cx, float cy, float size) {
     animating_ = true;
 }
 
-// A switch, 76 x 42, its left edge at x, centred on cy: the track, the knob (32) sliding 34 in 120 ms.
+// A switch, 76 x 42, its left edge at x, centred on cy: a leaning track, the leaning knob (30) sliding 34 in 120 ms.
 void Ui::Switch(const std::string &id, float x, float cy, bool on, float a) {
     const float at = TweenTo(id + "#knob", on ? 1.0f : 0.0f, theme.motion.switch_knob);
-    RectFill(x, cy - 21, x + 76, cy + 21, on ? theme.pal.accent : theme.pal.track, 21, a);
-    Disc(x + 5 + 16 + 34 * at, cy, 16, theme.pal.knob, a);
+    Slab(x, cy - 21, x + 76, cy + 21, on ? theme.pal.accent : theme.pal.track, a);
+    Slab(x + 6 + 34 * at, cy - 15, x + 36 + 34 * at, cy + 15, theme.pal.knob, a);
 }
 
 // ================================================================ scrolling

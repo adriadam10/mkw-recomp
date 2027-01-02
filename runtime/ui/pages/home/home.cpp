@@ -1,9 +1,11 @@
-// The native start screen's home ("home"): the player, the update on offer and the mods' cards and side entries at
-// the top, the three tiles (Play, Get Mods, Game files) with the focused one's title above them, the state line under them, the dock (Play, the mods' icons, Mods, Settings, What's new, Tools,
-// Fullscreen, Quit) and the mods' shortcuts in the hint bar (a mod's Y or X). Everything a mod shows here comes from the UI registry (plugin/mkw_ui.h home items): nothing
-// about any mod or any online service is written in this file.
-// The layout follows MKWMP's launcher (github.com/anarqz/mkwmp, launcher/src/Mkwmp.App/Views/HomePage.xaml and
-// ViewModels/HomeViewModel.cs, commit 77bbef6), released under MIT in this repo by its author.
+// The native start screen's home ("home"), a starting grid: the player, the update on offer and the mods' cards and side
+// entries at the top; Play's panel over the left half with the chequered flag at its edge; Mods, Get Mods, Settings and Game files
+// as leaning panels beside it; under them the state line and the small buttons (the mods' icons, What's new, Tools, Fullscreen,
+// Quit); and the mods' shortcuts in the hint bar (a mod's Y or X). Only the focused one is filled in the accent. Everything a
+// mod shows here comes from the UI registry (plugin/mkw_ui.h home items): nothing about any mod or any online service is
+// written in this file.
+// What it offers and the mods' items follow MKWMP's launcher (github.com/anarqz/mkwmp, launcher/src/Mkwmp.App/ViewModels/
+// HomeViewModel.cs, commit 77bbef6), released under MIT in this repo by its author; the layout is ours.
 #include <algorithm>
 #include <cstdarg>
 #include <cstdio>
@@ -23,6 +25,7 @@
 #include "ui/launcher/launcher_players.h"
 #include "ui/launcher/launcher_setup.h"
 #include "ui/launcher/launcher_update.h"
+#include "ui/launcher/mods.h"
 
 extern "C" {
 #include "benchmark.h"
@@ -102,7 +105,7 @@ std::vector<UiReg> HomeItems(uint32_t kind) {
 void TopBar(kit::Ui &ui, const ShellCtx &ctx, const char *update_tag) {
     const kit::Palette &p = ui.theme.pal;
     const kit::HomeMetrics &hm = ui.theme.home;
-    const float cy = ui.theme.m.top_bar / 2, h = hm.chip, icon_y = cy - hm.chip_icon / 2, disc_r = hm.chip_disc / 2;
+    const float cy = hm.grid_top / 2, h = hm.chip, icon_y = cy - hm.chip_icon / 2, disc_r = hm.chip_disc / 2;
     const float text_dx = hm.chip_pad + hm.chip_disc + hm.chip_gap;
     float x = ui.theme.m.margin;
     ui.BeginGroup("home.top");
@@ -113,20 +116,20 @@ void TopBar(kit::Ui &ui, const ShellCtx &ctx, const char *update_tag) {
         const float w = text_dx + tw + bw + hm.chip_end;
         const float icon_x = x + hm.chip_pad + disc_r - hm.chip_icon / 2;
         const float keep = ui.SetAlpha(ui.Alpha() * (enabled ? 1.0f : 0.45f));
-        if (enabled && ui.Focused(id)) ui.FocusRing(x, cy - h / 2, x + w, cy + h / 2, h / 2, p.focus_fill, ui.theme.m.ring);
-        else ui.RectFill(x, cy - h / 2, x + w, cy + h / 2, p.surface_alt, h / 2);
+        const bool focused = enabled && ui.Focused(id);
+        ui.Slab(x, cy - h / 2, x + w, cy + h / 2, focused ? p.accent : p.surface);
         if (art.Set()) ui.DrawArt(art, x + hm.chip_pad, cy - disc_r, hm.chip_disc);
         else ui.Disc(x + hm.chip_pad + disc_r, cy, disc_r, disc);
         if (art.Set()) {
         } else if (solid) ui.IconFill(icon, icon_x, icon_y, hm.chip_icon, 0xFFFFFFFF, disc);
         else if (!icon.empty()) ui.Icon(icon, icon_x, icon_y, hm.chip_icon, 0xFFFFFFFF, 2.0f);
-        ui.TextFit(Weight::SemiBold, em, x + text_dx, cy - em * kit::kLine / 2, p.text, text, tw);
+        ui.TextFit(Weight::SemiBold, em, x + text_dx, cy - em * kit::kLine / 2, focused ? p.on_accent : p.text, text, tw);
         float bx = x + text_dx + tw + hm.badge_pad;
         if (!badge.empty()) {
-            ui.RectFill(bx, cy - hm.badge / 2, bx + bw - hm.badge_pad, cy + hm.badge / 2, p.accent, hm.badge / 2);
-            ui.Text(Weight::Bold, hm.badge_text, bx + hm.badge_pad, cy - hm.badge_text * kit::kLine / 2, p.on_accent, badge);
+            ui.Slab(bx, cy - hm.badge / 2, bx + bw - hm.badge_pad, cy + hm.badge / 2, focused ? p.on_accent : p.accent);
+            ui.Text(Weight::Bold, hm.badge_text, bx + hm.badge_pad, cy - hm.badge_text * kit::kLine / 2, focused ? p.accent : p.on_accent, badge);
         } else if (dot) {
-            ui.Disc(bx + hm.dot, cy, hm.dot, p.accent);
+            ui.Disc(bx + hm.dot, cy, hm.dot, focused ? p.on_accent : p.accent);
         }
         ui.SetAlpha(keep);
         const kit::Reply reply = ui.Stop(id, kit::Rect{x, cy - h / 2, x + w, cy + h / 2}, enabled ? 0u : kit::kStopInert);
@@ -145,11 +148,10 @@ void TopBar(kit::Ui &ui, const ShellCtx &ctx, const char *update_tag) {
         const std::string text = Fmt(menu_text(UI_LAUNCH_UPDATE_TITLE), update_tag);
         const float em = ui.theme.type.body, tw = std::min(hm.update_text, ui.TextWidth(Weight::SemiBold, em, text));
         const float text_at = hm.update_pad + hm.chip_icon + hm.badge_pad, w = text_at + tw + hm.chip_end;
-        const kit::Gradient g = kit::TileGradient("#6");
-        ui.RectGradient(x, cy - h / 2, x + w, cy + h / 2, g.from, g.to, h / 2);
-        if (ui.Focused("home.update_badge")) ui.FocusRing(x, cy - h / 2, x + w, cy + h / 2, h / 2, 0, ui.theme.m.ring);
-        ui.Icon("download", x + hm.update_pad, icon_y, hm.chip_icon, 0xFFFFFFFF, 2.4f);
-        ui.TextFit(Weight::SemiBold, em, x + text_at, cy - em * kit::kLine / 2, 0xFFFFFFFF, text, tw);
+        const bool focused = ui.Focused("home.update_badge");
+        ui.Slab(x, cy - h / 2, x + w, cy + h / 2, focused ? p.accent : p.accent_soft);
+        ui.Icon("download", x + hm.update_pad, icon_y, hm.chip_icon, focused ? p.on_accent : p.accent, 2.4f);
+        ui.TextFit(Weight::SemiBold, em, x + text_at, cy - em * kit::kLine / 2, focused ? p.on_accent : p.accent, text, tw);
         if (ui.Stop("home.update_badge", kit::Rect{x, cy - h / 2, x + w, cy + h / 2}).activated) ctx.open(ctx.self, "update");
         x += w + hm.chip_gap;
     }
@@ -195,18 +197,29 @@ void Shortcuts(kit::Ui &ui, const ShellCtx &ctx) {
     }
 }
 
-struct HomeTile {
-    kit::TileSpec spec;
-    const char *page = nullptr; // a core page to open
-    bool play = false;
-};
+// "3 / 12": the mods that are on and those installed; "" without any.
+std::string ModsCount() {
+    const int n = mods_count();
+    int on = 0;
+    for (int i = 0; i < n; ++i) on += mods_at(i)->enabled != 0;
+    return n ? Fmt("%d / %d", on, n) : std::string();   // no words: it is the same in every language
+}
+
+// What the player set the game to start with, when it is a number: "1080p  ·  60 fps"; "" for the game's own.
+std::string PlayLine() {
+    const char *res = cfg_value("MKW_RESOLUTION"), *fps = cfg_value("MKW_FPS");
+    std::string line;
+    if (res && *res >= '1' && *res <= '9') line = Fmt("%sp", res);
+    if (fps && *fps >= '1' && *fps <= '9') line += Fmt("%s%s fps", line.empty() ? "" : "  \xC2\xB7  ", fps);
+    return line;
+}
 
 } // namespace
 
 void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     const kit::Palette &p = ui.theme.pal;
     const kit::Metrics &m = ui.theme.m;
-    if (ctx.entered) g.game_version = SetupGameVersion();
+    if (ctx.entered) g.game_version = SetupGameVersion(), mods_refresh(shell_exe_dir());
 
     const bool present = rt_game_present() != 0;
     const char *gone = shell_files_gone();
@@ -220,63 +233,50 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     TopBar(ui, ctx, update_offered ? update.tag : nullptr);
     Shortcuts(ui, ctx);
 
-    // ---- the tiles: always the same three (the update on offer is the top bar's, What's new the dock's)
-    std::vector<HomeTile> tiles;
+    // ---- the grid: Play over the left half, the four places to go to beside it
+    const kit::HomeMetrics &hm = ui.theme.home;
+    // a stage higher than 1080 (4:3, a narrow window) gives its spare height to the grid, and what is under it moves down
+    const float spare = std::max(0.0f, r.y + r.h - (1080 - m.hint_bar)), grid_bottom = hm.grid_bottom + spare;
+    const float split = ui.W() * hm.grid_split, lean = ui.Lean(hm.grid_top, (hm.grid_top + grid_bottom) / 2);
+    ui.BeginGroup("home.play");
     {
-        HomeTile t;
-        t.spec.id = "home.play", t.spec.title = menu_text(UI_LAUNCH_PLAY), t.spec.icon = "play", t.spec.seed = "#0";
-        const char *name = launcher_player_name();
-        t.spec.subtitle = name ? name : "";
-        if (ready) t.spec.badge = menu_text(UI_HOME_READY);
-        t.spec.is_default = true;
-        t.play = true;
+        kit::EntrySpec e;
+        e.id = "home.play", e.title = menu_text(UI_LAUNCH_PLAY), e.big = e.is_default = true;
+        e.subtitle = PlayLine();
         char dir[PLAT_PATH_MAX * 2];
         launcher_player_dir(dir, sizeof dir);
-        t.spec.image = pages::player_picture_texture(dir, "play", &t.spec.image_w, &t.spec.image_h);
-        tiles.push_back(t);
+        e.image = pages::player_picture_texture(dir, "play", &e.image_w, &e.image_h);
+        // from past the stage's edge, so its left side is never seen leaning
+        if (ui.Entry(e, kit::Rect{-2 * lean, hm.grid_top, split, grid_bottom}).activated) bench_ask(0), ctx.play(ctx.self);
     }
+    ui.EndGroup();
+    ui.BeginGroup("home.entries");
     {
-        HomeTile t;
-        t.spec.id = "home.getmods", t.spec.title = menu_text(UI_HOME_GET_MODS), t.spec.subtitle = "GameBanana";
-        t.spec.icon = "package", t.spec.seed = "#1";
-        t.page = "get_mods";
-        tiles.push_back(t);
-    }
-    {
-        HomeTile t;
-        t.spec.id = "home.files", t.spec.title = menu_text(UI_LAUNCH_FILES), t.spec.icon = ready ? "check" : "folder", t.spec.seed = "#3";
-        t.spec.footer = menu_text(ready ? UI_HOME_READY : present ? UI_HOME_ATTENTION : UI_LAUNCH_SETUP);
-        if (setup.running && setup.total > 0) t.spec.progress = static_cast<float>(setup.progress) / static_cast<float>(setup.total);
-        t.page = "setup";
-        tiles.push_back(t);
-    }
-    // the row fits the stage: the tiles narrow (to 300), then the last ones go
-    const float room = ui.W() - 2 * 110, gap = m.tile_gap;
-    const auto fits = [&](float w) { return static_cast<float>(tiles.size()) * (w + gap) <= room; };
-    float tile_w = m.tile;
-    if (!fits(tile_w)) tile_w = std::max(300.0f, room / static_cast<float>(tiles.size()) - gap);
-    while (tiles.size() > 1 && !fits(tile_w)) tiles.pop_back();
-
-    const float pitch = tile_w + gap, tiles_y = m.top_bar + 76 + 26;
-    const float tiles_x = (ui.W() - static_cast<float>(tiles.size()) * pitch) / 2 + gap / 2;
-    ui.BeginGroup("home.tiles");
-    for (size_t i = 0; i < tiles.size(); ++i) {
-        HomeTile &t = tiles[i];
-        t.spec.width = tile_w;
-        const float x = tiles_x + static_cast<float>(i) * pitch;
-        // the focused tile's title above it, in the accent
-        if (t.spec.enabled && ui.Focused(t.spec.id)) {
-            float tx = x + 4;
-            const float ty = tiles_y - 26 - 54;
-            if (!t.spec.icon.empty()) {
-                ui.Icon(t.spec.icon, tx, ty + 6, 36, p.accent, 2.2f);
-                tx += 36 + 12;
-            }
-            ui.TextFit(Weight::Regular, 36, tx, ty, p.accent, t.spec.title, ui.W() - tx - m.margin);
+        struct Place {
+            const char *id, *icon, *page;
+            std::string title, subtitle, badge;
+            bool alert = false;
+            float progress = -1;
+        } places[] = {
+            {"home.mods", "package", "mods", menu_text(UI_LAUNCH_MODS), "", ModsCount()},
+            {"home.getmods", "download", "get_mods", menu_text(UI_HOME_GET_MODS), "GameBanana", ""},
+            {"home.settings", "settings", "settings", menu_text(UI_LAUNCH_SETTINGS),
+             Fmt("%s, %s, %s", menu_text(UI_MENU_TAB_GRAPHICS), menu_text(UI_MENU_TAB_CONTROLS), menu_text(UI_MENU_TAB_SOUND)), ""},
+            {"home.files", "folder", "setup", menu_text(UI_LAUNCH_FILES), "",
+             menu_text(ready ? UI_HOME_READY : present ? UI_HOME_ATTENTION : UI_LAUNCH_SETUP), !ready,
+             setup.running && setup.total > 0 ? static_cast<float>(setup.progress) / static_cast<float>(setup.total) : -1.0f},
+        };
+        const float n = static_cast<float>(std::size(places)), h = (grid_bottom - hm.grid_top - (n - 1) * hm.grid_gap) / n;
+        const float cy = (hm.grid_top + grid_bottom) / 2, w = ui.W() - m.margin - lean - split - hm.flag_gap;
+        float y = hm.grid_top;
+        for (const Place &at : places) { // each further left than the one above, along the flag's edge
+            kit::EntrySpec e;
+            e.id = at.id, e.icon = at.icon, e.title = at.title, e.subtitle = at.subtitle;
+            e.badge = at.badge, e.alert = at.alert, e.progress = at.progress;
+            const float x = split + hm.flag_gap + ui.Lean(y + h / 2, cy);
+            if (ui.Entry(e, kit::Rect{x, y, x + w, y + h}).activated) ctx.open(ctx.self, at.page);
+            y += h + hm.grid_gap;
         }
-        if (!ui.Tile(t.spec, x, tiles_y).activated) continue;
-        if (t.play) bench_ask(0), ctx.play(ctx.self);
-        else if (t.page) ctx.open(ctx.self, t.page);
     }
     ui.EndGroup();
 
@@ -307,17 +307,13 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         status = g.game_version.empty() ? std::string(menu_text(UI_LAUNCH_FILES_READY)) : Fmt(menu_text(UI_LAUNCH_FILES_READY_AS), g.game_version.c_str());
         problem = false;
     }
-    const float tiles_bottom = tiles_y + m.tile + 26, dock_h = m.dock_button + 2 * m.dock_pad_y;
-    const float bottom = r.y + r.h, spare = std::max(0.0f, bottom - tiles_bottom - 50 - dock_h);
-    const float status_cy = tiles_bottom + spare * 0.5f / 3.3f + 25, dock_y = status_cy + 25 + spare * 0.65f / 3.3f;
     {
-        const kit::HomeMetrics &hm = ui.theme.home;
-        const float em = hm.status_text, max_text = std::min(hm.status_text_max, ui.W() - 2 * m.margin - 120);
+        const float status_cy = hm.status_cy + spare, em = hm.status_text, max_text = std::min(hm.status_text_max, ui.W() - 2 * m.margin - 120);
         const float tw = std::min(max_text, ui.TextWidth(Weight::SemiBold, em, status));
         const float text_at = hm.status_pad + hm.status_mark + 14, chevron = hm.status_chevron;
-        const float w = text_at + tw + (problem ? 8 + chevron : 0) + hm.status_pad, x0 = (ui.W() - w) / 2, h = hm.status;
+        const float w = text_at + tw + (problem ? 8 + chevron : 0) + hm.status_pad, x0 = m.margin - hm.status_pad, h = hm.status;
         const float mark_x = x0 + hm.status_pad + hm.status_mark / 2;
-        if (ui.Focused("home.status")) ui.FocusRing(x0, status_cy - h / 2, x0 + w, status_cy + h / 2, m.radius_control, p.focus_fill, m.ring);
+        if (ui.Focused("home.status")) ui.RowFocus(x0 - 10, status_cy - h / 2, x0 + w, status_cy + h / 2);
         if (tone) ui.Disc(mark_x, status_cy + 1, hm.dot, tone);
         else ui.Spinner(mark_x, status_cy, hm.status_mark);
         ui.TextFit(Weight::SemiBold, em, x0 + text_at, status_cy - em * kit::kLine / 2, text_colour, status, tw);
@@ -325,28 +321,23 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         if (ui.Stop("home.status", kit::Rect{x0, status_cy - h / 2, x0 + w, status_cy + h / 2}).activated) ctx.open(ctx.self, status_page);
     }
 
-    // ---- the dock
+    // ---- the small buttons
     const std::vector<UiReg> icons = HomeItems(MKW_UI_HOME_DOCK);
     const bool full = shell_fullscreen(-1) != 0;
-    std::vector<kit::DockSpec> dock;
+    std::vector<kit::SmallButton> dock;
     std::vector<const char *> dock_page; // a core page, "" for an action of its own
-    const auto add = [&](const char *id, const char *icon, const std::string &label, uint32_t tint, const char *page) -> kit::DockSpec & {
-        kit::DockSpec d;
+    const auto add = [&](const char *id, const char *icon, const std::string &label, uint32_t tint, const char *page) -> kit::SmallButton & {
+        kit::SmallButton d;
         d.id = id, d.icon = icon, d.label = label, d.tint = tint;
         dock.push_back(d);
         dock_page.push_back(page);
         return dock.back();
     };
-    {
-        kit::DockSpec &d = add("home.dock.play", "fill.play", menu_text(UI_LAUNCH_PLAY), p.on_accent, "");
-        d.solid = true, d.fill = p.accent;
-    }
-    const size_t first_icon = dock.size();
     for (const UiReg &item : icons) {
-        if (dock.size() >= 12) break;
+        if (dock.size() >= 8) break;
         const std::string icon = shell::NamedIcon(item.icon_kind, item.icon);
-        kit::DockSpec d;
-        d.id = ItemId("home.dock:", item), d.icon = icon.empty() ? "star" : icon, d.label = item.title, d.tint = kit::kTintOrange;
+        kit::SmallButton d;
+        d.id = ItemId("home.dock:", item), d.icon = icon.empty() ? "star" : icon, d.label = item.title, d.tint = p.accent;
         d.art = ItemArt(item);
         d.dot = item.badge == MKW_UI_BADGE_DOT; // a count shows as the count
         d.badge = BadgeText(item.badge);
@@ -356,19 +347,16 @@ void pages::home(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
         dock_page.push_back("");
     }
     const size_t after_icons = dock.size();
-    add("home.dock.mods", "package", menu_text(UI_LAUNCH_MODS), kit::kTintMods, "mods");
-    add("home.dock.settings", "settings", menu_text(UI_LAUNCH_SETTINGS), 0, "settings");
     add("home.dock.news", "bell", menu_text(UI_LAUNCH_WHATS_NEW), 0, "whats_new").dot = update_offered;
     add("home.dock.tools", "program", menu_text(UI_LAUNCH_TOOLS), 0, "tools");
     const size_t fullscreen_at = dock.size();
-    add("home.dock.fullscreen", full ? "window" : "fullscreen", menu_text(full ? UI_HOME_WINDOW : UI_MENU_FULLSCREEN), kit::kTintFullscreen, "");
+    add("home.dock.fullscreen", full ? "window" : "fullscreen", menu_text(full ? UI_HOME_WINDOW : UI_MENU_FULLSCREEN), 0, "");
     const size_t quit_at = dock.size();
     add("home.dock.quit", "power", menu_text(UI_LAUNCH_QUIT), 0, "");
-    const int pressed = ui.Dock("home.dock", dock, ui.W() / 2, dock_y);
+    const int pressed = ui.ButtonStrip("home.dock", dock, m.margin, hm.buttons_top + spare);
     if (pressed >= 0) {
         const size_t at = static_cast<size_t>(pressed);
-        if (at == 0) bench_ask(0), ctx.play(ctx.self);
-        else if (at >= first_icon && at < after_icons) Activate(icons[at - first_icon], ctx);
+        if (at < after_icons) Activate(icons[at], ctx);
         else if (at == fullscreen_at) shell_fullscreen(full ? 0 : 1);
         else if (at == quit_at) ctx.quit(ctx.self);
         else ctx.open(ctx.self, dock_page[at]);

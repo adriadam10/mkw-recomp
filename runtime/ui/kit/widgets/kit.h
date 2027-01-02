@@ -15,7 +15,7 @@
 //
 // Ported from MKWMP (github.com/anarqz/mkwmp, native/probe/src/ingame/page.cpp: the widget section, the stops and
 // navigation, the scroll viewer, the modal, the hint bar and the on-screen keyboard; toasts_exact.cpp; and
-// launcher/src/Mkwmp.App/Themes/Controls.xaml for the tile, the dock and the sidebar list; commit 77bbef6), released
+// launcher/src/Mkwmp.App/Themes/Controls.xaml for the tile and the sidebar list; commit 77bbef6), released
 // under MIT in this repo by its author. Changed here: the page's globals (g_ui, g_p) are this instance, the palette
 // and sizes come from a Theme, activation is answered in the Reply instead of callbacks, the fixed areas became layers
 // and groups, and the single modal slot became a stack.
@@ -84,7 +84,7 @@ struct ButtonSpec {
     bool enabled = true;
     bool is_default = false;
     Weight weight = Weight::SemiBold;
-    float radius = 12;
+    float radius = -1; // below 0: the theme's radius_control
 };
 
 enum class RowKind : uint8_t { Plain, Value, Toggle, Chevron };
@@ -161,22 +161,29 @@ struct BindSpec {
 struct TileSpec {
     std::string id, title, subtitle, icon;
     std::string seed;   // picks the gradient ("#0".."#7" directly); empty: the title
-    std::string badge;  // a pill at the top right
-    std::string footer; // a pill at the bottom
-    float progress = -1; // 0..1: a strip at the bottom; below 0: none
-    bool alert = false;  // the badge in the pink of updates
+    std::string badge;  // at the top right
     bool enabled = true, is_default = false;
     float width = 372, height = 372;
     ImTextureID image = 0; // a picture instead of the generated art, cropped to fill
     float image_w = 0, image_h = 0;
-    Art icon_art = {};     // on the generated art, in the icon's place
 };
 
-struct DockSpec {
-    std::string id, icon, label; // the label shows under the button while it has the focus
-    uint32_t fill = 0;           // the disc (0: none)
+// A leaning panel of the home: one thing to go to. The focused one is filled in the accent, and nothing else is. `big`: Play's,
+// with its title huge over its subtitle and the chequered flag at its right; the small ones have the icon, the two lines and
+// what is at the right (a pill, a count, progress).
+struct EntrySpec {
+    std::string id, title, subtitle, icon;
+    std::string badge;     // a pill at the right (big: at the top left)
+    bool alert = false;    // ... in the accent, not the quiet one
+    float progress = -1;   // 0..1: a strip along the bottom; below 0: none
+    bool big = false, enabled = true, is_default = false;
+    ImTextureID image = 0; // big: a picture behind the words, cropped to fill
+    float image_w = 0, image_h = 0;
+};
+
+struct SmallButton {             // one of a ButtonStrip
+    std::string id, icon, label; // the label shows after the last button while this one has the focus
     uint32_t tint = 0;           // the icon (0: the theme's text)
-    bool solid = false;          // a "fill.*" icon
     bool dot = false;            // the accent dot at the top right
     bool enabled = true, is_default = false;
     std::string badge = {};      // a count in a pill at the top right, instead of the dot
@@ -367,6 +374,12 @@ class Ui {
     void Disc(float cx, float cy, float r, uint32_t col, float a = 1);
     void Icon(const std::string &name, float x, float y, float size, uint32_t col, float stroke = 2.0f, float a = 1);
     void IconFill(const std::string &name, float x, float y, float size, uint32_t col, uint32_t hole, float a = 1);
+    // The look's leaning panel: x0 and x1 at half its height, the top further right by the theme's slant; a side can stay upright.
+    void Slab(float x0, float y0, float x1, float y1, uint32_t col, float a = 1, bool left = true, bool right = true);
+    float Lean(float y, float cy) const; // how far a slab centred on cy is to the right at y
+    void Flag(float x0, float y0, float x1, float y1, uint32_t light, uint32_t dark); // a strip of chequered flag, leaning
+    // The FontSet's display word as large as max allows, up to em, its left at x and centred on cy; the em it was drawn in.
+    float Huge(float em, float x, float cy, uint32_t col, const std::string &t, float max, float a = 1);
     // A picture in an icon's place, size across with its top left at x, y. Nothing when it is not set.
     void DrawArt(const Art &art, float x, float y, float size, float a = 1);
     // A controller's picture in a box of size at x, y (kit_pads.h DrawPadPicture; the fonts are the Ui's).
@@ -380,6 +393,7 @@ class Ui {
     void ScaleAbout(int from, float cx, float cy, float k);
     // The focus card over a stop: the faint halo, the fill (0: none), the turning gradient ring.
     void FocusRing(float x0, float y0, float x1, float y1, float radius, uint32_t fill, float thickness = 5);
+    void RowFocus(float x0, float y0, float x1, float y1); // the same for a row across the page: lit, a bar at its left
     // The pointer's wash over a stop drawn by the caller (darker while pressed there), never on the focused one.
     void HoverFill(const std::string &id, float x0, float y0, float x1, float y1, float r, ImDrawFlags flags = 0);
     void Spinner(float cx, float cy, float size = 44);
@@ -405,9 +419,9 @@ class Ui {
     float Note(const std::string &text, float x0, float y, float x1, uint32_t colour = 0); // a caption paragraph; its height
     void PageHeader(const std::string &icon, const std::string &title);
     Reply Tile(const TileSpec &t, float x, float y);
-    Reply DockButton(const DockSpec &d, float x, float y);
-    // The dock: the pill and its buttons, centred on cx with its top at y. The index of the one activated, or -1.
-    int Dock(const std::string &id, const std::vector<DockSpec> &buttons, float cx, float y);
+    Reply Entry(const EntrySpec &e, const Rect &r); // r: the panel's sides at half its height
+    // The home's row of small square buttons from x, the focused one's name after the last: the index activated, or -1.
+    int ButtonStrip(const std::string &id, const std::vector<SmallButton> &buttons, float x, float y);
     // The navigation list of a [sidebar | content] page. Moving the focus onto an entry selects it: the index of the
     // newly selected entry, or -1.
     int Sidebar(const std::string &id, const std::vector<SidebarItem> &items, int selected, const Rect &area);
