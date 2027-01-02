@@ -40,6 +40,8 @@ bool SDL_InitSubSystem(uint32_t flags) { (void)flags; return true; }
 int main(void) {
     int pad;
     const float v[4] = {0.5f, 160.0f, 0.5f, 320.0f};
+    renhdrum_sdl_hints();   // input_gamepads_init calls it before every start of the gamepads: the DLL loads once
+    renhdrum_sdl_hints();
     renhdrum_start();
     renhdrum_attach(&pad);
     renhdrum_vibration(0, v);

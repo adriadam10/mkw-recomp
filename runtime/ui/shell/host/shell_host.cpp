@@ -120,7 +120,7 @@ bool OpenWindow() {
         SDL_InitSubSystem(SDL_INIT_HAPTIC);
     }
     rt_log("launcher: opening: controllers");
-    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) rt_log("launcher: SDL gamepad init failed: %s", SDL_GetError());
+    if (!input_gamepads_init()) rt_log("launcher: SDL gamepad init failed: %s", SDL_GetError());
     float ds = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (!(ds > 0)) ds = 1;
     // hidden until its first frame is drawn; fullscreen as the player left it (launcher_fullscreen.h)

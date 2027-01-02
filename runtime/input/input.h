@@ -17,6 +17,9 @@ void input_block(int on);
 // (sdl-gamecontrollerdb.txt), and each wheel left one by position, so SDL_GetGamepads lists it. Same thread as the
 // other SDL gamepad calls.
 void input_wheel_hint(void);
+// SDL's gamepad subsystem, the only way this program starts it: RenHDrum's hints first (an Xbox pad's trigger motors need
+// SDL_JOYSTICK_RAWINPUT before the joystick scan, and SDL_Quit forgets it), then SDL_InitSubSystem. 0 when SDL refuses.
+int input_gamepads_init(void);
 void input_wheel_map(void);
 // Local multiplayer, players 1-8 (player index 0-7). Player 1 is input_poll: the keyboard, the first gamepad and the
 // script. Each other player is one more gamepad, in connection order, plus the script's "p<N>" lines; MKW_VIRTUAL_PADS=N
