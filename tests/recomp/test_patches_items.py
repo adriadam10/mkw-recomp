@@ -2,6 +2,7 @@
 and the physics world: at 60, 120, 144 and 240 fps and at a free rate an item covers the console's distance.
 
 - without them the same model goes N / 60 times as far, as the game did;
+- a hit's recovery phase keeps its last tick on images between two 60 Hz frames.
 - a shell's update runs once per 60 Hz frame (main+0x5bb5c0 takes its place on the other images), any other item's on
   each image; a fireball's move and a bob-omb's walk likewise, through main+0x1116540 (br x4);
 - a green shell and a fireball keep their own positions and travel the right distance over both steps of a 58 Hz image
@@ -307,3 +308,28 @@ def test_gravity_pushes_a_free_body_by_the_images_step(site: int) -> None:
     page(c, 144, 0, 0)
     c.run(site)
     assert struct.unpack("<f", struct.pack("<I", c.x[8]))[0] == 144
+
+
+@pytest.mark.parametrize(
+    ("sub", "cmp_site", "src", "dst"),
+    [
+        (0x646020, 0x646034, 8, 9),
+        (0x64616C, 0x646174, 8, 9),
+        (0x6464FC, 0x646510, 8, 9),
+        (0x646750, 0x646758, 8, 9),
+        (0x646A3C, 0x646A44, 10, 11),
+    ],
+)
+def test_recovery_expires_only_when_the_last_tick_elapses(sub: int, cmp_site: int, src: int, dst: int) -> None:
+    """In main+0x645c40, b.lt ends the phase (the fifth site branches over the end with b.ge)."""
+    c = Cpu()
+    for old in (1, 2, 25):
+        for frames in (0, 1):
+            page(c, 120, frames, 0)
+            c.run(sub, {src: old})
+            assert c.x[dst] == old - frames
+            (word,) = line(cmp_site)
+            cmp = int(word, 16)
+            assert cmp & 0xFFC0001F == 0x7100001F  # cmp wN, #imm
+            expires = c.x[cmp >> 5 & 31] < (cmp >> 10 & 0xFFF)
+            assert expires == (old == 1 and frames == 1)
