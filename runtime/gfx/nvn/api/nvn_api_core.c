@@ -697,7 +697,7 @@ static uint64_t fence_late(uint64_t fence) {
     static int mode = -1;
     static uint64_t n, moved;
     if (mode < 0) {
-        mode = rt_knob("FENCE_LATE", "0");
+        mode = rt_knob("FENCE_LATE", rt_ahead());
         if (mode) rt_log("nvn: a wait for the frame presented last waits for the frame before it%s (MKW_FENCE_LATE, a "
                          "measurement: shadows a frame old)", mode == 2 ? " in the B blocks" : "");
     }

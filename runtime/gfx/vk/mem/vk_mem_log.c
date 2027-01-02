@@ -386,6 +386,7 @@ static void mirror_mode(int discrete) {
     if (shadow_on) rt_log("mem: fence write-backs %s shadow_lock (MKW_SHADOW_WB_DEFER)",
                           wb_defer == 2 ? "queued while another thread holds it in the B blocks; else wait for" :
                           wb_defer ? "queued while another thread holds" : "wait for");
+    rt_ahead_fits(mode == 1 && !shadow_on);
     rt_log("mem: mode %s (%s): %s", mode == 2 ? "verify" : mode ? "mirror" : "import", why,
            mode ? "pools used as buffers get a device-local mirror" : "every CPU-visible pool is imported host memory");
 }

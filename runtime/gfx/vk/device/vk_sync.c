@@ -709,7 +709,7 @@ static int early_part(VkCtx *c, VkCommandBuffer *cb, uint64_t *pages) {
     split_cover = 0;
     *cb = VK_NULL_HANDLE;
     static int late = -1;
-    if (late < 0) late = rt_knob("FENCE_LATE", "0");
+    if (late < 0) late = rt_knob("FENCE_LATE", rt_ahead());
     int on = mem_early_part_on(), tex = ops && late && RT_KNOB_ON(late) && vk_texture_wb_part(VK_NULL_HANDLE, cur_fence, ops, 0);
     int n = ops && on > 0 && RT_KNOB_ON(on) ? early_pages(ops, pages) : 0;   // "ab": the A blocks' parts publish nothing
     if (!n && !tex) return 0;

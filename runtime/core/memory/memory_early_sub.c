@@ -109,7 +109,7 @@ uint64_t mem_early_part_gpu(uint64_t page, uint64_t fence) {
 int mem_early_part_on(void) {
     static int on = -1;
     if (on < 0) {
-        int v = mem_early_sub_mode() > 0 ? rt_knob("EARLY_PART", "0") : 0;
+        int v = mem_early_sub_mode() > 0 ? rt_knob("EARLY_PART", rt_ahead()) : 0;
         if (v) rt_log("mem: an early read waits for the part of the submission with the page's last write%s (MKW_EARLY_PART)",
                       v == 2 ? " in the B blocks" : "");
         __atomic_store_n(&on, v, __ATOMIC_RELEASE);

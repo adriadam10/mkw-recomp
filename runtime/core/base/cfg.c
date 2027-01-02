@@ -520,6 +520,7 @@ static const CfgRow rows[] = {
     K("FS_SOLID"),
     K("FX_WIDE_LR"),
     K("GAMELIB_HUGE"),
+    K("GAME_AHEAD"),
     K("GAME_JOBS"),
     K("GEN_WATCH"),
     K("GLYPH_DUMP"),

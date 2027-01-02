@@ -35,7 +35,7 @@ static uint64_t st_bytes, st_ranges, st_left, st_left_ranges, st_ns, st_subs;
 
 int mstage_on(void) {
     if (mode < 0) {
-        mode = rt_knob("MIRROR_STAGE", "0");
+        mode = rt_knob("MIRROR_STAGE", rt_ahead());
         if (mode) rt_log("mem: the mirrors' uploads are copied while recording%s (MKW_MIRROR_STAGE)", mode == 2 ? " in the B blocks" : "");
     }
     return RT_KNOB_ON(mode);

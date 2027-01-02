@@ -6,6 +6,7 @@ Tests of [`runtime/core/base/`](../../../../runtime/core/base/), mirrored from t
 
 | File | What it checks |
 |---|---|
+| `test_ahead.py` | The game a frame ahead of the GPU as one switch (MKW_GAME_AHEAD, runtime/core/base/ahead.c): the default its parts take is the switch's value only where the memory mode allows it, and off before the device is known, with the switch unset or 0; and every part takes its default from it. |
 | `test_cfg.py` | The one table of runtime/core/base/cfg.c (`rows[]`) holds each key once, in the shapes the runtime reads. |
 | `test_cfg_bool.py` | cfg_bool (runtime/core/base/cfg.c) reads the words a player writes for a yes/no setting, not only "0" and "1". |
 | `test_cfg_driver_env.py` | cfg_driver_env (runtime/core/base/cfg.c) takes SteamOS' RADV_FORCE_VRS_CONFIG_FILE out of the environment: with it RADV keys every pipeline apart, and Gaming Mode compiled again all the setup had built from the desktop. |

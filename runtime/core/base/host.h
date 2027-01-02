@@ -449,6 +449,8 @@ void power_hold_start(void);   // power_hold.c, from rt_boot: the "performance" 
 int rt_ab_mode(const char *value);   // "ab", "ab2" or "ab3" for switches with their own other values, 0 otherwise
 int power_mode_low(void);      // power_hold.c, Windows: its power mode is one that keeps the processor at a low clock
 int rt_knob(const char *name, const char *def);
+const char *rt_ahead(void);    // ahead.c, MKW_GAME_AHEAD: the default of the switches it is made of
+void rt_ahead_fits(int yes);   // the memory mode allows it
 // Over eight blocks all eight combinations occur. rt_ab_block reports all three sides from the row's own clock,
 // with -1 for each alternate schedule until a knob first uses it.
 int rt_ab_other(int mode);

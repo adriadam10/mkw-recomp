@@ -35,6 +35,7 @@ typedef struct PoolRec { uint64_t import_lo, aw_fence; VkBuffer mbuf; } PoolRec;
 typedef struct { PoolRec *r; uint64_t off, size; } MRange;
 #define VK_WHOLE_SIZE (~0ull)
 #define RT_KNOB_ON(m) ((m) == 1)
+static const char *rt_ahead(void) { return "0"; }
 static int rt_knob(const char *n, const char *d) { (void)n, (void)d; return 1; }
 static void rt_log(const char *f, ...) { (void)f; }
 static void rt_fatal(const char *f, ...) { puts(f); exit(3); }

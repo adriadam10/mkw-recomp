@@ -68,7 +68,7 @@ static struct { uint64_t pc, n; } rt_pc[8];   // frz_lock: where the runtime's o
 // laptop (RX 6600M, 27/11/2026) measured them frame-time neutral. A value outside 0-3 warns and takes the default.
 static int early_cfg(void) {
 #ifdef _WIN32
-    const int def = 0;
+    const int def = strcmp(rt_ahead(), "0") ? 3 : 0;
 #else
     const int def = 3;
 #endif

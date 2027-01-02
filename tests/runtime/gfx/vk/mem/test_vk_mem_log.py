@@ -117,6 +117,8 @@ static void vk_pool_diag_log(uint64_t f) { (void)f; }
 static void vram_log(uint64_t f) { printf("vram %llu\n", (unsigned long long)f); }
 static void dirty_frame(uint64_t f) { (void)f; }
 static void mirror_log(uint64_t f) { (void)f; }
+static int ahead = -1;
+static void rt_ahead_fits(int yes) { ahead = yes; }   // core/base/ahead.c
 static void shadow_log(uint64_t f) { (void)f; }
 static void zc_log(uint64_t f) { (void)f; }
 
@@ -127,8 +129,8 @@ static void heap(uint32_t i, uint64_t mib, uint32_t flags) {
     if (i + 1 > ctx.mem_props.memoryHeapCount) ctx.mem_props.memoryHeapCount = i + 1;
 }
 static void quiet_mode(void) {
-    printf("mirror %d verify %d shadow %d live %d gap %d freeze %d\n", vk_mirror_on, mirror_verify, shadow_on, shadow_live,
-           mirror_gap, freeze_idle);
+    printf("mirror %d verify %d shadow %d live %d gap %d freeze %d ahead %d\n", vk_mirror_on, mirror_verify, shadow_on,
+           shadow_live, mirror_gap, freeze_idle, ahead);
 }
 
 int main(int argc, char **argv) {
@@ -228,8 +230,8 @@ def test_device_class(exe: Path, kind: str, cls: str) -> None:
 
 def test_discrete_defaults_to_mirror_and_uma_to_import(exe: Path) -> None:
     shadow = "0 live 0" if WINDOWS else "1 live 1"
-    assert mode_line(exe, "discrete")[1] == f"mirror 1 verify 0 shadow {shadow} gap 2 freeze 60"
-    assert mode_line(exe, "integrated")[1] == f"mirror 0 verify 0 shadow {shadow} gap 2 freeze 60"
+    assert mode_line(exe, "discrete")[1] == f"mirror 1 verify 0 shadow {shadow} gap 2 freeze 60 ahead {int(WINDOWS)}"
+    assert mode_line(exe, "integrated")[1] == f"mirror 0 verify 0 shadow {shadow} gap 2 freeze 60 ahead 0"
 
 
 @pytest.mark.parametrize(
@@ -248,6 +250,14 @@ def test_shadow_defaults_and_its_live_flag(exe: Path) -> None:
     assert " shadow 0 live 0 " in mode_line(exe, "integrated", "3", MKW_SHADOW="0")[1]
     if not WINDOWS:
         assert " shadow 1 live 1 " in mode_line(exe, "integrated", "4")[1]  # NVIDIA's driver but not discrete
+
+
+def test_the_game_a_frame_ahead_needs_mirrors_and_no_shadow(exe: Path) -> None:  # MKW_GAME_AHEAD
+    assert mode_line(exe, "discrete", "4")[1].endswith(" ahead 1")  # NVIDIA's own driver, also on Linux
+    assert mode_line(exe, "discrete", "4", MKW_SHADOW="1")[1].endswith(" ahead 0")
+    assert mode_line(exe, "discrete", "4", MKW_MEMORY="import")[1].endswith(" ahead 0")
+    assert mode_line(exe, "integrated", "3", MKW_SHADOW="0")[1].endswith(" ahead 0")
+    assert mode_line(exe, "integrated", "3", MKW_SHADOW="0", MKW_MEMORY="mirror")[1].endswith(" ahead 1")
 
 
 def test_a_vram_report_asked_under_the_pool_lock_comes_at_the_next_census(exe: Path) -> None:
