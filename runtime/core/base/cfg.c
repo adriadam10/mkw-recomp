@@ -812,6 +812,7 @@ static const CfgRow rows[] = {
     K("TEX_PREFETCH"),
     K("TEX_PRESSURE"),
     K("TEX_RACE_PURGE"),
+    K("TEX_RECYCLE"),
     K("TEX_RELEASED_MIB"),
     K("TEX_SAME"),
     K("TEX_TIMING"),

@@ -89,6 +89,8 @@ static void own_remove(Tex *e) { (void)e; }
 static const Tex *forgotten;   // vk_tex_same.c: no texture is copied from an image that goes
 static void tex_same_forget(Tex *e) { forgotten = e; }
 static void tex_gen_bump(uint64_t a) { (void)a; }
+static void tex_recycle_add(Tex *e) { (void)e; }   // vk_tex_recycle.c (test_vk_tex_recycle.py)
+static void tex_recycle_remove(Tex *e) { (void)e; }
 static void nvn_hm_del(void *m, const void *k) {   // nvn_hmap takes its keys as bytes
     if (m != &by_key) return;
     for (uint32_t i = 0; i < by_key.cap; i++)
@@ -269,8 +271,10 @@ int main(int argc, char **argv) {
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {
-        "rel.inc": srccut.between(SOURCE, "static Tex *rel_scan;", "void destroy_tex("),
-        "destroy.inc": srccut.function(SOURCE, "void destroy_tex(") + srccut.function(SOURCE, "void destroy_idle("),
+        "rel.inc": srccut.between(SOURCE, "static Tex *rel_scan;", "// Out of every table and list"),
+        "destroy.inc": srccut.function(SOURCE, "static void unlink_tex(")
+        + srccut.function(SOURCE, "void destroy_tex(")
+        + srccut.function(SOURCE, "void destroy_idle("),
         "evict.inc": srccut.between(SOURCE, "#define EVICT_IDLE", "// vk_staging out of memory"),
         "trim.inc": srccut.function(SOURCE, "static uint64_t drop_released(")
         + srccut.function(SOURCE, "VkResult evict_released(")

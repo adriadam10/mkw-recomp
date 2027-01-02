@@ -50,7 +50,7 @@ typedef struct Tex {
     TexKey key;
     struct { struct { uint64_t size; } L; const uint8_t *mem; } t;
     struct { int astc_bw; } f;
-    uint32_t wgen, shash_epoch, n_up, keep_gen;
+    uint32_t wgen, seen, shash_epoch, n_up, keep_gen;
     int uploaded, released, last_ch, gpu_dirty, sparse;
     uint64_t shash, texpre_ticket, keep_edge, keep_all, same_hash, wr_fence;
     uint8_t keep_miss;
@@ -190,6 +190,7 @@ int main(int argc, char **argv) {
         CHECK(draw(b) == 1 && draw(b) == -1 && right(a));
         a->released = 1, b->released = 1;
         CHECK(draw(c) == 1 && right(a) && right(b));
+        CHECK(b->seen == submit_epoch);   // its image is not for another texture yet (vk_tex_recycle.c)
         CHECK(same_n == 2 && same_texels == 2 * 2 * (1024 * 2 + 512 + 256));
         fill(A, SMALL, 2);
         CHECK(draw(a) == 0 && right(b) && right(c));   // its own image changes, no other

@@ -168,10 +168,12 @@ void rel_append(Tex *e) {
     if (rel_tail) rel_tail->rel_next = e;
     else rel_head = e;
     rel_tail = e;
+    tex_recycle_add(e);
 }
 
 void rel_unlink(Tex *e) {
     if (rel_scan == e) rel_scan = e->rel_next;
+    tex_recycle_remove(e);
     released_bytes -= e->rel_bytes, e->rel_bytes = 0;
     if (e->rel_prev) e->rel_prev->rel_next = e->rel_next;
     else rel_head = e->rel_next;
@@ -180,7 +182,8 @@ void rel_unlink(Tex *e) {
     e->rel_prev = e->rel_next = NULL;
 }
 
-void destroy_tex(Tex *e) {
+// Out of every table and list, and of what is known of its image; the image, its memory and the entry are the caller's.
+static void unlink_tex(Tex *e) {
     own_remove(e);
     tex_same_forget(e);
     tex_gen_bump(e->key.addr);
@@ -194,11 +197,27 @@ void destroy_tex(Tex *e) {
             if (p->next_at == e) { p->next_at = e->next_at; break; }
     }
     if (e->released) nreleased--, rel_unlink(e);
-    vk_mem_defer_use(e->use);   // MKW_GPU_GUARD: the image and its views
     vk_exec_image_gone(e->pub.image);
     vk_kart_shadow_image(&e->pub, 0);
     tex_twin_destroy(e);
     vk_glyph_gone(e->pub.image);
+}
+
+// A released entry whose image goes on in another one (vk_tex_recycle.c): its views and its depth twin go as they do
+// with it destroyed.
+void tex_entry_gone(Tex *e) {
+    vk_mem_defer_idle(1);
+    vk_mem_defer_use(e->use);
+    unlink_tex(e);
+    vk_mem_defer_use(0);
+    vk_mem_defer_idle(0);
+    free(e->gpu_base);
+    free(e);
+}
+
+void destroy_tex(Tex *e) {
+    vk_mem_defer_use(e->use);   // MKW_GPU_GUARD: the image and its views
+    unlink_tex(e);
     // A sparse image also waits for its binds: they are queue operations the parts sent do not cover (vk_sparse.c). Its
     // private mip tail goes with it, after vkDestroyImage and behind the same fence: freed at the next submission
     // instead (as it was until 17/11/2026), the VkDeviceMemory went while the image's opaque mip-tail bind still named

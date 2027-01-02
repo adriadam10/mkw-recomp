@@ -17,6 +17,7 @@ typedef struct {
     uint8_t has_layout, layout[8], pad[7];
 } TexKey;
 
+#define TEX_SHAPE_N 11
 typedef struct Tex {
     VkTexImage pub;               // first: vk_texture_get hands out &pub
     TexKey key;
@@ -47,6 +48,9 @@ typedef struct Tex {
     uint32_t wt_n;                // WriteTexels into the storage since the last upload
     struct Tex *rel_prev, *rel_next;   // while released: the list of released entries, oldest first
     uint64_t rel_bytes;           // while released: its own memory, counted in released_bytes
+    uint32_t shape[TEX_SHAPE_N];  // what its image was made with (vk_tex_recycle.c tex_shape)
+    uint8_t shape_in;             // while released: in the list of those with images a new texture can take, by shape
+    struct Tex *shape_prev, *shape_next;
     uint64_t shash;               // XXH3 of the storage at the last upload (same_storage: no write watch)
     uint32_t shash_epoch;         // submit_epoch of the last hash check
     uint64_t keep_edge, keep_all; // vk_tex_keep.c: hashes of the storage at the last upload, of the bytes on pages it shares
@@ -236,6 +240,16 @@ void rel_append(Tex *e);
 void rel_unlink(Tex *e);
 int tex_recreatable(const Tex *e);
 void sweep_released(void);
+void tex_entry_gone(Tex *e);   // the entry goes, its image and memory stay (tex_recycle_take's)
+
+// vk_tex_recycle.c: a new texture on a released one's image (MKW_TEX_RECYCLE), the texture lock held in all
+void tex_shape(Tex *e, const VkImageCreateInfo *ci);
+void tex_recycle_add(Tex *e);
+void tex_recycle_remove(Tex *e);
+void tex_recycle_epoch(void);          // submit_epoch moved
+int tex_gpu_done(const Tex *e);        // the GPU is done with every submission that looked it up
+int tex_recycle_take(VkCtx *c, Tex *e, VkImage *img);
+void tex_recycle_counts(uint64_t *asked, uint64_t *taken, uint64_t *busy);
 
 // vk_tex_pressure.c: idle recreatable textures out when VMA's blocks near the live VRAM budget (MKW_TEX_PRESSURE)
 void tex_pressure(void);   // each submit, the texture lock held

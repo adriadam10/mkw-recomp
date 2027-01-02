@@ -1011,6 +1011,7 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
     e->t = *t;
     e->f = f;
     e->pub.addr = k->addr;
+    tex_shape(e, &ci);
     VkImage img = VK_NULL_HANDLE;
     uint64_t ti = tt_begin();
     uint32_t image_levels = levels, image_layers = layers;
@@ -1037,7 +1038,10 @@ static Tex *create_tex_(const tex_t *t, const TexKey *k, int defer_init) {
         tl_rt = nvn_gpu_only(k->addr) &&
                 (ci.usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT));
         tl_remake = tex_mirrored(t) && !(d->flags & NVN_TEXTURE_FLAGS_SPARSE);
-        VkResult r = vma_image(c, &ci, &ai, &img, &e->alloc);
+        // on a released one's image (vk_tex_recycle.c); the prefetch thread does not hold the texture lock
+        int taken = tl_remake && !tl_rt && !tex_pf_thread && tex_recycle_take(c, e, &img);
+        if (taken) tl_place = e->place, tl_yblock = e->yblock;
+        VkResult r = taken ? VK_SUCCESS : vma_image(c, &ci, &ai, &img, &e->alloc);
         // An image larger than every heap fails whatever is freed: no releases, evictions or GPU waits for it, only the
         // failure below (#1244: with sparse images off, an RX 580's 22.9 GB terrain array trimmed every texture and
         // waited for the GPU each frame, 3 fps in races).

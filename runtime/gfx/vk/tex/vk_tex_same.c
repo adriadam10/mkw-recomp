@@ -65,7 +65,7 @@ int tex_same_copy(Tex *e) {
     TexKey k = same_key(e, e->keep_all);
     vk_upload_flush_over(64ull << 20);   // as every upload
     lock();                              // the prefetch thread uploads without it
-    const Tex *a = nvn_hm_get(&by_same, &k);
+    Tex *a = nvn_hm_get(&by_same, &k);
     int ok = a && a != e && a->keep_all == e->keep_all && tex_recreatable(a) && !a->wr_fence && !a->texpre_ticket &&
              a->pub.format == e->pub.format && a->pub.drop == e->pub.drop;
     if (ok) {
@@ -80,6 +80,7 @@ int tex_same_copy(Tex *e) {
         vkCmdCopyImage(cb, a->pub.image, VK_IMAGE_LAYOUT_GENERAL, e->pub.image, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)n, rg);
         barrier(cb, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, ALL_RW);
         vk_upload_end();   // a destroyed meanwhile waits for this batch (vk_mem_upload.c defer)
+        a->seen = submit_epoch;   // and its image goes to no other texture before the GPU read it (vk_tex_recycle.c)
         same_n++;
     }
     unlock();

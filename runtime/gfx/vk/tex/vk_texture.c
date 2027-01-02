@@ -362,11 +362,18 @@ void vk_tex_timing_frame(uint64_t frame) {
     int64_t v[TT_N];
     for (int i = 0; i < TT_N; i++) v[i] = __atomic_exchange_n(&tex_tt[i], 0, __ATOMIC_RELAXED);
     create_ns += v[TT_CREATE], upload_ns += v[TT_UPLOAD];
-    if (frame % 600 == 0)
+    if (frame % 600 == 0) {
+        uint64_t asked, taken, busy;
+        lock();
+        tex_recycle_counts(&asked, &taken, &busy);
+        unlock();
         rt_log("vk: tex timing totals at frame %llu: create %.0f ms, upload %.0f ms; images made: %lld textures %.0f ms, "
-               "%lld targets in own memory %.0f ms, %lld sparse %.0f ms", (unsigned long long)frame, create_ns / 1e6,
+               "%lld targets in own memory %.0f ms, %lld sparse %.0f ms; on a released one's image %llu of %llu (%llu "
+               "more found it in use)", (unsigned long long)frame, create_ns / 1e6,
                upload_ns / 1e6, (long long)tt_made_n[0], tt_made_ns[0] / 1e6, (long long)tt_made_n[1],
-               tt_made_ns[1] / 1e6, (long long)tt_made_n[2], tt_made_ns[2] / 1e6);
+               tt_made_ns[1] / 1e6, (long long)tt_made_n[2], tt_made_ns[2] / 1e6, (unsigned long long)taken,
+               (unsigned long long)asked, (unsigned long long)busy);
+    }
     int64_t ln[TT_LEADS], lb[TT_LEADS];
     for (int i = 0; i < TT_LEADS; i++)
         ln[i] = __atomic_exchange_n(&tex_lead_n[i], 0, __ATOMIC_RELAXED),
