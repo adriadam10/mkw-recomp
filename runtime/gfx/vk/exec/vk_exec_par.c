@@ -45,6 +45,7 @@
 #include "nvn_api.h"
 #include "prof.h"
 #include "vk.h"
+#include "vk_draw_internal.h"
 #include "vk_exec.h"
 #include "vk_temporal.h"
 #include "vk_seg.h"
@@ -330,6 +331,21 @@ static void early_walk_join(void) {   // before the submission's records may be 
     plat_mutex_lock(&EW.m);
     while (EW.busy) plat_cond_wait(&EW.cv, &EW.m);
     plat_mutex_unlock(&EW.m);
+}
+
+// Before the walk, with MKW_HOIST_PAGES (a diagnosis, vk_exec_hoist.c): every program the submission binds translated, so
+// that the walk knows what each writes. 1: the walk is to be waited for.
+static int hoist_know(const VkExec *ex0, const uint64_t *handles, int n) {
+    static VkExec w;
+    if (!cfg_get("MKW_HOIST_PAGES")) return 0;
+    w = *ex0;
+    for (Pos p = {0, 0, nvn_op_first(handles[0]), {0}}; settle_fast(&p, handles, n); p.h = nvn_op_next(p.h)) {
+        if (p.h->op != OP_BIND_PROGRAM) continue;
+        int present;
+        w.prog = ((const p_bind_program *)nvn_op_payload(p.h))->prog;
+        for (int st = 0; st < NVN_BIND_STAGES; st++) shader_for(&w, st, &present);
+    }
+    return 1;
 }
 
 // Per-submission deduplication bitset for P.tids (20-bit texture slot ids): avoids pushing ~30,000 duplicate ids
@@ -1556,7 +1572,9 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     P.head_now = P.pipe_now && P.threads && P.head_draws > 0 && !(P.head_ab && rt_ab()), P.head_at = -1;
     P.scan_now = P.head_now && RT_KNOB_ON(P.scan), P.qseen = 0;
     if (P.scan_now) tid_reset();
+    int know = P.ew_now && hoist_know(ex, handles, n);
     if (P.ew_now || P.scan_now) early_walk_start(ex, handles, n, P.ew_now, P.scan_now);
+    if (know) early_walk_join();
     if (P.pipe_now && !P.head_now) {
         int nupd, ncond, nq;
         uint64_t ps0 = kern_now_ns();

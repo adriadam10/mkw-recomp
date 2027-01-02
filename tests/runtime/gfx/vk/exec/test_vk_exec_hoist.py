@@ -27,7 +27,7 @@ HARNESS = r"""
 #include <string.h>
 enum { OP_SET_RT = 1, OP_BIND_UBO, OP_BIND_SSBO, OP_BIND_TEX, OP_BIND_SAMP, OP_BIND_IMG, OP_BIND_VBUF, OP_BIND_PROGRAM, OP_PUSH_CONST,
        OP_SET_TEX_POOL, OP_SET_SAMP_POOL, OP_DISPATCH, OP_DISPATCH_IND, OP_BARRIER, OP_BIND_STATE, OP_BIND_VATTR, OP_BIND_VSTREAM,
-       OP_COPY_B2B, OP_COPY_B2T, OP_COPY_T2T, OP_COPY_T2B, OP_CLEAR_TEX, OP_QUEUE, OP_DRAW, OP_DRAW_IDX, OP_DRAW_IDX_IND, OP_DRAW_MESH, OP_UPDATE_UB };
+       OP_COPY_B2B, OP_COPY_B2T, OP_COPY_T2T, OP_COPY_T2B, OP_CLEAR_TEX, OP_CLEAR_COLOR, OP_CLEAR_DS, OP_STEREO, OP_QUEUE, OP_DRAW, OP_DRAW_IDX, OP_DRAW_IDX_IND, OP_DRAW_MESH, OP_UPDATE_UB };
 enum { NVN_BIND_STAGES = 8, NVN_STAGE_CS = 5, NVN_C24_BYTES = 16, VK_EXEC_QUEUES = 4, RT_TRACE_PERF = 1 };
 enum { GFX_RES_TEX, GFX_RES_IMG, GFX_RES_SSBO, GFX_RES_UBO };
 typedef struct { uint32_t op, size; } op_hdr;
@@ -64,7 +64,7 @@ typedef struct { const op_hdr *h; } VkExecPos;
 typedef struct { VkExecPos at; uint64_t first, last; VkExec st; } VkExecHoist;
 typedef struct { int slot, count, flags, cbuf_slot; } GfxShaderRes;
 typedef struct { int x; } GfxShader;
-enum { WAITED = 0x105000, BLOCK = 0x100000, BLOCK_SIZE = 0x5ac0, CONST = 0x200000, OTHER = 0x300000, DEPTH = 0x400000, SCREEN = 0x500000 };
+enum { WAITED = 0x105000, BLOCK = 0x100000, BLOCK_SIZE = 0x5ac0, CONST = 0x200000, OTHER = 0x300000, DEPTH = 0x400000, SCREEN = 0x500000, NEXT = 0x600000 };
 static uint32_t rt_trace;
 static const char *cfg_get(const char *n) { (void)n; return NULL; }
 static const char *rt_ahead(void) { return "1"; }
@@ -74,7 +74,7 @@ static int rt_knob(const char *n, const char *d) { (void)n; return d[0] == '1'; 
 #define rt_fatal(...) abort()
 #define NVN_HANDLE_TEX(h) ((int)(h))
 static int vk_st_planned(void) { return 0; }
-static int mem_early_part_pages(uint64_t *p, int max, uint64_t f) { (void)max, (void)f; p[0] = WAITED; return 1; }
+static int mem_early_part_pages(uint64_t *p, int max, uint64_t f) { (void)max, (void)f; p[0] = WAITED, p[1] = NEXT; return 2; }
 static const tex_t depth = {DEPTH, 0x40000}, screen = {SCREEN, 0x40000};
 static int vk_texture_storage(const tex_t *t, const void *v, VkTexStorage *s) { (void)v; s->addr = t->addr, s->size = t->size; return 1; }
 static int vk_texture_slot_storage(int id, VkTexStorage *s) { return vk_texture_storage(id == 1 ? &depth : &screen, NULL, s); }
@@ -117,10 +117,16 @@ int main(int argc, char **argv) {
         switch (*s) {
         case 'T': case 'S': op[pos].u.rt.depth = *s == 'T' ? &depth : &screen, due_from[ndue++] = (int)p, go(OP_SET_RT); break;
         case 'd': go(OP_DRAW); break;
+        case 'z': go(OP_CLEAR_DS); break;
         case 'q': case 'p': op[pos].u.q.id = *s == 'q' ? 1 : 2, go(OP_QUEUE); break;
         case 'c': op[pos].u.cp.tex = &depth, op[pos].u.cp.src = OTHER, go(OP_COPY_B2T); break;
         case 'u': vk_exec_hoist_wrote(CONST, CONST + 64, p, 1), go(OP_UPDATE_UB); break;
         case 'b': op[pos].u.buf = (p_bind_buf){NVN_STAGE_CS, 0, OTHER, 64}, go(OP_BIND_SSBO); break;
+        case 'E':   /* another page the game waits for, made from the screen */
+            op[pos].u.buf = (p_bind_buf){NVN_STAGE_CS, 0, NEXT, 64}, go(OP_BIND_SSBO);
+            op[pos].u.hs = (p_bind_handles){NVN_STAGE_CS, 0, 1, {2}}, go(OP_BIND_TEX);
+            vk_exec_hoist_wrote(NEXT, NEXT + 64, pos + 1, 0), go(OP_DISPATCH);
+            break;
         case 'N': go(OP_DISPATCH); break;
         case 'R':   /* the block emptied, as the frame's first dispatch does */
         case 'D':
@@ -164,6 +170,8 @@ def frame(tmp_path_factory: pytest.TempPathFactory):
         ("bTdSdRNbSd.DD", 2),  # the block emptied there
         ("qRNbTdpNqdSd.DD", 1),  # the depth's pass goes on after another queue's turn
         ("RNTdSdbSd.DD", 2),  # the block bound until there
+        ("RNbTdSdSd.EDD", 1),  # one in a row with them that reads the screen just drawn: it alone stays
+        ("RNbTdSdSd.TDDdS", 1),  # the depth's targets bound again where they run, and drawn to only after them
     ],
 )
 def test_the_run_goes_to_the_first_target_change_its_inputs_allow(frame, ops: str, change: int) -> None:
@@ -176,6 +184,8 @@ def test_the_run_goes_to_the_first_target_change_its_inputs_allow(frame, ops: st
         "RNbSdTdSdDD",  # too near
         "RNTdSdNSd.DD",  # the block still bound when they run
         "RNbTdSd.cDD",  # the depth written just before
+        "RNbTdSd.TdDD",  # the depth drawn again in the pass they run in
+        "RNbTdSd.TzDD",  # cleared there
         "RNbSd.SdNN",  # nothing the game waits for at the end
         ".TdSd.RNbSdDD",  # the block emptied late: that alone could go, and gains nothing
     ],

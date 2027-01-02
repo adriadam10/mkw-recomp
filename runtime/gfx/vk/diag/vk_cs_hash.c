@@ -113,6 +113,8 @@ void vk_cs_hash(VkExec *ex, uint64_t caller, uint64_t ind, int post) {
         uint64_t a = k < 16 ? ex->ssbo[NVN_STAGE_CS][k].addr : post ? 0 : ind;
         uint64_t n = k < 16 ? ex->ssbo[NVN_STAGE_CS][k].size : sizeof(VkDispatchIndirectCommand);
         if (!a || !n || n > max_bytes || !vk_mem_resolve(a, n, &sp[k])) continue;
+        vk_mem_pick(&sp[k]);   // the mirror where the pool has one: the pool's own memory gets the GPU's bytes at the
+                               // submission's end, and "before" and "after" were the same old ones (02/01/2027)
         c->addr[k] = a, c->sz[k] = (uint32_t)n, c->at[k] = bytes;
         bytes += ((uint32_t)n + 3) & ~3u;
         uint8_t *g = post ? NULL : malloc(n);   // the CPU's view while recording

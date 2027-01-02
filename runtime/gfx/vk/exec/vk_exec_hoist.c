@@ -14,7 +14,9 @@
 // matter: the replay runs dispatches whatever they say.)
 //
 // The walk never waits for the answer: a submission whose target change comes first goes as the game recorded it.
-// MKW_HOIST_PAGES=<hex,...> (diagnosis): pages taken as waited for, for a capture's replay, where no game reads.
+// MKW_HOIST_PAGES=<hex,...> (diagnosis): pages taken as waited for, for a capture's replay, where no game reads. There the
+// programs are translated before the walk, which is waited for (vk_exec_par.c hoist_know): a capture has a few frames, and
+// what its programs write was known only after the first ones, or too late (the one-player race took none, 02/01/2027).
 #include <stdlib.h>
 #include <string.h>
 
@@ -37,13 +39,16 @@ enum { IN = 1, OUT = 2 };
 typedef struct { uint64_t lo, hi; int how; } Mem;
 typedef struct {
     VkExecHoist h;
+    uint64_t caller;     // of its last dispatch
     Mem mem[INPUTS];
     int nmem, closed, bad, taken;
     uint64_t from, to;   // ready at this position; once taken, the position its writes count at
     uint64_t use;        // the last draw or dispatch before it: a bind after that is its own
+    int pass;            // the mark of the targets bound at its place, and the last draw or clear to them before it
+    uint64_t drew;
 } Run;
 typedef struct { uint64_t lo, hi, first, last; } Wrote;
-typedef struct { uint64_t pos; const op_hdr *h; const p_set_rt *rt; } Mark;   // a target change (rt), or a copy
+typedef struct { uint64_t pos, drew; const op_hdr *h; const p_set_rt *rt; } Mark;   // a target change (rt; drew: its pass's last draw or clear), or a copy
 typedef struct { uint64_t pos, lo, hi; uint32_t slot; } Bound;                // storage of a waited page's, until the slot's next bind
 
 static struct {
@@ -60,7 +65,7 @@ static struct {
     Wrote *wr;
     Mark *mark;
     Bound *bound, *img;
-    int nwr, cwr, nmark, cmark, nbound, cbound, nimg, cimg;
+    int nwr, cwr, nmark, cmark, nbound, cbound, nimg, cimg, pass;   // pass: the mark of the targets now bound
     // MKW_TRACE=perf, over 600 submissions
     uint64_t c_sub, c_found, c_taken, c_from, c_first, c_late;
 } H;
@@ -129,11 +134,11 @@ void vk_exec_hoist_begin(const VkExec *ex0) {
         page_add(strtoull(p, NULL, 16) & ~(PAGE - 1));
     if (!H.npage) return;
     H.on = 1, H.newest = RUNS - 1, H.open = 0, H.hit = 0, H.pos = H.use = 0;
-    H.nwr = H.nmark = H.nbound = H.nimg = 0;
+    H.nwr = H.nmark = H.nbound = H.nimg = H.pass = 0;
     memset(watched_slot, 0, sizeof watched_slot), memset(H.qrt, 0, sizeof H.qrt);
     H.w = *ex0, H.q.n = 0, H.q.cur = 0;
     H.rt0 = ex0->rt, H.rt = &H.rt0;
-    *ADD(mark, nmark, cmark) = (Mark){0, NULL, H.rt};
+    *ADD(mark, nmark, cmark) = (Mark){0, 0, NULL, H.rt};
     for (int st = 0; st < NVN_BIND_STAGES; st++) {
         for (int i = 0; i < 16; i++) bind_note(st, i, ex0->ssbo[st][i].addr, ex0->ssbo[st][i].size);
         for (int i = 0; i < 18; i++) bind_note(st, 16 + i, ex0->ubo[st][i].addr, ex0->ubo[st][i].size);
@@ -198,21 +203,36 @@ static void touches(Run *r, VkExec *w) {
         }
 }
 
+// Two dispatches in a row go together when they write the same memory (the block is filled by two); one that only comes
+// next to them keeps its own place: in a 1080p race the one before the block's reads the picture just drawn, and held
+// them there (k1b, GTX 1050 Ti, 02/01/2027).
+static int together(const Run *a, const Run *b) {
+    for (int i = 0; i < a->nmem; i++)
+        for (int k = 0; k < b->nmem && a->mem[i].how & OUT; k++)
+            if (b->mem[k].how & OUT && a->mem[i].lo < b->mem[k].hi && b->mem[k].lo < a->mem[i].hi) return 1;
+    return 0;
+}
+
 static void dispatch(const VkExecPos *at) {
     if (!H.hit) {
         H.open = 0;
         return;
     }
-    if (!H.open) {
+    static Run now;   // what this one touches
+    now.nmem = now.bad = 0;
+    touches(&now, &H.w);
+    if (!H.open || !together(&H.run[H.newest], &now)) {
         H.newest = (H.newest + 1) % RUNS;   // the oldest gives its place
         if (H.n < RUNS) H.n++;
         Run *r = &H.run[H.newest];
         r->nmem = r->bad = r->taken = 0, r->from = r->to = 0;
         r->h.at = *at, r->h.first = H.pos, r->h.st = H.w, r->use = H.use, H.open = 1;
+        r->pass = H.pass, r->drew = H.mark[H.pass].drew;
     }
     Run *r = &H.run[H.newest];
-    r->h.last = H.pos;
-    touches(r, &H.w);
+    r->h.last = H.pos, r->caller = ((const p_dispatch *)nvn_op_payload(at->h))->caller;
+    r->bad |= now.bad | (r->nmem + now.nmem > INPUTS);
+    for (int i = 0; i < now.nmem && r->nmem < INPUTS; i++) r->mem[r->nmem++] = now.mem[i];
 }
 
 static void handles(uint64_t *dst, int cap, const p_bind_handles *b) {
@@ -264,9 +284,9 @@ void vk_exec_hoist_op(const VkExecPos *at, uint64_t pos) {
     case OP_DISPATCH: dispatch(at); break;
     case OP_BARRIER: case OP_BIND_STATE: case OP_BIND_VATTR: case OP_BIND_VSTREAM: break;
     // ---- what ends a run
-    case OP_SET_RT: H.rt = a, *ADD(mark, nmark, cmark) = (Mark){pos, NULL, H.rt}, H.open = 0; break;
+    case OP_SET_RT: H.rt = a, H.pass = H.nmark, *ADD(mark, nmark, cmark) = (Mark){pos, 0, NULL, H.rt}, H.open = 0; break;
     case OP_COPY_B2B: case OP_COPY_B2T: case OP_COPY_T2T: case OP_COPY_T2B: case OP_CLEAR_TEX:
-        *ADD(mark, nmark, cmark) = (Mark){pos, h, NULL}, H.open = 0;
+        *ADD(mark, nmark, cmark) = (Mark){pos, 0, h, NULL}, H.open = 0;
         break;
     case OP_QUEUE: {   // each queue has its targets, as it has its binds
         uint64_t id = ((const p_queue *)a)->id;
@@ -275,7 +295,7 @@ void vk_exec_hoist_op(const VkExecPos *at, uint64_t pos) {
         if (vk_exec_queue_swap(&H.q, w, id) == 2)
             for (int i = 0; i < VK_EXEC_QUEUES; i++)
                 if (H.qrt[i].rt && H.qrt[i].id == id) H.rt = H.qrt[i].rt;
-        *ADD(mark, nmark, cmark) = (Mark){pos, NULL, H.rt}, H.open = 0;
+        H.pass = H.nmark, *ADD(mark, nmark, cmark) = (Mark){pos, 0, NULL, H.rt}, H.open = 0;
         break;
     }
     case OP_DRAW_IDX: {
@@ -296,6 +316,9 @@ void vk_exec_hoist_op(const VkExecPos *at, uint64_t pos) {
     if (h->op == OP_DRAW || h->op == OP_DRAW_IDX || h->op == OP_DRAW_IDX_IND || h->op == OP_DRAW_MESH || h->op == OP_DISPATCH ||
         h->op == OP_DISPATCH_IND)
         H.use = pos;
+    if (h->op == OP_DRAW || h->op == OP_DRAW_IDX || h->op == OP_DRAW_IDX_IND || h->op == OP_DRAW_MESH || h->op == OP_CLEAR_COLOR ||
+        h->op == OP_CLEAR_DS || h->op == OP_STEREO)
+        H.mark[H.pass].drew = pos;
 }
 
 static int over(const Mem *m, uint64_t lo, uint64_t hi) { return m->lo < hi && lo < m->hi; }
@@ -341,36 +364,51 @@ static uint64_t bound_end(const Run *r, const Bound *b, int i, int n) {
 
 static uint64_t later(uint64_t a, uint64_t b) { return a > b ? a : b; }
 
+// Why ready_at left the last run asked about (MKW_TRACE=perf), and the op, range or target it is for.
+static const char *left;
+static uint64_t left_op, left_lo;
+static uint64_t leave(const char *why, uint64_t op, uint64_t lo) {
+    left = why, left_op = op, left_lo = lo;
+    return UINT64_MAX;
+}
+
 // The position from which r may run; UINT64_MAX when that is not before it, or not known.
 static uint64_t ready_at(const Run *r) {
     uint64_t from = 1, d = r->h.first;
-    if (r->bad) return UINT64_MAX;
+    if (r->bad) return leave("not all it touches is known", 0, 0);
     for (int i = 0; i < H.nwr; i++) {
         const Wrote *w = &H.wr[i];
         if (w->first > r->h.last || w->first >= d || !buf_over(r, w->lo, w->hi, IN | OUT)) continue;
-        if (w->last >= d) return UINT64_MAX;   // before and after: how late before is not kept
-        from = later(from, w->last + 1);
+        if (w->last >= d) return leave("written before and after", w->last, w->lo);   // how late before is not kept
+        if (w->last + 1 > from) from = w->last + 1, leave("written", w->last, w->lo);
     }
     for (int i = 0; i < H.nmark && H.mark[i].pos < d; i++) {
         const Mark *m = &H.mark[i];
         if (m->h) {
-            if (copy_over(r, m->h)) from = later(from, m->pos + 1);
+            if (copy_over(r, m->h)) from = later(from, m->pos + 1), leave("a copy", m->pos, 0);
             continue;
         }
+        uint64_t drew = i == r->pass ? r->drew : m->drew;
+        if (drew < from) continue;   // targets bound and not drawn to are not written: the block's dispatches run with some
+                                     // bound that share the depth's memory (a 1080p race, 02/01/2027)
         int k = i + 1;
         while (k < H.nmark && H.mark[k].h) k++;
         uint64_t end = k < H.nmark ? H.mark[k].pos : UINT64_MAX;
-        if (end <= from) continue;
         int hit = tex_over(r, m->rt->depth);
         for (int c = 0; c < m->rt->n && c < 8 && !hit; c++) hit = tex_over(r, m->rt->color[c]);
-        if (hit) from = later(from, end);
+        if (hit) from = later(from, end), leave("a target of the pass that ends there", end, 0);
     }
     for (int i = 0; i < H.nbound && H.bound[i].pos < d; i++)
-        if (H.bound[i].hi && buf_over(r, H.bound[i].lo, H.bound[i].hi, OUT)) from = later(from, bound_end(r, H.bound, i, H.nbound));
+        if (H.bound[i].hi && buf_over(r, H.bound[i].lo, H.bound[i].hi, OUT)) {
+            uint64_t e = bound_end(r, H.bound, i, H.nbound);
+            if (e > from) from = e, leave("bound until there", H.bound[i].pos, H.bound[i].lo);
+        }
     for (int i = 0; i < H.nimg && H.img[i].pos < d; i++) {
         VkTexStorage s;
         if (!H.img[i].lo || !vk_texture_slot_storage(NVN_HANDLE_TEX(H.img[i].lo), &s)) continue;
-        if (buf_over(r, s.addr, s.addr + s.size, IN | OUT)) from = later(from, bound_end(r, H.img, i, H.nimg));
+        if (!buf_over(r, s.addr, s.addr + s.size, IN | OUT)) continue;
+        uint64_t e = bound_end(r, H.img, i, H.nimg);
+        if (e > from) from = e, leave("an image bound until there", H.img[i].pos, s.addr);
     }
     return from < d ? from : UINT64_MAX;
 }
@@ -390,14 +428,16 @@ void vk_exec_hoist_end(void) {
     if (!H.on) return;
     for (int i = 0; i < H.n; i++) {
         Run *r = &H.run[i];
-        r->from = writes_last(r) ? ready_at(r) : UINT64_MAX;
+        leave("nothing in its way", 0, 0);
+        r->from = writes_last(r) ? ready_at(r) : leave("the page is written again later", 0, 0);
+        uint64_t ready = r->from;
         if (r->from != UINT64_MAX && r->from + MIN_GAIN > r->h.first) r->from = UINT64_MAX;
         static int said;
-        if (rt_trace & RT_TRACE_PERF && said < 24)
-            said++, rt_log("vk: hoist: ops %llu-%llu of %llu (caller %#llx) write a page the game waits for: %s %llu%s",
+        if (rt_trace & RT_TRACE_PERF && (said < 24 || (H.c_sub < 3 && said < 400)))   // and a frame of each 600 submissions
+            said++, rt_log("vk: hoist: ops %llu-%llu of %llu (callers %#llx, %#llx) write a page the game waits for: %s %llu; %s (op %llu, %#llx)",
                            (unsigned long long)r->h.first, (unsigned long long)r->h.last, (unsigned long long)H.pos,
-                           (unsigned long long)((const p_dispatch *)nvn_op_payload(r->h.at.h))->caller, r->from == UINT64_MAX ? "left there" : "ready from op",
-                           r->from == UINT64_MAX ? 0ull : (unsigned long long)r->from, r->bad ? " (not all it touches is known)" : "");
+                           (unsigned long long)((const p_dispatch *)nvn_op_payload(r->h.at.h))->caller, (unsigned long long)r->caller, r->from == UINT64_MAX ? "left there" : "ready from op",
+                           ready == UINT64_MAX ? 0ull : (unsigned long long)ready, left, (unsigned long long)left_op, (unsigned long long)left_lo);
     }
     __atomic_store_n(&H.done, 1, __ATOMIC_RELEASE);
 }
