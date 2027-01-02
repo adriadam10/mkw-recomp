@@ -490,6 +490,7 @@ void rt_boot(void) {
     if (rt_game()->npatch_sets) race_scene_init(rt_game()->patch_page);   // after seqwatch: it reads those slots
     if (rt_game()->npatch_sets) scene_order_init(rt_game()->patch_page);
     if (rt_game()->npatch_sets) lod_distance_init(rt_game()->patch_page);
+    draw_steps_init();     // draw_steps.c: before hostfn_seal
     race_hacks_init();     // core/hacks/race.c: before hostfn_seal
     keep_players_init();   // core/hacks/keep_players.c: after race_scene_init, before hostfn_seal
     impcensus_init();

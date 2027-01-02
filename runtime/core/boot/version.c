@@ -54,6 +54,8 @@ static const RtVersion versions[] = {
     {
         .number = 100,
         .display = "1.0.0",
+        .step_apart_slots = {0x326a5f8, 0x32a4bc8},
+        .step_apart_fn = 0x22e8730,
         .output_lines = 1440,
         .nvn_ret = 0xcf3a60,
         .frame_update = 0x3a9e28,
@@ -110,6 +112,8 @@ static const RtVersion versions[] = {
     {
         .number = 180,
         .display = "1.8.0",
+        .step_apart_slots = {0x3645030, 0x367f958},
+        .step_apart_fn = 0x2628390,
         .output_lines = 2160,
         .final_at_screen = 1,
         .nvn_ret = 0xdd07cc,
@@ -202,6 +206,8 @@ static const RtVersion versions[] = {
         // the same string); camera_service is the RELATIVE at main+0x3727108 that the twins of its loaders read.
         .number = 190,
         .display = "1.9.0",
+        .step_apart_slots = {0x3677f28, 0x36b27e0},
+        .step_apart_fn = 0x2658f30,
         .output_lines = 2160,
         .final_at_screen = 1,
         .nvn_ret = 0xf141cc,

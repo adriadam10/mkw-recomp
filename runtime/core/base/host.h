@@ -517,6 +517,7 @@ void scene_order_host(uint64_t patch_page);                // scene_order.c: reg
 void scene_order_init(uint64_t patch_page);                // the haze map's draw waits for the scene block (its slot)
 void lod_distance_host(uint64_t patch_page);               // lod_distance.c: register its host function (patches.c)
 void lod_distance_init(uint64_t patch_page);               // MKW_DETAIL_DISTANCE, live (a vtable slot)
+void draw_steps_init(void);                                // draw_steps.c: MKW_DRAW_STEPS (two vtable slots)
 int race_scene_on(void);                                   // the game is in a race (game.c: 20 and 15 fps only there)
 int race_scene_course(void);       // a race, or the standings over its course after the finish (patches.c map icons)
 int race_scene_time_trial(void);                           // in time trial (game.c: MKW_LOGIC_HZ back to 60 there)

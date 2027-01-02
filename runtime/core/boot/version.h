@@ -92,6 +92,9 @@ typedef struct {
     // lod_distance.c: the vtable slot of the levels of detail's preparation, once a frame, and the method in it; 0: the
     // detail distance is only what the RomFS overlay says at start
     uint64_t lod_prepare_slot, lod_prepare_fn;
+    // draw_steps.c: the two 3D layer classes' vtable slots of the question whether a step is recorded beside the others,
+    // and the method in them
+    uint64_t step_apart_slots[2], step_apart_fn;
     // core/hacks/keep_players.c (MKW_KEEP_PLAYERS): the global holding the object with the local players' settings, the
     // offset in it of their 8 bytes each, the setters (value, &player) of Smart Steering, Auto-Accelerate and Tilt
     // Controls, and the message handlers of the two node classes with the page (vtable slot, method); 0: none

@@ -423,6 +423,7 @@ static const CfgRow rows[] = {
     K("DRAW_CACHE_PROBE"),
     K("DRAW_SKIP_CEIL"),
     K("DRAW_SKIP_PCT"),
+    K("DRAW_STEPS"),
     K("DUMP"),
     K("DUMP_BUF"),
     K("DUMP_DIR"),
