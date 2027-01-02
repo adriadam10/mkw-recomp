@@ -93,6 +93,11 @@ jobs:
           uv run tools/i18n/catalog.py gen "$RUNNER_TEMP/before"
           uv run tools/i18n/catalog.py update
           uv run tools/i18n/catalog.py gen "$RUNNER_TEMP/after"
+          # Each text is a single designated initializer. Reordering the template can reorder lines
+          # in the translations without changing a single ID or string. Compare each language separately.
+          for file in "$RUNNER_TEMP"/{before,after}/*.c; do
+            LC_ALL=C sort -o "$file" "$file"
+          done
           diff -r "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
       - name: Tests without the game or a GPU
         run: uv run pytest tests -q
