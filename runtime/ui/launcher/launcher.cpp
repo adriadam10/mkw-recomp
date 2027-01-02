@@ -47,6 +47,7 @@
 #include "ui/menu/id_check.h"
 #include "imgui_internal.h"   // RenderTextEllipsis
 #include "ui/launcher/launcher.h"
+#include "ui/launcher/launcher_back.h"
 #include "ui/launcher/launcher_backdrop.h"
 #include "ui/launcher/launcher_brand.h"
 #include "ui/launcher/launcher_logo.h"
@@ -923,10 +924,6 @@ static void page_main(float w, float h) {
     intro_apply(fg, f0, intro(7));
 }
 
-static bool back_pressed(void) {
-    return ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false);
-}
-
 static void go_main(void) {
     L.page = PAGE_MAIN;
     L.focus_main = 1;
@@ -978,8 +975,7 @@ static void page_players(float w, float h) {
     float bottom = panel_begin("##players", UI_LAUNCH_PLAYERS, w, h);
     launcher_players_page(L.scale, bottom);
     bool back = panel_back_row();
-    if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) && !ImGui::GetIO().WantTextInput && back_pressed())
-        back = true;
+    if (launcher_page_back()) back = true;
     ImGui::End();
     if (back) go_main();
 }
@@ -988,7 +984,7 @@ static void page_settings(float w, float h) {
     float bottom = panel_begin("##settings", UI_LAUNCH_SETTINGS, w, h, menu_text(UI_LAUNCH_SETTINGS_NOTE));
     settings_tabs(L.scale, bottom);
     bool back = panel_back_row();
-    if (!settings_modal() && back_pressed()) back = true;
+    if (!settings_modal() && launcher_page_back()) back = true;
     settings_tabs_done();
     ImGui::End();
     if (back) go_main();
@@ -1346,7 +1342,7 @@ static void page_files(float w, float h) {
     ImGui::BeginDisabled(st.running || L.picking);
     bool leave = panel_back_row(ready ? UI_LAUNCH_BACK : UI_LAUNCH_QUIT);
     ImGui::EndDisabled();
-    leave = leave || (!st.running && !L.picking && back_pressed());
+    leave = leave || (!st.running && !L.picking && launcher_page_back());
     ImGui::End();
     if (!leave) return;
     if (st.running) setup_cancel();
@@ -1404,7 +1400,7 @@ static bool confirm_modal(const char *id, char *subject, size_t cap, UiTextId as
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button(menu_text(UI_LAUNCH_BACK))) {
+        if (ImGui::Button(menu_text(UI_LAUNCH_BACK)) || launcher_back_pressed()) {
             subject[0] = 0;
             ImGui::CloseCurrentPopup();
         }
@@ -1434,7 +1430,7 @@ static bool page_mod_options(float w, float h) {
     ImGui::BeginChild("##mod_page_body", ImVec2(0, -bottom), ImGuiChildFlags_NavFlattened);
     mod_page_draw(L.scale);
     ImGui::EndChild();
-    bool leave = panel_back_row() || (back_pressed() && !ImGui::IsAnyItemActive());
+    bool leave = panel_back_row() || (launcher_page_back() && !ImGui::IsAnyItemActive());
     ImGui::End();
     if (leave) mod_page_close();
     return true;
@@ -1463,7 +1459,7 @@ static void page_mods(float w, float h) {
         if (!ready) ImGui::TextWrapped("%s", menu_text(UI_LAUNCH_FILES_MISSING));
         else if (mods_browse_draw(L.exe_dir, L.ren)) find_tab = 0;   // an install went to the import: show it
         ImGui::EndChild();
-        bool leave = panel_back_row() || back_pressed();
+        bool leave = panel_back_row() || launcher_page_back();
         ImGui::End();
         if (!leave) return;
         if (mods_merge_running()) mods_merge_cancel();
@@ -1695,7 +1691,7 @@ static void page_mods(float w, float h) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button(menu_text(UI_LAUNCH_BACK))) ImGui::CloseCurrentPopup();   // cancel: nothing written
+        if (ImGui::Button(menu_text(UI_LAUNCH_BACK)) || launcher_back_pressed()) ImGui::CloseCurrentPopup();   // cancel: nothing written
         ImGui::EndPopup();
     }
     // last, so its appearing never pushes the list, the picker button or the import buttons around
@@ -1706,7 +1702,7 @@ static void page_mods(float w, float h) {
         ImGui::TextDisabled("%s", menu_text(UI_MOD_MERGING));
     }
     ImGui::EndChild();
-    bool leave = panel_back_row() || back_pressed();
+    bool leave = panel_back_row() || launcher_page_back();
     ImGui::End();
     if (!leave) return;
     if (mods_merge_running()) mods_merge_cancel();
@@ -1878,7 +1874,7 @@ static void page_tools(float w, float h) {
     }
     ImGui::EndChild();
     bool leave = panel_back_row();
-    if (!ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) && back_pressed()) leave = true;
+    if (launcher_page_back()) leave = true;
     ImGui::End();
     if (leave) go_main();
 }
@@ -2266,6 +2262,7 @@ extern "C" int launcher_run(void) {
         if (L.page_t0 > 0 && !launcher_fade(ImGui::GetForegroundDrawList(), (float)pw, (float)ph,
                                             L.page == PAGE_MAIN ? LOOK_BG : LOOK_PANEL, L.page_t0, 0.15f))
             L.page_t0 = 0;
+        launcher_over_note(mods_browse_zoomed());
         ImGui::Render();
         L.save_pending = opt_save_tick(0);
         if (shell_switch_wanted(0)) {   // the new one chosen in Settings, General, Interface: it starts here at once

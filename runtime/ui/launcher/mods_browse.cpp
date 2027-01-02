@@ -12,6 +12,7 @@
 
 #include "ui/launcher/launcher_proc.h"
 #include "imgui.h"
+#include "ui/launcher/launcher_back.h"
 #include "ui/launcher/launcher_setup.h"
 #include "ui/launcher/mods.h"
 #include "ui/launcher/mods_browse.h"
@@ -397,11 +398,14 @@ static bool picture(const char *url, float w, float h, int blur) {
 }
 
 // The enlarged pictures of one mod (the original size, scaled down to the window): < and > (or the arrow keys) go
-// through them, the X button or Esc closes.
+// through them, the X button, B or Esc closes.
 static struct {
     char small[MAX_SHOTS][200], full[MAX_SHOTS][200];
-    int n, at;   // at -1: closed
-} Z = {{}, {}, 0, -1};
+    int n, at;    // at -1: closed
+    int frame;    // the last one it was drawn in: the page may go to the installed list with a picture still enlarged
+} Z = {{}, {}, 0, -1, -1};
+
+bool mods_browse_zoomed(void) { return Z.at >= 0 && Z.frame == ImGui::GetFrameCount(); }
 
 static void zoom_open(const Info &in, int at) {
     Z.n = in.nshots, Z.at = at;
@@ -411,6 +415,7 @@ static void zoom_open(const Info &in, int at) {
 
 static void zoom_draw(void) {
     if (Z.at < 0) return;
+    Z.frame = ImGui::GetFrameCount();
     ImGuiViewport *vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->Pos);
     ImGui::SetNextWindowSize(vp->Size);
@@ -438,7 +443,7 @@ static void zoom_draw(void) {
     if (ImGui::Button(">", ImVec2(bw, bw)) || (Z.at < Z.n - 1 && ImGui::IsKeyPressed(ImGuiKey_RightArrow))) Z.at++;
     ImGui::EndDisabled();
     ImGui::SetCursorPos(ImVec2(vp->Size.x - bw * 1.4f, bw * 0.4f));
-    if (ImGui::Button("X", ImVec2(bw, bw)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) Z.at = -1;
+    if (ImGui::Button("X", ImVec2(bw, bw)) || launcher_back_pressed()) Z.at = -1;
     char count[16];
     snprintf(count, sizeof count, "%d / %d", Z.at + 1, Z.n);
     ImGui::SetCursorPos(ImVec2(vp->Size.x / 2 - ImGui::CalcTextSize(count).x / 2, vp->Size.y - bw));
@@ -640,7 +645,7 @@ int mods_browse_draw(const char *exe_dir, SDL_Renderer *ren) {
                     ImGui::CloseCurrentPopup();
                 }
                 ImGui::SameLine();
-                if (ImGui::Button(menu_text(UI_LAUNCH_BACK))) ImGui::CloseCurrentPopup();
+                if (ImGui::Button(menu_text(UI_LAUNCH_BACK)) || launcher_back_pressed()) ImGui::CloseCurrentPopup();
                 ImGui::EndPopup();
             }
             ImGui::PopID();

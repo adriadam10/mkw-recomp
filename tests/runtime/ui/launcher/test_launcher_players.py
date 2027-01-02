@@ -36,6 +36,7 @@ const char *active_id() { return active; }
 void pick(const char *id) { active = id; }
 int player_remove(const char *, const char *) { return can_remove; }
 void refresh() {}
+bool launcher_back_pressed() { return false; }
 const char *menu_text(int id) {
     if (id == UI_PLAYER_CONFIRM) return "Remove %s?";
     return id == UI_PLAYER_REMOVE ? "Remove" : "Back";

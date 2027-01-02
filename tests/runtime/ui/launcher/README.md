@@ -6,6 +6,8 @@ Tests of [`runtime/ui/launcher/`](../../../../runtime/ui/launcher/), mirrored fr
 
 | File | What it checks |
 |---|---|
+| `test_launcher_back.cpp` | The program `test_launcher_back.py` builds |
+| `test_launcher_back.py` | B or Esc on the classic start screen (runtime/ui/launcher/launcher_back.h), on ImGui itself: with a question, an enlarged picture or a list over the page the first press closes only that, and the next one leaves the page. |
 | `test_launcher_cards.py` | Where the start screen's shortcut card goes (runtime/ui/launcher/launcher.cpp card_fits), cut from the source: in the column only when it ends above the lines fixed at the window's bottom. |
 | `test_launcher_fullscreen.py` | The start screen opens fullscreen or in a window as the player left it (runtime/ui/launcher/launcher_fullscreen.cpp), built whole over a scripted mkw.ini (discussion #1403): |
 | `test_launcher_gpu.py` | The start screens' GPU check (runtime/ui/launcher/launcher_gpu.cpp), cut from the source over scripted devices: |

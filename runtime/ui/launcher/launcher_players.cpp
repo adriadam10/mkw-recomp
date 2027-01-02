@@ -10,6 +10,7 @@
 #include <string.h>
 
 #include "imgui.h"
+#include "ui/launcher/launcher_back.h"
 #include "ui/launcher/launcher_look.h"
 #include "ui/launcher/launcher_players.h"
 
@@ -96,7 +97,7 @@ static void remove_modal(void) {
         ImGui::CloseCurrentPopup();
     }
     ImGui::SameLine();
-    if (ImGui::Button(menu_text(UI_LAUNCH_BACK))) ImGui::CloseCurrentPopup();
+    if (ImGui::Button(menu_text(UI_LAUNCH_BACK)) || launcher_back_pressed()) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
