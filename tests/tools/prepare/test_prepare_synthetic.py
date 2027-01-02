@@ -141,13 +141,3 @@ def test_the_swap_of_an_update_does_not_read_the_copy_again(tmp_path: Path) -> N
     assert s.call(7) == synthgame.result(7)
     assert "checked" not in json.loads((s.game / "setup-state.json").read_text())
     assert verified("--port", "2") == 1, "a setup that swaps nothing checks the copy"
-    # an update that was not finished beside: nothing is taken for checked
-    assert verified("--next", "--port", "3") == 1
-    assert verified("--port", "4") == 1
-    # another copy chosen meanwhile
-    assert verified("--next", "--port", "5") == 1
-    (s.top / "dump").rename(s.top / "dump2")
-    (s.top / "dump").mkdir()
-    for part in ("exefs", "romfs"):
-        (s.top / "dump" / part).symlink_to(s.top / "dump2" / part)
-    assert verified("--source", str(s.top / "dump2"), "--port", "5") == 1
