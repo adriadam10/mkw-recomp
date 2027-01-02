@@ -81,6 +81,7 @@ void ctl_run(char *line) {
                d, (unsigned long long)frame);
     } else if (!strcmp(cmd, "threads")) {
         kern_dump_threads();
+        rt_log("ctl: threads above, at frame %llu", (unsigned long long)frame);   // (tools/runner/ctl.py waits for an answer)
     } else if (!strcmp(cmd, "flight")) {
         if (!flight_on) rt_log("ctl: flight refused: MKW_FLIGHT is off");
         else flight_request(), rt_log("ctl: flight queued at frame %llu", (unsigned long long)frame);

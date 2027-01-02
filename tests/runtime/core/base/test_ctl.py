@@ -5,6 +5,7 @@ stubbed to print what it was given:
 - `mem ADDR SIZE PATH` commits the range before fwrite hands it to the kernel (ea2c227a, #198: Windows' lazy commit
   left the pages reserved and the write failed), and the file holds the bytes.
 - `focus 0|1` reaches the window as a focus change; anything else is an unknown command (c85d03c7, #83).
+- `threads` ends with an answer: tools/runner/ctl.py waited 10 s for one while the slow load it looked at went on.
 - the line ending is cut, `set` splits its key from the value, `dump` reads ubo, lut and log N.
 
 Usage: uv run pytest tests/runtime/core/base/test_ctl.py
@@ -107,6 +108,10 @@ def ctl(exe: Path, *lines: str) -> list[str]:
 def test_drawstacks_asks_for_n_frames(exe: Path) -> None:
     assert ctl(exe, "drawstacks") == ["dstk(1)"]
     assert ctl(exe, "drawstacks 5") == ["dstk(5)"]
+
+
+def test_threads_answers_once_they_are_written(exe: Path) -> None:
+    assert ctl(exe, "threads") == ["threads", "ctl: threads above, at frame 42"]
 
 
 def test_mem_commits_the_range_before_writing(exe: Path, tmp_path: Path) -> None:
