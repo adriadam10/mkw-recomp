@@ -146,6 +146,23 @@ def test_direct_accesses(tool, db, tmp_path, monkeypatch, capsys) -> None:  # no
     assert out[1] == "  main+0x0  3"
 
 
+def test_every_form_of_a_direct_access(tool) -> None:  # noqa: ANN001
+    """The ones a list of common opcodes missed: a 128-bit store, either half of a pair, an unscaled offset, a byte vector."""
+    forms = {
+        0x3D800000 | 0x310 // 16 << 10: 0x310,  # str q0, [x0, #0x310]
+        0xAD000000 | 0x310 // 16 << 15: 0x310,  # stp q0, q0, [x0, #0x310]
+        ldp_w(1, 2, 0, 0xF8): 0xFC,  # its second half
+        0x38000000 | 0xE9 << 12: 0xE9,  # sturb w0, [x0, #0xe9]
+        0x3D400000 | 0xE9 << 10: 0xE9,  # ldr b0, [x0, #0xe9]
+        ldrh(6, 7, 0x50C): 0x50C,
+    }
+    words = tool.np.array([NOP, *forms, RET], dtype="<u4")
+    for i, off in enumerate(forms.values(), 1):
+        assert i in tool.accesses(words, off), f"{words[i]:#x}"
+        assert 0 not in tool.accesses(words, off) and len(words) - 1 not in tool.accesses(words, off)
+    assert list(tool.accesses(words, 0xF4)) == []
+
+
 def test_via_follows_copies_until_a_call_or_a_redefinition(tool, db, tmp_path, monkeypatch, capsys) -> None:  # noqa: ANN001
     out = run(tool, db, tmp_path, monkeypatch, capsys, "--via", "0x58", "--field", "8")
     assert out[0] == "1 functions; #0x8] ldr: 1"

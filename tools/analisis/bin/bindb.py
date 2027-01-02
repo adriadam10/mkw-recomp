@@ -53,8 +53,10 @@ CREATE TABLE svc(site INT, func INT, num INT);
 CREATE TABLE fptr(slot INT PRIMARY KEY, module TEXT, target INT, vtable INT);
 """
 INDEXES = """
+CREATE INDEX call_site ON call(site);
 CREATE INDEX call_target ON call(target);
 CREATE INDEX call_caller ON call(caller);
+CREATE INDEX ref_site ON ref(site);
 CREATE INDEX ref_target ON ref(target);
 CREATE INDEX ref_func ON ref(func);
 CREATE INDEX sym_name ON sym(name);

@@ -34,22 +34,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / "recomp")]
 from nso import Nso  # noqa: E402
 from version_files import game_args, game_files  # noqa: E402
 
-# load/store (unsigned immediate) opcodes by size: (mask 0xFFC00000 value, bytes)
-LDST = {
-    0xF9400000: 8,
-    0xF9000000: 8,
-    0xB9400000: 4,
-    0xB9000000: 4,
-    0xB9800000: 4,
-    0xBD400000: 4,
-    0xBD000000: 4,
-    0xFD400000: 8,
-    0xFD000000: 8,
-    0x79400000: 2,
-    0x79000000: 2,
-    0x39400000: 1,
-    0x39000000: 1,
-}
+LDR_X = 0xF9400000  # ldr x, [R, #imm]: opcode under the mask 0xFFC00000
 CLOBBER = {f"x{i}" for i in range(19)}
 
 
@@ -57,18 +42,30 @@ def reg64(name: str) -> str:
     return "x" + name[1:] if name[0] in "wx" and name[1:].isdigit() else name
 
 
-def candidates(words: np.ndarray, offs: list[int], only64: bool = False) -> np.ndarray:
-    """Word indexes of LDR/STR [Rn, #off] with an unsigned immediate equal to one of offs."""
-    op = words & 0xFFC00000
-    imm = (words >> 10) & 0xFFF
-    hit = np.zeros(len(words), dtype=bool)
-    for opcode, size in LDST.items():
-        if only64 and opcode != 0xF9400000:
-            continue
-        for off in offs:
-            if off % size == 0:
-                hit |= (op == opcode) & (imm == off // size)
-    return np.nonzero(hit)[0]
+def pointer_loads(words: np.ndarray, off: int) -> np.ndarray:
+    """Word indexes of LDR Xt, [Rn, #off]."""
+    return np.nonzero(words & 0xFFFFFC00 & ~np.uint32(0x3E0) == LDR_X | off // 8 << 10)[0] if off % 8 == 0 else np.empty(0, int)
+
+
+def accesses(words: np.ndarray, off: int) -> np.ndarray:
+    """Word indexes of every load or store that touches [Rn, #off]: unsigned or unscaled offset, or either half of a
+    pair, of any size, vectors included. By encoding, so only the hits are disassembled: the functions of a few common
+    opcodes were read whole instead, 18 s a question, and a field reached only through a pair, a 128-bit store or an
+    unscaled offset was missing from the list (11 of 111 sites of +0xe9, 47 of 1775 of +0x310, 02/01/2027)."""
+    def those(mask: int, value: int) -> tuple[np.ndarray, np.ndarray]:
+        at = np.nonzero(words & np.uint32(mask) == value)[0]
+        return at, words[at].astype(np.int64)
+
+    at, w = those(0x3B000000, 0x39000000)  # unsigned offset, in units of the access
+    scale = np.where((w >> 26 & 1) & (w >> 23 & 1), 4, w >> 30)
+    found = [at[(w >> 10 & 0xFFF) << scale == off]]
+    if off < 256:
+        found.append(those(0x3B3FFC00, 0x38000000 | off << 12)[0])
+    at, w = those(0x3A000000, 0x28000000)  # pairs: a signed offset, in units of one of the two
+    first = (w >> 15 & 0x7F ^ 0x40) - 0x40
+    each = np.where(w >> 26 & 1, 2 + (w >> 30), np.where(w >> 30 == 2, 3, 2))
+    found.append(at[(first << each == off) | (first + 1 << each == off)])
+    return np.sort(np.concatenate(found))
 
 
 def mem_access(ins) -> tuple[str, int, str] | None:
@@ -174,22 +171,28 @@ def main() -> None:
     elif a.ret is not None:
         callers = db.execute("SELECT DISTINCT site FROM call WHERE target=?", (base + a.ret,)).fetchall()
         fs = {func_of(c) for (c,) in callers} - {None}
+    elif a.off:
+        fs = set()
+        for off in a.off:
+            for i in accesses(words, off):
+                addr = text_lo + 4 * int(i)
+                acc = next((mem_access(ins) for ins in cs.disasm(words[i].tobytes(), addr)), None)
+                if acc and (f := func_of(addr)):
+                    half = "" if acc[1] == off else f" (pair at {acc[1]:#x})"
+                    sites[f[0]].append((addr, f"{acc[2]}{half}, [{acc[0]}, #{off:#x}]"))
+        sites = defaultdict(list, {f: sorted(s) for f, s in sites.items()})
     else:
-        seed = a.off or [a.via if a.via is not None else a.vcall]
-        fs = {func_of(text_lo + 4 * int(i)) for i in candidates(words, seed, only64=not a.off)} - {None}
+        fs = {func_of(text_lo + 4 * int(i)) for i in pointer_loads(words, a.via if a.via is not None else a.vcall)} - {None}
     if a.funcs:
         only = {base + int(t.split("+")[-1], 16) for t in a.funcs.read_text().split()}
         fs = {f for f in fs if f[0] in only}
+        sites = defaultdict(list, {f: s for f, s in sites.items() if f in only})
     for f0, f1 in sorted(fs):
         code = img[f0 - base : f1 - base]
         tracked: set[str] = {f"x{a.arg}"} if a.arg is not None else set()  # registers holding the followed pointer
         vslot: set[str] = set()  # registers holding a function pointer loaded from [vt, #vcall]
         for ins in cs.disasm(code, f0):
             acc = mem_access(ins)
-            if a.off:
-                if acc and acc[1] in a.off:
-                    sites[f0].append((ins.address, f"{acc[2]}, [{acc[0]}, #{acc[1]:#x}]"))
-                continue
             if acc and acc[0] in tracked and acc[1] in a.field:
                 sites[f0].append((ins.address, f"{acc[2]}, [P, #{acc[1]:#x}]"))
             new_t: set[str] = set()
