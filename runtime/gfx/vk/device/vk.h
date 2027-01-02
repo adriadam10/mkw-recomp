@@ -567,6 +567,12 @@ void *vk_staging_try(VkDeviceSize size, VkBuffer *buf, VmaAllocation *alloc);
 // waited for and what it held freed; the caller tries once more
 void vk_mem_relieve(uint64_t bytes, const char *what);
 void vk_mem_relieve_back(uint64_t bytes, const char *what);   // the same, without losing a render
+// After that, a buffer or an image the game would stop without: past our own memory cap, in the allocator *from, which
+// frees it
+VkResult vk_mem_past_cap(const VkBufferCreateInfo *bi, VmaAllocationCreateInfo aci, const char *what, VmaAllocator *from,
+                         VkBuffer *buf, VmaAllocation *alloc, VmaAllocationInfo *info);
+VkResult vk_mem_past_cap_image(const VkImageCreateInfo *ii, VmaAllocationCreateInfo aci, const char *what, VmaAllocator *from,
+                               VkImage *img, VmaAllocation *alloc);
 // vk_upload_begin plus vk_staging(size, buf, NULL) into *map, sending the open batch first when out of memory
 VkCommandBuffer vk_upload_begin_staging(VkDeviceSize size, VkBuffer *buf, void **map);
 uint64_t vk_upload_flush(int wait);

@@ -123,13 +123,16 @@ static inline void upd_note(const VkExec *ex, const p_update_ub *u) {
 // ---- stand-ins for what a binding names but the game did not bind (vk_exec_view.c)
 enum { DV_1D, DV_1D_ARRAY, DV_2D, DV_2D_ARRAY, DV_3D, DV_CUBE, DV_CUBE_ARRAY, DV_2D_MS, DV_2D_MS_ARRAY, DV_COUNT };
 
+typedef struct { VkImage image; VmaAllocation alloc; VmaAllocator vma; VkImageView view, sview; } Dummy;   // vma: made it
+
 typedef struct {
     int ready;
     VkBuffer zbuf;
     VmaAllocation zalloc;
+    VmaAllocator zvma;
     VkBufferView zview;
     VkSampler samp, samp_shadow;
-    struct { VkImage image; VmaAllocation alloc; VkImageView view, sview; } img[DV_COUNT];
+    Dummy img[DV_COUNT];
 } DrawZ;
 extern DrawZ Z DRAW_SHARED;
 

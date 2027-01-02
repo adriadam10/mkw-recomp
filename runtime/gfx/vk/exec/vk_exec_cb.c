@@ -32,7 +32,7 @@ static void *grow(void *p, int *cap, size_t elem) {
 
 // ---- resources of one command buffer, freed by its completion callback
 
-typedef struct { VkBuffer buf; VmaAllocation alloc; uint8_t *map; uint64_t size, used; } Chunk;
+typedef struct { VkBuffer buf; VmaAllocation alloc; VmaAllocator vma; uint8_t *map; uint64_t size, used; } Chunk;
 typedef struct { uint64_t addr, size; int own; } Range;   // own: reported at the fence here (vk_exec_written.c)
 // The ranges its commands write, reported with the game's side effects of the fence (vk_completion_add_game), which may
 // run before the command buffer's own resources can go (MKW_FENCE_CUT): a block of its own, gone with that callback.
@@ -95,10 +95,11 @@ static void cb_done(void *arg) {   // completion thread
     }
     for (int i = 0; i < r->nchunks; i++) {
         plat_mutex_lock(&spare_lock);
-        int kept = r->chunks[i].size == CHUNK_BYTES && nspare_chunk < SPARE_CHUNKS;
+        // One made past the memory cap (vk_mem_past_cap) goes back to the driver now
+        int kept = r->chunks[i].size == CHUNK_BYTES && r->chunks[i].vma == c->vma && nspare_chunk < SPARE_CHUNKS;
         if (kept) spare_chunk[nspare_chunk++] = r->chunks[i];
         plat_mutex_unlock(&spare_lock);
-        if (!kept) vmaDestroyBuffer(c->vma, r->chunks[i].buf, r->chunks[i].alloc);
+        if (!kept) vmaDestroyBuffer(r->chunks[i].vma, r->chunks[i].buf, r->chunks[i].alloc);
     }
     free(r->wslot), free(r->pools), free(r->chunks), free(r);
 }
@@ -161,11 +162,14 @@ uint8_t *scratch(VkExec *ex, uint64_t size, VkBuffer *buf, VkDeviceSize *off) {
                                                    : VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT) |
                                                VMA_ALLOCATION_CREATE_MAPPED_BIT};
         VmaAllocationInfo info;
-        VkResult res = vmaCreateBuffer(vk_ctx()->vma, &bi, &ai, &c->buf, &c->alloc, &info);
+        c->vma = vk_ctx()->vma;
+        VkResult res = vmaCreateBuffer(c->vma, &bi, &ai, &c->buf, &c->alloc, &info);
         if (res != VK_SUCCESS) {   // new.log, 09/11/2026: a 4 MiB chunk ended a capture replay at MKW_GPU_MEM_LIMIT=2048
             vk_mem_relieve(2 * n + (8ull << 20), "a transient buffer");
-            res = vmaCreateBuffer(vk_ctx()->vma, &bi, &ai, &c->buf, &c->alloc, &info);
+            res = vmaCreateBuffer(c->vma, &bi, &ai, &c->buf, &c->alloc, &info);
         }
+        // heldl-old-1, 02/01/2027: a 2-player load at a cap of 4096 MiB ended here with 4 GB of the PC's RAM free
+        if (res != VK_SUCCESS) res = vk_mem_past_cap(&bi, ai, "a transient buffer", &c->vma, &c->buf, &c->alloc, &info);
         if (res != VK_SUCCESS) rt_fatal("vk: transient buffer of %llu bytes failed (%d)", (unsigned long long)n, (int)res);
         static int logged;
         if (!__atomic_exchange_n(&logged, 1, __ATOMIC_RELAXED)) {

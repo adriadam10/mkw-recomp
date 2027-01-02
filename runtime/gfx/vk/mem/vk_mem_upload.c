@@ -60,6 +60,10 @@ void vk_mem_grow(void **arr, int *cap, size_t elem) {
     *arr = n;
 }
 
+static void flush_staging(const Batch *b) {   // each in the allocator that made it: one may be past our memory cap
+    for (int i = 0; i < b->nstg; i++) vmaFlushAllocation(b->stg[i].vma, b->stg[i].alloc, 0, VK_WHOLE_SIZE);
+}
+
 static void free_staging(Batch *b) {
     for (int i = 0; i < b->nstg; i++) vmaDestroyBuffer(b->stg[i].vma, b->stg[i].buf, b->stg[i].alloc);
     b->nstg = 0;
@@ -201,26 +205,53 @@ static void wait_and_collect(VkCtx *c) {
     mirror_retire_wait();
 }
 
-// A batch's staging past MKW_GPU_MEM_LIMIT, the last try before the game stops. An integrated GPU's cap is ours, not the
+// What the game would stop without, past MKW_GPU_MEM_LIMIT, the last try. An integrated GPU's cap is ours, not the
 // driver's, and a full heap comes back in pieces: a BC-250 capped at 6400 MiB of its 14 GB trimmed 530 MiB of textures,
-// found no 64 MiB in one piece and ended there (#1475). An allocator without the cap, a memory of its own per buffer, so
-// it goes back to the driver with the batch. cmd_lock held (a batch is open).
-static VkResult staging_past_cap(const VkCtx *c, const VkBufferCreateInfo *bi, VmaAllocationCreateInfo aci, Staging *out,
-                                 VmaAllocationInfo *info) {
+// found no 64 MiB in one piece for an upload batch and ended there (#1475). An allocator without the cap (NULL: no cap of
+// ours, the driver is full), a memory of its own per object, so it goes back to the driver when the caller frees it, from
+// *from. what: a log name. *n: how many were asked for, this one included. Any thread.
+static VmaAllocator past_cap_vma(int *n) {
+    static PlatMutex mk = PLAT_MUTEX_INIT;
     static VmaAllocator past;
-    static int n;
-    if (!c->mem_cap_mib) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    static int asked;
+    const VkCtx *c = vk_ctx();
+    if (!c->mem_cap_mib) return NULL;
+    plat_mutex_lock(&mk);
     if (!past) {
         VmaAllocatorCreateInfo ai = {.physicalDevice = c->phys, .device = c->device, .instance = c->instance,
                                      .vulkanApiVersion = VK_API_VERSION_1_3};
-        if (vmaCreateAllocator(&ai, &past) != VK_SUCCESS) return past = NULL, VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        if (vmaCreateAllocator(&ai, &past) != VK_SUCCESS) past = NULL;
     }
+    VmaAllocator a = past;
+    *n = ++asked;
+    plat_mutex_unlock(&mk);
+    return a;
+}
+
+VkResult vk_mem_past_cap(const VkBufferCreateInfo *bi, VmaAllocationCreateInfo aci, const char *what, VmaAllocator *from,
+                         VkBuffer *buf, VmaAllocation *alloc, VmaAllocationInfo *info) {
+    int n;
+    VmaAllocator a = past_cap_vma(&n);
+    if (!a) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
     aci.pool = NULL, aci.flags |= VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
-    VkResult r = vmaCreateBuffer(past, bi, &aci, &out->buf, &out->alloc, info);
-    out->vma = past;
-    n++;
+    VkResult r = vmaCreateBuffer(a, bi, &aci, buf, alloc, info);
+    *from = a;
     if (!(n & (n - 1)))
-        rt_log("vk: staging of %llu bytes past the memory cap: %s (%d asked so far)", (unsigned long long)bi->size,
+        rt_log("vk: %s of %llu bytes past the memory cap: %s (%d asked so far)", what, (unsigned long long)bi->size,
+               r == VK_SUCCESS ? "made" : "no memory there either", n);
+    return r;
+}
+
+VkResult vk_mem_past_cap_image(const VkImageCreateInfo *ii, VmaAllocationCreateInfo aci, const char *what, VmaAllocator *from,
+                               VkImage *img, VmaAllocation *alloc) {
+    int n;
+    VmaAllocator a = past_cap_vma(&n);
+    if (!a) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    aci.pool = NULL, aci.flags |= VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+    VkResult r = vmaCreateImage(a, ii, &aci, img, alloc, NULL);
+    *from = a;
+    if (!(n & (n - 1)))
+        rt_log("vk: %s (%ux%u) past the memory cap: %s (%d asked so far)", what, ii->extent.width, ii->extent.height,
                r == VK_SUCCESS ? "made" : "no memory there either", n);
     return r;
 }
@@ -273,9 +304,8 @@ static void *staging(VkDeviceSize size, VkBuffer *buf, VmaAllocation *alloc, int
     // No retry in device-local host-visible memory: outside a pool VMA already tries every memory type that fits once
     // the preferred one fails (heap1's host-visible types on the Radeon 660M; h0b, 07/11/2026: heap0 at 200 MiB
     // replays the race without failing). cap-race1, cap-race6 and img-par4 died with both heaps at their caps.
-    Staging s = {.vma = c->vma};
-    if (r != VK_SUCCESS && fatal && !alloc && (r = staging_past_cap(c, &bi, aci, &s, &info)) == VK_SUCCESS)
-        b = s.buf, a = s.alloc;
+    VmaAllocator from = c->vma;
+    if (r != VK_SUCCESS && fatal && !alloc) r = vk_mem_past_cap(&bi, aci, "staging", &from, &b, &a, &info);
     if (r != VK_SUCCESS) {
         vram_log(0);
         if (!fatal) return NULL;
@@ -285,7 +315,7 @@ static void *staging(VkDeviceSize size, VkBuffer *buf, VmaAllocation *alloc, int
     if (alloc) *alloc = a;   // the caller destroys it (vmaDestroyBuffer) after vk_upload_flush(1)
     else {
         if (open_b.nstg == open_b.cap) vk_mem_grow((void **)&open_b.stg, &open_b.cap, sizeof *open_b.stg);
-        open_b.stg[open_b.nstg++] = (Staging){b, a, s.vma};
+        open_b.stg[open_b.nstg++] = (Staging){b, a, from};
         open_b.stg_bytes += size;
     }
     return info.pMappedData;
@@ -386,7 +416,7 @@ uint64_t vk_upload_flush(int wait) {
     uint64_t seq = next_seq;
     if (c && open_active) {
         vk_texpre_reads_wait();   // texture cache reads into this batch's staging (vk_texpre.c)
-        for (int i = 0; i < open_b.nstg; i++) vmaFlushAllocation(c->vma, open_b.stg[i].alloc, 0, VK_WHOLE_SIZE);
+        flush_staging(&open_b);
         vk_uptime_end(open_b.cb, open_b.ut);
         vk_crumb_end(open_b.cb, VK_CRUMB_UPLOAD, open_b.crumb);
         VkSubmitInfo si = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .pCommandBuffers = &open_b.cb};

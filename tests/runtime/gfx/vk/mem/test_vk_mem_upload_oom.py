@@ -160,7 +160,10 @@ static struct VmaAllocator_T capped = {1}, past_cap = {2};
 static VkCtx ctx = {.vma = &capped};
 static int room;
 static VkCtx *vk_ctx(void) { return &ctx; }
-typedef int PlatOnce, PlatRMutex;
+typedef int PlatOnce, PlatRMutex, PlatMutex;
+#define PLAT_MUTEX_INIT 0
+static void plat_mutex_lock(PlatMutex *m) { if (*m) printf("locked twice\n"); *m = 1; }
+static void plat_mutex_unlock(PlatMutex *m) { *m = 0; }
 static PlatOnce cmd_once;
 static PlatRMutex cmd_lock;
 static void cmd_init(void *p) { (void)p; }
@@ -188,6 +191,16 @@ VkResult vmaCreateBuffer(VmaAllocator v, const VkBufferCreateInfo *bi, const Vma
     return VK_SUCCESS;
 }
 void vmaDestroyBuffer(VmaAllocator v, VkBuffer b, VmaAllocation a) { (void)b, (void)a; printf("freed in allocator %d\n", v->id); }
+void vmaFlushAllocation(VmaAllocator v, VmaAllocation a, VkDeviceSize off, VkDeviceSize n) {
+    (void)a, (void)off, (void)n;
+    printf("flushed in allocator %d\n", v->id);
+}
+VkResult vmaCreateImage(VmaAllocator v, const VkImageCreateInfo *ii, const VmaAllocationCreateInfo *ai, VkImage *i,
+                        VmaAllocation *a, VmaAllocationInfo *info) {
+    (void)ii, (void)info, (void)i, (void)a;
+    printf("image in allocator %d, its own memory %d\n", v->id, (ai->flags & VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT) != 0);
+    return room ? VK_SUCCESS : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+}
 static int vk_texture_trim(uint64_t n, int last) { (void)n, (void)last; return 0; }
 static void vk_mem_collect(void) {}
 static int retiring_count(void) { return 0; }
@@ -197,17 +210,27 @@ static void vram_log(int x) { (void)x; }
 static void vk_mem_grow(void **arr, int *cap, size_t elem) { *cap = 16, *arr = realloc(*arr, 16 * elem); }
 #include "staging.c"
 int main(int argc, char **argv) {
-    (void)argc;
     ctx.mem_cap_mib = (uint64_t)atoi(argv[1]), room = atoi(argv[2]);
     VkBuffer b;
+    if (argc > 3) {
+        VkImage i;
+        VmaAllocation a;
+        VmaAllocator from = &capped;
+        VkResult r = vk_mem_past_cap_image(&(VkImageCreateInfo){{1, 1}}, (VmaAllocationCreateInfo){0}, "a stand-in image", &from, &i, &a);
+        printf("%d from allocator %d\n", (int)r, from->id);
+        return 0;
+    }
     printf("tried: %s\n", staging(67010560, &b, NULL, 0) ? "made" : "none");
     printf("needed: %s\n", staging(67010560, &b, NULL, 1) ? "made" : "none");
+    flush_staging(&open_b);
     free_staging(&open_b);
     return 0;
 }
 """
 FAKE_VMA = r"""
 typedef struct VkBuffer_T *VkBuffer;
+typedef struct VkImage_T *VkImage;
+typedef struct { struct { uint32_t width, height; } extent; } VkImageCreateInfo;
 typedef struct VkFence_T *VkFence;
 typedef struct VkCommandBuffer_T *VkCommandBuffer;
 typedef struct VkPhysicalDevice_T *VkPhysicalDevice;
@@ -230,29 +253,47 @@ enum { VMA_MEMORY_USAGE_AUTO_PREFER_HOST = 1, VMA_ALLOCATION_CREATE_HOST_ACCESS_
 """
 
 
-@pytest.mark.parametrize(
-    ("cap", "room", "end"),
-    [
-        (6400, 1, ["needed: made", "freed in allocator 2"]),  # the cap is ours: past it, and back to where it came from
-        (6400, 0, ["FATAL: vk: staging buffer of 67010560 bytes failed (-2)"]),
-        (0, 1, ["FATAL: vk: staging buffer of 67010560 bytes failed (-2)"]),  # no cap of ours: the driver is full
-    ],
-)
-def test_a_batchs_staging_goes_past_our_cap_before_the_game_stops(
-    tmp_path: Path, cap: int, room: int, end: list[str]
-) -> None:
-    """#1475: a BC-250 with GBs free ended in `staging buffer of 67010560 bytes failed (-2)` under our cap of 6400 MiB."""
-    text = UPLOAD.read_text(encoding="utf-8")
-    past = "static VkResult staging_past_cap("
+@pytest.fixture(scope="module")
+def past(tmp_path_factory: pytest.TempPathFactory) -> Path:
     cuts = {
         "fake_vma.h": FAKE_VMA,
         "types.c": srccut.between(
             UPLOAD, "typedef struct { VkBuffer buf; VmaAllocation alloc;", "enum { DEAD_IMAGE = 1"
         ),
-        "staging.c": srccut.function(UPLOAD, "static void free_staging(")
-        + (srccut.function(UPLOAD, past) if past in text else "")
+        "staging.c": "#define VK_WHOLE_SIZE (~0ULL)\n"
+        + srccut.function(UPLOAD, "static void flush_staging(")
+        + srccut.function(UPLOAD, "static void free_staging(")
+        + srccut.between(UPLOAD, "static VmaAllocator past_cap_vma(", "VkResult vk_mem_past_cap(")
+        + srccut.function(UPLOAD, "VkResult vk_mem_past_cap(")
+        + srccut.function(UPLOAD, "VkResult vk_mem_past_cap_image(")
         + srccut.function(UPLOAD, "static void *staging("),
     }
-    r = srccut.run(srccut.build(tmp_path, PAST, cuts, name="past"), str(cap), str(room))
+    return srccut.build(tmp_path_factory.mktemp("past"), PAST, cuts, name="past")
+
+
+@pytest.mark.parametrize(
+    ("cap", "room", "end"),
+    [
+        (
+            6400,
+            1,
+            ["needed: made", "flushed in allocator 2", "freed in allocator 2"],
+        ),  # the cap is ours: past it, and back to where it came from
+        (6400, 0, ["FATAL: vk: staging buffer of 67010560 bytes failed (-2)"]),
+        (0, 1, ["FATAL: vk: staging buffer of 67010560 bytes failed (-2)"]),  # no cap of ours: the driver is full
+    ],
+)
+def test_a_batchs_staging_goes_past_our_cap_before_the_game_stops(
+    past: Path, cap: int, room: int, end: list[str]
+) -> None:
+    """#1475: a BC-250 with GBs free ended in `staging buffer of 67010560 bytes failed (-2)` under our cap of 6400 MiB."""
+    r = srccut.run(past, str(cap), str(room))
     lines = r.stdout.splitlines()
     assert lines[0] == "tried: none" and lines[-len(end) :] == end, r.stdout + r.stderr
+
+
+def test_an_image_the_game_needs_goes_past_our_cap(past: Path) -> None:
+    made = srccut.run(past, "2000", "1", "image").stdout.splitlines()
+    assert made[0] == "image in allocator 2, its own memory 1" and made[-1] == "0 from allocator 2"
+    assert srccut.run(past, "2000", "0", "image").stdout.splitlines()[-1] == "-2 from allocator 2"
+    assert srccut.run(past, "0", "1", "image").stdout == "-2 from allocator 1\n"  # no cap of ours: nothing to go past

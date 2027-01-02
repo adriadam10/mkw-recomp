@@ -42,10 +42,14 @@ static const struct { VkImageType t; VkImageViewType vt; uint32_t layers; VkSamp
     {VK_IMAGE_TYPE_2D, VK_IMAGE_VIEW_TYPE_2D_ARRAY, 1, VK_SAMPLE_COUNT_4_BIT, 0}};
 
 // A 1x1 stand-in image of view type dinfo[i] in `fmt`, moved to GENERAL by the upload batch (which reaches the queue before
-// the submission that uses it). *sview is the view a storage descriptor takes (a cube becomes a 2D array). D32_SFLOAT:
-// a depth stand-in for shadow slots (shadow_dummy), sampled only.
-static void make_dummy(int i, VkFormat fmt, VkImage *image, VmaAllocation *alloc, VkImageView *view, VkImageView *sview) {
+// the submission that uses it). d->sview is the view a storage descriptor takes (a cube becomes a 2D array). D32_SFLOAT:
+// a depth stand-in for shadow slots (shadow_dummy), sampled only. No room under our memory cap: past it, without waiting
+// for the GPU to free some (a few KiB, at most once per kind, and the caller holds a lock the chunks take). A 2-player
+// race's replay at a cap of 2000 MiB stopped here with 5 GB of the PC's RAM free (pastcap, 02/01/2027).
+static void make_dummy(int i, VkFormat fmt, Dummy *d) {
     VkCtx *c = vk_ctx();
+    VkImage *image = &d->image;
+    VkImageView *view = &d->view, *sview = &d->sview;
     int ms = dinfo[i].s != VK_SAMPLE_COUNT_1_BIT, depth = fmt == VK_FORMAT_D32_SFLOAT;
     VkImageAspectFlags aspect = depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
     VkImageCreateInfo ii = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .flags = dinfo[i].f, .imageType = dinfo[i].t,
@@ -55,7 +59,10 @@ static void make_dummy(int i, VkFormat fmt, VkImage *image, VmaAllocation *alloc
                                      (ms || depth ? 0 : VK_IMAGE_USAGE_STORAGE_BIT),
                             .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
     VmaAllocationCreateInfo ia = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE};
-    if (vmaCreateImage(c->vma, &ii, &ia, image, alloc, NULL) != VK_SUCCESS) rt_fatal("vk: stand-in image %d failed", i);
+    d->vma = c->vma;
+    if (vmaCreateImage(c->vma, &ii, &ia, image, &d->alloc, NULL) != VK_SUCCESS &&
+        vk_mem_past_cap_image(&ii, ia, "a stand-in image", &d->vma, image, &d->alloc) != VK_SUCCESS)
+        rt_fatal("vk: stand-in image %d failed", i);
     VkImageViewCreateInfo vi = {.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = *image,
                                 .viewType = dinfo[i].vt, .format = fmt,
                                 .subresourceRange = {aspect, 0, 1, 0, dinfo[i].layers}};
@@ -105,7 +112,7 @@ static const VkFormat tex_format[40] = {
     VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_UNORM, VK_FORMAT_R16G16B16A16_SNORM, VK_FORMAT_R16G16B16A16_UINT,
     VK_FORMAT_R16G16B16A16_SINT, VK_FORMAT_R32G32B32A32_SFLOAT, VK_FORMAT_R32G32B32A32_UINT, VK_FORMAT_R32G32B32A32_SINT,
     VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_A2B10G10R10_UINT_PACK32, VK_FORMAT_B10G11R11_UFLOAT_PACK32};
-static struct { int used, di; VkFormat fmt; VkImage image; VmaAllocation alloc; VkImageView view, sview; } SD[48];
+static struct { int used, di; VkFormat fmt; Dummy d; } SD[48];
 
 static PlatMutex sd_lock = PLAT_MUTEX_INIT;   // SD: chunks record on several threads (MKW_REPLAY_PAR)
 
@@ -117,11 +124,11 @@ static VkImageView storage_dummy(int di, int code) {
     for (int i = 0; i < 48; i++) {
         if (!SD[i].used) {
             SD[i].used = 1, SD[i].di = di, SD[i].fmt = fmt;
-            make_dummy(di, fmt, &SD[i].image, &SD[i].alloc, &SD[i].view, &SD[i].sview);
-            v = SD[i].sview;
+            make_dummy(di, fmt, &SD[i].d);
+            v = SD[i].d.sview;
             break;
         }
-        if (SD[i].di == di && SD[i].fmt == fmt) { v = SD[i].sview; break; }
+        if (SD[i].di == di && SD[i].fmt == fmt) { v = SD[i].d.sview; break; }
     }
     plat_mutex_unlock(&sd_lock);
     return v;
@@ -129,16 +136,16 @@ static VkImageView storage_dummy(int di, int code) {
 
 // The stand-in of an empty shadow slot: a depth image, since Vulkan compares only on depth formats (the RGBA8 one with
 // the compare sampler broke VUID-vkCmdDraw-None-06479). 2D, 2D array and cube shapes; the others keep the colour one.
-static struct { int made; VkImage image; VmaAllocation alloc; VkImageView view, sview; } SH[DV_COUNT];
+static struct { int made; Dummy d; } SH[DV_COUNT];
 
 static VkImageView shadow_dummy(int di) {
     if (di != DV_2D && di != DV_2D_ARRAY && di != DV_CUBE && di != DV_CUBE_ARRAY) return Z.img[di].view;
     plat_mutex_lock(&sd_lock);
     if (!SH[di].made) {
-        make_dummy(di, VK_FORMAT_D32_SFLOAT, &SH[di].image, &SH[di].alloc, &SH[di].view, &SH[di].sview);
+        make_dummy(di, VK_FORMAT_D32_SFLOAT, &SH[di].d);
         SH[di].made = 1;
     }
-    VkImageView v = SH[di].view;
+    VkImageView v = SH[di].d.view;
     plat_mutex_unlock(&sd_lock);
     return v;
 }
@@ -167,9 +174,12 @@ void dummies_init(void) {
     VmaAllocationCreateInfo ai = {.usage = VMA_MEMORY_USAGE_AUTO_PREFER_HOST,
                                   .flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT};
     VmaAllocationInfo info;
-    if (vmaCreateBuffer(c->vma, &bi, &ai, &Z.zbuf, &Z.zalloc, &info) != VK_SUCCESS) rt_fatal("vk: zero buffer failed");
+    Z.zvma = c->vma;
+    if (vmaCreateBuffer(c->vma, &bi, &ai, &Z.zbuf, &Z.zalloc, &info) != VK_SUCCESS &&
+        vk_mem_past_cap(&bi, ai, "the zero buffer", &Z.zvma, &Z.zbuf, &Z.zalloc, &info) != VK_SUCCESS)
+        rt_fatal("vk: zero buffer failed");
     memset(info.pMappedData, 0, ZERO_BYTES);
-    vmaFlushAllocation(c->vma, Z.zalloc, 0, VK_WHOLE_SIZE);
+    vmaFlushAllocation(Z.zvma, Z.zalloc, 0, VK_WHOLE_SIZE);
     VkBufferViewCreateInfo bv = {.sType = VK_STRUCTURE_TYPE_BUFFER_VIEW_CREATE_INFO, .buffer = Z.zbuf,
                                  .format = VK_FORMAT_R32G32B32A32_SFLOAT, .range = ZERO_BYTES};
     if (vkCreateBufferView(c->device, &bv, NULL, &Z.zview) != VK_SUCCESS) rt_fatal("vk: zero buffer view failed");
@@ -181,34 +191,33 @@ void dummies_init(void) {
     Z.samp_shadow = vk_sampler_for(&sp);
 
     for (int i = 0; i < DV_COUNT; i++)
-        make_dummy(i, VK_FORMAT_R8G8B8A8_UNORM, &Z.img[i].image, &Z.img[i].alloc, &Z.img[i].view, &Z.img[i].sview);
+        make_dummy(i, VK_FORMAT_R8G8B8A8_UNORM, &Z.img[i]);
     __atomic_store_n(&Z.ready, 1, __ATOMIC_RELEASE);
     plat_mutex_unlock(&z_lock);
+}
+
+static void free_dummy(const Dummy *d) {
+    VkDevice dev = vk_ctx()->device;
+    if (d->sview != d->view) vkDestroyImageView(dev, d->sview, NULL);
+    vkDestroyImageView(dev, d->view, NULL);
+    vmaDestroyImage(d->vma, d->image, d->alloc);
 }
 
 // Releases the stand-ins. The device must be idle; the game path leaves them to process exit like the pipelines.
 void vk_exec_draw_shutdown(void) {
     if (!Z.ready) return;
     VkCtx *c = vk_ctx();
-    for (int i = 0; i < DV_COUNT; i++) {
-        if (Z.img[i].sview != Z.img[i].view) vkDestroyImageView(c->device, Z.img[i].sview, NULL);
-        vkDestroyImageView(c->device, Z.img[i].view, NULL);
-        vmaDestroyImage(c->vma, Z.img[i].image, Z.img[i].alloc);
-    }
-    for (int i = 0; i < 48 && SD[i].used; i++) {
-        if (SD[i].sview != SD[i].view) vkDestroyImageView(c->device, SD[i].sview, NULL);
-        vkDestroyImageView(c->device, SD[i].view, NULL);
-        vmaDestroyImage(c->vma, SD[i].image, SD[i].alloc);
-    }
+    for (int i = 0; i < DV_COUNT; i++) free_dummy(&Z.img[i]);
+    for (int i = 0; i < 48 && SD[i].used; i++) free_dummy(&SD[i].d);
     memset(SD, 0, sizeof SD);
     for (int i = 0; i < DV_COUNT; i++)
-        if (SH[i].made) vkDestroyImageView(c->device, SH[i].view, NULL), vmaDestroyImage(c->vma, SH[i].image, SH[i].alloc);
+        if (SH[i].made) free_dummy(&SH[i].d);
     memset(SH, 0, sizeof SH);
     vk_exec_bind_shutdown();
     vk_exec_cb_shutdown();
     vk_usnap_shutdown();
     vkDestroyBufferView(c->device, Z.zview, NULL);
-    vmaDestroyBuffer(c->vma, Z.zbuf, Z.zalloc);
+    vmaDestroyBuffer(Z.zvma, Z.zbuf, Z.zalloc);
     memset(&Z, 0, sizeof Z);
 }
 
