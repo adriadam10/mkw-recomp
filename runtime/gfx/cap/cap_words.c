@@ -43,6 +43,8 @@ static int by_addr(const void *a, const void *b) {
     return x < y ? -1 : x > y;
 }
 
+static int whole(uint64_t addr, uint64_t len) { return addr % PAGE == 0 && len % PAGE == 0; }
+
 // Writing: the pages the capture restores after its first submission.
 static void list_pages(const char *capture) {
     CapIn *in = cap_in_open(capture);
@@ -53,6 +55,7 @@ static void list_pages(const char *capture) {
         sub |= h.type == CAP_SUBMIT;
         if (!sub || (h.type != CAP_MEM && h.type != CAP_ZERO)) continue;
         cap_in_read(in, a, sizeof a);
+        if (!whole(a[0], a[1])) continue;
         for (uint64_t p = a[0]; p < a[0] + a[1]; p += PAGE) {
             if (npage == cpage) page = need(realloc(page, (cpage = cpage ? 2 * cpage : 4096) * sizeof *page));
             page[npage++] = p;
@@ -135,9 +138,13 @@ static void use(const uint8_t *data, uint64_t addr, uint64_t len) {
     free(bits);
 }
 
-// Pages of data (NULL: zeros) at addr, both whole pages.
+// data (NULL: zeros) at addr. Part of a page is an object the capture wrote by itself (a pool's, cap_record.c): the CPU's.
 void cap_words_restore(const uint8_t *data, uint64_t addr, uint64_t len) {
-    if (addr % PAGE || len % PAGE) rt_fatal("cap: a restore of part of a page (MKW_CAP_WORDS)");
+    if (!whole(addr, len)) {
+        if (data) cap_mem_restore(data, addr, len);
+        else cap_mem_zero(addr, len);
+        return;
+    }
     if (writing) note(data, addr, len);
     else use(data, addr, len);
     n_all += len / 4;

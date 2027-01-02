@@ -6,6 +6,7 @@
 - a word the GPU's work may write in any frame, before or after the restore, is the GPU's whatever it differs in (an order
   that is another every run).
 - a page with none keeps its bytes and its marks, and is only committed when the process does not have it.
+- part of a page (an object the capture wrote by itself) is restored as it is.
 - a words file of another capture is refused.
 
 Usage: uv run pytest tests/runtime/gfx/cap/test_cap_words.py
@@ -82,6 +83,8 @@ int main(int argc, char **argv) {
     missing = 2;
     cap_words_open(argv[1], "capture", 0);
     cap_words_restore(data, base(), sizeof data);
+    cap_words_restore(data + 4096 + 30 * 4, base() + 2 * 4096 + 8, 8);   // part of a page: as it is, no word of the file
+    printf("part: %u %u\n", at(mem, 2, 2), at(mem, 2, 3));
     printf("late: %u %u %u %u %u\n", at(mem, 0, 1), at(mem, 0, 40), at(mem, 1, 9), at(mem, 1, 30), at(mem, 1, 31));
     cap_words_restore(NULL, base() + 4096, 4096);   // not what the file has next
     return 0;
@@ -97,6 +100,6 @@ def test_a_late_replay_writes_the_cpus_words_alone(tmp_path: Path, more: tuple[s
     lines = out.stdout.splitlines()
     assert "sync: 0 0 6" in lines, out.stdout + out.stderr
     after = lines[lines.index("sync: 0 0 6") + 1 :]
-    assert after[len(after) - 3 : -1] == ["commit 2+1", late], out.stdout
+    assert after[len(after) - 4 : -1] == ["commit 2+1", "part: 8 2", late], out.stdout
     assert (after[:2] == ["commit 0+1", "mark 0+1"]) == (not more), out.stdout
     assert "fatal: cap: MKW_CAP_WORDS is not of this capture" in lines[-1], out.stdout
