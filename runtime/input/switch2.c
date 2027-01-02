@@ -124,7 +124,7 @@ static bool SDLCALL pad_rumble(void *userdata, Uint16 low, Uint16 high) {
     return true;
 }
 
-static int attach(S2Pad *p) {
+static int attach(S2Pad *p, uint16_t pid) {   // pid: the controller's that made it, not linked to the pad yet
     static const SDL_VirtualJoystickSensorDesc sensors[2] = {{SDL_SENSOR_ACCEL, 33.3f}, {SDL_SENSOR_GYRO, 33.3f}};
     SDL_VirtualJoystickDesc d;
     SDL_INIT_INTERFACE(&d);
@@ -136,7 +136,7 @@ static int attach(S2Pad *p) {
     d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
     d.nsensors = 2;
     d.sensors = sensors;
-    d.name = p->pro ? "Pro Controller 2 (Bluetooth)" : "Joy-Con 2 (Bluetooth)";
+    d.name = pid == S2_PID_PRO ? "Pro Controller 2 (Bluetooth)" : "Joy-Con 2 (Bluetooth)";
     d.userdata = p;
     d.Rumble = pad_rumble;
     p->id = SDL_AttachVirtualJoystick(&d);
@@ -277,7 +277,7 @@ int switch2_handshake(S2Session *s) {
     }
     int fresh;
     S2Pad *p = pad_for(s->pid, &fresh);
-    if (!p || (fresh && !attach(p))) {
+    if (!p || (fresh && !attach(p, s->pid))) {
         if (p && fresh) unlink_pad(p), free(p);
         return 0;
     }
