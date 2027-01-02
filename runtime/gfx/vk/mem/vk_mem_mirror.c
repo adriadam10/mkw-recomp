@@ -487,16 +487,32 @@ static void mirror_sync_locked(PoolRec *r) {
     plat_mutex_unlock(st);
 }
 
+// Pools refused their mirror (no room in video memory) are read by the GPU where the game writes them: the submissions
+// that use one, for the game a frame ahead of the GPU (nvn_api_core.c fence_late), which then waits for them itself.
+static int gap_now;          // the submission being recorded used one (any thread recording it)
+static uint64_t gap_fence;   // the newest recorded that did
+
+static void gap_note(const PoolRec *r) {   // not a pool only the GPU writes: it is refused too
+    if (r->kind == POOL_IMPORT && r->buf && !__atomic_load_n(&gap_now, __ATOMIC_RELAXED))
+        __atomic_store_n(&gap_now, 1, __ATOMIC_RELAXED);
+}
+
+static void gap_end(uint64_t fence) {   // at the submission's end, its chunks joined
+    if (__atomic_exchange_n(&gap_now, 0, __ATOMIC_RELAXED)) __atomic_store_n(&gap_fence, fence, __ATOMIC_RELEASE);
+}
+
+uint64_t vk_mem_mirror_gap(void) { return __atomic_load_n(&gap_fence, __ATOMIC_ACQUIRE); }
+
 void vk_mem_use(VkMemSpan *sp) {
     PoolRec *r = sp->pool;
     uint8_t st = __atomic_load_n(&r->mstate, __ATOMIC_ACQUIRE);
-    if (st == MS_REFUSED) return;
+    if (st == MS_REFUSED) return gap_note(r);
     if (st == MS_NONE) {
         plat_mutex_lock(&use_lock);
         if (r->mstate == MS_NONE) mirror_create(r);
         st = r->mstate;
         plat_mutex_unlock(&use_lock);
-        if (st != MS_ON) return;
+        if (st != MS_ON) return gap_note(r);
     }
     if (__atomic_load_n(&r->acc_sub, __ATOMIC_ACQUIRE) != msub) mirror_sync_locked(r);
     sp->buffer = r->mbuf;
@@ -773,6 +789,7 @@ static int verify_record(VkCommandBuffer cb, uint64_t fence) {
 
 int vk_mem_mirror_end(VkCommandBuffer cb, uint64_t fence) {
     if (!vk_mirror_on) return 0;
+    gap_end(fence);
     int rec = 0, tq = nwbl ? mmerge_time_begin(cb) : -1;
     uint32_t crumb = nwbl ? vk_crumb_op(cb, "mirror write-back at the submission's end", (uint32_t)nwbl, 0) : 0;
     if (mm_active) rec += mmerge_end(cb, fence, &mrep.wb_bytes);   // the ranges in wbl, by bytes

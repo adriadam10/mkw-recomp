@@ -693,6 +693,19 @@ static uint64_t fence_ahead(uint64_t fence) {
 // What the game reads of the frame it asked for is waited for by parts: the pages its early reads wait for
 // (MKW_EARLY_PART) and the textures that go back at a fence (reads_synced: the water's height map, its poses), when it
 // reads them (MKW_FENCE_LATE_READ, gfx/vk/tex/vk_tex_read.c) or, where that cannot be, here.
+// A frame that used a pool without a mirror (no room in video memory: 148 of 879 players' logs have some) is waited for
+// itself: the GPU reads that pool where the game writes the next frame (unmirrored, gfx/vk/mem/vk_mem_mirror.c).
+static uint64_t late_kept;   // those waits, since the last line; the frame's waits come from one thread
+
+// The fence of the frame before the one presented last, where fence is that one's; else fence.
+static uint64_t frame_before(uint64_t fence) {
+    uint32_t at = __atomic_load_n(&present_at, __ATOMIC_RELAXED);
+    if (at < 2) return fence;
+    uint64_t last = __atomic_load_n(&present_fence[(at - 1) % 4], __ATOMIC_RELAXED);
+    uint64_t prev = __atomic_load_n(&present_fence[(at - 2) % 4], __ATOMIC_RELAXED);
+    return fence <= last && fence > prev ? prev : fence;
+}
+
 static uint64_t fence_late(uint64_t fence) {
     static int mode = -1;
     static uint64_t n, moved;
@@ -702,14 +715,11 @@ static uint64_t fence_late(uint64_t fence) {
                          "measurement: shadows a frame old)", mode == 2 ? " in the B blocks" : "");
     }
     if (!mode || !RT_KNOB_ON(mode)) return fence;
-    uint32_t at = __atomic_load_n(&present_at, __ATOMIC_RELAXED);
-    if (at < 2) return fence;
-    uint64_t last = __atomic_load_n(&present_fence[(at - 1) % 4], __ATOMIC_RELAXED);
-    uint64_t prev = __atomic_load_n(&present_fence[(at - 2) % 4], __ATOMIC_RELAXED);
-    uint64_t r = fence <= last && fence > prev ? prev : fence;
+    uint64_t r = frame_before(fence);
     if (r != fence) moved++;
-    if (++n % 3000 == 0) rt_log("nvn: MKW_FENCE_LATE: %llu of the last 3000 waits moved to the frame before",
-                                (unsigned long long)moved), moved = 0;
+    if (++n % 3000 == 0) rt_log("nvn: MKW_FENCE_LATE: %llu of the last 3000 waits moved to the frame before, %llu of them "
+                                "back: the frame used a pool without a mirror", (unsigned long long)moved,
+                                (unsigned long long)late_kept), moved = late_kept = 0;
     return r;
 }
 
@@ -733,6 +743,24 @@ static void reads_synced(const GfxBackend *b, uint64_t fence) {
                        "submission %llu; %.3f ms a wait", i ? " (B)" : "", (unsigned long long)a, (unsigned long long)p,
                        (unsigned long long)w, (double)t / 1e6 / (double)(a + p + w));
         }
+}
+
+// MKW_TRACE=perf: a frame of the game's between its waits for the frame presented last, per MKW_AB block kind: its own
+// time since that wait let it go, and in the wait, until the replay had recorded that frame and then until the GPU was
+// done with what is asked. With the game a frame ahead (MKW_FENCE_LATE) the first wait is what still puts the game and
+// the recording one after the other. One line every 600 waits.
+static void frame_turn(uint64_t in, uint64_t rec, uint64_t out) {
+    static uint64_t prev, n[2], t[2][3], calls;   // the waits for presented frames come from one thread
+    int k = rt_ab() != 0;
+    if (prev) n[k]++, t[k][0] += in - prev, t[k][1] += rec - in, t[k][2] += out - rec;
+    prev = out;
+    if (++calls % 600) return;
+    for (int i = 0; i < 2; i++) {
+        if (n[i]) rt_log("nvn: the game's frame between its waits%s: %.2f ms of its own, %.2f until the replay had recorded the "
+                         "frame before, %.2f until the GPU; %llu frames", i ? " (B)" : "", (double)t[i][0] / 1e6 / (double)n[i],
+                         (double)t[i][1] / 1e6 / (double)n[i], (double)t[i][2] / 1e6 / (double)n[i], (unsigned long long)n[i]);
+        n[i] = 0, memset(t[i], 0, sizeof t[i]);
+    }
 }
 
 NVN_API(nvnSyncWait) {
@@ -762,26 +790,24 @@ NVN_API(nvnSyncWait) {
     int poll = timeout < 1000000ull;
     if (poll) poll_note();
     uint64_t late = poll || b->fence_done() >= s->fence ? s->fence : fence_late(s->fence);
-    if (late != s->fence && b->fence_done() < late) {
-        int ok;
-        {
-            NVN_BLOCKING();
-            ok = b->fence_wait_issued(s->fence, timeout) && b->fence_wait(late, timeout);
-        }
-        if (ok) reads_synced(b, s->fence);
-        ret_x(c, ok ? NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED : NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED);
-        return;
-    }
-    if (late != s->fence) {   // the frame before is done already: only the recording is waited for
+    int turn = (rt_trace & RT_TRACE_PERF) && !poll && frame_before(s->fence) != s->fence;
+    uint64_t in = turn ? kern_now_ns() : 0, rec = in;
+    if (late != s->fence) {
         int ok;
         {
             NVN_BLOCKING();
             ok = b->fence_wait_issued(s->fence, timeout);
+            if (turn) rec = kern_now_ns();
+            if (ok && b->unmirrored && b->unmirrored() > late) late = s->fence, late_kept++;   // recorded: its pools are known
+            ok = ok && (b->fence_done() >= late || b->fence_wait(late, timeout));
         }
-        if (ok) reads_synced(b, s->fence);   // the frame before's go back here too, when its own wait came too soon
+        if (ok && late == s->fence) b->cpu_synced(late);
+        else if (ok) reads_synced(b, s->fence);   // the frame before's go back here too, when its own wait came too soon
+        if (turn) frame_turn(in, rec, kern_now_ns());
         ret_x(c, ok ? NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED : NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED);
         return;
     }
+    if (turn && b->fence_done() >= s->fence) frame_turn(in, in, in);
     if (b->fence_done() >= s->fence) { b->cpu_synced(s->fence); ret_x(c, NVN_SYNC_WAIT_RESULT_ALREADY_SIGNALED); return; }
     if (poll && poll_wait(s->fence)) { b->cpu_synced(s->fence); ret_x(c, NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED); return; }
     int ok;
@@ -792,6 +818,7 @@ NVN_API(nvnSyncWait) {
     }
     if (t0) sync_wait_note(s->fence, kern_now_ns() - t0, iss0);
     if (ok) b->cpu_synced(s->fence);
+    if (turn) frame_turn(in, in, kern_now_ns());
     ret_x(c, ok ? NVN_SYNC_WAIT_RESULT_CONDITION_SATISFIED : NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED);
 }
 // void nvnEventBuilderSetDefaults(NVNeventBuilder *b)

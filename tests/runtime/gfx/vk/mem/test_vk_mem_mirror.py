@@ -259,6 +259,7 @@ static void mirror_sync(PoolRec *r) {
     r->acc_sub = msub;
 }
 
+static void gap_note(const PoolRec *r) { (void)r; }
 #include "use.inc"
 
 int main(void) {
@@ -299,3 +300,48 @@ def test_vk_mem_use_refused_and_striped_sync_fast_paths(tmp_path: Path) -> None:
     }
     exe = srccut.build(tmp_path, USE_HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function"))
     assert out(exe) == []
+
+
+GAP_HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+enum { POOL_IMPORT = 1, POOL_PHYS };
+enum { MS_NONE, MS_ON, MS_REFUSED };
+typedef struct { int kind, buf, mbuf; uint8_t mstate; uint32_t acc_sub; } PoolRec;
+typedef struct { void *pool; int buffer; } VkMemSpan;
+typedef int PlatMutex;
+static PlatMutex use_lock;
+static void plat_mutex_lock(PlatMutex *m) { (void)m; }
+static void plat_mutex_unlock(PlatMutex *m) { (void)m; }
+static uint32_t msub = 1;
+static int room;
+static void mirror_create(PoolRec *r) { r->mstate = r->kind == POOL_IMPORT && room ? MS_ON : MS_REFUSED; }
+static void mirror_sync_locked(PoolRec *r) { r->acc_sub = msub; }
+#include "gap.inc"
+static uint64_t submission(uint64_t fence, PoolRec *r) {   // records one that uses r, if any
+    VkMemSpan sp = {r, 0};
+    if (r) vk_mem_use(&sp);
+    gap_end(fence);
+    return vk_mem_mirror_gap();
+}
+int main(void) {
+    PoolRec fits = {POOL_IMPORT, 1, 2, MS_NONE, 0}, not = {POOL_IMPORT, 1, 2, MS_NONE, 0}, gpu = {POOL_PHYS, 1, 0, MS_NONE, 0};
+    room = 1;
+    printf("%d ", (int)submission(5, &fits));
+    printf("%d ", (int)submission(6, &gpu));
+    room = 0;
+    printf("%d ", (int)submission(7, &not));   // refused as it is made
+    printf("%d ", (int)submission(8, NULL));
+    printf("%d", (int)submission(9, &not));    // and every later use
+    return 0;
+}
+"""
+
+
+def test_the_newest_submission_with_a_pool_without_a_mirror(tmp_path: Path) -> None:
+    """The game a frame ahead waits for it itself: the GPU reads that pool where the game writes the next frame. A pool
+    only the GPU writes has no mirror either and does not count."""
+    gap = srccut.between(SOURCE, "static int gap_now;", "void vk_mem_pick(")
+    exe = srccut.build(tmp_path, GAP_HARNESS, {"gap.inc": gap}, flags=("-std=gnu11", "-Wall", "-Werror"))
+    assert srccut.output(exe) == "0 0 7 7 9"
