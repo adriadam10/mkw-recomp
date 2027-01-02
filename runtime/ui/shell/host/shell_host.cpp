@@ -47,6 +47,7 @@ extern "C" {
 #include "ui_ext.h"
 #include "ui_text.h"
 #include "vk_gpu_check.h"
+#include "wheel.h"
 void rt_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void app_icon_set(SDL_Window *w); // build/obj/rt/app_icon.c, drawn by tools/build/icon.py
 #ifdef _WIN32
@@ -466,6 +467,10 @@ int shell_run(void) {
     gfx_note_start_display(H.win);     // the game opens on this window's display (MKW_DISPLAY=auto)
     SDL_DestroyWindow(H.win);
     H.ren = nullptr, H.win = nullptr;
+    // the threads input.c started for the Controls page touch what SDL_Quit frees: the wheel's haptic device, freed
+    // twice at Play (#1004, in the classic start screen), and the gamepads
+    wheel_ffb_shutdown();
+    input_pads_stop();
     SDL_Quit();
     if (H.restart) plat_reexec();
     // an update or an Undo is in place: asked through shell.h, or by the update page's own flag (update_hooks.h)
