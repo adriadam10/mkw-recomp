@@ -1700,6 +1700,170 @@ msgstr ""
 "Controller gracza 1 przez RenHDrum, pobierany z oficjalnego wydania po włączeniu. Działa od "
 "następnego uruchomienia."
 
+msgctxt "UI_MENU_HD_RUMBLE"
+msgid "HDrumble"
+msgstr "HDrumble"
+
+msgctxt "UI_MENU_HD_RUMBLE_DESC"
+msgid "Vibration, trigger and controller speaker settings for the connected controller."
+msgstr "Ustawienia wibracji, spustów i głośnika podłączonego kontrolera."
+
+msgctxt "UI_MENU_HD_ADVANCED"
+msgid "Advanced"
+msgstr "Zaawansowane"
+
+msgctxt "UI_MENU_HD_NO_CONTROLLER"
+msgid "No controller connected"
+msgstr "Brak podłączonego kontrolera"
+
+msgctxt "UI_MENU_HD_RESET_CONFIRM"
+msgid "Reset every HD Rumble option to the recommended defaults?"
+msgstr "Przywrócić wszystkie opcje HD Rumble do zalecanych wartości?"
+
+msgctxt "UI_MENU_HD_RESET_YES"
+msgid "Reset"
+msgstr "Przywróć"
+
+msgctxt "UI_MENU_HD_RESET_NO"
+msgid "Cancel"
+msgstr "Anuluj"
+
+msgctxt "UI_MENU_HD_RETURN_CONTROLS_DESC"
+msgid "Return to the Controls tab."
+msgstr "Wróć do karty Sterowanie."
+
+msgctxt "UI_MENU_HD_RETURN_MAIN_DESC"
+msgid "Return to the HDrumble settings page."
+msgstr "Wróć do strony ustawień HDrumble."
+
+msgctxt "UI_MENU_HD_WRONG_LINK_USB"
+msgid "Bluetooth only."
+msgstr "Tylko przez Bluetooth."
+
+msgctxt "UI_MENU_HD_WRONG_LINK_BT"
+msgid "USB only."
+msgstr "Tylko przez USB."
+
+msgctxt "UI_MENU_HD_BT"
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgctxt "UI_MENU_HD_USB"
+msgid "USB"
+msgstr "USB"
+
+msgctxt "UI_MENU_HD_OPEN"
+msgid "Open"
+msgstr "Otwórz"
+
+msgctxt "UI_MENU_HD_TEST_BTN"
+msgid "Test"
+msgstr "Testuj"
+
+msgctxt "UI_MENU_HD_RESET_BTN"
+msgid "Reset"
+msgstr "Przywróć"
+
+msgctxt "UI_MENU_HD_DEFAULT_FMT"
+msgid "Default: %s"
+msgstr "Domyślnie: %s"
+
+msgctxt "UI_MENU_HD_VIBRATION"
+msgid "Vibration"
+msgstr "Wibracje"
+
+msgctxt "UI_MENU_HD_VIBRATION_DESC"
+msgid ""
+"Plays the game's HD Rumble in full detail on supported controllers. Off uses standard rumble."
+msgstr ""
+"Odtwarza HD Rumble gry ze wszystkimi szczegółami na obsługiwanych kontrolerach. Wył. oznacza "
+"zwykłe wibracje."
+
+msgctxt "UI_MENU_HD_STRENGTH"
+msgid "Vibration strength"
+msgstr "Siła wibracji"
+
+msgctxt "UI_MENU_HD_STRENGTH_DESC"
+msgid "How strongly the controller vibrates."
+msgstr "Jak mocno wibruje kontroler."
+
+msgctxt "UI_MENU_HD_HAPTICS"
+msgid "HD Haptics+"
+msgstr "HD Haptics+"
+
+msgctxt "UI_MENU_HD_HAPTICS_DESC"
+msgid ""
+"Detailed vibration, trigger feedback and controller speaker sounds. Off: plain vibration only."
+msgstr ""
+"Szczegółowe wibracje, reakcje spustów i dźwięki z głośnika kontrolera. Wył.: tylko zwykłe "
+"wibracje."
+
+msgctxt "UI_MENU_HD_TRIGGER"
+msgid "Trigger strength"
+msgstr "Siła spustów"
+
+msgctxt "UI_MENU_HD_TRIGGER_DESC"
+msgid "How hard the triggers push back while you hold them. 0 turns it off."
+msgstr "Jak mocny opór stawiają spusty, gdy je trzymasz. 0 wyłącza opór."
+
+msgctxt "UI_MENU_HD_SPEAKER"
+msgid "Controller speaker"
+msgstr "Głośnik kontrolera"
+
+msgctxt "UI_MENU_HD_SPEAKER_DESC"
+msgid "Short click sounds on the DualSense speaker that follow the vibration."
+msgstr "Krótkie kliknięcia z głośnika DualSense w rytm wibracji."
+
+msgctxt "UI_MENU_HD_VOLUME"
+msgid "Speaker volume"
+msgstr "Głośność głośnika"
+
+msgctxt "UI_MENU_HD_VOLUME_DESC"
+msgid "Volume of the DualSense speaker."
+msgstr "Głośność głośnika DualSense."
+
+msgctxt "UI_MENU_HD_TEST"
+msgid "Test vibration"
+msgstr "Test wibracji"
+
+msgctxt "UI_MENU_HD_TEST_DESC"
+msgid ""
+"Sends a short test pulse to the connected controller. Hold L2 or R2 while you press Test to feel "
+"the triggers too."
+msgstr ""
+"Wysyła krótki impuls testowy do podłączonego kontrolera. Trzymaj L2 lub R2, naciskając Testuj, "
+"aby poczuć też spusty."
+
+msgctxt "UI_MENU_HD_ADVANCED_DESC"
+msgid "Trigger sensitivity, weak rumble lift and controller-specific options."
+msgstr "Czułość spustów, wzmocnienie słabych wibracji i opcje zależne od kontrolera."
+
+msgctxt "UI_MENU_HD_SENSITIVITY"
+msgid "Trigger sensitivity"
+msgstr "Czułość spustów"
+
+msgctxt "UI_MENU_HD_SENSITIVITY_DESC"
+msgid "How hard a hit must be before the trigger reacts. High can kick when you do not expect it."
+msgstr ""
+"Jak mocne musi być uderzenie, by spust zareagował. Przy ustawieniu Wysokie może szarpnąć "
+"niespodziewanie."
+
+msgctxt "UI_MENU_HD_LOW_BOOST"
+msgid "Lift weak rumble"
+msgstr "Wzmocnij słabe wibracje"
+
+msgctxt "UI_MENU_HD_LOW_BOOST_DESC"
+msgid "Makes faint rumble easier to feel."
+msgstr "Sprawia, że lekkie wibracje są łatwiej wyczuwalne."
+
+msgctxt "UI_MENU_HD_RESET"
+msgid "Reset to recommended"
+msgstr "Przywróć zalecane"
+
+msgctxt "UI_MENU_HD_RESET_DESC"
+msgid "Restores every HD Rumble option to the recommended defaults."
+msgstr "Przywraca wszystkie opcje HD Rumble do zalecanych wartości."
+
 msgctxt "UI_MENU_PAD_LAYOUT"
 msgid "Button layout"
 msgstr "Układ przycisków"
