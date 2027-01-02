@@ -64,7 +64,7 @@
  #endif // SDL_JOYSTICK_HIDAPI
 --- a/src/joystick/hidapi/SDL_hidapi_switch.c
 +++ b/src/joystick/hidapi/SDL_hidapi_switch.c
-@@ -282,6 +282,19 @@ typedef enum
+@@ -281,6 +281,19 @@ typedef enum
      SWITCH_ENHANCED_REPORT_HINT_AUTO
  } HIDAPI_Switch_EnhancedReportHint;
  
@@ -84,7 +84,7 @@
  typedef struct
  {
      SDL_HIDAPI_Device *device;
-@@ -307,6 +320,8 @@ typedef struct
+@@ -306,6 +319,8 @@ typedef struct
      bool m_bRumblePending;
      bool m_bRumbleZeroPending;
      Uint32 m_unRumblePending;
@@ -93,7 +93,7 @@
      bool m_bSensorsSupported;
      bool m_bReportSensors;
      bool m_bHasSensorData;
-@@ -1766,6 +1781,9 @@ static bool HIDAPI_DriverSwitch_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Jo
+@@ -1774,6 +1789,9 @@ static bool HIDAPI_DriverSwitch_RumbleJoystick(SDL_HIDAPI_Device *device, SDL_Jo
          }
      }
  
@@ -103,7 +103,7 @@
      if (ctx->m_bRumblePending) {
          if (!HIDAPI_DriverSwitch_SendPendingRumble(ctx)) {
              return false;
-@@ -1851,6 +1869,233 @@ static bool HDRumble_IsClickPacket(const Uint8 *packet8)
+@@ -1859,6 +1877,236 @@ static bool HDRumble_IsClickPacket(const Uint8 *packet8)
      return !((packet8[0] & 0x03) == 0 && (packet8[3] & 0xC0) == 0x40);
  }
  
@@ -114,6 +114,9 @@
 +
 +// Bluetooth after input: never write more often than this (safety floor, the caller paces with its Bluetooth level)
 +#define HD_RUMBLE_BT_WRITE_MS 20
++// Bluetooth: how often these two modes repeat a running vibration. Everything else (SDL_RumbleGamepad, and raw packets with
++// both modes off) keeps SDL's own RUMBLE_REFRESH_FREQUENCY_MS.
++#define HD_RUMBLE_BT_REFRESH_MS 150
 +// Bluetooth after input: no input report for this long = the link is in trouble, only a pending stop is written
 +#define HD_SYNC_BT_STOP_FALLBACK_US 150000
 +
@@ -337,7 +340,7 @@
  static bool HIDAPI_DriverSwitch_SendJoystickEffect(SDL_HIDAPI_Device *device, SDL_Joystick *joystick, const void *data, int size)
  {
      SDL_DriverSwitch_Context *ctx = (SDL_DriverSwitch_Context *)device->context;
-@@ -1866,6 +2111,19 @@ static bool HIDAPI_DriverSwitch_SendJoystickEffect(SDL_HIDAPI_Device *device, SD
+@@ -1874,6 +2122,19 @@ static bool HIDAPI_DriverSwitch_SendJoystickEffect(SDL_HIDAPI_Device *device, SD
          SDL_copyp(&ctx->m_RumblePacket.rumbleData[0], &packet->rumbleData[0]);
          SDL_copyp(&ctx->m_RumblePacket.rumbleData[1], &packet->rumbleData[1]);
          ctx->m_bRumbleActive = (!is_click && !(HDRumble_IsNeutral(&packet->rumbleData[0]) && HDRumble_IsNeutral(&packet->rumbleData[1])));
@@ -357,7 +360,7 @@
          if (!WriteRumble(ctx)) {
              return false;
          }
-@@ -2836,7 +3094,11 @@ static bool HIDAPI_DriverSwitch_UpdateDevice(SDL_HIDAPI_Device *device)
+@@ -2844,7 +3105,11 @@ static bool HIDAPI_DriverSwitch_UpdateDevice(SDL_HIDAPI_Device *device)
              }
          }
  
@@ -369,8 +372,8 @@
 +        } else if (ctx->m_bRumblePending || ctx->m_bRumbleZeroPending) {
              HIDAPI_DriverSwitch_SendPendingRumble(ctx);
          } else if (ctx->m_bRumbleActive &&
-                    now >= (ctx->m_ulRumbleSent + (device->is_bluetooth ? HD_RUMBLE_BT_REFRESH_MS : RUMBLE_REFRESH_FREQUENCY_MS))) {
-@@ -2865,6 +3127,11 @@ static void HIDAPI_DriverSwitch_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joy
+                    now >= (ctx->m_ulRumbleSent + RUMBLE_REFRESH_FREQUENCY_MS)) {
+@@ -2873,6 +3138,11 @@ static void HIDAPI_DriverSwitch_CloseJoystick(SDL_HIDAPI_Device *device, SDL_Joy
  {
      SDL_DriverSwitch_Context *ctx = (SDL_DriverSwitch_Context *)device->context;
  
@@ -384,7 +387,7 @@
          if (!ctx->m_nInitialInputMode ||
 --- a/src/joystick/hidapi/SDL_hidapijoystick.c
 +++ b/src/joystick/hidapi/SDL_hidapijoystick.c
-@@ -1754,6 +1754,70 @@ static bool HIDAPI_JoystickGetGamepadMapping(int device_index, SDL_GamepadMappin
+@@ -1778,6 +1778,70 @@ static bool HIDAPI_JoystickGetGamepadMapping(int device_index, SDL_GamepadMappin
      return false;
  }
  

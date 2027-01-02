@@ -1,14 +1,6 @@
 --- a/src/joystick/hidapi/SDL_hidapi_switch.c
 +++ b/src/joystick/hidapi/SDL_hidapi_switch.c
-@@ -56,6 +56,7 @@
- 
- // How often you have to refresh a long duration rumble to keep the motors running
- #define RUMBLE_REFRESH_FREQUENCY_MS 50
-+#define HD_RUMBLE_BT_REFRESH_MS 150
- 
- #define SWITCH_GYRO_SCALE  14.2842f
- #define SWITCH_ACCEL_SCALE 4096.f
-@@ -1837,6 +1838,19 @@ static bool HIDAPI_DriverSwitch_SetJoystickLED(SDL_HIDAPI_Device *device, SDL_Jo
+@@ -1846,6 +1846,19 @@ static bool HIDAPI_DriverSwitch_SetJoystickLED(SDL_HIDAPI_Device *device, SDL_Jo
      return SetHomeLED(ctx, (Uint8)value);
  }
  
@@ -28,7 +20,7 @@
  static bool HIDAPI_DriverSwitch_SendJoystickEffect(SDL_HIDAPI_Device *device, SDL_Joystick *joystick, const void *data, int size)
  {
      SDL_DriverSwitch_Context *ctx = (SDL_DriverSwitch_Context *)device->context;
-@@ -1848,8 +1862,10 @@ static bool HIDAPI_DriverSwitch_SendJoystickEffect(SDL_HIDAPI_Device *device, SD
+@@ -1857,8 +1870,10 @@ static bool HIDAPI_DriverSwitch_SendJoystickEffect(SDL_HIDAPI_Device *device, SD
              return SDL_SetError("Unknown Nintendo Switch Pro effect type");
          }
  
@@ -39,12 +31,3 @@
          if (!WriteRumble(ctx)) {
              return false;
          }
-@@ -2823,7 +2839,7 @@ static bool HIDAPI_DriverSwitch_UpdateDevice(SDL_HIDAPI_Device *device)
-         if (ctx->m_bRumblePending || ctx->m_bRumbleZeroPending) {
-             HIDAPI_DriverSwitch_SendPendingRumble(ctx);
-         } else if (ctx->m_bRumbleActive &&
--                   now >= (ctx->m_ulRumbleSent + RUMBLE_REFRESH_FREQUENCY_MS)) {
-+                   now >= (ctx->m_ulRumbleSent + (device->is_bluetooth ? HD_RUMBLE_BT_REFRESH_MS : RUMBLE_REFRESH_FREQUENCY_MS))) {
- #ifdef DEBUG_RUMBLE
-             SDL_Log("Sent continuing rumble, %d ms after previous rumble", now - ctx->m_ulRumbleSent);
- #endif

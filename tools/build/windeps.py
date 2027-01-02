@@ -39,8 +39,8 @@ LLVM_VERSION = "20261020"  # clang 23, as totk-pc-recomp's release
 SDL_VERSION = "3.4.18"
 # RenHDrum's HD Rumble patches (tools/sdl3-patches, LF): without them a Pro Controller falls back to 32 ms packets. name: sha256
 SDL_PATCHES = {
-    "0001-hdrumble.patch": "5f701662ada2b210a5b4055c0435f17cfd95903935b861be14eb0eb9dc69a823",
-    "0002-hdrumble-idle-write.patch": "07435bfe4e33d4b778a023dff58a7cb46204d56ef1290ab0b485a72bef0c640d",
+    "0001-hdrumble.patch": "a5a69b218da6f1b3cb7f27ca36cd328dfb6494c11da8c8a4318886fdaf03c6a6",
+    "0002-hdrumble-idle-write.patch": "5f1efa2218a52ba08d8c00b938a1e10343be235ee929f6fb92bd61b91d86e2cd",
 }
 SDL_EXPORTS = ("SDL_HDRumbleSetNoQueue", "SDL_HDRumbleSetNoQueueBluetooth", "SDL_HDRumbleSetBluetoothAfterInput")
 HOST_WINDOWS = os.name == "nt"  # build.py on Windows itself: llvm-mingw's Windows build instead of its Linux one

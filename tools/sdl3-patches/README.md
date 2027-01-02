@@ -1,36 +1,21 @@
-# SDL3 HD Rumble Integration Patches
+# SDL3 HD Rumble patches
 
-This directory contains upstream patches for [Simple DirectMedia Layer (SDL)](https://github.com/libsdl-org/SDL). Applies cleanly to every `release-3.4.x` from 3.4.8 to 3.4.20 (checked 2026-11-19), built on 3.4.14 and 3.4.20.
+[RenHDrum](https://github.com/trzz1214/RenHDrum)'s patches for SDL's HIDAPI driver of the Switch controllers.
+`tools/build/windeps.py` applies them, in this order, to the SDL 3.4.18 sources of the Windows build's `SDL3.dll`. It checks
+their sha256 first, and the finished DLL's three exports last.
 
-## Overview of Patches
+| File | What it does |
+|---|---|
+| `0001-hdrumble.patch` | `SDL_SendJoystickEffect`: a raw rumble packet that vibrates is repeated like SDL's own rumble, a stop or a click packet is not |
+| `0002-hdrumble-idle-write.patch` | Two modes a program turns on per controller. No-queue (USB or Bluetooth): a packet is written only while SDL's rumble thread is idle, and what arrives meanwhile is merged by its peaks. Bluetooth after input: the same, written right after an input report. Exports `SDL_HDRumbleSetNoQueue`, `SDL_HDRumbleSetNoQueueBluetooth` and `SDL_HDRumbleSetBluetoothAfterInput` |
+| `LICENSE` | SDL's zlib licence, which the patches are under too |
 
-### `0001-hdrumble.patch`
-- **Zero-Latency USB Direct Writes**: Allows low-latency rumble packets to bypass buffering bottlenecks when the HID thread is ready.
-- **Write-After-Input Timing**: Synchronizes Bluetooth rumble packets immediately after reading an input report, avoiding half-duplex radio collisions.
-- **Extended Bluetooth Refresh (150 ms)**: Relaxes the hardcoded 50 ms Bluetooth refresh rate to 150 ms, preventing wireless packet starvation and input lag on Nintendo Switch Pro Controllers and Joy-Cons.
-- **New Public C APIs**:
-  - `SDL_HDRumbleSetNoQueue(SDL_Joystick *joystick, bool enabled)`
-  - `SDL_HDRumbleSetBluetoothAfterInput(SDL_Joystick *joystick, bool enabled)`
+Without one of these modes on, a long vibration is repeated every 50 ms, as in stock SDL. The modes repeat it every 150 ms
+over Bluetooth.
 
-### `0002-hdrumble-idle-write.patch`
-- **Idle-Gated Non-Blocking Rumble Writes**: Implements atomic `rumble_busy` tracking and peak merging (`HDSync_MergeSide`) so the host never blocks waiting for HID output reports.
-- **Bluetooth Idle-Gated 5 ms Framing**: Enables smooth multi-sample packet transmission on Bluetooth links capable of low-latency bursts.
-- **New Public C API**:
-  - `SDL_HDRumbleSetNoQueueBluetooth(SDL_Joystick *joystick, bool enabled)`
+## Where they come from
 
-## Applying Patches
-
-To apply these patches to your SDL source tree:
-
-```bash
-cd /path/to/SDL
-git checkout release-3.4.20
-git am /path/to/RenHDrum/integrations/sdl3/sdl3-patches/0001-hdrumble.patch
-git am /path/to/RenHDrum/integrations/sdl3/sdl3-patches/0002-hdrumble-idle-write.patch
-```
-
-## Files
-
-- `0001-hdrumble.patch`
-- `0002-hdrumble-idle-write.patch`
-- `LICENSE` (zlib/libpng License)
+RenHDrum v0.8.1, `integrations/sdl3/sdl3-patches/`, the last release with them for SDL 3.4.8 to 3.4.20. One change here:
+RenHDrum's `0001` used the 150 ms for every Switch controller over Bluetooth; now only the two modes of `0002` do.
+They are a port of the SDL2 patch of Ryuhdr (`native/sdl2/sdl2-hdrumble.patch`), by the same author as RenHDrum and under
+SDL's zlib licence as well.
