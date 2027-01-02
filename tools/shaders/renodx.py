@@ -207,8 +207,9 @@ def rewrite_hud(glsl):
     outputs = re.findall(r"^layout\(location = (\d+)\) out (\w+) (\w+);", glsl, re.M)
     if len(outputs) != 1 or outputs[0][:2] != ("0", "vec4") or glsl.count("void main()") != 1:
         raise Skip("unexpected HUD outputs")
-    if re.search(r"binding = 0\b", glsl):
-        raise Skip("HUD already uses binding 0")
+    for layout in re.findall(r"layout\s*\(([^)]*)\)", glsl):
+        if re.search(r"\bbinding\s*=\s*0\b", layout) and not re.search(r"\bset\s*=\s*[1-9]\d*\b", layout):
+            raise Skip("HUD already uses set 0 binding 0")
     body = glsl.replace("void main()", "void draw_hud()")
     return body + """
 layout(constant_id = 30001) const float RDX_SPLIT = 0.0;
@@ -379,7 +380,7 @@ def main():
     made, skipped = 0, []
     edited_curves = 0
     with tempfile.TemporaryDirectory() as tmp:
-        for spv in sorted(glob.glob(os.path.join(a.spirv, "*.spv"))):
+        for spv in sorted(glob.glob(os.path.join(glob.escape(a.spirv), "*.spv"))):
             key = os.path.basename(spv)[:-4]
             hud = key in HUD
             if not hud and not candidate(spv):
@@ -432,11 +433,14 @@ def main():
     for k, why in skipped:
         print("skip %s: %s" % (k[:16], why))
     print("renodx.py: %d programs, %d left as the game's" % (made, len(skipped)))
-    if (made or skipped) and not edited_curves:  # even if overlay shaders succeeded
+    if not edited_curves:  # even if overlay shaders succeeded
         # every tone curve found and none edited: the translator's output changed shape (main 7e49ba8's O0 SPIR-V did,
         # 19/11/2026). An error, so the setup does not record the tone mapper as made and tries again next time
         shutil.rmtree(out)  # the menu detects the directory and the runtime loads any files left in it
         sys.exit("renodx.py: no tone curve program could be edited")
+    if made > edited_curves:
+        # The menu can offer the slider only if setup actually produced at least one HUD program.
+        open(os.path.join(out, "hud.ready"), "w").close()
 
 
 if __name__ == "__main__":

@@ -340,6 +340,7 @@ def test_a_textures_descriptor_is_looked_up_once(tmp_path: Path) -> None:
 def test_live_hdr_support(tmp_path: Path) -> None:
     """One consistent set per command buffer, without disturbing viewport, alpha test or point size."""
     cut = srccut.between(SOURCE, "static float hdr_percent(", "// MKW_BIND_STATS=1:")
+    cut += srccut.function(SOURCE.with_name("vk_temporal.c"), "static int plain_scale(")
     cut += srccut.function(SOURCE.with_name("vk_temporal.c"), "int vk_tmp_hdr_hud(")
     cut += srccut.function(SOURCE, "static void support_in(")
     harness = r"""
@@ -360,7 +361,13 @@ enum { VK_FORMAT_B10G11R11_UFLOAT_PACK32 = 122 };
 static int hdr = 1, renodx = 1;
 static int gfx_hdr_active(void) { return hdr; }
 static int gfx_hdr_renodx(void) { return renodx; }
-static struct { int screen, ow, oh; } RT = {0, 3840, 2160};
+static struct { int ow, oh; } RT = {3840, 2160};
+static struct { int done, screen; } T;
+typedef struct { int image; } Img;
+static int plain_scale_view(VkExec *ex, const Img *in, const Img *out, unsigned view) {
+    (void)ex; (void)in; (void)out;
+    return view == 0;
+}
 static void vk_tmp_scale_rect(const VkExec *ex, float *x, float *y, float *w, float *h) {
     (void)ex; (void)y; (void)h;
     *x *= 1.5f; *w *= 1.5f;
@@ -421,13 +428,19 @@ int main(void) {
     ex.pass_w = 2560;
     support_in(&ex, in);
     assert(!in[5] && memcmp(in, prev, sizeof in));
-    RT.screen = ex.color[0].image = 17;  // actual destination trumps the present size
+    T.screen = ex.color[0].image = 17;  // actual destination trumps the present size
     support_in(&ex, in);
     assert(in[5] == prev[5]);
     ex.pass_w = 3840; ex.color[0].image = 18;
     support_in(&ex, in);
     assert(!in[5]);
-    RT.screen = 0; ex.depth.image = 1;
+    Img src = {17}, dst = {18};
+    T.done = 1;
+    assert(plain_scale(&ex, &src, &dst));  // final blit changes the destination
+    support_in(&ex, in);
+    assert(in[5] == prev[5]);
+    T.done = T.screen = 0; ex.depth.image = 1;
+    assert(plain_scale(&ex, &src, &dst) && !T.screen);  // leave parallel recording alone
     support_in(&ex, in);
     assert(!in[5]);
     ex.depth.image = 0; ex.pass_color[0] = 37;

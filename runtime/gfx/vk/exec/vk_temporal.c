@@ -614,6 +614,7 @@ static struct {
     Img depth;                   // the scene's depth (passes with the camera block)
     Img pre;                     // the tonemapped scene before SMAA (the SMAA blend's tex slot 0)
     VkImage smaa_out;            // the SMAA blend's target: what the game's upscale dispatch reads
+    VkImage screen;              // this frame's upscale destination, for the HUD drawn over it
     uint64_t upscale_frame;      // the last frame with the game's upscale dispatch
     uint32_t up_w, up_h;         // its whole output image (all the split-screen views' quadrants)
     uint32_t scene_w, scene_h;   // what it reads for a single view (twice a split-screen view's size)
@@ -1072,7 +1073,12 @@ static int plain_scale_view(VkExec *ex, const Img *in, const Img *out, unsigned 
     return 1;
 }
 
-static int plain_scale(VkExec *ex, const Img *in, const Img *out) { return plain_scale_view(ex, in, out, 0); }
+static int plain_scale(VkExec *ex, const Img *in, const Img *out) {
+    // The blend can upscale before we know there is another blit. This one then gets the HUD.
+    // Only follow it after a temporal upscale, when the tail of the frame is recorded in order.
+    if (T.done) T.screen = out->image;
+    return plain_scale_view(ex, in, out, 0);
+}
 
 int vk_tmp_dispatch(VkExec *ex, const GfxShader *cs, int groups_x) {
     draw_scene = 0;
@@ -1350,7 +1356,6 @@ static int cas_init(void) {   // the CAS pipeline, on R.layout (binding 3 the pi
 static struct {
     int on;                      // this frame: R.big stands in for src
     VkImage src;                 // the game's screen target
-    VkImage screen;              // this frame's upscale destination, for the HUD drawn over it
     uint32_t sw, sh;             // its size
     uint32_t ow, oh;             // the game output's size, as the last present showed it (its crop)
     uint32_t tw, th;             // the output texture's size: 1.8.0's is taller than the crop (patches.c output_size)
@@ -1366,7 +1371,7 @@ void vk_tmp_present_size(uint32_t w, uint32_t h, uint32_t tw, uint32_t th) {
 int vk_tmp_hdr_hud(const VkExec *ex) {
     if (ex->pass_ncolor != 1 || ex->depth.image || ex->pass_color[0] != VK_FORMAT_B10G11R11_UFLOAT_PACK32)
         return 0;
-    if (RT.screen ? ex->color[0].image != RT.screen : !RT.ow || ex->pass_w != RT.ow || ex->pass_h != RT.oh)
+    if (T.screen ? ex->color[0].image != T.screen : !RT.ow || ex->pass_w != RT.ow || ex->pass_h != RT.oh)
         return 0;
     return gfx_hdr_active() && gfx_hdr_renodx();
 }
@@ -2074,7 +2079,7 @@ static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned v
             // no big target: the upscaler's picture is scaled down into the game's
             bl.dstOffsets[1] = (VkOffset3D){(int32_t)out->w, (int32_t)out->h, 1};
         }
-        RT.screen = dst;
+        T.screen = dst;
         vkCmdBlitImage(cb, pic, VK_IMAGE_LAYOUT_GENERAL, dst, VK_IMAGE_LAYOUT_GENERAL, 1, &bl,
                        VK_FILTER_LINEAR);
         // the same picture before the HUD for frame generation (HL, above): the same blit into an image of our own
@@ -2168,7 +2173,8 @@ static void picture_begins(void) {
     plat_mutex_unlock(&tlock);
     T.pre = (Img){0};
     T.smaa_out = VK_NULL_HANDLE;
-    RT.on = 0, RT.screen = VK_NULL_HANDLE;
+    T.screen = VK_NULL_HANDLE;
+    RT.on = 0;
     split_views = 0;
 }
 

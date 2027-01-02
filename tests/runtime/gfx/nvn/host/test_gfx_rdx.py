@@ -142,12 +142,17 @@ void main()
 """
 
 
-def test_a_hud_shader_cannot_mask_a_failed_tone_mapper(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("has_hud", [False, True])
+def test_hud_setup_tracks_scene_and_overlay_success_separately(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, has_hud: bool
+) -> None:
     # Pretend all tools succeeded but the translator no longer emits a recognizable scene curve.
-    src = tmp_path / "spirv"
-    src.mkdir()
+    src = tmp_path / "[game]" / "spirv"  # literal brackets in the installation path
+    src.mkdir(parents=True)
+    out = src.with_name("spirv-renodx")
     (src / "scene.spv").touch()
-    (src / (next(iter(renodx.HUD)) + ".spv")).touch()
+    if has_hud:
+        (src / (next(iter(renodx.HUD)) + ".spv")).touch()
     monkeypatch.setattr(sys, "argv", ["renodx.py", "--spirv", str(src)])
     monkeypatch.setattr(renodx, "tool", lambda dirs, name: name)
 
@@ -161,7 +166,13 @@ def test_a_hud_shader_cannot_mask_a_failed_tone_mapper(tmp_path: Path, monkeypat
         monkeypatch.setattr(renodx, "candidate", lambda _, found=has_candidate: found)
         with pytest.raises(SystemExit, match="no tone curve"):
             renodx.main()
-        assert not (tmp_path / "spirv-renodx").exists()
+        assert not out.exists()
+
+    monkeypatch.setattr(renodx, "candidate", lambda _: True)
+    monkeypatch.setattr(renodx, "rewrite", lambda _: program())
+    renodx.main()
+    assert (out / "scene.spv").exists()
+    assert (out / "hud.ready").exists() == has_hud
 
 
 def test_hud_dims_rgb_after_early_returns() -> None:
@@ -169,7 +180,8 @@ def test_hud_dims_rgb_after_early_returns() -> None:
     assert out.index("return;") < out.index("draw_hud();") < out.index("color.rgb *=")
     assert "gl_FragCoord.x >= max(RDX_SPLIT, hud.viewport.w)" in out and "1.0 + gain" in out
     assert "layout(offset = 144)" in out and "layout(offset = 160)" in out
-    for unknown in [HUD.replace("location = 0", "location = 1"), "layout(binding = 0) uniform A {};\n" + HUD]:
+    assert "draw_hud();" in renodx.rewrite_hud("layout(set = 2, binding = 0) uniform sampler2D tex;\n" + HUD)
+    for unknown in [HUD.replace("location = 0", "location = 1"), "layout(binding=0) uniform A {};\n" + HUD]:
         with pytest.raises(renodx.Skip):
             renodx.rewrite_hud(unknown)
 

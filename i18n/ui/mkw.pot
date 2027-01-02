@@ -1115,12 +1115,16 @@ msgctxt "UI_MENU_HDR_HUD_DESC"
 msgid "Dim supported game overlays like the coin counter and map without changing the scene or the F1 menu. 100 keeps the game's brightness."
 msgstr ""
 
+msgctxt "UI_MENU_HDR_HUD_MISSING"
+msgid "Setup found no compatible HUD shaders for this game version."
+msgstr ""
+
 msgctxt "UI_MENU_HDR_COMPARE"
 msgid "HDR comparison"
 msgstr ""
 
 msgctxt "UI_MENU_HDR_COMPARE_DESC"
-msgid "Show the game's curve on the left and RenoDX on the right at the same brightness settings. 50 splits the screen in half. Set to 0 to end the comparison."
+msgid "The left side keeps the game's curve and original HUD brightness. Both sides use the same peak and paper white. 50 splits the screen in half. Set to 0 to adjust the whole HUD."
 msgstr ""
 
 msgctxt "UI_MENU_GROUP_STEREO"
