@@ -30,6 +30,7 @@ def runenv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         if k.startswith(("MKW_", "RACE_", "FAKE_")) or k in ("CLAUDECODE", "WORLD_SECS"):
             monkeypatch.delenv(k)
     monkeypatch.setenv("MKW_RUN_DIR", str(tmp_path / "run"))
+    monkeypatch.setenv("MKW_RUN_ANYWAY", "1")  # this PC's own build/run/hold (a queue of merges) is not the test's
     monkeypatch.setenv("JOB_RUNNER", str(runner))
     monkeypatch.setenv("RUN_PERF", "0")
     monkeypatch.setenv("MKW_RUN_BIN", str(ROOT / "tests/_lib/fake_mkw.py"))

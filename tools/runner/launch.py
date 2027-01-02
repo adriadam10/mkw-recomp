@@ -120,6 +120,7 @@ def common_env(env: dict[str, str], run: Run) -> None:
     env["MKW_CTL"] = str(run.fifo)
     env["MKW_FRAMES"] = str(run.frames)
     default(env, "MKW_SPIRV_DUMP", str(ROOT / f"scratchpad/missing-{run.name}"))
+    default(env, "MKW_MENU_TEST_DIR", str(run.dir))   # its shots, not loose in the working directory: the repo's root
 
 
 def is_runtime(path: Path) -> bool:

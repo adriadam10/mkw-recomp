@@ -304,6 +304,8 @@ def test_plan_defaults(runenv: Path) -> None:
     assert p.env["MKW_QUICK_RACE"] == "tt" and p.env["MKW_SEQ_UNTIL"] == "ReadyRace"
     assert p.env["WORLD_SECS"] == "78" and p.seconds == 216 + 60 or p.seconds == 240
     assert launch.make_plan("y", "live", None, {}).seconds == 900
+    assert p.env["MKW_MENU_TEST_DIR"] == str(p.run.dir)  # 8 pictures left in the repo's root (fp180, 02/01/2027)
+    assert launch.make_plan("v", "live", None, {"MKW_MENU_TEST_DIR": "x"}).env["MKW_MENU_TEST_DIR"] == "x"
     assert "MKW_SEQ_EXIT" not in launch.make_plan("z", "live", None, {}).env
 
 
