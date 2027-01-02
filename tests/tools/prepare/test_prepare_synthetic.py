@@ -2,7 +2,8 @@
 library it builds runs and gives the right numbers, a second setup does nothing again, and a code mod that changes one
 instruction compiles that function's chunk alone.
 
-The runtime (mkw --verify, --gpu-key, --prewarm) is a stand-in, and the copy has no shaders, so those steps run empty.
+The runtime (mkw --verify, --gpu-key, --prewarm) and glslc are stand-ins, and the copy has no shaders, so those steps run
+nearly empty.
 
 Usage: uv run pytest tests/tools/prepare/test_prepare_synthetic.py
 """
@@ -39,6 +40,11 @@ case $1 in
     *) exit 1 ;;
 esac
 """
+# The runners have no glslc, and the setup compiles one shader of its own: any SPIR-V will do, since nothing draws
+GLSLC = """#!/bin/sh
+while [ "$1" != -o ]; do shift; done
+printf '\\003\\002\\043\\007' > "$2"
+"""
 
 
 class Setup:
@@ -51,6 +57,9 @@ class Setup:
         self.game.mkdir(parents=True)
         (self.game / "mkw").write_text(RUNTIME)
         (self.game / "mkw").chmod(0o755)
+        self.glslc = top / "glslc"
+        self.glslc.write_text(GLSLC)
+        self.glslc.chmod(0o755)
         self.labels = synthgame.write(top / "dump", CC)
 
     def prepare(self) -> list[str]:
@@ -59,7 +68,7 @@ class Setup:
         env |= {"https_proxy": "http://127.0.0.1:9", "no_proxy": ""}  # offline: the gamepad list is optional
         p = subprocess.run(
             [sys.executable, str(self.src / "tools/prepare/prepare.py"), "--source", str(self.top / "dump"), "--game", str(self.game),
-             "--cc", CC, "--jobs", "2"],
+             "--cc", CC, "--glslc", str(self.glslc), "--jobs", "2"],
             capture_output=True, text=True, env=env, timeout=600,
         )  # fmt: skip
         self.log = (self.game / "logs/setup.log").read_text(encoding="utf-8")
