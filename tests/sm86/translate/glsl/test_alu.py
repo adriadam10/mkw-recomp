@@ -96,9 +96,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, *args: str) -> int:
-    r = srccut.run(exe, *args)
-    assert r.returncode == 0, r.stderr
-    return int(r.stdout)
+    return int(srccut.output(exe, *args))
 
 
 @pytest.mark.parametrize("x", [0, 1, 7, -1, -5, 0x7FFFFFFF, -0x80000000])

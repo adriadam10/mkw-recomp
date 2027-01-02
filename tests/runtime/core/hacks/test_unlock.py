@@ -104,9 +104,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def edit(exe: Path, *args: str) -> dict[str, list[int]]:
-    r = srccut.run(exe, *args)
-    assert r.returncode == 0, r.stderr
-    stickers, rest = r.stdout.splitlines()
+    stickers, rest = srccut.output(exe, *args).splitlines()
     total, *words = rest.split()
     fields: dict[str, list[int]] = {"total": [int(total)]}
     key = ""

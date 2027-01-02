@@ -46,9 +46,8 @@ int main(void) {
 @pytest.mark.skipif(sys.platform == "win32", reason="the harness uses arpa/inet.h")
 def test_who_answers(tmp_path: Path) -> None:
     cut = srccut.between(SOURCE, "#define LAN_ALONE_NS", "int ov_lan_peer_first(")
-    r = srccut.run(srccut.build(tmp_path, HARNESS, {"who.inc": cut}))
-    assert r.returncode == 0, r.stdout + r.stderr
-    said = [line.split(" of LAN play")[0] for line in r.stdout.splitlines()]
+    out = srccut.output(srccut.build(tmp_path, HARNESS, {"who.inc": cut}))
+    said = [line.split(" of LAN play")[0] for line in out.splitlines()]
     alone = "lan: no other PC heard in 20 s"
     assert said == [
         "15 s", alone, "another lobby", alone,

@@ -84,9 +84,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def out(exe: Path, case: str) -> list[int]:
-    r = srccut.run(exe, case)
-    assert r.returncode == 0, r.stderr
-    return [int(x) for x in r.stdout.split()]
+    return [int(x) for x in srccut.output(exe, case).split()]
 
 
 def test_a_layer_rendered_in_turn_is_recent(exe: Path) -> None:
@@ -248,6 +246,4 @@ def rt_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_resolve_target_uses_descriptors_srgb_or_unorm_twin(
     rt_exe: Path, img_fmt: str, tex_fmt: str, has_v: str, view_fmt: str, want: str
 ) -> None:
-    r = srccut.run(rt_exe, img_fmt, tex_fmt, has_v, view_fmt)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == want
+    assert srccut.output(rt_exe, img_fmt, tex_fmt, has_v, view_fmt).strip() == want

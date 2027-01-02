@@ -383,9 +383,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, what: str, *cfg: str) -> list[str]:
-    r = srccut.run(exe, what, *cfg)
-    assert r.returncode == 0, r.stdout + r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe, what, *cfg).splitlines()
 
 
 def draws(exe: Path, what: str, *cfg: str) -> list[str]:

@@ -106,9 +106,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def answers(exe: Path, driver: str, bc7: int, run: int) -> str:
     args = [str(v) for s in SHAPES for v in s]
-    r = srccut.run(exe, driver, str(bc7), str(run), *args)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.strip()
+    return srccut.output(exe, driver, str(bc7), str(run), *args).strip()
 
 
 def test_before_the_answer_every_shape_keeps_the_copy(exe: Path) -> None:

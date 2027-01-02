@@ -81,8 +81,7 @@ def test_reverb3d_surround_center(tmp_path: Path) -> None:
         {"reverb.inc": cut, "audio_reverb.h": HEADER.read_text(encoding="utf-8")},
         flags=("-std=gnu11", "-Wall", "-Wextra", "-Werror"),
     )
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stderr
-    vals = dict(line.split("=") for line in r.stdout.strip().splitlines())
+    out = srccut.output(exe)
+    vals = dict(line.split("=") for line in out.strip().splitlines())
     assert math.isclose(float(vals["out_center"]), 0.5, abs_tol=1e-4)
     assert math.isclose(float(vals["inplace_center"]), 1.0, abs_tol=1e-4)

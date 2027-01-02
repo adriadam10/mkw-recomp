@@ -185,6 +185,4 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ],
 )
 def test_what_is_known_at_the_fence(exe: Path, case: str, want: str) -> None:
-    r = srccut.run(exe, case)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == want
+    assert srccut.output(exe, case).strip() == want

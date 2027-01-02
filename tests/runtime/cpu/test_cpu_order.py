@@ -66,6 +66,4 @@ def test_a_store_release_is_seen_before_the_load_acquire_after_it(tmp_path: Path
     (tmp_path / "main.c").write_text(MAIN)
     exe = tmp_path / "order"
     buildcache.build([cc, "-std=gnu11", "-O1", f"-I{ROOT / 'runtime/cpu'}", tmp_path / "main.c", "-pthread"], exe)  # fmt: skip
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.strip() == "lost 0"
+    assert srccut.output(exe).strip() == "lost 0"

@@ -195,6 +195,5 @@ def exe(tmp_path_factory):
 
 @pytest.mark.parametrize("path", ["one", "stream"])
 def test_host_decode_marks_what_it_writes(exe, path):
-    r = srccut.run(exe, path)
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.strip().endswith("marked") and "unmarked" not in r.stdout, r.stdout
+    out = srccut.output(exe, path)
+    assert out.strip().endswith("marked") and "unmarked" not in out, out

@@ -58,5 +58,4 @@ def test_small_stack_thread_starts(tmp_path: Path) -> None:
     start = text.find("static int tls_add(")  # the stack's TLS helpers, when the source has them
     cut = text[start if 0 <= start < new_ex else new_ex : text.index("\n}\n", new_ex) + 3]
     exe = srccut.build(tmp_path, HARNESS, {"stack.inc": cut}, flags=("-std=gnu11", "-Wall", "-pthread"))
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stdout + r.stderr
+    srccut.output(exe)

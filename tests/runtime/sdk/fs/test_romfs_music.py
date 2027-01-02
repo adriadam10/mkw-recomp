@@ -71,9 +71,7 @@ def build(tmp_path: Path) -> Path:
 
 
 def test_random_replaces_both_title_themes_with_one_pick(tmp_path: Path) -> None:
-    r = srccut.run(build(tmp_path))
-    assert r.returncode == 0, r.stdout + r.stderr
-    lines = r.stdout.splitlines()
+    lines = srccut.output(build(tmp_path)).splitlines()
     assert lines[0] == "BGM_Seq_Title.bwav -> -"   # original: as asked
     log = [s for s in lines if s.startswith("fs: title music:")]
     assert len(log) == 1 and log[0].endswith("(MKW_TITLE_MUSIC=random)")
@@ -86,6 +84,4 @@ def test_random_replaces_both_title_themes_with_one_pick(tmp_path: Path) -> None
 
 
 def test_every_theme_of_the_pool_comes_up(tmp_path: Path) -> None:
-    r = srccut.run(build(tmp_path), "pool")
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.strip() == "5"
+    assert srccut.output(build(tmp_path), "pool").strip() == "5"

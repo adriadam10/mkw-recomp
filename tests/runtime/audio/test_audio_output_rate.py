@@ -53,9 +53,7 @@ def program(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFac
 
 
 def play(program: Path, *args: float) -> tuple[int, int, float, float]:
-    r = srccut.run(program, *map(str, args))
-    assert r.returncode == 0, r.stdout + r.stderr
-    gaps, lost, least, most = r.stdout.split()
+    gaps, lost, least, most = srccut.output(program, *map(str, args)).split()
     return int(gaps), int(lost), float(least), float(most)
 
 

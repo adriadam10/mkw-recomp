@@ -151,9 +151,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, what: str) -> list[str]:
-    r = srccut.run(exe, what)
-    assert r.returncode == 0, r.stderr
-    return [line for line in r.stdout.splitlines() if not line.startswith("  log")]
+    return [line for line in srccut.output(exe, what).splitlines() if not line.startswith("  log")]
 
 
 def test_a_sequence_clears_every_layer_once(exe: Path) -> None:

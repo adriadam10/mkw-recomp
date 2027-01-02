@@ -181,9 +181,8 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
         )  # fmt: skip
     )
     exe = srccut.build(tmp_path_factory.mktemp("take"), HARNESS, {"take.inc": cut})
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stdout + r.stderr
-    return dict(line.split(" ", 1) for line in r.stdout.splitlines())
+    out = srccut.output(exe)
+    return dict(line.split(" ", 1) for line in out.splitlines())
 
 
 def test_ranges_merge_and_keep_the_submits_bytes(out: dict[str, str]) -> None:

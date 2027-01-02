@@ -81,9 +81,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, pairs: Path, dev: str, mode: str, *recs: str) -> str:
-    r = srccut.run(exe, str(pairs), dev, mode, *recs)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.strip()
+    return srccut.output(exe, str(pairs), dev, mode, *recs).strip()
 
 
 def test_a_start_reads_what_the_last_one_found_stuck(exe: Path, tmp_path: Path) -> None:

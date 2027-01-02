@@ -399,9 +399,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run_session(exe: Path, game_dir: Path, mode: str, *cmds: str) -> dict[str, int]:
-    r = srccut.run(exe, str(game_dir), mode, *cmds, "print")
-    assert r.returncode == 0, r.stderr
-    line = r.stdout.strip().splitlines()[-1]
+    line = srccut.output(exe, str(game_dir), mode, *cmds, "print").strip().splitlines()[-1]
     return {k: int(v) for k, v in (tok.split("=") for tok in line.split())}
 
 

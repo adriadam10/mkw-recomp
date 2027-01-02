@@ -60,9 +60,7 @@ int main(void) {
 def test_a_split_screen_race_is_no_menu(tmp_path: Path) -> None:
     cut = srccut.between(SOURCE, "static uint64_t split_frames[", "static int retarget_wanted(")
     exe = srccut.build(tmp_path, HARNESS, {"ui.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror"))
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == [
+    assert srccut.output(exe).splitlines() == [
         "no picture yet 0",
         "one player 0",
         "menu 1",

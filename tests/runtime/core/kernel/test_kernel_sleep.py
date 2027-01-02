@@ -84,6 +84,4 @@ def exes(tmp_path_factory):
 )
 def test_short_sleep(exes, windows, args, gives):
     looks = "0 pauses, 20 yields" if gives else "20 pauses, 0 yields"
-    r = srccut.run(exes[windows], *args)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == f"{looks}, 20000 ns, 1000 looks, 0 looks and 1000001 ns on the timer"
+    assert srccut.output(exes[windows], *args).strip() == f"{looks}, 20000 ns, 1000 looks, 0 looks and 1000001 ns on the timer"

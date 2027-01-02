@@ -285,9 +285,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory, rec_types: str) -> Path:
 
 
 def run(exe: Path, what: str) -> list[str]:
-    r = srccut.run(exe, what)
-    assert r.returncode == 0, r.stdout + r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe, what).splitlines()
 
 
 WINDOW = "end 1 why none packets 3 relocs 1 pairs 2: pipeline viewport draw"

@@ -85,15 +85,12 @@ def test_posix_walk_leaves_dot_files_out(tmp_path: Path) -> None:
     for path in GAME + NOT_GAME:
         (dump / path).parent.mkdir(parents=True, exist_ok=True)
         (dump / path).write_bytes(b"\x00\x05\x16\x07Mac OS X" if "._" in path else path.encode())
-    r = srccut.run(srccut.build(tmp_path, POSIX, {"cut.c": cut()}), str(dump))
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert sorted(r.stdout.splitlines()) == sorted(GAME)
+    assert sorted(srccut.output(srccut.build(tmp_path, POSIX, {"cut.c": cut()}), str(dump)).splitlines()) == sorted(GAME)
 
 
 def test_windows_walk_leaves_dot_files_out(tmp_path: Path) -> None:
-    r = srccut.run(srccut.build(tmp_path, windows_harness(), {"cut.c": cut()}, name="w"), "R")
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert sorted(r.stdout.splitlines()) == sorted(GAME)
+    out = srccut.output(srccut.build(tmp_path, windows_harness(), {"cut.c": cut()}, name="w"), "R")
+    assert sorted(out.splitlines()) == sorted(GAME)
 
 
 MEMORY_READ = r"""

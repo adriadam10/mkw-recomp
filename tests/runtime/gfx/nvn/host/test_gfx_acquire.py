@@ -87,9 +87,7 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> dict[str, list[int]]:
     source = text[text.index("#define ACQ_WAIT") :]
     exe = srccut.build(tmp_path_factory.mktemp("acquire"), HARNESS, {"acquire.inc": source},
                        flags=("-std=gnu11", "-Wall", "-Werror"))  # fmt: skip
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stdout + r.stderr
-    lines = [x.split() for x in r.stdout.splitlines() if not x.startswith("gfx:")]
+    lines = [x.split() for x in srccut.output(exe).splitlines() if not x.startswith("gfx:")]
     return {x[0]: [int(v) for v in x[1:]] for x in lines}
 
 

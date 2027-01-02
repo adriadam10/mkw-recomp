@@ -146,6 +146,4 @@ def test_size_is_checked_once(exe: Path, kb: str | None) -> None:
     ],
 )
 def test_calls(exe: Path, what: str, calls: str) -> None:
-    r = srccut.run(exe, what)
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.split() == calls.split()
+    assert srccut.output(exe, what).split() == calls.split()

@@ -68,5 +68,4 @@ int main(void) {
 def test_lazy_fault_on_each_page_state(tmp_path: Path) -> None:
     cut = srccut.function(SOURCE, "static int lazy_fault(")
     exe = srccut.build(tmp_path, HARNESS, {"lazy_fault.inc": cut}, "lazy_fault", ("-std=c11", "-Wall", "-Werror"))
-    result = srccut.run(exe)
-    assert result.returncode == 0, result.stdout + result.stderr
+    srccut.output(exe)

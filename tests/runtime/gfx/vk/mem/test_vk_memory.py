@@ -82,9 +82,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def log(exe: Path, *args: str) -> list[str]:
-    r = srccut.run(exe, "run", *args)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe, "run", *args).splitlines()
 
 
 def test_a_held_pool_lock_is_not_waited_for(exe: Path) -> None:

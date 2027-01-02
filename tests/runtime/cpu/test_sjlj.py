@@ -84,9 +84,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def out(exe: Path, target: str) -> list[str]:
-    r = srccut.run(exe, target)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.split()
+    return srccut.output(exe, target).split()
 
 
 def test_a_longjmp_into_a_live_owner_resumes_its_body(exe: Path) -> None:

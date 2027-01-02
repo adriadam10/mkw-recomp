@@ -99,10 +99,9 @@ def folder(tmp_path: Path) -> Path:
 
 
 def read(exe: Path, folder: Path, *keys: str) -> tuple[list[str], str]:
-    r = srccut.run(exe, str(folder), *keys)
-    assert r.returncode == 0, r.stderr
-    lines = [x for x in r.stdout.splitlines() if not x.startswith(("log:", "2 programs"))]
-    return lines, r.stdout
+    out = srccut.output(exe, str(folder), *keys)
+    lines = [x for x in out.splitlines() if not x.startswith(("log:", "2 programs"))]
+    return lines, out
 
 
 def test_every_file_comes_back_from_its_frame(exe: Path, folder: Path) -> None:

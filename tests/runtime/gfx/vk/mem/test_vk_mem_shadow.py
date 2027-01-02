@@ -114,9 +114,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def out(exe: Path, case: str) -> list[str]:
-    r = srccut.run(exe, case)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.split()
+    return srccut.output(exe, case).split()
 
 
 def test_the_shadow_holds_whole_pages_and_is_flushed_after_its_copy(exe: Path) -> None:

@@ -115,9 +115,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def play(exe: Path, script: str, knob: str = "") -> str:
-    r = srccut.run(exe, script, knob)
-    assert r.returncode == 0, r.stdout + r.stderr
-    return r.stdout.strip()
+    return srccut.output(exe, script, knob).strip()
 
 
 def test_under_the_line_nothing_goes(exe: Path) -> None:

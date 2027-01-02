@@ -53,9 +53,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def defaults(exe: Path, *cpus: int) -> list[str]:
-    r = srccut.run(exe, *(str(c) for c in cpus))
-    assert r.returncode == 0, r.stdout + r.stderr
-    return [line.split(": ")[1] for line in r.stdout.splitlines()]
+    return [line.split(": ")[1] for line in srccut.output(exe, *(str(c) for c in cpus)).splitlines()]
 
 
 def test_eight_to_eleven_cpus_get_a_fourth_thread_and_cuts_by_cost(exe: Path) -> None:

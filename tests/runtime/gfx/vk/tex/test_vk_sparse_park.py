@@ -154,9 +154,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def play(exe: Path, script: str, keep: int = 1, cap: int = 1280, n: int = 0) -> str:
-    r = srccut.run(exe, script, str(keep), str(cap), str(n))
-    assert r.returncode == 0, r.stdout + r.stderr
-    return r.stdout.strip()
+    return srccut.output(exe, script, str(keep), str(cap), str(n)).strip()
 
 
 def test_a_page_keeps_its_texels_between_two_textures(exe: Path) -> None:

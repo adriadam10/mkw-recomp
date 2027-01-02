@@ -77,6 +77,4 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 )
 def test_fsr3_writes_the_targets_format(exe: Path, knob: int, storable: int, cas: float, pairs, want) -> None:
     args = [str(x) for pair in pairs for x in pair]
-    r = srccut.run(exe, str(knob), str(storable), str(cas), *args)
-    assert r.returncode == 0, r.stderr
-    assert [int(x) for x in r.stdout.split()] == want
+    assert [int(x) for x in srccut.output(exe, str(knob), str(storable), str(cas), *args).split()] == want

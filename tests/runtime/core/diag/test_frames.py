@@ -87,10 +87,9 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.mark.parametrize(("clock", "world"), [("5000", "5.0"), ("-1", "-1.0")])
 def test_a_row_carries_the_ab_clock(exe: Path, clock: str, world: str) -> None:
-    r = srccut.run(exe, clock)
-    assert r.returncode == 0, r.stderr
+    out = srccut.output(exe, clock)
     # frame, world ms, host ms, side, interval, replay, pipe, tex + astc, fence + drain, pace (µs)
-    assert r.stdout.splitlines()[1:] == [f"2\t{world}\t2.000\t0\t16666\t7000\t1000\t5000\t9000\t6000"]  # 4764d50c, #590
+    assert out.splitlines()[1:] == [f"2\t{world}\t2.000\t0\t16666\t7000\t1000\t5000\t9000\t6000"]  # 4764d50c, #590
 
 
 def test_the_gpu_time_is_a_column_with_the_perf_trace(exe: Path) -> None:
@@ -100,9 +99,8 @@ def test_the_gpu_time_is_a_column_with_the_perf_trace(exe: Path) -> None:
 
 def test_clock_and_switches_stay_aligned_after_the_header(exe: Path) -> None:
     for block, sides in enumerate(zip("01100110", "00111100", "01101001", strict=True)):
-        r = srccut.run(exe, str(block * 1_000_000), "perf", "ab")
-        assert r.returncode == 0, r.stderr
-        header, first, second = [line.split("\t") for line in r.stdout.splitlines()]
+        out = srccut.output(exe, str(block * 1_000_000), "perf", "ab")
+        header, first, second = [line.split("\t") for line in out.splitlines()]
         before, after = (dict(zip(header, row, strict=True)) for row in (first, second))
         assert before["ab_requested"] == after["ab_requested"] == "6"  # ini ab2 and env ab3, overriding ab
         assert before["ab2"] == before["ab3"] == "-1"

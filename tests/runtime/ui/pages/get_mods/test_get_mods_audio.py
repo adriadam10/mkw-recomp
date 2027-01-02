@@ -80,9 +80,7 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> str:
     }
     flags = ("-x", "c++", "-std=c++17", "-Wall", "-Werror", "-Wno-unused-function", "-Wno-unused-const-variable")
     exe = srccut.build(tmp_path_factory.mktemp("get_mods_audio"), HARNESS, cuts, flags=flags)
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stderr
-    return r.stdout
+    return srccut.output(exe)
 
 
 def test_a_ticking_page_gets_its_samples(out: str) -> None:

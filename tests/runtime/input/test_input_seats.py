@@ -112,9 +112,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ],
 )
 def test_who_plays_with_each_controller(exe: Path, steps: list[str], players: str) -> None:
-    r = srccut.run(exe, *steps)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout == players
+    assert srccut.output(exe, *steps) == players
 
 
 def test_with_player_1_on_the_keyboard(exe: Path, monkeypatch: pytest.MonkeyPatch) -> None:

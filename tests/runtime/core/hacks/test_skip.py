@@ -97,9 +97,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def out(exe: Path, case: str) -> list[str]:
-    r = srccut.run(exe, case)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.split()
+    return srccut.output(exe, case).split()
 
 
 def test_only_cup_openings_count_and_the_path_goes_first(exe: Path) -> None:

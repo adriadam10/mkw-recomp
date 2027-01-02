@@ -167,9 +167,7 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
     cut += srccut.between(SOURCE, "#define HR_SMALL_HEAP", "static struct {")
     cut += srccut.between(SOURCE, "static VkDeviceSize block_size(", "static void headroom_main(")
     exe = srccut.build(tmp_path_factory.mktemp("hr"), HARNESS, {"headroom.inc": cut})
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stdout + r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe).splitlines()
 
 
 def test_block_and_anchor_sizes(out: list[str]) -> None:

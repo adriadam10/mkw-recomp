@@ -93,9 +93,7 @@ def ticks(exe: Path, monkeypatch: pytest.MonkeyPatch, **env: str) -> list[str]:
         monkeypatch.delenv(name, raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
-    r = srccut.run(exe, "ticks")
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe, "ticks").splitlines()
 
 
 def test_runs_once_for_each_press(exe: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -113,9 +111,7 @@ def test_the_hook_presses_it_on_the_second_frame(exe: Path, monkeypatch: pytest.
 
 
 def test_the_scripts_line_in_words(exe: Path) -> None:
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.replace(os.linesep, "\n").split("\n")[:8] == [
+    assert srccut.output(exe).replace(os.linesep, "\n").split("\n")[:8] == [
         "0 added",
         "1 1 of 3",
         "1 steam is open",

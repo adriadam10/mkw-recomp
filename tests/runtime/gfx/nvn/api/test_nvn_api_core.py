@@ -165,9 +165,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def out(exe: Path, case: str) -> list[int]:
-    r = srccut.run(exe, case)
-    assert r.returncode == 0, r.stderr
-    return [int(x) for x in r.stdout.split()]
+    return [int(x) for x in srccut.output(exe, case).split()]
 
 
 def test_a_gpu_only_pool_without_storage_gets_the_runtimes_own(exe: Path) -> None:

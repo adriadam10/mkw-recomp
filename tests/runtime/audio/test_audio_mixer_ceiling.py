@@ -71,5 +71,4 @@ def test_output_ceiling(tmp_path: Path) -> None:
     body = srccut.between(SOURCE, "#define CEILING_RELEASE", "static void output_ceiling(")
     body += srccut.function(SOURCE, "static void output_ceiling(")
     exe = srccut.build(tmp_path, HARNESS, {"ceiling.inc": body})
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stdout + r.stderr
+    srccut.output(exe)

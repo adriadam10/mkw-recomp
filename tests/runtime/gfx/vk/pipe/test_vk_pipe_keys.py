@@ -165,9 +165,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def start(exe: Path, keys: Path, *driver: str) -> str:
-    r = srccut.run(exe, str(keys), *driver)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.strip()
+    return srccut.output(exe, str(keys), *driver).strip()
 
 
 def test_skipped_from_the_second_death(exe: Path, tmp_path: Path) -> None:
@@ -200,9 +198,7 @@ def test_a_skip_from_an_older_version_is_tried_once(exe: Path, tmp_path: Path) -
 
 def test_prewarm_progress_phases_clamping_and_stale_worker_guard(exe: Path) -> None:
     """#1166: packed atomic progress tracks phase/done/total, clamps at total, and ignores stale-phase increments."""
-    r = srccut.run(exe, "--progress")
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == [
+    assert srccut.output(exe, "--progress").splitlines() == [
         "init 0 0/0",
         "load 1 0/0",
         "pairs 2 2/2",
@@ -214,28 +210,23 @@ def test_prewarm_progress_phases_clamping_and_stale_worker_guard(exe: Path) -> N
 def test_abandon_removes_mark_while_prewarm_is_active(exe: Path, tmp_path: Path) -> None:
     """#1166: closing the progress window cleanly deletes the crash mark so it does not disable prewarm."""
     keys, mark = tmp_path / "pipes.keys", tmp_path / "pipes.prewarm"
-    r = srccut.run(exe, "--abandon", str(keys), "1")
-    assert r.returncode == 0, r.stderr
+    srccut.output(exe, "--abandon", str(keys), "1")
     assert not mark.exists()
 
 
 def test_abandon_leaves_mark_alone_when_prewarm_is_idle(exe: Path, tmp_path: Path) -> None:
     keys, mark = tmp_path / "pipes.keys", tmp_path / "pipes.prewarm"
-    r = srccut.run(exe, "--abandon", str(keys), "0")
-    assert r.returncode == 0, r.stderr
+    srccut.output(exe, "--abandon", str(keys), "0")
     assert mark.exists()
 
 
 def test_close_before_marker_publication_does_not_count_as_a_crash(exe: Path, tmp_path: Path) -> None:
     keys, mark = tmp_path / "pipes.keys", tmp_path / "pipes.prewarm"
     for _ in range(2):
-        r = srccut.run(exe, "--early-close", str(keys))
-        assert r.returncode == 0, r.stderr
+        srccut.output(exe, "--early-close", str(keys))
         assert not mark.exists()
     assert start(exe, keys) == "1"
 
 
 def test_both_worker_paths_count_keys_before_and_after_unlock(exe: Path) -> None:
-    r = srccut.run(exe, "--workers")
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == [f"3 {done}/4 left {4 - done}" for done in range(1, 5)]
+    assert srccut.output(exe, "--workers").splitlines() == [f"3 {done}/4 left {4 - done}" for done in range(1, 5)]

@@ -123,9 +123,7 @@ int main(void) {
 def out(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
     cut = srccut.function(SOURCE, "void bind_vertex_buffers(")
     exe = srccut.build(tmp_path_factory.mktemp("cb"), HARNESS, {"cb.inc": cut})
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe).splitlines()
 
 
 def test_a_stream_binds_the_submits_copy_within_its_limit(out: list[str]) -> None:

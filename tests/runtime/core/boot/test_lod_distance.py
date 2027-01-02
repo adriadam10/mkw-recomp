@@ -118,9 +118,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ],
 )
 def test_the_factor(exe: Path, frames: list[str], factors: list[str]) -> None:
-    r = srccut.run(exe, *frames)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.split() == factors
+    assert srccut.output(exe, *frames).split() == factors
 
 
 @pytest.mark.parametrize("version", ["180", "190"])

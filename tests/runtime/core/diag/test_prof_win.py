@@ -180,9 +180,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, *args: str) -> list[str]:
-    r = srccut.run(exe, *args)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe, *args).splitlines()
 
 
 def test_rips_one_slot_each(exe: Path) -> None:

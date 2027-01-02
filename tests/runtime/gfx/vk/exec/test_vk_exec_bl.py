@@ -90,9 +90,7 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
     cut = srccut.between(SOURCE, "enum { BL_T2D, BL_T2DA,", "static void bl_set_init_locked(")
     cut += srccut.between(SOURCE, "static uint32_t slot_of(", "VkDescriptorSet vk_bl_set(")
     exe = srccut.build(tmp_path_factory.mktemp("bl"), HARNESS, {"bl.inc": cut})
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stdout + r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe).splitlines()
 
 
 def test_each_view_and_sampler_once_in_its_array(out: list[str]) -> None:

@@ -139,9 +139,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def out(exe: Path, *args: str) -> list[int]:
-    r = srccut.run(exe, *args)
-    assert r.returncode == 0, r.stdout + r.stderr
-    return [int(v) for v in r.stdout.split()]
+    return [int(v) for v in srccut.output(exe, *args).split()]
 
 
 def test_the_head_gives_the_helpers() -> None:

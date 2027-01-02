@@ -105,6 +105,5 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 )
 def test_what_a_wait_gives_up(exe: Path, steps: str, yields: int, clock: bool) -> None:
     passes = sum(int(s) for s in steps.split() if s.isdigit())
-    r = srccut.run(exe, *steps.split())
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == f"{passes} pauses, {yields} yields, clock {'read' if clock else 'not read'}"
+    out = srccut.output(exe, *steps.split())
+    assert out.strip() == f"{passes} pauses, {yields} yields, clock {'read' if clock else 'not read'}"

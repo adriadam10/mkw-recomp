@@ -123,9 +123,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ],
 )
 def test_deswizzle_matches_the_layout(exe: Path, row_bytes: int, rows: int, slices: int, th: int, td: int) -> None:
-    r = srccut.run(exe, str(row_bytes), str(rows), str(slices), str(th), str(td))
-    assert r.returncode == 0, r.stderr
-    lines = r.stdout.splitlines()
+    lines = srccut.output(exe, str(row_bytes), str(rows), str(slices), str(th), str(td)).splitlines()
     size = int(lines[0].split()[1])
     lin = lines[1 : 1 + rows * slices]
     for rr, line in enumerate(lin):

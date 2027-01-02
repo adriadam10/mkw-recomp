@@ -72,10 +72,9 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_the_stacks_of_a_window_of_frames(exe: Path) -> None:
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stderr
+    out = srccut.output(exe)
     stack = "main+0x100 <- main+0x200 <- main+0x300"
-    assert sorted(r.stdout.splitlines()) == sorted([  # 7cee2258, #430
+    assert sorted(out.splitlines()) == sorted([  # 7cee2258, #430
         "ctl: drawstacks for frames 11-12",
         f"dstk: f0 depth 0x5000 n2 {stack}",
         f"dstk: f0 depth 0x6000 n1 {stack}",

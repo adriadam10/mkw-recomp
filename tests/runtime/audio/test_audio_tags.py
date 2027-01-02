@@ -206,5 +206,4 @@ def test_audio_tags(tmp_path: Path) -> None:
     body += srccut.function(SOURCE, "int audio_cat_boosted(void) {")
     cuts = {"audio_tags.h": HEADER.read_text(encoding="utf-8"), "state.inc": state, "tags.inc": body}
     exe = srccut.build(tmp_path, HARNESS, cuts)
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stdout + r.stderr
+    srccut.output(exe)

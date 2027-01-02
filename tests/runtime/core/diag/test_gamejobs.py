@@ -305,9 +305,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def play(exe: Path, tmp_path: Path, *how: str) -> tuple[str, list[str], gamejobs.File]:
     lst = tmp_path / "jobs.txt"
     lst.write_text(LIST, encoding="utf-8")
-    r = srccut.run(exe, str(lst), *how)
-    assert r.returncode == 0, r.stderr
-    assert not [x for x in r.stdout.splitlines() if x.isupper()]
+    text = srccut.output(exe, str(lst), *how)
+    assert not [x for x in text.splitlines() if x.isupper()]
     out = tmp_path / "jobs.txt.out"
     lines = out.read_text(encoding="utf-8").splitlines()
     known = {"K": {"0"}, "T": set()}
@@ -316,7 +315,7 @@ def play(exe: Path, tmp_path: Path, *how: str) -> tuple[str, list[str], gamejobs
             assert number in known["T"] and {x.split(",")[0] for x in cells[1:]} <= known["K"], "named before it was said"
         elif what != "D":
             known[what].add(number)
-    return r.stdout, lines, gamejobs.read(out, gamejobs.read_list(lst))
+    return text, lines, gamejobs.read(out, gamejobs.read_list(lst))
 
 
 def records(f: gamejobs.File, name: str) -> list[tuple[str, float, float, float]]:

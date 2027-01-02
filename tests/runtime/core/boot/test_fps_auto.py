@@ -134,9 +134,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def out(exe: Path, *args: str) -> list[int]:
-    r = srccut.run(exe, *args)
-    assert r.returncode == 0, r.stderr
-    return [int(x) for x in r.stdout.split()]
+    return [int(x) for x in srccut.output(exe, *args).split()]
 
 
 def test_steady_frames_settle_without_cycling(exe: Path) -> None:

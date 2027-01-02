@@ -235,9 +235,7 @@ def rows(request: pytest.FixtureRequest, cases: Path, tmp_path_factory: pytest.T
     image = ("-DIMAGE_OUT",) if request.param == "image" else ()
     flags = ("-x", "c++", "-std=c++17", "-O2", *image)
     exe = srccut.build(tmp_path_factory.mktemp(request.param), GPU, cuts, flags=flags)
-    r = srccut.run(exe, str(cases))
-    assert r.returncode == 0, r.stderr
-    out = [tuple(map(int, ln.split())) for ln in r.stdout.splitlines()]
+    out = [tuple(map(int, ln.split())) for ln in srccut.output(exe, str(cases)).splitlines()]
     assert len(out) == 14 * 2 * 2
     return {row[:4]: row[4:] for row in out}
 

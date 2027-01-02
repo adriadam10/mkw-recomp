@@ -85,9 +85,7 @@ GOOD = (
 
 
 def test_a_good_copy(exe: Path) -> None:
-    r = srccut.run(exe, *GOOD)
-    assert r.returncode == 0
-    assert r.stdout.startswith("verify: 3 files, 6 bytes, 0 damaged")
+    assert srccut.output(exe, *GOOD).startswith("verify: 3 files, 6 bytes, 0 damaged")
 
 
 def test_damaged_files_are_named(exe: Path) -> None:
@@ -99,6 +97,5 @@ def test_damaged_files_are_named(exe: Path) -> None:
 
 
 def test_only_what_the_game_reads_first(exe: Path) -> None:
-    r = srccut.run(exe, *GOOD, "r/Tex/=", "r/Tex/x.zs=bad", "r/System/b.byml=bad", "r/System/._a.zs=bad")
-    assert r.returncode == 0
-    assert "verify: 3 files" in r.stdout
+    out = srccut.output(exe, *GOOD, "r/Tex/=", "r/Tex/x.zs=bad", "r/System/b.byml=bad", "r/System/._a.zs=bad")
+    assert "verify: 3 files" in out

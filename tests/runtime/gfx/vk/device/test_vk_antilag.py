@@ -117,9 +117,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, *ops: str) -> list[str]:
-    r = srccut.run(exe, *ops)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe, *ops).splitlines()
 
 
 def updates(lines: list[str]) -> list[str]:

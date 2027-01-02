@@ -103,9 +103,7 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
         "cut.inc": "\n".join(srccut.function(SOURCE, h) for h in heads),
     }
     flags = ("-x", "c++", "-std=c++17", "-Wall", "-Wno-format-security")
-    r = srccut.run(srccut.build(tmp_path_factory.mktemp("gpu"), HARNESS, cuts, flags=flags))
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(srccut.build(tmp_path_factory.mktemp("gpu"), HARNESS, cuts, flags=flags)).splitlines()
 
 
 def test_each_device_has_its_reason(out: list[str]) -> None:

@@ -755,12 +755,7 @@ static void test_bar_and_paste() {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) {
-        std::fprintf(stderr, "usage: %s GOLDEN_DIR OUT_DIR [--full]\n", argv[0]);
-        return 2;
-    }
-    const std::string gold = argv[1], out = argv[2];
-    const bool full = argc > 3 && !strcmp(argv[3], "--full");
+    uitest::Pictures pics(argc, argv, g_fails);
 
     test_theme();
     test_theme_file();
@@ -778,36 +773,21 @@ int main(int argc, char **argv) {
     test_list_ends();
     test_modal();
     test_pads();
-    std::printf(g_fails ? "FAILED %d checks\n" : "ok checks\n", g_fails);
-
-    // Text is rasterised by stb_truetype and the ring's colours go through sin and cos: a C library may round those
-    // differently, so a few edge pixels may differ a little between systems.
-    uitest::GoldenOptions opt;
-    opt.tolerance = 8;
-    opt.max_ratio = 0.004; // anti-aliased edges move a pixel between compilers' libm (sinf/cosf in ImGui's arcs)
+    pics.Checks();
     for (int page = 0; page < kit_gallery_pages(); ++page) {
         const std::string name = std::string("kit_") + kit_gallery_page_name(page);
-        const uitest::Image img = shoot(page, Scheme::Light, Contrast::Normal, 960, 540);
-        if (shoot(page, Scheme::Light, Contrast::Normal, 960, 540).rgba != img.rgba) {
-            std::printf("FAIL %s: two renders differ\n", name.c_str());
-            g_fails++;
-        }
-        if (!uitest::golden_check(gold, out, name, img, opt)) g_fails++;
+        pics.Twice(name, [&](int w, int h) { return shoot(page, Scheme::Light, Contrast::Normal, w, h); });
         const std::string pname = kit_gallery_page_name(page);
         if (pname == "rows" || pname == "home" || pname == "modal" || pname == "pads" || pname == "glyphs") {
-            if (!uitest::golden_check(gold, out, name + "_dark", shoot(page, Scheme::Dark, Contrast::Normal, 960, 540), opt)) g_fails++;
+            pics.Once(name + "_dark", shoot(page, Scheme::Dark, Contrast::Normal, 960, 540));
         }
         if (pname == "rows") {
-            if (!uitest::golden_check(gold, out, name + "_higher", shoot(page, Scheme::Light, Contrast::Higher, 960, 540), opt)) g_fails++;
+            pics.Once(name + "_higher", shoot(page, Scheme::Light, Contrast::Higher, 960, 540));
             // scrolled to the binding rows, a controller's cell focused, as two families draw its button and the bar
-            if (!uitest::golden_check(gold, out, name + "_bind_ps", shoot(page, Scheme::Light, Contrast::Normal, 960, 540, "r.bind3#2", PadFamily::PS5), opt)) g_fails++;
-            if (!uitest::golden_check(gold, out, name + "_bind_switch", shoot(page, Scheme::Dark, Contrast::Normal, 960, 540, "r.bind3#2", PadFamily::SwitchPro), opt)) g_fails++;
+            pics.Once(name + "_bind_ps", shoot(page, Scheme::Light, Contrast::Normal, 960, 540, "r.bind3#2", PadFamily::PS5));
+            pics.Once(name + "_bind_switch", shoot(page, Scheme::Dark, Contrast::Normal, 960, 540, "r.bind3#2", PadFamily::SwitchPro));
         }
-        if (full) {
-            uitest::png_write(out + "/" + name + ".full.png", shoot(page, Scheme::Light, Contrast::Normal, 1920, 1080));
-            uitest::png_write(out + "/" + name + "_dark.full.png", shoot(page, Scheme::Dark, Contrast::Normal, 1920, 1080));
-        }
+        if (pics.full) uitest::png_write(pics.out + "/" + name + "_dark.full.png", shoot(page, Scheme::Dark, Contrast::Normal, 1920, 1080));
     }
-    std::printf(g_fails ? "FAILED %d\n" : "ok\n", g_fails);
-    return g_fails ? 1 : 0;
+    return pics.End();
 }

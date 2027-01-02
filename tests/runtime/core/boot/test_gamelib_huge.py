@@ -48,13 +48,9 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def test_report_remapped_bytes(exe: Path) -> None:
     assert srccut.run(exe).stdout == srccut.run(exe, "0").stdout == ""
-    out = srccut.run(exe, "4.5")
-    assert out.returncode == 0
-    assert out.stdout.startswith("code 11 bytes 4718592\ngamelib: 2 MiB of code remapped, huge pages requested")
+    assert srccut.output(exe, "4.5").startswith("code 11 bytes 4718592\ngamelib: 2 MiB of code remapped, huge pages requested")
 
 
 @pytest.mark.parametrize("value", ["-1", "4junk", "inf", "NaN", "1e500", "17592186044416"])
 def test_bad_size_leaves_the_mapping_untouched(exe: Path, value: str) -> None:
-    result = srccut.run(exe, value)
-    assert result.returncode == 0
-    assert result.stdout.startswith("gamelib: invalid MKW_GAMELIB_HUGE")
+    assert srccut.output(exe, value).startswith("gamelib: invalid MKW_GAMELIB_HUGE")

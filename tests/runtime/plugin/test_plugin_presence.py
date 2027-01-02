@@ -85,9 +85,7 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
     }
     flags = ("-std=gnu11", "-Wall", "-Werror", f"-I{ROOT / 'runtime/plugin'}")
     exe = srccut.build(tmp_path_factory.mktemp("plugin_presence"), HARNESS, cuts, flags=flags)
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe).splitlines()
 
 
 def lines(out: list[str], head: str) -> list[str]:

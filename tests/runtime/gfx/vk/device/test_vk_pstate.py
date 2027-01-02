@@ -69,9 +69,7 @@ def hwmon(tmp_path: Path, **files: int) -> Path:
 
 
 def log(exe: Path, *args: str) -> list[str]:
-    r = srccut.run(exe, *args)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe, *args).splitlines()
 
 
 DECK = {"power1_cap_default": 15000000, "power2_cap_default": 15000000}

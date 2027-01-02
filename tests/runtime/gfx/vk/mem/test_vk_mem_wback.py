@@ -120,9 +120,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, on: int, live: int, lo: int, size: int) -> str:
-    r = srccut.run(exe, str(on), str(live), hex(lo), hex(size))
-    assert r.returncode == 0, r.stderr
-    return r.stdout.strip()
+    return srccut.output(exe, str(on), str(live), hex(lo), hex(size)).strip()
 
 
 @pytest.mark.parametrize(

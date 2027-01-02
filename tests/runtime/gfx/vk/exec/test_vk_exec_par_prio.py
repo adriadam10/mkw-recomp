@@ -39,6 +39,5 @@ def test_priority_asked_for_before_the_chunks_of_each_job(tmp_path):
         "place.inc": srccut.between(SOURCE, "static uint64_t place_mask[", "int vk_exec_par_threads(void)"),
         "worker.inc": srccut.function(SOURCE, "static void worker_main("),
     }
-    r = srccut.run(srccut.build(tmp_path, HARNESS, cuts))
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["priority", "thread 1 job 1", "priority", "thread 1 job 2"]
+    out = srccut.output(srccut.build(tmp_path, HARNESS, cuts))
+    assert out.splitlines() == ["priority", "thread 1 job 1", "priority", "thread 1 job 2"]

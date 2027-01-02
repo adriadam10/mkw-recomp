@@ -61,5 +61,4 @@ def test_a_splitter_s_mixes_come_after_it(tmp_path: Path) -> None:
     body = srccut.function(SOURCE, "static int mix_valid(")
     body += srccut.function(SOURCE, "static void mix_depths(")
     exe = srccut.build(tmp_path, HARNESS, {"depth.inc": body})
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stdout + r.stderr
+    srccut.output(exe)

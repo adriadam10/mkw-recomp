@@ -50,5 +50,4 @@ def test_surround_reflections_route_to_mapped_channel_and_lfe(tmp_path: Path) ->
     cut = text[text.index("typedef struct { float *data;") :]
     exe = srccut.build(tmp_path, HARNESS, {"reverb.inc": cut, "audio_reverb.h": HEADER.read_text(encoding="utf-8")},
                        flags=("-std=gnu11", "-Wall", "-Wextra", "-Werror"))
-    result = srccut.run(exe)
-    assert result.returncode == 0, result.stderr
+    srccut.output(exe)

@@ -1172,11 +1172,7 @@ static uitest::Image shoot(const char *page, const char *focus, Scheme scheme, i
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) {
-        std::fprintf(stderr, "usage: %s GOLDEN_DIR OUT_DIR\n", argv[0]);
-        return 2;
-    }
-    const std::string gold = argv[1], out = argv[2];
+    uitest::Pictures pics(argc, argv, g_fails);
 
     test_routes();
     test_stack();
@@ -1184,27 +1180,16 @@ int main(int argc, char **argv) {
     test_mod();
     test_extras();
     test_drawer();
-    std::printf(g_fails ? "FAILED %d checks\n" : "ok checks\n", g_fails);
-
-    // Text is rasterised by stb_truetype and the ring's colours go through sin and cos: a C library may round those
-    // differently, so a few edge pixels may differ a little between systems (as tests/runtime/ui/kit).
-    uitest::GoldenOptions opt;
-    opt.tolerance = 8;
-    opt.max_ratio = 0.004;
+    pics.Checks();
     W = World();
     W.update.phase = UPDATE_OFFER;
     snprintf(W.update.tag, sizeof W.update.tag, "v9.9.9");
     // the home as the runtime has it, no mod on: the player, the update on offer, the grid, the small buttons
     for (const auto &shot : {std::make_pair("shell_home", Scheme::Light), std::make_pair("shell_home_dark", Scheme::Dark)}) {
-        const uitest::Image img = shoot("", shot.second == Scheme::Dark ? "home.settings" : "", shot.second);
-        if (shoot("", shot.second == Scheme::Dark ? "home.settings" : "", shot.second).rgba != img.rgba) {
-            std::printf("FAIL %s: two renders differ\n", shot.first);
-            g_fails++;
-        }
-        if (!uitest::golden_check(gold, out, shot.first, img, opt)) g_fails++;
+        pics.Twice(shot.first, [&](int, int) { return shoot("", shot.second == Scheme::Dark ? "home.settings" : "", shot.second); });
     }
     // 4:3: the stage is higher than 1080, and the grid takes what is left
-    if (!uitest::golden_check(gold, out, "shell_home_tall", shoot("", "", Scheme::Dark, 800, 600), opt)) g_fails++;
+    pics.Once("shell_home_tall", shoot("", "", Scheme::Dark, 800, 600));
     ModOn();
     const struct {
         const char *name, *page, *focus;
@@ -1214,24 +1199,14 @@ int main(int argc, char **argv) {
         {"shell_page", "settings/graphics", "", Scheme::Light},
     };
     for (const auto &shot : shots) {
-        const uitest::Image img = shoot(shot.page, shot.focus, shot.scheme);
-        if (shoot(shot.page, shot.focus, shot.scheme).rgba != img.rgba) {
-            std::printf("FAIL %s: two renders differ\n", shot.name);
-            g_fails++;
-        }
-        if (!uitest::golden_check(gold, out, shot.name, img, opt)) g_fails++;
+        pics.Twice(shot.name, [&](int, int) { return shoot(shot.page, shot.focus, shot.scheme); });
     }
     // what came later: a page of laps by people (avatars, a time, a second line), a name's field, bars and a document; the
     // home with a count on a dock icon, pictures as icons and a toast that can be pressed; a mod's welcome step, which
     // the start screen opens by itself
     ExtrasOn();
     const auto later = [&](const char *name, const char *page, const char *focus) {
-        const uitest::Image img = shoot(page, focus, Scheme::Light);
-        if (shoot(page, focus, Scheme::Light).rgba != img.rgba) {
-            std::printf("FAIL %s: two renders differ\n", name);
-            g_fails++;
-        }
-        if (!uitest::golden_check(gold, out, name, img, opt)) g_fails++;
+        pics.Twice(name, [&](int, int) { return shoot(page, focus, Scheme::Light); });
     };
     later("shell_mod_extras", "mod:fake/extras", "mp:ana");
     {
@@ -1257,7 +1232,7 @@ int main(int argc, char **argv) {
     // a mod's page whose every text comes from its catalogs, in Brazilian Portuguese (the frame around it is the
     // runtime's own text, which this test has in English only)
     ui_reg_remove(kMod, MKW_UI_WELCOME, "consent");
-    LangOn(out);
+    LangOn(pics.out);
     test_lang();
     W.lang = kPtBr;
     later("shell_mod_lang", "mod:fake/lang", "mp:hud");
@@ -1271,13 +1246,12 @@ int main(int argc, char **argv) {
     later("shell_drawer", "mod:fake/ghosts", "");
     {
         const uitest::Image img = shoot("mod:fake/ghosts", "", Scheme::Dark);
-        if (!uitest::golden_check(gold, out, "shell_drawer_dark", img, opt)) g_fails++;
+        pics.Once("shell_drawer_dark", img);
     }
     // the home without any mod, and with the game files missing: nothing of a mod is left on it
     ModOff();
     W.update = UpdateState();
     W.game_present = 0;
-    if (!uitest::golden_check(gold, out, "shell_home_plain", shoot("", "home.files", Scheme::Light), opt)) g_fails++;
-    std::printf(g_fails ? "FAILED %d\n" : "ok\n", g_fails);
-    return g_fails ? 1 : 0;
+    pics.Once("shell_home_plain", shoot("", "home.files", Scheme::Light));
+    return pics.End();
 }

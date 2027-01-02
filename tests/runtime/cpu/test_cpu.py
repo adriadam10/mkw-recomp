@@ -88,9 +88,7 @@ def test_game_code_reaches_the_runtime_through_its_table(tmp_path: Path) -> None
     assert not [s for s in SERVICES if s in undefined.split()], undefined   # nothing imported from the executable
     host = tmp_path / "host"
     buildcache.build([cc, *common, tmp_path / "host.c", "-ldl"], host)
-    r = srccut.run(host, str(lib))
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.strip() == "ticks 42 calls 7"   # the seven reached (rt_udf only on x0 99)
+    assert srccut.output(host, str(lib)).strip() == "ticks 42 calls 7"   # the seven reached (rt_udf only on x0 99)
 
 
 def test_the_windows_library_imports_nothing_from_the_executable(tmp_path: Path) -> None:

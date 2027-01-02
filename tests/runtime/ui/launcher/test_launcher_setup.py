@@ -46,9 +46,7 @@ def test_setup_tools_of_another_version_are_not_used(tmp_path: Path) -> None:
     exe = srccut.build(tmp_path, HARNESS, {"cut.inc": cut}, flags=("-x", "c++", "-std=gnu++17"))
 
     def lines(*args: str) -> list[str]:
-        r = srccut.run(exe, *args)
-        assert r.returncode == 0, r.stdout + r.stderr
-        return r.stdout.splitlines()
+        return srccut.output(exe, *args).splitlines()
 
     assert lines(ARGS % "0.1.26") == ["match 1", "match 1"]
     assert lines(ARGS % "0.1.25") == ["logged", "match 0", "match 0"]   # logged once

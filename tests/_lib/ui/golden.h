@@ -1,6 +1,7 @@
 // Golden-image files for the UI kit's tests: PNG write/read and a tolerant comparison with a diff image.
 #pragma once
 
+#include <functional>
 #include <string>
 
 #include "raster.h"
@@ -25,5 +26,23 @@ struct GoldenOptions {
 // Prints one line per call to stdout; `msg` (if not null) receives the reason on failure.
 bool golden_check(const std::string& golden_dir, const std::string& out_dir, const std::string& name,
                   const Image& actual, const GoldenOptions& opt = GoldenOptions(), std::string* msg = nullptr);
+
+// The main of a UI test, as uibuild.run_golden reads it: the checks first, then its pictures against their goldens.
+// Text is rasterised by stb_truetype and arcs and the ring's colours go through sin and cos: a C library may round those
+// differently, so `opt` allows a few edge pixels to differ a little between systems.
+struct Pictures {
+    using Draw = std::function<Image(int w, int h)>;
+    std::string gold, out;
+    bool full = false;      // --full: each picture of Twice also at 1920 x 1080 in `out`, to look at
+    GoldenOptions opt;
+    int& fails;             // the test's own count
+    Pictures(int argc, char** argv, int& fails); // GOLDEN_DIR OUT_DIR [--full]; without them, the usage and exit 2
+    void Checks() const;    // after the checks: their line
+    void Once(const std::string& name, const Image& img) { Once(name, img, opt); }
+    void Once(const std::string& name, const Image& img, const GoldenOptions& with);
+    void Twice(const std::string& name, const Draw& draw) { Twice(name, draw, opt); } // at 960 x 540: the same twice, and the golden's
+    void Twice(const std::string& name, const Draw& draw, const GoldenOptions& with);
+    int End() const;        // the last line and main's exit code
+};
 
 } // namespace uitest

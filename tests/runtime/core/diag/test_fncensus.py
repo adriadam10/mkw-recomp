@@ -74,8 +74,7 @@ def census(tmp_path: Path, listed: str) -> Path:
     exe = srccut.build(tmp_path, HARNESS, {"fncensus.inc": cut})
     lst = tmp_path / "list.txt"
     lst.write_text(listed)
-    r = srccut.run(exe, str(lst))
-    assert r.returncode == 0, r.stderr
+    srccut.output(exe, str(lst))
     return lst
 
 

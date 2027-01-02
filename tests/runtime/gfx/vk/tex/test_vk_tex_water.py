@@ -56,9 +56,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def water(exe: Path, aniso: str, hsh: str, w: int, h: int, levels: int = 10, size: int = 90112) -> str:
-    r = srccut.run(exe, aniso, hsh, str(w), str(h), str(levels), str(size))
-    assert r.returncode == 0, r.stdout + r.stderr
-    return r.stdout.strip()
+    return srccut.output(exe, aniso, hsh, str(w), str(h), str(levels), str(size)).strip()
 
 
 WAVES = "9c66ebccd1679e92"  # CmnTex_Special_Water_Nrm

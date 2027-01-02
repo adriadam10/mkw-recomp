@@ -53,9 +53,7 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
     text = SOURCE.read_text(encoding="utf-8")
     body = text[text.index("bool launcher_opens_fullscreen(") :]  # without its includes: the harness is its cfg.h
     exe = srccut.build(tmp_path_factory.mktemp("full"), HARNESS, {"whole.inc": body}, flags=("-x", "c++", "-std=c++17"))
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe).splitlines()
 
 
 def test_opens_as_the_player_left_it(out: list[str]) -> None:

@@ -134,6 +134,4 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_dcache_shared_hit_and_destroy_invalidation(exe: Path) -> None:
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == "ok"
+    assert srccut.output(exe).strip() == "ok"

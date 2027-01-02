@@ -830,23 +830,12 @@ static uitest::Image shoot(const std::string &what, Scheme scheme, int w, int h)
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) {
-        std::fprintf(stderr, "usage: %s GOLDEN_DIR OUT_DIR [--full]\n", argv[0]);
-        return 2;
-    }
-    const std::string gold = argv[1], out = argv[2];
-    const bool full = argc > 3 && !strcmp(argv[3], "--full");
+    uitest::Pictures pics(argc, argv, g_fails);
 
     test_rows_logic();
     test_settings_page();
     test_mods_page();
-    std::printf(g_fails ? "FAILED %d checks\n" : "ok checks\n", g_fails);
-
-    // Text is rasterised by stb_truetype and the ring's colours go through sin and cos: a C library may round those
-    // differently, so a few edge pixels may differ a little between systems (as the kit's own goldens).
-    uitest::GoldenOptions opt;
-    opt.tolerance = 8;
-    opt.max_ratio = 0.004;
+    pics.Checks();
     const struct {
         const char *what;
         Scheme scheme;
@@ -860,14 +849,7 @@ int main(int argc, char **argv) {
                  {"mods_drawer_gb", Scheme::Light, "pages_mods_drawer_gb"},
                  {"mods_drawer_gb_about", Scheme::Dark, "pages_mods_drawer_gb_dark"}};
     for (const auto &shot : shots) {
-        const uitest::Image img = shoot(shot.what, shot.scheme, 960, 540);
-        if (shoot(shot.what, shot.scheme, 960, 540).rgba != img.rgba) {
-            std::printf("FAIL %s: two renders differ\n", shot.name);
-            g_fails++;
-        }
-        if (!uitest::golden_check(gold, out, shot.name, img, opt)) g_fails++;
-        if (full) uitest::png_write(out + "/" + shot.name + ".full.png", shoot(shot.what, shot.scheme, 1920, 1080));
+        pics.Twice(shot.name, [&](int w, int h) { return shoot(shot.what, shot.scheme, w, h); });
     }
-    std::printf(g_fails ? "FAILED %d\n" : "ok\n", g_fails);
-    return g_fails ? 1 : 0;
+    return pics.End();
 }

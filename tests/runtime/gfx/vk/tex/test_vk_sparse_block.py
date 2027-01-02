@@ -179,9 +179,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def play(exe: Path, *args: object) -> str:
-    r = srccut.run(exe, *map(str, args))
-    assert r.returncode == 0, r.stdout + r.stderr
-    return r.stdout.strip()
+    return srccut.output(exe, *map(str, args)).strip()
 
 
 def test_a_new_block_is_zeroed_with_sp_lock_let_go(exe: Path) -> None:

@@ -54,9 +54,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def out(exe: Path, *args: str) -> list[str]:
-    r = srccut.run(exe, "k", *args)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.split()
+    return srccut.output(exe, "k", *args).split()
 
 
 def test_the_key_names_the_device_and_its_driver(exe: Path) -> None:

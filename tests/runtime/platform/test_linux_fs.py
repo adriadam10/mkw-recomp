@@ -87,9 +87,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, *args: str) -> str:
-    r = srccut.run(exe, *args)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.strip()
+    return srccut.output(exe, *args).strip()
 
 
 def test_a_profile_is_locked_once(exe: Path, tmp_path: Path) -> None:

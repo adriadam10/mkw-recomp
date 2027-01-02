@@ -67,6 +67,5 @@ int main(int argc, char **argv) {
 )
 def test_one_page_of_every_64_kib(tmp_path: Path, switch: str, want: list[int]) -> None:
     cut = srccut.between(SOURCE, "#define TOUCH_STEP", "// A shadow just allocated")
-    r = srccut.run(srccut.build(tmp_path, HARNESS, {"touch.inc": cut}), switch)
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.splitlines() == [f"{n} of 41, byte 99" for n in want]
+    out = srccut.output(srccut.build(tmp_path, HARNESS, {"touch.inc": cut}), switch)
+    assert out.splitlines() == [f"{n} of 41, byte 99" for n in want]

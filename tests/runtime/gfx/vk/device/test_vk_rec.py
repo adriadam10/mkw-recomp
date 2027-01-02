@@ -295,9 +295,7 @@ def awake(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, how: str) -> list[list[int]]:
-    r = srccut.run(exe, how)
-    assert r.returncode == 0, r.stdout + r.stderr
-    return [[int(x) for x in line.split()] for line in r.stdout.splitlines()]
+    return [[int(x) for x in line.split()] for line in srccut.output(exe, how).splitlines()]
 
 
 def test_the_recorder_sleeps_until_there_is_a_batch(exe: Path) -> None:

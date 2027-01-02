@@ -200,4 +200,36 @@ bool golden_check(const std::string& golden_dir, const std::string& out_dir, con
     return true;
 }
 
+Pictures::Pictures(int argc, char** argv, int& f) : fails(f) {
+    if (argc < 3) {
+        std::fprintf(stderr, "usage: %s GOLDEN_DIR OUT_DIR [--full]\n", argv[0]);
+        std::exit(2);
+    }
+    gold = argv[1], out = argv[2];
+    full = argc > 3 && !std::strcmp(argv[3], "--full");
+    opt.tolerance = 8;
+    opt.max_ratio = 0.004;
+}
+
+void Pictures::Checks() const { std::printf(fails ? "FAILED %d checks\n" : "ok checks\n", fails); }
+
+void Pictures::Once(const std::string& name, const Image& img, const GoldenOptions& with) {
+    if (!golden_check(gold, out, name, img, with)) fails++;
+}
+
+void Pictures::Twice(const std::string& name, const Draw& draw, const GoldenOptions& with) {
+    const Image img = draw(960, 540);
+    if (draw(960, 540).rgba != img.rgba) {
+        std::printf("FAIL %s: two renders differ\n", name.c_str());
+        fails++;
+    }
+    Once(name, img, with);
+    if (full) png_write(out + "/" + name + ".full.png", draw(1920, 1080));
+}
+
+int Pictures::End() const {
+    std::printf(fails ? "FAILED %d\n" : "ok\n", fails);
+    return fails ? 1 : 0;
+}
+
 } // namespace uitest

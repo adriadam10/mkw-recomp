@@ -105,9 +105,7 @@ int main(void) {
 
 def test_every_device_of_the_wheel_is_tried(tmp_path: Path) -> None:
     cut = srccut.function(SOURCE, "static SDL_Haptic *haptic_for(")
-    r = srccut.run(srccut.build(tmp_path, HARNESS, {"fake_sdl.h": FAKE_SDL, "haptic_for.c": cut}))
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.rstrip().endswith("ok")
+    assert srccut.output(srccut.build(tmp_path, HARNESS, {"fake_sdl.h": FAKE_SDL, "haptic_for.c": cut})).rstrip().endswith("ok")
 
 
 # A wheel SDL reads without force feedback, beside other haptic devices: argv[1] names the joystick, the rest are the

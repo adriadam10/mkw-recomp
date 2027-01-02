@@ -94,6 +94,4 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.mark.parametrize(("mode", "expected"), [("ab", "4 0"), ("ab2", "4 0"), ("ab3", "4 0"), ("adaptive", "4 0 joined")])
 def test_release_is_last(exe: Path, mode: str, expected: str) -> None:
-    r = srccut.run(exe, mode)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == expected
+    assert srccut.output(exe, mode).strip() == expected

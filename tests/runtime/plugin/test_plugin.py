@@ -101,9 +101,8 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
     cut += srccut.between(SOURCE, "static struct { MkwFrameFn cb; void *user;", "// ---- version 4, continued")
     flags = ("-std=gnu11", f"-I{ROOT / 'runtime/plugin'}")
     exe = srccut.build(tmp_path_factory.mktemp("plugin"), HARNESS, {"plugin.inc": cut}, flags=flags)
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stderr
-    return dict(line.split(" ", 1) for line in r.stdout.splitlines())
+    out = srccut.output(exe)
+    return dict(line.split(" ", 1) for line in out.splitlines())
 
 
 def test_registrations_only_in_init_and_up_to_their_limit(out: dict[str, str]) -> None:

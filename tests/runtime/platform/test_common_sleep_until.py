@@ -48,9 +48,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def wait(exe: Path, *args: int) -> list[int]:
-    r = srccut.run(exe, *map(str, args))
-    assert r.returncode == 0, r.stderr
-    return [int(x) for x in r.stdout.split()]
+    return [int(x) for x in srccut.output(exe, *map(str, args)).split()]
 
 
 @pytest.mark.parametrize("late", [0, 100_000, 500_000, 1_000_000])

@@ -69,19 +69,17 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.mark.parametrize(("mode", "queues"), [("split", "1 2 3 4"), ("shared", "1 1 1 0")])
 def test_idle(exe: Path, mode: str, queues: str) -> None:
-    r = srccut.run(exe, mode)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines()[:2] == [f"wait {queues}", "release"]
-    assert "GPU is idle" in r.stdout
+    out = srccut.output(exe, mode)
+    assert out.splitlines()[:2] == [f"wait {queues}", "release"]
+    assert "GPU is idle" in out
 
 
 @pytest.mark.parametrize(("mode", "message"), [("lost", "failed (-4"), ("timeout", "timed out"), ("failed", "could not start")])
 def test_wait_failed(exe: Path, mode: str, message: str) -> None:
-    r = srccut.run(exe, mode)
-    assert r.returncode == 0, r.stderr
-    assert message in r.stdout and "GPU is idle" not in r.stdout
-    assert ("release" in r.stdout) == (mode == "lost")
-    assert ("detached" in r.stdout) == (mode == "timeout")
+    out = srccut.output(exe, mode)
+    assert message in out and "GPU is idle" not in out
+    assert ("release" in out) == (mode == "lost")
+    assert ("detached" in out) == (mode == "timeout")
 
 
 @pytest.mark.parametrize("mode", ["off", "none"])

@@ -105,9 +105,7 @@ def test_community_mappings_only_fill_gaps(tmp_path: Path) -> None:
 
     def added(text: str) -> list[str]:
         db.write_bytes(text.encode())
-        r = srccut.run(exe, str(db))
-        assert r.returncode == 0, r.stdout + r.stderr
-        return [s for s in r.stdout.splitlines() if s.startswith("add ")]
+        return [s for s in srccut.output(exe, str(db)).splitlines() if s.startswith("add ")]
 
     assert added(known + other + windows + exact) == [f"add {guid},Pro,a:b1,platform:Linux,"]
     assert added(known + other + windows) == [f"add {guid},Other version,a:b9,platform:Linux,"]
@@ -118,15 +116,14 @@ def test_community_mappings_only_fill_gaps(tmp_path: Path) -> None:
 
 
 def test_a_joystick_that_is_not_a_gamepad_is_named_once(tmp_path: Path) -> None:
-    r = srccut.run(build_map(tmp_path))
-    assert r.returncode == 0, r.stdout + r.stderr
-    lines = r.stdout.splitlines()
+    out = srccut.output(build_map(tmp_path))
+    lines = out.splitlines()
     named = [s for s in lines if s.startswith("input: joystick")]
     assert named == [
         'input: joystick "Pro Controller" 057e:2009 (type 0) is not a gamepad: SDL has no mapping for it (a line for '
         "it in gamecontrollerdb.txt in the game folder adds one)"
     ]
-    assert "Xbox" not in r.stdout  # a gamepad is left to the gamepad lines
+    assert "Xbox" not in out  # a gamepad is left to the gamepad lines
     assert lines[-1] == "opened 0"  # only a wheel is opened
 
 
@@ -156,9 +153,7 @@ def test_only_the_players_file_goes_whole_to_sdl(tmp_path: Path) -> None:
     game.mkdir()
 
     def hint() -> list[str]:
-        r = srccut.run(exe, str(game))
-        assert r.returncode == 0, r.stderr
-        return [line for line in r.stdout.splitlines() if line.startswith("hint")]
+        return [line for line in srccut.output(exe, str(game)).splitlines() if line.startswith("hint")]
 
     assert hint() == ["hint community="]
     (game / "sdl-gamecontrollerdb.txt").write_text("")
@@ -227,9 +222,7 @@ def test_a_wheel_with_the_wheel_mode_off_keeps_its_menu_page(tmp_path: Path) -> 
     on. A wheel read as a gamepad is now published as present and off (only by the game's player's poll), so the page
     shows that switch; a gamepad, or a wheel with the mode on (wheel_read's), is not."""
     cut = "\n".join(srccut.function(SOURCE, head) for head in ("void wheel_seen_off(", "void wheel_state("))
-    r = srccut.run(srccut.build(tmp_path, SEEN_OFF, {"cut.c": cut}))
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.splitlines() == [
+    assert srccut.output(srccut.build(tmp_path, SEEN_OFF, {"cut.c": cut})).splitlines() == [
         "gamepad, off: present 0",
         "wheel, on: present 0",
         "wheel, off, host UI read: present 0",

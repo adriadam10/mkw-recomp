@@ -57,10 +57,9 @@ int main(void) {
 
 
 def test_each_gap_has_its_cause(tmp_path: Path) -> None:
-    r = srccut.run(audiofake.build(tmp_path, 480, CODE))
-    assert r.returncode == 0, r.stdout + r.stderr
-    said = dict(line.split(": ", 1) for line in r.stdout.splitlines())
-    print(r.stdout)
+    out = srccut.output(audiofake.build(tmp_path, 480, CODE))
+    said = dict(line.split(": ", 1) for line in out.splitlines())
+    print(out)
     assert "; late block: 1 woken (most 60.1 ms), 1 lock (45.0), 0 mixing (0.0);" in said["both"]
     assert "; late block: 0 woken (most 0.0 ms), 0 lock (0.0), 1 mixing (50.4);" in said["mix"]
     assert said["none"].startswith("audio: 1 underruns")

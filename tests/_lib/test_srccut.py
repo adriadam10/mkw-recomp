@@ -70,3 +70,11 @@ def test_windows_gets_the_posix_names_as_defines(tmp_path: Path) -> None:
         'return strtok_r(b, ",", &s) && !strcasecmp("A", "a") && !strncasecmp("Ab", "aB", 2) ? 0 : 1; }\n'
     if srccut.os.name != "nt":
         assert srccut.run(srccut.build(tmp_path, harness, {})).returncode == 0
+
+
+def test_a_program_that_fails_shows_all_it_said(tmp_path: Path) -> None:
+    harness = '#include <stdio.h>\nint main(int n, char **v) { puts("line"); fputs("why", stderr); (void)v; return n - 1; }\n'
+    exe = srccut.build(tmp_path, harness, {})
+    assert srccut.output(exe) == "line\n"
+    with pytest.raises(AssertionError, match=r"(?s) a b: exit 2.*line.*why"):
+        srccut.output(exe, "a", "b")

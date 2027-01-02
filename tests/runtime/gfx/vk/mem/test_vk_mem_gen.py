@@ -180,9 +180,7 @@ def test_gen_drain_double_buffers_and_coalesces(tmp_path: Path) -> None:
         + srccut.function(SOURCE, "static void written_stamp(")
     }
     exe = srccut.build(tmp_path, DRAIN_HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Werror"))
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == "2 0 3 0"
+    assert srccut.output(exe).strip() == "2 0 3 0"
 
 
 @pytest.fixture(scope="module")
@@ -204,13 +202,9 @@ def batch_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ],
 )
 def test_vk_mem_changed_snap_batch(batch_exe: Path, case: str, want: str) -> None:
-    r = srccut.run(batch_exe, case)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == want
+    assert srccut.output(batch_exe, case).strip() == want
 
 
 @pytest.mark.parametrize("case", ["batch_upgrade_write", "batch_no_epoch_write", "batch_fallback_write"])
 def test_batch_watermark_does_not_skip_concurrent_writes(batch_exe: Path, case: str) -> None:
-    r = srccut.run(batch_exe, case)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == "1 1"  # watermark precedes the stamp; the next epoch still detects it
+    assert srccut.output(batch_exe, case).strip() == "1 1"  # watermark precedes the stamp; the next epoch still detects it

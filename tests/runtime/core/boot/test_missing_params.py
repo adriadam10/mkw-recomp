@@ -94,9 +94,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def asks(exe: Path, *args: str) -> list[str]:
-    r = srccut.run(exe, *args)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.split("\n")[:-1]
+    return srccut.output(exe, *args).split("\n")[:-1]
 
 
 def test_only_the_first_ask_for_a_file_that_is_not_there_reaches_the_loader(exe: Path) -> None:

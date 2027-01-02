@@ -53,6 +53,4 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     (BELOW, [BELOW] * 5),
 ])  # fmt: skip
 def test_one_step_up_and_back_but_never_over_the_players_choice(exe: Path, start: str, after: list[str]) -> None:
-    r = srccut.run(exe, start, "1", "1", "0", "0", "1")
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.split() == after
+    assert srccut.output(exe, start, "1", "1", "0", "0", "1").split() == after

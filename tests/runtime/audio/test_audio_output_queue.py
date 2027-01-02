@@ -58,9 +58,7 @@ def program(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def play(program: Path, *args: object) -> tuple[int, ...]:
-    r = srccut.run(program, *map(str, args))
-    assert r.returncode == 0, r.stdout + r.stderr
-    return tuple(map(int, r.stdout.split()))
+    return tuple(map(int, srccut.output(program, *map(str, args)).split()))
 
 
 @pytest.mark.parametrize("late", [25, 40, 60])

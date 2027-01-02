@@ -5,10 +5,10 @@ Helpers the tests share. `pyproject.toml` puts this folder and `ui/` on pytest's
 
 | File | What it is |
 |---|---|
-| `srccut.py` | Cut a function or section of `runtime/` out of its real source and build it alone with a harness and stubs: the C test that answers a runtime question in seconds instead of a game run. Also `compiler()` and `clang()`, which skip the test without one, and `clean_env()`, the environment without `MKW_*` |
+| `srccut.py` | Cut a function or section of `runtime/` out of its real source and build it alone with a harness and stubs: the C test that answers a runtime question in seconds instead of a game run. `output(exe, ...)` is what it prints, once it exits with 0. Also `compiler()` and `clang()`, which skip the test without one, and `clean_env()`, the environment without `MKW_*` |
 | `audiofake.py` | The audio output (`runtime/audio/audio_output.c`) built whole against a fake SDL device, with the clock, the device's requests and its reopening thread run by the test |
 | `winenv.py` | The environment of a Windows program run under Wine: the shared prefix in `build/test-cache/wine`, created when missing |
-| `test_srccut.py` | `srccut.py`'s own test: braces inside strings, characters and comments do not end a cut |
+| `test_srccut.py` | `srccut.py`'s own test: braces inside strings, characters and comments do not end a cut, and a program that fails shows all it said |
 | `tracked_guard.py` | The pytest plugin every run loads (`-p tracked_guard` in `pyproject.toml`): the run names any tracked file that changed during it, and fails in the CI (09/12/2026: a fixture emptied `docs/project/performance.tsv`); on a PC it may be somebody's edit |
 | `test_tracked_guard.py` | `tracked_guard.py`'s own test, in a throwaway git repository: a write to a tracked file is named, and fails the run in the CI; one under `tmp_path` passes |
 | `buildcache.py` | What the tests compile, kept in `build/test-cache` between runs: `srccut.build`, `ui/uibuild.py` and a test's own command (`buildcache.build([cc, ..., "main.c"], exe)`) take an equal build instead of compiling it, and as a pytest plugin it deletes what no run used for a week |

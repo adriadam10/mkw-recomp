@@ -59,9 +59,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def decode(exe: Path, kind: str, bits: int, nc: int, raw: bytes, bgr: int = 0) -> list[float]:
-    r = srccut.run(exe, kind, str(bits), str(nc), str(bgr), raw.hex())
-    assert r.returncode == 0, r.stderr
-    return [float(v) for v in r.stdout.split()]
+    return [float(v) for v in srccut.output(exe, kind, str(bits), str(nc), str(bgr), raw.hex()).split()]
 
 
 def u32(v: int) -> bytes:

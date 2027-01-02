@@ -133,9 +133,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def out(exe: Path, *args: str) -> list[int]:
-    r = srccut.run(exe, *args)
-    assert r.returncode == 0, r.stderr
-    return [int(x) for x in r.stdout.split()]
+    return [int(x) for x in srccut.output(exe, *args).split()]
 
 
 def test_compute_push_constants_in_c0_at_0x10(exe: Path) -> None:

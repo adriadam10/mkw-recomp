@@ -78,6 +78,5 @@ int main(int argc, char **argv) {
     quick += srccut.between(SOURCE, "static const char *const quick_tt", "static void script_load(void)")
     exe = srccut.build(tmp_path, harness, {"quick.inc": quick})
     for mode, value in (("gp", "off"), ("gp", "false"), ("gp", "oops"), ("gp", "1"), ("free", "1"), ("tt", "1")):
-        r = srccut.run(exe, mode, value)
-        assert r.returncode == 0, r.stderr
-        assert r.stdout.splitlines() == (["IntoRace2+900 L 4320000 90"] if (mode, value) == ("gp", "1") else [])
+        out = srccut.output(exe, mode, value)
+        assert out.splitlines() == (["IntoRace2+900 L 4320000 90"] if (mode, value) == ("gp", "1") else [])

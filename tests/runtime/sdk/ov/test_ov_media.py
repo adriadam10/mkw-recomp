@@ -112,5 +112,4 @@ def test_ov_decode_tags_output(tmp_path: Path) -> None:
     body = srccut.function(SOURCE, "static uint32_t be32(const uint8_t *p)")
     body += srccut.function(SOURCE, "static void ov_decode(Cpu *c)")
     exe = srccut.build(tmp_path, HARNESS, {"ov_decode.inc": body})
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stdout + r.stderr
+    srccut.output(exe)

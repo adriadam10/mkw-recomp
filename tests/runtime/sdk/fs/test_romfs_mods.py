@@ -82,9 +82,7 @@ def test_mods_that_fit_and_that_do_not(tmp_path: Path) -> None:
     other = mod(tmp_path, "other", [(GAME_FILE, ORIG), ("System/Product_180.sarc.zs", ORIG)])
     changed = mod(tmp_path, "changed", [(GAME_FILE, "c" * 64)])
     exe = srccut.build(tmp_path, HARNESS, {"cut.c": cut()})
-    r = srccut.run(exe, "m", other, "m", changed, "m", fits)
-    assert r.returncode == 0, r.stdout + r.stderr
-    out = r.stdout.splitlines()
+    out = srccut.output(exe, "m", other, "m", changed, "m", fits).splitlines()
     assert [ln for ln in out if ln.startswith("OVERLAY")] == [f"OVERLAY {GAME_FILE}", "OVERLAY System/New.bin"]
     left = [ln for ln in out if ln.startswith("mods: ")]
     assert len(left) == 2 and f"{other} left out" in left[0] and "Product_180" in left[0]

@@ -98,9 +98,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, *args: int) -> list[int]:
-    r = srccut.run(exe, *map(str, args))
-    assert r.returncode == 0, f"exit {r.returncode}: a drain that never ended" if r.returncode == 9 else r.stderr
-    return [int(x) for x in r.stdout.split()]
+    return [int(x) for x in srccut.output(exe, *map(str, args)).split()]
 
 
 POOL_FINI, PROG_RELEASE, FINISH, WRITE_TEXELS, CHECK = range(5)

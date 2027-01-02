@@ -50,10 +50,9 @@ int main(void) {
 
 def test_cuts_are_told_apart_from_ends(tmp_path: Path) -> None:
     cut = srccut.between(SOURCE, "#define CUT_BLOCKS", "// Level meter (MKW_TRACE=audio)")
-    r = srccut.run(srccut.build(tmp_path, HARNESS, {"cuts.inc": cut}))
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert "wrong answer" not in r.stdout
-    said = r.stdout.split("\n")
+    out = srccut.output(srccut.build(tmp_path, HARNESS, {"cuts.inc": cut}))
+    assert "wrong answer" not in out
+    said = out.split("\n")
     assert said[0] == (
         "cut: audio: sounds cut while the game had no samples for them, last 5 s: "
         "music 2, effects 0, voices 0, other 0; the longest 300 ms"

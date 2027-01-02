@@ -315,17 +315,9 @@ uitest::Image shoot(const ShotSpec &sp, int w, int h) {
 } // namespace
 
 int main(int argc, char **argv) {
-    if (argc < 3) {
-        std::fprintf(stderr, "usage: %s GOLDEN_DIR OUT_DIR\n", argv[0]);
-        return 2;
-    }
-    const std::string gold = argv[1], out = argv[2];
+    uitest::Pictures pics(argc, argv, g_fails);
     test_interactions();
-    std::printf(g_fails ? "FAILED %d checks\n" : "ok checks\n", g_fails);
-
-    uitest::GoldenOptions opt;
-    opt.tolerance = 8;
-    opt.max_ratio = 0.004;
+    pics.Checks();
     const ShotSpec shots[] = {
         {"pages_hdrumble_light", nullptr, "ds", "DualSense \xC2\xB7 USB", "##hdr_opt_trigger_strength", true, Scheme::Light},
         {"pages_hdrumble_dark", nullptr, "ds", "DualSense \xC2\xB7 USB", "##hdr_opt_dualsense_speaker_taps", true, Scheme::Dark},
@@ -334,13 +326,7 @@ int main(int argc, char **argv) {
         {"pages_hdrumble_none", nullptr, "sw", "No controller connected", "##hdr_vibration", false, Scheme::Light},
     };
     for (const ShotSpec &sp : shots) {
-        const uitest::Image img = shoot(sp, 960, 540);
-        if (shoot(sp, 960, 540).rgba != img.rgba) {
-            std::printf("FAIL %s: two renders differ\n", sp.name);
-            g_fails++;
-        }
-        if (!uitest::golden_check(gold, out, sp.name, img, opt)) g_fails++;
+        pics.Twice(sp.name, [&](int w, int h) { return shoot(sp, w, h); });
     }
-    std::printf(g_fails ? "FAILED %d\n" : "ok\n", g_fails);
-    return g_fails ? 1 : 0;
+    return pics.End();
 }

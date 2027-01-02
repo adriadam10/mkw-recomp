@@ -108,6 +108,4 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_the_last_writer_of_each_range(exe: Path) -> None:
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == ["pending 5: 2000@12 3000@12 4000@11", "pending 5:", "pending 6:"]
+    assert srccut.output(exe).splitlines() == ["pending 5: 2000@12 3000@12 4000@11", "pending 5:", "pending 6:"]

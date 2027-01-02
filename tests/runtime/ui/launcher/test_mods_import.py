@@ -63,9 +63,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def enabled(exe: Path, *mods: str) -> str:
-    r = srccut.run(exe, *mods)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.strip()
+    return srccut.output(exe, *mods).strip()
 
 
 def test_a_plain_mod_is_enabled(exe: Path) -> None:

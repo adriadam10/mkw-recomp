@@ -54,10 +54,9 @@ int main(int argc, char **argv) {
 def test_rests_only_in_a_two_player_race(tmp_path: Path, knob: str) -> None:
     cut = srccut.between(SOURCE, "#define REST_AFTER", "// Where the upscaler begins in a submission")
     exe = srccut.build(tmp_path, HARNESS, {"rest.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror"))
-    r = srccut.run(exe, knob)
-    assert r.returncode == 0, r.stderr
+    out = srccut.output(exe, knob)
     rests = "0" if knob == "1" else "1"
-    assert r.stdout.splitlines() == [
+    assert out.splitlines() == [
         "one player 1",
         "two views, 59 frames 1",
         f"two views, 60 frames {rests}",

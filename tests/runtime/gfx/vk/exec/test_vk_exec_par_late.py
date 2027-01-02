@@ -76,6 +76,4 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.mark.parametrize("late_at", [-1, 0, 2, 3])
 def test_a_late_thread_takes_nothing_of_the_next_job(exe: Path, late_at: int) -> None:
-    r = srccut.run(exe, str(late_at))
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.strip() == "1:0 1:1 | 1:0 1:1 1:2 1:3 | missing 0"
+    assert srccut.output(exe, str(late_at)).strip() == "1:0 1:1 | 1:0 1:1 1:2 1:3 | missing 0"

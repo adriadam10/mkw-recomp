@@ -124,9 +124,8 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def out(exe: Path, nvml: int) -> dict[str, str]:
-    r = srccut.run(exe, str(nvml))
-    assert r.returncode == 0, r.stderr
-    return dict(line.split(" ", 1) for line in r.stdout.splitlines())
+    out = srccut.output(exe, str(nvml))
+    return dict(line.split(" ", 1) for line in out.splitlines())
 
 
 def test_the_threads_are_listed_once_a_sample(exe: Path) -> None:

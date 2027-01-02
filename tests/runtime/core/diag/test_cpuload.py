@@ -100,9 +100,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def lines(exe: Path, *args: str) -> list[str]:
-    r = srccut.run(exe, *args)
-    assert r.returncode == 0, r.stderr
-    out = r.stdout.splitlines()
+    out = srccut.output(exe, *args).splitlines()
     assert len(out) == 2, "two lines a sample, none for the first"
     return out
 

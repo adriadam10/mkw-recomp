@@ -50,6 +50,4 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ],
 )
 def test_the_blit_filter(exe: Path, setting: str, crop: tuple[int, int], picture: tuple[int, int], want: str) -> None:
-    r = srccut.run(exe, setting, *map(str, crop + picture))
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == want
+    assert srccut.output(exe, setting, *map(str, crop + picture)).strip() == want

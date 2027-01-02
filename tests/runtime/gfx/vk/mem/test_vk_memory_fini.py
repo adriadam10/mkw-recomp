@@ -147,9 +147,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def out(exe: Path, case: str) -> list[str]:
-    r = srccut.run(exe, case)
-    assert r.returncode == 0, r.stdout + r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe, case).splitlines()
 
 
 @pytest.mark.parametrize("case", ["shadow", "phys", "mirror"])

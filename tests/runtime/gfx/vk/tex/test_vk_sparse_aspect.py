@@ -34,7 +34,6 @@ int main(void) {
 
 def test_the_format_decides_for_depth(tmp_path: Path) -> None:
     body = srccut.function(SOURCE, "static VkImageAspectFlags sparse_aspect(VkFormat f, VkImageAspectFlags driver) {")
-    r = srccut.run(srccut.build(tmp_path, HARNESS, {"aspect.inc": body}))
-    assert r.returncode == 0, r.stderr
+    out = srccut.output(srccut.build(tmp_path, HARNESS, {"aspect.inc": body}))
     color, depth, stencil = 1, 2, 4
-    assert [int(x) for x in r.stdout.split()] == [depth, depth, depth, color, stencil]
+    assert [int(x) for x in out.split()] == [depth, depth, depth, color, stencil]

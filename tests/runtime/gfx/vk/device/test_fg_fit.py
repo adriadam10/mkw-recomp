@@ -123,9 +123,7 @@ def play(
     after: float = 0,
 ) -> dict[str, float]:
     args = (fps, hz, cpu, gpu, fixed, per, jitter, hitch, clocked, seconds, after)
-    r = srccut.run(exe, mode, *(str(x) for x in args))
-    assert r.returncode == 0, r.stderr
-    return json.loads(r.stdout)
+    return json.loads(srccut.output(exe, mode, *(str(x) for x in args)))
 
 
 TIGHT = [

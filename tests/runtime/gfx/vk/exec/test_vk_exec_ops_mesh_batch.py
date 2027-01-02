@@ -127,22 +127,17 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, ops: str, left: str = "0xffffffffffffffff", knob: str = "1", off: str = "0") -> str:
-    r = srccut.run(exe, ops, left, knob, off)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.strip()
+    return srccut.output(exe, ops, left, knob, off).strip()
 
 
 @pytest.mark.parametrize("mode", ["skip", "ab-B", "trace", "draw", "secondary"])
 def test_skip_timing_and_secondary_limits_keep_the_ordinary_walk(exe: Path, mode: str) -> None:
-    result = srccut.run(exe, "m2me", "4", "1", "0", mode)
-    assert result.returncode == 0
-    assert result.stdout.strip() == "= 0 ops, next 0, program 1, texture 5, position 10, seen 0"
+    out = srccut.output(exe, "m2me", "4", "1", "0", mode)
+    assert out.strip() == "= 0 ops, next 0, program 1, texture 5, position 10, seen 0"
 
 
 def test_mesh_skip_in_its_a_block_still_batches(exe: Path) -> None:
-    result = srccut.run(exe, "m2me", "4", "1", "0", "ab-A")
-    assert result.returncode == 0
-    assert result.stdout.strip() == run(exe, "m2me")
+    assert srccut.output(exe, "m2me", "4", "1", "0", "ab-A").strip() == run(exe, "m2me")
 
 
 def test_each_step_has_its_draws_state_and_position(exe: Path) -> None:

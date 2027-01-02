@@ -50,6 +50,4 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     [("", 768, 1), ("", 2816, 0), ("", 0, 0), ("0", 768, 0), ("2", 2816, 2), ("auto", 768, 1), ("9", 768, 1)],
 )
 def test_levels_without_tiles(exe: Path, knob: str, cap: int, terrain: int) -> None:
-    r = srccut.run(exe, knob, str(cap))
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.split() == [str(terrain), "0", "0"]
+    assert srccut.output(exe, knob, str(cap)).split() == [str(terrain), "0", "0"]

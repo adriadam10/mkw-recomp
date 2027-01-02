@@ -67,9 +67,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def count(exe: Path, active: int, proc: int, sys: int, ok: int = 1) -> int:
-    r = srccut.run(exe, str(active), hex(proc), hex(sys), str(ok))
-    assert r.returncode == 0, r.stdout + r.stderr
-    return int(r.stdout)
+    return int(srccut.output(exe, str(active), hex(proc), hex(sys), str(ok)))
 
 
 def test_unrestricted_counts_every_group(exe: Path) -> None:

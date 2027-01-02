@@ -122,9 +122,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def play(exe: Path, what: str, cmd_lock: int, tex_lock: int = 0) -> str:
-    r = srccut.run(exe, what, str(cmd_lock), str(tex_lock))
-    assert r.returncode == 0, r.stdout + r.stderr
-    return r.stdout.strip()
+    return srccut.output(exe, what, str(cmd_lock), str(tex_lock)).strip()
 
 
 FREE, MINE, OTHERS = 0, 1, 2

@@ -84,9 +84,8 @@ FIELDS = "stage mesh cs_known t0 t4 verts prims vwords version first first_ind b
 
 
 def reflect(exe: Path, js: str, *control: str) -> dict[str, int]:
-    r = srccut.run(exe, js, *control)
-    assert r.returncode == 0, r.stderr
-    return dict(zip(FIELDS, (int(x) for x in r.stdout.split()), strict=True))
+    out = srccut.output(exe, js, *control)
+    return dict(zip(FIELDS, (int(x) for x in out.split()), strict=True))
 
 
 def test_a_compute_program_loaded_by_key_keeps_its_c0_table(exe: Path) -> None:

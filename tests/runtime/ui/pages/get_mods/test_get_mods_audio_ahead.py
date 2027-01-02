@@ -84,9 +84,7 @@ def out(tmp_path_factory: pytest.TempPathFactory) -> list[str]:
     }
     flags = ("-x", "c++", "-std=c++17", "-Wall", "-Werror", "-Wno-unused-function")
     exe = srccut.build(tmp_path_factory.mktemp("get_mods_audio_ahead"), HARNESS, cuts, flags=flags)
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe).splitlines()
 
 
 def test_a_pages_list_starts_one_thread(out: list[str]) -> None:

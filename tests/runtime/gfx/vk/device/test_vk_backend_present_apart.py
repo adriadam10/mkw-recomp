@@ -136,9 +136,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, *args: int) -> list[str]:
-    r = srccut.run(exe, *map(str, args))
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe, *map(str, args)).splitlines()
 
 
 def test_a_late_picture_leaves_room_for_the_next_blit(exe: Path) -> None:

@@ -126,9 +126,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def ask(exe: Path, *args: str) -> str:
-    r = srccut.run(exe, *args)
-    assert r.returncode == 0, f"exit {r.returncode:#x}: {r.stdout}{r.stderr}"
-    return r.stdout.strip()
+    return srccut.output(exe, *args).strip()
 
 
 def test_asked_before_the_device_it_answers_for_the_dll(exe: Path) -> None:

@@ -81,9 +81,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 def after(exe: Path, *nodes: str) -> list[str]:
     """What the runtime thinks after each node starts, and how many races began."""
-    r = srccut.run(exe, *nodes)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.split()
+    return srccut.output(exe, *nodes).split()
 
 
 def test_free_roam_from_the_title_menu_is_driving(exe: Path) -> None:

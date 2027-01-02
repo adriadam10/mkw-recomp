@@ -154,9 +154,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def out(exe: Path, *args: object) -> list[str]:
-    r = srccut.run(exe, *map(str, args))
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe, *map(str, args)).splitlines()
 
 
 @pytest.mark.parametrize(

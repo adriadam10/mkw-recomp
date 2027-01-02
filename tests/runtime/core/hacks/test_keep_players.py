@@ -168,9 +168,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def out(exe: Path, *args: str) -> list[str]:
-    r = srccut.run(exe, *args)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe, *args).splitlines()
 
 
 def test_a_choice_comes_back_at_the_next_start(exe: Path, tmp_path: Path) -> None:

@@ -113,9 +113,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, folder: Path, textures: str) -> list[str]:
-    r = srccut.run(exe, str(folder), *textures.split())
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe, str(folder), *textures.split()).splitlines()
 
 
 def test_the_same_bytes_are_scanned_once_also_in_a_later_launch(exe: Path, tmp_path: Path) -> None:

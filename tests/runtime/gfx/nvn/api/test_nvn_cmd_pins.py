@@ -132,5 +132,4 @@ def test_a_pin_goes_when_nothing_refers_to_it(tmp_path: Path) -> None:
         "nvn_hmap.h": (API / "nvn_hmap.h").read_text(encoding="utf-8"),
         "pins.inc": re.sub(r"#include .*\n", "", text),
     }
-    r = srccut.run(srccut.build(tmp_path, HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Wno-unused-function")))
-    assert r.returncode == 0, r.stdout + r.stderr
+    srccut.output(srccut.build(tmp_path, HARNESS, cuts, flags=("-std=gnu11", "-Wall", "-Wno-unused-function")))

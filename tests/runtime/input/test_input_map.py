@@ -74,9 +74,7 @@ def test_host_actions_take_gamepad_buttons(tmp_path: Path) -> None:
     cuts = {**STUBS, "input_map.c": SOURCE.read_text(encoding="utf-8")}
     for h in HEADERS:
         cuts[Path(h).name] = (ROOT / h).read_text(encoding="utf-8")
-    r = srccut.run(srccut.build(tmp_path, HARNESS, cuts))
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.rstrip().endswith("ok")
+    assert srccut.output(srccut.build(tmp_path, HARNESS, cuts)).rstrip().endswith("ok")
 
 
 def test_every_action_has_its_bind_row_in_cfg() -> None:

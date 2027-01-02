@@ -160,6 +160,13 @@ def run(exe: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run([str(exe), *args], capture_output=True, text=True, timeout=30)
 
 
+def output(exe: Path, *args: str) -> str:
+    """What the program prints. One that does not exit with 0 is the test's error, with all it said."""
+    r = run(exe, *args)
+    assert r.returncode == 0, f"{exe.name} {' '.join(args)}: exit {r.returncode}\n{r.stdout}{r.stderr}"
+    return r.stdout
+
+
 def bl_target(at: int, word: int) -> int:
     """The address the bl `word` at `at` calls."""
     assert word >> 26 == 0x25, f"{word:#x} is not a bl"

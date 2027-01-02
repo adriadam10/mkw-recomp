@@ -144,6 +144,4 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ],
 )
 def test_blocks_go_back(exe: Path, case: str, expected: str) -> None:
-    r = srccut.run(exe, case)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.split("| ", 1)[1].strip() == expected
+    assert srccut.output(exe, case).split("| ", 1)[1].strip() == expected

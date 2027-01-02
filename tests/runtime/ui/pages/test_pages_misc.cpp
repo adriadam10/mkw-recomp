@@ -86,11 +86,10 @@ struct Rig : uitest::Headless {
     }
 };
 
-static std::string g_gold, g_out;
-static uitest::GoldenOptions g_opt;
+static uitest::Pictures *g_pics;
 
 static void golden(Rig &r, const std::string &name) {
-    if (!uitest::golden_check(g_gold, g_out, "pages_misc_" + name, r.Picture(), g_opt)) g_fails++;
+    g_pics->Once("pages_misc_" + name, r.Picture());
 }
 
 // ---------------------------------------------------------------- fake states
@@ -812,13 +811,8 @@ static void test_pictures() {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) {
-        std::fprintf(stderr, "usage: %s GOLDEN_DIR OUT_DIR\n", argv[0]);
-        return 2;
-    }
-    g_gold = argv[1], g_out = argv[2];
-    g_opt.tolerance = 8;
-    g_opt.max_ratio = 0.004;   // anti-aliased edges move a pixel between compilers' libm (as the kit's test)
+    uitest::Pictures pics(argc, argv, g_fails);
+    g_pics = &pics;
 
     test_titles();
     test_whats_new_notes();
@@ -826,8 +820,7 @@ int main(int argc, char **argv) {
     test_update();
     test_profiles();
     test_others();
-    std::printf(g_fails ? "FAILED %d checks\n" : "ok checks\n", g_fails);
+    pics.Checks();
     test_pictures();
-    std::printf(g_fails ? "FAILED %d\n" : "ok\n", g_fails);
-    return g_fails ? 1 : 0;
+    return pics.End();
 }

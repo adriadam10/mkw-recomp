@@ -166,6 +166,4 @@ def test_an_image_without_room_goes_past_the_cap(
 ) -> None:
     for name, value in env.items():
         monkeypatch.setenv(name, value)
-    r = srccut.run(exe, *args)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == expected
+    assert srccut.output(exe, *args).splitlines() == expected

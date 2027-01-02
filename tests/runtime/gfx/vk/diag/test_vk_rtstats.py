@@ -108,7 +108,6 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.mark.parametrize("jobs", [0, 1, 5])
 def test_the_shutdown_scans_every_queued_copy_and_joins_the_workers(exe: Path, jobs: int) -> None:
-    r = srccut.run(exe, str(jobs))
-    assert r.returncode == 0, r.stderr
+    out = srccut.output(exe, str(jobs))
     # on, 3 workers, every job scanned before the allocator goes, none after; off; then on again with 3 new workers
-    assert r.stdout.splitlines() == [f"1 3 {jobs} 0 0 0", "1 6"]  # baac6d12
+    assert out.splitlines() == [f"1 3 {jobs} 0 0 0", "1 6"]  # baac6d12

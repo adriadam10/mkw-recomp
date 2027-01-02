@@ -107,16 +107,12 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     [("orig", 1), ("classic", 1), ("mixed", 0), ("reused", 0), ("unmapped", 0), ("short", 0)],
 )
 def test_a_hit_is_written_only_while_it_still_holds(exe: Path, case: str, written: int) -> None:
-    r = srccut.run(exe, case)
-    assert r.returncode == 0, r.stderr
-    assert int(r.stdout) == written
+    assert int(srccut.output(exe, case)) == written
 
 
 @pytest.mark.parametrize(("hole", "pages"), [("-1", "1 6 14"), ("6", "1 14"), ("7", "1 6 14"), ("0", "1 6 14")])
 def test_a_page_freed_during_the_scan_is_left_out(exe: Path, hole: str, pages: str) -> None:
-    r = srccut.run(exe, "scan", hole)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == pages
+    assert srccut.output(exe, "scan", hole).strip() == pages
 
 
 FIRST = r"""

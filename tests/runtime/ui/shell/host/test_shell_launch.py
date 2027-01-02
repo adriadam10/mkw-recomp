@@ -65,6 +65,4 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ],
 )
 def test_set_up_again_for_another_version_or_driver(exe: Path, other, gpu, updated, shot, again) -> None:
-    r = srccut.run(exe, *(str(v) for v in (other, gpu, updated, shot)))
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.split() == [str(again), "/opt/mkw"]
+    assert srccut.output(exe, *(str(v) for v in (other, gpu, updated, shot))).split() == [str(again), "/opt/mkw"]

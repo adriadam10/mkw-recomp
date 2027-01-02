@@ -250,9 +250,7 @@ def f(x: float) -> str:
 def run(tmp_path: Path, *args: str) -> list[str]:
     cut = srccut.between(SOURCE, "// The game at N Hz", "static void seed_set(")
     exe = srccut.build(tmp_path, HARNESS, {"logic.inc": cut})
-    r = srccut.run(exe, *args)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe, *args).splitlines()
 
 
 def test_a_second_of_any_images_counts_60_frames_and_lasts_a_second(tmp_path: Path) -> None:

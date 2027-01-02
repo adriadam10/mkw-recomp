@@ -131,9 +131,7 @@ def test_only_the_scene_goes_in_chunks_and_its_camera_does_not_depend_on_their_o
     order = srccut.between(SOURCE, "#define BLENDS 8", "void vk_tmp_viewport(")
     camera = srccut.between(SOURCE, "static uint64_t cam_key(", "static int run_upscaler(VkExec *ex, const Img *color, const Img *out, unsigned view, int via_draw);")
     exe = srccut.build(tmp_path, HARNESS, {"order.inc": order, "camera.inc": camera}, flags=("-std=gnu11", "-Wall", "-Werror", "-Wno-unused"))
-    r = srccut.run(exe)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.splitlines() == [
+    assert srccut.output(exe).splitlines() == [
         "no blend seen: 1",
         "known: 1 0 0",
         "made again: 1, then 1 with 1 lookup",

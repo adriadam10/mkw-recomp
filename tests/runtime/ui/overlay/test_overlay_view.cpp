@@ -1082,11 +1082,7 @@ static uitest::Image shoot(const char *tab, const char *focus, Scheme scheme, bo
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) {
-        std::fprintf(stderr, "usage: %s GOLDEN_DIR OUT_DIR\n", argv[0]);
-        return 2;
-    }
-    const std::string gold = argv[1], out = argv[2];
+    uitest::Pictures pics(argc, argv, g_fails);
 
     test_anim();
     test_open_close();
@@ -1098,23 +1094,12 @@ int main(int argc, char **argv) {
     test_extras();
     test_drawer();
     test_entry();
-    std::printf(g_fails ? "FAILED %d checks\n" : "ok checks\n", g_fails);
-
-    // Text is rasterised by stb_truetype and the ring's colours go through sin and cos: a C library may round those
-    // differently, so a few edge pixels may differ a little between systems (as tests/runtime/ui/kit).
-    uitest::GoldenOptions opt;
-    opt.tolerance = 8;
-    opt.max_ratio = 0.004;
+    pics.Checks();
     W = World();
     // the overlay as the runtime has it, no mod on: Game, Settings and Mods
     for (const auto &shot : {std::make_pair("overlay_game", Scheme::Light), std::make_pair("overlay_game_dark", Scheme::Dark)}) {
         const char *focus = shot.second == Scheme::Dark ? "ov.game.quit" : "";
-        const uitest::Image img = shoot("", focus, shot.second, false);
-        if (shoot("", focus, shot.second, false).rgba != img.rgba) {
-            std::printf("FAIL %s: two renders differ\n", shot.first);
-            g_fails++;
-        }
-        if (!uitest::golden_check(gold, out, shot.first, img, opt)) g_fails++;
+        pics.Twice(shot.first, [&](int, int) { return shoot("", focus, shot.second, false); });
     }
     { // HDrumble over Settings (in-game title in right column, tab bar stays on Settings)
         const struct {
@@ -1127,12 +1112,7 @@ int main(int argc, char **argv) {
             {"overlay_hdrumble_dark", Scheme::Dark, "hdrumble", "hdr:main:##hdr_vibration"},
         };
         for (const auto &s : hd_shots) {
-            const uitest::Image img = shoot("settings", s.focus, s.scheme, false, s.page);
-            if (shoot("settings", s.focus, s.scheme, false, s.page).rgba != img.rgba) {
-                std::printf("FAIL %s: two renders differ\n", s.name);
-                g_fails++;
-            }
-            if (!uitest::golden_check(gold, out, s.name, img, opt)) g_fails++;
+            pics.Twice(s.name, [&](int, int) { return shoot("settings", s.focus, s.scheme, false, s.page); });
         }
     }
     ModOn();
@@ -1146,17 +1126,12 @@ int main(int argc, char **argv) {
         {"overlay_opening", "", "", Scheme::Light, true},
     };
     for (const auto &shot : shots) {
-        const uitest::Image img = shoot(shot.tab, shot.focus, shot.scheme, shot.opening);
-        if (shoot(shot.tab, shot.focus, shot.scheme, shot.opening).rgba != img.rgba) {
-            std::printf("FAIL %s: two renders differ\n", shot.name);
-            g_fails++;
-        }
         // The opening shot shows the font atlas as the game's picture, scaled down into the tile: every glyph pixel the C
         // library rounds differently is spread over the picture (Linux CI: 2.7 % of the pixels, 29/11/2026). What the
         // shot checks is where the picture, the tabs and the ground are, so it allows more of its pixels to move.
-        uitest::GoldenOptions shot_opt = opt;
+        uitest::GoldenOptions shot_opt = pics.opt;
         if (shot.opening) shot_opt.max_ratio = 0.05;
-        if (!uitest::golden_check(gold, out, shot.name, img, shot_opt)) g_fails++;
+        pics.Twice(shot.name, [&](int, int) { return shoot(shot.tab, shot.focus, shot.scheme, shot.opening); }, shot_opt);
     }
     { // a tab with a person as its icon, laps by people with their time, and a bar
         UiReg tab = {};
@@ -1167,21 +1142,11 @@ int main(int argc, char **argv) {
         snprintf(tab.title, sizeof tab.title, "Laps");
         tab.build = BuildLaps;
         CHECK(ui_reg_set(&tab, nullptr) != 0);
-        const uitest::Image img = shoot("tab:3:laps", "mp:ana", Scheme::Light, false);
-        if (shoot("tab:3:laps", "mp:ana", Scheme::Light, false).rgba != img.rgba) {
-            std::printf("FAIL overlay_mod_people: two renders differ\n");
-            g_fails++;
-        }
-        if (!uitest::golden_check(gold, out, "overlay_mod_people", img, opt)) g_fails++;
+        pics.Twice("overlay_mod_people", [&](int, int) { return shoot("tab:3:laps", "mp:ana", Scheme::Light, false); });
     }
     { // a page that opens as a drawer (MkwUiApi.open of a DRAWER page), over the mod's tab
         DrawerOn();
-        const uitest::Image img = shoot("tab:3:replays", "", Scheme::Light, false, "mod:fake/ghosts");
-        if (shoot("tab:3:replays", "", Scheme::Light, false, "mod:fake/ghosts").rgba != img.rgba) {
-            std::printf("FAIL overlay_drawer: two renders differ\n");
-            g_fails++;
-        }
-        if (!uitest::golden_check(gold, out, "overlay_drawer", img, opt)) g_fails++;
+        pics.Twice("overlay_drawer", [&](int, int) { return shoot("tab:3:replays", "", Scheme::Light, false, "mod:fake/ghosts"); });
     }
     ModOff();
     { // the game asks for a number, and for a name: the kit's number pad and keyboard over the game's picture
@@ -1197,14 +1162,8 @@ int main(int argc, char **argv) {
             Scheme scheme;
         } entries[] = {{"overlay_entry_keypad", &code, Scheme::Light}, {"overlay_entry_keypad_dark", &code, Scheme::Dark}, {"overlay_entry_keyboard", &name, Scheme::Light}};
         for (const auto &e : entries) {
-            const uitest::Image img = shoot_entry(*e.ask, e.scheme);
-            if (shoot_entry(*e.ask, e.scheme).rgba != img.rgba) {
-                std::printf("FAIL %s: two renders differ\n", e.shot);
-                g_fails++;
-            }
-            if (!uitest::golden_check(gold, out, e.shot, img, opt)) g_fails++;
+            pics.Twice(e.shot, [&](int, int) { return shoot_entry(*e.ask, e.scheme); });
         }
     }
-    std::printf(g_fails ? "FAILED %d\n" : "ok\n", g_fails);
-    return g_fails ? 1 : 0;
+    return pics.End();
 }

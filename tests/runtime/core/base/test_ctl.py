@@ -100,9 +100,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def ctl(exe: Path, *lines: str) -> list[str]:
-    r = srccut.run(exe, *lines)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.splitlines()
+    return srccut.output(exe, *lines).splitlines()
 
 
 def test_drawstacks_asks_for_n_frames(exe: Path) -> None:

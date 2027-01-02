@@ -132,5 +132,4 @@ def test_the_caller_never_draws_a_change(tmp_path: Path) -> None:
     assert "test_hash" in cut
     dirs = ("runtime", "runtime/input", "runtime/core/base", "runtime/ui/glyphs")
     flags = ("-std=gnu11", "-O1", *(f"-I{ROOT / d}" for d in dirs))
-    r = srccut.run(srccut.build(tmp_path, HARNESS, {"glyphs.inc": cut}, flags=flags))
-    assert r.returncode == 0, r.stdout + r.stderr
+    srccut.output(srccut.build(tmp_path, HARNESS, {"glyphs.inc": cut}, flags=flags))

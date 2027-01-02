@@ -109,5 +109,4 @@ int main(void) {
 
 
 def test_a_silent_output_is_opened_again(tmp_path: Path) -> None:
-    r = srccut.run(audiofake.build(tmp_path, 960, CODE))
-    assert r.returncode == 0, r.stdout + r.stderr
+    srccut.output(audiofake.build(tmp_path, 960, CODE))

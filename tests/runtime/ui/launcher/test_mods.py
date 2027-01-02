@@ -69,9 +69,7 @@ def mod(tmp: Path, files: tuple[str, ...] = (), dirs: tuple[str, ...] = ()) -> P
 
 
 def theme_only(exe: Path, folder: Path, *held: str) -> str:
-    r = srccut.run(exe, str(folder), *held)
-    assert r.returncode == 0, r.stderr
-    return r.stdout.strip()
+    return srccut.output(exe, str(folder), *held).strip()
 
 
 @pytest.mark.parametrize("theme", ["theme.ini", "theme.yaml"])
@@ -130,6 +128,5 @@ def merge_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def test_a_failed_merge_hook_reaches_the_log(merge_exe: Path) -> None:
-    r = srccut.run(merge_exe, "warn hook Blue Shell: KeyError: 'rows'")
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == "mods: merge warning: hook Blue Shell: KeyError: 'rows'"
+    out = srccut.output(merge_exe, "warn hook Blue Shell: KeyError: 'rows'")
+    assert out.strip() == "mods: merge warning: hook Blue Shell: KeyError: 'rows'"

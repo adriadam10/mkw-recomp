@@ -62,9 +62,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ],
 )
 def test_fsr4_device_exts(exe: Path, given: tuple[int, ...], enabled: tuple[int, int, int]) -> None:
-    r = srccut.run(exe, *map(str, given))
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.split() == list(map(str, enabled))
+    assert srccut.output(exe, *map(str, given)).split() == list(map(str, enabled))
 
 
 def test_the_extension_list_is_not_read_once_freed() -> None:

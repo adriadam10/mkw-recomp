@@ -127,5 +127,4 @@ def test_a_pool_over_the_cap_gets_its_shadow_before_an_import(tmp_path: Path) ->
         "past.inc": text[text.index("#define PAST_CAP_MIB") :],
         "import.inc": srccut.function(MEM / "vk_mem_back.c", "int import_pool(").replace("c->has_placed", "0"),
     }
-    r = srccut.run(srccut.build(tmp_path, HARNESS, cuts))
-    assert r.returncode == 0, r.stdout + r.stderr
+    srccut.output(srccut.build(tmp_path, HARNESS, cuts))

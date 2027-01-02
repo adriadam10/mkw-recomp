@@ -79,9 +79,7 @@ def test_the_shake_moves_a_resting_or_live_sensor(tmp_path: Path) -> None:
         "shake.inc": srccut.between(SOURCE, "// The shake action (discussion #1203)", "void motion_shake(")
         + srccut.function(SOURCE, "void motion_shake(MotionState *s, int n, int64_t held_ns, uint64_t now_ns)"),
     }
-    r = srccut.run(srccut.build(tmp_path, HARNESS, cuts))
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.rstrip().endswith("ok")
+    assert srccut.output(srccut.build(tmp_path, HARNESS, cuts)).rstrip().endswith("ok")
 
 
 # What the game does with a read (main+0x296ce60 in 1.9.0): the states numbered past the newest one of the last read, 16
@@ -151,6 +149,5 @@ def test_every_press_of_the_shake_key_is_a_new_shake(tmp_path: Path) -> None:
         "six.inc": ("#define SHAKE_REST_NS 500000000ull\n" if "SHAKE_REST_NS" in text else "")
         + srccut.function(ov, "static int six_fill("),
     }
-    r = srccut.run(srccut.build(tmp_path, GAME, cuts, name="game"))
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.splitlines() == [f"press {i}: {i} shakes" for i in range(1, 6)] + ["later: still 1, number 0"]
+    out = srccut.output(srccut.build(tmp_path, GAME, cuts, name="game"))
+    assert out.splitlines() == [f"press {i}: {i} shakes" for i in range(1, 6)] + ["later: still 1, number 0"]

@@ -186,9 +186,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def out(exe: Path, *args: object) -> str:
-    r = srccut.run(exe, *map(str, args))
-    assert r.returncode == 0, r.stderr
-    return r.stdout.strip()
+    return srccut.output(exe, *map(str, args)).strip()
 
 
 # The groups of the game's upscale dispatch in the runs of 27/12/2026: the output's columns, for one view, for a

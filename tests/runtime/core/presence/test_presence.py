@@ -48,9 +48,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     ],
 )
 def test_a_roads_course_follows_the_right_to(exe: Path, road: str, course: str) -> None:
-    r = srccut.run(exe, road)
-    assert r.returncode == 0, r.stderr
-    assert r.stdout.strip() == f"[{course}]"
+    assert srccut.output(exe, road).strip() == f"[{course}]"
 
 
 PHASE = r"""

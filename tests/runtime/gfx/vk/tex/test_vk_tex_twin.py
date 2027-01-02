@@ -75,9 +75,7 @@ def bits(v: float) -> str:
 @pytest.mark.parametrize("nregions", [1, 64, 130])
 def test_the_twin_gets_the_texels_clamped(exe: Path, nregions: int) -> None:
     values = [0.25, -1.0, 2.0, math.nan, 1.0, 0.0, math.inf]
-    r = srccut.run(exe, str(nregions), *map(bits, values))
-    assert r.returncode == 0, r.stderr
-    texels, counts = r.stdout.split("|")
+    texels, counts = srccut.output(exe, str(nregions), *map(bits, values)).split("|")
     assert texels.split() == ["0.25", "0", "1", "0", "1", "0", "1"]  # a9835cab, #752
     batches = (nregions + 63) // 64
     # copies of up to 64 regions, each region with the depth aspect, the caller's left as they were
