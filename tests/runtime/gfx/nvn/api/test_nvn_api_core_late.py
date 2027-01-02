@@ -68,6 +68,7 @@ static int fence_early(const GfxBackend *b) { (void)b; return 0; }
 static uint64_t fence_ahead(uint64_t f) { return f; }
 static void poll_note(void) {}
 static int poll_wait(uint64_t f) { (void)f; return 0; }
+static void nvn_walk_join(uint64_t f) { (void)f; }
 static void sync_wait_note(uint64_t f, uint64_t ns, uint64_t i) { (void)f, (void)ns, (void)i; }
 
 #include "late.inc"

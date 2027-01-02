@@ -67,6 +67,10 @@ void nvn_submit_prepare(const uint64_t *handles, int n);   // weak no-op; the co
 // submission uses the same recording with other deferred binds)
 void nvn_submit_prepare_async(const uint64_t *handles, uint64_t *out, int n);
 void nvn_submit_walk_late(const uint64_t *handles, int n);   // MKW_SUBMIT_FIRST: the early-read walk it left for after
+// nvn_walk_thread.c (MKW_SUBMIT_WALK_THREAD): what a queued submit leaves for after, on a thread of its own
+typedef void (*NvnWalkFn)(const uint64_t *handles, int n, uint64_t fence);
+void nvn_walk_post(NvnWalkFn fn, const uint64_t *handles, int n, uint64_t fence);   // the submit lock, the one before joined
+void nvn_walk_join(uint64_t fence);   // the walk posted last is done, if fence covers it: before its lists are filled again or the game reads
 int gfx_replay_async(void);                                // 1: the back end replays submissions on its own thread
 uint64_t gfx_replayed_submits(void);                       // newest submit number (nvn_submit_count) replayed
 #define NVN_HANDLE_TEX(h) ((int)((h) & 0xfffff))           // combined texture handle = texture id | sampler id << 20

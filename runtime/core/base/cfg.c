@@ -574,6 +574,7 @@ static const CfgRow rows[] = {
     K("LOCALE"),
     K("LOD_DYNAMIC"),
     K("LOGIC_HZ_TT"),
+    K("LONG_PRIO"),
     K("MAPV_DRAIN"),
     K("MEM_AT"),
     K("MEM_POOL_LABELS"),
@@ -603,6 +604,7 @@ static const CfgRow rows[] = {
     K("MIRROR_MERGE_TIME"),
     K("MIRROR_MIB"),
     K("MIRROR_REUP"),
+    K("MIRROR_ROOM"),
     K("MIRROR_STAGE"),
     K("MMERGE_SORTED"),
     K("NGX_LOG"),
@@ -786,6 +788,7 @@ static const CfgRow rows[] = {
     K("SUBMIT_FIRST"),   // nvn_api_cmd.c: a submit is queued before the walk for the early-read watch
     K("SUBMIT_INDEX"),   // nvn_api_cmd.c: that walk visits only the ops its recordings listed
     K("SUBMIT_THREAD"),
+    K("SUBMIT_WALK_THREAD"),
     K("SWKBD_ANSWER"),
     K("SWKBD_TEST"),
     K("SYNC_POLL_WAIT"),

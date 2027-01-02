@@ -92,6 +92,8 @@ struct RtThread {
     uint64_t blk_at, wd[4];    // MKW_TRACE=sched: when the wait began; waits signalled within 20 us, 100 us, 1 ms, later
     uint64_t sp_n, sp_ho, sp_site;   // spin wait passes and core handoffs, the last loop head (the thread writes them)
     RtThread *target;          // as a core waiter: the owner core_kick asked to give its core up for it (holding G)
+    uint64_t prio_cpu;         // kernel_prio.c: its processor time at the last look, whether it is one of the long
+    uint8_t prio_long, prio_up;   // ones, and whether its host thread is above normal priority
     // MKW_ASYNC_PREEMPT (holding G; ap_rip and ap_pending are set by the one who has stopped the thread)
     PlatIntr *hthr;            // the host thread, for plat_intr_stop / resume; open while it may own a core
     uint64_t ap_rip;           // the interrupted host rip kern_ap_stub returns to

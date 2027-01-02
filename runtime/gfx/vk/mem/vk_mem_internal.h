@@ -46,6 +46,7 @@ typedef struct PoolRec {
     uint8_t untracked;                 // the last dirty scan found no write watch over it
     // VRAM mirror (POOL_IMPORT, "VRAM mirror" below). mstate and mbuf change on the replay thread only.
     uint8_t mstate;                    // MS_NONE until the first buffer use, then MS_ON or MS_REFUSED
+    uint8_t mlater;                    // MS_REFUSED for want of room: tried again when there is (vk_mem_mroom.c)
     VkDeviceMemory mheld;              // MS_ON in a texture pool block: the block vk_mem_prio_hold keeps used
     VkBuffer mbuf;                     // MS_ON: device-local copy of [import_lo, import_hi), same offsets as buf
     VmaAllocation malloc_;
@@ -260,6 +261,12 @@ void mirror_retire_wait(void);      // 50 ms at most for the pools that are due
 void mirror_retire(void *arg);      // completion thread: destroys a finalized mirrored pool's record
 int retiring_count(void);
 void mirror_log(uint64_t frame);
+void mirror_again(PoolRec *r);      // between two submissions: a refused pool tries for its mirror at its next use
+// vk_mem_mroom.c: room in video memory for the mirrors (MKW_MIRROR_ROOM)
+int mroom_fits(uint64_t used, uint64_t budget, uint64_t n);   // n more bytes of mirrors
+int mroom_capped(uint64_t n);                                 // MKW_MIRROR_MIB leaves no room for n more
+void mroom_refused(PoolRec *r);                               // its mirror did not fit
+void mroom_retry(uint32_t sub);                               // replay thread, at a submission's start
 // vk_mem_mmerge.c: the mirror's write-back merged by bytes on the GPU (MKW_MIRROR_MERGE)
 extern int mmerge_mode, mmerge_all;   // MKW_MIRROR_MERGE, MKW_MIRROR_MERGE_ALL
 void mmerge_init(VkCtx *c);                                    // replay thread, at the first mirrored submission

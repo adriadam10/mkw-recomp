@@ -31,7 +31,8 @@
 //   submission, exact byte ranges, before the fence signals (vk_mem_mirror_end).
 // - MKW_MEMORY=verify: every submission also copies up to VERIFY_BYTES of mirror pages, round robin, into host memory;
 //   at its fence the pages the CPU has not written since their sync are compared with guest memory.
-// A pool stays imported when its mirror would not fit the VRAM budget, its range is not write-watched, it overlaps
+// A pool stays imported when its mirror would not fit the VRAM budget (with the game a frame ahead, until it fits:
+// vk_mem_mroom.c), its range is not write-watched, it overlaps
 // another pool or the allocation fails.
 #define VERIFY_BYTES (4u << 20)
 #define VERIFY_SAMPLES 64
@@ -49,8 +50,8 @@ enum { MR_BUDGET, MR_UNTRACKED, MR_OVERLAP, MR_ALLOC, MR_N };
 // 13.5-16.7 and 4.4-6.5, m-12g-import). Taking free space, 835 pools (372 MiB) got a mirror, 923 of the mirrors made
 // in the texture pool: 10.5-11.3 ms, passes 2.2-2.9, 1.00x (f-sim-1080-fit3), near the 12 GB card's 9.6-11.5 and
 // 1.3-1.6. The textures they displace go to system memory, where all of a race's cost 2.5 ms a frame (p2-12g-tex). On
-// the 12 GB card every mirror found room in VMA's own blocks (m-12g-fit3, GPU unchanged). A refused pool stays refused,
-// as before: trying them again every 120 frames mirrored 93 MiB more and saved no GPU time (f-sim-1080-fit7).
+// the 12 GB card every mirror found room in VMA's own blocks (m-12g-fit3, GPU unchanged). A refused pool stays refused
+// but with the game a frame ahead (vk_mem_mroom.c): trying them again every 120 frames mirrored 93 MiB more and saved no GPU time (f-sim-1080-fit7).
 // The cost: the mirrors' tracking on the replay thread (pre-snap and syncs) is then what a large card pays, 1.6 ms a
 // frame median on the 3.5 GB card against 0.03 with every pool imported, 1.7-1.9 on the 12 GB card (g-sim-1080-a/b,
 // f-sim-1080-a/b, g-12g-1080, p2-12g-base), before the pre-snap by each pool's period (MKW_PRESNAP_PERIOD), which
@@ -115,7 +116,7 @@ static uint32_t mepoch;                // replay: its write-watch snapshot epoch
 // The replay's chunks record on several threads (MKW_REPLAY_PAR): mirror creation and pend swaps go under use_lock;
 // per-pool first-use syncs parallelize across sync_stripes (lock order: sync_stripes[i] -> gen_lock / flush_lock /
 // use_lock) and hold use_lock only to append their collected ranges to pend. A pool already synced in this submission,
-// or permanently refused (MS_REFUSED), returns without any lock.
+// or refused (MS_REFUSED), returns without any lock.
 #define SYNC_STRIPES 64
 static struct {
     _Alignas(64) PlatMutex m;   // one stripe per cache line: the array itself starts on one
@@ -253,10 +254,18 @@ static void refuse(PoolRec *r, int why, const char *what) {
                f, what);
     }
     plat_add64(&m_refused_bytes[why], (int64_t)n);
+    if (why == MR_BUDGET) mroom_refused(r);
+}
+
+void mirror_again(PoolRec *r) {   // refused for want of room, which there is now (vk_mem_mroom.c)
+    plat_add64(&m_refused_n[MR_BUDGET], -1);
+    plat_add64(&m_refused_bytes[MR_BUDGET], -(int64_t)(r->import_hi - r->import_lo));
+    __atomic_store_n(&r->mstate, MS_NONE, __ATOMIC_RELEASE);
 }
 
 // Replay thread: the pool's mirror on its first buffer use. Keeps mstate == MS_NONE until creation either succeeds
-// (MS_ON) or fails (MS_REFUSED), so MS_REFUSED is terminal and vk_mem_use can skip use_lock on refused pools.
+// (MS_ON) or fails (MS_REFUSED), so MS_REFUSED lasts the submission (vk_mem_mroom.c undoes it between two) and
+// vk_mem_use can skip use_lock on refused pools.
 static void mirror_create(PoolRec *r) {
     VkCtx *c = vk_ctx();
     uint64_t n = r->import_hi - r->import_lo;
@@ -276,10 +285,7 @@ static void mirror_create(PoolRec *r) {
         return;
     }
     if (!alone) return refuse(r, MR_OVERLAP, "it overlaps another pool");
-    // MKW_MIRROR_MIB (a test, default none): at most so many MiB of mirrors, to run as a card short of memory does
-    static int64_t most = -1;
-    if (most < 0) most = cfg_get("MKW_MIRROR_MIB") ? strtoll(cfg_get("MKW_MIRROR_MIB"), NULL, 10) << 20 : 0;
-    if (most && m_live_bytes + (int64_t)n > most) return refuse(r, MR_BUDGET, "past MKW_MIRROR_MIB");
+    if (mroom_capped(n)) return refuse(r, MR_BUDGET, "past MKW_MIRROR_MIB");
     uint64_t r0 = r->import_lo >> SNAP_SHIFT, r1 = (r->import_hi - 1) >> SNAP_SHIFT;
     if (r1 >= SNAP_REGIONS) return refuse(r, MR_UNTRACKED, "outside the write-watched address space");
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = n, .usage = pool_usage(c),
@@ -289,7 +295,7 @@ static void mirror_create(PoolRec *r) {
     int where = mirror_in_free_space(c, &bi, &fb, &fa);
     uint64_t used, budget;
     int exact;
-    if (where == MF_NEW && vk_mem_vram(&used, &budget, &exact) && used + n + budget / 8 > budget) {
+    if (where == MF_NEW && vk_mem_vram(&used, &budget, &exact) && !mroom_fits(used, budget, n)) {
         char why[128];
         snprintf(why, sizeof why, "its %.1f MiB mirror does not fit the VRAM budget (%.0f of %.0f MiB in use)",
                  n / 1048576.0, used / 1048576.0, budget / 1048576.0);
@@ -587,6 +593,7 @@ void vk_mem_mirror_begin(void) {
     mm_active = mmerge_ready();
     uint32_t prev = msub;
     msub = msub + 1 ? msub + 1 : 1;
+    mroom_retry(msub);
     __atomic_add_fetch(&mirror_gen, 1, __ATOMIC_RELEASE);
     mepoch = vk_texture_epoch();
     uint64_t q = 0, run0 = 0, run1 = 0;

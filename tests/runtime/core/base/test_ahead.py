@@ -1,6 +1,5 @@
 """The game a frame ahead of the GPU as one switch (MKW_GAME_AHEAD, runtime/core/base/ahead.c): the default its parts take is
-the switch's value only where the memory mode allows it, and off before the device is known, with the switch unset or 0;
-and every part takes its default from it.
+the switch's value, off when it is unset, only where the memory mode allows it, and off before the device is known; and every part takes its default from it.
 
 Usage: uv run pytest tests/runtime/core/base/test_ahead.py
 """
@@ -28,6 +27,7 @@ HARNESS = r"""
 #define rt_log(...) ((void)0)
 static const char *set;
 static const char *cfg_get(const char *n) { return !strcmp(n, "MKW_GAME_AHEAD") ? set : NULL; }
+const char *rt_ahead(void);
 #include "ahead.inc"
 int main(int argc, char **argv) {
     set = argc > 1 ? argv[1] : NULL;

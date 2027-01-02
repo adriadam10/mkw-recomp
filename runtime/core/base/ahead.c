@@ -6,7 +6,12 @@
 //   MKW_EARLY_READ=3   on Windows, where it is off by default: the watches those waits start from (memory_early.c). Never
 //                      "ab": the watch is set up once, so it is on in both blocks
 // It needs a mirror of the pools in the GPU's memory and no shadow (vk_mem_log.c): with imported memory the GPU reads
-// what the game is already writing for the next frame, and the shadow's own copies are not ordered for it.
+// what the game is already writing for the next frame, and the shadow's own copies are not ordered for it. So it can be on
+// with a discrete card on Windows and with NVIDIA's driver on Linux. A frame that used a pool without room for its mirror
+// is waited for as before (vk_mem_mirror_gap).
+// Off: whole races of two players on a GTX 1050 Ti and an i5-8400 took 38.9 and 39.0 ms a frame with it against 27.3 and
+// 26.3 without (def2a-d, 02/01/2027), the replay's walk 11.5 ms against 1.9. The A/Bs inside a run (-2.5 ms with one
+// player, -2.1 with two) had the watches on and the wait at each submission off in both sides, and did not show it.
 #include <string.h>
 
 #include "cfg.h"
@@ -16,13 +21,12 @@ static int fits;   // the memory mode allows it: set once, with the device, befo
 
 void rt_ahead_fits(int yes) {
     fits = yes;
-    const char *v = cfg_get("MKW_GAME_AHEAD");
-    if (!v || !*v || !strcmp(v, "0")) return;
+    const char *v = rt_ahead();
     rt_log("run: the game a frame ahead of the GPU: %s (MKW_GAME_AHEAD)",
-           !yes ? "off, it needs mirrored pools and no shadow" : !strcmp(v, "ab") ? "in the B blocks" : "on");
+           !yes ? "off, it needs mirrored pools and no shadow" : !strcmp(v, "0") ? "off" : !strcmp(v, "ab") ? "in the B blocks" : "on");
 }
 
 const char *rt_ahead(void) {
     const char *v = cfg_get("MKW_GAME_AHEAD");
-    return fits && v && *v ? v : "0";
+    return !fits ? "0" : v && *v ? v : "0";
 }

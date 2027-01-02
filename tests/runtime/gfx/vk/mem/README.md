@@ -14,6 +14,7 @@ Tests of [`runtime/gfx/vk/mem/`](../../../../../runtime/gfx/vk/mem/), mirrored f
 | `test_vk_mem_merge.py` | The shadow merge by bytes of runtime/gfx/vk/mem/vk_mem_merge.c (merge_in, merge_back and its two write-backs), cut from the real source and checked against a byte-by-byte reference over random ranges of host memory: |
 | `test_vk_mem_mirror.py` | The VRAM mirror's copy lists in runtime/gfx/vk/mem/vk_mem_mirror.c, cut from the real source with the command buffer scripted (each vkCmdCopyBuffer printed): |
 | `test_vk_mem_mmerge.py` | The ranges a submission's GPU work writes into a pool's mirror (runtime/gfx/vk/mem/vk_mem_mmerge.c mmerge_note), cut from the source with the base chunks stood in, both with the sorted jobs (MKW_MMERGE_SORTED, default) and the chain: |
+| `test_vk_mem_mroom.py` | Room in video memory for the VRAM mirrors (runtime/gfx/vk/mem/vk_mem_mroom.c, MKW_MIRROR_ROOM), the whole file built over a model pool index and budget: |
 | `test_vk_mem_mstage.py` | The mirrors' uploads copied while recording (runtime/gfx/vk/mem/vk_mem_mstage.c, MKW_MIRROR_STAGE), the whole file built over model pools, staging and a command buffer that copies at once: |
 | `test_vk_mem_prio.py` | Pieces of runtime/gfx/vk/mem/vk_mem_prio.c, cut from the source: |
 | `test_vk_mem_race.py` | The shadow race checks of runtime/gfx/vk/mem/vk_mem_race.c (race_level, race_note, race_check, race_log, watch_init, watch_copy), cut from the real source over a model shadow pool, guest memory and fence counters: |

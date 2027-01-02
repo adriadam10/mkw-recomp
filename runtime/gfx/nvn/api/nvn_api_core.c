@@ -766,6 +766,7 @@ NVN_API(nvnSyncWait) {
     uint64_t timeout = arg_x(c, 1);
     if (!s->fenced) { ret_x(c, NVN_SYNC_WAIT_RESULT_TIMEOUT_EXPIRED); return; }
     const GfxBackend *b = gfx_backend();
+    nvn_walk_join(s->fence);   // the game may read next what the walk is to watch
     if (seqwatch_probe())   // MKW_PROBE: the game's fence waits, against the early-read waits' writers
         rt_log("nvn: probe sync wait %p for fence %llu (GPU at %llu)", (const void *)s, (unsigned long long)s->fence,
                (unsigned long long)b->fence_done());
@@ -960,6 +961,7 @@ NVN_API(nvnQueueFlush) { (void)c; }
 NVN_API(nvnQueueFinish) {
     {
         NVN_BLOCKING();
+        nvn_walk_join(UINT64_MAX);
         gfx_backend()->finish();
     }
     gfx_backend()->cpu_synced(gfx_backend()->fence_done());
@@ -974,6 +976,11 @@ static void early_watch_submit(uint64_t f) {
     mem_early_set_done(early_done, gfx_backend()->fence_wait, gfx_backend()->fence_queued);
     for (int i = 0; i < nvn_sub_ndst; i++) mem_early_watch(nvn_sub_dst[i].addr, nvn_sub_dst[i].size, f, nvn_sub_dst[i].kind);
     nvn_sub_ndst = 0;
+}
+
+static void after_queued(const uint64_t *handles, int n, uint64_t f) {   // nothing of it goes to the replay
+    nvn_submit_walk_late(handles, n);   // MKW_SUBMIT_FIRST
+    early_watch_submit(f);
 }
 
 // void nvnQueueSubmitCommands(NVNqueue *q, int n, const NVNcommandHandle *handles): replayed on this thread with its
@@ -997,6 +1004,7 @@ NVN_API(nvnQueueSubmitCommands) {
         uint64_t local[32], *hs = n <= 32 ? local : malloc(sizeof *hs * (size_t)n);
         if (!hs) rt_fatal("nvn: out of memory (submit of %d handles)", n);
         plat_mutex_lock(&submit_lock);
+        nvn_walk_join(UINT64_MAX);
         nvn_submit_prepare_async(h, hs, n);
         simtrace("qp", (uint64_t)n, 0, 0);   // prepared
         void *fe = NULL;
@@ -1011,8 +1019,8 @@ NVN_API(nvnQueueSubmitCommands) {
             f = gfx_backend()->submit(hs, n);
         }
         simtrace("qq", f, (uint64_t)n, (uint64_t)held);   // queued; what follows holds up the game's thread alone
-        nvn_submit_walk_late(hs, n);   // MKW_SUBMIT_FIRST
-        early_watch_submit(f);
+        if (mem_early_on()) nvn_walk_post(after_queued, hs, n, f);
+        else after_queued(hs, n, f);
         simtrace("sub", f, (uint64_t)n, (uint64_t)held);   // MKW_SIMTRACE: in queue order, under the submit lock
         plat_mutex_unlock(&submit_lock);
         if (hs != local) free(hs);
