@@ -308,7 +308,8 @@ static void dispatch_first_store(VkExec *ex, const GfxShader *cs, const p_dispat
     static int mode = -1;
     if (mode < 0) mode = rt_knob("FIRST_STORE", "1");
     int form = gfx_shader_first_store(cs, !d);
-    if (!form || !RT_KNOB_ON(mode) || (d && (d->z != 1 || (form == 1 && d->y != 1)))) return;
+    // form 3 tests the three axes: the first invocation alone in any grid
+    if (!form || !RT_KNOB_ON(mode) || (d && form != 3 && (d->z != 1 || (form == 1 && d->y != 1)))) return;
     VkPipeline pre = vk_pipeline_compute_first(cs, 1, NULL), rest = vk_pipeline_compute_first(cs, 2, NULL);
     if (!pre || !rest) return;
     static _Thread_local const GfxShader *logged[8];

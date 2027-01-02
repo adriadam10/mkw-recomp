@@ -123,7 +123,7 @@ typedef struct {
 typedef struct { uint8_t type, comps, packed; } GfxShaderIo;   // GFX_TYPE_*, components, 1 with a Component decoration
 int gfx_shader_stage(const GfxShader *s);                   // GFX_STAGE_VS, GFX_STAGE_FS or GFX_STAGE_CS
 // A compute program whose first invocation alone resets what the others append to (sm86 glsl/first_store.py): 0 none;
-// 1 split only for dispatches of y = z = 1 groups, 2 for z = 1 (vk_pipeline_compute_first, vk_exec_ops.c)
+// 1 split only for dispatches of y = z = 1 groups, 2 for z = 1, 3 for any (vk_pipeline_compute_first, vk_exec_ops.c)
 int gfx_shader_first_store(const GfxShader *s, int indirect);
 // Hints of the translator for the setup's prewarm (sm86/translate/glsl/int_hints.py, vk_pipe_pairs.c): the input
 // Locations a vertex shader uses only as integers, and the outputs of a fragment shader that only moves flat inputs'

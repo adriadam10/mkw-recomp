@@ -91,6 +91,51 @@ PRE_SHIFTED = [  # bf489067...'s preamble (64x1): -lx != wg.x << 6, a register s
 ]
 
 
+PRE_3D = [  # de630f92...'s preamble (8x8), the grass and bushes (#986): an axis a comparison, the stores where all hold
+    "        ur7 = gl_WorkGroupID.y;",
+    "        r8 = gl_LocalInvocationID.y;",
+    "        r7 = gl_LocalInvocationID.x;",
+    "        ur6 = gl_WorkGroupID.x;",
+    "        r1 = gl_WorkGroupID.z;",
+    "        { uint64_t w = (uint64_t(ur8) * uint64_t(ur10)) + uint64_t(ur4); ur4 = uint(w); ur5 = uint(w >> 32); }",
+    "        ur7 = uint((((uint64_t(0u) << 32) | uint64_t(ur7)) << min(0x3u, 32u)));",
+    "        r0 = (((0u - r8)) + (0u) + (0u));",
+    "        p0 = ((r0) != (ur7)) && true;",
+    "        ur6 = uint((((uint64_t(0u) << 32) | uint64_t(ur6)) << min(0x3u, 32u)));",
+    "        r0 = (((0u - r7)) + (0u) + (0u));",
+    "        p0 = ((r0) == (ur6)) && !p0;",
+    "        p0 = ((r1) == (0u)) && p0;",
+    "        r1 = (r1 * 0x18u + 0u);",
+    "        if (p0) { r2 = cb0.d[4][0]; }",
+    "        if (p0) { if (!exited) { sb40.d[((r2 - cb0.d[4][0] + 0x4u) >> 2) + 0u] = 0u; } }",
+    "        barrier();",
+    "        if (!exited) { r4 = atomicAdd(sb40.d[(ur4 - cb0.d[4][0] + 0x0u) >> 2], r4); }",
+]
+# the same with one test missing or turned round: true in other invocations too
+PRE_3D_NO_Z = PRE_3D[:12] + PRE_3D[13:]
+PRE_3D_NO_Y = PRE_3D[:8] + ["        p0 = ((r0) == (ur6)) && true;"] + PRE_3D[9:11] + PRE_3D[12:]
+PRE_3D_NOT_Y = PRE_3D[:11] + ["        p0 = ((r0) == (ur6)) && p0;"] + PRE_3D[12:]
+PRE_3D_ELSE = PRE_3D[:15] + [PRE_3D[15].replace("if (p0)", "if (!p0)")] + PRE_3D[16:]
+PRE_3D_REUSED = PRE_3D[:13] + ["        p0 = ((r1) >= (cb0.d[2][0])) && true;"] + PRE_3D[13:]
+
+
+def test_three_dimensions() -> None:
+    out, form = first_store.split(PRE_3D, (8, 8, 1, 0))
+    assert form == 3
+    assert "cb0.d[0].y != 0u && cb0.d[0].z != 0u && cb0.d[0].w != 0u" in out[0]
+    assert out[2:17] == PRE_3D[:15]
+    assert out[17].startswith("        if (p0 && !(FIRST_STORE == 2u && split_shape)) { if (!exited) { sb40.d[")
+    assert out[18] == "        if (FIRST_STORE == 1u) return;"
+    assert out[19:] == PRE_3D[16:]
+
+
+def test_three_dimensions_need_the_three_tests() -> None:
+    for lines in (PRE_3D_NO_Z, PRE_3D_NO_Y, PRE_3D_NOT_Y, PRE_3D_ELSE, PRE_3D_REUSED):
+        assert first_store.split(lines, (8, 8, 1, 0)) == (lines, 0)
+    for shape in ((8, 4, 1, 0), (4, 8, 1, 0), (8, 8, 2, 0)):  # << 3 is not that side; z of two invocations
+        assert first_store.split(PRE_3D, shape) == (PRE_3D, 0)
+
+
 def test_stores_in_the_exit_wrapper() -> None:
     out, form = first_store.split(PRE_EXITED, (64, 1, 1, 0))
     assert form == 1
@@ -115,17 +160,20 @@ def test_shifted_first_invocation_test() -> None:
 def test_indirect_scenery_header_resets_before_the_barrier() -> None:
     # Synthetic counter and indirect dimensions. All four stores must move together, even
     # when the translator keeps exited lanes alive for a later workgroup barrier.
-    lines = ["        " + text for text in (
-        "ur2 = gl_WorkGroupID.x;",
-        "r3 = gl_LocalInvocationID.x;",
-        "ur2 = uint((((uint64_t(0u) << 32) | uint64_t(ur2)) << min(0x5u, 32u)));",
-        "r4 = (((0u - r3)) + (0u) + (0u));",
-        "p2 = ((r4) != (ur2)) && true;",
-        "if (!p2) { r4 = 1u; }",
-        *(f"if (!p2) {{ if (!exited) {{ sb10.d[{i}] = {v}; }} }}" for i, v in enumerate(("0u", "0u", "r4", "r4"))),
-        "barrier();",
-        "r2 = atomicAdd(sb10.d[0], 1u);",
-    )]
+    lines = [
+        "        " + text
+        for text in (
+            "ur2 = gl_WorkGroupID.x;",
+            "r3 = gl_LocalInvocationID.x;",
+            "ur2 = uint((((uint64_t(0u) << 32) | uint64_t(ur2)) << min(0x5u, 32u)));",
+            "r4 = (((0u - r3)) + (0u) + (0u));",
+            "p2 = ((r4) != (ur2)) && true;",
+            "if (!p2) { r4 = 1u; }",
+            *(f"if (!p2) {{ if (!exited) {{ sb10.d[{i}] = {v}; }} }}" for i, v in enumerate(("0u", "0u", "r4", "r4"))),
+            "barrier();",
+            "r2 = atomicAdd(sb10.d[0], 1u);",
+        )
+    ]
     out, form = first_store.split(lines, (32, 1, 1, 0))
     assert form == 1
     assert sum("FIRST_STORE == 2u && split_shape" in line for line in out) == 4

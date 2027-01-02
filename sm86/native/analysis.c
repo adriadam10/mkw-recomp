@@ -41,9 +41,11 @@ static int var(const char *s, int *u, int *reg, const char **end) {
         *end = p;
     return 1;
 }
-static int guarded(const char *s, int *pred, const char **body, size_t *len) {
+/* `if (!p0) { ... }` or `if (p0) { ... }` (*neg 0). */
+static int guarded(const char *s, int *neg, int *pred, const char **body, size_t *len) {
     int end = 0;
-    if (sscanf(s, "if (!p%d) { %n", pred, &end) != 1 || !end || *pred < 0 || *pred >= 7)
+    *neg = !strncmp(s, "if (!", 5);
+    if (sscanf(s, *neg ? "if (!p%d) { %n" : "if (p%d) { %n", pred, &end) != 1 || !end || *pred < 0 || *pred >= 7)
         return 0;
     size_t n = strlen(s);
     if (n < (size_t)end + 2 || strcmp(s + n - 2, " }"))
@@ -152,14 +154,18 @@ static const char *var_after(const char *s, const char *prefix, int *u, int *r) 
 static const char *value(StBuilder *b, const char *defs[2][512], const char *expr) {
     int u, r;
     const char *rest = var_after(expr, "(((0u - ", &u, &r);
-    if (rest && EQ(rest, ")) + (0u) + (0u))") && defs[u][r] && EQ(defs[u][r], "gl_LocalInvocationID.x"))
-        return "neglocal.x";
+    if (rest && EQ(rest, ")) + (0u) + (0u))") && defs[u][r])
+        for (char axis = 'x'; axis <= 'z'; axis++)
+            if (EQ(defs[u][r], F("gl_LocalInvocationID.%c", axis)))
+                return F("neglocal.%c", axis);
     rest = var_after(expr, "uint((((uint64_t(0u) << 32) | uint64_t(", &u, &r);
-    if (rest && !strncmp(rest, ")) << min(", 10) && defs[u][r] && EQ(defs[u][r], "gl_WorkGroupID.x")) {
+    if (rest && !strncmp(rest, ")) << min(", 10) && defs[u][r]) {
         const char *lit = rest + 10, *comma = strchr(lit, ',');
         unsigned bits;
         if (comma && EQ(comma, ", 32u)))") && uint_literal(st_nstr(b->c, lit, (size_t)(comma - lit)), &bits) && bits < 32)
-            return F("wgbase.x.%u", 1u << bits);
+            for (char axis = 'x'; axis <= 'z'; axis++)
+                if (EQ(defs[u][r], F("gl_WorkGroupID.%c", axis)))
+                    return F("wgbase.%c.%u", axis, 1u << bits);
     }
     int w = -1, loc = -1, end = 0;
     char literal[64];
@@ -186,6 +192,48 @@ static const char *value(StBuilder *b, const char *defs[2][512], const char *exp
 static int is_index(StBuilder *b, const char *defs[2][512], int r, char axis, unsigned size) {
     return r >= 0 && r < 512 && defs[0][r] && EQ(defs[0][r], F("index.%c.%u", axis, size));
 }
+/* What a predicate says, in first[]: 1 or 2, a form: false only in the first invocation; NONZERO + axis: false only
+   where that axis' global index is 0; ZERO | axes (bit 0 x, 1 y, 2 z): true only where those are, so ZERO_ALL is true
+   only in the first invocation (form 3). first_store.py has them as "!y", "xy" and "xyz". */
+enum { NONZERO = 4, ZERO = 8, ZERO_ALL = ZERO | 7 };
+/* first_store.py _zero_axis: the axis whose global index is 0 exactly where l == m (m NULL: 0), or -1. */
+static int zero_axis(StBuilder *b, const char *l, const char *m, int zero) {
+    for (int a = 0; l && a < 3; a++) {
+        unsigned size = b->p->shape[a];
+        const char *neg = F("neglocal.%c", 'x' + a), *base = F("wgbase.%c.%u", 'x' + a, size);
+        if (m && ((EQ(l, neg) && EQ(m, base)) || (EQ(l, base) && EQ(m, neg))))
+            return a;
+        if (zero && size == 1 && EQ(l, F("gl_WorkGroupID.%c", 'x' + a)))
+            return a;
+    }
+    return -1;
+}
+/* first_store.py _PRED_EQ and _joined: `p0 = ((a) == (b)) && p1;`, *pred what it says. 0 when s is not that. */
+static int pred_eq(StBuilder *b, const char *s, const char *defs[2][512], const int first[7], int *pred, int *says) {
+    int end = 0, ua, ra, ub, rb, p = -1, stop = 0;
+    const char *rest, *tail, *other = NULL;
+    if (sscanf(s, "p%d = ((%n", pred, &end) != 1 || !end || *pred < 0 || *pred >= 7 || s[end - 1] != '(' ||
+        !var(s + end, &ua, &ra, &rest))
+        return 0;
+    int zero = !strncmp(rest, ") == (0u", 8);
+    if (zero)
+        tail = rest + 8;
+    else if ((tail = var_after(rest, ") == (", &ub, &rb)))
+        other = defs[ub][rb];
+    if (!tail || strncmp(tail, ")) && ", 6))
+        return 0;
+    tail += 6;
+    int neg = *tail == '!', known = ZERO;
+    if (!EQ(tail, "true;")) {
+        if (sscanf(tail + neg, "p%d;%n", &p, &stop) != 1 || !stop || tail[neg + stop] || p < 0 || p >= 7)
+            return 0;
+        known = !neg ? (first[p] >= ZERO ? first[p] : 0)
+                     : (first[p] >= NONZERO && first[p] < ZERO ? ZERO | 1 << (first[p] - NONZERO) : 0);
+    }
+    int axis = zero_axis(b, defs[ua][ra], other, zero);
+    *says = axis >= 0 && known ? known | 1 << axis : 0;
+    return 1;
+}
 StLines st_first_store(StBuilder *b, StLines lines, int *form) {
     const char *defs[2][512] = {{0}};
     int first[7] = {0};
@@ -201,10 +249,11 @@ StLines st_first_store(StBuilder *b, StLines lines, int *form) {
         size_t blen = 0;
         if (strstr(s, "exited = true"))
             break; /* an exit: the stores after it run only where it was not taken */
-        int gp = 0, g = guarded(s, &gp, &body, &blen);
-        if (g && first[gp] && stores_only(b, st_nstr(b->c, body, blen)) && (!found || found == first[gp])) {
+        int gp = 0, neg = 0, g = guarded(s, &neg, &gp, &body, &blen);
+        int this = !g ? 0 : neg ? (first[gp] < NONZERO ? first[gp] : 0) : first[gp] == ZERO_ALL ? 3 : 0;
+        if (this && stores_only(b, st_nstr(b->c, body, blen)) && (!found || found == this)) {
             stores[ns++] = n;
-            found = first[gp];
+            found = this;
             continue;
         }
         if (memory_write(s) || strstr(s, "return") || strstr(s, "continue") || strstr(s, "break") ||
@@ -230,6 +279,14 @@ StLines st_first_store(StBuilder *b, StLines lines, int *form) {
             const char *base = F("wgbase.x.%u", lx), *l = defs[ua][ra], *m = defs[ub][rb];
             first[pred] = ly == 1 && lz == 1 && l && m &&
                           ((EQ(l, "neglocal.x") && EQ(m, base)) || (EQ(l, base) && EQ(m, "neglocal.x")));
+            int axis = first[pred] ? -1 : zero_axis(b, l, m, 0);
+            if (axis >= 0)
+                first[pred] = NONZERO + axis;
+            continue;
+        }
+        int says = 0;
+        if (pred_eq(b, s, defs, first, &pred, &says)) {
+            first[pred] = says;
             continue;
         }
         int temp = -1, other = -1, x = -1, y = -1;
@@ -259,17 +316,18 @@ StLines st_first_store(StBuilder *b, StLines lines, int *form) {
     StLines out = {0};
     size_t index = 0;
     st_line(b->c, &out,
-            F("        bool split_shape = cb0.d[0].y != 0u && cb0.d[0].z %s && cb0.d[0].w == 1u;",
-              found == 1 ? "== 1u" : "!= 0u"));
+            F("        bool split_shape = cb0.d[0].y != 0u && cb0.d[0].z %s && cb0.d[0].w %s;",
+              found == 1 ? "== 1u" : "!= 0u", found == 3 ? "!= 0u" : "== 1u"));
     st_line(b->c, &out, "        if (FIRST_STORE == 1u && !split_shape) return;");
     for (size_t n = 0; n < lines.n; n++) {
         if (index < ns && stores[index] == n) {
-            int gp;
+            int gp, neg;
             const char *body;
             size_t len;
-            if (!guarded(trimmed(b, lines.v[n]), &gp, &body, &len))
+            if (!guarded(trimmed(b, lines.v[n]), &neg, &gp, &body, &len))
                 st_fail(b->c, "first store guard changed");
-            st_line(b->c, &out, F("        if (!p%d && !(FIRST_STORE == 2u && split_shape)) { %s }", gp, st_nstr(b->c, body, len)));
+            st_line(b->c, &out, F("        if (%sp%d && !(FIRST_STORE == 2u && split_shape)) { %s }", neg ? "!" : "", gp,
+                                  st_nstr(b->c, body, len)));
             index++;
         } else
             st_line(b->c, &out, lines.v[n]);
