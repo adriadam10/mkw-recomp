@@ -35,6 +35,7 @@ main+0x34f7b8	tick	add	1	+0x94 timer, old>=300 (5 s) at 0x34f7c0, reset to 0 at 
 main+0x351ad8	tick	add	1	state 7 countdown param_1+0x38, set to 15 (f_7000351940.c:173) and -1 per step until <0 then state 8 (:161-166); sub at 0x351ad8
 main+0x35c648	tick	add	1	+0x44 = frames in current state (state at +0x40), reset on state change (f_700035c0e0.c:973,1005), +1 at :1035 when no change flag 0x59; consumed by state handlers (vtable)
 main+0x36e218	tick	add	1	+0x910 timer in state 0x1b: compared <15 (iVar13<0xf) at f_700036dfc0.c:313-322, reset to 0 at :335; add at 0x36e218
+main+0x36f458	tick	add	1	Item throw wait +0x8a8. Test old count against ThrowStateFrame.
 main+0x36e558	tick	add	1	obj+0xc = frames in state (state at +8) of the per-player state object [x19+0x48], +1 at f_700036dfc0.c:2029/2050; consumed by state handlers (f_70003727a0, f_700036de00); consumers not fully read
 main+0x36e598	tick	add	1	same state-frame counter obj+0xc on the second state object ([x20] after 0x36e594); see 0x36e558
 main+0x3a4a20	tick	add	1	+0x1f0 frame timer: cmp w9,#0x3d (>=61) at 0x3a4a2c, reset f_70003a38a0.c:685

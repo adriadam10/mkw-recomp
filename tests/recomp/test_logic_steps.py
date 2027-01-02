@@ -419,6 +419,23 @@ def test_190_airborne_engine_pitch_changes_once_at_tick_27(hz: int) -> None:
         assert crossings == [(27 * hz - phase + 59) // 60]
 
 
+@pytest.mark.parametrize("hz", [60, 90, 120, 144, 240])
+@pytest.mark.parametrize("delay", [4, 12, 14])
+def test_190_item_throw_waits_for_throw_state_frames(hz: int, delay: int) -> None:
+    # The holder tests the old +0x8a8 before advancing it. With an increment
+    # per update the four-frame wait reached its limit in two ticks at 120 Hz.
+    words = hand_words("36f458")
+    for phase in (0, hz // 2, hz - 1):
+        age, owed = 0, phase
+        for step in range(hz):
+            if age >= delay:
+                break
+            frame, owed = divmod(owed + 60, hz)
+            age = run(words, {8: age}, {(17, logic_steps.FRAMES60): frame})[8]
+        assert age == delay
+        assert step == (delay * hz - phase + 59) // 60
+
+
 def test_a_skip_row_makes_no_line() -> None:
     m = Model({0x700: 0x11000508}, [], set())
     lines, made = logic_steps.frames_lines(
