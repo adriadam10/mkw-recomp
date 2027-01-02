@@ -45,8 +45,19 @@ CXXFLAGS = ["-std=c++17", "-O1", "-ffp-contract=off", "-Wall", "-Wextra", *WINDO
 CFLAGS = ["-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS]
 
 
+def no_sdl() -> Path:
+    """A folder with an #error as SDL3/SDL.h, first on the include path: a PC with SDL installed fails as CI, which has
+    none, does (home.cpp took it through ui/launcher/mods.h, which did not use it, 02/01/2027)."""
+    top = CACHE / "no_sdl"
+    header, text = top / "SDL3/SDL.h", '#error "the UI tests are built without SDL: see who includes SDL3/SDL.h"\n'
+    if not header.exists() or header.read_text(encoding="utf-8") != text:
+        header.parent.mkdir(parents=True, exist_ok=True)
+        header.write_text(text, encoding="utf-8")
+    return top
+
+
 def kit_includes() -> list[Path]:
-    return [IMGUI, HARNESS, *(p for p in [KIT, *sorted(KIT.rglob("*"))] if p.is_dir()), STB]
+    return [no_sdl(), IMGUI, HARNESS, *(p for p in [KIT, *sorted(KIT.rglob("*"))] if p.is_dir()), STB]
 
 
 def harness() -> list[Path]:
