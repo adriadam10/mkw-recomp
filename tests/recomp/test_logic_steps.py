@@ -774,6 +774,26 @@ def test_beach_fish_jump_and_wait_in_console_frames(hz: int) -> None:
                 assert landings == (elapsed + wait) // (flight + wait)
 
 
+@pytest.mark.parametrize("ticks", [(1,), (0, 1), (0, 0, 0, 1), (1, 0, 1, 1, 0, 0, 1, 0, 0)])
+def test_whale_wave_groups_keep_their_gap_in_console_frames(ticks: tuple[int, ...]) -> None:
+    """0x223e224 emits the first group immediately. Slot 23 tests the old delay, including zero on held steps."""
+    gate = hand_words("223d7a8")
+    for mode, count, gap in ((0, 1, 0), (1, 2, 50), (1, 4, 0), (0, 6, 3)):
+        elapsed, groups = 0, 1
+        state, delay = (mode, gap) if count > 1 else (0xFFFFFFFF, 0)
+        for frame in ticks * 60:
+            elapsed += frame
+            regs = run(gate, {}, {(19, 0x3DC): state, (16, 0x24): 0 if frame else 1 << 30})
+            if regs[8] >> 31 == 0:  # tbnz at 0x223d7ac skips both the decrement and the old-value test
+                if delay:
+                    delay -= 1
+                else:
+                    groups += 1
+                    state, delay = (mode, gap) if groups < count else (0xFFFFFFFF, 0)
+            assert groups == min(count, 1 + elapsed // (gap + 1))
+            assert delay == (gap - elapsed % (gap + 1) if groups < count else 0)
+
+
 @pytest.mark.parametrize("step", [1.0, 60 / 90, 0.5, 60 / 144, 60 / 165, 0.25, 0.125, 0.517])
 def test_190_water_pitch_impulse_survives_the_fractional_step(step: float) -> None:
     """The +0x348 timer applies its kick once. Its contribution to angular velocity gets one step at 0x1f2994."""

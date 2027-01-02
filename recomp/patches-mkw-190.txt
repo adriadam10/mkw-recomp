@@ -311,6 +311,10 @@ site logichz main 285322c 1e204008 @page:x9 bd400128   # the same
 # main+0x5530f0's entries: position += direction * speed (+0x18) each step, the speed per 60 Hz frame; s8 is the age's
 # 1.0 (0x5533e8), already 60/N. The second product, 0x553428, takes the same s2.
 site logichz main 553424 1e230843 1e280842 1e230843   # fmul s3, s2, s3 -> fmul s2, s2, s8; fmul s3, s2, s3
+# BigJumpWhale emits six waves at 0x223e224 and reloads the gap +0x3ec at 0x223deb0. Slot 23 (0x44d284)
+# tests the old gap <= 0, so a delay of 50 fires on tick 51. On a held step take the inactive path at
+# 0x223d7ac, skipping both the decrement and the test. Only 0x223db90 counts groups (+0x3e8). x16 is free.
+site logichz main 223d7a8 b943de68 b943de68 @page:x16 b9402610 2a100508   # w8 = [x19 + 0x3dc] | (hold << 1)
 # The kart's +0x348 countdown gives its pitch a single push on water. The angular velocity update at
 # 0x1f2994 multiplies it by the step (+0xd8). Multiply just this push by the reciprocal stored alongside
 # the step at 0x1dd37c. The continuous correction joins it at 0x1e03cc. The next path reloads s1 at 0x1e02dc.
