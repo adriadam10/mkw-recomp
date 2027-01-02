@@ -721,7 +721,7 @@ def run(
             regs[d] = mem[n, (w >> 10 & 0xFFF) * 4]
         elif w & 0xFFE0FC00 == 0x1B007C00:  # mul
             regs[d] = regs[n] * regs[m] & 0xFFFFFFFF
-        elif w & 0xFFFFFC00 == 0x1A9FC000:  # csel wD, wN, wzr, gt
+        elif w & 0xFFFFFC00 in (0x1A9FC000, 0x1A9FA000):  # csel wD, wN, wzr, gt or ge
             assert condition is not None
             regs[d] = regs[n] if condition else 0
         elif w & 0xFFC00000 in (0x11000000, 0x51000000, 0x71000000):  # add, sub, subs
@@ -788,6 +788,78 @@ def test_190_water_pitch_impulse_survives_the_fractional_step(step: float) -> No
             s[dst] = s[left] * s[right]
     assert s[0] * step == pytest.approx(0.035 * strength)
     assert s.keys() == {0, 1, 11} and s[11] == strength
+
+
+@pytest.mark.parametrize("steps", [(120,), (80,), (60,), (23, 81, 42, 62, 52, 19, 27, 88)])
+def test_cape_turtle_intervals_and_tricks_follow_the_state_clock(steps: tuple[int, ...]) -> None:
+    """The slot 23 update follows the state step. Periods compare the old age, trick and performance the new age."""
+    periods = [
+        (hand_words(add), hand_words(sub), reg, limit)
+        for add, sub, reg, limit in (
+            ("2254b74", "2254b84", 20, 600),
+            ("2254db4", "2254dd0", 9, 37),
+            ("2255ba0", "2255bb0", 20, 1),
+        )
+    ]
+    ages = [599, 37, 0]  # phase +0x2fc can start exactly at its duration (0x2254788)
+    trick, active, perform = map(hand_words, ("2255f88", "2254f70", "2255fac"))
+    try_trick, try_perform = map(hand_words, ("2255f9c", "2255fc0"))
+    # run() takes the comparison result as input. Both selects must include the first eligible tick (GE).
+    assert (try_trick[-1], try_perform[-1]) == (0x1A9FA215, 0x1A9FA216)
+    now = elapsed = trick_age = perform_age = 0
+    delay = None
+    starts, actions = [], []
+    for image in range(1800):
+        now += steps[image % len(steps)]  # 1/7200 s each, 120 per console frame
+        tick = now // 120 - elapsed
+        elapsed += tick
+        page = {(16, 20): tick, (16, 36): (1 - tick) << 30}
+        for i, (add, sub, src, limit) in enumerate(periods):
+            mark = 8 if src == 20 else 10
+            age = run(add, {src: ages[i]}, page)[8]
+            threshold = run(sub, {mark: limit}, page)[mark]
+            due = ages[i] >= threshold
+            assert due == (tick and (elapsed - 1) % limit == 0)
+            ages[i] = 0 if due else age
+
+        # After a successful trick, a child with a delay of five acts on its sixth tick.
+        # The next update clears the active flag and restarts the interval at one.
+        if run(active, {8: int(delay is not None)}, page)[31] == 0:
+            assert delay is not None
+            if delay == -1:
+                delay = None
+                trick_age = 0
+            else:
+                if delay == 0:
+                    actions.append(elapsed)
+                delay -= 1
+        if delay is None:
+            trick_age = run(trick, {8: trick_age}, page)[20]
+            if run(try_trick, {}, page, condition=trick_age >= 60)[21]:
+                starts.append(elapsed)
+                delay = 5
+        perform_age = run(perform, {8: perform_age}, page)[20]
+        assert run(try_perform, {}, page, condition=perform_age >= 120)[22] == (tick and elapsed >= 120)
+        assert run(try_trick, {}, page, condition=True)[21] == tick  # retry after finding no eligible player
+    assert starts == list(range(60, elapsed + 1, 66))
+    assert actions == list(range(66, elapsed + 1, 66))
+
+
+def test_cape_turtle_fallback_request_survives_until_the_next_tick() -> None:
+    # With an empty player list, +0x304 produces a single request when the old count exceeds 3599.
+    timer, compare, read, clear = map(hand_words, ("2255f40", "2255f48", "2255040", "2255ea4"))
+    assert read[0] == 0x394BC008  # ldrb w8, [x0, #0x2f0]
+    assert clear == [0xB9401610, 0x0A300908]  # bic w8, w8, frames60, lsl #2
+    age, flags = 3599, 0x18
+    for tick, want_age, request in [(1, 3600, False), (0, 3600, False), (1, 0, False), (0, 0, False), (1, 1, True)]:
+        page = {(16, 20): tick}
+        assert bool(run(read[1:], {8: flags}, page)[8] & 4) == request
+        flags &= ~(tick << 2)
+        age = run(timer, {8: age}, page)[9]
+        if 0 < run(compare, {9: age}, page)[31] < 1 << 31:  # signed greater
+            flags |= 4
+            age = 0
+        assert age == want_age
 
 
 @pytest.mark.parametrize("hz", [30, 45, 60, 90, 120, 144, 165, 240, 480])

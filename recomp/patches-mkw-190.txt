@@ -347,6 +347,21 @@ site logichz main 6591a8 11000508 @page:x10 b940154a 0b0a0108   # add w8, w8, #1
 site logichz main 6591b8 7100253f @page:x10 b940254a 531e7d4a 1100254a 6b0a013f   # cmp w9, #9 -> ldr w10, hold; lsr w10, w10, #30; add w10, w10, #9; cmp w9, w10
 site logichz main 6591bc 5280012a d503201f   # mov w10, #9 -> nop
 site logichz main 6591c4 11000529 @page:x10 b940154a 0b0a0129   # add w9, w9, #1 -> ldr w10, frames60; add w9, w9, w10
+# CapeTurtle's phase +0x2fc can start at the duration itself (0x2254788, 0x22547ec). On held steps raise
+# the duration before subtracting 1 so even that first step waits for the tick at 0x2254db4.
+site logichz main 2254dd0 5100054a @page:x16 b9402610 2a10014a 5100054a   # (duration | hold) - 1
+# Once TrickInterval or PerformInterval has elapsed, test the players once per tick. Otherwise a held step
+# can start a trick or set the performance bit between ticks. The comparisons still use the new ages.
+site logichz main 2255f9c 1a9fb7f5 @page:x16 b9401610 1a9fa215   # cset w21, ge -> csel w21, w16, wzr, ge
+site logichz main 2255fc0 1a9fb7f6 @page:x16 b9401610 1a9fa216   # cset w22, ge -> csel w22, w16, wzr, ge
+# CapeTurtle reads the previous update's performance request (+0x2f0 bit 2) before rebuilding it. On a step
+# without a tick, hide the request from the reader and preserve it for the next tick, including a one-step
+# request from the timer below when the player list is empty. Neither function uses x16.
+site logichz main 2255040 394bc008 394bc008 @page:x16 b9401610 1b107d08   # ldrb w8, [x0, #0x2f0] then multiply by frames60
+site logichz main 2255ea4 121d7908 @page:x16 b9401610 0a300908   # bic w8, w8, w16, lsl #2 clears just bit 2 on a tick
+# CapeTurtle +0x304: old > 3599 on a console step means new > 3600. Use w9 from the tick at 0x2255f40,
+# so an image holding 3600 cannot reset the timer or request a performance early.
+site logichz main 2255f48 71383d1f 7138413f   # cmp w8, #3599 -> cmp w9, #3600
 # Koopa Troopa Beach: a Pukupuku requests pJump at 0x23091d4 while the old flight age is 1. The tick at 0x2308ec4
 # preserves the compare at 0x2308ec0. Select frames60 on equality so only the step advancing past 1 fires the event.
 site logichz main 2308ec8 1a9f17f7 @page:x23 b94016f7 1a9f02f7
@@ -894,8 +909,13 @@ site logichz main 22409e4 11000508 @page:x16 b9401610 0b100108   # tick: effect 
 site logichz main 22429c8 11000509 @page:x16 b9401610 0b100109   # tick: timer +0x3c8: if >=0, +1 each call, at old value >=29 calls f_700097f4
 site logichz main 224aa10 bd468906 @page:x8 bd406906 b00056e8   # 0.300000012 load, lerp slot 0x68: camera follow: 0x414..0x41c += (target-x)*0.
 site logichz main 224ff18 11000508 @page:x16 b9401610 0b100108   # tick: per-state frame counter +0x38 (state +0x34): 0 on state entry, fade n/
+site logichz main 2254b74 11000688 @page:x16 b9401610 0b100288   # tick: CapeTurtle formation age +0x2f4. Seeded at 0x22546fc from the age modu
+site logichz main 2254b84 51000508 @page:x16 b9401610 4b100108   # tick: ChangeFormationInterval minus the tick at 0x2254b74. Testing the old +
 site logichz main 2254db4 11000528 @page:x16 b9401610 0b100128   # tick: phase frame counter +0x2fc: +1 per call, reset when >= table[+0x3d0 id
-site logichz main 2255f40 11000509 @page:x16 b9401610 0b100109   # tick: counter +0x304: +1 per call, wraps after 3599 (0xe10 = 60 s at 60 Hz) 
+site logichz main 2254f70 7100051f @page:x16 b9402610 2a100110 7100061f   # hold: CapeTurtle trick active (+0x2a4). Count down each child delay (+0x84),
+site logichz main 2255f40 11000509 @page:x16 b9401610 0b100109   # tick: CapeTurtle +0x304 wraps on old > 3599. Compare the updated count at 0x
+site logichz main 2255f88 11000514 @page:x16 b9401610 0b100114   # tick: CapeTurtle +0x300 when idle. Reaching TrickInterval (0x1ec22a0) enable
+site logichz main 2255fac 11000514 @page:x16 b9401610 0b100114   # tick: CapeTurtle +0x308 when +0x44c is zero. Reaching PerformInterval (0x1ec
 site logichz main 22566f8 1100056a @page:x16 b9401610 0b10016a   # tick: blend timer +0x2f8 0..359 (n/360 lerp to next table pos), reset at 0x1
 site logichz main 2257de0 bd460d25 @page:x9 bd404925 90005689   # 0.100000001 load, lerp slot 0x48: 9-stage cascade low-pass on a 3-vector (+0x1
 site logichz main 21e7534 bd4e9283 @page:x16 bd409603   # 0.0166666675 load, scale slot 0x94: second 1/60 step load in the same function
@@ -1429,6 +1449,7 @@ site logichz main 2233588 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10
 site logichz main 2242bf4 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x3c0 set to 0x1e after the f_7000486c80 call (f_7002242d30.c:37-38),
 site logichz main 2255b28 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x530 = random part of a period in frames, 1..n (f_70022572c0.c:79-10
 site logichz main 2255ba0 11000688 @page:x16 b9401610 0b100288   # tick: EXTRA: +0x30c +1 per step when flag +0x538 is 0; old value >= int para
+site logichz main 2255bb0 51000508 @page:x16 b9401610 4b100108   # tick: CapeTurtle EmitFeatherInterval minus the tick at 0x2255ba0. Compare th
 site logichz main 229b944 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x208 set to 0x3c or to an int parameter after the action (0x229bc8c-
 site logichz main 22a46a8 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x210 set to 0x1e on a contact (f_70022a4880.c:59), -1 per step in sl
 site logichz main 22a46ec 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x220 = slot 0 of 24 cooldowns at +0x220, -1 per step (f_70022a4580.c
