@@ -141,10 +141,13 @@ def bundle_libs(exe: Path, lib: Path) -> None:
 
 def check_no_game(root: Path) -> None:
     """The generated C carries GAME_MARKER (recomp/gen.py); setup/src is the repository's sources. NVIDIA's SM86 spec
-    neither: the player's setup builds it (sm86/spec/spec.py)."""
+    neither: the player's setup builds it (sm86/spec/spec.py). A .pyc (bytecode.py) counts as the source beside it,
+    which is looked at: emitter.py writes the marker in two halves, and Python joins them as it compiles."""
     for p in root.rglob("*"):
         if p.name in ("instructions.json", "sm_86_instructions.txt"):
             sys.exit(f"{p}: NVIDIA's SM86 spec in the release")
+        if p.suffix == ".pyc" and (p.parent.parent / f"{p.name.partition('.')[0]}.py").is_file():
+            continue
         if p.is_file() and not p.is_symlink() and p.name != "gen.py" and GAME_MARKER.encode() in p.read_bytes():
             sys.exit(f"{p}: game code in the release")
 
