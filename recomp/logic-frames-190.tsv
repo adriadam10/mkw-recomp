@@ -1151,3 +1151,6 @@ main+0x69527c	plus	s1	1	the same bounce: height +0x130 += its speed
 main+0x7fc65c	plus	s2	1	an effect's position +0x48 += the vehicle's speed it was given (f_70007fc560.c)
 main+0x7fc664	plus	s2	1	the same effect, y
 main+0x7fc66c	plus	s4	1	the same effect, z
+main+0x2cef58	lerp	movz+movk	0.221	engine +0x6c toward +0x68 from tick 4. Feeds pitch at 0x2cf2dc and 0x2d1710.
+main+0x2cfc6c	lerp	load	0.283	pitch +0x88 on drops over 0.02 (0x2cf328). Voice +0x84 receives it at 0x2cf5ac.
+main+0x2d0c08	lerp	load	0.169	pitch +0x88 toward AccelTurn_Pitch. Bit 8 selects this path at 0x2cf310, parameter +0x30 at 0x20469e8.

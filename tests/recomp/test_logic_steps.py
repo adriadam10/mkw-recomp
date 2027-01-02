@@ -849,6 +849,35 @@ def slot(off: int, hz: int) -> float:
     return {"scale": value * r, "decay": value**r, "lerp": 1 - (1 - value) ** r}[found[1]]
 
 
+def test_190_engine_pitch_retains_its_age_and_drop_thresholds() -> None:
+    # Voice age < 4 takes +0x68 directly. The ordinary pitch path snaps to the target for delta >= -0.02.
+    text = (ROOT / "recomp/patches-mkw-190.txt").read_text(encoding="utf-8")
+    for site in ("2cef74", "2cef78", "2cef7c", "2cf310", "2cf320", "2cf324", "2cf328", "2cf32c"):
+        assert f"site logichz main {site} " not in text
+
+
+@pytest.mark.parametrize(
+    ("site", "k", "fp", "reg"), [("2cef58", 0.221, False, 10), ("2cfc6c", 0.283, True, 2), ("2d0c08", 0.169, True, 2)]
+)
+def test_190_engine_pitch_smoothing_follows_elapsed_time(site: str, k: float, fp: bool, reg: int) -> None:
+    # +0x6c follows +0x68 from tick 4. +0x88 follows AccelTurn_Pitch or a drop exceeding 0.02.
+    # A held target and a gap of 0.35 keep even the fastest blend outside that deadband for eight ticks.
+    base = 8 if fp else 10
+    text = (ROOT / "recomp/patches-mkw-190.txt").read_text(encoding="utf-8")
+    assert re.search(rf"^site logichz main {site} [0-9a-f]{{8}} @page:x{base} ", text, re.M)
+    load, *restore = hand_words(site)
+    off = (load >> 10 & 0xFFF) * 4
+    assert load == logic_steps.ldr_imm(fp, reg, base, off)
+    assert restore == ([adrp(BASE + int(site, 16), BASE + 0x2D27000, base)] if fp else [])
+    assert struct.pack("<f", slot(off, 60)) == struct.pack("<f", k)
+    for rates in ([120] * 16, [90] * 3 + [120] * 2 + [144] * 12, [165] * 22, [480] * 64):
+        gap = 0.35
+        for hz in rates:
+            assert gap > 0.02
+            gap -= gap * slot(off, hz)
+        assert gap == pytest.approx(0.35 * (1 - k) ** 8)
+
+
 def frun(site: str, regs: dict[int, float], hz: int, out: int = 2) -> float:
     """The register that the line of a float operation leaves its result in: what it adds, multiplies and loads."""
     words = hand_words(site)

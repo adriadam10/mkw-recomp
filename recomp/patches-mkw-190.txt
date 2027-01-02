@@ -432,6 +432,9 @@ slot 148 scale bc888889
 slot 14c scale bd088889
 slot 150 scale 3d088889
 slot 154 lerp 3d75c28f
+slot 158 lerp 3e624dd3
+slot 15c lerp 3e90e560
+slot 160 lerp 3e2d0e56
 site logichz main 295b7c bd4e9102 @page:x8 bd400102 b0015488   # 1/60 load, [dt] mgr+0x158*1/60 y mgr+0x160*1/60 a buffer f_26e360 (mism
 site logichz main 2c8348 bd4e9108 @page:x8 bd400108 d00152e8   # 1/60 load, [vel*dt] vec(+0x140..0x154)*0.016666668 (velocidad por segun
 site logichz main 2cad14 52a84e0c @page:x12 b940058c   # 60 movz, FloorContact_Tire velocity at 0x2caff0 from position changes
@@ -1778,6 +1781,9 @@ site logichz main 69527c 1e202820 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0020 
 site logichz main 7fc65c 1e222800 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0040 bd400bff f84107f0   # plus slot 0x10c: an effect's position +0x48 += the vehicle's speed it was given (f_7000
 site logichz main 7fc664 1e222821 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0441 bd400bff f84107f0   # plus slot 0x10c: the same effect, y
 site logichz main 7fc66c 1e242860 f81f0ff0 bd000bff @page:x16 bd410e1f 1f1f0c80 bd400bff f84107f0   # plus slot 0x10c: the same effect, z
+site logichz main 2cef58 72a7cc4a @page:x10 b941594a   # 0.221 movz+movk, lerp slot 0x158: engine +0x6c toward +0x68 from tick 4. Feed
+site logichz main 2cfc6c bd48b102 @page:x8 bd415d02 900152c8   # 0.283 load, lerp slot 0x15c: pitch +0x88 on drops over 0.02 (0x2cf328).
+site logichz main 2d0c08 bd46f102 @page:x8 bd416102 f00152a8   # 0.169 load, lerp slot 0x160: pitch +0x88 toward AccelTurn_Pitch. Bit 8 s
 # end of logichz step constants
 # The rest of the logichz set, by hand: per-step smoothings, springs, countdowns and contact pushes that the tables of
 # recomp/logic_steps.py have no kind for. Their slots start at 0xa00, clear of the generated ones.
