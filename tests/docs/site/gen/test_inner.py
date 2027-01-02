@@ -2,7 +2,7 @@
 
 Why: these pages hide most of what they hold until the reader asks for it, so what has to be true is that nothing is
 lost (no script, an address with #id, a search) and that text from GitHub stays text. The behaviour tests run the built
-page in a headless Edge or Chrome and are skipped where neither is installed.
+page in a headless Edge or Chrome and are skipped where neither is installed, and in the CI when the site did not change.
 
 Run: uv run --with pytest pytest tests/docs/site/gen/test_inner.py
 """
@@ -34,7 +34,10 @@ BROWSERS = (
     *filter(None, map(shutil.which, ("msedge", "chromium", "chromium-browser", "google-chrome"))),
 )
 BROWSER = next((b for b in BROWSERS if Path(b).is_file()), None)
-needs_browser = pytest.mark.skipif(not BROWSER, reason="no Edge or Chrome on this machine")
+# In the CI only when the site changed (ci.yml says so): a runner's first browser start took 18-37 s of the tests' 63
+SITE_UNCHANGED = os.environ.get("SITE_CHANGED") == "false"
+needs_browser = pytest.mark.skipif(SITE_UNCHANGED or not BROWSER,
+                                   reason="the site did not change" if SITE_UNCHANGED else "no Edge or Chrome on this machine")
 # GitHub's Ubuntu runners block Chromium's sandbox (AppArmor), and it aborts; these pages are our own build output
 CI_FLAGS = ["--no-sandbox"] if os.environ.get("CI") and sys.platform == "linux" else []
 

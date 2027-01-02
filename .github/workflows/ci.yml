@@ -36,16 +36,31 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      actions: read
     outputs:
       code: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.code == 'true' }}
       po: ${{ steps.filter.outputs.po == 'true' }}
+      site: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.site == 'true' }}
       # CONTRIBUTING asks for English only. Test what maintainers get after merging the template.
       refresh: ${{ github.event_name == 'pull_request' && steps.filter.outputs.template == 'true' && steps.filter.outputs.translations == 'false' }}
     steps:
       - uses: actions/checkout@v7
+      # On main, what changed since the last run that passed. Against the push before, a docs push that replaced a
+      # waiting run, or came after a red one, skipped the builds of code no run had built and went green (4 of 400
+      # pushes, 02/01/2027). Empty (a fork's first run): the push before.
+      - name: The last commit that passed
+        id: passed
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=$GITHUB_REF_NAME&event=push&status=success&per_page=1" \
+            -q '.workflow_runs[0].head_sha // empty') || sha=
+          echo "sha=$sha" | tee -a "$GITHUB_OUTPUT"
       - uses: dorny/paths-filter@v4.0.3
         id: filter
         with:
+          base: ${{ steps.passed.outputs.sha }}
           predicate-quantifier: every
           filters: |
             code:
@@ -67,6 +82,9 @@ jobs:
               - '!tools/imagen/**'
             po:
               - 'i18n/**'
+            # what the website is made of (pages.yml has the same list) and its tests
+            site:
+              - '{docs/site/**,docs/images/logo.svg,docs/project/roadmap.toml,docs/project/performance*.tsv,CHANGELOG.md,tests/docs/site/**,.github/workflows/ci.yml}'
             template:
               - 'i18n/ui/mkw.pot'
             translations:
@@ -115,6 +133,8 @@ jobs:
           key: tests.${{ github.job }}.${{ github.sha }}
           restore-keys: tests.${{ github.job }}.
       - name: Tests without the game or a GPU
+        env:
+          SITE_CHANGED: ${{ needs.changes.outputs.site }}   # false: no browser tests (tests/docs/site/gen/test_inner.py)
         run: uv run pytest tests -q --durations=40
       - name: The lifter's newer instruction classes against Unicorn, and the tool that compares whole functions
         run: uv run --with unicorn pytest tests/tools/cpu/test_lift_diff.py tests/tools/cpu/test_fn_diff.py -q -n 0
@@ -151,6 +171,8 @@ jobs:
           key: tests.${{ github.job }}.${{ github.sha }}
           restore-keys: tests.${{ github.job }}.
       - name: Tests without the game or a GPU
+        env:
+          SITE_CHANGED: ${{ needs.changes.outputs.site }}   # false: no browser tests (tests/docs/site/gen/test_inner.py)
         run: uv run pytest tests -q --durations=40
 
   linux:
