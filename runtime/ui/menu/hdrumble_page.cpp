@@ -909,6 +909,15 @@ static void hd_draw_table_row(const HdrRow *r, const HdrState &st, int opt_n,
     }
 }
 
+// Whether the option does anything now: Xbox's three Direct mode sliders do not in the other mode.
+static bool hd_option_applies(const RenHdcOption *o) {
+    const RenHdcOption *needs = o->requires_row >= 0 ? renhdrum_option_at(o->requires_row) : nullptr;
+    if (!needs || !needs->key) return true;
+    int value = needs->def;
+    if (!g_test_hd.active) hd_option_get(needs->key, &value);
+    return value != 0;
+}
+
 static void hd_draw_extra_advanced(const HdrState &st, int opt_n, uint32_t active_dev, int active_link) {
     bool master_off = !st.vibration;
     const char *master_note = menu_text(UI_MENU_OFF);
@@ -925,6 +934,7 @@ static void hd_draw_extra_advanced(const HdrState &st, int opt_n, uint32_t activ
             strcmp(o->key, "steam_pad_tones") != 0)
             continue;
         if (dev != 0 && (o->devices & dev) == 0) continue;
+        if (!hd_option_applies(o)) continue;
         if (o->link != 0 && active_link != 0 && o->link != active_link) continue;
         hd_draw_core_opt(o, active_dev, active_link, master_off, master_note);
         if (!opt_sinking()) hd_note_highlight_part(hd_part_of_opt_key(o->key));

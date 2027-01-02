@@ -1,4 +1,4 @@
-/* Vendored, not changed: github.com/trzz1214/RenHDrum v0.9.2 (158e493cb7f07e88c0da04ccf79551568d175cdb) include/renhdrum.h.
+/* Vendored, not changed: github.com/trzz1214/RenHDrum v0.9.3 (ced385f280e564d0302c413e2c81c84387a25089) include/renhdrum.h.
    Copyright (c) 2026 Three-Dola, MIT OR Apache-2.0; the MIT text is in renhdrum_LICENSE-MIT. Why it is here: README.md of this folder. */
 #ifndef RENHDRUM_H
 #define RENHDRUM_H
@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-#define RENHDRUM_VERSION 0x000902
+#define RENHDRUM_VERSION 0x000903
 
 #define RENHDRUM_OK 0
 #define RENHDRUM_ERR_NULL_PTR -1
