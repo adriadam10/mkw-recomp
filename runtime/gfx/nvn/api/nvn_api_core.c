@@ -683,13 +683,12 @@ static uint64_t fence_ahead(uint64_t fence) {
     return best ? best : fence;   // before the first presents (the boot's loaders), as without it
 }
 
-// MKW_FENCE_LATE (a measurement, default 0; "ab"): the game's wait for the frame it presented last waits for the frame
+// MKW_FENCE_LATE (default MKW_GAME_AHEAD's, core/base/ahead.c; "ab"): the game's wait for the frame it presented last waits for the frame
 // before that instead, once the replay has recorded the asked value (so the copies it makes of the game's memory at
 // record time hold that frame's bytes). totk-pc-recomp's sync_ahead (MIT, nvn_api_core.c) and Savage Wind's
 // GPU_OVERLAP (MIT, exec.c). Why: on the GTX 1050 Ti with the low preset the game's threads wait 21.7 ms a frame for the
-// GPU (w60a). Unsound as it stands: right after the wait the game reads the shadow cascades the GPU wrote in that
-// frame (one copy, pantalla-partida 27/11/2026) and rewrites in place what the frame before still reads: it gives the
-// ceiling of the gain, not a picture to keep.
+// GPU (w60a). On its own it is unsound: right after the wait the game reads the shadow cascades the GPU wrote in that
+// frame and rewrites in place what it still reads. MKW_MIRROR_STAGE has the GPU read copies instead.
 // What the game reads of the frame it asked for is waited for by parts: the pages its early reads wait for
 // (MKW_EARLY_PART) and the textures that go back at a fence (reads_synced: the water's height map, its poses), when it
 // reads them (MKW_FENCE_LATE_READ, gfx/vk/tex/vk_tex_read.c) or, where that cannot be, here.
@@ -711,8 +710,7 @@ static uint64_t fence_late(uint64_t fence) {
     static uint64_t n, moved;
     if (mode < 0) {
         mode = rt_knob("FENCE_LATE", rt_ahead());
-        if (mode) rt_log("nvn: a wait for the frame presented last waits for the frame before it%s (MKW_FENCE_LATE, a "
-                         "measurement: shadows a frame old)", mode == 2 ? " in the B blocks" : "");
+        if (mode) rt_log("nvn: a wait for the frame presented last waits for the frame before it%s (MKW_FENCE_LATE)", mode == 2 ? " in the B blocks" : "");
     }
     if (!mode || !RT_KNOB_ON(mode)) return fence;
     uint64_t r = frame_before(fence);

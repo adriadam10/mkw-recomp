@@ -276,6 +276,10 @@ static void mirror_create(PoolRec *r) {
         return;
     }
     if (!alone) return refuse(r, MR_OVERLAP, "it overlaps another pool");
+    // MKW_MIRROR_MIB (a test, default none): at most so many MiB of mirrors, to run as a card short of memory does
+    static int64_t most = -1;
+    if (most < 0) most = cfg_get("MKW_MIRROR_MIB") ? strtoll(cfg_get("MKW_MIRROR_MIB"), NULL, 10) << 20 : 0;
+    if (most && m_live_bytes + (int64_t)n > most) return refuse(r, MR_BUDGET, "past MKW_MIRROR_MIB");
     uint64_t r0 = r->import_lo >> SNAP_SHIFT, r1 = (r->import_hi - 1) >> SNAP_SHIFT;
     if (r1 >= SNAP_REGIONS) return refuse(r, MR_UNTRACKED, "outside the write-watched address space");
     VkBufferCreateInfo bi = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, .size = n, .usage = pool_usage(c),

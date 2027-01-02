@@ -3,8 +3,9 @@ over model pools, staging and a command buffer that copies at once:
 
 - the mirror gets the bytes the game's memory had at the copy, whatever the game writes afterwards (the frame wait a frame
   late, MKW_FENCE_LATE: the next frame's bytes reached the frame before).
-- a page an unfinished submission still writes back into is left to the GPU's own copy, whole, and the rest of its range
-  is copied; once that submission is done it is copied too. Another pool's pending pages change nothing.
+- the bytes an unfinished submission still writes back into are left to the GPU's own copy, and the rest of their page
+  and range is copied; once that submission is done they are copied too. Another pool's pending bytes change nothing.
+- with bytes left to the GPU, the game's wait is for the part that copies them; with none it waits for nothing.
 - ranges larger than one staging buffer go in several, and every staging buffer goes at the submission's fence.
 
 Usage: uv run pytest tests/runtime/gfx/vk/mem/test_vk_mem_mstage.py
@@ -42,6 +43,9 @@ static void rt_fatal(const char *f, ...) { puts(f); exit(3); }
 static uint64_t kern_now_ns(void) { return 0; }
 static uint64_t done;
 static uint64_t vk_sync_fence_done(void) { return done; }
+static uint64_t vk_sync_part_next(void) { return 41; }
+static uint64_t waited;
+static int vk_sync_part_wait_ns(uint64_t part, uint64_t ns) { (void)ns; waited = part; return 1; }
 static VkCtx ctx;
 static VkCtx *vk_ctx(void) { return &ctx; }
 static int nstage, live, late_frees;
@@ -87,7 +91,9 @@ int main(int argc, char **argv) {
     memset(game, 2, size);   // the next frame
     run();
     printf("%llu left", (unsigned long long)n);
-    for (int i = 0; i < nleft; i++) printf(" %llu+%llu", (unsigned long long)left[i].off / P, (unsigned long long)left[i].size / P);
+    for (int i = 0; i < nleft; i++) printf(" %llu+%llu", (unsigned long long)left[i].off, (unsigned long long)left[i].size);
+    vk_mem_stage_wait();
+    printf(" wait %d", (int)waited);
     printf(" mirror ");
     int same = 1;
     for (uint64_t i = 1; i < size; i++) same &= r.mbuf[i] == r.mbuf[0];
@@ -109,20 +115,23 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.mark.parametrize(
-    ("case", "left", "mirror"),
+    ("case", "left", "wait", "mirror"),
     [
-        ("plain", "", "11111111"),  # the next frame's 2s never get there
-        ("other", "", "11111111"),
-        ("pending", " 2+2 6+1", "11001101"),  # 8 bytes into page 2 for a page: pages 2 and 3
-        ("finished", "", "11111111"),
+        ("plain", {}, 0, "11111111"),  # the next frame's 2s never get there
+        ("other", {}, 0, "11111111"),
+        ("pending", {8200: 4096, 24576: 4}, 41, "11011111"),  # 8 bytes into page 2 for a page; 4 bytes of page 6
+        ("finished", {}, 0, "11111111"),
     ],
 )
-def test_the_mirror_gets_the_bytes_of_the_recording(exe: Path, case: str, left: str, mirror: str) -> None:
-    copied = mirror.count("1") * 4096
+def test_the_mirror_gets_the_bytes_of_the_recording(
+    exe: Path, case: str, left: dict[int, int], wait: int, mirror: str
+) -> None:
+    copied = 8 * 4096 - sum(left.values())
+    says = "".join(f" {at}+{size}" for at, size in left.items())
     assert srccut.output(exe, case) == (
-        f"{copied} left{left} mirror {mirror} staging 1 largest 0 freed at the fence 1 live 0\n"
+        f"{copied} left{says} wait {wait} mirror {mirror} staging 1 largest 0 freed at the fence 1 live 0\n"
     )
 
 
 def test_a_large_range_goes_in_several_staging_buffers(exe: Path) -> None:
-    assert srccut.output(exe, "big") == f"{40 << 20} left mirror 1 all staging 3 largest 16 freed at the fence 3 live 0\n"
+    assert srccut.output(exe, "big") == f"{40 << 20} left wait 0 mirror 1 all staging 3 largest 16 freed at the fence 3 live 0\n"

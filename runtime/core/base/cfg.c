@@ -601,6 +601,7 @@ static const CfgRow rows[] = {
     K("MIRROR_MERGE_ALL"),
     K("MIRROR_MERGE_CENSUS"),
     K("MIRROR_MERGE_TIME"),
+    K("MIRROR_MIB"),
     K("MIRROR_REUP"),
     K("MIRROR_STAGE"),
     K("MMERGE_SORTED"),

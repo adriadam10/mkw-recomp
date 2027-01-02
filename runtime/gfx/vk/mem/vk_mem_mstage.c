@@ -5,9 +5,10 @@
 // are copied to staging by the thread that records the part, before the game is let on (its wait lasts until the
 // submission is recorded), and the GPU copies them from there. totk-pc-recomp's staged mirror syncs (MIT,
 // runtime/vk_memory.c stage_ranges @ 4d502eaa) do the same.
-// Not the pages that an earlier submission still writes back into (pend): the game's memory lacks those words until the
+// Not the bytes that an earlier submission still writes back into (pend): the game's memory lacks those words until the
 // GPU gets there, and a copy made now would put the older ones over the mirror's. They keep the GPU's copy, which runs
-// after that write-back, and are counted: what is left unsound.
+// after that write-back, and the game is let on once the part with it is done (vk_mem_stage_wait). By the bytes of the
+// bindings, not their pages: on a GTX 1050 Ti 10 to 23 ranges of a page or two were left in a frame.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,10 +18,9 @@
 #include "vk.h"
 #include "vk_mem_internal.h"
 
-#define PAGE 4096ull
 #define STAGE_MAX (16ull << 20)   // bytes of one staging buffer
 
-typedef struct { const PoolRec *r; uint64_t lo, hi, fence; } Pend;   // bytes of r, from import_lo, whole pages
+typedef struct { const PoolRec *r; uint64_t lo, hi, fence; } Pend;   // bytes of r, from import_lo
 typedef struct { VkBuffer b; VmaAllocation a; } Stage;
 
 // All of it: the thread recording the submission (under the submission lock)
@@ -31,6 +31,7 @@ static MRange *now;            // the ranges copied here
 static int nnow, cnow;
 static VkBufferCopy *regions;
 static int cregions;
+static uint64_t left_part;     // the newest part with a copy left to the GPU; read by the game's wait
 static uint64_t st_bytes, st_ranges, st_left, st_left_ranges, st_ns, st_subs;
 
 int mstage_on(void) {
@@ -43,7 +44,7 @@ int mstage_on(void) {
 
 void mstage_wrote(PoolRec *r, uint64_t off, uint64_t size, uint64_t fence) {
     if (!mode) return;   // "ab": noted in the A blocks too, for the first parts of a B block
-    uint64_t lo = off & ~(PAGE - 1), hi = (off + size + PAGE - 1) & ~(PAGE - 1);
+    uint64_t lo = off, hi = off + size;
     r->aw_fence = fence;
     for (int i = npend - 1; i >= 0 && i >= npend - 4; i--)   // neighbours of one pool come together
         if (pend[i].r == r && pend[i].fence == fence && lo <= pend[i].hi && hi >= pend[i].lo) {
@@ -110,6 +111,7 @@ uint64_t mstage_copy(VkCommandBuffer cb, const MRange *a, int n, uint64_t fence,
     uint64_t t0 = kern_now_ns(), done = vk_sync_fence_done(), total = 0;
     prune(done);
     split(a, n, done, left, nleft, cleft);
+    if (*nleft) __atomic_store_n(&left_part, vk_sync_part_next(), __ATOMIC_RELEASE);
     for (int i = 0; i < nnow; i++) total += now[i].size;
     uint64_t part = 0;   // bytes of now[i] already staged
     for (int i = 0; i < nnow;) {
@@ -139,6 +141,14 @@ uint64_t mstage_copy(VkCommandBuffer cb, const MRange *a, int n, uint64_t fence,
     }
     st_bytes += total, st_ranges += (uint64_t)nnow, st_subs++, st_ns += kern_now_ns() - t0;
     return total;
+}
+
+// The game goes on with a submission recorded and the GPU still at it (MKW_FENCE_LATE): not before the copies left to
+// the GPU are made, which read what the game writes next.
+void vk_mem_stage_wait(void) {
+    uint64_t part = __atomic_load_n(&left_part, __ATOMIC_ACQUIRE);
+    if (part && !vk_sync_part_wait_ns(part, 2000000000ull)) rt_log("mem: part %llu, with copies from the game's memory, did "
+                                                                  "not come in 2 s (MKW_MIRROR_STAGE)", (unsigned long long)part);
 }
 
 int mstage_log(char *out, size_t n, double frames) {

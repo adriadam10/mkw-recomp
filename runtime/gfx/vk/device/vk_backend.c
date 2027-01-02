@@ -1200,6 +1200,7 @@ static void vk_be_cpu_synced(uint64_t fence) {
 }
 
 static int vk_be_reads_synced(uint64_t fence) {
+    vk_mem_stage_wait();
     if (!vk_texture_small_dirty()) return 0;
     vk_be_cpu_synced(vk_sync_fence_done());   // the frame before's first: this one's may share its storage
     if (vk_texture_reads_leave(fence)) return 0;
