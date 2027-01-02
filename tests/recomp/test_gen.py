@@ -24,6 +24,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "recomp"))
+import emitter  # noqa: E402
 import gen  # noqa: E402
 import nso  # noqa: E402
 
@@ -84,17 +85,17 @@ def test_callers_of_an_imported_setjmp_through_its_plt_stub() -> None:
     words = [NOP, bl(1, 8), RET, NOP, NOP, bl(5, 12), RET, NOP, *plt_stub(0x10)]
     syms = [("", 0, 0, 0, 0), ("_setjmp", 0x12, 0, 0, 0)]
     mod = module(words, syms=syms, relocs=[(0x10, nso.R_AARCH64_JUMP_SLOT, 1, 0)])
-    assert gen.setjmp_owners(mod, np.array([0x10000, 0x10010, 0x10020])) == {0x10000}
+    assert emitter.setjmp_owners(mod, np.array([0x10000, 0x10010, 0x10020])) == {0x10000}
 
 
 def test_callers_of_an_exported_setjmp() -> None:
     words = [NOP, bl(1, 30), RET, NOP, NOP, bl(5, 12), RET]
     mod = module(words, syms=[("setjmp", 0x12, 1, 30 * 4, 0)])
-    assert gen.setjmp_owners(mod, np.array([0x10000, 0x10010])) == {0x10000}
+    assert emitter.setjmp_owners(mod, np.array([0x10000, 0x10010])) == {0x10000}
 
 
 def test_no_setjmp_no_owners() -> None:
-    assert gen.setjmp_owners(module([bl(0, 8), RET]), np.array([0x10000])) == set()
+    assert emitter.setjmp_owners(module([bl(0, 8), RET]), np.array([0x10000])) == set()
 
 
 def test_an_unchanged_file_keeps_its_mtime(tmp_path: Path) -> None:

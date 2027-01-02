@@ -16,7 +16,9 @@ Changes against the original:
   `output` set (the game's output size, `patches.c`) and the
   `shadow` set (the shadow map's size, and a second pool slot for the render-buffer allocator to hold it), and the `lan`
   set (`MKW_LAN=1`: the title menu opens with LAN Play chosen, as after its L+R+left stick combo).
-- `gen.py`: the `GENERATED_MARKER` (`MKW_RECOMP_…`) lives in the file itself instead of `tools/check_content.py`;
+- `gen.py`'s emission is in a file of its own, `emitter.py`: its code is part of every chunk's record (`reuse.py`), the
+  driver's is not.
+- `emitter.py`: the `GENERATED_MARKER` (`MKW_RECOMP_…`) lives in the file itself instead of `tools/check_content.py`;
   `tools/git/pre-commit` watches for it. Every back edge of a loop without calls carries a compiler barrier
   (`__asm__ volatile("" ::: "memory")`): without it clang hoists out of the loop the loads another thread changes and
   leaves a `jmp` to itself (`main+0x27ebb20`, which `spin_waits.py` does not recognise). `patches.h` carries the
@@ -40,7 +42,8 @@ and its table).
 | `flags.py`, `regs.py` | NZCV and the most used registers in local variables |
 | `marks.py` | The page marks of the stores, one pair for a row of them and none for the stack |
 | `jumptables.py` | Jump tables resolved symbolically |
-| `gen.py` | Generates the C by function, in parallel processes |
+| `gen.py` | Finds the functions and generates their C in chunks, in parallel processes |
+| `emitter.py` | The C of one chunk: a function's labels, jump tables, patched sites and calls |
 | `layout.py` | Load addresses of the modules |
 | `patches.py` | Instruction patches by address and spin loops (`spin`) |
 | `versions.py` | The game versions the port knows, by `exefs/main`'s build id: name, `RtGame.version` number, RomFS size, patch table |
