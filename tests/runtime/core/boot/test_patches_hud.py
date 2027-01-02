@@ -862,6 +862,17 @@ def test_a_players_hud_goes_to_the_sides_of_their_view(hud, monkeypatch, positio
     assert digits == pytest.approx((at[0] + 10, y + 5, 1), abs=0.01)
 
 
+@pytest.mark.parametrize("scale", [W21, W32])
+@pytest.mark.parametrize("layout,rect,pane,x,y", SPLIT_HUD)
+def test_a_players_hud_stays_in_their_view_when_it_is_not_known(hud, monkeypatch, scale, layout, rect, pane, x, y):
+    monkeypatch.setenv("HUD_SPLIT", "1")
+    monkeypatch.setenv("HUD_POSITION", "16:9")
+    tree = race_info(pane, x, y)
+    unknown = run(hud, layout, tree, scale, cls="split", split=1)  # no VIEW_RECT: no context to read the view from
+    monkeypatch.setenv("VIEW_RECT", rect)
+    assert unknown == run(hud, layout, tree, scale, cls="split", split=1)
+
+
 @pytest.mark.parametrize(
     "scale,layout,tree,split",
     [

@@ -1524,7 +1524,7 @@ static void ui_split_menu_place(uint64_t pane, float *g, int layout, int depth, 
 // right where player 1's is at the left. What is in the middle (names, warnings, damage) and the map, which the players
 // share, stay. Returns whether the pane is one of them.
 #define UI_SPLIT_SIDE 200.0f   // from the middle of a view that is 480 to a side; they rest at 302 to 460
-static int ui_split_hud(uint64_t pane, float *g, uint64_t context) {
+static int ui_split_hud(uint64_t pane, float *g) {
     static int on = -1;
     static const char *const names[] = {"L_ItemSlot_00", "L_Rank_00", "L_PassingRange_00", "N_Pers_00", "L_Hit_00"};
     if (on < 0) on = cfg_bool("MKW_HUD_SPLIT_EDGES");
@@ -1535,9 +1535,9 @@ static int ui_split_hud(uint64_t pane, float *g, uint64_t context) {
     uint64_t parent = pane_parent(pane);
     if (i == sizeof names / sizeof *names || !parent || strcmp(pane_name(parent), "N_ChangeLayout_00")) return 0;
     if (!ui_in_layout(pane, 3, "RaceInfo_2") && !ui_in_layout(pane, 3, "RaceInfo_4")) return 0;
-    float rect[4];
-    ui_context_rect(context, rect);
-    float more = 960 * (rect[2] - rect[0]) / 1280 * (aspect_scale - 1);   // as the sort prompt's (ui_split_menu_place)
+    // Both layouts are 960 wide, half of the picture: not read from the view, which counts as the whole picture when it
+    // is not known, and that is twice as far
+    float more = 480 * (aspect_scale - 1);
     if (fabsf(g[3]) >= UI_SPLIT_SIDE) g[3] += g[3] < 0 ? -more : more;
     return 1;
 }
@@ -1674,7 +1674,7 @@ static void host_pane_matrix(Cpu *c) {
     int ax;
     ui_mask_mark(pane, -1);
     if (split) {
-        if (ui_split_hud(pane, g, info)) return;
+        if (ui_split_hud(pane, g)) return;
         const char *name = pane_name(pane);
         if (layout < 0 &&
             (ui_split_footer(name) || !strncmp(name, "P_Line_0", 8) || !strcmp(name, "A_alignment_00")))
