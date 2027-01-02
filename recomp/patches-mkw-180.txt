@@ -379,3 +379,10 @@ site syncload main 5cee3c 385993a9 52800089   # ldurb w9, [x29, #-0x67] (1 or 4)
 # CmnObj_*.game__ActorInfoGParam.bgyml, that is not in the RomFS, each ask through the loader's queue and back: 5,525 from the start to a race.
 set missparam MKW_MISSING_PARAMS 1
 site missparam main 51ae9c 9402d135 94cb573d   # bl main+0x5cf370 -> bl host_param_load (patch page + 0xb90); 1.0.0's 3cb35c
+
+# A replay gives each model the number of the animation it was recorded with (main+0x23c9cb0) without looking at how many the model has now:
+# one without that animation read its table out of bounds and the game closed (#600: an empty table, ~9 s into the replay of a 2-player race). The
+# recording side does look. Such a number now counts as none (-1), which the function already handles: the model keeps its pose.
+set replayanim MKW_REPLAY_ANIM_CHECK 1
+site replayanim main 23c9d14 b94002c3 b94002c3 b9418a89 4b090069 2aa97c63   # ldr w3, [x22] + ldr w9, [x20, #0x188] (the model's animations); sub w9, w3, w9; orn w3, w3, w9, asr #31 (-1 unless below it; no flags, one word per site may use them); 1.0.0's 20ec260
+site replayanim main 23c9d88 b94002c8 b94002c8 b9418a89 4b090109 2aa97d08   # ldr w8, [x22] + the same on w8 (the first of the two that blend); 1.0.0's 20ec2cc

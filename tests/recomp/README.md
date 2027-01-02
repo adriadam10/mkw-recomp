@@ -16,6 +16,7 @@ Tests of [`recomp/`](../../recomp/), mirrored from the source tree ([tests/READM
 | `test_patches_mkw_190.py` | MKW 1.9.0 routes zstd calls without a dictionary to `host_multiframe` and keeps sound play counts independent of the logic clock. |
 | `test_patches_mods.py` | Code patches shipped by mods (recomp/patches.py load_mods): a mod.json's spans and sites merged into the table. |
 | `test_patches_order.py` | The patch sets of the last release keep their place in the three tables: a new set goes after them. |
+| `test_patches_replay_anim.py` | A replay does not give a model an animation it does not have (set replayanim of recomp/patches-mkw*.txt, #600), in the three game versions: the game stored the recorded number as it came and then read the model's table of animations with it. |
 | `test_patches_spins.py` | The job dispatcher's spin wait in recomp/patches-mkw-180.txt and recomp/patches-mkw-190.txt, which name it by hand: |
 | `test_patches_submap.py` | The submap set (MKW_HIDE_FREE_MAP, #1033) in the three patch tables: free roam's second view is asked for as 0. |
 | `test_patches_syncload.py` | A load its thread waits for goes before those nobody waits for (set syncload of recomp/patches-mkw*.txt), in the three game versions: the one instruction of Load(ForSync) that reads the load's priority gives 4, where the game gives 1 (the same as every other load of a file) but in the stretches of code it marks itself. |
