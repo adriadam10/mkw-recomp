@@ -46,6 +46,7 @@ typedef struct Mixer {
     float voice_scratch[6][MAX_FRAME], filter_scratch[MAX_FRAME], output_scratch[MAX_FRAME * 6];
     double level_sum, level_peak, level_ch[6]; uint64_t level_count, level_frames; int first_sound_logged;
     uint64_t dry_runs, dry_blocks; int dry_voice, dry_voice_n, dry_count[256];   // voices run dry (level line)
+    unsigned cuts[AUDIO_CAT_COUNT], cut_most, cut_blocks;   // cut_note: voices that ran dry and went on
     uint64_t pauses; int pause_voice;              // playing voices the game paused (level line)
     uint64_t cat_blocks[AUDIO_CAT_COUNT];          // voice blocks mixed per sound category (audio_tags.h; level line)
     double cat_energy[AUDIO_CAT_COUNT], top_energy;   // their summed square, the loudest untagged voice's block
@@ -119,6 +120,41 @@ static void raw_note(const float *lr, int n) {
         if (state > 0) rt_log("audio: raw output to %s (float32, the output's channels)", e);
     }
     if (state > 0) fwrite(lr, sizeof *lr, (size_t)n, f), fflush(f);
+}
+
+// One line per 5 s of output in which a playing voice was left without samples and went on once the game queued more: a
+// silence in that sound the player hears although the device never ran out (a music stream read late). A longer wait is a
+// sound that had ended and is played again. With or without MKW_TRACE.
+#define CUT_BLOCKS 400   // 2 s
+
+// 1 with no samples for this block. A started voice that has played buffers and has none now: silence until the game
+// queues more. A music stream running dry is a cut although the output never underruns (Adrià: cup movie audio,
+// 01/11/2026).
+static int voice_dry(Mixer *m, ServerVoice *v, int i) {
+    if (!v->valid[v->index]) {
+        if (v->consumed < 4) return 1;
+        m->dry_blocks++;
+        if (!v->dry) m->dry_runs++, m->dry_count[i & 255]++;
+        if (v->dry < UINT16_MAX) v->dry++;
+        return 1;
+    }
+    if (v->dry && v->dry <= CUT_BLOCKS) {
+        m->cuts[v->tag_cat]++;
+        if (v->dry > m->cut_most) m->cut_most = v->dry;
+    }
+    v->dry = 0;
+    return 0;
+}
+
+static void cut_note(Mixer *m) {
+    if (++m->cut_blocks < 1000) return;
+    m->cut_blocks = 0;
+    if (!m->cut_most) return;
+    rt_log("audio: sounds cut while the game had no samples for them, last 5 s: music %u, effects %u, voices %u, other %u; "
+           "the longest %u ms", m->cuts[AUDIO_CAT_MUSIC], m->cuts[AUDIO_CAT_EFFECTS], m->cuts[AUDIO_CAT_VOICES],
+           m->cuts[AUDIO_CAT_UNTAGGED], m->cut_most * 5);
+    memset(m->cuts, 0, sizeof m->cuts);
+    m->cut_most = 0;
 }
 
 // Level meter (MKW_TRACE=audio): one line per 5 s of output, and the first nonzero frame.
@@ -740,18 +776,11 @@ void audio_mixer_render(AudioRenderer *r, double seconds) {
             if (v->last_state == SV_STARTED && v->state == SV_PAUSED) m->pauses++, m->pause_voice = i;
             v->last_state = (uint8_t)v->state;
         }
-        if (!v->in.in_use || v->state != SV_STARTED || !v->in.sample_rate) continue;
-        if (!v->valid[v->index]) {
-            // A started voice that has played buffers and has none now: silence until the game queues more. A music
-            // stream running dry is a cut although the output never underruns (Adrià: cup movie audio, 01/11/2026).
-            if (v->consumed >= 4) {
-                m->dry_blocks++;
-                if (!v->dry) m->dry_runs++, m->dry_count[i & 255]++;
-                v->dry = 1;
-            }
+        if (!v->in.in_use || v->state != SV_STARTED || !v->in.sample_rate) {
+            if (v->state == SV_STOPPED) v->dry = 0;
             continue;
         }
-        v->dry = 0;
+        if (voice_dry(m, v, i)) continue;
         int cc = (int)v->in.channel_count; if (cc < 1 || cc > 6) { report_once(m, 2, "voice channel count unsupported", cc); continue; }
         // music, effects and voices: the sound file its buffer was read from (audio_tags.c), its own volume
         const uint64_t buf_at = v->buffers[v->index & 3].address, gen = audio_tag_gen();
@@ -865,6 +894,7 @@ void audio_mixer_render(AudioRenderer *r, double seconds) {
         output_ceiling(lr, frames, oc, host_volume() > 1 || audio_cat_boosted(), &m->ceiling_gain);
     } else if (!sink && !circular) report_once(m, 5, "no device sink in use", r->param.sink_count);
     level_note(r, m, lr, frames * oc);
+    cut_note(m);
     raw_note(lr, frames * oc);
     audio_output_push(&m->out, lr, frames);
 }

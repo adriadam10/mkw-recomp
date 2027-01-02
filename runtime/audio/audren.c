@@ -84,6 +84,7 @@ static void voice_reset(ServerVoice *v) {
     v->fraction = 0;
     v->played = 0;
     v->consumed = 0;
+    v->dry = 0;
     v->loops_done = 0;
     v->tag_addr = 0;
     v->tag_gen = 0;
