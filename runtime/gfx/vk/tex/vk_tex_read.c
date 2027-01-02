@@ -25,7 +25,7 @@
 typedef struct { Tex *e; uint64_t addr, size, seq, fence, part; uint32_t epoch; } Waited;
 static Waited waited[WAITS_MAX];
 static int nwaited;
-static struct { uint64_t left, filled, unread, fence, ns, lock_ns, judge_ns, shut_ns; } cnt[2];   // by MKW_AB block; relaxed atomics
+static struct { uint64_t left, filled, unread, fence, ns, part_ns, got_ns, lock_ns, judge_ns, shut_ns; } cnt[2];   // by MKW_AB block; relaxed atomics
 
 static int over(const Waited *w, uint64_t a, uint64_t n) {   // they share a page
     return (w->addr & ~0xfffull) < a + n && ((w->addr + w->size + 0xfff) & ~0xfffull) > a;
@@ -90,8 +90,10 @@ static int read_fault(uint64_t a) {
                     (unsigned long long)w.addr, (unsigned long long)w.part, (unsigned long long)w.fence);
         return 0;
     }
+    uint64_t t1 = kern_now_ns();
     tex_wb_enter();
     lock();
+    uint64_t t2 = kern_now_ns();
     for (int i = 0; i < nwaited; i++) {
         if (waited[i].e != w.e || waited[i].seq != w.seq) continue;
         tex_wb_fill(w.e, w.addr, w.seq, w.epoch == mem_read_epoch());
@@ -102,7 +104,10 @@ static int read_fault(uint64_t a) {
     }
     unlock();
     tex_wb_leave();
-    __atomic_add_fetch(&cnt[rt_ab() != 0].ns, kern_now_ns() - t0, __ATOMIC_RELAXED);
+    int k = rt_ab() != 0;
+    __atomic_add_fetch(&cnt[k].part_ns, t1 - t0, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&cnt[k].got_ns, t2 - t1, __ATOMIC_RELAXED);
+    __atomic_add_fetch(&cnt[k].ns, kern_now_ns() - t0, __ATOMIC_RELAXED);
     return 1;
 }
 
@@ -124,14 +129,16 @@ static void count_log(void) {
     for (int k = 0; k < 2; k++) {
         uint64_t l = __atomic_exchange_n(&cnt[k].left, 0, __ATOMIC_RELAXED), f = __atomic_exchange_n(&cnt[k].filled, 0, __ATOMIC_RELAXED),
                  u = __atomic_exchange_n(&cnt[k].unread, 0, __ATOMIC_RELAXED), b = __atomic_exchange_n(&cnt[k].fence, 0, __ATOMIC_RELAXED),
-                 t = __atomic_exchange_n(&cnt[k].ns, 0, __ATOMIC_RELAXED);
+                 t = __atomic_exchange_n(&cnt[k].ns, 0, __ATOMIC_RELAXED), w = __atomic_exchange_n(&cnt[k].part_ns, 0, __ATOMIC_RELAXED),
+                 g = __atomic_exchange_n(&cnt[k].got_ns, 0, __ATOMIC_RELAXED);
         double at[3] = {(double)cnt[k].lock_ns, (double)cnt[k].judge_ns, (double)cnt[k].shut_ns}, per = 1e6 * (double)(l ? l : 1);
         cnt[k].lock_ns = cnt[k].judge_ns = cnt[k].shut_ns = 0;   // (texture lock)
         if (l + b)
-            rt_log("vk: MKW_FENCE_LATE_READ%s: %llu textures left for when they are read, %llu read (%.3f ms each, %.1f ms in "
-                   "all), %llu not read by the next fence; %llu fences waited as before; %llu pages opened without their texels; "
+            rt_log("vk: MKW_FENCE_LATE_READ%s: %llu textures left for when they are read, %llu read (%.3f ms each: %.3f for its part, %.3f for the "
+                   "locks, the rest storing it), %llu not read by the next fence; %llu fences waited as before; %llu pages opened without their texels; "
                    "to leave each: locks %.3f ms, its storage looked at %.3f, its pages shut %.3f",
-                   k ? " (B)" : "", (unsigned long long)l, (unsigned long long)f, f ? (double)t / 1e6 / (double)f : 0, (double)t / 1e6,
+                   k ? " (B)" : "", (unsigned long long)l, (unsigned long long)f, f ? (double)t / 1e6 / (double)f : 0,
+                   f ? (double)w / 1e6 / (double)f : 0, f ? (double)g / 1e6 / (double)f : 0,
                    (unsigned long long)u, (unsigned long long)b, (unsigned long long)loose, at[0] / per, at[1] / per, at[2] / per);
     }
 }

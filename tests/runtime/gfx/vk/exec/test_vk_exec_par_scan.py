@@ -3,7 +3,11 @@
 
 It covers the whole submission where the one it replaces began at the head's end, so head_end must give the chunks the same
 numbers either way: the draws in all, the queue switches still ahead, room for every uniform update and condition, at
-least the same texture slots, and the same answer for a submission that has to stay serial.
+least the same texture slots, and the same answer for a submission that has to stay serial. It waits for the scan alone: the
+same thread lists the submission's writes next (MKW_EARLY_WALK), which the chunks do not need.
+
+The thread itself is run too: the scan is there for the head while the list of writes is still being made, and the join of the
+submission's end waits for both.
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec_par_scan.py
 """
@@ -49,7 +53,9 @@ static int nnoted, cost_draws, cost_from;
 static void tid_reset(void) { nnoted = 0; }
 static void tid_note(const uint64_t *h, int n) { for (int i = 0; i < n; i++) if (h[i]) noted[nnoted++] = (uint32_t)h[i]; }
 static void precheck(void) {}
-static void early_walk_join(void) {}
+static int waited_scan, waited_all;
+static void early_scan_join(void) { waited_scan++; }
+static void early_walk_join(void) { waited_all++; }
 static void chunk_fit(int draws) { (void)draws; }
 static void cost_begin(int draws, int from) { cost_draws = draws, cost_from = from; }
 static uint64_t kern_now_ns(void) { return 0; }
@@ -88,6 +94,7 @@ int main(int argc, char **argv) {   /* the ops, where the head ends, 1: scanned 
     if (!r) { printf("serial\n"); return 0; }
     int upd = 0, cond = 0;
     for (int i = 0; i < nops; i++) upd += s[i] == 'u', cond += s[i] == 'c';
+    if (waited_all || waited_scan != P.scan_now) printf("waited for more than the scan\n");
     printf("draws %d from %d queues %d missing %d room %d\n", cost_draws, cost_from, P.qleft, missing, P.cupd >= upd && P.ccond >= cond);
 }
 """
@@ -99,6 +106,74 @@ def head_end(tmp_path_factory: pytest.TempPathFactory):
     cut += srccut.function(SOURCE, "static int head_end(")
     exe = srccut.build(tmp_path_factory.mktemp("scan"), HARNESS, {"scan.inc": cut}, flags=("-std=gnu11", "-Wall"))
     return lambda ops, end, ahead: srccut.run(exe, ops, str(end), str(int(ahead))).stdout.strip()
+
+
+WALK = r"""
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+typedef pthread_mutex_t PlatMutex;
+typedef pthread_cond_t PlatCond;
+#define PLAT_MUTEX_INIT PTHREAD_MUTEX_INITIALIZER
+#define PLAT_COND_INIT PTHREAD_COND_INITIALIZER
+#define plat_mutex_lock pthread_mutex_lock
+#define plat_mutex_unlock pthread_mutex_unlock
+#define plat_cond_wait pthread_cond_wait
+#define plat_cond_broadcast pthread_cond_broadcast
+#define rt_fatal(...) ((void)0)
+typedef struct { int op; } op_hdr;
+typedef struct { int i, j; const op_hdr *h; int k[1]; } Pos;
+static const op_hdr one;
+static const op_hdr *nvn_op_first(uint64_t h) { (void)h; return &one; }
+static const op_hdr *nvn_op_next(const op_hdr *h) { return h + 1; }
+static void vk_frame_thread(void) {}
+static void vk_place_helper(void) {}
+static int vk_exec_settle(Pos *p, const uint64_t *handles, int n) { (void)handles; (void)n; return p->h == &one; }
+static void *(*entry)(void *);
+static void (*body)(void *);
+static void *run(void *u) { body(u); return NULL; }
+static int plat_thread_spawn(void (*fn)(void *), void *u, const char *name, size_t stack) {
+    (void)name; (void)stack;
+    pthread_t t;
+    body = fn, entry = run;
+    return !pthread_create(&t, NULL, entry, u);
+}
+static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
+static int listed;
+static void vk_exec_early_begin(uint64_t f) { (void)f; }
+static void vk_exec_early_op(const op_hdr *h, uint64_t pos) { (void)h; (void)pos; pthread_mutex_lock(&gate); pthread_mutex_unlock(&gate); }
+static void vk_exec_early_end(void) { __atomic_store_n(&listed, 1, __ATOMIC_RELEASE); }
+#include "walk.inc"
+static int prescan(const Pos *from, const uint64_t *handles, int n, int *nupd, int *ncond, int *nqueue) {
+    (void)from; (void)handles; (void)n;
+    return *nupd = 7, *ncond = 0, *nqueue = 0, 1;
+}
+int main(void) {
+    uint64_t h[1] = {1};
+    for (int i = 0; i < 50; i++) {
+        listed = 0;
+        pthread_mutex_lock(&gate);   // the list of writes cannot end
+        early_walk_start(1, h, 1, 1, 1);
+        early_scan_join();
+        printf("%d%d ", EW.nupd, __atomic_load_n(&listed, __ATOMIC_ACQUIRE));
+        EW.nupd = 0;
+        pthread_mutex_unlock(&gate);
+        early_walk_join();
+        printf("%d ", __atomic_load_n(&listed, __ATOMIC_ACQUIRE));
+    }
+    return 0;
+}
+"""
+
+
+def test_the_head_waits_for_the_scan_alone(tmp_path: Path) -> None:
+    text = SOURCE.read_text(encoding="utf-8")
+    start = text.index("static struct {\n    PlatMutex m;\n    PlatCond cv;\n    const uint64_t *handles;")
+    end = text.index("static void early_walk_join(void)")
+    cut = text[start:end] + srccut.function(SOURCE, "static void early_walk_join(void)")
+    exe = srccut.build(tmp_path, WALK, {"walk.inc": cut}, flags=("-std=gnu11", "-Wall", "-pthread"))
+    assert srccut.run(exe).stdout.split() == ["70", "1"] * 50
 
 
 @pytest.mark.parametrize(

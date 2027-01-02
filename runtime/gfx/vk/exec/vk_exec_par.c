@@ -264,6 +264,7 @@ static struct {
     const uint64_t *handles;
     int n, go, busy;
     int writes;                  // MKW_EARLY_WALK's list
+    int scanning;                // the prescan is not done yet: it comes first, and the head's end waits for it alone
     int scan, all, nupd, ncond, nqueue;   // MKW_REPLAY_PAR_SCAN: the prescan, and what it gave
 } EW = {.m = PLAT_MUTEX_INIT, .cv = PLAT_COND_INIT};
 
@@ -279,7 +280,13 @@ static void early_walk(void *u) {
         vk_frame_thread();
         vk_place_helper();
         const Pos first = {0, 0, nvn_op_first(EW.handles[0]), {0}};
-        if (EW.scan) EW.all = prescan(&first, EW.handles, EW.n, &EW.nupd, &EW.ncond, &EW.nqueue);
+        if (EW.scan) {
+            EW.all = prescan(&first, EW.handles, EW.n, &EW.nupd, &EW.ncond, &EW.nqueue);
+            plat_mutex_lock(&EW.m);
+            EW.scanning = 0;
+            plat_cond_broadcast(&EW.cv);
+            plat_mutex_unlock(&EW.m);
+        }
         if (EW.writes) {
             Pos p = first;
             uint64_t pos = 0;
@@ -303,8 +310,16 @@ static void early_walk_start(uint64_t fence, const uint64_t *handles, int n, int
         rt_fatal("vk: cannot start the early part's walk thread (MKW_EARLY_WALK=0 runs it in the replay's walk)");
     if (writes) vk_exec_early_begin(fence);   // the list emptied here, on the replay thread, before the thread fills it
     plat_mutex_lock(&EW.m);
-    EW.handles = handles, EW.n = n, EW.writes = writes, EW.scan = scan, EW.go = 1, EW.busy = 1;
+    EW.handles = handles, EW.n = n, EW.writes = writes, EW.scan = EW.scanning = scan, EW.go = 1, EW.busy = 1;
     plat_cond_broadcast(&EW.cv);
+    plat_mutex_unlock(&EW.m);
+}
+
+// The head's end, for what the prescan gave. With the game a frame ahead the same thread lists the submission's writes
+// next: waited for too, the replay thread stood 2.0-2.9 ms a frame here with two players (def2b, GTX 1050 Ti, 02/01/2027).
+static void early_scan_join(void) {
+    plat_mutex_lock(&EW.m);
+    while (EW.scanning) plat_cond_wait(&EW.cv, &EW.m);
     plat_mutex_unlock(&EW.m);
 }
 
@@ -517,7 +532,7 @@ static int head_end(const Pos *at, const VkExec *w, int draws) {
     uint64_t ps0 = kern_now_ns();
     int all;
     if (P.scan_now) {   // the whole submission's, made while the head was recorded
-        early_walk_join();
+        early_scan_join();
         all = EW.all, nupd = EW.nupd, ncond = EW.ncond, nq = EW.nqueue - P.qseen;
         if (P.precheck)
             for (int s = 0; s < NVN_BIND_STAGES; s++) tid_note(w->tex[s], 128);
