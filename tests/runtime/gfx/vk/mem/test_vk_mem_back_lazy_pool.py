@@ -4,6 +4,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 SOURCE = Path(__file__).resolve().parents[5] / "runtime/gfx/vk/mem/vk_mem_back.c"
@@ -62,6 +63,6 @@ def test_lazy_pool_backing_counts_failures(tmp_path: Path) -> None:
     harness = tmp_path / "main.c"
     harness.write_text(HARNESS, encoding="utf-8")
     executable = tmp_path / "lazy_pool.exe"
-    subprocess.run([cc, "-std=c11", str(harness), "-o", str(executable)], check=True, timeout=30)
+    buildcache.build([cc, "-std=c11", str(harness)], executable)
     result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr

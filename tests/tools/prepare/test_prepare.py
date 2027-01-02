@@ -16,6 +16,7 @@ from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -411,7 +412,7 @@ def test_link_response_preserves_paths(tmp_path: Path, driver: str, name: str) -
     src, obj, rsp = folder / "stub.c", folder / "stub.o", folder / "link.rsp"
     src.write_text("int response_file_probe(void) { return 7; }\n")
     flags = ["--target=x86_64-windows-gnu"] if windows else ["-fPIC"]
-    subprocess.run([cc, *flags, "-c", str(src), "-o", str(obj)], check=True)
+    buildcache.build([cc, *flags, "-c", str(src)], obj)
     gamecode.write_link_response(rsp, [obj], windows or driver == "zig")
     lib = folder / ("stub.dll" if windows else "stub.so")
     args = ([linker, "/dll", "/noentry", "/export:response_file_probe", f"/out:{lib}", f"@{rsp}"] if windows

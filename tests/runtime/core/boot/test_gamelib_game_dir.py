@@ -10,6 +10,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -24,9 +25,9 @@ def game_dir_probe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     exe = tmp_path_factory.mktemp("game-dir") / "probe"
     inc = [f"-I{ROOT / 'runtime'}", f"-I{ROOT / 'runtime/cpu'}", f"-I{ROOT / 'runtime/core/base'}",
            f"-I{ROOT / 'runtime/core/boot'}"]
-    subprocess.run([cc, *inc, str(ROOT / "tests/runtime/core/boot/test_gamelib_game_dir.c"), str(ROOT / "runtime/core/base/cfg.c"),
+    buildcache.build([cc, *inc, str(ROOT / "tests/runtime/core/boot/test_gamelib_game_dir.c"), str(ROOT / "runtime/core/base/cfg.c"),
                     str(ROOT / "runtime/core/base/sysinfo_log.c"),
-                    str(ROOT / "runtime/core/boot/gamelib.c"), "-o", str(exe)], check=True)  # fmt: skip
+                    str(ROOT / "runtime/core/boot/gamelib.c")], exe)  # fmt: skip
     return exe
 
 

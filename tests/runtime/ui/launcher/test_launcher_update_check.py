@@ -129,7 +129,7 @@ def check_probe(tmp_path_factory):
         + DRIVER,
         encoding="utf-8",
     )
-    probe_build.build([cxx, "-I", str(launcher), str(source), "-o", str(exe)])
+    probe_build.build([cxx, "-I", str(launcher), str(source)], exe)
     return exe
 
 

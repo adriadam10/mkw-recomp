@@ -24,7 +24,6 @@
 #include "imgui.h"
 #include "kit.h"
 #include "pages.h"
-#include "raster.h"
 
 using namespace kit;
 using namespace pages;
@@ -681,22 +680,12 @@ static void test_sounds() {
 // ---------------------------------------------------------------- 3. the pictures
 struct Shot {
     Ui ui;
-    FontSet *fonts = nullptr;
     int w = 960, h = 540;
     uint64_t now = 0;
     int frame = 0;
     std::string title, icon, focus, arg;
     std::function<void(Ui &, const ShellCtx &, PageRect)> page;
 };
-
-static void shot_setup(void *user) {
-    Shot &s = *static_cast<Shot *>(user);
-    FontSpec spec;
-    spec.scale = static_cast<float>(s.h) / 1080.0f;
-    spec.atlas = ImGui::GetIO().Fonts; // the harness builds it
-    s.fonts = BuildFonts(spec);
-    s.ui.SetFonts(s.fonts);
-}
 
 // The page between the header and the hint bar the shell draws around it. Two frames a second apart.
 static void shot_draw(void *user) {
@@ -741,8 +730,7 @@ static uitest::Image shoot(const std::string &what, Scheme scheme, int w, int h)
     }
     if (what == "sounds_drawer") st.drawer = 301, st.drawer_kind = GbKind::Sound, s.focus = "gm.file:3011", src.previews[Audio(301)] = GbPreview::Playing;
     s.page = [&](Ui &ui, const ShellCtx &c, PageRect r) { get_mods_view(ui, c, r, src, text, st); };
-    uitest::Image img = uitest::render_frame(w, h, IM_COL32(0, 0, 0, 255), shot_draw, &s, shot_setup);
-    FreeFonts(s.fonts);
+    uitest::Image img = uitest::Shoot(s, IM_COL32(0, 0, 0, 255), shot_draw);
     return img;
 }
 

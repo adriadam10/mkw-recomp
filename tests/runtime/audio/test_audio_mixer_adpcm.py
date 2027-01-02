@@ -12,6 +12,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -35,7 +36,7 @@ def adpcm(tmp_path_factory: pytest.TempPathFactory) -> Path:
     inc = [f"-I{d}", f"-I{ROOT / 'runtime'}", f"-I{ROOT / 'runtime/audio'}", f"-I{ROOT / 'runtime/core/base'}",
            f"-I{ROOT / 'runtime/cpu'}"]  # fmt: skip
     libm = [] if os.name == "nt" else ["-lm"]
-    subprocess.run([cc, "-O1", *inc, str(ROOT / "tests/runtime/audio/test_audio_mixer_adpcm.c"), "-o", str(exe), *libm], check=True)
+    buildcache.build([cc, "-O3", *inc, str(ROOT / "tests/runtime/audio/test_audio_mixer_adpcm.c"), *libm], exe)
     return exe
 
 

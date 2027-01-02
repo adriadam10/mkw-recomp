@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -45,7 +46,7 @@ int main() {
     code = folder / "probe.cpp"
     code.write_text(source, encoding="utf-8")
     exe = folder / "probe.exe"
-    subprocess.run([cc, "-std=c++17", str(code), "-o", str(exe)], check=True, timeout=60)
+    buildcache.build([cc, "-std=c++17", str(code)], exe)
     return exe
 
 

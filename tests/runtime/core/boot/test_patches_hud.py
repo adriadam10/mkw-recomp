@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 
+import buildcache
 import pytest
 
 from test_patches_aspect import LIBM, ROOT
@@ -169,11 +170,8 @@ int main(int argc, char **argv) {
 """
     out = tmp_path_factory.mktemp("hud")
     (out / "t.c").write_text(code)
-    subprocess.run(
-        ["clang", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I" + str(ROOT / "runtime"),
-         "-D_CRT_SECURE_NO_WARNINGS", "-I" + str(ROOT / "runtime/cpu"), str(out / "t.c"), *LIBM, "-o", str(out / "t.exe")],
-        check=True,
-    )  # fmt: skip
+    buildcache.build(["clang", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I" + str(ROOT / "runtime"),
+         "-D_CRT_SECURE_NO_WARNINGS", "-I" + str(ROOT / "runtime/cpu"), str(out / "t.c"), *LIBM], out / "t.exe")  # fmt: skip
     return out / "t.exe"
 
 

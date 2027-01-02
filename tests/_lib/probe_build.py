@@ -11,6 +11,9 @@ import os
 import subprocess
 import sys
 import time
+from pathlib import Path
+
+import buildcache
 
 ATTEMPT_SECONDS = 30  # one build takes 0.5-1 s on the runners (345 timed in CI, 18/11/2026)
 ATTEMPTS = 3
@@ -28,7 +31,14 @@ def _wait(p: subprocess.Popen, seconds: float) -> int | None:
     return None
 
 
-def build(cmd: list[str]) -> None:
+def build(cmd: list[str], out: Path) -> None:
+    """Runs cmd (without the -o) for out, or takes the program an equal call built (buildcache.py)."""
+    r = buildcache.compiled(cmd, out, out.parent, run=_guarded)
+    if r.returncode:
+        raise subprocess.CalledProcessError(r.returncode, r.args)
+
+
+def _guarded(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     for attempt in range(1, ATTEMPTS + 1):
         p = subprocess.Popen(cmd)
         rc = _wait(p, ATTEMPT_SECONDS)
@@ -40,7 +50,5 @@ def build(cmd: list[str]) -> None:
                 f"probe_build: attempt {attempt} hung after {ATTEMPT_SECONDS} s (poll() sees it alive): {cmd[0]}\n"
             )
             continue
-        if rc:
-            raise subprocess.CalledProcessError(rc, cmd)
-        return
+        return subprocess.CompletedProcess(cmd, rc, "", "")
     raise subprocess.TimeoutExpired(cmd, ATTEMPT_SECONDS * ATTEMPTS)

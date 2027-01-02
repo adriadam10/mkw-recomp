@@ -21,8 +21,8 @@
 #include <vector>
 
 #include "golden.h"
+#include "headless.h"
 #include "hdrumble_view.h"
-#include "raster.h"
 
 #include "kit.h"
 #include "overlay_anim.h"
@@ -327,38 +327,17 @@ static void test_anim() {
 }
 
 // ---------------------------------------------------------------- the view, on a headless context
-struct Bench {
-    FontSet *fonts = nullptr;
-    ImGuiContext *ctx = nullptr;
-    Ui ui;
+struct Bench : uitest::Headless {
     View *view = nullptr;
     uint64_t now = 1000;
     bool picture = true, open = false, shown = false;
 
     Bench() {
-        FontSpec spec;
-        spec.scale = 0.5f; // small bakes: the checks do not look at pixels
-        fonts = BuildFonts(spec);
-        ctx = ImGui::CreateContext(fonts ? fonts->atlas : nullptr);
-        ImGui::SetCurrentContext(ctx); // CreateContext keeps another current context current
-        ImGuiIO &io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.LogFilename = nullptr;
-        io.DisplaySize = ImVec2(1920, 1080);
-        io.DeltaTime = 1.0f / 60.0f;
-        if (fonts) {
-            unsigned char *px = nullptr;
-            int w = 0, h = 0;
-            io.Fonts->GetTexDataAsRGBA32(&px, &w, &h);
-        }
-        ui.SetFonts(fonts);
         view = new View(Stubs());
         W = World();
     }
     ~Bench() {
         delete view;
-        ImGui::DestroyContext(ctx);
-        FreeFonts(fonts);
     }
     // One frame, `ms` after the last.
     void Frame(Input in = Input(), uint64_t ms = 100) {
@@ -1005,20 +984,10 @@ struct EntryShot {
     Ui ui;
     overlay::Entry entry;
     overlay::EntryAsk ask;
-    FontSet *fonts = nullptr;
     int w = 960, h = 540;
     uint64_t now = 1000;
     bool started = false;
 };
-
-static void entry_setup(void *user) {
-    EntryShot &s = *static_cast<EntryShot *>(user);
-    FontSpec spec;
-    spec.scale = static_cast<float>(s.h) / 1080.0f;
-    spec.atlas = ImGui::GetIO().Fonts; // the harness builds it
-    s.fonts = BuildFonts(spec);
-    s.ui.SetFonts(s.fonts);
-}
 
 static void entry_frame(EntryShot &s, ImDrawList *dl) {
     Input in;
@@ -1049,15 +1018,13 @@ static uitest::Image shoot_entry(const overlay::EntryAsk &ask, Scheme scheme) {
     EntryShot s;
     s.ask = ask;
     s.ui.theme = Theme(scheme, Contrast::Normal);
-    uitest::Image img = uitest::render_frame(s.w, s.h, IM_COL32(40, 70, 110, 255), entry_draw, &s, entry_setup);
-    FreeFonts(s.fonts);
+    uitest::Image img = uitest::Shoot(s, IM_COL32(40, 70, 110, 255), entry_draw);
     return img;
 }
 
 struct Shot {
     Ui ui;
     View *view = nullptr;
-    FontSet *fonts = nullptr;
     int w = 960, h = 540;
     uint64_t now = 1000;
     bool started = false, picture = false;
@@ -1066,15 +1033,6 @@ struct Shot {
     std::string tab, focus;
     std::string page; // opened (View.Open) after the tab was selected
 };
-
-static void shot_setup(void *user) {
-    Shot &s = *static_cast<Shot *>(user);
-    FontSpec spec;
-    spec.scale = static_cast<float>(s.h) / 1080.0f;
-    spec.atlas = ImGui::GetIO().Fonts; // the harness builds it
-    s.fonts = BuildFonts(spec);
-    s.ui.SetFonts(s.fonts);
-}
 
 static void shot_frame(Shot &s, ImDrawList *dl) {
     Input in;
@@ -1119,9 +1077,8 @@ static uitest::Image shoot(const char *tab, const char *focus, Scheme scheme, bo
     if (opening) s.picture = true, s.before = 1, s.step = 240; // the picture half way into its tile
     s.view = new View(Stubs());
     // a game's frame would be under it: a grey that is neither theme's ground
-    uitest::Image img = uitest::render_frame(s.w, s.h, IM_COL32(40, 70, 110, 255), shot_draw, &s, shot_setup);
+    uitest::Image img = uitest::Shoot(s, IM_COL32(40, 70, 110, 255), shot_draw);
     delete s.view;
-    FreeFonts(s.fonts);
     return img;
 }
 

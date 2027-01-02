@@ -65,7 +65,7 @@ def last_run_probe(tmp_path_factory):
     end = launcher.index("// View / Select", start)
     source, exe = path / "last_run.cpp", path / "last_run.exe"
     source.write_text(STUBS + launcher[start:end] + DRIVER, encoding="utf-8")
-    probe_build.build([cxx, str(source), "-o", str(exe)])
+    probe_build.build([cxx, str(source)], exe)
     return exe
 
 

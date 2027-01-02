@@ -16,6 +16,7 @@ import subprocess
 import sys
 import time
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -52,7 +53,7 @@ def game(tmp_path_factory: pytest.TempPathFactory):  # noqa: ANN201
         pytest.skip("no C compiler")
     d = tmp_path_factory.mktemp("livemem")
     (d / "a.c").write_text(PROGRAM)
-    subprocess.run(["cc", "-g", "-O1", "-pthread", "-o", str(d / "mkw"), str(d / "a.c")], check=True)
+    buildcache.build(["cc", "-g", "-O1", "-pthread", str(d / "a.c")], d / "mkw")
     p = subprocess.Popen([str(d / "mkw")], stdout=subprocess.PIPE, text=True)
     root, _ = p.stdout.readline().split()
     yield p, int(root, 16)

@@ -19,6 +19,7 @@ import struct
 import subprocess
 import sys
 
+import buildcache
 import pytest
 import synthgame
 
@@ -86,8 +87,8 @@ class Setup:
         host = self.top / "host"
         if not host.exists():
             flags = [f for f in build.GEN_FLAGS if f.startswith("-m")]
-            subprocess.run([CC, "-std=gnu11", *flags, "-rdynamic", f"-I{ROOT / 'runtime/cpu'}", f"-I{ROOT / 'runtime/core/boot'}",
-                            str(Path(__file__).with_suffix(".c")), "-o", str(host), "-ldl"], check=True)  # fmt: skip
+            buildcache.build([CC, "-std=gnu11", *flags, "-rdynamic", f"-I{ROOT / 'runtime/cpu'}", f"-I{ROOT / 'runtime/core/boot'}",
+                            str(Path(__file__).with_suffix(".c")), "-ldl"], host)  # fmt: skip
         r = subprocess.run([str(host), str(self.game / "mkwgame.so"), str(self.top / "image.bin"), str(self.labels["main"]), str(n)],
                            capture_output=True, text=True, timeout=60)  # fmt: skip
         assert r.returncode == 0, r.stderr

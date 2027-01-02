@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -44,7 +45,7 @@ def run_helpers(tmp_path: Path, body: str) -> None:
     # Windows runners pair LLVM's clang++ with MSVC's STL, which may demand a newer Clang than the image installs
     # (STL1000 on MSVC 14.52); this harness only needs <cstdint>, <cstdio>, <initializer_list> and <limits>.
     stl = ["-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if os.name == "nt" else []
-    subprocess.run([cc, "-std=c++17", "-O1", *stl, str(src), "-o", str(exe)], check=True)
+    buildcache.build([cc, "-std=c++17", "-O1", *stl, str(src)], exe)
     p = subprocess.run([str(exe)], capture_output=True, text=True)
     assert p.returncode == 0, p.stderr
 

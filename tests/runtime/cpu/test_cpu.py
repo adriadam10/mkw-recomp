@@ -16,6 +16,7 @@ from pathlib import Path
 import shutil
 import subprocess
 
+import buildcache
 import pytest
 
 import srccut
@@ -84,11 +85,11 @@ def test_game_code_reaches_the_runtime_through_its_table(tmp_path: Path) -> None
     inc = f"-I{SOURCE.parent}"
     lib = tmp_path / "game.so"
     common = ["-std=gnu11", "-O1", "-fvisibility=hidden", inc]
-    subprocess.run([cc, *common, "-DRT_GAME_IMPORTS", "-fPIC", "-shared", "-o", lib, tmp_path / "game.c"], check=True)
+    buildcache.build([cc, *common, "-DRT_GAME_IMPORTS", "-fPIC", "-shared", tmp_path / "game.c"], lib)
     undefined = subprocess.run(["nm", "-D", "--undefined-only", lib], capture_output=True, text=True, check=True).stdout
     assert not [s for s in SERVICES if s in undefined.split()], undefined   # nothing imported from the executable
     host = tmp_path / "host"
-    subprocess.run([cc, *common, "-o", host, tmp_path / "host.c", "-ldl"], check=True)
+    buildcache.build([cc, *common, tmp_path / "host.c", "-ldl"], host)
     r = srccut.run(host, str(lib))
     assert r.returncode == 0, r.stdout + r.stderr
     assert r.stdout.strip() == "ticks 42 calls 7"   # the seven reached (rt_udf only on x0 99)
@@ -106,9 +107,8 @@ def test_the_windows_library_imports_nothing_from_the_executable(tmp_path: Path)
     libgcc = Path(subprocess.check_output([mingw, "-print-libgcc-file-name"], text=True).strip()).resolve()
     (tmp_path / "game.c").write_text(GAME.replace('__attribute__((visibility("default")))', "__declspec(dllexport)"))
     dll = tmp_path / "game.dll"
-    subprocess.run([cc, "--target=x86_64-w64-windows-gnu", f"--sysroot={kernel32.parent.parent}", f"-L{libgcc.parent}",
-                    "-fuse-ld=lld", "-std=gnu11", "-O1", "-DRT_GAME_IMPORTS", f"-I{SOURCE.parent}", "-shared", "-o",
-                    dll, tmp_path / "game.c"], check=True)  # fmt: skip
+    buildcache.build([cc, "--target=x86_64-w64-windows-gnu", f"--sysroot={kernel32.parent.parent}", f"-L{libgcc.parent}",
+                    "-fuse-ld=lld", "-std=gnu11", "-O1", "-DRT_GAME_IMPORTS", f"-I{SOURCE.parent}", "-shared", tmp_path / "game.c"], dll)  # fmt: skip
     dump = subprocess.run([objdump, "-p", dll], capture_output=True, text=True, check=True).stdout
     modules = [line.split(":", 1)[1].strip().lower() for line in dump.splitlines() if "DLL Name:" in line]
     assert modules and "mkw.exe" not in modules, modules

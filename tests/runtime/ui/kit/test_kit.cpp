@@ -12,7 +12,7 @@
 #include <string>
 
 #include "golden.h"
-#include "raster.h"
+#include "headless.h"
 
 #include "kit.h"
 #include "kit_gallery.h"
@@ -135,35 +135,10 @@ static void test_motion() {
 }
 
 // ---------------------------------------------------------------- behaviour, on a headless context
-struct Bench {
-    FontSet *fonts = nullptr;
-    ImGuiContext *ctx = nullptr;
-    Ui ui;
+struct Bench : uitest::Headless {
     KitGallery g;
     uint64_t now = 1000;
 
-    Bench() {
-        FontSpec spec;
-        spec.scale = 0.5f; // small bakes: the checks do not look at pixels
-        fonts = BuildFonts(spec);
-        ctx = ImGui::CreateContext(fonts ? fonts->atlas : nullptr);
-        ImGui::SetCurrentContext(ctx); // CreateContext keeps another current context current
-        ImGuiIO &io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.LogFilename = nullptr;
-        io.DisplaySize = ImVec2(1920, 1080);
-        io.DeltaTime = 1.0f / 60.0f;
-        if (fonts) {
-            unsigned char *px = nullptr;
-            int w = 0, h = 0;
-            io.Fonts->GetTexDataAsRGBA32(&px, &w, &h);
-        }
-        ui.SetFonts(fonts);
-    }
-    ~Bench() {
-        ImGui::DestroyContext(ctx);
-        FreeFonts(fonts);
-    }
     // One frame, 100 ms after the last.
     void Frame(Input in = Input()) {
         ImGui::SetCurrentContext(ctx);
@@ -702,20 +677,10 @@ static void test_pads() {
 struct Shot {
     Ui ui;
     KitGallery g;
-    FontSet *fonts = nullptr;
     int w = 960, h = 540;
     uint64_t now = 0;
     int warm = 0; // frames drawn before the two of the harness: a scroll viewer has reached the focus by then
 };
-
-static void shot_setup(void *user) {
-    Shot &s = *static_cast<Shot *>(user);
-    FontSpec spec;
-    spec.scale = static_cast<float>(s.h) / 1080.0f;
-    spec.atlas = ImGui::GetIO().Fonts; // the harness builds it
-    s.fonts = BuildFonts(spec);
-    s.ui.SetFonts(s.fonts);
-}
 
 // Two frames a second apart: what animates on opening (a modal's scale, a toast's slide, the keyboard's sheet) has
 // arrived by the one that is rasterised.
@@ -742,8 +707,7 @@ static uitest::Image shoot(int page, Scheme scheme, Contrast contrast, int w, in
     s.ui.theme = Theme(scheme, contrast);
     s.ui.SetPadFamily(family);
     if (focus) s.g.focus = focus, s.warm = 12;
-    uitest::Image img = uitest::render_frame(w, h, IM_COL32(0, 0, 0, 255), shot_draw, &s, shot_setup);
-    FreeFonts(s.fonts);
+    uitest::Image img = uitest::Shoot(s, IM_COL32(0, 0, 0, 255), shot_draw);
     return img;
 }
 

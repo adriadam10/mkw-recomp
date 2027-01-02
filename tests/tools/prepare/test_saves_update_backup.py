@@ -79,7 +79,7 @@ def probe(tmp_path_factory):
     flags = next(line for line in header.splitlines() if line.startswith("#define SETUP_PY_FLAGS "))
     source, exe = path / "backup.cpp", path / "backup"
     source.write_text(flags + STUBS + body + DRIVER, encoding="utf-8")
-    probe_build.build([cxx, str(source), "-o", str(exe)])
+    probe_build.build([cxx, str(source)], exe)
     return exe
 
 

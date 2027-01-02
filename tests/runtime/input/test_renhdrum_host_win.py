@@ -12,6 +12,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -49,16 +50,11 @@ def build(tmp_path: Path, dll_version: str | None) -> Path:
     folder.mkdir()
     stubs = write_stubs(tmp_path / ("stubs-dll" if dll_version else "stubs-nodll"))
     exe = folder / "t_renhdrum.exe"
-    subprocess.run(
-        [cc, "-O1", f"-I{stubs}", f"-I{INPUT}", str(TESTS / "test_renhdrum_host_win.c"),
-         str(INPUT / "renhdrum_host_win.c"), str(INPUT / "renhdrum_recomp_bridge_win.c"), "-o", str(exe)],
-        check=True,
-    )  # fmt: skip
+    buildcache.build([cc, "-O1", f"-I{stubs}", f"-I{INPUT}", str(TESTS / "test_renhdrum_host_win.c"),
+         str(INPUT / "renhdrum_host_win.c"), str(INPUT / "renhdrum_recomp_bridge_win.c")], exe, tmp_path)  # fmt: skip
     if dll_version:
-        subprocess.run(
-            [cc, "-shared", f"-DMOCK_VERSION={dll_version}", str(TESTS / "test_renhdrum_host_win_dll.c"), "-o", str(folder / "renhdrum.dll")],
-            check=True,
-        )  # fmt: skip
+        buildcache.build([cc, "-shared", f"-DMOCK_VERSION={dll_version}", str(TESTS / "test_renhdrum_host_win_dll.c")],
+                         folder / "renhdrum.dll", tmp_path)  # fmt: skip
     return exe
 
 

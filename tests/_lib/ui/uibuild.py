@@ -115,7 +115,7 @@ def env_for(compiler: list[str]) -> dict[str, str]:
 
 def _one(compiler: list[str], flags: list[str], source: Path, includes: list[Path]) -> tuple[Path, str]:
     argv = [*compiler, *flags, *(f"-I{i}" for i in includes), "-c", str(source)]
-    key = hashlib.sha256(buildcache.version(compiler, env_for(compiler)) + "\0".join(argv).encode()).hexdigest()[:32]
+    key = hashlib.sha256(buildcache.version(compiler) + "\0".join(argv).encode()).hexdigest()[:32]
     obj, meta = CACHE / f"{source.stem}-{key}.o", CACHE / f"{source.stem}-{key}.json"
     if obj.exists() and meta.exists():
         m = json.loads(meta.read_text(encoding="utf-8"))
@@ -143,11 +143,14 @@ def compile_all(compiler: list[str], flags: list[str], sources: list[Path], incl
 
 
 def link(cxx: list[str], objects: list[Path], out: Path) -> Path:
-    """The program from its objects (.exe on Windows)."""
+    """The program from its objects (.exe on Windows), or the one an equal link made (buildcache.py)."""
     exe = out.with_suffix(".exe") if os.name == "nt" else out
-    cmd = [*cxx, *WINDOWS, *map(str, objects), "-o", str(exe)]
-    r = subprocess.run(cmd, capture_output=True, text=True, env=env_for(cxx), timeout=600)
-    assert r.returncode == 0, f"{shlex.join(cmd)}\n{r.stdout}{r.stderr}"
+
+    def run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(cmd, capture_output=True, text=True, env=env_for(cxx), timeout=600)
+
+    r = buildcache.compiled([*cxx, *WINDOWS, *objects], exe, exe.parent, run=run)
+    assert r.returncode == 0, f"{shlex.join(r.args)}\n{r.stdout}{r.stderr}"
     return exe
 
 

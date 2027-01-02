@@ -13,6 +13,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -72,7 +73,7 @@ def skip_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     d = tmp_path_factory.mktemp("gfx9")
     (d / "main.c").write_text(MAIN)
     exe = d / "gfx9.exe"
-    subprocess.run([cc, "-O1", f"-I{SRC.parent}", str(SRC), str(d / "main.c"), "-o", str(exe)], check=True)
+    buildcache.build([cc, "-O1", f"-I{SRC.parent}", str(SRC), str(d / "main.c")], exe)
     return exe
 
 

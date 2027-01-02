@@ -26,6 +26,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import buildcache
 import pytest
 
 # Windows runners pair LLVM's clang with MSVC's STL and CRT: the STL may demand a newer Clang than the image installs
@@ -68,10 +69,11 @@ def build(cc: list[str], work: Path, real_guard: bool) -> tuple[Path | None, str
         env.setdefault("ZIG_GLOBAL_CACHE_DIR", str(work / "zig-global"))
         env.setdefault("ZIG_LOCAL_CACHE_DIR", str(work / "zig-local"))
     cmd = [*cc, "-std=gnu11", "-O1", "-D_GNU_SOURCE", "-Wall", "-Wextra", *WINDOWS, *(f"-I{d}" for d in INCLUDES)]
-    cmd += [*map(str, SOURCES), "-o", str(exe)]
+    cmd += map(str, SOURCES)
     if real_guard:
         cmd += ["-DT_REAL_GUARD", *map(str, GUARD), *GUARD_LIBS]
-    r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=600)
+    run = lambda full: subprocess.run(full, capture_output=True, text=True, env=env, timeout=600)  # noqa: E731
+    r = buildcache.compiled(cmd, exe, work, run=run)
     return (exe if r.returncode == 0 else None), r.stdout + r.stderr
 
 

@@ -4,6 +4,7 @@ import math
 import os
 import subprocess
 
+import buildcache
 import pytest
 
 from test_patches_aspect import LIBM, ROOT, function
@@ -58,8 +59,7 @@ int main(int argc, char **argv) {
 """
     out = tmp_path_factory.mktemp("vertplus")
     (out / "test.c").write_text(code)
-    subprocess.run(
-        [
+    buildcache.build([
             "clang",
             "-std=c11",
             "-Wall",
@@ -68,12 +68,7 @@ int main(int argc, char **argv) {
             "-D_CRT_SECURE_NO_WARNINGS",  # Windows CI: the UCRT deprecates sscanf and friends
             "-I" + str(ROOT / "runtime"),
             str(out / "test.c"),
-            *LIBM,
-            "-o",
-            str(out / "test.exe"),
-        ],
-        check=True,
-    )
+            *LIBM], out / "test.exe")
     return out / "test.exe"
 
 

@@ -17,6 +17,7 @@ import platform
 import subprocess
 import sys
 
+import buildcache
 import pytest
 
 import srccut
@@ -130,7 +131,7 @@ def runtime(tmp: Path, name: str = "xrNegotiateLoaderRuntimeInterface", result: 
     src = tmp / "rt.c"
     src.write_text(RUNTIME, encoding="utf-8")
     cmd = [srccut.compiler(), "-shared", "-fPIC", *INCLUDES, f"-DNAME={name}", f"-DRESULT={result}", str(src)]
-    subprocess.run([*cmd, "-o", str(tmp / "librt_x.so")], check=True, timeout=60)
+    buildcache.build(cmd, tmp / "librt_x.so")
 
 
 def load(exe: Path, **env: str) -> list[str]:

@@ -18,7 +18,6 @@
 
 #include "golden.h"
 #include "page_bench.h"
-#include "raster.h"
 
 #include "kit.h"
 #include "mods_view.h"
@@ -803,7 +802,6 @@ static void test_mods_page() {
 // ---------------------------------------------------------------- 4. the pictures
 struct Shot {
     Ui ui;
-    FontSet *fonts = nullptr;
     int w = 960, h = 540;
     uint64_t now = 0;
     int frame = 0;
@@ -811,15 +809,6 @@ struct Shot {
     std::map<std::string, float> scroll; // scroll viewers moved before the second frame
     std::function<void(Ui &, const ShellCtx &, PageRect)> page;
 };
-
-static void shot_setup(void *user) {
-    Shot &s = *static_cast<Shot *>(user);
-    FontSpec spec;
-    spec.scale = static_cast<float>(s.h) / 1080.0f;
-    spec.atlas = ImGui::GetIO().Fonts; // the harness builds it
-    s.fonts = BuildFonts(spec);
-    s.ui.SetFonts(s.fonts);
-}
 
 // The page between the header and the hint bar the shell draws around it. Two frames a second apart: the second has
 // the focus where the picture wants it.
@@ -876,8 +865,7 @@ static uitest::Image shoot(const std::string &what, Scheme scheme, int w, int h)
         else mods.merging = true;
         s.page = [&](Ui &ui, const ShellCtx &c, PageRect r) { mods_view(ui, c, r, mods, mtext, mst); };
     }
-    uitest::Image img = uitest::render_frame(w, h, IM_COL32(0, 0, 0, 255), shot_draw, &s, shot_setup);
-    FreeFonts(s.fonts);
+    uitest::Image img = uitest::Shoot(s, IM_COL32(0, 0, 0, 255), shot_draw);
     return img;
 }
 

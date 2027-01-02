@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "golden.h"
-#include "raster.h"
+#include "headless.h"
 
 #include "explorer.h"
 #include "kit.h"
@@ -145,10 +145,7 @@ struct FakeDisk final : FileSource {
 };
 
 // ---------------------------------------------------------------- the explorer on a headless context
-struct Bench {
-    FontSet *fonts = nullptr;
-    ImGuiContext *ctx = nullptr;
-    Ui ui;
+struct Bench : uitest::Headless {
     uint64_t now = 1000;
     FakeDisk disk;
     ExplorerState st;
@@ -157,28 +154,6 @@ struct Bench {
     int closes = 0, backs = 0;
     std::string picked;
 
-    Bench() {
-        FontSpec spec;
-        spec.scale = 0.5f;
-        fonts = BuildFonts(spec);
-        ctx = ImGui::CreateContext(fonts ? fonts->atlas : nullptr);
-        ImGui::SetCurrentContext(ctx);
-        ImGuiIO &io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.LogFilename = nullptr;
-        io.DisplaySize = ImVec2(1920, 1080);
-        io.DeltaTime = 1.0f / 60.0f;
-        if (fonts) {
-            unsigned char *px = nullptr;
-            int w = 0, h = 0;
-            io.Fonts->GetTexDataAsRGBA32(&px, &w, &h);
-        }
-        ui.SetFonts(fonts);
-    }
-    ~Bench() {
-        ImGui::DestroyContext(ctx);
-        FreeFonts(fonts);
-    }
     void Frame(Input in = Input()) {
         ImGui::SetCurrentContext(ctx);
         now += 100;
@@ -358,7 +333,6 @@ static void test_explorer() {
 // ---------------------------------------------------------------- 3. the pictures
 struct Shot {
     Ui ui;
-    FontSet *fonts = nullptr;
     int w = 960, h = 540;
     uint64_t now = 0;
     int frame = 0;
@@ -368,15 +342,6 @@ struct Shot {
     std::string focus;
     bool show_all = false;
 };
-
-static void shot_setup(void *user) {
-    Shot &s = *static_cast<Shot *>(user);
-    FontSpec spec;
-    spec.scale = static_cast<float>(s.h) / 1080.0f;
-    spec.atlas = ImGui::GetIO().Fonts;
-    s.fonts = BuildFonts(spec);
-    s.ui.SetFonts(s.fonts);
-}
 
 // A page under it (the setup's header and a few lines), the explorer over it, the hint bar with its hints.
 static void shot_draw(void *user) {
@@ -416,8 +381,7 @@ static uitest::Image shoot(const std::string &what, Scheme scheme, int w, int h)
         ExplorerOpen(s.st, Request(ExplorerMode::Browse));
         s.focus = "ex.e:0";
     }
-    uitest::Image img = uitest::render_frame(w, h, IM_COL32(0, 0, 0, 255), shot_draw, &s, shot_setup);
-    FreeFonts(s.fonts);
+    uitest::Image img = uitest::Shoot(s, IM_COL32(0, 0, 0, 255), shot_draw);
     return img;
 }
 

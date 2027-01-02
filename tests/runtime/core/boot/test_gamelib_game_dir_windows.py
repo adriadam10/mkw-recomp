@@ -72,7 +72,7 @@ def windows_build(tmp_path_factory: pytest.TempPathFactory) -> WindowsProbe:
                ROOT / "runtime/core/base/sysinfo_log.c", ROOT / "runtime/core/boot/gamelib.c"]
     probe_build.build([cc, "--target=x86_64-w64-windows-gnu", f"--sysroot={kernel32.parent.parent}",
                        f"-L{libgcc.parent}", "-fuse-ld=lld", "-municode",
-                       *(f"-I{p}" for p in includes), *(str(p) for p in sources), "-o", str(exe)])
+                       *(f"-I{p}" for p in includes), *(str(p) for p in sources)], exe)
     return WindowsProbe(exe, runner, env)
 
 

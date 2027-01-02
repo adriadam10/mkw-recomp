@@ -31,10 +31,10 @@ Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_tmp_ffx.py
 
 from __future__ import annotations
 
-import subprocess
 import sys
 from pathlib import Path
 
+import buildcache
 import pytest
 
 import srccut
@@ -600,9 +600,7 @@ def fakes(tmp_path_factory: pytest.TempPathFactory) -> Path:
     tmp = tmp_path_factory.mktemp("fsr4_fakes")
     (tmp / "fake.c").write_text(FAKE, encoding="utf-8")
     for name, defs in FAKES.items():
-        cmd = [srccut.compiler(), "-shared", "-fPIC", *defs, str(tmp / "fake.c"), "-o", str(tmp / f"{name}.so")]
-        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
-        assert r.returncode == 0, r.stderr
+        buildcache.build([srccut.compiler(), "-shared", "-fPIC", *defs, str(tmp / "fake.c")], tmp / f"{name}.so")
     (tmp / "broken.so").write_text("not a library\n", encoding="utf-8")
     return tmp
 

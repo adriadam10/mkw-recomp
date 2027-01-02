@@ -10,8 +10,8 @@ from __future__ import annotations
 from pathlib import Path
 import os
 import shutil
-import subprocess
 
+import buildcache
 import pytest
 
 import srccut
@@ -68,8 +68,7 @@ def test_a_store_release_is_seen_before_the_load_acquire_after_it(tmp_path: Path
         pytest.skip("clang builds the game code")
     (tmp_path / "main.c").write_text(MAIN)
     exe = tmp_path / "order"
-    subprocess.run([cc, "-std=gnu11", "-O1", f"-I{ROOT / 'runtime/cpu'}", "-o", exe, tmp_path / "main.c", "-pthread"],
-                   check=True)  # fmt: skip
+    buildcache.build([cc, "-std=gnu11", "-O1", f"-I{ROOT / 'runtime/cpu'}", tmp_path / "main.c", "-pthread"], exe)  # fmt: skip
     r = srccut.run(exe)
     assert r.returncode == 0, r.stdout + r.stderr
     assert r.stdout.strip() == "lost 0"

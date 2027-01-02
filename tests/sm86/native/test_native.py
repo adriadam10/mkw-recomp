@@ -11,6 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -38,8 +39,8 @@ def compiler() -> str:
 @pytest.fixture(scope="module")
 def pieces(tmp_path_factory: pytest.TempPathFactory) -> Path:
     exe = tmp_path_factory.mktemp("native") / "native.exe"
-    subprocess.run([compiler(), "-std=c11", "-O1", f"-I{SOURCE}", *map(str, native_build.sources()),
-                    str(Path(__file__).with_suffix(".c")), "-o", str(exe)], check=True)  # fmt: skip
+    buildcache.build([compiler(), "-std=c11", "-O1", f"-I{SOURCE}", *map(str, native_build.sources()),
+                    str(Path(__file__).with_suffix(".c"))], exe)  # fmt: skip
     return exe
 
 

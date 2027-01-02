@@ -18,6 +18,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -83,9 +84,7 @@ def scheduler(tmp_path_factory: pytest.TempPathFactory) -> Path:
     path.write_text(STUBS + source[source.index(first) : source.index(last)] + MAIN, encoding="utf-8")
     exe = path.with_suffix(".exe")
     libm = [] if os.name == "nt" else ["-lm"]
-    subprocess.run([*command, "-std=c11", "-Wall", "-Wextra", "-Werror", str(path), "-o", str(exe), *libm],
-                   check=True)
-    return exe
+    return buildcache.build([*command, "-std=c11", "-Wall", "-Wextra", "-Werror", str(path), *libm], exe)
 
 
 VBLANK = 10_000_000_000

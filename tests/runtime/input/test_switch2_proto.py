@@ -10,6 +10,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -21,7 +22,6 @@ def test_switch2_protocol(tmp_path: Path) -> None:
         pytest.skip("no C compiler")
     exe = tmp_path / "t_switch2.exe"
     libm = [] if os.name == "nt" else ["-lm"]
-    subprocess.run([cc, "-O1", f"-I{ROOT / 'runtime/input'}", str(ROOT / "tests/runtime/input/test_switch2_proto.c"), "-o", str(exe), *libm],
-                   check=True)  # fmt: skip
+    buildcache.build([cc, "-O1", f"-I{ROOT / 'runtime/input'}", str(ROOT / "tests/runtime/input/test_switch2_proto.c"), *libm], exe)  # fmt: skip
     out = subprocess.run([str(exe)], capture_output=True, text=True, check=False)
     assert out.returncode == 0 and " 0 failed" in out.stdout, out.stdout

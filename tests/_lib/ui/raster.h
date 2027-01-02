@@ -24,6 +24,8 @@ void raster_draw_data(const ImDrawData* dd, Image& img, ImU32 clear);
 // windows size themselves) and rasterises the second one into a w x h image. The context is destroyed on return.
 // `draw` runs between NewFrame and Render: use ImGui::GetBackgroundDrawList(), or windows and widgets.
 // `setup` (may be null) runs once after CreateContext and before the font atlas is built: add fonts, set the style.
-Image render_frame(int w, int h, ImU32 clear, void (*draw)(void*), void* user, void (*setup)(void*) = nullptr);
+// `atlas`: fonts made before and shared (headless.h), instead of the context's own.
+Image render_frame(int w, int h, ImU32 clear, void (*draw)(void*), void* user, void (*setup)(void*) = nullptr,
+                   ImFontAtlas* atlas = nullptr);
 
 } // namespace uitest

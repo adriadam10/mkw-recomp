@@ -12,6 +12,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 import srccut
@@ -42,8 +43,7 @@ def renderer_update(tmp_path_factory: pytest.TempPathFactory) -> Path:
     exe = d / "update.exe"
     source = ROOT / "tests/runtime/audio/test_audren_update.c"
     libs = [] if os.name == "nt" else ["-lm"]
-    subprocess.run([*command, "-O1", *includes, str(source), "-o", str(exe), *libs], check=True)
-    return exe
+    return buildcache.build([*command, "-O1", *includes, str(source), *libs], exe)
 
 
 @pytest.mark.parametrize("revision", [11, 15])

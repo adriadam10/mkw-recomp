@@ -25,8 +25,8 @@ so a fix is tested as written. The pre-commit hook builds the cut-out tests of a
 beside the call that changes it (`printf("%d %d", f(), n)`) fails there, so each call goes before its `printf`. A `fix` or `feat` commit that changes code without a test says why in a
 `No-test: <reason>` line (`tools/tests/notest.py`, in the commit-msg hook and the CI).
 
-What a test compiles through `srccut.build` or `uibuild` is kept in `build/test-cache` (`tests/_lib/buildcache.py`) and
-taken again while no file it read has changed; delete the folder after moving or adding a header with the name of another.
+What a test compiles through `srccut.build`, `uibuild` or, with a command of its own, `buildcache.build` is kept in
+`build/test-cache` (`tests/_lib/buildcache.py`) and taken again while no file it read has changed; delete the folder after moving or adding a header with the name of another.
 
 A test writes under `tmp_path` only: `tests/_lib/tracked_guard.py` names a tracked file that changed during the run, and fails it in the CI. A tool
 whose module constant (`DATA = ROOT / ...`) a test points elsewhere reads it when called, never as an argument's

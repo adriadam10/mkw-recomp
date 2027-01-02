@@ -155,11 +155,11 @@ void raster_draw_data(const ImDrawData* dd, Image& img, ImU32 clear) {
     }
 }
 
-Image render_frame(int w, int h, ImU32 clear, void (*draw)(void*), void* user, void (*setup)(void*)) {
+Image render_frame(int w, int h, ImU32 clear, void (*draw)(void*), void* user, void (*setup)(void*), ImFontAtlas* atlas) {
     // CreateContext makes the new context current only when none is: a caller's own context (a test bench) would get
     // this frame's settings. Switch to ours and give the caller's back at the end.
     ImGuiContext* prev = ImGui::GetCurrentContext();
-    ImGuiContext* ctx = ImGui::CreateContext();
+    ImGuiContext* ctx = ImGui::CreateContext(atlas);
     ImGui::SetCurrentContext(ctx);
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;

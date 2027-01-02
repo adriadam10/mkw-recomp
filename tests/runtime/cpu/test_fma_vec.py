@@ -15,6 +15,7 @@ import platform
 import subprocess
 import sys
 
+import buildcache
 import pytest
 
 import srccut
@@ -101,11 +102,8 @@ def test_the_same_bits_as_the_instruction(tmp_path: Path) -> None:
     cc = srccut.project_clang(tmp_path)
     (tmp_path / "t.c").write_text(HARNESS, encoding="utf-8")
     exe = tmp_path / "t.exe"
-    subprocess.run(
-        [cc, *build.NOAVX2_FLAGS, "-O1", "-Wall", "-Werror", *build.nofma_flags(build.NOAVX2_FLAGS), str(tmp_path / "t.c"),
-         str(ROOT / "runtime/cpu/fma.c"), "-o", str(exe), *([] if sys.platform == "win32" else ["-lm"])],
-        check=True, timeout=120,
-    )  # fmt: skip
+    buildcache.build([cc, *build.NOAVX2_FLAGS, "-O1", "-Wall", "-Werror", *build.nofma_flags(build.NOAVX2_FLAGS), str(tmp_path / "t.c"),
+         str(ROOT / "runtime/cpu/fma.c"), *([] if sys.platform == "win32" else ["-lm"])], exe)  # fmt: skip
     r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0, r.stdout
 

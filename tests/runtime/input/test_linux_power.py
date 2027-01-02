@@ -10,6 +10,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -25,9 +26,8 @@ def power(tmp_path_factory: pytest.TempPathFactory) -> Path:
     if not cc:
         pytest.skip("no C compiler")
     exe = tmp_path_factory.mktemp("power") / "t_power.exe"
-    subprocess.run([cc, "-O1", "-Wall", "-Wextra", f"-I{ROOT / 'runtime/input'}",
-                    str(ROOT / "tests/runtime/input/test_linux_power.c"), str(ROOT / "runtime/input/linux_power.c"),
-                    "-o", str(exe)], check=True)
+    buildcache.build([cc, "-O1", "-Wall", "-Wextra", f"-I{ROOT / 'runtime/input'}",
+                    str(ROOT / "tests/runtime/input/test_linux_power.c"), str(ROOT / "runtime/input/linux_power.c")], exe)
     return exe
 
 

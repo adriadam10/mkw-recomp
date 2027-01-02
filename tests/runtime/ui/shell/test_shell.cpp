@@ -21,7 +21,7 @@
 #include <vector>
 
 #include "golden.h"
-#include "raster.h"
+#include "headless.h"
 
 #include "kit.h"
 #include "pages.h"
@@ -370,40 +370,19 @@ static void test_stack() {
 }
 
 // ---------------------------------------------------------------- the view, on a headless context
-struct Bench {
-    FontSet *fonts = nullptr;
-    ImGuiContext *ctx = nullptr;
-    Ui ui;
+struct Bench : uitest::Headless {
     View *view = nullptr;
     uint64_t now = 1000;
 
     Bench() {
-        FontSpec spec;
-        spec.scale = 0.5f; // small bakes: the checks do not look at pixels
-        fonts = BuildFonts(spec);
-        ctx = ImGui::CreateContext(fonts ? fonts->atlas : nullptr);
-        ImGui::SetCurrentContext(ctx); // CreateContext keeps another current context current
-        ImGuiIO &io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.LogFilename = nullptr;
-        io.DisplaySize = ImVec2(1920, 1080);
-        io.DeltaTime = 1.0f / 60.0f;
-        if (fonts) {
-            unsigned char *px = nullptr;
-            int w = 0, h = 0;
-            io.Fonts->GetTexDataAsRGBA32(&px, &w, &h);
-        }
-        g_white_tex = io.Fonts->TexID ? io.Fonts->TexID : static_cast<ImTextureID>(1);
-        g_white_uv = io.Fonts->TexUvWhitePixel;
-        ui.SetFonts(fonts);
+        g_white_tex = fonts->atlas->TexID ? fonts->atlas->TexID : static_cast<ImTextureID>(1);
+        g_white_uv = fonts->atlas->TexUvWhitePixel;
         view = new View(Stubs());
         view->Start(nullptr, now);
         W = World();
     }
     ~Bench() {
         delete view;
-        ImGui::DestroyContext(ctx);
-        FreeFonts(fonts);
     }
     // One frame, `ms` after the last.
     void Frame(Input in = Input(), uint64_t ms = 100) {
@@ -1160,20 +1139,10 @@ static void test_lang() {
 struct Shot {
     Ui ui;
     View *view = nullptr;
-    FontSet *fonts = nullptr;
     int w = 960, h = 540;
     uint64_t now = 0;
     std::string page, focus;
 };
-
-static void shot_setup(void *user) {
-    Shot &s = *static_cast<Shot *>(user);
-    FontSpec spec;
-    spec.scale = static_cast<float>(s.h) / 1080.0f;
-    spec.atlas = ImGui::GetIO().Fonts; // the harness builds it
-    s.fonts = BuildFonts(spec);
-    s.ui.SetFonts(s.fonts);
-}
 
 // Two frames a second apart: the page's transition has ended by the one that is rasterised.
 static void shot_draw(void *user) {
@@ -1197,9 +1166,8 @@ static uitest::Image shoot(const char *page, const char *focus, Scheme scheme, i
     s.page = page, s.focus = focus;
     s.ui.theme = Theme(scheme, Contrast::Normal);
     s.view = new View(Stubs());
-    uitest::Image img = uitest::render_frame(s.w, s.h, IM_COL32(0, 0, 0, 255), shot_draw, &s, shot_setup);
+    uitest::Image img = uitest::Shoot(s, IM_COL32(0, 0, 0, 255), shot_draw);
     delete s.view;
-    FreeFonts(s.fonts);
     return img;
 }
 

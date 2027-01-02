@@ -14,6 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -24,12 +25,8 @@ CC = shutil.which("clang") or shutil.which("cc")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     out = tmp_path_factory.mktemp("host_pages") / "t_host_pages"
     plat = ROOT / "runtime/platform"
-    subprocess.run(
-        [CC, "-O1", "-Wall", "-Werror", "-I", str(plat), "-I", str(ROOT / "runtime"),
-         str(plat / "linux_mem.c"), str(plat / "linux_share.c"), str(ROOT / "tests/runtime/platform/test_linux_mem_host_pages.c"),
-         "-o", str(out)],
-        check=True,
-    )  # fmt: skip
+    buildcache.build([CC, "-O1", "-Wall", "-Werror", "-I", str(plat), "-I", str(ROOT / "runtime"),
+         str(plat / "linux_mem.c"), str(plat / "linux_share.c"), str(ROOT / "tests/runtime/platform/test_linux_mem_host_pages.c")], out)  # fmt: skip
     return out
 
 

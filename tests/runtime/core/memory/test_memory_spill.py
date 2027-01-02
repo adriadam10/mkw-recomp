@@ -13,6 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import buildcache
 import pytest
 
 import srccut
@@ -88,12 +89,9 @@ def test_a_spill_leaves_no_write_mark(tmp_path: Path, fast: str) -> None:
     (tmp_path / "t.c").write_text(HARNESS, encoding="utf-8")
     dirs = ("runtime", "runtime/core/base", "runtime/core/memory", "runtime/cpu", "runtime/platform")
     inc = [f"-I{ROOT / d}" for d in dirs]
-    subprocess.run(
-        [srccut.project_clang(tmp_path), "-O1", "-std=gnu11", *inc, str(tmp_path / "t.c"), str(SOURCE),
+    buildcache.build([srccut.project_clang(tmp_path), "-O1", "-std=gnu11", *inc, str(tmp_path / "t.c"), str(SOURCE),
          str(ROOT / "runtime/platform/linux_mem.c"), str(ROOT / "runtime/platform/linux_share.c"),
-         "-lm", "-o", str(tmp_path / "t")],
-        check=True,
-    )  # fmt: skip
+         "-lm"], tmp_path / "t")  # fmt: skip
     r = subprocess.run([str(tmp_path / "t")], capture_output=True, text=True, timeout=60, env={"MKW_WW_FAST": fast})
     assert r.returncode == 0, r.stdout + r.stderr
     if r.stdout.strip() == "skip":

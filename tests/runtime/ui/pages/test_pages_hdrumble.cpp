@@ -11,7 +11,6 @@
 #include "golden.h"
 #include "hdrumble_view.h"
 #include "page_bench.h"
-#include "raster.h"
 
 using namespace kit;
 using namespace pages;
@@ -282,22 +281,8 @@ uitest::Image shoot(const ShotSpec &sp, int w, int h) {
     src.initial_focus = sp.focus;
     HdRumbleText text;
 
-    FontSpec fs;
-    fs.scale = static_cast<float>(h) / 1080.0f;
-    FontSet *fonts = BuildFonts(fs);
-    ImGuiContext *ctx = ImGui::CreateContext(fonts ? fonts->atlas : nullptr);
-    ImGui::SetCurrentContext(ctx);
-    ImGuiIO &io = ImGui::GetIO();
-    io.IniFilename = nullptr;
-    io.LogFilename = nullptr;
-    io.DisplaySize = ImVec2(static_cast<float>(w), static_cast<float>(h));
-    io.DeltaTime = 1.0f / 60.0f;
-    unsigned char *px = nullptr;
-    int aw = 0, ah = 0;
-    io.Fonts->GetTexDataAsRGBA32(&px, &aw, &ah);
-
-    Ui ui;
-    ui.SetFonts(fonts);
+    uitest::Headless bench(w, h, static_cast<float>(h) / 1080.0f);
+    Ui &ui = bench.ui;
     ui.theme = Theme(sp.scheme, Contrast::Normal);
     uint64_t now = 1000;
     const char *header = (sp.arg && !strcmp(sp.arg, "advanced")) ? "HDrumble \xE2\x80\xBA Advanced" : "HDrumble";
@@ -324,8 +309,6 @@ uitest::Image shoot(const ShotSpec &sp, int w, int h) {
 
     uitest::Image img(w, h);
     uitest::raster_draw_data(ImGui::GetDrawData(), img, IM_COL32(0, 0, 0, 255));
-    ImGui::DestroyContext(ctx);
-    FreeFonts(fonts);
     return img;
 }
 

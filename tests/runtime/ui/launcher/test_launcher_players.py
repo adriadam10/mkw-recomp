@@ -65,7 +65,7 @@ def removal_probe(tmp_path_factory):
     end = text.index("static void player_row(", start)
     source, exe = folder / "removal.cpp", folder / "removal.exe"
     source.write_text(STUBS + text[start:end] + DRIVER, encoding="utf-8")
-    probe_build.build([compiler, str(source), "-o", str(exe)])
+    probe_build.build([compiler, str(source)], exe)
     return exe
 
 

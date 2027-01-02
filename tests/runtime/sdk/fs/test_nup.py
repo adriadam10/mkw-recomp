@@ -13,6 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -65,9 +66,9 @@ def t_nup(tmp_path_factory: pytest.TempPathFactory) -> Path:
     # clang on Windows targets MSVC by default, whose CRT marks fopen and strdup deprecated; the runtime builds with
     # llvm-mingw, where they are not, so -Werror would fail on the CRT's notice, not on the code
     crt = ["-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_DEPRECATE"] if os.name == "nt" else []
-    subprocess.run([*cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", *crt, f"-I{out}",
+    buildcache.build([*cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", *crt, f"-I{out}",
                     f"-I{ROOT / 'runtime'}", f"-I{ROOT / 'runtime/sdk/fs'}", str(ROOT / "tests/runtime/sdk/fs/test_nup.c"),
-                    str(ROOT / "runtime/sdk/fs/nup.c"), "-o", str(exe)], check=True)  # fmt: skip
+                    str(ROOT / "runtime/sdk/fs/nup.c")], exe)  # fmt: skip
     return exe
 
 

@@ -142,7 +142,7 @@ def build(
     cmd += ["-I", str(tmp)]
     cmd += [] if os.name == "nt" else ["-lm"]
     cmd += ["-lstdc++"] if stl else []
-    r = buildcache.program(cmd, tmp, exe, {**cuts, "main.c": harness})
+    r = buildcache.compiled(cmd, exe, tmp, cuts)
     if r.returncode and os.environ.get("SRCCUT_CC") and "runtime/cpu/simd_fp.h" in r.stderr.replace("\\", "/"):
         # affected.py's gcc pass: every change of cfg.c failed the pre-commit on it (25/12/2026)
         pytest.skip("runtime/cpu/simd_fp.h builds with clang only (__builtin_elementwise_*)")

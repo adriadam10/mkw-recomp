@@ -7,6 +7,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
+import buildcache
 import pytest
 
 from test_patches_aspect import LIBM, ROOT, function
@@ -163,11 +164,8 @@ int main(int argc, char **argv) {
 """
     root = tmp_path_factory.mktemp("list-masks")
     (root / "test.c").write_text(code)
-    subprocess.run(
-        ["clang", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-D_CRT_SECURE_NO_WARNINGS",
-         "-I" + str(ROOT / "runtime"), str(root / "test.c"), *LIBM, "-o", str(root / "test.exe")],
-        check=True,
-    )  # fmt: skip
+    buildcache.build(["clang", "-std=c11", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-D_CRT_SECURE_NO_WARNINGS",
+         "-I" + str(ROOT / "runtime"), str(root / "test.c"), *LIBM], root / "test.exe")  # fmt: skip
     return root / "test.exe"
 
 

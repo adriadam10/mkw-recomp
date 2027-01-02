@@ -15,6 +15,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 import srccut
@@ -126,7 +127,7 @@ def selector(tmp_path_factory: pytest.TempPathFactory) -> Path:
     c.write_text(STUBS + src[src.index(first) : src.index(last)] + MAIN, encoding="utf-8")
     exe = d / "selector.exe"
     libm = [] if os.name == "nt" else ["-lm"]
-    subprocess.run(
+    return buildcache.build(
         [
             *command,
             "-std=c11",
@@ -138,13 +139,10 @@ def selector(tmp_path_factory: pytest.TempPathFactory) -> Path:
             str(SRC.with_name("fg_fit.c")),
             "-I",
             str(SRC.parent),
-            "-o",
-            str(exe),
             *libm,
         ],
-        check=True,
+        exe,
     )
-    return exe
 
 
 @pytest.mark.parametrize(

@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 SOURCE = Path(__file__).resolve().parents[5] / "runtime/gfx/vk/tex/vk_sparse.c"
@@ -45,6 +46,6 @@ def test_sparse_mib_rejects_what_atol_misread(tmp_path: Path) -> None:
     harness = tmp_path / "main.c"
     harness.write_text(HARNESS, encoding="utf-8")
     executable = tmp_path / "sparse_mib.exe"
-    subprocess.run([cc, "-std=c11", "-Wall", "-Werror", str(harness), "-o", str(executable)], check=True, timeout=30)
+    buildcache.build([cc, "-std=c11", "-Wall", "-Werror", str(harness)], executable)
     result = subprocess.run([str(executable)], capture_output=True, text=True, timeout=10)
     assert result.returncode == 0, result.stderr

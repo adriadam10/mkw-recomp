@@ -29,6 +29,7 @@ def compiled(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> list[int]:
         return run(cmd, *args, **kw)
 
     monkeypatch.setattr(buildcache, "PROGRAMS", tmp_path / "programs")
+    monkeypatch.setattr(buildcache, "TEMP", "\0")  # the folders here stand for the repo's
     monkeypatch.setattr(buildcache.subprocess, "run", counted)
     return calls
 
@@ -61,6 +62,52 @@ def test_a_file_the_test_wrote_itself_is_never_taken_from_the_cache(tmp_path: Pa
         exe = srccut.build(tmp_path / name, HARNESS, {"cut.inc": "static int cut(void) { return 1; }\n"})
         assert srccut.run(exe).stdout == str(value + 1)
     assert len(compiled) == 2
+
+
+def test_a_command_of_several_sources_sees_a_change_in_any_header(tmp_path: Path, compiled: list[int]) -> None:
+    """The compiler's own list has only the last source's headers."""
+    (tmp_path / "a.c").write_text('#include "a.h"\nint a(void) { return A; }\n')
+    (tmp_path / "a.h").write_text("#define A 1\n")
+
+    def made(name: str) -> str:
+        (top := tmp_path / name).mkdir()
+        (top / "main.c").write_text('#include <stdio.h>\nint a(void);\nint main(void) { printf("%d", a()); return 0; }\n')
+        return srccut.run(buildcache.build([srccut.compiler(), tmp_path / "a.c", top / "main.c"], top / "t.exe")).stdout
+
+    assert made("1") == made("2") == "1"
+    assert len(compiled) == 1
+    (tmp_path / "a.h").write_text("#define A 7\n")
+    assert made("3") == "7"
+    assert len(compiled) == 2
+
+
+def test_an_object_and_a_warning_are_part_of_what_is_kept(tmp_path: Path, compiled: list[int]) -> None:
+    for name, value in (("1", 1), ("2", 1), ("3", 5)):
+        (top := tmp_path / name).mkdir()
+        (top / "a.c").write_text(f"int a(void) {{ return {value}; int unused; }}\n")
+        r = buildcache.compiled([srccut.compiler(), "-Wunused-variable", "-c", top / "a.c"], top / "a.o", top)
+        assert r.returncode == 0 and "unused" in r.stderr
+        (top / "main.c").write_text("int a(void);\nint main(void) { return a(); }\n")
+        buildcache.build([srccut.compiler(), "-c", top / "main.c"], top / "main.o")
+        assert srccut.run(buildcache.build([srccut.compiler(), top / "main.o", top / "a.o"], top / "t.exe")).returncode == value
+    assert len(compiled) == 5  # three of the first, one more a.o and its link
+
+
+def test_a_command_with_a_folder_of_another_run_keeps_nothing(tmp_path: Path, compiled: list[int], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(buildcache, "TEMP", str(tmp_path))
+    (top := tmp_path / "t").mkdir()
+    (top / "main.c").write_text("int main(void) { return 0; }\n")
+    buildcache.build([srccut.compiler(), f"-I{tmp_path / 'stubs'}", top / "main.c"], top / "t.exe")
+    assert not (tmp_path / "programs").exists()
+
+
+def test_the_compiler_says_its_version_once(monkeypatch: pytest.MonkeyPatch) -> None:
+    asked = []
+    monkeypatch.setattr(buildcache.subprocess, "run", lambda cmd, **_: asked.append(cmd) or subprocess.CompletedProcess(cmd, 0, b"9"))
+    for test in "ab":
+        monkeypatch.setenv("PYTEST_CURRENT_TEST", test)
+        assert buildcache.version(["a compiler of this test"]) == b"9"
+    assert len(asked) == 1
 
 
 def test_a_build_that_fails_fails_again(tmp_path: Path, compiled: list[int]) -> None:

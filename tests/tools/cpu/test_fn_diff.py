@@ -17,9 +17,9 @@ import importlib.util
 import platform
 import shutil
 import struct
-import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -62,7 +62,7 @@ def test_finds_what_differs_and_nothing_else(tmp_path: Path) -> None:
     (tmp_path / "code.c").write_text(source, encoding="utf-8")
     obj = tmp_path / "code.o"
     cc = ["clang", "-O1", "-march=x86-64-v3", "-fno-strict-aliasing", f"-I{ROOT / 'runtime/cpu'}", "-c"]
-    subprocess.run([*cc, str(tmp_path / "code.c"), "-o", str(obj)], check=True)
+    buildcache.build([*cc, str(tmp_path / "code.c")], obj)
     images = [(BASE, len(image), 0, tmp_path / "image.bin")]
     exe = fn_diff.build_driver(tmp_path, dict.fromkeys(at.values(), True), images, [obj])
 

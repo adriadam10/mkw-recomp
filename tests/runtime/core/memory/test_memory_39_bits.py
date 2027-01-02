@@ -14,6 +14,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import buildcache
 import pytest
 
 import srccut
@@ -110,12 +111,9 @@ def test_everything_fits_in_39_bits(tmp_path: Path) -> None:
     (tmp_path / "t.c").write_text(HARNESS, encoding="utf-8")
     folders = (".", "cpu", "core", "core/base", "core/boot", "platform")
     inc = [f"-I{ROOT / 'runtime' / d}" for d in folders]
-    subprocess.run(
-        [srccut.project_clang(tmp_path), "-O1", "-std=gnu11", f"-DFIRST_BASE={layout.FIRST_BASE:#x}ull",
+    buildcache.build([srccut.project_clang(tmp_path), "-O1", "-std=gnu11", f"-DFIRST_BASE={layout.FIRST_BASE:#x}ull",
          f"-I{tmp_path}", *inc, str(tmp_path / "t.c"), str(ROOT / "runtime/platform/linux_mem.c"),
-         str(ROOT / "runtime/platform/linux_share.c"), "-o", str(tmp_path / "t")],
-        check=True,
-    )  # fmt: skip
+         str(ROOT / "runtime/platform/linux_share.c")], tmp_path / "t")  # fmt: skip
 
     r = subprocess.run([str(tmp_path / "t")], capture_output=True, text=True, timeout=60)
 

@@ -15,6 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -79,9 +80,8 @@ def patcher(tmp_path_factory: pytest.TempPathFactory) -> Path:
     exe = tmp_path_factory.mktemp("spirv-depth") / "t_spirv_depth"
     pipe = ROOT / "runtime/gfx/vk/pipe"
     includes = {ROOT / "runtime"} | {p.parent for p in (ROOT / "runtime").rglob("*.h")}
-    subprocess.run([CC, "-O1", "-Wall", "-Werror", *[f"-I{p}" for p in sorted(includes)],
-                    str(ROOT / "tests/runtime/gfx/vk/pipe/test_vk_spirv_depth.c"), str(pipe / "vk_spirv_depth.c"), "-o", str(exe)],
-                   check=True)  # fmt: skip
+    buildcache.build([CC, "-O1", "-Wall", "-Werror", *[f"-I{p}" for p in sorted(includes)],
+                    str(ROOT / "tests/runtime/gfx/vk/pipe/test_vk_spirv_depth.c"), str(pipe / "vk_spirv_depth.c")], exe)  # fmt: skip
     return exe
 
 

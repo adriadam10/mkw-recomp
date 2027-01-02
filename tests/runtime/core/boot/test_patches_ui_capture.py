@@ -2,6 +2,7 @@
 
 import subprocess
 
+import buildcache
 import pytest
 
 from test_patches_aspect import LIBM, ROOT, function
@@ -38,8 +39,7 @@ int main(int argc, char **argv) {
 """
     root = tmp_path_factory.mktemp("capture-strip")
     (root / "test.c").write_text(code)
-    subprocess.run(
-        [
+    buildcache.build([
             "clang",
             "-std=c11",
             "-Wall",
@@ -48,12 +48,7 @@ int main(int argc, char **argv) {
             "-D_CRT_SECURE_NO_WARNINGS",  # Windows CI: the UCRT deprecates sscanf and friends
             "-I" + str(ROOT / "runtime"),
             str(root / "test.c"),
-            *LIBM,
-            "-o",
-            str(root / "test.exe"),
-        ],
-        check=True,
-    )
+            *LIBM], root / "test.exe")
     return root / "test.exe"
 
 
@@ -153,8 +148,7 @@ int main(int argc, char **argv) {
 """
     root = tmp_path_factory.mktemp("projection-hook")
     (root / "test.c").write_text(code)
-    subprocess.run(
-        [
+    buildcache.build([
             "clang",
             "-std=c11",
             "-Wall",
@@ -163,12 +157,7 @@ int main(int argc, char **argv) {
             "-D_CRT_SECURE_NO_WARNINGS",  # Windows CI: the UCRT deprecates sscanf and friends
             "-I" + str(ROOT / "runtime"),
             str(root / "test.c"),
-            *LIBM,
-            "-o",
-            str(root / "test.exe"),
-        ],
-        check=True,
-    )
+            *LIBM], root / "test.exe")
     return root / "test.exe"
 
 

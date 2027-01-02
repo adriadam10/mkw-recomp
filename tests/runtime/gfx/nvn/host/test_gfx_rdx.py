@@ -12,6 +12,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import buildcache
 import pytest
 
 import srccut
@@ -349,8 +350,8 @@ def patcher(tmp_path_factory: pytest.TempPathFactory) -> Path:
     exe = tmp_path_factory.mktemp("rdx") / "t_rdx.exe"
     includes = [ROOT / "runtime", ROOT / "runtime/cpu", ROOT / "runtime/core/base",
                 ROOT / "runtime/gfx/nvn/host", ROOT / "runtime/gfx/nvn/api", ROOT / "runtime/gfx/nvn/procs"]  # fmt: skip
-    subprocess.run([cc, "-O1", *[f"-I{p}" for p in includes], str(ROOT / "tests/runtime/gfx/nvn/host/test_gfx_rdx.c"),
-                    str(ROOT / "runtime/gfx/nvn/host/gfx_rdx.c"), "-o", str(exe)], check=True)  # fmt: skip
+    buildcache.build([cc, "-O1", *[f"-I{p}" for p in includes], str(ROOT / "tests/runtime/gfx/nvn/host/test_gfx_rdx.c"),
+                    str(ROOT / "runtime/gfx/nvn/host/gfx_rdx.c")], exe)  # fmt: skip
     return exe
 
 

@@ -9,6 +9,7 @@ import struct
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -61,8 +62,8 @@ def patcher(tmp_path_factory: pytest.TempPathFactory) -> Path:
     exe = tmp_path_factory.mktemp("spirv-images") / "patch.exe"
     includes = [ROOT / "runtime", ROOT / "runtime/cpu", ROOT / "runtime/core/base",
                 ROOT / "runtime/gfx/nvn/host", ROOT / "runtime/gfx/nvn/api", ROOT / "runtime/gfx/nvn/procs"]
-    subprocess.run([cc, "-O1", *[f"-I{p}" for p in includes], str(ROOT / "tests/runtime/gfx/nvn/host/test_gfx_spirv_img.c"),
-                    str(ROOT / "runtime/gfx/nvn/host/gfx_spirv_img.c"), "-o", str(exe)], check=True)
+    buildcache.build([cc, "-O1", *[f"-I{p}" for p in includes], str(ROOT / "tests/runtime/gfx/nvn/host/test_gfx_spirv_img.c"),
+                    str(ROOT / "runtime/gfx/nvn/host/gfx_spirv_img.c")], exe)
     return exe
 
 

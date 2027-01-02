@@ -9,11 +9,13 @@ A built file is taken again when the compiler, its arguments and the texts given
 read for it (its -MD list, the system's headers too) has the same bytes. As with ccache, a new header that would now be
 found before one of those, or that a __has_include asks for, is not noticed: delete build/test-cache after moving headers.
 
-Not run on its own; program() is called by srccut.build.
+Not run on its own. A test that builds with srccut.build or uibuild has it already; one with a command of its own calls
+build(cmd, out, tmp), or compiled() for the result of the command.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import functools
 import hashlib
 import json
@@ -21,6 +23,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import time
 
 import pytest
@@ -29,17 +32,20 @@ ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / "build/test-cache"
 PROGRAMS = CACHE / "programs"
 UNUSED_DAYS = 7
-BUILT = (".c", ".cc", ".cpp", ".o", ".obj", ".a", ".lib", ".s", ".S")  # what an argument names beside the one source
+TEMP = os.path.realpath(tempfile.gettempdir())  # as pytest gives tmp_path: no 8.3 name on Windows
+SOURCES = (".c", ".cc", ".cpp", ".s", ".S")
+BUILT = (*SOURCES, ".o", ".obj", ".a", ".lib")  # the files an argument names
 
 
 @functools.cache
-def _version(compiler: tuple[str, ...], env: tuple[tuple[str, str], ...]) -> bytes:
-    return subprocess.run([*compiler, "--version"], capture_output=True, env=dict(env), timeout=120).stdout
+def _version(compiler: tuple[str, ...], path: str) -> bytes:
+    return subprocess.run([*compiler, "--version"], capture_output=True, timeout=120).stdout
 
 
-def version(compiler: list[str], env: dict[str, str] | None = None) -> bytes:
-    """The compiler's --version, asked once a process."""
-    return _version(tuple(compiler), tuple(sorted((env or os.environ).items())))
+def version(compiler: list[str]) -> bytes:
+    """The compiler's --version, asked once a process and PATH (not once an environment: pytest changes
+    PYTEST_CURRENT_TEST every test, and it was asked 725 times a run)."""
+    return _version(tuple(compiler), os.environ.get("PATH", ""))
 
 
 def deps(depfile: Path) -> list[str]:
@@ -54,13 +60,15 @@ def _file_digest(path: str, mtime_ns: int, size: int) -> bytes:
     return hashlib.sha256(Path(path).read_bytes()).digest()
 
 
-def digest(files: list[str]) -> str | None:
-    """One digest of the files' names and bytes, each read once a process while it does not change; None without one."""
+def digest(files: list[str], here: str = "") -> str | None:
+    """One digest of the files' names and bytes, each read once a process while it does not change; None without one.
+    A name that starts with @ is in the folder `here`."""
     h = hashlib.sha256()
     for f in files:
         try:
-            st = os.stat(f)
-            h.update(f.encode() + b"\0" + _file_digest(f, st.st_mtime_ns, st.st_size))
+            path = here + f[1:] if f.startswith("@") else f
+            st = os.stat(path)
+            h.update(f.encode() + b"\0" + _file_digest(path, st.st_mtime_ns, st.st_size))
         except OSError:
             return None
     return h.hexdigest()
@@ -81,40 +89,91 @@ def put(built: Path, to: Path, record: Path, facts: dict) -> None:
     os.replace(tmp, record)
 
 
-def program(cmd: list[str], tmp: Path, exe: Path, written: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    """Runs cmd (the compiler, its flags, tmp's main.c, no -o) for exe, or takes the program an equal call built.
-    written: the files the call wrote in tmp, main.c among them. Not kept: a command with other sources or objects, one
-    that puts tmp's path in the program, and a program that read a file of tmp the test wrote on its own."""
-    here = str(tmp)
-    plain = {here: "@", str(tmp / "main.c"): "@/main.c"}
-    args = [plain.get(a, a) for a in cmd]
-    full = [*cmd, "-o", str(exe)]
-    if any(here in a or a.endswith(BUILT) and a != "@/main.c" for a in args[1:]) or any(here in t for t in written.values()):
-        return subprocess.run(full, capture_output=True, text=True, timeout=300)
-    texts = [part for item in sorted(written.items()) for part in item]
-    key = hashlib.sha256(version(cmd[:1]) + "\0".join([*args, *texts]).encode()).hexdigest()[:40]
+def _read(cmd: list[str], sources: list[str], dep: Path) -> list[str] | None:
+    """Every file the compiler read for the sources: its -MD list, or a pass of the preprocessor for several (the list of a
+    command with more than one source holds only the last's)."""
+    if not dep.is_file():
+        r = subprocess.run([*cmd, "-M"], capture_output=True, text=True, timeout=300)
+        rules = r.stdout.replace("\\\r\n", " ").replace("\\\n", " ").splitlines()
+        if r.returncode or len(rules) < len(sources):
+            return None
+        dep.write_text("all: " + " ".join(x.split(": ", 1)[1] for x in rules if ": " in x), encoding="utf-8")
+    return deps(dep)
+
+
+def compiled(
+    cmd: list[str | Path],
+    out: Path,
+    tmp: Path,
+    texts: dict[str, str] | None = None,
+    run: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Runs cmd (the compiler and its arguments, without the -o) for out, or takes what an equal call built, its warnings
+    too. tmp: the test's own folder, whose path may differ between runs: a file there counts by its name in it and its
+    bytes. texts: more of the key (the cuts a harness includes, so two tests with one harness keep a program each).
+    run: how to run it (probe_build.py's guard). Not kept: a program whose sources name tmp, and one that fails."""
+    args, here = [str(a) for a in cmd], str(tmp)
+    full = [*args, "-o", str(out)]
+
+    def go() -> subprocess.CompletedProcess[str]:
+        return (run or _run)(full)
+
+    files = [a for a in args[1:] if not a.startswith("-") and a.endswith(BUILT)]
+    sources = [f for f in files if f.endswith(SOURCES)]
+    named = [a.replace(here, "@") for a in args]
+    if any(TEMP in a for a in named):  # another temporary folder: no run would find it again
+        return go()
+    h = hashlib.sha256(version(args[:1]) + "\0".join(named).encode())
+    try:
+        for f in files:
+            own = Path(f).read_bytes() if f.startswith(here) or f not in sources else b""
+            if f in sources and here.encode() in own:
+                return go()
+            h.update(b"\0" + hashlib.sha256(own).digest())
+    except OSError:
+        return go()  # the compiler says what is missing
+    for name, text in sorted((texts or {}).items()):
+        if here in text:
+            return go()
+        h.update(f"\0{name}\0{text}".encode())
+    key = h.hexdigest()[:40]
     kept, record = PROGRAMS / f"{key}.exe", PROGRAMS / f"{key}.json"
     try:
         facts = json.loads(record.read_text(encoding="utf-8"))
-        if digest(facts["deps"]) == facts["digest"]:
-            shutil.copy2(kept, exe)
+        if digest(facts["deps"], here) == facts["digest"]:
+            shutil.copy2(kept, out)
             used(kept, record)
-            return subprocess.CompletedProcess(full, 0, "", "")
-    except (OSError, ValueError):
+            return subprocess.CompletedProcess(full, 0, "", facts["log"])
+    except (OSError, ValueError, KeyError):
         pass
-    dep = exe.with_suffix(".d")
-    r = subprocess.run([*full, "-MD", "-MF", str(dep)], capture_output=True, text=True, timeout=300)
-    if r.returncode or not dep.is_file():
+    dep = out.with_name(out.name + ".d")
+    dep.unlink(missing_ok=True)
+    if len(sources) == 1:
+        full += ["-MD", "-MF", str(dep)]
+    r = go()
+    if r.returncode or not out.is_file():
         return r
-    read = deps(dep)
-    own = {f for f in read if Path(f).is_relative_to(tmp)}
-    if {Path(f).relative_to(tmp).as_posix() for f in own} <= set(written):
-        read = [f for f in read if f not in own]  # they are in the key
-        PROGRAMS.mkdir(parents=True, exist_ok=True)
-        part = PROGRAMS / f"{key}.{os.getpid()}.part"
-        shutil.copy2(exe, part)
-        put(part, kept, record, {"deps": read, "digest": digest(read)})
+    read = _read(args, sources, dep) if sources else []
+    if read is None:
+        return r
+    names = [f"@{f[len(here):]}" if f.startswith(here) else f for f in read]
+    PROGRAMS.mkdir(parents=True, exist_ok=True)
+    part = PROGRAMS / f"{key}.{os.getpid()}.part"
+    shutil.copy2(out, part)
+    put(part, kept, record, {"deps": names, "digest": digest(names, here), "log": r.stderr or ""})
     return r
+
+
+def _run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+
+
+def build(cmd: list[str | Path], out: Path, tmp: Path | None = None) -> Path:
+    """compiled(), for a test that only wants the program (tmp: its folder, out's by default): a build that fails is the
+    test's error, with what it printed."""
+    r = compiled(cmd, out, tmp or out.parent)
+    assert r.returncode == 0, "build failed:\n" + r.stderr[-3000:]
+    return out
 
 
 def _prune(now: float) -> int:

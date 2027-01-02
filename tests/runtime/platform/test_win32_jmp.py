@@ -9,6 +9,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 import winenv
@@ -21,11 +22,8 @@ CC = ROOT / "build/win/llvm-mingw/bin/x86_64-w64-mingw32-clang"
 def test_plat_jmp(tmp_path: Path) -> None:
     exe = tmp_path / "t_plat_jmp.exe"
     plat = ROOT / "runtime/platform"
-    subprocess.run(
-        [str(CC), "-O2", "-Wall", "-Werror", "-I", str(plat), str(ROOT / "tests/runtime/platform/test_win32_jmp.c"),
-         str(plat / "win32_jmp.c"), "-o", str(exe)],
-        check=True,
-    )
+    buildcache.build([str(CC), "-O2", "-Wall", "-Werror", "-I", str(plat), str(ROOT / "tests/runtime/platform/test_win32_jmp.c"),
+         str(plat / "win32_jmp.c")], exe)
     env = {"PATH": "/usr/bin:/bin", **winenv.wine_env()}
     r = subprocess.run(["wine", str(exe)], capture_output=True, text=True, timeout=120, env=env)
     assert r.returncode == 0, r.stdout + r.stderr

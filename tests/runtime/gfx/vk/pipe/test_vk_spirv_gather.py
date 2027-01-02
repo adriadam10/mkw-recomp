@@ -12,6 +12,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[5]
@@ -64,8 +65,8 @@ def rewriter(tmp_path_factory: pytest.TempPathFactory) -> Path:
     tmp = tmp_path_factory.mktemp("spirv-gather")
     (tmp / "main.c").write_text(MAIN)
     includes = {ROOT / "runtime"} | {p.parent for p in (ROOT / "runtime").rglob("*.h")}
-    subprocess.run([CC, "-O1", "-Wall", "-Werror", *[f"-I{p}" for p in sorted(includes)], str(tmp / "main.c"),
-                    str(ROOT / "runtime/gfx/vk/pipe/vk_spirv_gather.c"), "-o", str(tmp / "gather")], check=True)  # fmt: skip
+    buildcache.build([CC, "-O1", "-Wall", "-Werror", *[f"-I{p}" for p in sorted(includes)], str(tmp / "main.c"),
+                    str(ROOT / "runtime/gfx/vk/pipe/vk_spirv_gather.c")], tmp / "gather")  # fmt: skip
     return tmp / "gather"
 
 

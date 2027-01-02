@@ -11,6 +11,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -40,7 +41,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
     (tmp / "main.c").write_text(MAIN, encoding="utf-8")
     out = tmp / "rows.exe"
     inc = [f"-I{ROOT / 'runtime'}", f"-I{ROOT / 'runtime/gfx/nvn/host'}"]
-    subprocess.run([cc, *inc, str(tmp / "main.c"), str(ROOT / "runtime/ui/menu/hdrumble_rows.c"), "-o", str(out)], check=True)
+    buildcache.build([cc, *inc, str(tmp / "main.c"), str(ROOT / "runtime/ui/menu/hdrumble_rows.c")], out)
     return out
 
 

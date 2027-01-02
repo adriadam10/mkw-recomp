@@ -10,6 +10,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -22,10 +23,9 @@ def test_mod_settings(tmp_path: Path) -> None:
     if not cc:
         pytest.skip("no C compiler")
     exe = tmp_path / "t_mod_settings"
-    subprocess.run([cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", f"-I{ROOT / 'runtime'}",
+    buildcache.build([cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", f"-I{ROOT / 'runtime'}",
                     f"-I{ROOT / 'runtime/plugin'}", f"-I{ROOT / 'runtime/platform'}",
-                    str(ROOT / "tests/runtime/plugin/test_mod_settings.c"), str(ROOT / "runtime/plugin/mod_settings.c"),
-                    "-o", str(exe)], check=True)
+                    str(ROOT / "tests/runtime/plugin/test_mod_settings.c"), str(ROOT / "runtime/plugin/mod_settings.c")], exe)
     work = tmp_path / "players"
     work.mkdir()
     out = subprocess.run([str(exe), str(work)], capture_output=True, text=True)

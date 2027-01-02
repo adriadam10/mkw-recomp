@@ -361,7 +361,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         + srccut.function(UPLOAD, "void make_fresh_snap("),
     }
     return srccut.build(tmp_path_factory.mktemp("vk_tex_same"), HARNESS, cuts,
-                        flags=("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function"))  # fmt: skip
+                        flags=("-std=gnu11", "-O2", "-Wall", "-Werror", "-Wno-unused-function"))  # fmt: skip
 
 
 CASES = ("copied", "swizzle", "gpu", "other", "sparse", "gone", "loaded_over", "itself", "plain", "big", "torn", "ahead",

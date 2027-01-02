@@ -10,6 +10,7 @@ import re
 import subprocess
 import sys
 
+import buildcache
 import pytest
 
 from test_patches_aspect import LIBM, ROOT, function
@@ -87,12 +88,8 @@ int main(int argc, char **argv) {
 """
     out = tmp_path_factory.mktemp("render_size")
     (out / "test.c").write_text(code)
-    subprocess.run(
-        ["clang", "-std=c11", "-Wall", "-Wextra", "-Werror", "-D_CRT_SECURE_NO_WARNINGS",
-         "-I" + str(ROOT / "runtime"), "-I" + str(ROOT / "runtime/cpu"), str(out / "test.c"), *LIBM,
-         "-o", str(out / "test.exe")],
-        check=True,
-    )  # fmt: skip
+    buildcache.build(["clang", "-std=c11", "-Wall", "-Wextra", "-Werror", "-D_CRT_SECURE_NO_WARNINGS",
+         "-I" + str(ROOT / "runtime"), "-I" + str(ROOT / "runtime/cpu"), str(out / "test.c"), *LIBM], out / "test.exe")  # fmt: skip
     return out / "test.exe"
 
 

@@ -12,11 +12,11 @@
 
 #include "about_view.h"
 #include "golden.h"
+#include "headless.h"
 #include "imgui.h"
 #include "kit.h"
 #include "pages.h"
 #include "profiles_view.h"
-#include "raster.h"
 #include "setup_view.h"
 #include "tools_view.h"
 #include "kit_doc.h"
@@ -37,36 +37,15 @@ static int g_fails = 0;
     } while (0)
 
 // ---------------------------------------------------------------- a headless rig around one kit::Ui
-struct Rig {
-    FontSet *fonts = nullptr;
-    ImGuiContext *ctx = nullptr;
-    Ui ui;
+struct Rig : uitest::Headless {
     int w, h;
     uint64_t now = 1000;
     PageRect rect;
 
-    Rig(int w_, int h_, Scheme scheme = Scheme::Light) : w(w_), h(h_) {
-        FontSpec spec;
-        spec.scale = static_cast<float>(h) / 1080.0f;
-        fonts = BuildFonts(spec);
-        ctx = ImGui::CreateContext(fonts ? fonts->atlas : nullptr);
-        ImGui::SetCurrentContext(ctx);
-        ImGuiIO &io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.LogFilename = nullptr;
-        io.DisplaySize = ImVec2(static_cast<float>(w), static_cast<float>(h));
-        io.DeltaTime = 1.0f / 60.0f;
-        unsigned char *px = nullptr;
-        int aw = 0, ah = 0;
-        io.Fonts->GetTexDataAsRGBA32(&px, &aw, &ah);
-        ui.SetFonts(fonts);
+    Rig(int w_, int h_, Scheme scheme = Scheme::Light) : Headless(w_, h_, static_cast<float>(h_) / 1080.0f), w(w_), h(h_) {
         ui.theme = Theme(scheme, Contrast::Normal);
         // the content area the shell leaves: below its header, above its hint bar
         rect = PageRect{0, ui.theme.m.header, 1920, 1080 - ui.theme.m.header - ui.theme.m.hint_bar};
-    }
-    ~Rig() {
-        ImGui::DestroyContext(ctx);
-        FreeFonts(fonts);
     }
     // One frame a second after the last: the page's body between the header and the hint bar the shell would draw.
     void Frame(const std::function<void(Ui &)> &body, const char *title_id, Input in = Input()) {

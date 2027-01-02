@@ -16,6 +16,7 @@ import platform
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 import srccut
@@ -65,8 +66,7 @@ def test_the_unit_runs_and_stops_at_a_call_outside(tmp_path: Path) -> None:
     flags = ["-O1", "-w", "-fdeclspec", "-march=x86-64-v3", f"-I{ROOT / 'runtime/cpu'}", f"-I{ROOT / 'runtime'}"]
     cc = srccut.project_clang(tmp_path)  # the lifted C is built with clang only
     files = [str(tmp_path / "lifted.c"), str(tmp_path / "main.c")]
-    r = subprocess.run([cc, *flags, *files, "-lm", "-o", str(exe)], capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr[-2000:]
+    buildcache.build([cc, *flags, *files, "-lm"], exe)
     r = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
     assert (r.returncode, r.stdout) == (3, "3\n")
     assert f"{ALONE:#x}" in r.stderr

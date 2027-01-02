@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "headless.h"
 #include "imgui.h"
 #include "kit.h"
 #include "pages.h"
@@ -15,39 +16,14 @@
 using namespace kit;   // test-only header, included by programs that use both namespaces throughout
 using namespace pages;
 
-struct PageBench {
+struct PageBench : uitest::Headless {
     int settle_frames = 2; // frames Settle() draws: what a page asks on entering has come back
-    FontSet *fonts = nullptr;
-    ImGuiContext *ctx = nullptr;
-    Ui ui;
     uint64_t now = 1000;
     std::function<void(Ui &, const ShellCtx &, PageRect)> page;
     std::vector<std::string> opened;
     std::string arg;
     bool entered = true;
 
-    PageBench() {
-        FontSpec spec;
-        spec.scale = 0.5f; // small bakes: the checks do not look at pixels
-        fonts = BuildFonts(spec);
-        ctx = ImGui::CreateContext(fonts ? fonts->atlas : nullptr);
-        ImGui::SetCurrentContext(ctx); // CreateContext does not switch while another context is current
-        ImGuiIO &io = ImGui::GetIO();
-        io.IniFilename = nullptr;
-        io.LogFilename = nullptr;
-        io.DisplaySize = ImVec2(1920, 1080);
-        io.DeltaTime = 1.0f / 60.0f;
-        if (fonts) {
-            unsigned char *px = nullptr;
-            int w = 0, h = 0;
-            io.Fonts->GetTexDataAsRGBA32(&px, &w, &h);
-        }
-        ui.SetFonts(fonts);
-    }
-    ~PageBench() {
-        ImGui::DestroyContext(ctx);
-        FreeFonts(fonts);
-    }
     static void OnOpen(void *self, const char *id) { static_cast<PageBench *>(self)->opened.push_back(id ? id : ""); }
     void Frame(Input in = Input()) {
         ImGui::SetCurrentContext(ctx);

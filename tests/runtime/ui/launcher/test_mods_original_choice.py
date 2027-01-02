@@ -55,7 +55,7 @@ int main() {
 """
     cpp, exe = tmp / "conflicts.cpp", tmp / "conflicts.exe"
     cpp.write_text(cxx + row + driver + reader + report, encoding="utf-8")
-    probe_build.build([compiler, str(cpp), "-o", str(exe)])
+    probe_build.build([compiler, str(cpp)], exe)
     return exe
 
 

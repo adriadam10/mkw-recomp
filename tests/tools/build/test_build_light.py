@@ -11,6 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -78,6 +79,6 @@ def test_cpu_helpers_inlined_without_inliner(tmp_path: Path) -> None:
     )
     obj = tmp_path / "chunk.o"
     flags = [*build.GEN_BASE_FLAGS, "-march=x86-64-v3", "-fPIC", *build.LIGHT_FLAGS]
-    subprocess.run([CLANG, *flags, f"-I{ROOT / 'runtime/cpu'}", "-c", str(src), "-o", str(obj)], check=True)
+    buildcache.build([CLANG, *flags, f"-I{ROOT / 'runtime/cpu'}", "-c", str(src)], obj)
     syms = subprocess.run(["nm", str(obj)], capture_output=True, text=True, check=True).stdout.split()
     assert [h for h in HELPERS if h in syms] == []

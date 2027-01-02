@@ -9,6 +9,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -92,8 +93,7 @@ int main(int argc, char **argv) {
     d = tmp_path_factory.mktemp("aspect")
     (d / "aspect.c").write_text(code)
     exe = d / "aspect.exe"
-    subprocess.run(
-        [
+    buildcache.build([
             cc,
             "-std=c11",
             "-Wall",
@@ -102,12 +102,7 @@ int main(int argc, char **argv) {
             "-D_CRT_SECURE_NO_WARNINGS",  # Windows CI: the UCRT deprecates sscanf and friends
             "-I" + str(ROOT / "runtime"),
             str(d / "aspect.c"),
-            *LIBM,
-            "-o",
-            str(exe),
-        ],
-        check=True,
-    )
+            *LIBM], exe)
     return exe
 
 

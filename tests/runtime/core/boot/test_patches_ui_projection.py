@@ -8,6 +8,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
+import buildcache
 import pytest
 
 from test_patches_aspect import LIBM, ROOT, function
@@ -138,8 +139,7 @@ int main(int argc, char **argv) {
 """
     folder = tmp_path_factory.mktemp("ui-projection")
     (folder / "t.c").write_text(code)
-    subprocess.run(
-        [
+    buildcache.build([
             "clang",
             "-std=c11",
             "-Wall",
@@ -147,12 +147,7 @@ int main(int argc, char **argv) {
             "-Werror",
             "-I" + str(ROOT / "runtime"),
             str(folder / "t.c"),
-            *LIBM,
-            "-o",
-            str(folder / "t.exe"),
-        ],
-        check=True,
-    )
+            *LIBM], folder / "t.exe")
     return folder / "t.exe"
 
 

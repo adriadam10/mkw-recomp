@@ -8,6 +8,7 @@ import struct
 import subprocess
 import sys
 
+import buildcache
 import pytest
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -48,7 +49,7 @@ int main() {
 }
 """
     )
-    subprocess.run([cc, str(source), "-o", str(exe)], check=True)
+    buildcache.build([cc, str(source)], exe)
     subprocess.run([str(exe)], check=True)
 
 
@@ -121,7 +122,7 @@ int main() {
 }
 """
     )
-    subprocess.run([cc, "-std=c++17", str(source), "-o", str(exe)], check=True)
+    buildcache.build([cc, "-std=c++17", str(source)], exe)
     subprocess.run([str(exe)], check=True)
 
 
