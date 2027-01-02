@@ -630,14 +630,16 @@ static void support_in(const VkExec *ex, float in[SUP_IN]) {
     if (!B.hdr_ready) hdr_controls();
     in[4] = in[5] = 0;
     if (B.hdr[3] > 0) {
-        in[5] = in[0];
+        float x = 0, w = in[0];
         if (ex->in_pass && ex->has_vp) {
-            in[4] = ex->vp[0][0];
+            x = ex->vp[0][0];
             float y = ex->vp[0][1], h = in[1];
-            vk_tmp_scale_rect(ex, &in[4], &y, &in[5], &h);
+            vk_tmp_scale_rect(ex, &x, &y, &w, &h);
         }
-        if (in[5] < 1) in[5] = 1;
+        in[4] = x + (w < 1 ? 1 : w) * B.hdr[3];
     }
+    // Keep the per-pass choice in the descriptor signature even if the viewport did not change.
+    if (B.hdr[4] && ex->in_pass && vk_tmp_hdr_hud(ex)) in[5] = B.hdr[4];
 }
 
 static void support_fill(uint8_t *b, const float in[SUP_IN]);
@@ -681,7 +683,7 @@ static float hdr_percent(const char *key, int lo, int hi, int base) {
 static void hdr_controls(void) {
     static _Thread_local unsigned version;
     static _Thread_local int ready;
-    static _Thread_local float settings[4];
+    static _Thread_local float settings[5];
     unsigned v = cfg_version();
     if (!ready || v != version) {
         const char *curve = cfg_value("MKW_HDR_CURVE");
@@ -690,6 +692,7 @@ static void hdr_controls(void) {
             rt_log("HDR: unknown curve %s, using psychov", curve);
         settings[1] = hdr_percent("MKW_HDR_SATURATION", 0, 150, 100);
         settings[2] = hdr_percent("MKW_HDR_HIGHLIGHTS", 50, 150, 100);
+        settings[4] = hdr_percent("MKW_HDR_HUD", 25, 100, 100);
         settings[3] = hdr_percent("MKW_HDR_COMPARE", 0, 100, 0);
         version = v;
         ready = 1;
@@ -705,7 +708,8 @@ static void support_fill(uint8_t *b, const float in[SUP_IN]) {
     memcpy(b, &in[3], 4);
     float inv[4] = {w > 0 ? 2.0f / w : 0, h > 0 ? 2.0f / h : 0, 0, 0}, size[4] = {w, h, 0, 0};
     size[2] = B.hdr[0];
-    size[3] = in[4] + in[5] * B.hdr[3];
+    size[3] = in[4];
+    inv[2] = in[5];   // viewport_inverse.z, unused by the translated programs
     memcpy(b + 1396, B.hdr + 1, 12);
     memcpy(b + 144, inv, 16);
     memcpy(b + 160, size, 16);

@@ -78,6 +78,7 @@ static const CfgRow rows[] = {
     S("HDR_CURVE", "display", "psychov", "psychov|matched|neutwo", LIVE),
     S("HDR_SATURATION", "display", "100", "0..150", LIVE),
     S("HDR_HIGHLIGHTS", "display", "100", "50..150", LIVE),
+    S("HDR_HUD", "display", "100", "25..100", LIVE),
     S("HDR_COMPARE", "display", "0", "0..100", LIVE),
     // the peak and paper white told to the game (gfx_hdr.c), only with HDR_TONEMAP psychov; auto: the system's
     S("HDR_PEAK", "display", "auto", NULL, RESTART),   // "auto" or 100..10000 nits

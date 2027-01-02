@@ -42,7 +42,14 @@ white changes also require a restart. The following settings in `[display]` chan
 | `hdr_curve` | `psychov` (default), `matched`, `neutwo` | Classic PsychoV35, PsychoV35 with the game's contrast near gray, or experimental Neutwo highlight extension |
 | `hdr_saturation` | 0–150, default 100 | Scene color about linear P3 luminance, limited to keep added chroma in gamut |
 | `hdr_highlights` | 50–150, default 100 | Shape the bright range while keeping reference white and peak fixed |
+| `hdr_hud` | 25–100, default 100 | Brightness of recognized game overlays before blending, as a percentage of their original linear RGB. Leaves alpha and the F1 menu alone |
 | `hdr_compare` | 0–100, default 0 | Percent of the viewport on the left with the game's curve. 50 splits it in half. 100 shows the original everywhere with the same nits. The diagnostic `MKW_RDX_SPLIT` sets a minimum width in pixels. |
+
+The HUD control covers four programs seen on 1.9.0 (digits, icons, map and panels). The menu checks
+`<spirv>-renodx/hud.ready`, written only when setup prepares at least one of them. Other overlays using
+those programs on the same target also dim. Unknown programs keep the game's brightness. Without a known
+upscale destination, only targets matching the presented size qualify. In a 1500/300 HDR10 race, the
+coin digits reached about 468 nits at 100% and 291 at 63%. The percentage sets a relative gain. The resulting nits depend on the game and the display settings.
 
 Matched computes the log slope of the native HDR expansion at scene input 0.18 using the draw's constants.
 It retains native chromaticity in dark colors, blending into PsychoV35 as channels approach the shoulder.

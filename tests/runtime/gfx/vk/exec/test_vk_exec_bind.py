@@ -340,6 +340,8 @@ def test_a_textures_descriptor_is_looked_up_once(tmp_path: Path) -> None:
 def test_live_hdr_support(tmp_path: Path) -> None:
     """One consistent set per command buffer, without disturbing viewport, alpha test or point size."""
     cut = srccut.between(SOURCE, "static float hdr_percent(", "// MKW_BIND_STATS=1:")
+    cut += srccut.function(SOURCE.with_name("vk_temporal.c"), "static int plain_scale(")
+    cut += srccut.function(SOURCE.with_name("vk_temporal.c"), "int vk_tmp_hdr_hud(")
     cut += srccut.function(SOURCE, "static void support_in(")
     harness = r"""
 #include <assert.h>
@@ -347,24 +349,37 @@ def test_live_hdr_support(tmp_path: Path) -> None:
 #include <stdlib.h>
 #include <string.h>
 enum { SUPPORT_BYTES = 1408, SUP_IN = 6 };
-static struct { uint8_t support[SUPPORT_BYTES]; int sup_valid, hdr_ready; float hdr[4]; } B;
+static struct { uint8_t support[SUPPORT_BYTES]; int sup_valid, hdr_ready; float hdr[5]; } B;
 enum { NVN_ALPHA_FUNC_ALWAYS = 8 };
 typedef struct {
-    int in_pass, has_vp, pass_w, pass_h;
+    int in_pass, has_vp, pass_w, pass_h, pass_ncolor, pass_color[1];
+    struct { int image; } depth, color[1];
     float vp[1][4], point_size, alpha_ref;
     struct { struct { int alpha_func; } color; } pipe;
 } VkExec;
+enum { VK_FORMAT_B10G11R11_UFLOAT_PACK32 = 122 };
+static int hdr = 1, renodx = 1;
+static int gfx_hdr_active(void) { return hdr; }
+static int gfx_hdr_renodx(void) { return renodx; }
+static struct { int ow, oh; } RT = {3840, 2160};
+static struct { int done, screen; } T;
+typedef struct { int image; } Img;
+static int plain_scale_view(VkExec *ex, const Img *in, const Img *out, unsigned view) {
+    (void)ex; (void)in; (void)out;
+    return view == 0;
+}
 static void vk_tmp_scale_rect(const VkExec *ex, float *x, float *y, float *w, float *h) {
     (void)ex; (void)y; (void)h;
     *x *= 1.5f; *w *= 1.5f;
 }
 static unsigned version, warnings;
-static const char *curve = "psychov", *sat = "100", *high = "100", *split = "0";
+static const char *curve = "psychov", *sat = "100", *high = "100", *split = "0", *hud = "100";
 static unsigned cfg_version(void) { return version; }
 static const char *cfg_value(const char *k) {
     if (!strcmp(k, "MKW_HDR_CURVE")) return curve;
     if (!strcmp(k, "MKW_HDR_SATURATION")) return sat;
     if (!strcmp(k, "MKW_HDR_HIGHLIGHTS")) return high;
+    if (!strcmp(k, "MKW_HDR_HUD")) return hud;
     assert(!strcmp(k, "MKW_HDR_COMPARE"));
     return split;
 }
@@ -400,11 +415,50 @@ int main(void) {
     support_in(&ex, in);
     support_fill((uint8_t *)data, in);
     assert(data[43] == 1920);
+    // Same viewport, different target. The descriptor signature must change with the HUD gain.
+    ex.pass_w = 3840; ex.pass_h = 2160; ex.pass_color[0] = VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+    ex.pass_ncolor = 1;
+    hud = "63"; version++;
+    support_in(&ex, in);
+    assert(!in[5]);  // still the old command buffer
+    B.hdr_ready = 0;
+    support_in(&ex, prev);
+    support_fill((uint8_t *)data, prev);
+    assert(data[38] < -.369f && data[38] > -.371f && data[43] == 1920);
+    ex.pass_w = 2560;
+    support_in(&ex, in);
+    assert(!in[5] && memcmp(in, prev, sizeof in));
+    T.screen = ex.color[0].image = 17;  // actual destination trumps the present size
+    support_in(&ex, in);
+    assert(in[5] == prev[5]);
+    ex.pass_w = 3840; ex.color[0].image = 18;
+    support_in(&ex, in);
+    assert(!in[5]);
+    Img src = {17}, dst = {18};
+    T.done = 1;
+    assert(plain_scale(&ex, &src, &dst));  // final blit changes the destination
+    support_in(&ex, in);
+    assert(in[5] == prev[5]);
+    T.done = T.screen = 0; ex.depth.image = 1;
+    assert(plain_scale(&ex, &src, &dst) && !T.screen);  // leave parallel recording alone
+    support_in(&ex, in);
+    assert(!in[5]);
+    ex.depth.image = 0; ex.pass_color[0] = 37;
+    support_in(&ex, in);
+    assert(!in[5]);
+    ex.pass_color[0] = VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+    hdr = B.hdr_ready = 0;
+    support_in(&ex, in);
+    assert(!in[5]);
+    hdr = 1; renodx = B.hdr_ready = 0;
+    support_in(&ex, in);
+    assert(!in[5]);
+    renodx = 1; hud = "24";
     curve = "matched"; sat = "bad"; high = "151"; split = "-1"; version++;
     B.hdr_ready = 0;
     support_in(&ex, in);
     support_fill((uint8_t *)data, in);
-    assert(data[42] == 1 && !data[349] && !data[350] && !data[351] && warnings == 3);
+    assert(data[42] == 1 && !data[349] && !data[350] && !data[351] && !data[38] && warnings == 4);
 }
 """
     exe = srccut.build(tmp_path, harness, {"hdr.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror"))

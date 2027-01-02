@@ -271,7 +271,7 @@ void settings_hdr_window(void *sdl_window) { g_hdr_window = sdl_window; }
 static void hdr_rows(void) {
     uint16_t peak, white;
     const bool on = gfx_hdr_output(&peak, &white) != 0 || (g_hdr_window && gfx_hdr_expected(g_hdr_window));
-    static int have = -1;
+    static int have = -1, have_hud;
     {
         static const char *const vals[] = {"vanilla", "psychov"};
         const char *names[2] = {menu_text(UI_MENU_HDR_TONEMAP_VANILLA), menu_text(UI_MENU_HDR_TONEMAP_PSYCHOV)};
@@ -281,6 +281,9 @@ static void hdr_rows(void) {
             if (sp && *sp) snprintf(p, sizeof p, "%s-renodx", sp);   // gfx_shader.c tonemap_dir
             else snprintf(p, sizeof p, "%s/spirv-renodx", cfg_game_dir());
             have = plat_dir_exists(p);
+            char marker[sizeof p + sizeof "/hud.ready"];
+            snprintf(marker, sizeof marker, "%s/hud.ready", p);
+            have_hud = have && plat_file_exists(marker);
         }
         if (!have) opt_disable_next(UI_MENU_HDR_TONEMAP_MISSING);
         else if (!on) opt_disable_next(UI_MENU_HDR_DESC);
@@ -309,6 +312,9 @@ static void hdr_rows(void) {
     opt_slider("MKW_HDR_SATURATION", UI_MENU_HDR_SATURATION, 0, 150, UI_MENU_HDR_SATURATION_DESC, 1, "%.0f %%");
     needs();
     opt_slider("MKW_HDR_HIGHLIGHTS", UI_MENU_HDR_HIGHLIGHTS, 50, 150, UI_MENU_HDR_HIGHLIGHTS_DESC, 1, "%.0f %%");
+    if (have && !have_hud) opt_disable_next(UI_MENU_HDR_HUD_MISSING);
+    else needs();
+    opt_slider("MKW_HDR_HUD", UI_MENU_HDR_HUD, 25, 100, UI_MENU_HDR_HUD_DESC, 1, "%.0f %%");
     needs();
     opt_slider("MKW_HDR_COMPARE", UI_MENU_HDR_COMPARE, 0, 100, UI_MENU_HDR_COMPARE_DESC, 5, "%.0f %%");
 }

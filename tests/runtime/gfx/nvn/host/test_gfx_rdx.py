@@ -131,13 +131,69 @@ def test_filtered_program_maps_each_hdr_tap_before_accumulation() -> None:
     assert "rdx_tone(" not in out[out.index("    _5.x =") :]
 
 
-@pytest.mark.parametrize("src_glsl", [program(), program(nested=True), filtered_program()], ids=["plain", "nested", "filtered"])
+HUD = """#version 450
+layout(location = 0) out vec4 color;
+void main()
+{
+    color = vec4(1.0, 0.0, 0.0, 0.75);
+    if (gl_FragCoord.x < 12.0) return;
+    color.y = 1.0;
+}
+"""
+
+
+@pytest.mark.parametrize("has_hud", [False, True])
+def test_hud_setup_tracks_scene_and_overlay_success_separately(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, has_hud: bool
+) -> None:
+    # Pretend all tools succeeded but the translator no longer emits a recognizable scene curve.
+    src = tmp_path / "[game]" / "spirv"  # literal brackets in the installation path
+    src.mkdir(parents=True)
+    out = src.with_name("spirv-renodx")
+    (src / "scene.spv").touch()
+    if has_hud:
+        (src / (next(iter(renodx.HUD)) + ".spv")).touch()
+    monkeypatch.setattr(sys, "argv", ["renodx.py", "--spirv", str(src)])
+    monkeypatch.setattr(renodx, "tool", lambda dirs, name: name)
+
+    def run(args, **kw):
+        if "-o" in args:
+            Path(args[args.index("-o") + 1]).touch()
+        return subprocess.CompletedProcess(args, 0, HUD, "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    for has_candidate in (True, False):
+        monkeypatch.setattr(renodx, "candidate", lambda _, found=has_candidate: found)
+        with pytest.raises(SystemExit, match="no tone curve"):
+            renodx.main()
+        assert not out.exists()
+
+    monkeypatch.setattr(renodx, "candidate", lambda _: True)
+    monkeypatch.setattr(renodx, "rewrite", lambda _: program())
+    renodx.main()
+    assert (out / "scene.spv").exists()
+    assert (out / "hud.ready").exists() == has_hud
+
+
+def test_hud_dims_rgb_after_early_returns() -> None:
+    out = renodx.rewrite_hud(HUD)
+    assert out.index("return;") < out.index("draw_hud();") < out.index("color.rgb *=")
+    assert "gl_FragCoord.x >= max(RDX_SPLIT, hud.viewport.w)" in out and "1.0 + gain" in out
+    assert "layout(offset = 144)" in out and "layout(offset = 160)" in out
+    assert "draw_hud();" in renodx.rewrite_hud("layout(set = 2, binding = 0) uniform sampler2D tex;\n" + HUD)
+    for unknown in [HUD.replace("location = 0", "location = 1"), "layout(binding=0) uniform A {};\n" + HUD]:
+        with pytest.raises(renodx.Skip):
+            renodx.rewrite_hud(unknown)
+
+
+@pytest.mark.parametrize("src_glsl", [program(), program(nested=True), filtered_program(), HUD], ids=["plain", "nested", "filtered", "hud"])
 def test_rewritten_glsl_compiles(tmp_path: Path, src_glsl: str) -> None:
     glslang = shutil.which("glslangValidator")
     if not glslang:
         pytest.skip("glslangValidator not on PATH")
     src = tmp_path / "p.frag"
-    src.write_text(renodx.rewrite(src_glsl), newline="\n")
+    rewrite = renodx.rewrite_hud if src_glsl == HUD else renodx.rewrite
+    src.write_text(rewrite(src_glsl), newline="\n")
     r = subprocess.run([glslang, "-V", "--target-env", "vulkan1.3", "-S", "frag", "-o", str(tmp_path / "p.spv"),
                         str(src)], capture_output=True, text=True)  # fmt: skip
     assert r.returncode == 0, r.stdout + r.stderr
