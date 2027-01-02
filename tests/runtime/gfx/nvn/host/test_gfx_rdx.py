@@ -154,7 +154,7 @@ def test_hud_setup_tracks_scene_and_overlay_success_separately(
     if has_hud:
         (src / (next(iter(renodx.HUD)) + ".spv")).touch()
     monkeypatch.setattr(sys, "argv", ["renodx.py", "--spirv", str(src)])
-    monkeypatch.setattr(renodx, "tool", lambda dirs, name: name)
+    monkeypatch.setattr(renodx, "tool", lambda dirs, name: __file__)
 
     def run(args, **kw):
         if "-o" in args:
@@ -173,6 +173,42 @@ def test_hud_setup_tracks_scene_and_overlay_success_separately(
     renodx.main()
     assert (out / "scene.spv").exists()
     assert (out / "hud.ready").exists() == has_hud
+
+
+def test_an_update_edits_only_the_programs_written_since(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # every update read all ~23 000 programs and edited every curve again (50 to 260 s on players' Windows PCs)
+    src = tmp_path / "spirv"
+    src.mkdir()
+    for key in ("curve", "left", "other"):
+        (src / f"{key}.spv").write_bytes(key.encode())
+    seen: list[str] = []
+
+    def edit(key, spv, out, tmp, tools, keep_glsl):
+        seen.append(key)
+        if key == "curve":
+            Path(out, "curve.spv").write_bytes(b"edited " + Path(spv).read_bytes())
+            return "curve", ""
+        if key == "left":
+            Path(out, "left.none").touch()
+            return "none", "no curve"
+        return "game", ""
+
+    monkeypatch.setattr(renodx, "tool", lambda dirs, name: __file__)
+    monkeypatch.setattr(renodx, "edit", edit)
+
+    def run(out: str, *more: str) -> list[str]:
+        seen.clear()
+        monkeypatch.setattr(sys, "argv", ["renodx.py", "--spirv", str(src), "--out", str(tmp_path / out), *more])
+        renodx.main()
+        return sorted(seen)
+
+    assert run("played") == ["curve", "left", "other"]
+    assert run("played") == []  # the setup again, in the same folder
+    (src / "other.spv").write_bytes(b"translated again")
+    assert run("next", "--base", str(tmp_path / "played")) == ["other"]  # an update set up beside
+    assert (tmp_path / "next/curve.spv").read_bytes() == b"edited curve" and (tmp_path / "next/left.none").exists()
+    monkeypatch.setattr(renodx, "tool_id", lambda tools: "another version")
+    assert run("next", "--base", str(tmp_path / "played")) == ["curve", "left", "other"]
 
 
 def test_hud_dims_rgb_after_early_returns() -> None:

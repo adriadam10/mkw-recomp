@@ -145,9 +145,11 @@ def tonemap(game: Path, dest: Path, glslc: str) -> bool:
     spirv = dest / "spirv" if (dest / "spirv").is_dir() else game / "spirv"
     if not spirv.is_dir():
         return False
+    # --next: what the played version's run found in the programs this one did not write again
+    base = ["--base", str(game / "spirv-renodx")] if dest != game else []
     try:
         run([sys.executable, str(ROOT / "tools/shaders/renodx.py"), "--spirv", str(spirv),
-             "--out", str(dest / "spirv-renodx"), "--tools", str(Path(glslc).parent)], env=tool_env(glslc))  # fmt: skip
+             "--out", str(dest / "spirv-renodx"), "--tools", str(Path(glslc).parent), *base], env=tool_env(glslc))  # fmt: skip
     except Failed as e:
         print(f"tonemap: renodx.py: {e} (the HDR tone mapper stays the game's)", file=sys.stderr)
         return False

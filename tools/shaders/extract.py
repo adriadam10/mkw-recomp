@@ -7,7 +7,8 @@ and the code: graphics stages start with a 0x80-byte program header (SPH), compu
 BNSH walk adapted from totk-pc-recomp tools/shader_census.py @ c3b9a4e (MIT).
 
 Usage: uv run tools/shaders/extract.py [--romfs DIR|FILE.nup] [--out build/shaders] [--everything]
-Writes <sha1>.ctl and <sha1>.code per stage and index.csv (sha1, stage, code bytes, source file, program index),
+Writes <sha1>.ctl and <sha1>.code per stage and index.csv (sha1, stage, code bytes, source file, program index, program
+key: the sha256 the runtime names it by, so pipeline_pairs.py opens none of the files),
 <sha1>.c1 with the program's own constants (bank c[1]) when it has any: a BRX's jump table lives there, and pairs.csv
 (vs sha1, ps sha1): every vertex and fragment stage one program can draw together (an agl program: each of its vertex
 variations with each fragment one). index.csv names each stage once, by the first program holding it, so the pairs
@@ -347,11 +348,11 @@ def main() -> None:
                 p = args.out / f"{key}.{ext}"
                 if data_ and not (p.is_file() and p.stat().st_size == len(data_)):
                     p.write_bytes(data_)
-            rows.append((key, stage, len(code), name, index))
+            rows.append((key, stage, len(code), name, index, hashlib.sha256(ctl + code).hexdigest()))
         pairs |= {(v, f) for p in program.values() for v in p["vs"] for f in p["ps"]}
     with (args.out / "index.csv").open("w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(("sha1", "stage", "code_bytes", "source", "program"))
+        w.writerow(("sha1", "stage", "code_bytes", "source", "program", "key"))
         w.writerows(rows)
     with (args.out / "pairs.csv").open("w", newline="") as f:
         w = csv.writer(f)

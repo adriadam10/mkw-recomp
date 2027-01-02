@@ -31,11 +31,16 @@ and checked with spirv-val. The setup runs it after the shaders step, under its 
 tonemap: a change here redoes only this, seconds, not the translation), with the tools the package carries beside
 glslc (conda-forge's SPIRV-Cross, glslang, SPIRV-Tools; tools/build/dist.py); a Vulkan SDK's Bin works too. A
 program that does not take the edit stays the game's. Usage:
-    python tools/shaders/renodx.py --spirv "<game>/spirv" [--out <folder>] [--tools <folder>] [--keep-glsl] [--clean]
+    python tools/shaders/renodx.py --spirv "<game>/spirv" [--out <folder>] [--base <folder>] [--tools <folder>]
+                                   [--keep-glsl] [--clean]
+What it found in each program goes to <out>/inputs.tsv with the file's size and write time: the next run (the same
+folder, or --base, the played version's when an update is set up beside it) opens only the programs written since.
+Before, every update read all ~23 000 files one after another and edited every curve again: 17 s on Linux, 50 to 260 s
+in the setups of players on Windows (02/01/2027, 30 setup.log).
 """
 
 import argparse
-import glob
+import hashlib
 import os
 import re
 import shutil
@@ -43,6 +48,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 RDX_HEADROOM_ID = 30000  # gfx_shader.c RDX_HEADROOM_ID: peak over paper white (set by gfx_rdx.c)
 
@@ -347,18 +353,99 @@ def tool(dirs, name):
     return p
 
 
+CURVE = [struct.pack("<f", v) for v in (
+    -1.44269502162933349609375, 0.586600005626678466796875, 0.715200006961822509765625, 0.2125999927520751953125, 6.0,
+)]  # fmt: skip
+
+
 def candidate(path):
-    d = open(path, "rb").read()
+    with open(path, "rb") as f:
+        d = f.read()
+    if not all(v in d for v in CURVE):  # the bytes anywhere first: almost no program passes, and it is a C search
+        return False
     ws = set(struct.unpack("<%dI" % (len(d) // 4), d[: len(d) // 4 * 4]))
-    bits = lambda v: struct.unpack("<I", struct.pack("<f", v))[0]
-    need = [
-        6.0,
-        -1.44269502162933349609375,
-        0.586600005626678466796875,
-        0.715200006961822509765625,
-        0.2125999927520751953125,
-    ]
-    return all(bits(v) in ws for v in need)
+    return all(struct.unpack("<I", v)[0] in ws for v in CURVE)
+
+
+INPUTS = "inputs.tsv"  # in --out: the tool's id, then per program its key, size, write time and verdict
+# verdicts: "game" no tone curve, "plain" a curve without the HDR mode, "none" one left as the game's, "curve" and "hud"
+# edited; a tool that failed has none, so the next run tries again
+EDITED = ("curve", "hud")
+
+
+def tool_id(tools):
+    """What a verdict depends on besides the program: this file and the package's tools (by size: a version's binary)."""
+    h = hashlib.sha256()
+    with open(os.path.abspath(__file__), "rb") as f:
+        h.update(f.read())
+    h.update(repr([os.path.getsize(t) for t in tools]).encode())
+    return h.hexdigest()
+
+
+def read_known(folder, tid):
+    """{key: (size, write time, verdict, edited SPIR-V or None)} of an earlier run of the same tool in folder."""
+    known = {}
+    try:
+        with open(os.path.join(folder, INPUTS), encoding="ascii") as f:
+            if f.readline().strip() != tid:
+                return {}
+            for line in f:
+                key, size, mtime, verdict = line.rstrip("\n").split("\t")
+                data = None
+                if verdict in EDITED:
+                    with open(os.path.join(folder, key + ".spv"), "rb") as spv:
+                        data = spv.read()
+                known[key] = (int(size), int(mtime), verdict, data)
+    except (OSError, ValueError):  # none there, or a damaged one: everything again
+        return {}
+    return known
+
+
+def run_tool(args):
+    return subprocess.run(args, capture_output=True, text=True, errors="replace")
+
+
+def edit(key, spv, out, tmp, tools, keep_glsl):
+    """(verdict or None, why it was left): the program's replacement written to out."""
+    opt, cross, glslang, val = tools
+    hud = key in HUD
+    if not hud and not candidate(spv):
+        return "game", ""
+    # optimized first: the setup's SPIR-V is O0 with the translator's registers as variables (r0.., p0..,
+    # reused), where the dataflow below cannot be followed; -O gives SSA values again, and keeps the bindings
+    # and locations the runtime's reflection of the game's program names (11801bf9 on main 7e49ba8: 0 of 24
+    # edited without it, 19/11/2026)
+    ospv = os.path.join(tmp, key + ".opt.spv")
+    r = run_tool([opt, "-O", "--strip-debug", spv, "-o", ospv])
+    if r.returncode:
+        return None, "spirv-opt: " + r.stderr.strip()[:80]
+    # The overlay shaders demote fragments to helpers, which requires Vulkan semantics.
+    r = run_tool([cross, ospv] + (["--vulkan-semantics"] if hud else []))
+    if r.returncode:
+        return None, "spirv-cross: " + r.stderr.strip()[:80]
+    none = os.path.join(out, key + ".none")  # (the runtime logs these as left the game's)
+    try:
+        text = rewrite_hud(r.stdout) if hud else rewrite(r.stdout)
+    except Skip as e:
+        if "no HDR mode test" in str(e):
+            return "plain", str(e)
+        open(none, "w").close()
+        return "none", str(e)
+    src, dst = os.path.join(tmp, key + ".frag"), os.path.join(out, key + ".spv")
+    with open(src, "w", newline="\n") as f:
+        f.write(text)
+    c = run_tool([glslang, "-V", "--target-env", "vulkan1.3", "-S", "frag", "-o", dst, src])
+    if c.returncode == 0:
+        c = run_tool([val, "--target-env", "vulkan1.3", dst])
+    if c.returncode:
+        msg = [l for l in (c.stdout + c.stderr).splitlines() if "ERROR" in l or "error" in l]
+        if os.path.exists(dst):
+            os.remove(dst)
+        open(none, "w").close()
+        return None, "build: " + (msg[0] if msg else "failed")[:140]
+    if keep_glsl:
+        shutil.copy(src, os.path.join(out, key + ".frag"))
+    return ("hud" if hud else "curve"), ""
 
 
 def main():
@@ -366,70 +453,47 @@ def main():
     ap.add_argument("--spirv", required=True, help="the game's spirv folder")
     ap.add_argument("--tools", action="append", default=[], help="folder of spirv-cross, glslangValidator, spirv-val")
     ap.add_argument("--out", help="where the programs go (default <spirv>-renodx, where the runtime reads them)")
+    ap.add_argument("--base", help="an earlier run's folder: what it found in the programs not written since is reused")
     ap.add_argument("--clean", action="store_true", help="remove the generated folder and stop")
     ap.add_argument("--keep-glsl", action="store_true", help="also write the edited GLSL beside the SPIR-V")
     a = ap.parse_args()
     dirs = a.tools + ([os.path.join(os.environ["VULKAN_SDK"], "Bin")] if os.environ.get("VULKAN_SDK") else [])
     out = a.out or os.path.normpath(a.spirv) + "-renodx"
-    shutil.rmtree(out, ignore_errors=True)
     if a.clean:
+        shutil.rmtree(out, ignore_errors=True)
         return
-    cross, glslang, val = tool(dirs, "spirv-cross"), tool(dirs, "glslangValidator"), tool(dirs, "spirv-val")
-    opt = tool(dirs, "spirv-opt")
+    tools = [tool(dirs, n) for n in ("spirv-opt", "spirv-cross", "glslangValidator", "spirv-val")]
+    tid = tool_id(tools)
+    known = {} if a.keep_glsl else read_known(out, tid) or (read_known(a.base, tid) if a.base else {})
+    shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out)
-    made, skipped = 0, []
-    edited_curves = 0
-    with tempfile.TemporaryDirectory() as tmp:
-        for spv in sorted(glob.glob(os.path.join(glob.escape(a.spirv), "*.spv"))):
-            key = os.path.basename(spv)[:-4]
-            hud = key in HUD
-            if not hud and not candidate(spv):
-                continue
-            # optimized first: the setup's SPIR-V is O0 with the translator's registers as variables (r0.., p0..,
-            # reused), where the dataflow below cannot be followed; -O gives SSA values again, and keeps the bindings
-            # and locations the runtime's reflection of the game's program names (11801bf9 on main 7e49ba8: 0 of 24
-            # edited without it, 19/11/2026)
-            ospv = os.path.join(tmp, key + ".opt.spv")
-            r = subprocess.run([opt, "-O", "--strip-debug", spv, "-o", ospv], capture_output=True, text=True, errors="replace")
-            if r.returncode:
-                skipped.append((key, "spirv-opt: " + r.stderr.strip()[:80]))
-                continue
-            # The overlay shaders demote fragments to helpers, which requires Vulkan semantics.
-            args = [cross, ospv] + (["--vulkan-semantics"] if hud else [])
-            r = subprocess.run(args, capture_output=True, text=True, errors="replace")
-            if r.returncode:
-                skipped.append((key, "spirv-cross: " + r.stderr.strip()[:80]))
-                continue
-            try:
-                text = rewrite_hud(r.stdout) if hud else rewrite(r.stdout)
-            except Skip as e:
-                skipped.append((key, str(e)))
-                if "no HDR mode test" not in str(e):  # (the runtime logs these as left the game's)
-                    open(os.path.join(out, key + ".none"), "w").close()
-                continue
-            src = os.path.join(tmp, key + ".frag")
-            open(src, "w", newline="\n").write(text)
-            dst = os.path.join(out, key + ".spv")
-            c = subprocess.run(
-                [glslang, "-V", "--target-env", "vulkan1.3", "-S", "frag", "-o", dst, src],
-                capture_output=True,
-                text=True, errors="replace",
-            )
-            if c.returncode == 0:
-                c = subprocess.run([val, "--target-env", "vulkan1.3", dst], capture_output=True, text=True, errors="replace")
-            if c.returncode:
-                msg = [l for l in (c.stdout + c.stderr).splitlines() if "ERROR" in l or "error" in l]
-                skipped.append((key, "build: " + (msg[0] if msg else "failed")[:140]))
-                if os.path.exists(dst):
-                    os.remove(dst)
-                open(os.path.join(out, key + ".none"), "w").close()
-                continue
-            if a.keep_glsl:
-                shutil.copy(src, os.path.join(out, key + ".frag"))
-            made += 1
-            if not hud:
-                edited_curves += 1
-            print("%s: HDR %s replaced" % (key[:16], "HUD" if hud else "tone curve"))
+    with os.scandir(a.spirv) as it:  # (its stat opens no file on Windows)
+        programs = sorted((e.name[:-4], e.path, e.stat()) for e in it
+                          if e.name.endswith(".spv") and not e.name.endswith(".cs.spv"))  # fmt: skip
+
+    def one(program):
+        key, spv, st = program
+        size, mtime, verdict, data = known.get(key, (None, None, None, None))
+        if (size, mtime) != (st.st_size, st.st_mtime_ns):
+            return (*edit(key, spv, out, tmp, tools, a.keep_glsl), True)
+        if data is not None:
+            with open(os.path.join(out, key + ".spv"), "wb") as f:
+                f.write(data)
+        elif verdict == "none":
+            open(os.path.join(out, key + ".none"), "w").close()
+        return verdict, "as in the last run" if verdict in ("plain", "none") else "", False
+
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(max(4, os.cpu_count() or 1)) as pool:
+        results = list(pool.map(one, programs))
+    skipped = [(key, why) for (key, _, _), (_, why, _) in zip(programs, results) if why]
+    made = sum(v in EDITED for v, _, _ in results)
+    edited_curves = sum(v == "curve" for v, _, _ in results)
+    with open(os.path.join(out, INPUTS), "w", encoding="ascii", newline="\n") as f:
+        f.write(tid + "\n")
+        for (key, _, st), (verdict, _, _) in zip(programs, results):
+            if verdict:
+                f.write("%s\t%d\t%d\t%s\n" % (key, st.st_size, st.st_mtime_ns, verdict))
+    print("renodx.py: %d of %d programs read" % (sum(new for _, _, new in results), len(programs)))
     for k, why in skipped:
         print("skip %s: %s" % (k[:16], why))
     print("renodx.py: %d programs, %d left as the game's" % (made, len(skipped)))

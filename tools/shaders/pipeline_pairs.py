@@ -39,7 +39,11 @@ FLAG_ALPHA, FLAG_CS = 1, 2
 ALPHA_SOURCE = re.compile(r"(^|[/\\:])Layout[/\\]|(^|[/\\])main@0x")
 
 
-def program_key(shaders: Path, sha1: str) -> bytes:
+def program_key(shaders: Path, sha1: str, known: str | None = None) -> bytes:
+    """known: index.csv's key column. Without it (an index.csv from before it had one) the program's two files are read:
+    ~46 000 opens, 7 s on Linux and 110 to 520 s in the setups of players on Windows (02/01/2027, 20 setup.log)."""
+    if known:
+        return bytes.fromhex(known)
     return hashlib.sha256((shaders / f"{sha1}.ctl").read_bytes() + (shaders / f"{sha1}.code").read_bytes()).digest()
 
 
@@ -51,14 +55,15 @@ def write(shaders: Path, out: Path) -> int:
         everything = list(csv.DictReader(f))
     index = [r for r in everything if r["stage"] in ("vs", "ps")]
     # extract.py names a mesh program "tes?" (SPH type 3): the runtime runs it as compute, so it goes in flagged too
+    known = {r["sha1"]: r.get("key") for r in everything}
     compute = [r["sha1"] for r in everything if r["stage"] in ("cs", "tes?")]
     stages = [(r["sha1"], r["stage"]) for r in index]
     alpha = {r["sha1"] for r in index if r["stage"] == "ps" and ALPHA_SOURCE.search(r["source"])}
     paired = {s for r in rows for s in r}
     rows += [(s, "") if st == "vs" else ("", s) for s, st in stages if s not in paired]
-    keys = {s: program_key(shaders, s) for r in rows for s in r if s} | {"": bytes(32)}
+    keys = {s: program_key(shaders, s, known.get(s)) for r in rows for s in r if s} | {"": bytes(32)}
     body = b"".join(keys[v] + keys[f] + struct.pack("<I", FLAG_ALPHA if f in alpha else 0) for v, f in rows)
-    body += b"".join(program_key(shaders, c) + bytes(32) + struct.pack("<I", FLAG_CS) for c in compute)
+    body += b"".join(program_key(shaders, c, known.get(c)) + bytes(32) + struct.pack("<I", FLAG_CS) for c in compute)
     tmp = out.with_suffix(".tmp")
     tmp.write_bytes(MAGIC + struct.pack("<II", VERSION, len(rows) + len(compute)) + body)
     tmp.replace(out)
