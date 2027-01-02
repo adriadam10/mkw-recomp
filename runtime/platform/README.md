@@ -19,6 +19,6 @@
 | `win32_doing.c` | Windows: what the system has a thread, or every thread of this process, doing: running, without a processor, or waiting and for what (the log's `late:` and `stop:` lines) |
 | `win32_stack.c` | Windows: a thread's stack that cannot grow because the system is out of memory waits up to 5 s for it instead of ending the game |
 | `win32_wer.c` | Windows: the newest crash record Windows Error Reporting kept of `mkw.exe` (Application log, event 1000), copied into the next start's log: a fast fail (0xC0000409) runs no handler of ours |
-| `win32_census.c` | Windows: the C heaps' totals and the census of committed private memory by allocation and heap block size (`MKW_PRIV_LOG`) |
+| `win32_census.c` | Windows: the C heaps' totals and the census of committed private memory by allocation and heap block size, with how much of it is in RAM (`MKW_PRIV_LOG`) |
 | `common.c`, `fp_x86.h` | Common parts, including absolute high-resolution pacing deadlines, and x86 floating point control |
 | `mkw.rc`, `mkw.manifest` | `mkw.exe`'s manifest (UTF-8 code page, from totk-pc-recomp); `build.py --target windows` |

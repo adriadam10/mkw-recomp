@@ -3,12 +3,15 @@
 // textures and uploads flat in the log: the growth was outside everything the runtime counts. The census walks the
 // address space (VirtualQuery), sums MEM_PRIVATE committed bytes per allocation base and compares with the previous
 // walk, so a log says whether it grows in the C heaps, in many new small allocations or in a few large ones, and their
-// size and protection.
+// size and protection. And how much of each is in RAM (QueryWorkingSetEx): committed memory nothing touches costs commit
+// alone, which is what ends the game on a PC without a page file (#467, #1548).
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
+
+#include <psapi.h>   // after windows.h
 
 #include "platform.h"
 
@@ -61,7 +64,7 @@ static void heap_blocks(char *out, size_t cap, size_t *len) {
     hb_have = 1;
 }
 
-typedef struct { uintptr_t base; uint64_t bytes; DWORD prot; } Alloc;
+typedef struct { uintptr_t base; uint64_t bytes, ram; DWORD prot; } Alloc;
 static Alloc *prev;
 static size_t nprev;
 
@@ -73,6 +76,26 @@ static int by_base(const void *a, const void *b) {
 static int by_bytes_desc(const void *a, const void *b) {
     uint64_t x = ((const Alloc *)a)->bytes, y = ((const Alloc *)b)->bytes;
     return x < y ? 1 : x > y ? -1 : 0;
+}
+
+static int by_out_desc(const void *a, const void *b) {
+    uint64_t x = ((const Alloc *)a)->bytes - ((const Alloc *)a)->ram, y = ((const Alloc *)b)->bytes - ((const Alloc *)b)->ram;
+    return x < y ? 1 : x > y ? -1 : 0;
+}
+
+// Bytes of a committed region in the process's working set.
+static uint64_t region_ram(uintptr_t at, uint64_t bytes) {
+    enum { N = 4096, PAGE = 4096 };
+    static PSAPI_WORKING_SET_EX_INFORMATION ws[N];   // 64 KiB; one thread takes the census
+    uint64_t in = 0;
+    for (uint64_t left = bytes / PAGE; left;) {
+        DWORD n = left < N ? (DWORD)left : N;
+        for (DWORD i = 0; i < n; i++) ws[i] = (PSAPI_WORKING_SET_EX_INFORMATION){.VirtualAddress = (void *)(at + (uintptr_t)i * PAGE)};
+        if (!K32QueryWorkingSetEx(GetCurrentProcess(), ws, n * (DWORD)sizeof *ws)) return in;
+        for (DWORD i = 0; i < n; i++) in += ws[i].VirtualAttributes.Valid ? PAGE : 0;
+        at += (uintptr_t)n * PAGE, left -= n;
+    }
+    return in;
 }
 
 // One walk: allocations sorted by base (the walk's own order). NULL when out of memory.
@@ -87,14 +110,15 @@ static Alloc *walk(size_t *count) {
     while (at < end && VirtualQuery((void *)at, &m, sizeof m)) {
         if (m.State == MEM_COMMIT && m.Type == MEM_PRIVATE) {
             uintptr_t base = (uintptr_t)m.AllocationBase;
-            if (n && a[n - 1].base == base) a[n - 1].bytes += m.RegionSize;
+            uint64_t ram = region_ram((uintptr_t)m.BaseAddress, m.RegionSize);
+            if (n && a[n - 1].base == base) a[n - 1].bytes += m.RegionSize, a[n - 1].ram += ram;
             else {
                 if (n == cap) {
                     Alloc *g = realloc(a, (cap *= 2) * sizeof *a);
                     if (!g) return free(a), NULL;
                     a = g;
                 }
-                a[n++] = (Alloc){base, m.RegionSize, m.Protect};
+                a[n++] = (Alloc){base, m.RegionSize, ram, m.Protect};
             }
         }
         uintptr_t next = (uintptr_t)m.BaseAddress + m.RegionSize;
@@ -143,7 +167,7 @@ size_t plat_private_census(char *out, size_t cap) {
             uint64_t d = now[i].bytes - before;
             if (before) added_grown += d;
             else added_new += d, nnew++;
-            if (grow) grow[ng++] = (Alloc){now[i].base, d, now[i].prot | (before ? 0x80000000u : 0)};
+            if (grow) grow[ng++] = (Alloc){now[i].base, d, 0, now[i].prot | (before ? 0x80000000u : 0)};
         }
         while (j < nprev) gone += prev[j++].bytes;
         put(out, cap, &len, "; since the last: %llu new allocations +%llu KiB, grown +%llu KiB", nnew, added_new >> 10,
@@ -159,6 +183,13 @@ size_t plat_private_census(char *out, size_t cap) {
         }
         free(grow);
     }
+    uint64_t ram[3] = {0};
+    for (size_t i = 0; i < n; i++) ram[now[i].bytes < (1u << 20) ? 0 : now[i].bytes < (64u << 20) ? 1 : 2] += now[i].ram;
+    put(out, cap, &len, "; in RAM: under 1 MiB %llu MiB, 1-64 MiB %llu, 64 MiB and over %llu; most out of RAM:", ram[0] >> 20,
+        ram[1] >> 20, ram[2] >> 20);
+    qsort(now, n, sizeof *now, by_out_desc);
+    for (size_t i = 0; i < n && i < 6 && now[i].bytes > now[i].ram; i++)
+        put(out, cap, &len, " %llu of %llu KiB at %#llx", (now[i].bytes - now[i].ram) >> 10, now[i].bytes >> 10, now[i].base);
     heap_blocks(out, cap, &len);
     qsort(now, n, sizeof *now, by_base);
     free(prev);

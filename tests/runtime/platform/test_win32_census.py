@@ -4,6 +4,7 @@ recordings without control memory (57151073, #961 #967 #467) by saying where pri
 
 - an allocation committed between two walks is "new", at its own base and with its size, among the largest;
 - one that commits more pages is "grown" by what it added, and a released one counts as gone;
+- of what is committed, what nothing touched is out of RAM, allocation by allocation;
 - the busy blocks of the process heap are binned by size, with their change since the last walk;
 - a buffer too small for the line still ends in a NUL and the length is cap - 1.
 
@@ -34,6 +35,7 @@ HARNESS = r"""
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
+#include <psapi.h>
 #undef small   // the Windows SDK's rpcndr.h makes it char; llvm-mingw's headers, which the game builds with, do not
 
 static uint64_t plat_now_ns(void) { return 0; }
@@ -45,6 +47,7 @@ int main(void) {
     plat_private_census(line, sizeof line);
     char *a = VirtualAlloc(NULL, 64u << 20, MEM_RESERVE, PAGE_READWRITE);
     VirtualAlloc(a, 8u << 20, MEM_COMMIT, PAGE_READWRITE);
+    memset(a, 1, 2u << 20);
     void *blk = HeapAlloc(GetProcessHeap(), 0, 3u << 20);
     plat_private_census(line, sizeof line);
     printf("base %#llx\nA %s\n", (unsigned long long)(uintptr_t)a, line);
@@ -77,9 +80,17 @@ def runner() -> list[str]:
 def out(tmp_path_factory: pytest.TempPathFactory, runner: list[str]) -> dict[str, str]:
     cut = "".join(
         srccut.function(SOURCE, head)
-        for head in ("void plat_heap_stats(", "static void heap_blocks(", "static int by_base(",
-                     "static int by_bytes_desc(", "static Alloc *walk(", "static int put(",
-                     "size_t plat_private_census(")  # fmt: skip
+        for head in (
+            "void plat_heap_stats(",
+            "static void heap_blocks(",
+            "static int by_base(",
+            "static int by_bytes_desc(",
+            "static int by_out_desc(",
+            "static uint64_t region_ram(",
+            "static Alloc *walk(",
+            "static int put(",
+            "size_t plat_private_census(",
+        )  # fmt: skip
     )
     decls = srccut.between(SOURCE, "#define HB_N", "static void heap_blocks(")
     types = srccut.between(SOURCE, "typedef struct { uintptr_t base;", "static int by_base(")
@@ -114,6 +125,13 @@ def test_a_grown_one_counts_what_it_added_and_a_released_one_is_gone(out: dict[s
     assert f"+4096 KiB at {out['base']} (grown, protect 0x4)" in out["B"]
     assert kib(out["B"], r"grown \+(\d+) KiB") >= 4096
     assert kib(out["C"], r"gone or shrunk (\d+) KiB") >= 12288
+
+
+def test_what_nothing_touched_is_out_of_ram(out: dict[str, str]) -> None:
+    # 2 MiB touched; under Wine a transparent huge page may bring in up to 2 more, by where the allocation fell
+    assert 4096 <= kib(out["A"], rf" (\d+) of 8192 KiB at {out['base']}") <= 6144
+    assert 8192 <= kib(out["B"], rf" (\d+) of 12288 KiB at {out['base']}") <= 10240
+    assert out["base"] not in out["C"].split("most out of RAM:")[1]
 
 
 def test_heap_blocks_by_size_and_their_change(out: dict[str, str]) -> None:
