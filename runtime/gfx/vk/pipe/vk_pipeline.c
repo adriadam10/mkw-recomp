@@ -541,6 +541,8 @@ static VkShaderModule module_of(const uint32_t *w, uint64_t words, int positions
     uint64_t fixed_n = 0;
     uint32_t *exact = vk_caps.exact_pos ? spirv_exact_position(w, words, positions, &fixed_n) : NULL;
     if (exact) w = exact, words = fixed_n;
+    uint32_t *gathers = vk_caps.gather_round ? spirv_round_gathers(w, words, &fixed_n) : NULL;
+    if (gathers) free(exact), exact = gathers, w = gathers, words = fixed_n;
     uint32_t *fixed = spirv_fixup(w, words, &fixed_n);
     if (fixed) w = fixed, words = fixed_n, free(exact);
     else fixed = exact;

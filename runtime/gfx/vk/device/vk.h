@@ -126,6 +126,7 @@ typedef struct {
     int gpl;                           // VK_EXT_graphics_pipeline_library enabled with fast linking (MKW_GPL=0: off)
     VkDriverId driver_id;              // VkPhysicalDeviceDriverProperties.driverID
     int exact_pos;                     // positions the same to the last bit in every program (vk_spirv_exact.c)
+    int gather_round;                  // gathers round their coordinate to 1/256 of a texel (vk_spirv_gather.c)
 } VkCaps;
 extern VkCaps vk_caps;
 

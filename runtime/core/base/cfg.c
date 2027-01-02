@@ -860,6 +860,7 @@ static const CfgRow rows[] = {
     K("VK_EXACT_POS"),
     K("VK_FORMAT_LIST"),
     K("VK_FORMAT_LIST_STORAGE"),
+    K("VK_GATHER_ROUND"),
     K("VK_MEM_PRIORITY"),
     K("VK_MEM_PRIORITY_DRY"),
     K("VK_NO_FLOAT64"),

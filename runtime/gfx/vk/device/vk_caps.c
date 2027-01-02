@@ -126,6 +126,11 @@ void vk_caps_init(VkCtx *c) {
     vk_caps.exact_pos = env_u32("MKW_VK_EXACT_POS", drv.driverID == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS ||
                                                         drv.driverID == VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA) != 0;
     if (vk_caps.exact_pos) rt_log("vk caps: positions with separate, exact multiply and add (MKW_VK_EXACT_POS)");
+    // Arc takes a gather's texels as if it did not round the coordinate to 1/256 of a texel first: dark lines across the
+    // road in the shade (vk_spirv_gather.c). MKW_VK_GATHER_ROUND=0/1 forces the rounding off or on.
+    vk_caps.gather_round = env_u32("MKW_VK_GATHER_ROUND", drv.driverID == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS ||
+                                                              drv.driverID == VK_DRIVER_ID_INTEL_OPEN_SOURCE_MESA) != 0;
+    if (vk_caps.gather_round) rt_log("vk caps: gathers round their coordinate to 1/256 of a texel (MKW_VK_GATHER_ROUND)");
     vk_radv_gfx9 = vk_tex_radv_gfx9(drv.driverID == VK_DRIVER_ID_MESA_RADV, c->props.vendorID, p13.minSubgroupSize,
                                     mm.filterMinmaxImageComponentMapping);
     if (vk_radv_gfx9) rt_log("vk caps: RADV on GFX9 (minimum subgroup size 64, min/max filter component mapping)");
