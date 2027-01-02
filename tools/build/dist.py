@@ -48,7 +48,7 @@ DL = ROOT / "build/dist/dl"
 CONDA = "https://conda.anaconda.org/conda-forge/"
 PBS = "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/"
 PYPI = "https://files.pythonhosted.org/packages/"
-UPDATE = "https://github.com/adriadam10/recomp-update/releases/download/v0.2.1/"  # launcher_update.cpp runs it
+UPDATE = "https://github.com/adriadam10/recomp-update/releases/download/v0.2.2/"  # launcher_update.cpp runs it
 UPDATE_LICENCES = (UPDATE + "recomp-update-licences.txt", "0169ad7c04de41aa4cc9d7ce963ec1903fba28afef16e6d22caa6c7eff2ded39")
 # target: name -> (url, sha256)
 PINS = {
@@ -78,7 +78,7 @@ PINS = {
                       "fa7018298629fc429971fffd6ecba3d27a7b02e4e890d6a93ea01ffebe8cb745"),
         "libgcc": (CONDA + "linux-64/libgcc-16.2.0-ha9f2e26_7.conda",
                    "e031634c3a928f9594eba868bc46ef5230d6571a364a0c63215b06c4563bfcea"),
-        "recomp-update": (UPDATE + "recomp-update-linux-x86_64", "d16ace0f93988562e1d18c8b13e5166f8c098c63eaef0fc595da170849e665fa"),
+        "recomp-update": (UPDATE + "recomp-update-linux-x86_64", "9ba45c617d07277e09d7af2c0c9dc7e6000035f762bcd4e86812359719e9aa0c"),
         "recomp-update-licences": UPDATE_LICENCES,
     },
     "linux-aarch64": {
@@ -105,7 +105,7 @@ PINS = {
                       "b241a3acfa9cdb1359112864a1241225533c92642de3000d52ae65ef5d3a9786"),
         "libgcc": (CONDA + "linux-aarch64/libgcc-16.2.0-h205dda4_7.conda",
                    "eae7a3449d5a3b5351c5427137c076cc3fc826645c7bfc42dc10772b783826f1"),
-        "recomp-update": (UPDATE + "recomp-update-linux-aarch64", "6811d510a0b73f5eb7e8ea48938519e9cbf6eba7bc6c85c3d5682389afc77409"),
+        "recomp-update": (UPDATE + "recomp-update-linux-aarch64", "5e823eec4c36cca90013bcbc5a05e014d370f81c5a938196c6052c4398b10b22"),
         "recomp-update-licences": UPDATE_LICENCES,
     },
     "windows": {
@@ -133,7 +133,7 @@ PINS = {
         "vc14_runtime": (CONDA + "win-64/vc14_runtime-14.51.36247-habf1de7_42.conda",
                          "8dfbfd68ebf53249d11e528cbb80ad5a2460b0c5b4636eed82ee0d3950827a3d"),
         "recomp-update": (UPDATE + "recomp-update-windows-x86_64.exe",
-                          "6310ab9a6c163c5dccbb5853d65ce0ca56ccc9fec61954d36ee3df2c7a88a10b"),
+                          "dd18d1497bb01c6d266dea24a735e3ecd943785ac62eec81c5a2075f6e411584"),
         "recomp-update-licences": UPDATE_LICENCES,
     },
 }  # fmt: skip
