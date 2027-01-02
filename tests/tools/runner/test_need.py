@@ -109,6 +109,16 @@ def test_cpu_change_runs_the_tests_citing_it(repo: Path, monkeypatch: pytest.Mon
     assert check(repo, {"MKW_RUN_NEED": "cpu: page marks from the lifted stores"}) == []
 
 
+def test_what_stays_after_its_block_is_not_timed_inside_a_race(repo: Path) -> None:
+    timed = {"MKW_RUN_NEED": "perf: a whole frame with the game ahead"}
+    said = check(repo, {**timed, "MKW_GAME_AHEAD": "ab"})
+    assert len(said) == 1 and "pairs.py" in said[0]
+    assert check(repo, {**timed, "MKW_GAME_AHEAD": "1"}) == []
+    assert check(repo, {**timed, "MKW_LONG_PRIO": "ab"}) == []
+    # its picture, side by side, is another question
+    assert check(repo, {"MKW_RUN_NEED": "screen: the picture of both sides in motion", "MKW_GAME_AHEAD": "ab"}) == []
+
+
 def test_fake_runtime_reads_the_need_only(repo: Path) -> None:
     touch(repo, "runtime/gfx/vk/a.c")
     assert check(repo, {"MKW_RUN_NEED": "perf: the whole frame end to end"}, checks=False) == []

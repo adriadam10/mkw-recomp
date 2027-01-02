@@ -31,12 +31,14 @@ MIN_AVAIL = 8500   # MB: below it the system OOM killed runs and the desktop (in
 
 
 def other_jobs(units: list[str], cgroup: str) -> list[str]:
-    """The jobs a run must not start beside; cgroup: this process's (/proc/self/cgroup). Inside a job, none: the turn
-    is its own. Refused there, a run could not be queued, and waited outside while queued builds went ahead of it
+    """The jobs a run must not start beside, from the lines of `systemctl list-units --plain`; cgroup: this process's
+    (/proc/self/cgroup). A job whose work is on another host ("[remote]", JOB_REMOTE=1) takes nothing here: three runs
+    were refused for one that only drove the Windows PC (02/01/2027). Inside a job, none: the turn is its own. Refused there, a run could not be queued, and waited outside while queued builds went ahead of it
     (fgfit2, 22/12/2026: 15 minutes)."""
     if "/job-" in cgroup:
         return []
-    return [u for u in units if u.startswith("job-") and u.endswith((".scope", ".service"))]
+    rows = [line.split() for line in units]
+    return [w[0] for w in rows if w and w[0].startswith("job-") and w[0].endswith((".scope", ".service")) and w[4:5] != ["[remote]"]]
 
 
 def default(env: dict[str, str], key: str, value: str, *, if_empty: bool = True) -> None:
@@ -231,7 +233,7 @@ def refusals(run: Run, binary: Path, env: dict[str, str], measure: bool = False)
     # 03/12/2026, g190d: the job runner refused (another job ran) and its one log line read as a crash at frame 0.
     if shutil.which("job-runner") and not env.get("JOB_PARALLEL"):
         units = subprocess.run(["systemctl", "--user", "list-units", "job-*", "--state=active", "--no-legend",
-                                "--plain"], capture_output=True, text=True).stdout.split()
+                                "--plain"], capture_output=True, text=True).stdout.splitlines()
         if busy := other_jobs(units, Path("/proc/self/cgroup").read_text()):
             out.append(f"another job is running ({', '.join(busy)}): wait for it, or JOB_PARALLEL=1 for a run that "
                        "measures nothing beside it")

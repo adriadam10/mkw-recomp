@@ -33,6 +33,11 @@ SLOW = 0.98  # game seconds per real second below which the game runs in slow mo
 FAIL = re.compile(r"\[host\] ((?:[\w ]+: )+)(.*?(?:[a-z] failed|not implemented|cannot \w+|over MKW_\w+|device lost|another format.*rewritten))")
 
 
+AHEAD = re.compile(r"run: the game a frame ahead of the GPU: (?:on|in the B blocks)")
+REFUSED = re.compile(r"stay imported: budget (\d+) \([\d.]+ MiB\), untracked (\d+), overlapping (\d+), failed (\d+)")
+NO_ROOM = re.compile(r"past the memory cap: \d+ made, (\d+) without room there either")
+NO_IMAGE = "has no image: zero stand-in"
+
 pct = report.pct   # the same rank rule as run.py summary's
 
 
@@ -82,6 +87,24 @@ def speed(lines: list[str]) -> list[str]:
     return out
 
 
+def doubts(lines: list[str]) -> list[str]:
+    """What makes a run no answer to its question, found afterwards three times on 02/01/2027: the game asked to go a
+    frame ahead and held back by pools without a mirror (nvn_api_core.c waits for the frame itself then), and images
+    that found no video memory."""
+    race_at = next((i for i, ln in enumerate(lines) if RACE.search(ln)), 0)
+    out = []
+    if any(AHEAD.search(ln) for ln in lines):
+        refused = [sum(map(int, m.groups())) for ln in lines[race_at:] if (m := REFUSED.search(ln))]
+        if held := sum(n > 0 for n in refused):
+            out.append(f"NOT AHEAD: MKW_GAME_AHEAD is on, but up to {max(refused)} pools had no mirror in {held} of {len(refused)} windows "
+                       "of the race: the frames that use one wait for the GPU as without it (on the 660M, MKW_GPU_MEM_LIMIT=5632)")
+    no_room = max((int(m[1]) for ln in lines if (m := NO_ROOM.search(ln))), default=0)
+    if no_room:   # a slot without its image has other causes too (32 in runs with room to spare)
+        no_image = sum(NO_IMAGE in ln for ln in lines)
+        out.append(f"OUT OF VIDEO MEMORY: {no_room} images found no room, {no_image} texture slots drawn without theirs: its picture is no proof")
+    return out
+
+
 def summary(path: Path) -> list[str]:
     lines = path.read_text(errors="replace").splitlines()
     text = "\n".join(lines)
@@ -118,6 +141,7 @@ def summary(path: Path) -> list[str]:
     if vram:
         f, vma, used, budget = max(vram, key=lambda v: v[2])
         out.append(f"vram peak: heap1 {used}/{budget} MiB at frame {f} (vma {vma} MiB)")
+    out += doubts(lines)
     out += host_time(lines)
 
     fails = Counter(re.sub(r"0x[0-9a-f]+|\d+", "N", m[1] + m[2])[-90:] for ln in lines if (m := FAIL.search(ln)))

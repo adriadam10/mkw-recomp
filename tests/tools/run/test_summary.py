@@ -5,6 +5,7 @@
   clock stays 0; median, p95 and worst max of each side.
 - the game speed before and in the race, time-weighted, with a slow-motion warning under 0.98x in the race (09/11/2026:
   the present interval flipped at ~30 fps and every race ran slow, unread for days).
+- a run whose game was held back from going a frame ahead, or whose images found no video memory, says it.
 - the VRAM peak, the last MKW_HOST_TIME census's five costliest functions, failures grouped with their numbers
   abstracted (also "another format ... rewritten": 05/11/2026, the pipeline keys thrown away by every run for a day).
 
@@ -114,6 +115,21 @@ def test_race_by_frame_when_the_world_clock_stays_0(tool: dict, tmp_path: Path) 
 def test_a_race_at_full_speed_has_no_warning(tool: dict, tmp_path: Path) -> None:
     log = "[host] seq: watch off at the start of ReadyRace frame 1\n" + speed(0.98, 10.0, 0)
     assert summarize(tool, tmp_path, log)[-1] == "game speed race: 0.98x over 10 s, 0 interval changes/min"
+
+
+def test_a_run_that_cannot_answer_says_so(tool: dict, tmp_path: Path) -> None:
+    """02/01/2027: three runs read as good, one out of video memory and two whose game never went ahead."""
+    ahead = "[host] run: the game a frame ahead of the GPU: on (MKW_GAME_AHEAD)\n"
+    start = "[host] seq: watch off at the start of ReadyRace frame 1\n"
+    pools = "[host] mem: mirror frame 60: pools 9, 1.0 MiB device-local; stay imported: budget {} (0.0 MiB), untracked 0, overlapping 0, failed {}; x\n"
+    assert not [ln for ln in summarize(tool, tmp_path, ahead + pools.format(0, 9) + start + pools.format(0, 0)) if "NOT AHEAD" in ln]
+    said = summarize(tool, tmp_path, ahead + start + pools.format(0, 0) + pools.format(3, 84))
+    assert any(ln.startswith("NOT AHEAD: ") and "up to 87 pools had no mirror in 1 of 2 windows" in ln for ln in said)
+    assert not [ln for ln in summarize(tool, tmp_path, start + pools.format(0, 84)) if "NOT AHEAD" in ln]   # not asked to
+    full = "[host] vk: render targets past the memory cap: 128 made, {} without room there either (284 MiB in use, blocks 327 MiB)\n"
+    slot = "[host] vk: texture slot 5 (addr 0x1) has no image: zero stand-in\n"
+    assert any(ln.startswith("OUT OF VIDEO MEMORY: 64 images found no room, 1 ") for ln in summarize(tool, tmp_path, full.format(64) + slot))
+    assert not [ln for ln in summarize(tool, tmp_path, full.format(0) + slot) if "OUT OF" in ln]
 
 
 def test_around_a_phase_names_what_each_long_frame_waited_for(tool: dict, tmp_path: Path) -> None:

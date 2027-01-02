@@ -10,6 +10,8 @@ it can:
   build/run/sources.json: a checkout or an undone edit dates a file anew, 25/12/2026; without a run, the working tree
   and HEAD's commit) that are all back end (runtime/gfx, runtime/shaders) refuse the run: a capture replays them in seconds (tools/test/replay.sh).
   Only `capture` (taking a new one, MKW_CAPTURE set) or `confirm` with a replay log newer than the change pass.
+- A `perf` run that alternates a switch of CARRIED inside the race is refused: what it leaves from one frame to the next
+  is in both sides. Whole races of one seed tell it (tools/run/pairs.py).
 - The tests of a changed runtime file (its mirror under tests/ or a test that cites it by path, tools/tests/affected.py)
   are run first (seconds); a failure refuses the run.
 
@@ -29,6 +31,11 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/tests"))
 import affected  # noqa: E402
+
+# Switches whose effect stays after their block of an A/B ends: the scale the game chooses from its GPU times, video memory,
+# what it reads of the frame before. 02/01/2027: MKW_GAME_AHEAD=ab said -1.6 ms with two players, and whole races +12
+CARRIED = ("MKW_GAME_AHEAD", "MKW_FENCE_LATE", "MKW_STAMPS_LATE", "MKW_REPORT_GPU_BUSY")
+ALTERNATES = ("ab", "ab2", "ab3", "ba")
 
 KINDS = {
     "cpu": "CPU-side runtime behaviour a replay does not run (lifted code, page marks, faults); the logic itself "
@@ -144,6 +151,10 @@ def refusals(env: dict[str, str], run_dir: Path, name: str | None = None, root: 
     out = []
     if kind == "capture" and not env.get("MKW_CAPTURE"):
         out.append("MKW_RUN_NEED=capture without MKW_CAPTURE: a capture run sets where it writes")
+    if kind == "perf" and (carried := [k for k in CARRIED if env.get(k) in ALTERNATES]):
+        out.append(f"{carried[0]}={env[carried[0]]} for a frame time: what it changes stays after its block, in both sides "
+                   f"(-1.6 ms so, +12 in whole races, 02/01/2027). Whole races of one seed: uv run tools/run/pairs.py NAME "
+                   f"--a {carried[0]}=0 --b {carried[0]}=1")
     if not checks:
         return out
     files = changed(root, last_run_time(run_dir, name))

@@ -140,7 +140,8 @@ def test_refusals_for_a_script_binary(tmp_path: Path) -> None:
     assert not launch.is_runtime(Path(FAKE)) and not launch.is_runtime(tmp_path / "missing")
 
 
-UNITS = ["job-build.service", "loaded", "active", "running", "job-race.scope"]
+UNITS = ["job-build.service loaded active running [systemd-run] uv run tools/build/build.py", "job-race.scope loaded active running race",
+         "job-winbuild.service loaded active running [remote] job"]
 
 
 @pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="a run's control FIFO: launch.py starts games on Linux only")

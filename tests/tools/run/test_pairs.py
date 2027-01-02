@@ -2,6 +2,7 @@
 the fix is on.
 
 - a series plays A B, B A and prints each side's numbers and their difference.
+- what a frame spends is compared over the race frames that both runs reached, from the race's own start.
 - it stops after the first run when A does not show the problem, and after B's first when nothing shows the change on.
 
 Usage: uv run pytest tests/tools/run/test_pairs.py
@@ -46,6 +47,22 @@ def test_a_series(short: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert "wait: A 200 200 | B 0 0 | B - A median -200 (-200 to -200, 2 pairs)" in out and "median_ms: A " in out
     assert runs(short) == ["s-a1", "s-a2", "s-b1", "s-b2"]
     assert pairs.main([*args, "--summary"]) == 0 and "wait: A 200 200" in capsys.readouterr().out
+
+
+def test_the_same_race_frames_of_both_runs(short: Path) -> None:
+    def run(name: str, start: int, frames: int, us: int) -> dict[int, dict[str, float]]:
+        r = pairs.Run(name)
+        r.dir.mkdir(parents=True, exist_ok=True)
+        r.log.write_text(f"[host] seq: enter ReadyRace frame 2 at 1.0 s\n[host] seq: enter IsSequenceFlag frame {start} at 9.0 s\n"
+                         f"[host] perf: frame {start + 400} submissions (x): 0.4+0.0/0 28.0+10.6/2709* 0.1+0.0/5*\n")  # fmt: skip
+        # slower past the frames the other run reached: a whole-run mean would say so
+        rows = (f"{start + n}\t{n}\t{us if n <= 500 else 90000}\t5000" for n in range(frames + 1))
+        r.frames.write_text("frame\tworld_ms\tinterval_us\tgpu_us\n" + "\n".join(rows) + "\n")
+        return pairs.race_rows(r)
+
+    got = pairs.same_frames({"a1": run("a", 100, 500, 25000), "b1": run("b", 130, 900, 20000), "b2": {}}, along=150)
+    assert got["a1"] == {"interval ms": 25, "gpu ms": 5, "draws": 2709, "interval ms from +300": 25, "interval ms from +450": 25}
+    assert got["b1"]["interval ms"] == 20 and got["b2"] == {}
 
 
 def test_no_problem_without_the_fix_stops_it(short: Path, capsys: pytest.CaptureFixture[str]) -> None:
