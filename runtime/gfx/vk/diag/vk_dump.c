@@ -70,7 +70,7 @@ void vk_dump_shutdown(void) {
     dvma_ = NULL;
     dvma_once = (PlatOnce)PLAT_ONCE_INIT;
 }
-#define MAX_ENTS 48                 // distinct pipeline + texture sets listed per pass
+#define MAX_ENTS 1024               // distinct pipeline + texture sets listed per pass: a race scene has ~1000 draws
 #define MAX_LUTS 256                // 3D textures and small sampled 8-bit 2D textures dumped per frame
 #define TEX2D_CAP (1u << 20)        // texels of a sampled 2D texture that is dumped
 
