@@ -18,6 +18,8 @@ Tests of [`tools/prepare/`](../../../tools/prepare/), mirrored from the source t
 | `test_nup_list.py` | tools/prepare/nup.py list with a prefix: each file under it with its size, then their count and total, the static census of a game resource before any run (08/12/2026: the .bars sound archives of discussion #834 were found by a game run instead). |
 | `test_objkeys.py` | The keys of the game code's objects (tools/prepare/objkeys.py): which of an earlier setup's an update keeps, told from the chunks' records. |
 | `test_prepare.py` | The setup's command lines and files without the game: paths with spaces and accents, the resume without --source and the update's checks. |
+| `test_prepare_synthetic.c` | The program `test_prepare_synthetic.py` builds |
+| `test_prepare_synthetic.py` | prepare.py from the first step to the last, as the package runs it, on a game of our own (tests/_lib/synthgame.py): the library it builds runs and gives the right numbers, a second setup does nothing again, and a code mod that changes one instruction compiles that function's chunk alone. |
 | `test_saves.py` | Save backups must retain earlier snapshots, including simultaneous calls in one second. |
 | `test_saves_import.py` | Importing a save made elsewhere puts it where the game loads it, after a backup, and nothing at the next start overrides it. |
 | `test_saves_update_backup.py` | The start screen's update zips every player's saves before it swaps the program (launcher_update.cpp backup_saves). |

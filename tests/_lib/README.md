@@ -15,6 +15,7 @@ Helpers the tests share. `pyproject.toml` puts this folder and `ui/` on pytest's
 | `test_ci_summary.py` | `ci_summary.py`'s own test: a failed test is named with its error, also from pytest-xdist's workers; nothing is written when all pass or on a PC |
 | `probe_build.py` | A compile command with a hang guard (the Windows probe builds could hang in the linker) |
 | `nupkit.py` | `layered_nup`: a `.nup` of several titles written as `runtime/sdk/fs/nup.c` reads it |
+| `synthgame.py` | A game of our own, a small AArch64 program written by hand, as a dump `prepare.py` accepts: the whole setup runs on it without the real one (`test_prepare_synthetic.py`) |
 | `sass_insn.py` | `ins("IABS", Rd=1, Rb=2)`: SM86 instructions built by hand with the decoder's fields, for the translator's tests (no SASS assembler in the repo) |
 | `fake_mkw.py` | A fake `mkw` that writes a scripted run log and `frames.tsv`, for the run layer's tests (`tests/tools/runner`) |
 | `runenv.py` | The `runenv` fixture of the run layer's tests: a run folder of its own, a job runner that just runs the command and `fake_mkw.py` as the binary |
