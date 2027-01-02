@@ -389,6 +389,7 @@ def test_frame_priority_off_and_in_the_b_blocks_only(exe: Path) -> None:
         ("../../vr/vr_session.c", "static void vr_main(", "vk_frame_thread();"),
         ("exec/vk_exec_par.c", "static void early_walk(", "vk_place_helper();"),
         ("mem/vk_usnap.c", "static void p2_main(", "vk_place_helper();"),
+        ("mem/vk_wb_early.c", "static void we_main(", "vk_place_helper();"),
         ("pipe/vk_pipe_keys.c", "static void lib_helper(", "vk_place_helper();"),
     ],
 )

@@ -180,6 +180,7 @@ static void we_main(void *arg) {
         }
         j->state = E_RUN;
         plat_mutex_unlock(&we_lock);
+        vk_place_helper();   // the replay thread starts it: by inheritance it had that thread's one processor
         run(j);
         plat_mutex_lock(&we_lock);
         j->state = E_DONE;

@@ -79,6 +79,7 @@ static int lazy_page_base(LazyBase *b, uint64_t x, const uint8_t *s, uint64_t n,
 }
 static int rt_knob(const char *name, const char *def) { (void)name; return atoi(def); }
 #define RT_KNOB_ON(m) (m)
+static void vk_place_helper(void) {}   // device/vk_place.c: tests/runtime/gfx/vk/device/test_vk_place.py asks for the call
 static void rt_log(const char *f, ...) { (void)f; }
 #define rt_fatal(...) abort()
 static void vk_mem_grow(void **p, int *cap, size_t sz) { *cap = *cap ? *cap * 2 : 2; *p = realloc(*p, (size_t)*cap * sz); }
