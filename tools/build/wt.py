@@ -17,9 +17,14 @@ build/spirv lacks are translated: --base). Without them every draw is skipped an
 census). Runs take it with `MKW_RUN_BIN=scratchpad/wt-NAME/build/mkw`. `build` and `game` take minutes and every core:
 run them in the background.
 
-Usage: uv run tools/build/wt.py new NAME | sync NAME | build NAME | game NAME [--game DIR] | done NAME
+`update` is for a tree that stays: a fresh one for 1.9.0 compiled the game's code from nothing (8.5 min, 02/01/2027, three
+trees made or mended by hand that night), and one brought up to date builds only what changed.
+
+Usage: uv run tools/build/wt.py new NAME | sync NAME | update NAME | build NAME | game NAME [--game DIR] | done NAME
   new   : scratchpad/wt-NAME at origin/main (fetched), with scratchpad/vma linked
   sync  : the main checkout's files as they are now over it (uncommitted changes, new files, tests) and its mkw.ini
+  update: an existing tree to origin/main (fetched), its build/ kept; refused, with the list, when it holds changes that
+          are nowhere else (what `sync` brought is in the main checkout, and goes). `game NAME` builds it next
   build : the runtime into scratchpad/obj-NAME (about 5 min; run it in the background); prints FAILED/error lines
   game  : the full build with the game code into scratchpad/wt-NAME/build/mkw (gen ~1 min, build ~15 min) and the
           linked version's shaders (a few minutes over the main checkout's)
@@ -82,6 +87,33 @@ def new(name: str) -> int:
     (wt / "scratchpad").mkdir(exist_ok=True)
     (wt / "scratchpad" / "vma").symlink_to(ROOT / "scratchpad" / "vma")  # downloaded build dependency
     print(f"wt: {wt} at {out('git', 'rev-parse', '--short', 'HEAD', cwd=wt).strip()}")
+    return 0
+
+
+def elsewhere(wt: Path, rel: str) -> bool:
+    """Whether the tree's file (or its absence) is also the main checkout's as it is now, or origin/main's."""
+    mine = (wt / rel).read_bytes() if (wt / rel).is_file() else None
+    ours = (ROOT / rel).read_bytes() if (ROOT / rel).is_file() else None
+    p = subprocess.run(["git", "show", f"origin/main:{rel}"], cwd=wt, capture_output=True, check=False)
+    return mine in (ours, p.stdout if p.returncode == 0 else None)
+
+
+def update(name: str) -> int:
+    wt, _ = paths(name)
+    if not wt.is_dir():
+        sys.exit(f"wt: no {wt} (`new {name}` first)")
+    out("git", "fetch", "-q", "origin", timeout=300)
+    if ahead := out("git", "log", "--oneline", "origin/main..HEAD", cwd=wt).rstrip():
+        sys.exit(f"wt: {wt} has commits that are not in origin/main, nothing moved:\n{ahead}")
+    changed = out("git", "diff", "--name-only", "--no-renames", "HEAD", cwd=wt).splitlines()
+    added = out("git", "ls-files", "--others", "--exclude-standard", cwd=wt).splitlines()
+    if own := [rel for rel in changed + added if not elsewhere(wt, rel)]:
+        sys.exit(f"wt: {wt} holds changes that are nowhere else, nothing moved:\n  " + "\n  ".join(own))
+    was = out("git", "rev-parse", "--short", "HEAD", cwd=wt).strip()
+    for rel in added:
+        (wt / rel).unlink()
+    out("git", "checkout", "-q", "--force", "--detach", "origin/main", cwd=wt)
+    print(f"wt: {wt} {was} -> {out('git', 'rev-parse', '--short', 'HEAD', cwd=wt).strip()}")
     return 0
 
 
@@ -179,13 +211,13 @@ def done(name: str) -> int:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("action", choices=("new", "sync", "build", "game", "done"))
+    ap.add_argument("action", choices=("new", "sync", "update", "build", "game", "done"))
     ap.add_argument("name")
     ap.add_argument("--game", default=str(ROOT / "game"), help="game: the copy to link as game/ (default: ours)")
     a = ap.parse_args()
     if a.action == "game":
         sys.exit(game(a.name, a.game))
-    sys.exit({"new": new, "sync": sync, "build": build, "done": done}[a.action](a.name))
+    sys.exit({"new": new, "sync": sync, "update": update, "build": build, "done": done}[a.action](a.name))
 
 
 if __name__ == "__main__":
