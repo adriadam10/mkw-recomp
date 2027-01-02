@@ -109,7 +109,8 @@ class Canvas:
         self.fields: dict[str, tuple] = {}
 
     def field(self, el: ET.Element, lines: list[Line], margin: float) -> tuple:
-        """(rows, columns, distance to the outline in pixels, inside), over the shape's box only."""
+        """(rows, columns, distance to the outline in pixels, inside), over the shape's box only. A distance over the
+        margin may be any larger one, infinity too: nothing is painted there, and each segment only looks that near."""
         key = f"{el.get('d') or sorted(el.attrib.items())}{el.get('transform')}{margin}"
         if key in self.fields:
             return self.fields[key]
@@ -118,20 +119,24 @@ class Canvas:
         lo = np.maximum(np.floor(every.min(0) - margin), 0).astype(int)
         hi = np.minimum(np.ceil(every.max(0) + margin), self.size).astype(int)
         rows, cols = slice(lo[1], hi[1]), slice(lo[0], hi[0])
-        y, x = (np.mgrid[rows, cols] + 0.5).astype(np.float32)
-        dist = np.full(x.shape, np.inf, np.float32)
-        winding = np.zeros(x.shape, np.int16)
+        ys, xs = (np.arange(lo[i], hi[i], dtype=np.float32) + 0.5 for i in (1, 0))
+        dist = np.full((len(ys), len(xs)), np.inf, np.float32)
+        winding = np.zeros(dist.shape, np.int16)
         for p, closed in px:
             ends = np.roll(p, -1, 0) if closed else p[1:]
             for (ax, ay), (bx, by) in zip(p.astype(np.float32), ends.astype(np.float32)):
                 dx, dy = bx - ax, by - ay
                 if dx == 0 and dy == 0:
                     continue
+                near = (slice(*np.searchsorted(ys, (min(ay, by) - margin, max(ay, by) + margin))),
+                        slice(*np.searchsorted(xs, (min(ax, bx) - margin, max(ax, bx) + margin))))  # fmt: skip
+                y, x = ys[near[0], None], xs[near[1]]
                 t = np.clip(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1)
-                np.minimum(dist, (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2, out=dist)
-                if closed:
-                    left = dx * (y - ay) - dy * (x - ax) > 0
-                    winding += ((ay <= y) & (by > y) & left).astype(np.int16) - ((ay > y) & (by <= y) & ~left).astype(np.int16)
+                np.minimum(dist[near], (x - ax - t * dx) ** 2 + (y - ay - t * dy) ** 2, out=dist[near])
+                if closed:   # a ray to the left crosses it on the rows between its ends only
+                    across = slice(*np.searchsorted(ys, (min(ay, by), max(ay, by))))
+                    left = dx * (ys[across, None] - ay) - dy * (xs - ax) > 0
+                    winding[across] += left if by > ay else -(~left).astype(np.int16)
         self.fields[key] = (rows, cols, np.sqrt(dist), winding != 0)
         return self.fields[key]
 
