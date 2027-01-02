@@ -1354,8 +1354,10 @@ site logichz main 63af6c 7100054a @page:x16 b9401610 5ac01151 2a101630 53057e10 
 site logichz main 66d68c 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0xf98 poll period: below 1 it is set to 10 again (0x66d6f8) and main+
 site logichz main 768598 71000528 f81f0ff1 @page:x8 b9401508 5ac01131 2a081628 53057d08 6b080128 f84107f1   # tick: EXTRA: +0x34 set to 0x3c with flag +0x30 (0x7684a0-0x7684ac); -1 per s
 site logichz main 89d584 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x198 set from parameter +0x144 at 0xa83e7c; -1 per call of slot 109,
+site logichz main 923f94 11000508 @page:x16 b9401610 0b100108   # tick: Super Horn state 9 checks +0x630 > UseRemainFrameSHorn at 0x924620.
 site logichz main a518b4 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x620 set from a parameter (main+0x1f77340) with flag +0x61c at 0x5b9
 site logichz main a518c8 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: +0x624 set from a parameter (main+0x1f773a0) with flag +0x61f at 0xa8e
+site logichz main a80b4c 11000508 @page:x16 b9401610 0b100108   # tick: Super Horn state 6 advances +0x630, reset on entry at 0x879d38.
 site logichz main a920c8 71000529 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129   # tick: [+0x18]+0x23c hold, set to 5 by the object's other update main+0x48e12
 site logichz main 2ce850 1e2e1001 1e254000 @page:x16 bd403201   # clock: kart +0x18 times the dash seek and 4-frame water sound cooldown
 site logichz main 2ced10 1e2e1001 1e254000 @page:x16 bd403201   # clock: voice age +0x74 drives the 4-frame window and 30/90-second ramps
