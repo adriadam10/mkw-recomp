@@ -7,6 +7,7 @@ Tests of [`runtime/cpu/`](../../../runtime/cpu/), mirrored from the source tree 
 | File | What it checks |
 |---|---|
 | `test_cpu.py` | runtime/cpu/cpu.h's RtImports: the game code of mkwgame.dll (-DRT_GAME_IMPORTS) calls the runtime through a table the runtime fills when it loads the library (core/boot/gamelib.c), not through an import of mkw.exe. |
+| `test_cpu_order.py` | The order of the game's LDAR and STLR (runtime/cpu/cpu.h lda, stl), with the real header: two threads each store their own word and then read the other's. |
 | `test_dispatch.py` | The dispatch's slow path and its fatal error (runtime/cpu/dispatch.c), cut out of the source with model host functions and setjmp owners: |
 | `test_fma_vec.py` | The inline fused multiply-add of a build without FMA3 (runtime/cpu/fma_vec.inc), bit for bit: |
 | `test_hostfn.py` | The host depth around a host function call (runtime/cpu/hostfn.c hostfn_tracked), cut from the source with model guest threads: |

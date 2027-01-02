@@ -167,7 +167,12 @@ extern uint8_t rt_patch_on[] __attribute__((visibility("hidden")));
 #define UST32(a, v) ((void)(*(u32u *)(uintptr_t)(a) = (uint32_t)(v)))
 #define UST64(a, v) ((void)(*(u64u *)(uintptr_t)(a) = (uint64_t)(v)))
 
-// ---- exclusive monitor (emulated with compare-and-swap)
+// ---- exclusive monitor (emulated with compare-and-swap), LDAR and STLR
+// LDAR and STLR are sequentially consistent, not acquire and release: ARM never lets an LDAR complete before an earlier
+// STLR is seen, and an x86 mov after a mov does just that (the store waits in the store buffer). Two threads that each
+// store their word and read the other's ("is there a callback to call", "is it done already") then both read the old
+// value and neither tells the other. Seq-cst makes the store an xchg there and is the same STLR and LDAR on ARM. LDAPR
+// stays acquire: that one may pass an earlier STLR on the console too. The game has 490 STLR, none in its hot loops.
 #define EXCL(N, T)                                                                         \
     CPU_FL uint64_t ldx##N(Cpu *c, uint64_t a) {                                    \
         T v = __atomic_load_n((T *)(uintptr_t)a, __ATOMIC_ACQUIRE);                        \
@@ -185,10 +190,10 @@ extern uint8_t rt_patch_on[] __attribute__((visibility("hidden")));
         return fail;                                                                       \
     }                                                                                      \
     CPU_FL uint64_t lda##N(uint64_t a) {                                            \
-        return __atomic_load_n((T *)(uintptr_t)a, __ATOMIC_ACQUIRE);                       \
+        return __atomic_load_n((T *)(uintptr_t)a, __ATOMIC_SEQ_CST);                       \
     }                                                                                      \
     CPU_FL void stl##N(uint64_t a, uint64_t v) {                                    \
-        __atomic_store_n((T *)(uintptr_t)a, (T)v, __ATOMIC_RELEASE);                       \
+        __atomic_store_n((T *)(uintptr_t)a, (T)v, __ATOMIC_SEQ_CST);                       \
         RT_MARK(a);                                                                        \
     }
 EXCL(8, uint8_t)
