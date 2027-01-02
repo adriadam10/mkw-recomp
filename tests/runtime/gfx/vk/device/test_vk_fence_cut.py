@@ -85,7 +85,7 @@ static VkCommandBuffer vk_sync_split_with(void *extra, int n) {
     return 2;
 }
 static int waits;
-static int part_wait_ns(uint64_t part, uint64_t timeout_ns) { waits++; return gpu_part >= part; }
+static int vk_sync_part_wait_ns(uint64_t part, uint64_t timeout_ns) { waits++; return gpu_part >= part; }
 #include "cut.inc"
 #include "time.inc"
 #include "due.inc"

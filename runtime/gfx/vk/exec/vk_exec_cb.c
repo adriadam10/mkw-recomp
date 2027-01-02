@@ -33,10 +33,11 @@ static void *grow(void *p, int *cap, size_t elem) {
 // ---- resources of one command buffer, freed by its completion callback
 
 typedef struct { VkBuffer buf; VmaAllocation alloc; VmaAllocator vma; uint8_t *map; uint64_t size, used; } Chunk;
-typedef struct { uint64_t addr, size; int own; } Range;   // own: reported at the fence here (vk_exec_written.c)
+typedef struct { uint64_t addr, size; int own; int32_t chunk; } Range;   // own: reported at the fence here; chunk: the last
+                                                                         // one told to write it (vk_exec_written.c)
 // The ranges its commands write, reported with the game's side effects of the fence (vk_completion_add_game), which may
 // run before the command buffer's own resources can go (MKW_FENCE_CUT): a block of its own, gone with that callback.
-typedef struct { Range *r; int n, c; } Written;
+typedef struct { Range *r; int n, c; uint64_t fence; const WbEarly *early; } Written;
 struct CbRes {
     Chunk *chunks;
     int nchunks, cchunks;
@@ -66,11 +67,12 @@ void vk_exec_cb_pools(int64_t *made, int *spare) {
 
 static void written_one(void *ctx, int i) {
     const Written *w = ctx;
-    if (w->r[i].own) vk_gpu_written(w->r[i].addr, w->r[i].size);
+    if (w->r[i].own) vk_gpu_written_same(w->r[i].addr, w->r[i].size, vk_wb_early_same(w->early, w->r[i].addr, w->r[i].size));
 }
 
 static void written_done(void *arg) {   // completion thread
     Written *w = arg;
+    w->early = vk_wb_early_join(w->fence);   // MKW_WB_EARLY: what was compared already
     // MKW_WB_PAR: a callback with enough bytes to compare shares its ranges out (vk_wb_par.c)
     uint64_t wbytes = 0;
     int nown = 0;
@@ -232,12 +234,17 @@ void note_written(VkExec *ex, uint64_t addr, uint64_t size) {
     CbRes *r = cb_res(ex);
     if (!r->w) {
         if (!(r->w = calloc(1, sizeof *r->w))) rt_fatal("vk: out of memory");
+        r->w->fence = ex->fence;
         vk_completion_add_game(ex->fence, written_done, r->w);
     }
     Written *w = r->w;
     if (w->c)
         for (uint32_t k = wslot_of(addr, size, w->c); r->wslot[k] >= 0; k = (k + 1) & (uint32_t)(2 * w->c - 1))
-            if (w->r[r->wslot[k]].addr == addr && w->r[r->wslot[k]].size == size) return;
+            if (w->r[r->wslot[k]].addr == addr && w->r[r->wslot[k]].size == size) {
+                Range *g = &w->r[r->wslot[k]];   // (this thread's next chunk writes it too: that one may go in a later part)
+                if (g->chunk != vk_exec_wchunk) vk_exec_wshare_owner(ex->fence, addr, size), g->chunk = vk_exec_wchunk;
+                return;
+            }
     if (w->n == w->c) {
         w->r = grow(w->r, &w->c, sizeof *w->r);   // powers of two from 8: a mask indexes wslot
         free(r->wslot);
@@ -246,7 +253,7 @@ void note_written(VkExec *ex, uint64_t addr, uint64_t size) {
         for (int i = 0; i < w->n; i++) wslot_put(r, i);
     }
     int own = vk_exec_wshare_owner(ex->fence, addr, size);   // kept either way: the lookup above skips it next time
-    w->r[w->n++] = (Range){addr, size, own};
+    w->r[w->n++] = (Range){addr, size, own, vk_exec_wchunk};
     wslot_put(r, w->n - 1);
     if (own) vk_mem_gpu_pending(addr, size);
 }

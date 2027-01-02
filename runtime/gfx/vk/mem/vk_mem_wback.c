@@ -249,7 +249,9 @@ void vk_mem_gpu_pending(uint64_t addr, uint64_t size) {
     }
 }
 
-void vk_gpu_written(uint64_t addr, uint64_t size) {
+void vk_gpu_written(uint64_t addr, uint64_t size) { vk_gpu_written_same(addr, size, NULL); }
+
+void vk_gpu_written_same(uint64_t addr, uint64_t size, const uint64_t *same) {
     if (shadow_live && size) {
         plat_mutex_lock_shared(&pool_lock);
         const pidx_ent *e = pidx_find(&pool_index, addr, size);
@@ -280,7 +282,8 @@ void vk_gpu_written(uint64_t addr, uint64_t size) {
             int copied = 0;
             if (mbase) {   // merged: the GPU's bytes now, the CPU's stay
                 mem_early_wb_check(addr, size, wf);   // MKW_EARLY_READ_DRY: a later writer running meanwhile
-                wb = merge_back(addr, size, r->smap + (addr - r->import_lo), mbase, lazy);
+                wb_early_check(addr, size, r->smap + (addr - r->import_lo), mbase, lazy, same);
+                wb = merge_back(addr, size, r->smap + (addr - r->import_lo), mbase, lazy, same);
                 if (lazy) lazy_free(lazy);
                 else free(mbase);
                 if (watch_hi) watch_event("write-back merged", addr, addr + size, 0, wb);

@@ -879,6 +879,8 @@ static const CfgRow rows[] = {
     K("WAIT_NS"),
     K("WB_BATCH"),
     K("WB_CENSUS"),
+    K("WB_EARLY"),
+    K("WB_EARLY_CHECK"),
     K("WB_ORDER"),
     K("WB_PAR"),
     K("WHEEL_FEEL_LOG"),   // input/kart_feel.c: the road feel's raw values four times a second, for tuning

@@ -138,6 +138,8 @@ static struct {
     uint64_t next;        // the job's generation in the high half, the next chunk to take in the low one
     int ready[MAX_CHUNKS]; // chunk recorded (its thread is done with it)
     int sent;             // chunks sent to the queue, in order
+    uint64_t part[MAX_CHUNKS];   // the part value each one went with
+    uint64_t wb_fence;    // the submission recorded in chunks whose written ranges vk_exec_par_wb_early hands over, 0 none
     VkExec *ex;           // the replay thread's state: its command buffer takes the first send's part before the chunks
     uint32_t gen;
     PlatMutex lock;
@@ -1117,6 +1119,7 @@ static void chunk_record(int k, int t, int again) {
     rec_local_begin(c->cb);   // MKW_REC_LOCAL
     ex->fence = P.fence;
     vk_mem_recording(P.fence);
+    vk_exec_wchunk = k;
     vk_completion_defer(&c->done);
     vk_exec_frame_cur = &c->counters;
     c->ulog.nhit = c->ulog.nhpos = 0;
@@ -1181,6 +1184,7 @@ static void chunk_record(int k, int t, int again) {
     if (t) vk_exec_draw_timing_chunk();   // MKW_REPLAY_PAR_DRAW_TIMES: its stage times, apart from the replay thread's
     vk_mem_count_flush();   // MKW_COUNT_LOCAL: this chunk's census counts
     vk_exec_cond_use(NULL, 0);
+    vk_exec_wchunk = VK_WSHARE_TAIL;
     vk_completion_defer(NULL);
     vk_exec_frame_cur = &vk_exec_frame_all;
     vk_usnap_log(NULL);
@@ -1474,6 +1478,7 @@ static void send_ready(int wait) {
         int nx = P.sent < __atomic_load_n(&P.avail, __ATOMIC_ACQUIRE);
         vk_sync_split_cover(nx && P.ch[P.sent].op0 ? P.ch[P.sent].op0 - 1 : 0);
         P.ex->cb = vk_sync_split_with(cbs, ncb);
+        for (int k = from; k < P.sent; k++) P.part[k] = vk_sync_part_next() - 1;
         if (!wait) return;
     }
 }
@@ -1578,7 +1583,15 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     vk_exec_draw_new_cb();
     P.n_par++, P.n_chunks += (uint64_t)P.nch, P.n_draws += (uint64_t)P.plan_draws, P.walk_ns += t1 - t0, P.rec_ns += t2 - t1;
     if (t2 - t1 > P.max_rec_ns) P.max_rec_ns = t2 - t1;
+    P.wb_fence = ex->fence;
     return 1;
+}
+
+void vk_exec_par_wb_early(uint64_t fence) {
+    if (P.wb_fence != fence || !vk_wb_early_on()) return;
+    VkWbItem *it;
+    int n = vk_exec_wshare_take(fence, P.part, P.nch, &it);
+    vk_wb_early_push(fence, it, n);
 }
 
 // After a submission in chunks: what the walk left from the temporal upscaler's first draw on (plan), recorded in order

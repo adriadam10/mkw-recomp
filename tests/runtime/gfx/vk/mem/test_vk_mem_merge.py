@@ -123,7 +123,7 @@ static int one(int impl, int cw, int lazy, uint64_t off, uint64_t size) {
     LazyBase lb = {base, addr, size, 0};
     MergeStat st = {0};
     uint64_t copied;
-    if (impl == 2) copied = merge_back(addr, size, s, base, lazy ? &lb : NULL), st.gpu = want_gpu;
+    if (impl == 2) copied = merge_back(addr, size, s, base, lazy ? &lb : NULL, NULL), st.gpu = want_gpu;
     else {
         if (impl) merge_back_runs(addr, size, s, base, lazy ? &lb : NULL, cw, &st);
         else merge_back_bytes(addr, size, s, base, lazy ? &lb : NULL, cw, &st);
@@ -175,7 +175,7 @@ static int batched(uint64_t off, uint64_t size, int every) {   // the GPU change
     MergeStat a, b;
     merge_back_runs((uintptr_t)g1, size, s, base, NULL, 1, &a);
     uint64_t b0 = batches, p0 = batch_pages, t0 = thaws;
-    int did = merge_back_batched((uintptr_t)g2, size, s, base, NULL, 1, &b);
+    int did = merge_back_batched((uintptr_t)g2, size, s, base, NULL, 1, NULL, &b);
     int ok = did && !memcmp(g1, g2, size) && a.lo == b.lo && a.hi == b.hi && a.gpu == b.gpu && a.copied == b.copied &&
              batches - b0 == (pages != 0) && batch_pages - p0 == pages && thaws == t0;
     if (!ok) printf("off %llu size %llu every %d: did %d pages %llu made writable %llu in %llu\n", (unsigned long long)off,
@@ -213,7 +213,16 @@ int main(int argc, char **argv) {
         static uint8_t s[16], base[16];
         MergeStat st;
         printf("%d of %d, over the limit %d, slices %d\n", ok, n,
-               merge_back_batched(0x10000, MERGE_MAX + 1, s, base, NULL, 0, &st), par_items > 0);
+               merge_back_batched(0x10000, MERGE_MAX + 1, s, base, NULL, 0, NULL, &st), par_items > 0);
+    } else if (!strcmp(w, "ahead")) {   // five pages from 0x800 into the first; the GPU changed a byte of 1, 2 and 4
+        static uint8_t guest[6 * 4096] __attribute__((aligned(4096))), s[5 * 4096], base[5 * 4096];
+        uint8_t *g = guest + 0x800;
+        static const int at[] = {4096, 2 * 4096, 4 * 4096};
+        for (int i = 0; i < 3; i++) s[at[i]] = 0x77;
+        uint64_t same = 1 | 1 << 2 | 1 << 3;   // compared ahead: 0, 2 and 3 were equal
+        MergeStat st;
+        merge_back_batched((uintptr_t)g, sizeof s, s, base, NULL, 0, &same, &st);
+        printf("%02x %02x %02x, %llu copied\n", g[at[0]], g[at[1]], g[at[2]], (unsigned long long)st.copied);
     } else if (!strcmp(w, "in")) {   // merge_in over 8 bytes with two bases
         static uint8_t guest[8192] __attribute__((aligned(4096))), shadow[8192], b0[8], b1[8];
         PoolRec r = {shadow, (uintptr_t)guest, (uintptr_t)guest + 8192};
@@ -278,6 +287,11 @@ def test_merge_back_by_batches(exe: Path, batch: str, cw: str, lazy: str) -> Non
 def test_a_batch_lifts_the_changed_pages_protection_once(exe: Path) -> None:
     # the memory and the counts of merge_back_runs, mem_thaw_pages once with exactly the changed pages, mem_thaw never
     assert run(exe, "batched") == ["162 of 162, over the limit 0, slices 1"]
+
+
+def test_pages_compared_ahead_are_passed_over(exe: Path) -> None:
+    # vk_wb_early.c's bit says a page needs nothing: it is not looked at again, the others are written back as ever
+    assert run(exe, "ahead") == ["77 00 77, 2 copied"]
 
 
 def test_slices_give_one_pass(exe: Path) -> None:

@@ -1,4 +1,4 @@
-"""GPU writes into shadow pools coming back to guest memory (runtime/gfx/vk/mem/vk_mem_wback.c vk_gpu_written,
+"""GPU writes into shadow pools coming back to guest memory (runtime/gfx/vk/mem/vk_mem_wback.c vk_gpu_written_same,
 vk_mem_gpu_may_write), cut from the source with one shadow pool over a host buffer standing for guest memory:
 
 - the write-back runs where any pool took a shadow (shadow_live), not only with MKW_SHADOW on: a pool whose host import
@@ -84,7 +84,8 @@ static int spend_oldest(uint64_t lo, uint64_t hi) { (void)lo, (void)hi; return -
 static void spend_remove(uint64_t lo, uint64_t hi) { (void)lo, (void)hi; }
 static void lost_writeback(uint64_t a, uint64_t n, const uint8_t *s, uint8_t *b) { (void)a, (void)n, (void)s, (void)b; }
 static void mem_early_wb_check(uint64_t a, uint64_t n, uint64_t f) { (void)a, (void)n, (void)f; }
-static uint64_t merge_back(uint64_t a, uint64_t n, const uint8_t *s, uint8_t *b, LazyBase *l) { (void)a, (void)s, (void)b, (void)l; return n; }
+static uint64_t merge_back(uint64_t a, uint64_t n, const uint8_t *s, uint8_t *b, LazyBase *l, const uint64_t *w) { (void)a, (void)s, (void)b, (void)l, (void)w; return n; }
+#define wb_early_check(a, n, s, b, l, w) ((void)0)
 static void lazy_free(LazyBase *l) { (void)l; }
 static void watch_event(const char *w, uint64_t lo, uint64_t hi, uint64_t f, uint64_t n) { (void)w, (void)lo, (void)hi, (void)f, (void)n; }
 static int mem_trap(uint64_t a, uint64_t n, const uint8_t *s) { (void)a, (void)n, (void)s; return 0; }
@@ -101,7 +102,7 @@ int main(int argc, char **argv) {   // ON LIVE LO SIZE: the GPU wrote 0xAB at [L
     memset(stale, 0xCD, sizeof stale);
     spend[0] = (SRange){.lo = 0x11000, .hi = 0x11100}, nspend = 1;
     int may = vk_mem_gpu_may_write(0x10000, 0x100), may_pending = vk_mem_gpu_may_write(0x11080, 4);
-    vk_gpu_written(lo, n);
+    vk_gpu_written_same(lo, n, NULL);
     uint64_t at = lo >= 0x10000 && lo < 0x12000 ? lo - 0x10000 : 0;
     printf("%d %d %d %02x\n", may, may_pending, invalidated, guest[at]);
     (void)argc;
@@ -112,7 +113,7 @@ int main(int argc, char **argv) {   // ON LIVE LO SIZE: the GPU wrote 0xAB at [L
 
 @pytest.fixture(scope="module")
 def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cut = srccut.function(SOURCE, "int vk_mem_gpu_may_write(") + srccut.function(SOURCE, "void vk_gpu_written(")
+    cut = srccut.function(SOURCE, "int vk_mem_gpu_may_write(") + srccut.function(SOURCE, "void vk_gpu_written_same(")
     # guest addresses are this harness's buffer: the cut writes through (void *)(uintptr_t)addr
     cut = cut.replace("memcpy((void *)(uintptr_t)addr,", "memcpy((void *)(uintptr_t)G(addr),")
     return srccut.build(tmp_path_factory.mktemp("wback"), HARNESS, {"wback.inc": cut})

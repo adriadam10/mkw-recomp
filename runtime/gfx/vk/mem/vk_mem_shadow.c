@@ -166,6 +166,7 @@ void shadow_forget(PoolRec *r) {
         if (slate[i] == r) { slate[i] = slate[--nslate]; break; }
     plat_mutex_unlock(&touch_lock);
     spend_take();
+    vk_wb_early_forget();
     cap_forget(r);
     for (int i = 0; i < nspend; i++)   // the bases go with the shadow they copy; the ranges stay skipped
         if (spend[i].pool == r) {
@@ -587,6 +588,7 @@ void shadow_log(uint64_t frame) {
                s_base_bytes / 1048576.0, (unsigned long long)s_nobase, (unsigned long long)(MERGE_MAX >> 20),
                s_merged / 1024.0, s_late[0] / 1048576.0, s_late[1] / 1048576.0, s_late[2] / 1048576.0);
     lazy_log();
+    wb_early_log();
     if (merge_mode > 0)
         rt_log("mem: shadow bases by none, MiB: left by the early thread for a write over them gone by the sync %.1f "
                "(the same range's) and %.1f (another's); never seen, noted < 0.5 ms before the sync %.1f, < 2 ms %.1f, "

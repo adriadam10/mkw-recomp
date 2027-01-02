@@ -6,13 +6,19 @@
 // i7-14700F, 2-player race, MKW_WB_CENSUS). Here the first thread to note a range at the fence owns it: only its
 // CbRes reports it pending and written back, once, as the serial replay's single CbRes does. Keyed by the fence as
 // well, so a range is never merged into an earlier fence's write-back, which completes before a later write of it.
+// Each range also keeps the last chunk that wrote it: the part that holds that chunk is the last of the submission to
+// touch the range (MKW_WB_EARLY, vk_wb_early.c). What is noted outside the chunks counts as the last part's.
 #include <stdlib.h>
 #include <string.h>
 
 #include "host.h"
+#include "vk.h"
+#include "vk_exec.h"
 #include "platform/platform.h"
 
-typedef struct { uint64_t addr, size; } WKey;   // size 0: an empty slot
+typedef struct { uint64_t addr, size; int32_t chunk; } WKey;   // size 0: an empty slot; chunk: its last writer
+
+_Thread_local int32_t vk_exec_wchunk = VK_WSHARE_TAIL;
 
 static struct {
     PlatMutex lock;
@@ -61,10 +67,28 @@ int vk_exec_wshare_owner(uint64_t fence, uint64_t addr, uint64_t size) {
         for (; W.slot[i].size; i = (i + 1) & (W.cap - 1))
             if (W.slot[i].addr == addr && W.slot[i].size == size) {
                 own = 0;
+                if (vk_exec_wchunk > W.slot[i].chunk) W.slot[i].chunk = vk_exec_wchunk;
                 break;
             }
-        if (own) W.slot[i] = (WKey){addr, size}, W.n++;
+        if (own) W.slot[i] = (WKey){addr, size, vk_exec_wchunk}, W.n++;
     }
     plat_mutex_unlock(&W.lock);
     return own;
+}
+
+// The replay thread, every chunk recorded: the ranges whose last writer is one of the nch chunks, with that chunk's part.
+int vk_exec_wshare_take(uint64_t fence, const uint64_t *part, int nch, VkWbItem **out) {
+    static VkWbItem *it;
+    static uint32_t cap;
+    int n = 0;
+    plat_mutex_lock(&W.lock);
+    if (W.fence == fence) {
+        if (W.n > cap && !(it = realloc(it, sizeof *it * (cap = W.n)))) rt_fatal("vk: out of memory (written ranges)");
+        for (uint32_t i = 0; i < W.cap; i++)
+            if (W.slot[i].size && W.slot[i].chunk < nch)
+                it[n++] = (VkWbItem){W.slot[i].addr, W.slot[i].size, part[W.slot[i].chunk]};
+    }
+    plat_mutex_unlock(&W.lock);
+    *out = it;
+    return n;
 }

@@ -336,8 +336,6 @@ static void game_reached(uint64_t value) {
     vk_tl_reached(was, v, 1);
 }
 
-static int part_wait_ns(uint64_t value, uint64_t timeout_ns);
-
 // st_lock held. The GPU can finish the first part while the replay thread still looks up texture and
 // sampler slots or reads uniform bytes. Only issued (last part handed over), never queued (any part),
 // lets the game's callbacks run and its fence advance. The full timeline still owns resource retirement.
@@ -345,7 +343,7 @@ static int complete_cut(uint64_t want) {
     if (want > issued || gdone >= want || cuts[want % CUTS].fence != want) return 0;
     uint64_t part = cuts[want % CUTS].part;
     plat_mutex_unlock(&st_lock);
-    int ok = part_wait_ns(part, 100000000ull);
+    int ok = vk_sync_part_wait_ns(part, 100000000ull);
     plat_mutex_lock(&st_lock);
     if (ok) {
         vk_tl_reached(want - 1, want, 0);
@@ -675,7 +673,7 @@ void vk_sync_cut_cancel(void) { cut_part = 0, vk_exec_tail = 0; }
 static uint64_t split_cover;   // sub_lock
 void vk_sync_split_cover(uint64_t ops) { split_cover = ops; }
 
-static int part_wait_ns(uint64_t value, uint64_t timeout_ns) {
+int vk_sync_part_wait_ns(uint64_t value, uint64_t timeout_ns) {
     VkCtx *c = vk_ctx();
     if (!c || !part_sem) return 0;
     VkSemaphoreWaitInfo wi = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, .semaphoreCount = 1,
@@ -700,7 +698,7 @@ static int early_part(VkCtx *c, VkCommandBuffer *cb, uint64_t *pages) {
     int on = mem_early_part_on();
     if (!ops || on <= 0 || !RT_KNOB_ON(on)) return 0;   // "ab": the A blocks' parts publish nothing
     static int set;
-    if (!set) set = 1, mem_early_set_part(part_wait_ns, gpu_wait_ns);   // before the first value is published
+    if (!set) set = 1, mem_early_set_part(vk_sync_part_wait_ns, gpu_wait_ns);   // before the first value is published
     int n = mem_early_part_pages(pages, EARLY_MAX, cur_fence), k = 0;
     for (int i = 0; i < n; i++)   // the cheap test first: most parts hold no candidate's last write
         if (vk_exec_early_final(cur_fence, pages[i], pages[i] + 0x1000, ops)) pages[k++] = pages[i];
@@ -940,6 +938,7 @@ uint64_t vk_sync_submit(const uint64_t *handles, int n) {
     vk_mem_note_submit(++part_val);
     vk_mem_recording(0);
     if (vk_sim_on()) vk_sim_issue(fence);
+    vk_exec_par_wb_early(fence);   // MKW_WB_EARLY: before the fence's callbacks may run
     publish_submission(fence, from_game && !n && !recorded);
     static unsigned subs;
     if (++subs % 4096 == 0) {

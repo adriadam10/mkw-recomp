@@ -432,6 +432,14 @@ void vk_mem_lost_watch(const void *pool, uint64_t addr, uint64_t size, uint32_t 
 void vk_mem_lost_log(uint64_t frame);
 void vk_mem_gpu_pending(uint64_t addr, uint64_t size);
 void vk_gpu_written(uint64_t addr, uint64_t size);
+void vk_gpu_written_same(uint64_t addr, uint64_t size, const uint64_t *same);   // same: vk_wb_early_same's, or NULL
+// MKW_WB_EARLY (vk_wb_early.c): what an earlier part of a submission wrote last, compared from that part's end on
+typedef struct { uint64_t addr, size, part; } VkWbItem;   // a written range and the part value of its last writer
+typedef struct WbEarly WbEarly;
+int vk_wb_early_on(void);
+void vk_wb_early_push(uint64_t fence, const VkWbItem *it, int n);   // the replay thread, before the fence is published
+const WbEarly *vk_wb_early_join(uint64_t fence);   // the completion thread, before the fence's write-backs; may be NULL
+const uint64_t *vk_wb_early_same(const WbEarly *j, uint64_t addr, uint64_t size);
 // MKW_WB_PAR (vk_wb_par.c): fn(ctx, i) for i in [0, n) on the caller and a pool; serial when off or nested
 void vk_wb_par(int n, void (*fn)(void *, int), void *ctx);
 int vk_wb_par_threads(void);   // threads besides the caller (0: off)
@@ -915,6 +923,7 @@ int vk_sync_issued_wait(uint64_t value, uint64_t timeout_ns);   // 1 once value 
 // destroyed while a submission is still being recorded can wait for the parts already sent (vk_mem_note_submit).
 uint64_t vk_sync_part_done(void);          // newest part value the GPU reached
 void vk_sync_part_wait(uint64_t value);    // blocks until the GPU reached part value (submitted already)
+int vk_sync_part_wait_ns(uint64_t value, uint64_t timeout_ns);   // 1 once the GPU reached part value
 void vk_sync_finish(void);                 // every submitted value done
 void vk_sync_shutdown(void);               // finish, stop the completion thread, free the command buffers
 // The op-stream replay (vk_exec.c): records the command handles of one submission into cb, which the caller has

@@ -312,6 +312,7 @@ int vk_exec_ssbo_at(const VkExec *ex, int st, const GfxShaderRes *r, p_bind_buf 
 // serially itself (a serial head that the rest of the submission did not follow in chunks); 0: walk as usual. diag: a
 // diagnosis that times ops is on (chunks stay off). vk_exec_par_log: the perf line (MKW_TRACE=perf).
 int vk_exec_par(VkExec *ex, const uint64_t *handles, int n, int diag);
+void vk_exec_par_wb_early(uint64_t fence);   // MKW_WB_EARLY: the written ranges of a submission that went in chunks (vk_wb_early.c)
 void vk_exec_par_tail(VkExec *ex);   // after vk_exec_par returned 1: what must stay in order (the temporal upscaler's part)
 // MKW_REPLAY_PAR_DRAW_TIMES (vk_exec_dstat.c): a chunk thread's MKW_TRACE=draw stage times, added when its chunk
 // ends, and their report
@@ -319,6 +320,9 @@ void vk_exec_draw_timing_chunk(void);
 int vk_exec_draw_timing_chunks(char *buf, int size, double us_per_tick);
 void vk_exec_written_cut(VkExec *ex);   // vk_exec_cb.c: ranges written from here on are not those noted so far (MKW_FENCE_CUT)
 void vk_exec_written_share(VkExec *ex);   // vk_exec_cb.c: its chunks report each GPU-written range once (vk_exec_written.c)
+#define VK_WSHARE_TAIL INT32_MAX
+extern _Thread_local int32_t vk_exec_wchunk;   // the chunk this thread records, VK_WSHARE_TAIL outside them
+int vk_exec_wshare_take(uint64_t fence, const uint64_t *part, int nch, VkWbItem **out);   // the ranges a chunk wrote last
 void vk_exec_par_log(void);
 // The chunk threads' placement (vk_place.c vk_replay_place, MKW_REPLAY_L3): thread t (1..n) on the processors of
 // masks[t], applied by each thread at its next job; only the first `active` threads take chunks (0: all of them).

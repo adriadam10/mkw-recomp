@@ -171,7 +171,12 @@ extern uint64_t merge_over;   // shadow_lock: bytes merge_in gave to the CPU ove
 uint64_t merge_in(PoolRec *r, uint64_t a, uint64_t b, uint8_t *const *bases, const uint64_t *blo, int n,
                   const uint8_t *src);
 typedef struct LazyBase LazyBase;   // vk_mem_lazy.c: a base standing on read-only guest pages
-uint64_t merge_back(uint64_t addr, uint64_t size, const uint8_t *s, const uint8_t *base, LazyBase *lazy);
+// same: a bit per guest page from addr's, equal to its base as vk_wb_early.c found before the fence; NULL: none
+uint64_t merge_back(uint64_t addr, uint64_t size, const uint8_t *s, const uint8_t *base, LazyBase *lazy, const uint64_t *same);
+// vk_wb_early.c: a shadow's bases are about to go (shadow_lock held); MKW_WB_EARLY_CHECK at the write-back; its perf line
+void vk_wb_early_forget(void);
+void wb_early_check(uint64_t addr, uint64_t size, const uint8_t *s, const uint8_t *base, LazyBase *lazy, const uint64_t *same);
+void wb_early_log(void);
 int lazy_base_on(void);                                                 // MKW_LAZY_BASE for a base taken now
 LazyBase *lazy_take(PoolRec *r, uint64_t lo, uint64_t hi);         // shadow_lock; NULL: copy it as before
 void lazy_materialize(LazyBase *b, uint64_t a, uint64_t e);        // [a, e) into its buffer before writing the base
