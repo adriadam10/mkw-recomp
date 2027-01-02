@@ -673,13 +673,16 @@ msgstr "Vores de la pantalla"
 
 msgctxt "UI_MENU_HUD_SPLIT_EDGES"
 msgid "HUD at the edges in split screen"
-msgstr ""
+msgstr "HUD a les vores amb pantalla partida"
 
 msgctxt "UI_MENU_HUD_SPLIT_EDGES_DESC"
 msgid ""
 "In split screen on a picture wider than 16:9, put each player's item, place, coins and laps at "
 "the sides of their own view. Off, they keep the console's place. Takes effect at the next start."
 msgstr ""
+"Amb pantalla partida, en una imatge més ampla que 16:9, posa l'objecte, la posició, les monedes i "
+"les voltes de cada jugador als costats de la seva pròpia vista. Desactivat, es queden on són a la "
+"consola. S'aplica en el pròxim inici."
 
 msgctxt "UI_MENU_FPCAM"
 msgid "First-Person Camera"

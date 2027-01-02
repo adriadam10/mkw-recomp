@@ -111,7 +111,7 @@ To add your machine to the performance list, open a
 
 Beyond the console, all optional and off (or at the console's value) by default:
 
-- **Display**: any internal resolution, 21:9 / 32:9 / 48:9, AMD FSR 1 or nearest (square pixels) scaling, HDR, VSync, mailbox or immediate presentation;
+- **Display**: any internal resolution, 21:9 / 32:9 / 48:9 (in a split screen, each player's race HUD at the sides of their view if you want it), AMD FSR 1 or nearest (square pixels) scaling, HDR, VSync, mailbox or immediate presentation;
   borderless or exclusive fullscreen in any 16:9 mode of the display (**Fullscreen mode**, in the Screen tab). The start
   screen has its own (**F11** or its **Fullscreen** button) and opens as you left it.
 - **Your own pictures** (controller-first start screen): a profile picture and a picture for the Play tile for each
