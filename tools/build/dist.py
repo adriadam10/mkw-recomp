@@ -15,6 +15,7 @@ Layout of build/dist/<target>/ (after build.py --dist):
     setup/clang/                    (Linux x86-64, Windows) LLVM's own clang of zig's version: llvm_clang.py
     setup/src/                      recomp/, sm86/, tools/{build,prepare,romfs,shaders}, runtime/{cpu,core/boot/gamelib.h}
     setup/src/FILES                 the list of those files: the only ones prepare.py's keys count
+    __pycache__/                    (in setup/python and setup/src) the Python modules compiled: bytecode.py
     setup/lib/crt/                  (Windows) zig's C runtime for the target, prebuilt, and link.json: windows_crt()
 The desktop shortcut is the start screen's (a .desktop on Linux, a .lnk on Windows: platform.h).
 
@@ -38,6 +39,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import bytecode
 import llvm_clang
 import slim
 
@@ -324,11 +326,13 @@ def main() -> None:
     program.chmod(0o755)
     shutil.copy2(got["recomp-update-licences"], setup / "recomp-update-licences.txt")
     copy_sources(setup / "src")
+    version = ".".join(urllib.parse.unquote(pins["python"][0]).partition("cpython-")[2].split(".")[:2])
+    print(f"{setup}: {bytecode.compile_python(site.parent, setup / 'src', version)} Python modules compiled")
     size = sum(p.stat().st_size for p in out.rglob("*") if p.is_file() and not p.is_symlink())
     print(f"{out}: {size / 2**20:.0f} MiB")
     if args.target == "linux" or (args.target == "linux-aarch64" and platform.machine() in ("aarch64", "arm64")):
         # the package's tools run here: a quick proof before a setup relies on them
-        subprocess.run([str(setup / "python/bin/python3"), "-I", "-c", "import numpy, lz4.block, fontTools.ttLib"], check=True)
+        subprocess.run([str(setup / "python/bin/python3"), "-I", "-B", "-c", "import numpy, lz4.block, fontTools.ttLib"], check=True)
         subprocess.run([str(setup / "zig/zig"), "version"], check=True)
         subprocess.run([str(program), "--help"], check=True, stdout=subprocess.DEVNULL)
 
