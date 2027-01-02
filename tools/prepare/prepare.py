@@ -99,7 +99,7 @@ import build  # (GEN_FLAGS, module_glue, game_id: the same game code as build.py
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gamecode import RECORDS, DamagedSource, MissingSource, compile_game, cpu_level, reusable
-from gamesource import check, is_nx, loose_romfs, package_key, unpack, verify_package
+from gamesource import check, checked_beside, is_nx, loose_romfs, note_checked, package_key, unpack, verify_package
 from warmstep import gpu_key, warm
 import seqnodes  # (the phase table Straight to presses through the menus by)
 from gamecopy import (
@@ -402,6 +402,7 @@ def main() -> None:
     runtime = args.runtime.resolve() if args.runtime else game
     lock = hold_lock(game)  # noqa: F841 (held until exit)
     ready = game / "recomplauncher-ready"
+    promoted = False
     try:
         if args.recomplauncher:
             ready.unlink(missing_ok=True)
@@ -409,7 +410,7 @@ def main() -> None:
             nextsetup.lower_priority()
             nextsetup.recover(game)
         else:  # the update an earlier --next run set up beside the played version, now that this one runs
-            nextsetup.promote(game, args.port)
+            promoted = nextsetup.promote(game, args.port)
     except OSError as e:
         io_error(e)
         sys.exit(1)
@@ -488,13 +489,18 @@ def main() -> None:
     try:
         emit("step", "check")
         cc = args.cc.split() if args.cc else default_cc(game, args.target)
-        exefs_src, romfs_src, version = check(src, game, runtime)
+        known = checked_beside(state, src)
+        if known and promoted:
+            exefs_src, romfs_src, version = known
+            emit("version", version.name)
+        else:
+            exefs_src, romfs_src, version = check(src, game, runtime)
         # a packed dump read back whole once per copy (path, size, last write): a damaged one stops here, not at a
         # course load (#684) or after Play (#404); 25 s for 1.8.0's 23.5 GB with the file cache warm (30/11/2026)
         if (vkey := package_key(romfs_src)) and state["done"].get("verify") != vkey:
             verify_package(runtime, romfs_src)
             state["done"]["verify"] = vkey
-        elif not vkey:  # loose: what the game reads first, under a second, with no key to tell a replaced file by
+        elif not vkey and not (known and promoted):  # loose: what the game reads first, under a second, with no key to tell a replaced file by
             verify_package(runtime, romfs_src)
         romfs = game / "romfs" if args.romfs == "copy" else romfs_src
         # The version (from exefs/main's build id) says which game a step built from; the folder only matters to the
@@ -712,6 +718,7 @@ def main() -> None:
         print(f"time: setup {time.monotonic() - t_all:.1f} s", file=sys.stderr)
         if args.next:  # finished: the next start of the new version moves it into place (nextsetup.promote)
             state["port"], state["ready"] = args.port, True
+            note_checked(state, src, exefs_src, romfs_src, version)
             save_state(dest, state)
         else:
             nextsetup.throw_away(game)

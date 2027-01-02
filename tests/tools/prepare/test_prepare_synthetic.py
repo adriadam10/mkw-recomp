@@ -1,6 +1,6 @@
 """prepare.py from the first step to the last, as the package runs it, on a game of our own (tests/_lib/synthgame.py): the
-library it builds runs and gives the right numbers, a second setup does nothing again, and a code mod that changes one
-instruction compiles that function's chunk alone.
+library it builds runs and gives the right numbers, a second setup does nothing again, a code mod that changes one
+instruction compiles that function's chunk alone, and the swap of an update set up beside does not check the copy again.
 
 The runtime (mkw --verify, --gpu-key, --prewarm) and glslc are stand-ins, and the copy has no shaders, so those steps run
 nearly empty.
@@ -35,6 +35,7 @@ pytestmark = [
     pytest.mark.skipif(CC is None, reason="no clang with the AArch64 target"),
 ]
 RUNTIME = """#!/bin/sh
+echo "$1" >> "$(dirname "$0")/asked"
 case $1 in
     --verify) echo "verify: 2 files, 0 damaged" ;;
     --prewarm) ;;
@@ -63,13 +64,13 @@ class Setup:
         self.glslc.chmod(0o755)
         self.labels = synthgame.write(top / "dump", CC)
 
-    def prepare(self) -> list[str]:
+    def prepare(self, *more: str) -> list[str]:
         """The events the start screen reads; what was compiled, in self.log."""
         env = srccut.clean_env()
         env |= {"https_proxy": "http://127.0.0.1:9", "no_proxy": ""}  # offline: the gamepad list is optional
         p = subprocess.run(
             [sys.executable, str(self.src / "tools/prepare/prepare.py"), "--source", str(self.top / "dump"), "--game", str(self.game),
-             "--cc", CC, "--glslc", str(self.glslc), "--jobs", "2"],
+             "--cc", CC, "--glslc", str(self.glslc), "--jobs", "2", *more],
             capture_output=True, text=True, env=env, timeout=600,
         )  # fmt: skip
         self.log = (self.game / "logs/setup.log").read_text(encoding="utf-8")
@@ -122,3 +123,31 @@ def test_the_whole_setup_then_nothing_then_one_chunk(tmp_path: Path) -> None:
     assert s.call(7, (at, word)) == synthgame.result(7, vectors=14)
     chunks = re.search(r"compile: (\d+) of (\d+) units", s.log)
     assert int(chunks[1]) == 2, chunks[0]  # the chunk with `vectors` and modules.c, which names the mod's bytes; not `big`
+
+
+def test_the_swap_of_an_update_does_not_read_the_copy_again(tmp_path: Path) -> None:
+    """The player waits for it: on Windows two thirds of the swap were a check done already, beside the version played."""
+    s = Setup(tmp_path)
+
+    def verified(*more: str) -> int:
+        (s.game / "asked").write_text("")
+        assert s.prepare(*more)[-1] == "done"
+        return (s.game / "asked").read_text().split().count("--verify")
+
+    assert verified("--port", "1") == 1
+    assert verified("--next", "--port", "2") == 1
+    assert verified("--port", "2") == 0
+    assert "is now in place" in s.log
+    assert s.call(7) == synthgame.result(7)
+    assert "checked" not in json.loads((s.game / "setup-state.json").read_text())
+    assert verified("--port", "2") == 1, "a setup that swaps nothing checks the copy"
+    # an update that was not finished beside: nothing is taken for checked
+    assert verified("--next", "--port", "3") == 1
+    assert verified("--port", "4") == 1
+    # another copy chosen meanwhile
+    assert verified("--next", "--port", "5") == 1
+    (s.top / "dump").rename(s.top / "dump2")
+    (s.top / "dump").mkdir()
+    for part in ("exefs", "romfs"):
+        (s.top / "dump" / part).symlink_to(s.top / "dump2" / part)
+    assert verified("--source", str(s.top / "dump2"), "--port", "5") == 1

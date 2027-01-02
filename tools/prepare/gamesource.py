@@ -16,7 +16,7 @@ from machine import Failed, emit, runtime_exe
 from nup import Nup, is_nup
 
 # (prepare.py put recomp/ on the path, through build.py)
-from versions import ROMFS_PRODUCT, Version, build_id_of, detect_id, romfs_mismatch
+from versions import ROMFS_PRODUCT, VERSIONS, Version, build_id_of, detect_id, romfs_mismatch
 
 # Good dumps differ by a few hundred files (1.0.0: 205 660-205 781; 1.8.0: 206 202-206 411) and MKW's RomFS has no empty
 # files to skip, so 1% is margin enough; 0.95 let a 1.0.0 copy 7 089 files short through, and it crashed at boot (#784).
@@ -57,6 +57,23 @@ def package_key(pkg: Path) -> str | None:
         return None
     st = pkg.stat()
     return f"{pkg} {st.st_size} {st.st_mtime_ns}"
+
+
+def note_checked(state: dict, src: Path, exefs: Path, romfs: Path, v: Version) -> None:
+    """What check() and verify_package() found good, into the record of an update set up beside the version played."""
+    state["checked"] = [str(src), str(exefs), str(romfs), v.name]
+
+
+def checked_beside(state: dict, src: Path) -> tuple[Path, Path, Version] | None:
+    """check()'s answer for src as the setup beside the version played left it: its swap run, with the player waiting,
+    does not read the copy again (a .nup's table of 103 000 files: 1.3 of the swap's 1.8 s on the 6-thread Windows PC,
+    02/01/2027; a loose folder's files one by one). Once only; None: it has to be checked."""
+    had = state.pop("checked", None)
+    if not isinstance(had, list) or len(had) != 4 or had[0] != str(src):
+        return None
+    exefs, romfs = Path(had[1]), Path(had[2])
+    v = next((v for v in VERSIONS if v.name == had[3]), None)
+    return (exefs, romfs, v) if v and exefs.exists() and romfs.exists() else None
 
 
 def verify_package(runtime: Path, pkg: Path) -> None:
