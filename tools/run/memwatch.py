@@ -16,6 +16,9 @@ Usage:
   uv run tools/run/memwatch.py --report OUT.tsv                                 (peak and growth per zone)
   --detail "anon unlabelled": also OUT.detail.tsv, the 12 largest mappings of that zone per sample (t, start, size,
   rss, swap MiB, VmFlags and the mapping just below it, which tells whose an unnamed mmap is)
+  --idle PHASE: also OUT.idle.tsv, what the process has not touched since PHASE of --log began (the kernel's accessed
+  bits, cleared there through clear_refs: the GPU's reads and writes do not set them): since, phase, zone, rss, idle
+  MiB. --report of that file says, per zone, how much of it each phase after PHASE still had not touched
 OUT.tsv: one row per sample and zone (MiB): t, phase (last "seq: enter" of --log), zone, rss, pss, anon, swap; zone
 "=gpu" carries the amdgpu GTT and VRAM of the process (fdinfo) in rss/pss, "=system" MemAvailable and GPUReclaim.
 """
@@ -38,7 +41,7 @@ import logread  # noqa: E402  whole lines of the log past an offset
 GUEST_LIMIT = 1 << 39  # RT_ADDRESS_LIMIT: the game's address space ends here
 DRIVER_LIBS = re.compile(r"vulkan|LLVM|gallium|drm|amdgpu|radeon|nvidia|mesa|glapi|elf|zstd|expat")
 MAP_LINE = re.compile(r"^([0-9a-f]+)-([0-9a-f]+) \S+ \S+ \S+ \d+\s*(.*)$")
-FIELDS = ("Rss", "Pss", "Anonymous", "Swap")
+FIELDS = ("Rss", "Pss", "Anonymous", "Swap", "Referenced")
 
 
 def zone_of(start: int, path: str) -> str:
@@ -70,9 +73,9 @@ def zone_of(start: int, path: str) -> str:
 
 
 def smaps(pid: int, detail: str | None = None, maps: list | None = None) -> dict[str, list[int]]:
-    """kB per zone: Rss, Pss, Anonymous, Swap. With detail, each mapping of that zone goes to maps as
+    """kB per zone: Rss, Pss, Anonymous, Swap, Referenced. With detail, each mapping of that zone goes to maps as
     [start, end, rss kB, swap kB, vmflags, the path of the mapping below it]."""
-    out: dict[str, list[int]] = defaultdict(lambda: [0, 0, 0, 0])
+    out: dict[str, list[int]] = defaultdict(lambda: [0] * len(FIELDS))
     zone, cur, below = None, None, ""
     with open(f"/proc/{pid}/smaps") as f:
         for line in f:
@@ -125,11 +128,20 @@ def phase_of(log: Path | None, state: dict) -> str:
     for line, end in logread.tail(log, state.get("pos", 0)):
         if m := re.search(r"seq: enter (\S+)", line):
             state["phase"] = m[1]
+            state.setdefault("seen", set()).add(m[1])
         state["pos"] = end
     return state.get("phase", "")
 
 
-def watch(out: Path, log: Path | None, every: float, detail: str | None = None) -> None:
+def idle_rows(zones: dict[str, list[int]], since: int, phase: str) -> str:
+    """The OUT.idle.tsv rows of one sample: per zone with memory in RAM, its size and what nobody touched of it."""
+    mib = lambda k: round(k / 1024)  # noqa: E731
+    return "".join(
+        f"{since}\t{phase}\t{z}\t{mib(v[0])}\t{mib(v[0] - v[4])}\n" for z, v in sorted(zones.items()) if mib(v[0])
+    )
+
+
+def watch(out: Path, log: Path | None, every: float, detail: str | None = None, idle: str | None = None) -> None:
     while True:
         pids = subprocess.run(["pgrep", "-x", "mkw"], capture_output=True, text=True).stdout.split()
         if pids:
@@ -140,6 +152,10 @@ def watch(out: Path, log: Path | None, every: float, detail: str | None = None) 
     det = out.with_suffix(".detail.tsv").open("w") if detail else None
     if det:
         det.write("t\tstart\tsize\trss\tswap\tvmflags\tbelow\n")
+    idl = out.with_suffix(".idle.tsv").open("w") if idle else None
+    if idl:
+        idl.write("since\tphase\tzone\trss\tidle\n")
+    marked = None  # when the accessed bits were cleared
     with out.open("w") as f:
         f.write("t\tphase\tzone\trss\tpss\tanon\tswap\n")
         while True:
@@ -149,6 +165,12 @@ def watch(out: Path, log: Path | None, every: float, detail: str | None = None) 
             except FileNotFoundError, ProcessLookupError:
                 break
             t, phase = round(time.monotonic() - t0), phase_of(log, state)
+            if idl and marked is not None:
+                idl.write(idle_rows(zones, round(time.monotonic() - marked), phase))
+                idl.flush()
+            elif idl and idle in state.get("seen", ()):  # (most phases of a load are shorter than --every)
+                Path(f"/proc/{pid}/clear_refs").write_text("1")
+                marked = time.monotonic()
             if det:
                 for s, e, rss, swap, flags, below in sorted(maps, key=lambda x: -(x[2] + x[3]))[:12]:
                     det.write(
@@ -158,7 +180,7 @@ def watch(out: Path, log: Path | None, every: float, detail: str | None = None) 
             mib = lambda k: round(k / 1024)  # noqa: E731
             for z, v in sorted(zones.items()):
                 if v[0] or v[3]:
-                    f.write(f"{t}\t{phase}\t{z}\t" + "\t".join(str(mib(x)) for x in v) + "\n")
+                    f.write(f"{t}\t{phase}\t{z}\t" + "\t".join(str(mib(x)) for x in v[:4]) + "\n")
             avail, reclaim = system()
             f.write(f"{t}\t{phase}\t=gpu\t{mib(gtt)}\t{mib(vram)}\t0\t0\n")
             f.write(f"{t}\t{phase}\t=system\t{mib(avail)}\t{mib(reclaim)}\t0\t0\n")
@@ -166,9 +188,29 @@ def watch(out: Path, log: Path | None, every: float, detail: str | None = None) 
             time.sleep(every)
 
 
+def idle_report(rows: list[list[str]]) -> None:
+    """Per zone: its RAM at the last sample and, at the end of each phase, what had not been touched since the mark."""
+    phases = list(dict.fromkeys(r[1] for r in rows))
+    last = {p: max(int(r[0]) for r in rows if r[1] == p) for p in phases}
+    at = {(r[2], r[1]): (int(r[3]), int(r[4])) for r in rows if int(r[0]) == last[r[1]]}
+    total = {p: sum(v[1] for (_, q), v in at.items() if q == p) for p in phases}
+    print("not touched since the mark, MiB, at the end of: " + ", ".join(f"{p} ({last[p]} s)" for p in phases))
+    zones = sorted({z for z, _ in at}, key=lambda z: -max(at.get((z, p), (0, 0))[1] for p in phases))
+    for z in zones:
+        idle = [at.get((z, p), (0, 0))[1] for p in phases]
+        if max(idle) >= 8:
+            print(
+                f"{z:32} {max(at.get((z, p), (0, 0))[0] for p in phases):7} in RAM  " + " ".join(f"{i:7}" for i in idle)
+            )
+    print(f"{'total':32} {'':7}         " + " ".join(f"{total[p]:7}" for p in phases))
+
+
 def report(path: Path) -> None:
     """Per zone: peak RSS (and its phase), the last sample, swap peak; totals of the process at its peak."""
-    rows = [line.split("\t") for line in path.read_text().splitlines()[1:]]
+    head, *lines = path.read_text().splitlines()
+    rows = [line.split("\t") for line in lines]
+    if head.startswith("since\t"):
+        return idle_report(rows) if rows else sys.exit(f"{path}: no samples")
     per: dict[str, list[tuple[int, str, int, int]]] = defaultdict(list)
     total: dict[int, int] = defaultdict(int)
     phases: dict[int, str] = {}
@@ -200,11 +242,14 @@ def main() -> None:
     ap.add_argument("--every", type=float, default=5)
     ap.add_argument("--report", type=Path)
     ap.add_argument("--detail", help='a zone whose largest mappings go to OUT.detail.tsv, e.g. "anon unlabelled"')
+    ap.add_argument("--idle", metavar="PHASE", help="what is not touched from this phase of --log on: OUT.idle.tsv")
     a = ap.parse_args()
+    if a.idle and not a.log:
+        ap.error("--idle needs --log, which says when the phase begins")
     if a.report:
         report(a.report)
     elif a.out:
-        watch(a.out, a.log, a.every, a.detail)
+        watch(a.out, a.log, a.every, a.detail, a.idle)
     else:
         ap.error("OUT.tsv or --report")
 

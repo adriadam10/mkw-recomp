@@ -6,6 +6,7 @@
   just below each.
 - the amdgpu GTT and VRAM of the process, each DRM client once however many descriptors share it.
 - the run's phase, the last "seq: enter" of its log read from where the previous sample stopped.
+- --idle: of each zone's RAM, what the accessed bits say nobody touched since they were cleared, and its report by phase.
 - --report: the process's peak (rss+swap, "=" rows left out) and per zone its value then, its max and its last.
 
 memwatch.py is run from its text with __file__ in the repo (it finds tools/runner from there), so a copy with a fix
@@ -70,6 +71,7 @@ Swap:               0 kB
 VmFlags: rd wr mr mw me ac
 8000000000-8000400000 rw-p 00000000 00:00 0
 Rss:             4096 kB
+Referenced:      1024 kB
 Pss:             2048 kB
 Anonymous:       4096 kB
 Swap:            1024 kB
@@ -110,15 +112,37 @@ def test_smaps_sums_per_zone_and_details_one(tool: dict) -> None:
     maps: list = []
     zones = tool["smaps"](42, "anon unlabelled", maps)
     assert dict(zones) == {
-        "guest heap": [12, 12, 12, 0],
-        "anon unlabelled": [4216, 2168, 4216, 1024],
-        "driver libvulkan_radeon": [512, 512, 0, 0],
+        "guest heap": [12, 12, 12, 0, 0],
+        "anon unlabelled": [4216, 2168, 4216, 1024, 1024],
+        "driver libvulkan_radeon": [512, 512, 0, 0, 0],
     }
     # the second unlabelled one sits just above the driver: its "below" says whose it likely is
     assert maps == [
         [0x8000000000, 0x8000400000, 4096, 1024, "rd wr mr mw me nr", "[anon:mkw guest heap]"],
         [0x8000500000, 0x8000600000, 100, 0, "rd wr", "/usr/lib/libvulkan_radeon.so"],
         [0x8000600000, 0x8000700000, 20, 0, "rd wr", "/usr/lib/libvulkan_radeon.so"],  # the last named one below
+    ]
+
+
+def test_idle_memory_by_zone_and_phase(tool: dict, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    def sample(heap: int, malloc: int) -> dict[str, list[int]]:  # MiB touched, of 900 and 100 in RAM
+        return {
+            "guest heap": [900 << 10, 0, 0, 0, heap << 10],
+            "malloc": [100 << 10, 0, 0, 0, malloc << 10],
+            "gone": [0] * 5,
+        }
+
+    rows = tool["idle_rows"](sample(100, 90), 2, "Load")
+    assert rows == "2\tLoad\tguest heap\t900\t800\n2\tLoad\tmalloc\t100\t10\n"
+    rows += tool["idle_rows"](sample(300, 95), 8, "Load") + tool["idle_rows"](sample(700, 99), 30, "Race")
+    tsv = tmp_path / "m.idle.tsv"
+    tsv.write_text("since\tphase\tzone\trss\tidle\n" + rows, encoding="utf-8")
+    tool["report"](tsv)
+    out = capsys.readouterr().out.splitlines()
+    assert "Load (8 s), Race (30 s)" in out[0]
+    assert [line.split() for line in out[1:]] == [
+        ["guest", "heap", "900", "in", "RAM", "600", "200"],
+        ["total", "605", "201"],
     ]
 
 
@@ -154,6 +178,7 @@ def test_phase_follows_the_log(tool: dict, tmp_path: Path) -> None:
     assert tool["phase_of"](log, state) == "Race"
     assert tool["phase_of"](log, state) == "Race"
     assert tool["phase_of"](tmp_path / "none.log", state) == "Race"
+    assert state["seen"] == {"Title", "Menu", "Race"}  # one that began and ended between two samples was seen too
 
 
 def test_report_peak_and_zones(tool: dict, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
