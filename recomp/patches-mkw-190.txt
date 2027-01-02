@@ -319,6 +319,13 @@ site logichz main 1e0524 1e200960 1e200960 bd40de81 1e210800   # s0 *= s11, then
 # step: times 60/N. x8 and the two registers are free there, the code both paths join at (0x1dae50, 0x1e2b54) sets them.
 site logichz main 1db5cc 1e21280a 1e21280a @page:x8 bd400900 1e27d001 1e210800 1e20094a   # fadd s10, s0, s1; s0 = step2 * 30; s10 *= s0
 site logichz main 1e32e0 1e232849 1e232849 @page:x8 bd400902 1e27d003 1e230842 1e220929   # the same in main+0x1e25e0: s9, with s2 and s3
+# EnvOcean and EnvWater take turns (+0x120 bit 2, 0x6721dc and 0x247364c). In the 60 Hz census (d13), 5258 and
+# 5257 calls. At 120 Hz the same turn could always get frames60 = 0, freezing the ocean's +0x50 crossing while
+# the sample at +0x30 kept changing. Run the pair once per tick, including the turn change and the water decay.
+# Keep the sound step (0xbcc94c), doubled when alternating. As for thrown items, call through br x4 (0x1116540).
+# x4 = the original callee on a tick or a ret (0x20d0e90) between ticks. Both callers ignore the return value.
+site logichz main 671fa8 9400006e @page:x16 b9401610 d1000610 b0000004 91058084 f000d2f1 913a4231 ca040231 8a100231 ca110084 942a9166   # worker: 0x672160
+site logichz main 24735c0 94000010 @page:x16 b9401610 d1000610 90000004 91180084 b0ffe2f1 913a4231 ca040231 8a100231 ca110084 97b28be0   # inline: 0x2473600
 # The kart's water sound uses a rise > 0.035 radians in two samples (0x2cf0f8). Engine pitch uses the last
 # pair (0x2d09a4). Sample both at 60 Hz. The ring starts full (0x98dbac). With no tick, b.lt reaches
 # 0x2cf068 with the full count in w9, skipping the pop and push. Only a fresh rise can fire pPressOnWater.
@@ -457,7 +464,6 @@ site logichz main 5c0d54 bd458d22 @page:x9 bd402122 f0013b29   # -1/60 load, [ve
 site logichz main 5c0f14 bd458d02 @page:x8 bd402102 f0013b28   # -1/60 load, [vel*dt] v*-0.016666668 / (fVar10*1/60)^2 (misma funcion que
 site logichz main 5c115c bd4e9105 @page:x8 bd400105 b0013b28   # 1/60 load, [vel*dt] v*-0.016666668 / (fVar10*1/60)^2 (misma funcion que
 site logichz main 5c122c bd4e9102 @page:x8 bd400102 b0013b28   # 1/60 load, [vel*dt] fVar10*0.016666668 (paso) comparado con distancia;
-site logichz main 68183c bd458d08 @page:x8 bd402108 d0013528   # -1/60 load, [dt] expf(-1/60/tau): decaimiento exponencial por paso || dc
 site logichz main 691030 bd4e9108 @page:x8 bd400108 b00134a8   # 1/60 load, [timer] t += 0.016666668; if 1.0 <= t
 site logichz main 695050 bd458d01 @page:x8 bd402101 d0013488   # -1/60 load, [timer] +0x154 += o -= 0.016666668 acotado a 0..1 (rampa por
 site logichz main 6e8f3c bd4e9101 @page:x8 bd400101 d00131e8   # 1/60 load, [dt] (+0x20)*0.016666668 -> f_6e9000 (update con dt)
@@ -1029,7 +1035,6 @@ site logichz main 5c2948 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 
 site logichz main 5ca7a0 71000529 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01131 2a101630 53057e10 6b100129 f84107f1 f84107f0   # tick: effect delay +0xbc: reaching 0 spawns the effect once (f_70005ca280.c:
 site logichz main 64c5fc 7100054a f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01151 2a101630 53057e10 6b10014a f84107f1 f84107f0   # tick: countdown +0x194 (set elsewhere): while >0 it decrements and +0x198 gr
 site logichz main 64d050 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: state-1 countdown +0x1e0 loaded with 10 (0xa00000001 write :2820ff), <
-site logichz main 672fe4 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: stick-idle timeout +0x44 loaded from data uRam700378d2c0 when |stick|>
 site logichz main 685c00 71000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108 f84107f1 f84107f0   # tick: periodic timer +0x3c: <1 reloads 90 (0x5a) and fires an event, else -1
 site logichz main 757c5c 7100056b f81f0ff0 f81f0ff1 @page:x16 b9401610 5ac01171 2a101630 53057e10 6b10016b f84107f1 f84107f0   # tick: per-item cooldown +0x104 set to 10 (757aec) or 0x28 (764b1c), -1 over 
 site logichz main bd79f4 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: 5-step hold +0x38 set to 5 at the event (f_7000bd77e0.c:91), -1 per st
@@ -1259,11 +1264,6 @@ site logichz main 64f224 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 
 site logichz main 64f790 bd4a2101 @page:x16 bd412601   # 0.0450000018 load, scale slot 0x124: EXTRA: +0x40 rises by 0.045 per step up to
 site logichz main 668f94 51000529 @page:x16 b9401610 4b100129   # tick: +0x1c countdown of state 3, set to 0x3c at 0x66912c-0x669130, acts onc
 site logichz main 668fa8 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: EXTRA: +0x1c countdown of state 2, set to 5 at 0x669008-0x66900c; when
-site logichz main 673188 1100052a @page:x10 b940154a 0b0a012a   # tick: The n+1 of +0x48 (up arm) that is compared with the limit (cmp 0x67318
-site logichz main 6731d8 11000548 @page:x8 b9401508 0b080148   # tick: +0x50: steps while +0x4c > +0x48, else 0 (0x673220); acts on the step 
-site logichz main 673190 1a89a569 @page:x10 b940154a 0b0a012a 1a8aa169   # tick: EXTRA: +0x48 up arm, min(+0x48 + 1, global 0x378d2c4, 10 in data): ste
-site logichz main 6731c0 51000508 f81f0ff0 @page:x16 b9401610 4b100108 f84107f0   # tick: EXTRA: +0x4c down arm, max(+0x4c, 1) - 1 per step while the value does
-site logichz main 6731bc 1a9fc548 @page:x8 b9401508 0b0803e8 1a88c148   # tick: EXTRA: the max(n,1) of the same +0x4c countdown (wzr+1 when n <= 1). W
 site logichz main 685c88 5100054b @page:x11 b940156b 4b0b014b   # tick: +0xb4 periodic timer: when the old value is < 1 (0x685c90-0x685c94) it
 site logichz main 645c78 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: EXTRA: +0x30 countdown, -1 per step while above 0 (subs, b.ge 0x645de8
 site logichz main 645db4 71000508 @page:x16 b9401610 5ac01111 2a101630 53057e10 6b100108   # tick: EXTRA: +0x74 countdown set to 0x14 (f_7000645c40.c:303), -1 per step (

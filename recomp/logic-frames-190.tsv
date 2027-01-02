@@ -377,7 +377,7 @@ main+0x5c2948	tick	add	1	countdown +0x25c: while >0 or not yet at 0 the update b
 main+0x5ca7a0	tick	add	1	effect delay +0xbc: reaching 0 spawns the effect once (f_70005ca280.c:467-481); test: eq; repeats: yes at 0 with step 0 (guard w>0)
 main+0x64c5fc	tick	add	1	countdown +0x194 (set elsewhere): while >0 it decrements and +0x198 grows +1.0 per step up to 45 (f_7000649a70.c:2743-2750; that +-1.0 is a per-step amount, not in input); test: order; repeats: n/a
 main+0x64d050	tick	add	1	state-1 countdown +0x1e0 loaded with 10 (0xa00000001 write :2820ff), <1 ends the state (f_7000649a70.c:2840-2844); +1 arm in state 0 is main+0x64cdcc; test: order; repeats: no (state reset to -1)
-main+0x672fe4	tick	add	1	stick-idle timeout +0x44 loaded from data uRam700378d2c0 when |stick|>0.05, <=0 resets the motion state (f_70006723b0.c:235-240,303-309); test: eq; repeats: yes (idempotent reset)
+main+0x672fe4	skip	-	-	EnvOcean +0x44 counts samples near zero until the reset at 0x6725e0. Both dispatchers run on 60 Hz ticks (0x671fa8, 0x24735c0).
 main+0x685c00	tick	add	1	periodic timer +0x3c: <1 reloads 90 (0x5a) and fires an event, else -1 (f_7000685650.c:1407-1426); test: order; repeats: no (reloaded)
 main+0x757c5c	tick	add	1	per-item cooldown +0x104 set to 10 (757aec) or 0x28 (764b1c), -1 over item lists, gates with >0 (f_7000757b60.c:1837-1840, disasm 757ab8-757ac0); 2nd list arm is 757c8c; test: order; repeats: n/a
 main+0xbd79f4	tick	add	1	5-step hold +0x38 set to 5 at the event (f_7000bd77e0.c:91), -1 per step otherwise (:99-100); reader not located; same function smooths with k=0.05/0.1 via f_448d50; test: order; repeats: n/a
@@ -619,15 +619,15 @@ main+0x64f224	tick	add	1	EXTRA: +0x58 countdown set to 0xf with +0x54 (f_700064e
 main+0x64f790	scale	load	0.0450000018	EXTRA: +0x40 rises by 0.045 per step up to 1 (fadd 0x64f7a0, stored at 0x64f7ac), fed to a curve by the call at 0x64f7c0, then -1 when it ends (f_700064eeb0.c:460-484) (from main+0x64f790)
 main+0x668f94	tick	add	1	+0x1c countdown of state 3, set to 0x3c at 0x66912c-0x669130, acts once it is negative (0x668f88) and moves to state 4 (0x669088); test: order
 main+0x668fa8	tick	add	1	EXTRA: +0x1c countdown of state 2, set to 5 at 0x669008-0x66900c; when the old value is < 1 (b.lt 0x668fac) it acts and moves to state 3 (0x669124); test: order
-main+0x673188	tick	add	1	The n+1 of +0x48 (up arm) that is compared with the limit (cmp 0x67318c); the csinc 0x673190 (EXTRA row) stores limit or n+1. Patch both: the add alone leaves the stored +1 on every step; test: order
-main+0x6731a8	skip	-	-	its pair main+0x6731b0 (csinc) has no free register, and alone it would leave the counter at 1 on a held step
-main+0x6731d8	tick	add	1	+0x50: steps while +0x4c > +0x48, else 0 (0x673220); acts on the step it crosses the global 0x378d2c8, 10 in data (old < limit <= new, 0x6731e0-0x6731ec); test: order
-main+0x673190	tick	add	1	EXTRA: +0x48 up arm, min(+0x48 + 1, global 0x378d2c4, 10 in data): steps the value did not fall, the csinc that does the count of 0x673188; compared with +0x4c at 0x6731c8; test: order
-main+0x673170	skip	-	-	its pair main+0x67316c (csinc) has no free register, and alone it would leave the counter at 1 on a held step
-main+0x67316c	skip	-	-	a csinc with no free register; its pair main+0x673170 is left out with it
-main+0x6731b0	skip	-	-	a csinc with no free register; its pair main+0x6731a8 is left out with it
-main+0x6731c0	tick	add	1	EXTRA: +0x4c down arm, max(+0x4c, 1) - 1 per step while the value does not fall (0x6731b8-0x6731c0); compared with +0x48 at 0x6731c8; needs the row 0x6731bc, or a held step turns 0 into 1; test: order
-main+0x6731bc	tick	add	1	EXTRA: the max(n,1) of the same +0x4c countdown (wzr+1 when n <= 1). With its +1 as frames60, like the sub at 0x6731c0, rest stays at 0; the sub alone would leave 1 at rest on a step of 0; test: order
+main+0x673188	skip	-	-	EnvOcean +0x48 rises on a non-falling sample. Keep the compare and store with the 60 Hz dispatch at 0x671fa8 and 0x24735c0.
+main+0x6731a8	skip	-	-	EnvOcean +0x4c rises on a falling sample. Compare and store together on the same turn as +0x48.
+main+0x6731d8	skip	-	-	EnvOcean +0x50 counts turns with +0x4c > +0x48. The crossing at 0x6731e0 updates the direction once.
+main+0x673190	skip	-	-	EnvOcean +0x48 non-falling store, paired with 0x673188.
+main+0x673170	skip	-	-	EnvOcean +0x48 falls on a falling sample. Decrement and clamp together on the same turn as +0x4c.
+main+0x67316c	skip	-	-	EnvOcean +0x48 clamp before the decrement at 0x673170.
+main+0x6731b0	skip	-	-	EnvOcean +0x4c falling store, paired with 0x6731a8.
+main+0x6731c0	skip	-	-	EnvOcean +0x4c falls on a non-falling sample. Decrement and clamp together on the same turn as +0x48.
+main+0x6731bc	skip	-	-	EnvOcean +0x4c clamp before the decrement at 0x6731c0.
 main+0x685c88	tick	add	1	+0xb4 periodic timer: when the old value is < 1 (0x685c90-0x685c94) it is loaded with 0x1e (0x686464-0x686468) and the scan of f_7000685650.c:1554 runs, else -1; test: order
 main+0x645c78	tick	add	1	EXTRA: +0x30 countdown, -1 per step while above 0 (subs, b.ge 0x645de8); on reaching 0 it sets +0x20 to -1 (0x645de8-0x645df4, f_7000645c40.c:502-503); same per-step function as 0x645f18; test: eq; repeats: no
 main+0x645db4	tick	add	1	EXTRA: +0x74 countdown set to 0x14 (f_7000645c40.c:303), -1 per step (:732); the ramp +0x7c moves only once it is below 1 (:709); same per-step function as 0x645f18; test: order
