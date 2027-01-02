@@ -809,11 +809,30 @@ loaded:
 
 void vk_exec_queues_set(const VkExecQueues *t) { QS = *t; }
 
+// MKW_QUEUE_CUT=1 (diagnosis, off; the serial replay only, so with MKW_REPLAY_PAR=0): each turn goes to the GPU in a
+// vkQueueSubmit2 of its own, as the submissions did before the queues' order (MKW_QUEUE_WAITS) put them in one. The
+// water white or broken on AMD's Windows driver came with that order (#678), no barrier is missing between the turns
+// and RADV draws it right: water right with this on says the driver flushes at a submission what it does not at a barrier.
+static void queue_cut(VkExec *ex) {
+    static int on = -1, cuts;
+    if (on < 0) {
+        on = cfg_get("MKW_QUEUE_CUT") && atoi(cfg_get("MKW_QUEUE_CUT"));
+        if (on) rt_log("vk: a submission of its own for each turn of the game's queues (MKW_QUEUE_CUT)");
+    }
+    if (!on || ex->recorded == part_start) return;
+    vk_sync_split_cover(x_pos);
+    ex->cb = vk_sync_split();
+    part_reset(ex), n_parts++;
+    cuts++;
+    if (!(cuts & (cuts - 1))) rt_log("vk: %d turns sent in a submission of their own so far (MKW_QUEUE_CUT)", cuts);
+}
+
 static void queue_switch(VkExec *ex, uint64_t id) {
     if (id == QS.cur) return;
     queue_switch_log(id);
     vk_exec_pass_end(ex);
     vk_exec_barrier(ex);
+    queue_cut(ex);
     if (vk_exec_queue_swap(&QS, ex, id) < 2) return;
     vk_st_eye = ex->eye;
     dc_drop("a queue switch");

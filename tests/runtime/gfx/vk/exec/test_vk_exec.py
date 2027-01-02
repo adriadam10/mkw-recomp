@@ -8,6 +8,8 @@ real source with a replay state of the fields it names:
 - VK_ST_QUEUE (stereoscopic 3D): the state kept for the right eye comes back, the command buffer's own part kept.
 - queue_switch: ends the pass and puts a barrier before the swap; only a return to a known queue starts a new command
   buffer state (draw cache dropped).
+- MKW_QUEUE_CUT=1 (a diagnosis, #678): what was recorded goes to the GPU after that barrier, before the next queue's
+  work; with nothing recorded since the last part, no empty part.
 
 Usage: uv run pytest tests/runtime/gfx/vk/exec/test_vk_exec.py
 """
@@ -56,6 +58,13 @@ static void vk_exec_barrier(VkExec *ex) { (void)ex; printf("barrier\n"); }
 static void dc_drop(const char *why) { printf("drop %s\n", why); }
 static void vk_exec_draw_new_cb(void) { printf("new cb\n"); }
 static void queue_switch_log(uint64_t id) { (void)id; }
+static const char *cfg_get(const char *k) { return getenv(k); }
+#define rt_log(...) ((void)0)
+static int part_start;
+static uint64_t x_pos, n_parts;
+static void vk_sync_split_cover(uint64_t ops) { (void)ops; }
+static int vk_sync_split(void) { printf("part sent\n"); return 1; }
+static void part_reset(VkExec *ex) { part_start = ex->recorded; }
 
 #include "swap.inc"
 
@@ -112,6 +121,12 @@ int main(int argc, char **argv) {
         queue_switch(&ex, 0xB);
         queue_switch(&ex, 0xA);   // back: a new command buffer state
     }
+    if (!strcmp(s, "cut")) {
+        ex.recorded = 3;
+        queue_switch(&ex, 0xA);
+        queue_switch(&ex, 0xB);   // nothing recorded in A's turn
+        printf("parts %d\n", (int)n_parts);
+    }
     return 0;
 }
 """
@@ -123,6 +138,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "queues.inc": srccut.between(HEADER, "#define VK_EXEC_QUEUES", "int vk_exec_queue_swap("),
         "swap.inc": "static VkExecQueues QS;\n"
         + srccut.function(SOURCE, "int vk_exec_queue_swap(")
+        + srccut.function(SOURCE, "static void queue_cut(")
         + srccut.function(SOURCE, "static void queue_switch("),
     }
     flags = ("-std=gnu11", "-Wall", "-Werror", "-Wno-unused-function")
@@ -163,6 +179,12 @@ def test_past_four_queues_a_new_one_is_not_saved(exe: Path) -> None:
     # 1-4 come back with their programs; 5 (never saved: the table was full when it was left) goes on from ex; 6
     # (current at the end) is saved over nothing and goes on too
     assert lines[1].split() == ["1:2:10", "2:2:20", "3:2:30", "4:2:40", "5:1:-1", "6:1:-1"]
+
+
+def test_each_queues_turn_is_a_part_of_its_own_when_asked(exe: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert "part sent" not in out(exe, "cut")
+    monkeypatch.setenv("MKW_QUEUE_CUT", "1")
+    assert out(exe, "cut") == ["pass end", "barrier", "part sent", "pass end", "barrier", "parts 1"]
 
 
 def test_a_switch_closes_the_pass_and_waits_before_swapping(exe: Path) -> None:
