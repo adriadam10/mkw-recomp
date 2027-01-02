@@ -203,12 +203,11 @@ void gfx_hdr_metadata(VkSwapchainKHR sc) {
     if (!set) set = (PFN_vkSetHdrMetadataEXT)vkGetDeviceProcAddr(c->device, "vkSetHdrMetadataEXT");
     if (!set) return;
     // Paper white is a reference level. We do not know the brightest frame's average at swapchain creation,
-    // so report unknown (VkHdrMetadataEXT). Gamescope 3.17.2 drops all metadata for zero MaxFALL
-    // (src/wlserver.cpp). There, use the target peak as a conservative upper bound on the intended average.
+    // so report unknown (VkHdrMetadataEXT). Where zero is unsafe, use the target peak as a
+    // conservative upper bound on the intended average (wsys_hdr_needs_max_fall).
     uint32_t peak, white;
     effective(&peak, &white);
-    const char *gamescope = getenv("GAMESCOPE_WAYLAND_DISPLAY");
-    float max_fall = gamescope && *gamescope ? (float)peak : 0.0f;
+    float max_fall = wsys_hdr_needs_max_fall() ? (float)peak : 0.0f;
     VkHdrMetadataEXT m = {.sType = VK_STRUCTURE_TYPE_HDR_METADATA_EXT,
                           .displayPrimaryRed = {0.708f, 0.292f}, .displayPrimaryGreen = {0.170f, 0.797f},
                           .displayPrimaryBlue = {0.131f, 0.046f}, .whitePoint = {0.3127f, 0.3290f},
