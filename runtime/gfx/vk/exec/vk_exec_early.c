@@ -23,7 +23,7 @@ typedef struct { uint64_t lo, hi, pos; uint32_t other; } EWrite;
 static uint64_t c_subs, c_walk_ns, c_ops, c_writes, c_final, c_scan, c_final_ns;
 static struct {
     int on, done;
-    uint64_t fence, pos;
+    uint64_t fence, pos, t0;
     NvnSubw *w;
     EWrite *e;
     int n, cap;
@@ -31,6 +31,7 @@ static struct {
 
 static void sink(void *u, uint64_t a, uint64_t n, uint32_t other) {
     (void)u;
+    vk_exec_hoist_wrote(a, a + n, E.pos, other);
     for (int i = E.n - 1; i >= 0 && i >= E.n - 16; i--)   // a binding used by draw after draw: its newest position
         if (E.e[i].lo == a && E.e[i].hi == a + n) {
             E.e[i].pos = E.pos, E.e[i].other |= other;
@@ -63,13 +64,15 @@ void vk_exec_early_begin(uint64_t fence) {
 
 void vk_exec_early_op(const op_hdr *h, uint64_t pos) {
     if (!E.on) return;
-    uint64_t t0 = (rt_trace & RT_TRACE_PERF) ? kern_now_ns() : 0;
+    if (pos == 1) E.t0 = (rt_trace & RT_TRACE_PERF) ? kern_now_ns() : 0;   // (not per op: two clocks an op doubled the walk)
     E.pos = pos;
     nvn_subw_walk_op(E.w, h->op, nvn_op_payload(h));
-    if (t0) c_walk_ns += kern_now_ns() - t0, c_ops++;
 }
 
-void vk_exec_early_end(void) { __atomic_store_n(&E.done, E.on, __ATOMIC_RELEASE); }
+void vk_exec_early_end(void) {
+    if (E.on && E.t0) c_walk_ns += kern_now_ns() - E.t0, c_ops += E.pos, E.t0 = 0;
+    __atomic_store_n(&E.done, E.on, __ATOMIC_RELEASE);
+}
 
 int vk_exec_early_wanted(void) { return mem_early_part_on() > 0; }
 
@@ -79,7 +82,7 @@ int vk_exec_early_final(uint64_t fence, uint64_t lo, uint64_t hi, uint64_t ops) 
     uint64_t t0 = (rt_trace & RT_TRACE_PERF) ? kern_now_ns() : 0;
     int ok = 1, i = 0;
     for (; i < E.n && ok; i++)
-        if (E.e[i].hi > lo && E.e[i].lo < hi && (E.e[i].other || E.e[i].pos > ops)) ok = 0;
+        if (E.e[i].hi > lo && E.e[i].lo < hi && (E.e[i].other || vk_exec_hoist_pos(E.e[i].pos) > ops)) ok = 0;
     c_scan += (uint64_t)i;
     if (t0) c_final_ns += kern_now_ns() - t0;
     return ok;

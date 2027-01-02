@@ -90,6 +90,7 @@ typedef struct {
     VkExecFrame counters;  // its MKW_TRACE=gfx frame counters, summed into vk_exec_frame_all at the join
     VkUsnapLog ulog;       // the uniform snapshot regions it bound from the copy and those it dropped
     VkAliasLog alog;       // the alias copies its first recording made
+    const VkExecHoist *ho;   // MKW_HOIST: it is a run of dispatches from further on, not the ops from pos
 } Chunk;
 
 typedef struct { VkCommandBuffer cb; uint64_t fence; } CbSlot;
@@ -290,11 +291,13 @@ static void early_walk(void *u) {
         if (EW.writes) {
             Pos p = first;
             uint64_t pos = 0;
-            while (vk_exec_settle(&p, EW.handles, EW.n)) {
+            while (settle_fast(&p, EW.handles, EW.n)) {
                 const op_hdr *h = p.h;
-                p.h = nvn_op_next(h);
                 vk_exec_early_op(h, ++pos);
+                vk_exec_hoist_op(&p, pos);
+                p.h = nvn_op_next(h);
             }
+            vk_exec_hoist_end();
             vk_exec_early_end();
         }
         plat_mutex_lock(&EW.m);
@@ -304,11 +307,11 @@ static void early_walk(void *u) {
     }
 }
 
-static void early_walk_start(uint64_t fence, const uint64_t *handles, int n, int writes, int scan) {
+static void early_walk_start(const VkExec *ex0, const uint64_t *handles, int n, int writes, int scan) {
     static int started;
     if (!started && !(started = plat_thread_spawn(early_walk, NULL, "mkw-early-walk", 0)))
         rt_fatal("vk: cannot start the early part's walk thread (MKW_EARLY_WALK=0 runs it in the replay's walk)");
-    if (writes) vk_exec_early_begin(fence);   // the list emptied here, on the replay thread, before the thread fills it
+    if (writes) vk_exec_hoist_begin(ex0), vk_exec_early_begin(ex0->fence);   // the list emptied here, on the replay thread, before the thread fills it
     plat_mutex_lock(&EW.m);
     EW.handles = handles, EW.n = n, EW.writes = writes, EW.scan = EW.scanning = scan, EW.go = 1, EW.busy = 1;
     plat_cond_broadcast(&EW.cv);
@@ -462,7 +465,7 @@ static void chunk_add(const Pos *p, const VkExec *st) {
     if (!P.exbuf0[P.nch] && !(P.exbuf0[P.nch] = malloc(sizeof(VkExec)))) rt_fatal("vk: out of memory (replay chunks)");
     c->ex0 = P.exbuf0[P.nch], c->op0 = P.plan_ops, c->d0 = P.wdraws;
     c->pos = *p, c->ex = P.exbuf[P.nch], c->upd0 = P.nupd, c->cond0 = P.ncond, c->cb = VK_NULL_HANDLE, c->drops = 0;
-    c->ns = 0, c->pred0 = P.cost_run;
+    c->ns = 0, c->pred0 = P.cost_run, c->ho = NULL;
     c->dimg0 = P.dimg_over || (P.depth_off && P.nch) ? -1 : P.ndimg;
     c->done.n = 0, c->ulog.nhit = c->ulog.nhpos = 0;
     memset(&c->counters, 0, sizeof c->counters);
@@ -471,6 +474,20 @@ static void chunk_add(const Pos *p, const VkExec *st) {
     __atomic_store_n(&P.nch, P.nch + 1, __ATOMIC_RELEASE);
     publish(P.nch - 1);
     P.chunk_add_ns += kern_now_ns() - ca0;
+}
+
+// MKW_HOIST: before the op `at` (position ops + 1, a target change, the walk's state w), the runs of dispatches whose
+// inputs are ready there, a chunk each; then the chunk that goes on from `at`. 0: none was due.
+static int chunk_hoist(const Pos *at, const VkExec *w, uint64_t ops) {
+    const VkExecHoist *ho;
+    int n = 0;
+    while (P.nch + P.qleft + 1 < MAX_CHUNKS && (ho = vk_exec_hoist_due(ops + 1))) {
+        P.plan_ops = ops, chunk_add(at, w), n++;
+        Chunk *c = &P.ch[P.nch - 1];   // (handed out with the next chunk_add)
+        c->ho = ho, *c->ex = ho->st;
+    }
+    if (n) chunk_add(at, w);
+    return n;
 }
 
 // Draws of chunk k: the first ones grow from MKW_REPLAY_PAR_FIRST (64, doubling) up to C, so the GPU starts about as
@@ -977,7 +994,8 @@ static int plan(const VkExec *ex0, const uint64_t *handles, int n, int C) {
                     }
                 } else if (!cut && !cut_op && fits) {
                     int full = in_chunk >= chunk_size(P.nch - 1, C);
-                    if (full || cost_due()) P.plan_ops = ops, in_chunk = 0, P.n_costcut += !full, chunk_add(&at, w);
+                    if (ew && chunk_hoist(&at, w, ops)) in_chunk = 0;
+                    else if (full || cost_due()) P.plan_ops = ops, in_chunk = 0, P.n_costcut += !full, chunk_add(&at, w);
                 }
                 P.wdimg = dimg, P.wdlayers = di ? di->layers : 0;
                 if (dimg) dimg_note(dimg);
@@ -1144,7 +1162,8 @@ static void chunk_record(int k, int t, int again) {
     int redo = again && c->alog.n;   // op by op, without batches: each copy goes right before its op
     c->alog.made = 0;
     vk_exec_chunk_begin(ex, P.dimg, c->dimg0);
-    vk_exec_op_pos_set(c->op0);
+    uint64_t nho = c->ho ? c->ho->last - c->ho->first + 1 : 0;   // its ops count just before the op it goes before
+    vk_exec_op_pos_set(nho ? c->op0 - 1 - nho : c->op0);
     vk_tmp_chunk(1);
     vk_exec_draw_upd_seed(ex, P.upd, c->upd0);
     // (a chunk handed out before the walk ended has the next one: the walk goes on adding to nch, ncond and dimg)
@@ -1152,8 +1171,8 @@ static void chunk_record(int k, int t, int again) {
     vk_exec_cond_use(P.cond + c->cond0, (last ? P.ncond : P.ch[k + 1].cond0) - c->cond0);
     uint64_t d0 = vk_usnap_thread_drops();
     // up to the next chunk's first op, or to the tail's
-    uint64_t ops = !last ? P.ch[k + 1].op0 - c->op0 : P.tail ? P.plan_ops - c->op0 : UINT64_MAX;
-    Pos p = c->pos;
+    uint64_t ops = nho ? nho : !last ? P.ch[k + 1].op0 - c->op0 : P.tail ? P.plan_ops - c->op0 : UINT64_MAX;
+    Pos p = nho ? c->ho->at : c->pos;
     int seg = !redo && vk_exec_seg_mode(), seg_wait = 0;   // MKW_SEG: ops left of a stretch found not to be a segment
     const op_hdr *seg_next = NULL;                // MKW_SEG: where the last segment ended: the next one may begin there
     while (ops-- && vk_exec_settle(&p, P.handles, P.n)) {
@@ -1187,6 +1206,10 @@ static void chunk_record(int k, int t, int again) {
             seg_wait = n ? n - 1 : 0;
         }
         p.h = nvn_op_next(h);
+        if (h->op == OP_DISPATCH && vk_exec_hoisted(vk_exec_op_pos() + 1)) {   // MKW_HOIST: it went in a chunk before
+            vk_exec_op_pos_set(vk_exec_op_pos() + 1);
+            continue;
+        }
         if (is_draw(h->op)) vk_exec_sec_draw(ex);   // MKW_SEC_DRAWS (vk_exec_sec.c)
         if (h->op != OP_QUEUE) vk_exec_op(ex, h);   // the walk made the switch (plan): it ends this chunk
     }
@@ -1489,9 +1512,10 @@ static void send_ready(int wait) {
             P.first_ns += kern_now_ns() - P.t_job;
         }
         // MKW_EARLY_PART: the ops before the next chunk are in the part (its start is known once it is handed out; one
-        // less: an op cut at a chunk's start counts in it)
+        // less: an op cut at a chunk's start counts in it; two before a run brought forward, whose writes count there)
         int nx = P.sent < __atomic_load_n(&P.avail, __ATOMIC_ACQUIRE);
-        vk_sync_split_cover(nx && P.ch[P.sent].op0 ? P.ch[P.sent].op0 - 1 : 0);
+        uint64_t before = nx ? P.ch[P.sent].op0 : 0, less = nx && P.ch[P.sent].ho ? 2 : 1;
+        vk_sync_split_cover(before > less ? before - less : 0);
         P.ex->cb = vk_sync_split_with(cbs, ncb);
         for (int k = from; k < P.sent; k++) P.part[k] = vk_sync_part_next() - 1;
         if (!wait) return;
@@ -1532,7 +1556,7 @@ static int par_run(VkExec *ex, const uint64_t *handles, int n, int diag) {
     P.head_now = P.pipe_now && P.threads && P.head_draws > 0 && !(P.head_ab && rt_ab()), P.head_at = -1;
     P.scan_now = P.head_now && RT_KNOB_ON(P.scan), P.qseen = 0;
     if (P.scan_now) tid_reset();
-    if (P.ew_now || P.scan_now) early_walk_start(ex->fence, handles, n, P.ew_now, P.scan_now);
+    if (P.ew_now || P.scan_now) early_walk_start(ex, handles, n, P.ew_now, P.scan_now);
     if (P.pipe_now && !P.head_now) {
         int nupd, ncond, nq;
         uint64_t ps0 = kern_now_ns();
@@ -1622,15 +1646,18 @@ void vk_exec_par_tail(VkExec *ex) {
     while (vk_exec_settle(&p, P.handles, P.n)) {
         const op_hdr *h = p.h;
         p.h = nvn_op_next(h);
-        if (vk_exec_op(ex, h)) vk_exec_drew(ex), P.n_tdraws++;
+        if (h->op == OP_DISPATCH && vk_exec_hoisted(vk_exec_op_pos() + 1)) vk_exec_op_pos_set(vk_exec_op_pos() + 1);
+        else if (vk_exec_op(ex, h)) vk_exec_drew(ex), P.n_tdraws++;
     }
 }
 
 int vk_exec_par(VkExec *ex, const uint64_t *handles, int n, int diag) {
     if (!P.subs++) setup();
     P.ew_now = P.scan_now = 0;
+    vk_exec_hoist_reset();
     int r = par_run(ex, handles, n, diag);
     if (P.ew_now || P.scan_now) early_walk_join();
+    vk_exec_hoist_count();
     return r;
 }
 

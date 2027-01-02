@@ -305,6 +305,20 @@ typedef struct {
     const op_hdr *ret[VK_EXEC_CALL_DEPTH];
 } VkExecPos;
 int vk_exec_settle(VkExecPos *p, const uint64_t *handles, int n);
+// MKW_HOIST (vk_exec_hoist.c): a run of dispatches the game waits for, to go before its own place. at: its first dispatch,
+// with the state st; first..last: the positions of its ops. begin, op, wrote and end: the submission's walk on its own
+// thread (MKW_EARLY_WALK); due: the walk that plans the chunks, at a target change at position pos, takes one whose inputs
+// are ready. hoisted: the dispatch at pos was taken; pos: where a write at pos counts (vk_exec_early_final).
+typedef struct { VkExecPos at; uint64_t first, last; VkExec st; } VkExecHoist;
+void vk_exec_hoist_reset(void);
+void vk_exec_hoist_begin(const VkExec *ex0);
+void vk_exec_hoist_op(const VkExecPos *at, uint64_t pos);
+void vk_exec_hoist_wrote(uint64_t lo, uint64_t hi, uint64_t pos, uint32_t other);
+void vk_exec_hoist_end(void);
+const VkExecHoist *vk_exec_hoist_due(uint64_t pos);
+void vk_exec_hoist_count(void);
+int vk_exec_hoisted(uint64_t pos);
+uint64_t vk_exec_hoist_pos(uint64_t pos);
 // vk_exec_bind.c: the storage buffer of stage st's binding r as the game bound it; 0 when it has none
 int vk_exec_ssbo_at(const VkExec *ex, int st, const GfxShaderRes *r, p_bind_buf *out);
 // vk_exec_par.c: called by vk_exec_record before it walks; 1 when it recorded and submitted the submission's ops as

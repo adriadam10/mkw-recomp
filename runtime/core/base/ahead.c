@@ -3,6 +3,7 @@
 //   MKW_FENCE_LATE     the wait for the frame presented last waits for the one before it (nvn_api_core.c)
 //   MKW_EARLY_PART     what the game reads early waits for the part of the submission that writes it (memory_early_sub.c)
 //   MKW_MIRROR_STAGE   the mirrors' uploads are copied while recording, before the game rewrites them (vk_mem_mstage.c)
+//   MKW_HOIST          the dispatches whose results the game waits for run as soon as their inputs are ready (vk_exec_hoist.c)
 //   MKW_EARLY_READ=3   on Windows, where it is off by default: the watches those waits start from (memory_early.c). Never
 //                      "ab": the watch is set up once, so it is on in both blocks
 // It needs a mirror of the pools in the GPU's memory and no shadow (vk_mem_log.c): with imported memory the GPU reads

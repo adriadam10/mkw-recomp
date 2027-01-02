@@ -49,7 +49,7 @@ static int plat_inc32(volatile int32_t *p) { return ++*p; }
 
 // ---- the chunks
 typedef struct { uint64_t fence; void (*fn)(void *); void *arg; } Ent;
-typedef struct { int bad, counters; uint64_t drops, op0; struct { int n; Ent *e; } done; VkCommandBuffer cb; } Chunk;
+typedef struct { int bad, counters; uint64_t drops, op0; struct { int n; Ent *e; } done; VkCommandBuffer cb; const void *ho; } Chunk;
 static struct { int sent, avail, nch, lock, finished, n_again, drops_early; int ready[8]; uint64_t part[8]; Chunk ch[8];
                 struct { int nfbl, dopt_img; VkCommandBuffer cb; } *ex; uint64_t first_ns, t_job; } P;
 static int again_fails;   // the chunk whose second recording fails too

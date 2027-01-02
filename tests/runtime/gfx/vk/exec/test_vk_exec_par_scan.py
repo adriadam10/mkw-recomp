@@ -130,7 +130,7 @@ static const op_hdr *nvn_op_first(uint64_t h) { (void)h; return &one; }
 static const op_hdr *nvn_op_next(const op_hdr *h) { return h + 1; }
 static void vk_frame_thread(void) {}
 static void vk_place_helper(void) {}
-static int vk_exec_settle(Pos *p, const uint64_t *handles, int n) { (void)handles; (void)n; return p->h == &one; }
+static int settle_fast(Pos *p, const uint64_t *handles, int n) { (void)handles; (void)n; return p->h == &one; }
 static void *(*entry)(void *);
 static void (*body)(void *);
 static void *run(void *u) { body(u); return NULL; }
@@ -145,6 +145,10 @@ static int listed;
 static void vk_exec_early_begin(uint64_t f) { (void)f; }
 static void vk_exec_early_op(const op_hdr *h, uint64_t pos) { (void)h; (void)pos; pthread_mutex_lock(&gate); pthread_mutex_unlock(&gate); }
 static void vk_exec_early_end(void) { __atomic_store_n(&listed, 1, __ATOMIC_RELEASE); }
+typedef struct { uint64_t fence; } VkExec;
+static void vk_exec_hoist_begin(const VkExec *ex) { (void)ex; }
+static void vk_exec_hoist_op(const Pos *at, uint64_t pos) { (void)at; (void)pos; }
+static void vk_exec_hoist_end(void) {}
 #include "walk.inc"
 static int prescan(const Pos *from, const uint64_t *handles, int n, int *nupd, int *ncond, int *nqueue) {
     (void)from; (void)handles; (void)n;
@@ -152,10 +156,11 @@ static int prescan(const Pos *from, const uint64_t *handles, int n, int *nupd, i
 }
 int main(void) {
     uint64_t h[1] = {1};
+    const VkExec ex = {1};
     for (int i = 0; i < 50; i++) {
         listed = 0;
         pthread_mutex_lock(&gate);   // the list of writes cannot end
-        early_walk_start(1, h, 1, 1, 1);
+        early_walk_start(&ex, h, 1, 1, 1);
         early_scan_join();
         printf("%d%d ", EW.nupd, __atomic_load_n(&listed, __ATOMIC_ACQUIRE));
         EW.nupd = 0;
