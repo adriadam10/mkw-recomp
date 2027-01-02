@@ -3115,6 +3115,14 @@ site logichz main a56fa8 b9452a88 b9452a88 f81f0ff0 f81f0ff1 @page:x16 b9401610 
 site logichz main a56fb0 b9452288 b9452288 f81f0ff0 f81f0ff1 @page:x16 b9401610 b9406e91 5ac01231 2a511610 d1000610 2a507108 f84107f1 f84107f0   # Kamek's magic between 60 Hz frames: a phase that does nothing
 site logichz main a5750c 11000508 f81f0ff0 f81f0ff1 @page:x16 b9401610 b9406e91 5ac01231 2a511610 0b100108 f84107f1 f84107f0   # tick with the phase's steps: +0x528
 site logichz main 497840 97ffd574 @page:x16 bd4a3e00 2d400821 bd400823 2d401444 bd400846 1e200821 1e200842 1e200863 1e200884 1e2008a5 1e2008c6 2d000821 bd000823 2d001444 bd000846 97ffd574   # velocity of a 1/60 s step: Kamek's magic
+# Blooper (Item_Gesso), state 6. Slot 0x3b0 runs each step (355ec8, 4d8d9c). Its +0x528 counts frames of the
+# start and attack clips (lengths at 20e5a2c and 20e5d3c). Holding just the count repeats AttackEmitInkFrame
+# and AttackKartInkFrame (20e5dac, 20e5de0). Run the phase on the same steps as the state's +0x6c (355600,
+# 4d8d58), including its first. The separate attachment update (slot 0x3b8) still sees the phase each image.
+site logichz main 20e5890 b9452408 b9452408 @page:x16 b9401610 b9406c11 5ac01231 2a511610 d1000610 0a300108   # Blooper between 60 Hz frames: leave the pending phase for the next frame
+site logichz main 20e5900 b9452808 b9452808 @page:x16 b9401610 b9406c11 5ac01231 2a511610 d1000610 2a100108   # no phase entry at count zero
+site logichz main 20e58b4 b9452008 b9452008 @page:x16 b9401610 b9406c11 5ac01231 2a511610 d1000610 0a300108   # neither phase runs
+site logichz main 20e58f0 11000508 @page:x16 b9401610 b9406c11 5ac01231 2a511610 0b100108   # +0x528 advances with the phase
 site logichz main 89d19c 9400029d @page:x16 b9401610 b9452c11 5ac01231 2a511610 d1000610 90000004 91304084 f000c191 913a4231 ca040231 8a100231 ca110084 9421e4e9   # bob-omb going off: once per 60 Hz frame, and in the phase's first step
 site logichz main 89d7b0 9460f88c @page:x16 b9401610 b9452c11 5ac01231 2a511610 d1000610 d000c1e4 91278084 f000c191 913a4231 ca040231 8a100231 ca110084 9421e364   # same: walking
 site logichz main 89d7f4 9460f723 @page:x16 b9401610 b9452c11 5ac01231 2a511610 d1000610 d000c1e4 91120084 f000c191 913a4231 ca040231 8a100231 ca110084 9421e353   # same: getting up
