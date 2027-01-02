@@ -1260,14 +1260,35 @@ static void ui_end_place(int how, float *g, float scale) {
     else g[3] += (how == UI_END_LEFT ? -960.0f : 960.0f) * (scale - 1);
 }
 
-// The tyre tracks that run behind the OK button before a race (DialogOk_00, #1093): P_TireL* and P_TireR*, 850 wide at 610
-// to each side, ended at 1035 from the middle, over a picture that at 21:9 goes on to 1260. The side away from the button
-// goes out with the picture's. They hold words ("MARIO KART"), so they are not stretched: their texture repeats
-// (wrap S), and as much more of it is shown as they are longer. That is in the picture itself, the u of its four corners
+// The tyre tracks that run behind the OK button before a race (DialogOk_00, #1093): P_TireL* and P_TireR*, 850 wide at
+// 610 to each side, ended at 1035 from the middle, over a picture that at 21:9 goes on to 1260. The side away from the
+// button goes out with the picture's. They hold words ("MARIO KART"), so they are not stretched: their texture repeats
+// (wrap S), and as much more of it is shown as they are longer. That is in the picture itself, the u of its corners
 // (nn::ui2d::Picture: how many sets and room for how many, a byte each, at +0xf0; the sets at +0xf8, 8 floats each:
-// left top, right top, left bottom, right bottom), where it stays: it is always set from the inner side's, which does
-// not change, so a second time is the same. Returns whether the pane is one of them.
-static int ui_ok_wide;   // one was made longer: on a picture that is 16:9 again their textures go back
+// left top, right top, left bottom, right bottom), where it stays from one frame to the next.
+// What was written is kept by address: corners are taken only if they are the whole texture, as the layout has them, or
+// what this wrote there. The offsets are 1.8.0's; anything else found at them is not touched.
+static struct { uint64_t at; float u; } ui_ok_wrote[24];   // the layout has 12
+static unsigned ui_ok_count;
+
+static int ui_ok_corners(uint64_t at, int in, int out) {
+    const float *uv = (const float *)(uintptr_t)at;
+    if (uv[1] != 0 || uv[3] != 0 || uv[5] != 1 || uv[7] != 1) return 0;
+    if ((uv[in] != 0 && uv[in] != 1) || uv[in + 4] != uv[in] || uv[out + 4] != uv[out]) return 0;
+    if (uv[out] == 1 - uv[in]) return 1;
+    for (size_t i = 0; i < sizeof ui_ok_wrote / sizeof *ui_ok_wrote; i++)
+        if (ui_ok_wrote[i].at == at) return ui_ok_wrote[i].u == uv[out];
+    return 0;
+}
+
+static void ui_ok_keep(uint64_t at, float u) {
+    size_t n = sizeof ui_ok_wrote / sizeof *ui_ok_wrote, i = 0;
+    while (i < n && ui_ok_wrote[i].at != at) i++;
+    if (i == n) i = ui_ok_count++ % n;
+    ui_ok_wrote[i].at = at, ui_ok_wrote[i].u = u;
+}
+
+// Returns whether the pane is one of them
 static int ui_ok_track(uint64_t pane, float *g, uint64_t context) {
     const char *name = pane_name(pane);
     if (strncmp(name, "P_Tire", 6) || (name[6] != 'L' && name[6] != 'R')) return 0;
@@ -1279,14 +1300,13 @@ static int ui_ok_track(uint64_t pane, float *g, uint64_t context) {
     float w = ((const float *)(uintptr_t)(pane + 0x50))[0];
     if (!(w > 0) || !pane_readable(pane + 0xf0, 16) || *(const uint16_t *)(uintptr_t)(pane + 0xf0) != 0x0101) return 0;
     uint64_t at = *(const uint64_t *)(uintptr_t)(pane + 0xf8);
-    if (!at || (at & 3) || !pane_readable(at, 32)) return 0;
-    float *uv = (float *)(uintptr_t)at, k = aspect_scale > 1 ? 1 + 960 * (aspect_scale - 1) / w : 1;
     int out = name[6] == 'R' ? 2 : 0, in = 2 - out;
-    if ((uv[in] != 0 && uv[in] != 1) || uv[in + 4] != uv[in] || uv[out] == uv[in]) return 0;   // not the corners
-    uv[out] = uv[out + 4] = uv[in] + (uv[out] < uv[in] ? -k : k);
+    if (!at || (at & 3) || !pane_readable(at, 32) || !ui_ok_corners(at, in, out)) return 0;
+    float *uv = (float *)(uintptr_t)at, k = aspect_scale > 1 ? 1 + 960 * (aspect_scale - 1) / w : 1;
+    float u = uv[in] == 0 ? k : 1 - k;
+    if (u != uv[out]) ui_ok_keep(at, u), uv[out] = uv[out + 4] = u;
     g[3] += (out ? 0.5f : -0.5f) * g[0] * w * (k - 1);
     g[0] *= k, g[1] *= k, g[2] *= k;
-    if (k > 1) ui_ok_wide = 1;
     return 1;
 }
 
@@ -1664,10 +1684,10 @@ static void host_pane_matrix(Cpu *c) {
     if (!resolved) resolved = 1, hud_resolve();
     uint64_t pane = c->x[0], info = c->x[1];
     rt_call(c, rt_main_addr(rt_version()->pane_matrix_fn), 2, pane, info);
-    if (!(aspect_scale > 0) || (aspect_scale == 1 && !ui_ok_wide)) return;
+    if (!(aspect_scale > 0) || (aspect_scale == 1 && !ui_ok_count)) return;
     float *g = (float *)(uintptr_t)(pane + 0x70);
     if (!pane_parent(pane)) hud_root_stale(pane);
-    if ((aspect_scale > 1 || ui_ok_wide) && ui_ok_track(pane, g, info)) {
+    if ((aspect_scale > 1 || ui_ok_count) && ui_ok_track(pane, g, info)) {
         ui_mask_mark(pane, -1);
         return;
     }

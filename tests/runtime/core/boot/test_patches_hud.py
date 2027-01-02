@@ -151,6 +151,9 @@ int main(int argc, char **argv) {
     if (getenv("TRACK")) {   // the last pane with its picture's corners: at SCALE, built again, then at the scales of TRACK
         static float uv[8]; static const float right[8] = {0, 0, 1, 0, 0, 1, 1, 1}, left[8] = {1, 0, 0, 0, 1, 1, 0, 1};
         memcpy(uv, getenv("MIRRORED") ? left : right, sizeof uv);
+        int corner; float value;   // one corner's number as no layout has it
+        if (getenv("CORNER") && sscanf(getenv("CORNER"), "%d,%f", &corner, &value) == 2) uv[corner] = value;
+        int pair; if (getenv("PAIR") && sscanf(getenv("PAIR"), "%d,%f", &pair, &value) == 2) uv[pair] = uv[pair + 4] = value;
         *(uint16_t *)(panes[n - 1] + 0xf0) = getenv("NO_CORNERS") ? 0 : 0x0101;
         *(uint64_t *)(panes[n - 1] + 0xf8) = (uint64_t)(uintptr_t)uv;
         track_uv = uv;
@@ -850,7 +853,7 @@ def track_tree(name, parent="N_Tire_00"):
     return [*tree, (name, len(tree) - 1, 610 if name[6] == "R" else -610, 0, 850, 270)]
 
 
-def track(hud, monkeypatch, tree, scales, layout="DialogOk_00", mirrored=False):
+def track(hud, monkeypatch, tree, scales, layout="DialogOk_00", mirrored=False, same=True):
     """[(x, width, u of the left side, u of the right side)] for each scale in turn, the same pane all along."""
     monkeypatch.setenv("TRACK", ",".join(map(str, scales)))
     if mirrored:
@@ -861,8 +864,8 @@ def track(hud, monkeypatch, tree, scales, layout="DialogOk_00", mirrored=False):
     got = []
     for line in subprocess.check_output(args, text=True).splitlines():
         x, sx, lt, rt, lb, rb = map(float, line.split())
-        assert (lt, rt) == (lb, rb)
-        got.append((x, sx * 850, lt, rt))
+        assert not same or (lt, rt) == (lb, rb)
+        got.append((x, sx * 850, lt, rt) if same else (x, sx * 850, lt, rt, lb, rb))
     return got
 
 
@@ -894,6 +897,23 @@ def test_the_tracks_behind_ok_reach_the_side_and_repeat(hud, monkeypatch, positi
 def test_the_tracks_behind_ok_come_back_at_16x9(hud, monkeypatch):
     tree = track_tree("P_TireR_00")
     assert track(hud, monkeypatch, tree, [1, W21, 1, W32, TALL])[::2] == [(610, 850, 0, 1)] * 3
+
+
+@pytest.mark.parametrize("corner,value", [(0, 1), (2, 0.5), (6, 0.5), (6, 1.5), (4, 0.25), (1, 0.5), (3, 1), (5, 0), (7, 0.5)])
+def test_a_track_whose_corners_are_not_the_whole_texture_is_left_alone(hud, monkeypatch, corner, value):
+    monkeypatch.setenv("CORNER", f"{corner},{value}")
+    got = track(hud, monkeypatch, track_tree("P_TireR_00"), [W21, W32, 1], same=False)
+    want = [0, 1, 0, 1]
+    if corner % 2 == 0:
+        want[corner // 2] = value
+    assert got == [(610, 850, *want)] * 3
+
+
+@pytest.mark.parametrize("value", [0.5, 1.5, -1])
+def test_a_part_of_the_texture_is_not_made_the_whole_of_it(hud, monkeypatch, value):
+    monkeypatch.setenv("PAIR", f"2,{value}")  # the two outer corners
+    got = track(hud, monkeypatch, track_tree("P_TireR_00"), [W21, 1, W32])
+    assert got == [(610, 850, 0, value)] * 3
 
 
 def test_only_the_tracks_behind_ok_are_made_longer(hud, monkeypatch):
