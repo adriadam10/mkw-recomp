@@ -9,5 +9,6 @@ Tests of [`runtime/sdk/ov/`](../../../../runtime/sdk/ov/), mirrored from the sou
 | `test_ov_math.py` | The host powf (runtime/sdk/ov/powf_usual.h, called from ov_math.c): its usual case gives the SDK's bits, and the rest is left to the SDK. |
 | `test_ov_media.py` | Opus hardware decode audio-tag propagation in runtime/sdk/ov/ov_media.c, cut from the real source: |
 | `test_ov_mem.py` | The game's memset on the host (runtime/sdk/ov/ov_mem.c), cut from the real source. |
+| `test_ov_socket.py` | The log of LAN play says who answers (lan_heard and lan_called of runtime/sdk/ov/ov_socket.c, cut out of the source): each other PC once, never this one's own broadcast coming back; 20 s of calling without any is one line, not one per datagram, and another lobby opened later can say it again; once a PC was heard it is never said. |
 | `test_ov_system.py` | The game's language and focus state as runtime/sdk/ov/ov_system.c answers nn::oe, cut from the real source: |
 | `test_ov_zstd.py` | The game's zstd decoded on the host (runtime/sdk/ov/ov_zstd.c) marks every byte it writes into the guest's memory, cut from the real source and run with a stand-in decoder on a buffer standing for the guest's memory: |

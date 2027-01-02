@@ -278,7 +278,45 @@ static int peers_get(uint32_t *out, int max) {
 
 static volatile uint32_t lan_bcast;   // the broadcast of the last address ov_lan_address gave, network order
 
-void ov_lan_set_broadcast(uint32_t addr) { lan_bcast = addr; }
+static volatile uint32_t lan_own;     // that address
+
+void ov_lan_set_address(uint32_t own, uint32_t mask) { lan_own = own, lan_bcast = own | ~mask; }
+
+// ---- who answers: a log of "LAN does not work" said only this PC's address (RL229333). The first datagram from each
+// other PC is a line, and so is calling the network for LAN_ALONE_NS without any: a firewall, or nobody else there.
+#define LAN_ALONE_NS 20000000000ull
+#define LAN_HEARD 16   // PCs named
+static PlatMutex heard_lock = PLAT_MUTEX_INIT;
+static uint32_t heard[LAN_HEARD];
+static int nheard, lan_told;
+static uint64_t called_ns, called_last_ns;   // since when, and when last, the lobby called
+
+static void lan_heard(uint32_t from) {
+    if (from == lan_own || (ntohl(from) >> 24) == 127) return;   // a broadcast comes back to its sender
+    plat_mutex_lock(&heard_lock);
+    int i = 0;
+    while (i < nheard && heard[i] != from) i++;
+    if (i == nheard && nheard < LAN_HEARD) {
+        heard[nheard++] = from;
+        struct in_addr a = {.s_addr = from};
+        char t[INET_ADDRSTRLEN] = "?";
+        inet_ntop(AF_INET, &a, t, sizeof t);
+        rt_log("lan: heard another PC, %s", t);
+    }
+    plat_mutex_unlock(&heard_lock);
+}
+
+static void lan_called(uint64_t now) {
+    plat_mutex_lock(&heard_lock);
+    if (!called_last_ns || now - called_last_ns > LAN_ALONE_NS) called_ns = now, lan_told = 0;   // another lobby
+    called_last_ns = now;
+    if (!nheard && !lan_told && now - called_ns >= LAN_ALONE_NS) {
+        lan_told = 1;
+        rt_log("lan: no other PC heard in %u s of LAN play: nobody else is in it on this network, or a firewall here or "
+               "there stops mkw (UDP)", (unsigned)((now - called_ns) / 1000000000u));
+    }
+    plat_mutex_unlock(&heard_lock);
+}
 
 int ov_lan_peer_first(uint32_t *addr) { return peers_get(addr, 1) == 1; }
 
@@ -487,7 +525,7 @@ static void ov_recvfrom(Cpu *c) {
     mem_io_end(arg_x(c, 1), arg_x(c, 2));
     if (n > 0) mem_mark(arg_x(c, 1), (uint64_t)n);   // the game's memory written on the host (MKW_PAGE_MARKS)
     if (n < 0) fail(host_errno());
-    else addr_out(&a, arg_p(c, 4), arg_p(c, 5));
+    else lan_heard(a.sin_addr.s_addr), addr_out(&a, arg_p(c, 4), arg_p(c, 5));
     ret_x(c, (uint64_t)(int64_t)n);
 }
 
@@ -512,6 +550,7 @@ static void ov_sendto(Cpu *c) {
     mem_io_read(arg_x(c, 1), arg_x(c, 2));   // the kernel reads the datagram (memory.c)
     // A broadcast of the LAN lobby: also, one datagram each, to the PCs of MKW_LAN_PEERS (a virtual LAN such as
     // Tailscale carries no broadcast). Sent: the broadcast's own result may then be a failure, the lobby is reached.
+    if (to && (to->sin_addr.s_addr == 0xffffffffu || to->sin_addr.s_addr == lan_bcast)) lan_called(kern_now_ns());
     uint32_t fan[OV_LAN_PEERS_MAX];
     int nfan = to ? ov_lan_peers(to->sin_addr.s_addr, fan, OV_LAN_PEERS_MAX) : 0, fanned = 0;
     for (int i = 0; i < nfan; i++) {

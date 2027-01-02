@@ -202,7 +202,7 @@ int ov_lan_address(uint8_t ip[4], uint8_t mask[4]) {
         rt_log("nifm: %s has a /32 mask and no other interface has a local network address: the game refuses it "
                "(error 2318-0007); LAN play needs a network with a broadcast address, or MKW_LAN_PEERS", t);
     }
-    ov_lan_set_broadcast(a.s_addr | ~m.s_addr);
+    ov_lan_set_address(a.s_addr, m.s_addr);
     memcpy(ip, &a, 4);
     memcpy(mask, &m, 4);
     return 0;

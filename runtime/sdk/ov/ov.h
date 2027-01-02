@@ -25,4 +25,4 @@ int ov_lan_local(uint32_t addr);                      // addr (network order) ne
 int ov_lan_peers(uint32_t addr, uint32_t *out, int max);   // MKW_LAN_PEERS when addr is the LAN broadcast, else 0
 uint32_t ov_lan_bind_address(void);                   // a loopback MKW_LAN_IP (two instances on one PC), else 0
 int ov_lan_peer_first(uint32_t *addr);                // the first of MKW_LAN_PEERS (network order); 0 with none
-void ov_lan_set_broadcast(uint32_t addr);             // the broadcast of the address nifm reports (ov_lan_peers)
+void ov_lan_set_address(uint32_t own, uint32_t mask);  // the one nifm reports, network order: its broadcast (ov_lan_peers)
