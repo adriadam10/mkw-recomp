@@ -6,7 +6,8 @@
 // MKW_AUDIO=none (or MKW_AUDIO_OFF) mixes without a device; MKW_AUDIO_PREFILL_MS (0..500, default 20) is the queued
 // audio the output waits for after start or underrun, never less than the device's own period plus one render block
 // (SDL asks a whole period at once). The stream resamples by the ratio between the game's rate and the one the device
-// really drains (rate_match). A device that stops asking is opened again (stall_watch).
+// really drains (rate_match). Blocks late enough to leave the device without sound make the queue longer, unless the
+// setting names it (queue_fit). A device that stops asking is opened again (stall_watch).
 #include "audio_output.h"
 
 #include <math.h>
@@ -177,7 +178,7 @@ static void device_open(AudioOutput *o) {
     if (period > MAX_PERIOD) period = MAX_PERIOD;
     o->device_frames = period;
     const char *name = SDL_GetAudioDeviceName(dev);
-    int prefill_ms = o->prefill * 5, floor_ms = (period + o->frame) * 1000 / o->rate;
+    int prefill_ms = atomic_load(&o->prefill) * 5, floor_ms = (period + o->frame) * 1000 / o->rate;
     rt_log("audio: SDL device '%s' opened, %d Hz %s float, period %d frames (device %d Hz %d ch), prefill %d ms, "
            "driver %s", name ? name : "?", o->rate, o->ch == 6 ? "5.1" : "stereo", period, got.freq, got.channels,
            prefill_ms > floor_ms ? prefill_ms : floor_ms, SDL_GetCurrentAudioDriver() ? SDL_GetCurrentAudioDriver() : "?");
@@ -185,11 +186,14 @@ static void device_open(AudioOutput *o) {
 
 void audio_output_open(AudioOutput *o, int frame, int rate, int playing) {
     const char *pe = cfg_get("MKW_AUDIO_PREFILL_MS");
-    o->prefill = prefill_blocks_for(pe);
-    if (o->prefill < 0) {
+    int prefill = prefill_blocks_for(pe);
+    if (prefill < 0) {
         rt_log("audio: MKW_AUDIO_PREFILL_MS=%s is not 0..500 ms: using 20", pe);
-        o->prefill = 4;
+        prefill = 4;
+        pe = NULL;
     }
+    atomic_store(&o->prefill, prefill);
+    o->prefill_least = pe && *pe ? 0 : prefill;   // 0: the player's own, never changed
     o->frame = frame;
     o->rate = rate;
     atomic_store(&o->playing, playing);
@@ -202,7 +206,7 @@ void audio_output_open(AudioOutput *o, int frame, int rate, int playing) {
     // At 48 kHz a 500 ms prefill needs 24000 frames. Leave room for the extra device period that
     // rate_match targets. Keep the same allocation across device reopens while the mixer keeps writing.
     o->capacity = RING_MIN;
-    while (o->capacity < (uint32_t)(frame * o->prefill + MAX_PERIOD)) o->capacity *= 2;
+    while (o->capacity < (uint32_t)(frame * prefill + MAX_PERIOD)) o->capacity *= 2;
     o->ring = calloc((size_t)o->capacity * (size_t)o->ch, sizeof *o->ring);
     if (!o->ring) {
         rt_log("audio: ring allocation failed: mixing without a device");
@@ -213,12 +217,40 @@ void audio_output_open(AudioOutput *o, int frame, int rate, int playing) {
     o->sw_wait = o->device_ok ? STALL_FIRST : 0;
 }
 
+// The queue as long as the lateness this computer shows: on a busy Windows the render thread wakes 20 to 60 ms late now
+// and then, past the ~30 ms queued, and each time is a gap. After 5 s with gaps the queue covers the latest block behind
+// one of them that QUEUE_MOST can cover (a longer stop is a gap whatever is queued); rate_match fills it with no cut.
+// A block shorter for each minute without gaps, back to the start; the minutes double each time it had to grow again,
+// so a lateness that comes back is a gap ever more rarely. Render thread only, once per 5 s.
+#define QUEUE_MOST 16   // blocks: 80 ms, about 50 more than a computer without gaps hears its sound after the picture
+#define QUEUE_CALM 12   // notes of 5 s
+static void queue_fit(AudioOutput *o) {
+    int was = atomic_load(&o->prefill), want = was;
+    uint64_t late = o->late.fit_ns;
+    o->late.fit_ns = 0;
+    if (!o->prefill_least) return;
+    if (late) {
+        want = (int)((late * (uint64_t)o->rate / 1000000000u + (uint64_t)o->device_frames) / (uint64_t)o->frame) + 1;
+        if (want > QUEUE_MOST) want = QUEUE_MOST;
+        if (want > was) o->calm_need = o->calm_need ? o->calm_need * 2 : QUEUE_CALM;
+        o->calm = 0;
+    } else if (was > o->prefill_least && ++o->calm >= o->calm_need) {
+        want = was - 1;
+        o->calm = 0;
+    }
+    if (late ? want <= was : want == was) return;
+    atomic_store(&o->prefill, want);
+    if (late) rt_log("audio: %d ms of sound queued instead of %d: a block %.1f ms late left the device without any",
+                     want * 5, was * 5, (double)late / 1e6);
+}
+
 // One line per 5 s of output while the device runs out of audio, with or without MKW_TRACE: each underrun is a gap
 // the player hears (#544), with what delayed the block before it (audio_output_late; the rest found every block on
 // time: the queue was low or the device asked in bursts), and the times the device itself stopped. Render thread only.
 static void underrun_note(AudioOutput *o) {
     if (!o->device_ok || ++o->blocks_since_log < 1000) return;
     o->blocks_since_log = 0;
+    queue_fit(o);
     uint64_t now = atomic_load(&o->underruns), stops = atomic_exchange(&o->stops, 0);
     uint64_t stops_ms = atomic_exchange(&o->stops_ms, 0);
     if (now == o->underruns_logged && !stops) return;
@@ -246,6 +278,7 @@ void audio_output_late(AudioOutput *o, const uint64_t ns[AUDIO_LATE_N]) {
     o->late.seen = now;
     if (!gaps || !o->late.worst_ns) return;
     o->late.n[o->late.why] += (unsigned)gaps;
+    if (o->late.worst_ns > o->late.fit_ns && o->late.worst_ns <= QUEUE_MOST * 5000000ull) o->late.fit_ns = o->late.worst_ns;
     if (o->late.worst_ns > o->late.most_ns[o->late.why]) o->late.most_ns[o->late.why] = o->late.worst_ns;
 }
 
@@ -280,8 +313,9 @@ static double device_rate(const AudioOutput *o) {
     double median = v[n / 2], most = 2.0 * o->device_frames + 0.005 * o->rate;
     for (unsigned i = 0; i < n; i++)
         if (fabs(v[i] - median) <= most) sum += v[i], near++;
-    if (near < 3 || near * 2 <= n || fabs(sum / near / o->rate - 1) < RATE_DEAD) return o->rate;
-    return sum / near;
+    if (near < 3 || near * 2 <= n) return o->rate;
+    double dead = RATE_DEAD + (double)o->device_frames / (near * (double)o->rate);   // one request more or less in them
+    return fabs(sum / near / o->rate - 1) < dead ? o->rate : sum / near;
 }
 
 static void rate_match(AudioOutput *o) {

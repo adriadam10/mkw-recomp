@@ -16,11 +16,11 @@ typedef struct AudioOutput {
     _Atomic uint64_t wr, rd, underruns, overruns, missing_frames, callback_frames, callback_nonzero;
     _Atomic int playing; int ready;                // ready: the callback's own state
     _Atomic uint64_t flush_until; _Atomic unsigned stop_epoch; unsigned callback_epoch;
-    int prefill;                                   // render blocks
+    _Atomic int prefill; int prefill_least, calm, calm_need;   // render blocks; queue_fit: the least, notes without a gap, those a block less asks
     int device_frames;                             // the device's period
     uint64_t underruns_logged, blocks_since_log;   // underrun line without MKW_TRACE (render thread)
     uint64_t asked_ns; _Atomic uint64_t stops, stops_ms;   // the device's last request (callback); its stops since the line
-    struct { uint64_t worst_ns, seen; int why, age; unsigned n[AUDIO_LATE_N]; uint64_t most_ns[AUDIO_LATE_N]; } late;
+    struct { uint64_t worst_ns, seen, fit_ns; int why, age; unsigned n[AUDIO_LATE_N]; uint64_t most_ns[AUDIO_LATE_N]; } late;
     double ratio, skew;                            // rate_match: the stream's resampling ratio; MKW_AUDIO_SKEW
     double rm_rate[32], rm_fill; unsigned rm_n;    // the device's frames a second, its last readings; queued sum
     uint64_t rm_ns, rm_pulled; int rm_blocks, rm_logged;
