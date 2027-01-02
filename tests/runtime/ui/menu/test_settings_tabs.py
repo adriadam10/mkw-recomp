@@ -437,3 +437,36 @@ def test_the_first_courses_have_names_without_the_game(tmp_path: Path) -> None:
     assert len(out) == len(courses) == len(set(courses.values())) == 31 and out[0] == "|own"
     assert courses["Race_Rainbow_A_00"] == "Rainbow Road" and courses["Race_Coaster_A_00"] == "Whistlestop Summit"
     assert courses["Race_Central_A_00"] == "Peach Stadium" and courses["Race_Cave_A_00"] == "Dandelion Depths"
+
+
+def test_reset_all_includes_settings_beyond_first_batch(tmp_path: Path) -> None:
+    """Adding the HDR controls pushed wheel force feedback settings past the first 128 rows."""
+    cut = srccut.function(SOURCE, "static void reset_all(")
+    harness = r"""
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+struct Meta { const char *key; };
+static Meta rows[264];
+static const Meta *cfg_meta_at(int i) { return i < 264 ? &rows[i] : nullptr; }
+static int total, saved;
+static int cfg_reset(const char *const *keys, int n) {
+    for (int i = 0; i < n; i++) {
+        assert(!strcmp(keys[i], total == 260 ? "WHEEL_FFB_SOFTLOCK" : "setting"));
+        total++;
+    }
+    return n;
+}
+static void opt_save_soon() { saved++; }
+static void rt_log(const char *, int n) { assert(n == total); }
+#include "reset.inc"
+int main() {
+    for (Meta &row : rows) row.key = "setting";
+    rows[0].key = "MODS"; rows[128].key = "MODS_ACK"; rows[260].key = "MODS_PLAYED";
+    rows[263].key = "WHEEL_FFB_SOFTLOCK";
+    reset_all();
+    assert(total == 261 && saved == 1);
+}
+"""
+    exe = srccut.build(tmp_path, harness, {"reset.inc": cut}, flags=("-x", "c++", "-std=c++17"))
+    assert srccut.run(exe).returncode == 0

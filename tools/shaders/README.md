@@ -51,5 +51,8 @@ scene to extend highlights with a single gain across RGB. Where the game already
 can recover brightness variation alone. When the display peak is lower than the native peak it compresses
 the top of the native curve. Both work in linear light before the game's HDR10 encoding.
 
+For passes that filter several samples, each HDR sample uses its own exposed color before the
+game applies scale and filtering. Bypassed samples retain their original contribution.
+
 The peak setting targets the scene curve. Measure the final PQ image separately when evaluating an
 upscaler. Temporal reconstruction can change small bright details after this shader runs.

@@ -180,3 +180,60 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_the_start_screen_asks_its_display(exe: Path, cfg: str, display: int, says: str) -> None:
     r = srccut.run(exe, cfg, str(display))
     assert r.returncode == 0 and r.stdout.strip() == says, r.stderr  # 72246f53, #947
+
+
+def test_hdr_settings_follow_the_loaded_shaders(tmp_path: Path) -> None:
+    """Launcher reads do not latch the choice. Once loaded, peak, white and mapper agree until restart."""
+    cut = srccut.between(SOURCE, "static int renodx;", "// MKW_HDR_SYSTEM:")
+    cut += srccut.function(SOURCE, "int gfx_hdr_output(") + srccut.function(SOURCE, "float gfx_hdr_headroom(")
+    harness = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+enum { PEAK_DEFAULT = 1000, WHITE_DEFAULT = 203, PLAT_ONCE_INIT = 0 };
+typedef int PlatOnce;
+static void plat_once(PlatOnce *once, void (*f)(void *), void *p) { if (!*once) *once = 1, f(p); }
+static int g_on;
+static uint32_t g_peak = 1200, g_white = 400;
+static const char *mode = "vanilla", *peak = "1500", *white = "300", *system_nits = "";
+static const char *cfg_value(const char *k) {
+    if (!strcmp(k, "MKW_HDR_TONEMAP")) return mode;
+    if (!strcmp(k, "MKW_HDR_PEAK")) return peak;
+    if (!strcmp(k, "MKW_HDR_WHITE")) return white;
+    assert(!strcmp(k, "MKW_HDR_SYSTEM"));
+    return system_nits;
+}
+#define rt_log(...) ((void)0)
+#define rt_knob(k, def) 0
+#define RT_KNOB_ON(x) (x)
+static void remember_system(void) {}
+#include "nits.inc"
+int main(int argc, char **argv) {
+    uint16_t p, w;
+    assert(!gfx_hdr_output(&p, &w));  // start screen, still on vanilla
+    if (argc == 1) {
+        mode = "psychov";
+        assert(gfx_hdr_headroom() == 5);  // before swapchain, no saved display
+        mode = "vanilla"; white = "500"; peak = "900";
+        g_on = 1;
+        assert(gfx_hdr_renodx() && gfx_hdr_headroom() == 5);
+        assert(gfx_hdr_output(&p, &w) && p == 1500 && w == 300);
+    } else if (!strcmp(argv[1], "auto")) {
+        mode = "psychov"; white = "auto";
+        assert(!gfx_hdr_headroom());
+        system_nits = "1200/400";
+        assert(gfx_hdr_headroom() == 3.75f);
+        g_on = 1; g_white = 250;
+        assert(gfx_hdr_output(&p, &w) && p == 1500 && w == 250);
+    } else {
+        assert(!gfx_hdr_renodx());
+        mode = "psychov"; g_on = 1;
+        assert(gfx_hdr_output(&p, &w) && p == 1200 && w == 400);
+    }
+}
+"""
+    exe = srccut.build(tmp_path, harness, {"nits.inc": cut})
+    for args in [(), ("auto",), ("vanilla",)]:
+        assert srccut.run(exe, *args).returncode == 0

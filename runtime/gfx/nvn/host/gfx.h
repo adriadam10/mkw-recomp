@@ -23,6 +23,7 @@ void gfx_window_start(void);                               // window thread, Vul
 void gfx_window_prewarm(int phase, uint32_t done, uint32_t total);   // the window at boot with prewarm progress (#1166)
 void gfx_window_early(void);                               // the window at boot, black until the first image
 void gfx_vsync_bind(uint64_t system_event);                // nn::vi vsync event; signalled at 60 Hz
+int gfx_hdr_renodx(void);       // active tone mapper, latched with the nits at game startup
 float gfx_hdr_headroom(void);   // peak over paper white for the RenoDX programs (gfx_hdr.c); 0: unknown
 int gfx_rdx_patch(uint32_t *w, uint64_t n, uint32_t id, float v);   // a RenoDX program's constant (gfx_rdx.c)
 int gfx_hdr_output(uint16_t *peak, uint16_t *white);       // 1: the window shows HDR10 (peak, paper white nits)

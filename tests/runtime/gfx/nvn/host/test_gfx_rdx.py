@@ -76,11 +76,11 @@ void main()
 
 def test_rewrite_puts_psychov_in_the_hdr_mode_only() -> None:
     out = renodx.rewrite(program())
-    c = "uintBitsToFloat(_8._m0[%s)"
-    assert f"vec3 _rdx = rdx_tone(vec3(_20, _21, _22), _5.xyz, {c % '6].x'}, {c % '6].z'}, {c % '5].w'});" in out
-    # after the game's writes, in the HDR mode only, left of the split the game's
-    tail = out[out.index("    _5.z = uintBitsToFloat(_52);") :]
-    assert tail.index("if (_10 == 6.0 && gl_FragCoord.x >= max(RDX_SPLIT, abs(rdx.viewport.x) * rdx.controls.w))") < tail.index("_5.x = _rdx.x;")
+    assert "vec3 _rdx = rdx_tone(vec3(_20, _21, _22), vec3(_60, _61, _62)," in out
+    assert "uintBitsToFloat(_8._m0[6].x), uintBitsToFloat(_8._m0[6].z));" in out
+    tail = out[out.index("    if (_10 == 6.0)") : out.index("    _5.x =")]
+    assert tail.index("if (gl_FragCoord.x >= max(RDX_SPLIT, rdx.viewport.w))") < tail.index("_50 = floatBitsToUint(_rdx.x);")
+    assert "_51 = floatBitsToUint(_rdx.y);" in tail and "_52 = floatBitsToUint(_rdx.z);" in tail
     # the RenoDX code before main, its headroom under the id the runtime patches
     assert out.index("vec3 rdx_psychov35(") < out.index("void main()")
     assert f"layout(constant_id = {renodx.RDX_HEADROOM_ID}) const float RDX_HEADROOM" in out
@@ -102,13 +102,42 @@ def test_rewrite_leaves_other_programs(kw: dict, why: str) -> None:
         renodx.rewrite(program(**kw))
 
 
-@pytest.mark.parametrize("nested", [False, True])
-def test_rewritten_glsl_compiles(tmp_path: Path, nested: bool) -> None:
+def filtered_program() -> str:
+    """A four-tap program. The HDR block can be bypassed independently on each iteration."""
+    main, body = program().split("    float _9 = ")
+    body = "    float _9 = " + body.split("    _5.x = ")[0]
+    return main + """    float _70 = 0, _71 = 0, _72 = 0;
+    for (int tap = 0; tap < 4; tap++) {
+        if (_4.x < 0.0) continue;
+""" + "".join("    " + line for line in body.splitlines(keepends=True)) + """        float weight = tap == 0 ? 0.9999 : (tap == 3 ? 0.0001 : 0.0);
+        _70 = fma(uintBitsToFloat(_50), weight, _70);
+        _71 = fma(uintBitsToFloat(_51), weight, _71);
+        _72 = fma(uintBitsToFloat(_52), weight, _72);
+    }
+    _5.x = _70;
+    _5.y = _71;
+    _5.z = _72;
+    _5.w = 1.0;
+}
+"""
+
+
+def test_filtered_program_maps_each_hdr_tap_before_accumulation() -> None:
+    out = renodx.rewrite(filtered_program())
+    loop = out[out.index("for (int tap") : out.index("    _5.x =")]
+    assert loop.index("if (_10 == 6.0)") < loop.index("vec3 _rdx = rdx_tone(")
+    for c, target in zip("xyz", ("_50", "_51", "_52")):
+        assert loop.index(f"{target} = floatBitsToUint(_rdx.{c});") < loop.index(f"fma(uintBitsToFloat({target})")
+    assert "rdx_tone(" not in out[out.index("    _5.x =") :]
+
+
+@pytest.mark.parametrize("src_glsl", [program(), program(nested=True), filtered_program()], ids=["plain", "nested", "filtered"])
+def test_rewritten_glsl_compiles(tmp_path: Path, src_glsl: str) -> None:
     glslang = shutil.which("glslangValidator")
     if not glslang:
         pytest.skip("glslangValidator not on PATH")
     src = tmp_path / "p.frag"
-    src.write_text(renodx.rewrite(program(nested=nested)), newline="\n")
+    src.write_text(renodx.rewrite(src_glsl), newline="\n")
     r = subprocess.run([glslang, "-V", "--target-env", "vulkan1.3", "-S", "frag", "-o", str(tmp_path / "p.spv"),
                         str(src)], capture_output=True, text=True)  # fmt: skip
     assert r.returncode == 0, r.stdout + r.stderr
@@ -161,7 +190,23 @@ int main(void) {
     assert(gray.x == gray.y && gray.x == gray.z && fabsf(gray.x-dot(c, RDX_Y_P3)) < 1e-6f);
     assert(rdx_grade(c, 5, 0, .5f).y == c.y);
     assert(rdx_min3(rdx_grade(c, 5, .5f, 0)) >= 0);
+    // A legal BT.2020 red can exceed the peak in linear P3. A slider move must not clip it.
+    vec3 red = {5.605f, 1.665f, 1.838f};
+    float yr = dot(red, RDX_Y_P3), last_red = yr;
+    for (int i = -100; i <= 50; i++) {
+        vec3 r = rdx_grade(red, 5, i * .01f, 0);
+        assert(fabsf(dot(r, RDX_Y_P3) - yr) < 2e-6f);
+        assert(r.x >= last_red - 1e-6f);
+        if (i == -1) assert(fabsf((r.x-yr)/(red.x-yr) - .99f) < 1e-6f);
+        if (i == 0) assert(r.x == red.x);
+        last_red = r.x;
+    }
     assert(rdx_neutwo(c, c, 3, 5).x == c.x);
+    vec3 dark = {.18f, .18f, .18f}, light = {8, 8, 8};
+    vec3 low = rdx_neutwo(dark, dark * (3.f/(1.f+e)), 3, 5);
+    vec3 high = rdx_neutwo(light, (vec3){3, 3, 3}, 3, 5);
+    assert(fabsf(300 * (.9999f*low.x + .0001f*high.x) - 59.63f) < .05f);
+    assert(fabsf(300 * (.9999f*high.x + .0001f*low.x) - 1470.22f) < .05f);
     float peaks[] = {1, 2.5f, 3, 3.001f, 5, 10, 250};
     for (int j = 0; j < 7; j++) {
         float peak = peaks[j], last = 0;

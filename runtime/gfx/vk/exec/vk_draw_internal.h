@@ -23,7 +23,7 @@
 
 #define ZERO_BYTES 65536u
 #define SUPPORT_BYTES 1408u   // Ryujinx SupportBuffer (std140): alpha_test, is_bgra[8], viewport_inverse, viewport_size, ...
-#define SUP_IN 4               // support_in: viewport width, height, point size, alpha test reference
+#define SUP_IN 6               // viewport size, point size, alpha test reference, comparison origin and width
 #define NVN_STAGE_VS 0
 #define NVN_STAGE_FS 1
 

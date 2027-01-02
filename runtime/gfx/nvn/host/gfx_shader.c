@@ -134,9 +134,9 @@ static uint8_t *prepared_read(const uint8_t key[32], int kind, uint64_t *size) {
 static char tonemap_path[PATH_CAP + 16];
 static void tonemap_init(void *param) {
     (void)param;
-    if (strcmp(cfg_value("MKW_HDR_TONEMAP"), "psychov")) return;
+    if (!gfx_hdr_renodx()) return;
     snprintf(tonemap_path, sizeof tonemap_path, "%s-renodx", prepared_dir);
-    rt_log("gfx_shader: HDR tone mapper PsychoV35 (%s)", tonemap_path);
+    rt_log("gfx_shader: HDR tone mapper RenoDX (%s)", tonemap_path);
 }
 static const char *tonemap_dir(void) {
     static PlatOnce once = PLAT_ONCE_INIT;
@@ -145,7 +145,7 @@ static const char *tonemap_dir(void) {
 }
 
 // The display's headroom for those programs: peak over paper white as the game is told them (gfx_hdr_headroom), 0
-// when unknown (the programs then keep the game's own 1.5). Taken once, at the first program: a program read again
+// when unknown (the programs then use the game's own expansion). Taken once, at the first program: a program read again
 // after its SPIR-V was released (spirv_reload) gets the same words as the first time.
 static float headroom_v;
 static void headroom_init(void *param) {
@@ -164,7 +164,7 @@ static float rdx_headroom(void) {
 enum { RDX_HEADROOM_ID = 30000, RDX_SPLIT_ID = 30001 };
 
 // A program's SPIR-V as the runtime uses it: the RenoDX one with its constants set when the tone mapper is on and
-// renodx.py made one (the same bindings and interface as the game's: it edits only the end), else the prepared one.
+// renodx.py made one (the support buffer is already bound), else the prepared one.
 // prepared_load and spirv_reload both read through here, so a released program comes back with the same words.
 static uint8_t *prepared_spv(const uint8_t key[32], uint64_t *size, int log) {
     const char *tm = tonemap_dir();

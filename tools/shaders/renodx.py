@@ -50,7 +50,7 @@ RDX = r"""
 // ---- RenoDX PsychoV35 for the game's HDR tone curve (tools/shaders/renodx.py; RenoDX MIT)
 layout(constant_id = 30000) const float RDX_HEADROOM = 0.0;   // peak / paper white, from the runtime; 0: the game's
 layout(constant_id = 30001) const float RDX_SPLIT = 0.0;      // MKW_RDX_SPLIT: pixels left of it stay the game's
-// Binding 0 is already shared by every stage. viewport.z selects the curve. The three floats after
+// Binding 0 is already shared by every stage. viewport.z selects the curve, w is the comparison x. The three floats after
 // point_size hold saturation and highlight offsets from unity, and the fraction kept on the game's curve.
 layout(std140, binding = 0) uniform RdxSupport {
     layout(offset = 160) vec4 viewport;
@@ -153,17 +153,20 @@ vec3 rdx_grade(vec3 c, float peak, float sat, float highlights) {
     if (sat == 0.0) return c;
     float y = dot(c, RDX_Y_P3);
     vec3 dc = c - y;
-    float amount = min(1.0 + sat, min(y / max(-rdx_min3(dc), 1e-7), max(peak - y, 0.0) / max(rdx_max3(dc), 1e-7)));
+    // PsychoV fits the peak in BT.2020. A P3 component can already exceed it. Limit only *added*
+    // chroma, otherwise moving one step either way from 100% abruptly desaturates those colors.
+    float limit = min(y / max(-rdx_min3(dc), 1e-7), max(peak - y, 0.0) / max(rdx_max3(dc), 1e-7));
+    float amount = min(1.0 + sat, max(1.0, limit));
     return max(y + dc * amount, vec3(0.0));
 }
 
-// x: exposed linear P3, 1 = paper white. original already includes the game's final scale.
-vec3 rdx_tone(vec3 x, vec3 original, float P, float k, float scale) {
-    if (P < 1.0 || k < 0.0 || scale <= 0.0) return original;
+// x: exposed linear P3, 1 = paper white. original is the same tap after HDR expansion, before scale and filtering.
+vec3 rdx_tone(vec3 x, vec3 original, float P, float k) {
+    if (P < 1.0 || k < 0.0) return original;
     float peak = RDX_HEADROOM > 0.0 ? max(RDX_HEADROOM, 1.0) : P;
     vec3 mapped;
     if (rdx.viewport.z == 2.0) {
-        mapped = rdx_neutwo(x, original / scale, P, peak);
+        mapped = rdx_neutwo(x, original, P, peak);
     } else {
         float expansion = (P - 1.0) * pow(0.82, k);
         float game_mid = 0.18 * P / (1.0 + expansion);
@@ -179,7 +182,7 @@ vec3 rdx_tone(vec3 x, vec3 original, float P, float k, float scale) {
             }
         }
     }
-    return rdx_grade(mapped, peak, rdx.controls.y, rdx.controls.z) * scale;
+    return rdx_grade(mapped, peak, rdx.controls.y, rdx.controls.z);
 }
 
 """
@@ -229,7 +232,6 @@ def rewrite(glsl):
     out = {k: (o, rhs) for o, k, rhs in outs}
     if not set("xyz") <= set(out) or len({out[k][0] for k in "xyz"}) != 1:
         raise Skip("target 0 not written once per channel at the end")
-    o = out["x"][0]
     # each channel's exposed value: from its write back to the HDR mode's block, then to the nearest shoulder input
     m6 = re.search(r"if \(" + mode[0] + r" == 6\.0\)\s*\{", glsl)
     i, depth = m6.end(), 1
@@ -258,50 +260,44 @@ def rewrite(glsl):
             level = nxt
         return set()
 
-    chan = {}
+    chan, target = {}, {}
     for c in "xyz":
         start = re.findall(r"_\d+", out[c][1])
         q = nearest(start, {u: u for u in in_block}, 10)
         if len(q) != 1:
             raise Skip("channel %s not traced to the HDR mode's block" % c)
-        x = nearest([in_block[q.pop()]], xvar, 6)
+        target[c] = q.pop()
+        x = nearest([in_block[target[c]]], xvar, 6)
         if len(x) != 1:
             raise Skip("channel %s not traced to one shoulder input" % c)
         chan[c] = x.pop()
     if len(set(chan.values())) != 3:
         raise Skip("the channels share a shoulder input")
-    # the HDR mode's test value too, when it is made inside a block (the race's program, f07750bf…)
-    mode_var = mode[0]
-    if not re.search(r"^    (?:precise )?float " + mode_var + r"\b", glsl, re.M):
-        d = list(re.finditer(r"^(\s+)(?:precise )?float " + mode_var + r" = .*;$", glsl, re.M))
-        if len(d) != 1:
-            raise Skip("the HDR mode's test not made once")
-        captured[mode_var] = (d[0].end(), d[0].group(1), "_rdx_mode")
-        mode = ("_rdx_mode", mode[1])
+    # The race shaders run the HDR block for each of four taps, then scale and filter. Mapping the
+    # final output with the last tap's exposure lets a zero-weight neighbor change the whole pixel.
+    # Substitute only the three expanded channels here. Leave the game's scale and weights intact.
+    exposed = ", ".join(captured[x][2] if x in captured else x for x in chan.values())
+    native = ", ".join(in_block[t] for t in target.values())
+    start = glsl.rindex("\n", 0, i - 1) + 1
+    indent = glsl[start : i - 1] + "    "
+    if indent.strip() or any(pos > start for pos, _, _ in captured.values()):
+        raise Skip("unexpected HDR block layout")
+    lines = [
+        "if (gl_FragCoord.x >= max(RDX_SPLIT, rdx.viewport.w))",
+        "{",
+        f"    vec3 _rdx = rdx_tone(vec3({exposed}), vec3({native}),",
+        f"                         uintBitsToFloat({ubo}._m0[6].x), uintBitsToFloat({ubo}._m0[6].z));",
+        *(f"    {t} = floatBitsToUint(_rdx.{c});" for c, t in target.items()),
+        "}",
+    ]
+    glsl = glsl[:start] + "".join(indent + line + "\n" for line in lines) + glsl[start:]
     for x, (pos, ind, name) in sorted(captured.items(), key=lambda kv: -kv[1][0]):
         glsl = glsl[:pos] + "\n%s%s = %s;" % (ind, name, x) + glsl[pos:]
-    for c in "xyz":
-        if chan[c] in captured:
-            chan[c] = captured[chan[c]][2]
     if captured:
         i = glsl.index("void main()\n{\n") + len("void main()\n{\n")
         glsl = glsl[:i] + "".join("    float %s = 0.0;\n" % v[2] for v in captured.values()) + glsl[i:]
-    lines = glsl.split("\n")
-    last = max(i for i, l in enumerate(lines) if re.match(r"^    " + o + r"\.[xyz] = ", l))
-    f = lambda c: "uintBitsToFloat(%s._m0[%s)" % (ubo, c)
-    lines[last + 1 : last + 1] = [
-        "    if (%s == 6.0 && gl_FragCoord.x >= max(RDX_SPLIT, abs(rdx.viewport.x) * rdx.controls.w))" % mode[0],
-        "    {",
-        "        vec3 _rdx = rdx_tone(vec3(%s, %s, %s), %s.xyz, %s, %s, %s);"
-        % (chan["x"], chan["y"], chan["z"], o, f("6].x"), f("6].z"), f("5].w")),
-        "        %s.x = _rdx.x;" % o,
-        "        %s.y = _rdx.y;" % o,
-        "        %s.z = _rdx.z;" % o,
-        "    }",
-    ]
-    text = "\n".join(lines)
-    i = text.index("void main()")
-    return text[:i] + RDX.strip() + "\n\n" + text[i:]
+    i = glsl.index("void main()")
+    return glsl[:i] + RDX.strip() + "\n\n" + glsl[i:]
 
 
 def tool(dirs, name):

@@ -345,7 +345,7 @@ def test_live_hdr_support(tmp_path: Path) -> None:
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-enum { SUPPORT_BYTES = 1408, SUP_IN = 4 };
+enum { SUPPORT_BYTES = 1408, SUP_IN = 6 };
 static struct { uint8_t support[SUPPORT_BYTES]; int sup_valid; } B;
 static unsigned version, warnings;
 static const char *curve = "psychov", *sat = "100", *high = "100", *split = "0";
@@ -360,7 +360,7 @@ static const char *cfg_value(const char *k) {
 #define rt_log(...) (++warnings)
 #include "hdr.inc"
 int main(void) {
-    float in[] = {2560, 1440, 2, .25f}, data[SUPPORT_BYTES/4];
+    float in[] = {2560, 1440, 2, .25f, 0, 3840}, data[SUPPORT_BYTES/4];
     support_fill((uint8_t *)data, in);
     assert(data[0] == .25f && data[40] == 2560 && data[41] == 1440 && data[348] == 2);
     assert(!data[42] && !data[349] && !data[350] && !data[351]);
@@ -372,6 +372,13 @@ int main(void) {
     B.sup_valid = 0;
     support_fill((uint8_t *)data, in);
     assert(data[42] == 2 && data[349] == -1 && data[350] == .5f && data[351] == .5f);
+    assert(data[43] == 1920);
+    in[4] = 960; in[5] = 960;
+    support_fill((uint8_t *)data, in);
+    assert(data[43] == 1440);
+    split = "100"; version++;
+    support_fill((uint8_t *)data, in);
+    assert(data[43] == 1920);
     curve = "matched"; sat = "bad"; high = "151"; split = "-1"; version++;
     support_fill((uint8_t *)data, in);
     assert(data[42] == 1 && !data[349] && !data[350] && !data[351] && warnings == 3);

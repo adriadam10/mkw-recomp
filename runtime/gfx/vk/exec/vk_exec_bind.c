@@ -622,6 +622,20 @@ static void support_in(const VkExec *ex, float in[SUP_IN]) {
     in[2] = ex->point_size > 0 ? ex->point_size : 1.0f;
     int at = ex->pipe.color.alpha_func && ex->pipe.color.alpha_func != NVN_ALPHA_FUNC_ALWAYS;
     in[3] = at ? ex->alpha_ref : 0;
+    // gl_FragCoord is in framebuffer pixels. Match record_fixed's viewport even for a partial
+    // viewport or a pass moved to the output size. Skip the transform when comparison is off.
+    float compare = 0;
+    if (B.sup_valid) memcpy(&compare, B.support + 1404, 4);
+    in[4] = in[5] = 0;
+    if (!B.sup_valid || compare > 0) {
+        in[5] = in[0];
+        if (ex->in_pass && ex->has_vp) {
+            in[4] = ex->vp[0][0];
+            float y = ex->vp[0][1], h = in[1];
+            vk_tmp_scale_rect(ex, &in[4], &y, &in[5], &h);
+        }
+        if (in[5] < 1) in[5] = 1;
+    }
 }
 
 static void support_fill(uint8_t *b, const float in[SUP_IN]);
@@ -659,7 +673,7 @@ static float hdr_percent(const char *key, int lo, int hi, int base) {
     return (float)(v - base) * 0.01f;
 }
 
-// The last three words after point size and viewport_size.z are unused by the translated programs. A zero
+// The last three words after point size and viewport_size.zw are unused by the translated programs. A zero
 // here selects the original PsychoV35 settings even on a runtime predating the controls. Settings are constant
 // for a command buffer (also for its descriptor memos). Only check for changes on its first support buffer.
 static void hdr_controls(float *mode, uint8_t *tail) {
@@ -694,6 +708,9 @@ static void support_fill(uint8_t *b, const float in[SUP_IN]) {
     } else {
         hdr_controls(&size[2], b + 1396);
     }
+    float compare;
+    memcpy(&compare, b + 1404, 4);
+    if (compare > 0) size[3] = in[4] + in[5] * compare;
     memcpy(b + 144, inv, 16);
     memcpy(b + 160, size, 16);
     const float one = 1.0f;
@@ -887,10 +904,11 @@ static int bind_sig(const VkExec *ex, const VkPipeInfo *info, const RsList *l) {
     if (l->sup) {
         float in[SUP_IN];
         support_in(ex, in);
-        uint64_t a, b;
-        memcpy(&a, in, 8), memcpy(&b, &in[2], 8);
-        PUT(a);
-        PUT(b);
+        for (int j = 0; j < SUP_IN; j += 2) {
+            uint64_t pair;
+            memcpy(&pair, &in[j], 8);
+            PUT(pair);
+        }
     }
     if (l->c0) PUT(c0_binst);
     for (int i = 0; i < l->np; i++) PUT(ubo_ptr(ex, l->p[i].st, l->p[i].res));

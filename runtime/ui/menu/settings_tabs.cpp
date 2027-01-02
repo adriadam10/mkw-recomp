@@ -271,10 +271,10 @@ void settings_hdr_window(void *sdl_window) { g_hdr_window = sdl_window; }
 static void hdr_rows(void) {
     uint16_t peak, white;
     const bool on = gfx_hdr_output(&peak, &white) != 0 || (g_hdr_window && gfx_hdr_expected(g_hdr_window));
+    static int have = -1;
     {
         static const char *const vals[] = {"vanilla", "psychov"};
         const char *names[2] = {menu_text(UI_MENU_HDR_TONEMAP_VANILLA), menu_text(UI_MENU_HDR_TONEMAP_PSYCHOV)};
-        static int have = -1;
         if (have < 0) {
             char p[1200];
             const char *sp = cfg_get("MKW_SPIRV");
@@ -291,17 +291,19 @@ static void hdr_rows(void) {
     snprintf(fmt, sizeof fmt, menu_text(UI_MENU_HDR_NITS), "%d");
     unsigned sp = 1000, sw = 203;
     sscanf(cfg_value("MKW_HDR_SYSTEM"), "%u/%u", &sp, &sw);
-    auto needs = [on]() {
-        if (!on) opt_disable_next(UI_MENU_HDR_DESC);
+    auto needs = [on](bool live = true) {
+        if (!have) opt_disable_next(UI_MENU_HDR_TONEMAP_MISSING);
+        else if (!on) opt_disable_next(UI_MENU_HDR_DESC);
         else if (strcmp(cfg_value("MKW_HDR_TONEMAP"), "psychov")) opt_disable_next(UI_MENU_HDR_NEEDS_PSYCHOV);
+        else if (live && !g_hdr_window && !gfx_hdr_renodx()) opt_disable_next(UI_MENU_AFTER_RESTART);
     };
     const char *curves[] = {"psychov", "matched", "neutwo"};
     const char *names[] = {menu_text(UI_MENU_HDR_CLASSIC), menu_text(UI_MENU_HDR_MATCHED), menu_text(UI_MENU_HDR_NEUTWO)};
     needs();
     opt_choice_list("MKW_HDR_CURVE", UI_MENU_HDR_CURVE, curves, names, 3, UI_MENU_HDR_CURVE_DESC);
-    needs();
+    needs(false);
     opt_slider_auto("MKW_HDR_PEAK", UI_MENU_HDR_PEAK, 100, 10000, UI_MENU_HDR_PEAK_DESC, fmt, menu_text(UI_MENU_FPS_AUTO), (int)sp);
-    needs();
+    needs(false);
     opt_slider_auto("MKW_HDR_WHITE", UI_MENU_HDR_WHITE, 40, 1000, UI_MENU_HDR_WHITE_DESC, fmt, menu_text(UI_MENU_FPS_AUTO), (int)sw);
     needs();
     opt_slider("MKW_HDR_SATURATION", UI_MENU_HDR_SATURATION, 0, 150, UI_MENU_HDR_SATURATION_DESC, 1, "%.0f %%");
@@ -892,14 +894,18 @@ static bool validation_layer_present(void) {
 static void reset_all(void) {
     static const char *const keep[] = {"MODS", "MODS_ACK", "MODS_PLAYED"};
     const char *keys[128];
-    int n = 0;
-    for (int i = 0; n < 128 && cfg_meta_at(i); i++) {
+    int n = 0, done = 0;
+    for (int i = 0; cfg_meta_at(i); i++) {
         const char *k = cfg_meta_at(i)->key;
         bool kept = false;
         for (const char *x : keep) kept |= !strcmp(k, x);
         if (!kept) keys[n++] = k;
+        if (n == (int)(sizeof keys / sizeof *keys)) {
+            done += cfg_reset(keys, n);
+            n = 0;
+        }
     }
-    int done = cfg_reset(keys, n);
+    if (n) done += cfg_reset(keys, n);
     opt_save_soon();
     rt_log("menu: reset %d settings to their defaults", done);
 }
