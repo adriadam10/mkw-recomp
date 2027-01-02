@@ -355,16 +355,17 @@ def test_setup_preserves_short_alias_for_warmup(tmp_path: Path, monkeypatch: pyt
 GPU = "10de:2208:" + "ab" * 16
 
 
-@pytest.mark.parametrize("before", ["none", "version only", "other driver"])
+@pytest.mark.parametrize("before", ["none", "version only", "other driver", "0.1.30's"])
 def test_warm_key_names_the_gpu(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, before: str) -> None:
     # #1051: a driver update after the setup made the next start compile every pipeline before its window opened.
     # The warm key ends in the GPU and driver (the start screen reads it there); a warm step done before the key had
     # one is taken as done, so an update does not warm every player again.
     game, runtime, source = tmp_path / "game", tmp_path / "launcher", tmp_path / "dump"
     game.mkdir()
-    base = (f"{prepare.build.game_id()} test {prepare.translator_key()} pairs{prepare.PAIRS_VERSION} "
-            f"pack{prepare.PACK_VERSION}")  # fmt: skip
-    old = {"none": None, "version only": base, "other driver": f"{base} gpu 10de:2208:{'cd' * 16}"}[before]
+    base = f"test {prepare.translator_key()} pairs{prepare.PAIRS_VERSION} pack{prepare.PACK_VERSION}"
+    # 0.1.30's began with the hash of runtime/cpu's headers: another one warms nothing again
+    old = {"none": None, "version only": base, "other driver": f"{base} gpu 10de:2208:{'cd' * 16}",
+           "0.1.30's": f"{'0f' * 8} {base} gpu {GPU}"}[before]  # fmt: skip
     if old:
         prepare.save_state(game, {"done": {"warm": old}})
     calls = []
@@ -389,7 +390,7 @@ def test_warm_key_names_the_gpu(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
             sys.stderr.close()
             sys.stderr = original_stderr
     assert json.loads((game / "setup-state.json").read_text())["done"]["warm"] == f"{base} gpu {GPU}"
-    assert ("--prewarm" in calls) == (before != "version only")
+    assert ("--prewarm" in calls) == (before in ("none", "other driver"))
 
 
 @pytest.mark.parametrize("driver", ["clang", "lld-link", "zig"])

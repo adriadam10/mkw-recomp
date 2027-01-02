@@ -56,8 +56,9 @@ def keep_next_log(logs: Path) -> None:
     log = logs / "setup.log"
     try:
         with log.open(encoding="utf-8", errors="replace") as f:
-            if any(ln.startswith("setup: ") and " --next" in ln for ln in itertools.islice(f, 40)):
-                log.replace(logs / "setup-next.log")
+            beside = any(ln.startswith("setup: ") and " --next" in ln for ln in itertools.islice(f, 40))
+        if beside:  # out of the with: Windows renames no open file, so there it was never kept
+            log.replace(logs / "setup-next.log")
     except OSError:  # none yet, or in use: the log itself matters more
         pass
 
@@ -86,6 +87,7 @@ import hashlib  # noqa: E402
 import http.client
 import json
 import os
+import re
 import shutil
 import threading
 import time
@@ -515,8 +517,13 @@ def main() -> None:
             "shaders": f"{version.name} {translator_key()}",
             # with the shaders' key: the prewarm builds the libraries of this SPIR-V (an update that changed only the
             # translator skipped it and left the new libraries to the first start)
-            "warm": f"{build.game_id()} {version.name} {translator_key()} pairs{PAIRS_VERSION} pack{PACK_VERSION}",
+            "warm": f"{version.name} {translator_key()} pairs{PAIRS_VERSION} pack{PACK_VERSION}",
         }
+        # up to 0.1.30 it began with game_id, a hash of runtime/cpu's headers, which no shader library depends on: three
+        # of the last four updates warmed again (4 to 430 s) for a line of cpu.h
+        if old := re.fullmatch(r"[0-9a-f]{16} (.* pairs\d.*)", state["done"].get("warm", "")):
+            state["done"]["warm"] = old[1]
+            save_state(dest, state)
         warm_version = keys["warm"]
         if gpu := gpu_key(game, runtime):  # last in the key: the start screen reads it from there
             keys["warm"] += f" gpu {gpu}"
@@ -528,7 +535,6 @@ def main() -> None:
             "generate": f"{build.game_id()} {exefs_src} {version.name} {code_key(GENERATOR)}",
             "compile": f"{build.game_id()} {exefs_src} {version.name} {args.target} {code_key(COMPILER)}",
             "shaders": f"{exefs_src} {romfs_src} {translator_key()}",
-            "warm": f"{build.game_id()} {romfs_src}",
         })  # fmt: skip
         # a warm step done before the key had the GPU is taken as done for this one: warming every player again at
         # this update would cost AMD's Windows driver its 300 s cut (#1031); a stale cache costs one start, as before

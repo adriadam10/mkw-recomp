@@ -215,7 +215,7 @@ int setup_gpu_changed(const char *game_dir) {
     memcpy(buf, data, n);
     buf[n] = 0;
     free(data);
-    const char *warm = strstr(buf, "\"warm\": \"");   // "<build id> <version> ... gpu <key>"
+    const char *warm = strstr(buf, "\"warm\": \"");   // "<version> ... gpu <key>"
     const char *end = warm ? strchr(warm + 9, '"') : nullptr;
     const char *gpu = warm ? strstr(warm, " gpu ") : nullptr;
     if (!gpu || !end || gpu > end) return 0;
