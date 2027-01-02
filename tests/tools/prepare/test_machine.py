@@ -75,3 +75,18 @@ def test_runtime_exe_is_the_one_that_started_the_setup(tmp_path: Path, monkeypat
     assert machine.runtime_exe(beside) == beside / name
     renamed.unlink()
     assert machine.runtime_exe(here) == here / name
+
+
+def test_a_windows_package_without_its_c_runtime_says_so(tmp_path: Path) -> None:
+    """Its zig has nothing to build one from (tools/build/slim.py), and zig's own error names a source of mingw."""
+    zig, crt = tmp_path / "setup/zig", tmp_path / "setup/lib/crt"
+    windows, linux = ([str(zig / "zig"), "cc", "-target", f"x86_64-{system}-gnu"] for system in ("windows", "linux"))
+    with pytest.raises(machine.Failed, match="extract the release again"):
+        machine.crt_spec(tmp_path, windows)
+    assert machine.crt_spec(tmp_path, linux) is None
+    (zig / "lib/libc/mingw").mkdir(parents=True)  # a whole zig builds it
+    assert machine.crt_spec(tmp_path, windows) is None
+    crt.mkdir(parents=True)
+    (crt / "link.json").write_text("{}")
+    assert machine.crt_spec(tmp_path, windows) == crt / "link.json"
+    assert machine.crt_spec(tmp_path, ["clang"]) is None

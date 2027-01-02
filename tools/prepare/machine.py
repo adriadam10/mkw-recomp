@@ -105,9 +105,15 @@ def use_own_zig_cache(game: Path) -> None:
 def crt_spec(game: Path, cc: list[str]) -> Path | None:
     """The package's prebuilt Windows C runtime (setup/lib/crt/link.json, tools/build/dist.py windows_crt), or None
     without it (a source checkout, another compiler): then zig cc links and builds its libc itself, the build that never
-    ended on many players' Windows PCs (issue #2)."""
+    ended on many players' Windows PCs (issue #2). The Windows package's zig has nothing to build one from (slim.py)."""
     spec = package_dir(game) / "lib/crt/link.json"
-    return spec if Path(cc[0]).stem == "zig" and spec.is_file() else None
+    if Path(cc[0]).stem != "zig":
+        return None
+    if spec.is_file():
+        return spec
+    if "x86_64-windows-gnu" in cc and not (Path(cc[0]).parent / "lib/libc/mingw").is_dir():
+        raise Failed(f"{spec.parent} is incomplete: extract the release again")
+    return None
 
 
 def lld_link(zig: str, spec: Path, out: Path, inputs: list[str], *flags: str) -> list[str]:

@@ -31,16 +31,32 @@ def left(root: Path) -> set[str]:
 def test_zig_keeps_the_headers_of_its_target_only(tmp_path: Path, target: str) -> None:
     every = {h for hs in slim.HEADERS.values() for h in hs} | {"generic-freebsd", "any-darwin-any", "x86_64-linux-musl"}
     always = {"zig", "lib/include/immintrin.h", "lib/compiler_rt.zig", "lib/std/std.zig", "lib/new-in-this-zig/a"}
-    zig = tree(tmp_path, *always, "lib/libcxx/include/vector", "lib/libc/wasi/a.c", *(f"lib/libc/include/{h}/a.h" for h in every))
+    zig = tree(
+        tmp_path,
+        *always,
+        "lib/libcxx/include/vector",
+        "lib/libc/wasi/a.c",
+        *(f"lib/libc/include/{h}/a.h" for h in every),
+    )
     slim.slim_zig(zig, target)
     assert left(zig) == always | {f"lib/libc/include/{h}/a.h" for h in slim.HEADERS[target]}
 
 
-def test_each_target_keeps_the_sources_of_its_own_libc(tmp_path: Path) -> None:
+def test_only_linux_keeps_what_zig_builds_a_c_runtime_from(tmp_path: Path) -> None:
+    """Windows' comes built in the package (dist.py windows_crt), and half of its files were these sources."""
+    always = {"lib/include/immintrin.h", "lib/std/std.zig", "lib/compiler_rt.zig"}
     for target, own in (("windows", "mingw"), ("linux", "glibc"), ("linux-aarch64", "glibc")):
-        zig = tree(tmp_path / target, *(f"lib/libc/include/{h}/a.h" for h in slim.HEADERS[target]), f"lib/libc/{own}/a.c")
+        sources = {
+            f"lib/libc/{own}/a.c",
+            "lib/std/mem.zig",
+            "lib/std/os/a.zig",
+            "lib/compiler_rt/a.zig",
+            "lib/compiler/a.zig",
+        }
+        headers = {f"lib/libc/include/{h}/a.h" for h in slim.HEADERS[target]}
+        zig = tree(tmp_path / target, *always, *sources, *headers)
         slim.slim_zig(zig, target)
-        assert f"lib/libc/{own}/a.c" in left(zig)
+        assert left(zig) == always | headers | (set() if target == "windows" else sources)
 
 
 def test_a_zig_without_the_targets_headers_stops_the_package(tmp_path: Path) -> None:
@@ -51,7 +67,12 @@ def test_a_zig_without_the_targets_headers_stops_the_package(tmp_path: Path) -> 
 @pytest.mark.parametrize("lib", ["Lib", "lib/python3.14"])
 def test_python_keeps_its_certificates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, lib: str) -> None:
     site = f"{lib}/site-packages"
-    stay = {f"{lib}/json/__init__.py", f"{site}/numpy/__init__.py", f"{site}/fontTools/ttLib.py", f"{site}/{slim.CERTIFICATES}"}
+    stay = {
+        f"{lib}/json/__init__.py",
+        f"{site}/numpy/__init__.py",
+        f"{site}/fontTools/ttLib.py",
+        f"{site}/{slim.CERTIFICATES}",
+    }
     python = tree(tmp_path, *stay, f"{site}/pip/__main__.py", f"{site}/pip-26.dist-info/RECORD", f"{lib}/idlelib/idle.py",
                   f"{site}/numpy/lib/tests/test_a.py", "include/Python.h")  # fmt: skip
     slim.slim_python(python, python / lib)
