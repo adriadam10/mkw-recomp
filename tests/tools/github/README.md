@@ -7,6 +7,7 @@ Tests of [`tools/github/`](../../../tools/github/), mirrored from the source tre
 | File | What it checks |
 |---|---|
 | `test_archive.py` | The daily Wayback run of tools/github/archive.py, with urlopen, the clock and the changed pages stood in: |
+| `test_ci_times.py` | tools/github/ci_times.py reads a job's log and compares two runs: on lines and answers as GitHub gives them. |
 | `test_classify.py` | The issue moderation's reading of a report (tools/github/classify.py) on the shapes players have sent: the bug form, RecompLauncher's report without it, a bare title, and the replies that close an issue. |
 | `test_classify_toml_utf8.py` | The bot's signatures.toml and topics.toml are read as UTF-8 whatever the machine's code page. |
 | `test_discuss.py` | The Discussions moderation's reading (tools/github/discuss.py, topics.toml) on the titles and texts players have posted: a wrong topic or a wrong "bug report" closes a good question, so every discussion opened up to 17/11/2026 is a case here, with what the bot should have done. |

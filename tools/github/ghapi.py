@@ -5,7 +5,7 @@ locale's code page, which fails on Windows (cp1252) with issue texts gh writes i
 callers passed variables with -F (typed: "123" becomes a number) or -f by hand.
 
 Usage: import ghapi (sys.path holding tools/github); ghapi.api("rate_limit"), ghapi.rest("repos/O/R/issues?per_page=100"),
-ghapi.graphql(QUERY, owner="O", n=12).
+ghapi.graphql(QUERY, owner="O", n=12), ghapi.text("repos/O/R/actions/jobs/ID/logs").
 """
 
 from __future__ import annotations
@@ -19,6 +19,12 @@ def api(*args: str, env: dict[str, str] | None = None) -> Any:
     """`gh api ARGS`, its JSON. gh writes UTF-8 whatever the code page."""
     out = subprocess.run(["gh", "api", *args], capture_output=True, encoding="utf-8", check=True, env=env).stdout
     return json.loads(out)
+
+
+def text(path: str) -> str:
+    """What a REST path that is not JSON answers, a job's log: its color codes are kept, which gh refuses to print unasked."""
+    return subprocess.run(["gh", "api", "--allow-escape-sequences", path], capture_output=True, encoding="utf-8",
+                          errors="replace", check=True).stdout  # fmt: skip
 
 
 def rest(path: str, env: dict[str, str] | None = None) -> Any:
