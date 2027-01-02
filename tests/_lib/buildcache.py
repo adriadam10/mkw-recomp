@@ -33,6 +33,7 @@ CACHE = ROOT / "build/test-cache"
 PROGRAMS = CACHE / "programs"
 UNUSED_DAYS = 7
 TEMP = os.path.realpath(tempfile.gettempdir())  # as pytest gives tmp_path: no 8.3 name on Windows
+DONE: list[tuple[str, float, str]] = []  # every build of this process: "taken", "built" or "not kept", seconds, whose
 SOURCES = (".c", ".cc", ".cpp", ".s", ".S")
 BUILT = (*SOURCES, ".o", ".obj", ".a", ".lib")  # the files an argument names
 
@@ -74,6 +75,11 @@ def digest(files: list[str], here: str = "") -> str | None:
     return h.hexdigest()
 
 
+def note(how: str, since: float, what: str = "") -> None:
+    """A build for the run's last line: how ("taken", "built", "not kept"), from when, and whose (this test's by default)."""
+    DONE.append((how, time.monotonic() - since, what or os.environ.get("PYTEST_CURRENT_TEST", "?").split(" ")[0]))
+
+
 def used(*files: Path) -> None:
     """Marks files as used by this run (_prune keeps them)."""
     for f in files:
@@ -112,11 +118,13 @@ def compiled(
     too. tmp: the test's own folder, whose path may differ between runs: a file there counts by its name in it and its
     bytes. texts: more of the key (the cuts a harness includes, so two tests with one harness keep a program each).
     run: how to run it (probe_build.py's guard). Not kept: a program whose sources name tmp, and one that fails."""
-    args, here = [str(a) for a in cmd], str(tmp)
+    args, here, start = [str(a) for a in cmd], str(tmp), time.monotonic()
     full = [*args, "-o", str(out)]
 
-    def go() -> subprocess.CompletedProcess[str]:
-        return (run or _run)(full)
+    def go(how: str = "not kept") -> subprocess.CompletedProcess[str]:
+        r = (run or _run)(full)
+        note(how, start)
+        return r
 
     files = [a for a in args[1:] if not a.startswith("-") and a.endswith(BUILT)]
     sources = [f for f in files if f.endswith(SOURCES)]
@@ -143,6 +151,7 @@ def compiled(
         if digest(facts["deps"], here) == facts["digest"]:
             shutil.copy2(kept, out)
             used(kept, record)
+            note("taken", start)
             return subprocess.CompletedProcess(full, 0, "", facts["log"])
     except (OSError, ValueError, KeyError):
         pass
@@ -150,7 +159,7 @@ def compiled(
     dep.unlink(missing_ok=True)
     if len(sources) == 1:
         full += ["-MD", "-MF", str(dep)]
-    r = go()
+    r = go("built")
     if r.returncode or not out.is_file():
         return r
     read = _read(args, sources, dep) if sources else []
@@ -194,6 +203,26 @@ def _prune(now: float) -> int:
     return gone
 
 
+def report(done: list[tuple[str, float, str]], most: int = 0) -> str:
+    """The run's line: how many builds of each kind and their seconds; then the `most` slowest that were compiled."""
+    kinds = [(how, [s for h, s, _ in done if h == how]) for how in ("taken", "built", "not kept")]
+    line = "what the tests compile: " + ", ".join(f"{len(s)} {how} ({sum(s):.0f} s)" for how, s in kinds)
+    slow = sorted((d for d in done if d[0] != "taken"), key=lambda d: -d[1])[:most]
+    return "\n".join([line, *(f"  {secs:5.1f} s {how}: {what}" for how, secs, what in slow)])
+
+
 def pytest_sessionfinish(session: pytest.Session) -> None:
-    if not hasattr(session.config, "workerinput"):
+    if hasattr(session.config, "workerinput"):
+        session.config.workeroutput["buildcache"] = DONE
+    else:
         _prune(time.time())
+
+
+@pytest.hookimpl(optionalhook=True)
+def pytest_testnodedown(node) -> None:  # noqa: ANN001 (pytest-xdist's)
+    DONE.extend(getattr(node, "workeroutput", {}).get("buildcache", []))
+
+
+def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
+    if DONE:
+        terminalreporter.write_line(report(DONE, 25 if os.environ.get("CI") else 0))

@@ -25,6 +25,7 @@ import shlex
 import shutil
 import struct
 import subprocess
+import time
 import zlib
 
 import buildcache
@@ -114,6 +115,7 @@ def env_for(compiler: list[str]) -> dict[str, str]:
 
 
 def _one(compiler: list[str], flags: list[str], source: Path, includes: list[Path]) -> tuple[Path, str]:
+    start = time.monotonic()
     argv = [*compiler, *flags, *(f"-I{i}" for i in includes), "-c", str(source)]
     key = hashlib.sha256(buildcache.version(compiler) + "\0".join(argv).encode()).hexdigest()[:32]
     obj, meta = CACHE / f"{source.stem}-{key}.o", CACHE / f"{source.stem}-{key}.json"
@@ -121,6 +123,7 @@ def _one(compiler: list[str], flags: list[str], source: Path, includes: list[Pat
         m = json.loads(meta.read_text(encoding="utf-8"))
         if buildcache.digest(m["deps"]) == m["digest"]:
             buildcache.used(obj, meta)
+            buildcache.note("taken", start, source.name)
             return obj, m["log"]
     CACHE.mkdir(parents=True, exist_ok=True)
     tmp, dep = obj.with_suffix(f".{os.getpid()}.tmp"), obj.with_suffix(f".{os.getpid()}.d")
@@ -130,6 +133,7 @@ def _one(compiler: list[str], flags: list[str], source: Path, includes: list[Pat
     deps = buildcache.deps(dep)
     dep.unlink()
     buildcache.put(tmp, obj, meta, {"deps": deps, "digest": buildcache.digest(deps), "log": r.stderr})
+    buildcache.note("built", start, source.name)
     return obj, r.stderr
 
 

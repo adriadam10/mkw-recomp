@@ -187,9 +187,9 @@ def test_watch_stalled_then_end(runenv: Path, monkeypatch: pytest.MonkeyPatch) -
 
 def test_watch_stalled_when_ctl_stops_answering(runenv: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # The whole process stops (SIGSTOP, or ctl stuck behind the hang): no answer counts as the same frame
-    run = start_live("l7", monkeypatch, fps=200, freeze_at=400)
+    run = start_live("l7", monkeypatch, fps=200, freeze_at=150)
     said: list[str] = []
-    t = watch.Timing(poll=0.1, stall_every=0.3, stall_after=3, answer=0.7, black_every=100)
+    t = watch.Timing(poll=0.1, stall_every=0.3, stall_after=3, answer=0.3, black_every=100)
     th = threading.Thread(target=watch.watch, args=(run,), kwargs={
         "timing": t, "say": said.append, "stacks": lambda r: runenv / "stacks.txt"})
     th.start()

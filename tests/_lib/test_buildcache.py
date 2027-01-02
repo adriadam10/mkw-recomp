@@ -15,6 +15,7 @@ import buildcache
 import pytest
 import srccut
 
+pytest_plugins = ["pytester"]
 HARNESS = '#include <stdio.h>\n#include "cut.inc"\n#include "value.h"\nint main(void) { printf("%d", cut() + VALUE); return 0; }\n'
 
 
@@ -127,3 +128,16 @@ def test_the_unused_go_after_a_week(tmp_path: Path, monkeypatch: pytest.MonkeyPa
         os.utime(tmp_path / name, (now - days * 86400,) * 2)
     assert buildcache._prune(now) == 2
     assert [f.name for f in tmp_path.iterdir()] == ["new.exe"]
+
+
+@pytest.mark.parametrize("workers", ["0", "2"])
+def test_the_run_says_what_it_took_and_what_it_compiled(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, workers: str) -> None:
+    """From pytest-xdist's workers too; in the CI, with the slowest builds by name."""
+    monkeypatch.setenv("PYTHONPATH", str(Path(buildcache.__file__).parent))
+    monkeypatch.setenv("CI", "1")
+    pytester.makepyfile(
+        "import buildcache\ndef test_a():\n    buildcache.note('taken', 0)\ndef test_b():\n    buildcache.note('built', 0)\n")
+    out = pytester.runpytest_subprocess("-p", "buildcache", "-p", "no:cacheprovider", "-n", workers).stdout.str()
+    assert "what the tests compile: 1 taken (" in out and ", 1 built (" in out and ", 0 not kept (0 s)" in out
+    assert "s built: test_the_run_says_what_it_took_and_what_it_compiled.py::test_b" in out
+    assert "::test_a\n" not in out
