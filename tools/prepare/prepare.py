@@ -100,7 +100,7 @@ import build  # (GEN_FLAGS, module_glue, game_id: the same game code as build.py
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gamecode import RECORDS, DamagedSource, MissingSource, compile_game, cpu_level, reusable
 from gamesource import check, checked_beside, is_nx, loose_romfs, note_checked, package_key, unpack, verify_package
-from warmstep import gpu_key, warm
+from warmstep import gpu_beside, gpu_key, warm
 import seqnodes  # (the phase table Straight to presses through the menus by)
 from gamecopy import (
     BUILD_BYTES,
@@ -531,7 +531,7 @@ def main() -> None:
             state["done"]["warm"] = old[1]
             save_state(dest, state)
         warm_version = keys["warm"]
-        if gpu := gpu_key(game, runtime):  # last in the key: the start screen reads it from there
+        if gpu := (known and promoted and gpu_beside(state)) or gpu_key(game, runtime):  # last in the key: the start screen reads it from there
             keys["warm"] += f" gpu {gpu}"
         # not a step of its own (the start screen shows STEPS): renodx.py's programs, done before warm under their own
         # key, so a change to renodx.py does not redo the shaders step for everyone

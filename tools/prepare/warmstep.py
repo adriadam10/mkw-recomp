@@ -30,6 +30,14 @@ def gpu_key(game: Path, runtime: Path | None = None) -> str:
     return key if p.returncode == 0 and re.fullmatch(r"[0-9a-f]+:[0-9a-f]+:[0-9a-f]{32}", key) else ""
 
 
+def gpu_beside(state: dict) -> str:
+    """gpu_key()'s answer as the setup beside the version played left it, in its warm step's key: its swap run, with the
+    player waiting, does not start the runtime to ask again (0.4 to 1.2 of its 1 to 2 s on the 6-thread Windows PC,
+    02/01/2027). A driver changed between the two is told by the start screen, which warms again (setup_gpu_changed)."""
+    had = re.search(r" gpu ([0-9a-f:]+)$", state["done"].get("warm", ""))
+    return had[1] if had else ""
+
+
 def warm(game: Path, work: Path, runtime: Path | None = None, out: Path | None = None) -> None:
     """mkw --prewarm, without the game: the shader libraries of every program pair of the copy (pipeline-pairs.bin,
     from the shaders step) compiled into the driver's caches and pipeline-cache.bin, so the first start only loads

@@ -39,6 +39,7 @@ echo "$1" >> "$(dirname "$0")/asked"
 case $1 in
     --verify) echo "verify: 2 files, 0 damaged" ;;
     --prewarm) ;;
+    --gpu-key) cat "$(dirname "$0")/gpu" || exit 1 ;;
     *) exit 1 ;;
 esac
 """
@@ -125,19 +126,31 @@ def test_the_whole_setup_then_nothing_then_one_chunk(tmp_path: Path) -> None:
     assert int(chunks[1]) == 2, chunks[0]  # the chunk with `vectors` and modules.c, which names the mod's bytes; not `big`
 
 
-def test_the_swap_of_an_update_does_not_read_the_copy_again(tmp_path: Path) -> None:
-    """The player waits for it: on Windows two thirds of the swap were a check done already, beside the version played."""
+def test_the_swap_of_an_update_asks_the_runtime_nothing(tmp_path: Path) -> None:
+    """The player waits for it: on Windows most of the swap was a check of the copy, and a question about the GPU, done
+    already beside the version played."""
     s = Setup(tmp_path)
+    gpu, other = f"10de:1c82:{'a' * 32}", f"10de:1c82:{'b' * 32}"
+    (s.game / "gpu").write_text(gpu)
 
-    def verified(*more: str) -> int:
+    def asked(*more: str) -> list[str]:
         (s.game / "asked").write_text("")
-        assert s.prepare(*more)[-1] == "done"
-        return (s.game / "asked").read_text().split().count("--verify")
+        events.append(s.prepare(*more))
+        assert events[-1][-1] == "done"
+        return (s.game / "asked").read_text().split()
 
-    assert verified("--port", "1") == 1
-    assert verified("--next", "--port", "2") == 1
-    assert verified("--port", "2") == 0
+    def warmed_for() -> str:
+        return json.loads((s.game / "setup-state.json").read_text())["done"]["warm"].rpartition(" gpu ")[2]
+
+    events: list[list[str]] = []
+    assert {"--verify", "--gpu-key"} <= set(asked("--port", "1"))
+    assert {"--verify", "--gpu-key"} <= set(asked("--next", "--port", "2"))
+    assert asked("--port", "2") == []
     assert "is now in place" in s.log
+    assert warmed_for() == gpu
     assert s.call(7) == synthgame.result(7)
     assert "checked" not in json.loads((s.game / "setup-state.json").read_text())
-    assert verified("--port", "2") == 1, "a setup that swaps nothing checks the copy"
+    (s.game / "gpu").write_text(other)
+    assert asked("--port", "2").count("--verify") == 1, "a setup that swaps nothing checks the copy"
+    assert "step warm" in events[-1], "and the GPU: its driver changed"
+    assert warmed_for() == other
