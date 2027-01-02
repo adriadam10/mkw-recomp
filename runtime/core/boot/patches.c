@@ -906,7 +906,7 @@ static void ui_prompt_place(float *g, int ax, float scale) {
 // The offset is added to the pane's global translation right after nn::ui2d builds it (main+0x17f89f0 on 1.8.0):
 // the children, the text setup and the capture path all read that matrix, so digits stay with their frames.
 // Offsets come only from the room beyond the 16:9 fit, so a 16:9 output is never offset, and
-// a split screen (a split camera view in the last 30 frames) moves nothing.
+// a split screen (a split camera view in the last 30 frames) moves nothing here: ui_split_hud has its own setting.
 // An anchor names the layout, the pane, its parent and its depth below the RootPane (1: the RootPane's child): part
 // layouts repeat names (CupBtn_00 has its own N_Btn_00 under N_All_00, inside MenuCupSelect_00's cup buttons; the
 // first tall run moved those twice, v180p3b-probe-tall-a), and the depth tells them apart.
@@ -1513,6 +1513,30 @@ static void ui_split_menu_place(uint64_t pane, float *g, int layout, int depth, 
     }
 }
 
+// Each player's race HUD at the sides of their own view (MKW_HUD_SPLIT_EDGES, off by default, #1093): a wider output adds
+// to both sides of a half (RaceInfo_2) or a quarter (RaceInfo_4, for three and four players). The item, the place, the
+// coins with the laps and the hit notice go to the side they rest on: not one of a table, as player 2's item is at the
+// right where player 1's is at the left. What is in the middle (names, warnings, damage) and the map, which the players
+// share, stay. Returns whether the pane is one of them.
+#define UI_SPLIT_SIDE 200.0f   // from the middle of a view that is 480 to a side; they rest at 302 to 460
+static int ui_split_hud(uint64_t pane, float *g, uint64_t context) {
+    static int on = -1;
+    static const char *const names[] = {"L_ItemSlot_00", "L_Rank_00", "L_PassingRange_00", "N_Pers_00", "L_Hit_00"};
+    if (on < 0) on = cfg_bool("MKW_HUD_SPLIT_EDGES");
+    if (!on || !(aspect_scale > 1)) return 0;
+    const char *name = pane_name(pane);
+    size_t i = 0;
+    while (i < sizeof names / sizeof *names && strcmp(name, names[i])) i++;
+    uint64_t parent = pane_parent(pane);
+    if (i == sizeof names / sizeof *names || !parent || strcmp(pane_name(parent), "N_ChangeLayout_00")) return 0;
+    if (!ui_in_layout(pane, 3, "RaceInfo_2") && !ui_in_layout(pane, 3, "RaceInfo_4")) return 0;
+    float rect[4];
+    ui_context_rect(context, rect);
+    float more = 960 * (rect[2] - rect[0]) / 1280 * (aspect_scale - 1);   // as the sort prompt's (ui_split_menu_place)
+    if (fabsf(g[3]) >= UI_SPLIT_SIDE) g[3] += g[3] < 0 ? -more : more;
+    return 1;
+}
+
 // The cup select's backdrops (MenuCupSelect_00) that end at the 16:9 picture's edge. The map under them is drawn over
 // the whole picture, so on a wider output each ended in a hard line down the screen, also in the blurred copy behind
 // the Grand Prix notice (#718).
@@ -1645,12 +1669,13 @@ static void host_pane_matrix(Cpu *c) {
     int ax;
     ui_mask_mark(pane, -1);
     if (split) {
+        if (ui_split_hud(pane, g, info)) return;
         const char *name = pane_name(pane);
         if (layout < 0 &&
             (ui_split_footer(name) || !strncmp(name, "P_Line_0", 8) || !strcmp(name, "A_alignment_00")))
             layout = hud_layout_of(pane, &depth);
         ui_split_menu_place(pane, g, layout, depth, info);
-        return;   // race HUD and prompts keep their per-player place
+        return;   // what else a player has keeps its place in their view
     }
     int band = aspect_scale > 1 ? ui_end_band(pane) : UI_END_NONE;
     if (band) {

@@ -94,6 +94,7 @@ static uint64_t rt_call(Cpu *c, uint64_t fn, int n, ...) {
     return 0;
 }
 static const char *cfg_value(const char *key) { (void)key; return getenv("HUD") ? getenv("HUD") : "16:9"; }
+static int cfg_bool(const char *key) { (void)key; return 0; }
 static int race_scene_on(void) { return getenv("RACE") != 0; }
 static int race_scene_course(void) { return race_scene_on(); }
 """

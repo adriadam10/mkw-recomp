@@ -626,6 +626,18 @@ msgctxt "UI_MENU_HUD_POSITION_EDGES"
 msgid "Screen edges"
 msgstr "화면 가장자리"
 
+msgctxt "UI_MENU_HUD_SPLIT_EDGES"
+msgid "HUD at the edges in split screen"
+msgstr "화면 분할에서 HUD를 가장자리에"
+
+msgctxt "UI_MENU_HUD_SPLIT_EDGES_DESC"
+msgid ""
+"In split screen on a picture wider than 16:9, put each player's item, place, coins and laps at "
+"the sides of their own view. Off, they keep the console's place. Takes effect at the next start."
+msgstr ""
+"16:9보다 넓은 화면에서 화면 분할을 할 때 각 플레이어의 아이템, 순위, 코인, 랩을 자기 화면의 양옆에 둡니다. 끄면 본체와 같은 위치에 있습니다. 다음 실행부터 "
+"적용됩니다."
+
 msgctxt "UI_MENU_FPCAM"
 msgid "First-Person Camera"
 msgstr "1인칭 카메라"

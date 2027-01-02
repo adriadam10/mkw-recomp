@@ -91,6 +91,7 @@ static const CfgRow rows[] = {
     S("RESOLUTION", "display", "original", "original|540|720|900|1080|1440|2160|2880", RESTART),
     S("ASPECT", "display", "16:9", "16:9|window|21:9|32:9|48:9", RESTART),
     S("HUD_POSITION", "display", "16:9", "16:9|edges", RESTART),   // the race HUD in the middle 16:9 or at the screen edges
+    S("HUD_SPLIT_EDGES", "display", "0", "0|1", RESTART),   // each player's race HUD at the sides of their view (#1093)
     S("FPCAM", "display", "0", "0|1", LIVE),   // the race camera from the driver's seat (core/boot/fpcam.c, #1133)
     S("FPCAM_SHAKE", "display", "0", "0|1", LIVE),   // the game's camera shakes in first person (fpcam.c)
     // the first-person eye in the kart's frame: cm above and ahead of the kart's position, the look's pitch in degrees

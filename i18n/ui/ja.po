@@ -613,6 +613,16 @@ msgctxt "UI_MENU_HUD_POSITION_EDGES"
 msgid "Screen edges"
 msgstr "画面の端"
 
+msgctxt "UI_MENU_HUD_SPLIT_EDGES"
+msgid "HUD at the edges in split screen"
+msgstr "画面分割でHUDを端に置く"
+
+msgctxt "UI_MENU_HUD_SPLIT_EDGES_DESC"
+msgid ""
+"In split screen on a picture wider than 16:9, put each player's item, place, coins and laps at "
+"the sides of their own view. Off, they keep the console's place. Takes effect at the next start."
+msgstr "16:9より横長の画面での画面分割で、各プレイヤーのアイテム、順位、コイン、ラップをそれぞれの画面の左右の端に置きます。オフでは本体と同じ位置のままです。次回の起動から反映されます。"
+
 msgctxt "UI_MENU_FPCAM"
 msgid "First-Person Camera"
 msgstr "一人称カメラ"

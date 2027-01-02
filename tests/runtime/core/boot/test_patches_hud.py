@@ -1,6 +1,7 @@
 """The HUD and the menus' chrome at the screen edges (patches.c, MKW_HUD_POSITION=edges): layout signatures, anchors
 scoped by layout, offsets and gating, without a game. The real host_pane_matrix of patches.c is compiled against
-authored pane trees (1.8.0's layout and pane names, parents and positions only)."""
+authored pane trees (1.8.0's layout and pane names, parents and positions only). Also each player's race HUD at the
+sides of their view in a split screen (MKW_HUD_SPLIT_EDGES)."""
 
 import re
 import subprocess
@@ -46,6 +47,7 @@ static uint64_t rt_main_addr(uint64_t offset) { return 0x7000000000ull + offset;
 static void rt_log(const char *fmt, ...) { if (getenv("HUD_LOG")) { va_list ap; va_start(ap, fmt); vfprintf(stderr, fmt, ap); va_end(ap); fputc(10, stderr); } }
 static const char *cfg_get(const char *key) { (void)key; return getenv("HUD_LOG") ? "4" : NULL; }
 static const char *cfg_value(const char *key) { (void)key; return getenv("HUD_POSITION") ? getenv("HUD_POSITION") : "edges"; }
+static int cfg_bool(const char *key) { return !strcmp(key, "MKW_HUD_SPLIT_EDGES") && getenv("HUD_SPLIT") != NULL; }
 static struct { uint64_t pane_matrix_fn; } version = {0x17f89f0};
 #define rt_version() (&version)
 static uint64_t frame_step_ticks(void) { return 100; }
@@ -824,6 +826,61 @@ def test_loading_screens_picture_of_the_map_is_drawn_wide(hud, monkeypatch, pane
     monkeypatch.setenv("MAP_QUERY", "1")
     rows = run(hud, "Map_00", simple(pane, parent, 0, 0, w, h), 2, cls="content")
     assert rows == [(expected,)]
+
+
+def race_info(pane, x, y, parent="N_ChangeLayout_00"):
+    """A piece of a player's race HUD in a split screen, with its digits."""
+    return [("RootPane", -1, 0, 0, 960, 1080), ("N_Root_00", 0, 0, 0, 30, 40), (parent, 1, 0, 0, 30, 40),
+            (pane, 2, x, y, 100, 100), ("T_Num_00", 3, 10, 5, 10, 10)]  # fmt: skip
+
+
+# The places of 1.8.0's layouts; player 2's item is at the other side (two players, 21:9).
+SPLIT_HUD = [
+    ("RaceInfo_2", "0,0,640,720", "L_ItemSlot_00", -302, 420),
+    ("RaceInfo_2", "640,0,1280,720", "L_ItemSlot_00", 302, 420),
+    ("RaceInfo_2", "0,0,640,720", "L_Rank_00", 328, -435),
+    ("RaceInfo_2", "640,0,1280,720", "L_PassingRange_00", 306, -486),
+    ("RaceInfo_2", "0,0,640,720", "N_Pers_00", -420, -490),
+    ("RaceInfo_2", "0,0,640,720", "L_Hit_00", -330, 215),
+    ("RaceInfo_4", "0,360,640,720", "L_Rank_00", -339, -148),
+    ("RaceInfo_4", "640,0,1280,360", "L_Rank_00", 339, -148),
+    ("RaceInfo_4", "640,0,1280,360", "N_Pers_00", -460, -240),
+]
+
+
+@pytest.mark.parametrize("position", ["16:9", "edges"])
+@pytest.mark.parametrize("scale", [W21, W32])
+@pytest.mark.parametrize("layout,rect,pane,x,y", SPLIT_HUD)
+def test_a_players_hud_goes_to_the_sides_of_their_view(hud, monkeypatch, position, scale, layout, rect, pane, x, y):
+    monkeypatch.setenv("HUD_POSITION", position)
+    monkeypatch.setenv("VIEW_RECT", rect)
+    tree = race_info(pane, x, y)
+    assert run(hud, layout, tree, scale, cls="split", split=1)[3] == (x, y, 1)  # off: as the console
+    monkeypatch.setenv("HUD_SPLIT", "1")
+    at, digits = run(hud, layout, tree, scale, cls="split", split=1)[3:]
+    side = 480 * (1 if x > 0 else -1)
+    assert side * scale - at[0] == pytest.approx(side - x, abs=0.01)  # as far from the view's side as at 16:9
+    assert at[1:] == (y, 1)
+    assert digits == pytest.approx((at[0] + 10, y + 5, 1), abs=0.01)
+
+
+@pytest.mark.parametrize(
+    "scale,layout,tree,split",
+    [
+        (TALL, "RaceInfo_2", race_info("L_Rank_00", 328, -435), 1),
+        (1.0, "RaceInfo_2", race_info("L_Rank_00", 328, -435), 1),
+        (W21, "RaceInfo_2", race_info("L_Damage_00", 0, 0), 1),
+        (W21, "RaceInfo_2", race_info("L_Rank_00", 40, -435), 1),  # carried to the middle
+        (W21, "RaceInfo_2", race_info("L_Rank_00", 328, -435, "N_Other_00"), 1),
+        (W21, "Watching_00", race_info("L_Rank_00", 328, -435), 1),
+        (W21, "RaceInfo_2", race_info("L_Rank_00", 328, -435), 0),
+    ],
+)
+def test_the_split_hud_setting_moves_nothing_else(hud, monkeypatch, scale, layout, tree, split):
+    monkeypatch.setenv("HUD_SPLIT", "1")
+    monkeypatch.setenv("HUD_POSITION", "16:9")
+    monkeypatch.setenv("VIEW_RECT", "0,0,640,720")
+    assert run(hud, layout, tree, scale, cls="split", split=split)[3] == (tree[3][2], tree[3][3], 1)
 
 
 def parade_tree(band="N_band_00", bar="P_Graphic_00", belt="P_Belt_01", side=-1):
