@@ -85,6 +85,7 @@ class RuntimeSettings final : public SettingsSource {
         OptSink sink = {};
         sink.cb = OnRow;
         sink.user = &rows;
+        sink.pages = true;
         settings_tab_record(tab.index, &sink);
         return rows;
     }
@@ -94,6 +95,7 @@ class RuntimeSettings final : public SettingsSource {
         OptSink sink = {};
         sink.inject_id = id.c_str();
         sink.inject_value = value.c_str();
+        sink.pages = true;
         return settings_tab_record(tab.index, &sink) == 0 && sink.result > 0;
     }
 
@@ -127,6 +129,7 @@ class RuntimeSettings final : public SettingsSource {
 } // namespace
 
 void pages::settings_in_game(bool on) { g_in_game = on; }
+bool pages::settings_is_in_game(void) { return g_in_game; }
 
 void pages::settings(kit::Ui &ui, const ShellCtx &ctx, PageRect r) {
     static RuntimeSettings source;

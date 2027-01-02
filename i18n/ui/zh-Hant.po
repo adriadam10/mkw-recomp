@@ -1529,6 +1529,162 @@ msgid ""
 msgstr ""
 "透過 RenHDrum 在玩家 1 的 DualSense、Pro 控制器、Xbox One S 或 Steam 控制器上播放遊戲本身的 HD 震動；開啟時會從其官方版本下載。下次啟動時生效。"
 
+msgctxt "UI_MENU_HD_RUMBLE"
+msgid "HDrumble"
+msgstr "HDrumble"
+
+msgctxt "UI_MENU_HD_RUMBLE_DESC"
+msgid "Vibration, trigger and controller speaker settings for the connected controller."
+msgstr "已連接控制器的震動、扳機和喇叭設定。"
+
+msgctxt "UI_MENU_HD_ADVANCED"
+msgid "Advanced"
+msgstr "進階"
+
+msgctxt "UI_MENU_HD_NO_CONTROLLER"
+msgid "No controller connected"
+msgstr "未連接控制器"
+
+msgctxt "UI_MENU_HD_RESET_CONFIRM"
+msgid "Reset every HD Rumble option to the recommended defaults?"
+msgstr "要將所有 HD Rumble 選項重設為建議值嗎？"
+
+msgctxt "UI_MENU_HD_RESET_YES"
+msgid "Reset"
+msgstr "重設"
+
+msgctxt "UI_MENU_HD_RESET_NO"
+msgid "Cancel"
+msgstr "取消"
+
+msgctxt "UI_MENU_HD_RETURN_CONTROLS_DESC"
+msgid "Return to the Controls tab."
+msgstr "返回「操作」分頁。"
+
+msgctxt "UI_MENU_HD_RETURN_MAIN_DESC"
+msgid "Return to the HDrumble settings page."
+msgstr "返回 HDrumble 設定頁面。"
+
+msgctxt "UI_MENU_HD_WRONG_LINK_USB"
+msgid "Bluetooth only."
+msgstr "僅限 Bluetooth。"
+
+msgctxt "UI_MENU_HD_WRONG_LINK_BT"
+msgid "USB only."
+msgstr "僅限 USB。"
+
+msgctxt "UI_MENU_HD_BT"
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgctxt "UI_MENU_HD_USB"
+msgid "USB"
+msgstr "USB"
+
+msgctxt "UI_MENU_HD_OPEN"
+msgid "Open"
+msgstr "開啟"
+
+msgctxt "UI_MENU_HD_TEST_BTN"
+msgid "Test"
+msgstr "測試"
+
+msgctxt "UI_MENU_HD_RESET_BTN"
+msgid "Reset"
+msgstr "重設"
+
+msgctxt "UI_MENU_HD_DEFAULT_FMT"
+msgid "Default: %s"
+msgstr "預設：%s"
+
+msgctxt "UI_MENU_HD_VIBRATION"
+msgid "Vibration"
+msgstr "震動"
+
+msgctxt "UI_MENU_HD_VIBRATION_DESC"
+msgid ""
+"Plays the game's HD Rumble in full detail on supported controllers. Off uses standard rumble."
+msgstr "在支援的控制器上完整細緻地呈現遊戲的 HD Rumble。OFF 時使用一般震動。"
+
+msgctxt "UI_MENU_HD_STRENGTH"
+msgid "Vibration strength"
+msgstr "震動強度"
+
+msgctxt "UI_MENU_HD_STRENGTH_DESC"
+msgid "How strongly the controller vibrates."
+msgstr "控制器震動的強度。"
+
+msgctxt "UI_MENU_HD_HAPTICS"
+msgid "HD Haptics+"
+msgstr "HD Haptics+"
+
+msgctxt "UI_MENU_HD_HAPTICS_DESC"
+msgid ""
+"Detailed vibration, trigger feedback and controller speaker sounds. Off: plain vibration only."
+msgstr "細緻震動、扳機回饋和控制器喇叭音效。OFF：僅一般震動。"
+
+msgctxt "UI_MENU_HD_TRIGGER"
+msgid "Trigger strength"
+msgstr "扳機力道"
+
+msgctxt "UI_MENU_HD_TRIGGER_DESC"
+msgid "How hard the triggers push back while you hold them. 0 turns it off."
+msgstr "按住扳機時的阻力大小。0 為關閉。"
+
+msgctxt "UI_MENU_HD_SPEAKER"
+msgid "Controller speaker"
+msgstr "控制器喇叭"
+
+msgctxt "UI_MENU_HD_SPEAKER_DESC"
+msgid "Short click sounds on the DualSense speaker that follow the vibration."
+msgstr "DualSense 喇叭隨震動發出短促的喀噠聲。"
+
+msgctxt "UI_MENU_HD_VOLUME"
+msgid "Speaker volume"
+msgstr "喇叭音量"
+
+msgctxt "UI_MENU_HD_VOLUME_DESC"
+msgid "Volume of the DualSense speaker."
+msgstr "DualSense 喇叭的音量。"
+
+msgctxt "UI_MENU_HD_TEST"
+msgid "Test vibration"
+msgstr "測試震動"
+
+msgctxt "UI_MENU_HD_TEST_DESC"
+msgid ""
+"Sends a short test pulse to the connected controller. Hold L2 or R2 while you press Test to feel "
+"the triggers too."
+msgstr "向已連接的控制器傳送一次短促的測試脈衝。按「測試」時按住 L2 或 R2，還能感受扳機。"
+
+msgctxt "UI_MENU_HD_ADVANCED_DESC"
+msgid "Trigger sensitivity, weak rumble lift and controller-specific options."
+msgstr "扳機靈敏度、弱震動增強和各控制器專屬選項。"
+
+msgctxt "UI_MENU_HD_SENSITIVITY"
+msgid "Trigger sensitivity"
+msgstr "扳機靈敏度"
+
+msgctxt "UI_MENU_HD_SENSITIVITY_DESC"
+msgid "How hard a hit must be before the trigger reacts. High can kick when you do not expect it."
+msgstr "扳機做出反應所需的撞擊強度。設為「高」時，可能在意想不到的時候彈動。"
+
+msgctxt "UI_MENU_HD_LOW_BOOST"
+msgid "Lift weak rumble"
+msgstr "增強弱震動"
+
+msgctxt "UI_MENU_HD_LOW_BOOST_DESC"
+msgid "Makes faint rumble easier to feel."
+msgstr "讓輕微的震動更容易感覺到。"
+
+msgctxt "UI_MENU_HD_RESET"
+msgid "Reset to recommended"
+msgstr "還原建議設定"
+
+msgctxt "UI_MENU_HD_RESET_DESC"
+msgid "Restores every HD Rumble option to the recommended defaults."
+msgstr "將所有 HD Rumble 選項還原為建議值。"
+
 msgctxt "UI_MENU_PAD_LAYOUT"
 msgid "Button layout"
 msgstr "按鍵配置"

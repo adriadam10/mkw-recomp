@@ -21,6 +21,7 @@ namespace {
 const char *const kSide = "settings.side";
 const char *const kPane = "settings.pane";
 const char *const kResetModal = "settings.reset";
+const char *const kHdEntryId = "##open_hdrumble";
 constexpr float kIndent = 44, kBindCell = 230, kBindGap = 14;
 
 // Under a row: what it is for while it has the focus (the menu's right pane), its note (the accent, or the warning
@@ -47,6 +48,7 @@ float BindHeader(Ui &ui, const SetRow &r, float y, float x1) {
 
 struct Pane {
     Ui &ui;
+    const ShellCtx &ctx;
     SettingsSource &src;
     const SettingsText &text;
     SettingsState &st;
@@ -55,6 +57,54 @@ struct Pane {
 
     void Set(const SetRow &r, const std::string &value) {
         if (!frozen) src.Set(tab, r.id, value);
+    }
+
+    float HdEntryRow(const SetRow &r, const std::string &sid, float x0, float y, float x1) {
+        const Palette &p = ui.theme.pal;
+        const Metrics &m = ui.theme.m;
+        const float h0 = m.row, pad = m.row_pad, grow = m.row_focus_grow, em = ui.theme.type.row, cy = y + h0 / 2;
+        const bool off = r.Off();
+        const bool focused = ui.Focused(sid);
+        const uint32_t fg = off ? p.text_faint : p.text;
+        ui.RectFill(x0, y + h0 - m.rule + (focused ? 11 : 0), x1, y + h0 + (focused ? 11 : 0), p.rule);
+        ui.HoverFill(sid, x0 - grow, y + 2, x1 + grow, y + h0 - 2, m.radius_control);
+        if (focused) ui.FocusRing(x0 - grow, y - 3, x1 + grow, y + h0 + 3, m.radius_control, p.focus_fill, m.ring);
+        PadFamily fam = ui.GlyphFamily();
+        if (fam == PadFamily::Keyboard) fam = PadFamily::Generic;
+        PadPictureOptions po;
+        po.solid = true;
+        po.ground = focused ? p.focus_fill : p.background;
+        ui.PadPicture(fam, x0 + 10, y + 18, 68, po);
+        float right = x1 - pad;
+        ui.Icon("chevronRight", right - 34 + 6, cy - 17, 34, p.text_muted);
+        right -= 34 - 6 + 14;
+        if (!r.value_text.empty()) {
+            const float vw = std::min(560.0f, ui.TextWidth(Weight::Regular, em, r.value_text));
+            ui.TextFit(Weight::Regular, em, right - vw, cy - em * kLine / 2, off ? p.text_faint : p.accent, r.value_text, 560);
+            right -= vw;
+        }
+        if (right < x1 - pad) right -= 32;
+        const float x = x0 + pad + 68;
+        const float max_w = std::max(10.0f, right - x);
+        if (r.value.empty()) {
+            ui.TextFit(Weight::Regular, em, x, cy - em * kLine / 2, fg, r.label, max_w);
+        } else {
+            const float sub = ui.theme.type.small + 2;
+            ui.TextFit(Weight::Regular, em, x, y + 13, fg, r.label, max_w);
+            ui.TextFit(Weight::Regular, sub, x, y + 13 + em * kLine - 2, off ? p.text_faint : p.text_muted, r.value, max_w);
+        }
+        float h = h0;
+        const std::vector<Caption> caps = Captions(ui, src, text, r, focused);
+        if (!caps.empty()) {
+            float cy_cap = y + h0 + 14;
+            for (const Caption &c : caps)
+                cy_cap += ui.TextWrap(Weight::Regular, ui.theme.type.caption, x0 + pad, cy_cap,
+                                      c.colour ? c.colour : p.text_muted, c.text, x1 - x0 - 2 * pad, ui.theme.type.caption_line);
+            h = cy_cap - y + 20;
+        }
+        const Reply reply = ui.Stop(sid, Rect{x0, y, x1, y + h0}, off ? kStopInert : 0u);
+        if (reply.activated && !off && !frozen && ctx.open) ctx.open(ctx.self, "hdrumble");
+        return h;
     }
 
     // One row at y from x0 to x1; its height.
@@ -108,6 +158,7 @@ struct Pane {
             return reply.h;
         }
         case MKW_SET_BUTTON: {
+            if (r.id == kHdEntryId) return HdEntryRow(r, sid, x0, y, x1);
             const bool reset = r.id == kSetResetId;
             RowSpec spec;
             spec.id = sid, spec.label = r.label, spec.value = r.value_text, spec.enabled = !off;
@@ -227,7 +278,7 @@ void settings_view(Ui &ui, const ShellCtx &ctx, PageRect r, SettingsSource &src,
     if (!status.empty()) y += 16 + ui.Note(status, x0, y + 16, x1, p.warn) + 8;
     if (!src.InGame() && !text.start_note.empty()) y += 16 + ui.Note(text.start_note, x0, y + 16, x1) + 8;
     if (order.empty() && !text.none.empty()) y += 16 + ui.Note(text.none, x0, y + 16, x1);
-    Pane pane{ui, src, text, st, tab, frozen};
+    Pane pane{ui, ctx, src, text, st, tab, frozen};
     std::set<std::string> seen;
     std::string first; // the first row that takes the focus
     for (const int i : order) {

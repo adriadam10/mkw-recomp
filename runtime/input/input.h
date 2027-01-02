@@ -140,6 +140,11 @@ uint16_t rumble_motor(float a, float curve, float strength);
 int input_rumble_triggers_enabled(void);
 // Player 1's DualSense triggers push back with the race now (MKW_TRIGGER_FORCE, drive_triggers.h): they read the kart's state
 int input_triggers_wanted(void);
+// The HDrumble page (ui/menu/hdrumble_page.cpp). Player 1's gamepad: its kind (HDR_PAD_* in ui/menu/hdrumble_rows.h, -1
+// none), whether it is wireless, and its name. Returns 1 when there is one.
+int input_hd_pad_info(int *kind, int *is_bt, char *name, size_t cap);
+void input_hd_test_rumble(void);   // a short pulse on it
+void input_hd_start_now(void);     // the start screen turned MKW_RENHDRUM on: load renhdrum.dll, when it is there, and attach it
 
 // Motion (MKW_MOTION=0 turns it off, live). input_motion_start starts the sensor thread once: every 4 ms it reads the
 // gamepad's gyro and accelerometer (when it has them, else a DSU server's with MKW_DSU=1, dsu.h) and feeds each

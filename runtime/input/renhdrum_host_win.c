@@ -4,6 +4,8 @@
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <wchar.h>
+#include <windows.h>
 #include <SDL3/SDL.h>
 
 #include "cfg.h"
@@ -78,6 +80,42 @@ int renhdrum_claims(void) {
 
 void renhdrum_permit(int on) {
     if (loaded) rh_permit(on);
+}
+
+int renhdrum_loaded(void) { return loaded; }
+
+int renhdrum_present(void) {
+    wchar_t path[MAX_PATH];
+    DWORD n = GetModuleFileNameW(NULL, path, MAX_PATH);
+    wchar_t *slash = n && n < MAX_PATH ? wcsrchr(path, L'\\') : NULL;
+    static const wchar_t dll[] = L"renhdrum.dll";
+    if (!slash || (size_t)(slash + 1 - path) + sizeof dll / sizeof *dll > MAX_PATH) return 0;
+    wcscpy(slash + 1, dll);
+    return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
+}
+
+void renhdrum_set_enabled(int on) {
+    if (loaded) rh_set_enabled(on != 0);
+}
+
+void renhdrum_test_rumble(void) {
+    if (!loaded) return;
+    static const float pulse[4] = {0.6f, 160.0f, 0.4f, 320.0f};
+    rh_trigger_test_start();
+    renhdrum_vibration(0, pulse);
+    renhdrum_vibration(1, pulse);
+}
+
+int renhdrum_option_count(void) { return loaded ? rh_option_count() : 0; }
+
+const struct RenHdcOption *renhdrum_option_at(int i) { return loaded ? rh_option_at(i) : NULL; }
+
+int renhdrum_option_get(const char *key, int *out) { return loaded ? rh_option_get(key, out) : -1; }
+
+int renhdrum_option_set(const char *key, int value) { return loaded ? rh_option_set(key, value) : -1; }
+
+void renhdrum_option_reset(void) {
+    if (loaded) rh_option_reset();
 }
 
 void renhdrum_shutdown(void) {

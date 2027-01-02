@@ -55,6 +55,10 @@ int overlay_can_redraw(void);
 // menu.cpp menu_fps_pauses_fg: 1 while the native overlay is open or finishing its close transition, so frame
 // generation stays paused across the single transition frame that recaptures the picture on close.
 int overlay_active_for_menu_fps(void);
+// menu.cpp MKW_MENU_TEST_HD: ask the native overlay to show "settings/controls", "hdrumble" or
+// "hdrumble/advanced", ignoring real controller/mouse/keyboard input until called with NULL.
+// Returns 1 when the native overlay handles it, 0 with MKW_UI=classic.
+int overlay_test_open(const char *page_id);
 
 // (plugin/plugin_overlay.cpp) what the overlay asks back while it lays out: the game's picture of this present as
 // Dear ImGui's texture id with its size, 0 when there is none (an HDR10 swapchain, no image); and the id of a

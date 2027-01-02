@@ -161,6 +161,9 @@ Beyond the console, all optional and off (or at the console's value) by default:
   **Calibrate pedals, paddles and buttons**. A `gamecontrollerdb.txt` in the game folder is optional for custom SDL
   mappings. **Settings → Controls → Esc opens the menu** off leaves the menu to F1 alone, for front ends such as
   LaunchBox that quit the game with Esc.
+- **HD vibration** (Windows, through RenHDrum): the game's own detailed vibration on a DualSense, a Pro Controller, an Xbox
+  or a Steam Controller, off by default. **Settings → Controls → HDrumble** opens its page: strength, trigger feedback,
+  the DualSense's speaker and a test, only what your controller has.
 - **Pause**: F5 pauses and resumes the game at any moment, as the console's HOME button does (picture and music stop
   where they are). While the game uses the network, as in a LAN race, it runs on out of focus and silent instead, as on
   the console.

@@ -148,6 +148,7 @@ static void StubPage(const char *name, Ui &ui, const ShellCtx &ctx, PageRect r) 
 }
 namespace pages {
 void settings(Ui &ui, const ShellCtx &ctx, PageRect r) { StubPage("settings", ui, ctx, r); }
+void hdrumble(Ui &ui, const ShellCtx &ctx, PageRect r) { StubPage("hdrumble", ui, ctx, r); }
 void mods(Ui &ui, const ShellCtx &ctx, PageRect r) { StubPage("mods", ui, ctx, r); }
 void get_mods(Ui &ui, const ShellCtx &ctx, PageRect r) { StubPage("get_mods", ui, ctx, r); }
 void setup(Ui &ui, const ShellCtx &ctx, PageRect r) { StubPage("setup", ui, ctx, r); }
@@ -291,6 +292,12 @@ static void test_routes() {
     CHECK(r.kind == Route::Home && r.base == "home" && r.arg.empty());
     r = ParseRoute("settings/graphics");
     CHECK(r.kind == Route::Settings && r.base == "settings" && r.arg == "graphics" && r.id == "settings/graphics");
+    r = ParseRoute("hdrumble");
+    CHECK(r.kind == Route::HdRumble && r.base == "hdrumble" && r.arg.empty());
+    r = ParseRoute("hdrumble/advanced");
+    CHECK(r.kind == Route::HdRumble && r.base == "hdrumble" && r.arg == "advanced" && r.id == "hdrumble/advanced");
+    CHECK(pages::title("hdrumble") && !strcmp(pages::title("hdrumble"), "HDrumble"));
+    CHECK(pages::title("hdrumble/advanced") && !strcmp(pages::title("hdrumble/advanced"), "HDrumble \xE2\x80\xBA Advanced"));
     CHECK(ParseRoute("mods/photo-mode").kind == Route::Mods && ParseRoute("mods/photo-mode").arg == "photo-mode");
     CHECK(ParseRoute("setup").kind == Route::Setup && ParseRoute("update").kind == Route::Update);
     CHECK(ParseRoute("profiles").kind == Route::Profiles && ParseRoute("whats_new").kind == Route::WhatsNew);
@@ -325,6 +332,10 @@ static void test_stack() {
     CHECK(!a.running && a.dx == 0 && a.alpha == 1);
 
     CHECK(s.Push("settings/graphics", 3000) && s.Depth() == 3 && s.Top().route.arg == "graphics");
+    CHECK(s.Push("hdrumble", 3100) && s.Depth() == 4 && s.Top().route.kind == Route::HdRumble);
+    CHECK(s.Push("hdrumble/advanced", 3200) && s.Depth() == 5 && s.Top().route.arg == "advanced");
+    CHECK(s.Pop(3300) && s.Depth() == 4 && s.Top().route.kind == Route::HdRumble && s.Top().route.arg.empty());
+    CHECK(s.Pop(3400) && s.Depth() == 3 && s.Top().route.arg == "graphics");
     s.Top().entered = false;
     s.At(1).entered = false;
     CHECK(s.Pop(4000) && s.Depth() == 2 && s.Last() == Nav::Back);

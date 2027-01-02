@@ -12,6 +12,7 @@
 
 #include "imgui.h"
 #include "ui/menu/binds_page.h"
+#include "ui/menu/hdrumble_page.h"
 #include "ui/menu/option_rows.h"
 #include "ui/glyphs/glyphs.h"
 #include "ui/menu/settings_tabs.h"
@@ -30,6 +31,7 @@ extern "C" {
 #include "input_map.h"
 #include "platform/platform.h"
 #include "presence.h"
+#include "renhdrum_host.h"
 #include "sysinfo.h"
 #include "ui/menu/menu.h"
 #include "sdk/ov/ov_lanif.h"
@@ -484,6 +486,13 @@ static void libs_note(const char *feature, const char *name, int state) {
     } else engine_note(state);
 }
 
+// Under MKW_RENHDRUM's row (the Controls tab, the HDrumble page): fetches renhdrum.dll once it is on, and says how that goes
+void settings_renhdrum_note(void) {
+    libs_sync();
+    // 3: only the download's notes (engine_note has nothing for it)
+    if (!renhdrum_loaded()) libs_note("renhdrum", "RenHDrum", strcmp(cfg_value("MKW_RENHDRUM"), "1") ? 0 : 3);
+}
+
 // The note under the upscaler row for the engine t picked: its library's download, or what vk_tmp_menu_state says
 // (state, engine_note). FSR 4 on Windows shows the download of FSR 3.1's files under its own name. no_library: Linux's
 // FSR 4 without its library, which AMD does not publish: where one goes, read at the next start.
@@ -761,10 +770,8 @@ static void tab_controls(float scale) {
     opt_toggle("MKW_RUMBLE_TRIGGERS", UI_MENU_RUMBLE_TRIGGERS, UI_MENU_RUMBLE_TRIGGERS_DESC);
     opt_slider("MKW_TRIGGER_FORCE", UI_MENU_TRIGGER_FORCE, 0, 100, UI_MENU_TRIGGER_FORCE_DESC, 10, "%.0f %%");   // input.c
 #ifdef _WIN32   // RenHDrum (input/renhdrum_host_win.c) has a Windows DLL only
-    opt_toggle("MKW_RENHDRUM", UI_MENU_RENHDRUM, UI_MENU_RENHDRUM_DESC);
-    libs_sync();
-    // 3: only the download's notes (engine_note has nothing for it); the launcher cannot tell whether the game loaded it
-    libs_note("renhdrum", "RenHDrum", strcmp(cfg_value("MKW_RENHDRUM"), "1") ? 0 : 3);
+    hdrumble_entry_row();
+    settings_renhdrum_note();
 #endif
     opt_toggle("MKW_SWITCH2", UI_MENU_SWITCH2, UI_MENU_SWITCH2_DESC);   // input/switch2.c, at the next start
     opt_toggle("MKW_DSU", UI_MENU_DSU, UI_MENU_DSU_DESC);   // input/dsu.c, live
@@ -1105,6 +1112,7 @@ void settings_select(int tab) { g_tab_request = tab; }
 void settings_opened(void) {
     g_focus_page = g_tab_request >= 0 ? g_tab_request : g_tab;   // the first row has the cursor
     g_modal = false;
+    hdrumble_subpage_close();
 }
 
 // The in-game menu opened (discussion #577): no row takes the cursor, layout_menu focuses "Continue" instead, so a
@@ -1114,9 +1122,10 @@ void settings_opened(void) {
 void settings_opened_menu(void) {
     g_focus_page = -1;
     g_modal = false;
+    hdrumble_subpage_close();
 }
 
-bool settings_modal(void) { return g_modal || binds_modal(); }
+bool settings_modal(void) { return g_modal || binds_modal() || hdrumble_modal(); }
 
 // The tabs in their order: the players' (Screen to General), the mods' (MkwPluginApi.settings_tab: ids from TAB_MOD,
 // in the game only), then Advanced and Hacks. Returns how many.
@@ -1171,7 +1180,10 @@ void settings_tabs(float scale, float bottom) {
             case TAB_SCREEN: tab_screen(scale); break;
             case TAB_GRAPHICS: tab_graphics(scale); break;
             case TAB_SOUND: tab_sound(scale); break;
-            case TAB_CONTROLS: tab_controls(scale); break;
+            case TAB_CONTROLS:
+                if (hdrumble_subpage_open()) hdrumble_subpage(scale);
+                else tab_controls(scale);
+                break;
             case TAB_VR: tab_vr(scale); break;
             case TAB_GENERAL: tab_general(scale); break;
             case TAB_ADVANCED: tab_advanced(scale); break;
@@ -1187,6 +1199,10 @@ void settings_tabs(float scale, float bottom) {
 
 void settings_tabs_done(void) {
     if (g_tab != TAB_ADVANCED) g_modal = false;
+    if (g_tab != TAB_CONTROLS) hdrumble_subpage_close();
+    else if (hdrumble_subpage_open() &&
+             (ImGui::IsKeyPressed(ImGuiKey_Escape, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
+        hdrumble_subpage_back();
 }
 
 // ---- the core tabs replayed into a recorder (plugin API 6: plugin/plugin_overlay.cpp)

@@ -83,6 +83,8 @@ struct Host {
     shell::ToastFeed feed;                // the registry's toasts as the toasts' cards
     shell::AskFeed questions;             // the registry's questions as the overlay's modal
     bool toast_grab = false;              // the pointer went down on a toast's card: its press is the toasts'
+    bool test_active = false;             // MKW_MENU_TEST_HD capture: ignore real input
+    std::string test_open;                // pending page for View::TestOpen
     unsigned theme_seen = ~0u, toast_theme_seen = ~0u, entry_theme_seen = ~0u;
     const char *text_lang = nullptr;      // the menu language the words were taken in
     float scale = 1;                      // pixels per stage unit at the last frame
@@ -208,6 +210,14 @@ kit::Input TakeInput(bool active, bool opened, bool typing) {
     kit::Input in;
     in.now_ms = SDL_GetTicks();
     if (!active) return in;
+    if (H.test_active) {
+        std::lock_guard<std::mutex> lock(H.input_lock);
+        if (H.input) H.input->Take(true); // drop queued window events while capturing
+        H.pad_held = 0;
+        H.gate = shell::AxisGate();
+        in.pad_present = true;
+        return in;
+    }
     {
         std::lock_guard<std::mutex> lock(H.input_lock);
         if (opened || !H.input) H.input.reset(new shell::InputMap(false)); // nothing of before the opening
@@ -397,6 +407,10 @@ int overlay_frame(const MenuTarget *t, int open_now) {
         if (opened) H.popup_opens = false;
         const int colours = PushWidgetColours(H.ui->theme.pal);
         showing = H.view->Frame(*H.ui, pic, open);
+        if (open && !H.test_open.empty()) {
+            H.view->TestOpen(H.test_open);
+            H.test_open.clear();
+        }
         if (open) H.questions.Frame(*H.ui, plat_clipboard_set); // a mod's question (MkwUiApi.ask), over the page
         ImGui::PopStyleColor(colours);
         H.ui->EndFrame();
@@ -517,4 +531,16 @@ int overlay_can_redraw(void) {
 int overlay_active_for_menu_fps(void) {
     if (H.native.load(std::memory_order_relaxed) != 1 || !H.fonts || !H.view) return 0;
     return (H.showing || menu_is_open() != 0) ? 1 : 0;
+}
+
+int overlay_test_open(const char *page_id) {
+    if (!Native()) return 0;
+    if (!page_id || !page_id[0]) {
+        H.test_active = false;
+        H.test_open.clear();
+        return 1;
+    }
+    H.test_active = true;
+    H.test_open = page_id;
+    return 1;
 }

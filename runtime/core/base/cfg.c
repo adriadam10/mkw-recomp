@@ -582,6 +582,7 @@ static const CfgRow rows[] = {
     K("MEM_SPILL_SWEEP_MS"),
     K("MENU_TEST"),
     K("MENU_TEST_DIR"),
+    K("MENU_TEST_HD"),
     K("MENU_TEST_SET"),
     K("MERGE_SIMD"),
     K("MESH"),

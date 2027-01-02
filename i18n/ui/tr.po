@@ -1697,6 +1697,170 @@ msgstr ""
 "Controller'ında RenHDrum ile oynatır; açtığınızda resmi sürümünden indirilir. Bir sonraki "
 "başlatmada uygulanır."
 
+msgctxt "UI_MENU_HD_RUMBLE"
+msgid "HDrumble"
+msgstr "HDrumble"
+
+msgctxt "UI_MENU_HD_RUMBLE_DESC"
+msgid "Vibration, trigger and controller speaker settings for the connected controller."
+msgstr "Bağlı kumandanın titreşim, tetik ve hoparlör ayarları."
+
+msgctxt "UI_MENU_HD_ADVANCED"
+msgid "Advanced"
+msgstr "Gelişmiş"
+
+msgctxt "UI_MENU_HD_NO_CONTROLLER"
+msgid "No controller connected"
+msgstr "Kumanda bağlı değil"
+
+msgctxt "UI_MENU_HD_RESET_CONFIRM"
+msgid "Reset every HD Rumble option to the recommended defaults?"
+msgstr "Tüm HD Rumble seçenekleri önerilen değerlere sıfırlansın mı?"
+
+msgctxt "UI_MENU_HD_RESET_YES"
+msgid "Reset"
+msgstr "Sıfırla"
+
+msgctxt "UI_MENU_HD_RESET_NO"
+msgid "Cancel"
+msgstr "İptal"
+
+msgctxt "UI_MENU_HD_RETURN_CONTROLS_DESC"
+msgid "Return to the Controls tab."
+msgstr "Kontroller sekmesine dön."
+
+msgctxt "UI_MENU_HD_RETURN_MAIN_DESC"
+msgid "Return to the HDrumble settings page."
+msgstr "HDrumble ayarları sayfasına dön."
+
+msgctxt "UI_MENU_HD_WRONG_LINK_USB"
+msgid "Bluetooth only."
+msgstr "Yalnızca Bluetooth ile."
+
+msgctxt "UI_MENU_HD_WRONG_LINK_BT"
+msgid "USB only."
+msgstr "Yalnızca USB ile."
+
+msgctxt "UI_MENU_HD_BT"
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgctxt "UI_MENU_HD_USB"
+msgid "USB"
+msgstr "USB"
+
+msgctxt "UI_MENU_HD_OPEN"
+msgid "Open"
+msgstr "Aç"
+
+msgctxt "UI_MENU_HD_TEST_BTN"
+msgid "Test"
+msgstr "Test et"
+
+msgctxt "UI_MENU_HD_RESET_BTN"
+msgid "Reset"
+msgstr "Sıfırla"
+
+msgctxt "UI_MENU_HD_DEFAULT_FMT"
+msgid "Default: %s"
+msgstr "Varsayılan: %s"
+
+msgctxt "UI_MENU_HD_VIBRATION"
+msgid "Vibration"
+msgstr "Titreşim"
+
+msgctxt "UI_MENU_HD_VIBRATION_DESC"
+msgid ""
+"Plays the game's HD Rumble in full detail on supported controllers. Off uses standard rumble."
+msgstr ""
+"Desteklenen kumandalarda oyunun HD Rumble titreşimini tüm ayrıntısıyla oynatır. Kapalı iken "
+"standart titreşim kullanılır."
+
+msgctxt "UI_MENU_HD_STRENGTH"
+msgid "Vibration strength"
+msgstr "Titreşim şiddeti"
+
+msgctxt "UI_MENU_HD_STRENGTH_DESC"
+msgid "How strongly the controller vibrates."
+msgstr "Kumandanın ne kadar güçlü titreyeceği."
+
+msgctxt "UI_MENU_HD_HAPTICS"
+msgid "HD Haptics+"
+msgstr "HD Haptics+"
+
+msgctxt "UI_MENU_HD_HAPTICS_DESC"
+msgid ""
+"Detailed vibration, trigger feedback and controller speaker sounds. Off: plain vibration only."
+msgstr ""
+"Ayrıntılı titreşim, tetik geri bildirimi ve kumanda hoparlöründen sesler. Kapalı: yalnızca düz "
+"titreşim."
+
+msgctxt "UI_MENU_HD_TRIGGER"
+msgid "Trigger strength"
+msgstr "Tetik gücü"
+
+msgctxt "UI_MENU_HD_TRIGGER_DESC"
+msgid "How hard the triggers push back while you hold them. 0 turns it off."
+msgstr "Tetikleri basılı tutarken ne kadar direnç gösterecekleri. 0 kapatır."
+
+msgctxt "UI_MENU_HD_SPEAKER"
+msgid "Controller speaker"
+msgstr "Kumanda hoparlörü"
+
+msgctxt "UI_MENU_HD_SPEAKER_DESC"
+msgid "Short click sounds on the DualSense speaker that follow the vibration."
+msgstr "DualSense hoparlöründen titreşime eşlik eden kısa tık sesleri."
+
+msgctxt "UI_MENU_HD_VOLUME"
+msgid "Speaker volume"
+msgstr "Hoparlör ses düzeyi"
+
+msgctxt "UI_MENU_HD_VOLUME_DESC"
+msgid "Volume of the DualSense speaker."
+msgstr "DualSense hoparlörünün ses düzeyi."
+
+msgctxt "UI_MENU_HD_TEST"
+msgid "Test vibration"
+msgstr "Titreşimi test et"
+
+msgctxt "UI_MENU_HD_TEST_DESC"
+msgid ""
+"Sends a short test pulse to the connected controller. Hold L2 or R2 while you press Test to feel "
+"the triggers too."
+msgstr ""
+"Bağlı kumandaya kısa bir test darbesi gönderir. Tetikleri de hissetmek için Test et'e basarken L2 "
+"veya R2'yi basılı tutun."
+
+msgctxt "UI_MENU_HD_ADVANCED_DESC"
+msgid "Trigger sensitivity, weak rumble lift and controller-specific options."
+msgstr "Tetik hassasiyeti, zayıf titreşimi güçlendirme ve kumandaya özel seçenekler."
+
+msgctxt "UI_MENU_HD_SENSITIVITY"
+msgid "Trigger sensitivity"
+msgstr "Tetik hassasiyeti"
+
+msgctxt "UI_MENU_HD_SENSITIVITY_DESC"
+msgid "How hard a hit must be before the trigger reacts. High can kick when you do not expect it."
+msgstr ""
+"Tetiğin tepki vermesi için darbenin ne kadar sert olması gerektiği. Yüksek ayarında "
+"beklemediğiniz anda tepebilir."
+
+msgctxt "UI_MENU_HD_LOW_BOOST"
+msgid "Lift weak rumble"
+msgstr "Zayıf titreşimi güçlendir"
+
+msgctxt "UI_MENU_HD_LOW_BOOST_DESC"
+msgid "Makes faint rumble easier to feel."
+msgstr "Hafif titreşimin daha kolay hissedilmesini sağlar."
+
+msgctxt "UI_MENU_HD_RESET"
+msgid "Reset to recommended"
+msgstr "Önerilene sıfırla"
+
+msgctxt "UI_MENU_HD_RESET_DESC"
+msgid "Restores every HD Rumble option to the recommended defaults."
+msgstr "Tüm HD Rumble seçeneklerini önerilen değerlere döndürür."
+
 msgctxt "UI_MENU_PAD_LAYOUT"
 msgid "Button layout"
 msgstr "Tuş düzeni"

@@ -535,12 +535,16 @@ def ninja_file(target: Target, gen: Path | None, out: Path, rt_extra: list[str],
     rt_srcs = [*runtime_sources(target), out / "rt/defaults.c", *sorted((out / "rt/i18n").glob("ui_text_*.c"))]
     rt_srcs.append(out / "rt/app_icon.c")   # the window's icon, drawn by tools/build/icon.py (never committed)
     lines.append(f"build {out / 'rt/app_icon.c'}: icon {ROOT / 'tools/build/icon.py'}")
+    pad_art = out / "rt/hd_pad_art.inc"     # the HDrumble page's controllers (Windows), from tools/build/pad_*.svg
+    if target.windres:
+        lines.append(f"build {pad_art}: icon {ROOT / 'tools/build/pad_art.py'} | {' '.join(map(str, sorted((ROOT / 'tools/build').glob('pad_*.svg'))))}")
     rt_srcs += [] if dist else [out / "rt/modules.c"]
     for src in rt_srcs:
         rel = src.relative_to(RUNTIME) if src.is_relative_to(RUNTIME) else Path(src.name)
         obj = out / "rt" / rel.with_suffix(".o")
         rt_objs.append(str(obj))
-        lines.append(f"build {obj}: {'rtcxx' if src.suffix == '.cpp' else 'rtcc'} {src}")
+        made = f" | {pad_art}" if target.windres and rel == Path("ui/menu/hdrumble_page.cpp") else ""
+        lines.append(f"build {obj}: {'rtcxx' if src.suffix == '.cpp' else 'rtcc'} {src}{made}")
         if rel == Path("third_party/bc7enc/bc7enc.cpp"):
             # The vendored encoder retains helpers for modes this implementation does not use.
             lines.append("  cxxflags = -Wno-unused-function")

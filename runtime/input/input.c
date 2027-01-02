@@ -27,6 +27,7 @@
 #include "nvn_api.h"
 #include "plugin.h"
 #include "renhdrum_host.h"
+#include "ui/menu/hdrumble_rows.h"
 #include "ui/menu/menu.h"
 #include "vk.h"
 #include "platform/platform.h"
@@ -93,6 +94,10 @@ typedef struct {
 } PadSnap;
 static volatile int32_t pads_thread;   // 1 once the pads' thread runs
 static volatile int32_t pad_ds5;       // player 1's gamepad is a DualSense (force triggers), any thread
+static volatile int32_t pad_hd_kind = -1; // HDR_PAD_* for the HDrumble page, -1 none (any thread)
+static volatile int32_t pad_hd_bt;        // 1 when player 1's gamepad is wireless (any thread)
+static PlatMutex pad_info_lock = PLAT_MUTEX_INIT;
+static char pad_info_name[128];
 static uint8_t force_out[DS5_EFFECTS];   // snap_lock: what its triggers do now, sent when force_new
 static int force_new;                    // snap_lock
 static volatile int32_t pads_stop;     // input_pads_stop: the pads' thread returns at its next wake
@@ -459,6 +464,11 @@ static void labels_set(int p, SDL_Gamepad *g) {
 // Player 1 has no gamepad any more: what the menu shows of it.
 static void pad_lost(void) {
     plat_xchg32(&pad_ds5, 0);
+    plat_xchg32(&pad_hd_kind, -1);
+    plat_xchg32(&pad_hd_bt, 0);
+    plat_mutex_lock(&pad_info_lock);
+    pad_info_name[0] = 0;
+    plat_mutex_unlock(&pad_info_lock);
     plat_xchg32(&pad_layout_shown, -1);
     plat_xchg32(&pad_dz_shown, -1);
     labels_set(0, NULL);
@@ -515,12 +525,34 @@ static void scan_pads(void) {
     SDL_free(ids);
 }
 
+// The HDrumble page's kind of controller: which rows and which picture it shows.
+static int classify_hd_pad(SDL_Gamepad *g) {
+    SDL_GamepadType t = SDL_GetGamepadType(g);
+    uint16_t vid = SDL_GetGamepadVendor(g);
+    const char *nm = SDL_GetGamepadName(g);
+    if (t == SDL_GAMEPAD_TYPE_PS5) return HDR_PAD_DUALSENSE;
+    if (t == SDL_GAMEPAD_TYPE_PS4) return HDR_PAD_DS4;
+    if (t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO || t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR ||
+        t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT || t == SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT)
+        return HDR_PAD_SWITCH;
+    if (t == SDL_GAMEPAD_TYPE_XBOX360) return HDR_PAD_XBOX360;
+    if (vid == 0x28de) return HDR_PAD_STEAM;
+    if (vid == 0x04b4 || (nm && strstr(nm, "Flydigi"))) return HDR_PAD_FLYDIGI;
+    return HDR_PAD_XBOX;
+}
+
 // Player 1's new gamepad: its rumble, button labels and layout.
 static void pad_adopt(void) {
     pad_rumble = SDL_GetBooleanProperty(SDL_GetGamepadProperties(pad), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
     pad_east_a = SDL_GetGamepadButtonLabel(pad, SDL_GAMEPAD_BUTTON_EAST) == SDL_GAMEPAD_BUTTON_LABEL_A;
     labels_set(0, pad);
     plat_xchg32(&pad_ds5, SDL_GetGamepadType(pad) == SDL_GAMEPAD_TYPE_PS5);
+    plat_xchg32(&pad_hd_kind, classify_hd_pad(pad));
+    plat_xchg32(&pad_hd_bt, SDL_GetGamepadConnectionState(pad) == SDL_JOYSTICK_CONNECTION_WIRELESS ? 1 : 0);
+    const char *gname = SDL_GetGamepadName(pad);
+    plat_mutex_lock(&pad_info_lock);
+    snprintf(pad_info_name, sizeof pad_info_name, "%s", gname ? gname : "");
+    plat_mutex_unlock(&pad_info_lock);
     plat_xchg32(&pad_layout_reset, 1);   // the layout is the game side's (glock): its next poll picks again
     uint16_t rv, rp;
     raw_ids(SDL_GetGamepadID(pad), &rv, &rp);
@@ -1661,6 +1693,32 @@ int input_pad_xbox_index(int player) {
 
 int input_rumble_triggers_enabled(void) {
     return cfg_bool("MKW_RUMBLE_TRIGGERS");
+}
+
+int input_hd_pad_info(int *kind, int *is_bt, char *name, size_t cap) {
+    int k = (int)plat_cas32(&pad_hd_kind, 0, 0);
+    if (kind) *kind = k;
+    if (is_bt) *is_bt = (int)plat_cas32(&pad_hd_bt, 0, 0);
+    if (name && cap > 0) {
+        plat_mutex_lock(&pad_info_lock);
+        snprintf(name, cap, "%s", pad_info_name);
+        plat_mutex_unlock(&pad_info_lock);
+    }
+    return k >= 0;
+}
+
+void input_hd_test_rumble(void) {
+    if (renhdrum_claims()) renhdrum_test_rumble();
+    else input_rumble(0, 39000, 26000, 250);
+}
+
+void input_hd_start_now(void) {
+    plat_mutex_lock(&lock);
+    if (renhdrum_present()) {   // not downloaded yet: a failed load is not tried again in this run, so it waits for the game's start
+        renhdrum_start();
+        if (pad) renhdrum_attach(pad);
+    }
+    plat_mutex_unlock(&lock);
 }
 
 int input_rumble(int player, uint16_t low, uint16_t high, uint32_t ms) {

@@ -37,6 +37,8 @@ SOURCES = [
     src(OVERLAY, "overlay_entry.cpp"),
     src(SHELL, "shell_modpage.cpp"),
     src(SHELL, "shell_stack.cpp"),
+    src(PAGES / "settings", "settings_rows.cpp"),
+    src(PAGES / "hdrumble", "hdrumble_view.cpp"),
 ]
 INCLUDES = [*uibuild.kit_includes(), *tree(SHELL), *tree(PAGES), OVERLAY, RT, RT / "plugin", RT / "gfx/nvn/host",
             RT / "core/base", RT / "core/boot", RT / "cpu"]  # fmt: skip

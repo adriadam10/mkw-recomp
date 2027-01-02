@@ -26,4 +26,5 @@ struct OptSink;
 int settings_tab_count(void);
 const char *settings_tab_name(int tab);              // localised; NULL for a bad tab
 int settings_tab_record(int tab, OptSink *sink);     // 0 done, -1 a bad tab (or a pass is running)
+void settings_renhdrum_note(void);                   // under MKW_RENHDRUM's row: renhdrum.dll's download, started when it is on
 void settings_confirm_reset(void);                   // the Advanced tab's confirmed reset of every setting

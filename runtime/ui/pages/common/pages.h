@@ -29,6 +29,7 @@ struct PageRect {
 namespace pages {
 // Each returns nothing; a page keeps its own state in statics or in a struct of its file.
 void settings(kit::Ui &ui, const ShellCtx &ctx, PageRect r);    // "settings[/<tab>]", rows from the settings recorder
+void hdrumble(kit::Ui &ui, const ShellCtx &ctx, PageRect r);    // "hdrumble[/advanced]": HD Rumble settings page
 void mods(kit::Ui &ui, const ShellCtx &ctx, PageRect r);        // "mods[/<mod>]": list, on/off, details, Options
 void get_mods(kit::Ui &ui, const ShellCtx &ctx, PageRect r);    // "get_mods[/<GameBanana mod id>]": GameBanana's mods, install
 void setup(kit::Ui &ui, const ShellCtx &ctx, PageRect r);       // "setup": first run and set up again
@@ -41,6 +42,7 @@ void tools(kit::Ui &ui, const ShellCtx &ctx, PageRect r);       // "tools": the 
 // The Settings page is drawn in the running game (the in-game overlay, ui/overlay) and not on the start screen: a
 // setting the game reads at start is marked "after restart", and LB / RB are left to the host's own tabs.
 void settings_in_game(bool on);
+bool settings_is_in_game(void);
 
 // The header title of a page id (already translated), for the shell.
 const char *title(const char *page_id);

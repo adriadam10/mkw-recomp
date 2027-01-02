@@ -93,6 +93,9 @@ class View {
     // A page over the tab shown: "mod:<mod folder>/<page>" (a mod's page), "settings[/<tab>]" and "mods" (their tab).
     // Done at the start of the next frame; an id that names none of these is logged and ignored.
     void Open(const std::string &page_id);
+    // For test hooks (MKW_MENU_TEST_HD): close anything over the tab, keep Settings selected when opening HDrumble,
+    // and open page_id fresh on the next frame.
+    void TestOpen(const std::string &page_id);
     void Back();     // the page over the tab goes; none: nothing
     void AskQuit();  // the question before Quit game
     void AskRestart(); // the question before Restart game
@@ -119,8 +122,9 @@ class View {
         UiReg reg = {}; // Mod: the tab's registration
         bool off = false, busy = false;
     };
-    struct Over { // a mod's page over the tab
-        std::string id, mod, page;
+    struct Over { // a mod's page or a core page (HDrumble) over the tab
+        std::string id, mod, page, arg;
+        bool core = false;
         bool entered = true;
         kit::FocusMemo under; // where the focus was in what it covers
     };
@@ -163,6 +167,7 @@ class View {
     uint32_t popup_serial_ = 0;             // ... for this request of ui_reg_popup_get (0: MkwUiApi.open opened it)
     bool alone_ = false, alone_next_ = false; // the overlay is up for the popup alone (OpenedForPopup)
     std::vector<std::string> asks_;
+    std::string test_open_;
     int ask_back_ = 0;
     bool ask_quit_ = false, ask_restart_ = false;
     std::map<std::string, std::unique_ptr<shell::ModPage>> pages_; // by tab key or the id of a page over a tab

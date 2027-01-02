@@ -72,6 +72,7 @@ void View::Select(const std::string &key) {
 }
 
 void View::Open(const std::string &page_id) { asks_.push_back(page_id); }
+void View::TestOpen(const std::string &page_id) { test_open_ = page_id; }
 void View::Back() { ++ask_back_; }
 void View::AskQuit() { ask_quit_ = true; }
 void View::AskRestart() { ask_restart_ = true; }
@@ -193,6 +194,19 @@ void View::Asks(kit::Ui &ui) {
         over_.push_back(std::move(o));
         ui.Restore(kit::FocusMemo()); // the page starts on its own first stop
     };
+    const auto push_core = [&](const std::string &id, const std::string &arg) {
+        alone_ = false;
+        CloseDrawer(false);
+        if (over_.size() >= kMaxOver) return;
+        for (const Over &o : over_)
+            if (o.id == id) return; // open already
+        Leave(over_.empty() ? selected_ : over_.back().id);
+        Over o;
+        o.id = id, o.arg = arg, o.core = true;
+        o.under = ui.Remember();
+        over_.push_back(std::move(o));
+        ui.Restore(kit::FocusMemo()); // the page starts on its own first stop
+    };
     const auto pop = [&] {
         if (!drawer_.empty()) { // the drawer goes; what is under it has its focus still
             CloseDrawer();
@@ -207,12 +221,33 @@ void View::Asks(kit::Ui &ui) {
         entered_ = over_.empty(); // the tab under it is on screen again
         if (!over_.empty()) over_.back().entered = true;
     };
+    if (!test_open_.empty()) {
+        const shell::Route route = shell::ParseRoute(test_open_);
+        test_open_.clear();
+        alone_ = false;
+        CloseDrawer(false);
+        while (!over_.empty()) pop();
+        if (route.kind == shell::Route::HdRumble) {
+            selected_ = "settings";
+            tab_at_ = 0;
+            moved_ = true;
+            push_core(route.id, route.arg);
+        } else if (route.kind == shell::Route::Settings) {
+            selected_ = "settings";
+            settings_arg_ = route.arg;
+            entered_ = true;
+            tab_at_ = 0;
+            moved_ = true;
+        }
+    }
     std::vector<std::string> asks;
     asks.swap(asks_);
     for (const std::string &id : asks) {
         const shell::Route route = shell::ParseRoute(id);
         if (route.kind == shell::Route::Mod) {
             push(id, route.mod, route.arg);
+        } else if (route.kind == shell::Route::HdRumble) {
+            push_core(route.id, route.arg);
         } else if (route.kind == shell::Route::Settings || route.kind == shell::Route::Mods) {
             alone_ = false;
             CloseDrawer(false);
@@ -426,10 +461,22 @@ bool View::ModTab(kit::Ui &ui, const Tab &tab, PageRect r, bool entered) {
     return PageFor(tab.key)->Draw(ui, reg, r, entered, services_.texture);
 }
 
-// The page over the tab: its title where the tab's content starts, the page under it.
+// The page over the tab: a core page (HDrumble) uses the whole area with its title in the right pane; a mod's
+// page shows its title bar above it.
 bool View::OverPage(kit::Ui &ui, PageRect r) {
     const kit::Palette &p = ui.theme.pal;
     Over &o = over_.back();
+    if (o.core) {
+        const bool entered = o.entered;
+        o.entered = false;
+        ShellCtx ctx;
+        ctx.open = CtxOpen, ctx.back = CtxBack, ctx.play = CtxPlay, ctx.quit = CtxQuit;
+        ctx.self = this;
+        ctx.arg = o.arg.empty() ? nullptr : o.arg.c_str();
+        ctx.entered = entered ? 1 : 0;
+        pages::hdrumble(ui, ctx, r);
+        return true;
+    }
     UiReg reg;
     if (!shell::FindModPage(o.mod, o.page, &reg) || (reg.flags & MKW_UI_HIDDEN)) return false; // turned off, faulted, removed
     const float x = ui.theme.m.margin + 48, em = ui.theme.type.heading;
@@ -451,7 +498,7 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
         if (drawer_page_) drawer_page_->Leave();
         if (!open) { // nothing asks the player anything any more (a list of choices of the kit's own stays until the way back is over)
             ui.CloseKeyboard();
-            for (const char *modal : {kQuit, kRestart, "settings.reset", "mp.actions", "mp.ask", "reg.ask"}) ui.CloseModal(modal);
+            for (const char *modal : {kQuit, kRestart, "settings.reset", "hdrumble.reset", "mp.actions", "mp.ask", "reg.ask"}) ui.CloseModal(modal);
             // a popup the player closed with the overlay (F1, the menu's shortcut) is no longer wanted: else it would
             // bring the overlay up again. It is still drawn on the way back.
             if (popup_serial_) ui_reg_popup_done(popup_serial_), popup_serial_ = 0;
@@ -627,7 +674,7 @@ bool View::Frame(kit::Ui &ui, const Picture &pic, bool open) {
         }
     } else if (open_ && ui.Pressed(Pad::Back) && !back_used_ && !held) {
         const auto it = pages_.find(!over_.empty() ? over_.back().id : tab.key);
-        const bool mods_page = !over_.empty() || tab.kind == Tab::Mod;
+        const bool mods_page = (!over_.empty() && !over_.back().core) || (over_.empty() && tab.kind == Tab::Mod);
         if (mods_page && it != pages_.end() && it->second->Back(ui)) {
         } else if (!over_.empty()) {
             Back();

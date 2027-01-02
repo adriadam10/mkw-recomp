@@ -95,6 +95,22 @@ static void test_rows_logic() {
     raw.label = longer.c_str();
     CHECK(CopySetRow(&raw, r) && r.label.size() == kMaxSetText);
 
+    // Toggle and slider defaults are preserved (not cleared against choice count)
+    MkwSettingRow tog;
+    memset(&tog, 0, sizeof tog);
+    tog.size = sizeof tog;
+    tog.kind = MKW_SET_TOGGLE;
+    tog.id = "T";
+    tog.def = 1;
+    CHECK(CopySetRow(&tog, r) && r.def == 1);
+    MkwSettingRow sl;
+    memset(&sl, 0, sizeof sl);
+    sl.size = sizeof sl;
+    sl.kind = MKW_SET_SLIDER;
+    sl.id = "S";
+    sl.lo = 0, sl.hi = 1000, sl.step = 5, sl.def = 100;
+    CHECK(CopySetRow(&sl, r) && r.def == 100);
+
     CHECK(SetNumber(59.6, 1) == "60" && SetNumber(0.35000001, 0.05) == "0.35" && SetNumber(-3, 1) == "-3");
     CHECK(ToggleFlip(Row(MKW_SET_TOGGLE, "A", "a", "1")) == "0" && ToggleFlip(Row(MKW_SET_TOGGLE, "A", "a", "0")) == "1");
 
@@ -549,6 +565,34 @@ static void test_settings_page() {
     src.mod_tab = false;
     b.Settle();
     CHECK(st.selected == "screen");
+
+    // the HDrumble entry row opens the hdrumble page directly without sending "press" to Set
+    struct EntrySettings final : SettingsSource {
+        int sets = 0;
+        std::vector<SettingsTab> Tabs() override {
+            SettingsTab t;
+            t.key = "controls", t.title = "Controls", t.icon = "gamepad", t.index = 3;
+            return {t};
+        }
+        std::vector<SetRow> Rows(const SettingsTab &) override {
+            SetRow e = Row(MKW_SET_BUTTON, "##open_hdrumble", "HDrumble", "DualSense \xC2\xB7 USB");
+            e.value_text = "On";
+            e.desc = "Vibration, triggers and controller speaker.";
+            return {e};
+        }
+        bool Set(const SettingsTab &, const std::string &, const std::string &) override {
+            sets++;
+            return false;
+        }
+        void ResetAll() override {}
+    } esrc;
+    SettingsState est;
+    Bench eb;
+    eb.page = [&](Ui &ui, const ShellCtx &c, PageRect r) { settings_view(ui, c, r, esrc, text, est); };
+    eb.Settle();
+    eb.Focus("set:controls:##open_hdrumble");
+    eb.Press(Pad::Accept);
+    CHECK(eb.opened.size() == 1 && eb.opened[0] == "hdrumble" && esrc.sets == 0);
 }
 
 // ---------------------------------------------------------------- 3. the Mods page

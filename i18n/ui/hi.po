@@ -1687,6 +1687,168 @@ msgstr ""
 "का अपना HD वाइब्रेशन चलाता है; चालू करने पर यह उसकी आधिकारिक रिलीज़ से डाउनलोड होता है। अगली "
 "शुरुआत पर लागू होता है।"
 
+msgctxt "UI_MENU_HD_RUMBLE"
+msgid "HDrumble"
+msgstr "HDrumble"
+
+msgctxt "UI_MENU_HD_RUMBLE_DESC"
+msgid "Vibration, trigger and controller speaker settings for the connected controller."
+msgstr "जुड़े हुए कंट्रोलर की वाइब्रेशन, ट्रिगर और स्पीकर सेटिंग्स।"
+
+msgctxt "UI_MENU_HD_ADVANCED"
+msgid "Advanced"
+msgstr "उन्नत"
+
+msgctxt "UI_MENU_HD_NO_CONTROLLER"
+msgid "No controller connected"
+msgstr "कोई कंट्रोलर जुड़ा नहीं है"
+
+msgctxt "UI_MENU_HD_RESET_CONFIRM"
+msgid "Reset every HD Rumble option to the recommended defaults?"
+msgstr "HD Rumble के सभी विकल्प सुझाए गए मानों पर रीसेट करें?"
+
+msgctxt "UI_MENU_HD_RESET_YES"
+msgid "Reset"
+msgstr "रीसेट"
+
+msgctxt "UI_MENU_HD_RESET_NO"
+msgid "Cancel"
+msgstr "रद्द करें"
+
+msgctxt "UI_MENU_HD_RETURN_CONTROLS_DESC"
+msgid "Return to the Controls tab."
+msgstr "कंट्रोल टैब पर वापस जाएँ।"
+
+msgctxt "UI_MENU_HD_RETURN_MAIN_DESC"
+msgid "Return to the HDrumble settings page."
+msgstr "HDrumble सेटिंग्स पेज पर वापस जाएँ।"
+
+msgctxt "UI_MENU_HD_WRONG_LINK_USB"
+msgid "Bluetooth only."
+msgstr "केवल Bluetooth से।"
+
+msgctxt "UI_MENU_HD_WRONG_LINK_BT"
+msgid "USB only."
+msgstr "केवल USB से।"
+
+msgctxt "UI_MENU_HD_BT"
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgctxt "UI_MENU_HD_USB"
+msgid "USB"
+msgstr "USB"
+
+msgctxt "UI_MENU_HD_OPEN"
+msgid "Open"
+msgstr "खोलें"
+
+msgctxt "UI_MENU_HD_TEST_BTN"
+msgid "Test"
+msgstr "जाँचें"
+
+msgctxt "UI_MENU_HD_RESET_BTN"
+msgid "Reset"
+msgstr "रीसेट"
+
+msgctxt "UI_MENU_HD_DEFAULT_FMT"
+msgid "Default: %s"
+msgstr "डिफ़ॉल्ट: %s"
+
+msgctxt "UI_MENU_HD_VIBRATION"
+msgid "Vibration"
+msgstr "वाइब्रेशन"
+
+msgctxt "UI_MENU_HD_VIBRATION_DESC"
+msgid ""
+"Plays the game's HD Rumble in full detail on supported controllers. Off uses standard rumble."
+msgstr ""
+"समर्थित कंट्रोलर पर गेम का HD Rumble पूरी बारीकी से चलाता है। बंद होने पर सामान्य वाइब्रेशन होता "
+"है।"
+
+msgctxt "UI_MENU_HD_STRENGTH"
+msgid "Vibration strength"
+msgstr "वाइब्रेशन की ताकत"
+
+msgctxt "UI_MENU_HD_STRENGTH_DESC"
+msgid "How strongly the controller vibrates."
+msgstr "कंट्रोलर कितना ज़ोर से वाइब्रेट करता है।"
+
+msgctxt "UI_MENU_HD_HAPTICS"
+msgid "HD Haptics+"
+msgstr "HD Haptics+"
+
+msgctxt "UI_MENU_HD_HAPTICS_DESC"
+msgid ""
+"Detailed vibration, trigger feedback and controller speaker sounds. Off: plain vibration only."
+msgstr "बारीक वाइब्रेशन, ट्रिगर फ़ीडबैक और कंट्रोलर स्पीकर की आवाज़ें। बंद: केवल साधारण वाइब्रेशन।"
+
+msgctxt "UI_MENU_HD_TRIGGER"
+msgid "Trigger strength"
+msgstr "ट्रिगर की ताकत"
+
+msgctxt "UI_MENU_HD_TRIGGER_DESC"
+msgid "How hard the triggers push back while you hold them. 0 turns it off."
+msgstr "ट्रिगर दबाए रखने पर वे कितना प्रतिरोध करते हैं। 0 इसे बंद करता है।"
+
+msgctxt "UI_MENU_HD_SPEAKER"
+msgid "Controller speaker"
+msgstr "कंट्रोलर स्पीकर"
+
+msgctxt "UI_MENU_HD_SPEAKER_DESC"
+msgid "Short click sounds on the DualSense speaker that follow the vibration."
+msgstr "DualSense के स्पीकर पर वाइब्रेशन के साथ चलने वाली छोटी क्लिक आवाज़ें।"
+
+msgctxt "UI_MENU_HD_VOLUME"
+msgid "Speaker volume"
+msgstr "स्पीकर वॉल्यूम"
+
+msgctxt "UI_MENU_HD_VOLUME_DESC"
+msgid "Volume of the DualSense speaker."
+msgstr "DualSense स्पीकर का वॉल्यूम।"
+
+msgctxt "UI_MENU_HD_TEST"
+msgid "Test vibration"
+msgstr "वाइब्रेशन जाँचें"
+
+msgctxt "UI_MENU_HD_TEST_DESC"
+msgid ""
+"Sends a short test pulse to the connected controller. Hold L2 or R2 while you press Test to feel "
+"the triggers too."
+msgstr ""
+"जुड़े हुए कंट्रोलर को एक छोटा परीक्षण झटका भेजता है। ट्रिगर भी महसूस करने के लिए \"जाँचें\" दबाते "
+"समय L2 या R2 दबाए रखें।"
+
+msgctxt "UI_MENU_HD_ADVANCED_DESC"
+msgid "Trigger sensitivity, weak rumble lift and controller-specific options."
+msgstr "ट्रिगर की संवेदनशीलता, हल्के वाइब्रेशन को बढ़ाना और कंट्रोलर के खास विकल्प।"
+
+msgctxt "UI_MENU_HD_SENSITIVITY"
+msgid "Trigger sensitivity"
+msgstr "ट्रिगर की संवेदनशीलता"
+
+msgctxt "UI_MENU_HD_SENSITIVITY_DESC"
+msgid "How hard a hit must be before the trigger reacts. High can kick when you do not expect it."
+msgstr ""
+"ट्रिगर के प्रतिक्रिया देने के लिए टक्कर कितनी तेज़ होनी चाहिए। \"अधिक\" पर यह अचानक झटका दे सकता "
+"है।"
+
+msgctxt "UI_MENU_HD_LOW_BOOST"
+msgid "Lift weak rumble"
+msgstr "हल्का वाइब्रेशन बढ़ाएँ"
+
+msgctxt "UI_MENU_HD_LOW_BOOST_DESC"
+msgid "Makes faint rumble easier to feel."
+msgstr "हल्के वाइब्रेशन को महसूस करना आसान बनाता है।"
+
+msgctxt "UI_MENU_HD_RESET"
+msgid "Reset to recommended"
+msgstr "सुझाए गए पर रीसेट"
+
+msgctxt "UI_MENU_HD_RESET_DESC"
+msgid "Restores every HD Rumble option to the recommended defaults."
+msgstr "HD Rumble के सभी विकल्प सुझाए गए मानों पर लौटाता है।"
+
 msgctxt "UI_MENU_PAD_LAYOUT"
 msgid "Button layout"
 msgstr "बटन लेआउट"
