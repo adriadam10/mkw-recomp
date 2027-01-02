@@ -121,7 +121,7 @@ def _one(compiler: list[str], flags: list[str], source: Path, includes: list[Pat
     obj, meta = CACHE / f"{source.stem}-{key}.o", CACHE / f"{source.stem}-{key}.json"
     if obj.exists() and meta.exists():
         m = json.loads(meta.read_text(encoding="utf-8"))
-        if buildcache.digest(m["deps"]) == m["digest"]:
+        if m["digest"] and buildcache.digest(m["deps"]) == m["digest"]:
             buildcache.used(obj, meta)
             buildcache.note("taken", start, source.name)
             return obj, m["log"]

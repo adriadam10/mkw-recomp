@@ -141,3 +141,15 @@ def test_the_run_says_what_it_took_and_what_it_compiled(pytester: pytest.Pyteste
     assert "what the tests compile: 1 taken (" in out and ", 1 built (" in out and ", 0 not kept (0 s)" in out
     assert "s built: test_the_run_says_what_it_took_and_what_it_compiled.py::test_b" in out
     assert "::test_a\n" not in out
+
+
+def test_what_cannot_be_checked_is_not_kept_and_is_said(tmp_path: Path, compiled: list[int], monkeypatch: pytest.MonkeyPatch) -> None:
+    """A header that cannot be read had no digest, equal to no digest the next time: an old program was taken for ever."""
+    (tmp_path / "value.h").write_text("#define VALUE 10\n")
+    read, done = buildcache.deps, []
+    monkeypatch.setattr(buildcache, "deps", lambda f: [*read(f), "gone.h"])
+    monkeypatch.setattr(buildcache, "DONE", done)
+    assert _build(tmp_path, "a") == "11"
+    (tmp_path / "value.h").write_text("#define VALUE 20\n")
+    assert _build(tmp_path, "b") == "21"
+    assert [how for how, _, _ in done] == ["not kept"] * 2 and done[0][2].endswith("cannot read gone.h")

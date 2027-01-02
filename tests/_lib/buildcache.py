@@ -75,9 +75,13 @@ def digest(files: list[str], here: str = "") -> str | None:
     return h.hexdigest()
 
 
+def _test() -> str:
+    return os.environ.get("PYTEST_CURRENT_TEST", "?").split(" ")[0]
+
+
 def note(how: str, since: float, what: str = "") -> None:
     """A build for the run's last line: how ("taken", "built", "not kept"), from when, and whose (this test's by default)."""
-    DONE.append((how, time.monotonic() - since, what or os.environ.get("PYTEST_CURRENT_TEST", "?").split(" ")[0]))
+    DONE.append((how, time.monotonic() - since, what or _test()))
 
 
 def used(*files: Path) -> None:
@@ -95,16 +99,16 @@ def put(built: Path, to: Path, record: Path, facts: dict) -> None:
     os.replace(tmp, record)
 
 
-def _read(cmd: list[str], sources: list[str], dep: Path) -> list[str] | None:
+def _read(cmd: list[str], sources: list[str], dep: Path) -> tuple[list[str], str]:
     """Every file the compiler read for the sources: its -MD list, or a pass of the preprocessor for several (the list of a
-    command with more than one source holds only the last's)."""
+    command with more than one source holds only the last's). Then why not, if it cannot be told."""
     if not dep.is_file():
         r = subprocess.run([*cmd, "-M"], capture_output=True, text=True, timeout=300)
         rules = r.stdout.replace("\\\r\n", " ").replace("\\\n", " ").splitlines()
         if r.returncode or len(rules) < len(sources):
-            return None
+            return [], f"-M ended with {r.returncode} and {len(rules)} rules of {len(sources)}: {r.stderr[-300:]}"
         dep.write_text("all: " + " ".join(x.split(": ", 1)[1] for x in rules if ": " in x), encoding="utf-8")
-    return deps(dep)
+    return deps(dep), ""
 
 
 def compiled(
@@ -121,9 +125,9 @@ def compiled(
     args, here, start = [str(a) for a in cmd], str(tmp), time.monotonic()
     full = [*args, "-o", str(out)]
 
-    def go(how: str = "not kept") -> subprocess.CompletedProcess[str]:
+    def go() -> subprocess.CompletedProcess[str]:
         r = (run or _run)(full)
-        note(how, start)
+        note("not kept", start)
         return r
 
     files = [a for a in args[1:] if not a.startswith("-") and a.endswith(BUILT)]
@@ -148,7 +152,7 @@ def compiled(
     kept, record = PROGRAMS / f"{key}.exe", PROGRAMS / f"{key}.json"
     try:
         facts = json.loads(record.read_text(encoding="utf-8"))
-        if digest(facts["deps"], here) == facts["digest"]:
+        if facts["digest"] and digest(facts["deps"], here) == facts["digest"]:
             shutil.copy2(kept, out)
             used(kept, record)
             note("taken", start)
@@ -159,17 +163,22 @@ def compiled(
     dep.unlink(missing_ok=True)
     if len(sources) == 1:
         full += ["-MD", "-MF", str(dep)]
-    r = go("built")
+    r = (run or _run)(full)
     if r.returncode or not out.is_file():
+        note("built", start)
         return r
-    read = _read(args, sources, dep) if sources else []
-    if read is None:
-        return r
+    read, why = _read(args, sources, dep) if sources else ([], "")
     names = [f"@{f[len(here):]}" if f.startswith(here) else f for f in read]
+    if not why and not (sum_ := digest(names, here)):
+        why = "cannot read " + next((f for f in read if not os.path.isfile(f)), "one of its files")
+    if why:  # said in the run's list: it is compiled again every time
+        note("not kept", start, f"{_test()}: {why}")
+        return r
+    note("built", start)
     PROGRAMS.mkdir(parents=True, exist_ok=True)
     part = PROGRAMS / f"{key}.{os.getpid()}.part"
     shutil.copy2(out, part)
-    put(part, kept, record, {"deps": names, "digest": digest(names, here), "log": r.stderr or ""})
+    put(part, kept, record, {"deps": names, "digest": sum_, "log": r.stderr or ""})
     return r
 
 
