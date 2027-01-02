@@ -120,12 +120,17 @@ int vk_mesh_cs_alloc(uint64_t fence, VkDeviceSize size, VkBuffer *buf, VkDeviceS
 // Intel too, on Windows and ANV: with the mesh shaders native, black "explosions" and stripes in the 3D (#640 A770 and
 // B580 on Windows 101.9175, #1235 B580 on Linux; every Intel log with mesh shaders drew them native) that
 // MKW_MESH_COMPUTE=1 takes away in all three (12-14/12/2026; MKW_ASTC_STORE=0 alone changed nothing on the A770).
+// Not on Intel's frozen Windows driver (vk_intel_frozen: HD and UHD 520 to 630, no mesh shaders): the GPU stops for good
+// in these passes, cause not found. Eight of its logs lose the device there and none with them ends well (frames 172 to
+// 30,154, #1278 #1193 #1002 #635 #1537); left undrawn, the same UHD 630 played 13 minutes (#1537).
 int vk_mesh_cs_on(void) {
     static int mode = -1;
     int on = __atomic_load_n(&mode, __ATOMIC_RELAXED);
     if (on < 0) {
         const char *e = cfg_get("MKW_MESH_COMPUTE");
+        int frozen = vk_intel_frozen(&vk_ctx()->props);
         on = e && *e ? atoi(e) != 0
+           : frozen  ? 0
                      : !vk_ctx()->has_mesh || vk_caps.driver_id == VK_DRIVER_ID_AMD_PROPRIETARY ||
                            vk_caps.driver_id == VK_DRIVER_ID_MESA_RADV ||
                            vk_caps.driver_id == VK_DRIVER_ID_INTEL_PROPRIETARY_WINDOWS ||
@@ -134,7 +139,9 @@ int vk_mesh_cs_on(void) {
         int unset = -1;
         if (!__atomic_compare_exchange_n(&mode, &unset, on, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) return unset;
         rt_log("vk: task/mesh draws %s", on ? "as compute passes and an indexed draw (MKW_MESH_COMPUTE)"
-                                             : vk_ctx()->has_mesh ? "as mesh shaders" : "not drawn (no mesh shaders, no buffer addresses)");
+                                             : vk_ctx()->has_mesh ? "as mesh shaders"
+                                             : frozen ? "not drawn (this Intel driver stops in their compute passes: MKW_MESH_COMPUTE=1 tries them)"
+                                                      : "not drawn (no mesh shaders, no buffer addresses or MKW_MESH_COMPUTE=0)");
     }
     return on;
 }
