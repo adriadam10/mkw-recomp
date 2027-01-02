@@ -1018,8 +1018,7 @@ static uitest::Image shoot_entry(const overlay::EntryAsk &ask, Scheme scheme) {
     EntryShot s;
     s.ask = ask;
     s.ui.theme = Theme(scheme, Contrast::Normal);
-    uitest::Image img = uitest::Shoot(s, IM_COL32(40, 70, 110, 255), entry_draw);
-    return img;
+    return uitest::Shoot(s, IM_COL32(40, 70, 110, 255), entry_draw);
 }
 
 struct Shot {

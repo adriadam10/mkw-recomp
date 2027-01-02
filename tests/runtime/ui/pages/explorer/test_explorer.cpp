@@ -381,8 +381,7 @@ static uitest::Image shoot(const std::string &what, Scheme scheme, int w, int h)
         ExplorerOpen(s.st, Request(ExplorerMode::Browse));
         s.focus = "ex.e:0";
     }
-    uitest::Image img = uitest::Shoot(s, IM_COL32(0, 0, 0, 255), shot_draw);
-    return img;
+    return uitest::Shoot(s, IM_COL32(0, 0, 0, 255), shot_draw);
 }
 
 int main(int argc, char **argv) {

@@ -17,6 +17,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/shaders/retry_shas.py"
@@ -24,9 +25,7 @@ SOURCE = ROOT / "tools/shaders/retry_shas.py"
 
 @pytest.fixture
 def tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    mod = ModuleType("retry_shas_under_test")
-    mod.__file__ = str(ROOT / "tools/shaders/retry_shas.py")
-    exec(compile(SOURCE.read_text(encoding="utf-8"), str(SOURCE), "exec"), mod.__dict__)
+    mod = toolmod.load(SOURCE, at=ROOT / "tools/shaders/retry_shas.py")
     failed = tmp_path / "failed.tsv"
     failed.write_bytes(b"Unsupported: op FOO\taaa bbb ccc\nglslc: error x\tddd\nKeyError: 7\teee\n")
     monkeypatch.setattr(mod, "FAILED", failed)

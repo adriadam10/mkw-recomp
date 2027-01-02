@@ -5,14 +5,12 @@ Usage: uv run pytest tests/tools/build/test_syntax.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path, PureWindowsPath
 
+import toolmod
+
 ROOT = Path(__file__).resolve().parents[3]
-_spec = importlib.util.spec_from_file_location("build_syntax", ROOT / "tools/build/syntax.py")
-assert _spec and _spec.loader
-syntax = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(syntax)
+syntax = toolmod.load(ROOT / "tools/build/syntax.py")
 
 
 def test_flags_drop_input_and_outputs_and_move_the_includes() -> None:

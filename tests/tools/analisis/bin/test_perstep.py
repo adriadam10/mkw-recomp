@@ -20,6 +20,7 @@ from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
+import toolmod
 
 pytest.importorskip("capstone")
 
@@ -53,9 +54,7 @@ def perstep(tmp_path: Path) -> tuple[ModuleType, dict[str, int]]:
         c.execute("INSERT INTO module VALUES ('main', ?)", (BASE,))
         c.executemany("INSERT INTO func VALUES (?, ?, 'main')", [(at[f], at[f] + 4 * len(w)) for f, w in funcs.items()])
     c.close()
-    mod = ModuleType("perstep_under_test")
-    mod.__file__ = str(SOURCE)
-    exec(compile(SOURCE.read_text(encoding="utf-8"), str(SOURCE), "exec"), mod.__dict__)
+    mod = toolmod.load(SOURCE)
     mod.paths = lambda version: (db, tmp_path / "main")
     mod.Nso = lambda path: SimpleNamespace(image=img)
     return mod, {f: a - BASE for f, a in at.items()}

@@ -15,12 +15,12 @@ Usage: uv run pytest tests/tools/docs/test_i18n_readme.py
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 from pathlib import Path
 import sys
 from types import ModuleType
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/docs/i18n_readme.py"
@@ -28,10 +28,7 @@ SOURCE = ROOT / "tools/docs/i18n_readme.py"
 
 @pytest.fixture
 def tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    spec = importlib.util.spec_from_file_location("i18n_readme_under_test", SOURCE)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = toolmod.load(SOURCE)
     (tmp_path / "docs/i18n").mkdir(parents=True)
     (tmp_path / "README.md").write_bytes(b"# readme v1\n")  # bytes: Windows' text mode writes \r\n
     for code, _, _ in mod.LANGS:

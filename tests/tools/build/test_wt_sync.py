@@ -6,12 +6,11 @@ Usage: uv run pytest tests/tools/build/test_wt_sync.py
 
 from __future__ import annotations
 
-import importlib.util
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
+import toolmod
 
 SOURCE = Path(__file__).resolve().parents[3] / "tools/build/wt.py"
 
@@ -37,11 +36,7 @@ def test_sync(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     (main / "build/mkw.ini").write_text("fps = 60")
     (main / "build/big").write_text("ignored")
 
-    spec = importlib.util.spec_from_file_location("wt_py", SOURCE)
-    assert spec and spec.loader
-    wt_py = importlib.util.module_from_spec(spec)
-    monkeypatch.setitem(sys.modules, "wt_py", wt_py)
-    spec.loader.exec_module(wt_py)
+    wt_py = toolmod.load(SOURCE, "wt_py")
     monkeypatch.setattr(wt_py, "ROOT", main)
     monkeypatch.chdir(main)
     monkeypatch.setattr(wt_py, "out", lambda *c, cwd=main, **_: subprocess.run(c, cwd=cwd, check=True, capture_output=True, text=True).stdout)
@@ -62,8 +57,5 @@ def test_a_worktrees_copy_finds_the_main_checkout(tmp_path: Path) -> None:
     git(main, "worktree", "add", "-q", "--detach", "scratchpad/wt-a", "HEAD")
     copy.parent.mkdir(parents=True)
     copy.write_text(SOURCE.read_text(encoding="utf-8"), encoding="utf-8")
-    spec = importlib.util.spec_from_file_location("wt_copy", copy)
-    assert spec and spec.loader
-    wt_copy = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(wt_copy)
+    wt_copy = toolmod.load(copy)
     assert wt_copy.ROOT == main.resolve()

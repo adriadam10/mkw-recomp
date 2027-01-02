@@ -12,7 +12,6 @@ Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_sync.py
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -63,7 +62,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def hang_ms(exe: Path, vendor: str, lockup: str | None, tmp: Path, **env: str) -> int:
-    clean = {k: v for k, v in os.environ.items() if not k.startswith(("MKW_", "TEST_"))}
+    clean = srccut.clean_env()
     if lockup is not None:
         (tmp / "lockup").write_text(lockup)
         env["TEST_LOCKUP"] = str(tmp / "lockup")

@@ -13,7 +13,6 @@ Usage: uv run --with unicorn pytest tests/tools/cpu/test_fn_diff.py
 
 from __future__ import annotations
 
-import importlib.util
 import platform
 import shutil
 import struct
@@ -21,12 +20,10 @@ from pathlib import Path
 
 import buildcache
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
-SPEC = importlib.util.spec_from_file_location("fn_diff", ROOT / "tools/cpu/fn_diff.py")
-assert SPEC and SPEC.loader
-fn_diff = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(fn_diff)
+fn_diff = toolmod.load(ROOT / "tools/cpu/fn_diff.py")
 
 BASE = 0x7000000000
 RET = 0xD65F03C0

@@ -14,7 +14,6 @@ Usage: uv run pytest tests/tools/github/test_archive.py
 from __future__ import annotations
 
 from email.message import Message
-import importlib.util
 import io
 import json
 from pathlib import Path
@@ -23,6 +22,7 @@ import types
 import urllib.error
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/github/archive.py"
@@ -32,10 +32,7 @@ SOURCE = ROOT / "tools/github/archive.py"
 def archive(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
     monkeypatch.setitem(sys.modules, "internetarchive", types.ModuleType("internetarchive"))  # not needed here
     monkeypatch.syspath_prepend(str(ROOT / "tools/github"))  # its helpers (ghapi), also for a copy of it elsewhere
-    spec = importlib.util.spec_from_file_location("archive_under_test", SOURCE)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = toolmod.load(SOURCE)
     monkeypatch.setattr(mod.time, "sleep", SLEPT.append)
     SLEPT.clear()
     return mod

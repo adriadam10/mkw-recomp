@@ -17,13 +17,11 @@ import importlib.util
 from pathlib import Path
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "recomp/versions.py"
-_spec = importlib.util.spec_from_file_location("versions_under_test", SOURCE)
-assert _spec and _spec.loader
-versions = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(versions)
+versions = toolmod.load(SOURCE)
 
 V100, V180 = (versions.detect_id(v.main_build_id) for v in versions.VERSIONS[:2])
 R180 = ["Movie/Cup01Op.webm", "System/Resource/ResourceSizeTable.Product.180.rsizetable.zs", "System/x.zs"]

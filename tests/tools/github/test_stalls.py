@@ -9,15 +9,13 @@ Usage: uv run pytest tests/tools/github/test_stalls.py
 
 from __future__ import annotations
 
-import importlib.util
 import re
 from pathlib import Path
 
+import toolmod
+
 ROOT = Path(__file__).resolve().parents[3]
-SPEC = importlib.util.spec_from_file_location("stalls", ROOT / "tools/github/stalls.py")
-assert SPEC and SPEC.loader
-stalls = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(stalls)
+stalls = toolmod.load(ROOT / "tools/github/stalls.py")
 
 
 def line(source: str, start: str, *values: object) -> str:

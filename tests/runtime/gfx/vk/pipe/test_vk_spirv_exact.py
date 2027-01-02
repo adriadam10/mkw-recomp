@@ -8,40 +8,13 @@ Usage: uv run pytest tests/runtime/gfx/vk/pipe/test_vk_spirv_exact.py
 """
 
 import re
-import shutil
-import subprocess
 from pathlib import Path
 
-import buildcache
 import pytest
+import spirvkit
 
-ROOT = Path(__file__).resolve().parents[5]
-TOOLS = {t: shutil.which(t) for t in ("glslangValidator", "spirv-val", "spirv-dis")}
-CC = shutil.which("clang") or shutil.which("cc")
-pytestmark = pytest.mark.skipif(not all(TOOLS.values()) or not CC, reason="needs glslang, SPIRV-Tools and a C compiler")
-
-MAIN = r"""
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include "vk_spirv_patch.h"
-// IN.spv OUT.spv COMPUTE: 0 rewritten, 1 left alone (NULL), 2 a file, 3 the input was written to
-int main(int argc, char **argv) {
-    static uint32_t w[1 << 16], before[1 << 16];
-    FILE *f = argc == 4 ? fopen(argv[1], "rb") : NULL;
-    if (!f) return 2;
-    uint64_t words = fread(w, 4, 1 << 16, f), n = 0;
-    fclose(f);
-    memcpy(before, w, sizeof w);
-    uint32_t *out = spirv_exact_position(w, words, atoi(argv[3]), &n);
-    if (memcmp(before, w, sizeof w)) return 3;
-    if (!out) return 1;
-    if (!(f = fopen(argv[2], "wb")) || fwrite(out, 4, n, f) != n) return 2;
-    fclose(f);
-    free(out);
-    return 0;
-}
-"""
+SOURCE = Path(__file__).resolve().parents[5] / "runtime/gfx/vk/pipe/vk_spirv_exact.c"
+pytestmark = spirvkit.NEEDS
 
 MATH = """    precise uint r0 = 0u, r1 = 0u;
     r0 = floatBitsToUint(p.x * p.y);
@@ -83,28 +56,11 @@ void main() {{ vec4 p = vec4(gl_LocalInvocationIndex);
 
 @pytest.fixture(scope="module")
 def rewriter(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    tmp = tmp_path_factory.mktemp("spirv-exact")
-    (tmp / "main.c").write_text(MAIN)
-    includes = {ROOT / "runtime"} | {p.parent for p in (ROOT / "runtime").rglob("*.h")}
-    buildcache.build([CC, "-O1", "-Wall", "-Werror", *[f"-I{p}" for p in sorted(includes)], str(tmp / "main.c"),
-                    str(ROOT / "runtime/gfx/vk/pipe/vk_spirv_exact.c")], tmp / "exact")  # fmt: skip
-    return tmp / "exact"
+    return spirvkit.build(tmp_path_factory.mktemp("spirv-exact"), SOURCE, "spirv_exact_position(w, words, arg, &n)")
 
 
 def rewrite(rewriter: Path, tmp: Path, stage: str, compute: int = 0) -> tuple[int, str, str]:
-    """(exit code, the disassembly before, after)"""
-    src, out = tmp / f"s.{stage}", tmp / "out.spv"
-    src.write_text(SHADERS[stage])
-    subprocess.run([TOOLS["glslangValidator"], "-V", "--target-env", "vulkan1.3", src, "-o", tmp / "in.spv"],
-                   check=True, capture_output=True)  # fmt: skip
-    code = subprocess.run([rewriter, tmp / "in.spv", out, str(compute)]).returncode
-    if code:
-        return code, "", ""
-    val = subprocess.run([TOOLS["spirv-val"], "--target-env", "vulkan1.3", out], capture_output=True, text=True)
-    assert val.returncode == 0, val.stderr
-    dis = [subprocess.run([TOOLS["spirv-dis"], "--raw-id", "--no-indent", f], capture_output=True, text=True, check=True).stdout
-           for f in (tmp / "in.spv", out)]  # fmt: skip
-    return code, dis[0], dis[1]
+    return spirvkit.rewrite(rewriter, tmp, stage, SHADERS[stage], str(compute))
 
 
 @pytest.mark.parametrize(("stage", "compute"), [("vert", 0), ("mesh", 0), ("comp", 1)])

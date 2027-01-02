@@ -19,17 +19,14 @@ import struct
 import sys
 from types import ModuleType, SimpleNamespace
 
+from arm64 import NOP, RET, bl
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCE = ROOT / "tools/analisis/bin/disasm.py"
 
 BASE = 0x8000000
-NOP, RET = 0xD503201F, 0xD65F03C0
-
-
-def bl(at: int, to: int) -> int:
-    return 0x94000000 | ((to - at) >> 2 & 0x3FFFFFF)
 
 
 # main: "body" 0x0-0x10 (nop, nop, bl helper, ret), then "helper" 0x10 (ret)
@@ -39,9 +36,7 @@ WORDS = [NOP, NOP, bl(0x8, 0x10), RET, RET]
 @pytest.fixture
 def tool(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     # run as if from its place in the repo: its ROOT (parents[3]) and recomp/nso.py, also for a copy in a temp folder
-    mod = ModuleType("disasm_under_test")
-    mod.__file__ = str(ROOT / "tools/analisis/bin/disasm.py")
-    exec(compile(SOURCE.read_text(encoding="utf-8"), str(SOURCE), "exec"), mod.__dict__)
+    mod = toolmod.load(SOURCE, at=ROOT / "tools/analisis/bin/disasm.py")
     image = b"".join(struct.pack("<I", w) for w in WORDS)
     monkeypatch.setattr(mod, "Nso", lambda _path: SimpleNamespace(image=bytearray(image)))
     monkeypatch.setattr(mod, "demangle", lambda names: names)  # c++filt is not on every host

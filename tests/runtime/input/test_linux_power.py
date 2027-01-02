@@ -6,12 +6,12 @@ Usage: uv run pytest tests/runtime/input/test_linux_power.py
 """
 
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
 import buildcache
 import pytest
+import srccut
 
 ROOT = Path(__file__).resolve().parents[3]
 # INPUT_POWER_* (runtime/input/input.h): NONE 0, UNKNOWN 1, BATTERY 2, CHARGING 3, CHARGED 4, WIRED 5.
@@ -22,9 +22,7 @@ BATTERY, CHARGING, CHARGED, WIRED = 2, 3, 4, 5
 def power(tmp_path_factory: pytest.TempPathFactory) -> Path:
     if os.name == "nt":
         pytest.skip("sysfs batteries are Linux only")
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     exe = tmp_path_factory.mktemp("power") / "t_power.exe"
     buildcache.build([cc, "-O1", "-Wall", "-Wextra", f"-I{ROOT / 'runtime/input'}",
                     str(ROOT / "tests/runtime/input/test_linux_power.c"), str(ROOT / "runtime/input/linux_power.c")], exe)

@@ -4,12 +4,11 @@ Why: vk_device.c read both with atoll, so "abc" lifted the memory cap (0) and "-
 every heap budget. mib_setting (vk_device.c) must accept whole MiB only and report anything else.
 """
 
-import shutil
 import subprocess
 from pathlib import Path
 
 import buildcache
-import pytest
+import srccut
 
 SOURCE = Path(__file__).resolve().parents[5] / "runtime/gfx/vk/device/vk_device.c"
 
@@ -40,9 +39,7 @@ int main(void) {
 
 
 def test_mem_limit_settings_reject_what_atoll_misread(tmp_path: Path) -> None:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     source = SOURCE.read_text(encoding="utf-8")
     start = source.index("static int mib_setting(")
     end = source.index("\n}", start) + len("\n}")

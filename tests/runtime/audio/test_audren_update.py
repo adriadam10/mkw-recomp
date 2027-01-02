@@ -3,12 +3,10 @@ A queued sound starts at sample zero after either an empty or a nonempty end-of-
 
 Unused client slots can be zeroed, including their ID. Verify that active voice 0 keeps playing. The harness uses
 the runtime's wire layouts, update parser, voice decoder and clock. Device and routing calls are stubbed.
-Usage: uv run --with ziglang pytest tests/runtime/audio/test_audren_update.py (ziglang is optional with clang/cc/gcc installed).
+Usage: uv run pytest tests/runtime/audio/test_audren_update.py.
 """
 
-import importlib.util
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -21,16 +19,6 @@ ROOT = Path(__file__).resolve().parents[3]
 
 @pytest.fixture(scope="module")
 def renderer_update(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    command = [cc] if cc else []
-    if not command:
-        spec = importlib.util.find_spec("ziglang")
-        zig = shutil.which("zig")
-        if not zig and spec and spec.origin:
-            zig = str(Path(spec.origin).parent / ("zig.exe" if os.name == "nt" else "zig"))
-        if not zig:
-            pytest.skip("no C compiler; use uv run --with ziglang pytest tests/runtime/audio/test_audren_update.py")
-        command = [zig, "cc"]
     audren = ROOT / "runtime/audio/audren.c"
     mixer = ROOT / "runtime/audio/audio_mixer.c"
     request = srccut.between(audren, "// ---- RequestUpdate", "// ---- render tick:")
@@ -43,7 +31,7 @@ def renderer_update(tmp_path_factory: pytest.TempPathFactory) -> Path:
     exe = d / "update.exe"
     source = ROOT / "tests/runtime/audio/test_audren_update.c"
     libs = [] if os.name == "nt" else ["-lm"]
-    return buildcache.build([*command, "-O1", *includes, str(source), *libs], exe)
+    return buildcache.build([srccut.compiler(), "-O1", *includes, str(source), *libs], exe)
 
 
 @pytest.mark.parametrize("revision", [11, 15])

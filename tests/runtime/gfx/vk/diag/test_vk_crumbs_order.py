@@ -4,12 +4,11 @@ Why: issue #1171's logs listed every id between the last finished mark and the l
 several threads take ids at once, so work of other command buffers was named among the hang's.
 """
 
-import shutil
 import subprocess
 from pathlib import Path
 
 import buildcache
-import pytest
+import srccut
 
 SOURCE = Path(__file__).resolve().parents[5] / "runtime/gfx/vk/diag/vk_crumbs.c"
 
@@ -56,9 +55,7 @@ int main(void) {
 
 
 def test_only_the_same_command_buffer_after_the_end(tmp_path: Path) -> None:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     source = SOURCE.read_text(encoding="utf-8")
     start = source.index("static uint32_t next_in_cb(")
     end = source.index("\n}\n", start) + 3

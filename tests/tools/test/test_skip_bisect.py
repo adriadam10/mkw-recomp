@@ -13,12 +13,12 @@ Usage: uv run pytest tests/tools/test/test_skip_bisect.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 import sys
 from types import ModuleType, SimpleNamespace
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/test/skip_bisect.py"
@@ -39,11 +39,7 @@ def tool(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     pil = ModuleType("PIL")
     setattr(pil, "Image", SimpleNamespace(open=lambda _path: Pillow11Image()))
     monkeypatch.setitem(sys.modules, "PIL", pil)
-    spec = importlib.util.spec_from_file_location("skip_bisect_under_test", SOURCE)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return toolmod.load(SOURCE)
 
 
 def test_count_with_pillow_11(tool: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

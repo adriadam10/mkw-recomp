@@ -20,7 +20,9 @@ import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
+from arm64 import NOP, RET, bl, blr, ldr_s, ldr_w, ldr_x, mov
 import pytest
+import toolmod
 
 pytest.importorskip("capstone")
 pytest.importorskip("numpy")
@@ -29,19 +31,6 @@ ROOT = Path(__file__).resolve().parents[4]
 SOURCE = ROOT / "tools/analisis/bin/argtrace.py"
 BASE = 0x8000000
 COLUMN = 0x9000000  # the seed's class vtable column (data)
-RET, NOP = 0xD65F03C0, 0xD503201F
-
-
-def ldr_x(t: int, n: int, off: int) -> int:
-    return 0xF9400000 | (off // 8) << 10 | n << 5 | t
-
-
-def ldr_w(t: int, n: int, off: int) -> int:
-    return 0xB9400000 | (off // 4) << 10 | n << 5 | t
-
-
-def ldr_s(t: int, n: int, off: int) -> int:
-    return 0xBD400000 | (off // 4) << 10 | n << 5 | t
 
 
 def add_w(d: int, n: int, imm: int) -> int:
@@ -50,18 +39,6 @@ def add_w(d: int, n: int, imm: int) -> int:
 
 def cmp_w(n: int, imm: int) -> int:
     return 0x71000000 | imm << 10 | n << 5 | 31
-
-
-def mov(d: int, m: int) -> int:
-    return 0xAA0003E0 | m << 16 | d
-
-
-def bl(at: int, to: int) -> int:
-    return 0x94000000 | ((to - at) >> 2 & 0x3FFFFFF)
-
-
-def blr(n: int) -> int:
-    return 0xD63F0000 | n << 5
 
 
 # Each function 0x40 bytes, padded with nops; the pointer arrives in x1 and is kept in x19 across calls.
@@ -101,9 +78,7 @@ def image() -> bytes:
 
 @pytest.fixture
 def tool(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    mod = ModuleType("argtrace_under_test")
-    mod.__file__ = str(SOURCE)
-    exec(compile(SOURCE.read_text(encoding="utf-8"), str(SOURCE), "exec"), mod.__dict__)
+    mod = toolmod.load(SOURCE)
     img = image()
     monkeypatch.setattr(mod, "Nso", lambda _path: SimpleNamespace(image=bytearray(img)))
     return mod

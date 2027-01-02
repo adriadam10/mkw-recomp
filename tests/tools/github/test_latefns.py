@@ -8,15 +8,13 @@ Usage: uv run pytest tests/tools/github/test_latefns.py
 
 from __future__ import annotations
 
-import importlib.util
 import re
 from pathlib import Path
 
+import toolmod
+
 ROOT = Path(__file__).resolve().parents[3]
-SPEC = importlib.util.spec_from_file_location("latefns", ROOT / "tools/github/latefns.py")
-assert SPEC and SPEC.loader
-latefns = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(latefns)
+latefns = toolmod.load(ROOT / "tools/github/latefns.py")
 
 
 def line(frames: int, alone: int, several: int, none: int, functions: str) -> str:

@@ -8,12 +8,12 @@ Usage: uv run pytest tests
 """
 
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
 import buildcache
 import pytest
+import srccut
 
 ROOT = Path(__file__).resolve().parents[3]
 MIXER = ROOT / "runtime/audio/audio_mixer.c"
@@ -24,9 +24,7 @@ DECODE = "static int16_t adpcm_next(Walk *w, const AudrenWaveBuffer *b, const in
 
 @pytest.fixture(scope="module")
 def adpcm(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     src = MIXER.read_text(encoding="utf-8")
     assert FIRST in src and NEXT in src and DECODE in src, "audio_mixer.c changed: update test_audio_mixer_adpcm.py"
     section = src[src.index(FIRST) : src.index(NEXT)].replace(DECODE, DECODE + " decodes++;")

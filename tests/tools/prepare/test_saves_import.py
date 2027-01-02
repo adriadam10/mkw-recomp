@@ -7,7 +7,6 @@ Exercise saves.import_save and its CLI on invented emulator layouts and profiles
 Usage: uv run pytest tests/tools/prepare/test_saves_import.py
 """
 
-import importlib.util
 import os
 import subprocess
 import sys
@@ -15,12 +14,11 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "tools/prepare/saves.py"
-spec = importlib.util.spec_from_file_location("save_import", SCRIPT)
-saves = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(saves)
+saves = toolmod.load(SCRIPT)
 
 LO, HI = 0x0123456789ABCDEF, 0x1111222233334444
 UID = f"{HI:016x}{LO:016x}"

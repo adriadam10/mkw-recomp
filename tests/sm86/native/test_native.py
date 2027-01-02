@@ -5,7 +5,6 @@ whole copy is compared with the game's shaders at hand (tools/shaders/native_che
 Usage: uv run pytest tests/sm86/native/test_native.py
 """
 
-import shutil
 import struct
 import subprocess
 import sys
@@ -13,6 +12,7 @@ from pathlib import Path
 
 import buildcache
 import pytest
+import srccut
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "sm86/native"
@@ -30,9 +30,7 @@ EXIT = 0x000FEA000380000000000000_0000794D.to_bytes(16, "little")
 
 
 def compiler() -> str:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     return cc
 
 

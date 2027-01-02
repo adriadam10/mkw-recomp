@@ -18,10 +18,10 @@ Usage: uv run pytest tests/sm86/translate/glsl/test_alu.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 import pytest
+import toolmod
 
 import srccut
 from sass_insn import Item, ins
@@ -30,10 +30,7 @@ from glsl import core
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCE = ROOT / "sm86/translate/glsl/alu.py"
-_spec = importlib.util.spec_from_file_location("glsl.alu_under_test", SOURCE)
-assert _spec and _spec.loader
-alu = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(alu)
+alu = toolmod.load(SOURCE)
 
 
 class Builder(alu.AluOps, core.Builder):  # the translator with alu.py's methods from SOURCE

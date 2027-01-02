@@ -5,16 +5,13 @@ Usage: uv run --with pillow pytest tests/tools/imagen/test_sheet.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 import pytest
+import toolmod
 
 Image = pytest.importorskip("PIL.Image")
-spec = importlib.util.spec_from_file_location("sheet_py", Path(__file__).resolve().parents[3] / "tools/imagen/sheet.py")
-assert spec and spec.loader
-sheet_py = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(sheet_py)
+sheet_py = toolmod.load(Path(__file__).resolve().parents[3] / "tools/imagen/sheet.py")
 
 
 def test_two_pictures_side_by_side_cut_and_scaled(tmp_path: Path) -> None:

@@ -11,21 +11,18 @@ Usage: uv run pytest tests/tools/cpu/test_lifted_fn.py
 
 from __future__ import annotations
 
-import importlib.util
 import platform
 import subprocess
 from pathlib import Path
 
 import buildcache
 import pytest
+import toolmod
 
 import srccut
 
 ROOT = Path(__file__).resolve().parents[3]
-SPEC = importlib.util.spec_from_file_location("lifted_fn", ROOT / "tools/cpu/lifted_fn.py")
-assert SPEC and SPEC.loader
-lifted_fn = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(lifted_fn)
+lifted_fn = toolmod.load(ROOT / "tools/cpu/lifted_fn.py")
 
 A, PLT, POWF, OUT, ALONE = 0x7000001000, 0x7000002000, 0x7004600100, 0x7000003000, 0x7000004000
 CODE = {

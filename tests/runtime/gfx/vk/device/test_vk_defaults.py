@@ -6,12 +6,12 @@ for the texture pool was 92% of the runtime's own budget there (issue #43).
 Usage: uv run pytest tests
 """
 
-import shutil
 import subprocess
 from pathlib import Path
 
 import buildcache
 import pytest
+import srccut
 
 ROOT = Path(__file__).resolve().parents[5]
 SRC = ROOT / "runtime/gfx/vk/device/vk_defaults.c"
@@ -65,9 +65,7 @@ int main(int argc, char **argv) {
 
 @pytest.fixture(scope="module")
 def defaults(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     d = tmp_path_factory.mktemp("defaults")
     (d / "main.c").write_text(MAIN)
     exe = d / "defaults.exe"

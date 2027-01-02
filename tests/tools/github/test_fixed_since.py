@@ -5,14 +5,12 @@ Usage: uv run pytest tests/tools/github/test_fixed_since.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
+import toolmod
+
 SOURCE = Path(__file__).resolve().parents[3] / "tools/github/fixed_since.py"
-spec = importlib.util.spec_from_file_location("fixed_since", SOURCE)
-assert spec and spec.loader
-fs = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(fs)
+fs = toolmod.load(SOURCE)
 
 LOG = """# Changelog
 ## 0.1.26

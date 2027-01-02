@@ -11,15 +11,13 @@ Usage: uv run pytest tests/tools/github/test_drift.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 import re
 
+import toolmod
+
 ROOT = Path(__file__).resolve().parents[3]
-SPEC = importlib.util.spec_from_file_location("drift", ROOT / "tools/github/drift.py")
-assert SPEC and SPEC.loader
-drift = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(drift)
+drift = toolmod.load(ROOT / "tools/github/drift.py")
 
 
 def minute(fps: float, decode: float, calls: int, cpu: str = "") -> str:

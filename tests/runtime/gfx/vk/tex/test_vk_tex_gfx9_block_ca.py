@@ -9,12 +9,12 @@ vendors and drivers, 2D images, one mip, depth below the blocks. GFX9 is told by
 Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_gfx9_block_ca.py
 """
 
-import shutil
 import subprocess
 from pathlib import Path
 
 import buildcache
 import pytest
+import srccut
 
 ROOT = Path(__file__).resolve().parents[5]
 SRC = ROOT / "runtime/gfx/vk/tex/vk_tex_gfx9.c"
@@ -67,9 +67,7 @@ CASES = [
 
 @pytest.fixture(scope="module")
 def skip_exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     d = tmp_path_factory.mktemp("gfx9")
     (d / "main.c").write_text(MAIN)
     exe = d / "gfx9.exe"

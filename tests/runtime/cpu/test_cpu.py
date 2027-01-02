@@ -77,9 +77,7 @@ int main(int argc, char **argv) {
 
 @pytest.mark.skipif(os.name == "nt", reason="dlopen: POSIX hosts (the DLL's imports are checked below)")
 def test_game_code_reaches_the_runtime_through_its_table(tmp_path: Path) -> None:
-    cc = shutil.which("clang")   # cpu.h is clang's (__builtin_bitreverse64), as the game code's build
-    if not cc:
-        pytest.skip("clang builds the game code")
+    cc = srccut.clang()   # cpu.h is clang's (__builtin_bitreverse64), as the game code's build
     (tmp_path / "game.c").write_text(GAME)
     (tmp_path / "host.c").write_text(HOST)
     inc = f"-I{SOURCE.parent}"

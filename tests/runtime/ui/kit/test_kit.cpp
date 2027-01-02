@@ -707,8 +707,7 @@ static uitest::Image shoot(int page, Scheme scheme, Contrast contrast, int w, in
     s.ui.theme = Theme(scheme, contrast);
     s.ui.SetPadFamily(family);
     if (focus) s.g.focus = focus, s.warm = 12;
-    uitest::Image img = uitest::Shoot(s, IM_COL32(0, 0, 0, 255), shot_draw);
-    return img;
+    return uitest::Shoot(s, IM_COL32(0, 0, 0, 255), shot_draw);
 }
 
 // The scroll bar is dragged with the pointer (a player's report: it could only be looked at), and a paste types into

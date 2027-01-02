@@ -14,13 +14,13 @@ Usage: uv run pytest tests/tools/i18n/test_game_texts.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 import struct
 import sys
 import types
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/i18n/game_texts.py"
@@ -43,11 +43,7 @@ def load(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
     fonts = types.ModuleType("game_fonts")
     setattr(fonts, "build", lambda *_: [])  # noqa: B010 - a module made here
     monkeypatch.setitem(sys.modules, "game_fonts", fonts)
-    spec = importlib.util.spec_from_file_location("game_texts_under_test", SOURCE)
-    assert spec and spec.loader
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
+    return toolmod.load(SOURCE)
 
 
 @pytest.fixture

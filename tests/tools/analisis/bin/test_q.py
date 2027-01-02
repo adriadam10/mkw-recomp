@@ -6,9 +6,10 @@ Usage: uv run pytest tests/tools/analisis/bin/test_q.py
 
 from __future__ import annotations
 
-import importlib.util
 import sqlite3
 from pathlib import Path
+
+import toolmod
 
 SOURCE = Path(__file__).resolve().parents[4] / "tools/analisis/bin/q.py"
 
@@ -19,10 +20,7 @@ def test_addresses(tmp_path: Path) -> None:
     db.executemany("INSERT INTO module VALUES (?, ?, ?)", [("main", 0x7000000000, 0x3800000), ("sdk", 0x7004000000, 0xF00000)])
     db.commit()
     db.close()
-    spec = importlib.util.spec_from_file_location("q_py", SOURCE)
-    assert spec and spec.loader
-    q = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(q)
+    q = toolmod.load(SOURCE)
     b = q.Bin(tmp_path / "bin.sqlite")
     want = {"0x24e9a10": 0x70024E9A10, "24e9a10": 0x70024E9A10, "main+0x24e9a10": 0x70024E9A10, "0x70024e9a10": 0x70024E9A10,
             "sdk+0x10": 0x7004000010, "0x7004000010": 0x7004000010}  # fmt: skip

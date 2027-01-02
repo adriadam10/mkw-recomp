@@ -20,6 +20,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "recomp/marks.py"
@@ -28,11 +29,7 @@ ACCESS = re.compile(r"(U?)ST(\d+)\((ea[^,]*), |RT_MARK\((ea[^)]*)\)")
 
 @pytest.fixture(scope="module")
 def marks() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("marks_under_test", SOURCE)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return toolmod.load(SOURCE)
 
 
 def store(reg: str, off: int, bits: int = 64, tail: str = "") -> str:

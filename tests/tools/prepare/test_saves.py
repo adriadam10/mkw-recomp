@@ -4,7 +4,6 @@ Why: the Tools page's timestamp was also its overwrite target. Exercise saves.ba
 profiles, a fixed clock and real ZIPs, without a launcher or game. Usage: uv run pytest tests/tools/prepare/test_saves.py
 """
 
-import importlib.util
 import os
 import subprocess
 import sys
@@ -12,13 +11,12 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "tools/prepare/saves.py"
 STAMP = "20261117-120000"
-spec = importlib.util.spec_from_file_location("save_backups", SCRIPT)
-saves = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(saves)
+saves = toolmod.load(SCRIPT)
 
 
 @pytest.fixture

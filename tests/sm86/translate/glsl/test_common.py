@@ -16,12 +16,12 @@ Usage: uv run pytest tests/sm86/translate/glsl/test_common.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 import re
 import subprocess
 
 import pytest
+import toolmod
 
 import srccut
 
@@ -29,10 +29,7 @@ ROOT = Path(__file__).resolve().parents[4]
 SOURCE = ROOT / "sm86/translate/glsl/common.py"
 SPIRV_PATCH = ROOT / "runtime/gfx/vk/pipe/vk_spirv_patch.c"
 # loaded from SOURCE itself, so a copy of it (tools/tests/undo_fix.py) is what runs
-_spec = importlib.util.spec_from_file_location("glsl_common_under_test", SOURCE)
-assert _spec and _spec.loader
-common = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(common)
+common = toolmod.load(SOURCE)
 
 HARNESS = r"""
 // C headers: the Windows CI's clang is older than the MSVC STL's <cstdio> accepts (STL1000)

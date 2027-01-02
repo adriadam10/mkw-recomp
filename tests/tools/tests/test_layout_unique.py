@@ -6,18 +6,16 @@ Usage: uv run pytest tests/tools/tests/test_layout_unique.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
+
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/tests/layout.py"
 
 
 def test_two_tests_with_one_name_are_refused(tmp_path: Path) -> None:
-    spec = importlib.util.spec_from_file_location("layout", SOURCE)
-    assert spec and spec.loader
-    layout = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(layout)
+    layout = toolmod.load(SOURCE)
     for d in ("a", "b"):
         (tmp_path / d).mkdir()
         (tmp_path / d / "fncensus.py").write_text("")

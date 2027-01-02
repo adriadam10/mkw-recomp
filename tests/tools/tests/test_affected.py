@@ -11,13 +11,13 @@ Usage: uv run pytest tests/tools/tests/test_affected.py
 
 from __future__ import annotations
 
-import importlib.util
 import os
 from pathlib import Path
 import subprocess
 from types import ModuleType
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/tests/affected.py"
@@ -26,11 +26,7 @@ WHO = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": 
 
 @pytest.fixture(scope="module")
 def affected() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("affected", SOURCE)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return toolmod.load(SOURCE)
 
 
 def outside(affected: ModuleType) -> dict[str, str]:

@@ -12,11 +12,11 @@ Usage: uv run pytest tests/tools/run/test_ab.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/run/ab.py"
@@ -46,11 +46,7 @@ LOG = (
 
 @pytest.fixture
 def tool() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("ab_under_test", SOURCE)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return toolmod.load(SOURCE)
 
 
 def test_sides_and_their_difference(tool: ModuleType, tmp_path: Path) -> None:

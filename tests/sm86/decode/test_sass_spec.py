@@ -14,13 +14,13 @@ Usage: uv run pytest tests/sm86/decode/test_sass_spec.py
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 import random
 from types import ModuleType
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "sm86/decode/sass_spec.py"
@@ -66,11 +66,7 @@ def doc() -> dict:
 
 @pytest.fixture
 def mod() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("sass_spec_under_test", SOURCE)
-    assert spec and spec.loader
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m
+    return toolmod.load(SOURCE)
 
 
 def load(mod: ModuleType, tmp_path: Path, d: dict):  # noqa: ANN201

@@ -12,12 +12,12 @@ Usage: uv run pytest tests/tools/run/test_offcpu.py
 
 from __future__ import annotations
 
-import importlib.util
 import io
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/run/offcpu.py"
@@ -42,10 +42,7 @@ guest  102 101.503020: PERF_RECORD_SWITCH IN
 
 @pytest.fixture
 def tool(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    spec = importlib.util.spec_from_file_location("offcpu_under_test", SOURCE)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = toolmod.load(SOURCE)
     fake = SimpleNamespace(stdout=io.StringIO(SCRIPT), wait=lambda: 0)
     monkeypatch.setattr(mod.subprocess, "Popen", lambda *_a, **_k: fake)
     return mod

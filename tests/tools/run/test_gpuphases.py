@@ -7,20 +7,16 @@ Usage: uv run pytest tests/tools/run/test_gpuphases.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 import subprocess
 import sys
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "tools/run/gpuphases.py"
-SPEC = importlib.util.spec_from_file_location("gpuphases", SCRIPT)
-assert SPEC and SPEC.loader
-gpuphases = importlib.util.module_from_spec(SPEC)
-sys.modules["gpuphases"] = gpuphases
-SPEC.loader.exec_module(gpuphases)
+gpuphases = toolmod.load(SCRIPT, "gpuphases")
 
 KEY = "c1020304" + "0" * 56
 MS = 1000000

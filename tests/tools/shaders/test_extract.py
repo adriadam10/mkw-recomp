@@ -15,16 +15,14 @@ Usage: uv run pytest tests/tools/shaders/test_extract.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 import struct
 
+import toolmod
+
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/shaders/extract.py"
-_spec = importlib.util.spec_from_file_location("extract_under_test", SOURCE)
-assert _spec and _spec.loader
-extract = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(extract)
+extract = toolmod.load(SOURCE)
 
 
 def control(**words: tuple[str, int, int]) -> bytes:

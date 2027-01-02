@@ -11,16 +11,12 @@ Usage: uv run pytest tests/tools/run/test_longframes.py
 
 from __future__ import annotations
 
-import importlib.util
-import sys
 from pathlib import Path
 
+import toolmod
+
 ROOT = Path(__file__).resolve().parents[3]
-SPEC = importlib.util.spec_from_file_location("longframes", ROOT / "tools/run/longframes.py")
-assert SPEC and SPEC.loader
-longframes = importlib.util.module_from_spec(SPEC)
-sys.modules["longframes"] = longframes
-SPEC.loader.exec_module(longframes)
+longframes = toolmod.load(ROOT / "tools/run/longframes.py", "longframes")
 
 HEAD = "frame\tworld_ms\thost_ms\tab\tinterval_us\treplay_us\n"
 

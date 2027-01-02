@@ -19,6 +19,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "recomp/regs.py"
@@ -26,11 +27,7 @@ SOURCE = ROOT / "recomp/regs.py"
 
 @pytest.fixture(scope="module")
 def regs() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("regs_under_test", SOURCE)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return toolmod.load(SOURCE)
 
 
 def test_a_call_stores_what_changed_and_reloads_what_it_may_change(regs: ModuleType) -> None:

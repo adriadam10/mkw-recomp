@@ -11,7 +11,6 @@ Usage: uv run pytest tests/tools/prepare/test_prepare_synthetic.py
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 import platform
 import re
@@ -21,6 +20,7 @@ import sys
 
 import buildcache
 import pytest
+import srccut
 import synthgame
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -65,7 +65,7 @@ class Setup:
 
     def prepare(self) -> list[str]:
         """The events the start screen reads; what was compiled, in self.log."""
-        env = {k: v for k, v in os.environ.items() if not k.startswith("MKW_")}
+        env = srccut.clean_env()
         env |= {"https_proxy": "http://127.0.0.1:9", "no_proxy": ""}  # offline: the gamepad list is optional
         p = subprocess.run(
             [sys.executable, str(self.src / "tools/prepare/prepare.py"), "--source", str(self.top / "dump"), "--game", str(self.game),

@@ -4,12 +4,11 @@ Why: issue #557's GTX 1080 log lost the device with the upload ring at 5139/5139
 (started/finished); the report named finished work as the hang. crumbs_idle (vk_crumbs.c) must say no marked work ran.
 """
 
-import shutil
 import subprocess
 from pathlib import Path
 
 import buildcache
-import pytest
+import srccut
 
 SOURCE = Path(__file__).resolve().parents[5] / "runtime/gfx/vk/diag/vk_crumbs.c"
 
@@ -36,9 +35,7 @@ int main(void) {
 
 
 def test_crumbs_idle_on_issue_557_words(tmp_path: Path) -> None:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     source = SOURCE.read_text(encoding="utf-8")
     start = source.index("static int crumbs_idle(")
     end = source.index("\n", start) + 1

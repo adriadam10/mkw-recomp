@@ -6,11 +6,11 @@ Usage: uv run pytest tests/tools/build/test_wt_update.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 import subprocess
 
 import pytest
+import toolmod
 
 SOURCE = Path(__file__).resolve().parents[3] / "tools/build/wt.py"
 
@@ -35,10 +35,7 @@ def trees(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):  # noqa: ANN201
     (main / "a.c").write_text("two")
     git(main, "commit", "-qam", "y")
     git(main, "push", "-q", "origin", "main")
-    spec = importlib.util.spec_from_file_location("wt_py", SOURCE)
-    assert spec and spec.loader
-    wt_py = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(wt_py)
+    wt_py = toolmod.load(SOURCE)
     monkeypatch.setattr(wt_py, "ROOT", main)
     wt = main / "scratchpad/wt-a"
     (wt / "build").mkdir()

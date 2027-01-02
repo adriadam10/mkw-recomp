@@ -20,22 +20,18 @@ Usage: uv run pytest tests/runtime/core/diag/test_gamejobs.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 import sys
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "tests"))
 from _lib import srccut  # noqa: E402
 
 SOURCE = ROOT / "runtime/core/diag/gamejobs.c"
-SPEC = importlib.util.spec_from_file_location("gamejobs", ROOT / "tools/run/gamejobs.py")
-assert SPEC and SPEC.loader
-gamejobs = importlib.util.module_from_spec(SPEC)
-sys.modules["gamejobs"] = gamejobs
-SPEC.loader.exec_module(gamejobs)
+gamejobs = toolmod.load(ROOT / "tools/run/gamejobs.py", "gamejobs")
 
 HARNESS = r"""
 #include <inttypes.h>

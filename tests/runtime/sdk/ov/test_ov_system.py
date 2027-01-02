@@ -15,7 +15,6 @@ Usage: uv run pytest tests/runtime/sdk/ov/test_ov_system.py
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 import subprocess
 
@@ -100,7 +99,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, *args: str, **env: str) -> list[str]:
-    clean = {k: v for k, v in os.environ.items() if not k.startswith(("MKW_", "TEST_"))}
+    clean = srccut.clean_env()
     r = subprocess.run([str(exe), *args], capture_output=True, text=True, timeout=30, env={**clean, **env})
     assert r.returncode in (0, 3), r.stderr
     return r.stdout.splitlines()

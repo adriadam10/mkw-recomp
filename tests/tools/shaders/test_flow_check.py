@@ -18,33 +18,18 @@ import sys
 from types import ModuleType
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/shaders/flow_check.py"
 OUTCOME = {"aaa": "ok", "bbb": "DIFF seed 3 line 12", "ccc": "ok", "ddd": "switch"}
 
 
-class Pool:  # the worker pool, in this process
-    def __init__(self, *_a, **_k) -> None:
-        pass
-
-    def __enter__(self) -> Pool:
-        return self
-
-    def __exit__(self, *_a) -> None:
-        pass
-
-    def map(self, fn, items, **_k):
-        return map(fn, items)
-
-
 @pytest.fixture
 def tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    mod = ModuleType("flow_check_under_test")
-    mod.__file__ = str(ROOT / "tools/shaders/flow_check.py")
-    exec(compile(SOURCE.read_text(encoding="utf-8"), str(SOURCE), "exec"), mod.__dict__)
+    mod = toolmod.load(SOURCE, at=ROOT / "tools/shaders/flow_check.py")
     (tmp_path / "index.csv").write_bytes(b"sha1,stage\naaa,fs\nbbb,fs\nccc,vs\nddd,cs\n")
-    monkeypatch.setattr(mod, "ProcessPoolExecutor", Pool)
+    monkeypatch.setattr(mod, "ProcessPoolExecutor", toolmod.SerialPool)
     monkeypatch.setattr(mod, "check", lambda job: (job[0], OUTCOME[job[0]]))
     return mod
 

@@ -6,7 +6,6 @@ real CLI and check original hashes. No game, SDL window or GPU. Usage: uv run py
 """
 
 import hashlib
-import importlib.util
 import os
 import shutil
 import subprocess
@@ -17,6 +16,8 @@ from pathlib import Path
 
 import probe_build  # tests/launcher: the hang guard of the Windows probe builds
 import pytest
+import toolmod
+import srccut
 
 ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(ROOT / "tools/prepare"))
@@ -30,9 +31,7 @@ def cut(text: str, start: str, end: str) -> str:
 
 @pytest.fixture(scope="module")
 def paths_probe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cc = shutil.which("clang") or shutil.which("cc")
-    if not cc:
-        pytest.skip("C compiler needed")
+    cc = srccut.clang() or shutil.which("cc")
     folder = tmp_path_factory.mktemp("launcher-paths")
     stubs = (ROOT / "tests/runtime/core/boot/test_gamelib_game_dir.c").read_text(encoding="utf-8")
     (folder / "installation_stubs.inc").write_text(stubs[:stubs.index("static int run(")], encoding="utf-8")
@@ -213,9 +212,7 @@ def test_switching_nups_changes_import_hashes(session, tmp_path: Path) -> None:
 
 
 def test_refreshed_nup_is_merge_baseline(session, tmp_path: Path) -> None:
-    spec = importlib.util.spec_from_file_location("mod_merge", ROOT / "tools/mod/merge.py")
-    merge = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(merge)
+    merge = toolmod.load(ROOT / "tools/mod/merge.py")
     nup = package(tmp_path / "Archive source")
     source = nup.parent / "source"
     relative = "Example/files.sarc"

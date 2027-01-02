@@ -17,7 +17,6 @@ Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_upload.py
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 import subprocess
 
@@ -205,7 +204,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, *args: str, **env: str) -> str:
-    clean = {k: v for k, v in os.environ.items() if not k.startswith(("MKW_", "TEST_"))}
+    clean = srccut.clean_env()
     r = subprocess.run([str(exe), *args], capture_output=True, text=True, timeout=30, env={**clean, **env})
     assert r.returncode == 0, r.stdout + r.stderr
     return r.stdout.strip()

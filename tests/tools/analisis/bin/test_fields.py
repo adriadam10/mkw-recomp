@@ -22,7 +22,9 @@ import struct
 import sys
 from types import ModuleType, SimpleNamespace
 
+from arm64 import NOP, RET, bl, blr, ldr_w, ldr_x, mov
 import pytest
+import toolmod
 
 pytest.importorskip("capstone")
 pytest.importorskip("numpy")
@@ -31,15 +33,6 @@ ROOT = Path(__file__).resolve().parents[4]
 SOURCE = ROOT / "tools/analisis/bin/fields.py"
 
 BASE = 0x8000000
-RET, NOP = 0xD65F03C0, 0xD503201F
-
-
-def ldr_x(t: int, n: int, off: int) -> int:
-    return 0xF9400000 | (off // 8) << 10 | n << 5 | t
-
-
-def ldr_w(t: int, n: int, off: int) -> int:
-    return 0xB9400000 | (off // 4) << 10 | n << 5 | t
 
 
 def str_w(t: int, n: int, off: int) -> int:
@@ -56,18 +49,6 @@ def ldp_w(t: int, t2: int, n: int, off: int) -> int:
 
 def add(d: int, n: int, imm: int) -> int:
     return 0x91000000 | imm << 10 | n << 5 | d
-
-
-def mov(d: int, m: int) -> int:
-    return 0xAA0003E0 | m << 16 | d
-
-
-def bl(at: int, to: int) -> int:
-    return 0x94000000 | ((to - at) >> 2 & 0x3FFFFFF)
-
-
-def blr(n: int) -> int:
-    return 0xD63F0000 | n << 5
 
 
 # Each function 0x40 bytes, padded with nops. F0 at 0x000: direct accesses at 0x50c and others.
@@ -108,9 +89,7 @@ def at(name: str) -> int:
 
 @pytest.fixture
 def tool(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    mod = ModuleType("fields_under_test")
-    mod.__file__ = str(ROOT / "tools/analisis/bin/fields.py")
-    exec(compile(SOURCE.read_text(encoding="utf-8"), str(SOURCE), "exec"), mod.__dict__)
+    mod = toolmod.load(SOURCE, at=ROOT / "tools/analisis/bin/fields.py")
     img = image()
     monkeypatch.setattr(mod, "Nso", lambda _path: SimpleNamespace(image=bytearray(img), data=(GLOBAL, 16)))
     return mod

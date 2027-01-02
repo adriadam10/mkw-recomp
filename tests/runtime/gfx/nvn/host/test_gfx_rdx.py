@@ -249,9 +249,7 @@ def test_candidate_needs_the_curve_constants(tmp_path: Path) -> None:
 
 def test_hdr_response(tmp_path: Path) -> None:
     """Run the GLSL scalar and vector helpers as C on a neutral ramp and a colored sample."""
-    cc = shutil.which("clang")
-    if not cc:
-        pytest.skip("the shader helpers use Clang vector types")
+    cc = srccut.clang()
     code = renodx.RDX
     cut = code[code.index("float rdx_cone(") : code.index("vec3 rdx_tone(")]
     # The only vector max() overload in these helpers is the final nonnegative gamut guard.
@@ -344,9 +342,7 @@ def module() -> list[int]:
 
 @pytest.fixture(scope="module")
 def patcher(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cc = shutil.which("clang")
-    if not cc:
-        pytest.skip("Clang is required by the runtime headers")
+    cc = srccut.clang()
     exe = tmp_path_factory.mktemp("rdx") / "t_rdx.exe"
     includes = [ROOT / "runtime", ROOT / "runtime/cpu", ROOT / "runtime/core/base",
                 ROOT / "runtime/gfx/nvn/host", ROOT / "runtime/gfx/nvn/api", ROOT / "runtime/gfx/nvn/procs"]  # fmt: skip

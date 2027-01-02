@@ -9,11 +9,11 @@ Usage: uv run pytest tests/tools/tests/test_layout.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/tests/layout.py"
@@ -21,11 +21,7 @@ SOURCE = ROOT / "tools/tests/layout.py"
 
 @pytest.fixture(scope="module")
 def layout() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("layout", SOURCE)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return toolmod.load(SOURCE)
 
 
 def test_title_and_links_use_slashes(layout: ModuleType) -> None:

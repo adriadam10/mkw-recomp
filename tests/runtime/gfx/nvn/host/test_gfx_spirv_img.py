@@ -11,6 +11,7 @@ from pathlib import Path
 
 import buildcache
 import pytest
+import srccut
 
 ROOT = Path(__file__).resolve().parents[5]
 
@@ -56,9 +57,7 @@ def shader(*, sampled: bool = False, combined: bool = False, scalar: bool = Fals
 
 @pytest.fixture(scope="module")
 def patcher(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cc = shutil.which("clang")
-    if not cc:
-        pytest.skip("Clang is required by the runtime headers")
+    cc = srccut.clang()
     exe = tmp_path_factory.mktemp("spirv-images") / "patch.exe"
     includes = [ROOT / "runtime", ROOT / "runtime/cpu", ROOT / "runtime/core/base",
                 ROOT / "runtime/gfx/nvn/host", ROOT / "runtime/gfx/nvn/api", ROOT / "runtime/gfx/nvn/procs"]

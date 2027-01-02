@@ -6,11 +6,11 @@ Usage: uv run pytest tests/tools/tests/test_undo_fix.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/tests/undo_fix.py"
@@ -18,11 +18,7 @@ SOURCE = ROOT / "tools/tests/undo_fix.py"
 
 @pytest.fixture(scope="module")
 def uf() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("undo_fix", SOURCE)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return toolmod.load(SOURCE)
 
 
 def test_undo_replaces_each_block_once(uf: ModuleType) -> None:

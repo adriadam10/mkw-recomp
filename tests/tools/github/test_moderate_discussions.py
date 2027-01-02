@@ -13,12 +13,11 @@ Usage: uv run pytest tests/tools/github/test_moderate_discussions.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
-import sys
 import types
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/github/moderate_discussions.py"
@@ -27,12 +26,7 @@ SOURCE = ROOT / "tools/github/moderate_discussions.py"
 @pytest.fixture
 def mod(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
     monkeypatch.syspath_prepend(str(ROOT / "tools/github"))  # its helpers, also for a copy of it elsewhere
-    spec = importlib.util.spec_from_file_location("moderate_discussions_under_test", SOURCE)
-    assert spec and spec.loader
-    m = importlib.util.module_from_spec(spec)
-    monkeypatch.setitem(sys.modules, spec.name, m)
-    spec.loader.exec_module(m)
-    return m
+    return toolmod.load(SOURCE)
 
 
 def writes(mod: types.ModuleType, d: dict) -> list[tuple[str, dict]]:

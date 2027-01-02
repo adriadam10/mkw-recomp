@@ -3,13 +3,13 @@ and leaves nothing behind, and a file the player already put there is kept."""
 
 import hashlib
 import http.server
-import importlib.util
 import subprocess
 import sys
 import threading
 from pathlib import Path
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 GOOD = b"MZ" + bytes(range(256)) * 40
@@ -36,10 +36,7 @@ def test_fetch_error_is_utf8_on_legacy_windows_pipe(tmp_path, user):
 
 def load_libs():
     sys.path.insert(0, str(ROOT / "tools/prepare"))
-    spec = importlib.util.spec_from_file_location("libs", ROOT / "tools/prepare/libs.py")
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return toolmod.load(ROOT / "tools/prepare/libs.py")
 
 
 @pytest.fixture

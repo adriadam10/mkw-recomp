@@ -5,12 +5,12 @@ The functions come from patches.c, so the fixture checks the implementation, not
 
 import math
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
 import buildcache
 import pytest
+import srccut
 
 ROOT = Path(__file__).resolve().parents[4]
 LIBM = [] if os.name == "nt" else ["-lm"]  # Windows has no separate libm (LNK1181: cannot open m.lib)
@@ -29,9 +29,7 @@ def function(source: str, name: str) -> str:
 
 @pytest.fixture(scope="module")
 def aspect(tmp_path_factory):
-    cc = shutil.which("clang") or shutil.which("cc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     source = (ROOT / "runtime/core/boot/patches.c").read_text()
     code = r"""
 #include <math.h>

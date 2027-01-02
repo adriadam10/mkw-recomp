@@ -16,11 +16,11 @@ Usage: uv run pytest tests/sm86/translate/glsl/test_mem.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+import toolmod
 
 import srccut
 from sass_insn import Item, ins, signed
@@ -30,10 +30,7 @@ from glsl.common import SMEM_PORTABLE_WORDS, SMEM_WRAP_SENTINEL
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCE = ROOT / "sm86/translate/glsl/mem.py"
-_spec = importlib.util.spec_from_file_location("glsl.mem_under_test", SOURCE)
-assert _spec and _spec.loader
-mem = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(mem)
+mem = toolmod.load(SOURCE)
 
 
 class Builder(mem.MemOps, core.Builder):  # the translator with mem.py's methods from SOURCE

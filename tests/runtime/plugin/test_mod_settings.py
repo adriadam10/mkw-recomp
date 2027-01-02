@@ -6,12 +6,12 @@ Usage: uv run pytest tests/runtime/plugin/test_mod_settings.py
 """
 
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
 import buildcache
 import pytest
+import srccut
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -19,9 +19,7 @@ ROOT = Path(__file__).resolve().parents[3]
 def test_mod_settings(tmp_path: Path) -> None:
     if os.name == "nt":
         pytest.skip("the stubs use POSIX mkdir")
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     exe = tmp_path / "t_mod_settings"
     buildcache.build([cc, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", f"-I{ROOT / 'runtime'}",
                     f"-I{ROOT / 'runtime/plugin'}", f"-I{ROOT / 'runtime/platform'}",

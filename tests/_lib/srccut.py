@@ -44,6 +44,19 @@ def compiler() -> str:
     return cc
 
 
+def clang() -> str:
+    """clang, for what gcc does not build (the runtime's headers, the game's own code); the test is skipped without it."""
+    cc = shutil.which("clang")
+    if not cc:
+        pytest.skip("needs clang")
+    return cc
+
+
+def clean_env(**more: str) -> dict[str, str]:
+    """This environment without the settings of whoever runs the tests (MKW_*, TEST_*), and with more."""
+    return {k: v for k, v in os.environ.items() if not k.startswith(("MKW_", "TEST_"))} | more
+
+
 _PROBE = (
     "typedef float v4 __attribute__((ext_vector_type(4)));\n"
     "v4 f(v4 a) { return __builtin_elementwise_fma(__builtin_elementwise_sqrt(a), a, a); }\n"
@@ -133,8 +146,6 @@ def build(
     (tmp / "main.c").write_text(harness, encoding="utf-8")
     exe = tmp / f"{name}.exe"
     # Windows CI: the UCRT deprecates getenv, fopen, sscanf... and the POSIX names (strdup), an error under -Werror
-    if os.environ.get("SRCCUT_CC"):  # another compiler's run checks behaviour; its own warnings are not the test's
-        flags = tuple(f for f in flags if f != "-Werror")
     cmd = [cc or compiler(), *flags, "-D_CRT_SECURE_NO_WARNINGS", "-D_CRT_NONSTDC_NO_DEPRECATE", str(tmp / "main.c")]
     # ...and has no POSIX strtok_r / strcasecmp / strncasecmp, which a whole runtime file cut here may call (07/12/2026:
     # test_input_map.py's input_map.c turned setup-windows red); the game's build gets them from its toolchain
@@ -142,12 +153,7 @@ def build(
     cmd += ["-I", str(tmp)]
     cmd += [] if os.name == "nt" else ["-lm"]
     cmd += ["-lstdc++"] if stl else []
-    r = buildcache.compiled(cmd, exe, tmp, cuts)
-    if r.returncode and os.environ.get("SRCCUT_CC") and "runtime/cpu/simd_fp.h" in r.stderr.replace("\\", "/"):
-        # affected.py's gcc pass: every change of cfg.c failed the pre-commit on it (25/12/2026)
-        pytest.skip("runtime/cpu/simd_fp.h builds with clang only (__builtin_elementwise_*)")
-    assert r.returncode == 0, "build failed:\n" + r.stderr[-3000:]
-    return exe
+    return buildcache.build(cmd, exe, tmp, cuts)
 
 
 def run(exe: Path, *args: str) -> subprocess.CompletedProcess[str]:

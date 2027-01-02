@@ -19,7 +19,6 @@ Usage: uv run pytest tests/runtime/gfx/vk/tex/test_vk_tex_keep.py
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 import subprocess
 
@@ -370,7 +369,7 @@ def exe(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 def run(exe: Path, *args: str, **env: str) -> None:
-    clean = {k: v for k, v in os.environ.items() if not k.startswith("MKW_")}
+    clean = srccut.clean_env()
     r = subprocess.run([str(exe), *args], capture_output=True, text=True, timeout=60, env={**clean, **env})
     assert r.returncode == 0 and r.stdout.strip() == "ok", r.stdout + r.stderr
 

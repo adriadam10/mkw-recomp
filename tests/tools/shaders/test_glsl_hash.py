@@ -18,34 +18,19 @@ import sys
 from types import ModuleType
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/shaders/glsl_hash.py"
 
 
-class Pool:  # the worker pool, in this process
-    def __init__(self, *_a, **_k) -> None:
-        pass
-
-    def __enter__(self) -> Pool:
-        return self
-
-    def __exit__(self, *_a) -> None:
-        pass
-
-    def map(self, fn, items, **_k):
-        return map(fn, items)
-
-
 @pytest.fixture
 def tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    mod = ModuleType("glsl_hash_under_test")
-    mod.__file__ = str(ROOT / "tools/shaders/glsl_hash.py")
-    exec(compile(SOURCE.read_text(encoding="utf-8"), str(SOURCE), "exec"), mod.__dict__)
+    mod = toolmod.load(SOURCE, at=ROOT / "tools/shaders/glsl_hash.py")
     (tmp_path / "build/shaders").mkdir(parents=True)
     (tmp_path / "build/shaders/index.csv").write_bytes(b"sha1,stage\nbbb,fs\naaa,vs\n")
     monkeypatch.setattr(mod, "ROOT", tmp_path)
-    monkeypatch.setattr(mod, "ProcessPoolExecutor", Pool)
+    monkeypatch.setattr(mod, "ProcessPoolExecutor", toolmod.SerialPool)
     monkeypatch.setattr(mod, "one", lambda row: (row[0], f"h-{row[1]}"))
     return mod
 

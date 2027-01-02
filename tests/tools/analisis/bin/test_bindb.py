@@ -15,7 +15,9 @@ from __future__ import annotations
 from pathlib import Path
 from types import ModuleType
 
+from arm64 import NOP, RET, bl, ldr_s, ldr_x
 import pytest
+import toolmod
 
 np = pytest.importorskip("numpy")
 
@@ -23,7 +25,6 @@ ROOT = Path(__file__).resolve().parents[4]
 SOURCE = ROOT / "tools/analisis/bin/bindb.py"
 BASE = 0x8000000
 PAGE = 0x8010000
-NOP, RET = 0xD503201F, 0xD65F03C0
 FMUL = 0x1E210800  # fmul s0, s0, s1
 
 
@@ -32,24 +33,9 @@ def adrp(d: int, at: int, page: int) -> int:
     return 0x90000000 | (delta & 3) << 29 | (delta >> 2 & 0x7FFFF) << 5 | d
 
 
-def ldr_s(t: int, n: int, off: int) -> int:
-    return 0xBD400000 | (off // 4) << 10 | n << 5 | t
-
-
-def ldr_x(t: int, n: int, off: int) -> int:
-    return 0xF9400000 | (off // 8) << 10 | n << 5 | t
-
-
-def bl(at: int, to: int) -> int:
-    return 0x94000000 | ((to - at) >> 2 & 0x3FFFFFF)
-
-
 @pytest.fixture
 def bindb() -> ModuleType:
-    mod = ModuleType("bindb_under_test")
-    mod.__file__ = str(SOURCE)
-    exec(compile(SOURCE.read_text(encoding="utf-8"), str(SOURCE), "exec"), mod.__dict__)
-    return mod
+    return toolmod.load(SOURCE)
 
 
 def refs(bindb: ModuleType, code: list[int]) -> set[tuple[int, int]]:

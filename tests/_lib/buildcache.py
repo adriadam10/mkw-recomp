@@ -168,10 +168,14 @@ def _run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(cmd, capture_output=True, text=True, timeout=300)
 
 
-def build(cmd: list[str | Path], out: Path, tmp: Path | None = None) -> Path:
+def build(cmd: list[str | Path], out: Path, tmp: Path | None = None, texts: dict[str, str] | None = None) -> Path:
     """compiled(), for a test that only wants the program (tmp: its folder, out's by default): a build that fails is the
-    test's error, with what it printed."""
-    r = compiled(cmd, out, tmp or out.parent)
+    test's error, with what it printed. With another compiler (SRCCUT_CC: affected.py's gcc pass, which checks behaviour)
+    a warning is no error, and a program with the clang-only runtime/cpu/simd_fp.h is skipped."""
+    other = str(cmd[0]) == os.environ.get("SRCCUT_CC")
+    r = compiled([a for a in cmd if a != "-Werror"] if other else cmd, out, tmp or out.parent, texts)
+    if r.returncode and other and "runtime/cpu/simd_fp.h" in r.stderr.replace("\\", "/"):
+        pytest.skip("runtime/cpu/simd_fp.h builds with clang only (__builtin_elementwise_*)")
     assert r.returncode == 0, "build failed:\n" + r.stderr[-3000:]
     return out
 

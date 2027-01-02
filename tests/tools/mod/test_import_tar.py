@@ -5,17 +5,15 @@ reads no rar or 7z at all). The lookup is checked with a GNU-style tar first on 
 Usage: uv run pytest tests/tools/mod/test_import_tar.py
 """
 
-import importlib.util
 import os
 import sys
 from pathlib import Path
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
-spec = importlib.util.spec_from_file_location("mod_import", ROOT / "tools/mod/import.py")
-mod_import = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod_import)
+mod_import = toolmod.load(ROOT / "tools/mod/import.py")
 SYSTEM_TAR = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32/tar.exe"
 
 

@@ -1,11 +1,10 @@
 """Run lazy Vulkan pool backing with synthetic allocation results. Usage: uv run pytest tests/runtime/gfx/vk/mem/test_vk_mem_back_lazy_pool.py."""
 
-import shutil
 import subprocess
 from pathlib import Path
 
 import buildcache
-import pytest
+import srccut
 
 SOURCE = Path(__file__).resolve().parents[5] / "runtime/gfx/vk/mem/vk_mem_back.c"
 
@@ -53,9 +52,7 @@ int main(void) {
 
 
 def test_lazy_pool_backing_counts_failures(tmp_path: Path) -> None:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     source = SOURCE.read_text(encoding="utf-8")
     start = source.index("static long n_lazy_backed;")
     end = source.index("\n}", start) + len("\n}")

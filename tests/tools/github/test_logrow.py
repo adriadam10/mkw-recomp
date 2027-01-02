@@ -9,16 +9,14 @@ Usage: uv run pytest tests/tools/github/test_logrow.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 import sys
 
+import toolmod
+
 SOURCE = Path(__file__).resolve().parents[3] / "tools/github/logrow.py"
 sys.path.insert(0, str(SOURCE.parent))
-_spec = importlib.util.spec_from_file_location("logrow_under_test", SOURCE)
-assert _spec and _spec.loader
-logrow = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(logrow)
+logrow = toolmod.load(SOURCE)
 
 LOG = r"""[host] log: C:\Recomp Library\mkw-recomp\recompdata/logs/mkw.log (MKW Recomp 0.1.23)
 [host] vk: using gpu 0: NVIDIA GeForce RTX 3060

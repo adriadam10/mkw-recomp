@@ -5,16 +5,13 @@ Usage: uv run pytest tests/tools/test/test_replay_ab.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 
 import pytest
+import toolmod
 
 SOURCE = Path(__file__).resolve().parents[3] / "tools/test/replay_ab.py"
-spec = importlib.util.spec_from_file_location("replay_ab", SOURCE)
-assert spec and spec.loader
-ab = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(ab)
+ab = toolmod.load(SOURCE)
 
 
 def test_each_pair_starts_with_the_other_side() -> None:

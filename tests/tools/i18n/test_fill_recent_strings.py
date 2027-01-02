@@ -18,6 +18,7 @@ import re
 from types import ModuleType
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/i18n/fill_recent_strings.py"
@@ -26,10 +27,7 @@ PLACEHOLDER = re.compile(r"%[-+ #0]*\d*(?:\.\d+)?(?:ll|l|z)?[sdiuxXfgc%]")
 
 @pytest.fixture(scope="module")
 def tool() -> ModuleType:
-    mod = ModuleType("fill_recent_strings_under_test")
-    mod.__file__ = str(ROOT / "tools/i18n/fill_recent_strings.py")
-    exec(compile(SOURCE.read_text(encoding="utf-8"), str(SOURCE), "exec"), mod.__dict__)
-    return mod
+    return toolmod.load(SOURCE, at=ROOT / "tools/i18n/fill_recent_strings.py")
 
 
 def entries(po: Path, field: str) -> dict[str, str]:

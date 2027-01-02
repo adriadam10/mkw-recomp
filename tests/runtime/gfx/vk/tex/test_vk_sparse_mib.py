@@ -4,12 +4,11 @@ Why: the budget took the value with atol, so a typo ("abc", "1g") or a negative 
 sparse tile memory instead of keeping the GPU's default. parse_mib (vk_sparse.c) must accept only whole MiB.
 """
 
-import shutil
 import subprocess
 from pathlib import Path
 
 import buildcache
-import pytest
+import srccut
 
 SOURCE = Path(__file__).resolve().parents[5] / "runtime/gfx/vk/tex/vk_sparse.c"
 
@@ -36,9 +35,7 @@ int main(void) {
 
 
 def test_sparse_mib_rejects_what_atol_misread(tmp_path: Path) -> None:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     source = SOURCE.read_text(encoding="utf-8")
     start = source.index("static int parse_mib(")
     end = source.index("\n}", start) + len("\n}")

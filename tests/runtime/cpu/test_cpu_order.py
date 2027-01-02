@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from pathlib import Path
 import os
-import shutil
 
 import buildcache
 import pytest
@@ -63,9 +62,7 @@ int main(void) {
 @pytest.mark.skipif(os.name == "nt", reason="its clang has no pthread.h; the header and the code it makes are the same")
 @pytest.mark.skipif((os.cpu_count() or 1) < 2, reason="two threads at once need two processors")
 def test_a_store_release_is_seen_before_the_load_acquire_after_it(tmp_path: Path) -> None:
-    cc = shutil.which("clang")   # cpu.h is clang's, as the game code's build
-    if not cc:
-        pytest.skip("clang builds the game code")
+    cc = srccut.clang()   # cpu.h is clang's, as the game code's build
     (tmp_path / "main.c").write_text(MAIN)
     exe = tmp_path / "order"
     buildcache.build([cc, "-std=gnu11", "-O1", f"-I{ROOT / 'runtime/cpu'}", tmp_path / "main.c", "-pthread"], exe)  # fmt: skip

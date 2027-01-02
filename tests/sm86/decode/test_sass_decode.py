@@ -17,12 +17,12 @@ Usage: uv run pytest tests/sm86/decode/test_sass_decode.py
 
 from __future__ import annotations
 
-import importlib.util
 import json
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "sm86/decode/sass_decode.py"
@@ -101,11 +101,7 @@ def word(op: int, rd: int = 0, mod: int = 0, imm: int = 0, tab: int = 0, pred: i
 @pytest.fixture
 def dec(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.syspath_prepend(str(ROOT / "sm86/decode"))  # sass_spec.py, from the repo
-    spec = importlib.util.spec_from_file_location("sass_decode_under_test", SOURCE)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return toolmod.load(SOURCE)
 
 
 def load(tmp_path: Path, name: str = "a", **kw: object):  # noqa: ANN201

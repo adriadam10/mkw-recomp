@@ -10,11 +10,11 @@ Usage: uv run pytest tests/tools/run/test_race_rates.py
 from __future__ import annotations
 
 import argparse
-import importlib.util
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+import toolmod
 
 SOURCE = Path(__file__).resolve().parents[3] / "tools/run/race_rates.py"
 
@@ -22,11 +22,7 @@ SOURCE = Path(__file__).resolve().parents[3] / "tools/run/race_rates.py"
 @pytest.fixture
 def tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     monkeypatch.setenv("MKW_RUN_DIR", str(tmp_path))
-    spec = importlib.util.spec_from_file_location("race_rates_under_test", SOURCE)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return toolmod.load(SOURCE)
 
 
 def log(folder: Path, name: str, times: list[float], start: int = 2000) -> Path:

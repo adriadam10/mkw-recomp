@@ -23,6 +23,7 @@ from types import ModuleType
 import zipfile
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/github/symbolize.py"
@@ -30,9 +31,7 @@ SOURCE = ROOT / "tools/github/symbolize.py"
 
 @pytest.fixture
 def tool(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
-    mod = ModuleType("symbolize_under_test")
-    mod.__file__ = str(ROOT / "tools/github/symbolize.py")
-    exec(compile(SOURCE.read_text(encoding="utf-8"), str(SOURCE), "exec"), mod.__dict__)
+    mod = toolmod.load(SOURCE, at=ROOT / "tools/github/symbolize.py")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr("mkw-v0.1.20/SDL3.dll", b"MZ sdl")

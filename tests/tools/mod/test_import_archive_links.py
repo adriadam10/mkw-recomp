@@ -3,17 +3,15 @@
 Usage: uv run pytest tests/tools/mod/test_import_archive_links.py
 """
 
-import importlib.util
 import os
 import tarfile
 from pathlib import Path
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
-spec = importlib.util.spec_from_file_location("mod_import", ROOT / "tools/mod/import.py")
-mod_import = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod_import)
+mod_import = toolmod.load(ROOT / "tools/mod/import.py")
 
 
 @pytest.mark.parametrize("target", ["missing", "."])

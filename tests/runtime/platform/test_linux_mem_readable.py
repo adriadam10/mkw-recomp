@@ -8,12 +8,11 @@ host, with the memory scripted: [0x10000, 0x30000) readable, the rest not, and n
 """
 
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
 import buildcache
-import pytest
+import srccut
 
 PLATFORM = Path(__file__).resolve().parents[3] / "runtime/platform"
 
@@ -79,9 +78,7 @@ def cut(name: str, rename: str) -> str:
 
 
 def test_mem_readable_past_2_64(tmp_path: Path) -> None:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     inc = cut("linux_mem.c", "linux_readable") + cut("win32_mem.c", "win32_readable")
     (tmp_path / "readable.inc").write_text(inc, encoding="utf-8")
     harness = tmp_path / "main.c"

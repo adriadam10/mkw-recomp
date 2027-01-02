@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -60,5 +61,43 @@ struct PageBench : uitest::Headless {
     }
     void Settle() {
         for (int i = 0; i < settle_frames; i++) Frame();
+    }
+};
+
+// A picture of a page between the header and the hint bar the shell draws around it: uitest::Shoot(shot, clear, PageShot::Draw).
+// Two frames a second apart: the second has the focus where the picture wants it.
+struct PageShot {
+    Ui ui;
+    int w, h;
+    std::string title, icon, focus, arg;
+    std::map<std::string, float> scroll; // scroll viewers moved before the second frame
+    std::function<void(Ui &, const ShellCtx &, PageRect)> page;
+    uint64_t now = 0;
+    int frame = 0;
+
+    PageShot(Scheme scheme, int w_, int h_) : w(w_), h(h_) { ui.theme = Theme(scheme, Contrast::Normal); }
+    static void Draw(void *user) {
+        PageShot &s = *static_cast<PageShot *>(user);
+        s.now += 1000;
+        Input in;
+        in.now_ms = s.now;
+        in.pad_present = true;
+        Ui &ui = s.ui;
+        ui.BeginFrame(ImGui::GetBackgroundDrawList(), static_cast<float>(s.w), static_cast<float>(s.h), in);
+        ui.RectFill(0, 0, ui.W(), ui.H(), ui.theme.pal.background);
+        ui.PageHeader(s.icon, s.title);
+        if (s.frame == 1 && !s.focus.empty()) ui.SetFocus(s.focus);
+        if (s.frame == 1 && !s.scroll.empty()) {
+            FocusMemo memo = ui.Remember();
+            memo.scroll = s.scroll;
+            ui.Restore(memo);
+        }
+        ShellCtx c = {};
+        c.arg = s.arg.empty() ? nullptr : s.arg.c_str();
+        c.entered = s.frame == 0;
+        s.page(ui, c, PageRect{0, ui.theme.m.header, ui.W(), ui.H() - ui.theme.m.header - ui.theme.m.hint_bar});
+        ui.HintBar({{Pad::Back, ui.strings.back}, {Pad::Accept, ui.strings.ok}});
+        ui.EndFrame();
+        s.frame++;
     }
 };

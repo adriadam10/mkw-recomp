@@ -12,6 +12,7 @@ from pathlib import Path
 
 import buildcache
 import pytest
+import srccut
 
 ROOT = Path(__file__).resolve().parents[4]
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="POSIX file harness; setup tests also run on Windows")
@@ -19,9 +20,7 @@ pytestmark = pytest.mark.skipif(os.name == "nt", reason="POSIX file harness; set
 
 @pytest.fixture(scope="module")
 def game_dir_probe(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cc = shutil.which("clang") or shutil.which("cc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     exe = tmp_path_factory.mktemp("game-dir") / "probe"
     inc = [f"-I{ROOT / 'runtime'}", f"-I{ROOT / 'runtime/cpu'}", f"-I{ROOT / 'runtime/core/base'}",
            f"-I{ROOT / 'runtime/core/boot'}"]

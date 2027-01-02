@@ -20,26 +20,19 @@ import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
+from arm64 import NOP, RET, bl, ldr_x
 import pytest
+import toolmod
 
 pytest.importorskip("numpy")
 
 ROOT = Path(__file__).resolve().parents[4]
 SOURCE = ROOT / "tools/analisis/bin/twin.py"
 BASE = 0x8000000
-RET, NOP = 0xD65F03C0, 0xD503201F
-
-
-def bl(at: int, to: int) -> int:
-    return 0x94000000 | ((to - at) >> 2 & 0x3FFFFFF)
 
 
 def adrp(d: int, page: int) -> int:
     return 0x90000000 | (page & 3) << 29 | (page >> 2 & 0x7FFFF) << 5 | d
-
-
-def ldr_x(t: int, n: int, off: int) -> int:
-    return 0xF9400000 | (off // 8) << 10 | n << 5 | t
 
 
 def movz(d: int, imm: int) -> int:
@@ -78,9 +71,7 @@ def build(tmp: Path, name: str, funcs: dict[str, list[int]]) -> tuple[Path, byte
 
 @pytest.fixture
 def versions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[ModuleType, dict, dict]:
-    mod = ModuleType("twin_under_test")
-    mod.__file__ = str(SOURCE)
-    exec(compile(SOURCE.read_text(encoding="utf-8"), str(SOURCE), "exec"), mod.__dict__)
+    mod = toolmod.load(SOURCE)
     old_db, old_img, old_at = build(tmp_path, "old", OLD)
     new_db, new_img, new_at = build(tmp_path, "new", NEW)
     paths = {100: (old_db, tmp_path / "old"), 190: (new_db, tmp_path / "new")}

@@ -5,19 +5,15 @@ Usage: uv run pytest tests/tools/build/test_build_failed_line.py
 
 from __future__ import annotations
 
-import importlib.util
 import sys
 from pathlib import Path
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools/build"))
-spec = importlib.util.spec_from_file_location("build_py", ROOT / "tools/build/build.py")
-assert spec and spec.loader
-build = importlib.util.module_from_spec(spec)
-sys.modules["build_py"] = build
-spec.loader.exec_module(build)
+build = toolmod.load(ROOT / "tools/build/build.py", "build_py")
 
 
 def ninja(body: str) -> list[str]:

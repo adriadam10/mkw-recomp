@@ -8,18 +8,17 @@ asked for again it went a refresh late, and in a job of one picture (frame gener
 that picture is the game's frame. The production helpers are cut out of vk_backend.c and built with a deterministic
 vblank clock; the harness asks for the pictures in flip_main's order and keeps the flip before's call time as
 flip_main does.
-Usage: uv run --with ziglang pytest tests/runtime/gfx/vk/device/test_vk_backend_flip_pace.py
+Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_backend_flip_pace.py
 """
 
-import importlib.util
 import os
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
 
 import buildcache
 import pytest
+import srccut
 
 ROOT = Path(__file__).resolve().parents[5]
 SRC = ROOT / "runtime/gfx/vk/device/vk_backend.c"
@@ -66,16 +65,6 @@ int main(int argc, char **argv) {
 
 @pytest.fixture(scope="module")
 def scheduler(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    command = [cc] if cc else []
-    if not command:
-        zig = shutil.which("zig")
-        spec = importlib.util.find_spec("ziglang")
-        if not zig and spec and spec.origin:
-            zig = str(Path(spec.origin).parent / ("zig.exe" if os.name == "nt" else "zig"))
-        if not zig:
-            pytest.skip("no C compiler (use uv run --with ziglang pytest tests/runtime/gfx/vk/device/test_vk_backend_flip_pace.py)")
-        command = [zig, "cc"]
     source = SRC.read_text(encoding="utf-8")
     first = "typedef struct { uint64_t first, step, previous"
     last = "static void trace_present("
@@ -84,7 +73,7 @@ def scheduler(tmp_path_factory: pytest.TempPathFactory) -> Path:
     path.write_text(STUBS + source[source.index(first) : source.index(last)] + MAIN, encoding="utf-8")
     exe = path.with_suffix(".exe")
     libm = [] if os.name == "nt" else ["-lm"]
-    return buildcache.build([*command, "-std=c11", "-Wall", "-Wextra", "-Werror", str(path), *libm], exe)
+    return buildcache.build([srccut.compiler(), "-std=c11", "-Wall", "-Wextra", "-Werror", str(path), *libm], exe)
 
 
 VBLANK = 10_000_000_000

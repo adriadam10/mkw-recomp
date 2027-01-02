@@ -15,7 +15,6 @@ Usage: uv run pytest tests/runtime/gfx/vk/mem/test_vk_mem_merge.py
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 import platform
 import subprocess
@@ -258,7 +257,7 @@ def exe(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
 
 
 def run(exe: Path, *args: str, **env: str) -> list[str]:
-    e = {k: v for k, v in os.environ.items() if not k.startswith("MKW_")} | env
+    e = srccut.clean_env() | env
     r = subprocess.run([str(exe), *args], capture_output=True, text=True, timeout=60, env=e)
     assert r.returncode == 0, r.stderr
     return r.stdout.splitlines()

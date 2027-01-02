@@ -678,40 +678,8 @@ static void test_sounds() {
 }
 
 // ---------------------------------------------------------------- 3. the pictures
-struct Shot {
-    Ui ui;
-    int w = 960, h = 540;
-    uint64_t now = 0;
-    int frame = 0;
-    std::string title, icon, focus, arg;
-    std::function<void(Ui &, const ShellCtx &, PageRect)> page;
-};
-
-// The page between the header and the hint bar the shell draws around it. Two frames a second apart.
-static void shot_draw(void *user) {
-    Shot &s = *static_cast<Shot *>(user);
-    s.now += 1000;
-    Input in;
-    in.now_ms = s.now;
-    in.pad_present = true;
-    Ui &ui = s.ui;
-    ui.BeginFrame(ImGui::GetBackgroundDrawList(), static_cast<float>(s.w), static_cast<float>(s.h), in);
-    ui.RectFill(0, 0, ui.W(), ui.H(), ui.theme.pal.background);
-    ui.PageHeader(s.icon, s.title);
-    if (s.frame == 1 && !s.focus.empty()) ui.SetFocus(s.focus);
-    ShellCtx c = {};
-    c.arg = s.arg.empty() ? nullptr : s.arg.c_str();
-    c.entered = s.frame == 0;
-    s.page(ui, c, PageRect{0, ui.theme.m.header, ui.W(), ui.H() - ui.theme.m.header - ui.theme.m.hint_bar});
-    ui.HintBar({{Pad::Back, ui.strings.back}, {Pad::Accept, ui.strings.ok}});
-    ui.EndFrame();
-    s.frame++;
-}
-
 static uitest::Image shoot(const std::string &what, Scheme scheme, int w, int h) {
-    Shot s;
-    s.w = w, s.h = h;
-    s.ui.theme = Theme(scheme, Contrast::Normal);
+    PageShot s(scheme, w, h);
     s.title = "Get Mods", s.icon = "package";
     FakeSource src;
     GetModsText text;
@@ -730,8 +698,7 @@ static uitest::Image shoot(const std::string &what, Scheme scheme, int w, int h)
     }
     if (what == "sounds_drawer") st.drawer = 301, st.drawer_kind = GbKind::Sound, s.focus = "gm.file:3011", src.previews[Audio(301)] = GbPreview::Playing;
     s.page = [&](Ui &ui, const ShellCtx &c, PageRect r) { get_mods_view(ui, c, r, src, text, st); };
-    uitest::Image img = uitest::Shoot(s, IM_COL32(0, 0, 0, 255), shot_draw);
-    return img;
+    return uitest::Shoot(s, IM_COL32(0, 0, 0, 255), PageShot::Draw);
 }
 
 int main(int argc, char **argv) {

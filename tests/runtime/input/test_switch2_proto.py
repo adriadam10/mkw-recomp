@@ -6,20 +6,17 @@ Usage: uv run pytest tests
 """
 
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
 import buildcache
-import pytest
+import srccut
 
 ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_switch2_protocol(tmp_path: Path) -> None:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    if not cc:
-        pytest.skip("no C compiler")
+    cc = srccut.compiler()
     exe = tmp_path / "t_switch2.exe"
     libm = [] if os.name == "nt" else ["-lm"]
     buildcache.build([cc, "-O1", f"-I{ROOT / 'runtime/input'}", str(ROOT / "tests/runtime/input/test_switch2_proto.c"), *libm], exe)  # fmt: skip

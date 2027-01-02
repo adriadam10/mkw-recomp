@@ -15,11 +15,11 @@ Usage: uv run pytest tests/tools/docs/test_perf_runs.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 from types import ModuleType
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/docs/perf_runs.py"
@@ -43,10 +43,7 @@ def log(version: str, gpu: str, race_windows: int, lines: int = 1440) -> str:
 
 @pytest.fixture
 def tool(tmp_path: Path) -> ModuleType:
-    spec = importlib.util.spec_from_file_location("perf_runs_under_test", SOURCE)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    mod = toolmod.load(SOURCE)
     mod.DATA = tmp_path / "performance.tsv"
     mod.ISSUES = tmp_path / "issues"
     mod.dump([])

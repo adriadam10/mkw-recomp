@@ -11,11 +11,11 @@ Usage: uv run pytest tests/tools/run/test_cpu_share.py
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
+import toolmod
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tools/run/cpu_share.py"
@@ -23,11 +23,7 @@ SOURCE = ROOT / "tools/run/cpu_share.py"
 
 @pytest.fixture
 def tool() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("cpu_share_under_test", SOURCE)
-    assert spec and spec.loader
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+    return toolmod.load(SOURCE)
 
 
 def script(monkeypatch: pytest.MonkeyPatch, tool: ModuleType, stdout: str) -> None:

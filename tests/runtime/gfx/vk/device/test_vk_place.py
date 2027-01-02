@@ -207,7 +207,7 @@ def run(exe: Path, cores: str, l3: str = "", fast: str = "0", slow: str = "0", n
     """The affinity calls of the first placement, of a second with nothing changed, of a third once "vk submit" and
     "vk present" exist, and (helper) of a helper's two jobs. MKW_FRAME_PRIO and MKW_PROC_PRIO are off unless asked
     for ("default": left unset). in_front: the window at each of the three."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("MKW_")}
+    env = srccut.clean_env()
     knobs = {"FRAME_PRIO": "0", "PROC_PRIO": "0"} | knobs
     env.update({f"MKW_{k}": v for k, v in knobs.items() if v != "default"})
     r = subprocess.run(

@@ -6,12 +6,10 @@ Images that did not fit in the GPU's memory are tried again every 10 s, without 
 meanwhile (they waited for the size to change: off for the whole session on a 1050 Ti, 15/11/2026).
 With a free frame rate (MKW_FPS over 60) held at a number, the factor comes from that number, or from the images' real
 length where the PC does not hold it; none with the monitor's rate or unlimited, which leave no room for made frames.
-Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_framegen.py (or uv run --with ziglang pytest tests/test_framegen.py without a C compiler).
+Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_framegen.py.
 """
 
-import importlib.util
 import os
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -109,16 +107,6 @@ int main(int argc, char **argv) {
 
 @pytest.fixture(scope="module")
 def selector(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    cc = shutil.which("clang") or shutil.which("cc") or shutil.which("gcc")
-    command = [cc] if cc else []
-    if not command:
-        zig = shutil.which("zig")
-        spec = importlib.util.find_spec("ziglang")
-        if not zig and spec and spec.origin:
-            zig = str(Path(spec.origin).parent / ("zig.exe" if os.name == "nt" else "zig"))
-        if not zig:
-            pytest.skip("no C compiler (use uv run --with ziglang pytest tests/test_framegen.py)")
-        command = [zig, "cc"]
     src = SRC.read_text(encoding="utf-8")
     first, last = "static int game_ticks(void)", "// MKW_FG_DUMP="
     assert first in src and last in src, "frame-generation selector moved: update this harness"
@@ -129,7 +117,7 @@ def selector(tmp_path_factory: pytest.TempPathFactory) -> Path:
     libm = [] if os.name == "nt" else ["-lm"]
     return buildcache.build(
         [
-            *command,
+            srccut.compiler(),
             "-std=c11",
             "-Wall",
             "-Wextra",
