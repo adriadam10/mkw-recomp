@@ -48,6 +48,7 @@
 
 #include "cap.h"
 #include "cfg.h"
+#include "flight.h"
 #include "gamelib.h"
 #include "host.h"
 #include "input.h"
@@ -345,8 +346,10 @@ static int exit_asked;
 
 void seqwatch_exit(void) { __atomic_store_n(&exit_asked, 1, __ATOMIC_RELEASE); }
 
+static int writing(void) { return cap_busy() || flight_busy(); }   // ended first, or its files would be cut short
+
 void seqwatch_frame(uint64_t frame) {
-    if (__atomic_load_n(&exit_asked, __ATOMIC_ACQUIRE) && !cap_busy()) {
+    if (__atomic_load_n(&exit_asked, __ATOMIC_ACQUIRE) && !writing()) {
         rt_log("seq: ctl exit, frame %llu: exit", (unsigned long long)frame);
         if (seqwatch_window()) hostfn_time_window(frame);
         rt_patch_report();
@@ -355,7 +358,7 @@ void seqwatch_frame(uint64_t frame) {
         plat_exit(0);
     }
     uint64_t end = __atomic_load_n(&window_end, __ATOMIC_RELAXED);
-    if (end && kern_now_ns() >= end && !cap_busy()) {   // a capture in progress ends first (its file would be cut)
+    if (end && kern_now_ns() >= end && !writing()) {
         rt_log("seq: MKW_SEQ_EXIT: %.1f s after MKW_SEQ_UNTIL, frame %llu: exit", exit_ns / 1e9, (unsigned long long)frame);
         hostfn_time_window(frame);
         rt_patch_report();

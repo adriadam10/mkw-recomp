@@ -226,8 +226,13 @@ static int write_png(const char *path, const uint8_t *rgba, PngBufs *pb) {
 }
 
 // ---------------------------------------------------------------- dump thread
-static void dump_main(void *arg) {
-    DumpJob *j = arg;
+static int dumping;   // dumps being written
+
+int flight_busy(void) {
+    return dump_at || __atomic_load_n(&ctl_req, __ATOMIC_ACQUIRE) || __atomic_load_n(&dumping, __ATOMIC_ACQUIRE);
+}
+
+static void dump_write(DumpJob *j) {
     uint64_t t_start = plat_now_ms();
     plat_thread_priority(PLAT_PRIO_BELOW_NORMAL);
     plat_file_mkdir_p(j->dir);
@@ -290,7 +295,11 @@ static void dump_main(void *arg) {
            recorded ? cost_ns / 1e3 / (double)recorded : 0.0, cost_max_ns / 1e3);
     free(have);
     free(j);
-    return;
+}
+
+static void dump_main(void *arg) {
+    dump_write(arg);
+    __atomic_sub_fetch(&dumping, 1, __ATOMIC_RELEASE);
 }
 
 static void start_dump(void) {
@@ -306,7 +315,12 @@ static void start_dump(void) {
     plat_local_time(&st);
     snprintf(j->dir, sizeof j->dir, "%s/%04d%02d%02d-%02d%02d%02d-f%llu", base_dir, st.tm_year + 1900, st.tm_mon + 1,
              st.tm_mday, st.tm_hour, st.tm_min, st.tm_sec, (unsigned long long)trig_frame);
-    if (!plat_thread_spawn(dump_main, j, "flight dump", 0)) rt_log("flight: cannot start the dump thread"), free(j);
+    __atomic_add_fetch(&dumping, 1, __ATOMIC_RELAXED);
+    if (!plat_thread_spawn(dump_main, j, "flight dump", 0)) {
+        rt_log("flight: cannot start the dump thread");
+        __atomic_sub_fetch(&dumping, 1, __ATOMIC_RELAXED);
+        free(j);
+    }
 }
 
 static void trigger(uint64_t frame, uint64_t interval_ns, const char *why) {

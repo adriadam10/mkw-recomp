@@ -10,6 +10,7 @@ extern int flight_on;   // MKW_FLIGHT=1, set once by flight_init before the firs
 
 void flight_init(void);   // prof_start calls it
 void flight_request(void);   // MKW_CTL: a dump triggered at the next present, as F8 does
+int flight_busy(void);       // one is asked for or being written (2,000 thumbnails take 20 s and more); render thread
 // perf_present, once per present on the render thread: the interval since the previous present, the render thread's
 // blocked time per PERF_* kind in this frame, and the running PERF_CNT_* totals.
 void flight_frame(uint64_t frame, uint64_t now_ns, uint64_t interval_ns, const uint64_t blocked_ns[],
