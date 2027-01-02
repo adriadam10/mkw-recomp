@@ -60,6 +60,7 @@ int main(void) {
 """
 
 
+@pytest.mark.skipif(os.name == "nt", reason="its clang has no pthread.h; the header and the code it makes are the same")
 @pytest.mark.skipif((os.cpu_count() or 1) < 2, reason="two threads at once need two processors")
 def test_a_store_release_is_seen_before_the_load_acquire_after_it(tmp_path: Path) -> None:
     cc = shutil.which("clang")   # cpu.h is clang's, as the game code's build
