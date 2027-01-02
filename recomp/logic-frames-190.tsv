@@ -722,8 +722,10 @@ main+0x63af6c	tick	add	1	EXTRA: +0x48 set to 0x1e when the flag +0x44 is set (0x
 main+0x66d68c	tick	add	1	+0xf98 poll period: below 1 it is set to 10 again (0x66d6f8) and main+0x66b2a0 recomputes two fade targets from a trace (f_700066b2a0.c:49-73), else -1 per step. test: order
 main+0x768598	tick	add	1	EXTRA: +0x34 set to 0x3c with flag +0x30 (0x7684a0-0x7684ac); -1 per step while the flag is 1 and main+0xcd0d30 is true; at 0 (b.gt 0x7685a0 not taken) calls main+0x34ded0. test: order
 main+0x89d584	tick	add	1	+0x198 set from parameter +0x144 at 0xa83e7c; -1 per call of slot 109, run each step in state 3 by main+0x4d8c60 (0x4d8d80); at 0 calls main+0x4995a0 once (0x89d594-0x89d59c). test: eq; repeats: no
+main+0x923f94	tick	add	1	Super Horn state 9 checks +0x630 > UseRemainFrameSHorn at 0x924620.
 main+0xa518b4	tick	add	1	+0x620 set from a parameter (main+0x1f77340) with flag +0x61c at 0x5b97e8-0x5b97f4 and 0xa54920; -1 per step, only below 1 can +0x61c/+0x648 be cleared (f_7000a51710.c:59-68). test: order
 main+0xa518c8	tick	add	1	+0x624 set from a parameter (main+0x1f773a0) with flag +0x61f at 0xa8e2bc-0xa8e2cc; -1 per step while the flag is 1, at 0 clears it (0xa518d4-0xa518d8). test: eq; repeats: no
+main+0xa80b4c	tick	add	1	Super Horn state 6 advances +0x630, reset on entry at 0x879d38.
 main+0xa920c8	tick	add	1	[+0x18]+0x23c hold, set to 5 by the object's other update main+0x48e120 (0x48fa1c-0x48fa20), which also counts it down (0x48e604); here -1 per step, and while >0 it forces +0x80 to 0 (0xa920cc-0xa920d8). test: order
 main+0x2ce850	clock	fmov	1.0	kart +0x18 times the dash seek and 4-frame water sound cooldown
 main+0x2ced10	clock	fmov	1.0	voice age +0x74 drives the 4-frame window and 30/90-second ramps

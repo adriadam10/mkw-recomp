@@ -969,3 +969,26 @@ def test_the_stick_of_a_bot_turns_as_fast_at_every_rate(stick: tuple, hz: int) -
 
     assert centre(60) == pytest.approx(4.0, abs=0.01)
     assert centre(hz) == pytest.approx(4.0, abs=0.1)
+
+
+@pytest.mark.parametrize("hz", [60, 90, 120, 144, 240])
+def test_190_super_horn_counts_elapsed_ticks_across_use_and_follow(hz: int) -> None:
+    # State 6 resets +0x630 on entry. State 9 keeps it and tests the new
+    # count against UseRemainFrameSHorn. Only the separate state age resets.
+    use, follow, state_age = (hand_words(site) for site in ("a80b4c", "923f94", "355600"))
+    for phase in (0, hz - 1):
+        count, age, owed = 0, 0, phase
+        following = False
+        for step in range(1, 3 * hz + 1):
+            frame, owed = divmod(owed + 60, hz)
+            page = {(16, logic_steps.FRAMES60): frame}
+            count = run(follow if following else use, {8: count}, page)[8]
+            assert count == (phase + 60 * step) // hz
+            if following and count > 140:
+                break
+            # Deliver the release after UseFrame (60) before the next update.
+            if not following and age > 60:
+                following, age = True, 0
+            else:
+                age = run(state_age, {8: age}, page)[8]
+        assert step == (141 * hz - phase + 59) // 60
