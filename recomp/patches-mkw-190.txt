@@ -220,6 +220,7 @@ set fpcam MKW_FPCAM_PATCH 1
 site fpcam main 31fbbc 94000535 94d4044d   # bl main+0x321090 (mode 0) -> bl host_fpcam_view (patch page + 0xcf0); 1.0.0's 2e0a78; 1.8.0's 2efc38
 site fpcam main 31fbd8 9400052e 94d40446   # same (mode 1); 1.0.0's 2e0a98; 1.8.0's 2efc54
 site fpcam main 4cef30 949267e8 94cd476c   # bl main+0x2968ed0 (shakes) -> bl host_fpcam_shake (patch page + 0xce0); 1.0.0's 496c20; 1.8.0's 4ec4d0
+site fpcam main a17d8 9400010a 94ddfcea   # bl main+0xa1c00 (fade of the racer the camera goes into) -> bl host_fpcam_fade (patch page + 0xb80); 1.0.0's 526944; 1.8.0's 124428
 
 # The picture's size: 1.8.0 sizes its render targets and the window crop from the display object's requested size at
 # +0x10 (version.c display_store), not from the output set's, so a taller or wider output alone keeps a 16:9 picture

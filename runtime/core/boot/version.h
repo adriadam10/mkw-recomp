@@ -79,6 +79,8 @@ typedef struct {
     uint16_t fpcam_kart_pos;
     // the camera blender's shakes (x0, x1): the function that adds them and the one that clears them
     uint64_t fpcam_shake_fn, fpcam_shake_clear;
+    uint64_t fpcam_fade_fn;     // fades out the racer a view's camera goes into (its manager)
+    uint16_t fpcam_fade_eyes;   // where that manager keeps the number of eyes, and at +8 their array
     // set pointer (core/boot/photo_pointer.c, MKW_MOUSE_POINTER): what moves the photo mode's pointer by the pad
     // (pointer object); 0: the version has no such pointer (1.0.0)
     uint64_t pointer_pad_fn;

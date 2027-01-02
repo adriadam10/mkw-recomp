@@ -1,5 +1,6 @@
 """The first-person race camera (runtime/core/boot/fpcam.c, MKW_FPCAM, #1133): the view packet made from the kart's
-frame, cut from the real source, and the fpcam sites of the three patch tables against version.c, without a game.
+frame, cut from the real source, the game's fade called with no eye from the seat, and the fpcam sites of the three patch
+tables against version.c, without a game.
 """
 
 import math
@@ -91,18 +92,62 @@ def test_sites_call_the_setter_and_go_to_the_host(table, row):
     blocks = re.split(r"\n        \.number = ", version)
     block = next(b for b in blocks if b.startswith(f"{row},"))
     field = lambda name: int(re.search(rf"\.{name} = (0x[0-9a-f]+)", block)[1], 16)  # noqa: E731
-    setter, shake = field("fpcam_set_view"), field("fpcam_shake_fn")
+    setter, shake, fade = field("fpcam_set_view"), field("fpcam_shake_fn"), field("fpcam_fade_fn")
     assert field("fpcam_kart_pos") and field("fpcam_shake_clear")
     sites = re.findall(r"^site fpcam main ([0-9a-f]+) ([0-9a-f]+) ([0-9a-f]+)", text, re.M)
-    assert len(sites) == 3, "the chase camera's two setView calls and the blender's shakes"
+    assert len(sites) == 4, "the chase camera's two setView calls, the blender's shakes and the camera's fade"
     assert re.search(r"^set fpcam MKW_FPCAM_PATCH 1", text, re.M)
     src = SOURCE.read_text()
-    host = {k: int(re.search(rf"#define {k} (0x[0-9a-f]+)", src)[1], 16) for k in ("FPCAM_HOST", "FPCAM_SHAKE_HOST")}
+    names = ("FPCAM_HOST", "FPCAM_SHAKE_HOST", "FPCAM_FADE_HOST")
+    host = {k: int(re.search(rf"#define {k} (0x[0-9a-f]+)", src)[1], 16) for k in names}
     calls = {}
     for at, orig, repl in sites:
         at = int(at, 16)
         calls[srccut.bl_target(at, int(orig, 16))] = srccut.bl_target(at, int(repl, 16)) - page_of(text)
-    assert calls == {setter: host["FPCAM_HOST"], shake: host["FPCAM_SHAKE_HOST"]}
+    assert calls == {setter: host["FPCAM_HOST"], shake: host["FPCAM_SHAKE_HOST"], fade: host["FPCAM_FADE_HOST"]}
+
+
+FADE_HARNESS = r"""
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+typedef struct { uint64_t x[32]; } Cpu;
+typedef struct { uint64_t fpcam_fade_fn; uint16_t fpcam_fade_eyes; } RtVersion;
+static const RtVersion ver = {0x527248, 0x28};
+static const RtVersion *rt_version(void) { return &ver; }
+static uint64_t rt_main_addr(uint64_t off) { return 0x7000000000ull + off; }
+static int from_seat;
+static int seated(void) { return from_seat; }
+static uint8_t eyes[4 * 0x18];
+static uint64_t manager[8];
+static void rt_call(Cpu *c, uint64_t fn, int n, uint64_t a) {   // the game's function: the views it sees an eye in
+    printf("%d%d", fn == 0x7000527248ull && n == 1, a == c->x[0]);
+    for (int v = 0; v < 4; v++) printf("%d", eyes[12 + 0x18 * v]);
+    printf(" ");
+}
+#include "fade.inc"
+int main(void) {
+    Cpu c = {0};
+    c.x[0] = (uint64_t)(uintptr_t)manager;
+    manager[5] = 0x1234567800000004ull, manager[6] = (uint64_t)(uintptr_t)eyes;   // a count of 32 bits, the array
+    memset(eyes, 0x55, sizeof eyes);
+    for (int v = 0; v < 4; v++) eyes[12 + 0x18 * v] = v != 2;
+    uint8_t before[sizeof eyes];
+    memcpy(before, eyes, sizeof before);
+    for (from_seat = 0; from_seat < 2; from_seat++) host_fpcam_fade(&c);
+    printf("%d ", !memcmp(before, eyes, sizeof before));
+    manager[6] = 0;   // no array yet
+    host_fpcam_fade(&c);
+}
+"""
+
+
+def test_from_the_seat_no_racer_fades_for_the_camera_inside_it(tmp_path):
+    """Free roam hid the player's own vehicle and driver from the seat (fp190, 02/01/2027): the game fades out the racer
+    its camera goes into. From the seat its function sees no eye, and the manager is left as it was."""
+    cut = srccut.between(SOURCE, "#define FADE_VIEWS", "void fpcam_host(")
+    exe = srccut.build(tmp_path, FADE_HARNESS, {"fade.inc": cut}, flags=("-std=gnu11", "-Wall", "-Wextra", "-Werror"))
+    assert srccut.run(exe).stdout.split() == ["111101", "110000", "1", "111101"]
 
 
 OWNER_HARNESS = r"""

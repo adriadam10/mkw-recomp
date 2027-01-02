@@ -8,7 +8,7 @@ Tests of [`runtime/core/boot/`](../../../../runtime/core/boot/), mirrored from t
 |---|---|
 | `test_boot.py` | The boot of runtime/core/boot/boot.c, cut from the real source with everything it starts scripted (each call printed): |
 | `test_curve_thin.py` | Which samples of a recorded curve to keep, on the host (runtime/core/boot/curve_thin.c, patch set curves), cut from the real source and run with sine and arctangent tables made here (the game's are its data; that the results are the game's bits is checked against the lifted code with tools/cpu/lifted_fn.py). |
-| `test_fpcam.py` | The first-person race camera (runtime/core/boot/fpcam.c, MKW_FPCAM, #1133): the view packet made from the kart's frame, cut from the real source, and the fpcam sites of the three patch tables against version.c, without a game. |
+| `test_fpcam.py` | The first-person race camera (runtime/core/boot/fpcam.c, MKW_FPCAM, #1133): the view packet made from the kart's frame, cut from the real source, the game's fade called with no eye from the seat, and the fpcam sites of the three patch tables against version.c, without a game. |
 | `test_fps_auto.py` | MKW_FPS=auto's controller (runtime/core/boot/fps_auto.c), built whole with its struct from host.h and fed model frame series (measured time, real period, game time per frame): |
 | `test_game.py` | The frame rate and game clock of runtime/core/boot/game.c, cut from the real source and built with stubs for the game, the settings and the race state: |
 | `test_gamelib_game_dir.c` | The program `test_gamelib_game_dir.py` builds |

@@ -231,6 +231,9 @@ site fpcam main 2e0a98 94000472 94c4c096   # same (mode 1)
 # with main+0x7b2ff4 (same arguments) when its bit 4 says so; host_fpcam_shake clears them in first person unless
 # MKW_FPCAM_SHAKE is on.
 site fpcam main 496c20 940001fd 94bde830   # bl main+0x497414 -> bl host_fpcam_shake (patch page + 0xce0)
+# The racer the camera goes into fades out: main+0x527248 tests each view's eye against a sphere around each of the 24, in
+# free roam the player's own too; host_fpcam_fade calls it with no eye while the picture is seen from the seat.
+site fpcam main 526944 94000241 94bba88f   # bl main+0x527248 -> bl host_fpcam_fade (patch page + 0xb80)
 
 # Game logic at any rate (MKW_LOGIC_HZ, core/boot/game.c): the ModuleSystem (main+0x80c14c builds it; its 27 modules,
 # Actor to XLink, are named by Gyml/ModuleCalcDependencyGParam) writes its step record {1/60 s, 1.0, interval} at
