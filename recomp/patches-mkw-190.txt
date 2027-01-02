@@ -696,6 +696,7 @@ site logichz main 35c648 11000508 @page:x17 b9401631 0b110108   # tick: +0x44 = 
 site logichz main 36e218 11000568 @page:x17 b9401631 0b110168   # tick: +0x910 timer in state 0x1b: compared <15 (iVar13<0xf) at f_700036dfc0.
 site logichz main 36e558 11000508 @page:x17 b9401631 0b110108   # tick: obj+0xc = frames in state (state at +8) of the per-player state object
 site logichz main 36e598 11000508 @page:x17 b9401631 0b110108   # tick: same state-frame counter obj+0xc on the second state object ([x20] aft
+site logichz main 3727bc 11000548 @page:x16 b9401610 0b100148   # tick: Item roulette +0xd4 in both slots. Both timeouts use the old w10 count
 site logichz main 3a4a20 11000529 @page:x16 b9401610 0b100129   # tick: +0x1f0 frame timer: cmp w9,#0x3d (>=61) at 0x3a4a2c, reset f_70003a38a
 site logichz main 3a4a4c 11000509 @page:x16 b9401610 0b100109   # tick: +0x308 flag duration: old>=0x78 (120) clears flag 0x304 (asm 0x3a4a54-
 site logichz main 3f4778 1e2c1003 @page:x16 bd405a03   # 0.5 fmov, scale slot 0x58: 0x5c0 rate limiter: x += sign*0.5 toward ta
