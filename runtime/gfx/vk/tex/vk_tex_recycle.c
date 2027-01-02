@@ -42,7 +42,7 @@ static uint32_t bucket(const Tex *e) {
 
 // In and out of the list of released entries (rel_append, rel_unlink).
 void tex_recycle_add(Tex *e) {
-    if (!e->alloc || e->sparse || e->place == TEX_PLACE_RT || e->place == TEX_PLACE_PAST || !tex_recreatable(e)) return;
+    if (!e->alloc || e->sparse || e->place == TEX_PLACE_RT || e->place >= TEX_PLACE_PAST || !tex_recreatable(e)) return;
     uint32_t b = bucket(e);
     e->shape_in = 1, e->shape_next = NULL, e->shape_prev = last[b];
     if (last[b]) last[b]->shape_next = e;

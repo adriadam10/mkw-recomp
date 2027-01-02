@@ -259,7 +259,8 @@ int tex_astc_no_alpha(const uint8_t *p, uint64_t size, int bw, int bh, uint64_t 
 void tex_alpha_counts(int64_t *hits, int64_t *misses, int64_t *unstable);
 void tex_alpha_stop(void);
 // vk_tex_past.c: images past an integrated GPU's memory cap instead of a wait for the GPU (MKW_TEX_PAST_MIB)
-VkResult tex_past_image(VkCtx *c, const VkImageCreateInfo *ci, VkImage *img, VmaAllocation *alloc);
+// target: a render target, in an allocator apart
+VkResult tex_past_image(VkCtx *c, const VkImageCreateInfo *ci, int target, VkImage *img, VmaAllocation *alloc);
 void tex_defer_image(const Tex *e);   // its image and memory, once nothing uses them
 void tex_past_stop(void);
 // vk_tex_yield.c: texture blocks that go back to the driver when the VRAM budget falls (MKW_VRAM_FOLLOW)

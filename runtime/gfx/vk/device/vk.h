@@ -472,8 +472,9 @@ void vk_tex_pool_stop(void);    // after image destruction, before destroying th
 // Memory priorities (vk_mem_prio.c). MKW_VK_MEM_PRIORITY: 0 off, 1 on, ab (side B on; needs pageable memory).
 enum { VK_MEM_PRIO_OFF = 0, VK_MEM_PRIO_ON = 1, VK_MEM_PRIO_AB = 2 };
 // Where vma_image put an image: VMA's shared blocks, the texture pool's, the render target reserve's (or its own).
-// YIELD: the blocks that go back when the budget falls (vk_tex_yield.c).
-enum { TEX_PLACE_DEFAULT = 0, TEX_PLACE_POOL = 1, TEX_PLACE_RT = 2, TEX_PLACE_YIELD = 3, TEX_PLACE_PAST = 4 };
+// YIELD: the blocks that go back when the budget falls (vk_tex_yield.c). PAST, PAST_RT: other allocators (vk_tex_past.c).
+enum { TEX_PLACE_DEFAULT = 0, TEX_PLACE_POOL = 1, TEX_PLACE_RT = 2, TEX_PLACE_YIELD = 3, TEX_PLACE_PAST = 4,
+       TEX_PLACE_PAST_RT = 5 };
 // The switch's mode for a value (NULL or "": the default) and the device's extensions; a bad value warns.
 int vk_mem_prio_parse(const char *v, int has_priority, int has_pageable);
 int vk_mem_prio_mode(void);   // this session's mode, from MKW_VK_MEM_PRIORITY and the device (OFF before it)

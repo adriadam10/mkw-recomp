@@ -781,7 +781,8 @@ static int image_format(const tex_t *t, const TexKey *k, TexVkFormat *f) {
 // the image meanwhile (vk_tex_past.c), before a released render target goes and before the GPU is waited for (tt6a,
 // 09/11/2026: 23 images not made at the time trial's load right after 256 evictions). What went for one image holds
 // OOM_SPARE more than it needs: the next ones of the same submission use that up past the cap before anything else goes
-// (past2, 26/12/2026: 128 images of one frame, 33 MiB in all, each evicting for itself, 205 ms).
+// (past2, 26/12/2026: 128 images of one frame, 33 MiB in all, each evicting for itself, 205 ms). A render target goes
+// past it as the last thing before the wait: what it would wait for may not be enough for it.
 #define OOM_SPARE (16ull << 20)
 static VkResult image_after_oom(VkCtx *c, const VkImageCreateInfo *ci, const VmaAllocationCreateInfo *ai, uint64_t size,
                                 VkImage *img, VmaAllocation *alloc) {
@@ -789,15 +790,17 @@ static VkResult image_after_oom(VkCtx *c, const VkImageCreateInfo *ci, const Vma
     static uint32_t spare_epoch;
     const uint64_t room = 2 * size + OOM_SPARE;
     if (spare_epoch != submit_epoch) spare = 0;
-    if (size && size <= spare && tex_past_image(c, ci, img, alloc) == VK_SUCCESS) {
+    if (size && size <= spare && tex_past_image(c, ci, 0, img, alloc) == VK_SUCCESS) {
         spare -= size, tl_place = TEX_PLACE_PAST;
         return VK_SUCCESS;
     }
     VkResult r = evict_released(c, ci, ai, img, alloc, room, 0);
     if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY) r = evict_idle(c, ci, ai, img, alloc);
-    if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && (r = tex_past_image(c, ci, img, alloc)) == VK_SUCCESS)
+    if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && (r = tex_past_image(c, ci, 0, img, alloc)) == VK_SUCCESS)
         spare = OOM_SPARE, spare_epoch = submit_epoch, tl_place = TEX_PLACE_PAST;
     if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY) r = evict_released(c, ci, ai, img, alloc, room, 1);
+    if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY && tl_rt && (r = tex_past_image(c, ci, 1, img, alloc)) == VK_SUCCESS)
+        tl_place = TEX_PLACE_PAST_RT;
     if (r == VK_ERROR_OUT_OF_DEVICE_MEMORY) {
         vk_mem_relieve(room, "an image");
         r = vma_image(c, ci, ai, img, alloc);

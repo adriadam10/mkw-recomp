@@ -393,8 +393,15 @@ def test_a_new_image_drops_a_released_render_target_last(exe: Path, needed: str,
 
 def test_create_tex_drops_in_that_order() -> None:
     body = srccut.function(SOURCE.with_name("vk_tex_image.c"), "static VkResult image_after_oom(")
-    calls = ["room, 0)", "= evict_idle(", "= tex_past_image(", "room, 1)", "vk_mem_relieve("]
-    assert [body.count(c) for c in calls] == [1] * 5
+    calls = [
+        "room, 0)",
+        "= evict_idle(",
+        "= tex_past_image(c, ci, 0,",
+        "room, 1)",
+        "= tex_past_image(c, ci, 1,",
+        "vk_mem_relieve(",
+    ]
+    assert [body.count(c) for c in calls] == [1] * 6
     assert sorted(calls, key=body.index) == calls
     assert "rel_head" not in body
 
