@@ -11,9 +11,16 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A pull request's push cancels its older run. main's run goes on and the newest push waits for it (GitHub keeps one
+  # waiting run a group): with pushes minutes apart, 107 of 200 runs ended cancelled and main went up to an hour
+  # without a result (02/01/2027).
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
+  # What a cache entry holds at most (ccache's own default, 5 GB, let the Linux ones grow to 1.1 GB a push, and the
+  # repository's 10 GB dropped the others). A key's parts are split by dots: `ccache-linux-` was also the start of
+  # `ccache-linux-aarch64-...`, and the x86 job took ARM's objects in 6 of 16 runs (02/01/2027).
+  CCACHE_MAXSIZE: 400M
   # vk_mem_alloc.h 3.4.0 and its sha256 (tools/build/README.md)
   VMA_URL: https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator/v3.4.0/include/vk_mem_alloc.h
   VMA_SHA256: 8487b7995ad3b263eb73bc5b9a77d71aa69b6bef5d58a715c02d2663afd81f1a
@@ -99,8 +106,16 @@ jobs:
             LC_ALL=C sort -o "$file" "$file"
           done
           diff -r "$RUNNER_TEMP/before" "$RUNNER_TEMP/after"
+      - name: What the tests compiled, kept between runs (tests/_lib/ui/uibuild.py)
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/test-cache
+            !build/test-cache/wine
+          key: tests.${{ github.job }}.${{ github.sha }}
+          restore-keys: tests.${{ github.job }}.
       - name: Tests without the game or a GPU
-        run: uv run pytest tests -q
+        run: uv run pytest tests -q --durations=40
       - name: The lifter's newer instruction classes against Unicorn, and the tool that compares whole functions
         run: uv run --with unicorn pytest tests/tools/cpu/test_lift_diff.py tests/tools/cpu/test_fn_diff.py -q -n 0
       - name: Menu texts compile (the C build.py makes from i18n/ui/*.po)
@@ -127,8 +142,16 @@ jobs:
       - name: Refresh catalogs as at merge for English-only changes
         if: needs.changes.outputs.refresh == 'true'
         run: uv run tools/i18n/catalog.py update
+      - name: What the tests compiled, kept between runs (tests/_lib/ui/uibuild.py)
+        uses: actions/cache@v6
+        with:
+          path: |
+            build/test-cache
+            !build/test-cache/wine
+          key: tests.${{ github.job }}.${{ github.sha }}
+          restore-keys: tests.${{ github.job }}.
       - name: Tests without the game or a GPU
-        run: uv run pytest tests -q
+        run: uv run pytest tests -q --durations=40
 
   linux:
     needs: changes
@@ -147,8 +170,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .ccache
-          key: ccache-${{ github.job }}-${{ github.sha }}
-          restore-keys: ccache-${{ github.job }}-
+          key: ccache.${{ github.job }}.${{ github.sha }}
+          restore-keys: ccache.${{ github.job }}.
       - name: VMA header
         run: |
           mkdir -p scratchpad/vma
@@ -179,8 +202,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .ccache
-          key: ccache-${{ github.job }}-${{ github.sha }}
-          restore-keys: ccache-${{ github.job }}-
+          key: ccache.${{ github.job }}.${{ github.sha }}
+          restore-keys: ccache.${{ github.job }}.
       - name: VMA header
         run: |
           mkdir -p scratchpad/vma
@@ -209,8 +232,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: .ccache
-          key: ccache-${{ github.job }}-${{ github.sha }}
-          restore-keys: ccache-${{ github.job }}-
+          key: ccache.${{ github.job }}.${{ github.sha }}
+          restore-keys: ccache.${{ github.job }}.
       - uses: actions/cache@v6
         with:
           path: build/win
