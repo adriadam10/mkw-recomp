@@ -24,6 +24,8 @@ uint32_t *spirv_alpha_test(const uint32_t *w, uint64_t n, int func, uint64_t *ou
 uint32_t *spirv_depth_minus_w(const uint32_t *w, uint64_t n, uint64_t *out_n);
 // A position's bits the same in two programs (a depth pass and its EQUAL colour pass): vk_spirv_exact.c
 uint32_t *spirv_exact_position(const uint32_t *w, uint64_t n, int compute, uint64_t *out_n);
+// The four texels a gather takes on NVIDIA's hardware, where the GPU does not round its coordinate: vk_spirv_gather.c
+uint32_t *spirv_round_gathers(const uint32_t *w, uint64_t n, uint64_t *out_n);
 uint32_t *spirv_fixup(const uint32_t *w, uint64_t n, uint64_t *out_n);
 uint32_t *spirv_clamp_shared(const uint32_t *w, uint64_t n, uint32_t limit, uint64_t *out_n, uint32_t *from,
                              uint32_t *to);

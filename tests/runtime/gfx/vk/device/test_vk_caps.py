@@ -9,6 +9,7 @@ of the GPUs that needed them:
   (a20e1c17, #708, #815: courses went dark on GPUs that never had the crash).
 - the 32-lane pin needs the size control, MKW_VK_SUBGROUP_PIN and 32 within the driver's range.
 - Intel's drivers, Windows and Mesa, get exact positions; the others only with MKW_VK_EXACT_POS=1 (#640, #1054).
+- they round a gather's coordinate too; the others only with MKW_VK_GATHER_ROUND=1 (#640).
 
 Usage: uv run pytest tests/runtime/gfx/vk/device/test_vk_caps.py
 """
@@ -47,13 +48,15 @@ typedef struct {
     int gpl;
     VkDriverId driver_id;
     int exact_pos;
+    int gather_round;
 } VkCaps;
 static VkCaps vk_caps = {.float64 = 1, .sg_size = 32};
 static int vk_radv_gfx9;
 
-static const char *env_cs, *env_pin = "1", *env_exact;
+static const char *env_cs, *env_pin = "1", *env_exact, *env_gather;
 static const char *cfg_get(const char *k) {
-    return !strcmp(k, "MKW_VK_CS_SUBGROUP") ? env_cs : !strcmp(k, "MKW_VK_EXACT_POS") ? env_exact : NULL;
+    return !strcmp(k, "MKW_VK_CS_SUBGROUP") ? env_cs : !strcmp(k, "MKW_VK_EXACT_POS") ? env_exact :
+           !strcmp(k, "MKW_VK_GATHER_ROUND") ? env_gather : NULL;
 }
 static int cfg_bool(const char *k) { return !strcmp(k, "MKW_VK_SUBGROUP_PIN") && *env_pin == '1'; }
 __attribute__((format(printf, 1, 2))) static void rt_log(const char *fmt, ...) { (void)fmt; }
@@ -63,7 +66,7 @@ static uint32_t env_u32(const char *name, uint32_t def) {
 }
 #include "gfx9.inc"
 
-// argv: vendor driver_id min max required_stages size_control minmax_mapping [MKW_VK_CS_SUBGROUP [PIN [EXACT_POS]]]
+// argv: vendor driver_id min max required_stages size_control minmax_mapping [MKW_VK_CS_SUBGROUP [PIN [EXACT_POS [GATHER_ROUND]]]]
 int main(int argc, char **argv) {
     struct { struct { uint32_t vendorID; } props; } ctx = {{(uint32_t)strtoul(argv[1], NULL, 0)}}, *c = &ctx;
     struct { VkDriverId driverID; } drv = {atoi(argv[2])};
@@ -74,9 +77,10 @@ int main(int argc, char **argv) {
     if (argc > 8) env_cs = argv[8];
     if (argc > 9) env_pin = argv[9];
     if (argc > 10) env_exact = argv[10];
+    if (argc > 11) env_gather = argv[11];
 #include "decide.inc"
-    printf("%u %#x %u %d %d %d\n", vk_caps.sg_size, (unsigned)vk_caps.sg_pin_stages, vk_caps.cs_wide, (int)vk_caps.driver_id,
-           vk_radv_gfx9, vk_caps.exact_pos);
+    printf("%u %#x %u %d %d %d %d\n", vk_caps.sg_size, (unsigned)vk_caps.sg_pin_stages, vk_caps.cs_wide, (int)vk_caps.driver_id,
+           vk_radv_gfx9, vk_caps.exact_pos, vk_caps.gather_round);
     return 0;
 }
 """
@@ -134,6 +138,13 @@ def test_exact_positions_are_for_intel(exe: Path) -> None:
     assert [caps(exe, *gpu)[5] for gpu in (GTX1050, RX7600_WIN, RDNA_RADV, ADRENO)] == ["0"] * 4
     assert caps(exe, *ARC_WIN, "", "1", "0")[5] == "0"  # MKW_VK_EXACT_POS=0
     assert caps(exe, *RDNA_RADV, "", "1", "1")[5] == "1"
+
+
+def test_gathers_are_rounded_for_intel(exe: Path) -> None:
+    assert [caps(exe, *gpu)[6] for gpu in (ARC_WIN, ARC_MESA)] == ["1", "1"]  # #640
+    assert [caps(exe, *gpu)[6] for gpu in (GTX1050, RX7600_WIN, RDNA_RADV, ADRENO)] == ["0"] * 4
+    assert caps(exe, *ARC_WIN, "", "1", "", "0")[6] == "0"  # MKW_VK_GATHER_ROUND=0
+    assert caps(exe, *RDNA_RADV, "", "1", "", "1")[6] == "1"
 
 
 def test_the_32_lane_pin(exe: Path) -> None:
