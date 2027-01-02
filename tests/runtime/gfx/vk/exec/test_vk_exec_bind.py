@@ -335,3 +335,77 @@ def test_a_textures_descriptor_is_looked_up_once(tmp_path: Path) -> None:
     harness = TEX_HARNESS.replace('#include "tex.inc"', '#include "tex.inc"\n' + block.replace("vk_exec_thread_block", "aligned_block"))
     r = srccut.run(srccut.build(tmp_path, harness, {"tex.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror")))
     assert r.returncode == 0 and r.stdout == "ok\n", r.stdout + r.stderr
+
+
+def test_live_hdr_support(tmp_path: Path) -> None:
+    """One consistent set per command buffer, without disturbing viewport, alpha test or point size."""
+    cut = srccut.between(SOURCE, "static float hdr_percent(", "// MKW_BIND_STATS=1:")
+    cut += srccut.function(SOURCE, "static void support_in(")
+    harness = r"""
+#include <assert.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+enum { SUPPORT_BYTES = 1408, SUP_IN = 6 };
+static struct { uint8_t support[SUPPORT_BYTES]; int sup_valid, hdr_ready; float hdr[4]; } B;
+enum { NVN_ALPHA_FUNC_ALWAYS = 8 };
+typedef struct {
+    int in_pass, has_vp, pass_w, pass_h;
+    float vp[1][4], point_size, alpha_ref;
+    struct { struct { int alpha_func; } color; } pipe;
+} VkExec;
+static void vk_tmp_scale_rect(const VkExec *ex, float *x, float *y, float *w, float *h) {
+    (void)ex; (void)y; (void)h;
+    *x *= 1.5f; *w *= 1.5f;
+}
+static unsigned version, warnings;
+static const char *curve = "psychov", *sat = "100", *high = "100", *split = "0";
+static unsigned cfg_version(void) { return version; }
+static const char *cfg_value(const char *k) {
+    if (!strcmp(k, "MKW_HDR_CURVE")) return curve;
+    if (!strcmp(k, "MKW_HDR_SATURATION")) return sat;
+    if (!strcmp(k, "MKW_HDR_HIGHLIGHTS")) return high;
+    assert(!strcmp(k, "MKW_HDR_COMPARE"));
+    return split;
+}
+#define rt_log(...) (++warnings)
+#include "hdr.inc"
+int main(void) {
+    float in[SUP_IN], prev[SUP_IN], data[SUPPORT_BYTES/4];
+    VkExec ex = {.in_pass = 1, .has_vp = 1, .vp = {{0,0,2560,1440}}, .point_size = 2,
+                 .alpha_ref = .25f, .pipe.color.alpha_func = 1};
+    support_in(&ex, in);
+    memcpy(prev, in, sizeof in);
+    support_fill((uint8_t *)data, in);
+    assert(data[0] == .25f && data[40] == 2560 && data[41] == 1440 && data[348] == 2);
+    assert(!data[42] && !data[349] && !data[350] && !data[351]);
+    memcpy(B.support, data, sizeof data);
+    B.sup_valid = 1;
+    support_in(&ex, in);
+    assert(!memcmp(prev, in, sizeof in));  // same descriptor signature on draws one and two
+    curve = "neutwo"; sat = "0"; high = "150"; split = "50"; version++;
+    support_fill((uint8_t *)data, in);
+    assert(!memcmp(data, B.support, sizeof data));
+    B.sup_valid = B.hdr_ready = 0;
+    support_in(&ex, in);
+    support_fill((uint8_t *)data, in);
+    assert(data[42] == 2 && data[349] == -1 && data[350] == .5f && data[351] == .5f);
+    assert(data[43] == 1920);
+    ex.vp[0][0] = ex.vp[0][2] = 640;
+    support_in(&ex, in);
+    support_fill((uint8_t *)data, in);
+    assert(data[43] == 1440);
+    split = "100"; version++;
+    B.hdr_ready = 0;
+    support_in(&ex, in);
+    support_fill((uint8_t *)data, in);
+    assert(data[43] == 1920);
+    curve = "matched"; sat = "bad"; high = "151"; split = "-1"; version++;
+    B.hdr_ready = 0;
+    support_in(&ex, in);
+    support_fill((uint8_t *)data, in);
+    assert(data[42] == 1 && !data[349] && !data[350] && !data[351] && warnings == 3);
+}
+"""
+    exe = srccut.build(tmp_path, harness, {"hdr.inc": cut}, flags=("-std=gnu11", "-Wall", "-Werror"))
+    assert srccut.run(exe).returncode == 0

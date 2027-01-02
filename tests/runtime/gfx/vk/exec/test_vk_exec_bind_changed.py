@@ -70,7 +70,7 @@ enum { VK_PIPE_SUPPORT = GFX_RES_KINDS };
 #define NVN_STAGE_CS 5
 #define NVN_STAGE_TASK 6
 #define NVN_STAGE_MESH 7
-enum { NVN_C24_BYTES = 256, SUP_IN = 4 };
+enum { NVN_C24_BYTES = 256, SUP_IN = 6 };
 typedef struct { int16_t slot; uint16_t type, handle; uint8_t flags, separate; int8_t cbuf_slot; } GfxShaderRes;
 typedef struct {
     uint16_t binding;

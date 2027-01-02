@@ -616,12 +616,28 @@ static void tex_info(VkExec *ex, const GfxShaderRes *r, uint64_t h, int storage,
 
 // What support_fill reads: viewport size, point size and the alpha test's reference (0 with the test off, so a
 // reference the game sets for no test makes no new buffer).
+static void hdr_controls(void);
+
 static void support_in(const VkExec *ex, float in[SUP_IN]) {
     in[0] = ex->in_pass && ex->has_vp ? ex->vp[0][2] : (float)ex->pass_w;
     in[1] = ex->in_pass && ex->has_vp ? ex->vp[0][3] : (float)ex->pass_h;
     in[2] = ex->point_size > 0 ? ex->point_size : 1.0f;
     int at = ex->pipe.color.alpha_func && ex->pipe.color.alpha_func != NVN_ALPHA_FUNC_ALWAYS;
     in[3] = at ? ex->alpha_ref : 0;
+    // gl_FragCoord is in framebuffer pixels. Match record_fixed's viewport even for a partial
+    // viewport or a pass moved to the output size. Skip the transform when comparison is off.
+    // Snapshot before the first bind_sig so identical draws have the same descriptor inputs.
+    if (!B.hdr_ready) hdr_controls();
+    in[4] = in[5] = 0;
+    if (B.hdr[3] > 0) {
+        in[5] = in[0];
+        if (ex->in_pass && ex->has_vp) {
+            in[4] = ex->vp[0][0];
+            float y = ex->vp[0][1], h = in[1];
+            vk_tmp_scale_rect(ex, &in[4], &y, &in[5], &h);
+        }
+        if (in[5] < 1) in[5] = 1;
+    }
 }
 
 static void support_fill(uint8_t *b, const float in[SUP_IN]);
@@ -631,7 +647,7 @@ static void support_fill(uint8_t *b, const float in[SUP_IN]);
 static VkDescriptorBufferInfo support_info(VkExec *ex) {
     float in[SUP_IN];
     support_in(ex, in);
-    if (!B.sup_valid || memcmp(in, B.sup_in, sizeof in)) {   // support_fill reads only these
+    if (!B.sup_valid || memcmp(in, B.sup_in, sizeof in)) {   // the HDR controls stay fixed within this command buffer
         uint8_t tmp[SUPPORT_BYTES];
         support_fill(tmp, in);
         memcpy(B.sup_in, in, sizeof in);
@@ -647,12 +663,50 @@ static VkDescriptorBufferInfo support_info(VkExec *ex) {
     return (VkDescriptorBufferInfo){B.sup_buf, B.sup_off, SUPPORT_BYTES};
 }
 
+// Unlike an on/off switch, zero saturation is a valid choice. Do not turn a misspelling into grayscale.
+static float hdr_percent(const char *key, int lo, int hi, int base) {
+    const char *s = cfg_value(key);
+    char *end;
+    long v = strtol(s, &end, 10);
+    if (s == end || *end || v < lo || v > hi) {
+        rt_log("HDR: invalid %s=%s, using %d", key, s, base);
+        return 0.f;
+    }
+    return (float)(v - base) * 0.01f;
+}
+
+// The last three words after point size and viewport_size.zw are unused by the translated programs. A zero
+// here selects the original PsychoV35 settings even on a runtime predating the controls. Settings are constant
+// for a command buffer (also for its descriptor memos). Only check for changes on its first support buffer.
+static void hdr_controls(void) {
+    static _Thread_local unsigned version;
+    static _Thread_local int ready;
+    static _Thread_local float settings[4];
+    unsigned v = cfg_version();
+    if (!ready || v != version) {
+        const char *curve = cfg_value("MKW_HDR_CURVE");
+        settings[0] = !strcmp(curve, "matched") ? 1.f : !strcmp(curve, "neutwo") ? 2.f : 0.f;
+        if (!settings[0] && strcmp(curve, "psychov"))
+            rt_log("HDR: unknown curve %s, using psychov", curve);
+        settings[1] = hdr_percent("MKW_HDR_SATURATION", 0, 150, 100);
+        settings[2] = hdr_percent("MKW_HDR_HIGHLIGHTS", 50, 150, 100);
+        settings[3] = hdr_percent("MKW_HDR_COMPARE", 0, 100, 0);
+        version = v;
+        ready = 1;
+    }
+    memcpy(B.hdr, settings, sizeof settings);
+    B.hdr_ready = 1;
+}
+
 // The alpha test's reference goes in the first float, Ryujinx's FragmentAlphaTest slot (spirv_alpha_test reads it).
 static void support_fill(uint8_t *b, const float in[SUP_IN]) {
     float w = in[0], h = in[1], point_size = in[2];
     memset(b, 0, SUPPORT_BYTES);
     memcpy(b, &in[3], 4);
     float inv[4] = {w > 0 ? 2.0f / w : 0, h > 0 ? 2.0f / h : 0, 0, 0}, size[4] = {w, h, 0, 0};
+    size[2] = B.hdr[0];
+    size[3] = in[4] + in[5] * B.hdr[3];
+    memcpy(b + 1396, B.hdr + 1, 12);
     memcpy(b + 144, inv, 16);
     memcpy(b + 160, size, 16);
     const float one = 1.0f;
@@ -846,10 +900,11 @@ static int bind_sig(const VkExec *ex, const VkPipeInfo *info, const RsList *l) {
     if (l->sup) {
         float in[SUP_IN];
         support_in(ex, in);
-        uint64_t a, b;
-        memcpy(&a, in, 8), memcpy(&b, &in[2], 8);
-        PUT(a);
-        PUT(b);
+        for (int j = 0; j < SUP_IN; j += 2) {
+            uint64_t pair;
+            memcpy(&pair, &in[j], 8);
+            PUT(pair);
+        }
     }
     if (l->c0) PUT(c0_binst);
     for (int i = 0; i < l->np; i++) PUT(ubo_ptr(ex, l->p[i].st, l->p[i].res));

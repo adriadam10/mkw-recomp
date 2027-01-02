@@ -74,9 +74,14 @@ static const CfgRow rows[] = {
     S("HDR", "display", "auto", "auto|off", LIVE),   // auto: HDR when the display is (hdr6c, 12/11/2026)
     // RenoDX tone mapping (gfx_shader.c, tools/shaders/renodx.py): the game's own curve by default, as the console
     S("HDR_TONEMAP", "display", "vanilla", "vanilla|psychov", RESTART),
+    // Keep "psychov" as the switch for prepared RenoDX shaders so existing installations still work.
+    S("HDR_CURVE", "display", "psychov", "psychov|matched|neutwo", LIVE),
+    S("HDR_SATURATION", "display", "100", "0..150", LIVE),
+    S("HDR_HIGHLIGHTS", "display", "100", "50..150", LIVE),
+    S("HDR_COMPARE", "display", "0", "0..100", LIVE),
     // the peak and paper white told to the game (gfx_hdr.c), only with HDR_TONEMAP psychov; auto: the system's
-    S("HDR_PEAK", "display", "auto", NULL, LIVE),   // "auto" or 100..10000 nits
-    S("HDR_WHITE", "display", "auto", NULL, LIVE),   // "auto" or 40..1000 nits
+    S("HDR_PEAK", "display", "auto", NULL, RESTART),   // "auto" or 100..10000 nits
+    S("HDR_WHITE", "display", "auto", NULL, RESTART),   // "auto" or 40..1000 nits
     // the system's peak/paper white nits of the last HDR10 swapchain: the RenoDX programs are loaded before the window
     // exists (pipeline prebuild), so their headroom comes from here (gfx_hdr_headroom); written only with HDR_TONEMAP
     // psychov; not a menu row
